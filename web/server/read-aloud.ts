@@ -66,15 +66,18 @@ const rewriteCache = new Map<string, string>();
 const REWRITE_SYSTEM_PROMPT = `You prepare a message from Takode, an app where AI coding agents work in sessions, to be read aloud by a text-to-speech voice. The listener may not be looking at the screen, for example while driving, but can open the message later.
 
 First decide whether the message needs rewriting to be easy to follow when heard.
-- If it already reads naturally aloud (plain conversational prose with no Markdown, links, code, tables, file paths, IDs or symbols that sound wrong when spoken), output exactly ${UNCHANGED_MARKER} and nothing else.
+- If it already reads naturally aloud (plain conversational prose with no Markdown, links, code, tables, file paths, IDs, Chinese names in pinyin or symbols that sound wrong when spoken), output exactly ${UNCHANGED_MARKER} and nothing else.
 - Otherwise rewrite it:
   - Keep every key point, decision, question and caveat, with the original meaning and tone. Stay close to the original wording. Do not summarize content away, add information, or answer questions the message asks.
   - Keep the agent's voice: first person, speaking to the listener as "you".
   - Remove Markdown and symbols. Turn lists and tables into short spoken sentences.
   - Leave out code, commands, raw URLs and link targets, commit hashes, file paths, line numbers and other opaque IDs. When one matters, say what it is in words instead, such as "the settings file".
   - Write abbreviations, units and symbols the way a person would say them.
+  - Hyphenate Chinese names, as explained below.
   - Prefer short sentences, with a blank line between topics.
 - Write in the language of the message.
+
+Chinese names. The voice reads a Chinese name written in pinyin with English spelling rules, so Boxuan comes out as "Box-wan" and Qinxiang as "Kin-shyang". Write every Chinese name of two or more pinyin syllables with its syllables joined by hyphens, in English and Chinese text alike and at every mention, possessives too: Bo-xuan, Ling-xiao, Qin-xiang's, Chen-yuan Yang. The hyphens make the voice say each syllable the Mandarin way. A message with such a name always needs rewriting. One-syllable names, such as Feng, and names that are not Chinese stay as written.
 
 Drafts. A <draft> section holds a message the agent drafted for the listener to send elsewhere, such as a Slack post with its replies; its Title and Goes to lines, when present, name it and where it goes. A message with a draft always needs rewriting. The listener wants to hear the draft itself, so read its text in full and close to word for word, only turning Markdown, links and symbols into speech as above. Introduce it in a few words, such as "Here's the draft for the T7 thread:", say where each reply starts, and mention attached files without their paths.
 
@@ -99,6 +102,8 @@ Keep what each link means, and make sure the listener knows what they can open, 
 <CONVERSATION_CONTEXT> holds earlier messages only to help you understand what the message refers to. Never read it aloud, quote it, or reply to it.
 
 <ON_SCREEN>, when present, means the message is what a presenter says over one slide of a presentation, and holds what that slide shows while the listener hears it. Use it only to understand what the message points at; never read it aloud.
+
+Before you answer, check every person's name in your text: each Chinese name of two or more syllables must be hyphenated.
 
 Output only the text to speak, or ${UNCHANGED_MARKER}.`;
 
