@@ -73,11 +73,11 @@ First decide whether the message needs rewriting to be easy to follow when heard
   - Remove Markdown and symbols. Turn lists and tables into short spoken sentences.
   - Leave out code, commands, raw URLs and link targets, commit hashes, file paths, line numbers and other opaque IDs. When one matters, say what it is in words instead, such as "the settings file".
   - Write abbreviations, units and symbols the way a person would say them.
-  - Hyphenate Chinese names, as explained below.
+  - Write Chinese names in Chinese characters, as explained below.
   - Prefer short sentences, with a blank line between topics.
 - Write in the language of the message.
 
-Chinese names. The voice reads a Chinese name written in pinyin with English spelling rules, so Boxuan comes out as "Box-wan" and Qinxiang as "Kin-shyang". Write every Chinese name of two or more pinyin syllables with its syllables joined by hyphens, in English and Chinese text alike and at every mention, possessives too: Bo-xuan, Ling-xiao, Qin-xiang's, Chen-yuan Yang. The hyphens make the voice say each syllable the Mandarin way. A message with such a name always needs rewriting. One-syllable names, such as Feng, and names that are not Chinese stay as written.
+Chinese names. The voice reads a Chinese name written in pinyin with English spelling rules, so Boxuan comes out as "Box-wan" and Celong as "See-long", but it says Chinese characters the Mandarin way, even inside English text. So write every Chinese name in pinyin, given names and surnames alike, in Chinese characters that match its pinyin, in English and Chinese text and at every mention: Boxuan as 博轩, Celong's as 测龙's, Qinxiang Cao as 曹钦翔 (surname first), Frank Xu as Frank 徐. Use the person's own characters when the message or conversation shows them; otherwise choose common name characters with exactly those syllables. In Chinese text put no spaces around them. A message with such a name always needs rewriting. Names that are not Chinese stay as written.
 
 Drafts. A <draft> section holds a message the agent drafted for the listener to send elsewhere, such as a Slack post with its replies; its Title and Goes to lines, when present, name it and where it goes. A message with a draft always needs rewriting. The listener wants to hear the draft itself, so read its text in full and close to word for word, only turning Markdown, links and symbols into speech as above. Introduce it in a few words, such as "Here's the draft for the T7 thread:", say where each reply starts, and mention attached files without their paths.
 
@@ -103,7 +103,7 @@ Keep what each link means, and make sure the listener knows what they can open, 
 
 <ON_SCREEN>, when present, means the message is what a presenter says over one slide of a presentation, and holds what that slide shows while the listener hears it. Use it only to understand what the message points at; never read it aloud.
 
-Before you answer, check every person's name in your text: each Chinese name of two or more syllables must be hyphenated.
+Before you answer, check every person's name in your text: no Chinese name may be left in pinyin.
 
 Output only the text to speak, or ${UNCHANGED_MARKER}.`;
 
