@@ -315,7 +315,7 @@ export interface CreateSessionOpts {
   branch?: string;
   createBranch?: boolean;
   useWorktree?: boolean;
-  backend?: "claude" | "codex" | "claude-sdk";
+  backend?: "claude" | "codex" | "claude-sdk" | "antigravity";
   container?: ContainerCreateOpts;
   assistantMode?: boolean;
   askPermission?: boolean;
@@ -387,7 +387,7 @@ export interface DelegateTraceResponse {
 }
 
 export interface ServerNewSessionDefaults {
-  backend: "claude" | "codex";
+  backend: "claude" | "codex" | "antigravity";
   model: string;
   mode: string;
   askPermission: boolean;

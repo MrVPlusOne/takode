@@ -42,7 +42,7 @@ type SessionNotificationDeps = {
 
 export interface AdapterBrowserRoutingSessionLike {
   id: string;
-  backendType: "claude" | "codex" | "claude-sdk";
+  backendType: "claude" | "codex" | "claude-sdk" | "antigravity";
   state: Pick<
     SessionState,
     | "askPermission"

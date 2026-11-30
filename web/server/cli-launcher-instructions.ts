@@ -239,10 +239,14 @@ ${
   // Claude Code re-invokes the agent when a background command exits; Codex
   // keeps the command in a background terminal but sends no notice, so its
   // agents wait on a timer and check the output.
+  // Antigravity keeps its turn open while a command it started in the background runs, so
+  // its agents detach long commands themselves and wait on a timer.
   const waitForCommand =
-    opts?.backend === "codex"
-      ? "To wait for a long-running command (`takode exec` included), leave it running in a background terminal: a command still running when your shell call returns keeps running there. Then create a `takode timer` for when you expect it to finish and end your turn. When the timer fires, read the terminal's output; if the command is still running, set another timer. You get no notice when it finishes. Do not keep polling the command with repeated tool calls in one turn."
-      : "To wait for a long-running command (`takode exec` included), run it with `run_in_background: true`, end your turn, and continue when its completion notice arrives. A background command is stopped after its `timeout`, 30 minutes unless you give a longer one (up to a day), so give one above its expected run time. Do not sleep or poll while it runs.";
+    opts?.backend === "antigravity"
+      ? "To wait for a long-running command (`takode exec` included), start it detached with its output in a log file (for example `nohup <command> > /tmp/<name>.log 2>&1 &`), create a `takode timer` for when you expect it to finish, and end your turn. When the timer fires, read the log; if the command is still running, set another timer. Your turn stays open while a command you started in the background still runs, so detach long commands this way instead."
+      : opts?.backend === "codex"
+        ? "To wait for a long-running command (`takode exec` included), leave it running in a background terminal: a command still running when your shell call returns keeps running there. Then create a `takode timer` for when you expect it to finish and end your turn. When the timer fires, read the terminal's output; if the command is still running, set another timer. You get no notice when it finishes. Do not keep polling the command with repeated tool calls in one turn."
+        : "To wait for a long-running command (`takode exec` included), run it with `run_in_background: true`, end your turn, and continue when its completion notice arrives. A background command is stopped after its `timeout`, 30 minutes unless you give a longer one (up to a day), so give one above its expected run time. Do not sleep or poll while it runs.";
   parts.push(
     "## Waiting\n\n" +
       "**Don't block your turn waiting.** While your turn runs, the user and your leader cannot interject and you cannot react to herd events. Never chain or loop `sleep` calls or polling checks: five `sleep 59` calls block you as long as one five-minute sleep. A single sleep under a minute is fine only when what you wait for is moments away, such as a server finishing startup.\n\n" +
@@ -293,7 +297,7 @@ ${
 
   // Claude's Read re-encodes large PNG/JPEG images itself (claude-read-image-hook.ts); Codex reads files as they are.
   const localImageReading =
-    opts?.backend === "codex"
+    opts?.backend === "codex" || opts?.backend === "antigravity"
       ? "For local/generated screenshots, prefer optimized agent-readable files. Takode's `agent-browser screenshot` wrapper preserves the original and returns a `.takode-agent.` sibling by default. Use `--takode-original` or `TAKODE_AGENT_BROWSER_ORIGINAL=1` only when precision/debugging requires the original. For other local/generated images, run `quest optimize-image <path>` and use the returned sibling path. Do not recompress paths already containing `.takode-agent.`."
       : "Read local/generated screenshots and renders directly: Read re-encodes large PNG and JPEG images as WebP before the model sees them, so you need not make optimized copies first. Every image you read stays in each later request until the conversation is compacted, so read what you need (a crop, or one contact sheet instead of many views) rather than every intermediate render.";
   parts.push(
@@ -319,6 +323,10 @@ const CLAUDE_DELEGATION_LINE =
 
 const CODEX_DELEGATION_LINE =
   "- **Delegate all major work.** Keep your own work to triage, coordination, and short spot checks. Send implementation, deeper investigation, and verification to worker sessions. Use `delegate_task(task)` for a bounded same-context task when you need a concise summary plus an inspectable forked transcript instead of raw delegate work in your own context. If the user explicitly asks you to use `delegate_task`, make your next action the actual MCP tool call rather than prose or doing the task directly.";
+
+/** Antigravity's sub-agents (`invoke_subagent`) run inside its turn, so leaders hand work to workers instead. */
+const ANTIGRAVITY_DELEGATION_LINE =
+  "- **Delegate all major work.** Keep your own work to triage, coordination, and short spot checks. Send implementation, deeper investigation, and verification to worker sessions; sub-agents you start run inside your turn and block it until they finish.";
 
 function renderBuiltInQuestJourneyPhaseTable(): string {
   const rows = QUEST_JOURNEY_PHASES.map((phase) => {
@@ -515,6 +523,7 @@ Invoke \`/leader-dispatch\` for the full discipline rules, communication pattern
 }
 
 export function getOrchestratorGuardrails(backend: BackendType = "claude-sdk"): string {
+  if (backend === "antigravity") return renderOrchestratorGuardrails(ANTIGRAVITY_DELEGATION_LINE);
   return backend === "codex"
     ? renderOrchestratorGuardrails(CODEX_DELEGATION_LINE)
     : renderOrchestratorGuardrails(CLAUDE_DELEGATION_LINE);

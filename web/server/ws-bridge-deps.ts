@@ -1130,7 +1130,7 @@ export function getClaudeSdkAdapterLifecycleDeps(host: any) {
   const handlers = host.getClaudeMessageHandlers();
   return {
     ...runtime,
-    getOrCreateSession: (sessionId: string, backendType: "claude-sdk") =>
+    getOrCreateSession: (sessionId: string, backendType: "claude-sdk" | "antigravity") =>
       host.getOrCreateSession(sessionId, backendType),
     invalidateSessionNavigation: (sessionId: string) => host.invalidateSessionNavigation(sessionId),
     onOrchestratorTurnEnd: (sessionId: string) => host.herdEventDispatcher?.onOrchestratorTurnEnd(sessionId),

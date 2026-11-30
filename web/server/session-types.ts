@@ -1576,6 +1576,7 @@ export {
   isClaudeFamily,
   normalizePersistedBackendType,
   parseBackendSelection,
+  usesSdkAdapter,
   type BackendType,
 } from "./backend-type.js";
 

@@ -1,4 +1,4 @@
-import { getDefaultModelForBackend } from "../../shared/backend-defaults.js";
+import { DEFAULT_ANTIGRAVITY_MODEL, getDefaultModelForBackend } from "../../shared/backend-defaults.js";
 import {
   resolveModelAuthority,
   type ModelAuthorityCandidate,
@@ -100,6 +100,7 @@ export async function resolveSessionCreateModel({
   if (backend === "claude-sdk") {
     return { model: (await getClaudeUserDefaultModel()) || undefined };
   }
+  if (backend === "antigravity") return { model: DEFAULT_ANTIGRAVITY_MODEL };
 
   return {};
 }

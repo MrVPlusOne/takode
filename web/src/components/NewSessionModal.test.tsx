@@ -658,6 +658,50 @@ describe("NewSessionModal", () => {
     expect(createOpts.codexReasoningEffort).toBeUndefined();
   });
 
+  it("creates an Antigravity session with its Copilot model and the chosen effort, not Claude's saved defaults", async () => {
+    const user = userEvent.setup();
+    mockApi.getBackends.mockResolvedValue([
+      { id: "claude", name: "Claude Code", available: true },
+      { id: "codex", name: "Codex", available: true },
+      { id: "antigravity", name: "Antigravity", available: true },
+    ]);
+    // A saved Claude model default must not become an Antigravity session's model.
+    mockApi.getSettings.mockResolvedValue({
+      sessionDefaults: { ...DEFAULT_SESSION_DEFAULTS, claude: { ...DEFAULT_SESSION_DEFAULTS.claude, model: "opus" } },
+    });
+    mockApi.getBackendModels.mockImplementation(async (backend: string) =>
+      backend === "antigravity"
+        ? [
+            {
+              value: "gemini-4-neon",
+              label: "Gemini 4 Neon",
+              supportedReasoningLevels: [{ effort: "low" }, { effort: "high" }, { effort: "xhigh" }],
+            },
+            { value: "claude-opus-5.5", label: "Claude Opus 5.5" },
+          ]
+        : [],
+    );
+
+    render(<NewSessionModal open={true} onClose={() => {}} />);
+    await waitFor(() => expect(mockApi.getSettings).toHaveBeenCalled());
+    await user.click(await screen.findByRole("button", { name: "Antigravity" }));
+
+    expect(await screen.findByRole("button", { name: /Gemini 4 Neon/ })).toBeInTheDocument();
+    // Sessions started outside Takode cannot be resumed for Antigravity.
+    expect(screen.queryByRole("button", { name: "Resume from an existing CLI session" })).not.toBeInTheDocument();
+    // The effort menu offers the levels Copilot lists for the model.
+    await user.click(screen.getByTitle("Reasoning effort Takode's Copilot gateway asks the model for"));
+    await user.click(await screen.findByRole("button", { name: "Extra high" }));
+    await user.click(screen.getByRole("button", { name: "Create Session" }));
+
+    await waitFor(() => expect(mockQueuePendingSession).toHaveBeenCalled());
+    expect(latestQueuedCreateOpts()).toMatchObject({
+      backend: "antigravity",
+      model: "gemini-4-neon",
+      claudeReasoningEffort: "xhigh",
+    });
+  });
+
   it("uses saved Claude permission settings defaults without sending stale local defaults", async () => {
     const user = userEvent.setup();
     mockGetGlobalNewSessionDefaults.mockReturnValue({

@@ -1,0 +1,8 @@
+<svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="antigravity-arch-title antigravity-arch-desc">
+  <title id="antigravity-arch-title">Antigravity backend badge</title>
+  <desc id="antigravity-arch-desc">A muted square backend badge with a simple rising arch mark for Antigravity.</desc>
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="#B9C8E8"/>
+  <rect x="4.5" y="4.5" width="55" height="55" rx="13.5" stroke="#D9E2F5" stroke-opacity="0.72"/>
+  <path d="M17 46 C21 30 26 18 32 18 C38 18 43 30 47 46" stroke="#14213D" stroke-width="5.5" stroke-linecap="round"/>
+  <circle cx="32" cy="40" r="4" fill="#14213D"/>
+</svg>

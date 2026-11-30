@@ -517,11 +517,12 @@ async function parseSSE(res: Response): Promise<{ event: string; data: string }[
 }
 
 describe("GET /api/backends", () => {
-  it("returns both backends with availability status", async () => {
+  it("returns every backend with availability status", async () => {
     // resolveBinary returns a path for all binaries
     mockResolveBinary
       .mockReturnValueOnce("/usr/bin/claude") // claude
-      .mockReturnValueOnce("/usr/bin/codex"); // codex
+      .mockReturnValueOnce("/usr/bin/codex") // codex
+      .mockReturnValueOnce("/usr/bin/agy"); // Antigravity's CLI
 
     const res = await app.request("/api/backends", { method: "GET" });
 
@@ -530,12 +531,13 @@ describe("GET /api/backends", () => {
     expect(json).toEqual([
       { id: "claude", name: "Claude", available: true },
       { id: "codex", name: "Codex", available: true },
+      { id: "antigravity", name: "Antigravity", available: true },
     ]);
   });
 
   it("marks backends as unavailable when binary is not found", async () => {
     // resolveBinary returns null for all
-    mockResolveBinary.mockReturnValueOnce(null).mockReturnValueOnce(null);
+    mockResolveBinary.mockReturnValueOnce(null).mockReturnValueOnce(null).mockReturnValueOnce(null);
 
     const res = await app.request("/api/backends", { method: "GET" });
 
@@ -544,6 +546,7 @@ describe("GET /api/backends", () => {
     expect(json).toEqual([
       { id: "claude", name: "Claude", available: false },
       { id: "codex", name: "Codex", available: false },
+      { id: "antigravity", name: "Antigravity", available: false },
     ]);
   });
 

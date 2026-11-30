@@ -1,10 +1,11 @@
 # Takode glossary
 
-In Claude Code or the Codex app you talk to one agent and watch it work. In Takode you mostly talk to a **leader**, which turns your requests into **quests**, hands them to **worker** sessions and comes back to you only for decisions and results. Every session is still a real Claude Code or Codex session that you can open and talk to.
+In Claude Code or the Codex app you talk to one agent and watch it work. In Takode you mostly talk to a **leader**, which turns your requests into **quests**, hands them to **worker** sessions and comes back to you only for decisions and results. Every session is still a real Claude Code, Codex or Antigravity session that you can open and talk to.
 
 ## People and roles
 
-- **Session**: one Claude Code or Codex conversation, running on one of your machines.
+- **Session**: one Claude Code, Codex or Antigravity conversation, running on one of your machines.
+- **Antigravity**: Google's agent CLI (`agy`), a third backend you can pick in New Session. Takode runs it on your GitHub Copilot models (Gemini and Claude) through its own gateway.
 - **Leader**: a session that runs work instead of doing it: it files quests, starts and briefs workers, checks their results and asks you when something needs your call.
 - **Worker**: an ordinary session doing one quest, usually in its own git worktree. The sidebar lists a leader's workers under it.
 - **Herd**: a leader's workers. The leader hears when they finish a turn or ask a question, and can message, interrupt or archive them.

@@ -1,3 +1,4 @@
+import { backendLabel, backendLogo as backendLogoFor } from "../utils/backend-identity.js";
 import { useAttentionCue } from "../utils/attention-cue.js";
 import { useSessionRowPending } from "../utils/pending-session-rows.js";
 import { SessionArchiveConfirmation, type ArchiveConfirmationState } from "./SessionArchiveConfirmation.js";
@@ -401,8 +402,8 @@ function SessionItemComponent({
   }, [onSelect, s.id]);
 
   // Backend identity badge. Session portraits remain the primary session identity.
-  const backendLogo = s.backendType === "codex" ? "/backend-logos/codex.svg" : "/backend-logos/claude.svg";
-  const backendAlt = s.backendType === "codex" ? "Codex" : "Claude";
+  const backendLogo = backendLogoFor(s.backendType);
+  const backendAlt = backendLabel(s.backendType);
   const hasBranchDivergence = s.gitAhead > 0 || s.gitBehind > 0;
   const hasLineDiff = s.linesAdded > 0 || s.linesRemoved > 0;
   const hasSkippedDiffStats = !!s.diffStatsSkippedReason;

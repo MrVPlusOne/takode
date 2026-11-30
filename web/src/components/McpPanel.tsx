@@ -359,7 +359,8 @@ export function McpSection({
   const cliConnected = useStore((s) => s.cliConnected.get(sessionId) ?? false);
   const statusError = useStore((s) => s.sessions.get(sessionId)?.mcp_status_error);
   // Both backends can toggle, reconnect and sign in to servers; Claude sessions cannot add them from Takode.
-  const canAddServers = useStore((s) => s.sessions.get(sessionId)?.backend_type !== "claude-sdk");
+  // Only Codex sessions take MCP servers added from Takode.
+  const canAddServers = useStore((s) => s.sessions.get(sessionId)?.backend_type === "codex");
   const [showAddForm, setShowAddForm] = useState(false);
 
   // The session_init mcp_servers gives us basic info (name + status).

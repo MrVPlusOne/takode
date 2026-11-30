@@ -51,6 +51,7 @@ import { createCodexSidecarRoutes } from "./codex-sidecar.js";
 import { createLogsRoutes } from "./logs.js";
 import { createWebPushRoutes } from "./web-push.js";
 import { createNotificationSoundRoutes } from "./notification-sounds.js";
+import { createAntigravityRoutes } from "./antigravity.js";
 import type { InitialModeState, RouteContext } from "./context.js";
 import {
   deriveAskPermissionForMode,
@@ -77,7 +78,7 @@ async function pathExists(path: string): Promise<boolean> {
 /** Initial user message injected into leader/orchestrator sessions on startup.
  *  Kept minimal -- the heavy orchestration instructions live in the system prompt
  *  (built by cli-launcher.ts). This message just sets the startup behavior. */
-export function buildOrchestratorSystemPrompt(backend: "claude" | "codex" | "claude-sdk"): string {
+export function buildOrchestratorSystemPrompt(backend: "claude" | "codex" | "claude-sdk" | "antigravity"): string {
   const isCodexLeader = backend === "codex";
 
   return (
@@ -131,7 +132,7 @@ async function execCaptureStdoutAsync(command: string, cwd: string, opts?: { max
 }
 
 function resolveInitialModeState(
-  backend: "claude" | "codex" | "claude-sdk",
+  backend: "claude" | "codex" | "claude-sdk" | "antigravity",
   requestedPermissionMode: unknown,
   askPermissionRequested: boolean,
 ): InitialModeState {
@@ -144,7 +145,9 @@ function resolveInitialModeState(
         uiMode: deriveUiModeForMode("claude", requested),
       };
     }
-    const permissionMode = askPermissionRequested ? "plan" : "bypassPermissions";
+    // Antigravity's Plan mode is its own planning style, not Takode's plan-first flow, so asking means Default there.
+    const askingMode = backend === "antigravity" ? "default" : "plan";
+    const permissionMode = askPermissionRequested ? askingMode : "bypassPermissions";
     return {
       permissionMode,
       askPermission: deriveAskPermissionForMode("claude", permissionMode),
@@ -305,6 +308,7 @@ export function createRoutes(
   api.route("/", createCodexSidecarRoutes(ctx));
   api.route("/", createWebPushRoutes(options?.webPush));
   api.route("/", createNotificationSoundRoutes());
+  api.route("/", createAntigravityRoutes(ctx));
 
   return api;
 }

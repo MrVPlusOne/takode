@@ -42,6 +42,7 @@ describe("buildCompanionInstructions", () => {
     "claude",
     "claude-sdk",
     "codex",
+    "antigravity",
   ] as const)("selects backend-specific sections for %s", (stored) => {
     const backend = loadedBackend(stored);
     // Section presence tests backend selection without freezing the rules inside.
@@ -52,7 +53,9 @@ describe("buildCompanionInstructions", () => {
     expect(result.includes("## Judgment and Asking")).toBe(backend === "codex");
     // Only Claude Code notifies the agent when a background command exits, so
     // only Claude sessions may be told to wait on one with this tool argument.
-    expect(result.includes("run_in_background: true")).toBe(backend !== "codex");
+    // Antigravity keeps its turn open while a background command runs, so its agents detach long ones.
+    expect(result.includes("run_in_background: true")).toBe(backend !== "codex" && backend !== "antigravity");
+    expect(result.includes("nohup <command>")).toBe(backend === "antigravity");
   });
 
   it("includes session identity only when a session number is supplied", () => {
@@ -263,6 +266,10 @@ describe("getOrchestratorGuardrails", () => {
     expect(claude).not.toContain("delegate_task(task)");
     expect(codex).toContain("delegate_task(task)");
     expect(codex).not.toContain("run_in_background: true");
+    // Antigravity has neither Claude's Task tool nor Codex's delegate_task.
+    const antigravity = getOrchestratorGuardrails("antigravity");
+    expect(antigravity).not.toContain("run_in_background: true");
+    expect(antigravity).not.toContain("delegate_task(task)");
   });
 
   it.each(["claude", "codex"] as const)("assembles the current phase catalog into %s guidance", (stored) => {

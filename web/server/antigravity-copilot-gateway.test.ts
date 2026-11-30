@@ -1,0 +1,127 @@
+// Tests for Takode's Copilot gateway for Antigravity: which Copilot models are
+// offered, how each request from Antigravity is adapted for Copilot (reasoning
+// effort, parameterless tools), and retrying Copilot's short 429 bursts.
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("node:child_process", () => ({
+  // `gh auth token`, without a real GitHub login.
+  execFile: (_cmd: string, _args: string[], _opts: unknown, cb: (err: null, out: { stdout: string }) => void) =>
+    cb(null, { stdout: "gho_test\n" }),
+}));
+
+const {
+  adaptGatewayRequest,
+  antigravityModelsFromCatalog,
+  forwardToCopilot,
+  gatewayReasoningEffort,
+  resetAntigravityGatewayCachesForTest,
+} = await import("./antigravity-copilot-gateway.js");
+
+afterEach(() => resetAntigravityGatewayCachesForTest());
+
+describe("antigravityModelsFromCatalog", () => {
+  it("offers Gemini and Claude chat models that serve chat completions with tools, Gemini first", () => {
+    const model = (id: string, vendor: string, endpoints: string[], extra: Record<string, unknown> = {}) => ({
+      id,
+      name: id.toUpperCase(),
+      vendor,
+      model_picker_enabled: true,
+      supported_endpoints: endpoints,
+      capabilities: {
+        type: "chat",
+        supports: { tool_calls: true, reasoning_effort: ["low", "high"] },
+        limits: { max_context_window_tokens: 1000 },
+      },
+      ...extra,
+    });
+    const catalog = {
+      data: [
+        model("claude-opus-5.5", "Anthropic", ["/v1/messages", "/chat/completions"]),
+        model("gemini-4-neon", "Google", ["/chat/completions"]),
+        // GPT models answer only the Responses API, which Antigravity's gateway mode does not speak.
+        model("gpt-6-sol", "OpenAI", ["/responses"]),
+        // MAI models list chat completions but failed through Antigravity.
+        model("mai-code-2", "Microsoft", ["/chat/completions"]),
+        model("gemini-hidden", "Google", ["/chat/completions"], { model_picker_enabled: false }),
+      ],
+    };
+    expect(antigravityModelsFromCatalog(catalog)).toEqual([
+      {
+        value: "gemini-4-neon",
+        label: "GEMINI-4-NEON",
+        contextWindow: 1000,
+        supportedReasoningLevels: [{ effort: "low" }, { effort: "high" }],
+      },
+      {
+        value: "claude-opus-5.5",
+        label: "CLAUDE-OPUS-5.5",
+        contextWindow: 1000,
+        supportedReasoningLevels: [{ effort: "low" }, { effort: "high" }],
+      },
+    ]);
+  });
+});
+
+describe("gatewayReasoningEffort", () => {
+  it("raises Antigravity's background `minimal` to `low`, which Copilot's Gemini accepts", () => {
+    expect(gatewayReasoningEffort("minimal", "max", ["low", "high"])).toBe("low");
+  });
+
+  it("applies the session's effort, lowered to the highest level the model supports", () => {
+    expect(gatewayReasoningEffort("high", "low", ["low", "medium", "high"])).toBe("low");
+    expect(gatewayReasoningEffort(undefined, "max", ["low", "medium", "high", "xhigh"])).toBe("xhigh");
+    expect(gatewayReasoningEffort("high", "medium", undefined)).toBe("medium");
+  });
+
+  it("keeps Antigravity's own effort when the session has no choice", () => {
+    expect(gatewayReasoningEffort("high", null, ["low", "high"])).toBe("high");
+    expect(gatewayReasoningEffort(undefined, undefined, ["low"])).toBeUndefined();
+  });
+});
+
+describe("adaptGatewayRequest", () => {
+  it("gives parameterless tools empty properties, which Copilot's Gemini route requires", () => {
+    const body = {
+      model: "gemini-4-neon",
+      reasoning_effort: "high",
+      tools: [
+        { type: "function", function: { name: "list", parameters: { type: "object" } } },
+        { type: "function", function: { name: "read", parameters: { type: "object", properties: { p: {} } } } },
+      ],
+    };
+    const adapted = adaptGatewayRequest(body, "low", ["low", "high"]);
+    expect(adapted.reasoning_effort).toBe("low");
+    expect(adapted.tools[0].function.parameters).toEqual({ type: "object", properties: {} });
+    expect(adapted.tools[1]).toBe(body.tools[1]);
+  });
+});
+
+describe("forwardToCopilot", () => {
+  it("retries a rate-limited request and streams back Copilot's answer with the gh token", async () => {
+    const calls: RequestInit[] = [];
+    const answers = [
+      new Response("slow down", { status: 429, headers: { "retry-after": "2" } }),
+      new Response("data: ok\n\n", { status: 200, headers: { "content-type": "text/event-stream" } }),
+    ];
+    const fetchImpl = (async (_url: string, init: RequestInit) => {
+      calls.push(init);
+      return answers.shift()!;
+    }) as unknown as typeof fetch;
+    const waits: number[] = [];
+    const response = await forwardToCopilot(
+      { model: "gemini-4-neon", stream: true },
+      { fetchImpl, sleep: async (ms) => void waits.push(ms) },
+    );
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe("data: ok\n\n");
+    expect(waits).toEqual([2000]);
+    expect(calls).toHaveLength(2);
+    expect((calls[0].headers as Record<string, string>).Authorization).toBe("Bearer gho_test");
+  });
+
+  it("returns Copilot's error after the last retry", async () => {
+    const fetchImpl = (async () => new Response("busy", { status: 429 })) as unknown as typeof fetch;
+    const response = await forwardToCopilot({ model: "m" }, { fetchImpl, sleep: async () => {} });
+    expect(response.status).toBe(429);
+  });
+});

@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, type ReactNode } from "react";
 import { useOutsidePress } from "../hooks/useOutsidePress.js";
+import { ReasoningEffortPicker } from "./ReasoningEffortPicker.js";
 import {
   api,
   type CompanionEnv,
@@ -15,6 +16,7 @@ import { queuePendingSession } from "../utils/pending-creation.js";
 import {
   getClaudePermissionMenuOptions,
   CODEX_PERMISSION_MODES,
+  getAntigravityReasoningEffortOptions,
   getCodexReasoningEffortOptions,
   getModelsForBackend,
   getDefaultModel,
@@ -146,6 +148,10 @@ export function NewSessionModal({
   const [codexDefaultModel, setCodexDefaultModel] = useState("");
   const [codexInternetAccess, setCodexInternetAccess] = useState(() => defaults.codexInternetAccess);
   const [codexReasoningEffort, setCodexReasoningEffort] = useState(() => defaults.codexReasoningEffort);
+  /** Antigravity's effort, which Takode's Copilot gateway applies; "" leaves it to Antigravity. */
+  const [antigravityReasoningEffort, setAntigravityReasoningEffort] = useState(
+    () => scopedGetItem("cc-antigravity-reasoning-effort") ?? "",
+  );
   const [codexPermissionMode, setCodexPermissionMode] = useState<CodexPermissionMode>(
     () => defaults.codexPermissionMode,
   );
@@ -180,7 +186,6 @@ export function NewSessionModal({
 
   // Dropdown states
   const [showModelDropdown, setShowModelDropdown] = useState(false);
-  const [showReasoningDropdown, setShowReasoningDropdown] = useState(false);
   const [showCodexPermissionDropdown, setShowCodexPermissionDropdown] = useState(false);
   const [showFolderPicker, setShowFolderPicker] = useState(false);
   const { hosts: remoteHosts, local: localMachine } = useRemoteHosts();
@@ -208,7 +213,6 @@ export function NewSessionModal({
   const [pullError, setPullError] = useState("");
 
   const modelDropdownRef = useRef<HTMLDivElement>(null);
-  const reasoningDropdownRef = useRef<HTMLDivElement>(null);
   const codexPermissionDropdownRef = useRef<HTMLDivElement>(null);
   const envDropdownRef = useRef<HTMLDivElement>(null);
   const branchDropdownRef = useRef<HTMLDivElement>(null);
@@ -250,7 +254,9 @@ export function NewSessionModal({
     claudePermissionModeOverrideRef.current = null;
   }
 
-  function backendDefaultKey(targetBackend: NewSessionBackend): "claude" | "codex" {
+  /** Which Settings defaults a backend takes; Antigravity has none. */
+  function backendDefaultKey(targetBackend: NewSessionBackend): "claude" | "codex" | null {
+    if (targetBackend === "antigravity") return null;
     return targetBackend === "codex" ? "codex" : "claude";
   }
 
@@ -258,8 +264,8 @@ export function NewSessionModal({
     targetBackend: NewSessionBackend,
     nextSettingsDefaults: AppSettings["sessionDefaults"] | null,
   ) {
-    if (!nextSettingsDefaults) return;
     const targetKey = backendDefaultKey(targetBackend);
+    if (!nextSettingsDefaults || !targetKey) return;
     const edits = defaultFieldEditedRef.current;
     const effectiveDefaults = resolveSessionDefaultsForRole(
       nextSettingsDefaults,
@@ -419,10 +425,11 @@ export function NewSessionModal({
     persistGlobalDefault("cc-backend", newBackend);
     setDynamicModels(null);
 
-    if (!settingsDefaults || defaultFieldEditedRef.current.model[backendDefaultKey(newBackend)]) {
+    const defaultKey = backendDefaultKey(newBackend);
+    if (!settingsDefaults || !defaultKey || defaultFieldEditedRef.current.model[defaultKey]) {
       const savedModel = scopedGetItem(`cc-model-${newBackend}`);
       const statics = getModelsForBackend(newBackend);
-      if (savedModel && (statics.some((m) => m.value === savedModel) || newBackend === "codex")) {
+      if (savedModel && (statics.some((m) => m.value === savedModel) || newBackend !== "claude")) {
         setModel(savedModel);
       } else {
         setModel(newBackend === "codex" ? "" : getDefaultModel(newBackend));
@@ -483,7 +490,6 @@ export function NewSessionModal({
 
   // Each dropdown's wrapper holds both its trigger and its menu.
   useOutsidePress([modelDropdownRef], () => setShowModelDropdown(false), open && showModelDropdown);
-  useOutsidePress([reasoningDropdownRef], () => setShowReasoningDropdown(false), open && showReasoningDropdown);
   useOutsidePress(
     [codexPermissionDropdownRef],
     () => setShowCodexPermissionDropdown(false),
@@ -650,7 +656,8 @@ export function NewSessionModal({
 
   function resolveModelOverrideForCreate(): string | undefined {
     const key = backendDefaultKey(backend);
-    if (!defaultFieldEditedRef.current.model[key]) return undefined;
+    // Antigravity has no saved default to fall back to, so its model is always sent.
+    if (key && !defaultFieldEditedRef.current.model[key]) return undefined;
     // A chosen Codex "Default" is sent as "" (not omitted): the server resolves it
     // from the current Codex config instead of a saved or inherited model.
     return model;
@@ -717,6 +724,7 @@ export function NewSessionModal({
         backend === "codex" && defaultFieldEditedRef.current.codexInternetAccess ? codexInternetAccess : undefined,
       codexReasoningEffort:
         backend === "codex" && defaultFieldEditedRef.current.codexReasoningEffort ? codexReasoningEffort : undefined,
+      claudeReasoningEffort: backend === "antigravity" ? antigravityReasoningEffort || undefined : undefined,
       assistantMode: undefined,
       askPermission: effectiveAskPermission,
       role: sessionRole === "leader" ? ("orchestrator" as const) : undefined,
@@ -1261,42 +1269,34 @@ export function NewSessionModal({
                       </NewSessionField>
 
                       <NewSessionField label="Reasoning effort" className="flex-none">
-                        <div className="relative" ref={reasoningDropdownRef}>
-                          <button
-                            onClick={() => setShowReasoningDropdown(!showReasoningDropdown)}
-                            className="flex items-center gap-1.5 px-2 py-1 text-xs rounded-md transition-colors cursor-pointer text-cc-muted hover:text-cc-fg hover:bg-cc-hover"
-                            title="Codex reasoning effort"
-                          >
-                            <span>
-                              {codexReasoningOptions.find((x) => x.value === codexReasoningEffort)?.label || "Default"}
-                            </span>
-                            <svg viewBox="0 0 16 16" fill="currentColor" className="w-3 h-3 opacity-50">
-                              <path d="M4 6l4 4 4-4" />
-                            </svg>
-                          </button>
-                          {showReasoningDropdown && (
-                            <div className="absolute left-0 top-full mt-1 w-40 bg-cc-card border border-cc-border rounded-[10px] shadow-lg z-10 py-1 overflow-hidden">
-                              {codexReasoningOptions.map((effort) => (
-                                <button
-                                  key={effort.value || "default"}
-                                  onClick={() => {
-                                    defaultFieldEditedRef.current.codexReasoningEffort = true;
-                                    setCodexReasoningEffort(effort.value);
-                                    persistGlobalDefault("cc-codex-reasoning-effort", effort.value);
-                                    setShowReasoningDropdown(false);
-                                  }}
-                                  className={`w-full px-3 py-2 text-xs text-left hover:bg-cc-hover transition-colors cursor-pointer ${
-                                    effort.value === codexReasoningEffort ? "text-cc-primary font-medium" : "text-cc-fg"
-                                  }`}
-                                >
-                                  {effort.label}
-                                </button>
-                              ))}
-                            </div>
-                          )}
-                        </div>
+                        <ReasoningEffortPicker
+                          options={codexReasoningOptions}
+                          value={codexReasoningEffort}
+                          title="Codex reasoning effort"
+                          onChange={(effort) => {
+                            defaultFieldEditedRef.current.codexReasoningEffort = true;
+                            setCodexReasoningEffort(effort);
+                            persistGlobalDefault("cc-codex-reasoning-effort", effort);
+                          }}
+                        />
                       </NewSessionField>
                     </div>
+                  </NewSessionConfigSection>
+                )}
+
+                {backend === "antigravity" && (
+                  <NewSessionConfigSection title="Antigravity options">
+                    <NewSessionField label="Reasoning effort" className="flex-none">
+                      <ReasoningEffortPicker
+                        options={getAntigravityReasoningEffortOptions(MODELS, model, antigravityReasoningEffort)}
+                        value={antigravityReasoningEffort}
+                        title="Reasoning effort Takode's Copilot gateway asks the model for"
+                        onChange={(effort) => {
+                          setAntigravityReasoningEffort(effort);
+                          persistGlobalDefault("cc-antigravity-reasoning-effort", effort);
+                        }}
+                      />
+                    </NewSessionField>
                   </NewSessionConfigSection>
                 )}
 
@@ -1734,7 +1734,8 @@ export function NewSessionModal({
                               <button
                                 key={m.value}
                                 onClick={() => {
-                                  defaultFieldEditedRef.current.model[backendDefaultKey(backend)] = true;
+                                  const defaultKey = backendDefaultKey(backend);
+                                  if (defaultKey) defaultFieldEditedRef.current.model[defaultKey] = true;
                                   setModel(m.value);
                                   persistGlobalDefault(`cc-model-${backend}`, m.value);
                                   setShowModelDropdown(false);
@@ -1851,15 +1852,18 @@ export function NewSessionModal({
                     </>
                   )}
                 </button>
-                <button
-                  onClick={() => {
-                    setResumeMode(true);
-                    setError("");
-                  }}
-                  className="w-full py-1.5 text-xs text-cc-muted hover:text-cc-fg transition-colors cursor-pointer"
-                >
-                  Resume from an existing CLI session
-                </button>
+                {/* Antigravity conversations started outside Takode are not listed for resuming. */}
+                {backend !== "antigravity" && (
+                  <button
+                    onClick={() => {
+                      setResumeMode(true);
+                      setError("");
+                    }}
+                    className="w-full py-1.5 text-xs text-cc-muted hover:text-cc-fg transition-colors cursor-pointer"
+                  >
+                    Resume from an existing CLI session
+                  </button>
+                )}
               </div>
             </>
           )}

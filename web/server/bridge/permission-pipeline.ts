@@ -1,7 +1,7 @@
 import type { BackendType, PermissionRequest, PermissionUpdate } from "../session-types.js";
 import { detectLongSleepBashCommand, LONG_SLEEP_DENY_MESSAGE, LONG_SLEEP_REMINDER_TEXT } from "./bash-sleep-policy.js";
 
-export type PermissionRequestBackend = "claude-sdk" | "codex";
+export type PermissionRequestBackend = BackendType;
 
 export interface IncomingPermissionRequest {
   request_id: string;

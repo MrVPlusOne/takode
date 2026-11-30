@@ -1,0 +1,85 @@
+/**
+ * Starting Antigravity sessions: `agy acp` on GitHub Copilot through Takode's
+ * gateway (see `antigravity-copilot-gateway.ts`), on this machine or a host's node.
+ */
+import { spawn } from "node:child_process";
+import { AntigravityAdapter, type AcpProcess } from "./antigravity-adapter.js";
+import { listAntigravityModels } from "./antigravity-copilot-gateway.js";
+import { inheritedLaunchEnv, withNonInteractiveGitEditorEnv } from "./cli-launcher-env.js";
+import { getEnrichedPath } from "./path-resolver.js";
+import type { RecorderManager } from "./recorder.js";
+import type { RemoteSpawnOptions } from "./remote-host/host-link-manager.js";
+import { COMPANION_AUTH_TOKEN_HEADER, COMPANION_SESSION_ID_HEADER } from "./routes/auth.js";
+
+/** The Antigravity CLI, found on each machine's PATH (its installer puts it in `~/.local/bin`). */
+export const ANTIGRAVITY_PROGRAM = "agy";
+/** Where Takode serves the Copilot gateway; Antigravity appends `/v1/chat/completions`. */
+export const ANTIGRAVITY_GATEWAY_PATH = "/api/antigravity/gateway";
+
+/**
+ * Runs `agy acp` with the gateway's address on the port the session's agent
+ * CLIs reach Takode at. A node sets its own API proxy port as `COMPANION_PORT`
+ * when it starts the process, so the address is completed there by the shell.
+ */
+const LAUNCH_SCRIPT = `AGY_LLM_GATEWAY_URL="http://127.0.0.1:$COMPANION_PORT${ANTIGRAVITY_GATEWAY_PATH}" exec "$0" acp`;
+
+export interface AntigravityLaunch {
+  sessionId: string;
+  cwd: string;
+  model?: string;
+  permissionMode?: string;
+  cliSessionId?: string;
+  instructions?: string;
+  /** The session's environment, with its Takode identity (`COMPANION_SESSION_ID`, `COMPANION_AUTH_TOKEN`, `COMPANION_PORT`). */
+  env: Record<string, string | undefined>;
+  /** Start the process through a host's node; absent to start it here. */
+  startOnNode?: (options: RemoteSpawnOptions) => AcpProcess;
+  recorder?: RecorderManager | null;
+  onBackendExit: (adapter: AntigravityAdapter, error: string) => void;
+}
+
+/** Create the adapter of an Antigravity session, which starts its process. */
+export async function launchAntigravity(launch: AntigravityLaunch): Promise<AntigravityAdapter> {
+  const models = (await listAntigravityModels()).map((model) => model.value);
+  if (launch.model && !models.includes(launch.model)) models.unshift(launch.model);
+  // Like Claude's launch: the server's own environment, the session's, and an enriched PATH
+  // (a remote host replaces machine-specific values such as PATH and HOME with its own).
+  const env = withNonInteractiveGitEditorEnv({
+    ...inheritedLaunchEnv(process.env),
+    ...launch.env,
+    PATH: getEnrichedPath(),
+    AGY_LLM_GATEWAY_API_KEY: "takode",
+    AGY_LLM_GATEWAY_WIRE_PROTOCOL: "openai",
+    AGY_LLM_GATEWAY_HEADERS: JSON.stringify({
+      [COMPANION_SESSION_ID_HEADER]: launch.env.COMPANION_SESSION_ID ?? launch.sessionId,
+      [COMPANION_AUTH_TOKEN_HEADER]: launch.env.COMPANION_AUTH_TOKEN ?? "",
+    }),
+    ...(models.length > 0 ? { AGY_LLM_GATEWAY_MODELS: models.join(",") } : {}),
+  });
+  const spawnOptions: RemoteSpawnOptions = {
+    command: "sh",
+    args: ["-c", LAUNCH_SCRIPT, ANTIGRAVITY_PROGRAM],
+    cwd: launch.cwd,
+    env,
+    // Commands Antigravity runs end with it.
+    group: true,
+  };
+  const adapter: AntigravityAdapter = new AntigravityAdapter(launch.sessionId, {
+    cwd: launch.cwd,
+    model: launch.model,
+    permissionMode: launch.permissionMode,
+    cliSessionId: launch.cliSessionId,
+    instructions: launch.instructions,
+    recorder: launch.recorder,
+    start: () =>
+      launch.startOnNode
+        ? launch.startOnNode(spawnOptions)
+        : (spawn("sh", spawnOptions.args, {
+            cwd: launch.cwd,
+            env,
+            stdio: ["pipe", "pipe", "pipe"],
+          }) as unknown as AcpProcess),
+    onBackendExit: (error) => launch.onBackendExit(adapter, error),
+  });
+  return adapter;
+}

@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { getServerId } from "./settings-manager.js";
 import { deriveAskPermissionForMode, normalizeClaudePermissionMode } from "../shared/permission-modes.js";
 
-export type NewSessionBackend = "claude" | "codex";
+export type NewSessionBackend = "claude" | "codex" | "antigravity";
 
 export interface NewSessionDefaults {
   backend: NewSessionBackend;
@@ -92,7 +92,7 @@ function normalizeMode(backend: NewSessionBackend, value: unknown, askPermission
 function normalizeDefaults(input: unknown): NewSessionDefaults | null {
   if (!input || typeof input !== "object" || Array.isArray(input)) return null;
   const raw = input as Record<string, unknown>;
-  const backend = raw.backend === "codex" ? "codex" : "claude";
+  const backend: NewSessionBackend = raw.backend === "codex" || raw.backend === "antigravity" ? raw.backend : "claude";
   const rawAskPermission = raw.askPermission !== false;
   const rawMode = normalizeString(raw.mode);
   const mode = normalizeMode(backend, raw.mode, rawAskPermission);

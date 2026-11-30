@@ -943,8 +943,8 @@ launcher.onCodexAdapterCreated((sessionId, adapter) => {
   wsBridge.attachCodexAdapter(sessionId, adapter);
 });
 
-launcher.onClaudeSdkAdapterCreated((sessionId, adapter) => {
-  wsBridge.attachClaudeSdkAdapter(sessionId, adapter);
+launcher.onClaudeSdkAdapterCreated((sessionId, adapter, backend) => {
+  wsBridge.attachClaudeSdkAdapter(sessionId, adapter, backend);
 });
 
 launcher.onModelProvenanceMigrationCallback((sessionId, migration) => {

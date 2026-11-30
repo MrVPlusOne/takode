@@ -1,3 +1,4 @@
+import { usesSdkAdapter } from "../backend-type.js";
 import { questConversationThreads, topicViewMembers } from "../topic-views.js";
 import { serverWorkAdmission } from "../server-work-admission.js";
 import { isInactiveCodexRecoverySource } from "./codex-interrupted-turn-recovery.js";
@@ -171,7 +172,7 @@ export interface BrowserTransportSocketLike {
 export interface BrowserTransportSessionLike {
   id: string;
   searchDataOnly?: boolean;
-  backendType: "claude" | "codex" | "claude-sdk";
+  backendType: "claude" | "codex" | "claude-sdk" | "antigravity";
   browserSockets: Set<unknown>;
   messageHistory: BrowserIncomingMessage[];
   frozenCount: number;
@@ -228,7 +229,7 @@ export interface BrowserTransportStateLike {
 export interface BrowserTransportLauncherInfo {
   isOrchestrator?: boolean;
   state?: string;
-  backendType?: "claude" | "codex" | "claude-sdk";
+  backendType?: "claude" | "codex" | "claude-sdk" | "antigravity";
   killedByIdleManager?: boolean;
   archived?: boolean;
 }
@@ -392,7 +393,7 @@ export function handleBrowserOpen(
   const hasBackendAttached = deps.backendAttached(session);
   if (!hasBackendAttached) {
     if (launcherInfo?.state === "starting") {
-      if (launcherInfo.backendType === "claude-sdk") {
+      if (usesSdkAdapter(launcherInfo.backendType)) {
         sendToBrowser(ws, { type: "backend_connected" } as BrowserIncomingMessage);
       } else {
         sendToBrowser(ws, { type: "backend_disconnected" } as BrowserIncomingMessage);
@@ -789,7 +790,7 @@ export function injectUserMessage(
     }
   }
 
-  const sdkAdapterMissingBeforeRoute = session.backendType === "claude-sdk" && !session.claudeSdkAdapter;
+  const sdkAdapterMissingBeforeRoute = usesSdkAdapter(session.backendType) && !session.claudeSdkAdapter;
   const pendingCodexCountBefore = session.pendingCodexInputs.length;
   const hadRouteInFlight = hasSessionRouteInFlight(session.id, deps);
   const serializeForCatalog = hasPendingMemoryCatalog(session);

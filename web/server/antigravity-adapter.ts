@@ -1,0 +1,546 @@
+/**
+ * Antigravity adapter: drives `agy acp`, Antigravity's Agent Client Protocol
+ * server (newline-delimited JSON-RPC over stdio), and presents it to the bridge
+ * as a Claude-protocol adapter (see `usesSdkAdapter`): ACP updates become the
+ * Claude-shaped messages of `antigravity-acp-translator.ts`, permission
+ * requests become Takode permission prompts, and Takode's input becomes
+ * `session/prompt` calls.
+ *
+ * Antigravity folds a prompt sent during a running turn into that turn (the
+ * earlier `session/prompt` call returns at once), so one result closes the turn
+ * once no prompt is outstanding.
+ */
+import { randomUUID } from "node:crypto";
+import type { Readable, Writable } from "node:stream";
+import type { EventEmitter } from "node:events";
+import { serverWorkAdmission } from "./server-work-admission.js";
+import { AcpToClaudeTranslator, type AcpPromptUsage, type AcpSessionUpdate } from "./antigravity-acp-translator.js";
+import type { BrowserIncomingMessage, BrowserOutgoingMessage, PermissionRequest } from "./session-types.js";
+import type { RecorderManager } from "./recorder.js";
+import type { ClaudeModelSwitchOutcome } from "./claude-sdk-adapter.js";
+import type {
+  BackendAdapter,
+  ClaudeTurnAwareAdapter,
+  PendingOutgoingAwareAdapter,
+} from "./bridge/adapter-interface.js";
+
+/** A started `agy acp` process: a local child or a process on a host's node. */
+export type AcpProcess = EventEmitter & {
+  stdin: Writable | null;
+  stdout: Readable | null;
+  stderr?: Readable | null;
+  kill(signal?: NodeJS.Signals): boolean;
+};
+
+export interface AntigravityAdapterOptions {
+  cwd: string;
+  model?: string;
+  /** Takode permission mode; `plan` and `acceptEdits` select Antigravity's own modes. */
+  permissionMode?: string;
+  /** Antigravity conversation to resume. */
+  cliSessionId?: string;
+  /** Takode's instructions, appended to Antigravity's system prompt of a new conversation. */
+  instructions?: string;
+  /** Start the Antigravity process. */
+  start: () => AcpProcess;
+  recorder?: RecorderManager | null;
+  /** Called once when the process fails to start or ends unexpectedly (not on `disconnect()`). */
+  onBackendExit?: (error: string) => void;
+}
+
+export interface AntigravitySessionMeta {
+  cliSessionId?: string;
+  model?: string;
+}
+
+interface PendingPermission {
+  acpRequestId: string | number;
+  options: Array<{ optionId: string; kind?: string }>;
+}
+
+/** How often a running tool call reports progress, so a long command is not taken for a stuck turn. */
+const TOOL_PROGRESS_INTERVAL_MS = 30_000;
+/** How long Antigravity may take to answer a setup call. */
+const SETUP_CALL_TIMEOUT_MS = 120_000;
+
+export class AntigravityAdapter
+  implements BackendAdapter<AntigravitySessionMeta>, PendingOutgoingAwareAdapter, ClaudeTurnAwareAdapter
+{
+  /** Settles true once Antigravity is ready for prompts, false if startup failed. */
+  readonly started: Promise<boolean>;
+  startError?: string;
+  private settleStarted: (started: boolean) => void = () => {};
+  private proc: AcpProcess | null = null;
+  private acpSessionId = "";
+  private model: string;
+  private connected = false;
+  private nextRequestId = 1;
+  private calls = new Map<number, { resolve: (result: any) => void; reject: (error: Error) => void }>();
+  private pendingPermissions = new Map<string, PendingPermission>();
+  private pendingOutgoing: BrowserOutgoingMessage[] = [];
+  /** `session/prompt` calls Antigravity has not answered yet. */
+  private outstandingPrompts = 0;
+  private progressTimer: ReturnType<typeof setInterval> | null = null;
+  private readonly translator: AcpToClaudeTranslator;
+  private browserMessageCb: ((msg: BrowserIncomingMessage) => void) | null = null;
+  private sessionMetaCb: ((meta: AntigravitySessionMeta) => void) | null = null;
+  private disconnectCb: (() => void) | null = null;
+  private connectCb: (() => void) | null = null;
+  private initErrorCb: ((error: string) => void) | null = null;
+  private modelSwitchCb: ((outcome: ClaudeModelSwitchOutcome) => void) | null = null;
+
+  constructor(
+    private readonly sessionId: string,
+    private readonly options: AntigravityAdapterOptions,
+  ) {
+    this.model = options.model ?? "";
+    this.translator = new AcpToClaudeTranslator(
+      () => this.acpSessionId,
+      () => this.model,
+    );
+    this.started = new Promise((resolve) => {
+      this.settleStarted = resolve;
+    });
+    this.initialize().catch((err) => {
+      const error = err instanceof Error ? err.message : String(err);
+      console.error(`[antigravity-adapter] Init failed for session ${sessionId}: ${error}`);
+      this.startError = error;
+      this.settleStarted(false);
+      this.stopProcess();
+      this.options.onBackendExit?.(error);
+      this.initErrorCb?.(error);
+    });
+  }
+
+  sendBrowserMessage(msg: BrowserOutgoingMessage): boolean {
+    if (serverWorkAdmission.isStopping()) return false;
+    if (!this.connected) {
+      this.pendingOutgoing.push(msg);
+      return false;
+    }
+    return this.dispatchOutgoing(msg);
+  }
+
+  onBrowserMessage(cb: (msg: BrowserIncomingMessage) => void): void {
+    this.browserMessageCb = cb;
+  }
+
+  onSessionMeta(cb: (meta: AntigravitySessionMeta) => void): void {
+    this.sessionMetaCb = cb;
+  }
+
+  onDisconnect(cb: () => void): void {
+    this.disconnectCb = cb;
+  }
+
+  onConnect(cb: () => void): void {
+    this.connectCb = cb;
+  }
+
+  onInitError(cb: (error: string) => void): void {
+    this.initErrorCb = cb;
+  }
+
+  /** Called when Antigravity accepted or refused a model switch. */
+  onModelSwitch(cb: (outcome: ClaudeModelSwitchOutcome) => void): void {
+    this.modelSwitchCb = cb;
+  }
+
+  /** Antigravity compacts on its own; the bridge's compact requests do not apply. */
+  onCompactRequested(_cb: () => void): void {}
+
+  isConnected(): boolean {
+    return this.connected;
+  }
+
+  hasTurnInFlight(): boolean {
+    return this.outstandingPrompts > 0;
+  }
+
+  discardPendingUserMessages(): number {
+    const kept = this.pendingOutgoing.filter((msg) => msg.type !== "user_message");
+    const discarded = this.pendingOutgoing.length - kept.length;
+    this.pendingOutgoing = kept;
+    return discarded;
+  }
+
+  drainPendingOutgoing(): BrowserOutgoingMessage[] {
+    return this.pendingOutgoing.splice(0);
+  }
+
+  async disconnect(): Promise<void> {
+    this.connected = false;
+    this.outstandingPrompts = 0;
+    this.stopProgress();
+    this.pendingPermissions.clear();
+    this.stopProcess();
+  }
+
+  // ─── Startup ────────────────────────────────────────────────────────────────
+
+  private async initialize(): Promise<void> {
+    if (serverWorkAdmission.isStopping()) {
+      this.settleStarted(false);
+      return;
+    }
+    const proc = this.options.start();
+    this.proc = proc;
+    proc.once("error", (err: unknown) => {
+      this.startError = err instanceof Error ? err.message : String(err);
+      this.handleDisconnect(`Antigravity failed: ${this.startError}`);
+    });
+    proc.once("exit", (code: number | null, signal: string | null) => {
+      // 127: the shell found no `agy` on the machine's PATH.
+      const reason =
+        code === 127
+          ? "The Antigravity CLI (`agy`) is not installed on the session's machine"
+          : `Antigravity exited (${signal ?? `code ${code}`})`;
+      this.handleDisconnect(reason);
+    });
+    proc.stderr?.on("data", (chunk: Buffer) => {
+      const text = chunk.toString("utf-8").trim();
+      if (text) console.warn(`[antigravity-adapter] ${this.sessionId.slice(0, 8)} stderr: ${text.slice(0, 2000)}`);
+    });
+    this.readLines(proc);
+
+    await this.call("initialize", {
+      protocolVersion: 1,
+      clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+    });
+    const session = await this.openSession();
+    this.acpSessionId = session.sessionId;
+    const currentModel = session.models?.currentModelId;
+    if (this.options.model && this.options.model !== currentModel) {
+      await this.call("session/set_model", { sessionId: this.acpSessionId, modelId: this.options.model });
+    } else if (!this.options.model && currentModel) {
+      this.model = currentModel;
+    }
+    const mode = acpModeFor(this.options.permissionMode);
+    if (mode !== session.modes?.currentModeId) {
+      await this.call("session/set_mode", { sessionId: this.acpSessionId, modeId: mode });
+    }
+
+    this.sessionMetaCb?.({ cliSessionId: this.acpSessionId, model: this.model });
+    this.emit({
+      type: "session_init",
+      session: {
+        session_id: this.acpSessionId,
+        model: this.model,
+        cwd: this.options.cwd,
+        tools: [],
+        permissionMode: this.options.permissionMode || "default",
+        mcp_servers: [],
+        agents: [],
+        slash_commands: [],
+        skills: [],
+      },
+    } as unknown as BrowserIncomingMessage);
+    this.connected = true;
+    this.settleStarted(true);
+    console.log(
+      `[antigravity-adapter] Session ${this.sessionId} ready (conversation ${this.acpSessionId}, model ${this.model || "default"})`,
+    );
+    this.connectCb?.();
+    for (const msg of this.pendingOutgoing.splice(0)) this.dispatchOutgoing(msg);
+  }
+
+  /** Resume the saved conversation, or start one with Takode's instructions when there is none or it is gone. */
+  private async openSession(): Promise<{ sessionId: string; models?: any; modes?: any }> {
+    const base = { cwd: this.options.cwd, mcpServers: [] };
+    if (this.options.cliSessionId) {
+      try {
+        const resumed = await this.call("session/resume", { ...base, sessionId: this.options.cliSessionId });
+        return { ...resumed, sessionId: this.options.cliSessionId };
+      } catch (err) {
+        console.warn(
+          `[antigravity-adapter] Could not resume conversation ${this.options.cliSessionId} for session ${this.sessionId}; starting a new one:`,
+          err instanceof Error ? err.message : err,
+        );
+      }
+    }
+    return this.call("session/new", {
+      ...base,
+      ...(this.options.instructions
+        ? { _meta: { antigravity: { systemPrompt: { append: this.options.instructions } } } }
+        : {}),
+    });
+  }
+
+  // ─── Outgoing ───────────────────────────────────────────────────────────────
+
+  private dispatchOutgoing(msg: BrowserOutgoingMessage): boolean {
+    if (!this.connected) return false;
+    switch (msg.type) {
+      case "user_message": {
+        const content = (msg as { content?: unknown }).content;
+        if (typeof content !== "string" || !content) return true;
+        this.prompt(content);
+        return true;
+      }
+      case "permission_response": {
+        const response = msg as { request_id: string; behavior: string };
+        const pending = this.pendingPermissions.get(response.request_id);
+        if (!pending) return true;
+        this.pendingPermissions.delete(response.request_id);
+        const wanted = response.behavior === "allow" ? "allow_once" : "reject_once";
+        const option =
+          pending.options.find((o) => o.kind === wanted) ??
+          pending.options.find((o) => o.kind?.startsWith(response.behavior === "allow" ? "allow" : "reject"));
+        this.respond(
+          pending.acpRequestId,
+          option
+            ? { outcome: { outcome: "selected", optionId: option.optionId } }
+            : { outcome: { outcome: "cancelled" } },
+        );
+        return true;
+      }
+      case "interrupt":
+        this.notify("session/cancel", { sessionId: this.acpSessionId });
+        // ACP: a cancelled turn's open permission requests are answered as cancelled.
+        for (const [requestId, pending] of this.pendingPermissions) {
+          this.respond(pending.acpRequestId, { outcome: { outcome: "cancelled" } });
+          this.emit({ type: "control_cancel_request", request_id: requestId } as unknown as BrowserIncomingMessage);
+        }
+        this.pendingPermissions.clear();
+        return true;
+      case "set_permission_mode":
+        this.call("session/set_mode", {
+          sessionId: this.acpSessionId,
+          modeId: acpModeFor((msg as { mode: string }).mode),
+        }).catch((err) => console.error(`[antigravity-adapter] set_mode failed for ${this.sessionId}:`, err));
+        return true;
+      case "set_model": {
+        const model = (msg as { model: string }).model;
+        this.call("session/set_model", { sessionId: this.acpSessionId, modelId: model }).then(
+          () => {
+            this.model = model;
+            this.modelSwitchCb?.({ model, accepted: true });
+          },
+          (err: Error) => {
+            console.error(`[antigravity-adapter] set_model failed for ${this.sessionId}:`, err.message);
+            this.modelSwitchCb?.({ model, accepted: false, error: err.message });
+          },
+        );
+        return true;
+      }
+      // The Copilot gateway applies the session's effort to every request, so a change needs nothing here.
+      case "set_claude_reasoning_effort":
+        return true;
+      // Takode starts Antigravity without MCP servers of its own; Antigravity's own config still applies.
+      case "mcp_get_status":
+        this.emit({ type: "mcp_status", servers: [] } as unknown as BrowserIncomingMessage);
+        return true;
+      case "mcp_toggle":
+      case "mcp_reconnect":
+      case "mcp_sign_in":
+      case "mcp_sign_in_callback":
+      case "mcp_set_servers":
+        // Consumed: an unhandled message would be queued again on every reconnect.
+        this.emit({
+          type: "error",
+          message: "Managing MCP servers from Takode is not supported for Antigravity sessions.",
+        } as unknown as BrowserIncomingMessage);
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private prompt(text: string): void {
+    if (this.outstandingPrompts === 0) this.translator.startTurn();
+    this.outstandingPrompts++;
+    this.startProgress();
+    this.call("session/prompt", { sessionId: this.acpSessionId, prompt: [{ type: "text", text }] }).then(
+      (result: { stopReason?: string; usage?: AcpPromptUsage }) => this.promptSettled(result ?? {}),
+      (err: Error) => this.promptSettled({ error: err.message }),
+    );
+  }
+
+  private promptSettled(outcome: { stopReason?: string; usage?: AcpPromptUsage; error?: string }): void {
+    if (this.outstandingPrompts === 0) return;
+    this.outstandingPrompts--;
+    // A later prompt continues this turn.
+    if (this.outstandingPrompts > 0) return;
+    this.stopProgress();
+    for (const msg of this.translator.finishTurn(outcome)) this.emit(msg);
+  }
+
+  // ─── Incoming ───────────────────────────────────────────────────────────────
+
+  private handleNotification(method: string, params: any): void {
+    if (method !== "session/update" || !params?.update) return;
+    const update = params.update as AcpSessionUpdate;
+    // Updates after a turn's result (a cancelled command reporting its end) belong to that
+    // turn; shown now they would open a turn no result ever closes. Context usage still counts.
+    if (this.outstandingPrompts === 0 && update.sessionUpdate !== "usage_update") return;
+    for (const msg of this.translator.update(update)) this.emit(msg);
+  }
+
+  private handleRequest(id: string | number, method: string, params: any): void {
+    if (method !== "session/request_permission") {
+      this.respondError(id, -32601, `Takode does not provide ${method}`);
+      return;
+    }
+    const requestId = randomUUID();
+    const { messages, mapped, toolUseId } = this.translator.permissionToolCall(params?.toolCall ?? {});
+    for (const msg of messages) this.emit(msg);
+    // Registered before the prompt goes out: the bridge may approve it synchronously (Full access).
+    this.pendingPermissions.set(requestId, {
+      acpRequestId: id,
+      options: Array.isArray(params?.options) ? params.options : [],
+    });
+    const request: PermissionRequest = {
+      request_id: requestId,
+      tool_name: mapped.name,
+      input: mapped.input,
+      tool_use_id: toolUseId || randomUUID(),
+      timestamp: Date.now(),
+      ...(typeof params?.toolCall?.title === "string" ? { description: params.toolCall.title } : {}),
+    };
+    this.emit({ type: "permission_request", request } as unknown as BrowserIncomingMessage);
+  }
+
+  // ─── JSON-RPC over stdio ────────────────────────────────────────────────────
+
+  private readLines(proc: AcpProcess): void {
+    let buffered = "";
+    proc.stdout?.setEncoding("utf-8");
+    proc.stdout?.on("data", (chunk: string) => {
+      buffered += chunk;
+      let newline = buffered.indexOf("\n");
+      while (newline >= 0) {
+        const line = buffered.slice(0, newline).trim();
+        buffered = buffered.slice(newline + 1);
+        if (line) this.handleLine(line);
+        newline = buffered.indexOf("\n");
+      }
+    });
+  }
+
+  private handleLine(line: string): void {
+    this.options.recorder?.record(this.sessionId, "in", line, "cli", "antigravity", this.options.cwd);
+    let msg: any;
+    try {
+      msg = JSON.parse(line);
+    } catch {
+      console.warn(`[antigravity-adapter] Ignoring non-JSON output for ${this.sessionId}: ${line.slice(0, 200)}`);
+      return;
+    }
+    if (typeof msg.method === "string") {
+      if (msg.id !== undefined) this.handleRequest(msg.id, msg.method, msg.params);
+      else this.handleNotification(msg.method, msg.params);
+      return;
+    }
+    const call = typeof msg.id === "number" ? this.calls.get(msg.id) : undefined;
+    if (!call) return;
+    this.calls.delete(msg.id);
+    if (msg.error) call.reject(new Error(msg.error.message ?? JSON.stringify(msg.error)));
+    else call.resolve(msg.result);
+  }
+
+  private call(method: string, params: Record<string, unknown>): Promise<any> {
+    const id = this.nextRequestId++;
+    return new Promise((resolve, reject) => {
+      // Prompts run as long as the turn; setup calls must answer.
+      const timer =
+        method === "session/prompt"
+          ? null
+          : setTimeout(() => {
+              if (this.calls.delete(id)) reject(new Error(`Antigravity did not answer ${method}`));
+            }, SETUP_CALL_TIMEOUT_MS);
+      this.calls.set(id, {
+        resolve: (result) => {
+          if (timer) clearTimeout(timer);
+          resolve(result);
+        },
+        reject: (error) => {
+          if (timer) clearTimeout(timer);
+          reject(error);
+        },
+      });
+      this.write({ jsonrpc: "2.0", id, method, params });
+    });
+  }
+
+  private notify(method: string, params: Record<string, unknown>): void {
+    this.write({ jsonrpc: "2.0", method, params });
+  }
+
+  private respond(id: string | number, result: unknown): void {
+    this.write({ jsonrpc: "2.0", id, result });
+  }
+
+  private respondError(id: string | number, code: number, message: string): void {
+    this.write({ jsonrpc: "2.0", id, error: { code, message } });
+  }
+
+  private write(message: Record<string, unknown>): void {
+    const line = JSON.stringify(message);
+    this.options.recorder?.record(this.sessionId, "out", line, "cli", "antigravity", this.options.cwd);
+    this.proc?.stdin?.write(`${line}\n`);
+  }
+
+  // ─── Helpers ────────────────────────────────────────────────────────────────
+
+  private emit(msg: BrowserIncomingMessage): void {
+    this.browserMessageCb?.(msg);
+  }
+
+  private startProgress(): void {
+    if (this.progressTimer) return;
+    this.progressTimer = setInterval(() => {
+      for (const call of this.translator.runningToolCalls()) {
+        this.emit({
+          type: "tool_progress",
+          tool_use_id: call.id,
+          tool_name: call.name,
+          parent_tool_use_id: call.parentToolUseId,
+          elapsed_time_seconds: call.elapsedSeconds,
+          uuid: randomUUID(),
+          session_id: this.acpSessionId,
+        } as unknown as BrowserIncomingMessage);
+      }
+    }, TOOL_PROGRESS_INTERVAL_MS);
+  }
+
+  private stopProgress(): void {
+    if (this.progressTimer) clearInterval(this.progressTimer);
+    this.progressTimer = null;
+  }
+
+  private stopProcess(): void {
+    const proc = this.proc;
+    this.proc = null;
+    try {
+      proc?.stdin?.end();
+      proc?.kill("SIGTERM");
+    } catch {
+      /* already gone */
+    }
+  }
+
+  private handleDisconnect(error: string): void {
+    for (const [, call] of this.calls) call.reject(new Error(error));
+    this.calls.clear();
+    if (!this.proc) return; // disconnect() ended it on purpose
+    this.proc = null;
+    const wasConnected = this.connected;
+    this.connected = false;
+    this.outstandingPrompts = 0;
+    this.stopProgress();
+    this.pendingPermissions.clear();
+    if (!wasConnected) this.startError ??= error;
+    this.settleStarted(false);
+    if (!wasConnected) return; // startup reports its own failure
+    console.warn(`[antigravity-adapter] Session ${this.sessionId} lost Antigravity: ${error}`);
+    this.options.onBackendExit?.(error);
+    this.disconnectCb?.();
+  }
+}
+
+/** Antigravity's mode for a Takode permission mode; Full access is Takode approving every request. */
+export function acpModeFor(permissionMode: string | undefined): "default" | "accept-edits" | "plan" {
+  if (permissionMode === "plan") return "plan";
+  if (permissionMode === "acceptEdits") return "accept-edits";
+  return "default";
+}

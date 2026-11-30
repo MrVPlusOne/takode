@@ -1,3 +1,4 @@
+import { backendLabel } from "../utils/backend-identity.js";
 import type { SidebarSessionItem as SessionItemType } from "../utils/sidebar-session-item.js";
 import type { SessionTaskEntry } from "../../server/session-types.js";
 import { useRef, useLayoutEffect, useMemo, useEffect } from "react";
@@ -183,8 +184,9 @@ export function SessionHoverCard({
   const label = resolvedSessionName || s.model || shortId;
   const model = sessionVm?.model || s.model || "";
   const backendType = effectiveBackendType ?? "claude-sdk";
-  const backendLabel = backendType === "codex" ? "Codex" : "Claude";
-  const backendToneClass = backendType === "codex" ? "text-blue-500" : "text-[#D97757]";
+  const backendName = backendLabel(backendType);
+  const backendToneClass =
+    backendType === "codex" ? "text-blue-500" : backendType === "antigravity" ? "text-sky-500" : "text-[#D97757]";
   const createdAtLabel = s.createdAt > 0 ? new Date(s.createdAt).toLocaleString() : "Unknown";
   const taskEntries = (taskHistory ?? []).map((task) => ({
     ...task,
@@ -343,7 +345,7 @@ export function SessionHoverCard({
             </span>
           </div>
           <div className="flex items-center gap-1.5 mt-0.5">
-            <span className={`text-[11px] font-medium ${backendToneClass}`}>{backendLabel}</span>
+            <span className={`text-[11px] font-medium ${backendToneClass}`}>{backendName}</span>
             {model && (
               <>
                 <span className="text-cc-muted/40 text-[10px]">&middot;</span>

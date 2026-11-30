@@ -147,7 +147,7 @@ export const MessageBubble = memo(function MessageBubble({
   onSelectThread?: (threadKey: string) => void;
   showSideChatActions?: boolean;
   interactionMode?: "default" | "read-only";
-  backendType?: "claude" | "codex" | "claude-sdk";
+  backendType?: "claude" | "codex" | "claude-sdk" | "antigravity";
   toolResultOverrides?: ReadonlyMap<string, ToolResultPreview>;
   toolResultScope?: ToolResultScope;
   questLinkSurface?: QuestLinkSurface;

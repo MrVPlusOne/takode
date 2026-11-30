@@ -1,3 +1,4 @@
+import { usesSdkAdapter } from "../backend-type.js";
 import type { BrowserIncomingMessage } from "../session-types.js";
 import { inferContextWindowFromModel } from "./context-usage.js";
 import type { ClaudeModelSwitchOutcome } from "../claude-sdk-adapter.js";
@@ -34,7 +35,8 @@ export function handleSetModel(
   requestedModel: string,
   deps: Pick<AdapterBrowserRoutingDeps, "getLauncherSessionInfo" | "broadcastToBrowsers" | "persistSession">,
 ): void {
-  const model = catalogClaudeModelId(requestedModel);
+  // Antigravity names Copilot's models, which Claude's catalog spellings must not rewrite.
+  const model = session.backendType === "antigravity" ? requestedModel : catalogClaudeModelId(requestedModel);
   const launchInfo = deps.getLauncherSessionInfo(session.id);
   if (launchInfo) launchInfo.model = model;
   if (session.claudeSdkAdapter) {
@@ -445,7 +447,7 @@ export function handleSetAskPermission(
     session: { askPermission, permissionMode: newMode, uiMode },
   });
   deps.persistSession(session);
-  if (session.backendType === "claude-sdk" && session.claudeSdkAdapter) {
+  if (usesSdkAdapter(session.backendType) && session.claudeSdkAdapter) {
     session.claudeSdkAdapter.sendBrowserMessage({ type: "set_permission_mode", mode: newMode });
     const launchInfo = deps.getLauncherSessionInfo(session.id);
     if (launchInfo) launchInfo.permissionMode = newMode;

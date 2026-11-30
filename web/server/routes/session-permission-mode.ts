@@ -22,7 +22,9 @@ export function resolveCodexSandboxForPermissionMode(permissionMode: string): La
 
 function resolvePermissionBackend(backendType: string | undefined): "claude" | "codex" | null {
   if (backendType === "codex") return "codex";
-  if (!backendType || backendType === "claude" || backendType === "claude-sdk") return "claude";
+  // Antigravity sessions take Claude's modes: the bridge approves by mode and the adapter maps Plan and Accept edits.
+  if (!backendType || backendType === "claude" || backendType === "claude-sdk" || backendType === "antigravity")
+    return "claude";
   return null;
 }
 

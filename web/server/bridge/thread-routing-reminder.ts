@@ -1,3 +1,4 @@
+import { usesSdkAdapter } from "../backend-type.js";
 import { recordMonitoredThreadResult } from "../thread-monitoring.js";
 import { owedSideQuests, type OwedSideQuest } from "../side-quest.js";
 import { describeClosestThreads, isUnknownThreadKey } from "../topic-views.js";
@@ -90,8 +91,9 @@ export function leaderTurnObservedHistoryLength(
   // and the CLI folds it into the running turn; its "queued" turns are drained
   // unstarted at the result. That input is therefore visible to later answers
   // in the same turn, unlike Codex input that waits for a later turn.
-  const inlineQueuedIndexes =
-    session.backendType === "claude-sdk" ? (session.queuedTurnUserMessageIds ?? []).flat() : [];
+  const inlineQueuedIndexes = usesSdkAdapter(session.backendType)
+    ? (session.queuedTurnUserMessageIds ?? []).flat()
+    : [];
   const indexes = [...(session.userMessageIdsThisTurn ?? []), ...inlineQueuedIndexes].filter(
     (value) => Number.isInteger(value) && value >= 0 && value < historyLimit,
   );

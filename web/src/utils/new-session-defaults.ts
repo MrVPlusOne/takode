@@ -11,9 +11,9 @@ import {
   type CodexPermissionMode,
 } from "./backends.js";
 
-export type NewSessionBackend = "claude" | "codex";
+export type NewSessionBackend = "claude" | "codex" | "antigravity";
 
-const VALID_BACKENDS = new Set<NewSessionBackend>(["claude", "codex"]);
+const VALID_BACKENDS = new Set<NewSessionBackend>(["claude", "codex", "antigravity"]);
 
 export interface NewSessionDefaults {
   backend: NewSessionBackend;

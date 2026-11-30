@@ -242,13 +242,16 @@ describe("folder and repo routes for a remote host", () => {
 
     const res = await app.request(`/api/backends?host=${hostId}`);
     expect(res.status).toBe(200);
+    // Antigravity's `agy` is found on the test machine's own PATH, so only its entry is checked.
     expect(await res.json()).toEqual([
       { id: "claude", name: "Claude", available: false },
       { id: "codex", name: "Codex", available: true },
+      { id: "antigravity", name: "Antigravity", available: expect.any(Boolean) },
     ]);
+    // Antigravity's CLI is looked up by its program name on the host's PATH.
     expect(request).toHaveBeenCalledWith(
       hostId,
-      { kind: "operation", name: "findPrograms", args: [[join(dir, "missing-claude"), join(dir, "codex")]] },
+      { kind: "operation", name: "findPrograms", args: [[join(dir, "missing-claude"), join(dir, "codex"), "agy"]] },
       expect.any(Number),
     );
   });

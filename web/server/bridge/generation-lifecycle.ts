@@ -1,3 +1,4 @@
+import { usesSdkAdapter } from "../backend-type.js";
 import { sessionTag } from "../session-tag.js";
 import type { ActiveCodexReasoningPreview, ActiveTurnRoute, TakodeTurnEndEventData } from "../session-types.js";
 import {
@@ -825,7 +826,7 @@ export function runStuckSessionWatchdogSweep<S extends StuckWatchdogSession>(
     // answering (such as one handed over dead after a restart). Retrying on it would stall every
     // later turn the same way, so the backend starts afresh; a slow turn always shows some output.
     const silentClaudeBackend =
-      session.backendType === "claude-sdk" && cliConnected && session.lastCliMessageAt < session.generationStartedAt;
+      usesSdkAdapter(session.backendType) && cliConnected && session.lastCliMessageAt < session.generationStartedAt;
     console.warn(
       `[ws-bridge] Auto-recovering stuck session ${sessionTag(session.id)} ` +
         `(${Math.round(elapsed / 1000)}s stuck, CLI ${cliConnected ? "connected" : "disconnected"}` +

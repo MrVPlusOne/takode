@@ -80,9 +80,9 @@ export interface RouteContext {
 
   ROUTES_DIR: string;
   WEB_DIR: string;
-  buildOrchestratorSystemPrompt: (backend: "claude" | "codex" | "claude-sdk") => string;
+  buildOrchestratorSystemPrompt: (backend: "claude" | "codex" | "claude-sdk" | "antigravity") => string;
   resolveInitialModeState: (
-    backend: "claude" | "codex" | "claude-sdk",
+    backend: "claude" | "codex" | "claude-sdk" | "antigravity",
     requestedPermissionMode: unknown,
     askPermissionRequested: boolean,
   ) => InitialModeState;

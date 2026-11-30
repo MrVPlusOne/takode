@@ -1,3 +1,4 @@
+import { backendLabel } from "../utils/backend-identity.js";
 import { usePendingAction } from "../hooks/usePendingAction.js";
 import { SessionSettingsMenu, useSessionSettings } from "./SessionSettingsMenu.js";
 import { useEffect, useRef, useMemo, useState, type CSSProperties } from "react";
@@ -134,7 +135,7 @@ export function SessionInfoPopover({
     sdkSessionDetailState.key === sessionDetailKey
       ? sdkSessionDetailState
       : ({ key: sessionDetailKey, status: "loading", detail: null } satisfies SessionDetailState);
-  const backendLabel = backendType === "codex" ? "Codex" : "Claude";
+  const backendName = backendLabel(backendType);
   const hasGit = gitBranch || gitAhead > 0 || gitBehind > 0 || linesAdded > 0 || linesRemoved > 0;
   const effectiveSdkSession = currentSessionDetailState.detail
     ? { ...sdkSession, ...currentSessionDetailState.detail }
@@ -270,7 +271,7 @@ export function SessionInfoPopover({
               <span
                 className={`text-[10px] font-medium ${backendType === "codex" ? "text-blue-500" : "text-[#D97757]"}`}
               >
-                {backendLabel}
+                {backendName}
               </span>
             </div>
             <SessionSettingsMenu settings={settings} />
@@ -816,7 +817,7 @@ function formatLifecycleTokenCount(count: number): string {
 }
 
 function formatLifecycleBackend(backendType: SessionLifecycleEvent["backendType"]): string {
-  return backendType === "codex" ? "Codex" : "Claude";
+  return backendLabel(backendType);
 }
 
 /** Quest chip in task history; hover popups are intentionally disabled here to keep scrolling smooth. */

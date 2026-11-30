@@ -74,7 +74,7 @@ export interface SessionCompactionLifecycleEvent {
   type: "compaction";
   id: string;
   timestamp: number;
-  backendType?: "claude" | "codex" | "claude-sdk";
+  backendType?: "claude" | "codex" | "claude-sdk" | "antigravity";
   trigger?: "auto" | "manual";
   cause?: CodexCompactionCause;
   /** Evidence source for a classified cause. Missing means unavailable or legacy-unverified. */

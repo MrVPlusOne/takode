@@ -25,7 +25,7 @@ export interface SessionSearchDocument {
   sessionNum?: number | null;
   state?: "starting" | "connected" | "running" | "exited";
   model?: string;
-  backendType?: "claude" | "codex" | "claude-sdk";
+  backendType?: "claude" | "codex" | "claude-sdk" | "antigravity";
   archived: boolean;
   archivedAt?: number;
   isOrchestrator?: boolean;
@@ -50,7 +50,7 @@ export interface SessionSearchSessionSummary {
   sessionNum: number | null;
   state: "starting" | "connected" | "running" | "exited";
   model?: string;
-  backendType?: "claude" | "codex" | "claude-sdk";
+  backendType?: "claude" | "codex" | "claude-sdk" | "antigravity";
   archived: boolean;
   archivedAt?: number;
   isOrchestrator: boolean;

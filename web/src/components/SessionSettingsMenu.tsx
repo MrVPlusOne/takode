@@ -71,7 +71,7 @@ export interface SessionSettings {
 export function useSessionSettings(sessionId: string): SessionSettings {
   const view = useComposerSessionView(sessionId);
   const isCodex = view.backendType === "codex";
-  const claudeModels = useClaudeModelOptions(isCodex, view.model);
+  const claudeModels = useClaudeModelOptions(isCodex, view.model, view.backendType === "antigravity");
   const loadSettings = useCallback(() => api.getSettings().catch(() => null), []);
   const { codexModelOptions, codexFastServiceTier } = useCodexModelOptions({
     isCodex,
@@ -607,17 +607,24 @@ function friendlyCodexModelLabel(label: string): string {
 /**
  * Claude's model choices: the CLI's catalog, else the built-in list, with the user's configured
  * default first when the catalog has none, and the running model kept even when unlisted.
+ * An Antigravity session lists the Copilot models its gateway serves instead.
  */
-function useClaudeModelOptions(isCodex: boolean, currentModel: string | undefined): ModelOption[] {
+function useClaudeModelOptions(
+  isCodex: boolean,
+  currentModel: string | undefined,
+  antigravity: boolean,
+): ModelOption[] {
+  const backend = antigravity ? "antigravity" : "claude";
   const [dynamic, setDynamic] = useState<ModelOption[] | null>(null);
   useEffect(() => {
     if (isCodex) return;
     let cancelled = false;
-    const loadModels = api.getBackendModels("claude").catch(() => [] as BackendModelInfo[]);
+    setDynamic(null);
+    const loadModels = api.getBackendModels(backend).catch(() => [] as BackendModelInfo[]);
     Promise.all([loadModels, api.getSettings().catch(() => null)]).then(([models, settings]) => {
       if (cancelled) return;
       const options = models.length > 0 ? toModelOptions(models) : [];
-      const defaultModel = models.some((m) => m.isDefault) ? undefined : settings?.claudeDefaultModel;
+      const defaultModel = antigravity || models.some((m) => m.isDefault) ? undefined : settings?.claudeDefaultModel;
       if (defaultModel) {
         const base = options.length > 0 ? options : getModelsForBackend("claude").filter((m) => m.value !== "");
         setDynamic([{ value: defaultModel, label: `Default (${defaultModel})`, icon: "◆" }, ...base]);
@@ -628,8 +635,8 @@ function useClaudeModelOptions(isCodex: boolean, currentModel: string | undefine
     return () => {
       cancelled = true;
     };
-  }, [isCodex]);
-  const options = (dynamic || getModelsForBackend("claude")).filter((m) => m.value !== "");
+  }, [isCodex, backend, antigravity]);
+  const options = (dynamic || getModelsForBackend(backend)).filter((m) => m.value !== "");
   if (currentModel && !options.some((m) => m.value === currentModel)) {
     return [{ value: currentModel, label: currentModel, icon: "" }, ...options];
   }

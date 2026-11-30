@@ -49,7 +49,7 @@ export type ServerRestartPhase = "preparing" | "restarting" | "reloading";
 
 export interface PendingSession {
   id: string;
-  backend: "claude" | "codex" | "claude-sdk";
+  backend: "claude" | "codex" | "claude-sdk" | "antigravity";
   createOpts: CreateSessionOpts;
   progress: CreationProgressEvent[];
   error: string | null;

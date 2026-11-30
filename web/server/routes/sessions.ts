@@ -598,11 +598,11 @@ export function createSessionsRoutes(ctx: RouteContext) {
     let containerName: string | undefined;
     let containerImage: string | undefined;
 
-    if (effectiveImage && backend === "claude-sdk") {
+    if (effectiveImage && backend !== "codex") {
       // The SDK backend runs Claude on the host; only the retired WebSocket
-      // backend could run it inside a container.
+      // backend could run it inside a container. Antigravity runs on the host too.
       throwPreparationError(
-        "Claude sessions cannot run in a container. Choose an environment without a Docker image, or use Codex.",
+        `${backend === "antigravity" ? "Antigravity" : "Claude"} sessions cannot run in a container. Choose an environment without a Docker image, or use Codex.`,
         400,
       );
     }

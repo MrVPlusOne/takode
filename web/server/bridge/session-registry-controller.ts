@@ -918,6 +918,7 @@ export function backendConnected(session: SessionLike): boolean {
     case "codex":
       return !!session.codexAdapter?.isConnected();
     case "claude-sdk":
+    case "antigravity":
       return !!session.claudeSdkAdapter?.isConnected();
     default:
       return false;

@@ -9,7 +9,7 @@ import type { BackgroundTaskInfo } from "./adapter-interface.js";
 import type { ClaudeModelSwitchOutcome } from "../claude-sdk-adapter.js";
 
 export interface ClaudeSdkAdapterLifecycleDeps {
-  getOrCreateSession: (sessionId: string, backendType: "claude-sdk") => any;
+  getOrCreateSession: (sessionId: string, backendType: SdkAdapterBackend) => any;
   getLauncherSessionInfo: (sessionId: string) => any;
   onOrchestratorTurnEnd: (sessionId: string) => void;
   touchActivity: (sessionId: string) => void;
@@ -50,14 +50,18 @@ export interface ClaudeSdkAdapterLifecycleDeps {
   adapterFailureResetWindowMs: number;
 }
 
+/** Backends whose adapter fills the SDK adapter slot (see `usesSdkAdapter`). */
+export type SdkAdapterBackend = "claude-sdk" | "antigravity";
+
 export function attachClaudeSdkAdapterLifecycle(
   sessionId: string,
   adapter: any,
   deps: ClaudeSdkAdapterLifecycleDeps,
+  backendType: SdkAdapterBackend = "claude-sdk",
 ): void {
-  const session = deps.getOrCreateSession(sessionId, "claude-sdk");
-  session.backendType = "claude-sdk";
-  session.state.backend_type = "claude-sdk";
+  const session = deps.getOrCreateSession(sessionId, backendType);
+  session.backendType = backendType;
+  session.state.backend_type = backendType;
   if (session.claudeSdkAdapter && session.claudeSdkAdapter !== adapter) {
     const pendingAware = session.claudeSdkAdapter as any;
     if (typeof pendingAware.drainPendingOutgoing === "function") {
@@ -194,7 +198,7 @@ export function attachClaudeSdkAdapterLifecycle(
         const companionSessionId = session.state.session_id;
         const launchCwd = session.state.cwd;
         const launchPermissionMode = session.state.permissionMode;
-        session.state = { ...session.state, ...initMsg.session, backend_type: "claude-sdk" };
+        session.state = { ...session.state, ...initMsg.session, backend_type: backendType };
         session.state.session_id = companionSessionId;
         if (launchCwd) {
           session.state.cwd = launchCwd;

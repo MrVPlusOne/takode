@@ -4,6 +4,7 @@
  * Clicking navigates to the session.
  */
 
+import { backendLabel } from "../utils/backend-identity.js";
 import { useState, useRef, useCallback, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 import { useStore } from "../store.js";
@@ -124,7 +125,7 @@ function SessionChipTooltip({
   const name = sessionName || "(unnamed)";
   const num = session?.sessionNum != null ? `#${session.sessionNum}` : "#?";
   const model = session?.model?.replace(/-\d{8}$/, "") || "";
-  const backend = session?.backendType === "codex" ? "Codex" : "Claude";
+  const backend = backendLabel(session?.backendType);
   const isConnected = session?.isConnected;
   const statusColor = !isConnected
     ? "bg-cc-muted/40"

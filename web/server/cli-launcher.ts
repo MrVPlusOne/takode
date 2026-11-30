@@ -56,6 +56,9 @@ import { sessionTag } from "./session-tag.js";
 import type { HerdChangeEvent, HerdSessionsResponse } from "../shared/herd-types.js";
 import { getSessionAuthDir, getSessionAuthPath } from "../shared/session-auth.js";
 import type { SdkSessionInfo } from "./session-info.js";
+import { launchAntigravity } from "./cli-launcher-antigravity.js";
+import type { AntigravityAdapter } from "./antigravity-adapter.js";
+import type { SdkAdapterBackend } from "./bridge/claude-sdk-adapter-lifecycle-controller.js";
 import { mergeSessionRecoveryFacts, type SessionRecoveryFacts } from "./session-recovery-notice.js";
 import { COMPANION_MEMORY_SPACE_SLUG_ENV, normalizeMemorySessionSpaceSlug } from "./memory-session-space.js";
 import type { LaunchOptions, WorktreeSessionUpdate } from "./cli-launcher-options.js";
@@ -93,6 +96,9 @@ export function getKnownSessionNum(sessionId: string): number | undefined {
   return knownSessionNums.get(sessionId);
 }
 
+/** The adapter in a session's SDK slot: Claude, or Antigravity (see `usesSdkAdapter`). */
+type SdkSlotAdapter = ClaudeSdkAdapter | AntigravityAdapter;
+
 type LauncherSettingsSnapshot = {
   codexLeaderCompactionMode?: string;
   sessionDefaults?: { codex?: { model?: string } };
@@ -111,8 +117,8 @@ export class CliLauncher {
   private processes = new Map<string, Subprocess>();
   /** Runtime-only env vars per session (kept out of persisted launcher state). */
   private sessionEnvs = new Map<string, Record<string, string>>();
-  /** Current Claude SDK adapter per session, so a replaced adapter cannot change lifecycle state. */
-  private claudeSdkAdapters = new Map<string, ClaudeSdkAdapter>();
+  /** Current SDK-slot adapter (Claude or Antigravity) per session, so a replaced adapter cannot change lifecycle state. */
+  private claudeSdkAdapters = new Map<string, SdkSlotAdapter>();
   private codexTokenRefreshNoiseBySession = new Map<string, CodexTokenRefreshNoiseState>();
   private port: number;
   private serverId: string;
@@ -122,7 +128,7 @@ export class CliLauncher {
   private recorder: RecorderManager | null = null;
   private onCodexAdapter: ((sessionId: string, adapter: CodexAdapter) => void) | null = null;
   private onClaudeSdkAdapter:
-    | ((sessionId: string, adapter: import("./claude-sdk-adapter.js").ClaudeSdkAdapter) => void)
+    | ((sessionId: string, adapter: SdkSlotAdapter, backend: SdkAdapterBackend) => void)
     | null = null;
   private onBeforeRelaunch: ((sessionId: string, backendType: BackendType) => void) | null = null;
   private onModelProvenanceMigration: ((sessionId: string, migration: ModelProvenanceMigration) => void) | null = null;
@@ -314,9 +320,9 @@ export class CliLauncher {
     this.onCodexAdapter = cb;
   }
 
-  /** Register a callback for when a ClaudeSdkAdapter is created (WsBridge needs to attach it). */
+  /** Register a callback for when a Claude or Antigravity adapter is created (WsBridge needs to attach it). */
   onClaudeSdkAdapterCreated(
-    cb: (sessionId: string, adapter: import("./claude-sdk-adapter.js").ClaudeSdkAdapter) => void,
+    cb: (sessionId: string, adapter: SdkSlotAdapter, backend: SdkAdapterBackend) => void,
   ): void {
     this.onClaudeSdkAdapter = cb;
   }
@@ -844,6 +850,9 @@ export class CliLauncher {
         spawning.catch((err) => console.error(`[cli-launcher] Claude spawn failed for ${sessionTag(sessionId)}:`, err));
         break;
       }
+      case "antigravity":
+        await this.spawnAntigravity(sessionId, info, options);
+        break;
       default:
         assertNever(backendType);
     }
@@ -1077,6 +1086,16 @@ export class CliLauncher {
             reattachHostProcess,
           });
           break;
+        case "antigravity":
+          await this.spawnAntigravity(sessionId, info, {
+            model: info.model,
+            permissionMode: info.permissionMode,
+            cwd: info.cwd,
+            env: runtimeEnv,
+            extraInstructions,
+            reattachHostProcess,
+          });
+          break;
         default:
           assertNever(bt);
       }
@@ -1179,9 +1198,7 @@ export class CliLauncher {
     });
     this.claudeSdkAdapters.set(sessionId, adapter);
 
-    if (this.onClaudeSdkAdapter) {
-      this.onClaudeSdkAdapter(sessionId, adapter);
-    }
+    this.onClaudeSdkAdapter?.(sessionId, adapter, "claude-sdk");
 
     const started = await adapter.started;
     if (this.claudeSdkAdapters.get(sessionId) !== adapter || info.state !== "starting") return;
@@ -1201,7 +1218,7 @@ export class CliLauncher {
    * Claude cannot find on the session's machine (its host was replaced, say) is
    * never coming back, so the session moves on to a fresh one.
    */
-  private markClaudeSdkExited(sessionId: string, adapter: ClaudeSdkAdapter, error: string): void {
+  private markClaudeSdkExited(sessionId: string, adapter: SdkSlotAdapter, error: string): void {
     const info = this.sessions.get(sessionId);
     if (!info || this.claudeSdkAdapters.get(sessionId) !== adapter || info.state === "exited") return;
     info.state = "exited";
@@ -1213,13 +1230,43 @@ export class CliLauncher {
       this.noteRecovery(sessionId, { conversationLost: true });
     }
     this.persistState();
-    console.error(`[cli-launcher] Claude SDK session ${sessionTag(sessionId)} exited: ${error}`);
+    console.error(`[cli-launcher] ${info.backendType} session ${sessionTag(sessionId)} exited: ${error}`);
     if (!conversationLost) return;
     console.warn(
       `[cli-launcher] Claude conversation of session ${sessionTag(sessionId)} is gone; continuing in a fresh conversation`,
     );
     // After the bridge has handled this disconnect.
     setTimeout(() => this.onConversationLost?.(sessionId), 0);
+  }
+
+  /** Start an Antigravity session (see `cli-launcher-antigravity.ts`); it resumes its conversation in a fresh process. */
+  private async spawnAntigravity(sessionId: string, info: SdkSessionInfo, options: LaunchOptions): Promise<void> {
+    options.reattachHostProcess?.kill("SIGTERM");
+    await userContentService.syncMachine(info.hostId, `launch of session ${sessionTag(sessionId)}`);
+    const instructions = this.buildInstructions(info, "antigravity", options.extraInstructions);
+    this.recordLaunchInstructions(info, instructions);
+    info.state = "starting";
+    const nodeHost = this.nodeHostForLaunch(info, { ...options, reattachHostProcess: undefined });
+    const adapter = await launchAntigravity({
+      sessionId,
+      cwd: info.cwd,
+      model: options.model,
+      permissionMode: options.permissionMode,
+      cliSessionId: info.cliSessionId,
+      instructions,
+      env: options.env ?? {},
+      ...(nodeHost ? { startOnNode: (spawnOptions) => this.startHostProcess(nodeHost, info, spawnOptions) } : {}),
+      recorder: this.recorder,
+      onBackendExit: (exited, error) => this.markClaudeSdkExited(sessionId, exited, error),
+    });
+    this.claudeSdkAdapters.set(sessionId, adapter);
+    this.onClaudeSdkAdapter?.(sessionId, adapter, "antigravity");
+    const started = await adapter.started;
+    if (this.claudeSdkAdapters.get(sessionId) !== adapter || info.state !== "starting") return;
+    if (!started)
+      return this.markClaudeSdkExited(sessionId, adapter, adapter.startError ?? "Antigravity did not start");
+    info.state = "connected";
+    this.persistState();
   }
 
   private async spawnCodex(sessionId: string, info: SdkSessionInfo, options: LaunchOptions): Promise<void> {

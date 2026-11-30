@@ -1489,10 +1489,14 @@ export class WsBridge {
     });
   }
 
-  /** Attach a Claude SDK adapter (stdio transport) for a session.
-   *  Mirrors attachCodexAdapter but simpler — SDK messages already match our protocol. */
-  attachClaudeSdkAdapter(sessionId: string, adapter: ClaudeSdkBridgeAdapter): void {
-    attachClaudeSdkAdapterLifecycle(sessionId, adapter, this.getClaudeSdkAdapterLifecycleDeps());
+  /** Attach a Claude SDK adapter (stdio transport), or an Antigravity adapter speaking the same
+   *  protocol, for a session. Mirrors attachCodexAdapter but simpler — SDK messages already match our protocol. */
+  attachClaudeSdkAdapter(
+    sessionId: string,
+    adapter: ClaudeSdkBridgeAdapter,
+    backend: "claude-sdk" | "antigravity" = "claude-sdk",
+  ): void {
+    attachClaudeSdkAdapterLifecycle(sessionId, adapter, this.getClaudeSdkAdapterLifecycleDeps(), backend);
   }
 
   // ── Browser WebSocket handlers ──────────────────────────────────────────

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizePersistedBackendType, parseBackendSelection } from "./backend-type.js";
+import { normalizePersistedBackendType, parseBackendSelection, usesSdkAdapter } from "./backend-type.js";
 
 describe("backend selection", () => {
   it("accepts the Claude family name and the concrete SDK type as Claude SDK", () => {
@@ -21,5 +21,19 @@ describe("backend selection", () => {
     expect(normalizePersistedBackendType(undefined)).toBe("claude-sdk");
     expect(normalizePersistedBackendType("claude-sdk")).toBe("claude-sdk");
     expect(normalizePersistedBackendType("codex")).toBe("codex");
+  });
+});
+
+describe("Antigravity backend", () => {
+  it("is selectable and keeps its type when its sessions are loaded again", () => {
+    expect(parseBackendSelection("antigravity")).toBe("antigravity");
+    // Unlike other unknown values, a saved Antigravity session must not resume as Claude.
+    expect(normalizePersistedBackendType("antigravity")).toBe("antigravity");
+  });
+
+  it("fills the bridge's SDK adapter slot like Claude, unlike Codex", () => {
+    expect(usesSdkAdapter("antigravity")).toBe(true);
+    expect(usesSdkAdapter("claude-sdk")).toBe(true);
+    expect(usesSdkAdapter("codex")).toBe(false);
   });
 });

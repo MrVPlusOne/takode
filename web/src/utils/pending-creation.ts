@@ -39,7 +39,7 @@ export function startPendingCreation(pendingId: string): void {
 }
 
 export function queuePendingSession(params: {
-  backend: "claude" | "codex" | "claude-sdk";
+  backend: "claude" | "codex" | "claude-sdk" | "antigravity";
   createOpts: CreateSessionOpts;
   cwd?: string | null;
   treeGroupId?: string;

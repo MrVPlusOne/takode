@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+import { parseBackendSelection } from "../server/backend-type.js";
 import type { HerdSessionsResponse } from "../shared/herd-types.ts";
 import { TAKODE_PEEK_CONTENT_LIMIT, formatQuotedContent } from "../shared/takode-constants.ts";
 import { normalizeThreadTarget } from "../shared/thread-routing.ts";
@@ -275,7 +276,7 @@ export const SPAWN_FLAG_USAGE = `Usage: takode spawn [options]
   Create and auto-herd new worker sessions, or with --leader a peer leader.
 
 Options:
-  --backend <type>             AI backend: "claude" or "codex" (default: inherit from leader)
+  --backend <type>             AI backend: "claude", "codex" or "antigravity" (default: inherit from leader)
   --cwd <path>                 Working directory (default: current directory)
   --host <name>                Run on that machine (default: yours); another machine needs --cwd there
   --count <n>                  Number of sessions to spawn (default: 1)
@@ -603,9 +604,8 @@ export async function handleSpawn(base: string, args: string[]): Promise<void> {
 
   // Inherit backend from leader when --backend is not explicitly provided.
   const backendRaw = typeof flags.backend === "string" ? flags.backend : leader.backendType || "claude";
-  if (backendRaw !== "claude" && backendRaw !== "codex" && backendRaw !== "claude-sdk") {
-    err(`Invalid backend: ${backendRaw}. Expected "claude", "codex", or "claude-sdk".`);
-  }
+  if (!parseBackendSelection(backendRaw))
+    err(`Invalid backend: ${backendRaw}. Expected "claude", "codex" or "antigravity".`);
 
   if (flags.track !== undefined) assertTrackSpawnFlags(flags);
   // A track sets the checkout to start from (on its machine) and the port target.

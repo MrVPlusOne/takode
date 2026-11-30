@@ -1,3 +1,4 @@
+import { usesSdkAdapter } from "../backend-type.js";
 import { serverWorkAdmission } from "../server-work-admission.js";
 import { normalizeAdapterUserMessage, prepareAnnotatedUserMessage } from "./user-message-delivery.js";
 import { compactBeforeTurnIfImageHeavy } from "./claude-image-compaction.js";
@@ -239,7 +240,7 @@ function maybeAutoRejectPendingPlanForUserMessage(
     ...(actorSessionId ? { actorSessionId } : {}),
   };
 
-  if (session.backendType === "claude-sdk") {
+  if (usesSdkAdapter(session.backendType)) {
     handleSdkPermissionResponse(session, denial, deps);
     return;
   }
@@ -271,7 +272,7 @@ function maybeAutoAnswerPendingQuestionForUserMessage(
     ...(actorSessionId ? { actorSessionId } : {}),
   };
 
-  if (session.backendType === "claude-sdk") {
+  if (usesSdkAdapter(session.backendType)) {
     handleSdkPermissionResponse(session, approval, deps);
     return true;
   }
@@ -1081,10 +1082,10 @@ export function routeAdapterBrowserMessage(
     trustedRecoveryRouteOverride === undefined
       ? getTrustedCodexRecoveryRoute(session, msg)
       : trustedRecoveryRouteOverride;
-  if (session.backendType !== "codex" && session.backendType !== "claude-sdk") {
+  if (session.backendType !== "codex" && !usesSdkAdapter(session.backendType)) {
     return false;
   }
-  if (msg.type === "permission_response" && session.backendType === "claude-sdk") {
+  if (msg.type === "permission_response" && usesSdkAdapter(session.backendType)) {
     handleSdkPermissionResponse(session, msg, deps);
   }
   let userImageRefs: ImageRef[] | undefined;
@@ -1113,7 +1114,7 @@ export function routeAdapterBrowserMessage(
     if (ingested && deps.onUserMessage && session.backendType !== "codex") {
       deps.onUserMessage(session.id, [...session.messageHistory], session.state.cwd, ingested.wasGenerating);
     }
-    if (msg.type === "permission_response" && session.backendType === "claude-sdk") {
+    if (msg.type === "permission_response" && usesSdkAdapter(session.backendType)) {
       return true;
     }
     if (msg.type === "permission_response" && session.backendType === "codex") {
@@ -1121,7 +1122,7 @@ export function routeAdapterBrowserMessage(
     }
     if (handleCodexPendingInputAction(session, msg, ws, deps)) return true;
     if (msg.type === "set_model") {
-      if (session.backendType === "claude-sdk") {
+      if (usesSdkAdapter(session.backendType)) {
         deps.handleSetModel(session, msg.model);
       } else {
         deps.handleCodexSetModel(session, msg.model);
@@ -1129,7 +1130,7 @@ export function routeAdapterBrowserMessage(
       return true;
     }
     if (msg.type === "set_permission_mode") {
-      if (session.backendType === "claude-sdk") {
+      if (usesSdkAdapter(session.backendType)) {
         deps.handleSetPermissionMode(session, msg.mode);
       } else {
         deps.handleCodexSetPermissionMode(session, msg.mode);
@@ -1145,7 +1146,7 @@ export function routeAdapterBrowserMessage(
       return true;
     }
     if (msg.type === "set_claude_reasoning_effort") {
-      if (session.backendType === "claude-sdk") deps.handleClaudeSetReasoningEffort(session, msg.effort);
+      if (usesSdkAdapter(session.backendType)) deps.handleClaudeSetReasoningEffort(session, msg.effort);
       return true;
     }
     if (msg.type === "set_codex_service_tier") {
@@ -1371,7 +1372,7 @@ export function routeAdapterBrowserMessage(
       }
       return true;
     }
-    if (msg.type === "interrupt" && session.backendType === "claude-sdk") {
+    if (msg.type === "interrupt" && usesSdkAdapter(session.backendType)) {
       interruptClaudeSdkTurn(session, msg.interruptSource ?? "user", deps);
       return true;
     }

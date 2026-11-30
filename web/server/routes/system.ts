@@ -38,6 +38,8 @@ import type { FrontendAvailability } from "../frontend-availability.js";
 import { hostIsOnline, machineFor, machineProgram } from "../remote-host/session-machine.js";
 import { onMachine } from "../remote-host/host-operations.js";
 import { remoteHostFailure } from "./session-remote-host.js";
+import { ANTIGRAVITY_PROGRAM } from "../cli-launcher-antigravity.js";
+import { listAntigravityModels } from "../antigravity-copilot-gateway.js";
 import { getTakodeProcessBuildId, TAKODE_DEVELOPMENT_BUILD_ID } from "../build-identity.js";
 
 function getCodexModelVariantRank(slug: string): number {
@@ -581,16 +583,18 @@ export function createSystemRoutes(ctx: RouteContext) {
   api.get("/backends", async (c) => {
     // Availability on the machine a new session would run on: this one, or the remote host `host`.
     const host = c.req.query("host") || undefined;
-    // Only two creation-time backends: "claude" (launched through the Agent SDK) and "codex".
+    // Creation-time backends: "claude" (launched through the Agent SDK), "codex", and
+    // "antigravity" (Antigravity's `agy` CLI, on GitHub Copilot through Takode's gateway).
     const backends = [
       { id: "claude", name: "Claude" },
       { id: "codex", name: "Codex" },
+      { id: "antigravity", name: "Antigravity" },
     ] as const;
     try {
       const found = await onMachine(
         host,
         "findPrograms",
-        backends.map(({ id }) => machineProgram(host, id)),
+        backends.map(({ id }) => (id === "antigravity" ? ANTIGRAVITY_PROGRAM : machineProgram(host, id))),
       );
       return c.json(backends.map((backend, index) => ({ ...backend, available: found[index] ?? false })));
     } catch (error) {
@@ -623,6 +627,12 @@ export function createSystemRoutes(ctx: RouteContext) {
       }
 
       return c.json({ error: "Codex models cache not found. Run codex once to populate it." }, 404);
+    }
+
+    if (backendId === "antigravity") {
+      const models = await listAntigravityModels();
+      if (models.length > 0) return c.json(models);
+      return c.json({ error: "Use frontend defaults for this backend" }, 404);
     }
 
     // Try fetching from LiteLLM proxy first (shared cache across backends)

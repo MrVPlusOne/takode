@@ -1,0 +1,195 @@
+/**
+ * The GitHub Copilot gateway for Antigravity sessions.
+ *
+ * Antigravity's Enterprise Gateway mode (`AGY_LLM_GATEWAY_*`, `openai` wire
+ * protocol) sends OpenAI chat-completions requests to
+ * `<gateway>/v1/chat/completions`. Copilot serves that API at
+ * `/chat/completions` with the user's GitHub token, and its Gemini route
+ * rejects two things Antigravity sends, so Takode serves the gateway itself
+ * (`/api/antigravity/gateway`, reached through the node's API proxy from any
+ * machine) and adapts each request:
+ *
+ * - the coordinator's `gh auth token` and Copilot's integration headers replace
+ *   Antigravity's placeholder key, so no token reaches the agent's machine;
+ * - background calls (titles, summaries) ask for `minimal` reasoning, which
+ *   Copilot's Gemini models refuse; they get `low`;
+ * - a tool whose parameters are `{"type": "object"}` without `properties`
+ *   makes Copilot's Gemini route answer a bare 400; it gets `properties: {}`;
+ * - the session's chosen reasoning effort replaces the one Antigravity picks
+ *   (its built-in entries fix one per model, and models it does not know get
+ *   none), limited to the levels the model supports;
+ * - Copilot's short bursts of 429 are retried.
+ *
+ * Only Copilot's Gemini and Claude models serve chat completions through this
+ * path; its GPT models answer only the Responses API and MAI models failed.
+ */
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { getEnrichedPath } from "./path-resolver.js";
+
+export const COPILOT_API_BASE = "https://api.githubcopilot.com";
+const COPILOT_HEADERS = { "Copilot-Integration-Id": "vscode-chat", "Editor-Version": "vscode/1.110.0" };
+const TOKEN_TTL_MS = 10 * 60_000;
+const MODELS_TTL_MS = 10 * 60_000;
+/** Vendors whose Copilot models work through Antigravity's chat-completions gateway. */
+const GATEWAY_VENDORS = new Set(["Google", "Anthropic"]);
+const RATE_LIMIT_RETRIES = 4;
+const MAX_RETRY_WAIT_MS = 10_000;
+
+/** A Copilot model Antigravity sessions can use, shaped like the model pickers' entries. */
+export interface AntigravityModelInfo {
+  value: string;
+  label: string;
+  contextWindow?: number;
+  supportedReasoningLevels?: Array<{ effort: string }>;
+}
+
+let cachedToken: { value: string; at: number } | null = null;
+let cachedModels: { models: AntigravityModelInfo[]; at: number } | null = null;
+
+/** The coordinator's GitHub token for Copilot, re-read every 10 minutes. */
+export async function copilotToken(): Promise<string> {
+  if (cachedToken && Date.now() - cachedToken.at < TOKEN_TTL_MS) return cachedToken.value;
+  const { stdout } = await promisify(execFile)("gh", ["auth", "token"], {
+    env: { ...process.env, PATH: getEnrichedPath() },
+    timeout: 15_000,
+  });
+  const value = stdout.trim();
+  if (!value) throw new Error("`gh auth token` printed no token; sign in with `gh auth login`");
+  cachedToken = { value, at: Date.now() };
+  return value;
+}
+
+/**
+ * The Copilot models Antigravity sessions can use: Gemini and Claude chat
+ * models that serve chat completions with tools. Cached for 10 minutes; an
+ * unreachable Copilot keeps the last list.
+ */
+export async function listAntigravityModels(fetchImpl: typeof fetch = fetch): Promise<AntigravityModelInfo[]> {
+  if (cachedModels && Date.now() - cachedModels.at < MODELS_TTL_MS) return cachedModels.models;
+  try {
+    const response = await fetchImpl(`${COPILOT_API_BASE}/models`, {
+      headers: { Authorization: `Bearer ${await copilotToken()}`, ...COPILOT_HEADERS },
+    });
+    if (!response.ok) throw new Error(`Copilot answered ${response.status}`);
+    const models = antigravityModelsFromCatalog(await response.json());
+    cachedModels = { models, at: Date.now() };
+    return models;
+  } catch (err) {
+    console.warn("[antigravity-gateway] Could not list Copilot models:", err instanceof Error ? err.message : err);
+    return cachedModels?.models ?? [];
+  }
+}
+
+/** The usable models in Copilot's `/models` answer. */
+export function antigravityModelsFromCatalog(catalog: unknown): AntigravityModelInfo[] {
+  const data = (catalog as { data?: unknown })?.data;
+  if (!Array.isArray(data)) return [];
+  const models: AntigravityModelInfo[] = [];
+  for (const model of data) {
+    const caps = model?.capabilities;
+    if (!GATEWAY_VENDORS.has(model?.vendor) || model?.model_picker_enabled !== true) continue;
+    if (!Array.isArray(model.supported_endpoints) || !model.supported_endpoints.includes("/chat/completions")) continue;
+    if (caps?.type !== "chat" || caps?.supports?.tool_calls !== true) continue;
+    const levels: unknown = caps.supports.reasoning_effort;
+    const contextWindow = caps.limits?.max_context_window_tokens;
+    models.push({
+      value: String(model.id),
+      label: typeof model.name === "string" ? model.name : String(model.id),
+      ...(typeof contextWindow === "number" ? { contextWindow } : {}),
+      ...(Array.isArray(levels)
+        ? { supportedReasoningLevels: levels.map((effort) => ({ effort: String(effort) })) }
+        : {}),
+    });
+  }
+  // Gemini first: the models Antigravity is made for, and its default.
+  return models.sort((a, b) => Number(b.value.startsWith("gemini")) - Number(a.value.startsWith("gemini")));
+}
+
+/** Reasoning levels from lowest to highest, for fitting a choice into what a model supports. */
+const EFFORT_ORDER = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+
+/**
+ * The effort a request asks for: the session's choice (lowered to the highest
+ * level the model supports, when it supports fewer), or Antigravity's own,
+ * with `minimal` raised to `low`, which Copilot's Gemini models refuse.
+ */
+export function gatewayReasoningEffort(
+  requested: unknown,
+  sessionEffort: string | null | undefined,
+  supported: string[] | undefined,
+): string | undefined {
+  // Antigravity's background calls (titles, summaries) keep their low effort.
+  if (requested === "minimal") return "low";
+  if (!sessionEffort) return typeof requested === "string" ? requested : undefined;
+  if (!supported?.length || supported.includes(sessionEffort)) return sessionEffort;
+  const wanted = EFFORT_ORDER.indexOf(sessionEffort);
+  const fitting = supported.filter((level) => EFFORT_ORDER.indexOf(level) <= wanted);
+  return fitting.sort((a, b) => EFFORT_ORDER.indexOf(b) - EFFORT_ORDER.indexOf(a))[0] ?? supported[0];
+}
+
+/** Adapt one chat-completions request body from Antigravity for Copilot (see the module comment). */
+export function adaptGatewayRequest(
+  body: Record<string, any>,
+  sessionEffort: string | null | undefined,
+  supportedEfforts: string[] | undefined,
+): Record<string, any> {
+  const next = { ...body };
+  const effort = gatewayReasoningEffort(body.reasoning_effort, sessionEffort, supportedEfforts);
+  if (effort) next.reasoning_effort = effort;
+  else delete next.reasoning_effort;
+  if (Array.isArray(body.tools)) {
+    next.tools = body.tools.map((tool: any) => {
+      const parameters = tool?.function?.parameters;
+      if (!parameters || parameters.type !== "object" || parameters.properties) return tool;
+      return { ...tool, function: { ...tool.function, parameters: { ...parameters, properties: {} } } };
+    });
+  }
+  return next;
+}
+
+/**
+ * Send an adapted request to Copilot and return its answer, streamed as it
+ * arrives. Rate limits (429) are retried after Copilot's `Retry-After`, or
+ * after 1, 2, 4 and 8 seconds.
+ */
+export async function forwardToCopilot(
+  body: Record<string, any>,
+  options: { signal?: AbortSignal; fetchImpl?: typeof fetch; sleep?: (ms: number) => Promise<void> } = {},
+): Promise<Response> {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const sleep = options.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const payload = JSON.stringify(body);
+  for (let attempt = 0; ; attempt++) {
+    const response = await fetchImpl(`${COPILOT_API_BASE}/chat/completions`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${await copilotToken()}`,
+        "Content-Type": "application/json",
+        Accept: body.stream ? "text/event-stream" : "application/json",
+        ...COPILOT_HEADERS,
+      },
+      body: payload,
+      signal: options.signal,
+    });
+    if (response.status !== 429 || attempt >= RATE_LIMIT_RETRIES) {
+      const headers = new Headers();
+      const contentType = response.headers.get("content-type");
+      if (contentType) headers.set("Content-Type", contentType);
+      return new Response(response.body, { status: response.status, headers });
+    }
+    await response.body?.cancel();
+    const retryAfter = Number(response.headers.get("retry-after"));
+    await sleep(
+      Number.isFinite(retryAfter) && retryAfter > 0
+        ? Math.min(retryAfter * 1000, MAX_RETRY_WAIT_MS)
+        : 1000 * 2 ** attempt,
+    );
+  }
+}
+
+/** For tests: forget the cached token and model list. */
+export function resetAntigravityGatewayCachesForTest(): void {
+  cachedToken = null;
+  cachedModels = null;
+}

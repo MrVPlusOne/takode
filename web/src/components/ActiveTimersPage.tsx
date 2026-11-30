@@ -1,3 +1,4 @@
+import { backendLabel } from "../utils/backend-identity.js";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, type ActiveTimerSession } from "../api.js";
 import { SessionInlineLink } from "./SessionInlineLink.js";
@@ -132,7 +133,7 @@ export function ActiveTimersPage({ embedded = false }: { embedded?: boolean }) {
                             : "bg-[#5BA8A0]/10 text-[#5BA8A0]"
                         }`}
                       >
-                        {session.backendType === "codex" ? "Codex" : "Claude"}
+                        {backendLabel(session.backendType)}
                       </span>
                       <span className="rounded-full bg-white/5 px-2 py-0.5 text-[10px] font-medium text-cc-muted">
                         {session.cliConnected ? session.state : "disconnected"}

@@ -57,8 +57,10 @@ const MODEL_ICONS: Record<string, string> = {
 };
 
 function pickIcon(slug: string, index: number): string {
+  // Whole name parts only: "gemini" is not a mini model.
+  const parts = slug.toLowerCase().split(/[-._]/);
   for (const [key, icon] of Object.entries(MODEL_ICONS)) {
-    if (slug.includes(key)) return icon;
+    if (parts.includes(key)) return icon;
   }
   const fallback = ["\u25C6", "\u25CF", "\u25D5", "\u2726"]; // ◆ ● ◕ ✦
   return fallback[index % fallback.length];
@@ -95,6 +97,12 @@ export const CLAUDE_MODELS: ModelOption[] = [
 export const CODEX_MODELS: ModelOption[] = [
   { value: "", label: "Default", icon: "\u25C6" },
   { value: "gpt-5.4", label: "GPT-5.4", icon: "\u2733" },
+];
+
+// Used until the server lists the Copilot models Antigravity sessions can use.
+export const ANTIGRAVITY_MODELS: ModelOption[] = [
+  { value: "gemini-4-neon", label: "Gemini 4 Neon", icon: "\u25C6" },
+  { value: "claude-opus-5.5", label: "Claude Opus 5.5", icon: "\u2733" },
 ];
 
 export const CLAUDE_MODES: ModeOption[] = [
@@ -162,6 +170,20 @@ export function getCodexReasoningEffortOptions(options?: {
     seen.add(option.value);
     return true;
   });
+}
+
+/**
+ * Reasoning levels for an Antigravity session's model: the levels Copilot lists
+ * for it, limited to the ones its gateway accepts (Claude's level names).
+ */
+export function getAntigravityReasoningEffortOptions(
+  modelOptions: ModelOption[],
+  model: string,
+  currentEffort: string,
+): ModeOption[] {
+  return getCodexReasoningEffortOptions({ modelOptions, model, currentEffort }).filter(
+    (option) => !option.value || (CLAUDE_REASONING_EFFORTS as readonly string[]).includes(option.value),
+  );
 }
 
 /**
@@ -257,6 +279,7 @@ export const CODEX_PERMISSION_MODES: CodexPermissionOption[] = [
 // ─── Getters ─────────────────────────────────────────────────────────────────
 
 export function getModelsForBackend(backend: BackendSelection): ModelOption[] {
+  if (backend === "antigravity") return ANTIGRAVITY_MODELS;
   return getBackendFamily(backend) === "codex" ? CODEX_MODELS : CLAUDE_MODELS;
 }
 

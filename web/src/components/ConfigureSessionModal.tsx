@@ -1,3 +1,4 @@
+import { backendLabel } from "../utils/backend-identity.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, type BackendModelInfo, type SessionConfigPatch } from "../api.js";
@@ -74,7 +75,11 @@ function normalizeContextInput(value: string): string {
   return parsed.ok && parsed.value ? String(parsed.value) : "";
 }
 
-function modelsForBackend(backend: "claude" | "codex", dynamicModels: BackendModelInfo[], currentModel: string) {
+function modelsForBackend(
+  backend: "claude" | "codex" | "antigravity",
+  dynamicModels: BackendModelInfo[],
+  currentModel: string,
+) {
   const dynamic = dynamicModels.length ? toModelOptions(dynamicModels) : [];
   const fallback = getModelsForBackend(backend);
   const merged = [...dynamic, ...fallback].filter((option) => option.value);
@@ -149,7 +154,8 @@ export function ConfigureSessionModal({ sessionId, onClose }: ConfigureSessionMo
   const cliConnected = useStore((s) => s.cliConnected.get(sessionId) ?? false);
   const backend = session?.backend_type ?? sdkSession?.backendType ?? "claude-sdk";
   const isCodex = backend === "codex";
-  const backendLabel = isCodex ? "Codex" : "Claude";
+  const isAntigravity = backend === "antigravity";
+  const backendName = backendLabel(backend);
   const [form, setForm] = useState<SessionConfigForm | null>(null);
   const [initial, setInitial] = useState<SessionConfigForm | null>(null);
   const [codexModels, setCodexModels] = useState<BackendModelInfo[]>([]);
@@ -264,7 +270,8 @@ export function ConfigureSessionModal({ sessionId, onClose }: ConfigureSessionMo
       })
       .catch(() => {});
     api
-      .getBackendModels("claude")
+      // Antigravity sessions choose among the Copilot models its gateway serves.
+      .getBackendModels(isAntigravity ? "antigravity" : "claude")
       .then((models) => {
         if (!cancelled) setClaudeModels(models);
       })
@@ -283,11 +290,16 @@ export function ConfigureSessionModal({ sessionId, onClose }: ConfigureSessionMo
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isAntigravity]);
 
   const modelOptions = useMemo(
-    () => modelsForBackend(isCodex ? "codex" : "claude", isCodex ? codexModels : claudeModels, form?.model ?? ""),
-    [claudeModels, codexModels, form?.model, isCodex],
+    () =>
+      modelsForBackend(
+        isCodex ? "codex" : isAntigravity ? "antigravity" : "claude",
+        isCodex ? codexModels : claudeModels,
+        form?.model ?? "",
+      ),
+    [claudeModels, codexModels, form?.model, isCodex, isAntigravity],
   );
   const serviceTiers = useMemo(
     () => (form ? selectedCodexTierOptions(form.model, modelOptions) : []),
@@ -415,7 +427,7 @@ export function ConfigureSessionModal({ sessionId, onClose }: ConfigureSessionMo
           <div>
             <h2 className="text-sm font-semibold text-cc-fg">Configure Session</h2>
             <p className="mt-0.5 text-xs text-cc-muted">
-              {backendLabel} session settings for{" "}
+              {backendName} session settings for{" "}
               {sdkSession?.sessionNum != null ? `#${sdkSession.sessionNum}` : sessionId.slice(0, 8)}
             </p>
           </div>
@@ -435,7 +447,7 @@ export function ConfigureSessionModal({ sessionId, onClose }: ConfigureSessionMo
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-3">
               <div>
-                <FieldLabel label={`${backendLabel} model`} effect={fieldEffect(isCodex)} />
+                <FieldLabel label={`${backendName} model`} effect={fieldEffect(isCodex)} />
                 <select
                   aria-label="Session model"
                   value={form.model}
@@ -587,7 +599,7 @@ export function ConfigureSessionModal({ sessionId, onClose }: ConfigureSessionMo
                     </p>
                   )}
                 </div>
-              ) : (
+              ) : isAntigravity ? null : (
                 <div>
                   <FieldLabel label="Max context length" effect={fieldEffect(true)} />
                   <input
