@@ -20,7 +20,7 @@ const {
 afterEach(() => resetAntigravityGatewayCachesForTest());
 
 describe("antigravityModelsFromCatalog", () => {
-  it("offers Gemini and Claude chat models that serve chat completions with tools, Gemini first", () => {
+  it("offers only Google's chat models that serve chat completions with tools", () => {
     const model = (id: string, vendor: string, endpoints: string[], extra: Record<string, unknown> = {}) => ({
       id,
       name: id.toUpperCase(),
@@ -36,8 +36,10 @@ describe("antigravityModelsFromCatalog", () => {
     });
     const catalog = {
       data: [
+        // Claude works through the gateway, but Antigravity is offered Google's models only.
         model("claude-opus-5.5", "Anthropic", ["/v1/messages", "/chat/completions"]),
         model("gemini-4-neon", "Google", ["/chat/completions"]),
+        model("gemini-4-hydrogen", "Google", ["/chat/completions"]),
         // GPT models answer only the Responses API, which Antigravity's gateway mode does not speak.
         model("gpt-6-sol", "OpenAI", ["/responses"]),
         // MAI models list chat completions but failed through Antigravity.
@@ -53,8 +55,8 @@ describe("antigravityModelsFromCatalog", () => {
         supportedReasoningLevels: [{ effort: "low" }, { effort: "high" }],
       },
       {
-        value: "claude-opus-5.5",
-        label: "CLAUDE-OPUS-5.5",
+        value: "gemini-4-hydrogen",
+        label: "GEMINI-4-HYDROGEN",
         contextWindow: 1000,
         supportedReasoningLevels: [{ effort: "low" }, { effort: "high" }],
       },

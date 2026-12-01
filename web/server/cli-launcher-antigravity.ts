@@ -3,8 +3,8 @@
  * gateway (see `antigravity-copilot-gateway.ts`), on this machine or a host's node.
  */
 import { spawn } from "node:child_process";
-import { AntigravityAdapter, type AcpProcess } from "./antigravity-adapter.js";
-import { listAntigravityModels } from "./antigravity-copilot-gateway.js";
+import { AntigravityAdapter, type AcpMcpServer, type AcpProcess } from "./antigravity-adapter.js";
+import { COPILOT_API_BASE, listAntigravityModels } from "./antigravity-copilot-gateway.js";
 import { inheritedLaunchEnv, withNonInteractiveGitEditorEnv } from "./cli-launcher-env.js";
 import { getEnrichedPath } from "./path-resolver.js";
 import type { RecorderManager } from "./recorder.js";
@@ -22,6 +22,22 @@ export const ANTIGRAVITY_GATEWAY_PATH = "/api/antigravity/gateway";
  * when it starts the process, so the address is completed there by the shell.
  */
 const LAUNCH_SCRIPT = `AGY_LLM_GATEWAY_URL="http://127.0.0.1:$COMPANION_PORT${ANTIGRAVITY_GATEWAY_PATH}" exec "$0" acp`;
+
+/**
+ * Takode's web search for Antigravity sessions: Antigravity's own `search_web`
+ * needs Google's backend and fails on Copilot, so its agents search through the
+ * same Copilot web search MCP server Claude sessions on Copilot get
+ * (`bin/takode-web-search-mcp.ts`), signed in with the machine's `gh` login.
+ */
+const WEB_SEARCH_MCP: AcpMcpServer = {
+  name: "takode-web",
+  command: "takode-web-search-mcp",
+  args: [],
+  env: [
+    { name: "TAKODE_COPILOT_BASE_URL", value: COPILOT_API_BASE },
+    { name: "TAKODE_COPILOT_API_KEY_HELPER", value: "gh auth token" },
+  ],
+};
 
 export interface AntigravityLaunch {
   sessionId: string;
@@ -70,6 +86,7 @@ export async function launchAntigravity(launch: AntigravityLaunch): Promise<Anti
     permissionMode: launch.permissionMode,
     cliSessionId: launch.cliSessionId,
     instructions: launch.instructions,
+    mcpServers: [WEB_SEARCH_MCP],
     recorder: launch.recorder,
     start: () =>
       launch.startOnNode

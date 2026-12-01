@@ -44,6 +44,8 @@ interface ToolCallState {
 }
 
 const TERMINAL_STATUSES = new Set(["completed", "failed"]);
+/** How many sub-agent starts are remembered for nesting their tool calls. */
+const MAX_TRACKED_SUBAGENTS = 50;
 
 /**
  * Turns one Antigravity session's ACP updates into bridge messages. One
@@ -55,6 +57,12 @@ export class AcpToClaudeTranslator {
   private toolCalls = new Map<string, ToolCallState>();
   /** Sub-agent id (the prefix of its tool call ids) -> the `invoke_subagent` tool call that started it. */
   private subagentParents = new Map<string, string>();
+  /**
+   * `invoke_subagent` calls, oldest first. Antigravity's sub-agents run in the
+   * background (the call completes at once), so their tool calls arrive after it
+   * finished, sometimes in a later turn.
+   */
+  private subagentCalls: string[] = [];
   /** Context tokens in use and the window, from the latest `usage_update`. */
   private contextUsed = 0;
   private contextSize = 0;
@@ -64,6 +72,8 @@ export class AcpToClaudeTranslator {
   constructor(
     private readonly sessionId: () => string,
     private readonly model: () => string,
+    /** MCP servers the session was started with, to name their tools like Claude's. */
+    private readonly mcpServers: readonly string[] = [],
   ) {}
 
   /** Note the start of a turn, for its duration. */
@@ -105,13 +115,20 @@ export class AcpToClaudeTranslator {
     const messages = this.toolCallUpdate(toolCall, true);
     const id = String(toolCall.toolCallId ?? "");
     const state = this.toolCalls.get(id);
-    const mapped = mapAcpToolCall(
+    const mapped = this.mapToolCall(
       state?.acpName ?? String(toolCall.name ?? ""),
       state?.kind ?? "",
       state?.rawInput ?? {},
       [],
     );
     return { messages, mapped, toolUseId: id };
+  }
+
+  /** End a tool call Antigravity left open (a question answered through Takode) with `text` as its result. */
+  closeToolCall(toolCallId: string, text: string): BrowserIncomingMessage[] {
+    const state = this.toolCalls.get(toolCallId);
+    if (!state || state.finished) return [];
+    return this.toolCallUpdate({ toolCallId, status: "completed", rawOutput: text }, true);
   }
 
   /** Tool calls still running, for progress heartbeats. */
@@ -121,7 +138,7 @@ export class AcpToClaudeTranslator {
       .filter((call) => call.emitted && !call.finished)
       .map((call) => ({
         id: call.id,
-        name: mapAcpToolCall(call.acpName, call.kind, call.rawInput, []).name,
+        name: this.mapToolCall(call.acpName, call.kind, call.rawInput, []).name,
         parentToolUseId: call.parentToolUseId,
         elapsedSeconds: Math.round((now - call.startedAt) / 1000),
       }));
@@ -200,6 +217,10 @@ export class AcpToClaudeTranslator {
     if (typeof update.kind === "string" && update.kind) state.kind = update.kind;
     const rawInput = isRecord(update.rawInput) ? update.rawInput : isRecord(update.args) ? update.args : null;
     if (rawInput) state.rawInput = rawInput;
+    if (state.acpName === "invoke_subagent" && !this.subagentCalls.includes(id)) {
+      this.subagentCalls.push(id);
+      if (this.subagentCalls.length > MAX_TRACKED_SUBAGENTS) this.subagentCalls.shift();
+    }
 
     const content = Array.isArray(update.content) ? (update.content as Array<Record<string, unknown>>) : [];
     const status = typeof update.status === "string" ? update.status : "";
@@ -208,15 +229,18 @@ export class AcpToClaudeTranslator {
     // An edit is shown once it finished, from the diff Antigravity reports then;
     // everything else as soon as its input is known.
     const waitForDiff = state.kind === "edit" && !terminal && !forceEmit;
-    if (!state.emitted && !waitForDiff) {
-      messages.push(...this.flushThinking(), ...this.flushText());
-      const mapped = mapAcpToolCall(state.acpName, state.kind, state.rawInput, content);
+    const showsCall = !state.emitted && !waitForDiff;
+    const showsResult = terminal && !state.finished;
+    // Reply text written before this point comes first, so the feed keeps Antigravity's order.
+    if (showsCall || showsResult) messages.push(...this.flushThinking(), ...this.flushText());
+    if (showsCall) {
+      const mapped = this.mapToolCall(state.acpName, state.kind, state.rawInput, content);
       messages.push(
         this.assistant([{ type: "tool_use", id, name: mapped.name, input: mapped.input }], state.parentToolUseId),
       );
       state.emitted = true;
     }
-    if (terminal && !state.finished) {
+    if (showsResult) {
       state.finished = true;
       messages.push({
         type: "user",
@@ -226,7 +250,7 @@ export class AcpToClaudeTranslator {
             {
               type: "tool_result",
               tool_use_id: id,
-              content: toolResultText(content, update.rawOutput),
+              content: toolResultText(content, update.rawOutput) || emptyResultText(state.acpName),
               is_error: status === "failed",
             },
           ],
@@ -242,8 +266,8 @@ export class AcpToClaudeTranslator {
   /**
    * The `invoke_subagent` call a sub-agent's tool call belongs to. Antigravity
    * names the sub-agent only by its id prefix, so the first prefixed call of a
-   * sub-agent is matched to the earliest running `invoke_subagent` not yet
-   * matched; parallel sub-agents started together may be matched in order.
+   * sub-agent is matched to the earliest `invoke_subagent` not yet matched;
+   * parallel sub-agents may be matched in the order they were started.
    */
   private parentFor(toolCallId: string): string | null {
     const separator = toolCallId.indexOf(":");
@@ -252,12 +276,22 @@ export class AcpToClaudeTranslator {
     const known = this.subagentParents.get(subagentId);
     if (known) return known;
     const matched = new Set(this.subagentParents.values());
-    const parent = [...this.toolCalls.values()].find(
-      (call) => call.acpName === "invoke_subagent" && !call.finished && !matched.has(call.id),
-    );
+    const parent = this.subagentCalls.find((id) => !matched.has(id));
     if (!parent) return null;
-    this.subagentParents.set(subagentId, parent.id);
-    return parent.id;
+    this.subagentParents.set(subagentId, parent);
+    return parent;
+  }
+
+  private mapToolCall(
+    acpName: string,
+    kind: string,
+    rawInput: Record<string, unknown>,
+    content: Array<Record<string, unknown>>,
+  ): MappedToolCall {
+    // Antigravity names MCP tools `mcp_<server>_<tool>`; Takode shows Claude's `mcp__<server>__<tool>`.
+    const server = this.mcpServers.find((name) => acpName.startsWith(`mcp_${name}_`));
+    if (server) return { name: `mcp__${server}__${acpName.slice(`mcp_${server}_`.length)}`, input: rawInput };
+    return mapAcpToolCall(acpName, kind, rawInput, content);
   }
 
   private flushText(): BrowserIncomingMessage[] {
@@ -336,8 +370,25 @@ export function mapAcpToolCall(
         },
       };
     case "read_file":
-    case "view_file":
-      return { name: "Read", input: { file_path: path } };
+    case "view_file": {
+      const start = numberField(rawInput, "StartLine");
+      const end = numberField(rawInput, "EndLine");
+      return {
+        name: "Read",
+        input: {
+          file_path: path,
+          ...(start !== undefined ? { offset: start } : {}),
+          ...(start !== undefined && end !== undefined && end >= start ? { limit: end - start + 1 } : {}),
+        },
+      };
+    }
+    case "search_web": {
+      const domain = stringField(rawInput, "domain", "Domain");
+      return {
+        name: "WebSearch",
+        input: { query: stringField(rawInput, "query", "Query"), ...(domain ? { allowed_domains: [domain] } : {}) },
+      };
+    }
     case "write_file":
       return { name: "Write", input: { file_path: path, content: stringField(rawInput, "Content", "CodeContent") } };
     case "edit_file":
@@ -349,6 +400,9 @@ export function mapAcpToolCall(
           new_string: stringField(rawInput, "Replacement", "ReplacementContent"),
         },
       };
+    case "ask_question":
+      // Shown like Claude's and Codex's questions, whose card the answer comes from.
+      return { name: "AskUserQuestion", input: { questions: questionsFrom(rawInput.questions) } };
     case "update_steps":
       return { name: "TodoWrite", input: { todos: todosFromSteps(rawInput.steps) } };
     case "invoke_subagent":
@@ -365,6 +419,24 @@ export function mapAcpToolCall(
     return { name: "Bash", input: { command: rawInput.CommandLine } };
   }
   return { name: acpName || kind || "tool", input: rawInput };
+}
+
+/** Antigravity's `ask_question` questions in the shape of Claude's AskUserQuestion. */
+function questionsFrom(
+  questions: unknown,
+): Array<{ question: string; options: Array<{ label: string; description: string }>; multiSelect: boolean }> {
+  if (!Array.isArray(questions)) return [];
+  return questions.filter(isRecord).map((q) => ({
+    question: typeof q.question === "string" ? q.question : "",
+    options: (Array.isArray(q.options) ? q.options : []).map((option) => ({ label: String(option), description: "" })),
+    multiSelect: q.is_multi_select === true,
+  }));
+}
+
+/** What a tool that reported nothing returned, so its result row is not blank. */
+function emptyResultText(acpName: string): string {
+  // Antigravity's sub-agents run in the background; the call only starts one.
+  return acpName === "invoke_subagent" ? "Started in the background; it reports back to Antigravity when done." : "";
 }
 
 function todosFromSteps(steps: unknown): Array<{ content: string; status: string; activeForm: string }> {
@@ -397,6 +469,10 @@ function toolResultText(content: Array<Record<string, unknown>>, rawOutput: unkn
 function chunkText(update: AcpSessionUpdate): string {
   const content = update.content;
   return isRecord(content) && content.type === "text" && typeof content.text === "string" ? content.text : "";
+}
+
+function numberField(record: Record<string, unknown>, key: string): number | undefined {
+  return typeof record[key] === "number" ? (record[key] as number) : undefined;
 }
 
 function stringField(record: Record<string, unknown>, ...keys: string[]): string {

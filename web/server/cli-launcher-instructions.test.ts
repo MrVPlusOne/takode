@@ -56,6 +56,8 @@ describe("buildCompanionInstructions", () => {
     // Antigravity keeps its turn open while a background command runs, so its agents detach long ones.
     expect(result.includes("run_in_background: true")).toBe(backend !== "codex" && backend !== "antigravity");
     expect(result.includes("nohup <command>")).toBe(backend === "antigravity");
+    // Antigravity's own web search needs Google's backend; its sessions get Takode's MCP search.
+    expect(result.includes("## Web Search")).toBe(backend === "antigravity");
   });
 
   it("includes session identity only when a session number is supplied", () => {

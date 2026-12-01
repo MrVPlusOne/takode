@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { RemoteSpawnOptions } from "./remote-host/host-link-manager.js";
 
 vi.mock("./antigravity-copilot-gateway.js", () => ({
-  listAntigravityModels: async () => [{ value: "gemini-4-neon" }, { value: "claude-opus-5.5" }],
+  COPILOT_API_BASE: "https://api.githubcopilot.com",
+  listAntigravityModels: async () => [{ value: "gemini-4-neon" }, { value: "gemini-4-hydrogen" }],
 }));
 
 const { launchAntigravity } = await import("./cli-launcher-antigravity.js");
@@ -39,6 +40,6 @@ describe("launchAntigravity", () => {
       "x-companion-auth-token": "tok",
     });
     // A chosen model Copilot did not list is still offered to Antigravity.
-    expect(env.AGY_LLM_GATEWAY_MODELS).toBe("gemini-4-pro-preview,gemini-4-neon,claude-opus-5.5");
+    expect(env.AGY_LLM_GATEWAY_MODELS).toBe("gemini-4-pro-preview,gemini-4-neon,gemini-4-hydrogen");
   });
 });

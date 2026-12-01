@@ -20,8 +20,10 @@
  *   none), limited to the levels the model supports;
  * - Copilot's short bursts of 429 are retried.
  *
- * Only Copilot's Gemini and Claude models serve chat completions through this
- * path; its GPT models answer only the Responses API and MAI models failed.
+ * Antigravity sessions are offered only Copilot's Google (Gemini) models: Antigravity
+ * is Google's agent, and pairing it with other vendors' models makes no sense to the
+ * user. (Copilot's Claude models also work on this path; its GPT models answer only
+ * the Responses API, and MAI models failed.)
  */
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -31,8 +33,8 @@ export const COPILOT_API_BASE = "https://api.githubcopilot.com";
 const COPILOT_HEADERS = { "Copilot-Integration-Id": "vscode-chat", "Editor-Version": "vscode/1.110.0" };
 const TOKEN_TTL_MS = 10 * 60_000;
 const MODELS_TTL_MS = 10 * 60_000;
-/** Vendors whose Copilot models work through Antigravity's chat-completions gateway. */
-const GATEWAY_VENDORS = new Set(["Google", "Anthropic"]);
+/** The vendor whose Copilot models Antigravity sessions are offered. */
+const ANTIGRAVITY_VENDOR = "Google";
 const RATE_LIMIT_RETRIES = 4;
 const MAX_RETRY_WAIT_MS = 10_000;
 
@@ -61,8 +63,8 @@ export async function copilotToken(): Promise<string> {
 }
 
 /**
- * The Copilot models Antigravity sessions can use: Gemini and Claude chat
- * models that serve chat completions with tools. Cached for 10 minutes; an
+ * The Copilot models Antigravity sessions can use: Google's chat models that
+ * serve chat completions with tools. Cached for 10 minutes; an
  * unreachable Copilot keeps the last list.
  */
 export async function listAntigravityModels(fetchImpl: typeof fetch = fetch): Promise<AntigravityModelInfo[]> {
@@ -88,7 +90,7 @@ export function antigravityModelsFromCatalog(catalog: unknown): AntigravityModel
   const models: AntigravityModelInfo[] = [];
   for (const model of data) {
     const caps = model?.capabilities;
-    if (!GATEWAY_VENDORS.has(model?.vendor) || model?.model_picker_enabled !== true) continue;
+    if (model?.vendor !== ANTIGRAVITY_VENDOR || model?.model_picker_enabled !== true) continue;
     if (!Array.isArray(model.supported_endpoints) || !model.supported_endpoints.includes("/chat/completions")) continue;
     if (caps?.type !== "chat" || caps?.supports?.tool_calls !== true) continue;
     const levels: unknown = caps.supports.reasoning_effort;
@@ -102,8 +104,7 @@ export function antigravityModelsFromCatalog(catalog: unknown): AntigravityModel
         : {}),
     });
   }
-  // Gemini first: the models Antigravity is made for, and its default.
-  return models.sort((a, b) => Number(b.value.startsWith("gemini")) - Number(a.value.startsWith("gemini")));
+  return models;
 }
 
 /** Reasoning levels from lowest to highest, for fitting a choice into what a model supports. */

@@ -14,7 +14,13 @@ import { randomUUID } from "node:crypto";
 import type { Readable, Writable } from "node:stream";
 import type { EventEmitter } from "node:events";
 import { serverWorkAdmission } from "./server-work-admission.js";
-import { AcpToClaudeTranslator, type AcpPromptUsage, type AcpSessionUpdate } from "./antigravity-acp-translator.js";
+import { detectLongSleepBashCommand } from "./bridge/bash-sleep-policy.js";
+import {
+  AcpToClaudeTranslator,
+  mapAcpToolCall,
+  type AcpPromptUsage,
+  type AcpSessionUpdate,
+} from "./antigravity-acp-translator.js";
 import type { BrowserIncomingMessage, BrowserOutgoingMessage, PermissionRequest } from "./session-types.js";
 import type { RecorderManager } from "./recorder.js";
 import type { ClaudeModelSwitchOutcome } from "./claude-sdk-adapter.js";
@@ -41,6 +47,8 @@ export interface AntigravityAdapterOptions {
   cliSessionId?: string;
   /** Takode's instructions, appended to Antigravity's system prompt of a new conversation. */
   instructions?: string;
+  /** MCP servers Antigravity starts for the session (ACP stdio server entries). */
+  mcpServers?: AcpMcpServer[];
   /** Start the Antigravity process. */
   start: () => AcpProcess;
   recorder?: RecorderManager | null;
@@ -48,9 +56,26 @@ export interface AntigravityAdapterOptions {
   onBackendExit?: (error: string) => void;
 }
 
+/** An MCP server in ACP's `session/new` shape. */
+export interface AcpMcpServer {
+  name: string;
+  command: string;
+  args: string[];
+  env: Array<{ name: string; value: string }>;
+}
+
 export interface AntigravitySessionMeta {
   cliSessionId?: string;
   model?: string;
+}
+
+type TurnOutcome = { stopReason?: string; usage?: AcpPromptUsage; error?: string };
+
+/** An `ask_question` waiting for the user's answer on Takode's question card. */
+interface OpenQuestion {
+  requestId: string;
+  toolCallId: string;
+  input: Record<string, unknown>;
 }
 
 interface PendingPermission {
@@ -73,6 +98,8 @@ export class AntigravityAdapter
   private proc: AcpProcess | null = null;
   private acpSessionId = "";
   private model: string;
+  /** Takode's permission mode for the session, kept current with mode changes. */
+  private permissionMode: string | undefined;
   private connected = false;
   private nextRequestId = 1;
   private calls = new Map<number, { resolve: (result: any) => void; reject: (error: Error) => void }>();
@@ -80,6 +107,16 @@ export class AntigravityAdapter
   private pendingOutgoing: BrowserOutgoingMessage[] = [];
   /** `session/prompt` calls Antigravity has not answered yet. */
   private outstandingPrompts = 0;
+  /**
+   * Antigravity ends its turn after `ask_question`; the user answers on Takode's
+   * question card, like Claude's and Codex's questions, and the answer goes back
+   * as the next prompt. The turn's result waits until then, so the session stays
+   * in the turn the question belongs to.
+   */
+  private openQuestion: OpenQuestion | null = null;
+  private heldOutcome: TurnOutcome | null = null;
+  /** Questions already asked; Antigravity reports one running again when the answer arrives. */
+  private askedQuestions = new Set<string>();
   private progressTimer: ReturnType<typeof setInterval> | null = null;
   private readonly translator: AcpToClaudeTranslator;
   private browserMessageCb: ((msg: BrowserIncomingMessage) => void) | null = null;
@@ -94,9 +131,11 @@ export class AntigravityAdapter
     private readonly options: AntigravityAdapterOptions,
   ) {
     this.model = options.model ?? "";
+    this.permissionMode = options.permissionMode;
     this.translator = new AcpToClaudeTranslator(
       () => this.acpSessionId,
       () => this.model,
+      (options.mcpServers ?? []).map((server) => server.name),
     );
     this.started = new Promise((resolve) => {
       this.settleStarted = resolve;
@@ -154,7 +193,7 @@ export class AntigravityAdapter
   }
 
   hasTurnInFlight(): boolean {
-    return this.outstandingPrompts > 0;
+    return this.outstandingPrompts > 0 || this.openQuestion !== null;
   }
 
   discardPendingUserMessages(): number {
@@ -171,6 +210,8 @@ export class AntigravityAdapter
   async disconnect(): Promise<void> {
     this.connected = false;
     this.outstandingPrompts = 0;
+    this.openQuestion = null;
+    this.heldOutcome = null;
     this.stopProgress();
     this.pendingPermissions.clear();
     this.stopProcess();
@@ -246,7 +287,7 @@ export class AntigravityAdapter
 
   /** Resume the saved conversation, or start one with Takode's instructions when there is none or it is gone. */
   private async openSession(): Promise<{ sessionId: string; models?: any; modes?: any }> {
-    const base = { cwd: this.options.cwd, mcpServers: [] };
+    const base = { cwd: this.options.cwd, mcpServers: this.options.mcpServers ?? [] };
     if (this.options.cliSessionId) {
       try {
         const resumed = await this.call("session/resume", { ...base, sessionId: this.options.cliSessionId });
@@ -278,7 +319,11 @@ export class AntigravityAdapter
         return true;
       }
       case "permission_response": {
-        const response = msg as { request_id: string; behavior: string };
+        const response = msg as { request_id: string; behavior: string; updated_input?: Record<string, unknown> };
+        if (response.request_id === this.openQuestion?.requestId) {
+          this.answerQuestion(response.behavior === "allow" ? response.updated_input : undefined);
+          return true;
+        }
         const pending = this.pendingPermissions.get(response.request_id);
         if (!pending) return true;
         this.pendingPermissions.delete(response.request_id);
@@ -295,6 +340,13 @@ export class AntigravityAdapter
         return true;
       }
       case "interrupt":
+        if (this.openQuestion) {
+          this.emit({
+            type: "control_cancel_request",
+            request_id: this.openQuestion.requestId,
+          } as unknown as BrowserIncomingMessage);
+          this.answerQuestion(undefined, "cancelled");
+        }
         this.notify("session/cancel", { sessionId: this.acpSessionId });
         // ACP: a cancelled turn's open permission requests are answered as cancelled.
         for (const [requestId, pending] of this.pendingPermissions) {
@@ -304,6 +356,7 @@ export class AntigravityAdapter
         this.pendingPermissions.clear();
         return true;
       case "set_permission_mode":
+        this.permissionMode = (msg as { mode: string }).mode;
         this.call("session/set_mode", {
           sessionId: this.acpSessionId,
           modeId: acpModeFor((msg as { mode: string }).mode),
@@ -347,7 +400,9 @@ export class AntigravityAdapter
   }
 
   private prompt(text: string): void {
-    if (this.outstandingPrompts === 0) this.translator.startTurn();
+    // A question's answer continues the turn the question was asked in.
+    if (this.outstandingPrompts === 0 && !this.heldOutcome) this.translator.startTurn();
+    this.heldOutcome = null;
     this.outstandingPrompts++;
     this.startProgress();
     this.call("session/prompt", { sessionId: this.acpSessionId, prompt: [{ type: "text", text }] }).then(
@@ -362,7 +417,59 @@ export class AntigravityAdapter
     // A later prompt continues this turn.
     if (this.outstandingPrompts > 0) return;
     this.stopProgress();
+    if (this.openQuestion) {
+      this.heldOutcome = outcome;
+      return;
+    }
     for (const msg of this.translator.finishTurn(outcome)) this.emit(msg);
+  }
+
+  /** Ask the user an `ask_question` through Takode's question card. */
+  private askQuestion(toolCallId: string, rawInput: Record<string, unknown>): void {
+    const { input } = mapAcpToolCall("ask_question", "other", rawInput, []);
+    const requestId = randomUUID();
+    this.askedQuestions.add(toolCallId);
+    this.openQuestion = { requestId, toolCallId, input };
+    const questions = input.questions as Array<{ question: string }>;
+    const request: PermissionRequest = {
+      request_id: requestId,
+      tool_name: "AskUserQuestion",
+      input,
+      tool_use_id: toolCallId,
+      timestamp: Date.now(),
+      ...(questions[0]?.question ? { description: questions[0].question } : {}),
+    };
+    this.emit({ type: "permission_request", request } as unknown as BrowserIncomingMessage);
+  }
+
+  /**
+   * The question card was answered (`answers` from its `updated_input`), dismissed,
+   * or the turn interrupted: close the question and continue or end the held turn.
+   */
+  private answerQuestion(updatedInput: Record<string, unknown> | undefined, stopReason?: string): void {
+    const question = this.openQuestion;
+    if (!question) return;
+    this.openQuestion = null;
+    const answers = (updatedInput?.answers ?? {}) as Record<string, string>;
+    const questions = question.input.questions as Array<{ question: string }>;
+    const lines = questions
+      .map((q, index) => [q.question, answers[String(index)] ?? answers[q.question]] as const)
+      .filter(([, answer]) => typeof answer === "string" && answer.trim());
+    const answerText = lines.map(([q, answer]) => (questions.length > 1 ? `${q}: ${answer}` : answer)).join("\n");
+    for (const msg of this.translator.closeToolCall(
+      question.toolCallId,
+      answerText ? `Answered: ${answerText}` : "Not answered",
+    ))
+      this.emit(msg);
+    if (answerText && !stopReason) {
+      this.prompt(answerText);
+      return;
+    }
+    const held = this.heldOutcome;
+    this.heldOutcome = null;
+    if (held && this.outstandingPrompts === 0) {
+      for (const msg of this.translator.finishTurn(stopReason ? { ...held, stopReason } : held)) this.emit(msg);
+    }
   }
 
   // ─── Incoming ───────────────────────────────────────────────────────────────
@@ -374,6 +481,17 @@ export class AntigravityAdapter
     // turn; shown now they would open a turn no result ever closes. Context usage still counts.
     if (this.outstandingPrompts === 0 && update.sessionUpdate !== "usage_update") return;
     for (const msg of this.translator.update(update)) this.emit(msg);
+    const rawInput = (update.rawInput ?? update.args) as Record<string, unknown> | undefined;
+    const id = update.toolCallId;
+    if (
+      update.name === "ask_question" &&
+      rawInput &&
+      typeof id === "string" &&
+      !this.askedQuestions.has(id) &&
+      !this.openQuestion
+    ) {
+      if (update.status !== "completed" && update.status !== "failed") this.askQuestion(id, rawInput);
+    }
   }
 
   private handleRequest(id: string | number, method: string, params: any): void {
@@ -384,11 +502,19 @@ export class AntigravityAdapter
     const requestId = randomUUID();
     const { messages, mapped, toolUseId } = this.translator.permissionToolCall(params?.toolCall ?? {});
     for (const msg of messages) this.emit(msg);
+    const options: PendingPermission["options"] = Array.isArray(params?.options) ? params.options : [];
+    // Full access: Claude and Codex never ask then, so neither does Antigravity's session. A long
+    // sleep still goes to Takode, whose guard turns it away.
+    const longSleep = mapped.name === "Bash" && detectLongSleepBashCommand(String(mapped.input.command ?? ""));
+    if (this.permissionMode === "bypassPermissions" && !longSleep) {
+      const allow = options.find((o) => o.kind === "allow_once") ?? options.find((o) => o.kind?.startsWith("allow"));
+      if (allow) {
+        this.respond(id, { outcome: { outcome: "selected", optionId: allow.optionId } });
+        return;
+      }
+    }
     // Registered before the prompt goes out: the bridge may approve it synchronously (Full access).
-    this.pendingPermissions.set(requestId, {
-      acpRequestId: id,
-      options: Array.isArray(params?.options) ? params.options : [],
-    });
+    this.pendingPermissions.set(requestId, { acpRequestId: id, options });
     const request: PermissionRequest = {
       request_id: requestId,
       tool_name: mapped.name,

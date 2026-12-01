@@ -677,7 +677,7 @@ describe("NewSessionModal", () => {
               label: "Gemini 4 Neon",
               supportedReasoningLevels: [{ effort: "low" }, { effort: "high" }, { effort: "xhigh" }],
             },
-            { value: "claude-opus-5.5", label: "Claude Opus 5.5" },
+            { value: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen" },
           ]
         : [],
     );

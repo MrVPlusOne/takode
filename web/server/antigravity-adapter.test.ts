@@ -214,6 +214,94 @@ describe("AntigravityAdapter", () => {
     expect(exits).toHaveLength(1);
   });
 
+  it("answers Antigravity's permission requests itself in Full access, except long sleeps for Takode's guard", async () => {
+    // Claude and Codex never ask in Full access, so neither does an Antigravity session.
+    const { fake, adapter, received } = await startAdapter({ permissionMode: "bypassPermissions" });
+    adapter.sendBrowserMessage({ type: "user_message", content: "go" } as never);
+    const ask = (id: string, command: string) =>
+      fake.send({
+        id,
+        method: "session/request_permission",
+        params: {
+          toolCall: {
+            toolCallId: `call-${id}`,
+            name: "run_command",
+            kind: "execute",
+            rawInput: { CommandLine: command },
+          },
+          options: [
+            { optionId: "allow", kind: "allow_once" },
+            { optionId: "deny", kind: "reject_once" },
+          ],
+        },
+      });
+    ask("1", "python3 test_all.py");
+    await tick();
+    expect(fake.sent.find((msg) => msg.id === "1")?.result).toEqual({
+      outcome: { outcome: "selected", optionId: "allow" },
+    });
+    expect(received.some((msg) => msg.type === "permission_request")).toBe(false);
+    ask("2", "sleep 600");
+    await tick();
+    expect(received.find((msg) => msg.type === "permission_request")?.request.input).toEqual({ command: "sleep 600" });
+  });
+
+  it("asks Antigravity's questions on Takode's question card and continues the turn with the answer", async () => {
+    const { fake, adapter, received } = await startAdapter();
+    adapter.sendBrowserMessage({ type: "user_message", content: "ask me" } as never);
+    await tick();
+    const question = {
+      toolCallId: "q1",
+      name: "ask_question",
+      kind: "other",
+      rawInput: { questions: [{ question: "Which greeting?", options: ["Hello", "Howdy"], is_multi_select: false }] },
+    };
+    fake.update({ sessionUpdate: "tool_call", status: "in_progress", ...question });
+    // Antigravity ends its turn after asking; the turn's result waits for the answer.
+    fake.send({ id: fake.calls("session/prompt")[0].id, result: { stopReason: "end_turn" } });
+    await tick();
+    const request = received.find((msg) => msg.type === "permission_request").request;
+    expect(request).toMatchObject({ tool_name: "AskUserQuestion", tool_use_id: "q1" });
+    expect(received.some((msg) => msg.type === "result")).toBe(false);
+    expect(adapter.hasTurnInFlight()).toBe(true);
+
+    adapter.sendBrowserMessage({
+      type: "permission_response",
+      request_id: request.request_id,
+      behavior: "allow",
+      updated_input: { answers: { "0": "Howdy" } },
+    } as never);
+    await tick();
+    expect(fake.calls("session/prompt")[1].params.prompt).toEqual([{ type: "text", text: "Howdy" }]);
+    // Antigravity reports the question running again when the answer arrives; it is not asked twice.
+    fake.update({ sessionUpdate: "tool_call_update", status: "in_progress", ...question });
+    await tick();
+    expect(received.filter((msg) => msg.type === "permission_request")).toHaveLength(1);
+    fake.send({ id: fake.calls("session/prompt")[1].id, result: { stopReason: "end_turn" } });
+    await tick();
+    expect(received.filter((msg) => msg.type === "result")).toHaveLength(1);
+  });
+
+  it("ends a turn waiting on a question when it is interrupted", async () => {
+    const { fake, adapter, received } = await startAdapter();
+    adapter.sendBrowserMessage({ type: "user_message", content: "ask me" } as never);
+    await tick();
+    fake.update({
+      sessionUpdate: "tool_call",
+      toolCallId: "q1",
+      name: "ask_question",
+      status: "in_progress",
+      rawInput: { questions: [{ question: "Which?", options: ["A"] }] },
+    });
+    fake.send({ id: fake.calls("session/prompt")[0].id, result: { stopReason: "end_turn" } });
+    await tick();
+    adapter.sendBrowserMessage({ type: "interrupt" } as never);
+    await tick();
+    expect(received.some((msg) => msg.type === "control_cancel_request")).toBe(true);
+    expect(received.at(-1)).toMatchObject({ type: "result", stop_reason: "cancelled" });
+    expect(adapter.hasTurnInFlight()).toBe(false);
+  });
+
   it("fails startup with a clear reason when `agy` is not installed", async () => {
     const fake = new FakeAcp({});
     const adapter = new AntigravityAdapter("session-2", { cwd: "/work", start: () => fake as never });

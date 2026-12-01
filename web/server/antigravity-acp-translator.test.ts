@@ -188,3 +188,115 @@ describe("mapAcpToolCall", () => {
     });
   });
 });
+
+// Shapes seen in end-to-end runs of real Antigravity sessions (agy 1.5.20 on Copilot).
+describe("AcpToClaudeTranslator with background work", () => {
+  it("keeps reply text before a background command's late result, instead of merging it into the final reply", () => {
+    const t = translator();
+    t.update({
+      sessionUpdate: "tool_call",
+      toolCallId: "bg",
+      name: "run_command",
+      kind: "execute",
+      status: "in_progress",
+      rawInput: { CommandLine: "python3 counter.py" },
+    });
+    t.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Started; waiting." } });
+    const out = t.update({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "bg",
+      status: "completed",
+      rawOutput: { output: "0\n1" },
+    });
+    expect(blocks(out).map((b: any) => b.type)).toEqual(["text", "tool_result"]);
+  });
+
+  it("nests a background sub-agent's later tool calls under its invoke_subagent block", () => {
+    const t = translator();
+    t.update({
+      sessionUpdate: "tool_call",
+      toolCallId: "spawn",
+      name: "invoke_subagent",
+      status: "in_progress",
+      rawInput: {},
+    });
+    // Antigravity's sub-agents run in the background: the call completes at once, empty.
+    const started = t.update({ sessionUpdate: "tool_call_update", toolCallId: "spawn", status: "completed" });
+    expect(blocks(started)[0]).toMatchObject({ type: "tool_result", content: expect.stringContaining("background") });
+    const sub = t.update({
+      sessionUpdate: "tool_call",
+      toolCallId: "sub-7:call-1",
+      name: "run_command",
+      kind: "execute",
+      status: "pending",
+      rawInput: { CommandLine: "ls" },
+    });
+    expect(sub[0]).toMatchObject({ parent_tool_use_id: "spawn" });
+  });
+
+  it("names MCP tools of the session's servers like Claude's", () => {
+    const t = new AcpToClaudeTranslator(
+      () => "s",
+      () => "m",
+      ["takode-web"],
+    );
+    const out = t.update({
+      sessionUpdate: "tool_call",
+      toolCallId: "mcp",
+      name: "mcp_takode-web_web_search",
+      status: "in_progress",
+      rawInput: { query: "python" },
+    });
+    expect(blocks(out)[0]).toMatchObject({ name: "mcp__takode-web__web_search", input: { query: "python" } });
+  });
+
+  it("closes a question answered through Takode with the answer as its result", () => {
+    const t = translator();
+    t.update({
+      sessionUpdate: "tool_call",
+      toolCallId: "q",
+      name: "ask_question",
+      status: "in_progress",
+      rawInput: { questions: [] },
+    });
+    expect(blocks(t.closeToolCall("q", "Answered: Howdy"))).toEqual([
+      { type: "tool_result", tool_use_id: "q", content: "Answered: Howdy", is_error: false, from: "user" },
+    ]);
+    expect(t.closeToolCall("q", "again")).toEqual([]);
+  });
+});
+
+describe("mapAcpToolCall for Antigravity's other tools", () => {
+  it("shows web searches, line ranges and questions like Claude's tools", () => {
+    expect(mapAcpToolCall("search_web", "search", { query: "python", domain: "python.org" }, [])).toEqual({
+      name: "WebSearch",
+      input: { query: "python", allowed_domains: ["python.org"] },
+    });
+    expect(mapAcpToolCall("read_file", "read", { Path: "/t.py", StartLine: 1, EndLine: 5 }, [])).toEqual({
+      name: "Read",
+      input: { file_path: "/t.py", offset: 1, limit: 5 },
+    });
+    expect(
+      mapAcpToolCall(
+        "ask_question",
+        "other",
+        { questions: [{ question: "Which?", options: ["A", "B"], is_multi_select: false }] },
+        [],
+      ),
+    ).toEqual({
+      name: "AskUserQuestion",
+      input: {
+        questions: [
+          {
+            question: "Which?",
+            options: [
+              { label: "A", description: "" },
+              { label: "B", description: "" },
+            ],
+            multiSelect: false,
+          },
+        ],
+      },
+    });
+  });
+});

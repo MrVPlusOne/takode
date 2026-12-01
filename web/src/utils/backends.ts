@@ -99,10 +99,10 @@ export const CODEX_MODELS: ModelOption[] = [
   { value: "gpt-5.4", label: "GPT-5.4", icon: "\u2733" },
 ];
 
-// Used until the server lists the Copilot models Antigravity sessions can use.
+// Used until the server lists the Copilot models Antigravity sessions can use (Google's only).
 export const ANTIGRAVITY_MODELS: ModelOption[] = [
   { value: "gemini-4-neon", label: "Gemini 4 Neon", icon: "\u25C6" },
-  { value: "claude-opus-5.5", label: "Claude Opus 5.5", icon: "\u2733" },
+  { value: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen", icon: "\u2733" },
 ];
 
 export const CLAUDE_MODES: ModeOption[] = [

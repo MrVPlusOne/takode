@@ -239,6 +239,13 @@ ${
   // Claude Code re-invokes the agent when a background command exits; Codex
   // keeps the command in a background terminal but sends no notice, so its
   // agents wait on a timer and check the output.
+  if (opts?.backend === "antigravity") {
+    parts.push(
+      "## Web Search\n\n" +
+        "Your built-in `search_web` does not work in this setup (it needs Google's backend; this session runs on GitHub Copilot). Search the web with the `web_search` tool of the `takode-web` MCP server instead.",
+    );
+  }
+
   // Antigravity keeps its turn open while a command it started in the background runs, so
   // its agents detach long commands themselves and wait on a timer.
   const waitForCommand =
