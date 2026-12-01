@@ -203,7 +203,7 @@ Claude's former native `--sdk-url` WebSocket backend is retired; see [Claude bac
 
   **Backend adapters:**
   - `claude-sdk-adapter.ts` / `codex-adapter.ts` — Protocol adapters (Claude Agent SDK and Codex JSON-RPC) normalized into the bridge's common event format.
-  - `antigravity-adapter.ts` / `antigravity-acp-translator.ts` — Antigravity backend: drives `agy acp` (Agent Client Protocol) and translates it into Claude-shaped messages, so the bridge treats it as an SDK-slot backend (`usesSdkAdapter`). Its model requests go to GitHub Copilot through Takode's gateway route (`antigravity-copilot-gateway.ts`, `/api/antigravity/gateway`), which also applies the session's reasoning effort.
+  - `antigravity-adapter.ts` / `antigravity-acp-translator.ts` — Antigravity backend: drives `agy acp` (Agent Client Protocol) and translates it into Claude-shaped messages, so the bridge treats it as an SDK-slot backend (`usesSdkAdapter`). Its model requests go to GitHub Copilot through Takode's gateway route (`antigravity-copilot-gateway.ts`, `/api/antigravity/gateway`), which also applies the session's reasoning effort and adds back the images Antigravity's `read_file` reads, which that protocol drops (`antigravity-gateway-images.ts`).
   - `codex-adapter-utils.ts` — Shared Codex adapter helpers.
   - `codex-jsonrpc-transport.ts` — Low-level JSON-RPC transport for Codex connections.
   - `codex-approval-manager.ts` — Codex-specific permission approval handling.

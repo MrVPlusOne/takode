@@ -19,6 +19,8 @@
  *   (its built-in entries fix one per model, and models it does not know get
  *   none), limited to the levels the model supports;
  * - Copilot's short bursts of 429 are retried.
+ * - images `read_file` read, which this protocol drops from tool results, are added
+ *   back (`antigravity-gateway-images.ts`).
  *
  * Antigravity sessions are offered only Copilot's Google (Gemini) models: Antigravity
  * is Google's agent, and pairing it with other vendors' models makes no sense to the

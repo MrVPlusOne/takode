@@ -1,12 +1,15 @@
 import { Hono } from "hono";
 import type { RouteContext } from "./context.js";
 import { adaptGatewayRequest, forwardToCopilot, listAntigravityModels } from "../antigravity-copilot-gateway.js";
+import { attachReadImages } from "../antigravity-gateway-images.js";
+import { machineFor } from "../remote-host/session-machine.js";
 
 /**
  * The Copilot gateway Antigravity sessions send their model requests to (see
  * `antigravity-copilot-gateway.ts`). Antigravity appends `/v1/chat/completions`
  * to the gateway URL and sends the session's Takode headers with every request,
- * so the gateway knows the session and its chosen reasoning effort.
+ * so the gateway knows the session, its chosen reasoning effort and the machine
+ * whose image files it reads (see `antigravity-gateway-images.ts`).
  */
 export function createAntigravityRoutes(ctx: RouteContext) {
   const api = new Hono();
@@ -22,8 +25,12 @@ export function createAntigravityRoutes(ctx: RouteContext) {
     }
     const model = (await listAntigravityModels()).find((entry) => entry.value === body.model);
     const supported = model?.supportedReasoningLevels?.map((level) => level.effort);
-    const adapted = adaptGatewayRequest(body, auth.caller.claudeReasoningEffort, supported);
     try {
+      const adapted = await attachReadImages(
+        adaptGatewayRequest(body, auth.caller.claudeReasoningEffort, supported),
+        auth.callerId,
+        (path, maxBytes) => machineFor(auth.caller.hostId).readFile(path, maxBytes),
+      );
       const response = await forwardToCopilot(adapted, { signal: c.req.raw.signal });
       if (!response.ok) {
         console.warn(
