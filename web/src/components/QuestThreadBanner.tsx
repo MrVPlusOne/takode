@@ -718,7 +718,7 @@ export function QuestThreadBanner({
             {/* The leader's strip says what the thread's newest result is about, after its title. */}
             {singleLine && (
               <span className="flex min-w-0 flex-[1_1_0%] text-xs sm:text-[13px]">
-                <InlineThreadUpdate text={news} />
+                <InlineThreadUpdate news={news} />
               </span>
             )}
           </div>

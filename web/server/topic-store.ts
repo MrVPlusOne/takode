@@ -224,18 +224,35 @@ interface StoredScribe {
    * The Scribe's line of news per quest or thread for the leader's Home (`q-N` / `topic:<handle>`
    * to its newest line), newest kept; see `setHomeLines`.
    */
-  homeLines?: Record<string, { text: string; at: number }>;
+  homeLines?: Record<string, HomeLineRecord>;
   /**
    * Threads with a new result whose line the Scribe hasn't been asked to rewrite yet (`q-N` /
    * `topic:<handle>` to the newest result), cleared once a message asks for them.
    */
   resultsToLine?: Record<string, { kind: string; text: string; at: number }>;
+  /**
+   * When the result each thread's line was last asked for arrived, until the Scribe writes that
+   * line, which is then about it (`HomeLineRecord.about`).
+   */
+  linedResults?: Record<string, number>;
 }
 
 /** What of a quest was already reported to Scribes: ticked checks (by text) and feedback count. */
 export interface QuestMark {
   checked: string[];
   feedback: number;
+}
+
+/** A Scribe's line of news for one quest or thread. */
+export interface HomeLineRecord {
+  text: string;
+  /** When the Scribe wrote it. */
+  at: number;
+  /**
+   * When the result it was asked to tell arrived; a line the Scribe wrote unasked has none. A line
+   * written after the leader's newer Waiting status may still be about an older result.
+   */
+  about?: number;
 }
 
 export interface ScribeInstructions {
@@ -398,13 +415,17 @@ export class TopicStore {
 
   /**
    * Saves the Scribe's lines of news for its leader's Home, one per quest or thread, replacing each
-   * one's earlier line. Keeps the newest HOME_LINES_KEPT.
+   * one's earlier line. Keeps the newest HOME_LINES_KEPT. A line asked for a result is about it.
    */
   setHomeLines(leaderId: string, lines: ReadonlyArray<{ key: string; text: string }>): void {
     const scribe = this.scribeRecord(leaderId);
     const at = this.now();
     const all = { ...scribe.homeLines };
-    for (const line of lines) all[line.key] = { text: line.text, at };
+    for (const line of lines) {
+      const about = scribe.linedResults?.[line.key];
+      all[line.key] = { text: line.text, at, ...(about !== undefined ? { about } : {}) };
+      delete scribe.linedResults?.[line.key];
+    }
     const kept = Object.entries(all)
       .sort(([, a], [, b]) => b.at - a.at)
       .slice(0, HOME_LINES_KEPT);
@@ -444,13 +465,16 @@ export class TopicStore {
     const scribe = this.s().scribes?.[leaderId];
     if (!scribe?.resultsToLine) return;
     for (const key of keys) {
-      if ((scribe.resultsToLine[key]?.at ?? Infinity) <= before) delete scribe.resultsToLine[key];
+      const at = scribe.resultsToLine[key]?.at;
+      if (at === undefined || at > before) continue;
+      delete scribe.resultsToLine[key];
+      scribe.linedResults = { ...scribe.linedResults, [key]: at };
     }
     this.dirty = true;
   }
 
   /** The Scribe's lines of news for the leader's Home, by quest or thread key. */
-  homeLines(leaderId: string): Readonly<Record<string, { text: string; at: number }>> {
+  homeLines(leaderId: string): Readonly<Record<string, HomeLineRecord>> {
     return this.s().scribes?.[leaderId]?.homeLines ?? {};
   }
 

@@ -13,11 +13,14 @@ const queue = vi.hoisted(() => ({ items: [] as unknown[] }));
 vi.mock("../../hooks/useNextAttention.js", () => ({ useNextAttention: () => ({ queue: queue.items }) }));
 vi.mock("../library/topic-questions.js", () => ({ questOf: (entry: { questId?: string }) => entry.questId ?? null }));
 // Home's news lines (`GET /topics/home-lines`), per leader: q-1 has the Scribe's line, q-4 none.
+type HomeLineResponse = { text: string; at: number; source: string };
 const homeLines = vi.hoisted(() =>
-  vi.fn(async (leader: string, _quests: readonly string[]) => ({
-    lines:
-      leader === "takode" ? { "q-1": { text: "Waiting on your pick of the layout", at: 1, source: "scribe" } } : {},
-  })),
+  vi.fn(
+    async (leader: string, _quests: readonly string[]): Promise<{ lines: Record<string, HomeLineResponse> }> => ({
+      lines:
+        leader === "takode" ? { "q-1": { text: "Waiting on your pick of the layout", at: 1, source: "scribe" } } : {},
+    }),
+  ),
 );
 vi.mock("../../api/topics.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/topics.js")>();
@@ -409,6 +412,37 @@ describe("SidebarThreadsMode", () => {
     const plain = screen.getAllByTestId("threads-mode-row").find((candidate) => candidate.dataset.threadKey === "q-1")!;
     expect(within(plain).queryByTestId("thread-update-mark")).toBeNull();
     useStore.getState().reset();
+  });
+
+  // Jiayi (Dec 1): after a new request, the update kept telling the last finished one while the
+  // leader worked on it. The leader's newer Waiting words stand in, marked as work in progress.
+  it("marks the leader's newer Waiting words as in progress on the row and in its hover card", async () => {
+    const scribeLines = homeLines.getMockImplementation()!;
+    try {
+      const waiting: Record<string, HomeLineResponse> = {
+        "topic:aa": { text: "Checking the relay", at: 2, source: "waiting" },
+      };
+      homeLines.mockImplementation(async (leader: string) => ({ lines: leader === "takode" ? waiting : {} }));
+      render(
+        <SidebarThreadsMode
+          data={{ leaders: LEADERS, others: [] }}
+          currentSessionId={null}
+          onOpened={() => {}}
+          otherSessions={() => null}
+        />,
+      );
+      const row = () =>
+        screen.getAllByTestId("threads-mode-row").find((candidate) => candidate.dataset.threadKey === "topic:aa")!;
+      await vi.waitFor(() =>
+        expect(within(row()).getByTestId("threads-mode-line").textContent).toBe("Checking the relay"),
+      );
+      expect(within(row()).getByTestId("thread-update-mark").getAttribute("aria-label")).toBe("In progress");
+      fireEvent.mouseEnter(row());
+      const update = within(screen.getByTestId("thread-hover-card")).getByTestId("thread-hover-update");
+      expect(update.textContent).toBe("In progressChecking the relay");
+    } finally {
+      homeLines.mockImplementation(scribeLines);
+    }
   });
 
   it("shows the newest Idle threads, the rest behind N older", () => {

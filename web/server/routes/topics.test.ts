@@ -600,6 +600,49 @@ describe("topic routes", () => {
     }
   });
 
+  it("shows the leader's newer Waiting words in a line's place until newer news", async () => {
+    // Jiayi (Dec 1): after a new request, a thread's line kept telling the last finished request
+    // while the leader had marked the thread Waiting on the new one.
+    const statuses: Record<string, LeaderThreadStatus> = {};
+    const status = (threadKey: string, kind: "waiting" | "ready", summary: string, timestamp: number) =>
+      ({
+        kind,
+        label: kind === "waiting" ? "Thread Waiting" : "Thread Ready",
+        threadKey,
+        summary,
+        messageId: "m",
+        timestamp,
+        updatedAt: timestamp,
+      }) as const;
+    const { app, store, send, setCaller } = await setup(statuses);
+    store.enableLeader("leader");
+    const thread = store.startThread({ space: "MSI", name: "Relay", leaderId: "leader" });
+    const lines = async () => (await (await app.request("/topics/home-lines?leader=leader&quests=q-1")).json()).lines;
+    // The Scribe's line about the last finished result.
+    store.noteResult("leader", "q-1", { kind: "answer", text: "Sixth version checked." });
+    const resultAt = store.resultsToLine("leader")[0]!.at;
+    store.markResultsLined("leader", ["q-1"], resultAt);
+    setCaller("scribe");
+    await send("/scribe/lines", "POST", { lines: [{ key: "q-1", text: "Sixth version checked; print it." }] });
+    expect(store.homeLines("leader")["q-1"]).toMatchObject({ about: resultAt });
+
+    // The leader marks the thread Waiting on the new request after that result: its words show,
+    // even though the Scribe wrote the line later (the line is still about the older result).
+    statuses["q-1"] = status("q-1", "waiting", "Worker is revising the seventh version", resultAt + 1);
+    // A plain thread's status, keyed by its address, reaches its line too (it had none yet).
+    statuses[thread.address!] = status(thread.address!, "waiting", "Checking the relay", 5);
+    expect(await lines()).toMatchObject({
+      "q-1": { text: "Worker is revising the seventh version", source: "waiting" },
+      [thread.key]: { text: "Checking the relay", source: "waiting" },
+    });
+
+    // Waiting words older than the news the line tells leave the line; newer Ready words do too.
+    statuses["q-1"] = status("q-1", "waiting", "Sixth version in review", resultAt - 1);
+    expect((await lines())["q-1"]).toMatchObject({ text: "Sixth version checked; print it.", source: "scribe" });
+    statuses["q-1"] = status("q-1", "ready", "Sixth version answered and quest closed", resultAt + 1);
+    expect((await lines())["q-1"]).toMatchObject({ text: "Sixth version checked; print it.", source: "scribe" });
+  });
+
   it("counts a page's new events for the panel's leader, with when its Scribe takes them up", async () => {
     // A leader's panel shows its own Scribe's backlog: another leader's events, and a Scribe's own
     // filings, never go to this Scribe, so counting them asked the user to click for nothing.

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { QuestmasterTask } from "./quest-types.js";
 import type { BrowserIncomingMessage } from "./session-types.js";
-import { firstLine, questHomeLine, threadHomeLines } from "./home-lines.js";
+import type { LeaderThreadStatus } from "../shared/thread-status-marker.js";
+import { firstLine, questHomeLine, threadHomeLines, withNewerWaiting } from "./home-lines.js";
 
 /**
  * Home's stand-in lines, until a leader's Scribe writes one: a quest's latest phase note summary (a
@@ -50,5 +51,45 @@ describe("home lines", () => {
     expect(threadHomeLines(history, ["topic:aa11bb22", "topic:cc33dd44"])).toEqual({
       "topic:aa11bb22": { text: "Latest answer", at: 2, source: "answer" },
     });
+  });
+});
+
+/**
+ * The leader's Waiting words for a thread take the line's place while they are newer than the news
+ * the line tells (Jiayi, Dec 1: after a new request, the line kept telling the last finished one
+ * while the leader had already marked the thread Waiting on the new work). Ready words never do:
+ * on done quests they replaced debriefs with notes like "quest closed" (Jiayi chose Waiting only).
+ */
+describe("a thread's line against the leader's Waiting status", () => {
+  const status = (kind: "waiting" | "ready", summary: string, timestamp: number): LeaderThreadStatus => ({
+    kind,
+    label: kind === "waiting" ? "Thread Waiting" : "Thread Ready",
+    threadKey: "q-1",
+    summary,
+    messageId: "m1",
+    timestamp,
+    updatedAt: timestamp,
+  });
+  const line = { text: "Sixth version checked; ready to print", at: 10, source: "scribe" } as const;
+
+  it("shows newer Waiting words in the line's place", () => {
+    // Statuses often start by naming a worker session, which is no Markdown heading.
+    expect(withNewerWaiting(line, status("waiting", "#3568 revising the seventh version", 20))).toEqual({
+      text: "#3568 revising the seventh version",
+      at: 20,
+      source: "waiting",
+    });
+    // A thread with no line yet shows what the leader is at.
+    expect(withNewerWaiting(undefined, status("waiting", "Starting", 1))).toMatchObject({ text: "Starting" });
+  });
+
+  it("keeps the line for a Ready status, an older or as new Waiting status, or none", () => {
+    expect(withNewerWaiting(line, status("ready", "Seventh version ready; quest closed", 20))).toBe(line);
+    expect(withNewerWaiting(undefined, status("ready", "Answered", 20))).toBeUndefined();
+    expect(withNewerWaiting(line, status("waiting", "Older wait", 5))).toBe(line);
+    // A result posted with its status in the same message: the result tells more.
+    expect(withNewerWaiting(line, status("waiting", "Same message", 10))).toBe(line);
+    expect(withNewerWaiting(line, null)).toBe(line);
+    expect(withNewerWaiting(line, status("waiting", "   ", 20))).toBe(line);
   });
 });

@@ -1,16 +1,20 @@
 /**
  * One line of news per thread for a leader's Home: what is newest in each quest or thread, from
  * what agents already wrote. A quest's line is its latest phase note's summary (a finished quest's,
- * its debrief summary); a thread's is the leader's latest answer there.
+ * its debrief summary); a thread's is the leader's latest answer there. The leader's Waiting words
+ * for the thread take its place while they are newer (`withNewerWaiting`).
  */
 import type { QuestmasterTask } from "./quest-types.js";
 import type { BrowserIncomingMessage } from "./session-types.js";
 import { normalizeThreadKey } from "../shared/leader-projection.js";
+import type { LeaderThreadStatus } from "../shared/thread-status-marker.js";
 
 export interface HomeLine {
   text: string;
+  /** When the news it tells is from. */
   at: number;
-  source: "note" | "debrief" | "answer" | "scribe";
+  /** Where it comes from; `waiting` is the leader's Thread Waiting status. */
+  source: "note" | "debrief" | "answer" | "scribe" | "waiting";
 }
 
 const MAX_LINE = 160;
@@ -26,6 +30,21 @@ export function questHomeLine(quest: QuestmasterTask): HomeLine | null {
   const note = notes.at(-1);
   const text = note ? firstLine(note.tldr ?? note.text) : "";
   return text ? { text, at: note!.ts, source: "note" } : null;
+}
+
+/**
+ * A thread's line, or the leader's Thread Waiting words for the thread when they are newer than the
+ * news the line tells, until newer news comes. Jiayi (Dec 1): after a new request, the line kept
+ * telling the last finished one while the leader was at work on it. Ready words never take its
+ * place: they are the leader's note on a result the line already tells (Jiayi chose Waiting only).
+ */
+export function withNewerWaiting(line: HomeLine | undefined, status: LeaderThreadStatus | null): HomeLine | undefined {
+  if (status?.kind !== "waiting") return line;
+  // A status is one plain line, often naming a session ("#3568 …"), which `firstLine` would take
+  // for a heading.
+  const text = clipped(status.summary.trim());
+  if (!text || (line && line.at >= status.timestamp)) return line;
+  return { text, at: status.timestamp, source: "waiting" };
 }
 
 /** The leader's latest answer in each of `threadKeys`, as a line. */
@@ -61,5 +80,9 @@ export function firstLine(markdown: string): string {
     .replace(/\*\*|__|`/g, "")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
     .trim();
-  return plain.length > MAX_LINE ? `${plain.slice(0, MAX_LINE - 1).trimEnd()}…` : plain;
+  return clipped(plain);
+}
+
+function clipped(line: string): string {
+  return line.length > MAX_LINE ? `${line.slice(0, MAX_LINE - 1).trimEnd()}…` : line;
 }

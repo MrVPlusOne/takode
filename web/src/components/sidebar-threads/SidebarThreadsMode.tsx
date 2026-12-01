@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
-import { UpdateMarker } from "../ThreadUpdate.js";
+import { UpdateMarker, type ThreadNews } from "../ThreadUpdate.js";
 import { useShallow } from "zustand/react/shallow";
 import type { ThreadSummary } from "../../../shared/library-topics.js";
 import type { LeaderThreadTabsProjectionTab } from "../../../shared/leader-thread-tabs-projection.js";
@@ -570,7 +570,7 @@ function ThreadRowButton({
   row: ThreadRow;
   lastPinned?: boolean;
   /** The thread's news line, as on its leader's Home, when there is one. */
-  line?: string;
+  line?: ThreadNews;
   current: boolean;
   onOpen: (event: MouseEvent) => void;
   onOpenMenu: (x: number, y: number) => void;
@@ -609,9 +609,9 @@ function ThreadRowButton({
       {/* The update starts at the row's left edge, its mark centred under the portrait, so the
           words get the row's width (Jiayi, Nov 3). */}
       <div className="mt-0.5 flex min-w-0 items-center gap-2 text-[11px] text-cc-muted">
-        <span className="flex w-5 shrink-0 justify-center">{line && <UpdateMarker />}</span>
+        <span className="flex w-5 shrink-0 justify-center">{line && <UpdateMarker waiting={line.waiting} />}</span>
         <span className="min-w-0 truncate" data-testid="threads-mode-line">
-          {line ?? row.label ?? (row.activityAt ? `Updated ${timeAgo(row.activityAt)}` : "")}
+          {line?.text ?? row.label ?? (row.activityAt ? `Updated ${timeAgo(row.activityAt)}` : "")}
         </span>
       </div>
     </button>

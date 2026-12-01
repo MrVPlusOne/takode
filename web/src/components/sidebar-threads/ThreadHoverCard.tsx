@@ -8,7 +8,7 @@ import { resolveSessionNavigation } from "../../utils/session-navigation-resolve
 import { LeaderProfilePortraitImage } from "../LeaderProfilePortraitButton.js";
 import { SessionNumChip } from "../SessionNumChip.js";
 import { THREAD_GROUP_DOT } from "../ThreadTabGroups.js";
-import { UpdateMarker } from "../ThreadUpdate.js";
+import { UpdateMarker, type ThreadNews } from "../ThreadUpdate.js";
 import type { ThreadRow } from "./SidebarThreadsMode.js";
 
 /**
@@ -28,7 +28,7 @@ export function ThreadHoverCard({
 }: {
   row: ThreadRow;
   /** The thread's news line, as on its leader's Home, when there is one. */
-  line?: string;
+  line?: ThreadNews;
   anchorRect: DOMRect;
   onMouseEnter: () => void;
   onMouseLeave: () => void;
@@ -106,10 +106,10 @@ export function ThreadHoverCard({
         {line && (
           <div className="border-t border-cc-border/50 px-4 py-2" data-testid="thread-hover-update">
             <span className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-cc-muted/70">
-              <UpdateMarker />
-              Latest
+              <UpdateMarker waiting={line.waiting} />
+              {line.waiting ? "In progress" : "Latest"}
             </span>
-            <p className="mt-0.5 break-words text-[12px] leading-relaxed text-cc-fg/85">{line}</p>
+            <p className="mt-0.5 break-words text-[12px] leading-relaxed text-cc-fg/85">{line.text}</p>
           </div>
         )}
 

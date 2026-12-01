@@ -13,6 +13,7 @@ import { MessageBubble } from "../MessageBubble.js";
 import { QuestThreadBanner } from "../QuestThreadBanner.js";
 import { ThreadJoinMarker } from "../ThreadJoinMarker.js";
 import { ThreadStrip } from "../ThreadStrip.js";
+import type { ThreadNews } from "../ThreadUpdate.js";
 import { plainThreadChip, ThreadGroupBar } from "../ThreadTabGroups.js";
 import { HomeThreadList } from "../home/HomeThreadList.js";
 import type { PrimaryThreadChip } from "../WorkBoardThreadTabs.js";
@@ -82,11 +83,14 @@ const NOTIFICATIONS = [
   notification("n-2", "needs-input", "topic:4e5f6a7b"),
 ] as SessionNotification[];
 const WRITING_THREAD = "topic:0a1b2c3d";
-/** Home's line of news under a row: what is newest in the thread (the Scribe's, in the app). */
-const HOME_LINES: Record<string, string> = {
-  "q-9482": "Status row and Home built; screenshots are next.",
-  "q-9481": "Waiting on your pick: bottom bar or top bar on phones.",
-  "topic:1b2c3d4e": "Lean has the larger library; Rocq the older proofs.",
+/**
+ * Home's line of news under a row: what is newest in the thread (the Scribe's, in the app), or the
+ * leader's newer Waiting words, marked as in progress.
+ */
+const HOME_LINES: Record<string, ThreadNews> = {
+  "q-9482": { text: "Worker is moving the status row under the top bar", waiting: true },
+  "q-9481": { text: "Waiting on your pick: bottom bar or top bar on phones." },
+  "topic:1b2c3d4e": { text: "Lean has the larger library; Rocq the older proofs." },
 };
 
 const MEMBERS: PrimaryThreadChip[] = [

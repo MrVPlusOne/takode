@@ -776,7 +776,7 @@ function SideConversationTitle({ leaderId, threadKey }: { leaderId: string; thre
           <ThreadOriginName leaderId={leaderId} threadKey={threadKey} />
         )}
       </span>
-      <InlineThreadUpdate text={news} />
+      <InlineThreadUpdate news={news} />
     </span>
   );
 }

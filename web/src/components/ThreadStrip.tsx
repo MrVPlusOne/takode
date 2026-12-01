@@ -52,7 +52,7 @@ export function ThreadStrip({ thread, onMoveToSide }: { thread: ThreadSummary; o
         {thread.name}
       </span>
       <span className="flex min-w-0 flex-1 text-[13px]">
-        <InlineThreadUpdate text={news} />
+        <InlineThreadUpdate news={news} />
       </span>
       {onMoveToSide && <MoveToSideButton onMove={onMoveToSide} />}
     </div>

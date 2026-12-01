@@ -25,7 +25,7 @@ import { NewThreadIcon } from "../library/library-icons.js";
 import { SessionStatusDot } from "../SessionStatusDot.js";
 import { participantStatusToDotProps } from "../session-participant-status.js";
 import { SideQuestIcon } from "../SideQuestCue.js";
-import { ThreadUpdateLine } from "../ThreadUpdate.js";
+import { ThreadUpdateLine, type ThreadNews } from "../ThreadUpdate.js";
 import { ClockIcon, formatSnoozeUntil } from "../RemindLaterChoices.js";
 import { ActiveOutputSpinner, AttentionBell, isRunning, THREAD_GROUP_DOT, threadGroupOf } from "../ThreadTabGroups.js";
 import type { PrimaryThreadChip } from "../WorkBoardThreadTabs.js";
@@ -93,8 +93,8 @@ export function HomeThreadList({
 }: {
   leaderId: string;
   threads: readonly PrimaryThreadChip[];
-  /** The thread's news line (the Scribe's, else a stand-in from the agents' notes). */
-  lineOf: (threadKey: string) => string | undefined;
+  /** The thread's news line (the Scribe's, else a stand-in from the agents' notes, or the leader's newer Waiting words). */
+  lineOf: (threadKey: string) => ThreadNews | undefined;
   /** Where the leader is writing now. */
   writingThreadKey: string | null;
 }) {
@@ -330,7 +330,7 @@ function HomeThreadRow({
 }: {
   leaderId: string;
   thread: HomeThread;
-  line?: string;
+  line?: ThreadNews;
   detail: RowDetail;
   writing: boolean;
   onOpen: (threadKey: string, event: MouseEvent) => void;
@@ -379,7 +379,7 @@ function HomeThreadRow({
             <AttentionBell tab={tab} size="md" />
           </span>
         </span>
-        {line && <ThreadUpdateLine text={line} className="h-5 text-[13px] text-cc-fg/80" testId="home-row-line" />}
+        {line && <ThreadUpdateLine news={line} className="h-5 text-[13px] text-cc-fg/80" testId="home-row-line" />}
         {status && (
           <span className={statusClass} data-testid="home-row-status">
             {status}

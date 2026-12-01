@@ -281,6 +281,30 @@ describe("LeaderHomePage", () => {
     expect(homeLines.mock.calls.length).toBe(calls + 1);
   });
 
+  it("marks the leader's newer Waiting words as in progress, and follows the leader's status changes", async () => {
+    // Jiayi (Dec 1): after a new request, a row kept telling the last finished one while the leader
+    // worked on it. The server sends the leader's newer Waiting words instead; they read as work
+    // in progress, change as soon as this browser hears the status change, and go when it goes.
+    useHomeLinesCache.setState({ byLeader: {} });
+    homeLines.mockResolvedValue({
+      lines: { "q-7": { text: "Worker is revising the seventh version", at: 9, source: "waiting" } },
+    });
+    useLeaderThreadMembers.setState({ byLeader: { l1: [member("q-7", { questId: "q-7" })] } });
+    render(<LeaderHomePage leaderId="l1" />);
+    await waitFor(() =>
+      expect(screen.getByTestId("home-row-line").textContent).toBe("Worker is revising the seventh version"),
+    );
+    const mark = screen.getByTestId("home-thread-row").querySelector('[data-testid="thread-update-mark"]')!;
+    expect(mark.getAttribute("aria-label")).toBe("In progress");
+
+    // The status was cleared and the quest has no other line yet: the row's line goes at once.
+    homeLines.mockResolvedValue({ lines: {} });
+    const calls = homeLines.mock.calls.length;
+    useStore.getState().setThreadStatus("l1", "q-7", null);
+    await waitFor(() => expect(homeLines.mock.calls.length).toBe(calls + 1));
+    await waitFor(() => expect(screen.queryByTestId("home-row-line")).toBeNull());
+  });
+
   it("lists the threads in order or by topic, remembering the choice", async () => {
     topicList.mockResolvedValue({
       topics: [{ id: "t1", name: "Relay", questIds: ["q-2"], activityAt: 1, summary: "The phone reaches it again." }],

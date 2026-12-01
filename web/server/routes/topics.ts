@@ -1,5 +1,5 @@
 import { joinThread, unjoinThread } from "../thread-join.js";
-import { questHomeLine, threadHomeLines, type HomeLine } from "../home-lines.js";
+import { questHomeLine, threadHomeLines, withNewerWaiting, type HomeLine } from "../home-lines.js";
 import { normalizeTopicKey, threadAddress, topicHandle } from "../../shared/topic-thread-key.js";
 import { topicInteractionAt } from "../topic-interaction.js";
 import { Hono, type Context } from "hono";
@@ -316,7 +316,8 @@ export function createTopicRoutes(ctx: RouteContext, service: () => TopicService
 
   /**
    * A line of news per thread for a leader's Home: its quests' (`quests`, the ones its status row
-   * lists) and its own threads', from what agents already wrote (`server/home-lines.ts`).
+   * lists) and its own threads', from what agents already wrote (`server/home-lines.ts`), or the
+   * leader's newer Waiting words for the thread.
    */
   api.get("/topics/home-lines", (c) =>
     run(c, async (svc) => {
@@ -332,16 +333,16 @@ export function createTopicRoutes(ctx: RouteContext, service: () => TopicService
         }
       }
       const history = ctx.wsBridge.getSession(leaderId)?.messageHistory ?? [];
-      Object.assign(
-        lines,
-        threadHomeLines(
-          history,
-          svc.store.threadsOf(leaderId).map((thread) => thread.key),
-        ),
-      );
+      const threadKeys = svc.store.threadsOf(leaderId).map((thread) => thread.key);
+      Object.assign(lines, threadHomeLines(history, threadKeys));
       // The Scribe's line, once written, reads better than an agent's note: it is written for the user.
       for (const [key, line] of Object.entries(svc.store.homeLines(leaderId))) {
-        lines[key] = { ...line, source: "scribe" };
+        lines[key] = { text: line.text, at: line.about ?? line.at, source: "scribe" };
+      }
+      const statuses = svc.threadStatuses(leaderId);
+      for (const key of [...questIds, ...threadKeys]) {
+        const line = withNewerWaiting(lines[key], currentThreadStatusFor(statuses, key));
+        if (line) lines[key] = line;
       }
       return { lines };
     }),
