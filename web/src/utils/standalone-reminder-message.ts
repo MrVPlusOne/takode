@@ -9,6 +9,7 @@ import {
 } from "../../shared/resource-lease-message.js";
 import { LANDING_QUEUE_MESSAGE_SOURCE, LANDING_QUEUE_MESSAGE_TAG } from "../../shared/landing-queue.js";
 import {
+  INSTRUCTION_CHANGE_NOTICE_SOURCE_ID,
   SESSION_RECOVERY_SOURCE_ID,
   SKILL_CHANGE_NOTICE_SOURCE_ID,
   STOPPED_BACKGROUND_TASKS_SOURCE,
@@ -26,6 +27,7 @@ export type SystemReminderKind =
   | "landing-queue"
   | "session-recovery"
   | "skills-changed"
+  | "instructions-changed"
   | "command-finished"
   | "memory-guard"
   | "stopped-background-tasks"
@@ -69,6 +71,7 @@ export function isStandaloneReminderMessage(message: ReminderCandidate): boolean
     sourceId === LANDING_QUEUE_MESSAGE_SOURCE.sessionId ||
     sourceId === SESSION_RECOVERY_SOURCE_ID ||
     sourceId === SKILL_CHANGE_NOTICE_SOURCE_ID ||
+    sourceId === INSTRUCTION_CHANGE_NOTICE_SOURCE_ID ||
     sourceId === HOST_EXEC_MESSAGE_SOURCE.sessionId ||
     sourceId === MEMORY_GUARD_MESSAGE_SOURCE.sessionId ||
     sourceId === STOPPED_BACKGROUND_TASKS_SOURCE.sessionId ||
@@ -107,6 +110,7 @@ export function buildSystemReminderViewModel(message: ReminderCandidate): System
   if (sourceId === LANDING_QUEUE_MESSAGE_SOURCE.sessionId) return buildLandingQueueReminder(message.content);
   if (sourceId === SESSION_RECOVERY_SOURCE_ID) return buildSessionRecoveryReminder(message.content);
   if (sourceId === SKILL_CHANGE_NOTICE_SOURCE_ID) return buildSkillChangeReminder(message.content);
+  if (sourceId === INSTRUCTION_CHANGE_NOTICE_SOURCE_ID) return buildInstructionChangeReminder(message.content);
   if (sourceId === HOST_EXEC_MESSAGE_SOURCE.sessionId) return buildCommandFinishedReminder(message.content);
   if (sourceId === MEMORY_GUARD_MESSAGE_SOURCE.sessionId) return buildMemoryGuardReminder(message.content);
   if (sourceId === STOPPED_BACKGROUND_TASKS_SOURCE.sessionId)
@@ -313,6 +317,25 @@ function buildSkillChangeReminder(content: string): SystemReminderViewModel {
     title: "Skills changed",
     summary: names.length > 0 ? names.join(", ") : firstLine,
     badge: "skills",
+    tone: "info",
+    detailFacts: [],
+    detailContent: content,
+  };
+}
+
+/** A note telling a resumed Antigravity conversation how Takode's instructions changed. */
+function buildInstructionChangeReminder(content: string): SystemReminderViewModel {
+  const lines = content.split(/\r?\n/);
+  const added = lines.filter((line) => line.startsWith("+")).length;
+  const removed = lines.filter((line) => line.startsWith("-")).length;
+  const asDiff = lines.some((line) => line.startsWith("@@"));
+  return {
+    kind: "instructions-changed",
+    title: "Instructions changed",
+    summary: asDiff
+      ? `${added} ${added === 1 ? "line" : "lines"} added, ${removed} removed`
+      : "New instructions sent whole",
+    badge: "instructions",
     tone: "info",
     detailFacts: [],
     detailContent: content,

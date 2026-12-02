@@ -45,7 +45,11 @@ describe("readUserContentBundle", () => {
 
     const { content } = await readUserContentBundle(store);
 
-    expect(content.instructions).toEqual({ claude: "Shared rule\n\nClaude rule", codex: "Shared rule\n\nCodex rule" });
+    expect(content.instructions).toEqual({
+      claude: "Shared rule\n\nClaude rule",
+      codex: "Shared rule\n\nCodex rule",
+      antigravity: "Shared rule",
+    });
   });
 
   it("reads skill files with their modes, follows links and skips hidden files and folders without SKILL.md", async () => {
@@ -161,6 +165,7 @@ describe("one-time import", () => {
     expect((await readUserContentBundle(store)).content.instructions).toEqual({
       claude: "Claude rules",
       codex: "Codex rules",
+      antigravity: "",
     });
   });
 });

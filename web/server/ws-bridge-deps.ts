@@ -1518,6 +1518,7 @@ export function getBrowserRoutingDeps(host: any) {
         ? host.emitTakodeEvent(sessionId, type as TakodeEventType, data as Record<string, unknown>)
         : host.emitTakodeEvent(sessionId, type as TakodeEventType, data as Record<string, unknown>, actorSessionId),
     persistSession: (targetSession: unknown) => host.persistSession(targetSession as Session),
+    currentLaunchInstructions: (sessionId: string) => host.launcher?.currentLaunchInstructions?.(sessionId),
     isHostOffline: (hostId: string) => !hostIsOnline(hostId),
     isSessionRecoveryNoticePending: (targetSession: unknown) =>
       isSessionRecoveryNoticePending(host, targetSession as Session),

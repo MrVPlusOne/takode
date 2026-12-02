@@ -79,7 +79,7 @@ export function SettingsUserContentSection({ hidden = false }: { hidden?: boolea
     >
       <SettingsSubsection
         title="Your Instructions and Skills"
-        description="Takode can keep your instructions and skills once on this server's machine and give every machine's ~/.claude/CLAUDE.md, ~/.codex/AGENTS.md and skill folders the same copy. An agent sets it up or migrates your existing files: it checks every machine, explains what it finds and asks you before replacing anything."
+        description="Takode can keep your instructions and skills once on this server's machine and give every machine's ~/.claude/CLAUDE.md, ~/.codex/AGENTS.md, ~/.gemini/AGENTS.md and skill folders the same copy. An agent sets it up or migrates your existing files: it checks every machine, explains what it finds and asks you before replacing anything."
         hidden={hidden}
       >
         {status && (

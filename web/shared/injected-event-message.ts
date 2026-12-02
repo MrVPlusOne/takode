@@ -9,6 +9,8 @@ export const LEADER_SKILL_PRELOAD_SOURCE_LABEL_PREFIX = "Required leader skill p
 export const MEMORY_CATALOG_SOURCE_ID = "system:memory-catalog";
 /** Sender of the notice telling a session that skills it loaded have changed since. */
 export const SKILL_CHANGE_NOTICE_SOURCE_ID = "system:skill-change-notice";
+/** Sender of the notice telling a resumed Antigravity conversation how Takode's instructions changed since it began. */
+export const INSTRUCTION_CHANGE_NOTICE_SOURCE_ID = "system:instruction-change-notice";
 /** Sender of the notice telling a session's agent what Takode rebuilt before its launch. */
 export const SESSION_RECOVERY_SOURCE_ID = "system:session-recovery";
 /** Sender of the notice telling a session which of its background tasks (sub-agents, commands) stopped with its process. */

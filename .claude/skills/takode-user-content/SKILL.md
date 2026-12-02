@@ -10,16 +10,17 @@ The user's personal rules and skills used to live in each machine's home folder,
 ## How it works (explain this to the user in plain words)
 
 - **The store** is two folders on the coordinator:
-  - `~/.companion/user-instructions/all.md` for every session, plus optional `claude.md` and `codex.md` added after it for one backend;
+  - `~/.companion/user-instructions/all.md` for every session, plus optional `claude.md`, `codex.md` and `antigravity.md` added after it for one backend;
   - `~/.companion/user-skills/{all,claude,codex}/<skill>/`.
   
   Either folder may be a link into a Git checkout. Takode follows the links and notices edits and pulls made through them.
 - **What Takode owns on every machine:**
   - `~/.claude/CLAUDE.md` (all + claude);
   - `~/.codex/AGENTS.md` (all + codex);
-  - one link per store skill in `~/.claude/skills` and `~/.agents/skills`.
+  - `~/.gemini/AGENTS.md` (all + antigravity);
+  - one link per store skill in `~/.claude/skills` and `~/.agents/skills` (Antigravity reads the latter).
   
-  Plain Claude Code and Codex sessions on that machine read the same copy as Takode sessions.
+  Plain Claude Code, Codex and Antigravity sessions on that machine read the same copy as Takode sessions.
 - **When it updates:** before each session launch, when a host connects, and within about 30 seconds of a store change. A running session picks up changes at its next relaunch.
 - **What it touches without asking:**
   - It creates what is missing.

@@ -17,6 +17,8 @@ import {
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, normalize, sep } from "node:path";
 import {
+  INSTRUCTION_BACKENDS,
+  type InstructionBackend,
   linesOnlyHere,
   skillFilesOnlyHere,
   skillFolderDigest,
@@ -30,7 +32,7 @@ import {
 
 /**
  * Machine side of user content delivery. Takode owns `~/.claude/CLAUDE.md`,
- * `~/.codex/AGENTS.md` and the skill links it creates, but never silently
+ * `~/.codex/AGENTS.md`, `~/.gemini/AGENTS.md` and the skill links it creates, but never silently
  * replaces a file or skill the user made: such an entry is reported as a
  * conflict and left alone until the user approves a take-over. Every file
  * Takode replaces or removes is backed up first.
@@ -75,7 +77,7 @@ export type InstructionFileState =
   | "taken-over"; // a file Takode did not write, replaced: approved, or identical to the store's
 
 export interface InstructionFileResult {
-  backend: "claude" | "codex";
+  backend: InstructionBackend;
   path: string;
   state: InstructionFileState;
   /** Why a conflict was left, or why a take-over needed no approval, in a few words. */
@@ -137,8 +139,13 @@ async function installNow(
   }
   const backups = new BackupRun(roots.backupRoot);
   const ownership = await readOwnership(roots.ownershipFile);
-  for (const backend of ["claude", "codex"] as const) {
-    const path = backend === "claude" ? roots.paths.claudeInstructions : roots.paths.codexInstructions;
+  const instructionPaths = {
+    claude: roots.paths.claudeInstructions,
+    codex: roots.paths.codexInstructions,
+    antigravity: roots.paths.antigravityInstructions,
+  };
+  for (const backend of INSTRUCTION_BACKENDS) {
+    const path = instructionPaths[backend];
     const desired = await readText(join(roots.installRoot, "instructions", `${backend}.md`));
     result.instructionFiles.push(await deliverFile(backend, path, desired, ownership, backups, !!request.takeOver));
   }
@@ -177,8 +184,9 @@ async function replaceInstallRoot(installRoot: string, hash: string, content: Us
   const staging = `${installRoot}.new-${suffix}`;
   try {
     await mkdir(join(staging, "instructions"), { recursive: true });
-    await writeFile(join(staging, "instructions", "claude.md"), content.instructions.claude);
-    await writeFile(join(staging, "instructions", "codex.md"), content.instructions.codex);
+    for (const backend of INSTRUCTION_BACKENDS) {
+      await writeFile(join(staging, "instructions", `${backend}.md`), content.instructions[backend]);
+    }
     for (const file of content.skills) {
       if (!(USER_CONTENT_SCOPES as readonly string[]).includes(file.scope)) throw new Error(`Bad scope ${file.scope}`);
       const target = join(staging, "skills", file.scope, safeName(file.skill), safeRelativePath(file.path));
@@ -276,7 +284,7 @@ async function writeOwnership(path: string, ownership: Ownership): Promise<void>
 }
 
 async function deliverFile(
-  backend: "claude" | "codex",
+  backend: InstructionBackend,
   path: string,
   desired: string,
   ownership: Ownership,

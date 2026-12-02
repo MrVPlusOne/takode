@@ -57,6 +57,7 @@ import type { HerdChangeEvent, HerdSessionsResponse } from "../shared/herd-types
 import { getSessionAuthDir, getSessionAuthPath } from "../shared/session-auth.js";
 import type { SdkSessionInfo } from "./session-info.js";
 import { launchAntigravity } from "./cli-launcher-antigravity.js";
+import { recordAntigravityInstructions } from "./instruction-change-notice.js";
 import type { AntigravityAdapter } from "./antigravity-adapter.js";
 import type { SdkAdapterBackend } from "./bridge/claude-sdk-adapter-lifecycle-controller.js";
 import { mergeSessionRecoveryFacts, type SessionRecoveryFacts } from "./session-recovery-notice.js";
@@ -225,6 +226,13 @@ export class CliLauncher {
   private recordLaunchInstructions(info: SdkSessionInfo, instructions: string): void {
     if (instructions) info.injectedSystemPrompt = instructions;
     this.hostTakeovers.startedAfresh(info.sessionId);
+  }
+
+  /** The instructions a launch of the session would get now. */
+  currentLaunchInstructions(sessionId: string): string | undefined {
+    const info = this.sessions.get(sessionId);
+    if (!info?.backendType) return undefined;
+    return this.buildInstructions(info, info.backendType, this.relaunchExtraInstructions(info, info.backendType));
   }
 
   /** Takode's injected instructions for a launch of the session. */
@@ -1231,7 +1239,7 @@ export class CliLauncher {
     await this.claudeSdkAdapters.get(sessionId)?.disconnect();
     await userContentService.syncMachine(info.hostId, `launch of session ${sessionTag(sessionId)}`);
     const instructions = this.buildInstructions(info, "antigravity", options.extraInstructions);
-    this.recordLaunchInstructions(info, instructions);
+    recordAntigravityInstructions(info, instructions);
     info.state = "starting";
     const nodeHost = this.nodeHostForLaunch(info, { ...options, reattachHostProcess: undefined });
     const adapter = await launchAntigravity({

@@ -90,6 +90,7 @@ import {
 import { buildUserMessageDeliveryPrefix } from "./adapter-browser-routing-source-prefix.js";
 import { SESSION_RECOVERY_SOURCE } from "../session-recovery-notice.js";
 import { checkSkillChanges, markSkillChangesChecked } from "../skill-change-notice.js";
+import { checkInstructionChange } from "../instruction-change-notice.js";
 import { attachSlackUpdates, recordSlackLinks } from "../slack-conversation-watch.js";
 import {
   refreshLeaderThreadOutcomeReminder,
@@ -563,6 +564,16 @@ export async function routeBrowserMessage(
 
   const skillChangeCheck = msg.type === "user_message" ? checkSkillChanges(session, msg) : null;
   if (skillChangeCheck) msg = skillChangeCheck;
+  const instructionChange =
+    msg.type === "user_message" && session.backendType === "antigravity"
+      ? checkInstructionChange(
+          session,
+          msg,
+          deps.getLauncherSessionInfo(session.id) ?? undefined,
+          deps.currentLaunchInstructions?.(session.id),
+        )
+      : null;
+  if (instructionChange) msg = instructionChange.message;
   const slackUpdates = msg.type === "user_message" ? attachSlackUpdates(session, msg) : null;
   if (slackUpdates) msg = slackUpdates.message;
   let routedMsg = msg;
@@ -595,6 +606,7 @@ export async function routeBrowserMessage(
   if (maybeAdapterRouted instanceof Promise) await maybeAdapterRouted;
   if (userMessageRejected) return false;
   if (skillChangeCheck) markSkillChangesChecked(session);
+  instructionChange?.accept();
   slackUpdates?.accept();
   if (msg.type === "user_message") recordSlackLinks(session, msg);
   if (catalogAttachment) {

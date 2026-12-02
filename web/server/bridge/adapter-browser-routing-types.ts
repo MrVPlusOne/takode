@@ -190,6 +190,8 @@ export interface AdapterBrowserRoutingDeps {
   trySteerPendingCodexInputs: (session: AdapterBrowserRoutingSessionLike, reason: string) => boolean;
   sendToBrowser: (ws: unknown, msg: BrowserIncomingMessage) => void;
   isCodexWorkerV2DeliveryFrozen: (sessionId: string) => boolean;
+  /** The instructions Takode would launch the session with now (see `instruction-change-notice.ts`). */
+  currentLaunchInstructions?: (sessionId: string) => string | undefined;
   getLauncherSessionInfo: (sessionId: string) =>
     | {
         archived?: boolean;
@@ -201,6 +203,8 @@ export interface AdapterBrowserRoutingDeps {
         codexServiceTier?: string | null;
         codexSandbox?: "read-only" | "workspace-write" | "danger-full-access";
         herdedBy?: string | null;
+        /** Antigravity: the instructions its conversation holds. */
+        injectedSystemPrompt?: string;
         isOrchestrator?: boolean;
         killedByIdleManager?: boolean;
         model?: string;

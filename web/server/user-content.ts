@@ -8,19 +8,23 @@ import { dirname, join } from "node:path";
  * folders on the coordinator (see `user-content-service.ts`), for every session
  * on every machine:
  *
- *   ~/.companion/user-instructions/{all,claude,codex}.md
+ *   ~/.companion/user-instructions/{all,claude,codex,antigravity}.md
  *   ~/.companion/user-skills/{all,claude,codex}/<skill>/SKILL.md
  *
  * Either folder, and any entry in them, may be a link (for example into a Git
  * checkout); links are followed. Takode delivers the content to the standard
- * places Claude Code and Codex read on each machine: `~/.claude/CLAUDE.md`
- * (all + claude), `~/.codex/AGENTS.md` (all + codex), and links in
- * `~/.claude/skills` and `~/.agents/skills`. See `user-content-install.ts` for
- * the machine side.
+ * places Claude Code, Codex and Antigravity read on each machine:
+ * `~/.claude/CLAUDE.md` (all + claude), `~/.codex/AGENTS.md` (all + codex),
+ * `~/.gemini/AGENTS.md` (all + antigravity), and links in `~/.claude/skills`
+ * and `~/.agents/skills` (which Antigravity reads too, so its skills are the
+ * Codex scope's). See `user-content-install.ts` for the machine side.
  */
 
 export const USER_CONTENT_SCOPES = ["all", "claude", "codex"] as const;
 export type UserContentScope = (typeof USER_CONTENT_SCOPES)[number];
+/** Backends with their own instruction file; each gets the shared file plus its own part. */
+export const INSTRUCTION_BACKENDS = ["claude", "codex", "antigravity"] as const;
+export type InstructionBackend = (typeof INSTRUCTION_BACKENDS)[number];
 
 /** A total far above any realistic skill set, so a mistaken folder cannot flood the host link. */
 const MAX_SKILL_BYTES = 16 * 1024 * 1024;
@@ -38,7 +42,7 @@ export interface UserSkillFile {
 
 /** What a machine needs: each backend's instruction file and the skill files. */
 export interface UserContent {
-  instructions: { claude: string; codex: string };
+  instructions: Record<InstructionBackend, string>;
   skills: UserSkillFile[];
 }
 
@@ -70,7 +74,9 @@ export async function userContentStoreExists(store: UserContentStore): Promise<b
 /** Whether the store holds no instructions and no skills (a fresh install). */
 export async function userContentStoreIsEmpty(store: UserContentStore): Promise<boolean> {
   const bundle = await readUserContentBundle(store);
-  return !bundle.content.instructions.claude && !bundle.content.instructions.codex && !bundle.content.skills.length;
+  return (
+    INSTRUCTION_BACKENDS.every((backend) => !bundle.content.instructions[backend]) && !bundle.content.skills.length
+  );
 }
 
 async function readOptionalText(path: string): Promise<string> {
@@ -88,11 +94,11 @@ async function readOptionalText(path: string): Promise<string> {
  * as are skill folders without a SKILL.md.
  */
 export async function readUserContentBundle(store: UserContentStore): Promise<UserContentBundle> {
-  const [all, claude, codex] = await Promise.all(
-    USER_CONTENT_SCOPES.map((scope) => readOptionalText(join(store.instructions, `${scope}.md`))),
+  const [all, claude, codex, antigravity] = await Promise.all(
+    ["all", ...INSTRUCTION_BACKENDS].map((scope) => readOptionalText(join(store.instructions, `${scope}.md`))),
   );
   const both = (a: string, b: string) => [a, b].filter(Boolean).join("\n\n");
-  const instructions = { claude: both(all, claude), codex: both(all, codex) };
+  const instructions = { claude: both(all, claude), codex: both(all, codex), antigravity: both(all, antigravity) };
   const skills: UserSkillFile[] = [];
   for (const scope of USER_CONTENT_SCOPES) {
     for (const skill of await listSkillFolders(join(store.skills, scope))) {
@@ -101,7 +107,7 @@ export async function readUserContentBundle(store: UserContentStore): Promise<Us
   }
   checkSkillSize(skills, store.skills);
   const hash = createHash("sha256");
-  hash.update(`claude\0${instructions.claude}\0codex\0${instructions.codex}\0`);
+  for (const backend of INSTRUCTION_BACKENDS) hash.update(`${backend}\0${instructions[backend]}\0`);
   for (const file of skills) hash.update(`${file.scope}/${file.skill}/${file.path}\0${file.mode}\0${file.content}\0`);
   return { hash: hash.digest("hex"), content: { instructions, skills } };
 }
@@ -171,10 +177,11 @@ async function listFiles(dir: string, prefix: string): Promise<string[]> {
   return found;
 }
 
-/** Where Claude Code and Codex read user-level content on a machine. */
+/** Where Claude Code, Codex and Antigravity read user-level content on a machine. */
 export interface UserLevelPaths {
   claudeInstructions: string;
   codexInstructions: string;
+  antigravityInstructions: string;
   claudeSkills: string;
   agentsSkills: string;
 }
@@ -183,6 +190,7 @@ export function userLevelPaths(home = homedir()): UserLevelPaths {
   return {
     claudeInstructions: join(home, ".claude", "CLAUDE.md"),
     codexInstructions: join(home, ".codex", "AGENTS.md"),
+    antigravityInstructions: join(home, ".gemini", "AGENTS.md"),
     claudeSkills: join(home, ".claude", "skills"),
     agentsSkills: join(home, ".agents", "skills"),
   };

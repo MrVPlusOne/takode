@@ -83,6 +83,27 @@ export function PlaygroundSkillChangeMessage() {
   return <MessageBubble message={message} sessionId="playground-skill-change" showTimestamp={false} />;
 }
 
+export function PlaygroundInstructionChangeMessage() {
+  const message: ChatMessage = {
+    id: "playground-instruction-change-msg",
+    role: "user",
+    content: [
+      "[Instructions changed] Takode's instructions for you changed since this conversation began. Follow them as changed here; the rest is as you have it:",
+      "```diff",
+      "@@ -88,4 +88,4 @@",
+      " ## Session Timers",
+      " ",
+      "-Use `takode timer` to create session-scoped timers.",
+      "+Use `takode timer` to create session-scoped timers that fire within this session.",
+      " ",
+      "```",
+    ].join("\n"),
+    timestamp: Date.now() - 11_000,
+    agentSource: { sessionId: "system:instruction-change-notice", sessionLabel: "Instructions Changed" },
+  };
+  return <MessageBubble message={message} sessionId="playground-instruction-change" showTimestamp={false} />;
+}
+
 const COMMAND_FINISHED_MESSAGES: Record<"succeeded" | "failed", string> = {
   succeeded: [
     "[Command finished] x-12 on condor1-cpu-takode: exit 0 after 14m 3s.",

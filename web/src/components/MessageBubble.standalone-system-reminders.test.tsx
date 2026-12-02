@@ -472,6 +472,28 @@ describe("MessageBubble standalone system reminder messages", () => {
     expect(screen.getByText(/Load again only/)).toBeTruthy();
   });
 
+  it("renders an Antigravity instruction change note as a chip sizing the change", () => {
+    // The collapsed line says how much changed; the diff the agent follows stays in the detail.
+    const msg = makeMessage({
+      content: [
+        "[Instructions changed] Takode's instructions for you changed since this conversation began. Follow them as changed here; the rest is as you have it:",
+        "```diff",
+        "@@ -3,3 +3,3 @@",
+        " ## Timers",
+        "-Use takode timer.",
+        "+Use takode timer; never schedule.",
+        "```",
+      ].join("\n"),
+      agentSource: { sessionId: "system:instruction-change-notice", sessionLabel: "Instructions Changed" },
+    });
+
+    render(<MessageBubble message={msg} showTimestamp={false} />);
+
+    const chip = screen.getByTestId("standalone-system-reminder-chip");
+    expect(chip.getAttribute("data-chip-kind")).toBe("instructions-changed");
+    expect(chip.textContent).toBe("Instructions changed · 1 line added, 1 removedinstructions");
+  });
+
   it("renders a Slack updates notice as a chip naming who wrote", () => {
     // New Slack messages attached to a session's next input. The chip names the
     // authors and how many messages arrived; the messages and the conversation

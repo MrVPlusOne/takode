@@ -35,6 +35,7 @@ import {
   PlaygroundLandingQueueMessage,
   PlaygroundSessionRecoveryMessage,
   PlaygroundSkillChangeMessage,
+  PlaygroundInstructionChangeMessage,
   PlaygroundSlackThreadRepliesMessage,
   PlaygroundSlackUpdatesMessage,
 } from "./SystemNoticePlaygroundStates.js";
@@ -731,6 +732,9 @@ export function PlaygroundOverviewSections() {
           </Card>
           <Card label="Skills changed notice">
             <PlaygroundSkillChangeMessage />
+          </Card>
+          <Card label="Instructions changed notice (Antigravity)">
+            <PlaygroundInstructionChangeMessage />
           </Card>
           <Card label="Background command finished">
             <PlaygroundCommandFinishedMessage outcome="succeeded" />

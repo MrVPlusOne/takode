@@ -817,6 +817,40 @@ describe("SDK disconnect auto-relaunch", () => {
     expect(session.isGenerating).toBe(true);
   });
 
+  it("tells a resumed Antigravity conversation how its instructions changed, with its next message", () => {
+    // Antigravity keeps the instructions its conversation began with; when Takode would
+    // launch it with other ones now, the next input carries the change once.
+    const sid = "s-agy-instructions";
+    const info: Record<string, unknown> = {
+      cliSessionId: "conv-1",
+      injectedSystemPrompt: "## Timers\nUse takode timer.",
+    };
+    bridge.setLauncher({
+      touchActivity: vi.fn(),
+      touchUserMessage: vi.fn(),
+      getSession: vi.fn(() => info),
+      currentLaunchInstructions: vi.fn(() => "## Timers\nUse takode timer; never schedule."),
+    } as any);
+    const adapter = makeClaudeSdkAdapterMock();
+    bridge.attachClaudeSdkAdapter(sid, adapter as any, "antigravity");
+    const browser = makeBrowserSocket(sid);
+    bridge.handleBrowserOpen(browser, sid);
+
+    bridge.handleBrowserMessage(browser, JSON.stringify({ type: "user_message", content: "next task" }));
+
+    const sent = adapter.sendBrowserMessage.mock.calls
+      .map((args: any[]) => args[0])
+      .find((msg: any) => msg.type === "user_message");
+    expect(sent.content).toContain("[Instructions changed]");
+    expect(sent.content).toContain("+Use takode timer; never schedule.");
+    // From now on the conversation holds the new instructions, which Session Info shows.
+    expect(info.injectedSystemPrompt).toBe("## Timers\nUse takode timer; never schedule.");
+    const notice = bridge
+      .getSession(sid)!
+      .messageHistory.find((m: any) => m.agentSource?.sessionId === "system:instruction-change-notice");
+    expect(notice).toBeTruthy();
+  });
+
   it("queues /compact for the next SDK adapter when a default session has no backend attached", () => {
     // Sessions created without a backend type are Claude SDK sessions. With no
     // adapter attached, /compact is queued in the browser message format that

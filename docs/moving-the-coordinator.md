@@ -58,7 +58,7 @@ are handled today and explain it to the user:
    and skill names. Also note copies kept by hand (`CLAUDE.md` or skill links
    into personal checkouts, temporary copies), since those are what drifts.
 2. **Explain.** Without a store, each machine keeps its own
-   `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and skills, and sessions on other
+   `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/AGENTS.md` and skills, and sessions on other
    machines do not see them. With a store, Takode keeps one copy on the
    coordinator and owns those files on every machine. See
    [Your instructions and skills on every machine](user-instructions-and-skills.md)

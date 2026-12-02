@@ -46,15 +46,22 @@ describe("instruction files", () => {
   it("writes each backend's file where none exists, and asks for content when its copy is stale", async () => {
     await put(join(store.instructions, "all.md"), "Shared");
     await put(join(store.instructions, "codex.md"), "Codex only");
+    await put(join(store.instructions, "antigravity.md"), "Antigravity only");
     const bundle = await readUserContentBundle(store);
     const request = { hash: bundle.hash, content: null, takodeSkills: [] };
     expect((await installUserContent(request, roots)).status).toBe("needs-files");
 
     const result = await deliver();
 
-    expect(result.instructionFiles.map((file) => file.state)).toEqual(["written", "written"]);
+    expect(result.instructionFiles.map((file) => [file.backend, file.state])).toEqual([
+      ["claude", "written"],
+      ["codex", "written"],
+      ["antigravity", "written"],
+    ]);
     expect(await readFile(roots.paths.claudeInstructions, "utf-8")).toBe("Shared\n");
     expect(await readFile(roots.paths.codexInstructions, "utf-8")).toBe("Shared\n\nCodex only\n");
+    // Antigravity reads ~/.gemini/AGENTS.md: the shared part plus its own.
+    expect(await readFile(roots.paths.antigravityInstructions, "utf-8")).toBe("Shared\n\nAntigravity only\n");
   });
 
   it("never replaces the user's own file or a link without approval", async () => {
@@ -65,7 +72,7 @@ describe("instruction files", () => {
 
     const result = await deliver();
 
-    expect(result.instructionFiles.map((file) => file.state)).toEqual(["conflict", "conflict"]);
+    expect(result.instructionFiles.map((file) => file.state)).toEqual(["conflict", "conflict", "written"]);
     expect(await readFile(roots.paths.claudeInstructions, "utf-8")).toBe("The user's own rules");
     expect((await lstat(roots.paths.codexInstructions)).isSymbolicLink()).toBe(true);
     expect(result.backupDir).toBeUndefined();
@@ -79,7 +86,7 @@ describe("instruction files", () => {
 
     const result = await deliver({ takeOver: true });
 
-    expect(result.instructionFiles.map((file) => file.state)).toEqual(["taken-over", "taken-over"]);
+    expect(result.instructionFiles.map((file) => file.state)).toEqual(["taken-over", "taken-over", "written"]);
     expect(await readFile(roots.paths.claudeInstructions, "utf-8")).toBe("From the store\n");
     // The link is replaced by Takode's own file rather than written through.
     expect((await lstat(roots.paths.codexInstructions)).isFile()).toBe(true);
@@ -121,6 +128,7 @@ describe("instruction files", () => {
     expect(details).toEqual([
       "edited by hand after Takode wrote it",
       `a link to ${join(root, "elsewhere.md")}, differs from the store`,
+      undefined,
     ]);
   });
 
@@ -172,7 +180,7 @@ describe("instruction files", () => {
 
     const result = await deliver();
 
-    expect(result.instructionFiles.map((file) => file.state)).toEqual(["removed", "unmanaged"]);
+    expect(result.instructionFiles.map((file) => file.state)).toEqual(["removed", "unmanaged", "absent"]);
     expect(await exists(roots.paths.claudeInstructions)).toBe(false);
     expect(await readFile(roots.paths.codexInstructions, "utf-8")).toBe("The user's Codex rules");
   });
@@ -264,7 +272,7 @@ describe("skills", () => {
     const result = await installUserContent({ hash: bundle.hash, content: null, takodeSkills: [] }, roots);
 
     expect(result.status).toBe("current");
-    expect(result.instructionFiles.map((file) => file.state)).toEqual(["current", "current"]);
+    expect(result.instructionFiles.map((file) => file.state)).toEqual(["current", "current", "current"]);
     expect(result.skills.linked).toEqual([]);
     expect({
       copy: (await stat(join(roots.installRoot, "skills", "all", "alpha", "SKILL.md"))).mtimeMs,
@@ -296,7 +304,7 @@ describe("skills", () => {
 
   it("rejects file paths that would escape the skill folder", async () => {
     const content = {
-      instructions: { claude: "", codex: "" },
+      instructions: { claude: "", codex: "", antigravity: "" },
       skills: [{ scope: "all" as const, skill: "evil", path: "../../outside.md", mode: 0o644, content: "" }],
     };
     await expect(installUserContent({ hash: "h", content, takodeSkills: [] }, roots)).rejects.toThrow(

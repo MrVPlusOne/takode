@@ -220,7 +220,11 @@ export interface SdkSessionInfo extends SyncedProjectionRestEnvelopeFields {
   sessionAuthToken?: string;
   /** One-shot: resume-session-at UUID for revert (cleared after use) */
   resumeAt?: string;
-  /** The Companion-injected system prompt constructed at launch time (for debugging in Session Info). */
+  /**
+   * The Companion-injected system prompt constructed at launch time (for debugging in Session Info).
+   * For Antigravity, the instructions its conversation holds: those it began with, then each change
+   * it was told about (see `instruction-change-notice.ts`).
+   */
   injectedSystemPrompt?: string;
   /** Stable per-session Claude SDK debug log path for transport/process debugging. */
   sdkDebugLogPath?: string;

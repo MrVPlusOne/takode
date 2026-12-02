@@ -1,6 +1,6 @@
 # Your instructions and skills on every machine
 
-Claude Code and Codex read your personal instructions and skills from the home folder of the machine a session runs on. Without help, each machine has its own copy, and the copies drift. Takode can keep them once, on the machine that runs the Takode server (the coordinator), and give every machine that runs sessions for it the same copy.
+Claude Code, Codex and Antigravity read your personal instructions and skills from the home folder of the machine a session runs on. Without help, each machine has its own copy, and the copies drift. Takode can keep them once, on the machine that runs the Takode server (the coordinator), and give every machine that runs sessions for it the same copy.
 
 ## Where they live
 
@@ -10,6 +10,7 @@ Two folders on the coordinator make up the **store**:
 ~/.companion/user-instructions/all.md      every session
 ~/.companion/user-instructions/claude.md   added after all.md for Claude sessions
 ~/.companion/user-instructions/codex.md    added after all.md for Codex sessions
+~/.companion/user-instructions/antigravity.md   added after all.md for Antigravity sessions
 ~/.companion/user-skills/all/<skill>/      every session
 ~/.companion/user-skills/claude/<skill>/   Claude sessions only
 ~/.companion/user-skills/codex/<skill>/    Codex sessions only
@@ -34,9 +35,10 @@ On each machine, Takode owns:
 
 - `~/.claude/CLAUDE.md`: `all.md` followed by `claude.md`;
 - `~/.codex/AGENTS.md`: `all.md` followed by `codex.md`;
-- in `~/.claude/skills` and `~/.agents/skills`, one link per skill, pointing at that machine's copy in `~/.companion/user-content-installed/`. A backend's own skill replaces a shared skill of the same name.
+- `~/.gemini/AGENTS.md`: `all.md` followed by `antigravity.md`;
+- in `~/.claude/skills` and `~/.agents/skills`, one link per skill, pointing at that machine's copy in `~/.companion/user-content-installed/`. A backend's own skill replaces a shared skill of the same name. Antigravity reads `~/.agents/skills`, so it gets the shared and Codex skills.
 
-Plain Claude Code and Codex sessions on that machine therefore read the same content as Takode sessions.
+Plain Claude Code, Codex and Antigravity sessions on that machine therefore read the same content as Takode sessions.
 
 Takode updates a machine before each session launches there, when a host connects, and within about 30 seconds of a change to the store. A session reads the files when it starts, so a running session picks up a change at its next relaunch.
 
