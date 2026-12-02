@@ -63,45 +63,19 @@ export function SessionInlineLink({
   hoverCardZIndexClassName?: string;
   onNavigate?: () => void;
 }) {
-  const hoverCardsSuppressed = useHoverCardsSuppressed();
-  const sdkInfo = useSdkSessionRow(sessionId, sessionNum);
-
-  const [hoverRect, setHoverRect] = useState<DOMRect | null>(null);
-  const hideHoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(
-    () => () => {
-      if (hideHoverTimerRef.current) clearTimeout(hideHoverTimerRef.current);
-    },
-    [],
-  );
-
+  const {
+    sdkInfo,
+    navigation: resolvedNavigation,
+    anchorProps,
+    card,
+  } = useSessionHoverCard({
+    sessionId,
+    sessionNum,
+    messageIndex,
+    zIndexClassName: hoverCardZIndexClassName,
+  });
   const resolvedSessionId = sessionId ?? sdkInfo?.sessionId ?? null;
-  const resolvedNavigation = useMemo(() => (sdkInfo ? resolveSdkSessionNavigation(sdkInfo) : null), [sdkInfo]);
-  const sessionTaskHistory = useStore((s) =>
-    resolvedSessionId && hoverRect ? s.sessionTaskHistory.get(resolvedSessionId) : undefined,
-  );
-  const sessionItem = resolvedNavigation?.sidebarItem ?? null;
-  const resolvedSessionNum = sessionItem?.sessionNum ?? sdkInfo?.sessionNum ?? sessionNum ?? null;
-
-  function handleLinkMouseEnter(e: MouseEvent<HTMLAnchorElement>) {
-    if (!sessionItem) return;
-    if (hideHoverTimerRef.current) clearTimeout(hideHoverTimerRef.current);
-    setHoverRect(e.currentTarget.getBoundingClientRect());
-  }
-
-  function handleLinkMouseLeave() {
-    if (hideHoverTimerRef.current) clearTimeout(hideHoverTimerRef.current);
-    hideHoverTimerRef.current = setTimeout(() => setHoverRect(null), 100);
-  }
-
-  function handleHoverCardEnter() {
-    if (hideHoverTimerRef.current) clearTimeout(hideHoverTimerRef.current);
-  }
-
-  function handleHoverCardLeave() {
-    setHoverRect(null);
-  }
+  const resolvedSessionNum = resolvedNavigation?.sidebarItem.sessionNum ?? sdkInfo?.sessionNum ?? sessionNum ?? null;
 
   const routeSessionRef = resolvedSessionId ? (resolvedSessionNum ?? resolvedSessionId) : null;
   const href = resolvedSessionId
@@ -177,45 +151,90 @@ export function SessionInlineLink({
           if (e.button === 0 && handleOpenInSideClick(e, openInSideColumn, open)) return;
           open();
         }}
-        onMouseEnter={hoverCardsSuppressed ? undefined : handleLinkMouseEnter}
-        onMouseLeave={hoverCardsSuppressed ? undefined : handleLinkMouseLeave}
         className={
           resolvedSessionId ? (className ?? "text-cc-primary hover:underline") : (missingClassName ?? "text-cc-muted")
         }
         title={title ?? defaultTitle}
         aria-label={ariaLabel}
-        // Its hover card says more than a tooltip would, and in the same place.
-        data-tooltip={hoverCardsSuppressed ? undefined : "off"}
         data-testid={dataTestId}
+        {...anchorProps}
       >
         {children}
       </a>
-      {!hoverCardsSuppressed &&
-        resolvedSessionId &&
-        sessionItem &&
-        hoverRect &&
-        (messageIndex != null ? (
-          <MessageLinkHoverCard
-            session={sessionItem}
-            sessionName={resolvedNavigation?.sidebarItem.name}
-            anchorRect={hoverRect}
-            messageIndex={messageIndex}
-            onMouseEnter={handleHoverCardEnter}
-            onMouseLeave={handleHoverCardLeave}
-          />
-        ) : (
-          <SessionHoverCard
-            session={sessionItem}
-            sessionName={resolvedNavigation?.sidebarItem.name}
-            sessionPreview={resolvedNavigation?.sidebarItem.lastMessagePreview || undefined}
-            taskHistory={sessionTaskHistory}
-            cliSessionId={sdkInfo?.cliSessionId}
-            anchorRect={hoverRect}
-            onMouseEnter={handleHoverCardEnter}
-            onMouseLeave={handleHoverCardLeave}
-            zIndexClassName={hoverCardZIndexClassName}
-          />
-        ))}
+      {card}
     </>
   );
+}
+
+/**
+ * The details card of a session (or, with `messageIndex`, of one of its messages) for an
+ * element that stands for it, such as a link or a tab: spread `anchorProps` on the element
+ * and render `card` beside it. The card stays while the pointer moves from the element onto it.
+ */
+export function useSessionHoverCard({
+  sessionId,
+  sessionNum,
+  messageIndex,
+  zIndexClassName,
+}: {
+  sessionId: string | null;
+  sessionNum?: number | null;
+  messageIndex?: number;
+  zIndexClassName?: string;
+}) {
+  const suppressed = useHoverCardsSuppressed();
+  const sdkInfo = useSdkSessionRow(sessionId, sessionNum);
+  const [hoverRect, setHoverRect] = useState<DOMRect | null>(null);
+  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelHide = () => {
+    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+  };
+  useEffect(() => cancelHide, []);
+
+  const resolvedSessionId = sessionId ?? sdkInfo?.sessionId ?? null;
+  const navigation = useMemo(() => (sdkInfo ? resolveSdkSessionNavigation(sdkInfo) : null), [sdkInfo]);
+  const taskHistory = useStore((s) =>
+    resolvedSessionId && hoverRect ? s.sessionTaskHistory.get(resolvedSessionId) : undefined,
+  );
+  const sessionItem = navigation?.sidebarItem ?? null;
+
+  const anchorProps = suppressed
+    ? {}
+    : {
+        onMouseEnter: (e: MouseEvent<HTMLElement>) => {
+          if (!sessionItem) return;
+          cancelHide();
+          setHoverRect(e.currentTarget.getBoundingClientRect());
+        },
+        onMouseLeave: () => {
+          cancelHide();
+          hideTimerRef.current = setTimeout(() => setHoverRect(null), 100);
+        },
+        // Its hover card says more than a tooltip would, and in the same place.
+        "data-tooltip": "off",
+      };
+
+  let card: ReactNode = null;
+  if (!suppressed && resolvedSessionId && sessionItem && hoverRect) {
+    const cardProps = {
+      session: sessionItem,
+      sessionName: sessionItem.name,
+      anchorRect: hoverRect,
+      onMouseEnter: cancelHide,
+      onMouseLeave: () => setHoverRect(null),
+    };
+    card =
+      messageIndex != null ? (
+        <MessageLinkHoverCard {...cardProps} messageIndex={messageIndex} />
+      ) : (
+        <SessionHoverCard
+          {...cardProps}
+          sessionPreview={sessionItem.lastMessagePreview || undefined}
+          taskHistory={taskHistory}
+          cliSessionId={sdkInfo?.cliSessionId}
+          zIndexClassName={zIndexClassName}
+        />
+      );
+  }
+  return { sdkInfo, navigation, anchorProps, card };
 }

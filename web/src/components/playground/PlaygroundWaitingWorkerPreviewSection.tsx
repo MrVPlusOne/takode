@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useStore } from "../../store.js";
+import type { SdkSessionInfo } from "../../types.js";
 import type { SessionActivityPreview } from "../../../server/session-activity-preview.js";
 import type { LeaderThreadStatus } from "../../../shared/thread-status-marker.js";
 import { TurnThreadStatusFooter } from "../MessageFeedThreadStatus.js";
@@ -24,7 +26,13 @@ const OWNER: WaitingSession = {
   turnStartedAt: NOW - 12 * MINUTE - 34_000,
   helper: false,
 };
-const IDLE_OWNER: WaitingSession = { ...OWNER, status: "idle", turnStartedAt: null };
+// Its own session, so the chip's dot (the session's live status) shows idle while the working demo's shows running.
+const IDLE_OWNER: WaitingSession = {
+  ...OWNER,
+  sessionId: "playground-worker-idle",
+  status: "idle",
+  turnStartedAt: null,
+};
 
 const WORKING: WaitingWorkerTarget = { questId: "q-101", sessions: [OWNER], ownerWaits: [] };
 const IDLE: WaitingWorkerTarget = { ...WORKING, sessions: [IDLE_OWNER] };
@@ -148,6 +156,52 @@ const QUIET_WORKER_MESSAGE: ChatMessage = {
   timestamp: NOW - 20 * MINUTE,
 };
 
+// The worker chip and the tabs show these sessions' cards on hover.
+const OWNER_SESSION: SdkSessionInfo = {
+  sessionId: OWNER.sessionId,
+  sessionNum: OWNER.sessionNum!,
+  name: "Live worker preview",
+  state: "running",
+  cliConnected: true,
+  status: "running",
+  cwd: "/home/coder/code/takode",
+  createdAt: NOW - 40 * MINUTE,
+  backendType: "claude-sdk",
+  model: "claude-opus-5-5",
+};
+const SESSIONS: SdkSessionInfo[] = [
+  OWNER_SESSION,
+  { ...OWNER_SESSION, sessionId: IDLE_OWNER.sessionId, state: "connected", status: "idle" },
+  {
+    sessionId: "playground-helper",
+    sessionNum: 2790,
+    name: "Slack paste test on the laptop",
+    state: "running",
+    cliConnected: true,
+    status: "running",
+    cwd: "/Users/demo/takode",
+    createdAt: NOW - 5 * MINUTE,
+    backendType: "codex",
+    model: "gpt-5.5",
+  },
+];
+
+/** Other Playground sections replace sdkSessions when they mount, so re-seed whenever one goes missing. */
+function useWaitingPreviewSessions(): void {
+  const seeded = useStore((state) =>
+    SESSIONS.every((seed) => state.sdkSessions.some((session) => session.sessionId === seed.sessionId)),
+  );
+  useEffect(() => {
+    if (seeded) return;
+    useStore.setState((state) => ({
+      sdkSessions: [
+        ...state.sdkSessions.filter((session) => !SESSIONS.some((seed) => seed.sessionId === session.sessionId)),
+        ...SESSIONS,
+      ],
+    }));
+  }, [seeded]);
+}
+
 // The leader's own activity just before the preview: the same faint card, so the
 // preview's status edge is what tells the two apart.
 const LEADER_ACTIVITY: ToolMsgGroup = {
@@ -226,11 +280,12 @@ function FeedFooterDemo({
 }
 
 export function PlaygroundWaitingWorkerPreviewSection() {
+  useWaitingPreviewSessions();
   return (
     <PlaygroundSectionGroup groupId="overview">
       <Section
         title="Waiting Worker Preview"
-        description="Part of the chat feed at the end of a quest tab while the quest is in an active phase (Work, User Checkpoint, Memory) with a worker, under the Thread Waiting status when the leader posted one and on its own when not, as in a side quest's tab: working (pulsing dot and a live timer of the worker's current turn, no status pill), idle-while-waiting (the pill names what the worker waits for, with time since its last activity), idle with quiet turns (each quiet line is a turn the worker marked quiet, which did not wake the leader), and an owner waiting on a helper session: the row's helpers share the title bar as tabs, the preview switches to whichever session last started working, and a tapped tab stays until that changes. The title bar shows only the worker number, its turn timer while working, and Open session; the quest header carries machine and phase. A status-keyed left edge (green while working) sets it apart from the leader's own activity group above."
+        description="Part of the chat feed at the end of a quest tab while the quest is in an active phase (Work, User Checkpoint, Memory) with a worker, under the Thread Waiting status when the leader posted one and on its own when not, as in a side quest's tab: working (pulsing dot and a live timer of the worker's current turn, no status pill), idle-while-waiting (the pill names what the worker waits for, with time since its last activity), idle with quiet turns (each quiet line is a turn the worker marked quiet, which did not wake the leader), and an owner waiting on a helper session: the row's helpers share the title bar as tabs, the preview switches to whichever session last started working, and a tapped tab stays until that changes. The title bar shows only the worker chip (the board's Worker #N chip; hovering it, or a helper tab, shows the session's card), its turn timer while working, and Open session; the quest header carries machine and phase. A status-keyed left edge (green while working) sets it apart from the leader's own activity group above."
       >
         <div className="space-y-4" data-testid="playground-waiting-worker-preview">
           <FeedFooterDemo target={WORKING} preview={WORKING_PREVIEW} summary="#2781 implementing the preview" />
@@ -244,7 +299,7 @@ export function PlaygroundWaitingWorkerPreviewSection() {
           <FeedFooterDemo target={IDLE} preview={QUIET_PREVIEW} summary="#2781 watching the PR for a reply" />
           <FeedFooterDemo
             target={WITH_HELPER}
-            preview={{ "playground-worker": IDLE_PREVIEW, "playground-helper": HELPER_PREVIEW }}
+            preview={{ [IDLE_OWNER.sessionId]: IDLE_PREVIEW, "playground-helper": HELPER_PREVIEW }}
             summary="q-101 helper running the paste test"
             waitingFor="#2790"
           />

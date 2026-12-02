@@ -266,6 +266,7 @@ export function QuestBannerParticipantChip({
   currentSessionId,
   threadKey,
   showDisplayName = true,
+  showHost = true,
   variant = "session",
   onNavigate,
 }: {
@@ -277,6 +278,8 @@ export function QuestBannerParticipantChip({
   currentSessionId?: string;
   threadKey?: string | null;
   showDisplayName?: boolean;
+  /** Off where something nearby already names the session's machine. */
+  showHost?: boolean;
   variant?: QuestBannerVariant;
   onNavigate?: () => void;
 }) {
@@ -308,7 +311,7 @@ export function QuestBannerParticipantChip({
       {dotProps && <SessionStatusDot className="mt-0" {...dotProps} />}
       <SessionRoleLabel role={role} />
       <span className={QUEST_PARTICIPANT_SESSION_CLASS}>{`#${sessionNum ?? "?"}`}</span>
-      {sessionId && <SessionHostBadge sessionId={sessionId} />}
+      {showHost && sessionId && <SessionHostBadge sessionId={sessionId} />}
       {showDisplayName && displayName && <span className={QUEST_PARTICIPANT_NAME_CLASS}>{displayName}</span>}
     </>
   );

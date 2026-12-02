@@ -12,6 +12,8 @@ import { navigateToSession, navigateToSessionMessage } from "../utils/routing.js
 import { formatElapsed } from "./message-feed-utils.js";
 import type { BoardRowData } from "./BoardTable.js";
 import { SessionHostBadge } from "./HostBadge.js";
+import { QuestBannerParticipantChip } from "./QuestThreadBanner.js";
+import { useSessionHoverCard } from "./SessionInlineLink.js";
 
 const POLL_INTERVAL_MS = 3_000;
 const CLOCK_TICK_MS = 5_000;
@@ -283,37 +285,29 @@ export function WaitingWorkerPreviewPanel({
     >
       {/* The quest header already names the owner's machine and phase, so the bar keeps only
           who it is, whether (and for how long) it is working, and the way into its session.
+          The worker is the same chip as on the board, so hovering it shows the session's card.
           Helpers the row waits on share the bar as tabs instead of stacking more cards. */}
       <div className="flex min-w-0 items-center gap-2 text-[11px]">
         {target.sessions.length === 1 ? (
-          <>
-            <StatusDot status={selected.status} />
-            <span className="shrink-0 font-mono-code font-medium text-cc-fg/85">{label}</span>
-          </>
+          <span className="-ml-1 flex min-w-0 shrink-0">
+            <QuestBannerParticipantChip
+              role="Worker"
+              variant="thread"
+              participant={{ sessionId: selected.sessionId, sessionNum: selected.sessionNum, status: selected.status }}
+              showDisplayName={false}
+              showHost={false}
+            />
+          </span>
         ) : (
           <div className="-ml-1 flex shrink-0 items-center gap-0.5" role="tablist" aria-label="Sessions">
-            {target.sessions.map((session) => {
-              const isSelected = session.sessionId === selected.sessionId;
-              return (
-                <button
-                  key={session.sessionId}
-                  type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  onClick={() => onSelectSession(session.sessionId)}
-                  className={`inline-flex h-5 items-center gap-1 rounded px-1 font-mono-code cursor-pointer ${
-                    isSelected ? "bg-cc-hover font-medium text-cc-fg/90" : "text-cc-muted hover:text-cc-fg"
-                  }`}
-                  title={`${session.helper ? "Helper" : "Owner"} ${sessionLabel(session)}`}
-                  data-testid="waiting-worker-preview-tab"
-                >
-                  <StatusDot status={session.status} />
-                  {sessionLabel(session)}
-                  {/* Helpers often run on another machine, which the quest header does not name. */}
-                  {session.helper && <SessionHostBadge sessionId={session.sessionId} iconOnPhone />}
-                </button>
-              );
-            })}
+            {target.sessions.map((session) => (
+              <SessionTab
+                key={session.sessionId}
+                session={session}
+                selected={session.sessionId === selected.sessionId}
+                onSelect={() => onSelectSession(session.sessionId)}
+              />
+            ))}
           </div>
         )}
         {running && selected.turnStartedAt !== null && (
@@ -362,6 +356,41 @@ export function WaitingWorkerPreviewPanel({
         ))}
       </ol>
     </section>
+  );
+}
+
+/** Picks the session the preview shows; hovering it shows the session's card, as the worker chip does. */
+function SessionTab({
+  session,
+  selected,
+  onSelect,
+}: {
+  session: WaitingSession;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const { anchorProps, card } = useSessionHoverCard({ sessionId: session.sessionId, sessionNum: session.sessionNum });
+  return (
+    <>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={selected}
+        onClick={onSelect}
+        className={`inline-flex h-5 items-center gap-1 rounded px-1 font-mono-code cursor-pointer ${
+          selected ? "bg-cc-hover font-medium text-cc-fg/90" : "text-cc-muted hover:text-cc-fg"
+        }`}
+        title={`${session.helper ? "Helper" : "Owner"} ${sessionLabel(session)}`}
+        data-testid="waiting-worker-preview-tab"
+        {...anchorProps}
+      >
+        <StatusDot status={session.status} />
+        {sessionLabel(session)}
+        {/* Helpers often run on another machine, which the quest header does not name. */}
+        {session.helper && <SessionHostBadge sessionId={session.sessionId} iconOnPhone />}
+      </button>
+      {card}
+    </>
   );
 }
 

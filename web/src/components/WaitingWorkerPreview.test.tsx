@@ -21,7 +21,9 @@ const navigateToSessionMessage = vi.fn();
 vi.mock("../api.js", () => ({
   api: { getSessionActivityPreview: (...args: unknown[]) => getSessionActivityPreview(...args) },
 }));
-vi.mock("../utils/routing.js", () => ({
+vi.mock("../utils/routing.js", async (importOriginal) => ({
+  // The worker chip builds its link from the real route helpers.
+  ...(await importOriginal<typeof import("../utils/routing.js")>()),
   navigateToSession: (...args: unknown[]) => navigateToSession(...args),
   navigateToSessionMessage: (...args: unknown[]) => navigateToSessionMessage(...args),
 }));
@@ -234,8 +236,8 @@ describe("WaitingWorkerPreview", () => {
     const lines = screen.getByTestId("waiting-worker-preview-lines");
     expect(lines).toHaveTextContent("Checking the composer layout.");
     expect(lines).toHaveTextContent("Run focused tests");
-    // A working worker is shown by its pulsing dot alone, without a "working" pill.
-    expect(screen.getByTestId("waiting-worker-preview-dot")).toHaveAccessibleName("working");
+    // A working worker is shown by its chip's running dot alone, without a "working" pill.
+    expect(screen.getByTestId("session-status-dot")).toHaveAttribute("data-status", "running");
     expect(screen.queryByTestId("waiting-worker-preview-status")).not.toBeInTheDocument();
     // The preview never shows a second "Purring..." activity label.
     expect(screen.queryByText(/Purring/)).not.toBeInTheDocument();
@@ -265,7 +267,8 @@ describe("WaitingWorkerPreview", () => {
       const preview = await screen.findByTestId("waiting-worker-preview");
       await screen.findByText("Run focused tests");
       expect(preview).not.toHaveTextContent("devbox");
-      expect(preview).not.toHaveTextContent("Work");
+      // "Worker" is the chip's role label; the phase name would stand alone.
+      expect(preview).not.toHaveTextContent(/\bWork\b/);
     } finally {
       vi.unstubAllGlobals();
       act(() => useStore.setState({ sdkSessions: [] }));
@@ -449,6 +452,63 @@ describe("WaitingWorkerPreview", () => {
     // And to the owner once it starts working after the helper did.
     setLeaderState({ rows: helperRow, participants: participants("running", "running") });
     expect(screen.getAllByTestId("waiting-worker-preview-tab")[0]).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("shows the worker as the board's worker chip, whose hover opens the session's card", async () => {
+    // The same chip as the quest's journey card: role, #N and status dot, linking to the
+    // session, with the session's details card on hover.
+    setLeaderState();
+    act(() => {
+      useStore.setState({
+        sdkSessions: [
+          { sessionId: WORKER, sessionNum: 7, name: "Preview chip", state: "running", cwd: "/srv", createdAt: 0 },
+        ] as never,
+      });
+    });
+    try {
+      render(<FeedFooterHost />);
+      await screen.findByText("Run focused tests");
+      const chip = screen.getByTestId("quest-thread-participant");
+      expect(chip).toHaveTextContent("Worker");
+      expect(chip).toHaveTextContent("#7");
+      expect(chip).toHaveAccessibleName("Worker #7 Preview chip");
+      fireEvent.mouseEnter(chip);
+      expect(await screen.findByTestId("session-hover-card")).toHaveTextContent("Preview chip");
+    } finally {
+      act(() => useStore.setState({ sdkSessions: [] }));
+    }
+  });
+
+  it("opens a helper tab's session card on hover while a click still only selects the tab", async () => {
+    setLeaderState({
+      rows: [boardRow({ waitFor: ["#9"] })],
+      participants: {
+        "q-42": {
+          worker: { sessionId: WORKER, sessionNum: 7, status: "idle" },
+          helpers: [{ sessionId: HELPER, sessionNum: 9, status: "idle" }],
+        },
+      },
+    });
+    act(() => {
+      useStore.setState({
+        sdkSessions: [
+          { sessionId: WORKER, sessionNum: 7, name: "Owner session", state: "connected", cwd: "/srv", createdAt: 0 },
+          { sessionId: HELPER, sessionNum: 9, name: "Laptop helper", state: "connected", cwd: "/srv", createdAt: 0 },
+        ] as never,
+      });
+    });
+    try {
+      render(<FeedFooterHost />);
+      await screen.findByText("Run focused tests");
+      const helperTab = screen.getAllByTestId("waiting-worker-preview-tab")[1]!;
+      fireEvent.mouseEnter(helperTab);
+      expect(await screen.findByTestId("session-hover-card")).toHaveTextContent("Laptop helper");
+      fireEvent.click(helperTab);
+      expect(helperTab).toHaveAttribute("aria-selected", "true");
+      expect(navigateToSession).not.toHaveBeenCalled();
+    } finally {
+      act(() => useStore.setState({ sdkSessions: [] }));
+    }
   });
 
   it("polls only while the worker is generating", async () => {

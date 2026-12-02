@@ -92,6 +92,8 @@ vi.mock("../store.js", () => {
       toolResults: new Map(),
       toolStartTimestamps: new Map(),
       sdkSessions: mockStoreValues.sdkSessions ?? [],
+      // The worker preview's chip reads its session's unread state.
+      sessionAttention: new Map(),
       feedScrollPosition: mockStoreValues.feedScrollPosition ?? new Map(),
       turnActivityOverrides: new Map(),
       autoExpandedTurnIds: new Map(),
