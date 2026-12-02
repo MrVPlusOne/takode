@@ -145,6 +145,7 @@ Takode runs on your own machines and works with their local project directories.
 - **Backups**: quests, memory, settings and the Library copied to a private Git repository or another of your machines
 - **VS Code integration**: Takode can install its VS Code extension, and editor selections stream into Takode while the app is open
 - **GitHub Copilot**: use Copilot-served models, see [Using Takode with GitHub Copilot](docs/github-copilot.md)
+- **Antigravity**: Google's coding agent as a third backend, running on your Copilot Gemini models, see [Antigravity sessions](docs/antigravity.md)
 
 ---
 
@@ -199,6 +200,7 @@ The [Architecture & Contributor Guide](CLAUDE.md) covers how the server, fronten
 - [Changelog](CHANGELOG.md)
 - [Glossary](web/src/glossary/glossary.md)
 - [Using Takode with GitHub Copilot](docs/github-copilot.md)
+- [Antigravity sessions](docs/antigravity.md)
 - [Running sessions on another machine](docs/remote-hosts.md)
 - [Moving the coordinator to another machine](docs/moving-the-coordinator.md)
 - [Backups](docs/backups.md)

@@ -5,6 +5,9 @@ subscription instead of an Anthropic account. Claude Code talks to Copilot's
 Anthropic-compatible endpoint, and your GitHub sign-in supplies the
 credentials.
 
+Antigravity sessions always run on Copilot's Gemini models; their setup is in
+[Antigravity sessions](antigravity.md).
+
 With the settings below, the Claude model menu offers **Opus 5.5 (default),
 Sonnet 5.5 and Haiku 4.5**, and each of them works through Copilot. These
 models were tested with Claude Code 2.1.289 in October 2026. If your Copilot

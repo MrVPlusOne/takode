@@ -17,7 +17,9 @@ Takode as everything else.
   commit (see [Updating Takode](#updating-takode)); the coordinator refuses a
   host that speaks an older protocol ("Update takode on the host").
 - The agent CLIs its sessions use (`claude`, `codex`), each signed in on that
-  machine. Credentials are never copied between machines.
+  machine. Credentials are never copied between machines. Antigravity's `agy`
+  needs no sign-in: its model requests go through the coordinator (see
+  [Antigravity sessions](antigravity.md)).
 - The project checkouts the sessions will work in.
 - Git 2.36 or newer (check with `git --version`). Takode uses Git options that
   older versions lack, such as `git worktree list -z`. Sessions look for tools
