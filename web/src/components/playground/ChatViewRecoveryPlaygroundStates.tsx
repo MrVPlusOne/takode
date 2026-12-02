@@ -13,6 +13,7 @@ import {
   PLAYGROUND_NETWORK_WAIT_SESSION_ID,
   PLAYGROUND_NETWORK_WAIT_PAUSED_SESSION_ID,
   PLAYGROUND_API_RETRY_SESSION_ID,
+  PLAYGROUND_ANTIGRAVITY_API_RETRY_SESSION_ID,
   PLAYGROUND_TURN_RECOVERY_ACTION_SESSION_ID,
   PLAYGROUND_TURN_RECOVERY_ACTIVE_SESSION_ID,
   PLAYGROUND_TURN_RECOVERY_PENDING_SESSION_ID,
@@ -106,6 +107,11 @@ export function PlaygroundChatViewRecoveryStates() {
           label="Claude retrying a failed model request"
           sessionId={PLAYGROUND_API_RETRY_SESSION_ID}
           testId="playground-claude-api-retry"
+        />
+        <ChatStateCard
+          label="Antigravity retrying a failed model request"
+          sessionId={PLAYGROUND_ANTIGRAVITY_API_RETRY_SESSION_ID}
+          testId="playground-antigravity-api-retry"
         />
         <ChatStateCard label="Recoverable resuming chip" sessionId={PLAYGROUND_RESUMING_SESSION_ID} />
         <ChatStateCard label="Recoverable disconnected chip" sessionId={PLAYGROUND_DISCONNECTED_SESSION_ID} />

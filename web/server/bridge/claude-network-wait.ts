@@ -164,6 +164,20 @@ export function stopClaudeNetworkWait(session: ClaudeNetworkWaitSession, deps: C
   deps.broadcastToBrowsers(session, { type: "session_update", session: { claude_network_wait: null } });
 }
 
+/**
+ * Show a backend retrying a failed model request on its own, without reporting
+ * it (Antigravity, seen by Takode's gateway), as Claude Code's reported retries
+ * are shown: until the model produces output again. Its retry limit is unknown.
+ */
+export function publishModelRequestRetry(
+  session: ClaudeNetworkWaitSession,
+  deps: ClaudeNetworkWaitDeps,
+  retry: { attempt: number; status: number | null },
+): void {
+  if (!session.isGenerating || session.interruptedDuringTurn) return;
+  publishRetry(session, deps, { ...retry, maxRetries: null });
+}
+
 function isNetworkFailureResult(session: ClaudeNetworkWaitSession, data: any): boolean {
   // Genuine API errors (auth, quota, invalid request) carry an HTTP status.
   return (

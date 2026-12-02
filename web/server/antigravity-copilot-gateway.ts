@@ -19,6 +19,8 @@
  *   (its built-in entries fix one per model, and models it does not know get
  *   none), limited to the levels the model supports;
  * - Copilot's short bursts of 429 are retried, and a refused token is read again once.
+ * - a streamed answer Copilot is slow to start gets its headers within 15 s, so
+ *   agy's 60 s header timeout never throws it away (`answerWithinHeaderTimeout`).
  * - images `read_file` read, which this protocol drops from tool results, are added
  *   back (`antigravity-gateway-images.ts`).
  *
@@ -267,6 +269,81 @@ function untilAborted(wait: Promise<void>, signal: AbortSignal | undefined): Pro
       resolve();
     }, reject);
   });
+}
+
+/** A failed model request Copilot answered after the gateway had already sent Antigravity its headers. */
+export class LateCopilotFailure extends Error {
+  constructor(
+    message: string,
+    /** Copilot's HTTP status, or null when no answer came. */
+    readonly status: number | null,
+  ) {
+    super(message);
+  }
+}
+
+/** How long a streamed request may wait for Copilot before the gateway answers Antigravity itself. */
+const HEADER_DEADLINE_MS = 15_000;
+const KEEP_ALIVE_MS = 15_000;
+const KEEP_ALIVE = new TextEncoder().encode(": waiting for the model\n\n");
+
+/**
+ * Copilot's streamed answer for Antigravity, which never runs into agy's wait
+ * for response headers. agy drops a request with no headers after 60 s and
+ * retries it from scratch, while Copilot can take longer than that to start a
+ * long, high-effort answer; every such request was thrown away and retried until
+ * agy gave up. So when Copilot has not answered within 15 s, the gateway answers
+ * 200 with an event stream at once, kept alive with SSE comments until Copilot's
+ * stream starts. A failure after that (an error status, no answer) breaks the
+ * stream with a `LateCopilotFailure`: agy retries a broken stream like a failed
+ * request, with its usual backoff, while an error event in the stream made it
+ * re-send at once without counting attempts. Fast answers, errors included,
+ * pass through unchanged.
+ */
+export async function answerWithinHeaderTimeout(
+  pending: Promise<Response>,
+  options: { deadlineMs?: number; keepAliveMs?: number; onHeld?: () => void } = {},
+): Promise<Response> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), options.deadlineMs ?? HEADER_DEADLINE_MS);
+  });
+  const early = await Promise.race([pending, deadline]).finally(() => clearTimeout(timer));
+  if (early) return early;
+  options.onHeld?.();
+
+  let keepAlive: ReturnType<typeof setInterval> | undefined;
+  let upstream: ReadableStreamDefaultReader<Uint8Array> | null = null;
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(KEEP_ALIVE);
+      keepAlive = setInterval(() => controller.enqueue(KEEP_ALIVE), options.keepAliveMs ?? KEEP_ALIVE_MS);
+    },
+    async pull(controller) {
+      if (!upstream) {
+        const response = await pending.catch(
+          (err) => new LateCopilotFailure(err instanceof Error ? err.message : String(err), null),
+        );
+        clearInterval(keepAlive);
+        if (response instanceof LateCopilotFailure) throw response;
+        if (!response.ok || !response.body) {
+          const text = await response.text().catch(() => "");
+          throw new LateCopilotFailure(`Copilot answered ${response.status}: ${text.slice(0, 500)}`, response.status);
+        }
+        upstream = response.body.getReader();
+      }
+      const { done, value } = await upstream.read();
+      if (done) controller.close();
+      else controller.enqueue(value);
+    },
+    cancel(reason) {
+      clearInterval(keepAlive);
+      // The request's abort signal also stops Copilot's answer; this releases one already started.
+      if (upstream) return upstream.cancel(reason);
+      pending.then((response) => response.body?.cancel(reason)).catch(() => {});
+    },
+  });
+  return new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } });
 }
 
 /** For tests: forget the cached token and model list. */

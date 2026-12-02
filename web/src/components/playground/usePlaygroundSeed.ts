@@ -31,6 +31,7 @@ import {
   PLAYGROUND_NETWORK_WAIT_SESSION_ID,
   PLAYGROUND_NETWORK_WAIT_PAUSED_SESSION_ID,
   PLAYGROUND_API_RETRY_SESSION_ID,
+  PLAYGROUND_ANTIGRAVITY_API_RETRY_SESSION_ID,
   PLAYGROUND_THREAD_PANEL_SESSION_ID,
   MSG_ASSISTANT,
   MSG_ASSISTANT_TOOLS,
@@ -88,6 +89,7 @@ export function usePlaygroundSeed() {
       PLAYGROUND_NETWORK_WAIT_SESSION_ID,
       PLAYGROUND_NETWORK_WAIT_PAUSED_SESSION_ID,
       PLAYGROUND_API_RETRY_SESSION_ID,
+      PLAYGROUND_ANTIGRAVITY_API_RETRY_SESSION_ID,
       PLAYGROUND_RESUMING_SESSION_ID,
       PLAYGROUND_DISCONNECTED_SESSION_ID,
       PLAYGROUND_BROKEN_SESSION_ID,
@@ -1452,6 +1454,17 @@ export function usePlaygroundSeed() {
     store.setConnectionStatus(PLAYGROUND_API_RETRY_SESSION_ID, "connected");
     store.setCliConnected(PLAYGROUND_API_RETRY_SESSION_ID, true);
     store.setSessionStatus(PLAYGROUND_API_RETRY_SESSION_ID, "running");
+    // Antigravity's retries, recognized by Takode's gateway, have no known limit.
+    store.addSession({
+      ...session,
+      session_id: PLAYGROUND_ANTIGRAVITY_API_RETRY_SESSION_ID,
+      backend_type: "antigravity",
+      backend_state: "connected",
+      claude_api_retry: { attempt: 3, maxRetries: null, status: 503 },
+    });
+    store.setConnectionStatus(PLAYGROUND_ANTIGRAVITY_API_RETRY_SESSION_ID, "connected");
+    store.setCliConnected(PLAYGROUND_ANTIGRAVITY_API_RETRY_SESSION_ID, true);
+    store.setSessionStatus(PLAYGROUND_ANTIGRAVITY_API_RETRY_SESSION_ID, "running");
 
     store.addSession({
       ...session,

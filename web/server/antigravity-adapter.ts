@@ -29,6 +29,7 @@ import {
   type VsCodeSelectionMetadata,
 } from "./session-types.js";
 import type { RecorderManager } from "./recorder.js";
+import type { McpServerDetail } from "./mcp-types.js";
 import type { ClaudeModelSwitchOutcome } from "./claude-sdk-adapter.js";
 import type {
   BackendAdapter,
@@ -293,7 +294,7 @@ export class AntigravityAdapter
         cwd: this.options.cwd,
         tools: [],
         permissionMode: this.options.permissionMode || "default",
-        mcp_servers: [],
+        mcp_servers: (this.options.mcpServers ?? []).map((server) => ({ name: server.name, status: "configured" })),
         agents: [],
         slash_commands: [],
         skills: [],
@@ -435,9 +436,20 @@ export class AntigravityAdapter
       // The Copilot gateway applies the session's effort to every request, so a change needs nothing here.
       case "set_claude_reasoning_effort":
         return true;
-      // Takode starts Antigravity without MCP servers of its own; Antigravity's own config still applies.
+      // The servers Takode starts Antigravity with (Antigravity's own config also applies). agy reports
+      // no connection state, so they show as configured rather than connected.
       case "mcp_get_status":
-        this.emit({ type: "mcp_status", servers: [] } as unknown as BrowserIncomingMessage);
+        this.emit({
+          type: "mcp_status",
+          servers: (this.options.mcpServers ?? []).map(
+            (server): McpServerDetail => ({
+              name: server.name,
+              status: "configured",
+              config: { type: "stdio", command: server.command, args: server.args },
+              scope: "session",
+            }),
+          ),
+        } as BrowserIncomingMessage);
         return true;
       case "mcp_toggle":
       case "mcp_reconnect":

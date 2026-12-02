@@ -1,6 +1,7 @@
 // The gateway route counts Antigravity's model requests as its session's activity:
 // Antigravity shows nothing while its model thinks or a sub-agent works, so without
-// it the stuck-turn watchdog would cut off healthy turns.
+// it the stuck-turn watchdog would cut off healthy turns. It also recognizes
+// Antigravity retrying a failed request, which Antigravity itself never reports.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const forwardToCopilot = vi.hoisted(() => vi.fn());
@@ -8,6 +9,8 @@ vi.mock("../antigravity-copilot-gateway.js", () => ({
   adaptGatewayRequest: (body: unknown) => body,
   listAntigravityModels: async () => [],
   forwardToCopilot,
+  answerWithinHeaderTimeout: (pending: Promise<Response>) => pending,
+  LateCopilotFailure: class extends Error {},
 }));
 
 const { createAntigravityRoutes } = await import("./antigravity.js");
@@ -46,5 +49,39 @@ describe("Antigravity gateway route", () => {
     await vi.advanceTimersByTimeAsync(65_000);
     expect(noteBackendActivity).toHaveBeenCalledTimes(3);
     expect(noteBackendActivity).toHaveBeenCalledWith("s-1");
+  });
+
+  it("shows Antigravity retrying the same request after an attempt failed", async () => {
+    const noteModelRequestRetry = vi.fn();
+    const routes = createAntigravityRoutes({
+      authenticateTakodeCaller: () => ({ callerId: "s-1", caller: { cwd: "/w", claudeReasoningEffort: null } }),
+      wsBridge: { noteBackendActivity: () => {}, noteModelRequestRetry },
+    } as never);
+    const send = (messages: unknown[]) =>
+      routes.request("/antigravity/gateway/v1/chat/completions", {
+        method: "POST",
+        body: JSON.stringify({ model: "gemini-4-neon", messages }),
+      });
+    const turn = [{ role: "user", content: "review the code" }];
+
+    forwardToCopilot.mockResolvedValue(new Response("unavailable", { status: 503 }));
+    await send(turn);
+    // Another request (a title or a safety check) is not a retry of the failed one.
+    await send([{ role: "user", content: "name this conversation" }]);
+    expect(noteModelRequestRetry).not.toHaveBeenCalled();
+
+    await send(turn);
+    expect(noteModelRequestRetry).toHaveBeenLastCalledWith("s-1", { attempt: 1, status: 503 });
+    // A dropped connection (no answer at all) counts as a failed attempt too.
+    forwardToCopilot.mockRejectedValue(new Error("socket hang up"));
+    await send(turn);
+    expect(noteModelRequestRetry).toHaveBeenLastCalledWith("s-1", { attempt: 2, status: 503 });
+    forwardToCopilot.mockResolvedValue(new Response("data: ok\n\n", { status: 200 }));
+    await (await send(turn)).text();
+    expect(noteModelRequestRetry).toHaveBeenLastCalledWith("s-1", { attempt: 3, status: null });
+
+    // Once an attempt succeeds, the same messages again are a new request.
+    await (await send(turn)).text();
+    expect(noteModelRequestRetry).toHaveBeenCalledTimes(3);
   });
 });

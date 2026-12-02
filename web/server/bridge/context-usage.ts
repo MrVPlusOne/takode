@@ -69,6 +69,11 @@ export interface TokenUsage {
   output_tokens?: number;
   cache_creation_input_tokens?: number;
   cache_read_input_tokens?: number;
+  /**
+   * The model's context window, when the backend reports it with mid-turn usage
+   * (Antigravity's `usage_update`). Claude's assistant usage never carries one.
+   */
+  context_window?: number;
 }
 
 export function computeContextUsedPercent(usage: TokenUsage, contextWindow: number): number | undefined {
@@ -132,16 +137,19 @@ export function extractClaudeTokenDetails(
 }
 
 /**
- * Context window for a mid-turn Claude usage report. Assistant messages carry no
+ * Context window for a mid-turn Claude usage report. Claude's assistant messages carry no
  * window, so use the one the CLI last reported for this session (stored in
  * `claude_token_details` and reset on model switch); model-name inference is
  * only a fallback before the first result, since it cannot know provider windows.
+ * A window reported with the usage itself (Antigravity) wins.
  */
 export function resolveLiveClaudeContextWindow(
   model: string | undefined,
   tokenDetails: SessionState["claude_token_details"] | undefined,
   autoCompactWindow?: number,
+  usageWindow?: number,
 ): number | undefined {
+  if (usageWindow && usageWindow > 0) return capWindow(usageWindow, autoCompactWindow);
   const reported = tokenDetails?.modelContextWindow ?? 0;
   return capWindow(reported > 0 ? reported : inferContextWindowFromModel(model), autoCompactWindow);
 }

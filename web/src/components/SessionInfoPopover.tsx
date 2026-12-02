@@ -7,6 +7,7 @@ import { useOutsidePress } from "../hooks/useOutsidePress.js";
 import {
   GitHubPRSection,
   McpCollapsible,
+  AntigravityInstructionsCollapsible,
   ClaudeMdCollapsible,
   CodexInstructionsCollapsible,
   HerdDiagnosticsSection,
@@ -548,7 +549,12 @@ export function SessionInfoPopover({
           />
         ) : (
           <>
-            {cwd && <ClaudeMdCollapsible cwd={cwd} />}
+            {cwd &&
+              (backendType === "antigravity" ? (
+                <AntigravityInstructionsCollapsible sessionId={sessionId} cwd={cwd} />
+              ) : (
+                <ClaudeMdCollapsible cwd={cwd} />
+              ))}
             <SystemPromptCollapsible sessionId={sessionId} />
           </>
         )}

@@ -15,6 +15,7 @@ const { mockApi } = vi.hoisted(() => ({
     getSessionUsageLimits: vi.fn().mockRejectedValue(new Error("skip")),
     getPRStatus: vi.fn().mockRejectedValue(new Error("skip")),
     getClaudeMdFiles: vi.fn().mockResolvedValue({ cwd: "/repo", files: [] }),
+    getAntigravityInstructionFiles: vi.fn().mockResolvedValue({ files: [] }),
     getSessionInfo: vi.fn().mockResolvedValue({ sessionId: "s1", state: "connected", cwd: "/repo", createdAt: 1 }),
     getSessionSystemPrompt: vi.fn().mockResolvedValue({ prompt: null }),
     getSessionInstructionContent: vi.fn(),
@@ -39,6 +40,9 @@ const { mockApi } = vi.hoisted(() => ({
 vi.mock("../api.js", () => ({
   api: mockApi,
 }));
+
+const { mockOpenFileViewer } = vi.hoisted(() => ({ mockOpenFileViewer: vi.fn() }));
+vi.mock("./FileViewer.js", () => ({ openFileViewer: mockOpenFileViewer }));
 
 vi.mock("./McpPanel.js", () => ({
   McpSection: () => <div data-testid="mcp-section">MCP Section</div>,
@@ -195,6 +199,7 @@ vi.mock("../store.js", () => {
 
 import {
   TaskPanel,
+  AntigravityInstructionsCollapsible,
   CodexInstructionsCollapsible,
   CodexRateLimitsSection,
   CodexTokenDetailsSection,
@@ -1105,5 +1110,28 @@ describe("CodexTokenDetailsSection", () => {
     });
     render(<CodexTokenDetailsSection sessionId="s1" />);
     expect(screen.queryByText("Context")).not.toBeInTheDocument();
+  });
+});
+
+// Antigravity reads AGENTS.md and GEMINI.md (never CLAUDE.md): Session Info lists the ones its
+// session has, as the server found them on the session's machine, and opens each read-only.
+describe("AntigravityInstructionsCollapsible", () => {
+  it("lists the session's instruction files and opens one in the file viewer", async () => {
+    mockApi.getAntigravityInstructionFiles.mockResolvedValue({
+      files: ["/home/me/.gemini/AGENTS.md", "/repo/AGENTS.md", "/repo/.agents/rules/style.md"],
+    });
+    render(<AntigravityInstructionsCollapsible sessionId="s1" cwd="/repo" />);
+
+    expect(await screen.findByText("~/.gemini/AGENTS.md")).toBeInTheDocument();
+    expect(screen.getByText(".agents/rules/style.md")).toBeInTheDocument();
+    expect(mockApi.getAntigravityInstructionFiles).toHaveBeenCalledWith("s1");
+    fireEvent.click(screen.getByText("AGENTS.md"));
+    expect(mockOpenFileViewer).toHaveBeenCalledWith({ path: "/repo/AGENTS.md", isRelative: false, sessionId: "s1" });
+  });
+
+  it("says so when the session has no instruction files", async () => {
+    mockApi.getAntigravityInstructionFiles.mockResolvedValue({ files: [] });
+    render(<AntigravityInstructionsCollapsible sessionId="s1" cwd="/repo" />);
+    expect(await screen.findByText("No AGENTS.md or GEMINI.md files.")).toBeInTheDocument();
   });
 });

@@ -38,7 +38,7 @@ type MockLifecycleEvent = {
   type: "compaction";
   id: string;
   timestamp: number;
-  backendType?: "claude" | "codex" | "claude-sdk";
+  backendType?: "claude" | "codex" | "claude-sdk" | "antigravity";
   trigger?: "auto" | "manual";
   cause?: "unknown" | "context_pressure" | "manual" | "model_switch_migration";
   causeSource?: "producer" | "takode_manual_request" | "takode_model_switch_guard";
@@ -55,7 +55,7 @@ interface MockStoreState {
       session_id?: string;
       cwd?: string;
       model?: string;
-      backend_type?: "claude" | "codex" | "claude-sdk";
+      backend_type?: "claude" | "codex" | "claude-sdk" | "antigravity";
       num_turns?: number;
       total_cost_usd?: number;
       context_used_percent?: number;
@@ -109,7 +109,7 @@ interface MockStoreState {
     createdAt?: number;
     model?: string;
     permissionMode?: string;
-    backendType?: "claude" | "codex" | "claude-sdk";
+    backendType?: "claude" | "codex" | "claude-sdk" | "antigravity";
     claimedQuestId?: string;
     claimedQuestTitle?: string;
     claimedQuestStatus?: string;
@@ -293,6 +293,7 @@ vi.mock("./TaskPanel.js", async () => {
     GitHubPRSection: () => null,
     McpCollapsible: () => null,
     ClaudeMdCollapsible: () => <div data-testid="claude-md-section" />,
+    AntigravityInstructionsCollapsible: () => <div data-testid="antigravity-instructions-section" />,
     CodexInstructionsCollapsible: ({
       snapshot,
       snapshotLoading,
@@ -519,6 +520,21 @@ describe("SessionInfoPopover", () => {
     expect(screen.getByTestId("claude-md-section")).toBeInTheDocument();
     expect(screen.getByTestId("system-prompt-section")).toHaveTextContent("System Prompt");
     expect(screen.queryByTestId("codex-instructions-section")).not.toBeInTheDocument();
+  });
+
+  // Antigravity reads AGENTS.md and GEMINI.md, never CLAUDE.md; its Takode instructions are the system prompt.
+  it("shows Antigravity's instruction files instead of CLAUDE.md", () => {
+    resetStore([]);
+    storeState.sessions.set("s1", { backend_type: "antigravity", cwd: "/repo" });
+    storeState.sdkSessions = [
+      { sessionId: "s1", state: "connected", cwd: "/repo", createdAt: 1, backendType: "antigravity" },
+    ];
+
+    render(<SessionInfoPopover sessionId="s1" onClose={() => {}} />);
+
+    expect(screen.getByTestId("antigravity-instructions-section")).toBeInTheDocument();
+    expect(screen.queryByTestId("claude-md-section")).not.toBeInTheDocument();
+    expect(screen.getByTestId("system-prompt-section")).toHaveTextContent("System Prompt");
   });
 
   it("does not render Codex Goal controls while preserving unrelated session details", () => {

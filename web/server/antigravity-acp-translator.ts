@@ -326,12 +326,13 @@ export class AcpToClaudeTranslator {
         model: this.model(),
         content,
         stop_reason: null,
-        // The context in use, so the bridge's context meter follows the conversation.
+        // The context in use and its window, so the bridge's context meter follows the conversation from its first turn.
         usage: {
           input_tokens: this.contextUsed,
           output_tokens: 0,
           cache_creation_input_tokens: 0,
           cache_read_input_tokens: 0,
+          ...(this.contextSize > 0 ? { context_window: this.contextSize } : {}),
         },
       },
       parent_tool_use_id: parentToolUseId,

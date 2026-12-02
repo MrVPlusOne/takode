@@ -1516,6 +1516,8 @@ export const api = {
     ),
   saveClaudeMd: (path: string, content: string) =>
     put<{ ok: boolean; path: string }>("/fs/claude-md", { path, content }),
+  getAntigravityInstructionFiles: (sessionId: string) =>
+    get<{ files: string[] }>(`/fs/antigravity-instructions?sessionId=${encodeURIComponent(sessionId)}`),
 
   // Audio transcription (SSE streaming: stt_complete -> result)
   transcribe,

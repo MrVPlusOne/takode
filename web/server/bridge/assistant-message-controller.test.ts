@@ -99,6 +99,35 @@ function transitionMarkerIn(session: { messageHistory: BrowserIncomingMessage[] 
 }
 
 describe("assistant-message-controller", () => {
+  // Antigravity reports its context window with mid-turn usage. A worker's first turn can last
+  // the whole quest, so the meter must not wait for the turn's result to learn the window.
+  it("shows context usage from a window reported with mid-turn usage before any result", () => {
+    const session = makeSession();
+    session.state.model = "gemini-4-neon";
+    const message = makeAssistant([{ type: "text", text: "Reading the code." }]);
+    message.message.model = "gemini-4-neon";
+    message.message.usage = { input_tokens: 262_144, output_tokens: 0, context_window: 1_048_576 } as any;
+    const broadcasts: any[] = [];
+    handleAssistantMessage(session, message, {
+      hasAssistantReplay: () => false,
+      getLauncherSessionInfo: () => null,
+      broadcastToBrowsers: (_session, msg) => broadcasts.push(msg),
+      persistSession: () => {},
+    });
+
+    expect(session.state.context_used_percent).toBe(25);
+    expect(session.state.claude_token_details).toEqual({
+      inputTokens: 0,
+      outputTokens: 0,
+      cachedInputTokens: 0,
+      modelContextWindow: 1_048_576,
+    });
+    expect(broadcasts.find((msg) => msg.type === "session_update")?.session).toEqual({
+      context_used_percent: 25,
+      claude_token_details: session.state.claude_token_details,
+    });
+  });
+
   // Validates that replayed assistant snapshots only append genuinely new blocks
   // and do not re-emit previously-seen tool_use IDs when the same message arrives in parts.
   it("appends only novel assistant content blocks after overlap while deduping repeated tool_use ids", () => {

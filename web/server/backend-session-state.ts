@@ -29,9 +29,11 @@ export interface BackendSessionState {
   /**
    * Claude Code is retrying a failed model request within the current turn
    * (`api_retry`): `status` is the HTTP status, or null when no response came.
-   * Cleared when the model answers or the turn ends. Never restored from disk.
+   * Antigravity's retries, which Takode's gateway recognizes, use it too, with no
+   * known `maxRetries`. Cleared when the model answers or the turn ends. Never
+   * restored from disk.
    */
-  claude_api_retry?: { attempt: number; maxRetries: number; status: number | null } | null;
+  claude_api_retry?: { attempt: number; maxRetries: number | null; status: number | null } | null;
   /**
    * Base64 image data in the Claude session's own context since its last
    * compaction; Takode compacts before a turn once it passes a budget

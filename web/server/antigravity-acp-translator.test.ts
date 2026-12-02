@@ -125,8 +125,8 @@ describe("AcpToClaudeTranslator", () => {
     expect(result).toMatchObject({ stop_reason: "cancelled", is_error: false, prompts_waiting: 0 });
     // The context window travels in modelUsage so the context meter has a size.
     expect(result.modelUsage["gemini-4-neon"].contextWindow).toBe(1_048_576);
-    // The reply carries the context in use for the meter.
-    expect((out[0] as any).message.usage.input_tokens).toBe(9000);
+    // The reply carries the context in use and its window, so the meter works before the first result.
+    expect((out[0] as any).message.usage).toMatchObject({ input_tokens: 9000, context_window: 1_048_576 });
   });
 
   it("keeps reply text and thinking in the order Antigravity wrote them", () => {

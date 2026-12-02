@@ -546,7 +546,9 @@ function printSessionInfo(data: TakodeSessionInfo, hosts: Map<string, HostSummar
   if (data.claudeApiRetry) {
     const { attempt, maxRetries, status } = data.claudeApiRetry;
     const failure = status == null ? "failed (connection dropped or no response)" : `failed with HTTP ${status}`;
-    console.log(`  Model Request  ${failure}; Claude Code retrying (attempt ${attempt} of ${maxRetries})`);
+    const agent = backend === "antigravity" ? "Antigravity" : "Claude Code";
+    const of = maxRetries == null ? "" : ` of ${maxRetries}`;
+    console.log(`  Model Request  ${failure}; ${agent} retrying (attempt ${attempt}${of})`);
   }
   if (data.permissionMode) console.log(`  Permissions    ${formatInlineText(data.permissionMode)}`);
   if (typeof data.askPermission === "boolean") {

@@ -99,6 +99,26 @@ describe("AntigravityAdapter", () => {
     expect(received[0]).toMatchObject({ type: "session_init", session: { session_id: "conv-1" } });
   });
 
+  // agy reports no MCP connection state, so Session Info lists the servers Takode started it with
+  // (the takode-web search server) as configured, instead of claiming there are none.
+  it("reports the MCP servers it was started with as configured", async () => {
+    const mcpServers = [{ name: "takode-web", command: "takode-web-search-mcp", args: [], env: [] }];
+    const { adapter, received } = await startAdapter({ mcpServers });
+    expect(received[0].session.mcp_servers).toEqual([{ name: "takode-web", status: "configured" }]);
+    adapter.sendBrowserMessage({ type: "mcp_get_status" } as never);
+    expect(received.at(-1)).toEqual({
+      type: "mcp_status",
+      servers: [
+        {
+          name: "takode-web",
+          status: "configured",
+          config: { type: "stdio", command: "takode-web-search-mcp", args: [] },
+          scope: "session",
+        },
+      ],
+    });
+  });
+
   it("resumes the saved conversation", async () => {
     const resumed = await startAdapter({
       cliSessionId: "old",

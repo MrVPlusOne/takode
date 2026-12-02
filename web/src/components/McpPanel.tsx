@@ -18,6 +18,7 @@ const STATUS_STYLES: Record<string, { label: string; badge: string; dot: string 
   connecting: { label: "Connecting", badge: "text-cc-warning bg-cc-warning/10", dot: "bg-cc-warning animate-pulse" },
   failed: { label: "Failed", badge: "text-cc-error bg-cc-error/10", dot: "bg-cc-error" },
   disabled: { label: "Disabled", badge: "text-cc-muted bg-cc-hover", dot: "bg-cc-muted opacity-40" },
+  configured: { label: "Configured", badge: "text-cc-muted bg-cc-hover", dot: "bg-cc-muted" },
 };
 const DEFAULT_STATUS = { label: "Unknown", badge: "text-cc-muted bg-cc-hover", dot: "bg-cc-muted opacity-40" };
 
@@ -44,28 +45,30 @@ function McpServerRow({ server, sessionId }: { server: McpServerDetail; sessionI
 
         {/* Actions */}
         <div className="flex items-center gap-0.5 shrink-0">
-          {/* Toggle enable/disable */}
-          <button
-            onClick={() => sendMcpToggle(sessionId, server.name, !isEnabled)}
-            className={`w-6 h-6 flex items-center justify-center rounded-md transition-colors cursor-pointer ${
-              isEnabled
-                ? "text-cc-muted hover:text-cc-fg hover:bg-cc-hover"
-                : "text-cc-muted/50 hover:text-cc-success hover:bg-cc-success/10"
-            }`}
-            title={isEnabled ? "Disable server" : "Enable server"}
-          >
-            {isEnabled ? (
-              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="w-3 h-3">
-                <circle cx="8" cy="8" r="6" />
-                <path d="M5 8h6" strokeLinecap="round" />
-              </svg>
-            ) : (
-              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="w-3 h-3">
-                <circle cx="8" cy="8" r="6" />
-                <path d="M8 5v6M5 8h6" strokeLinecap="round" />
-              </svg>
-            )}
-          </button>
+          {/* Toggle enable/disable; a backend that takes servers only at launch (Antigravity) cannot */}
+          {server.status !== "configured" && (
+            <button
+              onClick={() => sendMcpToggle(sessionId, server.name, !isEnabled)}
+              className={`w-6 h-6 flex items-center justify-center rounded-md transition-colors cursor-pointer ${
+                isEnabled
+                  ? "text-cc-muted hover:text-cc-fg hover:bg-cc-hover"
+                  : "text-cc-muted/50 hover:text-cc-success hover:bg-cc-success/10"
+              }`}
+              title={isEnabled ? "Disable server" : "Enable server"}
+            >
+              {isEnabled ? (
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="w-3 h-3">
+                  <circle cx="8" cy="8" r="6" />
+                  <path d="M5 8h6" strokeLinecap="round" />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="w-3 h-3">
+                  <circle cx="8" cy="8" r="6" />
+                  <path d="M8 5v6M5 8h6" strokeLinecap="round" />
+                </svg>
+              )}
+            </button>
+          )}
 
           {/* Reconnect */}
           {(server.status === "failed" || server.status === "connected") && (

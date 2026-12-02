@@ -581,7 +581,7 @@ export type TakodeSessionInfo = {
   contextUsedPercent?: number;
   isCompacting?: boolean;
   /** Claude Code is retrying a failed model request in the current turn. */
-  claudeApiRetry?: { attempt: number; maxRetries: number; status: number | null } | null;
+  claudeApiRetry?: { attempt: number; maxRetries: number | null; status: number | null } | null;
   permissionMode?: string | null;
   askPermission?: boolean;
   tools?: string[];

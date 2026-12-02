@@ -11,8 +11,10 @@ vi.mock("node:child_process", () => ({
 
 const {
   adaptGatewayRequest,
+  answerWithinHeaderTimeout,
   antigravityModelsFromCatalog,
   forwardToCopilot,
+  LateCopilotFailure,
   gatewayReasoningEffort,
   listAntigravityModels,
   resetAntigravityGatewayCachesForTest,
@@ -206,5 +208,44 @@ describe("forwardToCopilot", () => {
     const fetchImpl = (async () => new Response("busy", { status: 429 })) as unknown as typeof fetch;
     const response = await forwardToCopilot({ model: "m" }, { fetchImpl, sleep: async () => {} });
     expect(response.status).toBe(429);
+  });
+});
+
+// agy drops a model request that has no response headers after 60 s and retries it from scratch,
+// while Copilot can take longer than that to start a long, high-effort answer.
+describe("answerWithinHeaderTimeout", () => {
+  const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
+
+  it("passes a fast answer through unchanged, errors included", async () => {
+    const answer = new Response("bad request", { status: 400 });
+    expect(await answerWithinHeaderTimeout(Promise.resolve(answer), { deadlineMs: 1000 })).toBe(answer);
+  });
+
+  it("answers a slow request at once, keeps it alive, then streams Copilot's answer", async () => {
+    let answer!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => (answer = resolve));
+    const response = await answerWithinHeaderTimeout(pending, { deadlineMs: 5, keepAliveMs: 5 });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("text/event-stream");
+    const reader = response.body!.getReader();
+    // SSE comments, which agy skips, until Copilot's stream begins.
+    expect(decode((await reader.read()).value)).toBe(": waiting for the model\n\n");
+    expect(decode((await reader.read()).value)).toBe(": waiting for the model\n\n");
+    answer(new Response("data: hello\n\n", { status: 200 }));
+    let rest = "";
+    for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) rest += decode(chunk.value);
+    expect(rest.replaceAll(": waiting for the model\n\n", "")).toBe("data: hello\n\n");
+  });
+
+  it("breaks the stream when Copilot fails after the headers went out, so agy retries it", async () => {
+    let answer!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => (answer = resolve));
+    const response = await answerWithinHeaderTimeout(pending, { deadlineMs: 5, keepAliveMs: 60_000 });
+    const reader = response.body!.getReader();
+    await reader.read();
+    answer(new Response("upstream unavailable", { status: 503 }));
+    const failure = await reader.read().catch((error) => error);
+    expect(failure).toBeInstanceOf(LateCopilotFailure);
+    expect(failure).toMatchObject({ status: 503, message: "Copilot answered 503: upstream unavailable" });
   });
 });

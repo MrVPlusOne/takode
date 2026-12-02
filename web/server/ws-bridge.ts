@@ -64,6 +64,7 @@ import type { PerfTracer } from "./perf-tracer.js";
 import { HerdEventDispatcher, isSessionIdleRuntime } from "./herd-event-dispatcher.js";
 import { injectCompactionRecovery as injectCompactionRecoveryController } from "./bridge/compaction-recovery.js";
 import { getApprovalSummary } from "./bridge/permission-summaries.js";
+import { publishModelRequestRetry } from "./bridge/claude-network-wait.js";
 import {
   cleanupBranchState as cleanupBranchStateIndex,
   invalidateSessionsSharingBranch as invalidateSessionsSharingBranchIndex,
@@ -1023,6 +1024,17 @@ export class WsBridge {
     if (!session) return;
     session.lastCliMessageAt = Date.now();
     this.touchSessionActivity(sessionId);
+  }
+
+  /** A model request the session's backend retries on its own, seen outside its adapter (Antigravity's gateway). */
+  noteModelRequestRetry(sessionId: string, retry: { attempt: number; status: number | null }): void {
+    const session = this.sessions.get(sessionId);
+    if (!session) return;
+    publishModelRequestRetry(
+      session,
+      { broadcastToBrowsers: (target, msg) => this.broadcastToBrowsers(target, msg as BrowserIncomingMessage) },
+      retry,
+    );
   }
 
   invalidateAllSessionProjections(): void {

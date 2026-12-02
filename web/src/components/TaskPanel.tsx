@@ -7,6 +7,7 @@ import { api, type GitHubPRInfo } from "../api.js";
 import type { TaskItem, SessionTaskEntry, SdkSessionInfo } from "../types.js";
 import { McpSection } from "./McpPanel.js";
 import { ClaudeMdEditor } from "./ClaudeMdEditor.js";
+import { openFileViewer } from "./FileViewer.js";
 import { QuestStatusPanel } from "./QuestStatusPanel.js";
 import {
   cycleElapsedPct,
@@ -559,6 +560,68 @@ export function ClaudeMdCollapsible({ cwd }: { cwd: string }) {
           setSelectedPath(null);
         }}
       />
+    </>
+  );
+}
+
+/**
+ * The AGENTS.md and GEMINI.md files an Antigravity session reads (in `~/.gemini` and from its
+ * repository's root down), found on the session's machine. Each opens read-only in the file viewer.
+ */
+export function AntigravityInstructionsCollapsible({ sessionId, cwd }: { sessionId: string; cwd: string }) {
+  const [collapsed, toggle] = useRememberedFold("cc-collapse-antigravity-instructions");
+  const [state, setState] = useState<{ sessionId: string; files: string[] | null } | null>(null);
+
+  useEffect(() => {
+    if (collapsed) return;
+    let cancelled = false;
+    api
+      .getAntigravityInstructionFiles(sessionId)
+      .then((res) => !cancelled && setState({ sessionId, files: res.files }))
+      .catch(() => !cancelled && setState({ sessionId, files: null }));
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionId, collapsed]);
+
+  const current = state?.sessionId === sessionId ? state : null;
+  const label = (path: string) => {
+    if (path.startsWith(cwd + "/")) return path.slice(cwd.length + 1);
+    const gemini = path.indexOf("/.gemini/");
+    return gemini >= 0 ? `~${path.slice(gemini)}` : path;
+  };
+  const note = !current
+    ? "Loading..."
+    : !current.files
+      ? "Could not list the instruction files."
+      : current.files.length === 0
+        ? "No AGENTS.md or GEMINI.md files."
+        : null;
+
+  return (
+    <>
+      <SectionHeader title="Instructions" collapsed={collapsed} onToggle={toggle} />
+      {!collapsed && (
+        <div className="px-3 py-2 space-y-1" data-testid="antigravity-instructions">
+          {note ? (
+            <div className="px-2 py-1.5 text-[11px] text-cc-muted">{note}</div>
+          ) : (
+            current?.files?.map((path) => (
+              <button
+                key={path}
+                title={path}
+                onClick={() => openFileViewer({ path, isRelative: false, sessionId })}
+                className="flex items-center gap-2 w-full px-2 py-1.5 text-[11px] text-cc-fg/80 hover:bg-cc-hover rounded-md transition-colors cursor-pointer"
+              >
+                <svg viewBox="0 0 16 16" fill="currentColor" className="w-3 h-3 text-cc-primary shrink-0">
+                  <path d="M4 1.5a.5.5 0 01.5-.5h7a.5.5 0 01.354.146l2 2A.5.5 0 0114 3.5v11a.5.5 0 01-.5.5h-11a.5.5 0 01-.5-.5v-13z" />
+                </svg>
+                <span className="truncate font-mono-code">{label(path)}</span>
+              </button>
+            ))
+          )}
+        </div>
+      )}
     </>
   );
 }
@@ -1127,6 +1190,8 @@ export function TaskPanel({ sessionId }: { sessionId: string }) {
         {/* Backend-specific instruction sources */}
         {isCodex ? (
           <CodexInstructionsCollapsible sessionId={sessionId} refreshKey={codexInstructionRefreshKey} />
+        ) : backendType === "antigravity" ? (
+          cwd && <AntigravityInstructionsCollapsible sessionId={sessionId} cwd={cwd} />
         ) : (
           cwd && <ClaudeMdCollapsible cwd={cwd} />
         )}

@@ -1778,15 +1778,29 @@ function maybeUpdateContextUsedPercentFromAssistantUsage(
     model,
     session.state.claude_token_details,
     session.claudeSdkAdapter?.autoCompactWindow,
+    usage.context_window,
   );
   if (!contextWindow) return;
+  // A window reported mid-turn (Antigravity) is shown before the turn's first result carries it.
+  const details = session.state.claude_token_details;
+  const windowChanged = !!usage.context_window && details?.modelContextWindow !== contextWindow;
+  if (windowChanged) {
+    session.state.claude_token_details = {
+      ...(details ?? { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 }),
+      modelContextWindow: contextWindow,
+    };
+  }
   const nextContextPct = computeContextUsedPercent(usage, contextWindow);
-  if (typeof nextContextPct !== "number" || session.state.context_used_percent === nextContextPct) return;
-  session.state.context_used_percent = nextContextPct;
+  const pctChanged = typeof nextContextPct === "number" && session.state.context_used_percent !== nextContextPct;
+  if (!pctChanged && !windowChanged) return;
+  if (pctChanged) session.state.context_used_percent = nextContextPct;
   recordContextUsageHistory(session, "claude_assistant_usage");
   broadcastToBrowsers(session, {
     type: "session_update",
-    session: { context_used_percent: nextContextPct },
+    session: {
+      ...(pctChanged ? { context_used_percent: nextContextPct } : {}),
+      ...(windowChanged ? { claude_token_details: session.state.claude_token_details } : {}),
+    },
   });
 }
 

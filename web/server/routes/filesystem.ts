@@ -23,6 +23,7 @@ import { remoteHostFailure } from "./session-remote-host.js";
 import { MAX_FILE_LINK_DOWNLOAD_BYTES } from "../../shared/file-link-download.js";
 import { fileLinkMediaType } from "../../shared/file-link-media.js";
 import { byteRangeResponse } from "../byte-range-response.js";
+import { listAntigravityInstructionFiles } from "../antigravity-instruction-files.js";
 
 const execPromise = promisify(childProcess.exec);
 
@@ -911,6 +912,19 @@ export function createFilesystemRoutes(ctx: RouteContext) {
     }
 
     return c.json({ cwd: resolvedCwd, files });
+  });
+
+  /** The instruction files an Antigravity session reads, found on its machine (see `antigravity-instruction-files.ts`). */
+  api.get("/fs/antigravity-instructions", async (c) => {
+    const sessionId = c.req.query("sessionId");
+    const cwd = sessionId ? wsBridge.getSession(sessionId)?.state.cwd : undefined;
+    if (!sessionId || !cwd) return c.json({ error: "a session with a working directory is required" }, 400);
+    try {
+      const files = await listAntigravityInstructionFiles(cwd, filesFor(sessionId).execCaptureStdoutAsync);
+      return c.json({ files });
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Cannot list instruction files" }, 500);
+    }
   });
 
   /** Create or update a CLAUDE.md file */

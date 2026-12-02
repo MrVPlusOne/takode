@@ -46,6 +46,7 @@ export function ElapsedTimer({
   const streamRetry = useStore((s) => s.sessions?.get(sessionId)?.codex_stream_retry ?? null);
   const networkWait = useStore((s) => s.sessions?.get(sessionId)?.claude_network_wait ?? null);
   const apiRetry = useStore((s) => s.sessions?.get(sessionId)?.claude_api_retry ?? null);
+  const backendType = useStore((s) => s.sessions?.get(sessionId)?.backend_type);
   const activeTurnRoute = useStore((s) => s.activeTurnRoutes?.get(sessionId));
   const topicKeyName = useTopicKeyNamer();
   const bridgeIsOrchestrator = useStore((s) => s.sessions?.get(sessionId)?.isOrchestrator === true);
@@ -133,7 +134,7 @@ export function ElapsedTimer({
       : networkWait
         ? "Waiting for connection..."
         : apiRetry
-          ? `Retrying model request (${apiRetry.attempt} of ${apiRetry.maxRetries})`
+          ? `Retrying model request (${retryAttemptText(apiRetry)})`
           : streamRetry
             ? "Retrying response..."
             : formatActiveTurnLabel(activeTurnRoute, currentThreadKey, {
@@ -152,7 +153,8 @@ export function ElapsedTimer({
       : "The model API can't be reached. Takode will continue this turn automatically once the connection is back."
     : apiRetry
       ? `A model request failed${apiRetry.status == null ? " (connection dropped or no response)" : ` with HTTP ${apiRetry.status}`}, ` +
-        `and Claude Code is retrying it from the start (attempt ${apiRetry.attempt} of ${apiRetry.maxRetries}). ` +
+        `and ${backendType === "antigravity" ? "Antigravity" : "Claude Code"} is retrying it from the start ` +
+        `(attempt ${retryAttemptText(apiRetry)}). ` +
         "This stays until the model produces output again. If every attempt fails, the turn ends with the error."
       : streamRetry
         ? "Codex reported a retryable error and is retrying this response. Its attempt count is unavailable."
@@ -260,6 +262,11 @@ export function ElapsedTimer({
 
 function collapsePreviewWhitespace(text: string): string {
   return text.replace(/\s+/g, " ").trim();
+}
+
+/** "3 of 15", or "3" when the backend's retry limit is unknown (Antigravity). */
+function retryAttemptText(retry: { attempt: number; maxRetries: number | null }): string {
+  return retry.maxRetries == null ? String(retry.attempt) : `${retry.attempt} of ${retry.maxRetries}`;
 }
 
 export function formatActiveReasoningStatusText(text: string): string {

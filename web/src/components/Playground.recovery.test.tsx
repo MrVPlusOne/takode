@@ -49,6 +49,8 @@ describe("Playground", { timeout: 60_000 }, () => {
     expect(screen.getByTestId("playground-claude-network-wait-paused")).toHaveTextContent("Waiting for connection...");
     // A model request failing with an HTTP status (Copilot's 408) must not read as a long-thinking turn.
     expect(screen.getByTestId("playground-claude-api-retry")).toHaveTextContent("Retrying model request (7 of 15)");
+    // Antigravity's retry limit is unknown, so only the attempt shows.
+    expect(screen.getByTestId("playground-antigravity-api-retry")).toHaveTextContent("Retrying model request (3)");
     expect(screen.getAllByText(/Cause: Copilot sign-in failed at/)).toHaveLength(1);
     expect(screen.getAllByText(/Cause: The model connection dropped repeatedly at/)).toHaveLength(4);
     expect(screen.getByText(/Cause: The selected model is not available at/)).toBeTruthy();

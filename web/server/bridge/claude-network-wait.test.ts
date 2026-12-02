@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isClaudeNetworkFailureText } from "./claude-network-wait.js";
+import { isClaudeNetworkFailureText, publishModelRequestRetry } from "./claude-network-wait.js";
 
 // Claude Code words each failure to reach the model API differently. These are
 // the messages its error formatter produces (2.1.289), plus the older wording
@@ -30,5 +30,32 @@ describe("isClaudeNetworkFailureText", () => {
     undefined,
   ])("keeps %s visible", (text) => {
     expect(isClaudeNetworkFailureText(text)).toBe(false);
+  });
+});
+
+// Antigravity retries failed model requests without telling Takode; its gateway recognizes the
+// retries, and they are shown like Claude Code's while the turn runs, without a retry limit.
+describe("publishModelRequestRetry", () => {
+  function session(state: { isGenerating: boolean; interruptedDuringTurn: boolean }) {
+    return { id: "s-1", claudeSdkAdapter: null, state: { claude_api_retry: null }, ...state } as any;
+  }
+
+  it("shows a retry during a running turn", () => {
+    const target = session({ isGenerating: true, interruptedDuringTurn: false });
+    const sent: unknown[] = [];
+    publishModelRequestRetry(target, { broadcastToBrowsers: (_s, msg) => sent.push(msg) }, { attempt: 2, status: 503 });
+    expect(target.state.claude_api_retry).toEqual({ attempt: 2, maxRetries: null, status: 503 });
+    expect(sent).toEqual([{ type: "session_update", session: { claude_api_retry: target.state.claude_api_retry } }]);
+  });
+
+  it("ignores retries outside a running turn or after an interrupt", () => {
+    for (const state of [
+      { isGenerating: false, interruptedDuringTurn: false },
+      { isGenerating: true, interruptedDuringTurn: true },
+    ]) {
+      const target = session(state);
+      publishModelRequestRetry(target, { broadcastToBrowsers: () => {} }, { attempt: 1, status: null });
+      expect(target.state.claude_api_retry).toBeNull();
+    }
   });
 });
