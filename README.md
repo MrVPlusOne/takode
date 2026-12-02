@@ -123,7 +123,7 @@ Setup takes a Takode checkout on each machine and a few commands; see [Running s
 
 ## Starting a Session
 
-Starting a session takes a few clicks: pick Claude Code or Codex, a folder, a base branch, and whether the session should be a leader or work in its own worktree.
+Starting a session takes a few clicks: pick Claude Code, Codex or Antigravity, a folder, a base branch, and whether the session should be a leader or work in its own worktree.
 
 <p align="center">
   <img src="docs/screenshots/readme-new-session.jpg" alt="New Session dialog with backend, permission mode, folder, base branch, session role, worktree isolation, and model" width="45%" />
@@ -163,7 +163,7 @@ Then:
 
 1. Open <http://localhost:3456>
 2. Create a session
-3. Choose Claude Code or Codex as the backend
+3. Choose Claude Code, Codex or [Antigravity](docs/antigravity.md) as the backend
 4. Select the local project directory you want the session to work in
 5. Start chatting, or start a leader session when you want orchestration
 

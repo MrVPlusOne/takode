@@ -29,19 +29,31 @@ export interface ClaudeSessionDefaults {
   maxContextLength: number | null;
 }
 
+/**
+ * Antigravity takes Claude's permission modes and effort level names (Takode's
+ * Copilot gateway applies the effort); an empty model means Gemini 4 Neon.
+ */
+export interface AntigravitySessionDefaults {
+  model: string;
+  permissionMode: string;
+  reasoningEffort: ClaudeReasoningEffort | "";
+}
+
 export interface SessionRoleDefaults {
   codex: CodexSessionLaunchDefaults;
   claude: ClaudeSessionDefaults;
+  antigravity: AntigravitySessionDefaults;
 }
 
 /**
- * The top-level codex/claude fields remain the worker defaults for compatibility
+ * The top-level codex/claude/antigravity fields remain the worker defaults for compatibility
  * with older Takode builds. Leader defaults deliberately omit the global Codex
  * context-estimate percentage so display policy is not duplicated per role.
  */
 export interface SessionDefaultsSettings {
   codex: CodexSessionDefaults;
   claude: ClaudeSessionDefaults;
+  antigravity: AntigravitySessionDefaults;
   leader: SessionRoleDefaults;
   leaderUsesWorkerDefaults: boolean;
 }
@@ -62,6 +74,7 @@ export const DEFAULT_SESSION_ROLE_DEFAULTS: SessionRoleDefaults = {
     reasoningEffort: "",
     maxContextLength: null,
   },
+  antigravity: { model: "", permissionMode: "", reasoningEffort: "" },
 };
 
 export const DEFAULT_SESSION_DEFAULTS: SessionDefaultsSettings = {
@@ -70,9 +83,11 @@ export const DEFAULT_SESSION_DEFAULTS: SessionDefaultsSettings = {
     effectiveContextWindowPercent: CODEX_DEFAULT_EFFECTIVE_CONTEXT_WINDOW_PERCENT,
   },
   claude: { ...DEFAULT_SESSION_ROLE_DEFAULTS.claude },
+  antigravity: { ...DEFAULT_SESSION_ROLE_DEFAULTS.antigravity },
   leader: {
     codex: { ...DEFAULT_SESSION_ROLE_DEFAULTS.codex },
     claude: { ...DEFAULT_SESSION_ROLE_DEFAULTS.claude },
+    antigravity: { ...DEFAULT_SESSION_ROLE_DEFAULTS.antigravity },
   },
   leaderUsesWorkerDefaults: true,
 };
@@ -118,6 +133,7 @@ function normalizeRoleDefaults(value: unknown, fallback: SessionRoleDefaults): S
   const raw = objectRecord(value);
   const codex = objectRecord(raw.codex);
   const claude = objectRecord(raw.claude);
+  const antigravity = objectRecord(raw.antigravity);
   const codexServiceTier = stringOrEmpty(
     codex.serviceTier === undefined ? fallback.codex.serviceTier : codex.serviceTier,
   );
@@ -143,6 +159,13 @@ function normalizeRoleDefaults(value: unknown, fallback: SessionRoleDefaults): S
           ? fallback.claude.maxContextLength
           : normalizePositiveIntegerOrNull(claude.maxContextLength),
     },
+    antigravity: {
+      model: stringOrEmpty(antigravity.model ?? fallback.antigravity.model),
+      permissionMode: stringOrEmpty(antigravity.permissionMode ?? fallback.antigravity.permissionMode),
+      reasoningEffort: normalizeClaudeReasoningEffort(
+        antigravity.reasoningEffort ?? fallback.antigravity.reasoningEffort,
+      ),
+    },
   };
 }
 
@@ -156,6 +179,7 @@ export function workerSessionRoleDefaults(settings: SessionDefaultsSettings): Se
       maxContextLength: settings.codex.maxContextLength,
     },
     claude: { ...settings.claude },
+    antigravity: { ...settings.antigravity },
   };
 }
 
@@ -179,6 +203,7 @@ export function normalizeSessionDefaults(value: unknown): SessionDefaultsSetting
   return {
     codex: { ...worker.codex, effectiveContextWindowPercent },
     claude: worker.claude,
+    antigravity: worker.antigravity,
     leader,
     leaderUsesWorkerDefaults: typeof raw.leaderUsesWorkerDefaults === "boolean" ? raw.leaderUsesWorkerDefaults : true,
   };

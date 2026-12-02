@@ -4,7 +4,6 @@ import type { HerdSessionsResponse } from "../shared/herd-types.ts";
 import { TAKODE_PEEK_CONTENT_LIMIT, formatQuotedContent } from "../shared/takode-constants.ts";
 import { normalizeThreadTarget } from "../shared/thread-routing.ts";
 import { formatNotificationMarkdownLink } from "../shared/notification-link.ts";
-import { CLAUDE_REASONING_EFFORTS, CODEX_REASONING_EFFORTS } from "../shared/session-defaults.ts";
 import {
   apiDelete,
   apiGet,
@@ -24,7 +23,6 @@ import {
   readOptionalRichTextOption,
   readOptionTextFile,
   readStdinText,
-  resolveBooleanToggleFlag,
   resolveSessionInfoJsonOptions,
   resolveStringFlag,
   takodeAuthHeaders,
@@ -35,6 +33,7 @@ import { printSessionLine } from "./takode-session-commands.js";
 import { handleThreadHandoff, THREAD_HANDOFF_HELP } from "./takode-thread-handoff.js";
 import { awaitDelivery, printDelivery, type MessageDelivery } from "./takode-send.js";
 import { resolveLeaderSpawnSessionSpace, validateLeaderSpawnFlags } from "./takode-spawn-leader.js";
+import { isCodexProfilePermissionMode, parseSpawnBackendOptions } from "./takode-spawn-backend-options.js";
 import { assertTrackSpawnFlags, resolveTrackForSpawn, spawnTrackNote } from "./takode-track.js";
 
 const THREAD_HELP = `Usage: takode thread new "<name>" [--from <index>] [--topic "<topic>"] [--json]
@@ -286,10 +285,11 @@ Options:
   --permission-mode <mode>     Codex-only: default, auto-review, full-access, or custom
   --ask / --no-ask             Override inherited ask mode
   --internet / --no-internet   Codex-only: enable or disable internet access
-  --reasoning-effort <level>   Override reasoning effort (Codex: low/medium/high/xhigh/max/ultra; Claude: low/medium/high/max)
+  --reasoning-effort <level>   Override reasoning effort (Codex: low/medium/high/xhigh/max/ultra;
+                               Claude and Antigravity: low/medium/high/xhigh/max)
   --service-tier <tier>        Codex-only: service tier id; use "standard" for Standard
   --speed <tier>               Alias for --service-tier
-  --max-context <tokens>       Override max context length
+  --max-context <tokens>       Override max context length (Codex and Claude)
   --no-worktree                Disable worktree creation
   --track <name>               Start from and land into a track (takode track list)
   --fixed-name <name>          Set a fixed session name (disables auto-naming)
@@ -346,75 +346,6 @@ const SPAWN_ALLOWED_FLAGS = new Set([
   "help",
   "h",
 ]);
-
-const VALID_CODEX_REASONING_EFFORTS = new Set<string>(CODEX_REASONING_EFFORTS);
-const VALID_CLAUDE_REASONING_EFFORTS = new Set<string>(CLAUDE_REASONING_EFFORTS);
-const CODEX_PERMISSION_MODE_ALIASES = new Map<string, string>([
-  ["default", "codex-default"],
-  ["codex-default", "codex-default"],
-  ["auto-review", "codex-auto-review"],
-  ["autoreview", "codex-auto-review"],
-  ["codex-auto-review", "codex-auto-review"],
-  ["full-access", "codex-full-access"],
-  ["fullaccess", "codex-full-access"],
-  ["codex-full-access", "codex-full-access"],
-  ["custom", "codex-custom"],
-  ["codex-custom", "codex-custom"],
-]);
-
-function normalizeCodexSpawnPermissionMode(raw: unknown): string | undefined {
-  if (raw === undefined) return undefined;
-  if (typeof raw !== "string") err("--permission-mode requires a value: default, auto-review, full-access, or custom.");
-  const normalized = raw.trim().toLowerCase().replace(/_/g, "-");
-  const mode = CODEX_PERMISSION_MODE_ALIASES.get(normalized);
-  if (!mode) {
-    err(`Invalid --permission-mode: ${raw}. Expected default, auto-review, full-access, or custom.`);
-  }
-  return mode;
-}
-
-function isCodexProfilePermissionMode(mode: string | null | undefined): boolean {
-  return (
-    mode === "codex-default" || mode === "codex-auto-review" || mode === "codex-full-access" || mode === "codex-custom"
-  );
-}
-
-function resolveReasoningEffort(flags: Record<string, string | boolean>): string | undefined {
-  const primary = flags["reasoning-effort"];
-  const alias = flags.reasoning;
-  if (primary !== undefined && alias !== undefined) {
-    err("Cannot combine --reasoning-effort and --reasoning.");
-  }
-  const raw = primary ?? alias;
-  if (raw === undefined) return undefined;
-  if (typeof raw !== "string") err("--reasoning-effort requires a value.");
-  const normalized = raw.trim().toLowerCase();
-  if (!VALID_CODEX_REASONING_EFFORTS.has(normalized) && !VALID_CLAUDE_REASONING_EFFORTS.has(normalized)) {
-    err(`Invalid --reasoning-effort: ${raw}.`);
-  }
-  return normalized;
-}
-
-function resolveServiceTier(flags: Record<string, string | boolean>): string | null | undefined {
-  const primary = flags["service-tier"];
-  const alias = flags.speed;
-  if (primary !== undefined && alias !== undefined) err("Cannot combine --service-tier and --speed.");
-  const raw = primary ?? alias;
-  if (raw === undefined) return undefined;
-  if (typeof raw !== "string") err("--service-tier requires a value.");
-  const normalized = raw.trim();
-  if (!normalized) err("--service-tier requires a non-empty value.");
-  return normalized.toLowerCase() === "standard" ? null : normalized;
-}
-
-function resolveMaxContext(flags: Record<string, string | boolean>): number | undefined {
-  const raw = flags["max-context"];
-  if (raw === undefined) return undefined;
-  if (typeof raw !== "string") err("--max-context requires a positive integer token count.");
-  const parsed = Number(raw.trim());
-  if (!Number.isSafeInteger(parsed) || parsed < 1) err("--max-context requires a positive integer token count.");
-  return parsed;
-}
 
 function buildSpawnDetailParts(session: TakodeSessionInfo): string[] {
   const parts: string[] = [];
@@ -626,12 +557,14 @@ export async function handleSpawn(base: string, args: string[]): Promise<void> {
       label: "Initial message",
     })) ?? "";
   const model = resolveStringFlag(flags, "model", "model");
-  const askOverride = resolveBooleanToggleFlag(flags, "ask", "no-ask");
-  const codexPermissionModeOverride = normalizeCodexSpawnPermissionMode(flags["permission-mode"]);
-  const internetOverride = resolveBooleanToggleFlag(flags, "internet", "no-internet");
-  const reasoningEffort = resolveReasoningEffort(flags);
-  const serviceTierOverride = resolveServiceTier(flags);
-  const maxContextOverride = resolveMaxContext(flags);
+  const {
+    askOverride,
+    codexPermissionModeOverride,
+    internetOverride,
+    reasoningEffort,
+    serviceTierOverride,
+    maxContextOverride,
+  } = parseSpawnBackendOptions(flags, backendRaw);
   // Workers run on the leader's machine unless `--host` names another; a
   // leader without a host is on the coordinator's machine.
   const leaderHostId = leader.hostId || undefined;
@@ -692,27 +625,6 @@ export async function handleSpawn(base: string, args: string[]): Promise<void> {
   }
   if (replaceWorktreeWorkerRef && !useWorktree) {
     err("--replace-worktree-worker cannot be combined with --no-worktree.");
-  }
-  if (backendRaw !== "codex" && internetOverride !== undefined) {
-    err("--internet and --no-internet are only supported for Codex sessions.");
-  }
-  if (backendRaw === "codex" && reasoningEffort !== undefined && !VALID_CODEX_REASONING_EFFORTS.has(reasoningEffort)) {
-    err(`Invalid --reasoning-effort for Codex: ${reasoningEffort}.`);
-  }
-  if (backendRaw !== "codex" && reasoningEffort !== undefined && !VALID_CLAUDE_REASONING_EFFORTS.has(reasoningEffort)) {
-    err(`Invalid --reasoning-effort for Claude: ${reasoningEffort}.`);
-  }
-  if (backendRaw !== "codex" && serviceTierOverride !== undefined) {
-    err("--service-tier and --speed are only supported for Codex sessions.");
-  }
-  if (backendRaw !== "codex" && maxContextOverride !== undefined && maxContextOverride !== 1_000_000) {
-    err("--max-context for Claude currently supports only 1000000.");
-  }
-  if (backendRaw !== "codex" && codexPermissionModeOverride !== undefined) {
-    err("--permission-mode is only supported for Codex sessions.");
-  }
-  if (codexPermissionModeOverride !== undefined && askOverride !== undefined) {
-    err("Cannot combine --permission-mode with --ask or --no-ask for Codex sessions.");
   }
 
   // Reviewer-specific validations

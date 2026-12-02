@@ -150,18 +150,17 @@ export function NewSessionModal({
   const [codexInternetAccess, setCodexInternetAccess] = useState(() => defaults.codexInternetAccess);
   const [codexReasoningEffort, setCodexReasoningEffort] = useState(() => defaults.codexReasoningEffort);
   /** Antigravity's effort, which Takode's Copilot gateway applies; "" leaves it to Antigravity. */
-  const [antigravityReasoningEffort, setAntigravityReasoningEffort] = useState(
-    () => scopedGetItem("cc-antigravity-reasoning-effort") ?? "",
-  );
+  const [antigravityReasoningEffort, setAntigravityReasoningEffort] = useState("");
   const [codexPermissionMode, setCodexPermissionMode] = useState<CodexPermissionMode>(
     () => defaults.codexPermissionMode,
   );
   const [settingsDefaults, setSettingsDefaults] = useState<AppSettings["sessionDefaults"] | null>(null);
   const defaultFieldEditedRef = useRef({
-    model: { claude: false, codex: false },
+    model: { claude: false, codex: false, antigravity: false },
     claudePermissionMode: false,
     codexInternetAccess: false,
     codexReasoningEffort: false,
+    antigravityReasoningEffort: false,
   });
   const claudePermissionModeOverrideRef = useRef<string | null>(null);
   const [askPermission, setAskPermission] = useState(() => defaults.askPermission);
@@ -247,37 +246,33 @@ export function NewSessionModal({
 
   function resetDefaultFieldEdits() {
     defaultFieldEditedRef.current = {
-      model: { claude: false, codex: false },
+      model: { claude: false, codex: false, antigravity: false },
       claudePermissionMode: false,
       codexInternetAccess: false,
       codexReasoningEffort: false,
+      antigravityReasoningEffort: false,
     };
     claudePermissionModeOverrideRef.current = null;
-  }
-
-  /** Which Settings defaults a backend takes; Antigravity has none. */
-  function backendDefaultKey(targetBackend: NewSessionBackend): "claude" | "codex" | null {
-    if (targetBackend === "antigravity") return null;
-    return targetBackend === "codex" ? "codex" : "claude";
   }
 
   function applySettingsDefaultsForBackend(
     targetBackend: NewSessionBackend,
     nextSettingsDefaults: AppSettings["sessionDefaults"] | null,
   ) {
-    const targetKey = backendDefaultKey(targetBackend);
-    if (!nextSettingsDefaults || !targetKey) return;
+    if (!nextSettingsDefaults) return;
     const edits = defaultFieldEditedRef.current;
     const effectiveDefaults = resolveSessionDefaultsForRole(
       nextSettingsDefaults,
       sessionRole === "leader" ? "leader" : "worker",
     );
 
-    if (!edits.model[targetKey]) {
-      setModel(effectiveDefaults[targetKey].model);
+    // Antigravity's menus have no "Default" entries: its empty defaults show as what the server picks.
+    const antigravity = targetBackend === "antigravity";
+    if (!edits.model[targetBackend]) {
+      setModel(effectiveDefaults[targetBackend].model || (antigravity ? getDefaultModel(targetBackend) : ""));
     }
 
-    if (targetKey === "codex") {
+    if (targetBackend === "codex") {
       if (!edits.codexInternetAccess) {
         setCodexInternetAccess(effectiveDefaults.codex.internetAccess);
       }
@@ -287,8 +282,12 @@ export function NewSessionModal({
       return;
     }
 
+    if (antigravity && !edits.antigravityReasoningEffort) {
+      setAntigravityReasoningEffort(effectiveDefaults.antigravity.reasoningEffort);
+    }
     if (!edits.claudePermissionMode) {
-      const nextMode = effectiveDefaults.claude.permissionMode || getDefaultMode("claude");
+      const nextMode =
+        effectiveDefaults[targetBackend].permissionMode || (antigravity ? "default" : getDefaultMode("claude"));
       setMode(nextMode);
       setAskPermission(deriveAskPermissionForMode("claude", nextMode));
     }
@@ -426,8 +425,7 @@ export function NewSessionModal({
     persistGlobalDefault("cc-backend", newBackend);
     setDynamicModels(null);
 
-    const defaultKey = backendDefaultKey(newBackend);
-    if (!settingsDefaults || !defaultKey || defaultFieldEditedRef.current.model[defaultKey]) {
+    if (!settingsDefaults || defaultFieldEditedRef.current.model[newBackend]) {
       const savedModel = scopedGetItem(`cc-model-${newBackend}`);
       const statics = getModelsForBackend(newBackend);
       const savedFits = newBackend === "antigravity" ? isAntigravityModel(savedModel ?? "") : newBackend !== "claude";
@@ -657,9 +655,8 @@ export function NewSessionModal({
     folderCheck.state === "checking" || folderCheck.state === "missing" || (Boolean(hostId) && !cwd);
 
   function resolveModelOverrideForCreate(): string | undefined {
-    const key = backendDefaultKey(backend);
-    // Antigravity has no saved default to fall back to, so its model is always sent.
-    if (key && !defaultFieldEditedRef.current.model[key]) return undefined;
+    // Unedited, the server applies the saved Settings default.
+    if (!defaultFieldEditedRef.current.model[backend]) return undefined;
     // A chosen Codex "Default" is sent as "" (not omitted): the server resolves it
     // from the current Codex config instead of a saved or inherited model.
     return model;
@@ -726,7 +723,10 @@ export function NewSessionModal({
         backend === "codex" && defaultFieldEditedRef.current.codexInternetAccess ? codexInternetAccess : undefined,
       codexReasoningEffort:
         backend === "codex" && defaultFieldEditedRef.current.codexReasoningEffort ? codexReasoningEffort : undefined,
-      claudeReasoningEffort: backend === "antigravity" ? antigravityReasoningEffort || undefined : undefined,
+      claudeReasoningEffort:
+        backend === "antigravity" && defaultFieldEditedRef.current.antigravityReasoningEffort
+          ? antigravityReasoningEffort
+          : undefined,
       assistantMode: undefined,
       askPermission: effectiveAskPermission,
       role: sessionRole === "leader" ? ("orchestrator" as const) : undefined,
@@ -1294,8 +1294,8 @@ export function NewSessionModal({
                         value={antigravityReasoningEffort}
                         title="Reasoning effort Takode's Copilot gateway asks the model for"
                         onChange={(effort) => {
+                          defaultFieldEditedRef.current.antigravityReasoningEffort = true;
                           setAntigravityReasoningEffort(effort);
-                          persistGlobalDefault("cc-antigravity-reasoning-effort", effort);
                         }}
                       />
                     </NewSessionField>
@@ -1736,8 +1736,7 @@ export function NewSessionModal({
                               <button
                                 key={m.value}
                                 onClick={() => {
-                                  const defaultKey = backendDefaultKey(backend);
-                                  if (defaultKey) defaultFieldEditedRef.current.model[defaultKey] = true;
+                                  defaultFieldEditedRef.current.model[backend] = true;
                                   setModel(m.value);
                                   persistGlobalDefault(`cc-model-${backend}`, m.value);
                                   setShowModelDropdown(false);

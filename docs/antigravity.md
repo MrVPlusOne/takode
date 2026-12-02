@@ -96,6 +96,12 @@ Leaders can start Antigravity workers with
 `--reasoning-effort high` as needed; a level the model lacks is lowered to the
 nearest one it has).
 
+To change what new Antigravity sessions start with, set the model, permission
+mode and reasoning effort under **Settings > Sessions > Session Defaults**, for
+workers and leaders separately. **Worker Slots** there has its own limit for
+Antigravity leaders. A leader's Scribe runs on Claude when the leader runs on
+Antigravity, because Antigravity can't keep to the Scribe context limit.
+
 ### 4. Check that it works
 
 Send the new session something that uses a tool, for example "Run

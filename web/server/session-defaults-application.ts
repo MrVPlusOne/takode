@@ -61,8 +61,15 @@ export function applySessionDefaultsToCreateBody<T extends Record<string, unknow
     if (next.codexMaxContextLength === undefined && defaults.maxContextLength) {
       next.codexMaxContextLength = defaults.maxContextLength;
     }
+  } else if (backend === "antigravity") {
+    // Antigravity's effort rides on the Claude effort field, which Takode's Copilot gateway applies.
+    const defaults = roleDefaults.antigravity;
+    if (next.model === undefined && defaults.model) next.model = defaults.model;
+    if (next.permissionMode === undefined && defaults.permissionMode) next.permissionMode = defaults.permissionMode;
+    if (next.claudeReasoningEffort === undefined && defaults.reasoningEffort) {
+      next.claudeReasoningEffort = defaults.reasoningEffort;
+    }
   } else if (backend === "claude-sdk") {
-    // Antigravity sessions have no saved defaults; they start from their own model choice.
     const defaults = roleDefaults.claude;
     if (next.model === undefined && defaults.model) next.model = defaults.model;
     if (next.permissionMode === undefined && defaults.permissionMode) next.permissionMode = defaults.permissionMode;

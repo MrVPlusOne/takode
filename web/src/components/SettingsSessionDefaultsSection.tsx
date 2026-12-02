@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type BackendModelInfo } from "../api.js";
 import {
+  getAntigravityReasoningEffortOptions,
   getClaudePermissionMenuOptions,
   getCodexReasoningEffortOptions,
   getModelsForBackend,
@@ -23,14 +24,24 @@ import {
   type SessionDefaultsSettings,
   type SessionRoleDefaults,
 } from "../../shared/session-defaults.js";
+import { DEFAULT_ANTIGRAVITY_MODEL } from "../../shared/backend-defaults.js";
 
 const inputClass =
   "w-full px-3 py-2.5 text-sm bg-cc-input-bg border border-cc-border rounded-lg text-cc-fg focus:outline-none focus:border-cc-primary/60 disabled:cursor-not-allowed disabled:opacity-60";
 
-function modelOptions(backend: "claude" | "codex", models: BackendModelInfo[], currentModel: string): ModelOption[] {
-  const dynamic = models.length ? toModelOptions(models) : [];
+function modelOptions(
+  backend: "claude" | "codex" | "antigravity",
+  models: BackendModelInfo[],
+  currentModel: string,
+): ModelOption[] {
   const fallback = getModelsForBackend(backend);
-  const defaultOption = fallback.find((option) => option.value === "");
+  // Antigravity's fallback lists real models and no "Default": an empty saved model means Gemini 4 Neon.
+  const antigravity = backend === "antigravity";
+  const dynamic = models.length ? toModelOptions(models) : antigravity ? fallback : [];
+  const neonLabel = fallback.find((option) => option.value === DEFAULT_ANTIGRAVITY_MODEL)?.label;
+  const defaultOption = antigravity
+    ? { value: "", label: `Default (${neonLabel})`, icon: "" }
+    : fallback.find((option) => option.value === "");
   const merged = defaultOption ? [defaultOption, ...dynamic.filter((option) => option.value !== "")] : dynamic;
   if (currentModel && !merged.some((option) => option.value === currentModel)) {
     merged.push({ value: currentModel, label: currentModel, icon: "" });
@@ -60,6 +71,7 @@ interface RoleDefaultsEditorProps {
   defaults: SessionRoleDefaults;
   codexModels: BackendModelInfo[];
   claudeModels: BackendModelInfo[];
+  antigravityModels: BackendModelInfo[];
   effectiveContextWindowPercent: number;
   disabled?: boolean;
   onChange: (defaults: SessionRoleDefaults) => void;
@@ -71,6 +83,7 @@ function RoleDefaultsEditor({
   defaults,
   codexModels,
   claudeModels,
+  antigravityModels,
   effectiveContextWindowPercent,
   disabled = false,
   onChange,
@@ -83,6 +96,15 @@ function RoleDefaultsEditor({
     () => modelOptions("claude", claudeModels, defaults.claude.model),
     [claudeModels, defaults.claude.model],
   );
+  const antigravityModelOptions = useMemo(
+    () => modelOptions("antigravity", antigravityModels, defaults.antigravity.model),
+    [antigravityModels, defaults.antigravity.model],
+  );
+  const antigravityReasoningOptions = getAntigravityReasoningEffortOptions(
+    antigravityModelOptions,
+    defaults.antigravity.model || DEFAULT_ANTIGRAVITY_MODEL,
+    defaults.antigravity.reasoningEffort,
+  ).filter((option) => option.value);
   const selectedCodexModel = codexModels.find((model) => model.value === defaults.codex.model);
   const selectedCodexModelOption = codexModelOptions.find((option) => option.value === defaults.codex.model);
   const codexServiceTiers = selectedCodexModel?.serviceTiers ?? [];
@@ -195,74 +217,133 @@ function RoleDefaultsEditor({
         )}
       </div>
 
-      <div className="space-y-3">
-        <div className="text-xs font-semibold uppercase tracking-[0.12em] text-cc-muted">Claude</div>
-        <select
-          aria-label={`${label} Claude model`}
-          value={defaults.claude.model}
-          onChange={(event) => onChange({ ...defaults, claude: { ...defaults.claude, model: event.target.value } })}
-          className={inputClass}
-        >
-          {claudeModelOptions.map((option) => (
-            <option key={option.value || "default"} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label={`${label} Claude permission mode`}
-          value={defaults.claude.permissionMode}
-          onChange={(event) =>
-            onChange({ ...defaults, claude: { ...defaults.claude, permissionMode: event.target.value } })
-          }
-          className={inputClass}
-        >
-          <option value="">Backend default</option>
-          {getClaudePermissionMenuOptions(defaults.claude.permissionMode).map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label={`${label} Claude reasoning effort`}
-          value={defaults.claude.reasoningEffort}
-          onChange={(event) =>
-            onChange({
-              ...defaults,
-              claude: {
-                ...defaults.claude,
-                reasoningEffort: event.target.value as typeof defaults.claude.reasoningEffort,
-              },
-            })
-          }
-          className={inputClass}
-        >
-          <option value="">Backend default</option>
-          {CLAUDE_REASONING_EFFORTS.map((value) => (
-            <option key={value} value={value}>
-              {labelForReasoningEffort(value)}
-            </option>
-          ))}
-        </select>
-        <input
-          aria-label={`${label} Claude max context length`}
-          type="number"
-          min={1}
-          value={numberInputValue(defaults.claude.maxContextLength)}
-          onChange={(event) =>
-            onChange({
-              ...defaults,
-              claude: { ...defaults.claude, maxContextLength: parseOptionalPositiveInteger(event.target.value) },
-            })
-          }
-          placeholder="No override"
-          className={inputClass}
-        />
-        <p className="text-xs text-cc-muted">
-          Optional Claude context window in tokens. Empty leaves the backend default unchanged; currently supported
-          value: {CLAUDE_1M_CONTEXT_TOKENS.toLocaleString()}.
-        </p>
+      <div className="space-y-6">
+        <div className="space-y-3">
+          <div className="text-xs font-semibold uppercase tracking-[0.12em] text-cc-muted">Claude</div>
+          <select
+            aria-label={`${label} Claude model`}
+            value={defaults.claude.model}
+            onChange={(event) => onChange({ ...defaults, claude: { ...defaults.claude, model: event.target.value } })}
+            className={inputClass}
+          >
+            {claudeModelOptions.map((option) => (
+              <option key={option.value || "default"} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={`${label} Claude permission mode`}
+            value={defaults.claude.permissionMode}
+            onChange={(event) =>
+              onChange({ ...defaults, claude: { ...defaults.claude, permissionMode: event.target.value } })
+            }
+            className={inputClass}
+          >
+            <option value="">Backend default</option>
+            {getClaudePermissionMenuOptions(defaults.claude.permissionMode).map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={`${label} Claude reasoning effort`}
+            value={defaults.claude.reasoningEffort}
+            onChange={(event) =>
+              onChange({
+                ...defaults,
+                claude: {
+                  ...defaults.claude,
+                  reasoningEffort: event.target.value as typeof defaults.claude.reasoningEffort,
+                },
+              })
+            }
+            className={inputClass}
+          >
+            <option value="">Backend default</option>
+            {CLAUDE_REASONING_EFFORTS.map((value) => (
+              <option key={value} value={value}>
+                {labelForReasoningEffort(value)}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={`${label} Claude max context length`}
+            type="number"
+            min={1}
+            value={numberInputValue(defaults.claude.maxContextLength)}
+            onChange={(event) =>
+              onChange({
+                ...defaults,
+                claude: { ...defaults.claude, maxContextLength: parseOptionalPositiveInteger(event.target.value) },
+              })
+            }
+            placeholder="No override"
+            className={inputClass}
+          />
+          <p className="text-xs text-cc-muted">
+            Optional Claude context window in tokens. Empty leaves the backend default unchanged; currently supported
+            value: {CLAUDE_1M_CONTEXT_TOKENS.toLocaleString()}.
+          </p>
+        </div>
+
+        <div className="space-y-3">
+          <div className="text-xs font-semibold uppercase tracking-[0.12em] text-cc-muted">Antigravity</div>
+          <select
+            aria-label={`${label} Antigravity model`}
+            value={defaults.antigravity.model}
+            onChange={(event) =>
+              onChange({ ...defaults, antigravity: { ...defaults.antigravity, model: event.target.value } })
+            }
+            className={inputClass}
+          >
+            {antigravityModelOptions.map((option) => (
+              <option key={option.value || "default"} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={`${label} Antigravity permission mode`}
+            value={defaults.antigravity.permissionMode}
+            onChange={(event) =>
+              onChange({ ...defaults, antigravity: { ...defaults.antigravity, permissionMode: event.target.value } })
+            }
+            className={inputClass}
+          >
+            <option value="">Backend default</option>
+            {getClaudePermissionMenuOptions(defaults.antigravity.permissionMode, "antigravity").map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={`${label} Antigravity reasoning effort`}
+            value={defaults.antigravity.reasoningEffort}
+            onChange={(event) =>
+              onChange({
+                ...defaults,
+                antigravity: {
+                  ...defaults.antigravity,
+                  reasoningEffort: event.target.value as typeof defaults.antigravity.reasoningEffort,
+                },
+              })
+            }
+            className={inputClass}
+          >
+            <option value="">Backend default</option>
+            {antigravityReasoningOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <p className="text-xs text-cc-muted">
+            Copilot&apos;s Gemini models. A level the model lacks is lowered to the nearest one it has.
+          </p>
+        </div>
       </div>
     </fieldset>
   );
@@ -282,6 +363,7 @@ export function SettingsSessionDefaultsSection({
   const [defaults, setDefaults] = useState<SessionDefaultsSettings>(() => normalizeSessionDefaults(sessionDefaults));
   const [codexModels, setCodexModels] = useState<BackendModelInfo[]>([]);
   const [claudeModels, setClaudeModels] = useState<BackendModelInfo[]>([]);
+  const [antigravityModels, setAntigravityModels] = useState<BackendModelInfo[]>([]);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState("");
@@ -306,6 +388,12 @@ export function SettingsSessionDefaultsSection({
         if (!cancelled) setClaudeModels(models);
       })
       .catch(() => {});
+    api
+      .getBackendModels("antigravity")
+      .then((models) => {
+        if (!cancelled) setAntigravityModels(models);
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -320,6 +408,7 @@ export function SettingsSessionDefaultsSection({
       ...current,
       codex: { ...next.codex, effectiveContextWindowPercent: current.codex.effectiveContextWindowPercent },
       claude: next.claude,
+      antigravity: next.antigravity,
     }));
   }
 
@@ -364,6 +453,7 @@ export function SettingsSessionDefaultsSection({
           defaults={workerDefaults}
           codexModels={codexModels}
           claudeModels={claudeModels}
+          antigravityModels={antigravityModels}
           effectiveContextWindowPercent={defaults.codex.effectiveContextWindowPercent}
           onChange={updateWorker}
         />
@@ -401,6 +491,7 @@ export function SettingsSessionDefaultsSection({
           defaults={displayedLeaderDefaults}
           codexModels={codexModels}
           claudeModels={claudeModels}
+          antigravityModels={antigravityModels}
           effectiveContextWindowPercent={defaults.codex.effectiveContextWindowPercent}
           disabled={defaults.leaderUsesWorkerDefaults}
           onChange={(leader) => {

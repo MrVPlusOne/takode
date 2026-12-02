@@ -94,7 +94,7 @@ describe("settings-manager", () => {
       leaderProfileCollapsedPools: undefined,
       shortcutSettings: undefined,
       sessionDefaults: DEFAULT_SESSION_DEFAULTS,
-      workerSlotLimits: { claude: 8, codex: 5 },
+      workerSlotLimits: { claude: 8, codex: 5, antigravity: 8 },
       scribeBackend: "leader",
       scribeContextLimitTokens: 256_000,
       updatedAt: expect.any(Number),
@@ -319,6 +319,7 @@ describe("settings-manager", () => {
           reasoningEffort: "max",
           maxContextLength: 1_000_000,
         },
+        antigravity: { model: "gemini-4-hydrogen", permissionMode: "bypassPermissions", reasoningEffort: "high" },
       },
     });
 
@@ -337,6 +338,7 @@ describe("settings-manager", () => {
         reasoningEffort: "max",
         maxContextLength: 1_000_000,
       },
+      antigravity: { model: "gemini-4-hydrogen", permissionMode: "bypassPermissions", reasoningEffort: "high" },
       leader: DEFAULT_SESSION_DEFAULTS.leader,
       leaderUsesWorkerDefaults: true,
     });
@@ -345,6 +347,7 @@ describe("settings-manager", () => {
     const saved = JSON.parse(readFileSync(settingsPath, "utf-8"));
     expect(saved.sessionDefaults.codex.serviceTier).toBe("priority");
     expect(saved.sessionDefaults.claude.maxContextLength).toBe(1_000_000);
+    expect(saved.sessionDefaults.antigravity.model).toBe("gemini-4-hydrogen");
   });
 
   it("migrates legacy session defaults to worker values and shared leader behavior", () => {
@@ -842,7 +845,7 @@ describe("settings-manager", () => {
       leaderProfileCollapsedPools: undefined,
       shortcutSettings: undefined,
       sessionDefaults: DEFAULT_SESSION_DEFAULTS,
-      workerSlotLimits: { claude: 8, codex: 5 },
+      workerSlotLimits: { claude: 8, codex: 5, antigravity: 8 },
       scribeBackend: "leader",
       scribeContextLimitTokens: 256_000,
       updatedAt: 0,
@@ -851,19 +854,28 @@ describe("settings-manager", () => {
   });
 
   it("gives each leader backend its own worker-slot limit", () => {
-    // Defaults: 8 for Claude leaders, 5 for Codex. A saved limit that is out of range
-    // falls back to that backend's default, and any non-Codex backend counts as Claude.
+    // Defaults: 8 for Claude and Antigravity leaders, 5 for Codex. A saved limit that is out of
+    // range or missing (files saved before Antigravity had one) falls back to that backend's default,
+    // and any other backend counts as Claude.
     expect(getWorkerSlotLimit("claude-sdk")).toBe(8);
     expect(getWorkerSlotLimit(undefined)).toBe(8);
     expect(getWorkerSlotLimit("codex")).toBe(5);
+    expect(getWorkerSlotLimit("antigravity")).toBe(8);
 
-    updateSettings({ workerSlotLimits: { claude: 12, codex: 3 } });
+    updateSettings({
+      workerSlotLimits: { claude: 12, codex: 3, antigravity: 4 },
+    });
     expect(getWorkerSlotLimit("claude-sdk")).toBe(12);
     expect(getWorkerSlotLimit("codex")).toBe(3);
+    expect(getWorkerSlotLimit("antigravity")).toBe(4);
 
     writeFileSync(settingsPath, JSON.stringify({ workerSlotLimits: { claude: 0, codex: 6 } }), "utf-8");
     _resetForTest(settingsPath);
-    expect(getSettings().workerSlotLimits).toEqual({ claude: 8, codex: 6 });
+    expect(getSettings().workerSlotLimits).toEqual({
+      claude: 8,
+      codex: 6,
+      antigravity: 8,
+    });
   });
 
   it("drops the retired setting that turned Library topics off for leaders", () => {

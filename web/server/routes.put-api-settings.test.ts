@@ -1680,7 +1680,24 @@ describe("PUT /api/settings", () => {
 
     expect(res.status).toBe(200);
     expect(settingsManager.updateSettings).toHaveBeenCalledWith(
-      expect.objectContaining({ workerSlotLimits: { claude: 8, codex: 6 } }),
+      expect.objectContaining({
+        workerSlotLimits: { claude: 8, codex: 6, antigravity: 8 },
+      }),
+    );
+  });
+
+  it("accepts a worker-slot limit for Antigravity leaders", async () => {
+    const res = await app.request("/api/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ workerSlotLimits: { antigravity: 3 } }),
+    });
+
+    expect(res.status).toBe(200);
+    expect(settingsManager.updateSettings).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workerSlotLimits: { claude: 8, codex: 5, antigravity: 3 },
+      }),
     );
   });
 

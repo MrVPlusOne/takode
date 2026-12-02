@@ -682,6 +682,7 @@ describe("POST /api/sessions/create", () => {
       codex: { ...DEFAULT_SESSION_DEFAULTS.codex, model: "worker-model" },
       leaderUsesWorkerDefaults: false,
       leader: {
+        ...DEFAULT_SESSION_DEFAULTS.leader,
         codex: {
           ...DEFAULT_SESSION_DEFAULTS.leader.codex,
           model: "leader-model",
@@ -723,6 +724,7 @@ describe("POST /api/sessions/create", () => {
       codex: { ...DEFAULT_SESSION_DEFAULTS.codex, model: "current-worker-model", reasoningEffort: "high" },
       leaderUsesWorkerDefaults: true,
       leader: {
+        ...DEFAULT_SESSION_DEFAULTS.leader,
         codex: { ...DEFAULT_SESSION_DEFAULTS.leader.codex, model: "retained-independent-model" },
         claude: DEFAULT_SESSION_DEFAULTS.leader.claude,
       },
@@ -832,6 +834,7 @@ describe("POST /api/sessions/create", () => {
       ...DEFAULT_SESSION_DEFAULTS,
       leaderUsesWorkerDefaults: false,
       leader: {
+        ...DEFAULT_SESSION_DEFAULTS.leader,
         codex: DEFAULT_SESSION_DEFAULTS.leader.codex,
         claude: {
           ...DEFAULT_SESSION_DEFAULTS.leader.claude,
@@ -860,6 +863,40 @@ describe("POST /api/sessions/create", () => {
         permissionMode: "bypassPermissions",
         claudeReasoningEffort: "high",
         claudeMaxContextLength: 1_000_000,
+        isOrchestrator: true,
+      }),
+    );
+  });
+
+  it("applies the leader's Antigravity defaults, not Claude's, to an Antigravity leader", async () => {
+    // Antigravity takes Claude's permission and effort fields, so only the backend decides which defaults apply.
+    const restoreSettings = overrideSettingsForTest({
+      ...DEFAULT_SESSION_DEFAULTS,
+      leaderUsesWorkerDefaults: false,
+      leader: {
+        ...DEFAULT_SESSION_DEFAULTS.leader,
+        claude: { ...DEFAULT_SESSION_DEFAULTS.leader.claude, model: "claude-opus-4-6", reasoningEffort: "max" },
+        antigravity: { model: "gemini-4-hydrogen", permissionMode: "acceptEdits", reasoningEffort: "high" },
+      },
+    });
+
+    try {
+      const res = await app.request("/api/sessions/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ backend: "antigravity", cwd: "/test", role: "orchestrator" }),
+      });
+      expect(res.status).toBe(200);
+    } finally {
+      restoreSettings();
+    }
+
+    expect(launcher.launch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        backendType: "antigravity",
+        model: "gemini-4-hydrogen",
+        permissionMode: "acceptEdits",
+        claudeReasoningEffort: "high",
         isOrchestrator: true,
       }),
     );

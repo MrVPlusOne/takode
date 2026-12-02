@@ -44,6 +44,7 @@ const loadedDefaults: SessionDefaultsSettings = {
       model: "claude-opus-4-6",
       permissionMode: "bypassPermissions",
     },
+    antigravity: { ...DEFAULT_SESSION_DEFAULTS.leader.antigravity },
   },
   leaderUsesWorkerDefaults: true,
 };
@@ -72,10 +73,25 @@ describe("SettingsSessionDefaultsSection", () => {
               ],
             },
           ]
-        : [
-            { value: "claude-sonnet-4-5-20250929", label: "Claude Sonnet 4.5", description: "" },
-            { value: "claude-opus-4-6", label: "Claude Opus 4.6", description: "" },
-          ],
+        : backend === "antigravity"
+          ? [
+              {
+                value: "gemini-4-neon",
+                label: "Gemini 4 Neon",
+                description: "",
+                // Copilot lists levels outside Claude's names too; the gateway takes Claude's only.
+                supportedReasoningLevels: [
+                  { effort: "minimal", description: "" },
+                  { effort: "low", description: "" },
+                  { effort: "high", description: "" },
+                ],
+              },
+              { value: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen", description: "" },
+            ]
+          : [
+              { value: "claude-sonnet-4-5-20250929", label: "Claude Sonnet 4.5", description: "" },
+              { value: "claude-opus-4-6", label: "Claude Opus 4.6", description: "" },
+            ],
     );
     mockUpdateSettings.mockImplementation(async (patch) => ({ sessionDefaults: patch.sessionDefaults }));
   });
@@ -198,5 +214,43 @@ describe("SettingsSessionDefaultsSection", () => {
         name: "Future Effort",
       }),
     ).toHaveValue("future_effort");
+  });
+
+  it("offers Antigravity defaults from Copilot's Gemini models with Antigravity's own modes and levels", async () => {
+    // Antigravity sessions take neither Claude's models nor its Plan or Auto modes, so they get their own column.
+    render(<SettingsSessionDefaultsSection sessionDefaults={loadedDefaults} />);
+    const model = await screen.findByLabelText("Worker defaults Antigravity model");
+    await waitFor(() => expect(within(model).getByRole("option", { name: "Gemini 4 Hydrogen" })).toBeInTheDocument());
+    expect(model).toHaveValue("");
+    expect(within(model).getByRole("option", { name: "Default (Gemini 4 Neon)" })).toBeInTheDocument();
+    expect(within(model).queryByRole("option", { name: "Claude Opus 4.6" })).not.toBeInTheDocument();
+
+    const modes = within(screen.getByLabelText("Worker defaults Antigravity permission mode"))
+      .getAllByRole("option")
+      .map((option) => option.textContent);
+    expect(modes).toEqual(["Backend default", "Default", "Accept edits", "Full access"]);
+
+    // The default model's Copilot levels, without the ones the gateway cannot take.
+    const efforts = within(screen.getByLabelText("Worker defaults Antigravity reasoning effort"))
+      .getAllByRole("option")
+      .map((option) => option.textContent);
+    expect(efforts).toEqual(["Backend default", "Low", "High"]);
+
+    fireEvent.change(model, { target: { value: "gemini-4-hydrogen" } });
+    fireEvent.change(screen.getByLabelText("Worker defaults Antigravity permission mode"), {
+      target: { value: "acceptEdits" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save Defaults" }));
+    await waitFor(() =>
+      expect(mockUpdateSettings).toHaveBeenCalledWith({
+        sessionDefaults: expect.objectContaining({
+          antigravity: {
+            model: "gemini-4-hydrogen",
+            permissionMode: "acceptEdits",
+            reasoningEffort: "",
+          },
+        }),
+      }),
+    );
   });
 });

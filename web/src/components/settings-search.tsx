@@ -215,7 +215,7 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
     items: [
       {
         id: "session-defaults",
-        text: "Session Defaults Worker Defaults Leader Defaults use same as worker model speed service tier reasoning effort internet max context permission mode global usable context estimate",
+        text: "Session Defaults Worker Defaults Leader Defaults use same as worker model speed service tier reasoning effort internet max context permission mode global usable context estimate Claude Codex Antigravity Gemini",
       },
       {
         id: "codex-leader-mode",
@@ -223,11 +223,11 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
       },
       {
         id: "worker-slots",
-        text: "Worker Slots herd limit parallel workers per leader Claude Codex",
+        text: "Worker Slots herd limit parallel workers per leader Claude Codex Antigravity",
       },
       {
         id: "scribe-backend",
-        text: "Topics and Scribes Library topics Scribe backend topic pages same as leader Claude Codex context limit compact tokens cost",
+        text: "Topics and Scribes Library topics Scribe backend topic pages same as leader Claude Codex Antigravity context limit compact tokens cost",
       },
       {
         id: "namer-enabled",

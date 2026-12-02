@@ -53,7 +53,11 @@ export function SettingsScribeSection({
       description="Every leader groups its quests into Library topics, and a Scribe, a worker in its herd, keeps the topic pages."
       hidden={hidden}
     >
-      <SettingsRow label="Scribe backend" htmlFor="scribe-backend">
+      <SettingsRow
+        label="Scribe backend"
+        htmlFor="scribe-backend"
+        description="Antigravity leaders get a Claude Scribe: Antigravity compacts by its own rules, so it can't keep to the context limit below."
+      >
         <select
           id="scribe-backend"
           value={backend}

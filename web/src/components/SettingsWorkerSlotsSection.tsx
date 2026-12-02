@@ -10,6 +10,7 @@ import { NumberStepper, SettingsRow, SettingsSubsection } from "./settings-contr
 const BACKENDS: Array<{ key: keyof WorkerSlotLimits; label: string }> = [
   { key: "claude", label: "Claude leaders" },
   { key: "codex", label: "Codex leaders" },
+  { key: "antigravity", label: "Antigravity leaders" },
 ];
 
 /**

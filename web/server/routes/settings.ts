@@ -1401,12 +1401,13 @@ export function createSettingsRoutes(ctx: RouteContext) {
         typeof limits === "object" &&
         limits !== null &&
         Object.entries(limits).every(
-          ([backend, limit]) => (backend === "claude" || backend === "codex") && isValidWorkerSlotLimit(limit),
+          ([backend, limit]) =>
+            (backend === "claude" || backend === "codex" || backend === "antigravity") && isValidWorkerSlotLimit(limit),
         );
       if (!valid) {
         return c.json(
           {
-            error: `workerSlotLimits must map "claude" and/or "codex" to an integer between 1 and ${MAX_WORKER_SLOT_LIMIT}`,
+            error: `workerSlotLimits must map "claude", "codex" or "antigravity" to an integer between 1 and ${MAX_WORKER_SLOT_LIMIT}`,
           },
           400,
         );

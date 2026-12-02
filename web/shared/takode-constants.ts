@@ -13,9 +13,11 @@ export const TAKODE_PEEK_CONTENT_LIMIT = 500;
 export interface WorkerSlotLimits {
   claude: number;
   codex: number;
+  antigravity: number;
 }
 
-export const DEFAULT_WORKER_SLOT_LIMITS: WorkerSlotLimits = { claude: 8, codex: 5 };
+/** Antigravity starts at Claude's limit, which its leaders used before they had their own. */
+export const DEFAULT_WORKER_SLOT_LIMITS: WorkerSlotLimits = { claude: 8, codex: 5, antigravity: 8 };
 
 /** Highest limit Settings accepts. */
 export const MAX_WORKER_SLOT_LIMIT = 50;
@@ -30,12 +32,15 @@ export function normalizeWorkerSlotLimits(raw: unknown): WorkerSlotLimits {
   return {
     claude: isValidWorkerSlotLimit(value.claude) ? value.claude : DEFAULT_WORKER_SLOT_LIMITS.claude,
     codex: isValidWorkerSlotLimit(value.codex) ? value.codex : DEFAULT_WORKER_SLOT_LIMITS.codex,
+    antigravity: isValidWorkerSlotLimit(value.antigravity) ? value.antigravity : DEFAULT_WORKER_SLOT_LIMITS.antigravity,
   };
 }
 
-/** The limit for a leader running on `backendType`; every non-Codex backend is Claude. */
+/** The limit for a leader running on `backendType`; any other backend is Claude. */
 export function workerSlotLimitFor(limits: WorkerSlotLimits, backendType: string | undefined): number {
-  return backendType === "codex" ? limits.codex : limits.claude;
+  if (backendType === "codex") return limits.codex;
+  if (backendType === "antigravity") return limits.antigravity;
+  return limits.claude;
 }
 
 /** Escape a string for TypeScript-style string literal display.

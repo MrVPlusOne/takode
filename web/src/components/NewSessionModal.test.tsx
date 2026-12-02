@@ -695,11 +695,57 @@ describe("NewSessionModal", () => {
     await user.click(screen.getByRole("button", { name: "Create Session" }));
 
     await waitFor(() => expect(mockQueuePendingSession).toHaveBeenCalled());
+    // The untouched model is left to the server, which applies the saved Antigravity default (Gemini 4 Neon here).
     expect(latestQueuedCreateOpts()).toMatchObject({
       backend: "antigravity",
-      model: "gemini-4-neon",
       claudeReasoningEffort: "xhigh",
     });
+    expect(latestQueuedCreateOpts().model).toBeUndefined();
+  });
+
+  it("shows the saved Antigravity defaults for the session's role and leaves them for the server to apply", async () => {
+    const user = userEvent.setup();
+    mockApi.getBackends.mockResolvedValue([
+      { id: "claude", name: "Claude Code", available: true },
+      { id: "antigravity", name: "Antigravity", available: true },
+    ]);
+    mockApi.getSettings.mockResolvedValue({
+      sessionDefaults: {
+        ...DEFAULT_SESSION_DEFAULTS,
+        antigravity: {
+          model: "gemini-4-hydrogen",
+          permissionMode: "acceptEdits",
+          reasoningEffort: "high",
+        },
+      },
+    });
+    mockApi.getBackendModels.mockImplementation(async (backend: string) =>
+      backend === "antigravity"
+        ? [
+            { value: "gemini-4-neon", label: "Gemini 4 Neon" },
+            {
+              value: "gemini-4-hydrogen",
+              label: "Gemini 4 Hydrogen",
+              supportedReasoningLevels: [{ effort: "low" }, { effort: "high" }],
+            },
+          ]
+        : [],
+    );
+
+    render(<NewSessionModal open={true} onClose={() => {}} />);
+    await waitFor(() => expect(mockApi.getSettings).toHaveBeenCalled());
+    await user.click(await screen.findByRole("button", { name: "Antigravity" }));
+
+    expect(await screen.findByRole("button", { name: /Gemini 4 Hydrogen/ })).toBeInTheDocument();
+    expect(screen.getByTitle("Reasoning effort Takode's Copilot gateway asks the model for")).toHaveTextContent("High");
+    await user.click(screen.getByRole("button", { name: "Create Session" }));
+
+    await waitFor(() => expect(mockQueuePendingSession).toHaveBeenCalled());
+    const createOpts = latestQueuedCreateOpts();
+    expect(createOpts.backend).toBe("antigravity");
+    expect(createOpts.model).toBeUndefined();
+    expect(createOpts.permissionMode).toBeUndefined();
+    expect(createOpts.claudeReasoningEffort).toBeUndefined();
   });
 
   it("uses saved Claude permission settings defaults without sending stale local defaults", async () => {

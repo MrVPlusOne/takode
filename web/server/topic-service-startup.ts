@@ -221,7 +221,10 @@ export async function archiveScribesOfArchivedLeaders(launcher: CliLauncher): Pr
   }
 }
 
-/** The Scribe's backend: the leader's own unless Settings name one. */
+/**
+ * The Scribe's backend: the leader's own unless Settings name one. Antigravity leaders get a
+ * Claude Scribe, because Antigravity compacts by its own rules and ignores the Scribe context limit.
+ */
 function scribeBackendFor(leader: TopicLeaderInfo): "claude" | "codex" {
   const setting = getSettings().scribeBackend ?? "leader";
   if (setting !== "leader") return setting;

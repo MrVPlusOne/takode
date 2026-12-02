@@ -11,7 +11,9 @@ vi.mock("../api.js", () => ({
 
 import { SettingsWorkerSlotsSection } from "./SettingsWorkerSlotsSection.js";
 
-const settings = { workerSlotLimits: { claude: 8, codex: 5 } } as AppSettings;
+const settings = {
+  workerSlotLimits: { claude: 8, codex: 5, antigravity: 8 },
+} as AppSettings;
 
 describe("worker slot settings", () => {
   beforeEach(() => {
@@ -21,10 +23,11 @@ describe("worker slot settings", () => {
   it("shows each backend's limit and saves only the one that changed", async () => {
     // The server merges a one-backend patch with the saved value of the other backend,
     // so stepping Codex must not resend Claude's limit.
-    mockUpdateSettings.mockResolvedValue({ workerSlotLimits: { claude: 8, codex: 6 } });
+    mockUpdateSettings.mockResolvedValue({ workerSlotLimits: { claude: 8, codex: 6, antigravity: 8 } });
     render(<SettingsWorkerSlotsSection settings={settings} />);
     expect(screen.getByLabelText("Claude leaders")).toHaveValue("8");
     expect(screen.getByLabelText("Codex leaders")).toHaveValue("5");
+    expect(screen.getByLabelText("Antigravity leaders")).toHaveValue("8");
 
     fireEvent.click(screen.getByRole("button", { name: "Increase Codex leaders worker slots" }));
 

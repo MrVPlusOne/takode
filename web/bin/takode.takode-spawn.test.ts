@@ -1418,6 +1418,54 @@ describe("takode spawn", () => {
     });
   });
 
+  it("refuses --max-context for Antigravity workers before creating anything", async () => {
+    // Antigravity compacts on its own, so a context override would be silently ignored.
+    let created = false;
+    const server = createServer((req, res) => {
+      const url = req.url || "";
+      if (req.method === "GET" && url === "/api/takode/me") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify({
+            sessionId: "leader-agy-flags",
+            isOrchestrator: true,
+          }),
+        );
+        return;
+      }
+      if (req.method === "GET" && url === "/api/sessions/leader-agy-flags") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify({
+            sessionId: "leader-agy-flags",
+            backendType: "claude",
+          }),
+        );
+        return;
+      }
+      if (req.method === "POST" && url === "/api/sessions/create") created = true;
+      res.writeHead(404, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: "not found" }));
+    });
+    server.listen(0);
+    await once(server, "listening");
+    const port = (server.address() as AddressInfo).port;
+
+    const result = await runTakode(
+      ["spawn", "--port", String(port), "--backend", "antigravity", "--max-context", "1000000"],
+      {
+        ...process.env,
+        COMPANION_SESSION_ID: "leader-agy-flags",
+        COMPANION_AUTH_TOKEN: "auth-agy-flags",
+      },
+    );
+    server.close();
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("--max-context is not supported for Antigravity sessions");
+    expect(created).toBe(false);
+  });
+
   it("reveals opt-in spawn session fields in JSON", async () => {
     const sessionInfo = {
       sessionId: "worker-detail",

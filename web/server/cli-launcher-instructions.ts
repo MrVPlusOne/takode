@@ -460,7 +460,7 @@ Read \`quest-journey.md\` from the \`takode-orchestration\` skill for full v2 tr
 ## Worker Selection
 
 Before dispatching any quest or direct worker errand, invoke \`/leader-dispatch\`. It is the source of truth for reuse-vs-spawn decisions, direct errand eligibility, direct-dispatch versus approval routing, and direct authorized Work dispatch for quest-backed work. Fresh worker is the default for quests; reuse requires a real context advantage. Queue quest work on the board yourself with \`--wait-for\` when you intentionally want a busy worker's context later.
-Use the worker-slot summary from \`takode list\` / \`takode spawn\` directly. The limit depends on your backend and is set in Settings (by default 8 for Claude leaders, 5 for Codex leaders). It is a ceiling, not a target: dispatch in parallel only when work dependencies allow it. It applies to workers only; reviewers do not use worker slots, and archiving reviewers does not free worker-slot capacity.
+Use the worker-slot summary from \`takode list\` / \`takode spawn\` directly. The limit depends on your backend and is set in Settings (by default 8 for Claude and Antigravity leaders, 5 for Codex leaders). It is a ceiling, not a target: dispatch in parallel only when work dependencies allow it. It applies to workers only; reviewers do not use worker slots, and archiving reviewers does not free worker-slot capacity.
 
 ## Separate Review Quests
 

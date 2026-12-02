@@ -64,4 +64,42 @@ describe("session defaults schema", () => {
     expect(normalized.leader.codex).toMatchObject({ model: "leader-codex", internetAccess: true });
     expect(normalized.leader.claude.permissionMode).toBe("plan");
   });
+
+  it("keeps Antigravity defaults per role and fills them for settings saved before Antigravity had any", () => {
+    // Older settings files have no antigravity field anywhere; both roles must start from the empty defaults.
+    const legacy = normalizeSessionDefaults({
+      claude: { model: "worker-claude" },
+      leaderUsesWorkerDefaults: false,
+    });
+    expect(legacy.antigravity).toEqual({
+      model: "",
+      permissionMode: "",
+      reasoningEffort: "",
+    });
+    expect(legacy.leader.antigravity).toEqual(legacy.antigravity);
+
+    // Effort takes Claude's level names only, as the gateway does; anything else falls back to the default.
+    const normalized = normalizeSessionDefaults({
+      antigravity: {
+        model: "gemini-4-hydrogen",
+        permissionMode: "acceptEdits",
+        reasoningEffort: "HIGH",
+      },
+      leaderUsesWorkerDefaults: false,
+      leader: {
+        antigravity: { model: "gemini-4-neon", reasoningEffort: "ultra" },
+      },
+    });
+    expect(resolveSessionDefaultsForRole(normalized, "worker").antigravity).toEqual({
+      model: "gemini-4-hydrogen",
+      permissionMode: "acceptEdits",
+      reasoningEffort: "high",
+    });
+    // Unset leader fields follow the worker values, like Claude's and Codex's.
+    expect(resolveSessionDefaultsForRole(normalized, "leader").antigravity).toEqual({
+      model: "gemini-4-neon",
+      permissionMode: "acceptEdits",
+      reasoningEffort: "",
+    });
+  });
 });
