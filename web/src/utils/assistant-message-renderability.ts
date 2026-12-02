@@ -9,7 +9,6 @@ const HIDDEN_ASSISTANT_TOOL_NAMES = new Set(["write_stdin"]);
 export interface AssistantMessageRenderContext {
   isCodexSession?: boolean;
   hasAnchoredNotification?: boolean;
-  hasVisibleSideChat?: boolean;
 }
 
 export interface AssistantMessageRenderProjection {
@@ -85,7 +84,6 @@ export function projectAssistantMessageForRendering(
   const hasVisibleChild =
     message.notification != null ||
     context.hasAnchoredNotification === true ||
-    context.hasVisibleSideChat === true ||
     (message.images?.length ?? 0) > 0 ||
     (message.localImages?.length ?? 0) > 0 ||
     quietSummary !== null ||

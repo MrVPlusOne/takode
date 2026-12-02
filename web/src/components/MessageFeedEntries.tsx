@@ -564,14 +564,9 @@ export const FeedEntries = memo(function FeedEntries({
   const compactToolActivity = useStore((state) => state.compactToolActivity);
   const inboxNotifications = useStore((state) => state.sessionNotifications?.get(sessionId));
   const notifications = useFeedDisplayNotifications(sessionId, inboxNotifications);
-  const sideChats = useStore((state) => state.sessions.get(sessionId)?.slackThreads);
   const anchoredNotificationMessageIds = useMemo(
     () => new Set(collectAnchoredNotificationMessageIds(notifications)),
     [notifications],
-  );
-  const visibleAssistantChildMessageIds = useMemo(
-    () => new Set(Object.values(sideChats ?? {}).map((sideChat) => sideChat.anchorMessageId)),
-    [sideChats],
   );
   // The selected thread's projection when there is one, else the All Threads references.
   // A collapsed row that already drew the answer's header owns its chrome.
@@ -591,7 +586,6 @@ export const FeedEntries = memo(function FeedEntries({
       isAssistantMessageRenderable(message, {
         isCodexSession,
         hasAnchoredNotification: anchoredNotificationMessageIds.has(message.id),
-        hasVisibleSideChat: visibleAssistantChildMessageIds.has(message.id),
       });
     const result: ReactNode[] = [];
     let i = 0;
@@ -889,7 +883,6 @@ export const FeedEntries = memo(function FeedEntries({
     answerReferences,
     toolResultOverrides,
     toolResultScope,
-    visibleAssistantChildMessageIds,
   ]);
 
   return <>{rendered}</>;

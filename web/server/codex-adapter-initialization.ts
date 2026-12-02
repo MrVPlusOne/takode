@@ -107,21 +107,9 @@ export function handleCodexTurnStartDispatchFailure(
   return true;
 }
 
-export async function forkCodexThread(
-  transport: ConfigWriter,
-  params: Record<string, unknown>,
-  rollbackTurns?: number,
-): Promise<string> {
+export async function forkCodexThread(transport: ConfigWriter, params: Record<string, unknown>): Promise<string> {
   const result = (await transport.call("thread/fork", params)) as { thread: { id: string } };
-  const threadId = result.thread.id;
-  if (rollbackTurns) {
-    try {
-      await revertCodexThreadTurns(transport, threadId, rollbackTurns);
-    } catch (error) {
-      throw new Error(`Rollback failed: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  }
-  return threadId;
+  return result.thread.id;
 }
 
 /**

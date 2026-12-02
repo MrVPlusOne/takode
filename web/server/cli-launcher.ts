@@ -430,13 +430,8 @@ export class CliLauncher {
   private composeSessionEnv(
     baseEnv: Record<string, string> | undefined,
     identityEnv: Record<string, string>,
-    blockedEnvKeys?: string[],
   ): Record<string, string> {
-    const env = { ...(baseEnv ?? {}) };
-    for (const key of blockedEnvKeys ?? []) {
-      delete env[key];
-    }
-    return { ...env, ...identityEnv };
+    return { ...(baseEnv ?? {}), ...identityEnv };
   }
 
   private ensureMemorySessionSpaceSlug(info: SdkSessionInfo): string {
@@ -695,16 +690,11 @@ export class CliLauncher {
       backendType,
       memorySessionSpaceSlug,
       envSlug: options.envSlug,
-      blockedEnvKeys: options.blockedEnvKeys?.length ? Array.from(new Set(options.blockedEnvKeys)) : undefined,
       hidden: options.hidden === true,
       ...(options.scribeFor ? { scribeFor: options.scribeFor } : {}),
       publicSessionNumber: options.publicSessionNumber !== false,
       parentSessionId: options.parentSessionId,
       isOrchestrator: options.isOrchestrator === true,
-      slackThreadId: options.sideChatId ?? options.slackThreadId,
-      slackThreadAnchorMessageId: options.sideChatAnchorMessageId ?? options.slackThreadAnchorMessageId,
-      slackThreadAnchorHistoryIndex: options.sideChatAnchorHistoryIndex ?? options.slackThreadAnchorHistoryIndex,
-      slackThreadReadOnly: (options.sideChatReadOnly ?? options.slackThreadReadOnly) === true,
       ...(options.hostId ? { hostId: options.hostId } : {}),
     };
 
@@ -806,7 +796,7 @@ export class CliLauncher {
       identityEnv.TAKODE_ROLE = "orchestrator";
       identityEnv.TAKODE_API_PORT = String(this.port);
     }
-    const envWithSessionId = this.composeSessionEnv(launchEnv, identityEnv, options.blockedEnvKeys);
+    const envWithSessionId = this.composeSessionEnv(launchEnv, identityEnv);
     this.sessionEnvs.set(sessionId, envWithSessionId);
     if (options.createdBySessionRef) {
       const creatorId = this.resolveSessionId(options.createdBySessionRef);
@@ -857,11 +847,6 @@ export class CliLauncher {
         assertNever(backendType);
     }
     return info;
-  }
-
-  getSessionLaunchEnv(sessionId: string): Record<string, string> | undefined {
-    const env = this.sessionEnvs.get(sessionId);
-    return env ? { ...env } : undefined;
   }
 
   /**
@@ -1027,7 +1012,7 @@ export class CliLauncher {
     }
 
     if (runtimeEnv) {
-      runtimeEnv = this.composeSessionEnv(runtimeEnv, identityEnv, info.blockedEnvKeys);
+      runtimeEnv = this.composeSessionEnv(runtimeEnv, identityEnv);
       this.sessionEnvs.set(sessionId, runtimeEnv);
     }
 
@@ -1039,7 +1024,7 @@ export class CliLauncher {
       if (info.envSlug && this.envResolver) {
         profileEnv = (await this.envResolver(info.envSlug)) ?? undefined;
       }
-      runtimeEnv = this.composeSessionEnv(profileEnv, identityEnv, info.blockedEnvKeys);
+      runtimeEnv = this.composeSessionEnv(profileEnv, identityEnv);
       this.sessionEnvs.set(sessionId, runtimeEnv);
     }
 

@@ -33,7 +33,7 @@ function renderFramedNewResult() {
   };
   render(
     <ExpandedCurrentThreadResponse answer={{ message, messageCount: 0 }} sessionId={SESSION_ID}>
-      <MessageBubble message={message} sessionId={SESSION_ID} showTimestamp showSideChatActions={false} />
+      <MessageBubble message={message} sessionId={SESSION_ID} showTimestamp />
     </ExpandedCurrentThreadResponse>,
   );
   return message;

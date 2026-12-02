@@ -73,7 +73,6 @@ export function PlaygroundOriginalThreadSection() {
                     message={message}
                     currentThreadKey={threadKey}
                     interactionMode="read-only"
-                    showSideChatActions={false}
                     showTimestamp={false}
                   />
                 </div>

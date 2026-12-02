@@ -98,10 +98,9 @@ describe("post-processed assistant renderability in feed projections", () => {
     }
   });
 
-  it("preserves notification and side-chat children even when prose is empty", () => {
+  it("leaves an empty assistant message with an anchored notification out of the agent entries", () => {
     const empty = message({ id: "child-host", role: "assistant", content: "", contentBlocks: [] });
 
     expect(buildFeedModel([empty], true, 0, ["child-host"]).turns[0].agentEntries).toHaveLength(0);
-    expect(buildFeedModel([empty], true, 0, [], null, ["child-host"]).turns[0].agentEntries).toHaveLength(1);
   });
 });

@@ -752,7 +752,6 @@ export interface CodexAdapterBrowserMessageDeps {
   /** Switch the session to Standard speed (no service tier) for this and later turns. */
   turnOffCodexServiceTier?: (session: CodexBrowserMessageSessionLike) => void;
   broadcastBoardParticipantRefresh?: (session: CodexBrowserMessageSessionLike) => void;
-  syncSideChatParent?: (session: CodexBrowserMessageSessionLike) => void;
 }
 
 function publishThreadTransitionMarker(
@@ -879,7 +878,6 @@ async function handleCodexSubagentOwnedMessage(
     if (duplicate) return;
     session.messageHistory.push(routed);
     deps.persistSession(session);
-    deps.syncSideChatParent?.(session);
     deps.broadcastToBrowsers(session, routed);
     return;
   }
@@ -888,7 +886,6 @@ async function handleCodexSubagentOwnedMessage(
     const update = upsertCodexReasoningDetail(session, routed);
     if (!update.changed) return;
     deps.persistSession(session);
-    deps.syncSideChatParent?.(session);
     deps.broadcastToBrowsers(session, update.message);
     return;
   }
@@ -932,7 +929,6 @@ async function handleCodexSubagentOwnedMessage(
       }
     }
     deps.persistSession(session);
-    deps.syncSideChatParent?.(session);
     return;
   }
 
@@ -987,7 +983,6 @@ export async function handleCodexAdapterBrowserMessage(
         if (statusChanged) deps.invalidateLeaderThreadTabsForSession?.(session.id);
       }
       deps.persistSession(session);
-      deps.syncSideChatParent?.(session);
       deps.broadcastToBrowsers(session, update.message);
     }
     return;
@@ -1234,7 +1229,6 @@ export async function handleCodexAdapterBrowserMessage(
         );
         if (statusUpdate.changed) deps.invalidateLeaderThreadTabsForSession?.(session.id);
         deps.persistSession(session);
-        deps.syncSideChatParent?.(session);
         deps.broadcastToBrowsers(session, normalizedAssistant);
         updateActiveTurnRouteFromLeaderAssistant(session, segmentRoute, deps);
       }
@@ -1333,14 +1327,12 @@ export async function handleCodexAdapterBrowserMessage(
     const enrichedWebSearch = tryEnrichExistingWebSearchToolUse(session, normalizedAssistant);
     if (enrichedWebSearch) {
       deps.persistSession(session);
-      deps.syncSideChatParent?.(session);
       deps.broadcastToBrowsers(session, enrichedWebSearch);
       return;
     }
     const planReplay = prepareCodexPlanAssistantReplay(session, normalizedAssistant);
     normalizedAssistant = planReplay.message;
     if (planReplay.isDuplicate || deps.isDuplicateCodexAssistantReplay(session, normalizedAssistant)) {
-      deps.syncSideChatParent?.(session);
       return;
     }
     if (hasVisibleTopLevelNonReasoningActivity(normalizedAssistant)) {
@@ -1364,7 +1356,6 @@ export async function handleCodexAdapterBrowserMessage(
     );
     if (statusUpdate.changed) deps.invalidateLeaderThreadTabsForSession?.(session.id);
     deps.persistSession(session);
-    deps.syncSideChatParent?.(session);
   } else if (outgoing?.type === "result") {
     if (await maybeRecycleCodexLeaderForContextWindowExhaustion(session, outgoing, deps)) {
       return;
@@ -1407,7 +1398,6 @@ export async function handleCodexAdapterBrowserMessage(
       !retainTurnForRetry &&
       !deps.completeCodexTurnsForResult(session, outgoing.data, Date.now(), resultInterrupted)
     ) {
-      deps.syncSideChatParent?.(session);
       return;
     }
 
@@ -1487,7 +1477,6 @@ export async function handleCodexAdapterBrowserMessage(
       if (resultInterrupted) deps.freezeHistoryThroughCurrentTail(session);
       deps.persistSession(session);
     }
-    deps.syncSideChatParent?.(session);
     const maybeAutoPause = deps.handleCodexResultErrorAutoPause(
       session,
       outgoing.data as CLIResultMessage,

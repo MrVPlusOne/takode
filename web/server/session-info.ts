@@ -94,14 +94,10 @@ export interface SdkSessionInfo extends SyncedProjectionRestEnvelopeFields {
   name?: string;
   /** Hidden implementation session, omitted from normal session lists. */
   hidden?: boolean;
-  /** Parent/root session when this session backs a Side Chat workspace. */
+  /** The session that started this hidden session (a delegate's parent). */
   parentSessionId?: string;
-  /** Side Chat id, persisted under the legacy slackThreadId key for compatibility. */
+  /** Saved on the hidden sessions of the retired Side Chat feature; startup archives them (`archiveRetiredSideChats`). */
   slackThreadId?: string;
-  slackThreadAnchorMessageId?: string;
-  slackThreadAnchorHistoryIndex?: number;
-  /** Hidden thread sessions are hard read-only regardless of normal permission mode. */
-  slackThreadReadOnly?: boolean;
   /** Which backend this session uses */
   backendType?: BackendType;
   /** Git branch from bridge state (enriched by REST API) */
@@ -206,8 +202,6 @@ export interface SdkSessionInfo extends SyncedProjectionRestEnvelopeFields {
   herdedBy?: string;
   /** Env profile slug used at creation, for re-resolving env vars on relaunch */
   envSlug?: string;
-  /** Env keys removed after env profile resolution and before fresh session identity injection. */
-  blockedEnvKeys?: string[];
   /** Durable session-space/group assignment. `default` means confirmed default; null means unknown. */
   treeGroupId?: string | null;
   /** Authoritative Takode memory/session-space slug for default memory repo resolution. */

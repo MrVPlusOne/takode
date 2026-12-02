@@ -654,7 +654,7 @@ describe("GET /api/sessions/search", () => {
     expect(json.results.some((r: any) => r.sessionId === "s-archived")).toBe(false);
   });
 
-  it("does not return hidden Side Chat child sessions", async () => {
+  it("does not return hidden sessions, whether the launcher or the bridge marks them", async () => {
     launcher.listSessions.mockReturnValue([
       { sessionId: "root", state: "running", cwd: "/needle-root", createdAt: 1, archived: false },
       {
@@ -679,26 +679,13 @@ describe("GET /api/sessions/search", () => {
         cwd: "/needle-child",
         repo_root: "/repo/child",
         git_branch: "main",
-        slackThreadChild: {
-          rootSessionId: "root",
-          threadId: "st-1",
-          anchorMessageId: "a1",
-          anchorHistoryIndex: 1,
-          readOnly: true,
-        },
       },
       {
         session_id: "state-child",
         cwd: "/needle-state-child",
         repo_root: "/repo/state-child",
         git_branch: "main",
-        slackThreadChild: {
-          rootSessionId: "root",
-          threadId: "st-2",
-          anchorMessageId: "a2",
-          anchorHistoryIndex: 2,
-          readOnly: true,
-        },
+        hidden: true,
       },
     ]);
 

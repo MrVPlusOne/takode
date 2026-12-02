@@ -14,7 +14,6 @@ export function useCodexSafeFeedModel(params: {
   peerLeaderTurns: boolean;
   sessionNotifications: ReadonlyArray<SessionNotification> | undefined;
   userBoundarySourceSessionId: string | null;
-  visibleAssistantChildMessageIds?: readonly string[];
   leadingTurnId?: string;
   perf: { sessionId: string; threadKey: string };
 }) {
@@ -37,7 +36,6 @@ export function useCodexSafeFeedModel(params: {
     frozenRevision: params.frozenRevision,
     anchoredNotificationMessageIds,
     userBoundarySourceSessionId: params.userBoundarySourceSessionId,
-    visibleAssistantChildMessageIds: params.visibleAssistantChildMessageIds,
     leadingTurnId: params.leadingTurnId,
     perf: params.perf,
   });

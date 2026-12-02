@@ -121,7 +121,7 @@ function threadSections(questId: string, history: BrowserIncomingMessage[]) {
       normalizeHistoryMessageToChatMessages(entry.message, entry.history_index),
     ),
   });
-  return buildFeedSections(buildFeedModel(feed.messages, true, 0, undefined, null, undefined, true).turns);
+  return buildFeedSections(buildFeedModel(feed.messages, true, 0, undefined, null, true).turns);
 }
 
 function QuestThread({

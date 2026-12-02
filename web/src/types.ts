@@ -53,16 +53,6 @@ import type {
   CodexContextWindowDiagnostics,
   ActiveTurnRoute,
   ActiveCodexReasoningPreview,
-  SideChatRecord,
-  SideChatChildState,
-  SideChatContextStrategy,
-  SideChatFallbackMode,
-  SideChatFallbackReasonCode,
-  SideChatFallbackEligibility,
-  SideChatNativeEligibility,
-  SideChatPreflight,
-  SlackThreadRecord,
-  SlackThreadChildState,
   ThreadRef,
   ThreadAttachmentMarker,
   ThreadAttachmentMovementSummary,
@@ -152,16 +142,6 @@ export type {
   CodexContextWindowDiagnostics,
   ActiveTurnRoute,
   ActiveCodexReasoningPreview,
-  SideChatRecord,
-  SideChatChildState,
-  SideChatContextStrategy,
-  SideChatFallbackMode,
-  SideChatFallbackReasonCode,
-  SideChatFallbackEligibility,
-  SideChatNativeEligibility,
-  SideChatPreflight,
-  SlackThreadRecord,
-  SlackThreadChildState,
   ThreadRef,
   ThreadAttachmentMarker,
   ThreadAttachmentMovementSummary,
@@ -298,7 +278,6 @@ export interface ChatMessage {
      * conversations showing them, the view it was sent from). Views show it by this list alone.
      */
     viewKeys?: string[];
-    slackThreadId?: string;
     threadAttachmentMarker?: ThreadAttachmentMarker;
     crossThreadActivityMarker?: {
       threadKey: string;

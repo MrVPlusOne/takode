@@ -255,7 +255,6 @@ describe("GET /api/sessions/:id/notifications/:notifId/replies", () => {
       { ...reply, id: "source-only", replyContext: { previewText: "Choose an approach", messageId: "decision" } },
       { ...reply, id: "injected", agentSource: { sessionId: "herd-events" } },
       { ...reply, id: "child", codexSubagent: { childId: "child-1" } },
-      { ...reply, id: "side-chat", slackThreadId: "side-chat" },
       reply,
       { ...reply, id: "second-reply", content: "A later clarification." },
     ];

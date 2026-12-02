@@ -497,80 +497,6 @@ export interface ActiveTurnRoute {
   questId?: string;
 }
 
-export type SideChatContextStrategy = "native-fork" | "bounded-replay";
-
-export type SideChatFallbackReasonCode =
-  | "invalid-root-session"
-  | "leader-session"
-  | "invalid-anchor"
-  | "unsupported-backend"
-  | "codex-anchor-not-in-turn"
-  | "codex-anchor-turn-incomplete"
-  | "codex-anchor-not-final-assistant"
-  | "codex-later-turn-incomplete"
-  | "codex-adapter-disconnected"
-  | "codex-fork-failed"
-  | "codex-rollback-failed"
-  | "claude-missing-session-or-anchor"
-  | "claude-fork-failed";
-
-export interface SideChatNativeEligibility {
-  eligible: boolean;
-  reason?: string;
-  reasonCode?: SideChatFallbackReasonCode;
-}
-
-export interface SideChatFallbackEligibility {
-  available: boolean;
-  requiresConfirmation: boolean;
-  reason?: string;
-  reasonCode?: SideChatFallbackReasonCode;
-}
-
-export interface SideChatPreflight {
-  ok: true;
-  anchorMessageId: string;
-  backendType: BackendType;
-  existingSideChat?: SideChatRecord;
-  native: SideChatNativeEligibility;
-  fallback: SideChatFallbackEligibility;
-}
-
-export type SideChatFallbackMode = "native-only" | "allow-bounded-replay";
-
-export interface SideChatRecord {
-  id: string;
-  rootSessionId: string;
-  childSessionId: string;
-  anchorMessageId: string;
-  anchorHistoryIndex: number;
-  anchorPreview: string;
-  createdAt: number;
-  updatedAt: number;
-  messageCount: number;
-  lastMessagePreview?: string;
-  seeded: boolean;
-  contextStrategy?: SideChatContextStrategy;
-  contextFallbackReasonCode?: SideChatFallbackReasonCode;
-  contextFallbackReason?: string;
-}
-
-export interface SideChatChildState {
-  rootSessionId: string;
-  threadId: string;
-  anchorMessageId: string;
-  anchorHistoryIndex: number;
-  readOnly: true;
-  contextStrategy?: SideChatContextStrategy;
-  contextFallbackReasonCode?: SideChatFallbackReasonCode;
-  contextFallbackReason?: string;
-}
-
-/** @deprecated Legacy persisted type name. Session JSON still uses slackThread* keys. */
-export type SlackThreadRecord = SideChatRecord;
-/** @deprecated Legacy persisted type name. Session JSON still uses slackThread* keys. */
-export type SlackThreadChildState = SideChatChildState;
-
 /**
  * Format a VSCode selection into a text prompt that tells the model which file
  * and line range the user has selected. Used by ws-bridge (CLI path),
@@ -656,8 +582,6 @@ export type BrowserOutgoingMessage =
       threadKey?: string;
       questId?: string;
       threadRefs?: ThreadRef[];
-      /** Side Chat branch backed by a hidden child backend session. Persisted as slackThreadId for compatibility. */
-      slackThreadId?: string;
       /** Present when the message was injected programmatically (e.g. via takode CLI or cron). */
       agentSource?: { sessionId: string; sessionLabel?: string };
       /** Server-only metadata for rebuilding/pruning queued herd batches before delivery. */
@@ -1226,7 +1150,6 @@ export type BrowserIncomingMessageBase =
        * threads. It counts as an attachment to that topic's thread (`message-threads.ts`).
        */
       sentFromView?: string;
-      slackThreadId?: string;
       threadRoutingError?: ThreadRoutingError;
       takodeHerdEventKeys?: string[];
       takodeHerdEvents?: TakodeHerdEventBrowserMetadata[];
@@ -1785,11 +1708,7 @@ export interface SessionState extends BackendSessionState {
   leaderThreadStatuses?: Record<string, LeaderThreadStatus>;
   /** "Remind me later" wake times keyed by normalized thread key; browsers get them through the tab projection. */
   leaderThreadReminders?: Record<string, import("./bridge/thread-reminders.js").LeaderThreadReminder>;
-  /** Server-authoritative Side Chat records, persisted under the legacy slackThreads key for compatibility. */
-  slackThreads?: Record<string, SideChatRecord>;
-  /** Present on hidden child backend sessions that power one Side Chat, persisted under the legacy key. */
-  slackThreadChild?: SideChatChildState;
-  /** Hidden sessions are omitted from normal user session lists but remain addressable by branch UI. */
+  /** Hidden sessions are omitted from normal user session lists. */
   hidden?: boolean;
 }
 
@@ -1870,7 +1789,6 @@ export interface PermissionRequest {
   threadKey?: string;
   questId?: string;
   threadRefs?: ThreadRef[];
-  slackThreadId?: string;
 }
 
 // ─── Session Creation Progress (SSE streaming) ──────────────────────────────

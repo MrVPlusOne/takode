@@ -25,11 +25,7 @@ describe("AssistantMessageMenu math source copy", () => {
     Object.assign(navigator, { clipboard: { writeText } });
 
     render(
-      <AssistantMessageMenu
-        message={message}
-        contentRef={{ current: null } as RefObject<HTMLDivElement | null>}
-        showSideChatActions={false}
-      />,
+      <AssistantMessageMenu message={message} contentRef={{ current: null } as RefObject<HTMLDivElement | null>} />,
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Message options" }));

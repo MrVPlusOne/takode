@@ -116,7 +116,6 @@ export const PLAYGROUND_NAV_GROUPS: PlaygroundNavGroup[] = [
     "Hover Cross-links",
   ]),
   createNavGroup("states", "States", "Generation indicators, grouped activity, and state-heavy component demos.", [
-    "Side Chat",
     "Composer — Voice Recording",
     "Generation Indicators",
     "Tool Message Groups",

@@ -267,7 +267,7 @@ describe("buildSidebarVisibleSessions", () => {
     expect(result.orderedVisibleSessionIds).toEqual(["leader", "worker", "old"]);
   });
 
-  it("filters hidden Side Chat child sessions from the compatible-build snapshot", () => {
+  it("filters hidden child sessions from the compatible-build snapshot", () => {
     const sdkSessions: SdkSessionInfo[] = [
       makeSdkSession("root", { createdAt: 2, sessionNum: 10 }),
       makeSdkSession("hidden-child", { createdAt: 1, sessionNum: 11, hidden: true }),
@@ -288,7 +288,7 @@ describe("buildSidebarVisibleSessions", () => {
     expect(result.orderedVisibleSessionIds).toEqual(["root"]);
   });
 
-  it("does not invent Side Chat child rows omitted from the compatible-build snapshot", () => {
+  it("does not invent hidden child rows omitted from the compatible-build snapshot", () => {
     const result = buildSidebarVisibleSessions({
       sdkSessions: [makeSdkSession("root", { createdAt: 2, sessionNum: 10 })],
       treeGroups: [{ id: "default", name: "Default" }],

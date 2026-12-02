@@ -34,7 +34,6 @@ function renderMenu() {
       message={message}
       contentRef={{ current: null } as RefObject<HTMLDivElement | null>}
       sessionId="s1"
-      showSideChatActions={false}
     />,
   );
 }

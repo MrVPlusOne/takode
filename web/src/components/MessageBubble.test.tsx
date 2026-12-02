@@ -1198,23 +1198,6 @@ describe("MessageBubble - assistant messages", () => {
     expect(markdown.textContent).toBe("Hello world");
   });
 
-  it("suppresses Side Chat creation for assistant messages embedded in a Side Chat panel", () => {
-    const msg = makeMessage({ id: "side-chat-assistant", role: "assistant", content: "Side Chat answer" });
-
-    render(
-      <MessageBubble
-        message={msg}
-        sessionId="hidden-thread-child"
-        currentThreadKey="main"
-        showSideChatActions={false}
-      />,
-    );
-
-    expect(screen.queryByRole("button", { name: "Start Side Chat" })).toBeNull();
-    fireEvent.click(screen.getByTitle("Message options"));
-    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
-  });
-
   it("renders deprecated @to(user) tags as raw text", () => {
     const msg = makeMessage({
       role: "assistant",

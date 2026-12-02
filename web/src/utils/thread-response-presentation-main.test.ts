@@ -60,7 +60,7 @@ function mainState(overrides: Partial<LeaderThreadResponseProjection> = {}): Lea
 function presentation(state = mainState(), threadKey = "main") {
   const messages = [user("u1", 10), user("u2", 11), mainAnswer()];
   return resolveThreadResponses(
-    buildFeedSections(buildFeedModel(messages, false, 0, [], null, [], true).turns, 30),
+    buildFeedSections(buildFeedModel(messages, false, 0, [], null, true).turns, 30),
     state,
     threadKey,
   );

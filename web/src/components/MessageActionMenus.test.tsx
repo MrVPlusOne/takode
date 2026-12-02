@@ -41,8 +41,6 @@ describe("AssistantMessageMenu", () => {
         message={message()}
         contentRef={{ current: null } as RefObject<HTMLDivElement | null>}
         sessionId="leader"
-        currentThreadKey="q-42"
-        showSideChatActions={false}
       />,
     );
 
@@ -65,8 +63,6 @@ describe("AssistantMessageMenu", () => {
         message={message("main")}
         contentRef={{ current: null } as RefObject<HTMLDivElement | null>}
         sessionId="leader"
-        currentThreadKey="main"
-        showSideChatActions={false}
       />,
     );
 
@@ -85,8 +81,6 @@ describe("AssistantMessageMenu", () => {
         message={message()}
         contentRef={{ current: null } as RefObject<HTMLDivElement | null>}
         sessionId="leader"
-        currentThreadKey="q-42"
-        showSideChatActions={false}
       />,
     );
     const options = screen.getByRole("button", { name: "Message options" });

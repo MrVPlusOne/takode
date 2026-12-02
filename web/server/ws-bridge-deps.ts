@@ -1143,7 +1143,6 @@ export function getClaudeSdkAdapterLifecycleDeps(host: any) {
     handleSdkBrowserMessage: handlers.handleSdkBrowserMessage,
     handleSdkPermissionRequest: (targetSession: unknown, request: PermissionRequest) =>
       handleSdkPermissionRequestController(targetSession as Session, request, host.getBrowserRoutingDeps()),
-    syncSideChatParent: (targetSession: unknown) => host.syncSideChatRecordForChild?.(targetSession as Session),
     setCliSessionId: (sessionId: string, cliSessionId: string) =>
       host.launcher?.setCLISessionId?.(sessionId, cliSessionId),
     requestCliRelaunch: requestCliRelaunchIfUnpaused(host),
@@ -1328,7 +1327,6 @@ export function getCodexAdapterBrowserMessageDeps(host: any) {
       handleCodexSetServiceTierController(targetSession as Session, null, host.getBrowserRoutingDeps()),
     broadcastBoardParticipantRefresh: (targetSession: unknown) =>
       host.scheduleBoardParticipantRefresh?.((targetSession as Session).id),
-    syncSideChatParent: (targetSession: unknown) => host.syncSideChatRecordForChild?.(targetSession as Session),
   };
 }
 

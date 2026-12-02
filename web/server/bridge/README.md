@@ -26,7 +26,7 @@ interfaces rather than full bridge state.
 
 - [permission-pipeline.ts](./permission-pipeline.ts)
   - Permission request normalization and policy flow:
-    - hard denies (read-only Side Chat mutations, long sleeps)
+    - hard denies (long sleeps)
     - mode-based auto-approve rules
     - human-review fallback path
 

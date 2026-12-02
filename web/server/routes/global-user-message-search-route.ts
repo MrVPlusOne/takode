@@ -44,7 +44,7 @@ export function registerGlobalUserMessageSearchRoute(api: Hono, deps: GlobalUser
       launcher.listSessions().map(async (session): Promise<UserMessageSearchSource | null> => {
         const bridgeSession = wsBridge.getSession(session.sessionId);
         const state = bridgeSession?.state;
-        if (!bridgeSession || session.hidden === true || state?.hidden === true || state?.slackThreadChild) return null;
+        if (!bridgeSession || session.hidden === true || state?.hidden === true) return null;
         if (spaceFilter) {
           const space = state?.treeGroupId || session.treeGroupId || assignments[session.sessionId] || "default";
           if (space !== spaceFilter) return null;

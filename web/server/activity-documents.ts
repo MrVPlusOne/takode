@@ -44,21 +44,19 @@ export async function collectActivityDocuments(
   for (const session of ctx.launcher.listSessions()) {
     const bridgeSession = ctx.wsBridge.getSession(session.sessionId);
     if (!bridgeSession) continue;
-    // Hidden sessions are delegate children driven by an agent, except Side Chats, which the user types into.
-    const sideChat = bridgeSession.state.slackThreadChild;
-    if ((session.hidden || bridgeSession.state.hidden) && !sideChat) continue;
-    const space = options.spaceOf(sideChat?.rootSessionId ?? session.sessionId);
+    // Hidden sessions are delegate children driven by an agent.
+    if (session.hidden || bridgeSession.state.hidden) continue;
+    const space = options.spaceOf(session.sessionId);
     if (options.spaces && !options.spaces.includes(space)) continue;
     // A session last active before the window cannot contribute; skip it before loading archived history.
     const lastActive = session.archived ? (session.archivedAt ?? session.lastActivityAt) : undefined;
     if (lastActive !== undefined && lastActive < options.since) continue;
     const isOrchestrator = session.isOrchestrator === true || bridgeSession.state.isOrchestrator === true;
     const name = sessionNames.getName(session.sessionId) ?? session.name ?? session.sessionId.slice(0, 8);
-    const rootNum = sideChat ? ctx.launcher.getSessionNum(sideChat.rootSessionId) : undefined;
     const document = {
       sessionId: session.sessionId,
       sessionNum: ctx.launcher.getSessionNum(session.sessionId) ?? null,
-      sessionName: sideChat ? `Side chat of #${rootNum ?? sideChat.rootSessionId.slice(0, 8)}` : name,
+      sessionName: name,
       space,
       isOrchestrator,
     };

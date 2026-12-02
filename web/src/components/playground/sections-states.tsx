@@ -1,5 +1,4 @@
 import { CodexThinkingInline, MessageBubble } from "../MessageBubble.js";
-import { SideChatPanel } from "../SideChatPanel.js";
 import { VoiceEditPreview } from "../VoiceEditPreview.js";
 import { SessionCreationProgress } from "../SessionCreationProgress.js";
 import { StepList } from "../SessionCreationView.js";
@@ -11,19 +10,8 @@ import { HighlightedText } from "../HighlightedText.js";
 import { VoiceLevelWaveform, VoiceRecordingStatus } from "../VoiceRecordingStatus.js";
 import { PlaygroundMicrophonePicker } from "./PlaygroundMicrophonePicker.js";
 import { AlternateVoiceRerunOffer } from "../AlternateVoiceRerunOffer.js";
-import type { CreationProgressEvent, SideChatRecord } from "../../types.js";
-import {
-  MOCK_SESSION_ID,
-  MOCK_SUBAGENT_TOOL_ITEMS,
-  MOCK_TOOL_GROUP_ITEMS,
-  PLAYGROUND_SIDE_CHAT_CHILD_SESSION_ID,
-  PLAYGROUND_SIDE_CHAT_DISCONNECTED_CHILD_SESSION_ID,
-  PLAYGROUND_SIDE_CHAT_ERROR_CHILD_SESSION_ID,
-  PLAYGROUND_SIDE_CHAT_GENERATING_CHILD_SESSION_ID,
-  PLAYGROUND_SIDE_CHAT_PERMISSION_CHILD_SESSION_ID,
-  MSG_ASSISTANT,
-} from "./fixtures.js";
-import { PlaygroundSideChatStates } from "./SideChatPlaygroundStates.js";
+import type { CreationProgressEvent } from "../../types.js";
+import { MOCK_SESSION_ID, MOCK_SUBAGENT_TOOL_ITEMS, MOCK_TOOL_GROUP_ITEMS } from "./fixtures.js";
 import { PlaygroundSideColumnTabs } from "./PlaygroundSideColumnTabs.js";
 import { PlaygroundSidebarOverflowStates, PlaygroundUniversalSearchStates } from "./search-sidebar-states.js";
 import { PlaygroundUserMessageNavigatorSection } from "./PlaygroundUserMessageNavigatorSection.js";
@@ -56,125 +44,9 @@ function PlaygroundVoiceHistory() {
   return <VoiceLevelWaveform currentLevel={0.64} samples={volumeHistory} />;
 }
 
-const PLAYGROUND_FALLBACK_SIDE_CHAT: SideChatRecord = {
-  id: "st-playground-fallback",
-  rootSessionId: MOCK_SESSION_ID,
-  childSessionId: PLAYGROUND_SIDE_CHAT_CHILD_SESSION_ID,
-  anchorMessageId: MSG_ASSISTANT.id,
-  anchorHistoryIndex: 2,
-  anchorPreview: "We can stage the migration instead of replacing auth in one pass.",
-  createdAt: Date.now() - 30_000,
-  updatedAt: Date.now() - 8_000,
-  messageCount: 2,
-  lastMessagePreview: "Use a feature flag and keep session cookie validation until parity tests pass.",
-  seeded: true,
-  contextStrategy: "bounded-replay" as const,
-  contextFallbackReason: "Codex native fork skipped: anchor is not the final assistant message in its Codex turn",
-};
-
-const PLAYGROUND_SIDE_CHAT_OPERATIONAL_STATES: Array<{ label: string; sideChat: SideChatRecord }> = [
-  {
-    label: "Disconnected with queued send",
-    sideChat: {
-      id: "st-playground-disconnected",
-      rootSessionId: MOCK_SESSION_ID,
-      childSessionId: PLAYGROUND_SIDE_CHAT_DISCONNECTED_CHILD_SESSION_ID,
-      anchorMessageId: MSG_ASSISTANT.id,
-      anchorHistoryIndex: 2,
-      anchorPreview: "Disconnected hidden child while the root session stays readable.",
-      createdAt: Date.now() - 24_000,
-      updatedAt: Date.now() - 18_000,
-      messageCount: 1,
-      lastMessagePreview: "Queued follow-up will run after reconnect.",
-      seeded: true,
-      contextStrategy: "native-fork",
-    },
-  },
-  {
-    label: "Generating reply",
-    sideChat: {
-      id: "st-playground-generating",
-      rootSessionId: MOCK_SESSION_ID,
-      childSessionId: PLAYGROUND_SIDE_CHAT_GENERATING_CHILD_SESSION_ID,
-      anchorMessageId: MSG_ASSISTANT.id,
-      anchorHistoryIndex: 2,
-      anchorPreview: "Generating Side Chat child with active output tokens.",
-      createdAt: Date.now() - 22_000,
-      updatedAt: Date.now() - 4_000,
-      messageCount: 1,
-      lastMessagePreview: "Drafting a rollout comparison...",
-      seeded: true,
-      contextStrategy: "native-fork",
-    },
-  },
-  {
-    label: "Permission denied",
-    sideChat: {
-      id: "st-playground-permission",
-      rootSessionId: MOCK_SESSION_ID,
-      childSessionId: PLAYGROUND_SIDE_CHAT_PERMISSION_CHILD_SESSION_ID,
-      anchorMessageId: MSG_ASSISTANT.id,
-      anchorHistoryIndex: 2,
-      anchorPreview: "Read-only child denied a repository mutation.",
-      createdAt: Date.now() - 21_000,
-      updatedAt: Date.now() - 6_000,
-      messageCount: 1,
-      lastMessagePreview: "Thread turns are read-only.",
-      seeded: true,
-      contextStrategy: "native-fork",
-    },
-  },
-  {
-    label: "Backend error",
-    sideChat: {
-      id: "st-playground-error",
-      rootSessionId: MOCK_SESSION_ID,
-      childSessionId: PLAYGROUND_SIDE_CHAT_ERROR_CHILD_SESSION_ID,
-      anchorMessageId: MSG_ASSISTANT.id,
-      anchorHistoryIndex: 2,
-      anchorPreview: "Backend error state in the hidden child.",
-      createdAt: Date.now() - 19_000,
-      updatedAt: Date.now() - 5_000,
-      messageCount: 1,
-      lastMessagePreview: "Backend stream disconnected before completion.",
-      seeded: true,
-      contextStrategy: "bounded-replay",
-      contextFallbackReason: "Codex native fork skipped: anchor is not the final assistant message in its Codex turn",
-    },
-  },
-];
-
 export function PlaygroundStateSections() {
   return (
     <PlaygroundSectionGroup groupId="states">
-      <Section title="Side Chat" description="Root reply affordance and hidden read-only Side Chat panel">
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_420px]">
-          <Card label="Root assistant reply with action cluster and Side Chat count">
-            <div className="space-y-4 border-t border-cc-border bg-cc-card px-4 py-4">
-              <MessageBubble message={MSG_ASSISTANT} sessionId={MOCK_SESSION_ID} currentThreadKey="main" />
-            </div>
-          </Card>
-          <Card label="Open read-only Side Chat panel">
-            <div className="h-[420px] border-t border-cc-border bg-cc-card">
-              <SideChatPanel
-                rootSessionId={MOCK_SESSION_ID}
-                sideChat={PLAYGROUND_FALLBACK_SIDE_CHAT}
-                onClose={() => {}}
-              />
-            </div>
-          </Card>
-        </div>
-        <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          {PLAYGROUND_SIDE_CHAT_OPERATIONAL_STATES.map(({ label, sideChat }) => (
-            <Card key={sideChat.id} label={label}>
-              <div className="h-[360px] border-t border-cc-border bg-cc-card">
-                <SideChatPanel rootSessionId={MOCK_SESSION_ID} sideChat={sideChat} onClose={() => {}} />
-              </div>
-            </Card>
-          ))}
-        </div>
-      </Section>
-      <PlaygroundSideChatStates />
       <PlaygroundSideColumnTabs />
       <PlaygroundCodexSubagentStates />
 

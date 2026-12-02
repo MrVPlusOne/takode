@@ -41,7 +41,7 @@ export function registerGlobalRecentAsksRoute(api: Hono, deps: GlobalRecentAsksR
     for (const session of launcher.listSessions()) {
       const bridgeSession = wsBridge.getSession(session.sessionId);
       const state = bridgeSession?.state;
-      if (!bridgeSession || session.hidden === true || state?.hidden === true || state?.slackThreadChild) continue;
+      if (!bridgeSession || session.hidden === true || state?.hidden === true) continue;
       if (bridgeSession.searchDataOnly) {
         omittedSearchOnlySessions += 1;
         continue;

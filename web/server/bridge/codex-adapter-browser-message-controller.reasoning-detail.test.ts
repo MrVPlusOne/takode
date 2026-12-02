@@ -16,7 +16,6 @@ function makeDeps(broadcasts: BrowserIncomingMessage[]) {
     touchActivity: vi.fn(),
     clearOptimisticRunningTimer: vi.fn(),
     persistSession: vi.fn(),
-    syncSideChatParent: vi.fn(),
     broadcastToBrowsers: (_session: unknown, message: BrowserIncomingMessage) => broadcasts.push(message),
   } as any;
 }

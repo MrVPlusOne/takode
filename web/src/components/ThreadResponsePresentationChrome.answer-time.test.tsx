@@ -33,7 +33,7 @@ const message: ChatMessage = {
 function renderAnswer(answer: Omit<AnswerChrome, "message">) {
   render(
     <ExpandedCurrentThreadResponse answer={{ message, ...answer }} sessionId={SESSION_ID}>
-      <MessageBubble message={message} sessionId={SESSION_ID} showTimestamp showSideChatActions={false} />
+      <MessageBubble message={message} sessionId={SESSION_ID} showTimestamp />
     </ExpandedCurrentThreadResponse>,
   );
 }

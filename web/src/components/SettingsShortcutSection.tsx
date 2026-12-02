@@ -209,7 +209,7 @@ export function SendKeySchemeSetting({
         <option value="mod-enter">{modEnter} sends, Enter adds a new line</option>
       </select>
       <p className="mt-1.5 text-xs text-cc-muted">
-        Applies to the message composer, comments, quest feedback, Side Chat and needs-input answers. On touch
+        Applies to the message composer, comments, quest feedback, side chats and needs-input answers. On touch
         keyboards, Enter always adds a new line.
       </p>
     </div>

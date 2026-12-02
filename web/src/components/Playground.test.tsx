@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
 // Mock markdown renderer used by MessageBubble/PermissionBanner
@@ -18,7 +18,6 @@ vi.mock("remark-gfm", () => ({
 }));
 
 import { Playground } from "./Playground.js";
-import { PlaygroundSideChatStates } from "./playground/SideChatPlaygroundStates.js";
 import { PlaygroundReasoningDetailStates } from "./playground/ReasoningDetailStates.js";
 import { PlaygroundCodexSubagentStates } from "./playground/CodexSubagentPlaygroundStates.js";
 import { PlaygroundDiffViewerSection } from "./playground/DiffViewerPlaygroundSection.js";
@@ -369,20 +368,6 @@ describe("Playground", { timeout: 60_000 }, () => {
     );
   });
 
-  it("documents first-line Side Chat action controls and fallback reason states", () => {
-    render(<Playground />);
-
-    expect(screen.getByText("Desktop hover first-line native menu")).toBeTruthy();
-    expect(screen.getByText("Keyboard focus first-line menu trigger")).toBeTruthy();
-    expect(screen.getByText("Fallback reason and replay stay in menu")).toBeTruthy();
-    expect(screen.getByText("Mobile touch first-line menu trigger")).toBeTruthy();
-    expect(screen.getAllByText(/tiny action menu trigger sits at the end of the first line/i)).toHaveLength(2);
-    expect(screen.getByText(/tiny touch trigger remains in the first line/i)).toBeTruthy();
-    expect(screen.getByText(/Native fork unavailable: Codex native fork skipped/)).toBeTruthy();
-    expect(screen.getByText("Replay Side Chat")).toBeTruthy();
-    expect(screen.getByText("Confirm replay Side Chat")).toBeTruthy();
-  });
-
   it("documents pending delegate trace states in Playground fixtures", () => {
     render(
       <>
@@ -411,22 +396,6 @@ describe("Playground", { timeout: 60_000 }, () => {
     ).toBeTruthy();
     expect(screen.getByRole("link", { name: "Open raw delegate transcript: del_waiting123" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Open raw delegate transcript: del_live123" })).toBeTruthy();
-  });
-
-  it("keeps the missing Side Chat child-message snapshot stable across unrelated store updates", () => {
-    // Missing child-session messages are a normal Playground state. The selector
-    // fallback must be referentially stable so unrelated fixture updates, such as
-    // seeding notification rows, do not trigger React's external-store loop guard.
-    useStore.getState().reset();
-    render(<PlaygroundSideChatStates />);
-
-    expect(screen.getByText("Open read-only Side Chat panel")).toBeTruthy();
-
-    act(() => {
-      useStore.setState({ sessionNotifications: new Map([["unrelated-session", []]]) });
-    });
-
-    expect(screen.getByText("Open read-only Side Chat panel")).toBeTruthy();
   });
 
   it("shows the voice mode selector before the recording label in Playground composer states", () => {

@@ -94,7 +94,6 @@ describe("assistant message renderability", () => {
 
     for (const message of cases) expect(isAssistantMessageRenderable(message)).toBe(true);
     expect(isAssistantMessageRenderable(assistant(), { hasAnchoredNotification: true })).toBe(true);
-    expect(isAssistantMessageRenderable(assistant(), { hasVisibleSideChat: true })).toBe(true);
   });
 
   it("suppresses hidden tools, empty thinking, and root Codex thinking-only rows", () => {

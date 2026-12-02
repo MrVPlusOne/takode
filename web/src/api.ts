@@ -4,9 +4,6 @@ import type {
   TreeGroup,
   ChatMessage,
   BrowserIncomingMessage,
-  SideChatRecord,
-  SideChatFallbackMode,
-  SideChatPreflight,
   StreamRecord,
   StarredMessageRecord,
 } from "./types.js";
@@ -981,53 +978,6 @@ export async function createSessionStream(
 export const api = {
   createSession: (opts?: CreateSessionOpts) =>
     post<{ sessionId: string; state: string; cwd: string }>("/sessions/create", opts),
-
-  preflightSideChat: (sessionId: string, anchorMessageId: string) =>
-    post<SideChatPreflight>(`/sessions/${encodeURIComponent(sessionId)}/side-chats/preflight`, {
-      anchorMessageId,
-    }),
-
-  createSideChat: (
-    sessionId: string,
-    anchorMessageId: string,
-    options?: { fallbackMode?: SideChatFallbackMode; allowFallbackReplay?: boolean },
-  ) =>
-    post<{ ok: true; sideChat: SideChatRecord; thread?: SideChatRecord }>(
-      `/sessions/${encodeURIComponent(sessionId)}/side-chats`,
-      {
-        anchorMessageId,
-        ...(options?.fallbackMode ? { fallbackMode: options.fallbackMode } : {}),
-        ...(options?.allowFallbackReplay ? { allowFallbackReplay: true } : {}),
-      },
-    ),
-
-  sendSideChatMessage: (sessionId: string, sideChatId: string, content: string, clientMsgId?: string) =>
-    post<{ ok: true; sideChat?: SideChatRecord; thread?: SideChatRecord; childSessionId: string }>(
-      `/sessions/${encodeURIComponent(sessionId)}/side-chats/${encodeURIComponent(sideChatId)}/message`,
-      {
-        content,
-        ...(clientMsgId ? { clientMsgId } : {}),
-      },
-    ),
-
-  /** @deprecated Use createSideChat. Kept for older callers during the route rename. */
-  createSlackThread: (sessionId: string, anchorMessageId: string) =>
-    post<{ ok: true; sideChat: SideChatRecord; thread: SideChatRecord }>(
-      `/sessions/${encodeURIComponent(sessionId)}/slack-threads`,
-      {
-        anchorMessageId,
-      },
-    ),
-
-  /** @deprecated Use sendSideChatMessage. Kept for older callers during the route rename. */
-  sendSlackThreadMessage: (sessionId: string, threadId: string, content: string, clientMsgId?: string) =>
-    post<{ ok: true; sideChat?: SideChatRecord; thread?: SideChatRecord; childSessionId: string }>(
-      `/sessions/${encodeURIComponent(sessionId)}/slack-threads/${encodeURIComponent(threadId)}/message`,
-      {
-        content,
-        ...(clientMsgId ? { clientMsgId } : {}),
-      },
-    ),
 
   listSessions,
   pollActiveSessions,

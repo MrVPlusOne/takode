@@ -23,13 +23,13 @@ describe("unknown model provenance migration", () => {
     });
     const originalMigration = parent.modelProvenanceMigration;
 
-    const sideChat = resolveLaunchModelSelection(
+    const laterDelegate = resolveLaunchModelSelection(
       "codex",
-      { backendType: "codex", parentSessionId: "legacy-parent", hidden: true, sideChatId: "chat-1" },
+      { backendType: "codex", parentSessionId: "legacy-parent", hidden: true },
       { parent, configuredDefaultModel: "gpt-5.6-luna" },
     );
-    expect(sideChat).toMatchObject({ model: "gpt-5.6-terra", migratedParent: false });
-    expect(sideChat.modelProvenanceMigration).toBe(originalMigration);
+    expect(laterDelegate).toMatchObject({ model: "gpt-5.6-terra", migratedParent: false });
+    expect(laterDelegate.modelProvenanceMigration).toBe(originalMigration);
     expect(parent.model).toBe("gpt-5.6-terra");
   });
 

@@ -609,6 +609,9 @@ export async function restorePersistedSessions(
     const restoredManualUnread = p.manualUnread === true;
     // Retired WebSocket-backend sessions ("claude") restore as SDK sessions.
     p.state.backend_type = normalizePersistedBackendType(p.state.backend_type);
+    // Records of the retired Side Chat feature, whose sessions startup archives (`archiveRetiredSideChats`).
+    delete p.state.slackThreads;
+    delete p.state.slackThreadChild;
 
     // Archived sessions loaded with search-data-only: skip heavyweight restore
     if (p._searchDataOnly) {

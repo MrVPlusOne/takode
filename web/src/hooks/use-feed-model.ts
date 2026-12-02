@@ -1184,15 +1184,10 @@ function findLastHumanFacingMessage(rawAgentEntries: FeedEntry[]): Extract<FeedE
 }
 
 /** Build a Turn from accumulated entries */
-function isFeedEntryRenderable(
-  entry: FeedEntry,
-  anchoredNotificationMessageIds?: ReadonlySet<string>,
-  visibleAssistantChildMessageIds?: ReadonlySet<string>,
-): boolean {
+function isFeedEntryRenderable(entry: FeedEntry, anchoredNotificationMessageIds?: ReadonlySet<string>): boolean {
   if (entry.kind !== "message" || entry.msg.role !== "assistant") return true;
   return isAssistantMessageRenderable(entry.msg, {
     hasAnchoredNotification: anchoredNotificationMessageIds?.has(entry.msg.id),
-    hasVisibleSideChat: visibleAssistantChildMessageIds?.has(entry.msg.id),
   });
 }
 
@@ -1203,7 +1198,6 @@ function makeTurn(
   leaderMode = false,
   leaderSessionMode = leaderMode,
   anchoredNotificationMessageIds?: ReadonlySet<string>,
-  visibleAssistantChildMessageIds?: ReadonlySet<string>,
 ): Turn {
   // Separate system messages (always visible) from collapsible agent activity
   const rawAgentEntries: FeedEntry[] = [];
@@ -1221,11 +1215,9 @@ function makeTurn(
   // after marker/content projection. Invisible rows must not create collapsed
   // activity, representatives, or counts.
   const presentationAgentEntries = rawAgentEntries.filter((entry) =>
-    isFeedEntryRenderable(entry, anchoredNotificationMessageIds, visibleAssistantChildMessageIds),
+    isFeedEntryRenderable(entry, anchoredNotificationMessageIds),
   );
-  const presentationEntries = entries.filter((entry) =>
-    isFeedEntryRenderable(entry, anchoredNotificationMessageIds, visibleAssistantChildMessageIds),
-  );
+  const presentationEntries = entries.filter((entry) => isFeedEntryRenderable(entry, anchoredNotificationMessageIds));
 
   const s = countEntryStats(presentationAgentEntries);
 
@@ -1363,7 +1355,6 @@ export function groupIntoTurns(
   startTurnIndex = 0,
   anchoredNotificationMessageIds?: ReadonlySet<string>,
   userBoundarySourceSessionId?: string | null,
-  visibleAssistantChildMessageIds?: ReadonlySet<string>,
   leaderSessionMode = leaderMode,
   peerLeaderTurns = leaderMode,
 ): Turn[] {
@@ -1385,7 +1376,6 @@ export function groupIntoTurns(
             leaderMode,
             leaderSessionMode,
             anchoredNotificationMessageIds,
-            visibleAssistantChildMessageIds,
           ),
         );
       }
@@ -1406,7 +1396,6 @@ export function groupIntoTurns(
         leaderMode,
         leaderSessionMode,
         anchoredNotificationMessageIds,
-        visibleAssistantChildMessageIds,
       ),
     );
   }
@@ -1420,7 +1409,6 @@ export function buildFeedModel(
   startTurnIndex = 0,
   anchoredNotificationMessageIds?: ReadonlySet<string> | readonly string[],
   userBoundarySourceSessionId?: string | null,
-  visibleAssistantChildMessageIds?: ReadonlySet<string> | readonly string[],
   leaderSessionMode = leaderMode,
   peerLeaderTurns = leaderMode,
 ): FeedModel {
@@ -1428,10 +1416,6 @@ export function buildFeedModel(
     anchoredNotificationMessageIds instanceof Set
       ? anchoredNotificationMessageIds
       : new Set(anchoredNotificationMessageIds ?? []);
-  const visibleChildIds =
-    visibleAssistantChildMessageIds instanceof Set
-      ? visibleAssistantChildMessageIds
-      : new Set(visibleAssistantChildMessageIds ?? []);
   const entries = groupMessages(messages, anchoredIds);
   const turns = groupIntoTurns(
     entries,
@@ -1439,7 +1423,6 @@ export function buildFeedModel(
     startTurnIndex,
     anchoredIds,
     userBoundarySourceSessionId,
-    visibleChildIds,
     leaderSessionMode,
     peerLeaderTurns,
   );
@@ -1457,7 +1440,6 @@ function concatFeedModels(
   leaderMode = false,
   anchoredNotificationMessageIds?: ReadonlySet<string> | readonly string[],
   userBoundarySourceSessionId?: string | null,
-  visibleAssistantChildMessageIds?: ReadonlySet<string> | readonly string[],
   leaderSessionMode = leaderMode,
 ): FeedModel {
   if (base.entries.length === 0) return next;
@@ -1487,9 +1469,6 @@ function concatFeedModels(
       anchoredNotificationMessageIds instanceof Set
         ? anchoredNotificationMessageIds
         : new Set(anchoredNotificationMessageIds ?? []),
-      visibleAssistantChildMessageIds instanceof Set
-        ? visibleAssistantChildMessageIds
-        : new Set(visibleAssistantChildMessageIds ?? []),
     );
     mergedTurns = [...base.turns.slice(0, -1), merged, ...next.turns.slice(1)];
   } else {
@@ -1521,7 +1500,6 @@ export function useFeedModel(
     frozenRevision?: number;
     anchoredNotificationMessageIds?: readonly string[];
     userBoundarySourceSessionId?: string | null;
-    visibleAssistantChildMessageIds?: readonly string[];
     /** Server-proven identity for a leading turn whose human boundary is outside the loaded window. */
     leadingTurnId?: string;
     perf?: { sessionId: string; threadKey: string };
@@ -1535,8 +1513,6 @@ export function useFeedModel(
   const anchoredNotificationMessageIds = config?.anchoredNotificationMessageIds ?? [];
   const userBoundarySourceSessionId = config?.userBoundarySourceSessionId ?? null;
   const leadingTurnId = config?.leadingTurnId;
-  const visibleAssistantChildMessageIds = config?.visibleAssistantChildMessageIds ?? [];
-  const visibleAssistantChildSignature = visibleAssistantChildMessageIds.join("\0");
   const anchoredNotificationSignature = anchoredNotificationMessageIds.join("\0");
   const perfSessionId = config?.perf?.sessionId;
   const perfThreadKey = config?.perf?.threadKey;
@@ -1548,7 +1524,6 @@ export function useFeedModel(
     frozenRevision: number;
     anchoredNotificationSignature: string;
     userBoundarySourceSessionId: string | null;
-    visibleAssistantChildSignature: string;
     frozenMessages: ChatMessage[];
     frozenModel: FeedModel;
   } | null>(null);
@@ -1568,7 +1543,6 @@ export function useFeedModel(
       cached.frozenRevision === frozenRevision &&
       cached.anchoredNotificationSignature === anchoredNotificationSignature &&
       cached.userBoundarySourceSessionId === userBoundarySourceSessionId &&
-      cached.visibleAssistantChildSignature === visibleAssistantChildSignature &&
       haveSameMessageRefs(cached.frozenMessages, frozenMessages)
     ) {
       frozenModel = cached.frozenModel;
@@ -1580,7 +1554,6 @@ export function useFeedModel(
       cached.frozenRevision === frozenRevision &&
       cached.anchoredNotificationSignature === anchoredNotificationSignature &&
       cached.userBoundarySourceSessionId === userBoundarySourceSessionId &&
-      cached.visibleAssistantChildSignature === visibleAssistantChildSignature &&
       frozenCount >= cached.frozenCount &&
       haveSameMessageRefs(cached.frozenMessages, frozenMessages.slice(0, cached.frozenCount))
     ) {
@@ -1591,7 +1564,6 @@ export function useFeedModel(
         cached.frozenModel.turns.length,
         anchoredNotificationMessageIds,
         userBoundarySourceSessionId,
-        visibleAssistantChildMessageIds,
         leaderSessionMode,
         peerLeaderTurns,
       );
@@ -1601,7 +1573,6 @@ export function useFeedModel(
         leaderMode,
         anchoredNotificationMessageIds,
         userBoundarySourceSessionId,
-        visibleAssistantChildMessageIds,
         leaderSessionMode,
       );
     } else {
@@ -1611,7 +1582,6 @@ export function useFeedModel(
         0,
         anchoredNotificationMessageIds,
         userBoundarySourceSessionId,
-        visibleAssistantChildMessageIds,
         leaderSessionMode,
         peerLeaderTurns,
       );
@@ -1625,7 +1595,6 @@ export function useFeedModel(
       frozenRevision,
       anchoredNotificationSignature,
       userBoundarySourceSessionId,
-      visibleAssistantChildSignature,
       frozenMessages,
       frozenModel,
     };
@@ -1636,7 +1605,6 @@ export function useFeedModel(
       frozenModel.turns.length,
       anchoredNotificationMessageIds,
       userBoundarySourceSessionId,
-      visibleAssistantChildMessageIds,
       leaderSessionMode,
       peerLeaderTurns,
     );
@@ -1646,7 +1614,6 @@ export function useFeedModel(
       leaderMode,
       anchoredNotificationMessageIds,
       userBoundarySourceSessionId,
-      visibleAssistantChildMessageIds,
       leaderSessionMode,
     );
     const leadingTurn = combined.turns[0];
@@ -1667,8 +1634,6 @@ export function useFeedModel(
     anchoredNotificationSignature,
     userBoundarySourceSessionId,
     leadingTurnId,
-    visibleAssistantChildMessageIds,
-    visibleAssistantChildSignature,
   ]);
 
   useEffect(() => {

@@ -16,13 +16,12 @@ import { usePendingAction } from "../hooks/usePendingAction.js";
 import { useShallow } from "zustand/react/shallow";
 import { useStore } from "../store.js";
 import { api } from "../api.js";
-import { connectSession, sendToSession } from "../ws.js";
+import { sendToSession } from "../ws.js";
 import { MessageFeed } from "./MessageFeed.js";
 import { StartedQuestsProvider } from "./QuestForkLinks.js";
 import { useSideQuestOf } from "./SideQuestCue.js";
 import { Composer } from "./Composer.js";
 import { ComposerFeedLayout } from "./ComposerFeedLayout.js";
-import { SideChatPanel } from "./SideChatPanel.js";
 import {
   PermissionBanner,
   PlanReviewOverlay,
@@ -106,7 +105,6 @@ import type {
   QuestmasterTask,
   SessionAttentionRecord,
   SessionState,
-  SideChatRecord,
 } from "../types.js";
 
 type LeaderThreadRow = QuestThreadBannerRow & {
@@ -118,7 +116,6 @@ type LeaderThreadRow = QuestThreadBannerRow & {
 const EMPTY_BOARD_ROWS: BoardRowData[] = [];
 const EMPTY_MESSAGES: ChatMessage[] = [];
 const EMPTY_ATTENTION_RECORDS: SessionAttentionRecord[] = [];
-const EMPTY_SIDE_CHATS: Record<string, SideChatRecord> = {};
 const EMPTY_QUEST_DETAILS = new Map<string, QuestmasterTask>();
 const EMPTY_QUEST_TITLE_PREVIEWS = new Map<string, QuestTitlePreview | null>();
 
@@ -414,7 +411,6 @@ export function ChatView({
     modelProvenanceMigration,
     authoritativeLeaderOpenThreadTabs,
     leaderTabsProjection,
-    slackThreads,
     cachedThreadWindows,
   } = useStore(
     useShallow((s) => {
@@ -456,7 +452,6 @@ export function ChatView({
         modelProvenanceMigration: sessionState?.modelProvenanceMigration ?? sdkSession?.modelProvenanceMigration,
         authoritativeLeaderOpenThreadTabs: projectedLeaderOpenThreadTabs(tabsProjection),
         leaderTabsProjection: tabsProjection.projectionState === "accepted" ? tabsProjection.value : null,
-        slackThreads: sessionState?.slackThreads ?? EMPTY_SIDE_CHATS,
         cachedThreadWindows: s.threadWindows?.get(sessionId),
       };
     }),
@@ -505,7 +500,6 @@ export function ChatView({
     },
     [preview, sessionId],
   );
-  const [selectedSideChatId, setSelectedSideChatId] = useState<string | null>(null);
   const desktopShell = useDesktopShellLayout();
   // Leaders: the status row under the top bar, the Board button in it.
   const leaderNav = useLeaderNavigation(sessionId) && !preview;
@@ -516,7 +510,6 @@ export function ChatView({
   const leaderLog = leaderNav && isLeaderSession && normalizeThreadKey(selectedThreadKey) === ALL_THREADS_KEY;
   // On a phone the open topic panel starts right under the tabs: the thread's strips step aside.
   const phoneTopicsOpen = useTopicSheetOpen() && !desktopShell && !preview;
-  const selectedSideChat = selectedSideChatId ? slackThreads[selectedSideChatId] : undefined;
 
   useLayoutEffect(() => {
     if (!isLeaderSession) return;
@@ -526,34 +519,6 @@ export function ChatView({
   useLayoutEffect(() => {
     markColdReplayFlushCommitted(sessionId);
   });
-
-  useEffect(() => {
-    const onOpen = (event: Event) => {
-      const detail = (event as CustomEvent).detail as
-        | { sessionId?: string; sideChatId?: string; threadId?: string; childSessionId?: string }
-        | undefined;
-      const sideChatId = detail?.sideChatId ?? detail?.threadId;
-      if (detail?.sessionId !== sessionId || !sideChatId) return;
-      useStore.getState().closeCodexSubagentInspector();
-      setSelectedSideChatId(sideChatId);
-      if (detail.childSessionId) connectSession(detail.childSessionId);
-    };
-    window.addEventListener("takode:open-side-chat", onOpen);
-    window.addEventListener("takode:open-slack-thread", onOpen);
-    return () => {
-      window.removeEventListener("takode:open-side-chat", onOpen);
-      window.removeEventListener("takode:open-slack-thread", onOpen);
-    };
-  }, [sessionId]);
-
-  useEffect(() => {
-    if (selectedSideChat?.childSessionId) connectSession(selectedSideChat.childSessionId);
-  }, [selectedSideChat?.childSessionId]);
-
-  const codexSubagentInspectorOpen = useStore((state) => state.codexSubagentInspector?.sessionId === sessionId);
-  useEffect(() => {
-    if (codexSubagentInspectorOpen) setSelectedSideChatId(null);
-  }, [codexSubagentInspectorOpen]);
   const [openThreadTabKeys, setOpenThreadTabKeys] = useState(() => {
     if (!isLeaderSession) return [];
     if (leaderTabsProjection?.tabState === null) return readOpenThreadTabKeys(sessionId);
@@ -1228,13 +1193,6 @@ export function ChatView({
                       </div>
                     )}
                   </div>
-                  {!preview && selectedSideChat && (
-                    <SideChatPanel
-                      rootSessionId={sessionId}
-                      sideChat={selectedSideChat}
-                      onClose={() => setSelectedSideChatId(null)}
-                    />
-                  )}
                 </div>
               </div>
             )}

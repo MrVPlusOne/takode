@@ -129,7 +129,6 @@ describe("selected-window leading turn identity", () => {
           frozenCount: messages.length,
           leadingTurnId,
           anchoredNotificationMessageIds: emptyIds,
-          visibleAssistantChildMessageIds: emptyIds,
         }),
       { initialProps: { leadingTurnId: "human-first" as string | undefined } },
     );

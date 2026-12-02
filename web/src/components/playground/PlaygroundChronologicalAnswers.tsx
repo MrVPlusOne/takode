@@ -35,7 +35,7 @@ export function PlaygroundChronologicalAnswers() {
       threadResponseState: state,
     });
     const sections = buildFeedSections(
-      buildFeedModel(feed.messages, threadKey !== "main", 0, undefined, null, undefined, true).turns,
+      buildFeedModel(feed.messages, threadKey !== "main", 0, undefined, null, true).turns,
     );
     return {
       sections,

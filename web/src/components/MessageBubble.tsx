@@ -71,7 +71,6 @@ import {
   buildUserImagePreviewItems,
   type ImagePreviewItem,
 } from "./image-preview-utils.js";
-import { SideChatSummary, useSideChatForMessage } from "./SideChatControls.js";
 import { AssistantMessageMenu, UserMessageMenu } from "./MessageActionMenus.js";
 import { ReadAloudMessageContext, ReadAloudPlayer } from "./ReadAloudPlayer.js";
 import { MessageTimeLabel, isValidMessageTimestamp } from "./MessageTimestamp.js";
@@ -133,7 +132,6 @@ export const MessageBubble = memo(function MessageBubble({
   showTimestamp = true,
   currentThreadKey,
   onSelectThread,
-  showSideChatActions = true,
   interactionMode = "default",
   backendType,
   toolResultOverrides,
@@ -145,7 +143,6 @@ export const MessageBubble = memo(function MessageBubble({
   showTimestamp?: boolean;
   currentThreadKey?: string;
   onSelectThread?: (threadKey: string) => void;
-  showSideChatActions?: boolean;
   interactionMode?: "default" | "read-only";
   backendType?: "claude" | "codex" | "claude-sdk" | "antigravity";
   toolResultOverrides?: ReadonlyMap<string, ToolResultPreview>;
@@ -392,7 +389,6 @@ export const MessageBubble = memo(function MessageBubble({
       searchHighlight={searchHighlight}
       currentThreadKey={currentThreadKey}
       onSelectThread={onSelectThread}
-      showSideChatActions={showSideChatActions && interactionMode !== "read-only"}
       readOnly={interactionMode === "read-only"}
       isCodexSession={isCodexSession}
       toolResultOverrides={toolResultOverrides}
@@ -1131,7 +1127,6 @@ function AssistantMessageContent({
   searchHighlight,
   currentThreadKey,
   onSelectThread,
-  showSideChatActions,
   readOnly,
   isCodexSession,
   toolResultOverrides,
@@ -1144,7 +1139,6 @@ function AssistantMessageContent({
   searchHighlight?: SearchHighlightInfo;
   currentThreadKey?: string;
   onSelectThread?: (threadKey: string) => void;
-  showSideChatActions: boolean;
   readOnly: boolean;
   isCodexSession: boolean;
   toolResultOverrides?: ReadonlyMap<string, ToolResultPreview>;
@@ -1179,7 +1173,6 @@ function AssistantMessageContent({
   const threadKey = threadHeaderOwned ? null : getMessageThreadLinkKey(message, currentThreadKey);
   const starred = useFeedStarredMessage(sessionId, message);
   const starAction = useMessageStarActions(sessionId, message);
-  const sideChat = useSideChatForMessage(sessionId, message);
   const assistantImagePreviewItems = useMemo(
     () => (readOnly ? [] : buildAssistantImagePreviewItems(message, sessionId)),
     [message, readOnly, sessionId],
@@ -1190,9 +1183,8 @@ function AssistantMessageContent({
       projectAssistantMessageForRendering(message, {
         isCodexSession,
         hasAnchoredNotification: resolvedNotification != null,
-        hasVisibleSideChat: !readOnly && sideChat != null,
       }),
-    [isCodexSession, message, readOnly, resolvedNotification, sideChat],
+    [isCodexSession, message, resolvedNotification],
   );
   const blocks = projection.blocks;
   const grouped = useMemo(() => groupContentBlocks(blocks), [blocks]);
@@ -1265,13 +1257,7 @@ function AssistantMessageContent({
               {!collapseRejectedText && (
                 <>
                   {!readOnly && hasTextContent && (
-                    <AssistantMessageMenu
-                      message={message}
-                      contentRef={contentRef}
-                      sessionId={sessionId}
-                      currentThreadKey={currentThreadKey}
-                      showSideChatActions={showSideChatActions}
-                    />
+                    <AssistantMessageMenu message={message} contentRef={contentRef} sessionId={sessionId} />
                   )}
                   <div className="relative">
                     {readOnly ? (
@@ -1313,7 +1299,6 @@ function AssistantMessageContent({
             />
           )}
           {projection.quietSummary && <QuietTurnNote summary={projection.quietSummary} />}
-          {showSideChatActions && sideChat && <SideChatSummary sideChat={sideChat} sessionId={sessionId} />}
         </div>
       </div>
     );
@@ -1351,13 +1336,7 @@ function AssistantMessageContent({
             {projection.shouldRenderContentFallback && !collapseRejectedText && (
               <div className="flow-root">
                 {!readOnly && hasTextContent && (
-                  <AssistantMessageMenu
-                    message={message}
-                    contentRef={contentRef}
-                    sessionId={sessionId}
-                    currentThreadKey={currentThreadKey}
-                    showSideChatActions={showSideChatActions}
-                  />
+                  <AssistantMessageMenu message={message} contentRef={contentRef} sessionId={sessionId} />
                 )}
                 {readOnly ? (
                   <MarkdownContent
@@ -1401,13 +1380,7 @@ function AssistantMessageContent({
                   return (
                     <div key={i} className="flow-root">
                       {!readOnly && (
-                        <AssistantMessageMenu
-                          message={message}
-                          contentRef={contentRef}
-                          sessionId={sessionId}
-                          currentThreadKey={currentThreadKey}
-                          showSideChatActions={showSideChatActions}
-                        />
+                        <AssistantMessageMenu message={message} contentRef={contentRef} sessionId={sessionId} />
                       )}
                       {renderedBlock}
                     </div>
@@ -1486,7 +1459,6 @@ function AssistantMessageContent({
           />
         )}
         {projection.quietSummary && <QuietTurnNote summary={projection.quietSummary} />}
-        {showSideChatActions && sideChat && <SideChatSummary sideChat={sideChat} sessionId={sessionId} />}
       </div>
     </div>
   );

@@ -232,11 +232,6 @@ export function MessageFeed({
   const [messageTimeLabels] = useState(() => new MessageTimeLabelStore());
   const [pendingInitialThreadWindowKey, setPendingInitialThreadWindowKey] = useState<string | null>(null);
   const connectionStatus = useStore((s) => s.connectionStatus?.get(sessionId) ?? "disconnected");
-  const sideChats = useStore((s) => s.sessions.get(sessionId)?.slackThreads);
-  const visibleAssistantChildMessageIds = useMemo(
-    () => Object.values(sideChats ?? {}).map((sideChat) => sideChat.anchorMessageId),
-    [sideChats],
-  );
   const feedMessageModel = useFeedMessageModel({
     leaderSessionId: sessionId,
     threadKey,
@@ -386,7 +381,6 @@ export function MessageFeed({
     frozenRevision,
     sessionNotifications: feedMessageModel.displayNotifications,
     userBoundarySourceSessionId: herdingLeaderSessionId ?? null,
-    visibleAssistantChildMessageIds,
     perf: { sessionId, threadKey: normalizedThreadKey },
   });
   const userNavigationTargets = useMessageFeedUserNavigationTargets({

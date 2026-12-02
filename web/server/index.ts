@@ -75,6 +75,7 @@ import { ArtifactLibrary, setArtifactLibrary, type LibrarySessionLike } from "./
 import { ArtifactLibraryStore } from "./artifact-library-store.js";
 import { ArtifactThumbnails, setArtifactThumbnails } from "./artifact-thumbnails.js";
 import { archiveScribesOfArchivedLeaders, startLibraryTopics } from "./topic-service-startup.js";
+import { archiveRetiredSideChats } from "./retired-side-chats.js";
 import { overdueTodosIn, TodoOverdueAlerts } from "./todo-overdue-alerts.js";
 import { normalizeNeedsInputReminderSettings } from "../shared/needs-input-reminder-settings.js";
 import { listWaitingUserQuestions } from "./bridge/session-notification-controller.js";
@@ -1702,6 +1703,7 @@ void archiveScribesOfArchivedLeaders(launcher)
   .then(() => topicService.askOutdatedScribes())
   .then(() => topicService.startLeaderTopics())
   .catch((error) => console.error("[library-topics] Startup work failed:", error));
+void archiveRetiredSideChats(launcher);
 
 const server = Bun.serve<SocketData>({
   hostname: listenHost,

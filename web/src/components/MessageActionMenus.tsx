@@ -12,7 +12,6 @@ import { createComposerDraftImage } from "./composer-image-utils.js";
 import { withWaitingComments } from "./composer-message-send.js";
 import { ContextMenu, useMenuButton, type ContextMenuItem } from "./ContextMenu.js";
 import { MessageTimeMenuMetadata, MessageTimestampMenuTrigger } from "./MessageRailTimestamp.js";
-import { useSideChatActionState } from "./SideChatControls.js";
 import { useMessageStarActions } from "./use-message-star-actions.js";
 import { startReadAloud, stopReadAloud, useReadAloudState } from "../read-aloud-player.js";
 import { readAloudMessageText } from "../read-aloud-text.js";
@@ -199,14 +198,10 @@ export function AssistantMessageMenu({
   message,
   contentRef,
   sessionId,
-  currentThreadKey,
-  showSideChatActions,
 }: {
   message: ChatMessage;
   contentRef: RefObject<HTMLDivElement | null>;
   sessionId?: string;
-  currentThreadKey?: string;
-  showSideChatActions: boolean;
 }) {
   // A reply quote goes to the composer of the conversation the message is in (main or side).
   const replyTarget = useComposerTarget(sessionId ?? "");
@@ -217,11 +212,6 @@ export function AssistantMessageMenu({
   // Stop covers any read of this message; a draft card's own failed read shows on that card.
   const reading = readAloud?.status === "preparing" || readAloud?.status === "ready";
   const readError = readAloud?.status === "error" && !readAloud.part ? readAloud.error : null;
-  const sideChatAction = useSideChatActionState({
-    currentThreadKey,
-    message,
-    sessionId: sessionId ?? "",
-  });
 
   const showFeedback = useCallback((label: string) => {
     setCopied(label);
@@ -285,33 +275,6 @@ export function AssistantMessageMenu({
 
   const items = useMemo<ContextMenuItem[]>(() => {
     const list: ContextMenuItem[] = [];
-    if (showSideChatActions && sessionId && sideChatAction.available) {
-      if (sideChatAction.sideChat) {
-        list.push({
-          label: `Open Side Chat (${sideChatAction.sideChat.messageCount ?? 0})`,
-          onClick: sideChatAction.handleClick,
-        });
-      } else if (sideChatAction.nativeReady) {
-        list.push({
-          label: sideChatAction.creating ? "Starting Side Chat..." : "Start Side Chat",
-          onClick: sideChatAction.handleClick,
-          disabled: sideChatAction.creating,
-        });
-      } else {
-        list.push({
-          label: sideChatAction.unavailableDetail ?? sideChatAction.nativeReason,
-          onClick: () => {},
-          disabled: true,
-        });
-        if (sideChatAction.preflight?.fallback.available) {
-          list.push({
-            label: sideChatAction.fallbackConfirming ? "Confirm replay Side Chat" : "Replay Side Chat",
-            onClick: sideChatAction.handleFallbackClick,
-            disabled: sideChatAction.creating,
-          });
-        }
-      }
-    }
     if (sessionId) {
       list.push(
         reading
@@ -342,8 +305,6 @@ export function AssistantMessageMenu({
     handleReply,
     reading,
     sessionId,
-    showSideChatActions,
-    sideChatAction,
     starAction,
   ]);
 

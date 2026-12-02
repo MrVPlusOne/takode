@@ -54,7 +54,6 @@ export interface PendingCodexInput {
   threadKey?: string;
   questId?: string;
   threadRefs?: ThreadRef[];
-  slackThreadId?: string;
   recentAskBoundaryBefore?: "visible_response";
   leaderResponseCoverageVersion?: 1;
   leaderUserMessageId?: string;

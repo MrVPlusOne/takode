@@ -369,12 +369,12 @@ describe("CodexAdapter", () => {
     await expect(rollbackPromise).rejects.toThrow("Codex can't revert this conversation");
   });
 
-  it("calls thread/fork and optionally reverts the forked child thread", async () => {
-    // Side Chat uses the root Codex app-server connection to create the child
-    // thread before launching Takode's hidden child session against that thread.
+  it("calls thread/fork and returns the forked child thread", async () => {
+    // delegate_task uses the parent's Codex app-server connection to create the child
+    // thread before launching Takode's hidden delegate session against that thread.
     const adapter = await startedAdapter();
 
-    const forkPromise = adapter.forkThread({ rollbackTurns: 2 });
+    const forkPromise = adapter.forkThread();
     await tick();
 
     const fork = writtenRequest("thread/fork");
@@ -382,17 +382,6 @@ describe("CodexAdapter", () => {
     expect(fork.params.threadId).toBe("thr_123");
 
     stdout.push(JSON.stringify({ id: fork.id, result: { thread: { id: "thr_child" } } }) + "\n");
-    await tick();
-
-    const list = writtenRequest("thread/turns/list");
-    expect(list.params).toMatchObject({ threadId: "thr_child", limit: 2 });
-    answerTurnsList(list, ["child_turn_2", "child_turn_1"]);
-    await tick();
-
-    const revert = writtenRequest("thread/revert");
-    expect(revert.params).toEqual({ threadId: "thr_child", beforeTurnId: "child_turn_1" });
-
-    stdout.push(JSON.stringify({ id: revert.id, result: {} }) + "\n");
     await expect(forkPromise).resolves.toBe("thr_child");
   });
 

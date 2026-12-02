@@ -749,7 +749,6 @@ export function ingestUserMessage(
       ...(explicitTarget ? { threadKey: explicitTarget.threadKey } : {}),
       ...(explicitTarget?.questId ? { questId: explicitTarget.questId } : {}),
       ...(explicitThreadRef ? { threadRefs: [explicitThreadRef] } : {}),
-      ...(msg.slackThreadId ? { slackThreadId: msg.slackThreadId } : {}),
       ...(msg.takodeHerdBatch?.eventKeys?.length ? { takodeHerdEventKeys: msg.takodeHerdBatch.eventKeys } : {}),
       ...(recentAskBoundaryBefore ? { recentAskBoundaryBefore } : {}),
       ...(takodeHerdEvents?.length ? { takodeHerdEvents } : {}),
@@ -1222,7 +1221,6 @@ export function routeAdapterBrowserMessage(
           ...(ingested.historyEntry.threadKey ? { threadKey: ingested.historyEntry.threadKey } : {}),
           ...(ingested.historyEntry.questId ? { questId: ingested.historyEntry.questId } : {}),
           ...(ingested.historyEntry.threadRefs ? { threadRefs: ingested.historyEntry.threadRefs } : {}),
-          ...(ingested.historyEntry.slackThreadId ? { slackThreadId: ingested.historyEntry.slackThreadId } : {}),
           ...(ingested.historyEntry.recentAskBoundaryBefore
             ? { recentAskBoundaryBefore: ingested.historyEntry.recentAskBoundaryBefore }
             : {}),

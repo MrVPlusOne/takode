@@ -132,7 +132,6 @@ export interface AssistantMessageSessionLike {
     claude_token_details?: SessionState["claude_token_details"];
     isOrchestrator?: boolean;
     leaderThreadStatuses?: SessionState["leaderThreadStatuses"];
-    slackThreadChild?: SessionState["slackThreadChild"];
   };
   contextUsageHistory?: import("../session-types.js").ContextUsageHistoryEntry[];
   /** The Claude process's auto-compact window, when it was launched with one (a Scribe). */
@@ -246,7 +245,6 @@ export interface ResultMessageSessionLike {
     | "context_used_percent"
     | "claude_token_details"
     | "leaderThreadStatuses"
-    | "slackThreadChild"
   >;
   contextUsageHistory?: import("../session-types.js").ContextUsageHistoryEntry[];
   claudeSdkAdapter?: { readonly autoCompactWindow?: number } | null;
@@ -428,7 +426,6 @@ export function handleAssistantMessage(
   // Claude Code writes API errors as "<synthetic>" assistant messages. The
   // leader did not author them, so they carry no thread marker to check.
   const isLeaderSession = msg.message?.model !== "<synthetic>" && isLeaderSessionForAssistantRouting(session, deps);
-  const slackThreadId = session.state.slackThreadChild?.threadId;
 
   if (!msgId) {
     if (shouldDropReplayHistoryAfterRevert(session)) {
@@ -463,7 +460,6 @@ export function handleAssistantMessage(
         ...(routed.threadKey ? { threadKey: routed.threadKey } : {}),
         ...(routed.questId ? { questId: routed.questId } : {}),
         ...(routed.threadRefs ? { threadRefs: routed.threadRefs } : {}),
-        ...(slackThreadId ? { slackThreadId } : {}),
         ...(routed.threadRoutingError ? { threadRoutingError: routed.threadRoutingError } : {}),
         ...leaderAssistantControlMetadata(session, routed, Boolean(msg.message.id ?? msg.uuid)),
       };
@@ -660,7 +656,6 @@ function emitRoutedAssistantSegments(
 ): string {
   const msgId = msg.message.id;
   const { isLeaderSession, contentBlockIds } = options;
-  const slackThreadId = session.state.slackThreadChild?.threadId;
   const timestamp = Date.now();
   const replaceIndex = options.replaceUnroutedRow ? findAssistantHistoryIndex(session, msgId) : -1;
   const contentSegments = splitLeaderAssistantContentAtThreadRouteBoundaries(
@@ -703,7 +698,6 @@ function emitRoutedAssistantSegments(
       ...(routed.threadKey ? { threadKey: routed.threadKey } : {}),
       ...(routed.questId ? { questId: routed.questId } : {}),
       ...(routed.threadRefs ? { threadRefs: routed.threadRefs } : {}),
-      ...(slackThreadId ? { slackThreadId } : {}),
       ...(routed.threadRoutingError ? { threadRoutingError: routed.threadRoutingError } : {}),
       ...leaderAssistantControlMetadata(session, routed, true, replacesRow ? replaceIndex : undefined),
     };
@@ -1013,7 +1007,6 @@ export function handleResultMessage(
     ...(turnWasInterrupted ? { interrupted: true } : {}),
     ...(resultTurnRoute?.threadKey ? { threadKey: resultTurnRoute.threadKey } : {}),
     ...(resultTurnRoute?.questId ? { questId: resultTurnRoute.questId } : {}),
-    ...(session.state.slackThreadChild?.threadId ? { slackThreadId: session.state.slackThreadChild.threadId } : {}),
   };
   const turnMetrics = computeSessionTurnMetrics(session.messageHistory, provisionalResultBrowserMsg);
   session.state.total_cost_usd = msg.total_cost_usd;

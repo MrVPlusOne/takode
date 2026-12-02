@@ -200,7 +200,7 @@ describe("MessageBubble timestamp menu affordances", () => {
       timestamp: ts,
       historyIndex: 5,
     });
-    render(<MessageBubble message={msg} showSideChatActions={false} />);
+    render(<MessageBubble message={msg} />);
 
     const trigger = screen.getByTestId("message-time-assistant-menu");
     fireEvent.mouseEnter(trigger);

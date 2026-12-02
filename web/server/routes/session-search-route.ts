@@ -44,7 +44,7 @@ export function registerSessionSearchRoute(api: Hono, deps: SessionSearchRouteDe
     const docs: SessionSearchDocument[] = sessions.flatMap((s) => {
       const bridgeSession = wsBridge.getSession(s.sessionId);
       const bridge = bridgeSession?.state;
-      if (s.hidden === true || bridge?.hidden === true || bridge?.slackThreadChild) return [];
+      if (s.hidden === true || bridge?.hidden === true) return [];
       return [
         {
           sessionId: s.sessionId,

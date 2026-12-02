@@ -180,27 +180,13 @@ describe("handleMessage: session_init", () => {
     expect(state.sdkSessions[0]?.name).toBe("Leader 7");
   });
 
-  it("keeps direct Side Chat child WebSocket snapshots out of sidebar projection", () => {
+  it("keeps direct WebSocket snapshots of hidden child sessions out of sidebar projection", () => {
+    // A hidden child (such as a delegate) is never in the session list, so connecting to it
+    // directly must not make it a sidebar row.
     wsModule.connectSession("root");
     fireMessage({
       type: "session_init",
-      session: {
-        ...makeSession("root"),
-        slackThreads: {
-          "st-1": {
-            id: "st-1",
-            rootSessionId: "root",
-            childSessionId: "hidden-child",
-            anchorMessageId: "assistant-1",
-            anchorHistoryIndex: 1,
-            anchorPreview: "Root reply",
-            createdAt: 100,
-            updatedAt: 100,
-            messageCount: 0,
-            seeded: false,
-          },
-        },
-      },
+      session: makeSession("root"),
     });
     useStore.getState().setSdkSessions([
       {

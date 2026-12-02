@@ -78,7 +78,6 @@ export function compactRejectedCodexInputForBrowser(input: PendingCodexInput): P
     ...(compacted.threadKey ? { threadKey: compacted.threadKey } : {}),
     ...(compacted.questId ? { questId: compacted.questId } : {}),
     ...(compacted.threadRefs?.length ? { threadRefs: compacted.threadRefs } : {}),
-    ...(compacted.slackThreadId ? { slackThreadId: compacted.slackThreadId } : {}),
   };
 }
 

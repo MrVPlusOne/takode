@@ -22,7 +22,6 @@ export function registerSessionNotificationContextRoute(api: Hono, ctx: Pick<Rou
       entry.type === "user_message" &&
       !entry.agentSource &&
       !entry.codexSubagent &&
-      !entry.slackThreadId &&
       entry.replyContext?.notificationId === notification.id
         ? [{ content: entry.content }]
         : [],

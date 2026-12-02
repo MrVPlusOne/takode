@@ -27,7 +27,6 @@ interface FakeSession {
   archivedAt?: number;
   searchDataOnly?: boolean;
   hidden?: boolean;
-  sideChatOf?: string;
 }
 
 function ask(content: string, timestamp: number): BrowserIncomingMessage {
@@ -69,7 +68,6 @@ function setup(
           state: {
             treeGroupId: session.treeGroupId,
             hidden: session.hidden,
-            ...(session.sideChatOf ? { slackThreadChild: { rootSessionId: session.sideChatOf, threadId: "t1" } } : {}),
           },
         };
       },
@@ -192,20 +190,18 @@ describe("GET /takode/activity", () => {
     expect(body.unreadable).toEqual([{ session: 8, error: "corrupt history" }]);
   });
 
-  it("includes Side Chats in their root session's space but skips other hidden sessions", async () => {
-    const sideChat: FakeSession = {
-      sessionId: "s",
-      sessionNum: 5,
-      treeGroupId: "default",
-      history: [ask("Side question", 400)],
+  it("skips hidden sessions", async () => {
+    // Hidden sessions are delegate children an agent drives, not conversations the user had.
+    const delegate: FakeSession = {
+      sessionId: "d",
+      sessionNum: 6,
+      treeGroupId: "g-takode",
+      history: [ask("Delegated task", 400)],
       hidden: true,
-      sideChatOf: "t",
     };
-    const delegate: FakeSession = { ...sideChat, sessionId: "d", sessionNum: 6, sideChatOf: undefined };
-    const { get } = setup([takode, sideChat, delegate], "t");
+    const { get } = setup([takode, delegate], "t");
     const { body } = await get("");
-    expect(sessionNums(body)).toEqual([1, 5]);
-    expect(body.threads[1]).toMatchObject({ sessionName: "Side chat of #1", space: "Takode" });
+    expect(sessionNums(body)).toEqual([1]);
   });
 
   it("cuts each message to 1,000 characters by default and returns whole messages with full=1", async () => {

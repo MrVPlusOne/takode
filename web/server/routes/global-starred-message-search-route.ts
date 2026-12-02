@@ -20,7 +20,7 @@ export function registerGlobalStarredMessageSearchRoute(api: Hono, deps: GlobalS
     const docs: GlobalStarredMessageSearchDocument[] = launcher.listSessions().flatMap((session) => {
       const bridgeSession = wsBridge.getSession(session.sessionId);
       const state = bridgeSession?.state;
-      if (!bridgeSession || session.hidden === true || state?.hidden === true || state?.slackThreadChild) return [];
+      if (!bridgeSession || session.hidden === true || state?.hidden === true) return [];
       return [
         {
           sessionId: session.sessionId,

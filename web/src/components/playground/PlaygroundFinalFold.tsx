@@ -33,7 +33,7 @@ export function PlaygroundFinalFold() {
       selectedFeedWindowMessages: messages,
       threadResponseState: state,
     });
-    const sections = buildFeedSections(buildFeedModel(feed.messages, true, 0, undefined, null, undefined, true).turns);
+    const sections = buildFeedSections(buildFeedModel(feed.messages, true, 0, undefined, null, true).turns);
     const presentation = resolveThreadResponses(sections, state, threadKey, true, feed.messagesAvailableForDerivation);
     const turn = sections.at(-1)?.turns.at(-1);
     const fold = turn ? turnFinalFold(turn, collapsedPresentationForTurn(turn, presentation, null), EMPTY_IDS) : null;

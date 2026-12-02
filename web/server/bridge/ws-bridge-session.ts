@@ -82,7 +82,7 @@ export type CodexBridgeAdapter = BackendAdapter<CodexSessionMeta> &
   CurrentTurnIdAwareAdapter &
   RateLimitsAwareAdapter & {
     rollbackTurns: (numTurns: number) => Promise<void>;
-    forkThread?: (options?: { rollbackTurns?: number }) => Promise<string>;
+    forkThread?: () => Promise<string>;
     hasNativeCompactionRecovery?: () => boolean;
     waitForInitialMcpToolAvailability?: (timeoutMs?: number) => Promise<boolean>;
     waitForMcpToolAvailability?: (serverName: string, toolName: string, timeoutMs?: number) => Promise<boolean>;

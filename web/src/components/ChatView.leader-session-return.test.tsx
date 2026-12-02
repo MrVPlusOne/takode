@@ -221,7 +221,6 @@ vi.mock("./WorkBoardBar.js", () => ({
     </div>
   ),
 }));
-vi.mock("./SideChatPanel.js", () => ({ SideChatPanel: () => null }));
 vi.mock("./QuestInlineLink.js", () => ({
   QuestInlineLink: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
 }));

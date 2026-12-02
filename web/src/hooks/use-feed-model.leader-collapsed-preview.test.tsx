@@ -833,7 +833,7 @@ describe("explicit routed and Codex phase representative selection", () => {
       makeRoutedLeaderAssistant("a-commentary", "Operational follow-up", 3, "commentary"),
     ];
 
-    const mainTurn = buildFeedModel(messages, false, 0, undefined, undefined, undefined, true).turns[0];
+    const mainTurn = buildFeedModel(messages, false, 0, undefined, undefined, true).turns[0];
     const selectedTurn = buildFeedModel(messages, true).turns[0];
 
     expect(mainTurn.responseEntry).toMatchObject({ kind: "message", msg: { id: "a-response" } });
@@ -965,7 +965,7 @@ describe("explicit routed and Codex phase representative selection", () => {
       makePhasedAssistant("a-reminder-final", "Acknowledged the reminder", 4, "final_answer"),
     ];
 
-    const turn = buildFeedModel(messages, false, 0, undefined, undefined, undefined, true).turns[0];
+    const turn = buildFeedModel(messages, false, 0, undefined, undefined, true).turns[0];
 
     expect(turn.responseEntry).toMatchObject({ kind: "message", msg: { id: "a-user-final" } });
     expect(collapsedEntryIds(turn)).toEqual(["a-user-final", "activity"]);
@@ -980,7 +980,7 @@ describe("explicit routed and Codex phase representative selection", () => {
     ];
 
     const claudeTurn = buildFeedModel(messages).turns[0];
-    const codexLeaderTurn = buildFeedModel(messages, false, 0, undefined, undefined, undefined, true).turns[0];
+    const codexLeaderTurn = buildFeedModel(messages, false, 0, undefined, undefined, true).turns[0];
 
     expect(claudeTurn.responseEntry).toMatchObject({ kind: "message", msg: { id: "a-second" } });
     expect(codexLeaderTurn.responseEntry).toMatchObject({ kind: "message", msg: { id: "a-second" } });
@@ -998,7 +998,6 @@ describe("explicit routed and Codex phase representative selection", () => {
       0,
       undefined,
       undefined,
-      undefined,
       true,
     ).turns[0];
 
@@ -1012,7 +1011,6 @@ describe("explicit routed and Codex phase representative selection", () => {
       [makePhasedAssistant("a-unanchored-final", "Unknown requester", 1, "final_answer")],
       false,
       0,
-      undefined,
       undefined,
       undefined,
       true,

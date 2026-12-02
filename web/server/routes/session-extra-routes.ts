@@ -2,7 +2,6 @@ import type { Hono } from "hono";
 import type { RouteContext } from "./context.js";
 import { registerSessionConfigRoutes } from "./session-config-routes.js";
 import { registerSessionDelegateRoutes } from "./session-delegate-routes.js";
-import { registerSessionSideChatRoutes } from "./session-side-chat-routes.js";
 import { registerSessionReadAloudRoute } from "./session-read-aloud-route.js";
 import { registerSessionCodexNativeSubagentRoutes } from "./session-codex-native-subagent-routes.js";
 import {
@@ -36,7 +35,6 @@ export function registerSessionExtraRoutes(
       console.warn(`[viewport-handoff] Failed to remove state for ${sessionId.slice(0, 8)}:`, error);
     });
   });
-  registerSessionSideChatRoutes(api, { launcher, wsBridge, resolveId });
   registerSessionReadAloudRoute(api, { wsBridge, resolveId });
   registerSessionDelegateRoutes(api, {
     launcher,

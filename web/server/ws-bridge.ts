@@ -115,12 +115,6 @@ import {
 import { pauseSessionForDelivery, unpauseSessionForDelivery } from "./bridge/session-pause-delivery.js";
 import { resumeRecoveryDeliveryTransfers } from "./bridge/recovery-delivery-transfer.js";
 import { getRecoveryDeliveryTransferDepsForBridge } from "./bridge/ws-bridge-recovery-delivery-transfer-deps.js";
-import {
-  routeSideChatUserMessage as routeSideChatUserMessageController,
-  syncSideChatRecord as syncSideChatRecordController,
-  syncSideChatRecordForChild as syncSideChatRecordForChildController,
-  type SideChatBridgeDeps,
-} from "./side-chat-bridge.js";
 import { attachClaudeSdkAdapterLifecycle } from "./bridge/claude-sdk-adapter-lifecycle-controller.js";
 import { flushQueuedMessagesToCodexAdapter as flushQueuedMessagesToCodexAdapterController } from "./bridge/codex-adapter-browser-message-controller.js";
 import {
@@ -393,12 +387,6 @@ export class WsBridge {
     getLastMessagePreviewAt: (sessionId) => this.sessions.get(sessionId)?.lastMessagePreviewAt,
     persistSession: (session) => this.persistSession(session),
   });
-  private sideChatBridgeDeps: SideChatBridgeDeps = {
-    sessions: this.sessions,
-    getBrowserRoutingDeps: () => this.getBrowserRoutingDeps(),
-    broadcastToBrowsers: (session, msg) => this.broadcastToBrowsers(session, msg),
-    persistSession: (session) => this.persistSession(session),
-  };
   /** Per-session serialization chain for externally injected/browser-routed messages.
    *  Preserves send order across async image ingestion without blocking other sessions. */
   private sessionRouteChains = new Map<string, Promise<void>>();
@@ -1031,43 +1019,6 @@ export class WsBridge {
 
   invalidateAllSessionProjections(): void {
     this.syncedProjections.invalidateAllSessions();
-  }
-
-  syncSideChatRecord(rootSessionId: string, threadId: string): boolean {
-    return syncSideChatRecordController(this.sideChatBridgeDeps, rootSessionId, threadId);
-  }
-
-  /** @deprecated Use syncSideChatRecord. Kept for older internal callers during the Side Chat rename. */
-  syncSlackThreadRecord(rootSessionId: string, threadId: string): boolean {
-    return this.syncSideChatRecord(rootSessionId, threadId);
-  }
-
-  syncSideChatRecordForChild(childSession: Session): boolean {
-    return syncSideChatRecordForChildController(this.sideChatBridgeDeps, childSession);
-  }
-
-  /** @deprecated Use syncSideChatRecordForChild. Kept for older internal callers during the Side Chat rename. */
-  syncSlackThreadRecordForChild(childSession: Session): boolean {
-    return this.syncSideChatRecordForChild(childSession);
-  }
-
-  async routeSideChatUserMessage(
-    rootSessionId: string,
-    threadId: string,
-    content: string,
-    options?: { clientMsgId?: string },
-  ): Promise<{ ok: true; childSessionId: string } | { ok: false; error: string }> {
-    return routeSideChatUserMessageController(this.sideChatBridgeDeps, rootSessionId, threadId, content, options);
-  }
-
-  /** @deprecated Use routeSideChatUserMessage. Kept for older internal callers during the Side Chat rename. */
-  async routeSlackThreadUserMessage(
-    rootSessionId: string,
-    threadId: string,
-    content: string,
-    options?: { clientMsgId?: string },
-  ): Promise<{ ok: true; childSessionId: string } | { ok: false; error: string }> {
-    return this.routeSideChatUserMessage(rootSessionId, threadId, content, options);
   }
 
   async setSessionPermissionMode(sessionId: string, mode: string): Promise<boolean> {

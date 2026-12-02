@@ -956,9 +956,9 @@ export class CodexAdapter
     }
   }
 
-  async forkThread(options: { rollbackTurns?: number } = {}): Promise<string> {
+  async forkThread(): Promise<string> {
     if (!this.threadId) throw new Error("No Codex thread started yet");
-    return forkCodexThread(this.transport, this.buildThreadParams({ threadId: this.threadId }), options.rollbackTurns);
+    return forkCodexThread(this.transport, this.buildThreadParams({ threadId: this.threadId }));
   }
 
   // ── Initialization ──────────────────────────────────────────────────────

@@ -19,7 +19,6 @@ export interface PermissionPipelineSession {
   state: {
     permissionMode?: string;
     cwd?: string;
-    slackThreadChild?: { readOnly?: boolean } | null;
   };
   pendingPermissions: Map<string, PermissionRequest>;
 }
@@ -74,19 +73,6 @@ export const ACCEPT_EDITS_AUTO_APPROVE: ReadonlySet<string> = new Set([
   "Skill",
 ]);
 
-const THREAD_READ_ONLY_MUTATING_TOOLS: ReadonlySet<string> = new Set([
-  "Edit",
-  "Write",
-  "MultiEdit",
-  "NotebookEdit",
-  "TodoWrite",
-  "apply_patch",
-  "functions.apply_patch",
-]);
-
-const THREAD_READ_ONLY_BASH_WRITE_RE =
-  /(?:^|[;&|]\s*)(?:(?:echo|printf|cat)\b[^;&|]*>\s*|tee\b|sed\s+-i\b|perl\s+-pi\b|touch\b|rm\b|mv\b|cp\b|mkdir\b|rmdir\b|chmod\b|chown\b|ln\b|truncate\b|dd\b|install\b|bun\s+(?:add|install|update|remove)\b|npm\s+(?:install|i|update|uninstall|remove|ci)\b|pnpm\s+(?:install|add|update|remove)\b|yarn\s+(?:install|add|remove|upgrade)\b|git\s+(?:checkout|switch|reset|clean|commit|merge|rebase|pull|push|add|restore)\b)/i;
-
 function shouldModeAutoApprove(permissionMode: string | undefined, toolName: string): boolean {
   return (
     !NEVER_AUTO_APPROVE.has(toolName) &&
@@ -108,33 +94,9 @@ function toPermissionRequest(request: IncomingPermissionRequest): PermissionRequ
   };
 }
 
-function getHardDeniedPermission<S extends PermissionPipelineSession>(
-  session: S,
+function getHardDeniedPermission(
   perm: PermissionRequest,
 ): Extract<PermissionPipelineResult, { kind: "hard_denied" }> | null {
-  if (session.state.slackThreadChild?.readOnly) {
-    if (THREAD_READ_ONLY_MUTATING_TOOLS.has(perm.tool_name)) {
-      return {
-        kind: "hard_denied",
-        request: perm,
-        message:
-          "Thread turns are read-only. Continue in the root conversation or a normal quest workflow to edit files.",
-        reminder: "This Side Chat workspace is read-only for repository and file state.",
-      };
-    }
-    if (perm.tool_name === "Bash") {
-      const command = String(perm.input.command ?? "");
-      if (!command.trim() || THREAD_READ_ONLY_BASH_WRITE_RE.test(command)) {
-        return {
-          kind: "hard_denied",
-          request: perm,
-          message:
-            "Thread turns are read-only. This shell command may mutate repository or file state, so it cannot be allowed here.",
-          reminder: "Use read-only shell commands in this thread, or move edit work to the root conversation.",
-        };
-      }
-    }
-  }
   if (perm.tool_name !== "Bash") return null;
   // Sub-agents may sleep: only the session itself must stay responsive.
   if (perm.agent_id) return null;
@@ -158,7 +120,7 @@ export function handlePermissionRequest<S extends PermissionPipelineSession>(
   const perm = toPermissionRequest(request);
   const toolName = perm.tool_name;
 
-  const hardDenied = getHardDeniedPermission(session, perm);
+  const hardDenied = getHardDeniedPermission(perm);
   if (hardDenied) return hardDenied;
 
   if (options.enableModeAutoApprove !== false && shouldModeAutoApprove(session.state.permissionMode, toolName)) {

@@ -96,18 +96,6 @@ export interface LaunchOptions {
   memorySessionSpaceSlug?: string;
   /** Env profile slug used to resolve launch env, matching normal session creation. */
   envSlug?: string;
-  /** Env keys removed after env profile resolution and before fresh session identity injection. */
-  blockedEnvKeys?: string[];
-  /** Side Chat id for hidden thread sessions; persisted under the legacy slackThreadId field. */
-  sideChatId?: string;
-  /** Backward-compatible alias for sideChatId. */
-  slackThreadId?: string;
-  sideChatAnchorMessageId?: string;
-  slackThreadAnchorMessageId?: string;
-  sideChatAnchorHistoryIndex?: number;
-  slackThreadAnchorHistoryIndex?: number;
-  sideChatReadOnly?: boolean;
-  slackThreadReadOnly?: boolean;
   /** Hidden implementation session omitted from normal session lists. */
   hidden?: boolean;
   /** Starts a leader's Scribe: the leader's session ID (see `SdkSessionInfo.scribeFor`). */
