@@ -88,8 +88,8 @@ describe("SettingsPage groups and search", () => {
 
     const sessionsSection = settingsSection("Sessions");
     expect(sessionsSection).toBeVisible();
-    expect(within(sessionsSection).getByRole("heading", { name: "Worker Defaults" })).toBeVisible();
-    expect(within(sessionsSection).getByRole("heading", { name: "Leader Defaults" })).toBeVisible();
+    expect(within(sessionsSection).getByRole("heading", { name: "Session Defaults" })).toBeVisible();
+    expect(within(sessionsSection).getByRole("checkbox", { name: "Use same as worker defaults" })).toBeVisible();
     expect(settingsSection("Notifications")).not.toBeVisible();
   });
 

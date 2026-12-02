@@ -96,18 +96,24 @@ describe("SettingsSessionDefaultsSection", () => {
     mockUpdateSettings.mockImplementation(async (patch) => ({ sessionDefaults: patch.sessionDefaults }));
   });
 
-  it("presents worker and leader defaults while keeping the context estimate global", async () => {
+  it("groups settings in one card per backend and keeps the context estimate global", async () => {
     render(<SettingsSessionDefaultsSection sessionDefaults={loadedDefaults} />);
 
     expect(await screen.findByRole("heading", { name: "Session Defaults" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Worker Defaults" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Leader Defaults" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Global Context Estimate" })).toBeInTheDocument();
-    expect(screen.getAllByText("Usable context estimate")).toHaveLength(1);
-    expect(screen.getByLabelText("Codex usable context estimate percent")).toHaveValue(95);
+    // Each backend has its own card, in the app's usual backend order.
+    const cards = screen.getAllByRole("region").map((region) => region.getAttribute("aria-label"));
+    expect(cards).toEqual(["Claude defaults", "Codex defaults", "Antigravity defaults"]);
+    // Every control has a visible label, not only an accessible name.
+    const antigravity = screen.getByRole("region", { name: "Antigravity defaults" });
+    expect(within(antigravity).getByText("Model")).toBeInTheDocument();
+    expect(within(antigravity).getByText("Reasoning effort")).toBeInTheDocument();
+    expect(within(antigravity).getByText("Permission mode")).toBeInTheDocument();
+    // The estimate is one value for both roles, inside the Codex card.
+    const codex = screen.getByRole("region", { name: "Codex defaults" });
+    expect(within(codex).getByLabelText("Codex usable context estimate percent")).toHaveValue(95);
     expect(screen.getByLabelText("Worker defaults Codex model")).toHaveValue("gpt-5.4");
-    expect(screen.getByLabelText("Leader defaults Codex model")).toBeDisabled();
-    expect(screen.getByLabelText("Leader defaults Codex model")).toHaveValue("gpt-5.4");
+    // Leaders share the worker values here, so there is no second, greyed-out copy of them.
+    expect(screen.queryByLabelText("Leader defaults Codex model")).not.toBeInTheDocument();
   });
 
   it("retains independent leader values while shared defaults are re-enabled", async () => {
@@ -116,11 +122,10 @@ describe("SettingsSessionDefaultsSection", () => {
 
     fireEvent.click(shareToggle);
     await waitFor(() => expect(screen.getByLabelText("Leader defaults Codex model")).toHaveValue("gpt-5.6-sol"));
-    expect(screen.getByLabelText("Leader defaults Codex model")).toBeEnabled();
 
     fireEvent.change(screen.getByLabelText("Leader defaults Codex reasoning effort"), { target: { value: "low" } });
     fireEvent.click(shareToggle);
-    expect(screen.getByLabelText("Leader defaults Codex model")).toHaveValue("gpt-5.4");
+    expect(screen.queryByLabelText("Leader defaults Codex model")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save Defaults" }));
     await waitFor(() =>
       expect(mockUpdateSettings).toHaveBeenCalledWith({
@@ -188,11 +193,9 @@ describe("SettingsSessionDefaultsSection", () => {
       />,
     );
 
-    const workerControls = document.getElementById("worker-default-controls");
-    expect(workerControls).not.toBeNull();
-    expect(
-      await within(workerControls!).findByText(/Selected model metadata reports 300 K tokens raw max/i),
-    ).toBeInTheDocument();
+    // The worker's 500 K exceeds GPT-5.4's metadata; leaders share the worker values, so it shows once.
+    const codex = screen.getByRole("region", { name: "Codex defaults" });
+    expect(await within(codex).findAllByText(/Selected model metadata reports 300 K tokens raw max/i)).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Save Defaults" })).toBeEnabled();
   });
 
@@ -217,7 +220,7 @@ describe("SettingsSessionDefaultsSection", () => {
   });
 
   it("offers Antigravity defaults from Copilot's Gemini models with Antigravity's own modes and levels", async () => {
-    // Antigravity sessions take neither Claude's models nor its Plan or Auto modes, so they get their own column.
+    // Antigravity sessions take neither Claude's models nor its Plan or Auto modes, so they get their own card.
     render(<SettingsSessionDefaultsSection sessionDefaults={loadedDefaults} />);
     const model = await screen.findByLabelText("Worker defaults Antigravity model");
     await waitFor(() => expect(within(model).getByRole("option", { name: "Gemini 4 Hydrogen" })).toBeInTheDocument());
@@ -252,5 +255,27 @@ describe("SettingsSessionDefaultsSection", () => {
         }),
       }),
     );
+  });
+
+  it("explains an empty Codex context capacity once per card, not under each role", async () => {
+    // Both roles have no override; the shared explanation is the card's note, and only set values get a preview.
+    render(
+      <SettingsSessionDefaultsSection
+        sessionDefaults={{
+          ...loadedDefaults,
+          codex: { ...loadedDefaults.codex, maxContextLength: null },
+          leader: { ...loadedDefaults.leader, codex: { ...loadedDefaults.leader.codex, maxContextLength: null } },
+          leaderUsesWorkerDefaults: false,
+        }}
+      />,
+    );
+    const codex = await screen.findByRole("region", { name: "Codex defaults" });
+    expect(within(codex).getAllByText(/empty leaves the selected model's usable capacity unchanged/i)).toHaveLength(1);
+    expect(within(codex).queryByText(/Targets .* usable capacity/)).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Leader defaults Codex usable context capacity"), {
+      target: { value: "200000" },
+    });
+    expect(within(codex).getAllByText(/Targets .* usable capacity/)).toHaveLength(1);
   });
 });

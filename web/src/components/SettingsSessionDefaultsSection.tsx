@@ -1,353 +1,21 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { api, type BackendModelInfo } from "../api.js";
 import {
-  getAntigravityReasoningEffortOptions,
-  getClaudePermissionMenuOptions,
-  getCodexReasoningEffortOptions,
-  getModelsForBackend,
-  labelForReasoningEffort,
-  toModelOptions,
-  type ModelOption,
-} from "../utils/backends.js";
-import {
-  contextWindowLimitWarning,
-  contextWindowPreview,
-  effectiveContextPercentForModel,
-} from "../utils/context-window.js";
-import {
-  CLAUDE_1M_CONTEXT_TOKENS,
   CODEX_DEFAULT_EFFECTIVE_CONTEXT_WINDOW_PERCENT,
-  CLAUDE_REASONING_EFFORTS,
   DEFAULT_SESSION_DEFAULTS,
   normalizeSessionDefaults,
   workerSessionRoleDefaults,
   type SessionDefaultsSettings,
   type SessionRoleDefaults,
 } from "../../shared/session-defaults.js";
-import { DEFAULT_ANTIGRAVITY_MODEL } from "../../shared/backend-defaults.js";
-
-const inputClass =
-  "w-full px-3 py-2.5 text-sm bg-cc-input-bg border border-cc-border rounded-lg text-cc-fg focus:outline-none focus:border-cc-primary/60 disabled:cursor-not-allowed disabled:opacity-60";
-
-function modelOptions(
-  backend: "claude" | "codex" | "antigravity",
-  models: BackendModelInfo[],
-  currentModel: string,
-): ModelOption[] {
-  const fallback = getModelsForBackend(backend);
-  // Antigravity's fallback lists real models and no "Default": an empty saved model means Gemini 4 Neon.
-  const antigravity = backend === "antigravity";
-  const dynamic = models.length ? toModelOptions(models) : antigravity ? fallback : [];
-  const neonLabel = fallback.find((option) => option.value === DEFAULT_ANTIGRAVITY_MODEL)?.label;
-  const defaultOption = antigravity
-    ? { value: "", label: `Default (${neonLabel})`, icon: "" }
-    : fallback.find((option) => option.value === "");
-  const merged = defaultOption ? [defaultOption, ...dynamic.filter((option) => option.value !== "")] : dynamic;
-  if (currentModel && !merged.some((option) => option.value === currentModel)) {
-    merged.push({ value: currentModel, label: currentModel, icon: "" });
-  }
-  return merged;
-}
-
-function numberInputValue(value: number | null): string {
-  return value ? String(value) : "";
-}
-
-function parseOptionalPositiveInteger(value: string): number | null {
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  const numeric = Number(trimmed);
-  return Number.isSafeInteger(numeric) && numeric > 0 ? numeric : null;
-}
-
-function parsePercent(value: string): number {
-  const numeric = parseOptionalPositiveInteger(value);
-  return numeric && numeric >= 1 && numeric <= 100 ? numeric : CODEX_DEFAULT_EFFECTIVE_CONTEXT_WINDOW_PERCENT;
-}
-
-interface RoleDefaultsEditorProps {
-  id: string;
-  label: string;
-  defaults: SessionRoleDefaults;
-  codexModels: BackendModelInfo[];
-  claudeModels: BackendModelInfo[];
-  antigravityModels: BackendModelInfo[];
-  effectiveContextWindowPercent: number;
-  disabled?: boolean;
-  onChange: (defaults: SessionRoleDefaults) => void;
-}
-
-function RoleDefaultsEditor({
-  id,
-  label,
-  defaults,
-  codexModels,
-  claudeModels,
-  antigravityModels,
-  effectiveContextWindowPercent,
-  disabled = false,
-  onChange,
-}: RoleDefaultsEditorProps) {
-  const codexModelOptions = useMemo(
-    () => modelOptions("codex", codexModels, defaults.codex.model),
-    [codexModels, defaults.codex.model],
-  );
-  const claudeModelOptions = useMemo(
-    () => modelOptions("claude", claudeModels, defaults.claude.model),
-    [claudeModels, defaults.claude.model],
-  );
-  const antigravityModelOptions = useMemo(
-    () => modelOptions("antigravity", antigravityModels, defaults.antigravity.model),
-    [antigravityModels, defaults.antigravity.model],
-  );
-  const antigravityReasoningOptions = getAntigravityReasoningEffortOptions(
-    antigravityModelOptions,
-    defaults.antigravity.model || DEFAULT_ANTIGRAVITY_MODEL,
-    defaults.antigravity.reasoningEffort,
-  ).filter((option) => option.value);
-  const selectedCodexModel = codexModels.find((model) => model.value === defaults.codex.model);
-  const selectedCodexModelOption = codexModelOptions.find((option) => option.value === defaults.codex.model);
-  const codexServiceTiers = selectedCodexModel?.serviceTiers ?? [];
-  const codexReasoningOptions = getCodexReasoningEffortOptions({
-    modelOptions: codexModelOptions,
-    model: defaults.codex.model,
-    currentEffort: defaults.codex.reasoningEffort,
-    includeDefault: false,
-  });
-  const codexEffectivePercent = effectiveContextPercentForModel(
-    selectedCodexModelOption,
-    effectiveContextWindowPercent,
-  );
-  const codexContextWarning = contextWindowLimitWarning(defaults.codex.maxContextLength, selectedCodexModelOption, {
-    effectivePercent: codexEffectivePercent,
-  });
-
-  return (
-    <fieldset
-      id={id}
-      disabled={disabled}
-      aria-disabled={disabled}
-      className={`grid gap-4 rounded-xl border border-cc-border p-4 lg:grid-cols-2 ${disabled ? "opacity-70" : ""}`}
-    >
-      <legend className="sr-only">{label}</legend>
-      <div className="space-y-3">
-        <div className="text-xs font-semibold uppercase tracking-[0.12em] text-cc-muted">Codex</div>
-        <select
-          aria-label={`${label} Codex model`}
-          value={defaults.codex.model}
-          onChange={(event) =>
-            onChange({
-              ...defaults,
-              codex: { ...defaults.codex, model: event.target.value, serviceTier: null },
-            })
-          }
-          className={inputClass}
-        >
-          {codexModelOptions.map((option) => (
-            <option key={option.value || "default"} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label={`${label} Codex speed`}
-          value={defaults.codex.serviceTier ?? ""}
-          onChange={(event) =>
-            onChange({ ...defaults, codex: { ...defaults.codex, serviceTier: event.target.value || null } })
-          }
-          className={inputClass}
-        >
-          <option value="">Standard</option>
-          {codexServiceTiers.map((tier) => (
-            <option key={tier.id} value={tier.id}>
-              {tier.name || tier.id}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label={`${label} Codex reasoning effort`}
-          value={defaults.codex.reasoningEffort}
-          onChange={(event) =>
-            onChange({ ...defaults, codex: { ...defaults.codex, reasoningEffort: event.target.value } })
-          }
-          className={inputClass}
-        >
-          <option value="">Backend default</option>
-          {codexReasoningOptions.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-        <label className="flex items-center justify-between gap-3 rounded-lg bg-cc-hover px-3 py-2 text-sm text-cc-fg">
-          <span>Internet access</span>
-          <input
-            aria-label={`${label} Codex internet access`}
-            type="checkbox"
-            checked={defaults.codex.internetAccess}
-            onChange={(event) =>
-              onChange({ ...defaults, codex: { ...defaults.codex, internetAccess: event.target.checked } })
-            }
-          />
-        </label>
-        <input
-          aria-label={`${label} Codex usable context capacity`}
-          type="number"
-          min={1}
-          value={numberInputValue(defaults.codex.maxContextLength)}
-          onChange={(event) =>
-            onChange({
-              ...defaults,
-              codex: { ...defaults.codex, maxContextLength: parseOptionalPositiveInteger(event.target.value) },
-            })
-          }
-          placeholder="No override"
-          className={inputClass}
-        />
-        <p className="text-xs text-cc-muted">
-          Desired usable Codex capacity in tokens. Empty leaves the selected model/backend default unchanged.
-        </p>
-        <p className="text-xs leading-relaxed text-cc-muted">
-          {contextWindowPreview(defaults.codex.maxContextLength, codexEffectivePercent)}
-        </p>
-        {codexContextWarning && (
-          <p className="rounded-lg border border-cc-warning/30 bg-cc-warning/10 px-3 py-2 text-xs leading-relaxed text-cc-fg">
-            {codexContextWarning}
-          </p>
-        )}
-      </div>
-
-      <div className="space-y-6">
-        <div className="space-y-3">
-          <div className="text-xs font-semibold uppercase tracking-[0.12em] text-cc-muted">Claude</div>
-          <select
-            aria-label={`${label} Claude model`}
-            value={defaults.claude.model}
-            onChange={(event) => onChange({ ...defaults, claude: { ...defaults.claude, model: event.target.value } })}
-            className={inputClass}
-          >
-            {claudeModelOptions.map((option) => (
-              <option key={option.value || "default"} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label={`${label} Claude permission mode`}
-            value={defaults.claude.permissionMode}
-            onChange={(event) =>
-              onChange({ ...defaults, claude: { ...defaults.claude, permissionMode: event.target.value } })
-            }
-            className={inputClass}
-          >
-            <option value="">Backend default</option>
-            {getClaudePermissionMenuOptions(defaults.claude.permissionMode).map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label={`${label} Claude reasoning effort`}
-            value={defaults.claude.reasoningEffort}
-            onChange={(event) =>
-              onChange({
-                ...defaults,
-                claude: {
-                  ...defaults.claude,
-                  reasoningEffort: event.target.value as typeof defaults.claude.reasoningEffort,
-                },
-              })
-            }
-            className={inputClass}
-          >
-            <option value="">Backend default</option>
-            {CLAUDE_REASONING_EFFORTS.map((value) => (
-              <option key={value} value={value}>
-                {labelForReasoningEffort(value)}
-              </option>
-            ))}
-          </select>
-          <input
-            aria-label={`${label} Claude max context length`}
-            type="number"
-            min={1}
-            value={numberInputValue(defaults.claude.maxContextLength)}
-            onChange={(event) =>
-              onChange({
-                ...defaults,
-                claude: { ...defaults.claude, maxContextLength: parseOptionalPositiveInteger(event.target.value) },
-              })
-            }
-            placeholder="No override"
-            className={inputClass}
-          />
-          <p className="text-xs text-cc-muted">
-            Optional Claude context window in tokens. Empty leaves the backend default unchanged; currently supported
-            value: {CLAUDE_1M_CONTEXT_TOKENS.toLocaleString()}.
-          </p>
-        </div>
-
-        <div className="space-y-3">
-          <div className="text-xs font-semibold uppercase tracking-[0.12em] text-cc-muted">Antigravity</div>
-          <select
-            aria-label={`${label} Antigravity model`}
-            value={defaults.antigravity.model}
-            onChange={(event) =>
-              onChange({ ...defaults, antigravity: { ...defaults.antigravity, model: event.target.value } })
-            }
-            className={inputClass}
-          >
-            {antigravityModelOptions.map((option) => (
-              <option key={option.value || "default"} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label={`${label} Antigravity permission mode`}
-            value={defaults.antigravity.permissionMode}
-            onChange={(event) =>
-              onChange({ ...defaults, antigravity: { ...defaults.antigravity, permissionMode: event.target.value } })
-            }
-            className={inputClass}
-          >
-            <option value="">Backend default</option>
-            {getClaudePermissionMenuOptions(defaults.antigravity.permissionMode, "antigravity").map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label={`${label} Antigravity reasoning effort`}
-            value={defaults.antigravity.reasoningEffort}
-            onChange={(event) =>
-              onChange({
-                ...defaults,
-                antigravity: {
-                  ...defaults.antigravity,
-                  reasoningEffort: event.target.value as typeof defaults.antigravity.reasoningEffort,
-                },
-              })
-            }
-            className={inputClass}
-          >
-            <option value="">Backend default</option>
-            {antigravityReasoningOptions.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          <p className="text-xs text-cc-muted">
-            Copilot&apos;s Gemini models. A level the model lacks is lowered to the nearest one it has.
-          </p>
-        </div>
-      </div>
-    </fieldset>
-  );
-}
+import {
+  backendFields,
+  backendNote,
+  defaultsInputClass,
+  DEFAULTS_BACKENDS,
+  type BackendModelLists,
+  type DefaultsBackend,
+} from "./session-defaults-fields.js";
 
 interface SettingsSessionDefaultsSectionProps {
   isActive?: boolean;
@@ -355,15 +23,18 @@ interface SettingsSessionDefaultsSectionProps {
   onSaved?: (defaults: SessionDefaultsSettings) => void;
 }
 
+/**
+ * Worker and leader defaults for new sessions: one card per backend, each setting a row
+ * with the worker and leader values side by side. While leaders use the worker defaults,
+ * a card shows one value column for both.
+ */
 export function SettingsSessionDefaultsSection({
   isActive = true,
   sessionDefaults,
   onSaved,
 }: SettingsSessionDefaultsSectionProps) {
   const [defaults, setDefaults] = useState<SessionDefaultsSettings>(() => normalizeSessionDefaults(sessionDefaults));
-  const [codexModels, setCodexModels] = useState<BackendModelInfo[]>([]);
-  const [claudeModels, setClaudeModels] = useState<BackendModelInfo[]>([]);
-  const [antigravityModels, setAntigravityModels] = useState<BackendModelInfo[]>([]);
+  const [models, setModels] = useState<BackendModelLists>({ claude: [], codex: [], antigravity: [] });
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState("");
@@ -376,41 +47,53 @@ export function SettingsSessionDefaultsSection({
   useEffect(() => {
     if (!isActive) return;
     let cancelled = false;
-    api
-      .getBackendModels("codex")
-      .then((models) => {
-        if (!cancelled) setCodexModels(models);
-      })
-      .catch(() => {});
-    api
-      .getBackendModels("claude")
-      .then((models) => {
-        if (!cancelled) setClaudeModels(models);
-      })
-      .catch(() => {});
-    api
-      .getBackendModels("antigravity")
-      .then((models) => {
-        if (!cancelled) setAntigravityModels(models);
-      })
-      .catch(() => {});
+    for (const { id } of DEFAULTS_BACKENDS) {
+      api
+        .getBackendModels(id)
+        .then((list: BackendModelInfo[]) => {
+          if (!cancelled) setModels((current) => ({ ...current, [id]: list }));
+        })
+        .catch(() => {});
+    }
     return () => {
       cancelled = true;
     };
   }, [isActive]);
 
-  const workerDefaults = workerSessionRoleDefaults(defaults);
-  const displayedLeaderDefaults = defaults.leaderUsesWorkerDefaults ? workerDefaults : defaults.leader;
+  const shared = defaults.leaderUsesWorkerDefaults;
+  const contextPercent = defaults.codex.effectiveContextWindowPercent;
 
-  function updateWorker(next: SessionRoleDefaults) {
+  function edit(update: (current: SessionDefaultsSettings) => SessionDefaultsSettings) {
     setDirty(true);
-    setDefaults((current) => ({
-      ...current,
-      codex: { ...next.codex, effectiveContextWindowPercent: current.codex.effectiveContextWindowPercent },
-      claude: next.claude,
-      antigravity: next.antigravity,
-    }));
+    setDefaults(update);
   }
+
+  const fieldsFor = (backend: DefaultsBackend, role: "worker" | "leader") =>
+    role === "worker"
+      ? backendFields({
+          backend,
+          roleId: "worker-defaults",
+          roleLabel: "Worker defaults",
+          defaults: workerSessionRoleDefaults(defaults),
+          models,
+          effectiveContextWindowPercent: contextPercent,
+          onChange: (next: SessionRoleDefaults) =>
+            edit((current) => ({
+              ...current,
+              codex: { ...next.codex, effectiveContextWindowPercent: current.codex.effectiveContextWindowPercent },
+              claude: next.claude,
+              antigravity: next.antigravity,
+            })),
+        })
+      : backendFields({
+          backend,
+          roleId: "leader-defaults",
+          roleLabel: "Leader defaults",
+          defaults: defaults.leader,
+          models,
+          effectiveContextWindowPercent: contextPercent,
+          onChange: (leader) => edit((current) => ({ ...current, leader })),
+        });
 
   async function save() {
     setSaving(true);
@@ -431,6 +114,22 @@ export function SettingsSessionDefaultsSection({
     }
   }
 
+  // Wide cards put the label beside a Workers and a Leaders column. Narrow ones (phones) put the
+  // label above and each role on its own line, so long model names are never cut off.
+  const layout = shared
+    ? {
+        row: "grid gap-y-1.5 @lg:grid-cols-[minmax(0,9rem)_minmax(0,22rem)] @lg:gap-x-4",
+        heading: "",
+        value: "",
+      }
+    : {
+        row: "grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 @lg:grid-cols-[minmax(0,9rem)_minmax(0,1fr)_minmax(0,1fr)]",
+        heading: "col-span-2 @lg:col-span-1",
+        value: "col-span-2 @lg:col-span-1",
+      };
+  const labelClass = `${layout.heading} block text-xs font-medium text-cc-fg @lg:pt-2.5`;
+  const roleCaption = "pt-2.5 text-xs text-cc-muted @lg:hidden";
+
   return (
     <div className="border-b border-cc-border pb-4 space-y-4" data-settings-item-id="session-defaults">
       <div>
@@ -440,95 +139,102 @@ export function SettingsSessionDefaultsSection({
         </p>
       </div>
 
-      <section className="space-y-2" aria-labelledby="worker-defaults-heading">
-        <div>
-          <h4 id="worker-defaults-heading" className="text-sm font-medium text-cc-fg">
-            Worker Defaults
-          </h4>
-          <p className="mt-0.5 text-xs text-cc-muted">Used by worker and other non-leader sessions.</p>
-        </div>
-        <RoleDefaultsEditor
-          id="worker-default-controls"
-          label="Worker defaults"
-          defaults={workerDefaults}
-          codexModels={codexModels}
-          claudeModels={claudeModels}
-          antigravityModels={antigravityModels}
-          effectiveContextWindowPercent={defaults.codex.effectiveContextWindowPercent}
-          onChange={updateWorker}
-        />
-      </section>
-
-      <section className="space-y-2" aria-labelledby="leader-defaults-heading">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h4 id="leader-defaults-heading" className="text-sm font-medium text-cc-fg">
-              Leader Defaults
-            </h4>
-            <p className="mt-0.5 text-xs text-cc-muted">Used only for newly created leader sessions.</p>
-          </div>
-          <label className="flex items-center gap-2 text-sm text-cc-fg">
-            <input
-              type="checkbox"
-              aria-controls="leader-default-controls"
-              checked={defaults.leaderUsesWorkerDefaults}
-              onChange={(event) => {
-                setDirty(true);
-                setDefaults((current) => ({ ...current, leaderUsesWorkerDefaults: event.target.checked }));
-              }}
-            />
-            <span>Use same as worker defaults</span>
-          </label>
-        </div>
-        {defaults.leaderUsesWorkerDefaults && (
-          <p className="rounded-lg bg-cc-hover px-3 py-2 text-xs text-cc-muted">
-            Leader sessions dynamically use the current Worker Defaults. Saved independent leader values are retained.
-          </p>
-        )}
-        <RoleDefaultsEditor
-          id="leader-default-controls"
-          label="Leader defaults"
-          defaults={displayedLeaderDefaults}
-          codexModels={codexModels}
-          claudeModels={claudeModels}
-          antigravityModels={antigravityModels}
-          effectiveContextWindowPercent={defaults.codex.effectiveContextWindowPercent}
-          disabled={defaults.leaderUsesWorkerDefaults}
-          onChange={(leader) => {
-            setDirty(true);
-            setDefaults((current) => ({ ...current, leader }));
-          }}
-        />
-      </section>
-
-      <section className="rounded-xl border border-cc-border p-4 space-y-2" aria-labelledby="context-estimate-heading">
-        <div>
-          <h4 id="context-estimate-heading" className="text-sm font-medium text-cc-fg">
-            Global Context Estimate
-          </h4>
-          <p className="mt-0.5 text-xs text-cc-muted">
-            Used for Codex context previews for both roles. It does not become a per-session launch override.
-          </p>
-        </div>
-        <label className="block max-w-sm space-y-1.5">
-          <span className="text-xs font-medium text-cc-muted">Usable context estimate</span>
+      <div className="space-y-1 rounded-xl bg-cc-hover px-3 py-2.5">
+        <label className="flex items-center gap-2 text-sm text-cc-fg">
           <input
-            aria-label="Codex usable context estimate percent"
-            type="number"
-            min={1}
-            max={100}
-            value={defaults.codex.effectiveContextWindowPercent}
+            type="checkbox"
+            checked={shared}
             onChange={(event) => {
-              setDirty(true);
-              setDefaults((current) => ({
-                ...current,
-                codex: { ...current.codex, effectiveContextWindowPercent: parsePercent(event.target.value) },
-              }));
+              const next = event.target.checked;
+              edit((current) => ({ ...current, leaderUsesWorkerDefaults: next }));
             }}
-            className={inputClass}
           />
+          <span>Use same as worker defaults</span>
         </label>
-      </section>
+        <p className="text-xs text-cc-muted">
+          {shared
+            ? "Workers and leaders start with the same settings. Leaders' own saved values are kept for when you turn this off."
+            : "Leaders start with their own settings. Worker values are used by workers and other non-leader sessions."}
+        </p>
+      </div>
+
+      {DEFAULTS_BACKENDS.map(({ id: backend, label: name }) => {
+        const workerFields = fieldsFor(backend, "worker");
+        const leaderFields = fieldsFor(backend, "leader");
+        return (
+          <section
+            key={backend}
+            aria-label={`${name} defaults`}
+            className="@container space-y-3 rounded-xl border border-cc-border p-4"
+          >
+            <div className={layout.row}>
+              <div className={`${layout.heading} text-xs font-semibold uppercase tracking-[0.12em] text-cc-muted`}>
+                {name}
+              </div>
+              {!shared && (
+                <>
+                  <div className="hidden text-xs text-cc-muted @lg:block">Workers</div>
+                  <div className="hidden text-xs text-cc-muted @lg:block">Leaders</div>
+                </>
+              )}
+            </div>
+            {workerFields.map((field, index) => {
+              const leaderField = leaderFields[index]!;
+              return (
+                <div key={field.key} className={layout.row}>
+                  <label htmlFor={field.controlId} className={labelClass}>
+                    {field.label}
+                  </label>
+                  {!shared && <span className={roleCaption}>Workers</span>}
+                  <div className="min-w-0 space-y-1.5">
+                    {field.control}
+                    {field.detail}
+                  </div>
+                  {!shared && (
+                    <>
+                      <span className={roleCaption}>Leaders</span>
+                      <div className="min-w-0 space-y-1.5">
+                        {leaderField.control}
+                        {leaderField.detail}
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+            })}
+            {backend === "codex" && (
+              <div className={layout.row}>
+                <label htmlFor="codex-context-estimate" className={labelClass}>
+                  Usable context estimate (%)
+                </label>
+                <div className={`${layout.value} min-w-0 space-y-1.5`}>
+                  <input
+                    id="codex-context-estimate"
+                    aria-label="Codex usable context estimate percent"
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={contextPercent}
+                    onChange={(event) => {
+                      const percent = parsePercent(event.target.value);
+                      edit((current) => ({
+                        ...current,
+                        codex: { ...current.codex, effectiveContextWindowPercent: percent },
+                      }));
+                    }}
+                    className={defaultsInputClass}
+                  />
+                  <p className="text-xs text-cc-muted">
+                    The share of a Codex model&apos;s context it can really use, for context previews of both roles. Not
+                    a launch setting.
+                  </p>
+                </div>
+              </div>
+            )}
+            <p className="text-xs text-cc-muted">{backendNote(backend)}</p>
+          </section>
+        );
+      })}
 
       {error && <div className="rounded-lg bg-cc-error/10 px-3 py-2 text-xs text-cc-error">{error}</div>}
       {saved && <div className="rounded-lg bg-cc-success/10 px-3 py-2 text-xs text-cc-success">Defaults saved.</div>}
@@ -548,4 +254,11 @@ export function SettingsSessionDefaultsSection({
       </div>
     </div>
   );
+}
+
+function parsePercent(value: string): number {
+  const numeric = Number(value.trim());
+  return Number.isSafeInteger(numeric) && numeric >= 1 && numeric <= 100
+    ? numeric
+    : CODEX_DEFAULT_EFFECTIVE_CONTEXT_WINDOW_PERCENT;
 }
