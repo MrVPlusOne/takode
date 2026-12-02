@@ -47,8 +47,11 @@ beforeEach(() => {
   configureRemoteMachines({ status: () => ({ online: hostOnline }) } as unknown as HostLinkManager);
 });
 
-afterEach(() => {
+afterEach(async () => {
   configureRemoteMachines(null);
+  // The session saves are still writing here. Removing their folder first made one fail and log after the file had
+  // ended, which Vitest reports as an unhandled error (seen on GitHub's Ubuntu runner).
+  await bridge.store!.flushAll();
   vi.useRealTimers();
   rmSync(tempDir, { recursive: true, force: true });
 });
