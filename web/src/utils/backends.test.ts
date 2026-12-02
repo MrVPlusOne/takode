@@ -266,6 +266,13 @@ describe("getClaudePermissionMenuOptions", () => {
     expect(values("auto")).not.toContain("dontAsk");
     expect(values("auto")).not.toContain("delegate");
   });
+
+  it("offers Antigravity its own modes, keeping an unoffered current mode visible", () => {
+    const values = (mode: string) => getClaudePermissionMenuOptions(mode, "antigravity").map((option) => option.value);
+    expect(values("default")).toEqual(["default", "acceptEdits", "bypassPermissions"]);
+    // A session saved in Plan still shows Plan until another mode is picked.
+    expect(values("plan")).toEqual(["default", "acceptEdits", "bypassPermissions", "plan"]);
+  });
 });
 
 describe("normalizeCodexPermissionMode", () => {

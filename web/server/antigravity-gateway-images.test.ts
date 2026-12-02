@@ -7,17 +7,18 @@ import sharp from "sharp";
 import { attachReadImages, resetReadImageCacheForTest } from "./antigravity-gateway-images.js";
 import { makeScreenshotLikePng } from "./test-fixtures/images.js";
 
-afterEach(() => resetReadImageCacheForTest());
+afterEach(() => {
+  resetReadImageCacheForTest();
+  vi.useRealTimers();
+});
+
+const session = { id: "session-1", cwd: "/w" };
 
 function readCall(id: string, path: string) {
-  return {
-    id,
-    type: "function",
-    function: { name: "read_file", arguments: JSON.stringify({ Path: path }) },
-  };
+  return { id, type: "function", function: { name: "read_file", arguments: JSON.stringify({ Path: path }) } };
 }
 
-function binaryResult(id: string, mimeType: string) {
+function binaryResult(id: string, mimeType = "image/png") {
   return {
     role: "tool",
     tool_call_id: id,
@@ -27,8 +28,26 @@ function binaryResult(id: string, mimeType: string) {
   };
 }
 
+/** A conversation where the agent read `paths` one per turn, each answered by a binary-image result. */
+function readsOf(paths: string[]) {
+  return {
+    messages: paths.flatMap((path, index) => [
+      { role: "assistant", content: null, tool_calls: [readCall(`c${index}`, path)] },
+      binaryResult(`c${index}`),
+    ]),
+  };
+}
+
+/** The parts of the messages the gateway added: "image" for an image, the text otherwise. */
+function imageParts(body: Record<string, any>): string[] {
+  return body.messages
+    .filter((message: any) => message.role === "user" && Array.isArray(message.content))
+    .flatMap((message: any) => message.content)
+    .map((part: any) => (part.type === "image_url" ? "image" : part.text));
+}
+
 describe("attachReadImages", () => {
-  it("adds each image read_file read as WebP after the turn's tool results", async () => {
+  it("adds the images a turn read as WebP in one message after its tool results", async () => {
     const png = await makeScreenshotLikePng(2400, 1500);
     const readFile = vi.fn(async (_path: string, _maxBytes: number) => png);
     const body = {
@@ -38,63 +57,91 @@ describe("attachReadImages", () => {
         {
           role: "assistant",
           content: null,
-          tool_calls: [readCall("a", "/w/one.png"), readCall("b", "/w/notes.txt")],
+          tool_calls: [readCall("a", "/w/one.png"), readCall("b", "/w/notes.txt"), readCall("c", "shots/two.png")],
         },
-        binaryResult("a", "image/png"),
-        {
-          role: "tool",
-          tool_call_id: "b",
-          content: JSON.stringify({ output: "plain text" }),
-        },
+        binaryResult("a"),
+        { role: "tool", tool_call_id: "b", content: JSON.stringify({ output: "plain text" }) },
+        binaryResult("c"),
         { role: "assistant", content: "Looking." },
       ],
     };
 
-    const out = await attachReadImages(body, "session-1", readFile);
+    const out = await attachReadImages(body, session, readFile);
 
-    // The image comes after both tool results: chat completions needs every tool
-    // result right after the assistant message that called it.
-    expect(out.messages.map((m: any) => m.role)).toEqual(["user", "assistant", "tool", "tool", "user", "assistant"]);
-    const [label, image] = out.messages[4].content;
-    expect(label.text).toContain("/w/one.png");
-    expect(image.image_url.url).toMatch(/^data:image\/webp;base64,/);
+    // One message after every tool result: chat completions needs each tool result
+    // right after the assistant message that called it.
+    expect(out.messages.map((m: any) => m.role)).toEqual([
+      "user",
+      "assistant",
+      "tool",
+      "tool",
+      "tool",
+      "user",
+      "assistant",
+    ]);
+    const parts = out.messages[5].content;
+    expect(parts.map((part: any) => part.type)).toEqual(["text", "image_url", "text", "image_url"]);
+    expect(parts[0].text).toContain("/w/one.png");
+    // A relative path is read from the session's working directory.
+    expect(readFile).toHaveBeenCalledWith("/w/shots/two.png", expect.any(Number));
     // Compressed like every image Takode gives a model: WebP, at most 1920 px wide.
-    const meta = await sharp(Buffer.from(image.image_url.url.split(",")[1], "base64")).metadata();
+    const url = parts[1].image_url.url as string;
+    expect(url).toMatch(/^data:image\/webp;base64,/);
+    const meta = await sharp(Buffer.from(url.split(",")[1], "base64")).metadata();
     expect([meta.format, meta.width]).toEqual(["webp", 1920]);
-    expect(readFile).toHaveBeenCalledWith("/w/one.png", expect.any(Number));
     // The request Antigravity sent is not changed.
-    expect(body.messages).toHaveLength(5);
+    expect(body.messages).toHaveLength(6);
   });
 
   it("repeats an image's first bytes in later requests without reading the file again", async () => {
     const readFile = vi.fn(async () => makeScreenshotLikePng(200, 100));
-    const body = {
-      messages: [{ role: "assistant", tool_calls: [readCall("a", "/w/one.png")] }, binaryResult("a", "image/png")],
-    };
-    const first = await attachReadImages(body, "session-1", readFile);
-    const second = await attachReadImages(body, "session-1", readFile);
+    const body = readsOf(["/w/one.png"]);
+    const first = await attachReadImages(body, session, readFile);
+    const second = await attachReadImages(body, session, readFile);
     expect(second.messages[2]).toEqual(first.messages[2]);
     expect(readFile).toHaveBeenCalledTimes(1);
   });
 
-  it("leaves requests alone when nothing read an image or the image cannot be read", async () => {
-    const noImages = { messages: [{ role: "user", content: "hi" }] };
-    expect(await attachReadImages(noImages, "s", vi.fn())).toBe(noImages);
-    // A file gone from the session's machine, or an image type the model does not take.
-    const failing = {
-      messages: [
-        {
-          role: "assistant",
-          tool_calls: [readCall("a", "/w/gone.png"), readCall("b", "/w/icon.svg")],
-        },
-        binaryResult("a", "image/png"),
-        binaryResult("b", "image/svg+xml"),
-      ],
-    };
-    const readFile = vi.fn(async () => {
-      throw new Error("ENOENT");
+  it("sends only the newest images that fit 5 MB and notes the older ones", async () => {
+    // Noise does not compress: each image stays well over a megabyte as WebP.
+    const pixels = Buffer.from(Array.from({ length: 1200 * 800 * 3 }, () => Math.floor(Math.random() * 256)));
+    const noise = await sharp(pixels, { raw: { width: 1200, height: 800, channels: 3 } })
+      .png()
+      .toBuffer();
+    const readFile = vi.fn(async () => noise);
+    const paths = ["/w/1.png", "/w/2.png", "/w/3.png", "/w/4.png", "/w/5.png", "/w/6.png"];
+    const parts = imageParts(await attachReadImages(readsOf(paths), session, readFile));
+    const sent = parts.filter((part) => part === "image").length;
+    expect(sent).toBeGreaterThan(0);
+    expect(sent).toBeLessThan(paths.length);
+    // The oldest are the ones left out.
+    expect(parts[0]).toContain("/w/1.png is left out");
+    expect(parts.at(-1)).toBe("image");
+  });
+
+  it("tries a failed read again only after a minute, and leaves the request alone meanwhile", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const body = readsOf(["/w/gone.png"]);
+    const readFile = vi.fn(async (): Promise<Buffer> => {
+      throw new Error("host offline");
     });
-    expect(await attachReadImages(failing, "s", readFile)).toBe(failing);
+    expect(await attachReadImages(body, session, readFile)).toBe(body);
+    expect(await attachReadImages(body, session, readFile)).toBe(body);
     expect(readFile).toHaveBeenCalledTimes(1);
+    // A host back online, or a file restored, shows the image again.
+    vi.setSystemTime(Date.now() + 61_000);
+    readFile.mockImplementation(async () => makeScreenshotLikePng(200, 100));
+    expect(imageParts(await attachReadImages(body, session, readFile))).toContain("image");
+  });
+
+  it("leaves requests alone when nothing read an image the model takes", async () => {
+    const noImages = { messages: [{ role: "user", content: "hi" }] };
+    expect(await attachReadImages(noImages, session, vi.fn())).toBe(noImages);
+    const svg = {
+      messages: [{ role: "assistant", tool_calls: [readCall("a", "/w/icon.svg")] }, binaryResult("a", "image/svg+xml")],
+    };
+    const readFile = vi.fn();
+    expect(await attachReadImages(svg, session, readFile)).toBe(svg);
+    expect(readFile).not.toHaveBeenCalled();
   });
 });

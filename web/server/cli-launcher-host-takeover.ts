@@ -105,9 +105,13 @@ export class HostTakeovers {
   hostOnline(hostId: string): void {
     // A node updated before use ends these processes itself; their sessions start once, on its new build.
     if (this.deps.links()?.updatesFirst(hostId)) return;
-    for (const sessionId of this.waiting.keys()) {
+    for (const [sessionId, proc] of this.waiting) {
       const info = this.deps.session(sessionId);
-      if (info && processHostOf(info) === hostId) this.deps.relaunch(sessionId);
+      if (!info || processHostOf(info) !== hostId) continue;
+      // Takode cannot take over an `agy acp` process: the prompt it was answering belongs to the
+      // previous server. Ended, it is a leftover process whose cut-off turn is continued.
+      if (info.backendType === "antigravity") proc.kill("SIGTERM");
+      else this.deps.relaunch(sessionId);
     }
   }
 

@@ -5,7 +5,8 @@
 import { EventEmitter } from "node:events";
 import { PassThrough, Writable } from "node:stream";
 import { describe, expect, it } from "vitest";
-import { AntigravityAdapter } from "./antigravity-adapter.js";
+import { AntigravityAdapter, missingConversationError } from "./antigravity-adapter.js";
+import { isMissingClaudeConversationError } from "./cli-launcher.js";
 
 type Sent = { id?: number | string; method?: string; params?: any; result?: any; error?: any };
 
@@ -98,19 +99,38 @@ describe("AntigravityAdapter", () => {
     expect(received[0]).toMatchObject({ type: "session_init", session: { session_id: "conv-1" } });
   });
 
-  it("resumes the saved conversation, and starts a new one when Antigravity no longer has it", async () => {
+  it("resumes the saved conversation", async () => {
     const resumed = await startAdapter({
       cliSessionId: "old",
       answers: { "session/resume": () => ({ modes: { currentModeId: "default" } }) },
     });
     expect(resumed.fake.calls("session/new")).toHaveLength(0);
     expect(resumed.received[0].session.session_id).toBe("old");
+  });
 
-    const lost = await startAdapter({
-      cliSessionId: "gone",
-      answers: { "session/resume": () => new Error("conversation not found") },
-    });
-    expect(lost.fake.calls("session/new")).toHaveLength(1);
+  // agy 1.5.20 answers a resume of a missing conversation like a failed read, so its
+  // conversation list decides. A failed resume never starts a blank conversation by
+  // itself: that would silently cost the agent its context.
+  it("fails a resume Antigravity could not do, and names a conversation it no longer lists", async () => {
+    const start = async (listed: string[]) => {
+      const fake = new FakeAcp({
+        ...SETUP,
+        "session/resume": () => new Error("Failed to read session; retry, or load it with session/load"),
+        "session/list": () => ({ sessions: listed.map((sessionId) => ({ sessionId })) }),
+      });
+      const adapter = new AntigravityAdapter("session-1", {
+        cwd: "/work",
+        cliSessionId: "c-1",
+        start: () => fake as never,
+      });
+      expect(await adapter.started).toBe(false);
+      expect(fake.calls("session/new")).toHaveLength(0);
+      return adapter.startError;
+    };
+    // Still listed: a passing failure, which the bridge's relaunch tries again.
+    expect(await start(["c-1"])).toContain("Failed to read session");
+    // Gone: the launcher moves the session to a new conversation and tells it so.
+    expect(await start(["other"])).toBe(missingConversationError("c-1"));
   });
 
   it("ends a turn with one result, also when a second prompt steered it", async () => {
@@ -295,11 +315,106 @@ describe("AntigravityAdapter", () => {
     });
     fake.send({ id: fake.calls("session/prompt")[0].id, result: { stopReason: "end_turn" } });
     await tick();
+    // Input that waited for the question is sent after the cancel, so the cancel does not end it.
+    adapter.sendBrowserMessage({ type: "user_message", content: "herd event" } as never);
     adapter.sendBrowserMessage({ type: "interrupt" } as never);
     await tick();
     expect(received.some((msg) => msg.type === "control_cancel_request")).toBe(true);
-    expect(received.at(-1)).toMatchObject({ type: "result", stop_reason: "cancelled" });
-    expect(adapter.hasTurnInFlight()).toBe(false);
+    expect(received.find((msg) => msg.type === "result")).toMatchObject({ stop_reason: "cancelled" });
+    const order = fake.sent.filter((msg) => msg.method === "session/cancel" || msg.method === "session/prompt");
+    expect(order.map((msg) => msg.method)).toEqual(["session/prompt", "session/cancel", "session/prompt"]);
+    expect(order[2].params.prompt[0].text).toBe("herd event");
+  });
+
+  it("reports streamed reply text as activity now and then, while showing it whole", async () => {
+    // The bridge counts stream deltas as turn activity (and never sends them to
+    // browsers), so a long answer is not taken for a stuck turn.
+    const { fake, adapter, received } = await startAdapter();
+    adapter.sendBrowserMessage({ type: "user_message", content: "write a lot" } as never);
+    await tick();
+    fake.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Part one" } });
+    fake.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: ", part two" } });
+    await tick();
+    const deltas = received.filter((msg) => msg.type === "stream_event");
+    expect(deltas).toHaveLength(1);
+    expect(deltas[0].event).toMatchObject({
+      type: "content_block_delta",
+      delta: { type: "text_delta", text: "Part one" },
+    });
+    fake.send({ id: fake.calls("session/prompt")[0].id, result: { stopReason: "end_turn" } });
+    await tick();
+    expect(received.find((msg) => msg.type === "assistant").message.content[0].text).toBe("Part one, part two");
+  });
+
+  it("lets sub-agents sleep: their permission requests carry their id", async () => {
+    // Takode turns away long sleeps of the session itself only; a sub-agent cannot use a timer.
+    const ask = (fake: FakeAcp, id: string) =>
+      fake.send({
+        id,
+        method: "session/request_permission",
+        params: {
+          toolCall: {
+            toolCallId: `sub-7:call-${id}`,
+            name: "run_command",
+            kind: "execute",
+            rawInput: { CommandLine: "sleep 600" },
+          },
+          options: [{ optionId: "allow", kind: "allow_once" }],
+        },
+      });
+    const full = await startAdapter({ permissionMode: "bypassPermissions" });
+    full.adapter.sendBrowserMessage({ type: "user_message", content: "go" } as never);
+    ask(full.fake, "1");
+    await tick();
+    expect(full.fake.sent.find((msg) => msg.id === "1")?.result).toEqual({
+      outcome: { outcome: "selected", optionId: "allow" },
+    });
+
+    const asking = await startAdapter();
+    asking.adapter.sendBrowserMessage({ type: "user_message", content: "go" } as never);
+    ask(asking.fake, "2");
+    await tick();
+    expect(asking.received.find((msg) => msg.type === "permission_request").request.agent_id).toBe("sub-7");
+  });
+
+  it("holds other input while a question waits for its card, since Antigravity would take it as the answer", async () => {
+    const { fake, adapter, received } = await startAdapter();
+    adapter.sendBrowserMessage({ type: "user_message", content: "ask me" } as never);
+    await tick();
+    fake.update({
+      sessionUpdate: "tool_call",
+      toolCallId: "q1",
+      name: "ask_question",
+      status: "in_progress",
+      rawInput: { questions: [{ question: "Which?", options: ["A", "B"] }] },
+    });
+    fake.send({ id: fake.calls("session/prompt")[0].id, result: { stopReason: "end_turn" } });
+    await tick();
+    // A herd event arrives (the bridge answers the card from a person's reply instead).
+    adapter.sendBrowserMessage({ type: "user_message", content: "herd event" } as never);
+    await tick();
+    expect(fake.calls("session/prompt")).toHaveLength(1);
+    const request = received.find((msg) => msg.type === "permission_request").request;
+    adapter.sendBrowserMessage({
+      type: "permission_response",
+      request_id: request.request_id,
+      behavior: "allow",
+      updated_input: { answers: { "0": "B" } },
+    } as never);
+    await tick();
+    expect(fake.calls("session/prompt").map((call) => call.params.prompt[0].text)).toEqual([
+      "ask me",
+      "B",
+      "herd event",
+    ]);
+  });
+
+  it("ends at once a turn whose message has nothing to send", async () => {
+    const { fake, adapter, received } = await startAdapter();
+    adapter.sendBrowserMessage({ type: "user_message", content: "  " } as never);
+    await tick();
+    expect(fake.calls("session/prompt")).toHaveLength(0);
+    expect(received.at(-1)).toMatchObject({ type: "result" });
   });
 
   it("fails startup with a clear reason when `agy` is not installed", async () => {
@@ -308,5 +423,11 @@ describe("AntigravityAdapter", () => {
     setTimeout(() => fake.emit("exit", 127, null), 1);
     expect(await adapter.started).toBe(false);
     expect(adapter.startError).toContain("not installed");
+  });
+});
+
+describe("missingConversationError", () => {
+  it("is the error the launcher reads as a lost conversation", () => {
+    expect(isMissingClaudeConversationError(missingConversationError("c-1"))).toBe(true);
   });
 });

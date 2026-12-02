@@ -72,14 +72,17 @@ describe("taking over host processes after a coordinator restart", () => {
   });
 
   /** The state a coordinator saved for a Claude session running `procId` on the host, then a new coordinator. */
-  async function restartCoordinator(procId: string): Promise<CliLauncher> {
+  async function restartCoordinator(
+    procId: string,
+    backendType: "claude-sdk" | "antigravity" = "claude-sdk",
+  ): Promise<CliLauncher> {
     store.saveLauncher([
       {
         sessionId: "s-1",
         hostId,
         hostProcId: procId,
         state: "connected",
-        backendType: "claude-sdk",
+        backendType,
         cliSessionId: "claude-conversation",
         cwd: "/srv/project",
         createdAt: Date.now(),
@@ -162,6 +165,22 @@ describe("taking over host processes after a coordinator restart", () => {
     proc.stdin.write("fresh again\n");
     expect(await line).toBe("FRESH AGAIN\n");
     proc.kill("SIGTERM");
+  });
+
+  // Takode cannot take over an `agy acp` process: the prompt it was answering
+  // belongs to the previous server. Its process is ended when the host connects,
+  // and the server continues the turn it cut off like any leftover process's.
+  it("ends an Antigravity session's process instead of taking it over", async () => {
+    const original = manager.spawn(hostId, { command: process.execPath, args: ["-e", ECHO_PROGRAM], env: {} });
+    await waitFor(() => original.started);
+    const launcher = await restartCoordinator(original.procId, "antigravity");
+    const ended: string[] = [];
+    launcher.hostTakeovers.onLeftoverProcessEnded = (sessionId) => ended.push(sessionId);
+    link!.drop();
+    await waitFor(() => launcher.getSession("s-1")?.state === "exited");
+    // The host reported the killed process's end, which stopped the session.
+    expect(ended).toEqual(["s-1"]);
+    expect(sdkAdapterLaunches).toHaveLength(0);
   });
 
   // If the host lost the process (for example its node restarted too), the

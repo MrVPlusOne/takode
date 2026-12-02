@@ -49,11 +49,12 @@ export function SidebarUsageBar() {
     if (!currentSessionId) return "claude";
     const bridgeBackend = s.sessions.get(currentSessionId)?.backend_type;
     const sdkBackend = s.sdkSessions.find((ss) => ss.sessionId === currentSessionId)?.backendType;
-    return (bridgeBackend || sdkBackend || "claude") as "claude" | "codex";
+    return (bridgeBackend || sdkBackend || "claude") as "claude" | "codex" | "antigravity";
   });
   const limits = useUsageLimits(currentSessionId);
 
-  if (!showUsageBars || !limits) return null;
+  // Antigravity runs on GitHub Copilot, which Claude's usage limits do not describe.
+  if (!showUsageBars || !limits || backendType === "antigravity") return null;
 
   const fiveHour = limits.five_hour;
   const sevenDay = limits.seven_day;

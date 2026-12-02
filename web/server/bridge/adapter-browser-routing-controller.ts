@@ -543,7 +543,9 @@ export async function routeBrowserMessage(
     !msg.annotations?.length &&
     session.backendType !== "codex"
   ) {
-    handleForceCompact(session, deps);
+    // Antigravity compacts when it gets the command itself, as typed.
+    if (session.backendType === "antigravity") handleCliSlashCommand(session, msg, deps);
+    else handleForceCompact(session, deps);
     return;
   }
 

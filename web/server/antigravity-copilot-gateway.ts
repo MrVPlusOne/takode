@@ -13,12 +13,12 @@
  *   Antigravity's placeholder key, so no token reaches the agent's machine;
  * - background calls (titles, summaries) ask for `minimal` reasoning, which
  *   Copilot's Gemini models refuse; they get `low`;
- * - a tool whose parameters are `{"type": "object"}` without `properties`
+ * - an object schema without `properties` in a tool's parameters (at any depth)
  *   makes Copilot's Gemini route answer a bare 400; it gets `properties: {}`;
  * - the session's chosen reasoning effort replaces the one Antigravity picks
  *   (its built-in entries fix one per model, and models it does not know get
  *   none), limited to the levels the model supports;
- * - Copilot's short bursts of 429 are retried.
+ * - Copilot's short bursts of 429 are retried, and a refused token is read again once.
  * - images `read_file` read, which this protocol drops from tool results, are added
  *   back (`antigravity-gateway-images.ts`).
  *
@@ -39,6 +39,8 @@ const MODELS_TTL_MS = 10 * 60_000;
 const ANTIGRAVITY_VENDOR = "Google";
 const RATE_LIMIT_RETRIES = 4;
 const MAX_RETRY_WAIT_MS = 10_000;
+/** How long the model list may take; a stale list keeps serving meanwhile. */
+const MODELS_FETCH_TIMEOUT_MS = 10_000;
 
 /** A Copilot model Antigravity sessions can use, shaped like the model pickers' entries. */
 export interface AntigravityModelInfo {
@@ -50,10 +52,20 @@ export interface AntigravityModelInfo {
 
 let cachedToken: { value: string; at: number } | null = null;
 let cachedModels: { models: AntigravityModelInfo[]; at: number } | null = null;
+// One read of each at a time, shared by the requests that wait for it.
+let tokenRequest: Promise<string> | null = null;
+let modelsRequest: Promise<AntigravityModelInfo[]> | null = null;
 
-/** The coordinator's GitHub token for Copilot, re-read every 10 minutes. */
+/** The coordinator's GitHub token for Copilot, re-read every 10 minutes and after Copilot refused it. */
 export async function copilotToken(): Promise<string> {
   if (cachedToken && Date.now() - cachedToken.at < TOKEN_TTL_MS) return cachedToken.value;
+  tokenRequest ??= readToken().finally(() => {
+    tokenRequest = null;
+  });
+  return tokenRequest;
+}
+
+async function readToken(): Promise<string> {
   const { stdout } = await promisify(execFile)("gh", ["auth", "token"], {
     env: { ...process.env, PATH: getEnrichedPath() },
     timeout: 15_000,
@@ -66,14 +78,28 @@ export async function copilotToken(): Promise<string> {
 
 /**
  * The Copilot models Antigravity sessions can use: Google's chat models that
- * serve chat completions with tools. Cached for 10 minutes; an
- * unreachable Copilot keeps the last list.
+ * serve chat completions with tools. A list older than 10 minutes is answered
+ * at once and refreshed behind it, so a slow Copilot never holds up model
+ * requests or launches; an unreachable Copilot keeps the last list.
  */
 export async function listAntigravityModels(fetchImpl: typeof fetch = fetch): Promise<AntigravityModelInfo[]> {
-  if (cachedModels && Date.now() - cachedModels.at < MODELS_TTL_MS) return cachedModels.models;
+  if (!cachedModels) return refreshModels(fetchImpl);
+  if (Date.now() - cachedModels.at >= MODELS_TTL_MS) void refreshModels(fetchImpl);
+  return cachedModels.models;
+}
+
+function refreshModels(fetchImpl: typeof fetch): Promise<AntigravityModelInfo[]> {
+  modelsRequest ??= fetchModels(fetchImpl).finally(() => {
+    modelsRequest = null;
+  });
+  return modelsRequest;
+}
+
+async function fetchModels(fetchImpl: typeof fetch): Promise<AntigravityModelInfo[]> {
   try {
     const response = await fetchImpl(`${COPILOT_API_BASE}/models`, {
       headers: { Authorization: `Bearer ${await copilotToken()}`, ...COPILOT_HEADERS },
+      signal: AbortSignal.timeout(MODELS_FETCH_TIMEOUT_MS),
     });
     if (!response.ok) throw new Error(`Copilot answered ${response.status}`);
     const models = antigravityModelsFromCatalog(await response.json());
@@ -81,6 +107,8 @@ export async function listAntigravityModels(fetchImpl: typeof fetch = fetch): Pr
     return models;
   } catch (err) {
     console.warn("[antigravity-gateway] Could not list Copilot models:", err instanceof Error ? err.message : err);
+    // The last list stays; it is asked for again in a minute rather than by every request.
+    if (cachedModels) cachedModels.at = Date.now() - MODELS_TTL_MS + 60_000;
     return cachedModels?.models ?? [];
   }
 }
@@ -123,12 +151,16 @@ export function gatewayReasoningEffort(
   supported: string[] | undefined,
 ): string | undefined {
   // Antigravity's background calls (titles, summaries) keep their low effort.
-  if (requested === "minimal") return "low";
-  if (!sessionEffort) return typeof requested === "string" ? requested : undefined;
-  if (!supported?.length || supported.includes(sessionEffort)) return sessionEffort;
-  const wanted = EFFORT_ORDER.indexOf(sessionEffort);
-  const fitting = supported.filter((level) => EFFORT_ORDER.indexOf(level) <= wanted);
-  return fitting.sort((a, b) => EFFORT_ORDER.indexOf(b) - EFFORT_ORDER.indexOf(a))[0] ?? supported[0];
+  const wanted =
+    requested === "minimal" ? "low" : sessionEffort || (typeof requested === "string" ? requested : undefined);
+  if (!wanted || !supported?.length || supported.includes(wanted)) return wanted;
+  const rank = EFFORT_ORDER.indexOf(wanted);
+  // A level Takode does not know cannot be fitted; the model's default applies.
+  if (rank < 0) return undefined;
+  const known = supported
+    .filter((level) => EFFORT_ORDER.includes(level))
+    .sort((a, b) => EFFORT_ORDER.indexOf(a) - EFFORT_ORDER.indexOf(b));
+  return known.filter((level) => EFFORT_ORDER.indexOf(level) <= rank).pop() ?? known[0];
 }
 
 /** Adapt one chat-completions request body from Antigravity for Copilot (see the module comment). */
@@ -144,11 +176,31 @@ export function adaptGatewayRequest(
   if (Array.isArray(body.tools)) {
     next.tools = body.tools.map((tool: any) => {
       const parameters = tool?.function?.parameters;
-      if (!parameters || parameters.type !== "object" || parameters.properties) return tool;
-      return { ...tool, function: { ...tool.function, parameters: { ...parameters, properties: {} } } };
+      const fixed = withObjectProperties(parameters);
+      return fixed === parameters ? tool : { ...tool, function: { ...tool.function, parameters: fixed } };
     });
   }
   return next;
+}
+
+/** `schema` with `properties: {}` added to every object schema that lacks it; the same value when none does. */
+function withObjectProperties(schema: unknown): unknown {
+  if (Array.isArray(schema)) {
+    const items = schema.map(withObjectProperties);
+    return items.some((item, index) => item !== schema[index]) ? items : schema;
+  }
+  if (!schema || typeof schema !== "object") return schema;
+  let changed = false;
+  const next: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(schema)) {
+    next[key] = withObjectProperties(value);
+    if (next[key] !== value) changed = true;
+  }
+  if (next.type === "object" && next.properties === undefined) {
+    next.properties = {};
+    changed = true;
+  }
+  return changed ? next : schema;
 }
 
 /**
@@ -163,11 +215,13 @@ export async function forwardToCopilot(
   const fetchImpl = options.fetchImpl ?? fetch;
   const sleep = options.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
   const payload = JSON.stringify(body);
+  let tokenRetried = false;
   for (let attempt = 0; ; attempt++) {
+    const token = await copilotToken();
     const response = await fetchImpl(`${COPILOT_API_BASE}/chat/completions`, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${await copilotToken()}`,
+        Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
         Accept: body.stream ? "text/event-stream" : "application/json",
         ...COPILOT_HEADERS,
@@ -175,6 +229,13 @@ export async function forwardToCopilot(
       body: payload,
       signal: options.signal,
     });
+    // A token revoked or rotated within the cache time: read it again, once.
+    if ((response.status === 401 || response.status === 403) && !tokenRetried) {
+      tokenRetried = true;
+      if (cachedToken?.value === token) cachedToken = null;
+      await response.body?.cancel();
+      continue;
+    }
     if (response.status !== 429 || attempt >= RATE_LIMIT_RETRIES) {
       const headers = new Headers();
       const contentType = response.headers.get("content-type");
@@ -183,16 +244,35 @@ export async function forwardToCopilot(
     }
     await response.body?.cancel();
     const retryAfter = Number(response.headers.get("retry-after"));
-    await sleep(
-      Number.isFinite(retryAfter) && retryAfter > 0
-        ? Math.min(retryAfter * 1000, MAX_RETRY_WAIT_MS)
-        : 1000 * 2 ** attempt,
+    await untilAborted(
+      sleep(
+        Number.isFinite(retryAfter) && retryAfter > 0
+          ? Math.min(retryAfter * 1000, MAX_RETRY_WAIT_MS)
+          : 1000 * 2 ** attempt,
+      ),
+      options.signal,
     );
   }
+}
+
+/** `wait`, cut short by an abort (an interrupted turn), which rejects. */
+function untilAborted(wait: Promise<void>, signal: AbortSignal | undefined): Promise<void> {
+  if (!signal) return wait;
+  signal.throwIfAborted();
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    wait.then(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, reject);
+  });
 }
 
 /** For tests: forget the cached token and model list. */
 export function resetAntigravityGatewayCachesForTest(): void {
   cachedToken = null;
   cachedModels = null;
+  tokenRequest = null;
+  modelsRequest = null;
 }

@@ -5,6 +5,7 @@ import {
   getDefaultMode,
   getDefaultModel,
   getModelsForBackend,
+  isAntigravityModel,
   getModesForBackend,
   normalizeClaudePermission,
   normalizeCodexPermissionMode,
@@ -89,6 +90,10 @@ function normalizeMode(
 function normalizeModel(backend: NewSessionBackend, rawModel: string | null | undefined): string {
   if (backend === "codex") {
     return rawModel ?? "";
+  }
+  // Copilot lists more Gemini models than the built-in fallback; Antigravity sessions take Google's only.
+  if (backend === "antigravity") {
+    return rawModel && isAntigravityModel(rawModel) ? rawModel : getDefaultModel(backend);
   }
 
   const models = getModelsForBackend(backend);

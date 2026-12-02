@@ -1017,6 +1017,14 @@ export class WsBridge {
     }
   }
 
+  /** Work of a session's backend seen outside its adapter (Antigravity's model requests): activity for the stuck-turn watchdog. */
+  noteBackendActivity(sessionId: string): void {
+    const session = this.sessions.get(sessionId);
+    if (!session) return;
+    session.lastCliMessageAt = Date.now();
+    this.touchSessionActivity(sessionId);
+  }
+
   invalidateAllSessionProjections(): void {
     this.syncedProjections.invalidateAllSessions();
   }
@@ -1826,7 +1834,7 @@ export class WsBridge {
     const session = this.sessions.get(sessionId);
     if (!session) return { ok: false, error: "Session not found" };
     if (isSessionPaused(session)) return { ok: false, error: "Session is paused; unpause before compacting" };
-    if (session.backendType === "codex") return { ok: false, error: "Force compact not supported for Codex" };
+    if (session.backendType !== "claude-sdk") return { ok: false, error: "Force compact is only for Claude sessions" };
     queueForceCompactPendingMessageController(session, this.getBrowserRoutingDeps());
     return { ok: true };
   }

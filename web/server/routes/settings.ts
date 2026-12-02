@@ -182,9 +182,10 @@ export function createSettingsRoutes(ctx: RouteContext) {
       // Its host's node (or this machine's) keeps the process running through
       // the restart, and the next server takes it over, unless it updates that
       // node first: then the session is interrupted and continued like one
-      // without a node, rather than cut off by the update.
+      // without a node, rather than cut off by the update. An Antigravity process is
+      // never taken over (see `HostTakeovers.hostOnline`), so it is interrupted too.
       const nodeHost = processHostOf(sessionInfo);
-      if (nodeHost && !updatedNodes.has(nodeHost)) return [];
+      if (nodeHost && !updatedNodes.has(nodeHost) && sessionInfo.backendType !== "antigravity") return [];
       const bridgeSession = wsBridge.getSession(sessionInfo.sessionId);
       if (!bridgeSession) return [];
 

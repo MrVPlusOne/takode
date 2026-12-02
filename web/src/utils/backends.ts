@@ -192,7 +192,11 @@ export function getAntigravityReasoningEffortOptions(
  * for it. Empty when the model has no effort control (e.g. Haiku).
  */
 export function getClaudeReasoningEffortOptions(model: ModelOption | undefined): ModeOption[] {
-  const levels = model?.supportedReasoningLevels?.map((level) => level.effort) ?? CLAUDE_REASONING_EFFORTS;
+  // The session's effort setting takes Claude's level names only (Antigravity's Copilot models list others too).
+  const levels =
+    model?.supportedReasoningLevels
+      ?.map((level) => level.effort)
+      .filter((effort) => (CLAUDE_REASONING_EFFORTS as readonly string[]).includes(effort)) ?? CLAUDE_REASONING_EFFORTS;
   if (levels.length === 0) return [];
   return [
     { value: "", label: "Default" },
@@ -243,14 +247,42 @@ const CLAUDE_RETIRED_PERMISSION_MODES: ClaudePermissionOption[] = [
   },
 ];
 
+/** The modes an Antigravity session offers: Antigravity's own Default and Accept edits, and Takode's Full access. */
+const ANTIGRAVITY_PERMISSION_MODES: ClaudePermissionOption[] = [
+  {
+    value: "default",
+    label: "Default",
+    description:
+      "Antigravity asks before commands and MCP tools; its own settings decide which file edits it asks about.",
+  },
+  {
+    value: "acceptEdits",
+    label: "Accept edits",
+    description: "Antigravity edits files in the workspace without asking; it still asks before commands.",
+  },
+  {
+    value: "bypassPermissions",
+    label: "Full access",
+    description: "Takode approves everything Antigravity asks for.",
+  },
+];
+
 /**
- * Claude permission menu options for a control currently set to `currentMode`.
- * A retired mode is listed only while it is the current value, so its label
- * stays visible until the user picks one of the offered modes.
+ * Permission menu options of a Claude-protocol session (Claude, or Antigravity
+ * when `backend` says so) for a control currently set to `currentMode`. A mode
+ * not offered (retired, or one Antigravity lacks) is listed only while it is the
+ * current value, so its label stays visible until the user picks another.
  */
-export function getClaudePermissionMenuOptions(currentMode?: string | null): ClaudePermissionOption[] {
-  const retired = CLAUDE_RETIRED_PERMISSION_MODES.find((option) => option.value === currentMode);
-  return retired ? [...CLAUDE_PERMISSION_MODES, retired] : CLAUDE_PERMISSION_MODES;
+export function getClaudePermissionMenuOptions(
+  currentMode?: string | null,
+  backend?: BackendSelection | string | null,
+): ClaudePermissionOption[] {
+  const offered = backend === "antigravity" ? ANTIGRAVITY_PERMISSION_MODES : CLAUDE_PERMISSION_MODES;
+  if (offered.some((option) => option.value === currentMode)) return offered;
+  const current = [...CLAUDE_PERMISSION_MODES, ...CLAUDE_RETIRED_PERMISSION_MODES].find(
+    (option) => option.value === currentMode,
+  );
+  return current ? [...offered, current] : offered;
 }
 
 export const CODEX_PERMISSION_MODES: CodexPermissionOption[] = [
@@ -277,6 +309,11 @@ export const CODEX_PERMISSION_MODES: CodexPermissionOption[] = [
 ];
 
 // ─── Getters ─────────────────────────────────────────────────────────────────
+
+/** Whether `model` can run an Antigravity session, which uses Copilot's Google (Gemini) models only. */
+export function isAntigravityModel(model: string): boolean {
+  return model.startsWith("gemini-");
+}
 
 export function getModelsForBackend(backend: BackendSelection): ModelOption[] {
   if (backend === "antigravity") return ANTIGRAVITY_MODELS;

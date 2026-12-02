@@ -25,13 +25,16 @@ export function createAntigravityRoutes(ctx: RouteContext) {
     }
     const model = (await listAntigravityModels()).find((entry) => entry.value === body.model);
     const supported = model?.supportedReasoningLevels?.map((level) => level.effort);
+    // Antigravity shows nothing while its model thinks or a sub-agent works; its requests here show it is busy.
+    const noteActivity = () => ctx.wsBridge.noteBackendActivity(auth.callerId);
     try {
       const adapted = await attachReadImages(
         adaptGatewayRequest(body, auth.caller.claudeReasoningEffort, supported),
-        auth.callerId,
+        { id: auth.callerId, cwd: auth.caller.cwd },
         (path, maxBytes) => machineFor(auth.caller.hostId).readFile(path, maxBytes),
       );
-      const response = await forwardToCopilot(adapted, { signal: c.req.raw.signal });
+      noteActivity();
+      const response = withActivity(await forwardToCopilot(adapted, { signal: c.req.raw.signal }), noteActivity);
       if (!response.ok) {
         console.warn(
           `[antigravity-gateway] Copilot answered ${response.status} for session ${auth.callerId} (model ${adapted.model}, effort ${adapted.reasoning_effort ?? "default"})`,
@@ -46,4 +49,35 @@ export function createAntigravityRoutes(ctx: RouteContext) {
   });
 
   return api;
+}
+
+/** How often a model answer still streaming counts as the session's activity. */
+const STREAMING_ACTIVITY_INTERVAL_MS = 30_000;
+
+/** `response` with `note` called every 30 seconds until its body has been read or cancelled. */
+function withActivity(response: Response, note: () => void): Response {
+  if (!response.body) return response;
+  const reader = response.body.getReader();
+  const timer = setInterval(note, STREAMING_ACTIVITY_INTERVAL_MS);
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) {
+          clearInterval(timer);
+          controller.close();
+        } else {
+          controller.enqueue(value);
+        }
+      } catch (err) {
+        clearInterval(timer);
+        controller.error(err);
+      }
+    },
+    cancel(reason) {
+      clearInterval(timer);
+      return reader.cancel(reason);
+    },
+  });
+  return new Response(body, { status: response.status, headers: response.headers });
 }

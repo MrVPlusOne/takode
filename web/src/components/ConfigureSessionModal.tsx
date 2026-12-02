@@ -476,7 +476,7 @@ export function ConfigureSessionModal({ sessionId, onClose }: ConfigureSessionMo
                           {option.label}
                         </option>
                       ))
-                    : getClaudePermissionMenuOptions(form.permissionMode).map((option) => (
+                    : getClaudePermissionMenuOptions(form.permissionMode, backend).map((option) => (
                         <option key={option.value} value={option.value}>
                           {option.label}
                         </option>

@@ -70,11 +70,15 @@ export function handleClaudeModelSwitch(
     return;
   }
   const running = session.state.model ? ` and keeps running on ${session.state.model}` : "";
+  // Antigravity knows only the models it was started with, so a restart offers it the current list.
+  const backend = session.backendType === "antigravity" ? "Antigravity" : "Claude Code";
+  const restart =
+    session.backendType === "antigravity" ? "restarts the session" : "restarts the session on the current Claude Code";
   deps.broadcastToBrowsers(session, {
     type: "error",
     message:
-      `Claude Code in this session could not switch to ${outcome.model}${running}: ${outcome.error}. ` +
-      `Takode restarts the session on the current Claude Code once it is idle, and it runs on ${outcome.model} from its next message.`,
+      `${backend} in this session could not switch to ${outcome.model}${running}: ${outcome.error}. ` +
+      `Takode ${restart} once it is idle, and it runs on ${outcome.model} from its next message.`,
   });
   deps.restartWhenIdle(
     session.id,

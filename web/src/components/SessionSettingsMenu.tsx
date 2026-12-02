@@ -132,7 +132,7 @@ export function buildSessionSettings({
 
   const accessChoices = isCodex
     ? CODEX_PERMISSION_MODES
-    : getClaudePermissionMenuOptions(normalizeClaudePermission(view.permissionMode));
+    : getClaudePermissionMenuOptions(normalizeClaudePermission(view.permissionMode), view.backendType);
   const accessValue = isCodex
     ? deriveCodexPermissionMode(view.permissionMode)
     : normalizeClaudePermission(view.permissionMode);

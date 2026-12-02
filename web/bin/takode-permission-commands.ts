@@ -105,7 +105,7 @@ type PermissionDetails = {
   sessionId: string;
   sessionNum: number | null;
   name: string | null;
-  backendType: "claude" | "claude-sdk" | "codex";
+  backendType: "claude" | "claude-sdk" | "codex" | "antigravity";
   permissionMode: string | null;
   displayMode: string | null;
 };
@@ -167,9 +167,16 @@ function resolveRuntimePermissionMode(backend: PermissionBackend, rawMode: strin
   return resolveClaudeRuntimePermissionMode(rawMode);
 }
 
-function resolveSessionBackendType(info: TakodeSessionInfo): "claude" | "claude-sdk" | "codex" {
+function resolveSessionBackendType(info: TakodeSessionInfo): "claude" | "claude-sdk" | "codex" | "antigravity" {
   const backendType = info.backendType || "claude";
-  if (backendType === "claude" || backendType === "claude-sdk" || backendType === "codex") return backendType;
+  // Antigravity takes Claude's permission modes (see `routes/session-permission-mode.ts`).
+  if (
+    backendType === "claude" ||
+    backendType === "claude-sdk" ||
+    backendType === "codex" ||
+    backendType === "antigravity"
+  )
+    return backendType;
   err(`Unsupported backend for permission modes: ${backendType}`);
 }
 

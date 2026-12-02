@@ -1663,6 +1663,9 @@ export function createSessionsRoutes(ctx: RouteContext) {
     if (info.backendType === "codex") {
       return c.json({ error: "Use /compact for Codex compaction or /recycle for Codex leader recycling" }, 400);
     }
+    if (info.backendType === "antigravity") {
+      return c.json({ error: "Antigravity compacts on its own; send /compact to compact now" }, 400);
+    }
     if (!info.cliSessionId) return c.json({ error: "No CLI session to resume" }, 400);
 
     const queued = wsBridge.queueForceCompactForRelaunch(id);
@@ -1693,6 +1696,10 @@ export function createSessionsRoutes(ctx: RouteContext) {
     const info = launcher.getSession(id);
     if (!info) return c.json({ error: "Session not found" }, 404);
     if (!info.cliSessionId) return c.json({ error: "No CLI session to resume" }, 400);
+    // Antigravity cannot resume a conversation at an earlier message, so its agent would keep what the feed dropped.
+    if (info.backendType === "antigravity") {
+      return c.json({ error: "Antigravity sessions cannot be reverted to an earlier message" }, 400);
+    }
 
     const session = wsBridge.getOrCreateSession(id);
 

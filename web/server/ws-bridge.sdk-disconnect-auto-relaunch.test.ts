@@ -792,6 +792,31 @@ describe("SDK disconnect auto-relaunch", () => {
     expect(queued).toEqual({ type: "user_message", content: "/compact" });
   });
 
+  it("sends /compact to an Antigravity session as typed, which compacts itself without a restart", () => {
+    // Antigravity runs `/compact` as an ordinary turn; Claude's restart-to-compact path would
+    // leave the session showing "compacting" forever, since Antigravity never reports it.
+    const sid = "s-agy-compact";
+    const relaunchCb = vi.fn();
+    bridge.onCLIRelaunchNeededCallback(relaunchCb);
+    bridge.setLauncher({
+      touchActivity: vi.fn(),
+      touchUserMessage: vi.fn(),
+      getSession: vi.fn(() => ({ cliSessionId: "conv-1" })),
+    } as any);
+    const adapter = makeClaudeSdkAdapterMock();
+    bridge.attachClaudeSdkAdapter(sid, adapter as any, "antigravity");
+    const browser = makeBrowserSocket(sid);
+    bridge.handleBrowserOpen(browser, sid);
+
+    bridge.handleBrowserMessage(browser, JSON.stringify({ type: "user_message", content: "/compact" }));
+
+    expect(relaunchCb).not.toHaveBeenCalled();
+    expect(adapter.sendBrowserMessage).toHaveBeenCalledWith({ type: "user_message", content: "/compact" });
+    const session = bridge.getSession(sid)!;
+    expect(session.state.is_compacting).toBeFalsy();
+    expect(session.isGenerating).toBe(true);
+  });
+
   it("queues /compact for the next SDK adapter when a default session has no backend attached", () => {
     // Sessions created without a backend type are Claude SDK sessions. With no
     // adapter attached, /compact is queued in the browser message format that

@@ -85,12 +85,13 @@ export class AcpToClaudeTranslator {
   /** Translate one ACP session update; returns the messages to emit, in order. */
   update(update: AcpSessionUpdate): BrowserIncomingMessage[] {
     switch (update.sessionUpdate) {
+      // Reply and thinking alternate: each closes what the other wrote before it, keeping their order.
       case "agent_message_chunk":
         this.text += chunkText(update);
         return this.flushThinking();
       case "agent_thought_chunk":
         this.thinking += chunkText(update);
-        return [];
+        return this.flushText();
       case "tool_call":
       case "tool_call_update":
         return this.toolCallUpdate(update);
@@ -378,7 +379,7 @@ export function mapAcpToolCall(
         input: {
           file_path: path,
           ...(start !== undefined ? { offset: start } : {}),
-          ...(start !== undefined && end !== undefined && end >= start ? { limit: end - start + 1 } : {}),
+          ...(end !== undefined && end >= (start ?? 1) ? { limit: end - (start ?? 1) + 1 } : {}),
         },
       };
     }

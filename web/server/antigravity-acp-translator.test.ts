@@ -129,6 +129,14 @@ describe("AcpToClaudeTranslator", () => {
     expect((out[0] as any).message.usage.input_tokens).toBe(9000);
   });
 
+  it("keeps reply text and thinking in the order Antigravity wrote them", () => {
+    const t = translator();
+    t.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Step one done." } });
+    const out = t.update({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "Now step two." } });
+    expect(blocks(out)).toEqual([{ type: "text", text: "Step one done.", from: "assistant" }]);
+    expect(blocks(t.finishTurn({})).map((b: any) => b.type)).toEqual(["thinking"]);
+  });
+
   it("turns a failed prompt into an error result", () => {
     const out = translator().finishTurn({ error: "Copilot answered 500" });
     expect(out[0]).toMatchObject({ type: "result", is_error: true, subtype: "error_during_execution" });
@@ -275,6 +283,11 @@ describe("mapAcpToolCall for Antigravity's other tools", () => {
     expect(mapAcpToolCall("read_file", "read", { Path: "/t.py", StartLine: 1, EndLine: 5 }, [])).toEqual({
       name: "Read",
       input: { file_path: "/t.py", offset: 1, limit: 5 },
+    });
+    // An end line alone reads from the top.
+    expect(mapAcpToolCall("read_file", "read", { Path: "/t.py", EndLine: 50 }, [])).toEqual({
+      name: "Read",
+      input: { file_path: "/t.py", limit: 50 },
     });
     expect(
       mapAcpToolCall(

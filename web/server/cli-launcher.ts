@@ -559,8 +559,8 @@ export class CliLauncher {
           info.exitCode = -1;
           this.sessions.set(info.sessionId, info);
         }
-      } else if (info.backendType === "claude-sdk" && info.state !== "exited") {
-        // SDK sessions have no PID — the in-memory adapter is gone after server
+      } else if (info.backendType !== "codex" && info.state !== "exited") {
+        // SDK-slot sessions (Claude, Antigravity) have no PID — the in-memory adapter is gone after server
         // restart.  Mark them as "exited" so handleBrowserOpen() will trigger
         // relaunch instead of optimistically assuming the adapter is alive.
         info.state = "exited";
@@ -1226,7 +1226,9 @@ export class CliLauncher {
 
   /** Start an Antigravity session (see `cli-launcher-antigravity.ts`); it resumes its conversation in a fresh process. */
   private async spawnAntigravity(sessionId: string, info: SdkSessionInfo, options: LaunchOptions): Promise<void> {
+    // Neither an agy process left from before a restart nor the current one may run beside the new one.
     options.reattachHostProcess?.kill("SIGTERM");
+    await this.claudeSdkAdapters.get(sessionId)?.disconnect();
     await userContentService.syncMachine(info.hostId, `launch of session ${sessionTag(sessionId)}`);
     const instructions = this.buildInstructions(info, "antigravity", options.extraInstructions);
     this.recordLaunchInstructions(info, instructions);
@@ -1978,5 +1980,5 @@ async function settlesWithin(promise: Promise<unknown>, ms: number): Promise<boo
 
 /** Claude Code's error when the conversation to resume is not saved on its machine. */
 export function isMissingClaudeConversationError(error: string): boolean {
-  return /No conversation found with session ID/i.test(error);
+  return /No conversation found with session ID|Antigravity has no conversation/i.test(error);
 }

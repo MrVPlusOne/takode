@@ -43,6 +43,15 @@ describe("new-session-defaults", () => {
     });
   });
 
+  it("keeps any Gemini model saved for Antigravity, and only Gemini models", () => {
+    // Copilot serves more Gemini models than the built-in list; Antigravity sessions use Google's only.
+    scopedSetItem("cc-backend", "antigravity");
+    scopedSetItem("cc-model-antigravity", "gemini-4-carbon");
+    expect(getGlobalNewSessionDefaults().model).toBe("gemini-4-carbon");
+    scopedSetItem("cc-model-antigravity", "claude-opus-5.5");
+    expect(getGlobalNewSessionDefaults().model).toBe("gemini-4-neon");
+  });
+
   it("returns null for cached group defaults when a group has no saved config", () => {
     expect(getCachedGroupNewSessionDefaults("tree-group:missing")).toBeNull();
   });

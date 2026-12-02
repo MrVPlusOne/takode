@@ -7,15 +7,18 @@
  * chat-completions tool messages carry text only. Without this the model sees
  * neither the screenshots it reads nor the user's image attachments, which
  * Takode hands every agent as files to read. So the gateway reads each such
- * image from the session's machine and adds it as a user message right after
+ * image from the session's machine and adds it in a user message right after
  * the tool results, compressed like every image Takode gives a model (WebP, at
  * most 1920 px; Claude's Read gets the same from `claude-read-image-hook.ts`).
  *
  * Antigravity sends the whole conversation with every request, so each image is
- * added again each time. Images are kept per session and tool call: later
- * requests repeat the same bytes even if the file changed, and the file is not
- * read and encoded again.
+ * added again each time. Images are kept per session, tool call and path: later
+ * requests repeat the same bytes without reading the file again. Only the newest
+ * images up to `REQUEST_IMAGE_BUDGET_BYTES` go with a request (Claude compacts at
+ * the same size, see `bridge/claude-image-compaction.ts`); older ones become a note, so
+ * a session that reads many screenshots does not send ever larger requests.
  */
+import { posix } from "node:path";
 import { optimizeImageBufferForStore } from "./image-optimizer.js";
 
 const BINARY_IMAGE_RESULT = /Showing binary file of type (image\/[a-z0-9.+-]+)/i;
@@ -23,23 +26,41 @@ const BINARY_IMAGE_RESULT = /Showing binary file of type (image\/[a-z0-9.+-]+)/i
 const MODEL_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
 /** Larger files are not read: no screenshot comes near this. */
 const MAX_SOURCE_BYTES = 50 * 1024 * 1024;
-/** Encoded images kept for later requests, across sessions; the oldest go first. */
+/** Image data one request carries at most, newest images first. */
+const REQUEST_IMAGE_BUDGET_BYTES = 5 * 1024 * 1024;
+/** Encoded images kept for later requests, across sessions; the least recently used go first. */
 const CACHE_BUDGET_BYTES = 64 * 1024 * 1024;
+/** A failed read (a file gone, a host offline) is tried again after this long, not on every request. */
+const FAILED_READ_RETRY_MS = 60_000;
+/** What a failed entry counts toward the cache budget, so failures cannot pile up without bound. */
+const FAILED_ENTRY_BYTES = 1024;
 
 /** Reads up to `maxBytes` of a file on the session's machine. */
 export type ReadSessionFile = (path: string, maxBytes: number) => Promise<Buffer>;
 
-/** Data URL per session and tool call; null when the image could not be read, so it is not retried. */
-const cache = new Map<string, string | null>();
+type KeptImage = { url: string } | { failedAt: number };
+
+/** Data URL or failure per session, tool call and path, least recently used first. */
+const cache = new Map<string, KeptImage>();
 let cachedBytes = 0;
 
+/** A `read_file` of an image in the conversation: where its tool result is and what it read. */
+interface ReadImage {
+  messageIndex: number;
+  key: string;
+  path: string;
+  mimeType: string;
+  url: string | null;
+}
+
 /**
- * The request with each image `read_file` read added after its tool results,
- * or the same request when it has none.
+ * The request with each image `read_file` read added after its turn's tool
+ * results, or the same request when it has none. Relative paths are read from
+ * the session's working directory, as Antigravity's tools use it.
  */
 export async function attachReadImages(
   body: Record<string, any>,
-  sessionId: string,
+  session: { id: string; cwd: string },
   readFile: ReadSessionFile,
 ): Promise<Record<string, any>> {
   const messages = body.messages;
@@ -47,31 +68,49 @@ export async function attachReadImages(
   const readPaths = readFileCallPaths(messages);
   if (readPaths.size === 0) return body;
 
+  const images: ReadImage[] = [];
+  messages.forEach((message, messageIndex) => {
+    if (message?.role !== "tool") return;
+    const readPath = readPaths.get(message.tool_call_id);
+    const mimeType = readPath ? binaryImageType(message.content) : null;
+    if (!readPath || !mimeType) return;
+    const path = posix.isAbsolute(readPath) ? readPath : posix.join(session.cwd, readPath);
+    images.push({ messageIndex, key: `${session.id}\0${message.tool_call_id}\0${path}`, path, mimeType, url: null });
+  });
+  await Promise.all(
+    images.map(async (image) => {
+      image.url = await imageDataUrl(image, readFile);
+    }),
+  );
+  if (!images.some((image) => image.url)) return body;
+  const sent = newestWithinBudget(images);
+
   const next: any[] = [];
-  let pending: any[] = [];
-  for (const message of messages) {
+  let pending: Array<Record<string, unknown>> = [];
+  messages.forEach((message, messageIndex) => {
     // Tool results must follow their assistant message directly, so images go after the last one.
     if (message?.role !== "tool" && pending.length) {
-      next.push(...pending);
+      next.push({ role: "user", content: pending });
       pending = [];
     }
     next.push(message);
-    if (message?.role !== "tool") continue;
-    const path = readPaths.get(message.tool_call_id);
-    const mimeType = path ? binaryImageType(message.content) : null;
-    if (!path || !mimeType) continue;
-    const url = await imageDataUrl(`${sessionId}\0${message.tool_call_id}`, path, mimeType, readFile);
-    if (!url) continue;
-    pending.push({
-      role: "user",
-      content: [
-        { type: "text", text: `The image read_file read from ${path}:` },
-        { type: "image_url", image_url: { url } },
-      ],
-    });
-  }
-  next.push(...pending);
-  return next.length === messages.length ? body : { ...body, messages: next };
+    for (const image of images) {
+      if (image.messageIndex !== messageIndex || !image.url) continue;
+      if (sent.has(image)) {
+        pending.push(
+          { type: "text", text: `The image read_file read from ${image.path}:` },
+          { type: "image_url", image_url: { url: image.url } },
+        );
+      } else {
+        pending.push({
+          type: "text",
+          text: `The image read_file read from ${image.path} is left out to keep requests small; read it again if you need it.`,
+        });
+      }
+    }
+  });
+  if (pending.length) next.push({ role: "user", content: pending });
+  return { ...body, messages: next };
 }
 
 /** For tests: forget the kept images. */
@@ -104,36 +143,58 @@ function binaryImageType(content: unknown): string | null {
   return mimeType && MODEL_IMAGE_TYPES.has(mimeType) ? mimeType : null;
 }
 
-async function imageDataUrl(
-  key: string,
-  path: string,
-  mimeType: string,
-  readFile: ReadSessionFile,
-): Promise<string | null> {
-  const kept = cache.get(key);
-  if (kept !== undefined) return kept;
-  let url: string | null = null;
-  try {
-    const data = await readFile(path, MAX_SOURCE_BYTES + 1);
-    if (data.length > MAX_SOURCE_BYTES) throw new Error(`larger than ${MAX_SOURCE_BYTES} bytes`);
-    const optimized = await optimizeImageBufferForStore(data, mimeType);
-    url = `data:${optimized.mediaType};base64,${optimized.data.toString("base64")}`;
-  } catch (err) {
-    console.warn(
-      `[antigravity-gateway] Could not add the image read from ${path}:`,
-      err instanceof Error ? err.message : err,
-    );
+/** The images a request carries in full: the newest whose data fits the budget together. */
+function newestWithinBudget(images: ReadImage[]): Set<ReadImage> {
+  const sent = new Set<ReadImage>();
+  let bytes = 0;
+  for (const image of [...images].reverse()) {
+    if (!image.url || bytes + image.url.length > REQUEST_IMAGE_BUDGET_BYTES) continue;
+    bytes += image.url.length;
+    sent.add(image);
   }
-  keep(key, url);
-  return url;
+  return sent;
 }
 
-function keep(key: string, url: string | null): void {
-  cache.set(key, url);
-  cachedBytes += url?.length ?? 0;
-  for (const [oldKey, oldUrl] of cache) {
+async function imageDataUrl(image: ReadImage, readFile: ReadSessionFile): Promise<string | null> {
+  const kept = cache.get(image.key);
+  if (kept && ("url" in kept || Date.now() - kept.failedAt < FAILED_READ_RETRY_MS)) {
+    // Most recently used now.
+    cache.delete(image.key);
+    cache.set(image.key, kept);
+    return "url" in kept ? kept.url : null;
+  }
+  try {
+    const data = await readFile(image.path, MAX_SOURCE_BYTES + 1);
+    if (data.length > MAX_SOURCE_BYTES) throw new Error(`larger than ${MAX_SOURCE_BYTES} bytes`);
+    const optimized = await optimizeImageBufferForStore(data, image.mimeType);
+    const url = `data:${optimized.mediaType};base64,${optimized.data.toString("base64")}`;
+    keep(image.key, { url });
+    return url;
+  } catch (err) {
+    console.warn(
+      `[antigravity-gateway] Could not add the image read from ${image.path}:`,
+      err instanceof Error ? err.message : err,
+    );
+    keep(image.key, { failedAt: Date.now() });
+    return null;
+  }
+}
+
+function entryBytes(entry: KeptImage): number {
+  return "url" in entry ? entry.url.length : FAILED_ENTRY_BYTES;
+}
+
+function keep(key: string, entry: KeptImage): void {
+  const previous = cache.get(key);
+  if (previous) {
+    cache.delete(key);
+    cachedBytes -= entryBytes(previous);
+  }
+  cache.set(key, entry);
+  cachedBytes += entryBytes(entry);
+  for (const [oldKey, oldEntry] of cache) {
     if (cachedBytes <= CACHE_BUDGET_BYTES) break;
     cache.delete(oldKey);
-    cachedBytes -= oldUrl?.length ?? 0;
+    cachedBytes -= entryBytes(oldEntry);
   }
 }

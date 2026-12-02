@@ -266,7 +266,9 @@ ${
   parts.push(
     "## Session Timers\n\n" +
       "Use `takode timer` to create session-scoped timers that fire within this session.\n" +
-      "Do NOT use CronCreate or ScheduleWakeup -- they are not available. Use `takode timer` instead.\n\n" +
+      (opts?.backend === "antigravity"
+        ? "Do NOT use your own `schedule` tool or `/goal`: what they start later runs outside any Takode turn, where nobody sees it. Use `takode timer` instead.\n\n"
+        : "Do NOT use CronCreate or ScheduleWakeup -- they are not available. Use `takode timer` instead.\n\n") +
       "Keep timer titles concise and human-scannable. Use the description only for extra detail.\n" +
       "For recurring timers, keep the description general so it does not go stale across repeated firings.\n\n" +
       '    takode timer create "Check build health" --desc "Inspect the latest failing shard if the build is red." --in 30m\n' +

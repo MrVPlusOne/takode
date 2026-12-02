@@ -467,6 +467,38 @@ describe("server restart controls", () => {
     expect(requestRestart).toHaveBeenCalledOnce();
   });
 
+  // An Antigravity process is never taken over by the next server (it is ended and
+  // started afresh), so a busy Antigravity session on a node is interrupted and
+  // continued like one without a node, instead of losing its turn.
+  it("interrupts and continues busy Antigravity sessions even on a node that keeps running", async () => {
+    launcher.listSessions.mockReturnValue([
+      {
+        sessionId: "agy-worker",
+        state: "connected",
+        name: "Antigravity worker",
+        hostProcId: "proc-2",
+        backendType: "antigravity",
+      },
+    ]);
+    attachBlockingSession("agy-worker", { isGenerating: true });
+    const originalInterruptSession = bridge.interruptSession.bind(bridge);
+    vi.spyOn(bridge, "interruptSession").mockImplementation(async (...args) => {
+      const routed = await originalInterruptSession(...args);
+      const session = bridge.getSession(args[0]);
+      if (session) session.isGenerating = false;
+      return routed;
+    });
+
+    const res = await app.request("/api/server/restart", { method: "POST" });
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({
+      interrupted: [{ sessionId: "agy-worker", label: "Antigravity worker", reasons: ["running"] }],
+    });
+    const plan = JSON.parse(await readFile(join(tempDir, "restart-continuations.json"), "utf-8"));
+    expect(plan.sessions).toEqual([{ sessionId: "agy-worker", label: "Antigravity worker" }]);
+  });
+
   // Host sessions keep running through the restart; the request tells the next
   // server to update their hosts right away. A restart that does not happen
   // leaves no request.

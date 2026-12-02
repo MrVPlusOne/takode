@@ -135,8 +135,14 @@ export function attachClaudeSdkAdapterLifecycle(
   session.cliResumingClearTimer = null;
   session.cliResuming = false;
 
-  // A reattached process replays nothing: everything it sends is new output.
-  if (!!launcherInfo?.cliSessionId && session.messageHistory.length > 0 && !adapter.reattached) {
+  // A reattached process replays nothing: everything it sends is new output. Nor does
+  // Antigravity's resume, so its input need not wait out a replay window.
+  if (
+    !!launcherInfo?.cliSessionId &&
+    session.messageHistory.length > 0 &&
+    !adapter.reattached &&
+    backendType !== "antigravity"
+  ) {
     session.cliResuming = true;
     // A resumed SDK process emits nothing until it receives input, so the
     // window must also close without any backend output. Otherwise input

@@ -25,7 +25,7 @@ export class SessionPreparationError extends Error {
 }
 
 export function getBackendLaunchDisplayName(backend: BackendType): string {
-  return backend === "codex" ? "Codex" : "Claude Code";
+  return backend === "codex" ? "Codex" : backend === "antigravity" ? "Antigravity" : "Claude Code";
 }
 
 export function getLaunchingCliLabel(options: { backend: BackendType; resumeCliSessionId?: string }): string {

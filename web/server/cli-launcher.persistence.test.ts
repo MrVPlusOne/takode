@@ -566,6 +566,14 @@ describe("persistence", () => {
           createdAt: Date.now(),
           cliSessionId: "sdk-cli-123",
         },
+        {
+          // Antigravity fills the same adapter slot: its process ended with the server too.
+          sessionId: "antigravity-session-1",
+          state: "starting" as const,
+          backendType: "antigravity" as const,
+          cwd: "/tmp/project",
+          createdAt: Date.now(),
+        },
       ];
       store.saveLauncher(savedSessions);
       await store.flushAll();
@@ -585,6 +593,7 @@ describe("persistence", () => {
       expect(session?.exitCode).toBe(-1);
       // cliSessionId is preserved for --resume via SDK's resumeSession
       expect(session?.cliSessionId).toBe("sdk-cli-123");
+      expect(newLauncher.getSession("antigravity-session-1")?.state).toBe("exited");
     });
 
     it("does not re-mark already-exited SDK sessions", async () => {

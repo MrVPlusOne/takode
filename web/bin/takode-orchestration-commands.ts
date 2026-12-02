@@ -448,7 +448,7 @@ function buildSpawnDetailParts(session: TakodeSessionInfo): string[] {
 function printSpawnedSession(session: TakodeSessionInfo): void {
   const num = session.sessionNum != null ? `#${session.sessionNum}` : session.sessionId.slice(0, 8);
   const name = formatInlineText(session.name || "(unnamed)");
-  const backend = session.backendType === "codex" ? " [codex]" : "";
+  const backend = ["codex", "antigravity"].includes(session.backendType ?? "") ? ` [${session.backendType}]` : "";
   const wt = session.isWorktree ? " wt" : "";
   const branch = formatInlineText(session.actualBranch || session.branch || "");
   const branchLabel = branch ? `  ${branch}` : "";

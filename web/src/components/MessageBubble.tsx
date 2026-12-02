@@ -807,6 +807,8 @@ function UserMessage({
   // Select the boolean, not the messages map, so every incoming message does not re-render every user bubble.
   const canRevert = useStore((s) => {
     if (!sessionId) return false;
+    // Antigravity cannot resume its conversation at an earlier message.
+    if (s.sessions.get(sessionId)?.backend_type === "antigravity") return false;
     if (!isCodex) return true;
     const sessionMessages = s.messages.get(sessionId) ?? EMPTY_MESSAGES;
     const idx = sessionMessages.findIndex((m) => m.id === message.id);

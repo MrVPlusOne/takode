@@ -868,6 +868,22 @@ describe("POST /api/sessions/:id/revert", () => {
     expect(res.status).toBe(400);
   });
 
+  // Antigravity cannot resume a conversation at an earlier message: reverting only the
+  // feed would leave its agent acting on turns the user no longer sees.
+  it("refuses to revert an Antigravity session and keeps its history", async () => {
+    const { mockSession } = setupRevertSession({ backendType: "antigravity" });
+
+    const res = await app.request("/api/sessions/session-1/revert", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messageId: "user-msg-2" }),
+    });
+
+    expect(res.status).toBe(400);
+    expect(launcher.relaunchWithResumeAt).not.toHaveBeenCalled();
+    expect(mockSession.messageHistory).toHaveLength(4);
+  });
+
   // Returns 404 when the target message ID doesn't exist in history.
   it("returns 404 when messageId not found in history", async () => {
     setupRevertSession();

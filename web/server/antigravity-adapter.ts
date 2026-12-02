@@ -21,7 +21,13 @@ import {
   type AcpPromptUsage,
   type AcpSessionUpdate,
 } from "./antigravity-acp-translator.js";
-import type { BrowserIncomingMessage, BrowserOutgoingMessage, PermissionRequest } from "./session-types.js";
+import {
+  formatVsCodeSelectionPrompt,
+  type BrowserIncomingMessage,
+  type BrowserOutgoingMessage,
+  type PermissionRequest,
+  type VsCodeSelectionMetadata,
+} from "./session-types.js";
 import type { RecorderManager } from "./recorder.js";
 import type { ClaudeModelSwitchOutcome } from "./claude-sdk-adapter.js";
 import type {
@@ -87,6 +93,13 @@ interface PendingPermission {
 const TOOL_PROGRESS_INTERVAL_MS = 30_000;
 /** How long Antigravity may take to answer a setup call. */
 const SETUP_CALL_TIMEOUT_MS = 120_000;
+/** How often streamed reply or thinking text counts as turn activity (see `noteStreaming`). */
+const STREAM_ACTIVITY_INTERVAL_MS = 10_000;
+
+/** The start error for a conversation Antigravity no longer has; the launcher then moves on to a new one. */
+export function missingConversationError(conversationId: string): string {
+  return `Antigravity has no conversation ${conversationId}`;
+}
 
 export class AntigravityAdapter
   implements BackendAdapter<AntigravitySessionMeta>, PendingOutgoingAwareAdapter, ClaudeTurnAwareAdapter
@@ -117,6 +130,13 @@ export class AntigravityAdapter
   private heldOutcome: TurnOutcome | null = null;
   /** Questions already asked; Antigravity reports one running again when the answer arrives. */
   private askedQuestions = new Set<string>();
+  /**
+   * Input that arrived while a question waits for its card (herd events and other
+   * injected input; the bridge answers the card from a person's reply). Antigravity
+   * takes the next prompt as the answer, so these wait until the question is closed.
+   */
+  private afterQuestion: BrowserOutgoingMessage[] = [];
+  private lastStreamActivityAt = 0;
   private progressTimer: ReturnType<typeof setInterval> | null = null;
   private readonly translator: AcpToClaudeTranslator;
   private browserMessageCb: ((msg: BrowserIncomingMessage) => void) | null = null;
@@ -210,8 +230,7 @@ export class AntigravityAdapter
   async disconnect(): Promise<void> {
     this.connected = false;
     this.outstandingPrompts = 0;
-    this.openQuestion = null;
-    this.heldOutcome = null;
+    this.clearQuestion();
     this.stopProgress();
     this.pendingPermissions.clear();
     this.stopProcess();
@@ -226,6 +245,10 @@ export class AntigravityAdapter
     }
     const proc = this.options.start();
     this.proc = proc;
+    // A write racing the process's exit fails here; unhandled, it would end the server.
+    proc.stdin?.on("error", (err: Error) =>
+      console.warn(`[antigravity-adapter] Writing to Antigravity failed for ${this.sessionId}: ${err.message}`),
+    );
     proc.once("error", (err: unknown) => {
       this.startError = err instanceof Error ? err.message : String(err);
       this.handleDisconnect(`Antigravity failed: ${this.startError}`);
@@ -285,18 +308,24 @@ export class AntigravityAdapter
     for (const msg of this.pendingOutgoing.splice(0)) this.dispatchOutgoing(msg);
   }
 
-  /** Resume the saved conversation, or start one with Takode's instructions when there is none or it is gone. */
+  /**
+   * Resume the saved conversation, or start one with Takode's instructions. A
+   * resume that fails fails the start, so the bridge tries again: a busy or slow
+   * Antigravity must not cost the agent its conversation. Only a conversation
+   * Antigravity no longer lists is given up (`missingConversationError`), which
+   * the launcher reports as a lost conversation and starts afresh.
+   */
   private async openSession(): Promise<{ sessionId: string; models?: any; modes?: any }> {
     const base = { cwd: this.options.cwd, mcpServers: this.options.mcpServers ?? [] };
-    if (this.options.cliSessionId) {
+    const conversationId = this.options.cliSessionId;
+    if (conversationId) {
       try {
-        const resumed = await this.call("session/resume", { ...base, sessionId: this.options.cliSessionId });
-        return { ...resumed, sessionId: this.options.cliSessionId };
+        const resumed = await this.call("session/resume", { ...base, sessionId: conversationId });
+        return { ...resumed, sessionId: conversationId };
       } catch (err) {
-        console.warn(
-          `[antigravity-adapter] Could not resume conversation ${this.options.cliSessionId} for session ${this.sessionId}; starting a new one:`,
-          err instanceof Error ? err.message : err,
-        );
+        // agy 1.5.20 answers a missing conversation like a failed read (-32603), so its list decides.
+        if (await this.conversationIsGone(conversationId)) throw new Error(missingConversationError(conversationId));
+        throw err;
       }
     }
     return this.call("session/new", {
@@ -307,21 +336,47 @@ export class AntigravityAdapter
     });
   }
 
+  /** Whether Antigravity's list of saved conversations lacks `conversationId`; false when the list fails. */
+  private async conversationIsGone(conversationId: string): Promise<boolean> {
+    let cursor: string | undefined;
+    try {
+      do {
+        const page = await this.call("session/list", cursor ? { cursor } : {});
+        const sessions: Array<{ sessionId?: string }> = Array.isArray(page?.sessions) ? page.sessions : [];
+        if (sessions.some((entry) => entry.sessionId === conversationId)) return false;
+        cursor = typeof page?.nextCursor === "string" && page.nextCursor ? page.nextCursor : undefined;
+      } while (cursor);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   // ─── Outgoing ───────────────────────────────────────────────────────────────
 
   private dispatchOutgoing(msg: BrowserOutgoingMessage): boolean {
     if (!this.connected) return false;
     switch (msg.type) {
       case "user_message": {
-        const content = (msg as { content?: unknown }).content;
-        if (typeof content !== "string" || !content) return true;
-        this.prompt(content);
+        if (this.openQuestion) {
+          this.afterQuestion.push(msg);
+          return true;
+        }
+        const { content, vscodeSelection } = msg as { content?: unknown; vscodeSelection?: VsCodeSelectionMetadata };
+        const parts = [
+          typeof content === "string" ? content : "",
+          vscodeSelection ? formatVsCodeSelectionPrompt(vscodeSelection) : "",
+        ].filter((part) => part.trim());
+        if (parts.length > 0) this.prompt(parts.join("\n\n"));
+        // The bridge counts the turn as started; with nothing to send, it ends here.
+        else if (!this.hasTurnInFlight()) for (const result of this.translator.finishTurn({})) this.emit(result);
         return true;
       }
       case "permission_response": {
         const response = msg as { request_id: string; behavior: string; updated_input?: Record<string, unknown> };
         if (response.request_id === this.openQuestion?.requestId) {
           this.answerQuestion(response.behavior === "allow" ? response.updated_input : undefined);
+          this.releaseAfterQuestion();
           return true;
         }
         const pending = this.pendingPermissions.get(response.request_id);
@@ -354,6 +409,7 @@ export class AntigravityAdapter
           this.emit({ type: "control_cancel_request", request_id: requestId } as unknown as BrowserIncomingMessage);
         }
         this.pendingPermissions.clear();
+        this.releaseAfterQuestion();
         return true;
       case "set_permission_mode":
         this.permissionMode = (msg as { mode: string }).mode;
@@ -463,13 +519,25 @@ export class AntigravityAdapter
       this.emit(msg);
     if (answerText && !stopReason) {
       this.prompt(answerText);
-      return;
+    } else {
+      const held = this.heldOutcome;
+      this.heldOutcome = null;
+      if (held && this.outstandingPrompts === 0) {
+        for (const msg of this.translator.finishTurn(stopReason ? { ...held, stopReason } : held)) this.emit(msg);
+      }
     }
-    const held = this.heldOutcome;
+  }
+
+  /** Send the input that waited for a question, once it is closed (after an interrupt's cancel, too). */
+  private releaseAfterQuestion(): void {
+    for (const waiting of this.afterQuestion.splice(0)) this.dispatchOutgoing(waiting);
+  }
+
+  private clearQuestion(): void {
+    this.openQuestion = null;
     this.heldOutcome = null;
-    if (held && this.outstandingPrompts === 0) {
-      for (const msg of this.translator.finishTurn(stopReason ? { ...held, stopReason } : held)) this.emit(msg);
-    }
+    // Input that waited for the question goes to the next process with the rest of the queue.
+    this.pendingOutgoing.push(...this.afterQuestion.splice(0));
   }
 
   // ─── Incoming ───────────────────────────────────────────────────────────────
@@ -480,6 +548,7 @@ export class AntigravityAdapter
     // Updates after a turn's result (a cancelled command reporting its end) belong to that
     // turn; shown now they would open a turn no result ever closes. Context usage still counts.
     if (this.outstandingPrompts === 0 && update.sessionUpdate !== "usage_update") return;
+    this.noteStreaming(update);
     for (const msg of this.translator.update(update)) this.emit(msg);
     const rawInput = (update.rawInput ?? update.args) as Record<string, unknown> | undefined;
     const id = update.toolCallId;
@@ -487,6 +556,9 @@ export class AntigravityAdapter
       update.name === "ask_question" &&
       rawInput &&
       typeof id === "string" &&
+      // An early report may not carry the questions yet.
+      Array.isArray(rawInput.questions) &&
+      rawInput.questions.length > 0 &&
       !this.askedQuestions.has(id) &&
       !this.openQuestion
     ) {
@@ -503,9 +575,13 @@ export class AntigravityAdapter
     const { messages, mapped, toolUseId } = this.translator.permissionToolCall(params?.toolCall ?? {});
     for (const msg of messages) this.emit(msg);
     const options: PendingPermission["options"] = Array.isArray(params?.options) ? params.options : [];
+    // A sub-agent's tool call ids carry its id as a prefix.
+    const separator = toolUseId.indexOf(":");
+    const subagentId = separator > 0 ? toolUseId.slice(0, separator) : undefined;
     // Full access: Claude and Codex never ask then, so neither does Antigravity's session. A long
-    // sleep still goes to Takode, whose guard turns it away.
-    const longSleep = mapped.name === "Bash" && detectLongSleepBashCommand(String(mapped.input.command ?? ""));
+    // sleep of the session itself still goes to Takode, whose guard turns it away; sub-agents may sleep.
+    const longSleep =
+      !subagentId && mapped.name === "Bash" && detectLongSleepBashCommand(String(mapped.input.command ?? ""));
     if (this.permissionMode === "bypassPermissions" && !longSleep) {
       const allow = options.find((o) => o.kind === "allow_once") ?? options.find((o) => o.kind?.startsWith("allow"));
       if (allow) {
@@ -521,6 +597,7 @@ export class AntigravityAdapter
       input: mapped.input,
       tool_use_id: toolUseId || randomUUID(),
       timestamp: Date.now(),
+      ...(subagentId ? { agent_id: subagentId } : {}),
       ...(typeof params?.toolCall?.title === "string" ? { description: params.toolCall.title } : {}),
     };
     this.emit({ type: "permission_request", request } as unknown as BrowserIncomingMessage);
@@ -603,13 +680,43 @@ export class AntigravityAdapter
   private write(message: Record<string, unknown>): void {
     const line = JSON.stringify(message);
     this.options.recorder?.record(this.sessionId, "out", line, "cli", "antigravity", this.options.cwd);
-    this.proc?.stdin?.write(`${line}\n`);
+    const stdin = this.proc?.stdin;
+    if (stdin && !stdin.destroyed && stdin.writable) stdin.write(`${line}\n`);
   }
 
   // ─── Helpers ────────────────────────────────────────────────────────────────
 
   private emit(msg: BrowserIncomingMessage): void {
     this.browserMessageCb?.(msg);
+  }
+
+  /**
+   * Antigravity streams its reply and thinking in pieces, which the translator
+   * shows whole once a tool call or the turn's end closes them. Meanwhile the
+   * bridge would see no output and take a long answer for a stuck turn, so the
+   * pieces also go out as stream deltas now and then: the bridge counts those as
+   * activity and never sends them to browsers.
+   */
+  private noteStreaming(update: AcpSessionUpdate): void {
+    const kind = update.sessionUpdate;
+    if (kind !== "agent_message_chunk" && kind !== "agent_thought_chunk") return;
+    const now = Date.now();
+    if (now - this.lastStreamActivityAt < STREAM_ACTIVITY_INTERVAL_MS) return;
+    this.lastStreamActivityAt = now;
+    const content = update.content as { text?: unknown } | undefined;
+    const text = typeof content?.text === "string" ? content.text : "";
+    this.emit({
+      type: "stream_event",
+      event: {
+        type: "content_block_delta",
+        index: 0,
+        delta:
+          kind === "agent_message_chunk" ? { type: "text_delta", text } : { type: "thinking_delta", thinking: text },
+      },
+      parent_tool_use_id: null,
+      uuid: randomUUID(),
+      session_id: this.acpSessionId,
+    } as unknown as BrowserIncomingMessage);
   }
 
   private startProgress(): void {
@@ -653,6 +760,7 @@ export class AntigravityAdapter
     const wasConnected = this.connected;
     this.connected = false;
     this.outstandingPrompts = 0;
+    this.clearQuestion();
     this.stopProgress();
     this.pendingPermissions.clear();
     if (!wasConnected) this.startError ??= error;

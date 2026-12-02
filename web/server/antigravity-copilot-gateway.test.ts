@@ -14,6 +14,7 @@ const {
   antigravityModelsFromCatalog,
   forwardToCopilot,
   gatewayReasoningEffort,
+  listAntigravityModels,
   resetAntigravityGatewayCachesForTest,
 } = await import("./antigravity-copilot-gateway.js");
 
@@ -79,6 +80,14 @@ describe("gatewayReasoningEffort", () => {
     expect(gatewayReasoningEffort("high", null, ["low", "high"])).toBe("high");
     expect(gatewayReasoningEffort(undefined, undefined, ["low"])).toBeUndefined();
   });
+
+  it("fits every effort into the model's levels, and drops one it cannot place", () => {
+    // Antigravity's own choice is fitted too, and `minimal` goes to the lowest level offered.
+    expect(gatewayReasoningEffort("xhigh", null, ["low", "high"])).toBe("high");
+    expect(gatewayReasoningEffort("minimal", null, ["medium", "high"])).toBe("medium");
+    // An unknown level leaves the model's default.
+    expect(gatewayReasoningEffort("turbo", null, ["low", "high"])).toBeUndefined();
+  });
 });
 
 describe("adaptGatewayRequest", () => {
@@ -95,6 +104,60 @@ describe("adaptGatewayRequest", () => {
     expect(adapted.reasoning_effort).toBe("low");
     expect(adapted.tools[0].function.parameters).toEqual({ type: "object", properties: {} });
     expect(adapted.tools[1]).toBe(body.tools[1]);
+  });
+
+  it("gives nested object schemas empty properties too", () => {
+    // MCP tools declare nested objects (an options field, a list of objects) the same way.
+    const parameters = {
+      type: "object",
+      properties: { options: { type: "object" }, items: { type: "array", items: { type: "object" } } },
+    };
+    const adapted = adaptGatewayRequest(
+      { tools: [{ type: "function", function: { name: "t", parameters } }] },
+      null,
+      [],
+    );
+    expect(adapted.tools[0].function.parameters).toEqual({
+      type: "object",
+      properties: {
+        options: { type: "object", properties: {} },
+        items: { type: "array", items: { type: "object", properties: {} } },
+      },
+    });
+  });
+});
+
+describe("listAntigravityModels", () => {
+  const catalog = (id: string) => ({
+    data: [
+      {
+        id,
+        vendor: "Google",
+        model_picker_enabled: true,
+        supported_endpoints: ["/chat/completions"],
+        capabilities: { type: "chat", supports: { tool_calls: true } },
+      },
+    ],
+  });
+
+  it("answers from a stale list at once and refreshes it behind the answer", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const first = (async () => Response.json(catalog("gemini-a"))) as unknown as typeof fetch;
+      expect((await listAntigravityModels(first)).map((m) => m.value)).toEqual(["gemini-a"]);
+      vi.setSystemTime(Date.now() + 11 * 60_000);
+      // A Copilot that has not answered yet does not hold up the caller.
+      let answer!: (response: Response) => void;
+      const slow = (() => new Promise<Response>((resolve) => (answer = resolve))) as unknown as typeof fetch;
+      expect((await listAntigravityModels(slow)).map((m) => m.value)).toEqual(["gemini-a"]);
+      await vi.waitFor(() => expect(answer).toBeTypeOf("function"));
+      answer(Response.json(catalog("gemini-b")));
+      await vi.waitFor(async () =>
+        expect((await listAntigravityModels(slow)).map((m) => m.value)).toEqual(["gemini-b"]),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -119,6 +182,24 @@ describe("forwardToCopilot", () => {
     expect(waits).toEqual([2000]);
     expect(calls).toHaveLength(2);
     expect((calls[0].headers as Record<string, string>).Authorization).toBe("Bearer gho_test");
+  });
+
+  it("reads the token again once when Copilot refuses it", async () => {
+    const answers = [new Response("bad credentials", { status: 401 }), new Response("ok", { status: 200 })];
+    const fetchImpl = (async () => answers.shift()!) as unknown as typeof fetch;
+    const response = await forwardToCopilot({ model: "m" }, { fetchImpl, sleep: async () => {} });
+    expect(response.status).toBe(200);
+  });
+
+  it("stops waiting out a rate limit when the turn is interrupted", async () => {
+    const fetchImpl = (async () => new Response("busy", { status: 429 })) as unknown as typeof fetch;
+    const aborter = new AbortController();
+    const waiting = forwardToCopilot(
+      { model: "m" },
+      { fetchImpl, signal: aborter.signal, sleep: () => new Promise<void>(() => {}) },
+    );
+    aborter.abort(new Error("interrupted"));
+    await expect(waiting).rejects.toThrow("interrupted");
   });
 
   it("returns Copilot's error after the last retry", async () => {

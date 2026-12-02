@@ -17,6 +17,7 @@ import {
   getClaudePermissionMenuOptions,
   CODEX_PERMISSION_MODES,
   getAntigravityReasoningEffortOptions,
+  isAntigravityModel,
   getCodexReasoningEffortOptions,
   getModelsForBackend,
   getDefaultModel,
@@ -429,7 +430,8 @@ export function NewSessionModal({
     if (!settingsDefaults || !defaultKey || defaultFieldEditedRef.current.model[defaultKey]) {
       const savedModel = scopedGetItem(`cc-model-${newBackend}`);
       const statics = getModelsForBackend(newBackend);
-      if (savedModel && (statics.some((m) => m.value === savedModel) || newBackend !== "claude")) {
+      const savedFits = newBackend === "antigravity" ? isAntigravityModel(savedModel ?? "") : newBackend !== "claude";
+      if (savedModel && (statics.some((m) => m.value === savedModel) || savedFits)) {
         setModel(savedModel);
       } else {
         setModel(newBackend === "codex" ? "" : getDefaultModel(newBackend));
@@ -634,7 +636,7 @@ export function NewSessionModal({
         )
       : MODELS;
   const selectedModel = displayModels.find((m) => m.value === model) || displayModels[0];
-  const claudePermissionOptions = getClaudePermissionMenuOptions(normalizeClaudePermission(mode));
+  const claudePermissionOptions = getClaudePermissionMenuOptions(normalizeClaudePermission(mode), backend);
   const selectedClaudePermission =
     claudePermissionOptions.find((option) => option.value === normalizeClaudePermission(mode)) ||
     claudePermissionOptions[0];

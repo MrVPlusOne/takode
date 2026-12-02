@@ -343,7 +343,7 @@ export function printSessionLine(
         : "";
   const herd = s.herdedBy ? " [herd]" : "";
   // Backend type tag: only show for codex (sdk is implied by session details)
-  const backend = s.backendType === "codex" ? " [codex]" : "";
+  const backend = s.backendType === "codex" || s.backendType === "antigravity" ? ` [${s.backendType}]` : "";
   const host = formatHostTag(s.hostId, opts?.hosts);
   const paused = !!s.pause?.pausedAt;
   const status = paused ? "||" : s.cliConnected ? (s.state === "running" ? "●" : "○") : s.archived ? "⊘" : "✗";
