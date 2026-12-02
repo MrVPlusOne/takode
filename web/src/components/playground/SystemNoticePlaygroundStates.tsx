@@ -1,6 +1,7 @@
 import type { ChatMessage } from "../../types.js";
 import { MessageBubble } from "../MessageBubble.js";
 import { HOST_EXEC_MESSAGE_SOURCE } from "../../../shared/host-exec.js";
+import { COMMAND_OVERRUN_MESSAGE_SOURCE, commandOverrunMessage } from "../../../shared/command-overrun.js";
 import { MEMORY_GUARD_MESSAGE_SOURCE } from "../../../shared/memory-guard.js";
 import { STOPPED_BACKGROUND_TASKS_SOURCE } from "../../../shared/injected-event-message.js";
 import { CLAUDE_REQUEST_CUT_SOURCE, claudeRequestCutNotice } from "../../../shared/claude-request-cut.js";
@@ -137,6 +138,26 @@ export function PlaygroundCommandFinishedMessage({ outcome }: { outcome: "succee
     agentSource: HOST_EXEC_MESSAGE_SOURCE,
   };
   return <MessageBubble message={message} sessionId="playground-command-finished" showTimestamp={false} />;
+}
+
+/** A command still going past its agent's notify-after limit: a `takode exec` one, or one run here with `takode run`. */
+export function PlaygroundCommandOverrunMessage({ where }: { where: "exec" | "here" }) {
+  const message: ChatMessage = {
+    id: `playground-command-overrun-${where}`,
+    role: "user",
+    content: commandOverrunMessage({
+      command:
+        where === "exec"
+          ? "cd ~/tmp/eval && python phrase_eval.py --corpus ctx-zh --lengths 300,1000,3000,10000"
+          : "bun run bench --runs 40",
+      ranMs: 20 * 60_000,
+      notifyAfterMs: 10 * 60_000,
+      ...(where === "exec" ? { job: { id: "x-236707", host: "laptop" } } : {}),
+    }),
+    timestamp: Date.now() - 9_000,
+    agentSource: COMMAND_OVERRUN_MESSAGE_SOURCE,
+  };
+  return <MessageBubble message={message} sessionId="playground-command-overrun" showTimestamp={false} />;
 }
 
 /** The memory guard killed a session's runaway build, as the server words it. */

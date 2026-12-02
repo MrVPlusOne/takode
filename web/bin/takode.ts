@@ -71,6 +71,7 @@ import { handleWorktree } from "./takode-worktree.js";
 import { handleTrack } from "./takode-track.js";
 import { handleHost } from "./takode-host-commands.js";
 import { handleExec } from "./takode-exec.js";
+import { handleRun } from "./takode-run.js";
 import { handleBundle } from "./takode-bundle-commands.js";
 import { handleLand } from "./takode-land.js";
 import {
@@ -95,8 +96,9 @@ async function ensureTakodeAccess(base: string, options?: { requireOrchestrator?
 
 const command = process.argv[2];
 const allArgs = process.argv.slice(3);
-// `takode exec` and `takode lease run` pass everything after `--` to the command untouched.
-const passthroughAt = command === "exec" || (command === "lease" && allArgs[0] === "run") ? allArgs.indexOf("--") : -1;
+// `takode exec`, `takode run` and `takode lease run` pass everything after `--` to the command untouched.
+const passthroughAt =
+  command === "exec" || command === "run" || (command === "lease" && allArgs[0] === "run") ? allArgs.indexOf("--") : -1;
 const rawArgs = passthroughAt === -1 ? allArgs : allArgs.slice(0, passthroughAt);
 const passthrough = passthroughAt === -1 ? [] : allArgs.slice(passthroughAt);
 const args = stripGlobalFlags(rawArgs);
@@ -157,6 +159,7 @@ try {
     ["track", {}],
     ["openai-test-key", {}],
     ["exec", {}],
+    ["run", {}],
   ]);
   if (!command || command === "-h" || command === "--help") {
     printUsage();
@@ -364,6 +367,9 @@ try {
       break;
     case "exec":
       await handleExec(base, [...args, ...passthrough]);
+      break;
+    case "run":
+      await handleRun(base, [...args, ...passthrough]);
       break;
     case "bundle":
       await handleBundle(base, args);

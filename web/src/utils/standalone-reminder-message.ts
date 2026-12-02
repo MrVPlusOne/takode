@@ -15,6 +15,7 @@ import {
   STOPPED_BACKGROUND_TASKS_SOURCE,
 } from "../../shared/injected-event-message.js";
 import { HOST_EXEC_MESSAGE_SOURCE, HOST_EXEC_MESSAGE_TAG } from "../../shared/host-exec.js";
+import { COMMAND_OVERRUN_MESSAGE_SOURCE, COMMAND_OVERRUN_MESSAGE_TAG } from "../../shared/command-overrun.js";
 import { MEMORY_GUARD_MESSAGE_SOURCE, MEMORY_GUARD_MESSAGE_TAG } from "../../shared/memory-guard.js";
 import { stripInlineMarkdown } from "../../shared/markdown-plain-text.js";
 import { SLACK_UPDATES_SOURCE, SLACK_UPDATES_TAG } from "../../shared/slack-updates.js";
@@ -29,6 +30,7 @@ export type SystemReminderKind =
   | "skills-changed"
   | "instructions-changed"
   | "command-finished"
+  | "command-overrun"
   | "memory-guard"
   | "stopped-background-tasks"
   | "request-cut"
@@ -73,6 +75,7 @@ export function isStandaloneReminderMessage(message: ReminderCandidate): boolean
     sourceId === SKILL_CHANGE_NOTICE_SOURCE_ID ||
     sourceId === INSTRUCTION_CHANGE_NOTICE_SOURCE_ID ||
     sourceId === HOST_EXEC_MESSAGE_SOURCE.sessionId ||
+    sourceId === COMMAND_OVERRUN_MESSAGE_SOURCE.sessionId ||
     sourceId === MEMORY_GUARD_MESSAGE_SOURCE.sessionId ||
     sourceId === STOPPED_BACKGROUND_TASKS_SOURCE.sessionId ||
     sourceId === CLAUDE_REQUEST_CUT_SOURCE.sessionId ||
@@ -112,6 +115,7 @@ export function buildSystemReminderViewModel(message: ReminderCandidate): System
   if (sourceId === SKILL_CHANGE_NOTICE_SOURCE_ID) return buildSkillChangeReminder(message.content);
   if (sourceId === INSTRUCTION_CHANGE_NOTICE_SOURCE_ID) return buildInstructionChangeReminder(message.content);
   if (sourceId === HOST_EXEC_MESSAGE_SOURCE.sessionId) return buildCommandFinishedReminder(message.content);
+  if (sourceId === COMMAND_OVERRUN_MESSAGE_SOURCE.sessionId) return buildCommandOverrunReminder(message.content);
   if (sourceId === MEMORY_GUARD_MESSAGE_SOURCE.sessionId) return buildMemoryGuardReminder(message.content);
   if (sourceId === STOPPED_BACKGROUND_TASKS_SOURCE.sessionId)
     return buildStoppedBackgroundTasksReminder(message.content);
@@ -219,6 +223,33 @@ function buildCommandFinishedReminder(content: string): SystemReminderViewModel 
     summary: parsed?.[1] ?? firstLine,
     badge: parsed ? badge : "ended",
     tone: outcome === "exit 0" ? "success" : "attention",
+    detailFacts: [],
+    detailContent: body,
+  };
+}
+
+/**
+ * A command is still going past the soft limit its agent set. The first line
+ * reads "x-12 on laptop has taken 10m, past its 10m notify-after limit." (or
+ * "Your command has taken ..." for one run here) and the second "$ <command>";
+ * the chip names the `takode exec` command, or else the command line, with how
+ * long it has taken.
+ */
+function buildCommandOverrunReminder(content: string): SystemReminderViewModel {
+  const body = content.startsWith(COMMAND_OVERRUN_MESSAGE_TAG)
+    ? content.slice(COMMAND_OVERRUN_MESSAGE_TAG.length).trimStart()
+    : content;
+  const [firstLine = "", secondLine = ""] = body.split(/\r?\n/, 2);
+  const parsed = firstLine.match(/^(.+?) has taken (.+?), past its /);
+  const commandLine = secondLine.startsWith("$ ") ? secondLine.slice(2) : "";
+  const subject = parsed && parsed[1] !== "Your command" ? parsed[1]! : commandLine || firstLine;
+  return {
+    kind: "command-overrun",
+    title: "Command running long",
+    summary: subject,
+    ...(parsed ? { meta: parsed[2] } : {}),
+    badge: "running",
+    tone: "attention",
     detailFacts: [],
     detailContent: body,
   };

@@ -29,6 +29,7 @@ import { PlaygroundChatViewRecoveryStates } from "./ChatViewRecoveryPlaygroundSt
 import { PlaygroundPendingMessageStates } from "./PlaygroundPendingMessageStates.js";
 import {
   PlaygroundCommandFinishedMessage,
+  PlaygroundCommandOverrunMessage,
   PlaygroundMemoryGuardMessage,
   PlaygroundStoppedBackgroundTasksMessage,
   PlaygroundRequestCutMessage,
@@ -741,6 +742,12 @@ export function PlaygroundOverviewSections() {
           </Card>
           <Card label="Background command failed">
             <PlaygroundCommandFinishedMessage outcome="failed" />
+          </Card>
+          <Card label="Command running past its notify-after limit (takode exec)">
+            <PlaygroundCommandOverrunMessage where="exec" />
+          </Card>
+          <Card label="Command running past its notify-after limit (takode run)">
+            <PlaygroundCommandOverrunMessage where="here" />
           </Card>
           <Card label="Memory guard killed a runaway job">
             <PlaygroundMemoryGuardMessage />

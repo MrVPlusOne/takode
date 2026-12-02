@@ -6,11 +6,10 @@
  * the command ends.
  */
 
-import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { constants } from "node:os";
 import { nestedPoolWarning, STILL_WAITING_EVERY_MS, stillWaitingLine } from "./pool-wait-notes.js";
-import { err, takodeAuthHeaders } from "./takode-core.js";
+import { err, postWithRetry } from "./takode-core.js";
+import { runHere } from "./takode-run.js";
 
 export const LEASE_RUN_HELP = `Usage: takode lease run <pool> [--purpose <text>] -- <command...>
 
@@ -43,8 +42,6 @@ takode exec --pool, which also stops the command when its caller goes away.
 
 /** How long one request waits for the slot (or for losing it) before asking again. */
 const WAIT_SECONDS = 25;
-/** How long to keep retrying while the coordinator is unreachable, e.g. restarting. */
-const RECONNECT_MS = 5 * 60_000;
 const MAX_PURPOSE = 280;
 
 type HoldState =
@@ -100,11 +97,7 @@ export async function handleLeaseRun(base: string, args: string[]): Promise<void
   if (state.status === "gone") err("Lost the place in line for the pool (a leader removed it, or it expired)");
   const lease = state.lease;
 
-  const child =
-    command.length === 1
-      ? spawn("/bin/sh", ["-c", command[0]!], { stdio: "inherit", env: leaseEnv(lease) })
-      : spawn(command[0]!, command.slice(1), { stdio: "inherit", env: leaseEnv(lease) });
-  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => child.kill(signal));
+  const exited = runHere(command, leaseEnv(lease));
 
   // Keep the slot while the command runs; one long poll per WAIT_SECONDS renews it.
   const done = new AbortController();
@@ -124,15 +117,7 @@ export async function handleLeaseRun(base: string, args: string[]): Promise<void
     }
   })().catch((error) => console.error(`[takode lease run] could not keep the slot: ${error.message}`));
 
-  const exitCode = await new Promise<number>((resolve) => {
-    child.once("error", (error) => {
-      console.error(`[takode lease run] could not start ${command[0]}: ${error.message}`);
-      resolve(127);
-    });
-    child.once("exit", (code, signal) =>
-      resolve(signal ? 128 + (constants.signals[signal as keyof typeof constants.signals] ?? 0) : (code ?? 1)),
-    );
-  });
+  const exitCode = await exited;
   done.abort();
   await heartbeat;
   await postWithRetry(base, `/resource-leases/holds/${holderId}/release`, {}).catch((error) =>
@@ -143,31 +128,4 @@ export async function handleLeaseRun(base: string, args: string[]): Promise<void
 
 function leaseEnv(lease: { resourceKey: string; slot: number }): NodeJS.ProcessEnv {
   return { ...process.env, TAKODE_LEASE_RESOURCE: lease.resourceKey, TAKODE_LEASE_SLOT: String(lease.slot) };
-}
-
-/** A POST's JSON answer, waiting out a coordinator that is briefly unreachable, such as during a restart. */
-async function postWithRetry(base: string, path: string, body: unknown, signal?: AbortSignal): Promise<unknown> {
-  const deadline = Date.now() + RECONNECT_MS;
-  for (;;) {
-    let response: Response;
-    try {
-      response = await fetch(`${base}${path}`, {
-        method: "POST",
-        headers: takodeAuthHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify(body),
-        signal,
-      });
-    } catch (error) {
-      if (signal?.aborted || Date.now() > deadline) throw error;
-      await Bun.sleep(1_000);
-      continue;
-    }
-    if ((response.status === 502 || response.status === 503) && Date.now() < deadline) {
-      await Bun.sleep(1_000);
-      continue;
-    }
-    const data = (await response.json().catch(() => ({}))) as { error?: string };
-    if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
-    return data;
-  }
 }

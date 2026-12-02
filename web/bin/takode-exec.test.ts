@@ -54,6 +54,17 @@ describe("parseExecRun", () => {
   });
 });
 
+// The soft limit reaches the notifier in milliseconds (see takode-run.test.ts
+// for the notices themselves); the remote command is left untouched.
+describe("--notify-after", () => {
+  it("is passed on in milliseconds", () => {
+    expect(parseExecRun(["--host", "laptop", "--notify-after", "1h30m", "--", "make", "bench"])).toMatchObject({
+      notifyAfterMs: 90 * 60_000,
+      command: "make bench",
+    });
+  });
+});
+
 /** `--memory-limit` takes a size with a binary unit; a bare number is refused, so `64` cannot mean 64 bytes. */
 describe("--memory-limit", () => {
   it("is passed on in bytes", () => {

@@ -251,6 +251,15 @@ terminal. The `--background` flag that once returned at once and sent a
 message when the command ended was removed; commands an older coordinator
 started with it still run to the end and send that message.
 
+`--notify-after <duration>` (such as `10m`) is a soft time limit, separate
+from the tool's timeout: when the command is still going after that long, the
+calling session is woken with a message naming it and how to read its logs or
+stop it, and again each time its run time doubles. The command keeps running.
+Agents set it near their own estimate whenever they start a command they
+expect to take a while, so one that hangs or overruns does not go unnoticed
+until the timeout. `takode run --notify-after <duration> -- <command>` does the
+same for a command that runs on the session's own machine.
+
 The coordinator records every call (session, quest,
 machine, command, outcome and times) and keeps its output under
 `~/.companion/exec/` on the coordinator's machine. A restarted coordinator

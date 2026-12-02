@@ -40,8 +40,10 @@ describe("takode exec routes", () => {
     slotWait: ReturnType<typeof vi.fn>;
   };
   let app: Hono;
+  let injected: Array<{ sessionId: string; text: string; source: unknown }>;
 
   beforeEach(() => {
+    injected = [];
     caller = { id: "owner", isOrchestrator: false };
     exec = {
       start: vi.fn(async () => job()),
@@ -54,7 +56,13 @@ describe("takode exec routes", () => {
     const ctx = {
       authenticateTakodeCaller: () => ({ callerId: caller.id, caller: { isOrchestrator: caller.isOrchestrator } }),
       launcher: { getSessionNum: () => 4 },
-      wsBridge: { getSession: () => ({ state: { claimedQuestId: "q-9" } }) },
+      wsBridge: {
+        getSession: () => ({ state: { claimedQuestId: "q-9" } }),
+        injectUserMessage: (sessionId: string, text: string, source: unknown) => {
+          injected.push({ sessionId, text, source });
+          return "sent";
+        },
+      },
       options: { hostExec: exec },
     } as unknown as RouteContext;
     app = new Hono().route("/api", createHostExecRoutes(ctx));
@@ -166,5 +174,33 @@ describe("takode exec routes", () => {
     expect(exec.readLog).toHaveBeenLastCalledWith("x-1", { bytes: [7, 7] });
     expect((await app.request("/api/takode/exec/jobs/x-1/log?lines=9-3")).status).toBe(400);
     expect((await app.request("/api/takode/exec/jobs/x-1/log?bytes=abc")).status).toBe(400);
+  });
+
+  // A command past its notify-after limit wakes the session that ran it. One
+  // run here (takode run) always does; a takode exec command only while it is
+  // still the caller's and still going, so a notice racing its end is dropped.
+  it("wakes the caller about a command running past its notify-after limit", async () => {
+    const overrun = { command: "make bench", ranMs: 600_000, notifyAfterMs: 600_000 };
+    expect(await (await post("/takode/command-overrun", overrun)).json()).toEqual({ sent: true });
+    expect(injected).toHaveLength(1);
+    expect(injected[0]).toMatchObject({ sessionId: "owner", source: { sessionId: "command-overrun" } });
+    expect(injected[0]!.text).toContain("$ make bench");
+
+    await post("/takode/command-overrun", { ...overrun, jobId: "x-1" });
+    expect(injected[1]!.text).toContain("x-1 on condor");
+    expect(injected[1]!.text).toContain("takode exec logs x-1");
+
+    exec.get.mockReturnValueOnce(job({ status: "queued", pool: "builds" }));
+    await post("/takode/command-overrun", { ...overrun, jobId: "x-1" });
+    expect(injected[2]!.text).toContain("waiting for a slot of builds");
+
+    exec.get.mockReturnValueOnce(job({ status: "exited", exitCode: 0, endedAt: 2 }));
+    expect(await (await post("/takode/command-overrun", { ...overrun, jobId: "x-1" })).json()).toEqual({
+      sent: false,
+    });
+    exec.get.mockReturnValueOnce(job({ sessionId: "someone-else" }));
+    expect((await post("/takode/command-overrun", { ...overrun, jobId: "x-1" })).status).toBe(404);
+    expect((await post("/takode/command-overrun", { ...overrun, ranMs: 0 })).status).toBe(400);
+    expect(injected).toHaveLength(3);
   });
 });

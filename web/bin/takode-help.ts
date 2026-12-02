@@ -44,6 +44,7 @@ import { TRACK_HELP } from "./takode-track.js";
 import { BUNDLE_HELP } from "./takode-bundle-commands.js";
 import { LAND_GATE_HELP, LAND_HELP } from "./takode-land.js";
 import { EXEC_HELP } from "./takode-exec.js";
+import { RUN_HELP } from "./takode-run.js";
 
 const HOST_HELP = `Usage: takode host <add|list|remove> ...
 
@@ -682,6 +683,9 @@ export function printCommandHelp(command: string, argv: string[]): boolean {
     case "exec":
       console.log(EXEC_HELP);
       return true;
+    case "run":
+      console.log(RUN_HELP);
+      return true;
     case "bundle":
       console.log(BUNDLE_HELP);
       return true;
@@ -878,6 +882,7 @@ Commands:
   track            Lines of work with their own integration branch (takode track list|add)
   host             Register machines that run sessions for this server (takode host add <name>)
   exec             Run a command on another machine (takode exec --host <machine> -- <command>)
+  run              Run a command here and wake this session if it runs long (takode run --notify-after 10m -- <command>)
   user-content     The user's instructions and skills on every machine (status, import, take-over)
   openai-test-key  OpenAI key for agent tests and experiments (never use the live key)
   backup           Back up this server's data (status, set-repo, set-machine, run, restore)

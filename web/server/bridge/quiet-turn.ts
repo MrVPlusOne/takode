@@ -10,6 +10,7 @@
  */
 import { extractQuietMarkerFromText } from "../../shared/quiet-turn-marker.js";
 import { HOST_EXEC_MESSAGE_SOURCE } from "../../shared/host-exec.js";
+import { COMMAND_OVERRUN_MESSAGE_SOURCE } from "../../shared/command-overrun.js";
 import { LANDING_QUEUE_MESSAGE_SOURCE } from "../../shared/landing-queue.js";
 import { LIBRARY_MESSAGE_SOURCE } from "../../shared/library-topics.js";
 import type { ContentBlock, TakodeTurnEndEventData } from "../session-types.js";
@@ -105,7 +106,7 @@ function answeredSomeone(session: QuietTurnSession): boolean {
 
 /**
  * Messages Takode itself sends: system notices, timer firings, `takode exec` command
- * completions, landing-queue and lease outcomes, Scribe requests.
+ * completions, commands running past their notify-after limit, landing-queue and lease outcomes, Scribe requests.
  */
 function isTakodeNoticeSource(agentSource: { sessionId: string } | undefined): boolean {
   if (!agentSource) return false;
@@ -113,6 +114,7 @@ function isTakodeNoticeSource(agentSource: { sessionId: string } | undefined): b
     isSystemSourceTag(agentSource) ||
     isTimerSourceTag(agentSource) ||
     agentSource.sessionId === HOST_EXEC_MESSAGE_SOURCE.sessionId ||
+    agentSource.sessionId === COMMAND_OVERRUN_MESSAGE_SOURCE.sessionId ||
     agentSource.sessionId === LANDING_QUEUE_MESSAGE_SOURCE.sessionId ||
     agentSource.sessionId === LIBRARY_MESSAGE_SOURCE.sessionId ||
     agentSource.sessionId.startsWith("resource-lease:")

@@ -11,10 +11,11 @@ import { formatBytes } from "../shared/memory-guard.js";
 import { formatLeaseWaitDuration as formatDuration } from "../shared/resource-lease-message.js";
 import { nestedPoolWarning, STILL_WAITING_EVERY_MS, stillWaitingLine } from "./pool-wait-notes.js";
 import { apiPost, err, takodeAuthHeaders } from "./takode-core.js";
+import { notifyWhenOverrun, parseNotifyAfter } from "./takode-run.js";
 
 export const EXEC_USAGE = [
-  "Usage: takode exec --host <machine> [--pool <name>] [--cwd <dir>] [--memory-limit <size>] [--json] -- <command...>",
-  "       takode exec --pool <name> [--cwd <dir>] [--memory-limit <size>] [--json] -- <command...>",
+  "Usage: takode exec --host <machine> [--pool <name>] [--cwd <dir>] [--memory-limit <size>] [--notify-after <duration>] [--json] -- <command...>",
+  "       takode exec --pool <name> [--cwd <dir>] [--memory-limit <size>] [--notify-after <duration>] [--json] -- <command...>",
   "       takode exec status <id> [--json]",
   "       takode exec logs <id> [--lines <from>-<to> | --bytes <from>-<to> | --tail <lines>]",
   "       takode exec kill <id>",
@@ -64,6 +65,14 @@ terminal), or give your shell tool a timeout long enough for it.
                 memory could run away, such as big evaluations or builds.
                 The node checks every 2 seconds, so memory that grows faster
                 can briefly pass it.
+  --notify-after <duration>
+                Wake this session if the command is still going after this
+                long, such as 10m or 1h30m: set it near how long you expect
+                it to take. The command keeps running; the message says so
+                and how to check on it (logs) or stop it (kill). You hear
+                again each time its run time doubles. Keep your tool's own
+                timeout generous, since this is what wakes you. A command
+                here, on your own machine, gets the same with takode run.
   status <id>   The command's state, exit code and times.
   logs <id>     All of its output; save a long one to a file
                 (takode exec logs <id> > out.log). --lines 200-400 or
@@ -114,6 +123,7 @@ export function parseExecRun(args: string[]): {
   pool?: string;
   cwd?: string;
   memoryLimitBytes?: number;
+  notifyAfterMs?: number;
   json: boolean;
   command: string;
 } {
@@ -133,6 +143,10 @@ export function parseExecRun(args: string[]): {
       const value = args[++index];
       if (value === undefined) err(`--memory-limit needs a size, such as 64G\n${EXEC_USAGE}`);
       parsed.memoryLimitBytes = parseMemorySize(value);
+    } else if (arg === "--notify-after") {
+      const value = args[++index];
+      if (value === undefined) err(`--notify-after needs a duration, such as 10m\n${EXEC_USAGE}`);
+      parsed.notifyAfterMs = parseNotifyAfter(value);
     } else if (arg === "--background") err(BACKGROUND_REMOVED);
     else if (arg === "--json") parsed.json = true;
     else if (arg.startsWith("--")) err(`Unknown option ${arg}\n${EXEC_USAGE}`);
@@ -177,6 +191,9 @@ async function runCommand(base: string, args: string[]): Promise<void> {
   };
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.once(signal, () => void stop(signal));
 
+  const stopNotices = options.notifyAfterMs
+    ? notifyWhenOverrun(base, { command: options.command, notifyAfterMs: options.notifyAfterMs, jobId: started.id })
+    : () => {};
   let job = started;
   if (job.status === "queued") console.error(`[${job.id} is waiting for a slot of ${job.pool} on ${job.host}]`);
   const queuedAt = Date.now();
@@ -196,6 +213,7 @@ async function runCommand(base: string, args: string[]): Promise<void> {
       console.error(`[${job.id} ${stillWaitingLine(notedAt - queuedAt, answer.slotWait)}]`);
     }
   }
+  stopNotices();
   const output = (await getWithRetry(base, `/takode/exec/jobs/${job.id}/output`)) as OutputResponse;
   process.exitCode = exitCodeOf(job);
   if (options.json) return printJson({ job, ...output });

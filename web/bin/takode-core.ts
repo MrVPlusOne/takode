@@ -294,6 +294,36 @@ export async function apiPost(base: string, path: string, body?: unknown): Promi
   return res.json();
 }
 
+/** How long {@link postWithRetry} keeps retrying while the coordinator is unreachable, e.g. restarting. */
+const POST_RECONNECT_MS = 5 * 60_000;
+
+/** A POST's JSON answer, waiting out a coordinator that is briefly unreachable, such as during a restart. */
+export async function postWithRetry(base: string, path: string, body: unknown, signal?: AbortSignal): Promise<unknown> {
+  const deadline = Date.now() + POST_RECONNECT_MS;
+  for (;;) {
+    let response: Response;
+    try {
+      response = await fetch(`${base}${path}`, {
+        method: "POST",
+        headers: takodeAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify(body),
+        signal,
+      });
+    } catch (error) {
+      if (signal?.aborted || Date.now() > deadline) throw error;
+      await Bun.sleep(1_000);
+      continue;
+    }
+    if ((response.status === 502 || response.status === 503) && Date.now() < deadline) {
+      await Bun.sleep(1_000);
+      continue;
+    }
+    const data = (await response.json().catch(() => ({}))) as { error?: string };
+    if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+    return data;
+  }
+}
+
 export async function apiDelete(base: string, path: string): Promise<unknown> {
   const res = await fetch(`${base}${path}`, {
     method: "DELETE",

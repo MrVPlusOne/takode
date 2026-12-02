@@ -1,6 +1,7 @@
 import { Hono, type Context } from "hono";
 import { Readable } from "node:stream";
 import { HostExecError } from "../remote-host/host-exec.js";
+import { COMMAND_OVERRUN_MESSAGE_SOURCE, commandOverrunMessage } from "../../shared/command-overrun.js";
 import type { RouteContext } from "./context.js";
 import { sessionRefLabel } from "./resource-leases.js";
 
@@ -137,7 +138,37 @@ export function createHostExecRoutes(ctx: RouteContext) {
     return c.json({ job: g.exec.kill(job.id) });
   });
 
+  /**
+   * A command the caller started with a soft time limit (`takode run|exec
+   * --notify-after`) is still going past it, so the caller is woken to check on
+   * it. A `takode exec` command that has ended by now sends nothing.
+   */
+  api.post("/takode/command-overrun", async (c) => {
+    const auth = ctx.authenticateTakodeCaller(c);
+    if ("response" in auth) return auth.response;
+    const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const { command, ranMs, notifyAfterMs, jobId } = body;
+    if (typeof command !== "string" || !isPositive(ranMs) || !isPositive(notifyAfterMs)) {
+      return c.json({ error: "command, ranMs and notifyAfterMs are required" }, 400);
+    }
+    if (jobId !== undefined && typeof jobId !== "string") return c.json({ error: "jobId must be a string" }, 400);
+    let job: { id: string; host: string; queuedFor: string | null } | undefined;
+    if (jobId !== undefined) {
+      const record = ctx.options?.hostExec?.get(jobId);
+      if (!record || record.sessionId !== auth.callerId) return c.json({ error: `No command ${jobId} of yours` }, 404);
+      if (record.status !== "running" && record.status !== "queued") return c.json({ sent: false });
+      job = { id: record.id, host: record.host, queuedFor: record.status === "queued" ? (record.pool ?? null) : null };
+    }
+    const text = commandOverrunMessage({ command, ranMs, notifyAfterMs, ...(job ? { job } : {}) });
+    ctx.wsBridge.injectUserMessage(auth.callerId, text, COMMAND_OVERRUN_MESSAGE_SOURCE);
+    return c.json({ sent: true });
+  });
+
   return api;
+}
+
+function isPositive(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0;
 }
 
 function notFound(c: Context) {

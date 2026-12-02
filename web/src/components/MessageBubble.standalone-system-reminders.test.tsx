@@ -7,6 +7,7 @@ import { STOPPED_BACKGROUND_TASKS_SOURCE } from "../../shared/injected-event-mes
 import { stoppedBackgroundTasksNotice } from "../../shared/stopped-background-tasks.js";
 import { CLAUDE_REQUEST_CUT_SOURCE, claudeRequestCutNotice } from "../../shared/claude-request-cut.js";
 import { formatSlackUpdatesNotice, SLACK_UPDATES_SOURCE } from "../../shared/slack-updates.js";
+import { COMMAND_OVERRUN_MESSAGE_SOURCE, commandOverrunMessage } from "../../shared/command-overrun.js";
 
 const revertToMessageMock = vi.hoisted(() => vi.fn(async () => ({})));
 const markNotificationDoneMock = vi.hoisted(() => vi.fn(async () => ({})));
@@ -242,6 +243,40 @@ describe("MessageBubble standalone system reminder messages", () => {
 
     fireEvent.click(chip);
     expect(screen.getByText(/missing base image/)).toBeTruthy();
+  });
+
+  it("renders a command past its notify-after limit as a chip naming the command", () => {
+    // Built by the server's own builder, so the chip keeps parsing what agents
+    // receive: a takode exec command is named by its id and machine, one run
+    // here by its command line; both show how long it has taken.
+    const exec = makeMessage({
+      content: commandOverrunMessage({
+        command: "python eval.py",
+        ranMs: 20 * 60_000,
+        notifyAfterMs: 10 * 60_000,
+        job: { id: "x-12", host: "laptop" },
+      }),
+      agentSource: COMMAND_OVERRUN_MESSAGE_SOURCE,
+    });
+    const { unmount } = render(<MessageBubble message={exec} showTimestamp={false} />);
+    let chip = screen.getByTestId("standalone-system-reminder-chip");
+    expect(chip.getAttribute("data-chip-kind")).toBe("command-overrun");
+    expect(chip.getAttribute("data-chip-tone")).toBe("attention");
+    expect(chip.textContent).toContain("x-12 on laptop");
+    expect(chip.textContent).toContain("20m");
+    expect(chip.textContent).not.toContain("takode exec kill");
+    fireEvent.click(chip);
+    expect(screen.getByText(/takode exec kill x-12/)).toBeTruthy();
+    unmount();
+
+    const here = makeMessage({
+      content: commandOverrunMessage({ command: "make bench", ranMs: 600_000, notifyAfterMs: 600_000 }),
+      agentSource: COMMAND_OVERRUN_MESSAGE_SOURCE,
+    });
+    render(<MessageBubble message={here} showTimestamp={false} />);
+    chip = screen.getByTestId("standalone-system-reminder-chip");
+    expect(chip.textContent).toContain("make bench");
+    expect(chip.textContent).not.toContain("Your command");
   });
 
   it("renders a memory guard kill as a chip naming what was killed", () => {
