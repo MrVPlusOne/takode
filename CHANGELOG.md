@@ -16,11 +16,89 @@ The rest of the release is about spending less effort keeping up with your agent
 
 Under the hood, Claude sessions now run only through the Claude Agent SDK, with Claude's native Auto permission mode, a reasoning effort picker and the model list Claude Code itself reports. Teams that share a branch can turn on a landing queue that tests waiting changes together and lands them, so workers are free as soon as they submit. Switching sessions over a slow connection is much faster thanks to compressed traffic and a reused connection. The dated entries below list every notable change.
 
+## 2026-12-02
+
+### Added
+
+- **Wake-up for commands that run long** -- `takode run --notify-after <duration> -- <command>` and `takode exec --notify-after` wake the agent when a command is still running past its own estimate, and again each time its run time doubles, while the command keeps going. Agents are told to set it on long commands, so a hung or overrunning command no longer goes unnoticed until its hard timeout.
+
+### Fixed
+
+- **Antigravity Session Info and slow answers** -- An Antigravity session's context meter works from its first turn, and Session Info lists the AGENTS.md, GEMINI.md and `.agents/rules` files Antigravity reads (opened read-only in the file viewer) and the MCP servers Takode starts it with. A long, high-effort answer that Copilot is slow to start no longer loops silently: the gateway answers Antigravity within 15 seconds and keeps the stream alive, and when Antigravity does retry a request the feed shows "Retrying model request (attempt n)".
+- **Tall guided review panels** -- In a guided review, a stop's right-hand panel taller than the window scrolls on its own, so its answer box comes into view, instead of the wheel moving the code.
+
+## 2026-12-01
+
+### Added
+
+- **Personal instructions for Antigravity** -- Takode's managed user instructions now also write `~/.gemini/AGENTS.md`, which Antigravity reads: the shared instructions followed by an optional Antigravity-only part, under the same ownership, backup and approval rules as the Claude and Codex files. Antigravity keeps the instructions its conversation began with, so when they change, a resumed session gets a note with the change on its next input, shown as an "Instructions changed" chip, and Session Info shows the instructions the conversation holds.
+
+### Changed
+
+- **Side Chat retired** -- The read-only Side Chat forked from one assistant reply is gone, along with its reply menu entries and panel; threads, which can be docked in the side column, cover the same need. Existing Side Chat sessions are archived at server start, keeping their history.
+- **Thread previews show what the leader is waiting on** -- When a leader marks a thread Waiting on new work, the thread's Latest line shows those newer words with the In progress dot, instead of still telling the last finished request.
+
+### Fixed
+
+- **Antigravity sessions** -- Antigravity agents now see the images they read with `read_file`, your attachments included, which Copilot's protocol had dropped. Healthy long turns are no longer cut off as stuck, Restart Server interrupts and continues busy Antigravity sessions, a failed resume is retried instead of starting a new conversation, and Antigravity gets its own permission modes, with Revert and the Claude usage bar hidden.
+
+## 2026-11-30
+
+### Added
+
+- **Antigravity sessions** -- New Session can start Antigravity sessions (Google's agent CLI) running on your GitHub Copilot Gemini models. Replies, tool calls, edit diffs, task lists, permissions, questions, interrupts, mid-turn steering and resume work as in Claude and Codex sessions. Model requests go through a gateway on the coordinator, which signs them in with the coordinator's Copilot login from any machine and applies the session's reasoning effort, and Antigravity sessions get Takode's web search.
+
+## 2026-11-29
+
+### Fixed
+
+- **Chinese names in Read aloud** -- Read aloud now writes Chinese names in Chinese characters before the voice speaks them (the person's own characters when the conversation shows them), so a name like Boxuan or Celong is said the Mandarin way instead of with English spelling rules, in English and Chinese text alike.
+
+## 2026-11-25
+
+### Changed
+
+- **Waiting threads count as In progress** -- A thread the leader marked Waiting, for example on a side quest, now counts as In progress in the status row and the Threads view instead of Idle.
+
+### Fixed
+
+- **Slack messages in Slack updates** -- Messages in Slack updates no longer appear inside two quotes with their reply counts and reactions in the text, and code blocks, links, mentions, channels and bold read as they do in Slack.
+- **Replies in your language** -- Sessions keep answering in the language you write in, also on turns started by agents or timers and after compaction, instead of drifting into English.
+- **Comments on worker reports** -- A worker's report opened on its own (in its own window or the Library) now takes comments, which go into that session's message box as when commenting in its conversation. A report from an archived session says why it takes none.
+
+## 2026-11-24
+
+### Added
+
+- **Effort steps down when Copilot cuts a long request** -- Copilot ends any streamed response about 10 minutes after the request, and Claude Code used to retry such a request from scratch, only to be cut again. Takode now lowers the session's effort one level and continues the turn, shown in the feed as a chip naming the change; the session's own effort comes back when the turn ends.
+
+### Changed
+
+- **Image-heavy Claude sessions stay under Copilot's request limit** -- Images a Claude session reads are re-encoded as WebP (about a fifth of a PNG's size), and once the images in a session's context pass 5 MB, Takode compacts it before the next turn, so sessions full of renders no longer fail on Copilot's 60-second request timeout.
+
+### Fixed
+
+- **Wrapped lines in reports and Markdown files** -- Reports, the file viewer, Library reports, memory notes and the changelog join a Markdown file's wrapped lines into one paragraph, as standard Markdown does, instead of breaking sentences mid-line. Chat messages and typed text still show each newline as a line break.
+- **Quotes and list items in sent messages** -- A line typed after a quote or list item without its mark now stays outside it in the sent message, as the message box shows it.
+- **Image previews from other machines** -- The Read tool's image preview and image paths in agent messages load from the session's own machine, so sessions on another host show their images, and a file that cannot be loaded says so.
+- **Retry status that stays** -- "Retrying model request" stays until the model actually answers, so a turn on its second or third attempt no longer looks like ordinary thinking, and turn end times in peeks and leader summaries come from when Takode received the result.
+- **Newest messages kept after sending** -- A feed scrolled a little up from the bottom keeps the newest messages through the refresh after a send or an answer, instead of jumping back to older ones.
+- **Codex Fast on providers that refuse it** -- When a provider such as GitHub Copilot rejects the Fast tier, Takode turns Fast off for the session and re-runs the turn.
+
 ## 2026-11-23
+
+### Added
+
+- **Model request retries in the feed** -- When Claude Code retries a failed model request, the feed status says "Retrying model request (n of m)" with the HTTP status in its tooltip, and `takode info` shows it, instead of the turn looking like the model thinking.
 
 ### Changed
 
 - **OpenAI-only voice transcription** -- Voice input now always uses OpenAI-compatible speech-to-text: the Gemini backend is gone, so a `GOOGLE_API_KEY` alone no longer turns voice input on. The cleanup pass after transcription defaults to gpt-5.4 for new settings; a model you already chose is kept.
+- **Work in the Threads view** -- In the sessions panel's Threads view, running work shows only as the green portrait ring, which now wins over blue, without a green count. The status button and its space menu no longer show unread totals there, since those counted sessions rather than threads.
+
+### Fixed
+
+- **Claude sessions compacting early** -- A Claude model requested with dashes in its ID (such as `claude-fable-5-2`) launches under the catalog's spelling, so the session gets Copilot's full context window instead of compacting at about 174K tokens.
 
 ## 2026-11-21
 
