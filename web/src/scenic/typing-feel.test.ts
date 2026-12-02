@@ -211,8 +211,10 @@ describe("typing feel", () => {
     paint();
     const keyframes = animate.mock.calls[0]![0] as Keyframe[];
     const at = (frame: Keyframe) => Number(/translate\([-\d.]+px, ([-\d.]+)px/.exec(String(frame.transform))![1]);
-    // It falls below the box (24 px) into the card...
-    expect(Math.max(...keyframes.map(at))).toBeGreaterThan(24);
+    // It falls below the box (24 px) into the card: the leaf's lower edge (its top plus its 6.5 px
+    // height) passes it. Its top alone can stop just short of 24 on the shallowest random fall,
+    // which failed about one run in fifty; without the card it would stop 2 px above the box's edge.
+    expect(Math.max(...keyframes.map(at)) + 6.5).toBeGreaterThan(24);
     for (const step of keyframes) {
       // ...but never shows over the button, nor within a few px of it.
       if (at(step) + 5.4 > 26) expect(step.opacity).toBe(0);
