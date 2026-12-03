@@ -12,8 +12,8 @@ import {
 } from "./leader-user-message-id.js";
 
 /**
- * Select exact committed, pending requests of one thread (Main or a topic's own thread) for a
- * handoff to a quest, or of Main for a handoff to a topic's thread, without changing history or
+ * Select exact committed, pending requests of one thread (Main, a topic's own thread or another
+ * quest's thread) for a handoff to a quest, or of Main for a handoff to a topic's thread, without changing history or
  * answer coverage. Proven same-leader handoff retries are returned separately, including after the
  * destination has answered them.
  */
@@ -70,13 +70,16 @@ export function prepareLeaderThreadHandoff(
       alreadyHandedOffUserMessageIds.push(userMessageId);
       continue;
     }
-    // A quest takes requests from Main or a topic's thread; a topic's thread takes them from Main.
-    const fromAllowed = owner === "main" || (toQuest && !!owner && isTopicViewKey(owner));
+    // A quest takes requests from Main, a topic's thread or another quest's thread (new work asked
+    // in an older quest's thread); a topic's thread takes them from Main.
+    const fromAllowed =
+      owner === "main" ||
+      (toQuest && !!owner && owner !== destination && (isTopicViewKey(owner) || /^q-\d+$/.test(owner)));
     if (!owner || !fromAllowed || !pendingIn(owner).has(userMessageId)) {
       return {
         ok: false,
         error: toQuest
-          ? `${userMessageId} must be an unanswered request currently owned by Main or a topic thread`
+          ? `${userMessageId} must be an unanswered request currently owned by Main, a topic thread or another quest`
           : `${userMessageId} must be an unanswered request currently owned by Main`,
       };
     }

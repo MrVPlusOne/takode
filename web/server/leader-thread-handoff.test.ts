@@ -127,13 +127,14 @@ describe("Main-to-quest request handoff preparation", () => {
 
   it.each([
     "covered",
-    "quest-owned",
+    "own-quest",
     "route-less",
     "conflicting",
     "malformed-ref",
   ] as const)("rejects a %s request without granting fallback Main ownership", (shape) => {
-    // Compatibility presentation fallbacks cannot authorize a durable transfer.
-    const second = human("u2", shape === "quest-owned" ? "q-9" : "main");
+    // Compatibility presentation fallbacks cannot authorize a durable transfer, and a quest's own
+    // request is already where the handoff would move it.
+    const second = human("u2", shape === "own-quest" ? "q-42" : "main");
     if (shape === "route-less") delete second.threadKey;
     if (shape === "conflicting") second.questId = "q-9";
     if (shape === "malformed-ref") {
@@ -212,7 +213,6 @@ describe("Main-to-quest request handoff preparation", () => {
     "other-leader",
     "inferred",
     "missing-time",
-    "other-destination",
   ] as const)("rejects %s ownership as retry proof", (shape) => {
     // Merely being quest-owned is insufficient proof of this leader's Main handoff.
     const request = human("u1", shape === "quest-origin" ? "q-42" : "main");
@@ -226,8 +226,18 @@ describe("Main-to-quest request handoff preparation", () => {
       },
     ];
     const target = session(request);
-    expect(prepareLeaderThreadHandoff(target, shape === "other-destination" ? "q-43" : "q-42", ["u1"])).toMatchObject({
-      ok: false,
+    expect(prepareLeaderThreadHandoff(target, "q-42", ["u1"])).toMatchObject({ ok: false });
+  });
+
+  it("moves a request handed off to one quest on to another as a new transfer, not a retry", () => {
+    // A request now owned by q-42 can go on to q-43, but the handoff to q-42 proves nothing about q-43.
+    const target = session(human("u1"));
+    moveRequests(target, ["u1"]);
+    expect(prepareLeaderThreadHandoff(target, "q-43", ["u1"])).toMatchObject({
+      ok: true,
+      requests: [{ userMessageId: "u1" }],
+      alreadyHandedOffUserMessageIds: [],
+      sourceThreadKey: "q-42",
     });
   });
 
@@ -313,6 +323,30 @@ describe("Main-to-quest request handoff preparation", () => {
       }).rejectedReadyRoutes,
     ).toMatchObject([{ threadKey: "main" }]);
     expect(notification).toEqual(before);
+  });
+});
+
+describe("handoffs from another quest's thread", () => {
+  it("hands a new request asked in an older quest's thread off to a new quest, which then owns it", () => {
+    // The user asks for new work inside a finished quest's thread; the leader files a quest for it
+    // with --handoff, so the request is answered there and the old thread stops waiting for it.
+    const target = session(human("u1", "q-9"), human("u2", "q-9"));
+    expect(prepareLeaderThreadHandoff(target, "q-42", ["u2"])).toMatchObject({
+      ok: true,
+      sourceThreadKey: "q-9",
+      requests: [{ userMessageId: "u2" }],
+    });
+    moveRequests(target, ["u2"]);
+    const pending = (threadKey: string) =>
+      buildLeaderThreadResponseState(target, threadKey).projection.pendingMessages.map((p) => p.userMessageId);
+    expect(pending("q-9")).toEqual(["u1"]);
+    expect(pending("q-42")).toEqual(["u2"]);
+  });
+
+  it("still refuses a quest-thread request that was already answered", () => {
+    const target = session(human("u1", "q-9"));
+    appendAnswer(target, ["u1"], "q-9");
+    expect(prepareLeaderThreadHandoff(target, "q-42", ["u1"])).toMatchObject({ ok: false });
   });
 });
 

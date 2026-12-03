@@ -358,11 +358,13 @@ takode export 1 /tmp/session-1.txt
 Once a quest is active, transfer its unfinished Main requests explicitly:
 
 1. Select the exact relevant pending source-envelope user IDs (`uN`). Include exact existing decision notification IDs (`n-N`) only when their prompt anchors prove they belong to those requests. Do not infer decision association.
-2. Run `takode thread handoff <quest-id> --user u1 u2 [--notification n-1 n-2] [--json]`. Both selectors accept lists, comma-separated values, or repeated flags. `--user` is required; IDs use positive integers without leading zeros. The server rejects unknown, already-covered, non-Main, or in-flight requests, inactive quests, and missing or conflicting prompt anchors. Same-destination retries make no changes. If rejected, address the diagnostic before proceeding.
+2. Run `takode thread handoff <quest-id> --user u1 u2 [--notification n-1 n-2] [--json]`. Both selectors accept lists, comma-separated values, or repeated flags. `--user` is required; IDs use positive integers without leading zeros. The server rejects unknown, already-covered or in-flight requests, requests not waiting in Main, a thread or another quest's thread, inactive quests, and missing or conflicting prompt anchors. Same-destination retries make no changes. If rejected, address the diagnostic before proceeding.
 3. After success, publish one brief `[thread:main:C]` notice linking the active quest. Continue quest discussion, progress, waiting, and `needs-input` in `[thread:q-N:C]`. Existing decisions retain their original prompt and notification; a handoff does not copy or recreate them. New blocking questions still require their own `takode notify needs-input` with its decision context.
 4. Mark Main Ready only when its existing guards permit it. Transferred requests remain unanswered obligations of the destination quest; unrelated pending Main requests and decisions remain protected. A context attachment, dispatch announcement, or fabricated answer cannot satisfy this transfer. Never move queued inputs.
 
 Original source messages remain visible in their original Main or quest thread and the destination, with the same identity, content, timestamps, chronology, and existing gray origin tag. This source visibility does not return transferred responsibility, decisions, or waiting to the original thread. Preserve cross-thread answer routing: write each answer once using its exact user IDs, without repeating it in Main or another quest.
+
+A new request the user asks in an older quest's thread, for work that gets its own quest, is handed off the same way (`quest create … --source-message uN --handoff`, or `takode thread handoff q-N --user uN`): only that request moves, and the older quest keeps its thread.
 
 ```bash
 takode thread handoff q-941 --user u1 u2 --notification n-1

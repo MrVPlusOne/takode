@@ -50,7 +50,8 @@ function normalizeStartedFrom(value: unknown): QuestStartedFrom | undefined {
   const threadKey = text(raw.threadKey)?.toLowerCase();
   if (!sessionId || !messageId || !threadKey) return undefined;
   if (typeof raw.timestamp !== "number" || !Number.isFinite(raw.timestamp)) return undefined;
-  return { sessionId, messageId, threadKey, timestamp: raw.timestamp };
+  const ownThread = raw.ownThread === true ? { ownThread: true } : {};
+  return { sessionId, messageId, threadKey, timestamp: raw.timestamp, ...ownThread };
 }
 
 export function stripDerivedQuestRelationships<T extends QuestmasterTask | null | undefined>(quest: T): T {

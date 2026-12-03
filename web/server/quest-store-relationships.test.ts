@@ -85,6 +85,20 @@ describe("quest store relationships", () => {
     expect((await questStore.getQuest(quest.questId))?.relationships).toEqual({ startedFrom });
   });
 
+  it("keeps the own-thread mark on a source message through create, edit and transition", async () => {
+    // `quest create/edit --own-thread` sets ownThread on startedFrom; the store once dropped it
+    // while normalizing, so every such quest stayed a side quest of the thread it was asked in.
+    const startedFrom = { sessionId: "leader-1", messageId: "msg-1", threadKey: "q-7", timestamp: 5, ownThread: true };
+    const created = await questStore.createQuest({ title: "Batch", relationships: { startedFrom } });
+    expect(created.relationships?.startedFrom).toEqual(startedFrom);
+
+    const { ownThread: _ownThread, ...sideQuestSource } = startedFrom;
+    const edited = await questStore.createQuest({ title: "Side", relationships: { startedFrom: sideQuestSource } });
+    await questStore.patchQuest(edited.questId, { relationships: { startedFrom } });
+    await questStore.transitionQuest(edited.questId, { status: "refined", description: "Refined" });
+    expect((await questStore.getQuest(edited.questId))?.relationships?.startedFrom).toEqual(startedFrom);
+  });
+
   it("drops a malformed source message instead of storing it", async () => {
     const quest = await questStore.createQuest({
       title: "Forked",
