@@ -582,7 +582,7 @@ describe("Composer sending messages", () => {
     ]);
   });
 
-  it("keeps a Codex text payload in an editable local owner when browser transport send fails", () => {
+  it("keeps an unsent Codex text payload pending until the connection is back", () => {
     mockSendToSession.mockReturnValue(false);
     setupMockStore({ session: { backend_type: "codex", model: "gpt-5.6" } });
     const { container } = render(<Composer sessionId="s1" />);
@@ -596,8 +596,8 @@ describe("Composer sending messages", () => {
       expect.objectContaining({
         content: "Keep this exact text",
         images: [],
-        stage: "failed",
-        error: "Connection lost before delivery.",
+        // Sent again when the session's connection is back, under the same client id.
+        stage: "delivering",
         prepared: { deliveryContent: "Keep this exact text", imageRefs: [] },
       }),
     ]);

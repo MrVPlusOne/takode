@@ -94,6 +94,7 @@ vi.mock("../store.js", () => {
       pendingUserUploads: mockStoreValues.pendingUserUploads ?? new Map(),
       pendingUserUploadRestorations: mockStoreValues.pendingUserUploadRestorations ?? new Map(),
       pendingCodexInputs: mockStoreValues.pendingCodexInputs ?? new Map(),
+      connectionStatus: mockStoreValues.connectionStatus ?? new Map(),
       activeTaskTurnId: mockStoreValues.activeTaskTurnId ?? new Map(),
       setActiveTaskTurnId: mockSetActiveTaskTurnId,
       backgroundAgentNotifs: mockStoreValues.backgroundAgentNotifs ?? new Map(),
@@ -738,7 +739,8 @@ describe("MessageFeed - empty state", () => {
     render(<MessageFeed sessionId={sid} />);
 
     expect(screen.queryByText("Start a conversation")).toBeNull();
-    expect(screen.getByText("Sending…")).toBeTruthy();
+    // This store has no connection, so the send waits for one instead of saying Sending.
+    expect(screen.getByText("Waiting for connection")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Open image attachment-1.png" }).hasAttribute("disabled")).toBe(false);
     expect(screen.queryByTestId("image-preview-loading-placeholder")).toBeNull();
     const image = screen.getByTestId("image-preview-thumbnail-image") as HTMLImageElement;
@@ -780,7 +782,7 @@ describe("MessageFeed - empty state", () => {
         content: "Retry this exact reply",
         timestamp: Date.now(),
         stage: "failed",
-        error: "Connection lost before delivery.",
+        error: "The server couldn't accept this message",
         replyContext: { messageId: "reply-target", previewText: "Original prompt" },
         threadKey: "q-1958",
         questId: "q-1958",

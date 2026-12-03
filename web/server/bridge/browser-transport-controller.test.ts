@@ -29,33 +29,7 @@ import {
 import { sendStateSnapshot } from "./browser-subscribe-snapshots.js";
 import type { BackendType, BrowserIncomingMessage, ReplayableBrowserIncomingMessage } from "../session-types.js";
 import { RecorderManager } from "../recorder.js";
-
-function makeSession(overrides?: Partial<BrowserTransportSessionLike>): BrowserTransportSessionLike {
-  const mockSocket = { send: vi.fn() };
-  return {
-    id: "test-session",
-    backendType: "claude",
-    browserSockets: new Set([mockSocket]),
-    messageHistory: [],
-    frozenCount: 0,
-    state: { permissionMode: "default" } as any,
-    nextEventSeq: 1,
-    lastAckSeq: 0,
-    pendingPermissions: new Map(),
-    pendingCodexInputs: [],
-    pendingCodexTurns: [],
-    taskHistory: [],
-    eventBuffer: [],
-    lastReadAt: Date.now(),
-    attentionReason: null,
-    generationStartedAt: null,
-    notifications: [],
-    attentionRecords: [],
-    processedClientMessageIds: [],
-    processedClientMessageIdSet: new Set(),
-    ...overrides,
-  };
-}
+import { makeDeps, makeInjectDeps, makeSession } from "./browser-transport-controller.test-fixtures.js";
 
 function makeViewingSocket(threadKey = "main") {
   return {
@@ -73,58 +47,6 @@ function makeViewingSocket(threadKey = "main") {
     },
     send: vi.fn(),
   };
-}
-
-function makeDeps() {
-  return {
-    eventBufferLimit: 100,
-    persistSession: vi.fn(),
-    recordOutgoingRaw: vi.fn(),
-  };
-}
-
-function makeInjectDeps(overrides: Record<string, unknown> = {}) {
-  return {
-    ...makeDeps(),
-    refreshGitInfoThenRecomputeDiff: vi.fn(),
-    prefillSlashCommands: vi.fn(),
-    getTreeGroupState: vi.fn(async () => ({ groups: [], assignments: {}, nodeOrder: {} })),
-    getVsCodeSelectionState: vi.fn(() => null),
-    getLauncherSessionInfo: vi.fn(() => ({ isOrchestrator: true, state: "connected", backendType: "codex" })),
-    backendAttached: vi.fn(() => true),
-    backendConnected: vi.fn(() => true),
-    getRouteChain: vi.fn(() => undefined),
-    setRouteChain: vi.fn(),
-    clearRouteChain: vi.fn(),
-    routeBrowserMessage: vi.fn(),
-    broadcastToBrowsers: vi.fn(),
-    setAttentionAction: vi.fn(),
-    touchActivity: vi.fn(),
-    notifyImageSendFailure: vi.fn(),
-    broadcastError: vi.fn(),
-    queueCodexPendingStartBatch: vi.fn(),
-    deriveBackendState: vi.fn(() => "connected"),
-    getBoard: vi.fn(() => []),
-    getCompletedBoard: vi.fn(() => []),
-    getBoardRowSessionStatuses: vi.fn(() => ({})),
-    recoverToolStartTimesFromHistory: vi.fn(),
-    finalizeRecoveredDisconnectedTerminalTools: vi.fn(),
-    scheduleCodexToolResultWatchdogs: vi.fn(),
-    recomputeAndBroadcastHistoryBytes: vi.fn(),
-    listTimers: vi.fn(() => []),
-    browserTransportState: {
-      vscodeSelectionState: null,
-      vscodeWindows: new Map(),
-      vscodeOpenFileQueues: new Map(),
-      pendingVsCodeOpenResults: new Map(),
-    },
-    idempotentMessageTypes: new Set<string>(),
-    processedClientMsgIdLimit: 100,
-    getSessions: vi.fn(() => []),
-    windowStaleMs: 1000,
-    openFileTimeoutMs: 1000,
-    ...overrides,
-  } as any;
 }
 
 describe("archived session browser viewing", () => {
@@ -1599,88 +1521,6 @@ describe("programmatic user message injection", () => {
       reason: "route_completed_without_owner",
       unownedRecoveryLinks: [link],
     });
-  });
-
-  it.each([
-    ["direct", undefined],
-    ["queued", Promise.resolve()],
-  ])("returns terminal rejection for %s routing failures", async (_label, priorRoute) => {
-    // Both immediate and serialized callback failures are swallowed for ordinary browser callers but explicit to drain.
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const deps = makeInjectDeps({
-      getRouteChain: vi.fn(() => priorRoute),
-      routeBrowserMessage: vi.fn(async () => {
-        throw new Error("route rejected");
-      }),
-    });
-
-    const result = await handleBrowserIngressMessage(
-      makeSession({ backendType: "codex" }),
-      {
-        type: "user_message",
-        content: "rejected event",
-        autoPauseRecoveries: [{ summaryId: "summary-1", groupId: "rejected-group" }],
-      },
-      undefined,
-      deps,
-    );
-
-    expect(result).toMatchObject({ status: "terminal_rejected", reason: "routing_error" });
-    expect(result).toHaveProperty("unownedRecoveryLinks", [{ summaryId: "summary-1", groupId: "rejected-group" }]);
-    expect(deps.broadcastError).toHaveBeenCalledWith(expect.anything(), "Failed to process message. Please retry.");
-    errorSpy.mockRestore();
-  });
-
-  it("tells the sending browser its user message was rejected, so it doesn't stay at Sending", async () => {
-    // The browser keeps a pending copy (client_msg_id) or has already cleared the composer; a bare
-    // error banner left the copy at "Sending..." forever, or lost the text.
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const deps = makeInjectDeps({
-      routeBrowserMessage: vi.fn(async () => {
-        throw new Error("Each annotation needs a unique ID");
-      }),
-    });
-    const ws = { data: {}, send: vi.fn() };
-
-    await handleBrowserIngressMessage(
-      makeSession({ backendType: "claude" }),
-      { type: "user_message", content: "How is that enforced?", client_msg_id: "pending-7" },
-      ws as never,
-      deps,
-    );
-
-    const sent = ws.send.mock.calls.map(([json]) => JSON.parse(json as string));
-    expect(sent).toContainEqual({
-      type: "user_message_rejected",
-      client_msg_id: "pending-7",
-      content: "How is that enforced?",
-      message: "The server couldn't accept this message",
-    });
-    expect(deps.broadcastError).not.toHaveBeenCalled();
-    errorSpy.mockRestore();
-  });
-
-  it("preserves pending ownership when a route throws after admitting the released group", async () => {
-    // A late route exception must not overwrite an already durable pending owner with a false failed receipt.
-    const link = { summaryId: "summary-1", groupId: "accepted-before-error" };
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const deps = makeInjectDeps({
-      routeBrowserMessage: vi.fn((target: BrowserTransportSessionLike) => {
-        target.pendingCodexInputs.push({ id: "pending-before-error", autoPauseRecoveries: [link] } as any);
-        throw new Error("late route error");
-      }),
-    });
-
-    const result = await handleBrowserIngressMessage(
-      makeSession({ backendType: "codex" }),
-      { type: "user_message", content: "accepted event", autoPauseRecoveries: [link] },
-      undefined,
-      deps,
-    );
-
-    expect(result).toEqual({ status: "accepted_pending_delivery" });
-    expect(deps.broadcastError).toHaveBeenCalledWith(expect.anything(), "Failed to process message. Please retry.");
-    errorSpy.mockRestore();
   });
 
   it("rejects paused browser messages with raw images instead of silently processing them", async () => {

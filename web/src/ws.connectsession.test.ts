@@ -286,6 +286,56 @@ describe("connectSession", () => {
     stop();
   });
 
+  it("sends a pending message again once the connection is back, after the subscribe", () => {
+    // Jiayi's comment went out into a connection that had just dropped (Wi-Fi switch). The page
+    // reconnected, but nothing sent the message again, so it said "Sending…" for good.
+    useStore.setState({ sdkSessions: [{ sessionId: "s1", archived: false } as never] });
+    wsModule.connectSession("s1");
+    const first = lastWs;
+    first.onopen?.(new Event("open"));
+    const prepared = { deliveryContent: "On it", imageRefs: [] };
+    const store = useStore.getState();
+    store.addPendingUserUpload("s1", {
+      id: "pending-1",
+      content: "On it",
+      images: [],
+      timestamp: 1,
+      stage: "delivering",
+      threadKey: "q-7",
+      questId: "q-7",
+      prepared,
+    });
+    // A failed send waits for the user's Retry or Edit instead.
+    store.addPendingUserUpload("s1", {
+      id: "pending-2",
+      content: "Rejected",
+      images: [],
+      timestamp: 2,
+      stage: "failed",
+      prepared,
+    });
+
+    first.onclose?.();
+    vi.advanceTimersByTime(2_000);
+    expect(lastWs).not.toBe(first);
+    lastWs.onopen?.(new Event("open"));
+
+    const sent = lastWs.send.mock.calls.map(([json]) => JSON.parse(json as string));
+    const types = sent.map((message) => message.type);
+    expect(types.indexOf("session_subscribe")).toBeLessThan(types.indexOf("user_message"));
+    const resent = sent.filter((message) => message.type === "user_message");
+    // The same client id lets the server drop it if the first copy did arrive.
+    expect(resent).toEqual([
+      expect.objectContaining({
+        content: "On it",
+        deliveryContent: "On it",
+        client_msg_id: "pending-1",
+        threadKey: "q-7",
+        questId: "q-7",
+      }),
+    ]);
+  });
+
   it("keeps a session shown in a side column connected while the main view moves on", () => {
     // A worker's conversation in the side column must keep its socket when the main view, which
     // disconnects the session it leaves, was on that worker; the last holder lets it go.

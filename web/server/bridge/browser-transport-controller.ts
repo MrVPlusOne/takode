@@ -534,25 +534,26 @@ export async function handleBrowserIngressMessage(
     const durableOwnership = classifyRecoveryDeliveryOwnership(session, msg);
     const rejectedLinks =
       durableOwnership.status === "ignored_no_owner" ? durableOwnership.unownedRecoveryLinks : undefined;
-    if (msg.type === "user_message" && msg.imageRefs?.length) {
-      deps.notifyImageSendFailure(session, err);
-    } else if (msg.type === "user_message" && ws) {
-      console.error(`[ws-bridge] Failed to route browser message for session ${sessionTag(session.id)}:`, err);
+    const accepted =
+      durableOwnership.status === "accepted_pending_delivery" || durableOwnership.status === "terminal_receipt";
+    const imageFailure = msg.type === "user_message" && !!msg.imageRefs?.length;
+    if (imageFailure) deps.notifyImageSendFailure(session, err);
+    else console.error(`[ws-bridge] Failed to route browser message for session ${sessionTag(session.id)}:`, err);
+    if (msg.type === "user_message" && ws) {
       // Its sender shows the message as not delivered, with Retry and Edit, instead of "Sending..."
-      // forever, or gets its text back in the composer.
+      // forever, or gets its text back in the composer. Retry sends the same client_msg_id, so it
+      // must not be dropped as a copy of a message that went through.
+      if (msg.client_msg_id && !accepted) forgetProcessedClientMessageId(session, msg.client_msg_id, deps);
       sendToBrowser(ws, {
         type: "user_message_rejected",
         ...(msg.client_msg_id ? { client_msg_id: msg.client_msg_id } : {}),
         content: msg.content,
         message: "The server couldn't accept this message",
       });
-    } else {
-      console.error(`[ws-bridge] Failed to route browser message for session ${sessionTag(session.id)}:`, err);
+    } else if (!imageFailure) {
       deps.broadcastError(session, "Failed to process message. Please retry.");
     }
-    if (durableOwnership.status === "accepted_pending_delivery" || durableOwnership.status === "terminal_receipt") {
-      return durableOwnership;
-    }
+    if (accepted) return durableOwnership;
     return {
       status: "terminal_rejected",
       reason: "routing_error",
@@ -768,6 +769,16 @@ export function handleBrowserProtocolMessage(
 
 function isIdempotentBrowserMessage(type: BrowserOutgoingMessage["type"], deps: BrowserTransportDeps): boolean {
   return deps.idempotentMessageTypes.has(type) || LOCAL_IDEMPOTENT_BROWSER_MESSAGE_TYPES.has(type);
+}
+
+function forgetProcessedClientMessageId(
+  session: BrowserTransportSessionLike,
+  clientMsgId: string,
+  deps: BrowserTransportDeps,
+): void {
+  if (!session.processedClientMessageIdSet.delete(clientMsgId)) return;
+  session.processedClientMessageIds.splice(session.processedClientMessageIds.indexOf(clientMsgId), 1);
+  deps.persistSession(session);
 }
 
 export function injectUserMessage(

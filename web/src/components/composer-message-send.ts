@@ -62,12 +62,7 @@ export function sendComposerDraft(
     inputSource: "composer",
     session_id: sessionId,
   });
-  if (pendingId)
-    store.updatePendingUserUpload(sessionId, pendingId, (upload) => ({
-      ...upload,
-      stage: sent ? "delivering" : "failed",
-      error: sent ? undefined : "Connection lost before delivery.",
-    }));
+  // A pending copy not sent now goes out when the connection is back (see `onSubscribed` in ws.ts).
   if (!sent && !ownsPending) return "failed";
   clearSentComposerDraft(draftKey, draft.annotations);
   store.setReplyContext(draftKey, null);

@@ -464,7 +464,7 @@ describe("composer annotation attachments", () => {
     expect(summaries).toEqual(["Comment 1", "Comment 2On report daily.md"]);
   });
 
-  it("retains structured annotations in failed pending sends and sends an empty main message", () => {
+  it("retains structured annotations in unsent pending sends and sends an empty main message", () => {
     mocks.send.mockReturnValue(false);
     const draft = { text: "", images: [], annotations: [first] };
     expect(sendComposerDraft("session", draft, { threadKey: "main" }, false)).toBe("retained");
@@ -475,7 +475,7 @@ describe("composer annotation attachments", () => {
     expect(useStore.getState().pendingUserUploads.get("session")?.[0]).toMatchObject({
       content: "",
       annotations: [first],
-      stage: "failed",
+      stage: "delivering",
     });
   });
 

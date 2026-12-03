@@ -100,6 +100,8 @@ export interface WsTransportCallbacks {
   onMessage: (sessionId: string, data: BrowserIncomingMessage, context: WsIncomingMessageContext) => void;
   onConnecting?: (sessionId: string) => void;
   onConnected?: (sessionId: string) => void;
+  /** The socket's subscribe is sent: what is sent now reaches the server after it. */
+  onSubscribed?: (sessionId: string) => void;
   onDisconnected?: (sessionId: string) => void;
   shouldReconnect?: (sessionId: string) => boolean;
 }
@@ -674,6 +676,7 @@ export function createWsTransport(callbacks: WsTransportCallbacks): WsTransport 
       browserLoadDiagnostics.capture(sessionId)("open");
 
       sendSessionSubscribe(sessionId);
+      callbacks.onSubscribed?.(sessionId);
 
       const timer = reconnectTimers.get(sessionId);
       if (timer) {

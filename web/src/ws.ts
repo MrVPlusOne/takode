@@ -4,6 +4,7 @@ import { noteSessionConversationViewed } from "./session-conversation-retention.
 import { useStore } from "./store.js";
 import { observedThreadMonitorResultId } from "./utils/thread-monitoring.js";
 import type { BrowserIncomingMessage, BrowserOutgoingMessage, McpServerConfig, SdkSessionInfo } from "./types.js";
+import { pendingUserUploadMessage } from "./utils/pending-user-upload-message.js";
 import { createWsTransport } from "./ws-transport.js";
 import { createWsMessageHandler, resolveSessionFilePath } from "./ws-handlers.js";
 import { HISTORY_WINDOW_SECTION_TURN_COUNT, HISTORY_WINDOW_VISIBLE_SECTION_COUNT } from "../shared/history-window.js";
@@ -218,6 +219,14 @@ const transport = createWsTransport({
       if (delivered) {
         pendingVsCodeSelectionUpdate = null;
       }
+    }
+  },
+  onSubscribed: (sessionId) => {
+    // A message sent just before the connection dropped may never have reached the server, and
+    // nothing else sends it again. Its client id lets the server drop the copy if the first one arrived.
+    for (const upload of useStore.getState().pendingUserUploads.get(sessionId) ?? []) {
+      const message = upload.stage === "delivering" ? pendingUserUploadMessage(sessionId, upload) : null;
+      if (message) sendToSession(sessionId, message);
     }
   },
   onDisconnected: (sessionId) => {

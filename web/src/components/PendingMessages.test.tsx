@@ -39,6 +39,7 @@ beforeEach(() => {
     pendingUserUploads: new Map(),
     pendingUserUploadRestorations: new Map(),
     composerDrafts: new Map(),
+    connectionStatus: new Map([[SID, "connected"]]),
   });
 });
 
@@ -84,17 +85,33 @@ describe("PendingMessages", () => {
     expect(within(items[1] as HTMLElement).queryByRole("button")).toBeNull();
   });
 
+  it("says a local send waits for the connection while disconnected, with Cancel back to the composer", () => {
+    // It goes out by itself once the connection is back; meanwhile the user can take the text back.
+    useStore.setState({ connectionStatus: new Map([[SID, "disconnected"]]) });
+    const waiting = upload({ prepared: { deliveryContent: "Local send", imageRefs: [] } });
+    useStore.getState().addPendingUserUpload(SID, waiting);
+    render(<PendingMessages sessionId={SID} uploads={[waiting]} codexInputs={[]} />);
+
+    const item = itemFor("Local send");
+    expect(item.getAttribute("data-pending-status")).toBe("offline");
+    expect(within(item).getByText("Waiting for connection")).toBeTruthy();
+    expect(within(item).queryByRole("button", { name: "Retry" })).toBeNull();
+    fireEvent.click(within(item).getByRole("button", { name: "Cancel" }));
+    expect(useStore.getState().composerDrafts.get(SID)?.text).toBe("Local send");
+    expect(useStore.getState().pendingUserUploads.get(SID)).toBeUndefined();
+  });
+
   it("offers Retry and Edit for a failed local send and puts Edit's text back in the composer", () => {
     const failed = upload({
       stage: "failed",
-      error: "Connection lost before delivery.",
+      error: "The server couldn't accept this message",
       prepared: { deliveryContent: "Local send", imageRefs: [] },
     });
     useStore.getState().addPendingUserUpload(SID, failed);
     render(<PendingMessages sessionId={SID} uploads={[failed]} codexInputs={[]} />);
 
     const item = itemFor("Local send");
-    expect(within(item).getByText("Connection lost before delivery.")).toBeTruthy();
+    expect(within(item).getByText("The server couldn't accept this message")).toBeTruthy();
     fireEvent.click(within(item).getByRole("button", { name: "Retry" }));
     expect(mockSendToSession).toHaveBeenCalledWith(
       SID,
@@ -109,7 +126,7 @@ describe("PendingMessages", () => {
   it("puts Edit's text back in the side chat's composer it was sent from", () => {
     // Sent from a side chat in the side column: Edit returns it there, not to the main composer.
     const sideKey = `${SID}#side:topic:aaaa0001`;
-    const failed = upload({ stage: "failed", error: "Connection lost before delivery.", draftKey: sideKey });
+    const failed = upload({ stage: "failed", error: "The server couldn't accept this message", draftKey: sideKey });
     useStore.getState().addPendingUserUpload(SID, failed);
     render(<PendingMessages sessionId={SID} uploads={[failed]} codexInputs={[]} />);
     fireEvent.click(within(itemFor("Local send")).getByRole("button", { name: "Edit" }));

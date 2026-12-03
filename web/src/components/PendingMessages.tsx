@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useStore } from "../store.js";
 import { withWaitingComments } from "./composer-message-send.js";
 import { sendToSession } from "../ws.js";
+import { pendingUserUploadMessage } from "../utils/pending-user-upload-message.js";
 import type { ChatMessage, PendingCodexInput, PendingUserUpload } from "../types.js";
 import { MessageBubble, rendersAsUserBubble } from "./MessageBubble.js";
 import { isPeerLeaderMessage, useIsLeaderSession } from "./PeerLeaderMessage.js";
@@ -9,7 +10,7 @@ import type { QuestLinkSurface } from "./quest-link-surface.js";
 import { buildMinuteBoundaryLabelMap, getFooterFeedBlockId, getPendingCodexFeedBlockId } from "./message-feed-utils.js";
 import { MinuteBoundaryTimestamp } from "./MinuteBoundaryTimestamp.js";
 
-type PendingStatus = "sending" | "queued" | "delivering" | "failed";
+type PendingStatus = "sending" | "offline" | "queued" | "delivering" | "failed";
 
 interface PendingInputItem {
   key: string;
@@ -114,11 +115,13 @@ function PendingStatusPill({ item, side }: { item: PendingInputItem; side: "left
   const label =
     item.status === "sending"
       ? "Sending…"
-      : item.status === "queued"
-        ? "Queued"
-        : item.status === "delivering"
-          ? "Delivering…"
-          : item.error || "Not delivered";
+      : item.status === "offline"
+        ? "Waiting for connection"
+        : item.status === "queued"
+          ? "Queued"
+          : item.status === "delivering"
+            ? "Delivering…"
+            : item.error || "Not delivered";
   return (
     <div
       className={`absolute -bottom-2.5 z-20 flex max-w-[calc(100%-3rem)] text-[11px] leading-4 ${
@@ -206,19 +209,20 @@ function usePendingInputItems(
   codexInputs: PendingCodexInput[],
 ): PendingInputItem[] {
   const restorations = useStore((state) => state.pendingUserUploadRestorations.get(sessionId));
+  const connected = useStore((state) => state.connectionStatus.get(sessionId) === "connected");
   // Stable message objects let the memoized bubbles skip unrelated feed renders.
   return useMemo(() => {
     const items = [
-      ...uploads.map((upload) => uploadItem(sessionId, upload)),
+      ...uploads.map((upload) => uploadItem(sessionId, upload, connected)),
       ...codexInputs.map((input) =>
         codexItem(sessionId, input, input.clientMsgId ? restorations?.get(input.clientMsgId) : undefined),
       ),
     ];
     return items.sort((a, b) => a.message.timestamp - b.message.timestamp);
-  }, [codexInputs, restorations, sessionId, uploads]);
+  }, [codexInputs, connected, restorations, sessionId, uploads]);
 }
 
-function uploadItem(sessionId: string, upload: PendingUserUpload): PendingInputItem {
+function uploadItem(sessionId: string, upload: PendingUserUpload, connected: boolean): PendingInputItem {
   const failed = upload.stage === "failed";
   const message: ChatMessage = {
     id: `pending-upload-${upload.id}`,
@@ -255,38 +259,25 @@ function uploadItem(sessionId: string, upload: PendingUserUpload): PendingInputI
     store.focusComposer(draftKey);
   };
 
+  // Not sent while disconnected, it goes out when the connection is back.
   const retry = () => {
-    if (!upload.prepared) return;
-    const sent = sendToSession(sessionId, {
-      type: "user_message",
-      content: upload.content,
-      deliveryContent: upload.prepared.deliveryContent,
-      imageRefs: upload.prepared.imageRefs,
-      ...(upload.annotations?.length ? { annotations: upload.annotations } : {}),
-      ...(upload.replyContext ? { replyContext: upload.replyContext } : {}),
-      ...(upload.vscodeSelection ? { vscodeSelection: upload.vscodeSelection } : {}),
-      ...(upload.threadKey ? { threadKey: upload.threadKey } : {}),
-      ...(upload.questId ? { questId: upload.questId } : {}),
-      session_id: sessionId,
-      client_msg_id: upload.id,
-      inputSource: "composer",
-    });
-    useStore
-      .getState()
-      .updatePendingUserUpload(sessionId, upload.id, (current) =>
-        sent
-          ? { ...current, stage: "delivering", error: undefined }
-          : { ...current, stage: "failed", error: "Connection lost before delivery." },
-      );
+    useStore.getState().updatePendingUserUpload(sessionId, upload.id, (current) => ({
+      ...current,
+      stage: "delivering",
+      error: undefined,
+    }));
+    const retried = pendingUserUploadMessage(sessionId, upload);
+    if (retried) sendToSession(sessionId, retried);
   };
 
   return {
     key: `upload:${upload.id}`,
     blockId: getFooterFeedBlockId(`pending-upload:${upload.id}`),
     message,
-    status: failed ? "failed" : "sending",
+    status: failed ? "failed" : connected ? "sending" : "offline",
     error: upload.error,
-    ...(failed ? { onCancel: restoreToDraft, ...(upload.prepared ? { onRetry: retry } : {}) } : {}),
+    ...(failed || !connected ? { onCancel: restoreToDraft } : {}),
+    ...(failed && upload.prepared ? { onRetry: retry } : {}),
     cancelRestores: true,
   };
 }
