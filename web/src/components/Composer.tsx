@@ -1084,12 +1084,7 @@ export function Composer({
         questId: target.questId,
         vscodeSelection: vscodeSelectionPayload ?? undefined,
       },
-      isCodex,
     );
-    if (result === "failed") {
-      setSendNotice("Not connected to the Takode server, so nothing was sent. Your draft is kept.");
-      return;
-    }
     if (newThread) newThread.started(target.threadKey);
     setAlternateVoiceRerun(null);
     if (result === "sent") finalizeReplyNotification();

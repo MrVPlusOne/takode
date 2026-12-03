@@ -551,7 +551,11 @@ describe("Composer sending messages", () => {
         threadKey: "main",
       }),
     );
-    expect((mockStoreState.pendingUserUploads as Map<string, any[]>).get("s1")).toBeUndefined();
+    // Even a plain Claude message keeps a pending copy until the server has it, so one sent into a
+    // connection that just died is sent again instead of being lost.
+    const [pending] = (mockStoreState.pendingUserUploads as Map<string, any[]>).get("s1")!;
+    expect(pending).toMatchObject({ content: "test message", stage: "delivering" });
+    expect(mockSendToSession.mock.calls[0][1]).toMatchObject({ client_msg_id: pending.id });
     expect(mockRequestBottomAlignOnNextUserMessage).toHaveBeenCalledWith("s1");
   });
 
@@ -604,21 +608,22 @@ describe("Composer sending messages", () => {
     expect(mockRequestBottomAlignOnNextUserMessage).not.toHaveBeenCalled();
   });
 
-  it("preserves the existing Claude text draft when browser transport send fails", () => {
+  it("keeps a Claude message sent while disconnected pending, to go out once connected", () => {
+    // It used to stay in the composer with a "Not connected" notice; now it waits as a pending
+    // message ("Waiting for connection") and is sent when the connection is back.
     mockSendToSession.mockReturnValue(false);
     const { container } = render(<Composer sessionId="s1" />);
     const textarea = container.querySelector("textarea")!;
 
-    fireEvent.change(textarea, { target: { value: "Keep this Claude draft" } });
+    fireEvent.change(textarea, { target: { value: "Keep this Claude message" } });
     fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
 
-    expect((mockStoreState.composerDrafts as Map<string, any>).get("s1")?.text).toBe("Keep this Claude draft");
-    expect((mockStoreState.pendingUserUploads as Map<string, any[]>).get("s1")).toBeUndefined();
+    expect((mockStoreState.composerDrafts as Map<string, unknown>).has("s1")).toBe(false);
+    expect((mockStoreState.pendingUserUploads as Map<string, any[]>).get("s1")).toEqual([
+      expect.objectContaining({ content: "Keep this Claude message", stage: "delivering" }),
+    ]);
     expect(mockRequestBottomAlignOnNextUserMessage).not.toHaveBeenCalled();
-    // A send that never left the browser must say so instead of looking like nothing happened.
-    expect(screen.getByRole("alert").textContent).toBe(
-      "Not connected to the Takode server, so nothing was sent. Your draft is kept.",
-    );
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("pressing Enter sends while the backend transport is disconnected", () => {

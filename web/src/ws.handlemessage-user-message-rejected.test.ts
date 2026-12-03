@@ -168,21 +168,71 @@ describe("user_message_rejected", () => {
       }),
     ]);
   });
+});
 
-  it("puts a message with no pending copy back in the composer and says so", () => {
+// Every message this browser sends keeps a pending copy until the server answers for it, so none is
+// lost unseen: one sent into a connection that died without the browser noticing (Jiayi's Wi-Fi
+// switch) is sent again on a fresh connection, or shows as not delivered.
+describe("pending copy of a sent message", () => {
+  function addPending(id: string) {
+    useStore.getState().addPendingUserUpload("s1", {
+      id,
+      content: "On it",
+      timestamp: Date.now(),
+      stage: "delivering",
+      images: [],
+      prepared: { deliveryContent: "On it", imageRefs: [] },
+    });
+  }
+  const pending = (id: string) =>
+    useStore
+      .getState()
+      .pendingUserUploads.get("s1")
+      ?.find((upload) => upload.id === id);
+
+  it("ends when the server acknowledges a message it took without echoing it", () => {
+    // A typed answer to a question, or a resent copy the server already had, gets no echo.
     wsModule.connectSession("s1");
     fireMessage({ type: "session_init", session: makeSession("s1") });
+    addPending("pending-1");
 
-    fireMessage({
-      type: "user_message_rejected",
-      content: "Plain text the composer had cleared",
-      message: "The server couldn't accept this message",
-    });
+    fireMessage({ type: "user_message_ack", client_msg_id: "pending-1" });
 
-    expect(useStore.getState().composerDrafts.get("s1")?.text).toBe("Plain text the composer had cleared");
-    const last = useStore.getState().messages.get("s1")?.at(-1);
-    expect(last).toMatchObject({ role: "system", variant: "error" });
-    expect(last?.content).toContain("back in the composer");
+    expect(pending("pending-1")).toBeUndefined();
+  });
+
+  it("reconnects when the server doesn't answer, then shows a resent copy still unanswered as not delivered", () => {
+    useStore.setState({ sdkSessions: [{ sessionId: "s1", archived: false } as never] });
+    wsModule.connectSession("s1");
+    const first = lastWs;
+    first.onopen?.(new Event("open"));
+    addPending("pending-2");
+    wsModule.sendToSession("s1", { type: "user_message", content: "On it", client_msg_id: "pending-2" });
+
+    // The socket still says open but nothing comes back: take the connection for dead.
+    vi.advanceTimersByTime(wsModule.UNCONFIRMED_SEND_TIMEOUT_MS);
+    expect(first.close).toHaveBeenCalled();
+    expect(lastWs).not.toBe(first);
+    lastWs.onopen?.(new Event("open"));
+    const resent = lastWs.send.mock.calls.map(([json]) => JSON.parse(json as string));
+    expect(resent).toContainEqual(expect.objectContaining({ type: "user_message", client_msg_id: "pending-2" }));
+    expect(pending("pending-2")?.stage).toBe("delivering");
+
+    // Unanswered on a fresh connection too: say so instead of reconnecting again and again.
+    vi.advanceTimersByTime(wsModule.UNCONFIRMED_SEND_TIMEOUT_MS);
+    expect(pending("pending-2")).toMatchObject({ stage: "failed", error: "The server didn't confirm this message" });
+    expect(MockWebSocket.instances).toHaveLength(2);
+  });
+
+  it("leaves a message the server answered alone", () => {
+    wsModule.connectSession("s1");
+    lastWs.onopen?.(new Event("open"));
+    addPending("pending-3");
+    wsModule.sendToSession("s1", { type: "user_message", content: "On it", client_msg_id: "pending-3" });
+    fireMessage({ type: "user_message_ack", client_msg_id: "pending-3" });
+
+    vi.advanceTimersByTime(wsModule.UNCONFIRMED_SEND_TIMEOUT_MS);
+    expect(MockWebSocket.instances).toHaveLength(1);
   });
 });
 

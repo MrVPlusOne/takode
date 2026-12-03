@@ -226,7 +226,7 @@ const transport = createWsTransport({
     // nothing else sends it again. Its client id lets the server drop the copy if the first one arrived.
     for (const upload of useStore.getState().pendingUserUploads.get(sessionId) ?? []) {
       const message = upload.stage === "delivering" ? pendingUserUploadMessage(sessionId, upload) : null;
-      if (message) sendToSession(sessionId, message);
+      if (message) sendMessage(sessionId, message, { resent: true });
     }
   },
   onDisconnected: (sessionId) => {
@@ -322,10 +322,54 @@ export function waitForConnection(sessionId: string): Promise<void> {
 }
 
 export function sendToSession(sessionId: string, msg: BrowserOutgoingMessage): boolean {
+  return sendMessage(sessionId, msg, { resent: false });
+}
+
+function sendMessage(sessionId: string, msg: BrowserOutgoingMessage, options: { resent: boolean }): boolean {
   if (msg.type === "user_message" && !msg.agentSource) {
     msg = { ...msg, threadMonitorResultId: observedThreadMonitorResultId(sessionId, msg.threadKey ?? msg.questId) };
   }
-  return transport.sendToSession(sessionId, msg);
+  const sent = transport.sendToSession(sessionId, msg);
+  if (sent && msg.type === "user_message" && msg.client_msg_id) {
+    watchUnconfirmedSend(sessionId, msg.client_msg_id, options.resent);
+  }
+  return sent;
+}
+
+/**
+ * How long the server may take to answer a message (echo, acknowledgement or rejection) before the
+ * connection it went out on is taken for dead. A connection can die without the browser noticing for
+ * minutes (after a Wi-Fi switch its socket still says open and takes what is sent), so the missing
+ * answer is what reveals it. A slow server costs a needless reconnect at worst.
+ */
+export const UNCONFIRMED_SEND_TIMEOUT_MS = 15_000;
+const unconfirmedSendTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+/**
+ * Unanswered in time, a message's open connection is reconnected, which sends it again; a resent copy
+ * still unanswered shows as not delivered, with Retry and Edit, so no message waits unseen.
+ */
+function watchUnconfirmedSend(sessionId: string, clientMsgId: string, resent: boolean): void {
+  clearTimeout(unconfirmedSendTimers.get(clientMsgId));
+  const timer = setTimeout(() => {
+    unconfirmedSendTimers.delete(clientMsgId);
+    const store = useStore.getState();
+    const upload = store.pendingUserUploads.get(sessionId)?.find((pending) => pending.id === clientMsgId);
+    if (upload?.stage !== "delivering") return;
+    // A closed or reconnecting socket sends it again on its own subscribe; none means the session
+    // was left, and it goes out when it is opened again.
+    if (transport.getSocketState(sessionId) !== WebSocket.OPEN) return;
+    if (!resent) {
+      transport.reconnectSession(sessionId);
+      return;
+    }
+    store.updatePendingUserUpload(sessionId, clientMsgId, (current) => ({
+      ...current,
+      stage: "failed",
+      error: "The server didn't confirm this message",
+    }));
+  }, UNCONFIRMED_SEND_TIMEOUT_MS);
+  unconfirmedSendTimers.set(clientMsgId, timer);
 }
 
 export function requestFullHistorySync(sessionId: string): boolean {

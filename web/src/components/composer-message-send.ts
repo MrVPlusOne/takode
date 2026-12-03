@@ -1,13 +1,17 @@
 import { useStore } from "../store.js";
 import { sendToSession } from "../ws.js";
-import type { ComposerDraft } from "../types.js";
+import type { ComposerDraft, PendingUserUpload } from "../types.js";
+import { pendingUserUploadMessage } from "../utils/pending-user-upload-message.js";
 import type { VsCodeSelectionContextPayload } from "../utils/vscode-context.js";
 import { formatReplyContentForAssistant } from "../utils/reply-context.js";
 import { nextPendingUploadId } from "./composer-image-utils.js";
 import { isQuestThreadKey } from "../../shared/thread-routing.js";
 import type { ConversationAnnotation } from "../../shared/conversation-annotations.js";
 
-/** Send a draft, retaining editable attachments when delivery has a local pending owner. */
+/**
+ * Send a draft. Its pending copy shows until the server has it; sent while disconnected ("retained"),
+ * it goes out when the connection is back.
+ */
 export function sendComposerDraft(
   sessionId: string,
   draft: ComposerDraft,
@@ -18,8 +22,7 @@ export function sendComposerDraft(
     /** Where the draft is kept, when not the session's main draft (a side chat's composer). */
     draftKey?: string;
   },
-  isCodex: boolean,
-): "sent" | "retained" | "failed" {
+): "sent" | "retained" {
   const store = useStore.getState();
   const content = draft.text.trim();
   const draftKey = route.draftKey ?? sessionId;
@@ -31,43 +34,35 @@ export function sendComposerDraft(
     (paths.length
       ? `\n[📎 Image attachments -- read these files with the Read tool before responding:\n${paths.map((path, index) => `Attachment ${index + 1}: ${path}`).join("\n")}]`
       : "");
-  const metadata = {
+  const sent = sendPendingUserMessage(sessionId, {
+    id: nextPendingUploadId(),
+    content,
+    images: draft.images,
+    timestamp: Date.now(),
+    stage: "delivering",
     ...(draft.annotations?.length ? { annotations: draft.annotations } : {}),
     ...(replyContext ? { replyContext } : {}),
     ...(route.vscodeSelection ? { vscodeSelection: route.vscodeSelection } : {}),
     threadKey: route.threadKey,
     ...(isQuestThreadKey(route.threadKey) ? { questId: route.questId ?? route.threadKey } : {}),
-  };
-  const ownsPending = isCodex || draft.images.length > 0 || !!draft.annotations?.length;
-  const pendingId = ownsPending ? nextPendingUploadId() : undefined;
-  if (pendingId) {
-    store.addPendingUserUpload(sessionId, {
-      id: pendingId,
-      content,
-      images: draft.images,
-      timestamp: Date.now(),
-      stage: "delivering",
-      ...metadata,
-      ...(draftKey !== sessionId ? { draftKey } : {}),
-      prepared: { deliveryContent, imageRefs },
-    });
-  }
-  const sent = sendToSession(sessionId, {
-    type: "user_message",
-    content,
-    ...metadata,
-    ...(deliveryContent !== content ? { deliveryContent } : {}),
-    ...(imageRefs.length ? { imageRefs } : {}),
-    ...(pendingId ? { client_msg_id: pendingId } : {}),
-    inputSource: "composer",
-    session_id: sessionId,
+    ...(draftKey !== sessionId ? { draftKey } : {}),
+    prepared: { deliveryContent, imageRefs },
   });
-  // A pending copy not sent now goes out when the connection is back (see `onSubscribed` in ws.ts).
-  if (!sent && !ownsPending) return "failed";
   clearSentComposerDraft(draftKey, draft.annotations);
   store.setReplyContext(draftKey, null);
   if (sent) store.requestBottomAlignOnNextUserMessage(sessionId);
   return sent ? "sent" : "retained";
+}
+
+/**
+ * Send a message from this browser, keeping a pending copy until the server has it, so a message is
+ * never lost unseen. Returns whether it went out now; one not sent (disconnected) goes out when the
+ * connection is back (`onSubscribed` in ws.ts).
+ */
+export function sendPendingUserMessage(sessionId: string, upload: PendingUserUpload): boolean {
+  useStore.getState().addPendingUserUpload(sessionId, upload);
+  const message = pendingUserUploadMessage(sessionId, upload);
+  return message !== null && sendToSession(sessionId, message);
 }
 
 /**

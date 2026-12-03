@@ -1171,6 +1171,15 @@ export type BrowserIncomingMessageBase =
     }
   | {
       /**
+       * To the browser that sent it: the server has a user message (or already had it, for a resent
+       * copy). It ends the message's pending copy even when nothing was echoed, such as a typed
+       * answer to a question or a copy dropped as a duplicate.
+       */
+      type: "user_message_ack";
+      client_msg_id: string;
+    }
+  | {
+      /**
        * To the browser that sent it: the server could not accept a user message. The browser marks
        * its pending copy failed (`client_msg_id`) or, with none, puts `content` back in the composer.
        */

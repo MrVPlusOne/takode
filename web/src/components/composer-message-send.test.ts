@@ -15,7 +15,7 @@ describe("sendComposerDraft", () => {
   beforeEach(() => sendToSession.mockClear());
 
   it("sends a topic conversation's message to the topic's thread", () => {
-    expect(sendComposerDraft("s1", { text: "hello", images: [] }, { threadKey: "topic:aaaaaaaa" }, false)).toBe("sent");
+    expect(sendComposerDraft("s1", { text: "hello", images: [] }, { threadKey: "topic:aaaaaaaa" })).toBe("sent");
     const message = (sendToSession.mock.calls[0] as unknown as [string, Record<string, unknown>])[1];
     expect(message).toMatchObject({ type: "user_message", content: "hello", threadKey: "topic:aaaaaaaa" });
     expect(message).not.toHaveProperty("questId");
@@ -23,7 +23,7 @@ describe("sendComposerDraft", () => {
   });
 
   it("sends a quest tab's message to the quest", () => {
-    sendComposerDraft("s1", { text: "hi", images: [] }, { threadKey: "q-7" }, false);
+    sendComposerDraft("s1", { text: "hi", images: [] }, { threadKey: "q-7" });
     expect((sendToSession.mock.calls[0] as unknown as [string, Record<string, unknown>])[1]).toMatchObject({
       threadKey: "q-7",
       questId: "q-7",
@@ -44,7 +44,6 @@ describe("sendComposerDraft", () => {
       "s1",
       { text: "on it", images: [], annotations: [{ id: "a", selectedText: "x", comment: "y" }] },
       { threadKey: "topic:aaaa0001", draftKey: sideKey },
-      false,
     );
     const message = (sendToSession.mock.calls[0] as unknown as [string, Record<string, unknown>])[1];
     expect(message.replyContext).toEqual({ messageId: "m-side", previewText: "Side answer" });
@@ -63,7 +62,7 @@ describe("sendComposerDraft", () => {
       replyContexts: new Map(),
       pendingUserUploads: new Map(),
     });
-    sendComposerDraft("s1", { text: "hello", images: [], annotations: [here] }, { threadKey: "q-1" }, false);
+    sendComposerDraft("s1", { text: "hello", images: [], annotations: [here] }, { threadKey: "q-1" });
     const message = (sendToSession.mock.calls[0] as unknown as [string, Record<string, unknown>])[1];
     expect(message.annotations).toEqual([here]);
     expect(useStore.getState().composerDrafts.get("s1")).toEqual({ text: "", images: [], annotations: [elsewhere] });
@@ -79,7 +78,7 @@ describe("sendComposerDraft", () => {
       replyContexts: new Map(),
       pendingUserUploads: new Map(),
     });
-    sendComposerDraft("s1", { text: "hi", images: [], annotations: [comment] }, { threadKey: "main" }, false);
+    sendComposerDraft("s1", { text: "hi", images: [], annotations: [comment] }, { threadKey: "main" });
     expect(useStore.getState().composerDrafts.has("s1")).toBe(false);
   });
 });

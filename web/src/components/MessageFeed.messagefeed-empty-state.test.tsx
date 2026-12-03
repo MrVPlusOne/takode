@@ -797,8 +797,6 @@ describe("MessageFeed - empty state", () => {
     expect(mockSendToSession).toHaveBeenCalledWith(sid, {
       type: "user_message",
       content: "Retry this exact reply",
-      deliveryContent: "Retry this exact reply",
-      imageRefs: [],
       replyContext: { messageId: "reply-target", previewText: "Original prompt" },
       threadKey: "q-1958",
       questId: "q-1958",

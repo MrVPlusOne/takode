@@ -916,31 +916,22 @@ function handleParsedMessage(
       break;
     }
 
+    case "user_message_ack": {
+      // The server has it. A message it echoed already ended its pending copy; this ends the copy of
+      // one it took without an echo (a typed answer to a question) or dropped as a resent duplicate.
+      store.consumePendingUserUpload(sessionId, data.client_msg_id);
+      break;
+    }
+
     case "user_message_rejected": {
-      const pending = data.client_msg_id
-        ? store.pendingUserUploads.get(sessionId)?.find((upload) => upload.id === data.client_msg_id)
-        : undefined;
-      if (pending) {
-        // Its bubble says it wasn't delivered, with Retry (kept prepared) and Edit.
-        store.updatePendingUserUpload(sessionId, pending.id, (upload) => ({
-          ...upload,
-          stage: "failed",
-          error: data.message,
-        }));
-        break;
-      }
-      // A message with no pending copy was cleared from the composer on send: put its text back.
-      const draft = store.composerDrafts.get(sessionId);
-      const text = draft?.text.trim() ? `${draft.text}\n\n${data.content}` : data.content;
-      store.setComposerDraft(sessionId, { ...draft, text, images: draft?.images ?? [] });
-      store.appendMessage(sessionId, {
-        id: nextId(),
-        role: "system",
-        content: `${data.message}. Your message is back in the composer.`,
-        timestamp: Date.now(),
-        variant: "error",
-        ephemeral: true,
-      });
+      // Every message this browser sends keeps a pending copy: its bubble says it wasn't delivered,
+      // with Retry (kept prepared) and Edit.
+      if (!data.client_msg_id) break;
+      store.updatePendingUserUpload(sessionId, data.client_msg_id, (upload) => ({
+        ...upload,
+        stage: "failed",
+        error: data.message,
+      }));
       break;
     }
 

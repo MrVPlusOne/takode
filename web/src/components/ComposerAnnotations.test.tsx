@@ -467,7 +467,7 @@ describe("composer annotation attachments", () => {
   it("retains structured annotations in unsent pending sends and sends an empty main message", () => {
     mocks.send.mockReturnValue(false);
     const draft = { text: "", images: [], annotations: [first] };
-    expect(sendComposerDraft("session", draft, { threadKey: "main" }, false)).toBe("retained");
+    expect(sendComposerDraft("session", draft, { threadKey: "main" })).toBe("retained");
     expect(mocks.send).toHaveBeenCalledWith(
       "session",
       expect.objectContaining({ type: "user_message", content: "", annotations: [first] }),

@@ -1814,3 +1814,24 @@ describe("session subscribe timer sync", () => {
     expect(ws.send).toHaveBeenCalledWith(JSON.stringify({ type: "timer_update", timers: [] }), false);
   });
 });
+
+describe("user message acknowledgement", () => {
+  // The sender's pending copy ends with the server's answer for it. A message the server takes
+  // without an echo, or a resent copy it already had, would otherwise wait at "Sending..." for good.
+  it("acknowledges a user message to its sender once routed, and a resent copy too", async () => {
+    const routeBrowserMessage = vi.fn(async () => {});
+    const deps = makeInjectDeps({ routeBrowserMessage, idempotentMessageTypes: new Set(["user_message"]) });
+    const session = makeSession({ backendType: "claude" });
+    const message = { type: "user_message" as const, content: "On it", client_msg_id: "pending-9" };
+    const ws = { data: {}, send: vi.fn() };
+    const acks = () =>
+      ws.send.mock.calls.map(([json]) => JSON.parse(json as string)).filter((sent) => sent.type === "user_message_ack");
+
+    await handleBrowserIngressMessage(session, message, ws as never, deps);
+    expect(acks()).toEqual([{ type: "user_message_ack", client_msg_id: "pending-9" }]);
+
+    await handleBrowserIngressMessage(session, message, ws as never, deps);
+    expect(routeBrowserMessage).toHaveBeenCalledTimes(1);
+    expect(acks()).toHaveLength(2);
+  });
+});

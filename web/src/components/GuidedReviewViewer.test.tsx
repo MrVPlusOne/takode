@@ -269,6 +269,8 @@ describe("guided review", () => {
       questId: "q-42",
       inputSource: "composer",
       session_id: "review-host",
+      // Its pending copy's id: answers sent into a connection that just died go out again later.
+      client_msg_id: expect.any(String),
     });
     // Sending closes the review; it is marked sent, so it can't be sent again.
     expect(screen.queryByTestId("guided-review-viewer")).toBeNull();

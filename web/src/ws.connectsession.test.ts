@@ -328,7 +328,6 @@ describe("connectSession", () => {
     expect(resent).toEqual([
       expect.objectContaining({
         content: "On it",
-        deliveryContent: "On it",
         client_msg_id: "pending-1",
         threadKey: "q-7",
         questId: "q-7",

@@ -529,6 +529,9 @@ export async function handleBrowserIngressMessage(
 
   try {
     await routePromise;
+    if (msg.type === "user_message" && msg.client_msg_id && ws) {
+      sendToBrowser(ws, { type: "user_message_ack", client_msg_id: msg.client_msg_id });
+    }
     return ownershipResult;
   } catch (err) {
     const durableOwnership = classifyRecoveryDeliveryOwnership(session, msg);

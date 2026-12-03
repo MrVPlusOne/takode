@@ -9,8 +9,8 @@ export function pendingUserUploadMessage(sessionId: string, upload: PendingUserU
   return {
     type: "user_message",
     content: upload.content,
-    deliveryContent: upload.prepared.deliveryContent,
-    imageRefs: upload.prepared.imageRefs,
+    ...(upload.prepared.deliveryContent !== upload.content ? { deliveryContent: upload.prepared.deliveryContent } : {}),
+    ...(upload.prepared.imageRefs.length ? { imageRefs: upload.prepared.imageRefs } : {}),
     ...(upload.annotations?.length ? { annotations: upload.annotations } : {}),
     ...(upload.replyContext ? { replyContext: upload.replyContext } : {}),
     ...(upload.vscodeSelection ? { vscodeSelection: upload.vscodeSelection } : {}),
