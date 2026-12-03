@@ -732,6 +732,7 @@ function formatCompactionTitle(event: Extract<SessionLifecycleEvent, { type: "co
     return `${backend} compaction · context pressure`;
   }
   if (event.cause === "manual") return `${backend} compaction · manual request`;
+  if (event.cause === "image_limit") return `${backend} compaction · too many images`;
   if (event.cause === "model_switch_migration")
     return `${backend} compaction · model switch migration (Takode inferred)`;
   if (event.backendType === "codex") return `${backend} compaction · automatic cause unknown`;
@@ -786,6 +787,7 @@ function formatAutoCompactScope(scope: string | undefined, source: string | unde
 function formatCodexCompactionUnavailability(event: Extract<SessionLifecycleEvent, { type: "compaction" }>): string {
   const causeIsKnown =
     event.cause === "manual" ||
+    event.cause === "image_limit" ||
     event.cause === "model_switch_migration" ||
     (event.cause === "context_pressure" && event.causeSource === "producer");
   return causeIsKnown

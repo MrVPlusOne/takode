@@ -71,6 +71,7 @@ import {
 import { CodexApprovalManager } from "./codex-approval-manager.js";
 import { CodexAsyncDispatchQueue } from "./codex-async-dispatch-queue.js";
 import { CodexItemEventManager } from "./codex-item-event-manager.js";
+import { CodexImageCompactionGuard } from "./codex-image-compaction.js";
 import { CodexStreamRetryObserver } from "./codex-stream-retry.js";
 import {
   buildCodexBatchInput,
@@ -163,7 +164,10 @@ export class CodexAdapter
   // State
   private threadId: string | null = null;
   private currentTurnId: string | null = null;
-  private streamRetry = new CodexStreamRetryObserver((message) => this.emit(message));
+  private streamRetry = new CodexStreamRetryObserver(
+    (message) => this.emit(message),
+    (turnId) => this.imageGuard.bridgeTurnId(turnId),
+  );
   private suppressedTurnResultIds = new Set<string>();
   private retiredTurnIds = new Set<string>();
   private toolRouterErrorByTurnId = new Map<string, string>();
@@ -201,6 +205,7 @@ export class CodexAdapter
   skillRefreshStats: CodexSkillRefreshStats = { coalesced: 0, deferred: 0, executed: 0, failed: 0, suppressed: 0 };
 
   private itemEventManager: CodexItemEventManager;
+  private imageGuard: CodexImageCompactionGuard;
   private userMessageReceiptObserver = new CodexUserMessageReceiptObserver();
   private mcpManager: CodexMcpManager;
 
@@ -263,6 +268,21 @@ export class CodexAdapter
     this.itemEventManager = new CodexItemEventManager((msg) => this.emit(msg), {
       model: this.options.model,
     });
+    this.imageGuard = new CodexImageCompactionGuard(
+      {
+        sessionId,
+        threadId: () => this.threadId,
+        currentTurnId: () => this.currentTurnId,
+        setCurrentTurnId: (turnId) => this.setCurrentTurnId(turnId),
+        call: (method, params) => this.transport.call(method, params, TURN_START_ACK_TIMEOUT_MS),
+        enqueue: (label, run) => this.enqueueOutgoingDispatch(label, run),
+        redispatch: (msg) => this.dispatchOutgoing(msg),
+        emitTurnResult: (turnId, status, errorMessage) => this.emitTurnResult({ turnId, status, errorMessage }),
+        markCompactionCause: () => this.itemEventManager.markNextCompactionCause("image_limit"),
+        saveCount: (state) => options.onContextImagesChange?.(state),
+      },
+      options.contextImages,
+    );
     this.mcpManager = new CodexMcpManager(this.transport, (msg) => this.emit(msg), sessionId, {
       threadId: () => this.threadId,
       deliverOAuthCallback: options.deliverMcpOAuthCallback,
@@ -755,6 +775,7 @@ export class CodexAdapter
   }
 
   private dispatchOutgoing(msg: BrowserOutgoingMessage): boolean {
+    if (this.imageGuard.intercept(msg)) return true;
     switch (msg.type) {
       case "user_message":
         this.enqueueOutgoingDispatch("user_message", () => this.handleOutgoingUserMessage(msg));
@@ -855,11 +876,12 @@ export class CodexAdapter
   }
 
   onUserMessageRecorded(cb: (receipt: CodexUserMessageReceipt) => void): void {
-    this.userMessageReceiptObserver.setCallback(cb);
+    this.userMessageReceiptObserver.setCallback((r) => cb({ ...r, turnId: this.imageGuard.bridgeTurnId(r.turnId) }));
   }
 
   onUserMessageReceiptObserved(cb: (receipt: CodexUserMessageReceipt) => void): void {
-    this.userMessageReceiptObserver.setObservationCallback(cb);
+    const observed = (r: CodexUserMessageReceipt) => cb({ ...r, turnId: this.imageGuard.bridgeTurnId(r.turnId) });
+    this.userMessageReceiptObserver.setObservationCallback(observed);
   }
 
   isConnected(): boolean {
@@ -894,8 +916,9 @@ export class CodexAdapter
     return this.threadId;
   }
 
+  /** The running turn, by the id the bridge knows it under (see `CodexImageCompactionGuard`). */
   getCurrentTurnId(): string | null {
-    return this.currentTurnId;
+    return this.currentTurnId && this.imageGuard.bridgeTurnId(this.currentTurnId);
   }
 
   async refreshGoal(): Promise<CodexGoalState | null> {
@@ -1038,6 +1061,7 @@ export class CodexAdapter
 
       this.connected = true;
       this.nativeSubagents.setRootProviderThreadId(this.threadId);
+      this.imageGuard.attachThread(this.threadId);
 
       const instructionSnapshot = await captureCodexInstructionSnapshot({
         threadId: this.threadId,
@@ -1347,10 +1371,11 @@ export class CodexAdapter
       const result = (await this.transport.call("turn/steer", {
         threadId: this.threadId,
         input,
-        expectedTurnId: msg.expectedTurnId,
+        expectedTurnId: this.imageGuard.actualTurnId(msg.expectedTurnId),
         ...(clientUserMessageId ? { clientUserMessageId } : {}),
       })) as { turnId: string };
-      this.turnSteeredCb?.(result.turnId, msg.pendingInputIds, clientUserMessageId ?? undefined);
+      const turnId = this.imageGuard.bridgeTurnId(result.turnId);
+      this.turnSteeredCb?.(turnId, msg.pendingInputIds, clientUserMessageId ?? undefined);
       this.userMessageReceiptObserver.acknowledge(clientUserMessageId);
     } catch (err) {
       const failure = classifyCodexTurnSteerFailure(msg.expectedTurnId, this.currentTurnId, err);
@@ -1540,6 +1565,7 @@ export class CodexAdapter
         case "item/completed":
           this.userMessageReceiptObserver.observe(params);
           this.itemEventManager.handleItemCompleted(params);
+          this.imageGuard.observeItemCompleted(params);
           break;
         case "rawResponseItem/completed":
           this.itemEventManager.handleRawResponseItemCompleted(params);
@@ -1675,6 +1701,7 @@ export class CodexAdapter
     if (this.currentTurnId === turnId) return;
     if (this.currentTurnId) return;
     this.setCurrentTurnId(turnId);
+    if (this.imageGuard.claimTurnStart(turnId)) return;
     this.turnStartedCb?.(turnId, "codex_goal_continuation");
   }
 
@@ -1732,6 +1759,11 @@ export class CodexAdapter
     this.drainPendingInitialMcpToolAvailabilityRefresh();
     this.nativeSubagents.drainDiscovery();
 
+    // A turn interrupted to compact for images, and that compaction, end out of the bridge's sight;
+    // the turn continuing the work reports under the interrupted turn's id.
+    const resultTurnId = turnId ? this.imageGuard.onTurnCompleted(turnId, turn?.status) : turnId;
+    if (resultTurnId === "drop") return;
+
     if (turnId && this.suppressedTurnResultIds.delete(turnId)) {
       this.handledWriteStdinRouterErrorByTurnId.delete(turnId);
       this.suppressedWriteStdinRouterCompletionByTurnId.delete(turnId);
@@ -1758,7 +1790,7 @@ export class CodexAdapter
       ) {
         this.handledWriteStdinRouterErrorByTurnId.delete(turnId);
         this.emitTurnResult({
-          turnId,
+          turnId: resultTurnId,
           status: "completed",
         });
         return;
@@ -1771,7 +1803,7 @@ export class CodexAdapter
     // was active), the next turn/start will immediately set generating=true
     // again, so the brief idle flash is imperceptible.
     this.emitTurnResult({
-      turnId,
+      turnId: resultTurnId,
       status: turn?.status || "end_turn",
       errorMessage: turn?.error?.message,
     });

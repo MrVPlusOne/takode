@@ -1081,9 +1081,11 @@ export async function handleCodexAdapterBrowserMessage(
         ? "takode_model_switch_guard"
         : cause === "manual"
           ? (rawReportedCauseSource ?? "takode_manual_request")
-          : cause === "context_pressure" && rawReportedCauseSource === "producer"
-            ? "producer"
-            : undefined;
+          : cause === "image_limit"
+            ? "takode_image_guard"
+            : cause === "context_pressure" && rawReportedCauseSource === "producer"
+              ? "producer"
+              : undefined;
       const ts = Date.now();
       const markerId = `compact-boundary-${ts}`;
       recordCompactionStarted(session, {

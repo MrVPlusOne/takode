@@ -1416,6 +1416,11 @@ export class CliLauncher {
       deliverMcpOAuthCallback: (callbackUrl) => deliverMcpOAuthCallbackOnMachine(info.hostId, callbackUrl),
       recoveryRole: info.isOrchestrator ? "leader" : "standard",
       instructionContext,
+      contextImages: info.codexContextImages,
+      onContextImagesChange: (state) => {
+        info.codexContextImages = state;
+        this.persistState();
+      },
       failureContextProvider: () => formatStreamTailForError(stderrTail),
       ...(nodeHost
         ? {

@@ -75,6 +75,10 @@ export interface CodexAdapterOptions {
   unansweredServerRequests?: import("./codex-jsonrpc-transport.js").JsonRpcRequest[];
   /** Called whenever the Codex requests awaiting an answer change, so they can be saved for a reattach. */
   onUnansweredServerRequestsChange?: (requests: import("./codex-jsonrpc-transport.js").JsonRpcRequest[]) => void;
+  /** The image count saved for the session's thread (see `codex-image-compaction.ts`). */
+  contextImages?: import("./codex-image-compaction.js").CodexContextImages;
+  /** Called when the thread's image count changes, so a relaunch resuming the thread keeps it. */
+  onContextImagesChange?: (state: import("./codex-image-compaction.js").CodexContextImages) => void;
 }
 
 export interface CodexSessionMeta {

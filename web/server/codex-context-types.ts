@@ -31,9 +31,13 @@ export interface CodexContextWindowDiagnostics {
   autoCompactTokenLimitScopeSource?: CodexAutoCompactTokenLimitScopeSource;
 }
 
-export type CodexCompactionCause = "unknown" | "context_pressure" | "manual" | "model_switch_migration";
+export type CodexCompactionCause = "unknown" | "context_pressure" | "manual" | "model_switch_migration" | "image_limit";
 
-export type CodexCompactionCauseSource = "producer" | "takode_manual_request" | "takode_model_switch_guard";
+export type CodexCompactionCauseSource =
+  | "producer"
+  | "takode_manual_request"
+  | "takode_model_switch_guard"
+  | "takode_image_guard";
 
 // Keep manual_compact readable for persisted events from the former command routing.
 export type CodexLeaderRecycleTrigger = "threshold" | "manual_compact" | "manual_recycle" | "context_window_exhausted";

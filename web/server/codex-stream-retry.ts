@@ -16,7 +16,11 @@ const MODEL_ITEM_TYPES = new Set([
 export class CodexStreamRetryObserver {
   private turnId: string | null = null;
 
-  constructor(private readonly emit: (message: BrowserIncomingMessage) => void) {}
+  constructor(
+    private readonly emit: (message: BrowserIncomingMessage) => void,
+    /** The id the bridge knows a turn under, which `codex_stream_retry` reports. */
+    private readonly bridgeTurnId: (turnId: string) => string = (turnId) => turnId,
+  ) {}
 
   observe(
     method: string,
@@ -42,7 +46,7 @@ export class CodexStreamRetryObserver {
     // has the same meaning; neither shape supplies a structured attempt count.
     if ((method === "error" && params.willRetry === true) || method === "codex/event/stream_error") {
       this.turnId = turnId;
-      this.publish({ turnId });
+      this.publish({ turnId: this.bridgeTurnId(turnId) });
       return;
     }
     if (!this.turnId) return;
