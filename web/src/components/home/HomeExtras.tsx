@@ -218,7 +218,7 @@ export function ThreadsByTopic({
     <div className="pb-1" data-testid="idle-by-topic">
       {groups.map((group) => {
         const key = group.id ?? "none";
-        const shown = open[key] ? group.threads : shownOfTopic(group.threads, perTopic);
+        const shown = open[key] ? group.threads : shownBeforeMore(group.threads, perTopic);
         return (
           <div key={key} className="mt-1 first:mt-0" data-testid="idle-topic">
             <div className="flex min-w-0 items-baseline gap-2 px-4 pt-2">
@@ -248,8 +248,11 @@ export function ThreadsByTopic({
   );
 }
 
-/** A topic's threads shown before "N more": every one with something going on, quiet ones up to `quiet`. */
-export function shownOfTopic(threads: readonly HomeThread[], quiet: number): HomeThread[] {
+/**
+ * Threads shown before "N more" (a topic of By topic) or "N older" (Recent): every one with something
+ * going on, quiet ones up to `quiet`.
+ */
+export function shownBeforeMore(threads: readonly HomeThread[], quiet: number): HomeThread[] {
   let quietLeft = quiet;
   return threads.filter(({ tab }) => {
     if (tab.needsInput || tab.blueNudge || (!tab.attentionOnly && isRunning(tab))) return true;

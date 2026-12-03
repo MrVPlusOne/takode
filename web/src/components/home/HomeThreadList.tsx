@@ -2,7 +2,8 @@
  * A leader's Home: its threads in one list, the one the user last dealt with first and threads with
  * a question for the user pinned on top, as the sessions panel's Threads view lists every leader's
  * (Jiayi, Nov 1: Home's groups overlapped, an unread quest showing under Unread and Idle). Each
- * thread is listed once; unread and running show in its colour bar and bell, never by moving it.
+ * thread is listed once; running shows in its colour bar, and an unread result in its bell and by
+ * dating the thread at that result, so it is never out of sight (Jiayi, Dec 3).
  * Home has the width for more than the panel: the Scribe's news line, the question asked,
  * the worker and what it is doing now for a running quest, and a finished quest's commits.
  */
@@ -29,7 +30,7 @@ import { ThreadUpdateLine, type ThreadNews } from "../ThreadUpdate.js";
 import { ClockIcon, formatSnoozeUntil } from "../RemindLaterChoices.js";
 import { ActiveOutputSpinner, AttentionBell, isRunning, THREAD_GROUP_DOT, threadGroupOf } from "../ThreadTabGroups.js";
 import type { PrimaryThreadChip } from "../WorkBoardThreadTabs.js";
-import { ThreadsByTopic, HomeViewSwitch, useHomeView } from "./HomeExtras.js";
+import { ThreadsByTopic, HomeViewSwitch, shownBeforeMore, useHomeView } from "./HomeExtras.js";
 
 export type HomeFilter = "all" | "needs-input" | "new" | "running";
 
@@ -57,7 +58,10 @@ export interface HomeThread {
 /**
  * The leader's threads in Home's order: questions for the user first, then by when the user last
  * dealt with them (`userInteractionAt` from the leader's tab projection; a thread the user started,
- * from its start). Cancelled quests are already left out of the members (`ThreadTabRail`).
+ * from its start) or, while it has an unread result, by that result's time, as the status row's
+ * Unread list dates it. Without that, a thread the user never dealt with, such as a daily briefing
+ * a leader's timer starts, sank below every other thread and out of sight with its unread report
+ * (Jiayi, Dec 3). Cancelled quests are already left out of the members (`ThreadTabRail`).
  */
 export function homeThreadOrder(
   threads: readonly PrimaryThreadChip[],
@@ -68,10 +72,11 @@ export function homeThreadOrder(
     .map((tab) => {
       const key = normalizeThreadKey(tab.threadKey);
       const own = userInteractionAt[key === ALL_THREADS_KEY ? MAIN_THREAD_KEY : key] ?? 0;
+      const activityAt = Math.max(tab.updatedAt, tab.groupChangedAt ?? 0);
       return {
         tab,
-        at: Math.max(own, tab.userStartedAt ?? 0),
-        activityAt: Math.max(tab.updatedAt, tab.groupChangedAt ?? 0),
+        at: Math.max(own, tab.userStartedAt ?? 0, tab.blueNudge ? activityAt : 0),
+        activityAt,
       };
     })
     .sort((a, b) => asking(b) - asking(a) || b.at - a.at || b.activityAt - a.activityAt);
@@ -106,7 +111,9 @@ export function HomeThreadList({
   const [view, setView] = useHomeView();
   const [all, setAll] = useState(false);
   const listed = ordered.filter((thread) => inHomeFilter(thread.tab, filter));
-  const shown = all || view === "topic" ? listed : listed.slice(0, SHOWN);
+  // Only quiet threads go behind "N older": one with a question, an unread result or work going on
+  // always shows, as in each topic of By topic.
+  const shown = all || view === "topic" ? listed : shownBeforeMore(listed, SHOWN);
   const details = useRowDetails(leaderId, shown);
   const open = (threadKey: string, event: MouseEvent) => {
     const tab = shown.find((thread) => normalizeThreadKey(thread.tab.threadKey) === threadKey)?.tab;

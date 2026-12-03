@@ -52,7 +52,7 @@ import { useTopicPanel } from "../utils/topic-panel.js";
 import { LEADER_THREAD_TABS_PROJECTION } from "../../shared/leader-thread-tabs-projection.js";
 import { useStore } from "../store.js";
 import { LeaderHomePage } from "./LeaderHomePage.js";
-import { shownOfTopic, useHomeLinesCache } from "./home/HomeExtras.js";
+import { shownBeforeMore, useHomeLinesCache } from "./home/HomeExtras.js";
 import { SideHome } from "./side-column/SideHome.js";
 import { useLeaderThreadMembers, type PrimaryThreadChip } from "./WorkBoardThreadTabs.js";
 
@@ -88,8 +88,8 @@ afterEach(() => {
 describe("LeaderHomePage", () => {
   it("lists each thread once, questions on top, then by when the user last dealt with it", () => {
     // Jiayi (Nov 1): Home's groups overlapped (an unread quest under Unread and Idle). It is now
-    // one list like the sessions panel's Threads view: unread doesn't move a row, and the user's
-    // own dealings (from the leader's tab projection) set the order.
+    // one list like the sessions panel's Threads view: the user's own dealings (from the leader's
+    // tab projection) set the order. The unread thread's result here is older than its start.
     useStore.getState().applySyncedProjectionSnapshot({
       projection: LEADER_THREAD_TABS_PROJECTION,
       key: "l1",
@@ -121,6 +121,49 @@ describe("LeaderHomePage", () => {
       "needs-input",
       "new",
     ]);
+  });
+
+  it("lists an unread result at its time, past every quiet thread the user dealt with", () => {
+    // Jiayi (Dec 3): the Unread list had a daily briefing a leader's timer started, but Home sank it
+    // below the 40 threads shown, since the user had never dealt with it. An unread thread is now
+    // dated by its result, as the Unread list dates it, and never goes behind "N older".
+    const now = Date.now();
+    const quiet = Array.from({ length: 45 }, (_, index) =>
+      member(`q-${100 + index}`, { questId: `q-${100 + index}`, completed: true }),
+    );
+    useStore.getState().applySyncedProjectionSnapshot({
+      projection: LEADER_THREAD_TABS_PROJECTION,
+      key: "l1",
+      generation: "home-unread",
+      revision: 1,
+      value: {
+        ...EMPTY_TABS_VALUE,
+        userInteractionAt: {
+          ...Object.fromEntries(quiet.map((tab, index) => [tab.threadKey, now - (10 + index) * 60_000 - 30_000])),
+          "q-7": now - 5 * 86_400_000,
+        },
+      },
+    });
+    useLeaderThreadMembers.setState({
+      byLeader: {
+        l1: [
+          ...quiet,
+          // Started by the leader's timer, never opened: its report arrived 36 minutes ago.
+          member("q-3", { questId: "q-3", title: "Daily briefing", blueNudge: true, updatedAt: now - 36 * 60_000 }),
+          // Dealt with five days ago; its new result is two days old, older than every quiet thread.
+          member("q-7", { questId: "q-7", title: "Old request", blueNudge: true, updatedAt: now - 2 * 86_400_000 }),
+        ],
+      },
+    });
+    render(<LeaderHomePage leaderId="l1" />);
+    const rows = screen.getAllByTestId("home-thread-row");
+    expect(rows.slice(0, 2).map((row) => row.dataset.threadKey)).toEqual(["q-100", "q-101"]);
+    expect(rows[26]!.dataset.threadKey).toBe("q-3");
+    expect(within(rows[26]!).getByText("36m ago")).toBeTruthy();
+    // 40 quiet threads, then the old unread one; the other 5 quiet ones wait behind "5 older".
+    expect(rows).toHaveLength(42);
+    expect(rows[41]!.dataset.threadKey).toBe("q-7");
+    expect(screen.getByTestId("home-more").textContent).toBe("5 older");
   });
 
   it("opens a row's thread menu on right-click, as the Threads view's rows do", () => {
@@ -330,7 +373,7 @@ describe("LeaderHomePage", () => {
   });
 });
 
-describe("shownOfTopic", () => {
+describe("shownBeforeMore", () => {
   // Jiayi (Nov 2): By topic showed a topic's first three threads only, so two running quests hid
   // behind a finished one. Every thread with something going on shows; quiet ones up to the limit.
   it("shows every running, unread or asking thread, and quiet ones up to the limit", () => {
@@ -348,7 +391,7 @@ describe("shownOfTopic", () => {
       thread("q-6", { completed: true, needsInput: true }),
       thread("q-7", { completed: true }),
     ];
-    expect(shownOfTopic(threads, 2).map(({ tab }) => tab.threadKey)).toEqual([
+    expect(shownBeforeMore(threads, 2).map(({ tab }) => tab.threadKey)).toEqual([
       "q-1",
       "q-2",
       "q-3",
