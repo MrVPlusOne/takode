@@ -361,7 +361,10 @@ interface MarkdownContentProps {
   id?: string;
   "data-testid"?: string;
   sessionId?: string;
-  /** Resolve a published file's relative links without rewriting its stored Markdown. */
+  /**
+   * The file this Markdown is (a report, a `.md` file): its relative links resolve beside it, and its
+   * images with local paths show as pictures, as in any Markdown viewer.
+   */
   fileBasePath?: string;
   searchHighlight?: { query: string; mode: "strict" | "fuzzy"; isCurrent: boolean } | null;
   enableChatSelectionMenu?: boolean;
@@ -754,21 +757,9 @@ export const MarkdownContent = memo(function MarkdownContent({
 
   const renderFileLink = (href: string, children: ReactNode): ReactNode | null => {
     let fileTarget = parseFileLinkFromHref(href);
-    if (
-      !fileTarget &&
-      fileBasePath &&
-      !/^[a-z][a-z\d+.-]*:/i.test(href) &&
-      !href.startsWith("#") &&
-      !href.startsWith("//")
-    ) {
-      try {
-        const base = new URL("file:///");
-        base.pathname = fileBasePath;
-        fileTarget = parseFileLinkFromHref(`file:${decodeURIComponent(new URL(href, base).pathname)}`);
-      } catch {
-        // Keep malformed source links readable; they must not crash the entire report.
-        fileTarget = null;
-      }
+    if (!fileTarget && fileBasePath) {
+      const besideFile = pathBesideFile(href, fileBasePath);
+      fileTarget = besideFile ? parseFileLinkFromHref(`file:${besideFile}`) : null;
     }
     fileTarget ??= parseStandardFileLinkFromHref(href);
     if (!fileTarget) return null;
@@ -972,21 +963,27 @@ export const MarkdownContent = memo(function MarkdownContent({
             );
           },
           img: ({ node: _node, src, alt, title }) => {
-            // A browser cannot load a local path as <img src>. Render it as a file link instead; feed
-            // surfaces show local image paths as thumbnails below the text.
+            // A browser cannot load a local path as <img src>. In chat it stays a file link, as feed
+            // surfaces show local image paths as thumbnails below the text; a Markdown file (a report)
+            // and surfaces that ask for it show the picture, read through the session whose file it is.
             const source = typeof src === "string" ? src : "";
             const fileLink = source ? renderFileLink(source, alt || getPathBasename(source) || source) : null;
-            const localImage = inlineLocalImages && source ? localImageOf(source) : null;
-            if (localImage) {
+            const localImage = source && (inlineLocalImages || fileBasePath) ? localImageOf(source) : null;
+            const besideFile = !localImage && source && fileBasePath ? pathBesideFile(source, fileBasePath) : null;
+            const shownImage =
+              localImage ??
+              (besideFile && isSupportedLocalImagePath(besideFile) ? { path: besideFile, isRelative: false } : null);
+            if (shownImage) {
               return (
                 <InlineLocalImage
-                  path={localImage.path}
-                  isRelative={localImage.isRelative}
-                  variant={localImage.variant}
+                  path={shownImage.path}
+                  isRelative={shownImage.isRelative}
+                  // A report's pictures are part of the document, so they show at full size.
+                  variant={shownImage.variant ?? (inlineLocalImages ? undefined : "full")}
                   alt={alt ?? ""}
-                  sessionId={localImage.sessionId ?? inlineLocalImages!.sessionId ?? sessionId}
-                  refreshKey={inlineLocalImages!.refreshKey}
-                  modifiedAt={inlineLocalImages!.modifiedAt?.[source]}
+                  sessionId={shownImage.sessionId ?? inlineLocalImages?.sessionId ?? sessionId}
+                  refreshKey={inlineLocalImages?.refreshKey ?? ""}
+                  modifiedAt={inlineLocalImages?.modifiedAt?.[source]}
                   fallback={fileLink ?? alt}
                   onOpen={setViewedImage}
                 />
@@ -1462,4 +1459,20 @@ function localImageFileUrl(path: string, sessionId: string | undefined): string 
   const params = new URLSearchParams({ path, isRelative: "0", variant: "full", v: "" });
   if (sessionId) params.set("sessionId", sessionId);
   return `/api/fs/file-link/image?${params.toString()}`;
+}
+
+/**
+ * The absolute path a link or image in a Markdown file names, resolved beside that file, or null for
+ * a URL, an in-page anchor or a malformed target.
+ */
+function pathBesideFile(href: string, filePath: string): string | null {
+  if (/^[a-z][a-z\d+.-]*:/i.test(href) || href.startsWith("#") || href.startsWith("//")) return null;
+  try {
+    const base = new URL("file:///");
+    base.pathname = filePath;
+    return decodeURIComponent(new URL(href, base).pathname);
+  } catch {
+    // Keep malformed source links readable; they must not crash the entire report.
+    return null;
+  }
 }

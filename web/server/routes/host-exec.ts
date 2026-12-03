@@ -55,6 +55,8 @@ export function createHostExecRoutes(ctx: RouteContext) {
     ) {
       return c.json({ error: "memoryLimitBytes must be a positive whole number" }, 400);
     }
+    if (body.notifyAfterMs !== undefined && !isPositive(body.notifyAfterMs))
+      return c.json({ error: "notifyAfterMs must be a positive number" }, 400);
     try {
       const job = await g.exec.start({
         sessionId: g.auth.callerId,
@@ -65,6 +67,7 @@ export function createHostExecRoutes(ctx: RouteContext) {
         pool,
         cwd: typeof body.cwd === "string" ? body.cwd : null,
         ...(memoryLimitBytes !== undefined ? { memoryLimitBytes } : {}),
+        ...(body.notifyAfterMs !== undefined ? { notifyAfterMs: body.notifyAfterMs } : {}),
       });
       return c.json({ job }, 201);
     } catch (error) {
@@ -136,6 +139,28 @@ export function createHostExecRoutes(ctx: RouteContext) {
       return c.json({ error: "Only the session that ran it, or a leader, can stop it" }, 403);
     }
     return c.json({ job: g.exec.kill(job.id) });
+  });
+
+  /**
+   * `takode run --notify-after` started a command on the caller's own machine:
+   * until the run ends, it counts as one of the caller's background jobs,
+   * expected to take that long (see `HostExec.startLocalRun`).
+   */
+  api.post("/takode/runs", async (c) => {
+    const g = guard(c);
+    if ("response" in g) return g.response;
+    const { command, notifyAfterMs } = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    if (typeof command !== "string" || !isPositive(notifyAfterMs)) {
+      return c.json({ error: "command and notifyAfterMs are required" }, 400);
+    }
+    return c.json({ id: g.exec.startLocalRun(g.auth.callerId, command, notifyAfterMs) }, 201);
+  });
+
+  api.delete("/takode/runs/:id", async (c) => {
+    const g = guard(c);
+    if ("response" in g) return g.response;
+    g.exec.endLocalRun(g.auth.callerId, c.req.param("id"));
+    return c.json({ ok: true });
   });
 
   /**

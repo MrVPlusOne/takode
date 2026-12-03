@@ -84,7 +84,8 @@ describe("TimerManager timer checks", () => {
 
     expect(checks.runner.target).toHaveBeenCalledWith("s1", undefined);
     expect(checks.runner.run).toHaveBeenCalledWith(
-      expect.objectContaining({ host: "devbox", cwd: "/repo", command: "grep -q DONE b.log" }),
+      // The session is named so the check runs with its Takode identity.
+      expect.objectContaining({ sessionId: "s1", host: "devbox", cwd: "/repo", command: "grep -q DONE b.log" }),
     );
     expect(timer.id).toBe("t1");
     expect(timer.check).toMatchObject({

@@ -541,7 +541,8 @@ Checks (with --every, at least 1m):
                       is refused, and one that already passes creates no timer.
   --host <machine>    Machine the check runs on (default: this session's machine, in its folder).
   --wake-every <N>    Also wake you with the latest result after N checks that did not pass (default 10).
-  Checks run in your login shell like takode exec, are stopped after 2 minutes, and carry no session credentials.
+  Checks run in your login shell like takode exec and are stopped after 2 minutes. They run as your session,
+  so a check may call takode or quest (takode host list, quest status q-N).
 
 ${TIMER_CREATE_GUIDANCE}
 

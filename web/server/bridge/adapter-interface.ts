@@ -67,6 +67,11 @@ export interface BackgroundTaskInfo {
   startedAt: number;
   /** Its latest sign of life, such as output, when Takode sees one; its wait limit counts from the later of the two. */
   activeAt?: number;
+  /**
+   * How long the session said it expects the job to take (`takode run|exec --notify-after`): it counts
+   * as a wait at least until then, however quiet, since the soft limit wakes the session at that time.
+   */
+  expectedMs?: number;
   /** A sub-agent (resumable after its process ends), a shell command, or another kind; absent when not reported. */
   kind?: import("../../shared/stopped-background-tasks.js").BackgroundTaskKind;
   /** A sub-agent started by another sub-agent rather than by the session's own agent. */

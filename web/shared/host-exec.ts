@@ -57,6 +57,8 @@ export interface ExecJob {
   outputBytes: number;
   /** The memory its processes may use together (`--memory-limit`); absent or null for none. */
   memoryLimitBytes?: number | null;
+  /** How long its session expects it to take (`--notify-after`); until then it is a wait, not a stall. */
+  notifyAfterMs?: number | null;
   /** Why the node's memory guard killed it, when it did. */
   memoryKill?: ExecMemoryKill | null;
   /** Stopped because its caller went away without stopping it. */

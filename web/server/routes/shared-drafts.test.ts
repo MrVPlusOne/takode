@@ -99,8 +99,21 @@ async function harness() {
     sessions.get(sessionId)!.messageHistory.push(assistant(text));
     library.sessionSaved(sessionId);
   };
+  /** The worker publishes a report file (`takode report`), as the report route would. */
+  const publishReport = (sessionId: string, content: string, sourcePath: string) => {
+    counter += 1;
+    sessions.get(sessionId)!.messageHistory.push({
+      type: "markdown_report",
+      id: `report-${counter}`,
+      timestamp: Date.now() + counter,
+      content,
+      threadKey: "main",
+      source: { sessionId, reportId: `report-${counter}`, sourcePath, sha256: "a".repeat(64) },
+    } as BrowserIncomingMessage);
+    library.sessionSaved(sessionId);
+  };
   const leaderHistory = sessions.get("leader")!.messageHistory;
-  return { share, write, library, store, sessions, leaderHistory };
+  return { share, write, publishReport, library, store, sessions, leaderHistory };
 }
 
 type Report = Extract<BrowserIncomingMessage, { type: "markdown_report" }>;
@@ -119,14 +132,14 @@ describe("sharing a worker's draft into a thread", () => {
     const res = await share({ from: "worker", threadKey: "q-42" });
     expect(res.status).toBe(201);
     const receipt = await res.json();
-    expect(receipt).toMatchObject({ threadKey: "q-42", drafts: [{ title: "Slack update", version: 2, parts: 2 }] });
+    expect(receipt).toMatchObject({ threadKey: "q-42", artifacts: [{ title: "Slack update", version: 2, parts: 2 }] });
 
     // The thread gets a report holding the whole post (the revised reply merged in), naming the
     // worker, and it is unread like any report.
     expect(leaderHistory).toHaveLength(1);
     const report = leaderHistory[0] as Report;
     expect(report).toMatchObject({ type: "markdown_report", threadKey: "q-42", questId: "q-42" });
-    expect(report.sharedDraft).toMatchObject({ artifactId: receipt.drafts[0].artifactId, version: 2 });
+    expect(report.sharedDraft).toMatchObject({ artifactId: receipt.artifacts[0].artifactId, version: 2 });
     expect(report.sharedDraft).toMatchObject({ sessionId: "worker", sessionNum: 7 });
     const post = postOf(report.content);
     expect(post?.blocks.map((block) => block.body)).toEqual(["T7 evals start today.", "First reply, revised"]);
@@ -140,10 +153,10 @@ describe("sharing a worker's draft into a thread", () => {
     // leader's thread, and the worker's own copy collapses as a repeat.
     await library.idle();
     expect(store.list({ kind: "post" }).total).toBe(1);
-    expect(store.get(receipt.drafts[0].artifactId)?.versionCount).toBe(2);
+    expect(store.get(receipt.artifacts[0].artifactId)?.versionCount).toBe(2);
     const [projected] = library.projectMessages("leader", leaderHistory);
     expect(projected.type === "markdown_report" && projected.artifacts).toEqual([
-      expect.objectContaining({ id: receipt.drafts[0].artifactId, version: 2 }),
+      expect.objectContaining({ id: receipt.artifacts[0].artifactId, version: 2 }),
     ]);
     const workerView = library.projectMessages("worker", sessions.get("worker")!.messageHistory);
     expect(JSON.stringify(workerView[1])).toContain(ARTIFACT_PLACEHOLDER_LANGUAGE);
@@ -161,10 +174,12 @@ describe("sharing a worker's draft into a thread", () => {
     write("worker", REVISION);
 
     const byTitle = await (await share({ from: "worker", title: "slack  UPDATE", threadKey: "t-3" })).json();
-    expect(byTitle.drafts).toEqual([expect.objectContaining({ version: 2 })]);
-    const prefix = byTitle.drafts[0].artifactId.slice(0, 8);
+    expect(byTitle.artifacts).toEqual([expect.objectContaining({ version: 2 })]);
+    const prefix = byTitle.artifacts[0].artifactId.slice(0, 8);
     const byId = await (await share({ artifact: prefix, threadKey: "q-42" })).json();
-    expect(byId.drafts).toEqual([expect.objectContaining({ artifactId: byTitle.drafts[0].artifactId, version: 2 })]);
+    expect(byId.artifacts).toEqual([
+      expect.objectContaining({ artifactId: byTitle.artifacts[0].artifactId, version: 2 }),
+    ]);
     expect((await share({ from: "worker", message: 1, threadKey: "q-42" })).status).toBe(201);
 
     // The first message holds version 1, which the second replaced: share the newest instead.
@@ -188,5 +203,57 @@ describe("sharing a worker's draft into a thread", () => {
     write("worker", "No drafts in this one.");
     expect((await share({ from: "worker", message: 2, threadKey: "q-42" })).status).toBe(404);
     expect(leaderHistory).toHaveLength(0);
+  });
+});
+
+describe("sharing a worker's report into a thread", () => {
+  it("posts the newest version as the same report card, its files read through the worker", async () => {
+    // A worker's report (or slide deck) published with --thread main stays in its session; the
+    // leader shares it instead of republishing the file. The card is the same Library artifact, so
+    // the worker's next version collapses it, and its links and pictures resolve beside its file on
+    // the worker's machine.
+    const { share, write, publishReport, library, store, leaderHistory } = await harness();
+    publishReport("worker", "# Print results\n\n![benchy](photos/benchy.jpg)", "/work/prints/report.md");
+    publishReport(
+      "worker",
+      "# Print results\n\nSecond pass.\n\n![benchy](photos/benchy.jpg)",
+      "/work/prints/report.md",
+    );
+    // A later answer with no draft or report doesn't hide the report from --from.
+    write("worker", "Done.");
+
+    const res = await share({ from: "worker", threadKey: "q-42" });
+    expect(res.status).toBe(201);
+    const receipt = await res.json();
+    expect(receipt.artifacts).toEqual([
+      expect.objectContaining({ title: "Print results", kind: "report", version: 2 }),
+    ]);
+    expect(receipt.artifacts[0].parts).toBeUndefined();
+
+    const report = leaderHistory[0] as Report;
+    expect(report.content).toContain("Second pass.");
+    expect(report.source.sourcePath).toBe("/work/prints/report.md");
+    expect(report.sharedReport).toEqual({
+      artifactId: receipt.artifacts[0].artifactId,
+      version: 2,
+      sessionId: "worker",
+      sessionNum: 7,
+    });
+    expect(report.sharedDraft).toBeUndefined();
+
+    await library.idle();
+    expect(store.list({ kind: "report" }).total).toBe(1);
+    publishReport("worker", "# Print results\n\nThird pass.", "/work/prints/report.md");
+    await library.idle();
+    const [replaced] = library.projectMessages("leader", leaderHistory);
+    expect(replaced.type === "markdown_report" && replaced.content).toContain(ARTIFACT_PLACEHOLDER_LANGUAGE);
+
+    // By title and by Library ID too; a stranger's report stays refused.
+    const byTitle = await (await share({ from: "worker", title: "print results", threadKey: "q-42" })).json();
+    expect(byTitle.artifacts).toEqual([expect.objectContaining({ version: 3 })]);
+    const byId = await share({ artifact: receipt.artifacts[0].artifactId, threadKey: "q-42" });
+    expect(byId.status).toBe(201);
+    publishReport("stranger", "# Not yours", "/work/other.md");
+    expect((await share({ from: "stranger", threadKey: "q-42" })).status).toBe(403);
   });
 });

@@ -298,8 +298,10 @@ runs the same way at each tick, on the session's own machine (in its folder)
 or the machine named with `--host`, so a waiting session is woken only when
 the check exits 0, or with its latest result every `--wake-every` checks (10
 by default). Checks are not recorded as jobs, are stopped after 2 minutes,
-carry no session credentials, and are refused on machines with commands
-turned off; a check that cannot run counts as not passed and shows why.
+and are refused on machines with commands turned off; a check that cannot run
+counts as not passed and shows why. Unlike a `takode exec` command, a check
+is the session's own command run on its behalf, so it carries the session's
+Takode identity: a check may call `takode`, `quest` or `memory`.
 
 A Git worktree a session creates on another machine this way is registered
 with `takode worktree register <absolute-path> --host <machine> ...`; its

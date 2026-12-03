@@ -24,7 +24,14 @@ const CHECK_MESSAGE_OUTPUT_CHARS = 2_000;
 export interface TimerCheckRunner {
   /** Where a session's check runs: the named machine, or the session's own machine and folder. */
   target(sessionId: string, host: string | undefined): Promise<{ host: string; cwd?: string }>;
-  run(input: { host: string; command: string; cwd?: string; timeoutMs: number }): Promise<Omit<TimerCheckResult, "at">>;
+  /** Runs as the session's own command, with its Takode identity, so a check may call `takode` or `quest`. */
+  run(input: {
+    sessionId: string;
+    host: string;
+    command: string;
+    cwd?: string;
+    timeoutMs: number;
+  }): Promise<Omit<TimerCheckResult, "at">>;
 }
 
 interface TimerFireContext {
@@ -233,7 +240,7 @@ export class TimerManager {
       throw new Error("--wake-every must be a whole number of at least 1");
     if (!this.checks) throw new Error("Timer checks are not available on this server");
     const target = await this.checks.target(sessionId, input.host?.trim() || undefined);
-    const result = await this.runCheck({ ...target, command });
+    const result = await this.runCheck({ sessionId, ...target, command });
     if (result.error || result.exitCode === 126 || result.exitCode === 127) {
       const why = result.error ?? `exit ${result.exitCode}`;
       throw new Error(
@@ -243,7 +250,12 @@ export class TimerManager {
     return { command, ...target, wakeEvery, checksSinceWake: 0, lastResult: result };
   }
 
-  private async runCheck(input: { host: string; command: string; cwd?: string }): Promise<TimerCheckResult> {
+  private async runCheck(input: {
+    sessionId: string;
+    host: string;
+    command: string;
+    cwd?: string;
+  }): Promise<TimerCheckResult> {
     const result = await this.checks!.run({ ...input, timeoutMs: CHECK_TIMEOUT_MS });
     return { at: Date.now(), ...result };
   }
@@ -257,7 +269,7 @@ export class TimerManager {
     let result: TimerCheckResult;
     try {
       const { host, command, cwd } = before.check;
-      result = await this.runCheck({ host, command, cwd });
+      result = await this.runCheck({ sessionId, host, command, cwd });
     } finally {
       this.runningChecks.delete(key);
     }

@@ -8,7 +8,7 @@
 import { spawn } from "node:child_process";
 import { constants } from "node:os";
 import { parseDuration } from "../server/timer-parse.js";
-import { err, postWithRetry } from "./takode-core.js";
+import { apiDelete, apiPost, err, postWithRetry } from "./takode-core.js";
 
 export const RUN_HELP = `Usage: takode run --notify-after <duration> -- <command...>
 
@@ -18,7 +18,8 @@ is the command's) and wake this session if it is still running after
 to take, not to a safe upper bound. Past it, the command keeps running and
 you get a message saying so: check whether it is progressing or stuck, then
 keep waiting or stop it. You hear again each time its run time doubles (2x,
-4x... the limit). A command that ends before the limit sends nothing.
+4x... the limit). A command that ends before the limit sends nothing. Until
+the limit, the work board counts your idle wait on it as waiting, not stalled.
 Stopping takode run (Ctrl-C, a tool timeout) stops the command.
 
 Use it for commands you run in the background or that you expect to take a
@@ -43,9 +44,17 @@ export async function handleRun(base: string, args: string[]): Promise<void> {
   const limit = options[options.indexOf("--notify-after") + 1];
   if (!options.includes("--notify-after") || !limit || command.length === 0) err(RUN_HELP);
 
-  const stopNotices = notifyWhenOverrun(base, { command: command.join(" "), notifyAfterMs: parseNotifyAfter(limit) });
+  const overrun = { command: command.join(" "), notifyAfterMs: parseNotifyAfter(limit) };
+  // Until it ends, the command is one of this session's background jobs, expected to take that long,
+  // so the work board doesn't report the waiting session as stalled. Failing that never stops it.
+  const run = (await apiPost(base, "/takode/runs", overrun).catch((error: Error) => {
+    console.error(`[takode] could not tell Takode the command is running: ${error.message}`);
+    return null;
+  })) as { id: string } | null;
+  const stopNotices = notifyWhenOverrun(base, overrun);
   const exitCode = await runHere(command);
   stopNotices();
+  if (run) await apiDelete(base, `/takode/runs/${run.id}`).catch(() => {});
   process.exit(exitCode);
 }
 

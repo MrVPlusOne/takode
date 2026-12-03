@@ -40,12 +40,13 @@ to link one version.
       thread the deck belongs to.
   takode artifact share <id> --thread <q-N|t-N> [--json]
   takode artifact share --from <session> [--title <title> | --message <index>] --thread <q-N|t-N> [--json]
-      Post a draft into one of your threads as its normal card, without copying its text: the newest
-      version of draft <id>, or of the draft titled <title> in <session>; the drafts in message
-      <index> of <session> (from takode read or scan); or the drafts in its newest message with any.
-      Only from your own session or one you herd. The card is the same Library artifact, so Copy for
-      Slack, attachments and the to: link work as usual and a newer version collapses it; like a
-      report, it makes the thread unread.
+      Post a draft or a report (or slide deck) into one of your threads as its normal card, without
+      copying or republishing it: the newest version of artifact <id>, or of the draft or report
+      titled <title> in <session>; the drafts or report in message <index> of <session> (from takode
+      read or scan); or those in its newest message with any. Only from your own session or one you
+      herd. The card is the same Library artifact, so Copy for Slack, attachments and the to: link
+      work as usual, a report's links and pictures open from the session that wrote it, and a newer
+      version collapses it; like a report, it makes the thread unread.
   takode artifact rename <id> <title>
   takode artifact merge <id> --into <id>
       Make one artifact's versions versions of another, for revisions saved separately.
@@ -65,7 +66,7 @@ export async function handleArtifact(base: string, args: string[]): Promise<void
     case "publish":
       return publishDeck(base, rest);
     case "share":
-      return shareDraft(base, rest);
+      return shareArtifact(base, rest);
     case "rename": {
       const [id, ...titleWords] = rest.filter((arg) => !arg.startsWith("--"));
       const title = titleWords.join(" ").trim();
@@ -149,7 +150,7 @@ const SHARE_USAGE =
   "Usage: takode artifact share <id> --thread <q-N|t-N>\n" +
   "       takode artifact share --from <session> [--title <title> | --message <index>] --thread <q-N|t-N>";
 
-async function shareDraft(base: string, args: string[]): Promise<void> {
+async function shareArtifact(base: string, args: string[]): Promise<void> {
   const flags = parseFlags(args);
   assertKnownFlags(flags, SHARE_FLAGS, SHARE_USAGE);
   // Takes the ID or the link's target (artifact:<id>, a version suffix ignored).
@@ -165,15 +166,19 @@ async function shareDraft(base: string, args: string[]): Promise<void> {
     ...(id ? { artifact: id } : { from }),
     ...(title ? { title } : {}),
     ...(message !== undefined ? { message } : {}),
-  })) as { threadKey: string; drafts: Array<{ artifactId: string; title: string; version: number; parts: number }> };
+  })) as {
+    threadKey: string;
+    artifacts: Array<{ artifactId: string; title: string; version: number; parts?: number }>;
+  };
   if (flags.json === true) {
     console.log(JSON.stringify(receipt));
     return;
   }
-  for (const draft of receipt.drafts) {
-    const parts = draft.parts === 1 ? "1 part" : `${draft.parts} parts`;
+  for (const shared of receipt.artifacts) {
+    // A draft has parts (the message and its replies); a report is one card.
+    const parts = shared.parts === undefined ? "" : shared.parts === 1 ? ", 1 part" : `, ${shared.parts} parts`;
     console.log(
-      `Shared ${formatArtifactLink(draft.title, draft.artifactId, draft.version)} (version ${draft.version}, ${parts}) to ${receipt.threadKey}.`,
+      `Shared ${formatArtifactLink(shared.title, shared.artifactId, shared.version)} (version ${shared.version}${parts}) to ${receipt.threadKey}.`,
     );
   }
 }

@@ -253,7 +253,9 @@ export interface ChatMessage {
     /** Present when the report is a guided review: its map, git range and line counts. */
     guidedReview?: import("../shared/guided-review.js").GuidedReviewMeta;
     /** Present when the report is a draft shared from another session: shown as its normal card. */
-    sharedDraft?: import("../shared/markdown-report.js").SharedDraftMeta;
+    sharedDraft?: import("../shared/markdown-report.js").SharedArtifactMeta;
+    /** Present when the report is another session's report shared into this one. */
+    sharedReport?: import("../shared/markdown-report.js").SharedArtifactMeta;
     answers?: { question: string; answer: string }[];
     /** Preserved leader-visible history row, including legacy publications and notification anchors. */
     leaderUserMessage?: boolean;

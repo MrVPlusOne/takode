@@ -513,6 +513,10 @@ describe("launch", () => {
     expect(typeof options.env.COMPANION_AUTH_TOKEN).toBe("string");
     expect(options.env.COMPANION_AUTH_TOKEN.length).toBeGreaterThan(0);
     expect(launcher.verifySessionAuthToken("test-session-id", options.env.COMPANION_AUTH_TOKEN)).toBe(true);
+    // Commands Takode runs for the session (its timers' checks) carry this same identity.
+    const identity = launcher.getSessionIdentityEnv("test-session-id")!;
+    for (const [name, value] of Object.entries(identity)) expect(options.env[name]).toBe(value);
+    expect(identity.COMPANION_AUTH_TOKEN).toBe(options.env.COMPANION_AUTH_TOKEN);
   });
 
   it("can launch hidden delegate children without consuming a public session number", async () => {

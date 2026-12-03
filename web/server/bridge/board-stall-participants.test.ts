@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { ResourceLeaseWait } from "../resource-lease-types.js";
 import type { BackgroundTaskInfo } from "./adapter-interface.js";
 import { describeSessionWaits } from "../../shared/session-waits.js";
-import { backgroundWaitEndsAt, listSessionWaits, mergeBackgroundTasks } from "./board-stall-participants.js";
+import {
+  backgroundWaitEndsAt,
+  formatOverdueBackgroundJobs,
+  listSessionWaits,
+  mergeBackgroundTasks,
+} from "./board-stall-participants.js";
 
 // listSessionWaits feeds the `waits` list behind the waiting icons and text that
 // sidebar rows, the top bar, the work board's worker column and the feed's waiting
@@ -93,6 +98,22 @@ describe("background job waits", () => {
     expect(backgroundWaitEndsAt({ backgroundJobs: [job("gate", "Run full gate")] })).toBe(30 * MINUTE);
     const command = { taskId: "x-3", description: "takode exec on condor: make", startedAt: 0, activeAt: 90 * MINUTE };
     expect(backgroundWaitEndsAt({ backgroundJobs: [command] })).toBe(120 * MINUTE);
+  });
+
+  // A job started with `--notify-after <estimate>` (takode run or takode exec) is expected to take
+  // that long, so a long quiet wait isn't reported as a stall before then: the soft limit wakes the
+  // session at that time. A shorter estimate keeps the usual 30 minutes.
+  it("waits for a job at least as long as its session said it would take", () => {
+    const bench = { ...job("run-1", "takode run: python bench.py"), expectedMs: 3 * 60 * MINUTE };
+    expect(backgroundWaitEndsAt({ backgroundJobs: [bench] })).toBe(180 * MINUTE);
+    expect(backgroundWaitEndsAt({ backgroundJobs: [{ ...bench, expectedMs: 5 * MINUTE }] })).toBe(30 * MINUTE);
+    // Past it, the alert says the job outran its estimate rather than "over 30m".
+    expect(formatOverdueBackgroundJobs([bench])).toBe(
+      "background job running past its expected time (takode run: python bench.py)",
+    );
+    expect(formatOverdueBackgroundJobs([job("gate", "Run full gate")])).toBe(
+      "background job running over 30m (Run full gate)",
+    );
   });
 
   // A session's jobs come from its Claude backend and from takode exec; the

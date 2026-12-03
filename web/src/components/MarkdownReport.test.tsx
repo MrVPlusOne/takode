@@ -269,6 +269,24 @@ describe("saved Markdown reports", () => {
     expect(screen.getByRole("button", { name: "Open version 3 of 3 in Library" })).toBeTruthy();
   });
 
+  it("names the session that wrote a shared report and reads its pictures there", () => {
+    // A leader shares a worker's report (takode artifact share): it keeps the report card, says
+    // whose report it is, and its pictures (beside the report's file) load through the worker.
+    const report = makeMarkdownReportFixture();
+    delete report.source.responsibleWorkerId;
+    report.content = "# Print results\n\n![benchy](photos/benchy.jpg)";
+    report.sharedReport = { artifactId: "artifact-r", version: 2, sessionId: "print-worker", sessionNum: 7 };
+    const [message] = normalizeHistoryMessageToChatMessages(report, 0);
+    render(<MessageBubble message={message} sessionId={report.source.sessionId} />);
+    expect(screen.getByText("Report by")).toBeTruthy();
+    expect(screen.getByText("#7")).toBeTruthy();
+    const image = screen.getByAltText("benchy");
+    expect(Object.fromEntries(new URL(image.getAttribute("src")!, "http://x").searchParams)).toMatchObject({
+      path: "/project/reports/photos/benchy.jpg",
+      sessionId: "print-worker",
+    });
+  });
+
   it("names a report by its Library title, else by its first heading", () => {
     // The pinned bar of an expanded report and its full-screen view carry this title. The
     // Library's name is the agent's or the user's choice, so it wins over the heading. A short

@@ -316,6 +316,7 @@ function normalizeHistoryMessage(
           markdownReport: histMsg.source,
           ...(histMsg.guidedReview ? { guidedReview: histMsg.guidedReview } : {}),
           ...(histMsg.sharedDraft ? { sharedDraft: histMsg.sharedDraft } : {}),
+          ...(histMsg.sharedReport ? { sharedReport: histMsg.sharedReport } : {}),
         },
       },
     ];

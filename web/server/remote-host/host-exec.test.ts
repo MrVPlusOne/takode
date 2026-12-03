@@ -247,6 +247,44 @@ describe("HostExec", () => {
     expect(notices).toEqual([]);
   });
 
+  // `--notify-after` declares how long a command should take; the board's stall check waits for it
+  // that long. takode exec records it with the job; takode run (a command on the session's own
+  // machine, which Takode doesn't otherwise see) reports its start and end.
+  it("counts commands started with --notify-after as expected to take that long", async () => {
+    connectHost();
+    await waitFor(() => manager.status(HOST_ID).online);
+    let now = 1_000;
+    const exec = createExec({ now: () => now });
+    const started = await exec.start({
+      sessionId: "session-a",
+      sessionNum: 7,
+      questId: null,
+      host: "condor",
+      command: "sleep 0.3",
+      notifyAfterMs: 7_200_000,
+    });
+    expect(exec.backgroundTasks("session-a")?.tasks).toEqual([
+      expect.objectContaining({ taskId: started.id, expectedMs: 7_200_000 }),
+    ]);
+    await finished(exec, started.id);
+
+    const runId = exec.startLocalRun("session-a", "python bench.py", 7_200_000);
+    expect(exec.backgroundTasks("session-a")?.tasks).toEqual([
+      { taskId: runId, description: "takode run: python bench.py", startedAt: 1_000, expectedMs: 7_200_000 },
+    ]);
+    // It ends no session's turn, and only its session can end it.
+    expect(exec.backgroundTasks("session-a", { notifyingOnly: true })).toBeNull();
+    exec.endLocalRun("session-b", runId);
+    expect(exec.backgroundTasks("session-a")?.tasks).toHaveLength(1);
+    exec.endLocalRun("session-a", runId);
+    expect(exec.backgroundTasks("session-a")?.tasks).toEqual([]);
+
+    // A run whose caller died without saying so stops counting once its wait is over.
+    exec.startLocalRun("session-a", "python bench.py", 7_200_000);
+    now += 7_200_000;
+    expect(exec.backgroundTasks("session-a")?.tasks).toEqual([]);
+  });
+
   // A command dies with its caller, like a local one. A caller killed outright
   // (SIGKILL, a crashed agent) cannot stop it, so a command nobody asks about
   // for the caller-gone window is stopped and its outcome says why; one whose
@@ -389,6 +427,15 @@ describe("HostExec", () => {
     expect(result).toEqual({ exitCode: 1, output: "3/16 done\n" });
     const inFolder = await exec.check({ host: "condor", command: "pwd", cwd: dir, timeoutMs: 10_000 });
     expect(inFolder.output.trim()).toBe(dir);
+    // A check is its session's own command: the session's Takode identity reaches it, so a check
+    // that calls takode or quest is authenticated (a takode exec command gets none).
+    const identity = await exec.check({
+      host: "condor",
+      command: 'echo "$COMPANION_SESSION_ID $COMPANION_AUTH_TOKEN ${TAKODE_EXEC_JOB:-no-job}"',
+      timeoutMs: 10_000,
+      env: { COMPANION_SESSION_ID: "session-7", COMPANION_AUTH_TOKEN: "token-7" },
+    });
+    expect(identity.output.trim()).toBe("session-7 token-7 no-job");
     expect(exec.list()).toEqual([]);
     expect(changed).toEqual([]);
   });

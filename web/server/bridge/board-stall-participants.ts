@@ -77,14 +77,23 @@ export function getBoardParticipantRuntime(
 
 /**
  * When a participant's background jobs stop counting as a legitimate wait: the
- * newest job's start or latest sign of life plus the plausible run time, or 0
+ * latest end of any job's wait (see {@link backgroundJobWaitEndsAt}), or 0
  * without jobs. Past it, the jobs are treated as hung or forgotten, such as a
  * dev server left running.
  */
 export function backgroundWaitEndsAt(runtime: Pick<BoardParticipantRuntime, "backgroundJobs">): number {
   if (runtime.backgroundJobs.length === 0) return 0;
-  const lastAlive = runtime.backgroundJobs.map((job) => Math.max(job.startedAt, job.activeAt ?? 0));
-  return Math.max(...lastAlive) + BACKGROUND_JOB_WAIT_LIMIT_MS;
+  return Math.max(...runtime.backgroundJobs.map(backgroundJobWaitEndsAt));
+}
+
+/**
+ * When one background job stops counting as a wait: its start or latest sign of
+ * life plus the plausible run time, or the end of the run time its session
+ * declared (`--notify-after`) when that is later.
+ */
+export function backgroundJobWaitEndsAt(job: BackgroundTaskInfo): number {
+  const plausible = Math.max(job.startedAt, job.activeAt ?? 0) + BACKGROUND_JOB_WAIT_LIMIT_MS;
+  return Math.max(plausible, job.startedAt + (job.expectedMs ?? 0));
 }
 
 /** One session's background jobs from several sources (its backend, `takode exec`), or null when none reports any. */
@@ -104,7 +113,10 @@ export function formatOverdueBackgroundJobs(jobs: readonly BackgroundTaskInfo[])
   const limitMinutes = BACKGROUND_JOB_WAIT_LIMIT_MS / 60_000;
   const descriptions = jobs.map((job) => job.description.trim()).filter(Boolean);
   const label = jobs.length > 1 ? `${jobs.length} background jobs` : "background job";
-  return `${label} running over ${limitMinutes}m${descriptions.length > 0 ? ` (${descriptions.join("; ")})` : ""}`;
+  const overdue = jobs.some((job) => (job.expectedMs ?? 0) > BACKGROUND_JOB_WAIT_LIMIT_MS)
+    ? `running past ${jobs.length > 1 ? "their" : "its"} expected time`
+    : `running over ${limitMinutes}m`;
+  return `${label} ${overdue}${descriptions.length > 0 ? ` (${descriptions.join("; ")})` : ""}`;
 }
 
 interface StuckLeaseWait {

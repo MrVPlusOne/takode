@@ -10,11 +10,11 @@ export interface MarkdownReportSource {
   responsibleWorkerId?: string;
 }
 
-/** A shared draft: the Library version it shows, and the session that wrote it. */
-export interface SharedDraftMeta {
+/** A shared draft or report: the Library version it shows, and the session that wrote it. */
+export interface SharedArtifactMeta {
   artifactId: string;
   version: number;
-  /** The session the draft was written in; its files resolve the draft's links and attachments. */
+  /** The session it was written in; its files resolve the draft's links and attachments. */
   sessionId: string;
   sessionNum?: number;
 }
@@ -34,7 +34,12 @@ export interface MarkdownReportMessage {
    * Present when the report is a draft a leader shared from a worker (`takode artifact share`):
    * `content` is then the draft's blocks, shown as its normal card, and `source.sourcePath` its title.
    */
-  sharedDraft?: SharedDraftMeta;
+  sharedDraft?: SharedArtifactMeta;
+  /**
+   * Present when the report is another session's report a leader shared (`takode artifact share`):
+   * shown as its normal report card, as the same Library artifact.
+   */
+  sharedReport?: SharedArtifactMeta;
   /** The library artifact this report is, added when sent to browsers. */
   artifacts?: import("./artifact-library.js").ArtifactMessageMarker[];
 }

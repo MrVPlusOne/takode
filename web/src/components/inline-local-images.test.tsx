@@ -98,6 +98,34 @@ describe("inline local images", () => {
     expect(screen.queryByTestId("viewable-image")).toBeNull();
   });
 
+  it("shows a Markdown file's local images at full size, relative ones beside the file", () => {
+    // Reports and slide decks are Markdown files (`fileBasePath`): their photos and plots are part
+    // of the document, so they show as pictures read through the report's session, as in any
+    // Markdown viewer, instead of as file links. A relative path names a file next to the report.
+    render(
+      <MarkdownContent
+        text={"![print](/data/prints/benchy.jpg)\n\n![plot](plots/temps.png)\n\n[notes](notes.txt)"}
+        sessionId="worker-3"
+        fileBasePath="/data/reports/print-report.md"
+        markdownFile
+      />,
+    );
+    const sources = screen
+      .getAllByTestId("viewable-image")
+      .map((button) => Object.fromEntries(new URL(button.querySelector("img")!.src, "http://x").searchParams));
+    expect(sources).toEqual([
+      expect.objectContaining({
+        path: "/data/prints/benchy.jpg",
+        isRelative: "0",
+        variant: "full",
+        sessionId: "worker-3",
+      }),
+      expect.objectContaining({ path: "/data/reports/plots/temps.png", isRelative: "0", variant: "full" }),
+    ]);
+    // Only images change: a relative link to another file stays a link.
+    expect(screen.getByText("notes")).toBeTruthy();
+  });
+
   it("opens a local image full size in the image viewer on click", () => {
     render(
       <InlineLocalImagesContext.Provider value={{ sessionId: "leader-1", refreshKey: "42" }}>

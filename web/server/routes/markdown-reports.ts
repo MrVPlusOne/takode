@@ -8,7 +8,7 @@ import {
   MAX_MARKDOWN_REPORT_BYTES,
   validateMarkdownReportContent,
   type MarkdownReportMessage,
-  type SharedDraftMeta,
+  type SharedArtifactMeta,
 } from "../../shared/markdown-report.js";
 import { recordReportUnreadNotification } from "../bridge/session-notification-controller.js";
 import type { RouteContext } from "./context.js";
@@ -72,7 +72,8 @@ export function publishSessionReport(
     sessionId?: unknown;
     responsibleWorkerId?: unknown;
     guidedReview?: GuidedReviewMeta;
-    sharedDraft?: SharedDraftMeta;
+    sharedDraft?: SharedArtifactMeta;
+    sharedReport?: SharedArtifactMeta;
     /** What the unread entry previews, when not the content (a draft's text without its block headers). */
     unreadText?: string;
   },
@@ -116,6 +117,7 @@ export function publishSessionReport(
     },
     ...(input.guidedReview ? { guidedReview: input.guidedReview } : {}),
     ...(input.sharedDraft ? { sharedDraft: input.sharedDraft } : {}),
+    ...(input.sharedReport ? { sharedReport: input.sharedReport } : {}),
   };
   session.messageHistory.push(message);
   ctx.wsBridge.persistSessionById(session.id);

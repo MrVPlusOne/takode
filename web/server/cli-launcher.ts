@@ -470,6 +470,30 @@ export class CliLauncher {
     return true;
   }
 
+  /**
+   * The Takode identity a session's own commands carry (who it is, its credentials, where the
+   * server is), for commands Takode runs on its behalf, such as its timers' checks.
+   */
+  getSessionIdentityEnv(sessionId: string): Record<string, string> | undefined {
+    const info = this.sessions.get(sessionId);
+    return info ? this.identityEnv(info) : undefined;
+  }
+
+  private identityEnv(info: SdkSessionInfo): Record<string, string> {
+    const sessionNum = this.getSessionNum(info.sessionId);
+    return {
+      COMPANION_PORT: String(this.port),
+      COMPANION_SERVER_ID: this.serverId,
+      COMPANION_SERVER_SLUG: this.serverSlug,
+      [COMPANION_MEMORY_SPACE_SLUG_ENV]: this.ensureMemorySessionSpaceSlug(info),
+      COMPANION_SESSION_ID: info.sessionId,
+      COMPANION_SESSION_NUMBER: sessionNum !== undefined ? String(sessionNum) : "",
+      // Server-issued token for authenticating privileged REST requests.
+      COMPANION_AUTH_TOKEN: this.ensureSessionAuthToken(info),
+      ...(info.isOrchestrator ? { TAKODE_ROLE: "orchestrator", TAKODE_API_PORT: String(this.port) } : {}),
+    };
+  }
+
   /** Get the auth token for a session, generating one for legacy sessions if missing. */
   getSessionAuthToken(sessionId: string): string | undefined {
     const info = this.sessions.get(sessionId);
@@ -787,24 +811,7 @@ export class CliLauncher {
       const profileVars = await this.envResolver(options.envSlug);
       if (profileVars) launchEnv = { ...profileVars, ...launchEnv };
     }
-    const identityEnv: Record<string, string> = {
-      COMPANION_PORT: String(this.port),
-      COMPANION_SERVER_ID: this.serverId,
-      COMPANION_SERVER_SLUG: this.serverSlug,
-      [COMPANION_MEMORY_SPACE_SLUG_ENV]: memorySessionSpaceSlug,
-      COMPANION_SESSION_ID: sessionId,
-      COMPANION_AUTH_TOKEN: sessionAuthToken,
-    };
-    if (info.sessionNum !== undefined) {
-      identityEnv.COMPANION_SESSION_NUMBER = String(info.sessionNum);
-    } else {
-      identityEnv.COMPANION_SESSION_NUMBER = "";
-    }
-    if (info.isOrchestrator) {
-      identityEnv.TAKODE_ROLE = "orchestrator";
-      identityEnv.TAKODE_API_PORT = String(this.port);
-    }
-    const envWithSessionId = this.composeSessionEnv(launchEnv, identityEnv);
+    const envWithSessionId = this.composeSessionEnv(launchEnv, this.identityEnv(info));
     this.sessionEnvs.set(sessionId, envWithSessionId);
     if (options.createdBySessionRef) {
       const creatorId = this.resolveSessionId(options.createdBySessionRef);
@@ -1001,23 +1008,7 @@ export class CliLauncher {
     );
 
     let runtimeEnv = this.sessionEnvs.get(sessionId);
-    const sessionAuthToken = this.ensureSessionAuthToken(info);
-    const memorySessionSpaceSlug = this.ensureMemorySessionSpaceSlug(info);
-
-    const sessionNum = this.getSessionNum(sessionId);
-    const identityEnv: Record<string, string> = {
-      COMPANION_SERVER_ID: this.serverId,
-      COMPANION_SERVER_SLUG: this.serverSlug,
-      [COMPANION_MEMORY_SPACE_SLUG_ENV]: memorySessionSpaceSlug,
-      COMPANION_SESSION_ID: sessionId,
-      COMPANION_SESSION_NUMBER: sessionNum !== undefined ? String(sessionNum) : "",
-      COMPANION_AUTH_TOKEN: sessionAuthToken,
-      COMPANION_PORT: String(this.port),
-    };
-    if (info.isOrchestrator) {
-      identityEnv.TAKODE_ROLE = "orchestrator";
-      identityEnv.TAKODE_API_PORT = String(this.port);
-    }
+    const identityEnv = this.identityEnv(info);
 
     if (runtimeEnv) {
       runtimeEnv = this.composeSessionEnv(runtimeEnv, identityEnv);

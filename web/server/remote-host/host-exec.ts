@@ -9,7 +9,8 @@ import { getEnrichedPath } from "../path-resolver.js";
 import { LOCAL_HOST_ID, type HostProcessEvent } from "../../shared/host-protocol.js";
 import { describeExecOutcome, HOST_EXEC_MESSAGE_TAG, middleTruncate, type ExecJob } from "../../shared/host-exec.js";
 import { formatLeaseWaitDuration as formatDuration } from "../../shared/resource-lease-message.js";
-import type { BackgroundTaskSnapshot } from "../bridge/adapter-interface.js";
+import type { BackgroundTaskInfo, BackgroundTaskSnapshot } from "../bridge/adapter-interface.js";
+import { backgroundJobWaitEndsAt } from "../bridge/board-stall-participants.js";
 import type { ResourceLeaseManager } from "../resource-lease-manager.js";
 import type { ResourceLease } from "../resource-lease-types.js";
 import type { HostLinkManager, RemoteProcess } from "./host-link-manager.js";
@@ -68,6 +69,8 @@ export interface ExecStartInput {
   cwd?: string | null;
   /** Kill it all once its processes use more memory than this together. */
   memoryLimitBytes?: number | null;
+  /** How long its session expects it to take (`--notify-after`). */
+  notifyAfterMs?: number | null;
   /**
    * Run it while holding a slot of this lease pool, waiting in line when the
    * pool is full. `name@machine` pins a machine, as does `host`; with neither,
@@ -210,6 +213,12 @@ export class HostExec {
   private readonly queued = new Map<string, QueuedJob>();
   private callerCheck: ReturnType<typeof setInterval> | null = null;
   private nextId = 1;
+  /** Commands sessions run on their own machine with `takode run --notify-after` (see {@link startLocalRun}). */
+  private readonly localRuns = new Map<
+    string,
+    { taskId: string; sessionId: string; command: string; startedAt: number; expectedMs: number }
+  >();
+  private nextLocalRunId = 1;
   private pendingSave: Promise<void> = Promise.resolve();
   private readonly now: () => number;
 
@@ -270,14 +279,22 @@ export class HostExec {
    * Run a short command on a machine without recording it, for a timer's
    * check: its exit code and output (stdout and stderr together, shortened in
    * the middle), or why it could not run. Past `timeoutMs` it is stopped.
+   * `env` adds to the machine's environment: the session's Takode identity,
+   * since a check is the session's own command (unlike `takode exec`).
    */
-  async check(input: { host: string; command: string; cwd?: string | null; timeoutMs: number }): Promise<CheckRun> {
+  async check(input: {
+    host: string;
+    command: string;
+    cwd?: string | null;
+    timeoutMs: number;
+    env?: Record<string, string>;
+  }): Promise<CheckRun> {
     let proc: RemoteProcess;
     try {
       const machine = await this.machine(input.host.trim());
       const unusable = this.unusable(machine, null);
       if (unusable) throw unusable;
-      proc = this.spawnShell(machine, input.command.trim(), input.cwd?.trim() || null, null);
+      proc = this.spawnShell(machine, input.command.trim(), input.cwd?.trim() || null, null, input.env);
     } catch (error) {
       return { exitCode: null, output: "", error: error instanceof Error ? error.message : String(error) };
     }
@@ -354,8 +371,9 @@ export class HostExec {
     const own = [...this.jobs.values()].filter(
       (job) => job.sessionId === sessionId && (!options.notifyingOnly || job.legacyBackground),
     );
-    if (own.length === 0) return null;
-    const tasks = own.flatMap((job) => {
+    const localRuns = options.notifyingOnly ? [] : this.localRunTasks(sessionId);
+    if (own.length === 0 && localRuns.length === 0) return null;
+    const jobTasks = own.flatMap((job): BackgroundTaskInfo[] => {
       const command = job.command.length > 80 ? `${job.command.slice(0, 80)}...` : job.command;
       if (this.queued.has(job.id)) {
         return [
@@ -375,10 +393,49 @@ export class HostExec {
           description: `takode exec on ${job.host}: ${command}`,
           startedAt: job.startedAt,
           activeAt: running.lastOutputAt,
+          ...(job.notifyAfterMs ? { expectedMs: job.notifyAfterMs } : {}),
         },
       ];
     });
-    return { tasks, changedAt: Math.max(...own.map((job) => job.endedAt ?? job.startedAt)) };
+    return {
+      tasks: [...jobTasks, ...localRuns],
+      changedAt: Math.max(...own.map((job) => job.endedAt ?? job.startedAt), ...localRuns.map((run) => run.startedAt)),
+    };
+  }
+
+  /**
+   * A session started a command on its own machine with a soft time limit
+   * (`takode run --notify-after`): until it ends ({@link endLocalRun}) it is
+   * one of the session's background jobs, expected to take that long, so the
+   * stall check waits for it (a Codex terminal reports no background jobs of
+   * its own). Kept in memory only; one whose caller died without ending it
+   * stops counting once its wait is over.
+   */
+  startLocalRun(sessionId: string, command: string, expectedMs: number): string {
+    const id = `run-${this.nextLocalRunId++}`;
+    this.localRuns.set(id, { taskId: id, sessionId, command, startedAt: this.now(), expectedMs });
+    return id;
+  }
+
+  /** The command {@link startLocalRun} reported has ended; only its session can say so. */
+  endLocalRun(sessionId: string, id: string): void {
+    if (this.localRuns.get(id)?.sessionId === sessionId) this.localRuns.delete(id);
+  }
+
+  private localRunTasks(sessionId: string): BackgroundTaskInfo[] {
+    const now = this.now();
+    const tasks: BackgroundTaskInfo[] = [];
+    for (const run of this.localRuns.values()) {
+      const task = {
+        taskId: run.taskId,
+        description: `takode run: ${run.command.length > 80 ? `${run.command.slice(0, 80)}...` : run.command}`,
+        startedAt: run.startedAt,
+        expectedMs: run.expectedMs,
+      };
+      if (backgroundJobWaitEndsAt(task) <= now) this.localRuns.delete(run.taskId);
+      else if (run.sessionId === sessionId) tasks.push(task);
+    }
+    return tasks;
   }
 
   /**
@@ -626,6 +683,7 @@ export class HostExec {
       outputBytes: 0,
       memoryLimitBytes,
       memoryKill: null,
+      ...(input.notifyAfterMs ? { notifyAfterMs: input.notifyAfterMs } : {}),
       ...(pool ? { pool, slot: null, runningAt: null } : {}),
     };
     this.jobs.set(job.id, job);

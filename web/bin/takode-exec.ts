@@ -71,8 +71,10 @@ terminal), or give your shell tool a timeout long enough for it.
                 it to take. The command keeps running; the message says so
                 and how to check on it (logs) or stop it (kill). You hear
                 again each time its run time doubles. Keep your tool's own
-                timeout generous, since this is what wakes you. A command
-                here, on your own machine, gets the same with takode run.
+                timeout generous, since this is what wakes you. Until
+                then, the work board counts your idle wait on it as
+                waiting, not stalled. A command here, on your own
+                machine, gets the same with takode run.
   status <id>   The command's state, exit code and times.
   logs <id>     All of its output; save a long one to a file
                 (takode exec logs <id> > out.log). --lines 200-400 or
@@ -179,6 +181,8 @@ async function runCommand(base: string, args: string[]): Promise<void> {
     command: options.command,
     ...(options.cwd ? { cwd: options.cwd } : {}),
     ...(options.memoryLimitBytes ? { memoryLimitBytes: options.memoryLimitBytes } : {}),
+    // How long it should take: until then the work board counts it as a wait, not a stall.
+    ...(options.notifyAfterMs ? { notifyAfterMs: options.notifyAfterMs } : {}),
   })) as { job: ExecJob };
 
   // Interrupted or timed out, the command stops with its caller, like a local one.

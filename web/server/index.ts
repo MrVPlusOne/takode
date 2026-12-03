@@ -331,7 +331,7 @@ const timerManager = new TimerManager(wsBridge, {
     if (!machine) throw new Error(`No machine named ${host ?? own}`);
     return { host: machine.name, ...(machine.id === own && session?.cwd ? { cwd: session.cwd } : {}) };
   },
-  run: (input) => hostExec.check(input),
+  run: ({ sessionId, ...input }) => hostExec.check({ ...input, env: launcher.getSessionIdentityEnv(sessionId) }),
 });
 const resourceLeaseManager = new ResourceLeaseManager(wsBridge, new ResourceLeaseStore(serverId));
 const hostRegistry = HostRegistry.forServer(serverId);

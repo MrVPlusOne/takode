@@ -14,9 +14,19 @@ import { validateCompanionAuth } from "../server/routes/auth.js";
 describe("takode run", () => {
   let server: ReturnType<typeof Bun.serve>;
   let injected: Array<{ sessionId: string; text: string }>;
+  let runs: Array<{ event: string; sessionId: string; command?: string; expectedMs?: number; id: string }>;
 
   beforeEach(() => {
     injected = [];
+    runs = [];
+    // Records what the CLI reports about the run; the real HostExec bookkeeping has its own tests.
+    const hostExec = {
+      startLocalRun: (sessionId: string, command: string, expectedMs: number) => {
+        runs.push({ event: "start", sessionId, command, expectedMs, id: "run-1" });
+        return "run-1";
+      },
+      endLocalRun: (sessionId: string, id: string) => runs.push({ event: "end", sessionId, id }),
+    };
     const launcher = {
       getSession: (sessionId: string) => ({ sessionId }),
       getSessionNum: () => undefined,
@@ -32,6 +42,7 @@ describe("takode run", () => {
           injectUserMessage: (sessionId: string, text: string) => (injected.push({ sessionId, text }), "sent"),
         },
         authenticateTakodeCaller: (c: any) => validateCompanionAuth(c, launcher as any, (id) => id, { required: true }),
+        options: { hostExec },
       } as any),
     );
     server = Bun.serve({ port: 0, fetch: app.fetch });
@@ -69,6 +80,12 @@ describe("takode run", () => {
     const result = await runCli(["--notify-after", "5s", "--", "echo", "quick"]);
     expect(result).toMatchObject({ code: 0, stdout: "quick\n" });
     expect(injected).toEqual([]);
+    // While it ran, it was one of the session's background jobs expected to take 5s, so the work
+    // board waits for it instead of reporting the session as stalled.
+    expect(runs).toEqual([
+      { event: "start", sessionId: "worker", command: "echo quick", expectedMs: 5_000, id: "run-1" },
+      { event: "end", sessionId: "worker", id: "run-1" },
+    ]);
   });
 
   it("refuses a run without a limit or with a malformed one", async () => {

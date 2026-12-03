@@ -74,6 +74,7 @@ function MarkdownReportBody({
 }) {
   const [panelOpen, setPanelOpen] = useState(false);
   const source = message.metadata!.markdownReport!;
+  const sharedReport = message.metadata?.sharedReport;
   const reportMarker = message.metadata?.artifacts?.find(
     (marker) => marker.kind === "report" || marker.kind === "deck",
   );
@@ -106,7 +107,22 @@ function MarkdownReportBody({
         <article className="relative min-w-0 space-y-3" data-markdown-report-source={JSON.stringify(source)}>
           <div className="flex items-start gap-2 text-xs text-cc-muted">
             <div className="min-w-0 flex-1">
-              <div className="font-medium text-cc-fg">Markdown report</div>
+              <div className="font-medium text-cc-fg">
+                {sharedReport ? (
+                  <>
+                    Report by{" "}
+                    <SessionInlineLink
+                      sessionId={sharedReport.sessionId}
+                      sessionNum={sharedReport.sessionNum}
+                      className="text-cc-primary hover:underline"
+                    >
+                      {sharedReport.sessionNum != null ? `#${sharedReport.sessionNum}` : "its session"}
+                    </SessionInlineLink>
+                  </>
+                ) : (
+                  "Markdown report"
+                )}
+              </div>
               <div className="break-all">{source.sourcePath}</div>
               <details>
                 <summary className="cursor-pointer">
@@ -210,11 +226,12 @@ function MarkdownReportDeck({
     (marker) => marker.kind === "report" || marker.kind === "deck",
   );
   const title = reportMarker?.title || reportTitleOf(message.content, source.sourcePath);
+  const filesSessionId = filesSessionOf(message);
   const renderSlide = useCallback(
     (markdown: string) => (
       <MarkdownContent
         text={markdown}
-        sessionId={source.responsibleWorkerId ?? source.sessionId}
+        sessionId={filesSessionId}
         enableChatSelectionMenu={!readOnly}
         fileLinkMode={readOnly ? "text-only" : "interactive"}
         fileBasePath={source.sourcePath}
@@ -222,7 +239,7 @@ function MarkdownReportDeck({
         questLinkSurface="chat-feed"
       />
     ),
-    [readOnly, source.responsibleWorkerId, source.sessionId, source.sourcePath],
+    [readOnly, filesSessionId, source.sourcePath],
   );
   const deckMessage = useMemo(
     () => ({ sessionId: source.sessionId, messageId: message.id, historyIndex: message.historyIndex }),
@@ -275,7 +292,7 @@ function ReportContent({
     <div ref={contentRef} className={`relative min-w-0 ${className}`}>
       <MarkdownContent
         text={message.content}
-        sessionId={source.responsibleWorkerId ?? source.sessionId}
+        sessionId={filesSessionOf(message)}
         enableChatSelectionMenu={!readOnly}
         fileLinkMode={readOnly ? "text-only" : "interactive"}
         fileBasePath={source.sourcePath}
@@ -288,6 +305,15 @@ function ReportContent({
       )}
     </div>
   );
+}
+
+/**
+ * The session whose files a report's links and pictures are: the session that wrote a shared report,
+ * else the worker it was published for, else the publisher.
+ */
+function filesSessionOf(message: ChatMessage): string {
+  const source = message.metadata!.markdownReport!;
+  return message.metadata?.sharedReport?.sessionId ?? source.responsibleWorkerId ?? source.sessionId;
 }
 
 /** A report's title from its text: its top-level heading, else its file's name. */

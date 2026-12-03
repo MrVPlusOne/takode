@@ -16,6 +16,15 @@ sharedDraftMessage.metadata = {
   artifacts: [{ id: "artifact-draft", kind: "post", title: "Cache rollout update", version: 3, versionCount: 3 }],
 };
 
+// A worker's report a leader shared: the report card, naming the worker it came from.
+const sharedReport = {
+  ...makeMarkdownReportFixture(),
+  id: "shared-report-fixture",
+  content: "# Print results\n\nThe second print held its dimensions.",
+  sharedReport: { artifactId: "artifact-report", version: 2, sessionId: "report-worker", sessionNum: 7 },
+};
+const [sharedReportMessage] = normalizeHistoryMessageToChatMessages(sharedReport, 2);
+
 export function PlaygroundMarkdownReportSection() {
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const selection = useTextSelection({ current: root });
@@ -39,6 +48,10 @@ export function PlaygroundMarkdownReportSection() {
       <h3 className="text-sm font-semibold">A worker's draft shared into a thread</h3>
       <div data-message-id={sharedDraft.id} data-message-role="assistant" data-testid="playground-shared-draft">
         <MessageBubble message={sharedDraftMessage} sessionId={sharedDraft.source.sessionId} />
+      </div>
+      <h3 className="text-sm font-semibold">A worker's report shared into a thread</h3>
+      <div data-message-id={sharedReport.id} data-message-role="assistant" data-testid="playground-shared-report">
+        <MessageBubble message={sharedReportMessage} sessionId={sharedReport.source.sessionId} />
       </div>
     </section>
   );

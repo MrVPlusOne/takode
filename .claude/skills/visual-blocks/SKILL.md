@@ -29,6 +29,8 @@ caption: Optional. One muted line under the visual stating its takeaway.
 
 `alt:` is required. The HTML is the body of a page; Takode adds its kit stylesheet and theme. Inline `<style>` and `<script>` work but are rarely needed: prefer the kit.
 
+For a real photo, screenshot or plot file, don't use a visual: in a `takode report` file (and a deck), write a Markdown image, `![caption](/abs/path/photo.jpg)` or a path relative to the report file. It shows as the picture, read from the machine your session runs on. A visual's sandbox can't load local files.
+
 ## The kit
 
 | Shape | Markup |
