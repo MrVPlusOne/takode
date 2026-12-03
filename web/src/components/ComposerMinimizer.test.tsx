@@ -186,13 +186,13 @@ describe("composer minimization", () => {
   });
 
   it("collapses populated drafts on outside pointers and keyboard focus departure", async () => {
-    // Both non-focusable conversation clicks and Tab navigation out of the complete composer count.
+    // Both non-focusable conversation clicks and focus moving to another control count. (A plain Tab
+    // stays in the message box, so focus leaves by a click or a focus call instead.)
     render(<Fixture />);
     focusDraft();
     fireEvent.pointerDown(document.body);
     expect(isCollapsed()).toBe(true);
     focusDraft();
-    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Tab" });
     act(() => screen.getByRole("button", { name: "Outside" }).focus());
     await act(async () => {});
     expect(isCollapsed()).toBe(true);

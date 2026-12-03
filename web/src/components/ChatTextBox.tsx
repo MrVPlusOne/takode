@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useState, type Ref, type TextareaHTMLAttributes } from "react";
+import { forwardRef, useCallback, useState, type KeyboardEvent, type Ref, type TextareaHTMLAttributes } from "react";
 import { MarkdownReferenceLinks } from "./MarkdownReferenceLinks.js";
 import { RichTextBox } from "./RichTextBox.js";
 import { useChatTextBoxMode } from "./chat-text-box-mode.js";
@@ -17,11 +17,21 @@ type Props = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "value" | "wrap">
  * that draws basic Markdown and quest and session references as you type, or a plain textarea when
  * the Message Box setting says so. It takes a textarea's props and its ref answers the textarea
  * API, so a box written for a textarea works with either.
+ *
+ * A plain Tab that no handler took (such as a completion menu's) does nothing rather than move
+ * focus out of the box: screen-wide autocomplete tools accept their suggestions with Tab, and a Tab
+ * pressed when they have none would otherwise throw the caret out of the message.
  */
 export const ChatTextBox = forwardRef<HTMLTextAreaElement, Props>(function ChatTextBox(
-  { onUndo, onRedo, onChange, rows, wrap, autoFocus, disabled, placeholder, ...rest },
+  { onUndo, onRedo, onChange, onKeyDown, rows, wrap, autoFocus, disabled, placeholder, ...rest },
   ref,
 ) {
+  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    onKeyDown?.(event);
+    if (event.defaultPrevented || event.key !== "Tab" || event.nativeEvent.isComposing) return;
+    if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+  };
   const mode = useChatTextBoxMode();
   const [box, setBox] = useState<HTMLElement | null>(null);
   // The box goes both to the caller's ref and to its links.
@@ -39,6 +49,7 @@ export const ChatTextBox = forwardRef<HTMLTextAreaElement, Props>(function ChatT
         ref={ref}
         data-chat-input
         onChange={onChange}
+        onKeyDown={handleKeyDown}
         rows={rows}
         wrap={wrap}
         autoFocus={autoFocus}
@@ -50,7 +61,7 @@ export const ChatTextBox = forwardRef<HTMLTextAreaElement, Props>(function ChatT
   }
   // The rich box's element answers the textarea API, so the textarea's handlers take its events as
   // they are.
-  const richProps = { ...rest, onInput: onChange } as unknown as Omit<
+  const richProps = { ...rest, onInput: onChange, onKeyDown: handleKeyDown } as unknown as Omit<
     React.ComponentProps<typeof RichTextBox>,
     "value" | "placeholder"
   >;

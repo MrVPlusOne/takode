@@ -40,6 +40,22 @@ it("keeps Plain for a browser that chose today's box during the preview", () => 
   expect(screen.getByLabelText("Answer").tagName).toBe("TEXTAREA");
 });
 
+it.each(["plain", "markdown"] as const)("keeps a plain Tab in the %s box", (mode) => {
+  // Screen-wide autocomplete (Cotabby) accepts with Tab; a Tab it had no suggestion for must not
+  // move focus out of the message. fireEvent returns false when the default was prevented.
+  setChatTextBoxMode(mode);
+  const onKeyDown = vi.fn();
+  render(<ChatTextBox aria-label="Answer" value="" onChange={() => {}} onKeyDown={onKeyDown} />);
+  const box = screen.getByLabelText("Answer");
+  expect(fireEvent.keyDown(box, { key: "Tab" })).toBe(false);
+  // The caller still sees the key first, so a completion menu can take it.
+  expect(onKeyDown).toHaveBeenCalledTimes(1);
+  // Shift+Tab, modified Tabs and Tab during IME composition keep their default behavior.
+  expect(fireEvent.keyDown(box, { key: "Tab", shiftKey: true })).toBe(true);
+  expect(fireEvent.keyDown(box, { key: "Tab", ctrlKey: true })).toBe(true);
+  expect(fireEvent.keyDown(box, { key: "Tab", isComposing: true })).toBe(true);
+});
+
 it("undoes and redoes on its own when the draft keeps no history", () => {
   setChatTextBoxMode("markdown");
   render(<Box initial="one" />);
