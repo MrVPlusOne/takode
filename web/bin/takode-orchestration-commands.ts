@@ -585,7 +585,8 @@ export async function handleSpawn(base: string, args: string[]): Promise<void> {
     leaderWorktreeTargetBranch !== undefined &&
     useWorktree &&
     (explicitCwd === undefined || explicitCwdMatchesLeaderWorktree);
-  // A worker on another machine still lands its commits in the leader's checkout.
+  // A worker on another machine still lands its commits in the leader's checkout when its `--cwd` is
+  // the same repository; the server checks that there, and otherwise uses the `--cwd` checkout's branch.
   // On the leader's own machine, the `--cwd` checkout's branch applies, as for local spawns.
   const remotePortTargetBranch =
     workerOnOtherMachine && useWorktree && !trackSpawn

@@ -9,6 +9,7 @@ vi.mock("../git-utils.js", () => ({
     defaultBranch: "integration",
   })),
   ensureWorktreeAsync: vi.fn(),
+  readLocalOnlyBranchCheckoutAsync: vi.fn(async () => null),
 }));
 
 describe("worker branch creation authority", () => {

@@ -9,7 +9,13 @@ import { prepareWorktreeSessionArtifacts } from "../cli-launcher-worktree.js";
 import { listDirectories, listFolderEntries } from "../directory-listing.js";
 import { deliverMcpOAuthCallback } from "../mcp-oauth-callback.js";
 import { readCommitDetails, readRangeFileDiff } from "../git-commit-reader.js";
-import { ensureWorktreeAsync, getRepoInfoAsync, listBranchesAsync } from "../git-utils.js";
+import {
+  ensureWorktreeAsync,
+  getRepoInfoAsync,
+  listBranchesAsync,
+  readLocalOnlyBranchCheckoutAsync,
+  readRootCommitsAsync,
+} from "../git-utils.js";
 import { startLandingRunner } from "../landing-runner-launcher.js";
 import { syncBaseCheckoutToRemote } from "../landing-target-sync.js";
 import { recreateSessionCheckout } from "../migration.js";
@@ -42,6 +48,9 @@ const operations = {
   // For each program, whether this machine can find it (the New Session backend picker).
   findPrograms: (programs: string[]) => programs.map((program) => resolveBinary(program) !== null),
   repoInfo: (cwd: string) => getRepoInfoAsync(cwd),
+  // Choosing a worker's port target: whether two checkouts are one repository, and whether a branch is on origin.
+  rootCommits: (cwd: string) => readRootCommitsAsync(cwd),
+  localOnlyBranchCheckout: (cwd: string, branch: string) => readLocalOnlyBranchCheckoutAsync(cwd, branch),
   listBranches: (repoRoot: string, options: Parameters<typeof listBranchesAsync>[1]) =>
     listBranchesAsync(repoRoot, options),
   ensureWorktree: (repoRoot: string, branch: string, options: Parameters<typeof ensureWorktreeAsync>[2]) =>

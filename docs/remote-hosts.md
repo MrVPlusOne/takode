@@ -108,7 +108,10 @@ checkouts.
    `record-work-delivery`, `work-to-memory` and port tracking) run on the
    machine holding the worker's port target, and recorded delivery commits are
    read there later; these need the host's `takode node` on a build that
-   includes them. The **Terminal** page opens a session's terminal on its
+   includes them. A worker spawned with a `--cwd` in another repository than
+   its leader's gets that checkout's branch as its port target instead of the
+   leader's checkout, and a branch that is not on `origin` lands in that
+   checkout without a push. The **Terminal** page opens a session's terminal on its
    host; its machine menu, next to the folder, moves the terminal to any
    machine, browsing that machine's folders.
 

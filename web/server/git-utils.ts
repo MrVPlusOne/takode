@@ -215,6 +215,27 @@ export async function resolveDefaultBranchAsync(
   return "main";
 }
 
+/**
+ * Root commits of the history checked out at `cwd`, or null when it is no Git checkout (or has no
+ * commits). Two checkouts are the same repository when these overlap. Walks the whole history.
+ */
+export async function readRootCommitsAsync(cwd: string): Promise<string[] | null> {
+  const roots = await gitSafeAsync("rev-list --max-parents=0 HEAD", cwd);
+  return roots ? roots.split("\n").filter(Boolean) : null;
+}
+
+/**
+ * The top-level directory of the checkout at `cwd` when `branch` is only in this repository, not on
+ * `origin` (a repository without a remote, or a branch never pushed); null when origin has it or
+ * `cwd` is no checkout. A port to such a branch lands in that checkout instead of being pushed.
+ */
+export async function readLocalOnlyBranchCheckoutAsync(cwd: string, branch: string): Promise<string | null> {
+  const checkoutRoot = await gitSafeAsync("rev-parse --show-toplevel", cwd);
+  if (!checkoutRoot) return null;
+  const ref = `'refs/remotes/origin/${branch.replace(/'/g, `'\\''`)}'`;
+  return (await gitSafeAsync(`rev-parse --verify --quiet ${ref}`, cwd)) === null ? checkoutRoot : null;
+}
+
 /** Async version of getRepoInfo. Non-blocking for route handlers. */
 export async function getRepoInfoAsync(cwd: string): Promise<GitRepoInfo | null> {
   const toplevel = await gitSafeAsync("rev-parse --show-toplevel", cwd);
