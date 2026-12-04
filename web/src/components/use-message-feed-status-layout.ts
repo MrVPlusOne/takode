@@ -49,7 +49,7 @@ export function useMessageFeedStatusLayout(sessionId: string, currentThreadKey: 
           ),
         ),
         workerPreviewTarget
-          ? `worker-preview\u0001${workerPreviewTarget.sessions.map((session) => session.sessionId).join(",")}`
+          ? `worker-preview\u0001${workerPreviewTarget.sessions.map((session) => session.sessionId).join(",")}\u0001${workerPreviewTarget.waitingOnQuests.join(",")}\u0001${workerPreviewTarget.showActivity}`
           : "",
       ].join("\u0002"),
     [visibleThreadStatuses, workerPreviewTarget],

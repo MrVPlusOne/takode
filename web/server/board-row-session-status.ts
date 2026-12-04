@@ -5,7 +5,7 @@ import type {
   BoardRow,
   BoardRowSessionStatus,
 } from "./session-types.js";
-import { getWaitForRefKind, isBoardWorkerOnQuest } from "../shared/quest-journey.js";
+import { getWaitForRefKind } from "../shared/quest-journey.js";
 
 type BoardSessionLike = {
   sessionId: string;
@@ -43,16 +43,9 @@ function toBoardParticipantStatus(session: BoardSessionLike): BoardParticipantSt
   };
 }
 
-/**
- * The sessions each board row shows: its worker, the worker's active reviewer, and the
- * sessions its wait-for list names (see `BoardRowSessionStatus.helpers`). `boardRowsForQuest`
- * finds a waited-on quest's active rows on every leader's board; without it, only the
- * active rows given here are searched.
- */
 export function buildBoardRowSessionStatuses(
   rows: BoardRow[],
   sessions: BoardSessionLike[],
-  boardRowsForQuest?: (questId: string) => readonly BoardRow[],
 ): Record<string, BoardRowSessionStatus> {
   if (rows.length === 0) return {};
 
@@ -67,29 +60,14 @@ export function buildBoardRowSessionStatuses(
     }
   }
 
-  const rowWorker = (row: BoardRow) =>
-    (row.worker ? sessionsById.get(row.worker) : undefined) ??
-    (row.workerNum != null ? sessionsByNum.get(row.workerNum) : undefined);
-  const rowsForQuest =
-    boardRowsForQuest ??
-    ((questId: string) =>
-      rows.filter((row) => row.completedAt === undefined && row.questId.toLowerCase() === questId.toLowerCase()));
-  // A quest the row waits on is being done by that quest's worker while it is on it.
-  const waitedOnSessions = (ref: string): (BoardSessionLike | undefined)[] => {
-    const kind = getWaitForRefKind(ref);
-    if (kind === "session") return [sessionsByNum.get(Number(ref.slice(1)))];
-    if (kind !== "quest") return [];
-    return rowsForQuest(ref)
-      .filter((waited) => isBoardWorkerOnQuest(waited.status))
-      .map(rowWorker);
-  };
-
   const statuses: Record<string, BoardRowSessionStatus> = {};
   for (const row of rows) {
     // Callers pass active rows before completed history. Keep the active
     // projection when both arrays contain the same quest.
     if (statuses[row.questId]) continue;
-    const workerSession = rowWorker(row);
+    const workerSession =
+      (row.worker ? sessionsById.get(row.worker) : undefined) ??
+      (row.workerNum != null ? sessionsByNum.get(row.workerNum) : undefined);
     const reviewerSession =
       row.workerNum != null
         ? activeReviewersByParent.get(row.workerNum)
@@ -97,10 +75,11 @@ export function buildBoardRowSessionStatuses(
           ? activeReviewersByParent.get(workerSession.sessionNum)
           : undefined;
 
-    const helperSessions = new Set((row.waitFor ?? []).flatMap(waitedOnSessions));
-    const helpers = [...helperSessions].flatMap((helper) =>
-      helper && helper !== workerSession && !helper.archived ? [toBoardParticipantStatus(helper)] : [],
-    );
+    const helpers = (row.waitFor ?? []).flatMap((ref) => {
+      if (getWaitForRefKind(ref) !== "session") return [];
+      const helper = sessionsByNum.get(Number(ref.slice(1)));
+      return helper && helper !== workerSession && !helper.archived ? [toBoardParticipantStatus(helper)] : [];
+    });
 
     statuses[row.questId] = {
       ...(workerSession ? { worker: toBoardParticipantStatus(workerSession) } : {}),

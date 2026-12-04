@@ -4,7 +4,6 @@ import {
   scheduleBoardParticipantRefreshForSession,
 } from "./bridge/board-participant-invalidation-controller.js";
 import { buildBoardRowSessionStatuses } from "./board-row-session-status.js";
-import { boardRowsForQuest } from "./bridge/board-stale-rows.js";
 import { maybeBroadcastGlobalSessionActivityUpdate } from "./ws-bridge-deps.js";
 import { WsBridge } from "./ws-bridge.js";
 
@@ -60,7 +59,7 @@ function makeHarness() {
     ["reviewer-3", "Deleted Reviewer"],
   ]);
   const host = {
-    sessions: new Map<string, any>([[leader.id, leader]]),
+    sessions: new Map([[leader.id, leader]]),
     launcher: {
       getSession: (sessionId: string) => launcherSessions.get(sessionId),
       listSessions: () => [...launcherSessions.values()],
@@ -75,8 +74,6 @@ function makeHarness() {
           ...session,
           name: names.get(session.sessionId),
         })),
-        // Like WsBridge: a waited-on quest is looked up on every leader's board.
-        (questId) => boardRowsForQuest(host.sessions, host.launcher, questId),
       ),
     ),
   };
@@ -158,89 +155,6 @@ describe("targeted board participant invalidation", () => {
     // The owner listed again in wait-for is not a helper of its own row.
     expect(message.rowSessionStatuses["q-1761"].helpers).toEqual([
       { sessionId: "helper-1", sessionNum: 2410, status: "running" },
-    ]);
-  });
-
-  it("lists the worker of a quest the row waits on, and refreshes the row when that worker starts", () => {
-    // The owner of q-1761 waits idle while another quest's worker (here a review quest) does
-    // the work it needs (`--wait-for q-1762`); the preview must show that worker, not only the idle owner.
-    const { host, leader, launcherSessions } = makeHarness();
-    const row = leader.board.get("q-1761")! as Record<string, unknown>;
-    row.status = "WORKING";
-    row.waitFor = ["q-1762"];
-    leader.board.set("q-1762", {
-      questId: "q-1762",
-      title: "Review the redesign",
-      worker: "worker-2",
-      workerNum: 2420,
-      status: "WORKING",
-      createdAt: 1,
-      updatedAt: 2,
-    });
-    launcherSessions.set("worker-2", {
-      sessionId: "worker-2",
-      sessionNum: 2420,
-      herdedBy: "leader-1",
-      state: "running",
-      cliConnected: true,
-    });
-
-    scheduleBoardParticipantRefreshForSession(host, "worker-2");
-    flushInvalidations();
-
-    const [[, message]] = boardUpdates(host);
-    expect(message.rowSessionStatuses["q-1761"].helpers).toEqual([
-      { sessionId: "worker-2", sessionNum: 2420, status: "running" },
-    ]);
-
-    // Before that quest starts (or once it is handed to the landing queue) its worker may be
-    // on other work, so it is not shown.
-    leader.board.get("q-1762")!.status = "QUEUED";
-    expect(host.getBoardRowSessionStatuses("leader-1", [...leader.board.values()], [])["q-1761"].helpers).toBe(
-      undefined,
-    );
-  });
-
-  it("refreshes another leader's row that waits on this worker's quest", () => {
-    // A row may wait on a quest carried on another leader's board; that worker's turns
-    // must reach the waiting leader's board too, not only its own leader's.
-    const { host, launcherSessions } = makeHarness();
-    const otherLeader = {
-      id: "leader-2",
-      state: {},
-      board: new Map([
-        [
-          "q-1800",
-          {
-            questId: "q-1800",
-            title: "Waits on q-1761",
-            worker: "worker-3",
-            workerNum: 2430,
-            status: "WORKING",
-            waitFor: ["q-1761"],
-            createdAt: 1,
-            updatedAt: 2,
-          },
-        ],
-      ]),
-      completedBoard: new Map(),
-    };
-    host.sessions.set(otherLeader.id, otherLeader);
-    launcherSessions.set("worker-3", {
-      sessionId: "worker-3",
-      sessionNum: 2430,
-      herdedBy: "leader-2",
-      state: "idle",
-      cliConnected: true,
-    });
-    launcherSessions.get("worker-1")!.state = "running";
-
-    scheduleBoardParticipantRefreshForSession(host, "worker-1");
-    flushInvalidations();
-
-    const update = boardUpdates(host).find(([target]) => target === otherLeader);
-    expect(update?.[1].rowSessionStatuses["q-1800"].helpers).toEqual([
-      expect.objectContaining({ sessionId: "worker-1", sessionNum: 2402, status: "running" }),
     ]);
   });
 

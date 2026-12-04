@@ -238,11 +238,6 @@ function createMockBridge() {
     refreshWorktreeGitStateForSnapshot: vi.fn(async () => null),
     getLastUserMessage: vi.fn(() => undefined),
     isBackendConnected: vi.fn(() => false),
-    getBoardRowsForQuest: vi.fn(function (this: any, questId: string) {
-      return Object.values(this._sessions).flatMap((session: any) =>
-        [...(session.board?.values() ?? [])].filter((row: any) => row.questId === questId),
-      );
-    }),
     markWorktree: vi.fn(),
     applyInitialSessionState: vi.fn(),
     setDiffBaseBranch: vi.fn(() => true),

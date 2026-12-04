@@ -17,6 +17,7 @@ import { useMessageFeedStatusLayout } from "./use-message-feed-status-layout.js"
 const getSessionActivityPreview = vi.fn();
 const navigateToSession = vi.fn();
 const navigateToSessionMessage = vi.fn();
+const navigateToSessionThread = vi.fn();
 
 vi.mock("../api.js", () => ({
   api: { getSessionActivityPreview: (...args: unknown[]) => getSessionActivityPreview(...args) },
@@ -26,6 +27,7 @@ vi.mock("../utils/routing.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../utils/routing.js")>()),
   navigateToSession: (...args: unknown[]) => navigateToSession(...args),
   navigateToSessionMessage: (...args: unknown[]) => navigateToSessionMessage(...args),
+  navigateToSessionThread: (...args: unknown[]) => navigateToSessionThread(...args),
 }));
 
 /** Mirrors MessageFeed: the feed's status layout resolves the target, the status footer renders it. */
@@ -129,6 +131,7 @@ beforeEach(() => {
   getSessionActivityPreview.mockReset().mockResolvedValue(PREVIEW);
   navigateToSession.mockReset();
   navigateToSessionMessage.mockReset();
+  navigateToSessionThread.mockReset();
 });
 
 afterEach(() => {
@@ -148,6 +151,8 @@ describe("resolveWaitingWorkerTarget", () => {
       questId: "q-42",
       sessions: [{ sessionId: WORKER, sessionNum: 7, status: "running", turnStartedAt: null, helper: false }],
       ownerWaits: [],
+      waitingOnQuests: [],
+      showActivity: true,
     });
   });
 
@@ -168,6 +173,9 @@ describe("resolveWaitingWorkerTarget", () => {
       ],
       // The owner's own number and the queue-only free-worker token are not waits.
       ownerWaits: ["your answer", "#9", "q-5"],
+      waitingOnQuests: ["q-5"],
+      // A listed helper keeps the activity card under the quest card.
+      showActivity: true,
     });
     // A queued row's wait-for list is about starting the quest, not about a working owner.
     const checkpoint = resolveWaitingWorkerTarget({
@@ -175,6 +183,17 @@ describe("resolveWaitingWorkerTarget", () => {
       boardRows: [boardRow({ status: "USER_CHECKPOINTING", waitForInput: ["n-3"] })],
     });
     expect(checkpoint?.ownerWaits).toEqual(["your answer"]);
+  });
+
+  it("lists waited-on quests in place of an only-waiting owner's activity", () => {
+    // Another quest's worker belongs in that quest's own tab: here the row names the quests
+    // it waits on, and the owner's activity goes while it only waits on them.
+    const rows = [boardRow({ waitFor: ["Q-5", "q-6", "q-5"] })];
+    const idle = resolveWaitingWorkerTarget({ ...base, boardRows: rows, rowStatuses: rowStatuses("idle") });
+    expect(idle).toMatchObject({ waitingOnQuests: ["q-5", "q-6"], showActivity: false });
+    // An owner that works anyway keeps its activity under the quest card.
+    const running = resolveWaitingWorkerTarget({ ...base, boardRows: rows, rowStatuses: rowStatuses("running") });
+    expect(running).toMatchObject({ waitingOnQuests: ["q-5", "q-6"], showActivity: true });
   });
 
   it("carries the server turn start only while the worker is running", () => {
@@ -374,7 +393,7 @@ describe("WaitingWorkerPreview", () => {
   it("names what an idle owner waits for instead of a bare idle", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(PREVIEW.lastActivityAt + 3 * 60_000);
-    setLeaderState({ rows: [boardRow({ waitFor: ["q-5"] })], participants: rowStatuses("idle") });
+    setLeaderState({ rows: [boardRow({ waitFor: ["#9"] })], participants: rowStatuses("idle") });
     act(() => {
       useStore.setState({
         sdkSessions: [
@@ -393,9 +412,46 @@ describe("WaitingWorkerPreview", () => {
       render(<FeedFooterHost />);
       await waitFor(() =>
         expect(screen.getByTestId("waiting-worker-preview-status")).toHaveTextContent(
-          'waiting for q-5; background job "Run the full gate"; a timer · last activity 3m ago',
+          'waiting for #9; background job "Run the full gate"; a timer · last activity 3m ago',
         ),
       );
+    } finally {
+      act(() => useStore.setState({ sdkSessions: [] }));
+    }
+  });
+
+  it("shows the quests an idle owner waits on, each opening its thread", async () => {
+    // The q-3319 case: the owner sat idle "waiting for q-3419" while that quest's worker
+    // worked. The tab now lists q-3419 with where it stands; its own tab shows its worker.
+    setLeaderState({
+      rows: [
+        boardRow({ waitFor: ["q-5"] }),
+        boardRow({
+          questId: "q-5",
+          title: "Review the redesign",
+          status: "WORKING",
+          worker: "worker-11",
+          workerNum: 11,
+        }),
+      ],
+      participants: {
+        ...rowStatuses("idle"),
+        "q-5": { worker: { sessionId: "worker-11", sessionNum: 11, status: "running" } },
+      },
+    });
+    act(() => useStore.setState({ sdkSessions: [{ sessionId: LEADER, sessionNum: 3, state: "connected" }] as never }));
+    try {
+      render(<FeedFooterHost />);
+      const card = await screen.findByTestId("waiting-on-quests");
+      expect(card).toHaveTextContent("Waiting on another quest");
+      expect(card).toHaveTextContent("Review the redesign");
+      expect(screen.getByTestId("waiting-on-quest-state")).toHaveTextContent("Work");
+      expect(card).toHaveTextContent("#11");
+      // The idle owner's activity is not shown while it only waits.
+      expect(screen.queryByTestId("waiting-worker-preview")).toBeNull();
+
+      fireEvent.click(screen.getByTitle("Open q-5's thread"));
+      expect(navigateToSessionThread).toHaveBeenCalledWith(LEADER, "q-5", false, 3);
     } finally {
       act(() => useStore.setState({ sdkSessions: [] }));
     }

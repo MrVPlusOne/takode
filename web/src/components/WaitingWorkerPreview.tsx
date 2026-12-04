@@ -14,6 +14,7 @@ import type { BoardRowData } from "./BoardTable.js";
 import { SessionHostBadge } from "./HostBadge.js";
 import { QuestBannerParticipantChip } from "./QuestThreadBanner.js";
 import { useSessionHoverCard } from "./SessionInlineLink.js";
+import { WaitingOnQuests } from "./WaitingOnQuests.js";
 
 const POLL_INTERVAL_MS = 3_000;
 const CLOCK_TICK_MS = 5_000;
@@ -29,7 +30,7 @@ export interface WaitingSession {
   status: WaitingWorkerStatus;
   /** Server time the session's current turn started; null unless it is running. */
   turnStartedAt: number | null;
-  /** A session the row waits on (a `--wait-for #N` helper or the worker of a `q-N` quest), not the quest's owner. */
+  /** A helper session the row waits on (`--wait-for #N`), not the quest's owner. */
   helper: boolean;
 }
 
@@ -42,6 +43,13 @@ export interface WaitingWorkerTarget {
    * for linked questions, then the helpers (#N) and quests (q-N) named with `--wait-for`.
    */
   ownerWaits: string[];
+  /** Quests the row waits on (`--wait-for q-N`), listed in their own card instead of their workers' activity. */
+  waitingOnQuests: string[];
+  /**
+   * Whether the activity card shows. A row waiting on quests replaces the owner's activity with that
+   * card while the owner only waits; it stays while the owner works or helpers are listed.
+   */
+  showActivity: boolean;
 }
 
 /**
@@ -71,16 +79,16 @@ export function resolveWaitingWorkerTarget(input: {
   if (status?.kind === "ready" && status.updatedAt >= currentPhaseStartedAt(row)) return null;
 
   const helpers = input.rowStatuses?.[row.questId]?.helpers ?? [];
-  const target: WaitingWorkerTarget = {
+  const owner = waitingSession(participant, workerSessionId, row.workerNum ?? null, false);
+  const ownerWaits = rowWaits(row, participant?.sessionNum ?? row.workerNum ?? null);
+  const waitingOnQuests = ownerWaits.filter((ref) => getWaitForRefKind(ref) === "quest");
+  return {
     questId: threadKey,
-    sessions: [
-      waitingSession(participant, workerSessionId, row.workerNum ?? null, false),
-      ...helpers.map((helper) => waitingSession(helper, helper.sessionId, null, true)),
-    ],
-    ownerWaits: rowWaits(row, participant?.sessionNum ?? row.workerNum ?? null),
+    sessions: [owner, ...helpers.map((helper) => waitingSession(helper, helper.sessionId, null, true))],
+    ownerWaits,
+    waitingOnQuests,
+    showActivity: waitingOnQuests.length === 0 || helpers.length > 0 || owner.status === "running",
   };
-
-  return target;
 }
 
 /** When the row entered its current phase; a reopened quest or a later phase starts after an older Ready. */
@@ -113,7 +121,10 @@ function rowWaits(row: BoardRowData, ownerNum: number | null): string[] {
     const kind = getWaitForRefKind(ref);
     return kind === "quest" || (kind === "session" && ref !== `#${ownerNum}`);
   });
-  return [...((row.waitForInput ?? []).length > 0 ? ["your answer"] : []), ...new Set(refs)];
+  return [
+    ...((row.waitForInput ?? []).length > 0 ? ["your answer"] : []),
+    ...new Set(refs.map((ref) => ref.toLowerCase())),
+  ];
 }
 
 /**
@@ -134,10 +145,19 @@ export function useWaitingWorkerPreviewTarget(
 }
 
 /**
- * Live in-feed peek at the waiting thread's worker, and at the helpers its row waits on;
- * transient UI, never thread history.
+ * Live in-feed peek at the waiting thread's worker, and at the helpers its row waits on, under
+ * the quests it waits on; transient UI, never thread history.
  */
 export function WaitingWorkerPreview({ target }: { target: WaitingWorkerTarget }) {
+  return (
+    <>
+      {target.waitingOnQuests.length > 0 && <WaitingOnQuests questIds={target.waitingOnQuests} />}
+      {target.showActivity && <WaitingWorkerActivity target={target} />}
+    </>
+  );
+}
+
+function WaitingWorkerActivity({ target }: { target: WaitingWorkerTarget }) {
   const [selectedSessionId, selectSession] = useAutoSelectedSession(target.sessions);
   const selected = target.sessions.find((session) => session.sessionId === selectedSessionId) ?? target.sessions[0]!;
   const preview = useSessionActivityPreview(selected.sessionId, selected.status === "running");

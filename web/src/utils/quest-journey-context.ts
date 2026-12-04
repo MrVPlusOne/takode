@@ -10,6 +10,7 @@ import { getQuestJourneyPhase, type QuestJourneyPlanState } from "../../shared/q
 
 export interface QuestJourneyBoardRow {
   questId: string;
+  title?: string;
   journey?: QuestJourneyPlanState;
   status?: string;
   worker?: string;

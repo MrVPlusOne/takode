@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { useStore } from "../../store.js";
-import type { SdkSessionInfo } from "../../types.js";
+import type { BoardRowSessionStatus, SdkSessionInfo } from "../../types.js";
+import type { BoardRowData } from "../BoardTable.js";
+import { QuestRecordFetchContext } from "../QuestSummaryCard.js";
+import { WaitingOnQuests } from "../WaitingOnQuests.js";
 import type { SessionActivityPreview } from "../../../server/session-activity-preview.js";
 import type { LeaderThreadStatus } from "../../../shared/thread-status-marker.js";
 import { TurnThreadStatusFooter } from "../MessageFeedThreadStatus.js";
@@ -34,7 +37,13 @@ const IDLE_OWNER: WaitingSession = {
   turnStartedAt: null,
 };
 
-const WORKING: WaitingWorkerTarget = { questId: "q-101", sessions: [OWNER], ownerWaits: [] };
+const WORKING: WaitingWorkerTarget = {
+  questId: "q-101",
+  sessions: [OWNER],
+  ownerWaits: [],
+  waitingOnQuests: [],
+  showActivity: true,
+};
 const IDLE: WaitingWorkerTarget = { ...WORKING, sessions: [IDLE_OWNER] };
 
 // The owner waits idle while a helper on another machine runs the step it cannot.
@@ -51,43 +60,50 @@ const WITH_HELPER: WaitingWorkerTarget = {
     },
   ],
   ownerWaits: ["#2790"],
+  waitingOnQuests: [],
+  showActivity: true,
 };
 
-// The owner waits idle on another quest (here a review of its change), whose worker shares the tabs.
-const WITH_QUEST_WORKER: WaitingWorkerTarget = {
+// The owner only waits on another quest (a review of its change): the quest card replaces its activity.
+const ON_QUEST: WaitingWorkerTarget = {
   questId: "q-101",
-  sessions: [
-    IDLE_OWNER,
-    {
-      sessionId: "playground-quest-worker",
-      sessionNum: 2795,
-      status: "running",
-      turnStartedAt: NOW - 6 * MINUTE - 41_000,
-      helper: true,
-    },
-  ],
+  sessions: [IDLE_OWNER],
   ownerWaits: ["q-102"],
+  waitingOnQuests: ["q-102"],
+  showActivity: false,
 };
 
-const QUEST_WORKER_PREVIEW: SessionActivityPreview = {
-  lines: [
-    {
-      historyIndex: 30,
-      kind: "tool",
-      toolName: "Bash",
-      text: "Check out the follow-up commit",
-      timestamp: NOW - 5 * MINUTE,
-    },
-    { historyIndex: 31, kind: "tool", toolName: "Read", text: "WaitingWorkerPreview.tsx", timestamp: NOW - 3 * MINUTE },
-    {
-      historyIndex: 32,
-      kind: "message",
-      text: "The fix covers both cases; re-running the tests before signing off.",
-      timestamp: NOW - 60_000,
-    },
-    { historyIndex: 33, kind: "tool", toolName: "Bash", text: "Run focused tests", timestamp: NOW - 8_000 },
-  ],
-  lastActivityAt: NOW - 8_000,
+// Waiting on two quests and a helper: the quests get the card, the helper keeps its tab.
+const ON_QUESTS_AND_HELPER: WaitingWorkerTarget = {
+  ...WITH_HELPER,
+  ownerWaits: ["#2790", "q-102", "q-103"],
+  waitingOnQuests: ["q-102", "q-103"],
+};
+
+// The waited-on quests as the leader's board holds them: q-102 in Work with its worker
+// working, q-103 already in Memory.
+const LEADER_ID = "playground-waiting-leader";
+const WAITED_ON_ROWS: BoardRowData[] = [
+  {
+    questId: "q-102",
+    title: "Review of the worker preview change",
+    status: "WORKING",
+    worker: "playground-quest-worker",
+    workerNum: 2795,
+    updatedAt: NOW,
+  },
+  {
+    questId: "q-103",
+    title: "Fan card wallet test print",
+    status: "MEMORY",
+    worker: "playground-printer",
+    workerNum: 2799,
+    updatedAt: NOW,
+  },
+];
+const WAITED_ON_STATUSES: Record<string, BoardRowSessionStatus> = {
+  "q-102": { worker: { sessionId: "playground-quest-worker", sessionNum: 2795, status: "running" }, reviewer: null },
+  "q-103": { worker: { sessionId: "playground-printer", sessionNum: 2799, status: "idle" }, reviewer: null },
 };
 
 const HELPER_PREVIEW: SessionActivityPreview = {
@@ -221,13 +237,6 @@ const SESSIONS: SdkSessionInfo[] = [
     backendType: "codex",
     model: "gpt-5.5",
   },
-  {
-    ...OWNER_SESSION,
-    sessionId: "playground-quest-worker",
-    sessionNum: 2795,
-    name: "Review of the preview change",
-    createdAt: NOW - 20 * MINUTE,
-  },
 ];
 
 /** Other Playground sections replace sdkSessions when they mount, so re-seed whenever one goes missing. */
@@ -244,6 +253,15 @@ function useWaitingPreviewSessions(): void {
       ],
     }));
   }, [seeded]);
+  // The quest card reads the waited-on quests from the leader's board, like the live feed.
+  const boardSeeded = useStore((state) => state.sessionBoards.get(LEADER_ID) === WAITED_ON_ROWS);
+  useEffect(() => {
+    if (boardSeeded) return;
+    useStore.setState((state) => ({
+      sessionBoards: new Map(state.sessionBoards).set(LEADER_ID, WAITED_ON_ROWS),
+      sessionBoardRowStatuses: new Map(state.sessionBoardRowStatuses).set(LEADER_ID, WAITED_ON_STATUSES),
+    }));
+  }, [boardSeeded]);
 }
 
 // The leader's own activity just before the preview: the same faint card, so the
@@ -298,7 +316,7 @@ function FeedFooterDemo({
       <div className="pl-9">
         <CompactToolMessageGroups
           groups={[LEADER_ACTIVITY]}
-          sessionId="playground-waiting-leader"
+          sessionId={LEADER_ID}
           isCodexSession={false}
           activeCodexTerminalIds={new Set()}
           onOpenCodexTerminal={() => {}}
@@ -308,16 +326,19 @@ function FeedFooterDemo({
         I sent #2781 to build the preview. I'll check back when it reports.
       </div>
       <TurnThreadStatusFooter statuses={summary ? [waitingStatus(summary)] : []} currentThreadKey="q-101" />
-      <div className="pl-9">
-        <WaitingWorkerPreviewPanel
-          target={target}
-          selectedSessionId={selected}
-          onSelectSession={setSelected}
-          waitingFor={selected === target.sessions[0]?.sessionId ? waitingFor : null}
-          preview={shown}
-          now={NOW}
-          onOpenSession={() => {}}
-        />
+      <div className="flex flex-col gap-1.5 pl-9">
+        {target.waitingOnQuests.length > 0 && <WaitingOnQuests questIds={target.waitingOnQuests} />}
+        {target.showActivity && (
+          <WaitingWorkerPreviewPanel
+            target={target}
+            selectedSessionId={selected}
+            onSelectSession={setSelected}
+            waitingFor={selected === target.sessions[0]?.sessionId ? waitingFor : null}
+            preview={shown}
+            now={NOW}
+            onOpenSession={() => {}}
+          />
+        )}
       </div>
     </div>
   );
@@ -329,7 +350,7 @@ export function PlaygroundWaitingWorkerPreviewSection() {
     <PlaygroundSectionGroup groupId="overview">
       <Section
         title="Waiting Worker Preview"
-        description="Part of the chat feed at the end of a quest tab while the quest is in an active phase (Work, User Checkpoint, Memory) with a worker, under the Thread Waiting status when the leader posted one and on its own when not, as in a side quest's tab: working (pulsing dot and a live timer of the worker's current turn, no status pill), idle-while-waiting (the pill names what the worker waits for, with time since its last activity), idle with quiet turns (each quiet line is a turn the worker marked quiet, which did not wake the leader), and an owner waiting on a helper session or on another quest: the helper, or that quest's worker, shares the title bar as a tab, the preview switches to whichever session last started working, and a tapped tab stays until that changes. The title bar shows only the worker chip (the board's Worker #N chip; hovering it, or a helper tab, shows the session's card), its turn timer while working, and Open session; the quest header carries machine and phase. A status-keyed left edge (green while working) sets it apart from the leader's own activity group above."
+        description="Part of the chat feed at the end of a quest tab while the quest is in an active phase (Work, User Checkpoint, Memory) with a worker, under the Thread Waiting status when the leader posted one and on its own when not, as in a side quest's tab: working (pulsing dot and a live timer of the worker's current turn, no status pill), idle-while-waiting (the pill names what the worker waits for, with time since its last activity), idle with quiet turns (each quiet line is a turn the worker marked quiet, which did not wake the leader), an owner waiting on a helper session: the row's helpers share the title bar as tabs, the preview switches to whichever session last started working, and a tapped tab stays until that changes. The title bar shows only the worker chip (the board's Worker #N chip; hovering it, or a helper tab, shows the session's card), its turn timer while working, and Open session; the quest header carries machine and phase. A status-keyed left edge (green while working) sets it apart from the leader's own activity group above. A row waiting on other quests lists them in an amber Waiting on card (title, phase, its worker, opening the quest's thread), which replaces the owner's activity while the owner only waits; with helpers, or once the owner works, the activity card stays under it."
       >
         <div className="space-y-4" data-testid="playground-waiting-worker-preview">
           <FeedFooterDemo target={WORKING} preview={WORKING_PREVIEW} summary="#2781 implementing the preview" />
@@ -347,12 +368,16 @@ export function PlaygroundWaitingWorkerPreviewSection() {
             summary="q-101 helper running the paste test"
             waitingFor="#2790"
           />
-          <FeedFooterDemo
-            target={WITH_QUEST_WORKER}
-            preview={{ [IDLE_OWNER.sessionId]: IDLE_PREVIEW, "playground-quest-worker": QUEST_WORKER_PREVIEW }}
-            summary="#2795 re-checking the follow-up commit"
-            waitingFor="q-102"
-          />
+          {/* The card's quests come from the seeded board, so it does not fetch quest records. */}
+          <QuestRecordFetchContext.Provider value={false}>
+            <FeedFooterDemo target={ON_QUEST} preview={IDLE_PREVIEW} summary="#2795 re-checking the follow-up commit" />
+            <FeedFooterDemo
+              target={ON_QUESTS_AND_HELPER}
+              preview={{ [IDLE_OWNER.sessionId]: IDLE_PREVIEW, "playground-helper": HELPER_PREVIEW }}
+              summary="q-102 review and q-103 print, helper running the paste test"
+              waitingFor="#2790, q-102, q-103"
+            />
+          </QuestRecordFetchContext.Provider>
         </div>
       </Section>
       <Section
