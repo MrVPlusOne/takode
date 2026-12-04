@@ -9,7 +9,7 @@ vi.mock("./antigravity-copilot-gateway.js", () => ({
   listAntigravityModels: async () => [{ value: "gemini-4-neon" }, { value: "gemini-4-hydrogen" }],
 }));
 
-const { launchAntigravity } = await import("./cli-launcher-antigravity.js");
+const { launchAntigravity, withUserInstructions } = await import("./cli-launcher-antigravity.js");
 
 describe("launchAntigravity", () => {
   it("starts agy acp on the gateway with the session's credentials and the Copilot models", async () => {
@@ -41,5 +41,20 @@ describe("launchAntigravity", () => {
     });
     // A chosen model Copilot did not list is still offered to Antigravity.
     expect(env.AGY_LLM_GATEWAY_MODELS).toBe("gemini-4-pro-preview,gemini-4-neon,gemini-4-hydrogen");
+  });
+});
+
+describe("withUserInstructions", () => {
+  // The user's instructions travel with Takode's, which agy neither cuts nor
+  // leaves out over its rules budget, and come first.
+  it("puts the user's instructions, unchanged, before Takode's", () => {
+    const user = "# User Preferences\n\n- Reply in English.\n- Never force-push.";
+    const result = withUserInstructions("## Session Identity\n\nYou are Takode session #7.", user);
+    expect(result).toContain(`\n${user}\n`);
+    expect(result.indexOf(user)).toBeLessThan(result.indexOf("## Session Identity"));
+  });
+
+  it("leaves Takode's instructions as they are when the user has none", () => {
+    expect(withUserInstructions("## Session Identity", "")).toBe("## Session Identity");
   });
 });

@@ -293,6 +293,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 
 import { SessionStore } from "./session-store.js";
 import { CliLauncher } from "./cli-launcher.js";
+import { userContentService } from "./user-content-service.js";
 import { HerdEventDispatcher } from "./herd-event-dispatcher.js";
 import { createLauncherHerdChangeHandler } from "./herd-change-handler.js";
 import type { TakodeEvent, TakodeHerdReassignedEventData } from "./session-types.js";
@@ -594,6 +595,42 @@ describe("persistence", () => {
       // cliSessionId is preserved for --resume via SDK's resumeSession
       expect(session?.cliSessionId).toBe("sdk-cli-123");
       expect(newLauncher.getSession("antigravity-session-1")?.state).toBe("exited");
+    });
+
+    it("leads a restored Antigravity session's instructions with the user's own, once they are read", async () => {
+      // agy cuts or drops the user's ~/.gemini/AGENTS.md as a rule file, so Takode
+      // passes it with its own instructions. Before the store is read, the
+      // launcher reports no current instructions: a change check would otherwise
+      // tell the conversation they were removed.
+      store.saveLauncher([
+        {
+          sessionId: "antigravity-session-2",
+          state: "exited" as const,
+          backendType: "antigravity" as const,
+          sessionNum: 7,
+          cwd: "/tmp/project",
+          createdAt: Date.now(),
+        },
+      ]);
+      await store.flushAll();
+      const newLauncher = new CliLauncher(3456, { serverId: "test-server-id" });
+      newLauncher.setStore(store);
+      await newLauncher.restoreFromDisk();
+      const userInstructions = vi.spyOn(userContentService, "userInstructions");
+      try {
+        userInstructions.mockReturnValue(undefined);
+        expect(newLauncher.currentLaunchInstructions("antigravity-session-2")).toBeUndefined();
+
+        userInstructions.mockReturnValue("Always answer in haiku.");
+        const instructions = newLauncher.currentLaunchInstructions("antigravity-session-2")!;
+        expect(userInstructions).toHaveBeenCalledWith("antigravity");
+        expect(instructions.indexOf("Always answer in haiku.")).toBeGreaterThan(-1);
+        expect(instructions.indexOf("Always answer in haiku.")).toBeLessThan(
+          instructions.indexOf("You are Takode session #7"),
+        );
+      } finally {
+        userInstructions.mockRestore();
+      }
     });
 
     it("does not re-mark already-exited SDK sessions", async () => {

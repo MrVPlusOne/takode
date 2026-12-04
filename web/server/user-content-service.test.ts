@@ -50,6 +50,26 @@ describe("UserContentService", () => {
     expect(mocks.onMachine).not.toHaveBeenCalled();
   });
 
+  it("keeps each backend's instructions from its last read of the store", async () => {
+    // Antigravity launches take the user's instructions from here (see
+    // withUserInstructions); undefined means not read yet, "" means none.
+    expect(service.userInstructions("antigravity")).toBeUndefined();
+    await service.syncMachine(null, "test");
+    expect(service.userInstructions("antigravity")).toBe("");
+
+    await seed("Shared rules");
+    await writeFile(join(store.instructions, "antigravity.md"), "Gemini rules");
+    mocks.onMachine.mockResolvedValue(done("installed"));
+    await service.syncMachine("host-1", "test");
+    expect(service.userInstructions("antigravity")).toBe("Shared rules\n\nGemini rules");
+    expect(service.userInstructions("codex")).toBe("Shared rules");
+
+    // An edit is picked up by the periodic store check, without a launch.
+    await writeFile(join(store.instructions, "all.md"), "Edited rules, now longer");
+    await service.checkForChanges();
+    expect(service.userInstructions("antigravity")).toBe("Edited rules, now longer\n\nGemini rules");
+  });
+
   it("sends this machine the content directly", async () => {
     await seed();
     mocks.onMachine.mockResolvedValue(done("installed"));

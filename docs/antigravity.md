@@ -126,15 +126,21 @@ differences come from Antigravity itself.
 - **Your personal instructions** go in `~/.gemini/AGENTS.md` on the machine
   the session runs on. If Takode manages your instructions
   ([Your instructions and skills](user-instructions-and-skills.md)), it writes
-  that file on every machine from `all.md` plus an optional `antigravity.md`.
+  that file on every machine from `all.md` plus an optional `antigravity.md`,
+  and also passes the same text in full with Takode's own instructions:
+  Antigravity cuts every rule file after 24,000 bytes and leaves your file out
+  first when a repository's rules fill its shared rules budget (about 55 KB),
+  which Takode's instructions are not subject to.
   Antigravity also reads `~/.gemini/GEMINI.md`, and `AGENTS.md`, `GEMINI.md`
-  and `.agents/rules/*.md` from the Git root down to the working folder.
+  and `.agents/rules/*.md` (those need `trigger: always_on` frontmatter) from
+  the Git root down to the working folder, each cut at 24,000 bytes.
   Session Info lists the files a session sees.
 - **Skills** come from `~/.agents/skills`, the folder Codex uses, so
   Antigravity gets your shared and Codex skills and Takode's own.
-- **Takode's instructions** are fixed when a conversation begins. When they
-  change later, the next message to that session carries a note with the
-  change (an "Instructions changed" chip in the feed).
+- **Takode's instructions** (with your personal instructions from Takode's
+  store) are fixed when a conversation begins. When they change later, the
+  next message to that session carries a note with the change (an
+  "Instructions changed" chip in the feed).
 
 ### Web search
 

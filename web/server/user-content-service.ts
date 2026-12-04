@@ -6,9 +6,11 @@ import type { HostLinkManager } from "./remote-host/host-link-manager.js";
 import { onMachine } from "./remote-host/host-operations.js";
 import { takodeSkillSlugs } from "./skill-symlink.js";
 import {
+  type InstructionBackend,
   type UserContentStore,
   type UserLevelSummary,
   readUserContentBundle,
+  readUserInstructions,
   userContentStoreExists,
   userContentStoreIsEmpty,
   userContentStoreSignature,
@@ -84,6 +86,8 @@ export class UserContentService {
   /** Import previews by machine (`""` for this one), kept for a minute. */
   private readonly candidates = new Map<string, { at: number; candidate: UserContentImportCandidate }>();
   private candidateRefresh: Promise<void> | null = null;
+  /** Each backend's instructions as last read from the store; undefined before the first read. */
+  private instructions: Record<InstructionBackend, string> | undefined;
 
   constructor(options: { store?: UserContentStore; noticeFile?: string; takodeSkills?: () => Promise<string[]> } = {}) {
     this.store = options.store ?? userContentStore();
@@ -112,12 +116,26 @@ export class UserContentService {
     this.timer = null;
   }
 
+  /**
+   * The user's instructions for `backend` as last read from the store, which
+   * happens before each launch and within about 30 seconds of a change: empty
+   * without a store, undefined until the first read.
+   */
+  userInstructions(backend: InstructionBackend): string | undefined {
+    return this.instructions?.[backend];
+  }
+
   /** Deliver to every connected machine when the store changed since the last check. */
   async checkForChanges(): Promise<void> {
     const signature = await userContentStoreSignature(this.store).catch(() => null);
     if (signature === this.signature) return;
     this.signature = signature;
+    await this.readInstructions();
     if (signature !== null) await this.syncAll("store changed");
+  }
+
+  private async readInstructions(): Promise<void> {
+    this.instructions = await readUserInstructions(this.store);
   }
 
   async syncAll(reason: string): Promise<void> {
@@ -136,6 +154,7 @@ export class UserContentService {
     reason: string,
     options: { takeOver?: boolean } = {},
   ): Promise<UserContentInstallResult | null> {
+    await this.readInstructions();
     if (!(await userContentStoreExists(this.store))) return null;
     const key = hostId ?? null;
     try {

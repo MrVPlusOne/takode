@@ -56,7 +56,7 @@ import { sessionTag } from "./session-tag.js";
 import type { HerdChangeEvent, HerdSessionsResponse } from "../shared/herd-types.js";
 import { getSessionAuthDir, getSessionAuthPath } from "../shared/session-auth.js";
 import type { SdkSessionInfo } from "./session-info.js";
-import { launchAntigravity } from "./cli-launcher-antigravity.js";
+import { launchAntigravity, withUserInstructions } from "./cli-launcher-antigravity.js";
 import { recordAntigravityInstructions } from "./instruction-change-notice.js";
 import type { AntigravityAdapter } from "./antigravity-adapter.js";
 import type { SdkAdapterBackend } from "./bridge/claude-sdk-adapter-lifecycle-controller.js";
@@ -232,12 +232,15 @@ export class CliLauncher {
   currentLaunchInstructions(sessionId: string): string | undefined {
     const info = this.sessions.get(sessionId);
     if (!info?.backendType) return undefined;
+    // Until the user's instructions are read, a comparison would find them removed.
+    if (info.backendType === "antigravity" && userContentService.userInstructions("antigravity") === undefined)
+      return undefined;
     return this.buildInstructions(info, info.backendType, this.relaunchExtraInstructions(info, info.backendType));
   }
 
-  /** Takode's injected instructions for a launch of the session. */
+  /** Takode's injected instructions for a launch of the session; an Antigravity session's begin with the user's own. */
   private buildInstructions(info: SdkSessionInfo, backend: BackendType, extraInstructions: string | undefined): string {
-    return buildCompanionInstructions({
+    const instructions = buildCompanionInstructions({
       sessionNum: info.sessionNum,
       ...(info.isWorktree && info.branch
         ? {
@@ -254,6 +257,8 @@ export class CliLauncher {
       extraInstructions,
       backend,
     });
+    if (backend !== "antigravity") return instructions;
+    return withUserInstructions(instructions, userContentService.userInstructions("antigravity") ?? "");
   }
 
   /**

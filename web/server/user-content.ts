@@ -94,11 +94,7 @@ async function readOptionalText(path: string): Promise<string> {
  * as are skill folders without a SKILL.md.
  */
 export async function readUserContentBundle(store: UserContentStore): Promise<UserContentBundle> {
-  const [all, claude, codex, antigravity] = await Promise.all(
-    ["all", ...INSTRUCTION_BACKENDS].map((scope) => readOptionalText(join(store.instructions, `${scope}.md`))),
-  );
-  const both = (a: string, b: string) => [a, b].filter(Boolean).join("\n\n");
-  const instructions = { claude: both(all, claude), codex: both(all, codex), antigravity: both(all, antigravity) };
+  const instructions = await readUserInstructions(store);
   const skills: UserSkillFile[] = [];
   for (const scope of USER_CONTENT_SCOPES) {
     for (const skill of await listSkillFolders(join(store.skills, scope))) {
@@ -110,6 +106,15 @@ export async function readUserContentBundle(store: UserContentStore): Promise<Us
   for (const backend of INSTRUCTION_BACKENDS) hash.update(`${backend}\0${instructions[backend]}\0`);
   for (const file of skills) hash.update(`${file.scope}/${file.skill}/${file.path}\0${file.mode}\0${file.content}\0`);
   return { hash: hash.digest("hex"), content: { instructions, skills } };
+}
+
+/** Each backend's instructions: the shared file, then that backend's own file; empty without a store. */
+export async function readUserInstructions(store: UserContentStore): Promise<Record<InstructionBackend, string>> {
+  const [all, claude, codex, antigravity] = await Promise.all(
+    ["all", ...INSTRUCTION_BACKENDS].map((scope) => readOptionalText(join(store.instructions, `${scope}.md`))),
+  );
+  const both = (a: string, b: string) => [a, b].filter(Boolean).join("\n\n");
+  return { claude: both(all, claude), codex: both(all, codex), antigravity: both(all, antigravity) };
 }
 
 function checkSkillSize(skills: UserSkillFile[], where: string): void {
