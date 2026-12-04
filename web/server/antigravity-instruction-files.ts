@@ -1,7 +1,7 @@
 /**
  * The instruction files an Antigravity session reads, for Session Info: the
- * global rules in `~/.gemini` (Takode's personal instructions land in
- * `~/.gemini/AGENTS.md`) and the `GEMINI.md`, `AGENTS.md` and
+ * global rules in `~/.gemini` (the user's own; Takode passes its personal
+ * instructions with its own) and the `GEMINI.md`, `AGENTS.md` and
  * `.agents/rules/*.md` files of every folder from the repository root down to
  * the session's folder (agy 1.5.20's documented rule lookup). It runs as one
  * `sh` command on the session's machine, so it works for remote hosts too

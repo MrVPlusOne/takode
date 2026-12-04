@@ -17,7 +17,7 @@ import {
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, normalize, sep } from "node:path";
 import {
-  INSTRUCTION_BACKENDS,
+  INSTRUCTION_FILE_BACKENDS,
   type InstructionBackend,
   linesOnlyHere,
   skillFilesOnlyHere,
@@ -32,7 +32,7 @@ import {
 
 /**
  * Machine side of user content delivery. Takode owns `~/.claude/CLAUDE.md`,
- * `~/.codex/AGENTS.md`, `~/.gemini/AGENTS.md` and the skill links it creates, but never silently
+ * `~/.codex/AGENTS.md` and the skill links it creates, but never silently
  * replaces a file or skill the user made: such an entry is reported as a
  * conflict and left alone until the user approves a take-over. Every file
  * Takode replaces or removes is backed up first.
@@ -139,15 +139,19 @@ async function installNow(
   }
   const backups = new BackupRun(roots.backupRoot);
   const ownership = await readOwnership(roots.ownershipFile);
-  const instructionPaths = {
-    claude: roots.paths.claudeInstructions,
-    codex: roots.paths.codexInstructions,
-    antigravity: roots.paths.antigravityInstructions,
-  };
-  for (const backend of INSTRUCTION_BACKENDS) {
+  const instructionPaths = { claude: roots.paths.claudeInstructions, codex: roots.paths.codexInstructions };
+  for (const backend of INSTRUCTION_FILE_BACKENDS) {
     const path = instructionPaths[backend];
     const desired = await readText(join(roots.installRoot, "instructions", `${backend}.md`));
     result.instructionFiles.push(await deliverFile(backend, path, desired, ownership, backups, !!request.takeOver));
+  }
+  // Antigravity sessions get the user's instructions in Takode's own (agy cuts and
+  // drops rule files), so the copy Takode wrote for agy goes; a file the user made stays.
+  const retired = roots.paths.retiredAntigravityInstructions;
+  const antigravity = await deliverFile("antigravity", retired, "", ownership, backups, false);
+  result.instructionFiles.push(antigravity);
+  if (antigravity.state === "unmanaged") {
+    result.notes.push(`${retired} is not Takode's, so Antigravity reads it besides the instructions Takode gives it`);
   }
   await writeOwnership(roots.ownershipFile, ownership);
   const override = join(dirname(roots.paths.codexInstructions), "AGENTS.override.md");
@@ -184,7 +188,7 @@ async function replaceInstallRoot(installRoot: string, hash: string, content: Us
   const staging = `${installRoot}.new-${suffix}`;
   try {
     await mkdir(join(staging, "instructions"), { recursive: true });
-    for (const backend of INSTRUCTION_BACKENDS) {
+    for (const backend of INSTRUCTION_FILE_BACKENDS) {
       await writeFile(join(staging, "instructions", `${backend}.md`), content.instructions[backend]);
     }
     for (const file of content.skills) {

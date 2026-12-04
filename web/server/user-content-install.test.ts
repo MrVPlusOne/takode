@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { lstat, mkdir, mkdtemp, readdir, readFile, readlink, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -56,12 +57,33 @@ describe("instruction files", () => {
     expect(result.instructionFiles.map((file) => [file.backend, file.state])).toEqual([
       ["claude", "written"],
       ["codex", "written"],
-      ["antigravity", "written"],
+      ["antigravity", "absent"],
     ]);
     expect(await readFile(roots.paths.claudeInstructions, "utf-8")).toBe("Shared\n");
     expect(await readFile(roots.paths.codexInstructions, "utf-8")).toBe("Shared\n\nCodex only\n");
-    // Antigravity reads ~/.gemini/AGENTS.md: the shared part plus its own.
-    expect(await readFile(roots.paths.antigravityInstructions, "utf-8")).toBe("Shared\n\nAntigravity only\n");
+    // Antigravity sessions get theirs in Takode's own instructions, never as ~/.gemini/AGENTS.md.
+    expect(await exists(roots.paths.retiredAntigravityInstructions)).toBe(false);
+  });
+
+  it("removes the ~/.gemini/AGENTS.md an earlier Takode wrote, backing it up, but keeps one the user made", async () => {
+    // Earlier builds wrote all + antigravity there and recorded its hash as Takode's.
+    const gemini = roots.paths.retiredAntigravityInstructions;
+    await put(join(store.instructions, "all.md"), "Shared");
+    await put(gemini, "Shared\n\nAntigravity only\n");
+    const hash = createHash("sha256").update("Shared\n\nAntigravity only").digest("hex");
+    await put(roots.ownershipFile, JSON.stringify({ [gemini]: hash }));
+
+    const removed = await deliver();
+    expect(removed.instructionFiles[2]).toMatchObject({ backend: "antigravity", state: "removed" });
+    expect(await exists(gemini)).toBe(false);
+    expect(await readFile(removed.instructionFiles[2].backup!, "utf-8")).toBe("Shared\n\nAntigravity only\n");
+
+    // A file Takode never wrote is the user's: it stays, and the status says agy still reads it.
+    await put(gemini, "The user's own Gemini rules");
+    const kept = await deliver();
+    expect(kept.instructionFiles[2].state).toBe("unmanaged");
+    expect(await readFile(gemini, "utf-8")).toBe("The user's own Gemini rules");
+    expect(kept.notes).toEqual([expect.stringContaining(gemini)]);
   });
 
   it("never replaces the user's own file or a link without approval", async () => {
@@ -72,7 +94,7 @@ describe("instruction files", () => {
 
     const result = await deliver();
 
-    expect(result.instructionFiles.map((file) => file.state)).toEqual(["conflict", "conflict", "written"]);
+    expect(result.instructionFiles.map((file) => file.state)).toEqual(["conflict", "conflict", "absent"]);
     expect(await readFile(roots.paths.claudeInstructions, "utf-8")).toBe("The user's own rules");
     expect((await lstat(roots.paths.codexInstructions)).isSymbolicLink()).toBe(true);
     expect(result.backupDir).toBeUndefined();
@@ -86,7 +108,7 @@ describe("instruction files", () => {
 
     const result = await deliver({ takeOver: true });
 
-    expect(result.instructionFiles.map((file) => file.state)).toEqual(["taken-over", "taken-over", "written"]);
+    expect(result.instructionFiles.map((file) => file.state)).toEqual(["taken-over", "taken-over", "absent"]);
     expect(await readFile(roots.paths.claudeInstructions, "utf-8")).toBe("From the store\n");
     // The link is replaced by Takode's own file rather than written through.
     expect((await lstat(roots.paths.codexInstructions)).isFile()).toBe(true);
@@ -272,7 +294,7 @@ describe("skills", () => {
     const result = await installUserContent({ hash: bundle.hash, content: null, takodeSkills: [] }, roots);
 
     expect(result.status).toBe("current");
-    expect(result.instructionFiles.map((file) => file.state)).toEqual(["current", "current", "current"]);
+    expect(result.instructionFiles.map((file) => file.state)).toEqual(["current", "current", "absent"]);
     expect(result.skills.linked).toEqual([]);
     expect({
       copy: (await stat(join(roots.installRoot, "skills", "all", "alpha", "SKILL.md"))).mtimeMs,
@@ -304,7 +326,7 @@ describe("skills", () => {
 
   it("rejects file paths that would escape the skill folder", async () => {
     const content = {
-      instructions: { claude: "", codex: "", antigravity: "" },
+      instructions: { claude: "", codex: "" },
       skills: [{ scope: "all" as const, skill: "evil", path: "../../outside.md", mode: 0o644, content: "" }],
     };
     await expect(installUserContent({ hash: "h", content, takodeSkills: [] }, roots)).rejects.toThrow(

@@ -41,15 +41,15 @@ const WEB_SEARCH_MCP: AcpMcpServer = {
 
 /**
  * The instructions an Antigravity conversation begins with: the user's own in
- * full, then Takode's. agy also reads the user's from `~/.gemini/AGENTS.md`,
- * but as a rule file, which it cuts after 24,000 bytes and is the first it
- * leaves out when a repository's rules fill its shared rules budget (about
- * 55 KB). What Takode passes when a conversation begins has neither limit.
+ * full, then Takode's. Takode writes them to no rule file such as
+ * `~/.gemini/AGENTS.md`: agy cuts a rule file after 24,000 bytes and leaves
+ * the user's out first when a repository's rules fill its shared rules budget
+ * (about 55 KB). What Takode passes when a conversation begins has neither limit.
  */
 export function withUserInstructions(takodeInstructions: string, userInstructions: string): string {
   if (!userInstructions) return takodeInstructions;
   return (
-    "The user's own instructions follow in full. Your rules may also include them (as `user_global`), possibly cut short or listed only by path; this copy is complete.\n\n" +
+    "The user's own instructions:\n\n" +
     `<user_instructions>\n${userInstructions}\n</user_instructions>\n\n${takodeInstructions}`
   );
 }

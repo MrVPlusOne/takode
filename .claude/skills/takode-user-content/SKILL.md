@@ -17,10 +17,9 @@ The user's personal rules and skills used to live in each machine's home folder,
 - **What Takode owns on every machine:**
   - `~/.claude/CLAUDE.md` (all + claude);
   - `~/.codex/AGENTS.md` (all + codex);
-  - `~/.gemini/AGENTS.md` (all + antigravity);
   - one link per store skill in `~/.claude/skills` and `~/.agents/skills` (Antigravity reads the latter).
   
-  Plain Claude Code, Codex and Antigravity sessions on that machine read the same copy as Takode sessions.
+  Plain Claude Code and Codex sessions on that machine read the same copy as Takode sessions. Antigravity gets no file, because it cuts and drops instruction files: Takode's Antigravity sessions get all + antigravity in full with Takode's own instructions. Takode removes the `~/.gemini/AGENTS.md` it wrote before; a hand-made one stays and the status notes it.
 - **When it updates:** before each session launch, when a host connects, and within about 30 seconds of a store change. A running session picks up changes at its next relaunch.
 - **What it touches without asking:**
   - It creates what is missing.

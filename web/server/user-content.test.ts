@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   collectUserLevelContent,
   readUserContentBundle,
+  readUserInstructions,
   summarizeUserLevelContent,
   userContentStoreIsEmpty,
   userContentStoreSignature,
@@ -42,13 +43,17 @@ describe("readUserContentBundle", () => {
     await put(join(store.instructions, "all.md"), "Shared rule\n");
     await put(join(store.instructions, "claude.md"), "Claude rule");
     await put(join(store.instructions, "codex.md"), "Codex rule");
+    await put(join(store.instructions, "antigravity.md"), "Gemini rule");
 
-    const { content } = await readUserContentBundle(store);
-
-    expect(content.instructions).toEqual({
+    expect(await readUserInstructions(store)).toEqual({
       claude: "Shared rule\n\nClaude rule",
       codex: "Shared rule\n\nCodex rule",
-      antigravity: "Shared rule",
+      antigravity: "Shared rule\n\nGemini rule",
+    });
+    // Machines get only the instruction files Takode writes; Antigravity's travel in its sessions' instructions.
+    expect((await readUserContentBundle(store)).content.instructions).toEqual({
+      claude: "Shared rule\n\nClaude rule",
+      codex: "Shared rule\n\nCodex rule",
     });
   });
 
@@ -165,7 +170,6 @@ describe("one-time import", () => {
     expect((await readUserContentBundle(store)).content.instructions).toEqual({
       claude: "Claude rules",
       codex: "Codex rules",
-      antigravity: "",
     });
   });
 });

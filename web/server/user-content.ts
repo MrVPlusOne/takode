@@ -13,18 +13,23 @@ import { dirname, join } from "node:path";
  *
  * Either folder, and any entry in them, may be a link (for example into a Git
  * checkout); links are followed. Takode delivers the content to the standard
- * places Claude Code, Codex and Antigravity read on each machine:
- * `~/.claude/CLAUDE.md` (all + claude), `~/.codex/AGENTS.md` (all + codex),
- * `~/.gemini/AGENTS.md` (all + antigravity), and links in `~/.claude/skills`
- * and `~/.agents/skills` (which Antigravity reads too, so its skills are the
- * Codex scope's). See `user-content-install.ts` for the machine side.
+ * places Claude Code and Codex read on each machine: `~/.claude/CLAUDE.md`
+ * (all + claude), `~/.codex/AGENTS.md` (all + codex), and links in
+ * `~/.claude/skills` and `~/.agents/skills` (which Antigravity reads too, so
+ * its skills are the Codex scope's). See `user-content-install.ts` for the
+ * machine side. Antigravity gets no file: agy cuts and drops rule files, so its
+ * sessions receive all + antigravity in Takode's own instructions
+ * (`withUserInstructions`).
  */
 
 export const USER_CONTENT_SCOPES = ["all", "claude", "codex"] as const;
 export type UserContentScope = (typeof USER_CONTENT_SCOPES)[number];
-/** Backends with their own instruction file; each gets the shared file plus its own part. */
+/** Backends with their own instructions; each gets the shared file plus its own part. */
 export const INSTRUCTION_BACKENDS = ["claude", "codex", "antigravity"] as const;
 export type InstructionBackend = (typeof INSTRUCTION_BACKENDS)[number];
+/** Backends whose instructions Takode writes as a file on every machine. */
+export const INSTRUCTION_FILE_BACKENDS = ["claude", "codex"] as const;
+export type InstructionFileBackend = (typeof INSTRUCTION_FILE_BACKENDS)[number];
 
 /** A total far above any realistic skill set, so a mistaken folder cannot flood the host link. */
 const MAX_SKILL_BYTES = 16 * 1024 * 1024;
@@ -42,7 +47,7 @@ export interface UserSkillFile {
 
 /** What a machine needs: each backend's instruction file and the skill files. */
 export interface UserContent {
-  instructions: Record<InstructionBackend, string>;
+  instructions: Record<InstructionFileBackend, string>;
   skills: UserSkillFile[];
 }
 
@@ -73,10 +78,8 @@ export async function userContentStoreExists(store: UserContentStore): Promise<b
 
 /** Whether the store holds no instructions and no skills (a fresh install). */
 export async function userContentStoreIsEmpty(store: UserContentStore): Promise<boolean> {
-  const bundle = await readUserContentBundle(store);
-  return (
-    INSTRUCTION_BACKENDS.every((backend) => !bundle.content.instructions[backend]) && !bundle.content.skills.length
-  );
+  const [instructions, bundle] = await Promise.all([readUserInstructions(store), readUserContentBundle(store)]);
+  return INSTRUCTION_BACKENDS.every((backend) => !instructions[backend]) && !bundle.content.skills.length;
 }
 
 async function readOptionalText(path: string): Promise<string> {
@@ -88,13 +91,14 @@ async function readOptionalText(path: string): Promise<string> {
 }
 
 /**
- * Read the store: each backend's instructions (the shared file, then that
- * backend's own file) and every skill. Links are followed, so a store entry
+ * Read what machines get from the store: the instruction files (the shared
+ * file, then that backend's own file) and every skill. Links are followed, so a store entry
  * may point at a skill kept elsewhere. Hidden files and folders are left out,
  * as are skill folders without a SKILL.md.
  */
 export async function readUserContentBundle(store: UserContentStore): Promise<UserContentBundle> {
-  const instructions = await readUserInstructions(store);
+  const { claude, codex } = await readUserInstructions(store);
+  const instructions = { claude, codex };
   const skills: UserSkillFile[] = [];
   for (const scope of USER_CONTENT_SCOPES) {
     for (const skill of await listSkillFolders(join(store.skills, scope))) {
@@ -103,7 +107,7 @@ export async function readUserContentBundle(store: UserContentStore): Promise<Us
   }
   checkSkillSize(skills, store.skills);
   const hash = createHash("sha256");
-  for (const backend of INSTRUCTION_BACKENDS) hash.update(`${backend}\0${instructions[backend]}\0`);
+  for (const backend of INSTRUCTION_FILE_BACKENDS) hash.update(`${backend}\0${instructions[backend]}\0`);
   for (const file of skills) hash.update(`${file.scope}/${file.skill}/${file.path}\0${file.mode}\0${file.content}\0`);
   return { hash: hash.digest("hex"), content: { instructions, skills } };
 }
@@ -186,7 +190,8 @@ async function listFiles(dir: string, prefix: string): Promise<string[]> {
 export interface UserLevelPaths {
   claudeInstructions: string;
   codexInstructions: string;
-  antigravityInstructions: string;
+  /** Takode used to write all + antigravity here; it now removes the copy it wrote. */
+  retiredAntigravityInstructions: string;
   claudeSkills: string;
   agentsSkills: string;
 }
@@ -195,7 +200,7 @@ export function userLevelPaths(home = homedir()): UserLevelPaths {
   return {
     claudeInstructions: join(home, ".claude", "CLAUDE.md"),
     codexInstructions: join(home, ".codex", "AGENTS.md"),
-    antigravityInstructions: join(home, ".gemini", "AGENTS.md"),
+    retiredAntigravityInstructions: join(home, ".gemini", "AGENTS.md"),
     claudeSkills: join(home, ".claude", "skills"),
     agentsSkills: join(home, ".agents", "skills"),
   };

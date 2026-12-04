@@ -123,14 +123,14 @@ differences come from Antigravity itself.
 
 ### Instructions and skills
 
-- **Your personal instructions** go in `~/.gemini/AGENTS.md` on the machine
-  the session runs on. If Takode manages your instructions
-  ([Your instructions and skills](user-instructions-and-skills.md)), it writes
-  that file on every machine from `all.md` plus an optional `antigravity.md`,
-  and also passes the same text in full with Takode's own instructions:
+- **Your personal instructions:** if Takode manages your instructions
+  ([Your instructions and skills](user-instructions-and-skills.md)), every
+  Antigravity session gets `all.md` plus an optional `antigravity.md` in full
+  with Takode's own instructions. Takode writes no `~/.gemini/AGENTS.md`:
   Antigravity cuts every rule file after 24,000 bytes and leaves your file out
   first when a repository's rules fill its shared rules budget (about 55 KB),
-  which Takode's instructions are not subject to.
+  which Takode's instructions are not subject to. A `~/.gemini/AGENTS.md` you
+  keep yourself is still read, with those limits.
   Antigravity also reads `~/.gemini/GEMINI.md`, and `AGENTS.md`, `GEMINI.md`
   and `.agents/rules/*.md` (those need `trigger: always_on` frontmatter) from
   the Git root down to the working folder, each cut at 24,000 bytes.
