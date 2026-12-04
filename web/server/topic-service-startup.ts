@@ -166,6 +166,8 @@ export async function startLibraryTopics(input: {
     );
   };
   setTopicService(service);
+  // A thread folded into a quest or another thread no longer waits on its own.
+  wsBridge.leaderWaits.threadPartOf = (threadKey) => service.threadPartOf(threadKey);
   // Every new unread result in a leader's thread: its Scribe rewrites that thread's news line.
   setLeaderUnreadResultListener((result) => service.resultArrived(result));
   // Topic conversations ask the store which quests a topic holds, live, so a quest moving to

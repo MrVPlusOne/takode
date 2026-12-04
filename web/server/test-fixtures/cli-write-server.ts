@@ -23,8 +23,12 @@ const launcher = {
   verifySessionAuthToken: () => true,
 };
 
-// The routes notify live browsers and sessions through the bridge; there are none here.
-const wsBridge = new Proxy({}, { get: (_target, property) => (property === "then" ? undefined : () => undefined) });
+// The routes notify live browsers and sessions through the bridge; there are none here. Every
+// property is a no-op that returns undefined, and so is every property of it (`leaderWaits.refresh`).
+const noop: object = new Proxy(() => undefined, {
+  get: (_target, property) => (property === "then" ? undefined : noop),
+});
+const wsBridge = noop;
 
 const resolveId = (raw: string) => raw;
 const ctx = {

@@ -551,6 +551,12 @@ export class TopicService {
     };
   }
 
+  /** The quest or thread a thread became part of (it became a quest's thread or joined another), or null. */
+  threadPartOf(threadKey: string): string | null {
+    const thread = this.store.thread(threadKey)?.thread;
+    return thread?.quest ?? thread?.joinedInto ?? null;
+  }
+
   /** The user undid a tidying change: the Scribes of the space hear about it, after a short pause. */
   undone(space: string): void {
     for (const leader of this.enabledLeadersIn(space)) this.schedule(leader, "user");

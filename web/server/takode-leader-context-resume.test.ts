@@ -1323,7 +1323,7 @@ describe("takode leader-context-resume", () => {
           threadKey: "q-2",
           status: status("q-2", "waiting for landing"),
           questIds: ["q-2"],
-          state: { kind: "ended", why: "q-2 is done" },
+          state: { kind: "ended", why: "q-2 is done", since: 2_000, finishedQuestIds: ["q-2"] },
         },
       ],
     });

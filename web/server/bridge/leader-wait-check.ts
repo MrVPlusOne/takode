@@ -10,28 +10,37 @@
  * A wait is backed while something Takode knows of will bring news about it: a quest it relates
  * to is not done, a side quest still owes it a result, its question to the user is open, or a
  * timer of the leader is set for it. A wait that is not backed has ended when one of its quests
- * finished, or its question was answered, after the leader marked it; any other unbacked wait
- * older than a day is one nothing will end. Ended waits are raised once, unbacked ones once a day.
+ * finished, or its question was closed, after the leader marked it; any other unbacked wait older
+ * than a day is one nothing will end. Each is raised at most once a day.
+ *
+ * The ask rides along with whatever the leader gets next (a worker event, a landing notice, a
+ * timer), so the news that ended a wait and the ask to settle it arrive together. Only when
+ * nothing is coming does Takode wake the leader with a Waiting check of its own.
  */
 import type { BrowserIncomingMessage, SessionNotification } from "../session-types.js";
 import type { SessionTimer } from "../timer-types.js";
 import type { LeaderThreadStatus } from "../../shared/thread-status-marker.js";
 import { canonicalThreadStatusKey } from "../../shared/thread-status-marker.js";
 import { threadAddress } from "../../shared/topic-thread-key.js";
-import { normalizeThreadKey } from "../../shared/leader-projection.js";
-import { isResultStopReasonInterrupted } from "../../shared/result-interruption.js";
+import { isTerminalResultInterrupted } from "../../shared/result-interruption.js";
 import { formatWaitingCheck, THREAD_WAIT_CHECK_SOURCE } from "../../shared/thread-wait-check.js";
 import { buildLeaderThreadResponseState, type LeaderThreadResponseSession } from "../leader-thread-response.js";
-import { questsOfThreads } from "../thread-requests.js";
+import { questSources } from "../quest-source-index.js";
 import { threadRouteForTarget, type ThreadRouteMetadata } from "../thread-routing-metadata.js";
 import { hasUnresolvedLeaderNeedsInputForThread, owedSideQuestsForThread } from "./thread-routing-reminder.js";
 
+const DAY_MS = 24 * 60 * 60 * 1000;
 /** An unbacked wait younger than this is left alone: the leader may be about to set what backs it. */
-export const UNBACKED_WAIT_MIN_AGE_MS = 24 * 60 * 60 * 1000;
-/** How often an unbacked wait is raised again while the leader leaves it. */
-export const UNBACKED_WAIT_REMIND_EVERY_MS = 24 * 60 * 60 * 1000;
-/** A leader is reminded only after this long without new activity, so herd events reach it first. */
+export const UNBACKED_WAIT_MIN_AGE_MS = DAY_MS;
+/** How often a wait is raised again while the leader leaves it. */
+export const WAIT_REMIND_EVERY_MS = DAY_MS;
+/**
+ * A leader is woken for an ended wait only after it has been quiet this long since the wait ended,
+ * so the herd event or notice about the same quest reaches it first and carries the ask.
+ */
 export const WAIT_CHECK_IDLE_GRACE_MS = 2 * 60 * 1000;
+/** A leader is woken for unbacked waits only after this long without any delivery to carry them. */
+export const UNBACKED_WAKE_QUIET_MS = 60 * 60 * 1000;
 
 /** What Takode knows of a quest a wait relates to. */
 export interface WaitQuestInfo {
@@ -43,8 +52,8 @@ export interface WaitQuestInfo {
 export type LeaderWaitState =
   /** Something will bring news: `by` says what, such as "q-12 in progress". */
   | { kind: "backed"; by: string }
-  /** What the thread waited on ended after it was marked: `why` says what, such as "q-12 is done". */
-  | { kind: "ended"; why: string }
+  /** What the thread waited on ended after it was marked (`since`): `why` says what, such as "q-12 is done". */
+  | { kind: "ended"; why: string; since: number; finishedQuestIds: string[] }
   /** Nothing Takode knows of will end the wait. */
   | { kind: "unbacked" };
 
@@ -52,7 +61,7 @@ export interface LeaderWait {
   /** The status key, as `leaderThreadStatuses` holds it. */
   threadKey: string;
   status: LeaderThreadStatus;
-  /** Quests the wait relates to: the thread's own, those its summary names, those its requests went to. */
+  /** Quests the wait relates to: the thread's own, those its summary names, those filed from it. */
   questIds: string[];
   state: LeaderWaitState;
 }
@@ -68,129 +77,51 @@ export interface LeaderWaitSession extends Pick<LeaderThreadResponseSession, "pe
   id: string;
   messageHistory: BrowserIncomingMessage[];
   notifications?: SessionNotification[];
-  board?: ReadonlyMap<string, { questId: string; createdAt: number }>;
+  board?: ReadonlyMap<string, { questId: string; createdAt: number; worker?: string }>;
   state: {
     leaderThreadStatuses?: Record<string, LeaderThreadStatus>;
     leaderWaitReminders?: Record<string, LeaderWaitReminder>;
   };
 }
 
-export interface LeaderWaitDeps {
-  loadQuest: (questId: string) => Promise<WaitQuestInfo | null>;
+export interface LeaderWaitLookups {
+  quest: (questId: string) => WaitQuestInfo | null;
   /** The leader's active timers. */
   timers: SessionTimer[];
+  /** The quest or thread a thread became part of (it became a quest's thread or joined another). */
+  threadPartOf?: (threadKey: string) => string | null;
 }
 
 /** Every thread the leader marks Waiting, with what (if anything) will end its wait. */
-export async function describeLeaderWaits(session: LeaderWaitSession, deps: LeaderWaitDeps): Promise<LeaderWait[]> {
-  const waiting = Object.entries(session.state.leaderThreadStatuses ?? {}).filter(
-    ([, status]) => status.kind === "waiting",
-  );
-  if (waiting.length === 0) return [];
-  const requestQuests = questsOfThreads(
-    session.messageHistory,
-    waiting.map(([key]) => key),
-  );
-  // Threads often name the same quests; read each once.
-  const quests = new Map<string, Promise<WaitQuestInfo | null>>();
-  const loadQuest = (questId: string) => {
-    if (!quests.has(questId))
-      quests.set(
-        questId,
-        deps.loadQuest(questId).catch(() => null),
-      );
-    return quests.get(questId)!;
-  };
+export function describeLeaderWaits(session: LeaderWaitSession, lookups: LeaderWaitLookups): LeaderWait[] {
   const waits: LeaderWait[] = [];
-  for (const [threadKey, status] of waiting) {
-    const questIds = relatedQuestIds(threadKey, status, requestQuests.get(normalizeThreadKey(threadKey)) ?? []);
-    const infos = await Promise.all(questIds.map(async (questId) => [questId, await loadQuest(questId)] as const));
-    waits.push({ threadKey, status, questIds, state: waitState(session, threadKey, status, infos, deps.timers) });
+  for (const [threadKey, status] of Object.entries(session.state.leaderThreadStatuses ?? {})) {
+    // A thread folded into a quest or another thread is gone from the leader's lists.
+    if (status.kind !== "waiting" || lookups.threadPartOf?.(threadKey)) continue;
+    const questIds = relatedQuestIds(session.id, threadKey, status);
+    const quests = questIds.map((questId) => [questId, lookups.quest(questId)] as const);
+    waits.push({ threadKey, status, questIds, state: waitState(session, threadKey, status, quests, lookups.timers) });
   }
   return waits;
 }
 
-export type LeaderWaitSweepSession = LeaderWaitSession & Parameters<typeof leaderReadyForWaitCheck>[0];
-
-/**
- * Raise each idle leader's due waits in one Waiting Check message, which wakes it. A leader that is
- * busy is left for a later sweep: its turn may settle the threads anyway. Returns the leaders
- * reminded.
- */
-export async function sweepLeaderWaitChecks(
-  sessions: Iterable<LeaderWaitSweepSession>,
-  now: number,
-  deps: {
-    isActiveLeader: (sessionId: string) => boolean;
-    loadQuest: LeaderWaitDeps["loadQuest"];
-    timersFor: (sessionId: string) => SessionTimer[];
-    inject: (session: LeaderWaitSweepSession, message: ReturnType<typeof buildLeaderWaitReminder>) => void;
-    persistSession: (session: LeaderWaitSweepSession) => void;
-  },
-): Promise<string[]> {
-  const reminded: string[] = [];
-  for (const session of [...sessions]) {
-    const statuses = Object.values(session.state.leaderThreadStatuses ?? {});
-    if (!statuses.some((status) => status.kind === "waiting") || !deps.isActiveLeader(session.id)) continue;
-    if (!leaderReadyForWaitCheck(session, now)) continue;
-    const waits = await describeLeaderWaits(session, { loadQuest: deps.loadQuest, timers: deps.timersFor(session.id) });
-    const due = dueLeaderWaits(waits, session.state.leaderWaitReminders, now);
-    // The leader may have started a turn while the quests were read.
-    if (due.length === 0 || !leaderReadyForWaitCheck(session, Date.now())) continue;
-    recordLeaderWaitReminders(session, due, now);
-    deps.persistSession(session);
-    deps.inject(session, buildLeaderWaitReminder(session, due));
-    reminded.push(session.id);
-  }
-  return reminded;
-}
-
-/** The waits to raise now: ended ones not yet raised for this mark, unbacked ones not raised today. */
+/** The waits to raise now: those not raised for this mark, or not raised today; unbacked ones a day old. */
 export function dueLeaderWaits(
   waits: LeaderWait[],
   reminders: Record<string, LeaderWaitReminder> | undefined,
   now: number,
 ): LeaderWait[] {
   return waits.filter((wait) => {
+    if (wait.state.kind === "backed") return false;
+    if (wait.state.kind === "unbacked" && now - wait.status.timestamp < UNBACKED_WAIT_MIN_AGE_MS) return false;
     const last = reminders?.[wait.threadKey];
-    const raisedForThisMark = last?.messageId === wait.status.messageId;
-    if (wait.state.kind === "ended") return !raisedForThisMark;
-    if (wait.state.kind !== "unbacked" || now - wait.status.timestamp < UNBACKED_WAIT_MIN_AGE_MS) return false;
-    return !raisedForThisMark || now - last.remindedAt >= UNBACKED_WAIT_REMIND_EVERY_MS;
+    return last?.messageId !== wait.status.messageId || now - last.remindedAt >= WAIT_REMIND_EVERY_MS;
   });
 }
 
-/**
- * Whether a leader may be woken now: idle, nothing queued for it, quiet for a little while (so a
- * herd event about the same quest reaches it first), and its last turn was not interrupted (an
- * interrupt means the user is steering it).
- */
-export function leaderReadyForWaitCheck(
-  session: Pick<LeaderWaitSession, "messageHistory" | "pendingCodexInputs"> & {
-    isGenerating: boolean;
-    pendingMessages: unknown[];
-    queuedTurnStarts: number;
-  },
-  now: number,
-): boolean {
-  if (session.isGenerating || session.pendingMessages.length > 0 || session.queuedTurnStarts > 0) return false;
-  if ((session.pendingCodexInputs ?? []).length > 0) return false;
-  const last = session.messageHistory.at(-1) as { timestamp?: number } | undefined;
-  if (typeof last?.timestamp === "number" && now - last.timestamp < WAIT_CHECK_IDLE_GRACE_MS) return false;
-  for (let index = session.messageHistory.length - 1; index >= 0; index -= 1) {
-    const entry = session.messageHistory[index]!;
-    if (entry.type !== "result") continue;
-    return !isResultStopReasonInterrupted(entry.data as { stop_reason?: string | null });
-  }
-  return true;
-}
-
-/** The Waiting Check message for `due`, routed to the first of its threads. */
-export function buildLeaderWaitReminder(
-  session: Pick<LeaderWaitSession, "id" | "messageHistory">,
-  due: LeaderWait[],
-): { content: string; route: ThreadRouteMetadata; agentSource: typeof THREAD_WAIT_CHECK_SOURCE } {
-  const content = formatWaitingCheck(
+/** The text that asks the leader to settle `due`, sent alone or added to another delivery. */
+export function leaderWaitCheckText(session: Pick<LeaderWaitSession, "id" | "messageHistory">, due: LeaderWait[]) {
+  return formatWaitingCheck(
     due.map((wait) => ({
       thread: threadAddress(wait.threadKey),
       since: wait.status.timestamp,
@@ -202,11 +133,6 @@ export function buildLeaderWaitReminder(
       pendingRequestIds: pendingRequestIds(session, wait.threadKey),
     })),
   );
-  return {
-    content,
-    route: threadRouteForTarget(due[0]!.status.threadKey || due[0]!.threadKey),
-    agentSource: THREAD_WAIT_CHECK_SOURCE,
-  };
 }
 
 /** Remember that `due` was raised now, and forget reminders for threads no longer Waiting. */
@@ -221,26 +147,169 @@ export function recordLeaderWaitReminders(session: LeaderWaitSession, due: Leade
   };
 }
 
-/**
- * The line added to a Takode message about a finished quest in a thread the leader still marks
- * Waiting, so it settles the thread in the turn that handles the news; null otherwise.
- */
-export function finishedQuestWaitNote(
-  statuses: Record<string, LeaderThreadStatus> | undefined,
-  questId: string,
-): string | null {
-  const key = canonicalThreadStatusKey(questId);
-  const status = Object.entries(statuses ?? {}).find(([threadKey]) => canonicalThreadStatusKey(threadKey) === key)?.[1];
-  if (status?.kind !== "waiting") return null;
-  return `Your thread ${key} is still marked Waiting ("${status.summary}") and its quest is done: post anything the user still needs there, then mark it Ready, or Waiting with what it waits on now.`;
+export interface LeaderWaitSweepSession extends LeaderWaitSession {
+  completedBoard?: ReadonlyMap<string, { worker?: string }>;
+  isGenerating: boolean;
+  pendingMessages: unknown[];
+  queuedTurnStarts: number;
 }
 
-function relatedQuestIds(threadKey: string, status: LeaderThreadStatus, requestQuests: string[]): string[] {
+type Delivery = "sent" | "queued" | "paused_queued" | "dropped" | "no_session";
+
+export interface LeaderWaitChecksDeps {
+  sessions: () => Iterable<LeaderWaitSweepSession>;
+  listQuests: () => Promise<ReadonlyArray<{ questId: string } & WaitQuestInfo>>;
+  timersFor: (sessionId: string) => SessionTimer[];
+  isActiveLeader: (sessionId: string) => boolean;
+  isPaused: (sessionId: string) => boolean;
+  isStopping: () => boolean;
+  /** Whether a herd delivery to the leader is about to go out (debouncing or in flight). */
+  herdDeliveryPending: (sessionId: string) => boolean;
+  inject: (session: LeaderWaitSweepSession, content: string, route: ThreadRouteMetadata) => Delivery;
+  persistSession: (session: LeaderWaitSweepSession) => void;
+}
+
+/**
+ * The wait checks of every leader: quest states read from the quest store (refreshed when quests
+ * change), the ask added to a leader's deliveries, and the sweep that wakes a leader when nothing
+ * else will carry it.
+ */
+export class LeaderWaitChecks {
+  private quests = new Map<string, WaitQuestInfo>();
+  private refreshing: Promise<void> | null = null;
+  private refreshAgain = false;
+  private refreshedAt = 0;
+  /** Set once the Library starts: the quest or thread a thread became part of. */
+  threadPartOf: ((threadKey: string) => string | null) | null = null;
+
+  constructor(private readonly deps: LeaderWaitChecksDeps) {}
+
+  /** Quests changed: re-read their states (a read already running is followed by one more). */
+  refresh(): Promise<void> {
+    if (this.refreshing) {
+      this.refreshAgain = true;
+      return this.refreshing;
+    }
+    this.refreshing = (async () => {
+      do {
+        this.refreshAgain = false;
+        const quests = await this.deps.listQuests();
+        this.quests = new Map(quests.map((quest) => [quest.questId.toLowerCase(), quest]));
+        this.refreshedAt = Date.now();
+      } while (this.refreshAgain);
+    })()
+      .catch((error) => console.warn("[leader-wait-check] Reading quest states failed:", error))
+      .finally(() => (this.refreshing = null));
+    return this.refreshing;
+  }
+
+  /** A leader's Waiting threads and what will end each wait (quest states as last read). */
+  describe(session: LeaderWaitSession): LeaderWait[] {
+    return describeLeaderWaits(session, {
+      quest: (questId) => this.quests.get(questId) ?? null,
+      timers: this.deps.timersFor(session.id),
+      ...(this.threadPartOf ? { threadPartOf: this.threadPartOf } : {}),
+    });
+  }
+
+  /**
+   * For a delivery to a leader: the ask about its due waits, to add to that delivery, and `record`
+   * to call once the delivery was accepted. Null when nothing is due.
+   */
+  rideAlong(session: LeaderWaitSession, now: number): { text: string; record: () => void } | null {
+    // Before the first read every quest looks unknown, so nothing can be judged yet.
+    if (this.refreshedAt === 0) {
+      void this.refresh();
+      return null;
+    }
+    const due = dueLeaderWaits(this.describe(session), session.state.leaderWaitReminders, now);
+    if (due.length === 0) return null;
+    return {
+      text: leaderWaitCheckText(session, due),
+      record: () => recordLeaderWaitReminders(session, due, now),
+    };
+  }
+
+  /**
+   * Wake each idle leader with a Waiting check when a due wait has nothing else to carry it: an
+   * ended wait once the leader has been quiet a little while after it ended (and the finished
+   * quest's worker is done), unbacked waits once the leader has been quiet an hour. Every due wait
+   * goes in that one message. Returns the leaders woken.
+   */
+  async sweep(now: number): Promise<string[]> {
+    if (this.deps.isStopping()) return [];
+    if (now - this.refreshedAt >= 10 * 60_000) await this.refresh();
+    const woken: string[] = [];
+    for (const session of [...this.deps.sessions()]) {
+      if (!this.mayWake(session, now)) continue;
+      const due = dueLeaderWaits(this.describe(session), session.state.leaderWaitReminders, now);
+      if (!due.some((wait) => this.cannotWait(wait, session, now))) continue;
+      const route = due.length === 1 ? threadRouteForTarget(due[0]!.status.threadKey || due[0]!.threadKey) : MAIN;
+      const delivery = this.deps.inject(session, leaderWaitCheckText(session, due), route);
+      if (delivery !== "sent" && delivery !== "queued") continue;
+      recordLeaderWaitReminders(session, due, now);
+      this.deps.persistSession(session);
+      woken.push(session.id);
+    }
+    return woken;
+  }
+
+  private mayWake(session: LeaderWaitSweepSession, now: number): boolean {
+    const statuses = Object.values(session.state.leaderThreadStatuses ?? {});
+    if (!statuses.some((status) => status.kind === "waiting")) return false;
+    if (!this.deps.isActiveLeader(session.id) || this.deps.isPaused(session.id)) return false;
+    if (this.deps.herdDeliveryPending(session.id)) return false;
+    return leaderReadyForWaitCheck(session, now);
+  }
+
+  /** Whether a due wait must wake the leader now rather than wait for a delivery to carry it. */
+  private cannotWait(wait: LeaderWait, session: LeaderWaitSweepSession, now: number): boolean {
+    if (wait.state.kind === "unbacked") return quietFor(session, now) >= UNBACKED_WAKE_QUIET_MS;
+    if (wait.state.kind !== "ended" || now - wait.state.since < WAIT_CHECK_IDLE_GRACE_MS) return false;
+    // A worker still finishing the quest sends its own event, which will carry the ask.
+    return !wait.state.finishedQuestIds.some((questId) => this.questWorkerRunning(questId));
+  }
+
+  private questWorkerRunning(questId: string): boolean {
+    const sessions = [...this.deps.sessions()];
+    const workers = sessions.map(
+      (session) => (session.board?.get(questId) ?? session.completedBoard?.get(questId))?.worker,
+    );
+    return workers.some((id) => id && sessions.find((session) => session.id === id)?.isGenerating);
+  }
+}
+
+const MAIN: ThreadRouteMetadata = { threadKey: "main" };
+
+/**
+ * Whether a leader may be woken now: idle, nothing queued for it, quiet for a little while, and
+ * its last turn was not interrupted (an interrupt means the user is steering it).
+ */
+export function leaderReadyForWaitCheck(session: LeaderWaitSweepSession, now: number): boolean {
+  if (session.isGenerating || session.pendingMessages.length > 0 || session.queuedTurnStarts > 0) return false;
+  if ((session.pendingCodexInputs ?? []).length > 0) return false;
+  const last = session.messageHistory.at(-1) as { timestamp?: number } | undefined;
+  if (typeof last?.timestamp === "number" && now - last.timestamp < WAIT_CHECK_IDLE_GRACE_MS) return false;
+  for (let index = session.messageHistory.length - 1; index >= 0; index -= 1) {
+    const entry = session.messageHistory[index]!;
+    if (entry.type !== "result") continue;
+    return !isTerminalResultInterrupted(entry.data, { explicitInterrupted: entry.interrupted === true });
+  }
+  return true;
+}
+
+function quietFor(session: Pick<LeaderWaitSession, "messageHistory">, now: number): number {
+  const last = session.messageHistory.at(-1) as { timestamp?: number } | undefined;
+  return typeof last?.timestamp === "number" ? now - last.timestamp : Number.POSITIVE_INFINITY;
+}
+
+function relatedQuestIds(leaderId: string, threadKey: string, status: LeaderThreadStatus): string[] {
   const ids = new Set<string>();
-  const own = canonicalThreadStatusKey(threadKey);
-  if (/^q-\d+$/.test(own)) ids.add(own);
+  const key = canonicalThreadStatusKey(threadKey);
+  if (/^q-\d+$/.test(key)) ids.add(key);
   for (const match of status.summary.matchAll(/\bq-\d+\b/gi)) ids.add(match[0].toLowerCase());
-  for (const questId of requestQuests) ids.add(questId.toLowerCase());
+  // Main's requests went to most of the leader's quests; Main waits on its board instead.
+  if (key !== "main") for (const questId of questSources.startedIn(threadKey, leaderId)) ids.add(questId);
   return [...ids];
 }
 
@@ -253,10 +322,9 @@ function waitState(
 ): LeaderWaitState {
   const open = quests.find(([, quest]) => quest && quest.status !== "done");
   if (open) return { kind: "backed", by: `${open[0]} ${open[1]!.status.replace("_", " ")}` };
+  const isMain = canonicalThreadStatusKey(threadKey) === "main";
   // Main waits for herd events in general, which come while the leader's board has work on it.
-  if (canonicalThreadStatusKey(threadKey) === "main" && (session.board?.size ?? 0) > 0) {
-    return { kind: "backed", by: "work on your board" };
-  }
+  if (isMain && (session.board?.size ?? 0) > 0) return { kind: "backed", by: "work on your board" };
   const owed = owedSideQuestsForThread(session, status.threadKey || threadKey);
   if (owed.length > 0) return { kind: "backed", by: `side quest ${owed[0]!.questId}` };
   if (hasUnresolvedLeaderNeedsInputForThread(session, status.threadKey || threadKey)) {
@@ -267,11 +335,16 @@ function waitState(
 
   const finished = quests.filter(([, quest]) => (quest?.completedAt ?? 0) > status.timestamp);
   if (finished.length > 0) {
-    const names = finished.map(([questId, quest]) => `${questId} is ${quest!.cancelled ? "cancelled" : "done"}`);
-    return { kind: "ended", why: names.join(", ") };
+    return {
+      kind: "ended",
+      why: finished.map(([questId, quest]) => `${questId} is ${quest!.cancelled ? "cancelled" : "done"}`).join(", "),
+      since: Math.max(...finished.map(([, quest]) => quest!.completedAt!)),
+      finishedQuestIds: finished.map(([questId]) => questId),
+    };
   }
-  if (questionAnsweredSince(session.notifications ?? [], status)) {
-    return { kind: "ended", why: "your question there was answered" };
+  const closedAt = questionClosedSince(session.notifications ?? [], status);
+  if (closedAt !== null) {
+    return { kind: "ended", why: "your question there was answered or closed", since: closedAt, finishedQuestIds: [] };
   }
   return { kind: "unbacked" };
 }
@@ -284,19 +357,22 @@ function timerConcerns(
   const key = canonicalThreadStatusKey(threadKey);
   if (timer.threadKey && canonicalThreadStatusKey(timer.threadKey) === key) return true;
   const text = `${timer.title}\n${timer.description}`.toLowerCase();
-  const names = [threadAddress(threadKey), ...quests.map(([questId]) => questId)];
+  // "main" is an ordinary word in timer text; Main counts only by the timer's destination.
+  const names = [...(key === "main" ? [] : [threadAddress(threadKey)]), ...quests.map(([questId]) => questId)];
   return names.some((name) => new RegExp(`\\b${name.replace(/[^a-z0-9-]/g, "")}\\b`).test(text));
 }
 
-function questionAnsweredSince(notifications: SessionNotification[], status: LeaderThreadStatus): boolean {
+/** When the latest question in the thread was closed after the mark, or null. */
+function questionClosedSince(notifications: SessionNotification[], status: LeaderThreadStatus): number | null {
   const key = canonicalThreadStatusKey(status.threadKey);
-  return notifications.some(
+  const closed = notifications.filter(
     (notification) =>
       notification.category === "needs-input" &&
       notification.done &&
       (notification.doneAt ?? 0) > status.timestamp &&
       canonicalThreadStatusKey(notification.threadKey ?? notification.questId) === key,
   );
+  return closed.length > 0 ? Math.max(...closed.map((notification) => notification.doneAt!)) : null;
 }
 
 function pendingRequestIds(session: Pick<LeaderWaitSession, "id" | "messageHistory">, threadKey: string): string[] {

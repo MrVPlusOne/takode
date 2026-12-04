@@ -717,7 +717,7 @@ export function createTakodeRoutes(ctx: RouteContext) {
       rowSessionStatuses,
       participants,
       loadQuest: (questId: string) => questStore.getQuest(questId),
-      waitingThreads: await wsBridge.describeLeaderWaits(sessionId),
+      waitingThreads: await wsBridge.leaderWaits.refresh().then(() => wsBridge.leaderWaits.describe(bridgeSession)),
     });
 
     return c.json(model);

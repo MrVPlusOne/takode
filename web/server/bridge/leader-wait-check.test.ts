@@ -1,18 +1,17 @@
 import { describe, expect, it } from "vitest";
-import type { BrowserIncomingMessage, SessionNotification } from "../session-types.js";
+import type { SessionNotification } from "../session-types.js";
 import type { SessionTimer } from "../timer-types.js";
 import type { LeaderThreadStatus } from "../../shared/thread-status-marker.js";
-import { THREAD_WAIT_CHECK_SOURCE } from "../../shared/thread-wait-check.js";
 import { questSources } from "../quest-source-index.js";
 import {
-  buildLeaderWaitReminder,
   describeLeaderWaits,
   dueLeaderWaits,
-  finishedQuestWaitNote,
+  LeaderWaitChecks,
   leaderReadyForWaitCheck,
-  sweepLeaderWaitChecks,
   UNBACKED_WAIT_MIN_AGE_MS,
+  UNBACKED_WAKE_QUIET_MS,
   WAIT_CHECK_IDLE_GRACE_MS,
+  type LeaderWaitChecksDeps,
   type LeaderWaitSweepSession,
   type WaitQuestInfo,
 } from "./leader-wait-check.js";
@@ -20,7 +19,8 @@ import {
 // Waiting threads go stale when what they waited on ends somewhere the leader does not write
 // (a side quest's result posted in the asking thread, a landing the queue completes, a request
 // handed to a follow-up quest, another leader's quest). These tests pin which waits Takode
-// raises, when, and that it only asks: the leader's status is never changed.
+// raises, that the ask rides along with deliveries the leader gets anyway, when it wakes a
+// leader on its own, and that it never changes the leader's status.
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = 100 * DAY;
@@ -32,15 +32,7 @@ function waiting(
   timestamp: number,
   messageId = `m-${threadKey}`,
 ): LeaderThreadStatus {
-  return {
-    kind: "waiting",
-    label: "Thread Waiting",
-    threadKey,
-    summary,
-    messageId,
-    timestamp,
-    updatedAt: timestamp,
-  };
+  return { kind: "waiting", label: "Thread Waiting", threadKey, summary, messageId, timestamp, updatedAt: timestamp };
 }
 
 function leader(
@@ -49,113 +41,89 @@ function leader(
 ): LeaderWaitSweepSession {
   return {
     id: "leader-1",
-    messageHistory: [
-      {
-        type: "result",
-        data: { stop_reason: "end_turn" },
-        timestamp: NOW - DAY,
-      } as never,
-    ],
+    messageHistory: [{ type: "result", data: { stop_reason: "end_turn" }, timestamp: NOW - DAY } as never],
     notifications: [],
     board: new Map(),
+    completedBoard: new Map(),
     pendingCodexInputs: [],
     isGenerating: false,
     pendingMessages: [],
     queuedTurnStarts: 0,
-    state: {
-      leaderThreadStatuses: Object.fromEntries(statuses.map((status) => [status.threadKey, status])),
-    },
+    state: { leaderThreadStatuses: Object.fromEntries(statuses.map((status) => [status.threadKey, status])) },
     ...overrides,
   };
 }
 
-function quests(entries: Record<string, WaitQuestInfo>) {
-  return async (questId: string) => entries[questId] ?? null;
+function lookups(entries: Record<string, WaitQuestInfo>, timers: SessionTimer[] = []) {
+  return { quest: (questId: string) => entries[questId] ?? null, timers };
 }
 
 describe("describeLeaderWaits", () => {
-  it("calls a wait ended when its quest finished after the leader marked it", async () => {
+  it("calls a wait ended when its quest finished after the leader marked it", () => {
     // q-2920's thread said "waiting for the landing queue"; the queue completed the quest later.
     const session = leader([waiting("q-2920", "waiting for the landing queue", NOW - 5 * DAY)]);
-    const [wait] = await describeLeaderWaits(session, {
-      loadQuest: quests({
-        "q-2920": { status: "done", completedAt: NOW - 4 * DAY },
-      }),
-      timers: [],
+    const [wait] = describeLeaderWaits(session, lookups({ "q-2920": { status: "done", completedAt: NOW - 4 * DAY } }));
+    expect(wait!.state).toEqual({
+      kind: "ended",
+      why: "q-2920 is done",
+      since: NOW - 4 * DAY,
+      finishedQuestIds: ["q-2920"],
     });
-    expect(wait!.state).toEqual({ kind: "ended", why: "q-2920 is done" });
   });
 
-  it("counts quests named in the summary, and an open one backs the wait", async () => {
+  it("counts quests named in the summary, and an open one backs the wait", () => {
     // The thread's own quest is done, but it waits on the follow-up its summary names.
     const session = leader([waiting("q-2497", "request in progress in q-2501", NOW - 5 * DAY)]);
-    const loadQuest = quests({
-      "q-2497": { status: "done", completedAt: NOW - 6 * DAY },
-      "q-2501": { status: "in_progress" },
-    });
-    const [wait] = await describeLeaderWaits(session, {
-      loadQuest,
-      timers: [],
-    });
+    const [wait] = describeLeaderWaits(
+      session,
+      lookups({ "q-2497": { status: "done", completedAt: NOW - 6 * DAY }, "q-2501": { status: "in_progress" } }),
+    );
     expect(wait!.questIds).toEqual(["q-2497", "q-2501"]);
     expect(wait!.state).toEqual({ kind: "backed", by: "q-2501 in progress" });
   });
 
-  it("follows requests handed off to a quest", async () => {
-    // t-89's decision was answered and handed to a new quest; the thread was never written in again.
-    const handedOff = {
-      type: "user_message",
-      id: "u561",
-      content: "Use xhigh",
-      timestamp: NOW - 9 * DAY,
-      threadKey: THREAD,
-      threadRefs: [
-        {
-          threadKey: "q-9001",
-          questId: "q-9001",
-          source: "explicit",
-          attachedAt: NOW - 9 * DAY,
-        },
-      ],
-    } as BrowserIncomingMessage;
-    const session = leader([waiting(THREAD, "reasoning-effort decision", NOW - 10 * DAY)], {
-      messageHistory: [handedOff],
-    });
-    const [wait] = await describeLeaderWaits(session, {
-      loadQuest: quests({
-        "q-9001": { status: "done", completedAt: NOW - 2 * DAY },
-      }),
-      timers: [],
-    });
-    expect(wait!.questIds).toEqual(["q-9001"]);
-    expect(wait!.state).toEqual({ kind: "ended", why: "q-9001 is done" });
-  });
-
-  it("follows side quests filed from the thread", async () => {
+  it("follows quests filed from the thread by this leader only", () => {
+    // Main and quest keys are the same strings for every leader: another leader's quest filed
+    // from its own q-9003 must not back or end this leader's q-9003.
     questSources.record([
       {
         questId: "q-9002",
-        relationships: {
-          startedFrom: {
-            sessionId: "leader-1",
-            messageId: "u7",
-            threadKey: "q-9003",
-          },
-        } as never,
+        relationships: { startedFrom: { sessionId: "leader-1", messageId: "u7", threadKey: "q-9003" } } as never,
+      },
+      {
+        questId: "q-9004",
+        relationships: { startedFrom: { sessionId: "leader-2", messageId: "u9", threadKey: "q-9003" } } as never,
       },
     ]);
     const session = leader([waiting("q-9003", "baselines running", NOW - 3 * DAY)]);
-    const [wait] = await describeLeaderWaits(session, {
-      loadQuest: quests({
+    const [wait] = describeLeaderWaits(
+      session,
+      lookups({
         "q-9003": { status: "done", completedAt: NOW - 4 * DAY },
         "q-9002": { status: "refined" },
+        "q-9004": { status: "in_progress" },
       }),
-      timers: [],
-    });
+    );
+    expect(wait!.questIds).toEqual(["q-9003", "q-9002"]);
     expect(wait!.state).toEqual({ kind: "backed", by: "q-9002 refined" });
   });
 
-  it("is backed by an open question or a timer for the thread", async () => {
+  it("backs Main's wait by board work only, not by quests filed from Main or timers mentioning main", () => {
+    questSources.record([
+      {
+        questId: "q-9010",
+        relationships: { startedFrom: { sessionId: "leader-1", messageId: "u3", threadKey: "main" } } as never,
+      },
+    ]);
+    const status = waiting("main", "waiting for herd events", NOW - 3 * DAY);
+    const timer = { id: "t1", title: "Check main branch CI", description: "" } as SessionTimer;
+    const quests = lookups({ "q-9010": { status: "in_progress" } }, [timer]);
+    expect(describeLeaderWaits(leader([status]), quests)[0]!.state.kind).toBe("unbacked");
+    const busy = leader([status], { board: new Map([["q-1", { questId: "q-1", createdAt: 1 }]]) });
+    expect(describeLeaderWaits(busy, quests)[0]!.state).toEqual({ kind: "backed", by: "work on your board" });
+  });
+
+  it("is backed by an open question or a timer for the thread", () => {
     const question = {
       id: "n-1",
       category: "needs-input",
@@ -165,42 +133,17 @@ describe("describeLeaderWaits", () => {
       questId: "q-5",
       done: false,
     } as SessionNotification;
-    const asked = leader([waiting("q-5", "your decision", NOW - 3 * DAY)], {
-      notifications: [question],
-    });
-    const done = quests({
-      "q-5": { status: "done", completedAt: NOW - 4 * DAY },
-    });
-    expect((await describeLeaderWaits(asked, { loadQuest: done, timers: [] }))[0]!.state).toEqual({
-      kind: "backed",
-      by: "your open question",
-    });
+    const done = { "q-5": { status: "done", completedAt: NOW - 4 * DAY } };
+    const asked = leader([waiting("q-5", "your decision", NOW - 3 * DAY)], { notifications: [question] });
+    expect(describeLeaderWaits(asked, lookups(done))[0]!.state).toEqual({ kind: "backed", by: "your open question" });
 
-    const timer = {
-      id: "t3",
-      title: "Check q-5 run",
-      description: "",
-    } as SessionTimer;
+    const timer = { id: "t3", title: "Check q-5 run", description: "" } as SessionTimer;
     const timed = leader([waiting("q-5", "run finishing", NOW - 3 * DAY)]);
-    expect((await describeLeaderWaits(timed, { loadQuest: done, timers: [timer] }))[0]!.state).toEqual({
-      kind: "backed",
-      by: "timer t3",
-    });
+    expect(describeLeaderWaits(timed, lookups(done, [timer]))[0]!.state).toEqual({ kind: "backed", by: "timer t3" });
   });
 
-  it("backs Main's wait for herd events while the board has work", async () => {
-    const status = waiting("main", "waiting for herd events", NOW - 3 * DAY);
-    const busy = leader([status], {
-      board: new Map([["q-1", { questId: "q-1", createdAt: 1 }]]),
-    });
-    const idle = leader([status]);
-    const load = quests({});
-    expect((await describeLeaderWaits(busy, { loadQuest: load, timers: [] }))[0]!.state.kind).toBe("backed");
-    expect((await describeLeaderWaits(idle, { loadQuest: load, timers: [] }))[0]!.state.kind).toBe("unbacked");
-  });
-
-  it("calls a wait ended when its question was answered after the mark", async () => {
-    const answered = {
+  it("calls a wait ended when its question was answered or dismissed after the mark", () => {
+    const closed = {
       id: "n-2",
       category: "needs-input",
       timestamp: NOW - 3 * DAY,
@@ -210,44 +153,39 @@ describe("describeLeaderWaits", () => {
       doneAt: NOW - 2 * DAY,
     } as SessionNotification;
     const session = leader([waiting(THREAD, "Jiayi deciding on host size", NOW - 3 * DAY)], {
-      notifications: [answered],
+      notifications: [closed],
     });
-    const [wait] = await describeLeaderWaits(session, {
-      loadQuest: quests({}),
-      timers: [],
-    });
-    expect(wait!.state).toEqual({
+    expect(describeLeaderWaits(session, lookups({}))[0]!.state).toEqual({
       kind: "ended",
-      why: "your question there was answered",
+      why: "your question there was answered or closed",
+      since: NOW - 2 * DAY,
+      finishedQuestIds: [],
     });
   });
 
-  it("calls a wait with nothing tied to it unbacked, and ignores Ready threads", async () => {
+  it("calls a wait with nothing tied to it unbacked, and skips Ready and folded-in threads", () => {
     // The quest finished before the mark, so the mark was about something else Takode cannot see.
-    const ready = {
-      ...waiting("q-8", "done", NOW - DAY),
-      kind: "ready" as const,
-      label: "Thread Ready" as const,
-    };
-    const session = leader([waiting("q-7", "three investigations in Work", NOW - 3 * DAY), ready]);
-    const waits = await describeLeaderWaits(session, {
-      loadQuest: quests({
-        "q-7": { status: "done", completedAt: NOW - 4 * DAY },
-      }),
-      timers: [],
+    const ready = { ...waiting("q-8", "done", NOW - DAY), kind: "ready" as const, label: "Thread Ready" as const };
+    const joined = waiting(THREAD, "investigating", NOW - 3 * DAY);
+    const session = leader([waiting("q-7", "three investigations in Work", NOW - 3 * DAY), ready, joined]);
+    const waits = describeLeaderWaits(session, {
+      ...lookups({ "q-7": { status: "done", completedAt: NOW - 4 * DAY } }),
+      threadPartOf: (key) => (key === THREAD ? "q-9100" : null),
     });
     expect(waits.map((wait) => [wait.threadKey, wait.state.kind])).toEqual([["q-7", "unbacked"]]);
   });
 });
 
 describe("dueLeaderWaits", () => {
-  const ended = { kind: "ended", why: "q-1 is done" } as const;
   const status = waiting("q-1", "landing", NOW - 2 * DAY, "m-1");
+  const ended = { kind: "ended", why: "q-1 is done", since: NOW - DAY, finishedQuestIds: ["q-1"] };
 
-  it("raises an ended wait once per mark, and again after the leader marks it anew", () => {
-    const wait = { threadKey: "q-1", status, questIds: ["q-1"], state: ended };
+  it("raises an ended wait once a day per mark, and at once after the leader marks it anew", () => {
+    const wait = { threadKey: "q-1", status, questIds: ["q-1"], state: ended as never };
     expect(dueLeaderWaits([wait], undefined, NOW)).toEqual([wait]);
     expect(dueLeaderWaits([wait], { "q-1": { messageId: "m-1", remindedAt: NOW - 1000 } }, NOW)).toEqual([]);
+    // Left unsettled (the turn failed or skipped it): asked again a day later.
+    expect(dueLeaderWaits([wait], { "q-1": { messageId: "m-1", remindedAt: NOW - DAY } }, NOW)).toEqual([wait]);
     const remarked = { ...wait, status: { ...status, messageId: "m-2" } };
     expect(dueLeaderWaits([remarked], { "q-1": { messageId: "m-1", remindedAt: NOW - 1000 } }, NOW)).toEqual([
       remarked,
@@ -262,10 +200,7 @@ describe("dueLeaderWaits", () => {
       state: { kind: "unbacked" } as const,
     };
     const old = { ...fresh, status };
-    const backed = {
-      ...old,
-      state: { kind: "backed", by: "q-2 in progress" } as const,
-    };
+    const backed = { ...old, state: { kind: "backed", by: "q-2 in progress" } as const };
     expect(dueLeaderWaits([fresh, backed], undefined, NOW)).toEqual([]);
     expect(dueLeaderWaits([old], { "q-1": { messageId: "m-1", remindedAt: NOW - DAY + 1 } }, NOW)).toEqual([]);
     expect(dueLeaderWaits([old], { "q-1": { messageId: "m-1", remindedAt: NOW - DAY } }, NOW)).toEqual([old]);
@@ -279,103 +214,119 @@ describe("leaderReadyForWaitCheck", () => {
     expect(leaderReadyForWaitCheck(leader([], { pendingMessages: ["hi"] }), NOW)).toBe(false);
     expect(leaderReadyForWaitCheck(leader([], { queuedTurnStarts: 1 }), NOW)).toBe(false);
     const recent = leader([], {
-      messageHistory: [
-        {
-          type: "result",
-          data: {},
-          timestamp: NOW - WAIT_CHECK_IDLE_GRACE_MS + 1,
-        } as never,
-      ],
+      messageHistory: [{ type: "result", data: {}, timestamp: NOW - WAIT_CHECK_IDLE_GRACE_MS + 1 } as never],
     });
     expect(leaderReadyForWaitCheck(recent, NOW)).toBe(false);
   });
 
-  it("leaves a leader whose last turn was interrupted alone", () => {
-    // An interrupt means the user is steering the leader; a reminder would cut in.
-    const interrupted = leader([], {
-      messageHistory: [
-        {
-          type: "result",
-          data: { stop_reason: "interrupted" },
-          timestamp: NOW - DAY,
-        } as never,
-      ],
-    });
-    expect(leaderReadyForWaitCheck(interrupted, NOW)).toBe(false);
+  it("leaves a leader whose last turn was interrupted alone, however the interrupt was recorded", () => {
+    // An interrupt means the user is steering the leader; a reminder would cut in. Claude
+    // results often carry only the `interrupted` flag Takode adds, not an interrupt stop reason.
+    for (const result of [
+      { type: "result", data: { stop_reason: "interrupted" }, timestamp: NOW - DAY },
+      { type: "result", data: { stop_reason: "end_turn" }, interrupted: true, timestamp: NOW - DAY },
+    ]) {
+      expect(leaderReadyForWaitCheck(leader([], { messageHistory: [result as never] }), NOW)).toBe(false);
+    }
   });
 });
 
-describe("sweepLeaderWaitChecks", () => {
-  function deps(overrides: Partial<Parameters<typeof sweepLeaderWaitChecks>[2]> = {}) {
-    const injected: Array<{
-      sessionId: string;
-      content: string;
-      threadKey: string;
-      source: string;
-    }> = [];
-    return {
-      injected,
-      deps: {
-        isActiveLeader: () => true,
-        loadQuest: quests({
-          "q-2920": { status: "done", completedAt: NOW - 4 * DAY },
-        }),
-        timersFor: () => [],
-        inject: (session: LeaderWaitSweepSession, message: ReturnType<typeof buildLeaderWaitReminder>) =>
-          injected.push({
-            sessionId: session.id,
-            content: message.content,
-            threadKey: message.route.threadKey,
-            source: message.agentSource.sessionId,
-          }),
-        persistSession: () => {},
-        ...overrides,
+describe("LeaderWaitChecks", () => {
+  function setup(sessions: LeaderWaitSweepSession[], overrides: Partial<LeaderWaitChecksDeps> = {}) {
+    const injected: Array<{ sessionId: string; content: string; threadKey: string }> = [];
+    const checks = new LeaderWaitChecks({
+      sessions: () => sessions,
+      listQuests: async () => [{ questId: "q-2920", status: "done", completedAt: NOW - 4 * DAY }],
+      timersFor: () => [],
+      isActiveLeader: () => true,
+      isPaused: () => false,
+      isStopping: () => false,
+      herdDeliveryPending: () => false,
+      inject: (session, content, route) => {
+        injected.push({ sessionId: session.id, content, threadKey: route.threadKey });
+        return "sent";
       },
-    };
+      persistSession: () => {},
+      ...overrides,
+    });
+    return { checks, injected };
   }
+  const landingWait = () => waiting("q-2920", "waiting for the landing queue", NOW - 5 * DAY);
 
-  it("wakes an idle leader once with the threads to settle, leaving their status alone", async () => {
-    const session = leader([waiting("q-2920", "waiting for the landing queue", NOW - 5 * DAY)]);
-    const { injected, deps: sweepDeps } = deps();
-    expect(await sweepLeaderWaitChecks([session], NOW, sweepDeps)).toEqual(["leader-1"]);
-    expect(injected).toHaveLength(1);
-    expect(injected[0]).toMatchObject({
-      threadKey: "q-2920",
-      source: THREAD_WAIT_CHECK_SOURCE.sessionId,
-    });
-    expect(injected[0]!.content).toContain("- q-2920, Waiting since");
-    expect(injected[0]!.content).toContain("q-2920 is done");
+  it("adds the ask to a delivery and records it only when the delivery was accepted", async () => {
+    const session = leader([landingWait()]);
+    const { checks } = setup([session]);
+    // Quest states are not known before the first read, so nothing is judged.
+    expect(checks.rideAlong(session, NOW)).toBeNull();
+    await checks.refresh();
+
+    const ask = checks.rideAlong(session, NOW)!;
+    expect(ask.text).toContain("- q-2920, Waiting since");
+    expect(ask.text).toContain("q-2920 is done");
+    // Not recorded yet: a failed delivery leaves the ask for the next one.
+    expect(checks.rideAlong(session, NOW)).not.toBeNull();
+    ask.record();
+    expect(checks.rideAlong(session, NOW)).toBeNull();
     expect(session.state.leaderThreadStatuses!["q-2920"]!.kind).toBe("waiting");
+  });
 
-    // Already raised for this mark: the next sweep stays quiet.
-    expect(await sweepLeaderWaitChecks([session], NOW + 60_000, sweepDeps)).toEqual([]);
+  it("wakes an idle leader alone only when no delivery carried the ask, then stays quiet", async () => {
+    const session = leader([landingWait()]);
+    const { checks, injected } = setup([session]);
+    expect(await checks.sweep(NOW)).toEqual(["leader-1"]);
+    expect(injected).toEqual([expect.objectContaining({ sessionId: "leader-1", threadKey: "q-2920" })]);
+    expect(await checks.sweep(NOW + 60_000)).toEqual([]);
     expect(injected).toHaveLength(1);
   });
 
-  it("skips sessions that are not active leaders, and busy leaders", async () => {
-    const status = waiting("q-2920", "waiting for the landing queue", NOW - 5 * DAY);
-    const notLeader = deps({ isActiveLeader: () => false });
-    expect(await sweepLeaderWaitChecks([leader([status])], NOW, notLeader.deps)).toEqual([]);
-    const busy = deps();
-    expect(await sweepLeaderWaitChecks([leader([status], { isGenerating: true })], NOW, busy.deps)).toEqual([]);
-    expect([...notLeader.injected, ...busy.injected]).toEqual([]);
+  it("does not wake a leader that is paused, about to get a herd delivery, or whose server is stopping", async () => {
+    for (const overrides of [
+      { isPaused: () => true },
+      { herdDeliveryPending: () => true },
+      { isStopping: () => true },
+      { isActiveLeader: () => false },
+    ] satisfies Partial<LeaderWaitChecksDeps>[]) {
+      const session = leader([landingWait()]);
+      const { checks, injected } = setup([session], overrides);
+      expect(await checks.sweep(NOW)).toEqual([]);
+      expect(injected).toEqual([]);
+      expect(session.state.leaderWaitReminders).toBeUndefined();
+    }
   });
-});
 
-describe("finishedQuestWaitNote", () => {
-  it("asks to settle a finished quest's thread only while it is Waiting", () => {
-    const statuses = { "q-12": waiting("q-12", "waiting for landing", NOW) };
-    expect(finishedQuestWaitNote(statuses, "q-12")).toContain(
-      'Your thread q-12 is still marked Waiting ("waiting for landing")',
-    );
-    expect(finishedQuestWaitNote(statuses, "q-13")).toBeNull();
-    const ready = {
-      "q-12": {
-        ...statuses["q-12"],
-        kind: "ready" as const,
-        label: "Thread Ready" as const,
-      },
-    };
-    expect(finishedQuestWaitNote(ready, "q-12")).toBeNull();
+  it("keeps the ask when the wake could not be delivered", async () => {
+    const session = leader([landingWait()]);
+    const { checks } = setup([session], { inject: () => "paused_queued" });
+    expect(await checks.sweep(NOW)).toEqual([]);
+    expect(session.state.leaderWaitReminders).toBeUndefined();
+  });
+
+  it("lets a just-ended wait wait for the finished quest's own news", async () => {
+    // The quest finished a moment ago, or its worker is still ending its turn: that worker's event
+    // reaches the leader soon and carries the ask, so no separate wake.
+    const recent = leader([landingWait()]);
+    const justDone = setup([recent], {
+      listQuests: async () => [{ questId: "q-2920", status: "done", completedAt: NOW - WAIT_CHECK_IDLE_GRACE_MS + 1 }],
+    });
+    expect(await justDone.checks.sweep(NOW)).toEqual([]);
+
+    const worker = { ...leader([]), id: "worker-1", isGenerating: true };
+    const owner = leader([landingWait()], { completedBoard: new Map([["q-2920", { worker: "worker-1" }]]) });
+    expect(await setup([owner, worker]).checks.sweep(NOW)).toEqual([]);
+  });
+
+  it("wakes a leader for unbacked waits only after an hour without deliveries, in one message on Main", async () => {
+    const statuses = [waiting("q-7", "investigations", NOW - 3 * DAY), waiting(THREAD, "asking", NOW - 3 * DAY)];
+    const quests = async () => [{ questId: "q-7", status: "done", completedAt: NOW - 4 * DAY }];
+    const recent = leader(statuses, {
+      messageHistory: [{ type: "result", data: {}, timestamp: NOW - UNBACKED_WAKE_QUIET_MS + 1 } as never],
+    });
+    expect(await setup([recent], { listQuests: quests }).checks.sweep(NOW)).toEqual([]);
+
+    const quiet = leader(statuses);
+    const { checks, injected } = setup([quiet], { listQuests: quests });
+    expect(await checks.sweep(NOW)).toEqual(["leader-1"]);
+    expect(injected[0]!.threadKey).toBe("main");
+    expect(injected[0]!.content).toContain("2 threads you marked Waiting");
   });
 });

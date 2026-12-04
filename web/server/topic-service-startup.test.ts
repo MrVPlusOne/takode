@@ -33,6 +33,7 @@ describe("startLibraryTopics Scribe creation", () => {
     const wsBridge = {
       getSession: (id: string) => (id === "leader" ? { id, messageHistory: [], state: {} } : undefined),
       injectUserMessage: () => "sent",
+      leaderWaits: {},
     } as unknown as WsBridge;
     const service = await startLibraryTopics({
       serverId: `scribe-host-test-${Math.random().toString(36).slice(2)}`,

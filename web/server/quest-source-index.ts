@@ -31,10 +31,15 @@ export class QuestSourceIndex {
     return this.sources.get(questId.toLowerCase());
   }
 
-  /** The quests filed from messages written in this thread, by its key (`topic:<handle>`). */
-  startedIn(threadKey: string): string[] {
+  /**
+   * The quests filed from messages written in this thread, by its key (`topic:<handle>`). Main and
+   * quest keys name one thread per leader, so pass `leaderId` to keep other leaders' quests out.
+   */
+  startedIn(threadKey: string, leaderId?: string): string[] {
     const key = threadKey.toLowerCase();
-    return [...this.sources].flatMap(([questId, source]) => (source.threadKey?.toLowerCase() === key ? [questId] : []));
+    return [...this.sources].flatMap(([questId, source]) =>
+      source.threadKey?.toLowerCase() === key && (!leaderId || source.sessionId === leaderId) ? [questId] : [],
+    );
   }
 }
 

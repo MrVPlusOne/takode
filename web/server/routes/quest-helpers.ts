@@ -25,6 +25,7 @@ export function recordQuestSource(wsBridge: WsBridge, quest: QuestmasterTask): v
 
 export function broadcastQuestUpdate(wsBridge: WsBridge, quest?: QuestmasterTask): void {
   if (quest) getTopicService()?.questChanged(quest);
+  void wsBridge.leaderWaits?.refresh();
   wsBridge.broadcastGlobal({
     type: "quest_list_updated",
     ...(quest ? { quest: buildQuestTitlePreview(quest) } : {}),

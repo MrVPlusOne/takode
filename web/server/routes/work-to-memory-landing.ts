@@ -87,15 +87,19 @@ export function createLandingQuestHandoff(deps: {
       if (!wsBridge.completeLandedQuest) throw new Error("quest completion is not available");
       await wsBridge.completeLandedQuest(questId, completion, workerSessionId);
     },
+    // The quest store just changed: read it first, so the notice carries any Waiting check it ends.
     notify: (sessionId, text, questId) =>
-      void wsBridge.injectUserMessage(
-        sessionId,
-        text,
-        LANDING_QUEUE_MESSAGE_SOURCE,
-        undefined,
-        questId ? threadRouteForTarget(questId) : undefined,
-      ),
-    sideQuestNote: (leaderSessionId, questId) => wsBridge.sideQuestNote(leaderSessionId, questId),
+      void wsBridge.leaderWaits
+        .refresh()
+        .then(() =>
+          wsBridge.injectUserMessage(
+            sessionId,
+            text,
+            LANDING_QUEUE_MESSAGE_SOURCE,
+            undefined,
+            questId ? threadRouteForTarget(questId) : undefined,
+          ),
+        ),
     commitLinks: async (questId, deliveryId) => {
       const quest = await questStore.getQuest(questId);
       const delivery = quest?.codeDeliveries?.find((item) => item.id === deliveryId);

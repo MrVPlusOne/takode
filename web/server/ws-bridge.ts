@@ -2,7 +2,9 @@ import { BrowserSocketSessionSwitches } from "./bridge/browser-socket-session-sw
 import type { QuestStartedFrom } from "./quest-types.js";
 import { sideQuestNoteFor } from "./side-quest.js";
 import * as questStore from "./quest-store.js";
-import { describeLeaderWaits, finishedQuestWaitNote, sweepLeaderWaitChecks } from "./bridge/leader-wait-check.js";
+import { LeaderWaitChecks } from "./bridge/leader-wait-check.js";
+import { serverWorkAdmission } from "./server-work-admission.js";
+import { THREAD_WAIT_CHECK_SOURCE } from "../shared/thread-wait-check.js";
 import { notifySessionSavedForArtifacts } from "./artifact-library.js";
 import { noteSessionError, noteTurnEnded, type TurnEndOutcome } from "./scribe-registry.js";
 import type { ViewportHandoffSessionState } from "../shared/viewport-handoff.js";
@@ -400,6 +402,22 @@ export class WsBridge {
   private codexQuestLifecycleChains = new Map<string, Promise<void>>();
   private leaderWaitSweep: Promise<unknown> | null = null;
   private leaderWaitSweepAt = 0;
+  /** Asks leaders to settle Waiting threads whose wait ended or that nothing will end. */
+  readonly leaderWaits = new LeaderWaitChecks({
+    sessions: () => this.sessions.values(),
+    listQuests: () => questStore.listQuests(),
+    timersFor: (id) => this.timerManager?.listTimers(id) ?? [],
+    isActiveLeader: (id) => !!this.launcher?.getSession(id)?.isOrchestrator && !this.launcher.getSession(id)?.archived,
+    isPaused: (id) => this.isSessionPaused(id),
+    isStopping: () => serverWorkAdmission.isStopping(),
+    herdDeliveryPending: (id) => {
+      const herd = this.herdEventDispatcher?.getDiagnostics(id);
+      return !!herd && (herd.debounceActive || herd.inFlightCount > 0);
+    },
+    inject: (session, content, route) =>
+      this.injectUserMessage(session.id, content, THREAD_WAIT_CHECK_SOURCE, undefined, route),
+    persistSession: (session) => this.persistSession(session as Session),
+  });
   store: SessionStore | null = null;
   recorder: RecorderManager | null = null;
   timerManager: import("./timer-manager.js").TimerManager | null = null;
@@ -1297,29 +1315,14 @@ export class WsBridge {
     return completeRows(this.sessions, questId, getQuestBoardCompletionDepsController(this));
   }
 
-  /** Ask idle leaders to settle Waiting threads whose wait ended or that nothing will end. */
+  /** Wake idle leaders whose due Waiting checks nothing else will carry. */
   private sweepLeaderWaits(now: number): void {
-    if (this.leaderWaitSweep || now - this.leaderWaitSweepAt < 2 * 60_000) return;
+    if (this.leaderWaitSweep || now - this.leaderWaitSweepAt < 60_000) return;
     this.leaderWaitSweepAt = now;
-    this.leaderWaitSweep = sweepLeaderWaitChecks(this.sessions.values(), now, {
-      isActiveLeader: (id) =>
-        !!this.launcher?.getSession(id)?.isOrchestrator && !this.launcher.getSession(id)?.archived,
-      loadQuest: (questId) => questStore.getQuest(questId),
-      timersFor: (id) => this.timerManager?.listTimers(id) ?? [],
-      inject: (session, reminder) =>
-        this.injectUserMessage(session.id, reminder.content, reminder.agentSource, undefined, reminder.route),
-      persistSession: (session) => this.persistSession(session as Session),
-    })
+    this.leaderWaitSweep = this.leaderWaits
+      .sweep(now)
       .catch((error) => console.warn("[ws-bridge] Waiting check failed:", error))
       .finally(() => (this.leaderWaitSweep = null));
-  }
-
-  /** A leader's Waiting threads and what will end each wait, for its recovery summary. */
-  describeLeaderWaits(sessionId: string): ReturnType<typeof describeLeaderWaits> {
-    const session = this.sessions.get(sessionId);
-    if (!session) return Promise.resolve([]);
-    const timers = this.timerManager?.listTimers(sessionId) ?? [];
-    return describeLeaderWaits(session, { loadQuest: (questId) => questStore.getQuest(questId), timers });
   }
 
   private sweepBoardStallWarnings(now: number): void {
@@ -1611,23 +1614,36 @@ export class WsBridge {
       options?.afterRejected?.("route_rejected");
       return "no_session";
     }
-    // Whatever reaches a leader in a side quest's thread (worker events, timers) says where
-    // the side quest's result goes, so the leader need not work it out from the rules.
-    const sideQuestNote = threadRoute ? this.sideQuestNote(sessionId, threadRoute.threadKey) : null;
+    // News a leader gets (worker events, notices, timers; not a person's message or Takode's own
+    // reminders) says where a side quest's result goes, and carries the ask to settle Waiting
+    // threads that are due, so the leader handles both in one turn.
+    const news = !!agentSource && !isSystemSourceTag(agentSource);
+    const sideQuestNote = news && threadRoute ? this.sideQuestNote(sessionId, threadRoute.threadKey) : null;
     if (sideQuestNote) content = `${content}\n\n${sideQuestNote}`;
-    // News in a finished quest's thread that the leader still marks Waiting asks it to settle the thread.
-    const routedQuest = threadRoute?.threadKey.toLowerCase();
-    const finished = routedQuest && session.completedBoard.has(routedQuest) && !session.board.has(routedQuest);
-    const waitNote = finished ? finishedQuestWaitNote(session.state.leaderThreadStatuses, routedQuest) : null;
-    if (waitNote) content = `${content}\n\n${waitNote}`;
-    return deliverProgrammaticUserMessage(session, content, agentSource, takodeHerdBatch, threadRoute, options, {
-      broadcastToBrowsers: (targetSession, message) => this.broadcastToBrowsers(targetSession, message),
-      persistSession: (targetSession) => this.persistSession(targetSession),
-      getBrowserTransportDeps: () => this.getBrowserTransportDeps(),
-      pruneStaleBoardStalledHerdBatch: (targetSession, batch) =>
-        this.pruneStaleBoardStalledHerdBatch(targetSession, batch),
-      syncBackendTypeFromLauncher: (targetSession, reason) => this.syncBackendTypeFromLauncher(targetSession, reason),
-    });
+    const leader = news && this.launcher?.getSession(sessionId)?.isOrchestrator === true;
+    const waitCheck = leader ? this.leaderWaits.rideAlong(session, Date.now()) : null;
+    if (waitCheck) content = `${content}\n\n${waitCheck.text}`;
+    const delivery = deliverProgrammaticUserMessage(
+      session,
+      content,
+      agentSource,
+      takodeHerdBatch,
+      threadRoute,
+      options,
+      {
+        broadcastToBrowsers: (targetSession, message) => this.broadcastToBrowsers(targetSession, message),
+        persistSession: (targetSession) => this.persistSession(targetSession),
+        getBrowserTransportDeps: () => this.getBrowserTransportDeps(),
+        pruneStaleBoardStalledHerdBatch: (targetSession, batch) =>
+          this.pruneStaleBoardStalledHerdBatch(targetSession, batch),
+        syncBackendTypeFromLauncher: (targetSession, reason) => this.syncBackendTypeFromLauncher(targetSession, reason),
+      },
+    );
+    if (waitCheck && delivery !== "dropped") {
+      waitCheck.record();
+      this.persistSession(session);
+    }
+    return delivery;
   }
 
   /** For a leader's side quest: where its result goes and whether it was posted (formatSideQuestNote). */
