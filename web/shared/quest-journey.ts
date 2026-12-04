@@ -52,6 +52,16 @@ export function canBoardStatusHoldWorkWait(status: string | undefined): boolean 
   return normalized === "WORKING" || normalized === "USER_CHECKPOINTING";
 }
 
+/**
+ * Whether a board row's assigned worker is on its quest: not before it starts
+ * (proposed, queued) or after it handed the change to the landing queue. The
+ * worker may be busy with other quests then, so its activity says nothing about this one.
+ */
+export function isBoardWorkerOnQuest(status: string | undefined): boolean {
+  const normalized = (status || "").trim().toUpperCase();
+  return normalized !== "PROPOSED" && normalized !== "QUEUED" && normalized !== "LANDING";
+}
+
 export interface BoardQueueWarning {
   questId: string;
   title?: string;

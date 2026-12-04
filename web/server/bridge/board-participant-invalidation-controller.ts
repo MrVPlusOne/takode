@@ -37,18 +37,25 @@ function matchingActiveRows(host: any, leaderSessionId: string, reviewerOf: numb
   );
 }
 
+function isRowWorker(host: any, row: BoardRow, workerSessionId: string, workerNum?: number): boolean {
+  return (
+    row.worker === workerSessionId ||
+    (typeof workerNum === "number" && effectiveBoardWorkerNum(host, row) === workerNum)
+  );
+}
+
 function matchingWorkerRows(
   host: any,
   leaderSessionId: string,
   workerSessionId: string,
   workerNum?: number,
 ): BoardRow[] {
-  return getBoardForSession(host.sessions, leaderSessionId).filter((row) => {
-    if (row.worker === workerSessionId) return true;
-    if (typeof workerNum !== "number") return false;
-    // A helper the row waits on is shown with the row too, so its changes refresh it as well.
-    return effectiveBoardWorkerNum(host, row) === workerNum || !!row.waitFor?.includes(`#${workerNum}`);
-  });
+  return getBoardForSession(host.sessions, leaderSessionId).filter(
+    (row) =>
+      isRowWorker(host, row, workerSessionId, workerNum) ||
+      // A helper the row waits on is shown with the row too, so its changes refresh it as well.
+      (typeof workerNum === "number" && !!row.waitFor?.includes(`#${workerNum}`)),
+  );
 }
 
 function flushPendingInvalidations(host: any, state: PendingInvalidationState): void {
@@ -82,20 +89,35 @@ function flushPendingInvalidations(host: any, state: PendingInvalidationState): 
 
 function scheduleRelationInvalidation(host: any, leaderSessionId: string, reviewerOf: number): void {
   const rows = matchingActiveRows(host, leaderSessionId, reviewerOf);
-  if (rows.length === 0) return;
+  queueInvalidation(
+    host,
+    leaderSessionId,
+    rows.map((row) => [row.questId, reviewerOf]),
+  );
+}
 
+/** Queue a leader's board rows for one coalesced refresh, each keyed to the worker it showed when queued. */
+function queueInvalidation(host: any, leaderSessionId: string, entries: Array<[string, number | string]>): void {
+  if (entries.length === 0) return;
   let state = pendingInvalidations.get(host);
   if (!state) {
     state = { byLeader: new Map(), timer: null };
     pendingInvalidations.set(host, state);
   }
   const questWorkers = state.byLeader.get(leaderSessionId) ?? new Map<string, number | string>();
-  for (const row of rows) questWorkers.set(row.questId.toLowerCase(), reviewerOf);
+  for (const [questId, worker] of entries) questWorkers.set(questId.toLowerCase(), worker);
   state.byLeader.set(leaderSessionId, questWorkers);
   if (state.timer) return;
   state.timer = setTimeout(() => flushPendingInvalidations(host, state!), INVALIDATION_DELAY_MS);
   const timerWithUnref = state.timer as ReturnType<typeof setTimeout> & { unref?: () => void };
   timerWithUnref.unref?.();
+}
+
+function rowWorkerEntries(host: any, rows: BoardRow[], fallback: string): Array<[string, number | string]> {
+  return rows.map((row) => {
+    const rowWorkerNum = effectiveBoardWorkerNum(host, row);
+    return [row.questId, typeof rowWorkerNum === "number" ? rowWorkerNum : (row.worker ?? fallback)];
+  });
 }
 
 export function scheduleBoardParticipantRefreshForSession(host: any, participantSessionId: string): void {
@@ -104,23 +126,21 @@ export function scheduleBoardParticipantRefreshForSession(host: any, participant
   if (typeof leaderSessionId !== "string" || !leaderSessionId) return;
   const workerNum = typeof launcherSession?.sessionNum === "number" ? launcherSession.sessionNum : undefined;
   const rows = matchingWorkerRows(host, leaderSessionId, participantSessionId, workerNum);
-  if (rows.length === 0) return;
+  queueInvalidation(host, leaderSessionId, rowWorkerEntries(host, rows, participantSessionId));
 
-  let state = pendingInvalidations.get(host);
-  if (!state) {
-    state = { byLeader: new Map(), timer: null };
-    pendingInvalidations.set(host, state);
+  // Rows on any leader's board that wait for one of this session's quests show it as well.
+  const ownQuests = new Set(
+    rows
+      .filter((row) => isRowWorker(host, row, participantSessionId, workerNum))
+      .map((row) => row.questId.toLowerCase()),
+  );
+  if (ownQuests.size === 0) return;
+  for (const leader of host.sessions.values() as Iterable<Session>) {
+    const waiting = getBoardForSession(host.sessions, leader.id).filter((row) =>
+      row.waitFor?.some((ref) => ownQuests.has(ref.toLowerCase())),
+    );
+    queueInvalidation(host, leader.id, rowWorkerEntries(host, waiting, participantSessionId));
   }
-  const questWorkers = state.byLeader.get(leaderSessionId) ?? new Map<string, number | string>();
-  for (const row of rows) {
-    const rowWorkerNum = effectiveBoardWorkerNum(host, row);
-    questWorkers.set(row.questId.toLowerCase(), typeof rowWorkerNum === "number" ? rowWorkerNum : participantSessionId);
-  }
-  state.byLeader.set(leaderSessionId, questWorkers);
-  if (state.timer) return;
-  state.timer = setTimeout(() => flushPendingInvalidations(host, state!), INVALIDATION_DELAY_MS);
-  const timerWithUnref = state.timer as ReturnType<typeof setTimeout> & { unref?: () => void };
-  timerWithUnref.unref?.();
 }
 
 export function broadcastGlobalAndScheduleBoardParticipantRefresh(host: any, msg: BrowserIncomingMessage): void {

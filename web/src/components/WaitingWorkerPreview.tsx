@@ -5,7 +5,7 @@ import type { SessionActivityPreview } from "../../server/session-activity-previ
 import type { BoardParticipantStatus, BoardRowSessionStatus } from "../types.js";
 import type { LeaderThreadStatus } from "../../shared/thread-status-marker.js";
 import { isQuestThreadKey } from "../../shared/thread-routing.js";
-import { formatQuestJourneyDuration, getWaitForRefKind } from "../../shared/quest-journey.js";
+import { formatQuestJourneyDuration, getWaitForRefKind, isBoardWorkerOnQuest } from "../../shared/quest-journey.js";
 import { describeSessionWaits } from "../../shared/session-waits.js";
 import { normalizeThreadKey } from "../utils/thread-projection.js";
 import { navigateToSession, navigateToSessionMessage } from "../utils/routing.js";
@@ -29,7 +29,7 @@ export interface WaitingSession {
   status: WaitingWorkerStatus;
   /** Server time the session's current turn started; null unless it is running. */
   turnStartedAt: number | null;
-  /** A helper session the row waits on (`--wait-for #N`), not the quest's owner. */
+  /** A session the row waits on (a `--wait-for #N` helper or the worker of a `q-N` quest), not the quest's owner. */
   helper: boolean;
 }
 
@@ -43,13 +43,6 @@ export interface WaitingWorkerTarget {
    */
   ownerWaits: string[];
 }
-
-/**
- * Board states in which the assigned worker is not on this quest: it has not started
- * (proposed, queued) or has handed it over and waits for the landing queue. The worker
- * may be busy with other quests then, so its activity would mislead here.
- */
-const IDLE_ROW_STATES = new Set(["PROPOSED", "QUEUED", "LANDING"]);
 
 /**
  * The quest whose tab this is, while its worker is on it: the row is on the board in an
@@ -70,7 +63,7 @@ export function resolveWaitingWorkerTarget(input: {
   if (!isQuestThreadKey(threadKey)) return null;
   const row = input.boardRows?.find((candidate) => candidate.questId.toLowerCase() === threadKey);
   if (!row || row.completedAt !== undefined) return null;
-  if (IDLE_ROW_STATES.has((row.status ?? "").trim().toUpperCase())) return null;
+  if (!isBoardWorkerOnQuest(row.status)) return null;
   const participant = input.rowStatuses?.[row.questId]?.worker;
   const workerSessionId = participant?.sessionId ?? row.worker;
   if (!workerSessionId || participant?.status === "archived") return null;

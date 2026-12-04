@@ -492,9 +492,10 @@ export function createTakodeRoutes(ctx: RouteContext) {
       };
     });
 
+  const boardRowsForQuest = (questId: string) => wsBridge.getBoardRowsForQuest(questId);
   const buildBoardRowSessionStatuses = async (rows: import("../session-types.js").BoardRow[]) => {
     if (rows.length === 0) return {};
-    return buildBoardRowSessionStatusesController(rows, getBoardStatusSessions());
+    return buildBoardRowSessionStatusesController(rows, getBoardStatusSessions(), boardRowsForQuest);
   };
 
   const broadcastBoardUpdate = (
@@ -509,6 +510,7 @@ export function createTakodeRoutes(ctx: RouteContext) {
       rowSessionStatuses: buildBoardRowSessionStatusesController(
         [...board, ...completedBoard],
         getBoardStatusSessions(),
+        boardRowsForQuest,
       ),
     } as any);
 

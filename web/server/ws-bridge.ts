@@ -58,6 +58,7 @@ import type { RecorderManager } from "./recorder.js";
 import type { ImageStore } from "./image-store.js";
 import type { CliLauncher } from "./cli-launcher.js";
 import { buildBoardRowSessionStatuses } from "./board-row-session-status.js";
+import { boardRowsForQuest } from "./bridge/board-stale-rows.js";
 import * as gitUtils from "./git-utils.js";
 import { sessionTag } from "./session-tag.js";
 import type { PerfTracer } from "./perf-tracer.js";
@@ -1387,6 +1388,10 @@ export class WsBridge {
     return isSessionPaused(this.sessions.get(sessionId));
   }
 
+  getBoardRowsForQuest(questId: string): BoardRow[] {
+    return boardRowsForQuest(this.sessions, this.launcher, questId);
+  }
+
   getBoardRowSessionStatuses(sessionId: string, board: BoardRow[], completedBoard: BoardRow[]) {
     if (board.length === 0 && completedBoard.length === 0) return {};
     const launcherSessions = this.launcher?.listSessions?.() ?? [];
@@ -1412,6 +1417,7 @@ export class WsBridge {
             cliConnected && bridgeSession?.isGenerating ? (bridgeSession.generationStartedAt ?? null) : null,
         };
       }),
+      (questId) => this.getBoardRowsForQuest(questId),
     );
   }
 

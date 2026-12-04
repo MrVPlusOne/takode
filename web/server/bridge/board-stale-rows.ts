@@ -27,6 +27,24 @@ export function preferRowsOnRunningLeaders<T extends { leaderSessionId: string }
   return running.length > 0 ? running : rows;
 }
 
+/** A quest's rows on every leader's board, preferring running leaders' rows (see `preferRowsOnRunningLeaders`). */
+export function boardRowsForQuest(
+  sessions: Map<string, PauseableSession & { id: string; board: Map<string, BoardRow> }>,
+  launcher: { getSession?: (sessionId: string) => { archived?: boolean } | null | undefined } | null | undefined,
+  questId: string,
+): BoardRow[] {
+  const normalizedQuestId = questId.toLowerCase();
+  const rows: Array<{ leaderSessionId: string; row: BoardRow }> = [];
+  for (const leader of sessions.values()) {
+    for (const row of leader.board.values()) {
+      if (row.questId.toLowerCase() === normalizedQuestId) rows.push({ leaderSessionId: leader.id, row });
+    }
+  }
+  return preferRowsOnRunningLeaders(rows, (leaderSessionId) =>
+    isBoardLeaderStopped(launcher?.getSession?.(leaderSessionId), sessions.get(leaderSessionId)),
+  ).map(({ row }) => row);
+}
+
 /**
  * Move a stale row from a stopped leader's board into its board history with
  * the removal recorded on it. Unlike `board rm`, the quest did not finish

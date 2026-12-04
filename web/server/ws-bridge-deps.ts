@@ -273,10 +273,10 @@ import {
   type UserDispatchTurnTarget,
   trackUserMessageForTurn as trackUserMessageForTurnLifecycle,
 } from "./bridge/generation-lifecycle.js";
+import { boardRowsForQuest } from "./bridge/board-stale-rows.js";
 import { stopClaudeNetworkWait } from "./bridge/claude-network-wait.js";
 import { restoreClaudeEffortAfterTurn } from "./bridge/claude-request-cut.js";
 import { CLAUDE_REQUEST_CUT_SOURCE } from "../shared/claude-request-cut.js";
-import { isBoardLeaderStopped, preferRowsOnRunningLeaders } from "./bridge/board-stale-rows.js";
 import {
   computeDiffStatsAsync as computeDiffStatsAsyncController,
   makeDefaultState,
@@ -1421,18 +1421,7 @@ export function getBoardWatchdogDeps(host: any) {
       sessionBackgroundTasks(host.sessions.get(sessionId), sessionId, options),
     backendConnected: (targetSession: unknown) => backendConnectedController(targetSession as Session),
     getBoard: (sessionId: string) => getBoardForSessionController(host.sessions, sessionId),
-    getBoardRowsForQuest: (questId: string) => {
-      const normalizedQuestId = questId.toLowerCase();
-      const rows: Array<{ leaderSessionId: string; row: BoardRow }> = [];
-      for (const targetSession of host.sessions.values() as Iterable<Session>) {
-        for (const row of targetSession.board.values() as Iterable<BoardRow>) {
-          if (row.questId.toLowerCase() === normalizedQuestId) rows.push({ leaderSessionId: targetSession.id, row });
-        }
-      }
-      return preferRowsOnRunningLeaders(rows, (leaderSessionId) =>
-        isBoardLeaderStopped(host.launcher?.getSession?.(leaderSessionId), host.sessions.get(leaderSessionId)),
-      ).map(({ row }) => row);
-    },
+    getBoardRowsForQuest: (questId: string) => boardRowsForQuest(host.sessions, host.launcher, questId),
     getCompletedBoardRowsForQuest: (questId: string) => {
       const normalizedQuestId = questId.toLowerCase();
       const rows: BoardRow[] = [];

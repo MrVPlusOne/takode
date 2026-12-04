@@ -922,7 +922,10 @@ export interface BoardParticipantStatus {
 export interface BoardRowSessionStatus {
   worker?: BoardParticipantStatus;
   reviewer?: BoardParticipantStatus | null;
-  /** Helper sessions the row waits on (`--wait-for #N`), in wait-for order; archived ones are left out. */
+  /**
+   * Sessions the row waits on, in wait-for order: `--wait-for #N` helpers and the workers of
+   * `q-N` quests still being worked on. Archived ones and the row's own worker are left out.
+   */
   helpers?: BoardParticipantStatus[];
 }
 
