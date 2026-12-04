@@ -90,6 +90,33 @@ const DAY_PILL_DAYS = [3, 1].map((days) => ({
   ),
 }));
 
+// A plain user message and one an agent sent ("via #N ..."), shown in a wide and a narrow feed.
+const USER_TIME_MESSAGES: ChatMessage[] = [
+  {
+    id: "playground-user-time-plain",
+    role: "user",
+    content: "Please check why the nightly import skipped two files and rerun it once it's fixed.",
+    timestamp: NOW - 12 * MINUTE,
+  },
+  {
+    id: "playground-user-time-via",
+    role: "user",
+    content: "Report back with the diagnosis and the options you'd consider.",
+    timestamp: NOW - 2 * MINUTE,
+    agentSource: { sessionId: "playground-leader", sessionLabel: "#3641 Personal Neon" },
+  },
+];
+
+function UserTimeFeed({ label, className }: { label: string; className: string }) {
+  return (
+    <div className={`@container/feed space-y-3 ${className}`} data-testid={`playground-user-time-${label}`}>
+      {USER_TIME_MESSAGES.map((message) => (
+        <MessageBubble key={message.id} message={message} />
+      ))}
+    </div>
+  );
+}
+
 function DayPillFeed() {
   const containerRef = useRef<HTMLDivElement>(null);
   const contentRootRef = useRef<HTMLDivElement>(null);
@@ -122,7 +149,7 @@ export function PlaygroundMessageTimingStates() {
   return (
     <Section
       title="Message Times"
-      description="Each message shows its time at its start: a small line right above it (as here, and on phones), or, in a feed with a wide enough left margin, in that margin beside the first line. Within a run on one side, a message less than 3 minutes after the last shown time shows none and takes no room. Normal feeds add the turn duration; exact time stays in the options menu. Messages not from today add their day (Yesterday, a weekday within the week, then the date), and a pill at the top of the feed names the day there whenever it isn't today."
+      description="Each message shows its time at its start: a small line right above it (as here, and on phones), or, in a feed with a wide enough left margin, in that margin beside the first line. Your own message's time starts its bubble's header in a narrow feed (phones) and sits just left of the bubble in a wider one. Within a run on one side, a message less than 3 minutes after the last shown time shows none and takes no room. Normal feeds add the turn duration; exact time stays in the options menu. Messages not from today add their day (Yesterday, a weekday within the week, then the date), and a pill at the top of the feed names the day there whenever it isn't today."
     >
       <div className="grid max-w-3xl gap-4 md:grid-cols-2">
         <Card label="Normal session">
@@ -151,6 +178,16 @@ export function PlaygroundMessageTimingStates() {
               </MessageTimeLabelContext.Provider>
             </InlineMessageTimingVisibilityContext.Provider>
           </div>
+        </Card>
+      </div>
+      <div className="mt-4 max-w-3xl">
+        <Card label="Your messages: time beside the bubble in a wide feed, in its header in a narrow one (phones)">
+          <InlineMessageTimingVisibilityContext.Provider value={false}>
+            <div className="space-y-4">
+              <UserTimeFeed label="wide" className="w-full" />
+              <UserTimeFeed label="narrow" className="max-w-[24rem] rounded-lg border border-cc-border p-2" />
+            </div>
+          </InlineMessageTimingVisibilityContext.Provider>
         </Card>
       </div>
       <div className="mt-4 grid max-w-3xl gap-4 md:grid-cols-2">

@@ -204,10 +204,11 @@ describe("MessageBubble - user messages", () => {
     expect(screen.queryByTestId("user-message-transcribed-tag")).toBeNull();
   });
 
-  it("puts the user message time on the bubble's line, just left of the bubble", () => {
+  it("puts the user message time first in the bubble, where CSS places it by feed width", () => {
     // Times sit at the start of messages so you can see how new one is before reading it.
-    // A user's time shares the bubble's line instead of taking a line of its own above it
-    // (`data-inline`): it is the bubble's sibling in the row, ahead of it, not inside it.
+    // A user's time is the bubble's first child: in a narrow feed (phones) it is the bubble's
+    // header line, so the bubble keeps its full width; in a feed at least 40rem wide, CSS moves
+    // it just left of the bubble (`.message-start-time[data-side="user"]` in index.css).
     const ts = 1700000000000;
     const msg = makeMessage({ role: "user", content: "With timestamp", timestamp: ts });
     render(<MessageBubble message={msg} />);
@@ -218,11 +219,29 @@ describe("MessageBubble - user messages", () => {
     expect(time.textContent).toBe(formatMessageTimestamp(ts));
     expect(time.classList.contains("message-start-time")).toBe(true);
     expect(time.getAttribute("data-side")).toBe("user");
-    expect(time.getAttribute("data-inline")).toBe("true");
+    // Without a "via" line it takes a short line of its own.
+    expect(time.getAttribute("data-inline")).toBeNull();
     const bubble = screen.getByTestId("user-message-bubble");
-    expect(time.compareDocumentPosition(bubble) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(bubble.contains(time)).toBe(false);
-    expect(time.nextElementSibling?.contains(bubble)).toBe(true);
+    expect(bubble.firstElementChild).toBe(time);
+  });
+
+  it("starts an agent-sent user message's via line with its time", () => {
+    // A message an agent sent already has a header line ("via #N ..."), so on phones the time
+    // shares it instead of adding a line.
+    const msg = makeMessage({
+      role: "user",
+      content: "Injected request",
+      timestamp: 1700000000000,
+      agentSource: { sessionId: "worker-1", sessionLabel: "#12 Worker" },
+    });
+    render(<MessageBubble message={msg} />);
+
+    const time = screen.getByTestId("message-time-label");
+    const badge = screen.getByTestId("agent-source-badge");
+    expect(time.getAttribute("data-inline")).toBe("true");
+    expect(time.parentElement).toBe(badge.parentElement);
+    expect(time.nextElementSibling).toBe(badge);
+    expect(screen.getByTestId("user-message-bubble").contains(time)).toBe(true);
   });
 
   it("keeps the transcribed line to the transcription marker", () => {

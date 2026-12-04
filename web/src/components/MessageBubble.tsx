@@ -472,8 +472,15 @@ function CollapsibleContent({
 }
 
 /** Badge shown on user messages injected by an agent (via takode CLI or cron).
- *  Displays a bolt icon + sender label. Click to see details / navigate to source session. */
-function AgentSourceBadge({ source }: { source: { sessionId: string; sessionLabel?: string } }) {
+ *  Displays a bolt icon + sender label. Click to see details / navigate to source session.
+ *  `time` starts the badge's line (the message's time label, see UserMessage). */
+function AgentSourceBadge({
+  source,
+  time,
+}: {
+  source: { sessionId: string; sessionLabel?: string };
+  time?: React.ReactNode;
+}) {
   const { menu, toggle, close } = useMenuButton();
 
   const label = source.sessionLabel || source.sessionId.slice(0, 8);
@@ -502,7 +509,8 @@ function AgentSourceBadge({ source }: { source: { sessionId: string; sessionLabe
   }, [source.sessionId, hasOpenableSession]);
 
   return (
-    <div className="mb-1.5">
+    <div className="mb-1.5 flex flex-wrap items-center">
+      {time}
       <button
         onClick={toggle}
         className="flex items-center gap-1 text-[10px] text-cc-muted/70 hover:text-cc-muted transition-colors cursor-pointer"
@@ -903,7 +911,10 @@ function UserMessage({
   const continued = useContinuedQuest(message, currentThreadKey);
   const mainStrips = useContext(MainQuestStripsContext);
   const namedByStrip = !!continued && mainStrips && isMainThreadKey(currentThreadKey ?? "");
-  // A pending message holds its time's place invisibly, so landing changes no layout.
+  // A pending message holds its time's place invisibly, so landing changes no layout. In a narrow
+  // feed (phones) the time starts the bubble's header, on the "via" line when there is one, so the
+  // bubble keeps its full width; in a feed at least 40rem wide it sits just left of the bubble
+  // (index.css).
   const timeLabel =
     showTimestamp && isValidMessageTimestamp(message.timestamp) ? (
       <MessageTimeLabel
@@ -911,7 +922,7 @@ function UserMessage({
         side="user"
         timestamp={message.timestamp}
         pending={!!message.pendingState}
-        inline
+        inline={!!message.agentSource}
       />
     ) : null;
 
@@ -926,13 +937,12 @@ function UserMessage({
           <span className="pointer-events-none ml-1 h-px min-w-0 flex-1 bg-gradient-to-r from-amber-300/30 to-amber-300/0" />
         </span>
       )}
-      {/* The time sits on the bubble's line, just left of it. */}
-      {timeLabel}
       <div className="relative z-10 flex min-w-0 max-w-[calc(100%_-_2rem)] flex-col items-end sm:max-w-[80%] sm:min-w-[200px]">
         <div
           data-testid="user-message-bubble"
           className="relative min-w-0 max-w-full self-stretch px-3 sm:px-4 py-2.5 rounded-[14px] rounded-br-[4px] bg-cc-user-bubble text-cc-fg"
         >
+          {!message.agentSource && timeLabel}
           <MessageThreadHeader
             threadKey={threadKey}
             onSelectThread={onSelectThread}
@@ -941,7 +951,7 @@ function UserMessage({
           {onSelectThread && !namedByStrip && (
             <MessageTopicLabel message={message} sessionId={sessionId} currentThreadKey={currentThreadKey} />
           )}
-          {message.agentSource && <AgentSourceBadge source={message.agentSource} />}
+          {message.agentSource && <AgentSourceBadge source={message.agentSource} time={timeLabel} />}
           {replyContext && <UserReplyChip previewText={replyContext.previewText} messageId={replyContext.messageId} />}
           {message.metadata?.vscodeSelection && (
             <div className="mb-2 flex">
