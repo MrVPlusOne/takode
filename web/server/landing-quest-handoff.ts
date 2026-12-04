@@ -32,7 +32,8 @@ export interface LandingQuestHandoffDeps {
   recordDelivery(input: LandedDeliveryInput): Promise<{ deliveryId: string; note?: string }>;
   /** Complete the quest with final Memory's parked completion. */
   completeQuest(questId: string, completion: ParkedQuestCompletion, workerSessionId: string): Promise<void>;
-  notify(sessionId: string, text: string): void;
+  /** Tell a session; a leader's notice about a quest names it, so it shows in that quest's thread. */
+  notify(sessionId: string, text: string, questId?: string): void;
   /** For a leader's side quest: where its result goes (the leader may otherwise post it in the quest). */
   sideQuestNote?(leaderSessionId: string, questId: string): string | null;
   /** The delivery's commit links, as `quest commit-links` prints them (none when it can't be read). */
@@ -195,6 +196,7 @@ export class LandingQuestHandoff {
             this.deps.notify(
               match.leaderSessionId,
               `${TAG} ${match.row.questId}: the landed commits were ${recorded.note}.`,
+              match.row.questId,
             );
         } catch (error) {
           this.recordFailed(entry, `could not record the landed commits as its Work delivery: ${errorText(error)}`);
@@ -233,6 +235,7 @@ export class LandingQuestHandoff {
           : [`Delivery ${landing.deliveryId}: \`quest commit-links ${questId} --delivery ${landing.deliveryId}\``]),
         ...(sideQuestNote ? [sideQuestNote] : []),
       ].join("\n"),
+      questId,
     );
   }
 
@@ -268,6 +271,7 @@ export class LandingQuestHandoff {
         "",
         `${questId} stays in Landing on your board, with a Work and a Memory occurrence added after it. Decide who fixes it and when (the Landing leader brief, ~/.companion/quest-journey-phases/landing/leader.md, covers the choices). When the fixer is ready, \`takode board advance ${questId}\` starts the next Work occurrence; the fixer restores the change with \`takode land resume ${entry.id}\`.`,
       ].join("\n"),
+      questId,
     );
   }
 
@@ -280,6 +284,7 @@ export class LandingQuestHandoff {
       this.deps.notify(
         match.leaderSessionId,
         `${TAG} ${match.row.questId}'s change landed on ${match.row.landing!.branch} (target SHAs ${targets(entry)}) but ${problem}. Takode retries every few minutes.`,
+        match.row.questId,
       );
   }
 

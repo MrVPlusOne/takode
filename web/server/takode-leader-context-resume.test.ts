@@ -1287,4 +1287,57 @@ describe("takode leader-context-resume", () => {
       }),
     ).rejects.toThrow("Session is not recognized as a leader/orchestrator session");
   });
+  // After compaction the leader no longer knows which threads it left Waiting; the recovery
+  // summary lists them, those with nothing left running first, so it can settle them.
+  it("lists Waiting threads, the ones to settle first", async () => {
+    const status = (threadKey: string, summary: string) => ({
+      kind: "waiting" as const,
+      label: "Thread Waiting" as const,
+      threadKey,
+      summary,
+      messageId: `m-${threadKey}`,
+      timestamp: 1_000,
+      updatedAt: 1_000,
+    });
+    const model = await buildLeaderContextResume({
+      leader: {
+        sessionId: "leader-session",
+        sessionNum: 7,
+        name: "Leader",
+        isOrchestrator: true,
+        messageHistory: [],
+        notifications: [],
+        board: [],
+      },
+      rowSessionStatuses: {},
+      participants: new Map(),
+      loadQuest: async () => null,
+      waitingThreads: [
+        {
+          threadKey: "q-3",
+          status: status("q-3", "pilot running"),
+          questIds: ["q-3"],
+          state: { kind: "backed", by: "q-3 in progress" },
+        },
+        {
+          threadKey: "q-2",
+          status: status("q-2", "waiting for landing"),
+          questIds: ["q-2"],
+          state: { kind: "ended", why: "q-2 is done" },
+        },
+      ],
+    });
+
+    expect(model.observed.waitingThreads).toEqual([
+      { thread: "q-3", summary: "pilot running", since: 1_000, state: "backed", detail: "q-3 in progress" },
+      { thread: "q-2", summary: "waiting for landing", since: 1_000, state: "ended", detail: "q-2 is done" },
+    ]);
+    const rendered = renderLeaderContextResumeText(model);
+    expect(rendered).toContain("Waiting threads: 2 (1 with nothing left running");
+    const ended = rendered.indexOf("- q-2 since");
+    expect(ended).toBeGreaterThan(-1);
+    expect(ended).toBeLessThan(rendered.indexOf("- q-3 since"));
+    expect(rendered).toContain('"waiting for landing" -- ended: q-2 is done');
+    expect(rendered).toContain('"pilot running" -- waits on q-3 in progress');
+  });
 });

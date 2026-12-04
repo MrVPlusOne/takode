@@ -33,6 +33,7 @@ import {
   PlaygroundMemoryGuardMessage,
   PlaygroundStoppedBackgroundTasksMessage,
   PlaygroundRequestCutMessage,
+  PlaygroundWaitingCheckMessage,
   PlaygroundLandingQueueMessage,
   PlaygroundSessionRecoveryMessage,
   PlaygroundSkillChangeMessage,
@@ -757,6 +758,9 @@ export function PlaygroundOverviewSections() {
           </Card>
           <Card label="Request cut off: continuing at a lower effort">
             <PlaygroundRequestCutMessage />
+          </Card>
+          <Card label="Waiting check: threads a leader should settle">
+            <PlaygroundWaitingCheckMessage />
           </Card>
           <Card label="Slack updates: a session's first notice">
             <PlaygroundSlackUpdatesMessage repeat={false} />

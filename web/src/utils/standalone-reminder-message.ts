@@ -20,6 +20,7 @@ import { MEMORY_GUARD_MESSAGE_SOURCE, MEMORY_GUARD_MESSAGE_TAG } from "../../sha
 import { stripInlineMarkdown } from "../../shared/markdown-plain-text.js";
 import { SLACK_UPDATES_SOURCE, SLACK_UPDATES_TAG } from "../../shared/slack-updates.js";
 import { CLAUDE_REQUEST_CUT_SOURCE, parseClaudeRequestCutNotice } from "../../shared/claude-request-cut.js";
+import { THREAD_WAIT_CHECK_SOURCE, THREAD_WAIT_CHECK_TAG } from "../../shared/thread-wait-check.js";
 
 export type SystemReminderKind =
   | "resource-lease"
@@ -34,7 +35,8 @@ export type SystemReminderKind =
   | "memory-guard"
   | "stopped-background-tasks"
   | "request-cut"
-  | "slack-updates";
+  | "slack-updates"
+  | "waiting-check";
 
 /** Color of a chip: good news, something that needs a look, or neutral system info. */
 export type SystemReminderTone = "success" | "attention" | "info";
@@ -79,7 +81,8 @@ export function isStandaloneReminderMessage(message: ReminderCandidate): boolean
     sourceId === MEMORY_GUARD_MESSAGE_SOURCE.sessionId ||
     sourceId === STOPPED_BACKGROUND_TASKS_SOURCE.sessionId ||
     sourceId === CLAUDE_REQUEST_CUT_SOURCE.sessionId ||
-    sourceId === SLACK_UPDATES_SOURCE.sessionId
+    sourceId === SLACK_UPDATES_SOURCE.sessionId ||
+    sourceId === THREAD_WAIT_CHECK_SOURCE.sessionId
   );
 }
 
@@ -121,6 +124,7 @@ export function buildSystemReminderViewModel(message: ReminderCandidate): System
     return buildStoppedBackgroundTasksReminder(message.content);
   if (sourceId === SLACK_UPDATES_SOURCE.sessionId) return buildSlackUpdatesReminder(message.content);
   if (sourceId === CLAUDE_REQUEST_CUT_SOURCE.sessionId) return buildRequestCutReminder(message.content);
+  if (sourceId === THREAD_WAIT_CHECK_SOURCE.sessionId) return buildWaitingCheckReminder(message.content);
   return null;
 }
 
@@ -334,6 +338,26 @@ function buildSlackUpdatesReminder(content: string): SystemReminderViewModel {
     ...(count ? { meta: `${count} new` } : {}),
     badge: "slack",
     tone: "info",
+    detailFacts: [],
+    detailContent: body,
+  };
+}
+
+/**
+ * Takode asks a leader to settle threads it still marks Waiting. Each thread is a "- <thread>,
+ * Waiting since ..." line; the chip names the threads.
+ */
+function buildWaitingCheckReminder(content: string): SystemReminderViewModel {
+  const body = content.startsWith(THREAD_WAIT_CHECK_TAG)
+    ? content.slice(THREAD_WAIT_CHECK_TAG.length).trimStart()
+    : content;
+  const threads = [...body.matchAll(/^- (\S+), Waiting since /gm)].map((match) => match[1]);
+  return {
+    kind: "waiting-check",
+    title: "Waiting check",
+    summary: threads.length > 0 ? threads.join(", ") : (body.split(/\r?\n/, 1)[0] ?? ""),
+    badge: "settle",
+    tone: "attention",
     detailFacts: [],
     detailContent: body,
   };

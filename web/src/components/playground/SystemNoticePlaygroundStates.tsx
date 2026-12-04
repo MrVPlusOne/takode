@@ -7,6 +7,7 @@ import { STOPPED_BACKGROUND_TASKS_SOURCE } from "../../../shared/injected-event-
 import { CLAUDE_REQUEST_CUT_SOURCE, claudeRequestCutNotice } from "../../../shared/claude-request-cut.js";
 import { stoppedBackgroundTasksNotice } from "../../../shared/stopped-background-tasks.js";
 import { formatSlackUpdatesNotice, SLACK_UPDATES_SOURCE } from "../../../shared/slack-updates.js";
+import { formatWaitingCheck, THREAD_WAIT_CHECK_SOURCE } from "../../../shared/thread-wait-check.js";
 
 const LANDING_QUEUE_SOURCE = { sessionId: "landing-queue", sessionLabel: "Landing Queue" };
 
@@ -203,6 +204,37 @@ export function PlaygroundRequestCutMessage() {
     agentSource: CLAUDE_REQUEST_CUT_SOURCE,
   };
   return <MessageBubble message={message} sessionId="playground-request-cut" showTimestamp={false} />;
+}
+
+/**
+ * Takode asks an idle leader to settle threads it still marks Waiting: one whose quest finished
+ * (with a request still unanswered) and one nothing is tied to.
+ */
+export function PlaygroundWaitingCheckMessage() {
+  const day = 24 * 60 * 60 * 1000;
+  const message: ChatMessage = {
+    id: "playground-waiting-check",
+    role: "user",
+    content: formatWaitingCheck([
+      {
+        thread: "q-12",
+        since: Date.now() - 9 * day,
+        summary: "waiting for the landing queue",
+        why: "q-12 is done",
+        pendingRequestIds: ["u41"],
+      },
+      {
+        thread: "t-34",
+        since: Date.now() - 3 * day,
+        summary: "three investigations in Work",
+        why: "no open quest, question, side quest or timer of yours is tied to it",
+        pendingRequestIds: [],
+      },
+    ]),
+    timestamp: Date.now() - 4_000,
+    agentSource: THREAD_WAIT_CHECK_SOURCE,
+  };
+  return <MessageBubble message={message} sessionId="playground-waiting-check" showTimestamp={false} />;
 }
 
 /**

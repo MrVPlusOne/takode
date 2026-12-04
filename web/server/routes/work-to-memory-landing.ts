@@ -6,6 +6,7 @@ import { upsertBoardRow } from "../bridge/board-watchdog-controller.js";
 import type { BoardRow, BoardRowLanding } from "../session-types.js";
 import type { RouteContext } from "./context.js";
 import { recordLandedDelivery } from "./landed-delivery.js";
+import { threadRouteForTarget } from "../thread-routing-metadata.js";
 import { latestWorkPhaseOccurrenceId } from "./work-evidence-context.js";
 import * as questStore from "../quest-store.js";
 import { deliveryCommitLink, projectQuestDelivery } from "../../shared/quest-delivery.js";
@@ -86,7 +87,14 @@ export function createLandingQuestHandoff(deps: {
       if (!wsBridge.completeLandedQuest) throw new Error("quest completion is not available");
       await wsBridge.completeLandedQuest(questId, completion, workerSessionId);
     },
-    notify: (sessionId, text) => void wsBridge.injectUserMessage(sessionId, text, LANDING_QUEUE_MESSAGE_SOURCE),
+    notify: (sessionId, text, questId) =>
+      void wsBridge.injectUserMessage(
+        sessionId,
+        text,
+        LANDING_QUEUE_MESSAGE_SOURCE,
+        undefined,
+        questId ? threadRouteForTarget(questId) : undefined,
+      ),
     sideQuestNote: (leaderSessionId, questId) => wsBridge.sideQuestNote(leaderSessionId, questId),
     commitLinks: async (questId, deliveryId) => {
       const quest = await questStore.getQuest(questId);

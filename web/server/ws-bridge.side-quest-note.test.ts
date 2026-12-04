@@ -89,3 +89,53 @@ describe("messages a leader gets in a side quest's thread", () => {
     expect(backend.promptTexts().at(-1)).not.toContain("side quest");
   });
 });
+
+// A quest that finished while its thread is still marked Waiting: the news about it (a worker's
+// last event, the landing notice) asks the leader to settle the thread in the same turn, since
+// nothing else would bring the leader back to it.
+describe("messages a leader gets in a finished quest's Waiting thread", () => {
+  function leaderWithFinishedQuest(rowStillActive = false) {
+    const session = bridge.getOrCreateSession("leader", "claude-sdk");
+    session.state.leaderThreadStatuses = {
+      "q-44": {
+        kind: "waiting",
+        label: "Thread Waiting",
+        threadKey: "q-44",
+        summary: "waiting for the landing queue",
+        messageId: "m-1",
+        timestamp: 5,
+        updatedAt: 5,
+      },
+    };
+    const row = { questId: "q-44", createdAt: 1, updatedAt: 1 } as BoardRow;
+    if (rowStillActive) session.board.set("q-44", row);
+    else session.completedBoard.set("q-44", row);
+    return createClaudeSdkTestBackend("leader").attach(bridge);
+  }
+
+  it("ask the leader to settle the thread", () => {
+    const backend = leaderWithFinishedQuest();
+    bridge.injectUserMessage(
+      "leader",
+      "[Landing queue] q-44 landed on main and Takode completed it.",
+      HERD,
+      undefined,
+      {
+        threadKey: "q-44",
+        questId: "q-44",
+      },
+    );
+    expect(backend.promptTexts().at(-1)).toContain(
+      'Your thread q-44 is still marked Waiting ("waiting for the landing queue") and its quest is done',
+    );
+  });
+
+  it("add nothing while the quest is still on the board", () => {
+    const backend = leaderWithFinishedQuest(true);
+    bridge.injectUserMessage("leader", "1 event from 1 session  #9 | turn_end", HERD, undefined, {
+      threadKey: "q-44",
+      questId: "q-44",
+    });
+    expect(backend.promptTexts().at(-1)).not.toContain("still marked Waiting");
+  });
+});

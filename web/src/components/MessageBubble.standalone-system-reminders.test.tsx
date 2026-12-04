@@ -8,6 +8,7 @@ import { stoppedBackgroundTasksNotice } from "../../shared/stopped-background-ta
 import { CLAUDE_REQUEST_CUT_SOURCE, claudeRequestCutNotice } from "../../shared/claude-request-cut.js";
 import { formatSlackUpdatesNotice, SLACK_UPDATES_SOURCE } from "../../shared/slack-updates.js";
 import { COMMAND_OVERRUN_MESSAGE_SOURCE, commandOverrunMessage } from "../../shared/command-overrun.js";
+import { formatWaitingCheck, THREAD_WAIT_CHECK_SOURCE } from "../../shared/thread-wait-check.js";
 
 const revertToMessageMock = vi.hoisted(() => vi.fn(async () => ({})));
 const markNotificationDoneMock = vi.hoisted(() => vi.fn(async () => ({})));
@@ -347,6 +348,34 @@ describe("MessageBubble standalone system reminder messages", () => {
     expect(chip.textContent).toContain("effort high → medium for this turn");
     fireEvent.click(chip);
     expect(screen.getByText(/provider cut it off/)).toBeTruthy();
+  });
+
+  it("renders a Waiting check as a chip naming the threads to settle", () => {
+    // Takode asks a leader to settle threads still marked Waiting; the chip lists them and the
+    // detail keeps each thread's reason and the instructions the leader acts on.
+    const msg = makeMessage({
+      content: formatWaitingCheck([
+        { thread: "q-12", since: Date.now(), summary: "landing", why: "q-12 is done", pendingRequestIds: ["u4"] },
+        {
+          thread: "t-34",
+          since: Date.now(),
+          summary: "investigating",
+          why: "nothing tied to it",
+          pendingRequestIds: [],
+        },
+      ]),
+      agentSource: THREAD_WAIT_CHECK_SOURCE,
+    });
+
+    render(<MessageBubble message={msg} showTimestamp={false} />);
+
+    const chip = screen.getByTestId("standalone-system-reminder-chip");
+    expect(chip.getAttribute("data-chip-kind")).toBe("waiting-check");
+    expect(chip.textContent).toContain("Waiting check");
+    expect(chip.textContent).toContain("q-12, t-34");
+    expect(chip.textContent).not.toContain("[Waiting check]");
+    fireEvent.click(chip);
+    expect(screen.getByText(/Unanswered requests there: u4/)).toBeTruthy();
   });
 
   it("renders landing-queue messages as collapsed chips with the outcome as a badge", () => {

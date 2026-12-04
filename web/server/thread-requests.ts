@@ -12,14 +12,26 @@ import type { BrowserIncomingMessage } from "./session-types.js";
  * looked at it) has not gone there.
  */
 export function questsOfThread(history: readonly BrowserIncomingMessage[], threadKey: string): string[] {
-  const key = normalizeThreadKey(threadKey);
-  const quests = new Set(questSources.startedIn(key));
+  return questsOfThreads(history, [threadKey]).get(normalizeThreadKey(threadKey)) ?? [];
+}
+
+/** `questsOfThread` for several threads in one pass over the history, keyed by normalized thread key. */
+export function questsOfThreads(
+  history: readonly BrowserIncomingMessage[],
+  threadKeys: Iterable<string>,
+): Map<string, string[]> {
+  const byThread = new Map<string, Set<string>>();
+  for (const threadKey of threadKeys) {
+    const key = normalizeThreadKey(threadKey);
+    byThread.set(key, new Set(questSources.startedIn(key)));
+  }
   for (const message of history) {
     if (message.type !== "user_message") continue;
     const fields = message as Parameters<typeof leaderResponseOwnerThreadKey>[0];
-    if (normalizeThreadKey(leaderResponseOriginalThreadKey(fields) ?? "") !== key) continue;
+    const quests = byThread.get(normalizeThreadKey(leaderResponseOriginalThreadKey(fields) ?? ""));
+    if (!quests) continue;
     const owner = leaderResponseOwnerThreadKey(fields);
     if (owner && /^q-\d+$/.test(owner)) quests.add(owner);
   }
-  return [...quests];
+  return new Map([...byThread].map(([key, quests]) => [key, [...quests]]));
 }

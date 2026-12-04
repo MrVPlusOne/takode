@@ -1,6 +1,8 @@
 import { BrowserSocketSessionSwitches } from "./bridge/browser-socket-session-switches.js";
 import type { QuestStartedFrom } from "./quest-types.js";
 import { sideQuestNoteFor } from "./side-quest.js";
+import * as questStore from "./quest-store.js";
+import { describeLeaderWaits, finishedQuestWaitNote, sweepLeaderWaitChecks } from "./bridge/leader-wait-check.js";
 import { notifySessionSavedForArtifacts } from "./artifact-library.js";
 import { noteSessionError, noteTurnEnded, type TurnEndOutcome } from "./scribe-registry.js";
 import type { ViewportHandoffSessionState } from "../shared/viewport-handoff.js";
@@ -396,6 +398,8 @@ export class WsBridge {
   private workerStreamCheckpointMsgTo = new Map<string, number>();
   /** Per-session serialization chain for Codex quest lifecycle reconciliation. */
   private codexQuestLifecycleChains = new Map<string, Promise<void>>();
+  private leaderWaitSweep: Promise<unknown> | null = null;
+  private leaderWaitSweepAt = 0;
   store: SessionStore | null = null;
   recorder: RecorderManager | null = null;
   timerManager: import("./timer-manager.js").TimerManager | null = null;
@@ -627,6 +631,7 @@ export class WsBridge {
       this.sweepBoardDispatchableWarnings(now);
       wakeDueSnoozedNotificationsController(this.sessions.values(), now, this.getSessionNotificationDeps());
       wakeDueThreadReminders(this.sessions.values(), now, this.getSessionNotificationDeps());
+      this.sweepLeaderWaits(now);
     }, 30_000);
     if (timer.unref) timer.unref();
   }
@@ -1292,6 +1297,31 @@ export class WsBridge {
     return completeRows(this.sessions, questId, getQuestBoardCompletionDepsController(this));
   }
 
+  /** Ask idle leaders to settle Waiting threads whose wait ended or that nothing will end. */
+  private sweepLeaderWaits(now: number): void {
+    if (this.leaderWaitSweep || now - this.leaderWaitSweepAt < 2 * 60_000) return;
+    this.leaderWaitSweepAt = now;
+    this.leaderWaitSweep = sweepLeaderWaitChecks(this.sessions.values(), now, {
+      isActiveLeader: (id) =>
+        !!this.launcher?.getSession(id)?.isOrchestrator && !this.launcher.getSession(id)?.archived,
+      loadQuest: (questId) => questStore.getQuest(questId),
+      timersFor: (id) => this.timerManager?.listTimers(id) ?? [],
+      inject: (session, reminder) =>
+        this.injectUserMessage(session.id, reminder.content, reminder.agentSource, undefined, reminder.route),
+      persistSession: (session) => this.persistSession(session as Session),
+    })
+      .catch((error) => console.warn("[ws-bridge] Waiting check failed:", error))
+      .finally(() => (this.leaderWaitSweep = null));
+  }
+
+  /** A leader's Waiting threads and what will end each wait, for its recovery summary. */
+  describeLeaderWaits(sessionId: string): ReturnType<typeof describeLeaderWaits> {
+    const session = this.sessions.get(sessionId);
+    if (!session) return Promise.resolve([]);
+    const timers = this.timerManager?.listTimers(sessionId) ?? [];
+    return describeLeaderWaits(session, { loadQuest: (questId) => questStore.getQuest(questId), timers });
+  }
+
   private sweepBoardStallWarnings(now: number): void {
     sweepBoardStallWarningsController(this.sessions.values(), now, this.getBoardWatchdogDeps());
   }
@@ -1585,6 +1615,11 @@ export class WsBridge {
     // the side quest's result goes, so the leader need not work it out from the rules.
     const sideQuestNote = threadRoute ? this.sideQuestNote(sessionId, threadRoute.threadKey) : null;
     if (sideQuestNote) content = `${content}\n\n${sideQuestNote}`;
+    // News in a finished quest's thread that the leader still marks Waiting asks it to settle the thread.
+    const routedQuest = threadRoute?.threadKey.toLowerCase();
+    const finished = routedQuest && session.completedBoard.has(routedQuest) && !session.board.has(routedQuest);
+    const waitNote = finished ? finishedQuestWaitNote(session.state.leaderThreadStatuses, routedQuest) : null;
+    if (waitNote) content = `${content}\n\n${waitNote}`;
     return deliverProgrammaticUserMessage(session, content, agentSource, takodeHerdBatch, threadRoute, options, {
       broadcastToBrowsers: (targetSession, message) => this.broadcastToBrowsers(targetSession, message),
       persistSession: (targetSession) => this.persistSession(targetSession),

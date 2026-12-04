@@ -50,7 +50,7 @@ function harness(status: "MEMORY" | "LANDING" = "MEMORY") {
     submittedAt: 1,
     state: "pending",
   };
-  const messages: { session: string; text: string }[] = [];
+  const messages: { session: string; text: string; questId?: string }[] = [];
   const recordDelivery = vi.fn<LandingQuestHandoffDeps["recordDelivery"]>(async () => ({ deliveryId: "d-1" }));
   const completeQuest = vi.fn<LandingQuestHandoffDeps["completeQuest"]>(async () => {
     rows.delete("q-1");
@@ -67,7 +67,7 @@ function harness(status: "MEMORY" | "LANDING" = "MEMORY") {
     workOccurrenceId: async (leader, row) => `board-${leader}-${row.createdAt}:p1`,
     recordDelivery,
     completeQuest,
-    notify: (session, text) => void messages.push({ session, text }),
+    notify: (session, text, questId) => void messages.push({ session, text, ...(questId ? { questId } : {}) }),
     commitLinks,
     sideQuestNote,
   });
@@ -120,6 +120,9 @@ describe("landing quest hand-off", () => {
     });
     expect(h.completeQuest).toHaveBeenCalledWith("q-1", completion, "worker");
     expect(h.messages.at(-1)!.text).toContain("Delivery d-1: `quest commit-links q-1 --delivery d-1`");
+    // Leader notices about a quest go to that quest's thread, where a Waiting mark for it sits.
+    const leaderNotices = h.messages.filter((message) => message.session === "leader");
+    expect(leaderNotices.map((message) => message.questId)).toEqual(["q-1", "q-1"]);
   });
 
   it("puts the delivery's commit links in the leader's landed notice", async () => {
@@ -206,6 +209,8 @@ describe("landing quest hand-off", () => {
     );
     expect(h.messages.map((message) => message.session)).toEqual(["worker"]);
     expect(h.messages[0]!.text).toContain("Finish Memory as usual");
+    // A worker has no threads: its notices carry no quest route.
+    expect(h.messages[0]).not.toHaveProperty("questId");
     // A repeated report of the same outcome changes nothing.
     expect(await h.handoff.entryResolved(h.setEntry({ state: "bounced" }))).toBe(true);
     expect(h.messages).toHaveLength(1);

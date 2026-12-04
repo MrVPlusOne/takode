@@ -9,6 +9,8 @@ import type { QuestmasterTask } from "./quest-types.js";
 import { hasQuestReviewMetadata, isQuestReviewInboxUnread } from "./quest-types.js";
 import { indexedLiveQuestFeedbackEntries } from "../shared/quest-feedback.js";
 import { findTurnBoundaries } from "./takode-messages.js";
+import type { LeaderWait, LeaderWaitState } from "./bridge/leader-wait-check.js";
+import { threadAddress } from "../shared/topic-thread-key.js";
 import {
   QUEST_JOURNEY_HINTS,
   getQuestJourneyCurrentPhaseId,
@@ -51,6 +53,19 @@ export interface LeaderContextResumeInput {
   rowSessionStatuses: Record<string, BoardRowSessionStatus>;
   participants: Map<string, LeaderContextResumeParticipant>;
   loadQuest: (questId: string) => Promise<QuestmasterTask | null>;
+  /** Threads the leader marks Waiting, with what will end each wait (`describeLeaderWaits`). */
+  waitingThreads?: LeaderWait[];
+}
+
+/** A thread the leader marks Waiting, and what will end the wait. */
+export interface LeaderContextResumeWaitingThread {
+  /** The thread's address (`q-12`, `t-34`, `main`). */
+  thread: string;
+  summary: string;
+  since: number;
+  /** "backed": something will bring news (`detail` says what); "ended" / "unbacked": settle it. */
+  state: LeaderWaitState["kind"];
+  detail?: string;
 }
 
 export interface LeaderContextResumeNotificationObservation {
@@ -167,6 +182,7 @@ export interface LeaderContextResumeModel {
     interruptedDirectUserWork: LeaderContextResumeInterruptedDirectUserWorkObservation[];
     reviewNotificationQuests: LeaderContextResumeReviewNotificationQuestObservation[];
     recentCompletedBoardQuests?: LeaderContextResumeCompletedBoardQuestObservation[];
+    waitingThreads?: LeaderContextResumeWaitingThread[];
     activeBoardQuests: LeaderContextResumeQuestObservation[];
     warnings: string[];
   };
@@ -1110,6 +1126,7 @@ export async function buildLeaderContextResume(input: LeaderContextResumeInput):
       interruptedDirectUserWork,
       reviewNotificationQuests: observedReviewNotificationQuests,
       recentCompletedBoardQuests,
+      waitingThreads: (input.waitingThreads ?? []).map(observeWaitingThread),
       activeBoardQuests: observedQuests,
       warnings: [...warnings],
     },
@@ -1223,6 +1240,8 @@ export function renderLeaderContextResumeText(model: LeaderContextResumeModel): 
     }
   }
 
+  lines.push("", ...renderWaitingThreads(model.observed.waitingThreads ?? []));
+
   const representedReviewQuestIds = new Set(reviewNotificationQuests.map((quest) => quest.questId));
   const extraNotifications = model.observed.unresolvedNotifications.filter((notification) => {
     if (notification.category === "needs-input") return false;
@@ -1313,4 +1332,37 @@ export function renderLeaderContextResumeText(model: LeaderContextResumeModel): 
   }
 
   return lines.join("\n");
+}
+
+function observeWaitingThread(wait: LeaderWait): LeaderContextResumeWaitingThread {
+  const detail =
+    wait.state.kind === "backed" ? wait.state.by : wait.state.kind === "ended" ? wait.state.why : undefined;
+  return {
+    thread: threadAddress(wait.threadKey),
+    summary: wait.status.summary,
+    since: wait.status.timestamp,
+    state: wait.state.kind,
+    ...(detail ? { detail } : {}),
+  };
+}
+
+/** Waiting threads, those to settle first: after compaction the leader cannot otherwise know them. */
+function renderWaitingThreads(waits: LeaderContextResumeWaitingThread[]): string[] {
+  if (waits.length === 0) return ["Waiting threads: none"];
+  const toSettle = waits.filter((wait) => wait.state !== "backed");
+  const settleNote =
+    toSettle.length > 0
+      ? ` (${toSettle.length} with nothing left running: post what the user still needs there, then mark Ready, or re-mark Waiting naming what it waits on)`
+      : "";
+  const lines = [`Waiting threads: ${waits.length}${settleNote}`];
+  for (const wait of [...toSettle, ...waits.filter((candidate) => candidate.state === "backed")]) {
+    const state =
+      wait.state === "backed"
+        ? `waits on ${wait.detail}`
+        : wait.state === "ended"
+          ? `ended: ${wait.detail}`
+          : "nothing tied to it";
+    lines.push(`- ${wait.thread} since ${formatTimestamp(wait.since)}: "${wait.summary}" -- ${state}`);
+  }
+  return lines;
 }
