@@ -420,6 +420,24 @@ describe("WaitingWorkerPreview", () => {
     }
   });
 
+  it("marks every card under the Waiting chip as a status card", async () => {
+    // Over a scenic painting the footer floats and only what sits on it gets paper: the scenic
+    // stylesheet gives each [data-thread-status-card] a sheet. The waited-on quests card once
+    // lacked one and its see-through tint left its text on the bare painting. A working owner
+    // shows both cards, so every footer child after the chip row must carry the marker.
+    setLeaderState({
+      rows: [boardRow({ waitFor: ["q-5"] }), boardRow({ questId: "q-5", title: "Review the redesign" })],
+    });
+    render(<FeedFooterHost />);
+    await screen.findByTestId("waiting-on-quests");
+    const cards = [...screen.getByTestId("turn-thread-status-footer").children].slice(1);
+    expect(cards.map((card) => card.getAttribute("data-testid"))).toEqual([
+      "waiting-on-quests",
+      "waiting-worker-preview",
+    ]);
+    for (const card of cards) expect(card).toHaveAttribute("data-thread-status-card");
+  });
+
   it("shows the quests an idle owner waits on, each opening its thread", async () => {
     // The q-3319 case: the owner sat idle "waiting for q-3419" while that quest's worker
     // worked. The tab now lists q-3419 with where it stands; its own tab shows its worker.

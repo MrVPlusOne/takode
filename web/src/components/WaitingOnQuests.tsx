@@ -30,6 +30,7 @@ export function WaitingOnQuests({ questIds }: { questIds: readonly string[] }) {
     <section
       className="w-full max-w-2xl rounded-lg border border-l-2 border-cc-border/70 border-l-cc-warning/70 bg-cc-warning/[0.06] px-2.5 py-1.5 font-sans-ui"
       aria-label={`Waiting on ${questIds.join(", ")}`}
+      data-thread-status-card
       data-testid="waiting-on-quests"
     >
       <div className="flex items-center gap-1.5 text-[11px] font-medium text-cc-fg/80">
