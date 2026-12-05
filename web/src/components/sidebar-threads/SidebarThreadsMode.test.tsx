@@ -529,6 +529,28 @@ describe("SidebarThreadsMode", () => {
     expect((screen.getByTestId("threads-mode-leader-rename") as HTMLInputElement).value).toBe("Daily");
   });
 
+  it("opens the session cards' hover card for a leader row, not a plain tooltip", () => {
+    // Jiayi (Dec 4): leader rows showed only a "Name: Home" tooltip here, while the other views
+    // show the leader's session card. The row now asks the Sidebar for that same card.
+    const onHoverStart = vi.fn();
+    const onHoverEnd = vi.fn();
+    render(
+      <SidebarThreadsMode
+        data={{ leaders: LEADERS, others: [] }}
+        currentSessionId={null}
+        onOpened={() => {}}
+        otherSessions={() => null}
+        sessionRowProps={{ onHoverStart, onHoverEnd } as never}
+      />,
+    );
+    const row = screen.getAllByTestId("threads-mode-leader")[1]!;
+    expect(row.getAttribute("title")).toBeNull();
+    fireEvent.mouseEnter(row);
+    expect(onHoverStart).toHaveBeenCalledWith("msi", expect.anything());
+    fireEvent.mouseLeave(row);
+    expect(onHoverEnd).toHaveBeenCalled();
+  });
+
   it("opens a leader's Home from New, its message box ready for a new thread, and closes the panel", () => {
     // Jiayi (Nov 1): New with a leader landed on the leader's last thread (a bare leader address
     // restores it), not on a new thread. It now names Home outright and asks Home's message box,

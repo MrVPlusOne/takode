@@ -194,7 +194,6 @@ describe("SessionHoverCard", () => {
         sessionName="Safe Hover"
         sessionPreview="Preview text"
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -223,7 +222,6 @@ describe("SessionHoverCard", () => {
         sessionName="Stale hover"
         sessionPreview="Stale preview"
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -252,7 +250,6 @@ describe("SessionHoverCard", () => {
         sessionName="Projected no-quest worker"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -277,7 +274,6 @@ describe("SessionHoverCard", () => {
         sessionName="Projected timer"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -297,7 +293,6 @@ describe("SessionHoverCard", () => {
         sessionName="Timed Hover"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -325,7 +320,6 @@ describe("SessionHoverCard", () => {
         sessionName="Lease Hover"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -350,7 +344,6 @@ describe("SessionHoverCard", () => {
         sessionName="Running Hover"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -377,7 +370,6 @@ describe("SessionHoverCard", () => {
         sessionName="Needs Input Hover"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -404,7 +396,6 @@ describe("SessionHoverCard", () => {
         sessionName="Unread Hover"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -432,7 +423,6 @@ describe("SessionHoverCard", () => {
         sessionName="Muted Hover"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -466,7 +456,6 @@ describe("SessionHoverCard", () => {
         sessionName="Cleared Hover"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -499,7 +488,6 @@ describe("SessionHoverCard", () => {
         sessionName="Cleared Unread Hover"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -554,7 +542,6 @@ describe("SessionHoverCard", () => {
         sessionName="Selected Leader Hover"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -602,7 +589,6 @@ describe("SessionHoverCard", () => {
         sessionName="Closed Leader Hover"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -628,7 +614,6 @@ describe("SessionHoverCard", () => {
         sessionName="Cleared Attention Hover"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -689,7 +674,6 @@ describe("SessionHoverCard", () => {
         sessionName="Leader Hover"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -726,7 +710,6 @@ describe("SessionHoverCard", () => {
         sessionName="Projected Review Hover"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -752,7 +735,6 @@ describe("SessionHoverCard", () => {
         sessionName="Projected Input Hover"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -779,7 +761,6 @@ describe("SessionHoverCard", () => {
         sessionName="Projected Muted Hover"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -796,7 +777,6 @@ describe("SessionHoverCard", () => {
         sessionName="Projected Clear Hover"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -833,7 +813,6 @@ describe("SessionHoverCard", () => {
         sessionName="Archived Attention Hover"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -856,7 +835,6 @@ describe("SessionHoverCard", () => {
         sessionName="Permission Hover"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -879,7 +857,6 @@ describe("SessionHoverCard", () => {
         sessionName="Error Hover"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -909,7 +886,6 @@ describe("SessionHoverCard", () => {
         sessionName="Leader context"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -941,7 +917,6 @@ describe("SessionHoverCard", () => {
         sessionName="Explain Codex Session Steering"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -985,7 +960,6 @@ describe("SessionHoverCard", () => {
         sessionName="Explain Codex Session Steering"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -1020,7 +994,6 @@ describe("SessionHoverCard", () => {
         sessionName="Bold Cedar"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -1078,7 +1051,6 @@ describe("SessionHoverCard", () => {
         sessionName="Bold Cedar"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -1101,7 +1073,6 @@ describe("SessionHoverCard", () => {
         sessionName="Backend Turn Count"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -1131,7 +1102,6 @@ describe("SessionHoverCard", () => {
         sessionName="Backend Turn Count"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -1173,7 +1143,6 @@ describe("SessionHoverCard", () => {
         sessionName="Explain Codex Session Steering"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -1200,7 +1169,6 @@ describe("SessionHoverCard", () => {
         sessionName="Explain Claude Session Metrics"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -1232,7 +1200,6 @@ describe("SessionHoverCard", () => {
         sessionName="Projected Backend Test"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -1258,7 +1225,6 @@ describe("SessionHoverCard", () => {
         sessionName="Explain Claude Session Metrics"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -1282,7 +1248,6 @@ describe("SessionHoverCard", () => {
         sessionName="Fix hover card path layout"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -1309,7 +1274,6 @@ describe("SessionHoverCard", () => {
         sessionName="Archived worker"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -1334,7 +1298,6 @@ describe("SessionHoverCard", () => {
         sessionName="Archived worker"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -1443,7 +1406,6 @@ describe("SessionHoverCard", () => {
               triggerMessageId: "msg-legacy-leader-task",
             },
           ]}
-          cliSessionId="cli-1"
           anchorRect={new DOMRect(120, 80, 200, 40)}
           onMouseEnter={() => {}}
           onMouseLeave={() => {}}
@@ -1542,7 +1504,6 @@ describe("SessionHoverCard", () => {
         sessionName="Torchflow Leader"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-1"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}
@@ -1575,7 +1536,6 @@ describe("SessionHoverCard", () => {
         sessionName="Other Leader"
         sessionPreview={undefined}
         taskHistory={undefined}
-        cliSessionId="cli-2"
         anchorRect={new DOMRect(120, 80, 200, 40)}
         onMouseEnter={() => {}}
         onMouseLeave={() => {}}

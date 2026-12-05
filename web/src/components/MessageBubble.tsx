@@ -712,7 +712,6 @@ function HerdEventEntry({
           sessionName={resolvedNavigation?.sidebarItem.name}
           sessionPreview={resolvedNavigation?.sidebarItem.lastMessagePreview || undefined}
           taskHistory={hoverTaskHistory}
-          cliSessionId={sdkInfo?.cliSessionId}
           anchorRect={hoverRect}
           onMouseEnter={handleHoverCardEnter}
           onMouseLeave={handleHoverCardLeave}

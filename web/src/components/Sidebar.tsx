@@ -1244,7 +1244,6 @@ export function Sidebar({
               sessionName={s.name ?? undefined}
               sessionPreview={s.lastMessagePreview || undefined}
               taskHistory={sessionTaskHistory.get(hoveredSession.sessionId)}
-              cliSessionId={sdkSessions.find((sdk) => sdk.sessionId === hoveredSession.sessionId)?.cliSessionId}
               anchorRect={hoveredSession.rect}
               onMouseEnter={handleHoverCardEnter}
               onMouseLeave={handleHoverCardLeave}

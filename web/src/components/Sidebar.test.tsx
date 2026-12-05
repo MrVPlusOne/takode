@@ -1622,7 +1622,9 @@ describe("Sidebar", { timeout: 10000 }, () => {
     });
   });
 
-  it("hover card shows both session IDs and created time", async () => {
+  it("hover card leaves out raw session IDs and the created time", async () => {
+    // The user found the card too dense with these (Dec 4, 2026); the session's details panel
+    // still shows them, so the card stops repeating them.
     const createdAt = 1700000000000;
     const session = makeSession("s1");
     const sdk = makeSdkSession("s1", { cliSessionId: "cli-abc-123", createdAt });
@@ -1636,11 +1638,10 @@ describe("Sidebar", { timeout: 10000 }, () => {
     const sessionButton = screen.getByText("claude-sonnet-4-5-20250929").closest("button")!;
     fireEvent.mouseEnter(sessionButton);
 
-    await waitFor(() => {
-      expect(screen.getByTitle("s1")).toBeInTheDocument();
-      expect(screen.getByTitle("cli-abc-123")).toBeInTheDocument();
-      expect(screen.getByTitle(new Date(createdAt).toLocaleString())).toBeInTheDocument();
-    });
+    const card = await screen.findByTestId("session-hover-card");
+    expect(card.textContent).not.toContain("cli-abc-123");
+    expect(card.textContent).not.toContain(new Date(createdAt).toLocaleString());
+    expect(within(card).queryByTitle("s1")).toBeNull();
   });
 
   it("reviewer badge hover switches the hover card to the reviewer session", async () => {
@@ -1678,18 +1679,18 @@ describe("Sidebar", { timeout: 10000 }, () => {
     const parentButton = screen.getByText("Parent Session").closest("button")!;
     fireEvent.mouseEnter(parentButton);
 
+    // The card names the session it describes in its header.
     await waitFor(() => {
-      expect(screen.getByTitle("parent-1")).toBeInTheDocument();
+      expect(screen.getByTestId("session-hover-card").textContent).toContain("Parent Session");
     });
 
     fireEvent.mouseEnter(within(parentButton).getByTestId("session-reviewer-badge"));
 
     await waitFor(() => {
-      expect(screen.getByTitle("reviewer-1")).toBeInTheDocument();
-      expect(screen.getByTitle("cli-reviewer-1")).toBeInTheDocument();
+      expect(screen.getByTestId("session-hover-card").textContent).toContain("Reviewer Session");
     });
 
-    expect(screen.queryByTitle("parent-1")).toBeNull();
+    expect(screen.getByTestId("session-hover-card").textContent).not.toContain("Parent Session");
   });
 
   it("shows a bounded task-history scroller in session hover card", async () => {
