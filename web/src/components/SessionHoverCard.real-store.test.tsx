@@ -149,7 +149,6 @@ describe("SessionHoverCard with the real store", () => {
             sessionName="Worker Hover Demo"
             sessionPreview="Worker is implementing the active quest hover fixture"
             taskHistory={taskHistory}
-            cliSessionId="cli-worker-hover"
             anchorRect={new DOMRect(120, 80, 200, 40)}
             onMouseEnter={() => {}}
             onMouseLeave={() => {}}
@@ -260,7 +259,6 @@ describe("SessionHoverCard with the real store", () => {
               triggerMessageId: "leader-task",
             },
           ]}
-          cliSessionId="cli-leader"
           anchorRect={new DOMRect(120, 80, 200, 40)}
           onMouseEnter={() => {}}
           onMouseLeave={() => {}}

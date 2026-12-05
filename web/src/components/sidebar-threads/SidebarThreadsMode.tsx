@@ -743,12 +743,18 @@ function LeaderRow({
       type="button"
       onClick={onOpen}
       {...longPress.handlers}
+      // The session card the leader shows in the other views (Jiayi, Dec 4: its threads are on its
+      // Home, one click away, so the card tells about the session instead).
+      onMouseEnter={(event) => {
+        if (!longPress.isSuppressingMouse())
+          props?.onHoverStart?.(leader.id, event.currentTarget.getBoundingClientRect());
+      }}
+      onMouseLeave={() => props?.onHoverEnd?.()}
       style={longPress.pressStyle}
       className={`flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors cursor-pointer ${
         current ? "bg-cc-active" : "hover:bg-cc-hover"
       }`}
       aria-current={current ? "page" : undefined}
-      title={`${leader.name ?? "Leader"}: Home`}
       data-testid="threads-mode-leader"
     >
       {leader.leaderProfilePortrait && <LeaderProfilePortraitImage portrait={leader.leaderProfilePortrait} size="lg" />}

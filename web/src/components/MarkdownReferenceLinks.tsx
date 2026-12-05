@@ -116,7 +116,6 @@ function SessionReferenceCard({ sessionNum, ...card }: CardProps & { sessionNum:
       sessionName={navigation.sidebarItem.name}
       sessionPreview={navigation.sidebarItem.lastMessagePreview || undefined}
       taskHistory={taskHistory}
-      cliSessionId={sdkInfo.cliSessionId}
       {...card}
     />
   );

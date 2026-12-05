@@ -922,8 +922,8 @@ describe("MarkdownContent quest links", () => {
 
     // The active quest is one row that jumps to the quest's thread (or its details without a leader).
     expect(await screen.findByTestId("session-hover-active-quest")).toBeTruthy();
-    expect(screen.getByTestId("session-hover-active-quest-open").textContent).toContain("q-42");
-    expect(screen.getByText("Fix auth race condition")).toBeTruthy();
+    // Its title names it; the raw quest ID is left out of the card (the user, Dec 4, 2026).
+    expect(screen.getByTestId("session-hover-active-quest-open").textContent).toBe("Fix auth race condition");
   });
 
   it("omits quest and session cross-link rows when no owner or active quest exists", async () => {

@@ -231,7 +231,6 @@ export function useSessionHoverCard({
           {...cardProps}
           sessionPreview={sessionItem.lastMessagePreview || undefined}
           taskHistory={taskHistory}
-          cliSessionId={sdkInfo?.cliSessionId}
           zIndexClassName={zIndexClassName}
         />
       );
