@@ -21,6 +21,14 @@ describe("parseVisualBlock", () => {
     expect(block.caption).toBe("Figure 1. Each stage narrows.");
   });
 
+  it("reads the external: sites a visual may load from, keeping only https origins", () => {
+    const block = parseVisualBlock(
+      "alt: A\nexternal: https://cdn.example/npm/d3 http://plain.example, https://img.example\n---\n<div></div>",
+    );
+    expect(block.external).toEqual(["https://cdn.example", "https://img.example"]);
+    expect(parseVisualBlock("alt: A\n---\n<div></div>").external).toBeUndefined();
+  });
+
   it("treats a body without a header as plain HTML, even when it contains ---", () => {
     // A horizontal rule or a Mermaid edge in the HTML must not be mistaken for the header separator.
     const source = "<p>a</p>\n---\n<p>b</p>";
@@ -76,6 +84,33 @@ describe("buildVisualDocument", () => {
     expect(live).toContain("https://t.example/visual-kit/lib/mermaid.min.js");
     expect(snapshot).not.toContain("mermaid.min.js");
     expect(live).toContain('<html class="dark" data-tk-mode="live">');
+  });
+
+  it("puts its content policy before anything the visual writes, allowing only Takode's helpers and its external sites", () => {
+    // A visual can add a stricter policy of its own but never loosen one that comes first.
+    const doc = buildVisualDocument({
+      html: '<meta http-equiv="Content-Security-Policy" content="default-src *"><div></div>',
+      theme: "light",
+      mode: "live",
+      assetBase: "https://t.example",
+      frameId: "v1",
+      external: ["https://cdn.example"],
+    });
+    const policy = /<meta http-equiv="Content-Security-Policy" content="([^"]*)">/.exec(doc)![1]!;
+    expect(doc.indexOf(policy)).toBeLessThan(doc.indexOf("<body>"));
+    expect(policy).toContain("default-src 'none'");
+    expect(policy).toContain(
+      "script-src 'unsafe-inline' 'unsafe-eval' https://t.example/visual-kit/lib/ https://cdn.example",
+    );
+    expect(policy).toContain("connect-src data: blob: https://cdn.example");
+    const plain = buildVisualDocument({
+      html: "",
+      theme: "light",
+      mode: "live",
+      assetBase: "https://t.example",
+      frameId: "v1",
+    });
+    expect(plain).toContain(`connect-src data: blob:"`);
   });
 
   it("gives every frame the kit's arrowhead, so SVG arrows need no definitions of their own", () => {

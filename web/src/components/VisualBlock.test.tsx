@@ -13,6 +13,10 @@ vi.mock("../utils/visual-isolation.js", () => ({
   detectVisualIsolation: () => Promise.resolve(isolation),
   visualModeOverride: () => null,
 }));
+// The page link's own encoding is tested in visual-page.test.ts.
+vi.mock("../utils/visual-page.js", () => ({
+  visualPageUrl: () => Promise.resolve("https://t.example/visual-page#encoded"),
+}));
 
 const KIT_VISUAL =
   'title: Two stages\nalt: Bake, then filter.\n---\n<div class="tk-flow"><div class="tk-box">Bake</div><div class="tk-box">Filter</div></div>';
@@ -20,27 +24,14 @@ const CHART_VISUAL =
   'title: Gains\nalt: T7 leads.\n---\n<script type="application/json" class="tk-chart">{"mark":"point"}</script>';
 
 describe("planVisual", () => {
-  it("runs every visual live the first time, checking scripted ones with the server where frames share the page's process", () => {
+  it("runs scripted visuals live only where frames have their own process", () => {
     // Desktop Chrome isolates frames, so scripted visuals run live straight away.
     expect(planVisual({ isolation: "isolated", usesScripts: true, stopped: false, forced: false })).toBe("live");
-    // iPhone: the server draws it first; it runs only if that went well.
-    expect(planVisual({ isolation: "shared", usesScripts: true, stopped: false, forced: false })).toBe("checked");
+    // iPhone: a visual's code would run in Takode's own process, where a hang freezes Takode, so
+    // it never runs inside Takode; the server's still picture shows and Open runs it in its own tab.
+    expect(planVisual({ isolation: "shared", usesScripts: true, stopped: false, forced: false })).toBe("still");
     // A visual that runs no code looks the same either way.
     expect(planVisual({ isolation: "shared", usesScripts: false, stopped: false, forced: false })).toBe("still");
-  });
-
-  it("shows a diagram as the server drew it where frames share the page's process", () => {
-    // A Mermaid diagram runs no code of its own: running its helper inside the iPhone's page would
-    // only cost a heavy script for the same picture. Charts and agent scripts still run.
-    expect(
-      planVisual({ isolation: "shared", usesScripts: true, interactive: false, stopped: false, forced: false }),
-    ).toBe("still");
-    expect(
-      planVisual({ isolation: "shared", usesScripts: true, interactive: true, stopped: false, forced: false }),
-    ).toBe("checked");
-    expect(
-      planVisual({ isolation: "isolated", usesScripts: true, interactive: false, stopped: false, forced: false }),
-    ).toBe("live");
   });
 
   it("shows a still picture once a visual was stopped on this device, until the user taps Run", () => {
@@ -170,7 +161,27 @@ describe("VisualBlock", () => {
     vi.unstubAllGlobals();
   });
 
-  it("doesn't run a scripted visual by itself when the server's check found it never finishes", async () => {
+  it("shows an interactive visual as the server's still picture with Open where frames share Takode's process", async () => {
+    // The iPhone case: the agent's scripts must never run inside Takode, where a tap that starts
+    // an endless loop would freeze the app. Open runs the visual in its own tab instead of Run.
+    const fetchMock = vi.fn(async () =>
+      Response.json({ status: "ok", elementCount: 3, snapshotHtml: "<svg data-server-still></svg>" }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(<VisualBlock source={CHART_VISUAL} />);
+    await act(async () => {});
+    expect((await screen.findByTestId("visual-block-frame")).getAttribute("srcdoc")).toContain("data-server-still");
+    const open = await screen.findByRole("link", { name: "Open" });
+    expect(open.getAttribute("href")).toBe("https://t.example/visual-page#encoded");
+    // A new tab without a handle back to Takode, so it can run in a process of its own.
+    expect(open.getAttribute("target")).toBe("_blank");
+    expect(open.getAttribute("rel")).toContain("noopener");
+    expect(screen.queryByText("Run")).toBeNull();
+    expect(document.querySelector("iframe[data-live]")).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  it("offers its own tab, not Run, when the server's check found a visual never finishes", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => Response.json({ status: "timeout", elementCount: 0 })),
@@ -179,9 +190,12 @@ describe("VisualBlock", () => {
     await act(async () => {});
     const problem = await screen.findByTestId("visual-block-problem");
     expect(problem.textContent).toContain("never finished drawing when Takode checked it");
-    // The plain-text version stands in for it, and Run can force it.
+    // The plain-text version stands in for it; a hang in its own tab can't freeze Takode.
     expect(problem.textContent).toContain("T7 leads.");
-    expect(screen.getByText("Run anyway")).toBeTruthy();
+    expect((await screen.findByRole("link", { name: "Open in its own tab" })).getAttribute("href")).toBe(
+      "https://t.example/visual-page#encoded",
+    );
+    expect(screen.queryByText("Run anyway")).toBeNull();
     expect(screen.queryByTestId("visual-block-frame")).toBeNull();
     vi.unstubAllGlobals();
   });

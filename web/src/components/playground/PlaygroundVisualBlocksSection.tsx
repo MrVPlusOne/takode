@@ -39,6 +39,38 @@ const ROLES_MESSAGE: ChatMessage = {
   ),
 };
 
+/**
+ * The default kind of visual: the subject drawn by hand in SVG (lanes on a time axis), with a small
+ * step-through script. Desktop Chrome runs it in place; where frames would share Takode's process
+ * (Safari, iPhones) it shows the server's still picture with Open, which runs it in its own tab.
+ */
+const DRAWN_MESSAGE: ChatMessage = {
+  id: "playground-visual-drawn",
+  role: "assistant",
+  timestamp: 0,
+  content: fence(
+    [
+      "title: A refill lands inside the publish lag",
+      "alt: Three lanes over time: you, Tako Tab and Accessibility. 1. You type see; Tako Tab sees the keys at once. 2. A refill arrives 18 ms later and Tako Tab reads Accessibility, which still shows the old text. 3. The app publishes your letters at 40 ms, too late.",
+      "caption: Nothing is wrong in any one step; the bug is the order.",
+      "---",
+      "<style>.lane{fill:var(--tk-muted);font-size:12px}.ev{fill:var(--tk-card);stroke:var(--tk-arrow);stroke-width:1.5}.on .ev{stroke:var(--tk-primary);stroke-width:2.5}.dim{opacity:.35}.n{font-size:12px;fill:var(--tk-fg);text-anchor:middle}</style>",
+      '<svg viewBox="0 0 400 170" style="width:100%;max-width:560px" role="img">',
+      '<rect x="120" y="8" width="170" height="150" rx="6" fill="color-mix(in srgb, var(--tk-warn) 14%, transparent)"/>',
+      '<text x="205" y="22" class="lane" text-anchor="middle">publish lag</text>',
+      '<text x="4" y="54" class="lane">You</text><text x="4" y="100" class="lane">Tako Tab</text><text x="4" y="146" class="lane">Accessibility</text>',
+      '<path d="M90 50H396M90 96H396M90 142H396" stroke="var(--tk-border)"/>',
+      '<g data-step="1"><circle class="ev" cx="120" cy="50" r="11"/><text class="n" x="120" y="54">1</text></g>',
+      '<g data-step="2"><circle class="ev" cx="205" cy="96" r="11"/><text class="n" x="205" y="100">2</text></g>',
+      '<g data-step="3"><circle class="ev" cx="290" cy="142" r="11"/><text class="n" x="290" y="146">3</text></g>',
+      "</svg>",
+      '<p><button id="next" type="button">Next step</button> <span id="say">All three steps, in order.</span></p>',
+      "<script>var steps=['You type “see”: Tako Tab sees the keys at once.','The refill lands and reads Accessibility: still the old text.','The app publishes your letters, too late.'],i=-1;",
+      "document.getElementById('next').onclick=function(){i=(i+1)%3;document.querySelectorAll('[data-step]').forEach(function(g,k){g.setAttribute('class',k===i?'on':'dim')});document.getElementById('say').textContent=(i+1)+'. '+steps[i]};</script>",
+    ].join("\n"),
+  ),
+};
+
 /** A source over the size limit: shown as its plain-text version, never drawn. */
 const TOO_LARGE_MESSAGE: ChatMessage = {
   id: "playground-visual-too-large",
@@ -53,8 +85,13 @@ export function PlaygroundVisualBlocksSection() {
   return (
     <Section
       title="Visual Blocks"
-      description="A ```visual fence: the agent's HTML with Takode's kit, in a sandboxed frame. Visuals load one at a time near the viewport; one that hangs or slows Takode is stopped and, on that device, shown as a still picture with Run. Diagram and chart helpers and the server's still pictures need the backend."
+      description="A ```visual fence: the agent's own HTML and SVG, with Takode's kit and theme, in a sandboxed frame. Visuals load one at a time near the viewport; one that hangs or slows Takode is stopped and, on that device, shown as a still picture with Run. Where frames would share Takode's process (Safari, iPhones), a visual with scripts shows the server's still picture with Open, which runs it in its own tab. Diagram and chart helpers and the server's still pictures need the backend."
     >
+      <Card label="Drawn by hand: lanes on a time axis, with a step-through">
+        <div className="max-w-[640px]" data-testid="playground-visual-drawn">
+          <MessageBubble message={DRAWN_MESSAGE} sessionId="playground-visuals" />
+        </div>
+      </Card>
       <Card label="Kit visual in an answer (no scripts)">
         <div className="max-w-[640px]" data-testid="playground-visual-kit">
           <MessageBubble message={KIT_MESSAGE} sessionId="playground-visuals" />

@@ -6,9 +6,10 @@
  *   without scripts, kept once it has drawn) loads well ahead of the viewport and stays, and the
  *   live frame loads near the viewport behind it, takes over once it has drawn, and unloads
  *   when far away. Heights are kept so the feed doesn't jump.
- * - Every visual runs live the first time. Where frames share Takode's own process
- *   (Safari, so every iPhone), a visual that runs code is first drawn by the server, and
- *   one the server refuses (it hangs, crashes or is far too big) doesn't run by itself.
+ * - Where frames run in their own process (Chrome and Edge on desktop), every visual runs live.
+ *   Where they would share Takode's own process (Safari, so every iPhone), a visual that runs
+ *   code never runs inside Takode: it shows as the server's still picture, and Open runs it in
+ *   its own browser tab (see visual-page.ts), so a visual that hangs can't freeze Takode.
  * - The frame supervisor stops a visual that hangs, crashes, keeps the processor busy or
  *   slows Takode down. From then on this device shows it as a still picture (drawn by the
  *   server) with a Run button.
@@ -28,12 +29,8 @@ import {
 } from "../../shared/visual-block.js";
 import { useStore } from "../store.js";
 import { detectVisualIsolation, visualModeOverride, type VisualIsolation } from "../utils/visual-isolation.js";
-import {
-  forgetVisualFailure,
-  markVisualRunning,
-  rememberVisualStopped,
-  visualStopReason,
-} from "../utils/visual-stop-memory.js";
+import { forgetVisualFailure, rememberVisualStopped, visualStopReason } from "../utils/visual-stop-memory.js";
+import { visualPageUrl } from "../utils/visual-page.js";
 import { visualFrameSupervisor, type FrameHandle } from "../utils/visual-frame-supervisor.js";
 import { keepVisualStill, stripVisualScripts, visualStill } from "../utils/visual-still-cache.js";
 import { CodeBlock } from "./MarkdownCodeBlock.js";
@@ -42,7 +39,7 @@ import { libraryMenuItems, useArtifactMarker } from "./artifact-card-menu.js";
 import { exportVisualImage } from "../utils/artifact-export.js";
 
 const MAX_INLINE_HEIGHT = 2400;
-/** How far ahead of the viewport a live frame loads, where frames run outside Takode's process. */
+/** How far ahead of the viewport a live frame loads. */
 const LIVE_MARGIN_PX = 1200;
 const STILL_MARGIN_PX = 5000;
 const DEFAULT_HEIGHT = 180;
@@ -50,17 +47,14 @@ const DEFAULT_HEIGHT = 180;
 /**
  * How a visual is shown:
  * - `live`: as written, scripts and helpers running;
- * - `checked`: live, once the server has drawn it without trouble (shared-process browsers);
  * - `still`: a script-free picture: the visual itself when it runs no code, else the server's drawing.
  */
-export type VisualPlan = "live" | "checked" | "still";
+export type VisualPlan = "live" | "still";
 
 /** Decide how to show a visual on this device. */
 export function planVisual(options: {
   isolation: VisualIsolation;
   usesScripts: boolean;
-  /** Running it does more than its still picture shows (scripts, charts, handlers). */
-  interactive?: boolean;
   /** Stopped earlier on this device and not run again since. */
   stopped: boolean;
   /** The user tapped Run. */
@@ -71,16 +65,14 @@ export function planVisual(options: {
   if (options.forced) return "live";
   if (options.stopped) return "still";
   if (!options.usesScripts) return "still";
-  if (options.isolation === "isolated") return "live";
-  // Where frames share Takode's process, a diagram is shown as the server drew it: running the
-  // helper there would cost the page a heavy script for the same picture.
-  return options.interactive === false ? "still" : "checked";
+  // Where frames share Takode's process, code never runs inside Takode: Open runs it in its own tab.
+  return options.isolation === "isolated" ? "live" : "still";
 }
 
 /** Something to show instead of the visual, with its plain-text version. */
 interface Problem {
   reason: string;
-  /** Offer Run to force the visual anyway. */
+  /** Offer to run the visual anyway (Run, or Open where it runs in its own tab). */
   canRun: boolean;
 }
 
@@ -103,9 +95,9 @@ export function VisualBlock({ source }: { source: string }) {
   const rootRef = useRef<HTMLDivElement>(null);
   // Live frames load near the viewport; still pictures, cheap and script-free, well ahead of it.
   const isolation = useIsolation();
-  // Where frames share Takode's process (iPhone), agent scripts start only once the visual is on
-  // screen, as before; the still picture already covers it while it loads.
-  const near = useNearViewport(rootRef, isolation === "isolated" ? LIVE_MARGIN_PX : 0);
+  // Where frames would share Takode's process, a visual runs only in its own tab.
+  const opensElsewhere = isolation === "shared";
+  const near = useNearViewport(rootRef, LIVE_MARGIN_PX);
   const keep = useNearViewport(rootRef, STILL_MARGIN_PX);
   const width = useWidth(rootRef);
   const [forced, setForced] = useState(false);
@@ -125,7 +117,6 @@ export function VisualBlock({ source }: { source: string }) {
       : planVisual({
           isolation,
           usesScripts,
-          interactive,
           stopped: stopReason !== null,
           forced,
           override: visualModeOverride(),
@@ -145,6 +136,7 @@ export function VisualBlock({ source }: { source: string }) {
     source,
     hash,
     html: block.html,
+    external: block.external,
     usesScripts,
     theme,
     plan: plan ?? "still",
@@ -152,8 +144,6 @@ export function VisualBlock({ source }: { source: string }) {
     attempt,
     onProblem: setProblem,
   });
-  // Running in the page's own process: guard against a freeze that reloads the app.
-  const guardHash = doc?.live && isolation === "shared" ? hash : null;
   // The still layer: the visual itself when it runs no code, else the still kept once it drew.
   const [still, setStill] = useState(() => visualStill(hash, theme));
   // The server's check draw may have kept a still while the document was prepared.
@@ -171,15 +161,15 @@ export function VisualBlock({ source }: { source: string }) {
               mode: "static",
               assetBase: window.location.origin,
               frameId: "still",
+              external: block.external,
             }),
           }
         : null,
-    [cachedStill, theme],
+    [cachedStill, theme, block.external],
   );
   const stillDoc = staticDoc ?? cachedStillDoc;
   // Once a still can stand in, the live frame unloads when far away; until then it stays.
-  // (In Takode's own process, scripts run only while near, still or not.)
-  const liveDoc = doc?.live && (near || (!cachedStill && isolation === "isolated")) ? doc : null;
+  const liveDoc = doc?.live && (near || !cachedStill) ? doc : null;
   const onSnapshot = useCallback(
     (html: string) => {
       // The first still is enough: later ones differ only in generated ids, and replacing it
@@ -215,8 +205,9 @@ export function VisualBlock({ source }: { source: string }) {
     setForced(true);
     setAttempt((value) => value + 1);
   };
-  // Run is offered where running shows something the still picture can't.
+  // Run (or Open) is offered where running shows something the still picture can't.
   const runnable = plan === "still" && interactive && !problem;
+  const openUrl = useVisualPageUrl(opensElsewhere && (runnable || !!problem?.canRun) && keep, block, theme);
   const { saveItems, task: exportTask } = useCardExport(
     useCallback(() => exportVisualImage(source, block.title ?? "Visual"), [source, block.title]),
   );
@@ -231,7 +222,10 @@ export function VisualBlock({ source }: { source: string }) {
       <div className="mb-1 flex min-h-6 select-none items-center gap-2 text-[12px] text-cc-muted" data-copy-exclude="">
         {block.title ? <span className="min-w-0 select-text truncate font-medium">{block.title}</span> : null}
         <span className="ml-auto flex shrink-0 items-center gap-0.5">
-          {runnable ? <VisualButton onClick={run} label="Run" title="Run this visual's scripts" /> : null}
+          {runnable && !opensElsewhere ? (
+            <VisualButton onClick={run} label="Run" title="Run this visual's scripts" />
+          ) : null}
+          {runnable && opensElsewhere ? <OpenVisualLink href={openUrl} /> : null}
           {!problem && !tooLarge ? <ArtifactPanelButton onClick={() => setEnlarged(true)} /> : null}
           <CardMoreMenu items={menuItems} task={exportTask} />
         </span>
@@ -245,7 +239,8 @@ export function VisualBlock({ source }: { source: string }) {
         <VisualProblem
           reason={tooLarge ? "This visual is too large to show." : problem!.reason}
           fallback={fallback}
-          onRun={!tooLarge && problem?.canRun ? run : undefined}
+          onRun={!tooLarge && problem?.canRun && !opensElsewhere ? run : undefined}
+          openHref={!tooLarge && problem?.canRun && opensElsewhere ? openUrl : null}
         />
       ) : (
         <div
@@ -260,7 +255,6 @@ export function VisualBlock({ source }: { source: string }) {
               doc={stillDoc.html}
               frameId={stillDoc.frameId}
               title={block.title ?? "Visual"}
-              guardHash={null}
               layer="still"
               onSize={onSize}
             />
@@ -271,7 +265,6 @@ export function VisualBlock({ source }: { source: string }) {
               doc={liveDoc.html}
               frameId={liveDoc.frameId}
               title={block.title ?? "Visual"}
-              guardHash={guardHash}
               layer="live"
               onSize={onSize}
               onStopped={onStopped}
@@ -306,12 +299,7 @@ export function VisualBlock({ source }: { source: string }) {
         </CodeBlock>
       ) : null}
       {enlarged && doc && !problem ? (
-        <VisualEnlarged
-          html={doc.html}
-          title={block.title ?? "Visual"}
-          guardHash={guardHash}
-          onClose={() => setEnlarged(false)}
-        />
+        <VisualEnlarged html={doc.html} title={block.title ?? "Visual"} onClose={() => setEnlarged(false)} />
       ) : null}
     </div>
   );
@@ -330,7 +318,36 @@ function VisualButton({ onClick, label, title }: { onClick: () => void; label: s
   );
 }
 
-function VisualProblem({ reason, fallback, onRun }: { reason: string; fallback: string; onRun?: () => void }) {
+/**
+ * Opens the visual in its own browser tab, outside Takode's process. The link is plain, so a tap
+ * opens it at once; in the iPhone Home Screen app it hands the page to Safari.
+ */
+function OpenVisualLink({ href, label = "Open" }: { href: string | null; label?: string }) {
+  return (
+    <a
+      href={href ?? undefined}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-disabled={href ? undefined : true}
+      title="Run this visual in its own tab, where it can't slow Takode down"
+      className="rounded px-1.5 py-0.5 text-[12px] text-cc-muted hover:bg-cc-hover hover:text-cc-fg pointer-coarse:px-2.5 pointer-coarse:py-1.5"
+    >
+      {label}
+    </a>
+  );
+}
+
+function VisualProblem({
+  reason,
+  fallback,
+  onRun,
+  openHref,
+}: {
+  reason: string;
+  fallback: string;
+  onRun?: () => void;
+  openHref?: string | null;
+}) {
   return (
     <div className="rounded-lg border border-dashed border-cc-border px-3 py-2.5" data-testid="visual-block-problem">
       <div className="text-[13px] font-medium text-cc-fg">{reason}</div>
@@ -344,19 +361,24 @@ function VisualProblem({ reason, fallback, onRun }: { reason: string; fallback: 
           Run anyway
         </button>
       ) : null}
+      {openHref !== undefined && openHref !== null ? (
+        <div className="mt-2">
+          <OpenVisualLink href={openHref} label="Open in its own tab" />
+        </div>
+      ) : null}
     </div>
   );
 }
 
 /**
- * The document the frame shows, following the plan. `live` is the visual as written;
- * `checked` asks the server to draw it first and runs it only if that went well; `still`
+ * The document the frame shows, following the plan. `live` is the visual as written; `still`
  * is the visual without scripts, or the server's drawing of one that needs them.
  */
 function useFrameDocument({
   enabled,
   source,
   html,
+  external,
   usesScripts,
   theme,
   plan,
@@ -369,6 +391,7 @@ function useFrameDocument({
   source: string;
   hash: string;
   html: string;
+  external?: string[];
   usesScripts: boolean;
   theme: VisualTheme;
   plan: VisualPlan;
@@ -399,7 +422,7 @@ function useFrameDocument({
         drawKey,
         frameId,
         live,
-        html: buildVisualDocument({ html: body, theme, mode: live ? "live" : "static", assetBase, frameId }),
+        html: buildVisualDocument({ html: body, theme, mode: live ? "live" : "static", assetBase, frameId, external }),
       });
     if (plan === "live") return show(html, true);
     if (!usesScripts) {
@@ -415,28 +438,34 @@ function useFrameDocument({
         if (cancelled) return;
         const refused = refusal(result);
         if (refused) return onProblem({ reason: refused, canRun: true });
-        // The check draw doubles as the still shown while the live visual loads.
-        if (result.status === "ok" && result.snapshotHtml !== undefined) {
-          keepVisualStill(hash, theme, result.snapshotHtml);
-        }
         if (result.status !== "ok" || result.snapshotHtml === undefined) {
-          // The server can't draw visuals right now: a checked visual runs anyway, guarded;
-          // a still one has no picture to show.
-          if (plan === "checked") return show(html, true);
           return onProblem({ reason: "Takode can't draw a still picture of this visual right now.", canRun: true });
         }
-        if (plan === "checked") return show(html, true);
+        keepVisualStill(hash, theme, result.snapshotHtml);
         show(result.snapshotHtml, false);
       })
       .catch(() => {
         if (cancelled) return;
-        if (plan === "checked") return show(html, true);
         onProblem({ reason: "Takode couldn't draw a still picture of this visual.", canRun: true });
       });
     return () => {
       cancelled = true;
     };
-  }, [enabled, key, drawKey, doc?.drawKey, html, usesScripts, plan, onProblem, source, theme, widthBucket, hash]);
+  }, [
+    enabled,
+    key,
+    drawKey,
+    doc?.drawKey,
+    html,
+    external,
+    usesScripts,
+    plan,
+    onProblem,
+    source,
+    theme,
+    widthBucket,
+    hash,
+  ]);
 
   return doc && doc.key === key ? doc : null;
 }
@@ -486,7 +515,6 @@ function VisualFrame({
   doc,
   frameId,
   title,
-  guardHash,
   layer = "live",
   onSize,
   onStopped,
@@ -496,8 +524,6 @@ function VisualFrame({
   doc: string;
   frameId: string;
   title: string;
-  /** Set when the visual runs in the page's own process: guards against reload loops. */
-  guardHash: string | null;
   /**
    * `live` runs the agent's scripts under the supervisor. `still` is a script-free picture: it
    * can't hang (no agent code, animations off, element count capped), so it loads at once,
@@ -521,14 +547,11 @@ function VisualFrame({
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
-    // Marked only while the iframe exists: a queued visual can't be what froze the page.
-    let clearRunning: (() => void) | null = null;
     const unmount = () => {
       frameRef.current?.remove();
       frameRef.current = null;
     };
     const mount = () => {
-      if (guardHash) clearRunning = markVisualRunning(guardHash);
       const frame = document.createElement("iframe");
       frame.title = title;
       frame.setAttribute("sandbox", "allow-scripts");
@@ -548,28 +571,16 @@ function VisualFrame({
       return unmount;
     }
     const handle = visualFrameSupervisor().register({
-      setMounted: (value) => {
-        if (!value) {
-          clearRunning?.();
-          unmount();
-          return;
-        }
-        mount();
-      },
-      stop: (reason) => {
-        clearRunning?.();
-        onStopped?.(reason);
-      },
-      sameProcess: !!guardHash,
+      setMounted: (value) => (value ? mount() : unmount()),
+      stop: (reason) => onStopped?.(reason),
     });
     handleRef.current = handle;
     return () => {
       handle.unregister();
       handleRef.current = null;
-      clearRunning?.();
       unmount();
     };
-  }, [doc, title, fill, guardHash, onStopped, layer]);
+  }, [doc, title, fill, onStopped, layer]);
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
@@ -595,17 +606,7 @@ function VisualFrame({
   return <div ref={hostRef} className={fill ? "h-full" : "absolute inset-0"} />;
 }
 
-function VisualEnlarged({
-  html,
-  title,
-  guardHash,
-  onClose,
-}: {
-  html: string;
-  title: string;
-  guardHash: string | null;
-  onClose: () => void;
-}) {
+function VisualEnlarged({ html, title, onClose }: { html: string; title: string; onClose: () => void }) {
   // The enlarged copy is its own frame, so it reports its own messages.
   const frameId = useMemo(() => `v${++frameCounter}`, []);
   const doc = useMemo(() => html.replace(/("id":")v\d+(")/, `$1${frameId}$2`), [html, frameId]);
@@ -613,10 +614,33 @@ function VisualEnlarged({
   return (
     <ArtifactPanel title={title} size="media" fullScreenColumn="max-w-[1600px]" onClose={onClose}>
       <div className="relative" style={{ height }}>
-        <VisualFrame doc={doc} frameId={frameId} title={title} guardHash={guardHash} onSize={setHeight} fill />
+        <VisualFrame doc={doc} frameId={frameId} title={title} onSize={setHeight} fill />
       </div>
     </ArtifactPanel>
   );
+}
+
+/** The link that opens the visual in its own tab, prepared while `enabled` so a tap opens it at once. */
+function useVisualPageUrl(
+  enabled: boolean,
+  block: { html: string; title?: string; external?: string[] },
+  theme: VisualTheme,
+): string | null {
+  const [url, setUrl] = useState<{ key: string; url: string } | null>(null);
+  const key = `${theme}:${block.title ?? ""}:${block.html}`;
+  useEffect(() => {
+    if (!enabled || url?.key === key) return;
+    let cancelled = false;
+    void visualPageUrl(block, theme)
+      .then((value) => {
+        if (!cancelled) setUrl({ key, url: value });
+      })
+      .catch((error: unknown) => console.warn("[VisualBlock] Couldn't prepare the visual's page:", error));
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, key, url?.key, block, theme]);
+  return url?.key === key ? url.url : null;
 }
 
 function useIsolation(): VisualIsolation | null {

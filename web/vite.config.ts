@@ -45,6 +45,7 @@ export default defineConfig(({ command }) => {
         "/api": `http://localhost:${backendPort}`,
         "/file-preview": `http://localhost:${backendPort}`,
         "/visual-kit": `http://localhost:${backendPort}`,
+        "/visual-page": `http://localhost:${backendPort}`,
         "/ws": {
           target: `ws://localhost:${backendPort}`,
           ws: true,

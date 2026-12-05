@@ -68,6 +68,36 @@ describe("checkVisual", () => {
   });
 });
 
+describe("outside loads in the preview", () => {
+  it("reports loads the content security policy blocked apart from script errors, naming each site", () => {
+    // The frame script reports blocked loads as "Blocked <url> (...)": agents need to know the
+    // visual must be self-contained (or list the site under external:), not that a script broke.
+    const blocked = "Blocked https://cdn.example/d3.js (script-src-elem): visuals load nothing from outside";
+    const checks = checkVisual("alt: x\n---\n<div></div>", [
+      render("phone", { errors: [blocked] }),
+      render("desktop", { errors: [blocked, "Uncaught ReferenceError: d3 is not defined"] }),
+    ]);
+    const text = checks.map((check) => `${check.level} ${check.text}`).join("\n");
+    expect(text).toMatch(/error Script errors: Uncaught ReferenceError: d3 is not defined$/m);
+    expect(text).toMatch(/error Tried to load from outside, which visuals can't: https:\/\/cdn\.example\/d3\.js\. /);
+    expect(text).not.toMatch(/Script errors: Blocked/);
+  });
+});
+
+describe("visual page", () => {
+  it("serves a public shell with an opaque origin that runs scripts but can't reach Takode", async () => {
+    // The visual itself travels in the URL's fragment, so the server neither stores nor needs it.
+    const app = createVisualRoutes({ renderer: {} as VisualRenderer });
+    const response = await app.request("https://takode.example/visual-page");
+    expect(response.status).toBe(200);
+    const policy = response.headers.get("Content-Security-Policy") ?? "";
+    expect(policy).toMatch(/^sandbox allow-scripts;/);
+    expect(policy).not.toContain("allow-same-origin");
+    expect(policy).toContain("script-src 'unsafe-inline' 'unsafe-eval' https://takode.example/visual-kit/lib/");
+    expect(await response.text()).toContain('new DecompressionStream("deflate-raw")');
+  });
+});
+
 describe("visual image export", () => {
   it("returns the visual drawn light at desktop width as a PNG, or why it couldn't draw", async () => {
     // A card's More menu exports its visual as an image the server draws.

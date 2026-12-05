@@ -1,16 +1,17 @@
 /**
  * Takode's visual kit: the stylesheet and frame script every visual block gets.
  *
- * The kit gives agents ready-made shapes in Takode's own look (pipelines and flows,
- * steps, timelines, before/after, stat cards, rows with chips, nested sets, bars,
+ * Agents mostly draw their own HTML and SVG; the kit gives them Takode's theme colours as
+ * `--tk-*` variables, plus ready-made shapes in Takode's own look for generic content (pipelines
+ * and flows, steps, timelines, before/after, stat cards, rows with chips, nested sets, bars,
  * notes, zones and diagram shapes for hand-laid SVG), in both themes and narrowing to phone
- * widths, so most visuals need no layout of their own. Tones
- * (`data-tone="decide|look|checked|good|bad|warn|muted|primary"`) colour by status; roles
- * (`data-role="purple|blue|green|orange|pink|teal|grey"`) give each actor in a picture (you,
- * agents, the server, files) one colour that means nothing else. Agents never choose colour values.
+ * widths. Tones (`data-tone="decide|look|checked|good|bad|warn|muted|primary"`) colour by
+ * status; roles (`data-role="purple|blue|green|orange|pink|teal|grey"`) give each actor in a
+ * picture (you, agents, the server, files) one colour that means nothing else.
  *
  * The frame script reports the frame's height (and, live, a heartbeat and a still copy) to the page, forwards
- * link taps, and in live mode renders the diagram (`.tk-mermaid`) and chart
+ * link taps, makes `prefers-color-scheme` follow Takode's theme, reports loads the content
+ * security policy blocked, and in live mode renders the diagram (`.tk-mermaid`) and chart
  * (`.tk-chart`, Vega-Lite) helpers with Takode's theme. It sets
  * `window.__tkVisual.ready` once the visual has settled, which the server renderer
  * waits for too.
@@ -53,6 +54,10 @@ code { font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; background: 
 a { color: var(--tk-primary); text-decoration: none; }
 a:hover { text-decoration: underline; }
 svg { max-width: 100%; }
+/* Buttons for step-throughs and toggles, in Takode's look. */
+button { font: inherit; font-size: 13px; color: var(--tk-fg); background: var(--tk-card); border: 1px solid var(--tk-border); border-radius: 8px; padding: 4px 11px; cursor: pointer; }
+button:disabled { opacity: 0.45; cursor: default; }
+button[aria-pressed="true"] { border-color: var(--tk-primary); box-shadow: inset 0 0 0 1px var(--tk-primary); }
 
 [data-tone] { --tone: var(--tk-tone-muted); }
 [data-tone="decide"] { --tone: var(--tk-decide); }
@@ -197,6 +202,7 @@ svg .tk-edge.tk-both { marker-start: url(#tk-arrow); }
 #tk-arrow path { fill: var(--tk-arrow); fill: context-stroke; }
 svg .tk-label { fill: var(--tk-fg); font: 600 13px system-ui, -apple-system, "Segoe UI", sans-serif; }
 svg .tk-small { fill: var(--tk-muted); font: 11.5px system-ui, -apple-system, "Segoe UI", sans-serif; }
+svg :is(.tk-label, .tk-small):is([data-tone], [data-role]) { fill: var(--tone); }
 svg .tk-zone-label { fill: var(--tone, var(--tk-muted)); font: 600 11px system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .06em; text-transform: uppercase; }
 
 .tk-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin: 0 0 10px; }
@@ -292,6 +298,8 @@ export const VISUAL_KIT_BOOTSTRAP = String.raw`(function () {
   }
 
   document.addEventListener("click", function (event) {
+    // A visual in a page of its own follows its links itself.
+    if (!embedded) return;
     var link = event.target && event.target.closest ? event.target.closest("a[href]") : null;
     if (!link) return;
     event.preventDefault();
@@ -300,6 +308,39 @@ export const VISUAL_KIT_BOOTSTRAP = String.raw`(function () {
 
   var dark = config.theme === "dark";
   function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+  // A visual written with prefers-color-scheme follows Takode's theme, not the device's: in its
+  // stylesheets and in matchMedia, the query becomes one that matches exactly when Takode's theme does.
+  // (Browsers differ in what a frame reports, and the server's renderer always reports light.)
+  function themed(query) {
+    return String(query).replace(/\(\s*prefers-color-scheme\s*:\s*(light|dark)\s*\)/gi, function (match, value) {
+      return (value.toLowerCase() === "dark") === dark ? "(min-width: 0px)" : "(max-width: -1px)";
+    });
+  }
+  var nativeMatchMedia = window.matchMedia;
+  if (nativeMatchMedia) window.matchMedia = function (query) { return nativeMatchMedia.call(window, themed(query)); };
+  function themeRules(rules) {
+    for (var i = 0; i < rules.length; i++) {
+      var rule = rules[i];
+      if (rule.media && /prefers-color-scheme/i.test(rule.media.mediaText)) rule.media.mediaText = themed(rule.media.mediaText);
+      if (rule.cssRules) themeRules(rule.cssRules);
+    }
+  }
+  function followTheme() {
+    Array.prototype.forEach.call(document.styleSheets, function (sheet) {
+      if (sheet.media && /prefers-color-scheme/i.test(sheet.media.mediaText)) sheet.media.mediaText = themed(sheet.media.mediaText);
+      // A stylesheet from an external: site can't be read; it keeps the device's scheme.
+      try { themeRules(sheet.cssRules); } catch (error) {}
+    });
+  }
+  document.addEventListener("DOMContentLoaded", followTheme);
+
+  // Loads the content security policy blocked: visuals load nothing from outside unless listed.
+  document.addEventListener("securitypolicyviolation", function (event) {
+    if (event.blockedURI && /^https?:/i.test(event.blockedURI)) {
+      state.errors.push("Blocked " + event.blockedURI + " (" + event.effectiveDirective + "): visuals load nothing from outside unless the site is listed under external:");
+    }
+  });
 
   function renderMermaid() {
     var blocks = document.querySelectorAll(".tk-mermaid");
@@ -434,6 +475,8 @@ export const VISUAL_KIT_BOOTSTRAP = String.raw`(function () {
   }
 
   function settle() {
+    // Styles the visual's own scripts added follow the theme too.
+    followTheme();
     var helpers =
       config.mode === "live"
         ? Promise.all([renderMermaid().then(fitDiagrams), renderCharts()])

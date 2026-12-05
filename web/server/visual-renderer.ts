@@ -293,6 +293,7 @@ async function renderInPage(
     mode: "live",
     assetBase,
     frameId: "render",
+    external: block.external,
   });
   await page.send("Emulation.setDeviceMetricsOverride", {
     width: request.width,
@@ -335,6 +336,16 @@ async function renderInPage(
     return { ...base, status: "timeout", settleMs: Date.now() - started, detail: "The visual did not settle in time." };
   }
   const settleMs = Date.now() - started;
+  // Text below the first screen must be hit-testable for the colour checks.
+  const fullHeight = await withTimeout(page.evaluate("document.body.scrollHeight"), 1500);
+  if (typeof fullHeight === "number" && fullHeight > 900) {
+    await page.send("Emulation.setDeviceMetricsOverride", {
+      width: request.width,
+      height: Math.min(fullHeight, 12_000),
+      deviceScaleFactor: request.screenshot ? 2 : 1,
+      mobile: false,
+    });
+  }
   const metrics = (await withTimeout(page.evaluate(MEASURE_SCRIPT), 3000)) as
     | Omit<VisualRenderResult, "status" | "width" | "theme" | "settleMs">
     | typeof TIMED_OUT;
@@ -397,6 +408,28 @@ const MEASURE_SCRIPT = String.raw`(() => {
     behindCache.set(el, result);
     return result;
   };
+  // SVG text sits on the shapes drawn before it, not on its ancestors' backgrounds: the topmost
+  // filled shape under the text's middle paints what is behind it.
+  const behindSvgText = (text) => {
+    const rect = text.getBoundingClientRect();
+    for (const el of document.elementsFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)) {
+      if (!(el instanceof SVGGeometryElement) || el.closest("text")) continue;
+      const style = getComputedStyle(el);
+      const fill = parse(style.fill);
+      if (!fill) continue;
+      const fillOpacity = parseFloat(style.fillOpacity);
+      const opacity = parseFloat(style.opacity);
+      const alpha = fill[3] * (isNaN(fillOpacity) ? 1 : fillOpacity) * (isNaN(opacity) ? 1 : opacity);
+      if (alpha <= 0) continue;
+      const under = behind(el.parentElement);
+      return { color: over([fill[0], fill[1], fill[2], alpha], under.color), box: alpha >= 0.5 ? el : under.box };
+    }
+    return null;
+  };
+  const area = (el) => {
+    const box = el.getBoundingClientRect();
+    return box.width * box.height;
+  };
   const brightBoxes = new Set();
   let brightExample = "";
   let faintCount = 0;
@@ -420,10 +453,11 @@ const MEASURE_SCRIPT = String.raw`(() => {
     }
     if (size && (smallest === null || size < smallest)) smallest = size;
     const ink = parse(element instanceof SVGElement ? style.fill : style.color);
-    const back = behind(element);
-    if (dark && back.box && luminance(back.color) > 0.35 && !brightBoxes.has(back.box)) {
+    const back = (element instanceof SVGElement && behindSvgText(element)) || behind(element);
+    // Glare needs area: a small bright badge or dot is an accent, not a light box.
+    if (dark && back.box && luminance(back.color) > 0.35 && !brightBoxes.has(back.box) && area(back.box) >= 2000) {
       brightBoxes.add(back.box);
-      if (!brightExample) brightExample = hex(back.color) + " behind " + quote(back.box.textContent);
+      if (!brightExample) brightExample = hex(back.color) + " behind " + quote(back.box.textContent || node.textContent);
     }
     if (ink && contrast(over(ink, back.color), back.color) < 3) {
       faintCount++;

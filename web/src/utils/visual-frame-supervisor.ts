@@ -22,8 +22,6 @@ export interface SupervisedFrame {
   setMounted(mounted: boolean): void;
   /** The visual was stopped; `reason` finishes "Stopped on this device because …". */
   stop(reason: string): void;
-  /** Running in the page's own process (Safari after an explicit tap): also watch the page's own lag. */
-  sameProcess?: boolean;
 }
 
 export interface FrameHandle {
@@ -62,12 +60,6 @@ export class VisualFrameSupervisor {
   private nextId = 0;
   private resetting = false;
   private timer: ReturnType<typeof setInterval> | null = null;
-  private lastTick = 0;
-  /** Smoothed time between the page's animation frames; high means the page is janking. */
-  private frameGap = 16;
-  private lastFrame = 0;
-  private slowSince = 0;
-  private frameLoop = false;
 
   constructor(
     private readonly clock: {
@@ -75,7 +67,6 @@ export class VisualFrameSupervisor {
       setTimeout(fn: () => void, ms: number): unknown;
       setInterval(fn: () => void, ms: number): ReturnType<typeof setInterval>;
       clearInterval(id: ReturnType<typeof setInterval>): void;
-      requestFrame?(fn: () => void): void;
       visible(): boolean;
     },
   ) {}
@@ -126,37 +117,13 @@ export class VisualFrameSupervisor {
 
   private tick(): void {
     const now = this.clock.now();
-    const timerGap = now - this.lastTick;
-    this.lastTick = now;
-    const sameProcess = this.entries.some((entry) => entry.frame.sameProcess && entry.state !== "queued");
     if (!this.clock.visible()) {
       // Hidden pages throttle timers; don't read that as a hang.
       for (const entry of this.entries) entry.lastBeat = now;
-      this.slowSince = 0;
-      this.frameGap = 16;
       return;
     }
     const mounted = this.entries.filter((entry) => entry.state !== "queued");
     const loading = mounted.find((entry) => entry.state === "loading");
-    if (sameProcess) {
-      // A visual in the page's own process slows the page itself: late timers, or animation
-      // frames far apart (a busy frame loop starves timers, so frames are measured too).
-      const slow = timerGap > VISUAL_TIMING.tickMs * 3 || this.frameGap > 70;
-      this.slowSince = slow ? this.slowSince || now : 0;
-      // Frames load one at a time, so the newest one is the likely cause.
-      const culprit =
-        loading ??
-        mounted
-          .filter((entry) => entry.frame.sameProcess)
-          .reduce<Entry | undefined>(
-            (newest, entry) => (!newest || entry.mountedAt > newest.mountedAt ? entry : newest),
-            undefined,
-          );
-      if (culprit && this.slowSince && now - this.slowSince > 1500) {
-        this.slowSince = 0;
-        return this.blame(culprit, "it slowed Takode down");
-      }
-    }
     if (loading && now - loading.mountedAt > VISUAL_TIMING.readyTimeoutMs) {
       return this.blame(loading, "it never finished loading");
     }
@@ -229,32 +196,7 @@ export class VisualFrameSupervisor {
 
   private ensureTimer(): void {
     if (this.timer) return;
-    this.lastTick = this.clock.now();
     this.timer = this.clock.setInterval(() => this.tick(), VISUAL_TIMING.tickMs);
-    this.startFrameLoop();
-  }
-
-  /**
-   * Animation frames also drive the checks: in Safari a visual's busy frame loop can starve
-   * the page's timers almost completely while frames still come, just late.
-   */
-  private startFrameLoop(): void {
-    const requestFrame = this.clock.requestFrame;
-    if (this.frameLoop || !requestFrame) return;
-    this.frameLoop = true;
-    this.lastFrame = this.clock.now();
-    const onFrame = () => {
-      if (!this.timer) {
-        this.frameLoop = false;
-        return;
-      }
-      const now = this.clock.now();
-      this.frameGap = this.frameGap * 0.8 + Math.min(now - this.lastFrame, 2000) * 0.2;
-      this.lastFrame = now;
-      if (now - this.lastTick >= VISUAL_TIMING.tickMs) this.tick();
-      requestFrame(onFrame);
-    };
-    requestFrame(onFrame);
   }
 }
 
@@ -268,7 +210,6 @@ export function visualFrameSupervisor(): VisualFrameSupervisor {
     setInterval: (fn, ms) => window.setInterval(fn, ms) as unknown as ReturnType<typeof setInterval>,
     clearInterval: (id) => window.clearInterval(id as unknown as number),
     visible: () => document.visibilityState === "visible",
-    requestFrame: (fn) => window.requestAnimationFrame(fn),
   });
   (window as unknown as { __takodeVisualSupervisor?: VisualFrameSupervisor }).__takodeVisualSupervisor = shared;
   return shared;

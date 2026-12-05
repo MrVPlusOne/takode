@@ -46,9 +46,9 @@ export const MESSAGE_DRAFT_INSTRUCTIONS = [
   "A leader puts a worker's draft in front of the user with `takode artifact share` (see `takode artifact --help`), which posts that same Library draft into a thread, rather than copying the worker's blocks into its own answer; it writes the draft itself only when it changes it.",
 ].join("\n");
 
-/** Visual blocks: diagrams, charts and kit shapes drawn in a sandboxed frame in any Markdown. */
+/** Visual blocks: HTML and SVG drawings, diagrams and charts shown in a sandboxed frame in any Markdown. */
 export const VISUAL_BLOCK_INSTRUCTIONS = [
   "## Visuals",
   "",
-  "When a picture explains better than prose or a table (a pipeline or flow, who sends what to whom, a timeline, nested counts, numbers across runs), you can put a visual in any Markdown you write: a fenced block labelled `visual` with a `title:` and `alt:` header and HTML using Takode's visual kit, or Mermaid and Vega-Lite helpers. Load the `visual-blocks` skill before writing one, and preview it with `takode visual preview` before publishing. Readers see it in a dark or light theme, so never hard-code colours: use the kit's tones and roles, or its `--tk-*` theme variables in your own CSS.",
+  "When a picture explains better than prose or a table (a pipeline or flow, how something unfolds over time, states and what moves between them, who sends what to whom, what the user sees on screen, nested counts, numbers across runs), you can put a visual in any Markdown you write: a fenced block labelled `visual` with a `title:` and `alt:` header and HTML and SVG that draw the subject itself, not boxes of text, with Takode's visual kit and its Mermaid and Vega-Lite helpers available. Load the `visual-blocks` skill before writing one, and preview it with `takode visual preview` before publishing. Readers see it in a dark or light theme, so never hard-code colours: use the kit's `--tk-*` theme variables, or, when none fits, give a colour a value for each theme.",
 ].join("\n");

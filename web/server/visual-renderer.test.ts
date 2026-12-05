@@ -66,6 +66,44 @@ describe.skipIf(!chrome)("VisualRenderer with a real Chrome", () => {
     }
   }, 30_000);
 
+  it("judges SVG text against the shape drawn behind it, and ignores small bright accents", async () => {
+    // A light pastel band behind dark SVG text glares on the dark theme (the text itself reads
+    // fine on it); a theme-coloured label on its own tinted pill, below the first screen, is fine;
+    // a small bright badge is an accent, not a light box.
+    const source =
+      'alt: x\n---\n<svg viewBox="0 0 300 40" width="300"><rect width="300" height="40" fill="#f1f5f9"/><text x="10" y="25" fill="#0f172a">pastel band</text></svg>' +
+      '<div style="height:1200px"></div><svg viewBox="0 0 300 80" width="300">' +
+      '<rect width="200" height="30" rx="15" fill="color-mix(in srgb, var(--tk-good) 30%, var(--tk-card))"/><text x="10" y="20" fill="var(--tk-fg)">on a pill</text>' +
+      '<circle cx="250" cy="20" r="12" fill="var(--tk-warn)"/><text x="250" y="25" text-anchor="middle" fill="var(--tk-bg)">1</text></svg>';
+    const dark = await renderer.render({ source, width: 400, theme: "dark" });
+    expect(dark.brightBoxes).toEqual({ count: 1, example: '#f1f5f9 behind "pastel band"' });
+    expect(dark.faintText?.count).toBe(0);
+  }, 30_000);
+
+  it("makes prefers-color-scheme follow Takode's theme, in stylesheets and matchMedia", async () => {
+    // Agents write natural HTML themed with the media query; the server's Chrome always reports
+    // light, which made dark-theme stills and previews glare.
+    const source =
+      "alt: x\n---\n<style>p{background:#fff;color:#111}@media (prefers-color-scheme: dark){p{background:#222;color:#eee}}</style>" +
+      "<p>themed</p><i id=\"mm\"></i><script>document.getElementById('mm').textContent = 'dark:' + matchMedia('(prefers-color-scheme: dark)').matches</script>";
+    const dark = await renderer.render({ source, width: 400, theme: "dark", snapshot: true });
+    expect(dark.brightBoxes?.count).toBe(0);
+    expect(dark.snapshotHtml).toContain("dark:true");
+    const light = await renderer.render({ source, width: 400, theme: "light", snapshot: true });
+    expect(light.snapshotHtml).toContain("dark:false");
+  }, 30_000);
+
+  it("blocks loads from outside and reports them, so a visual can't depend on other sites", async () => {
+    const result = await renderer.render({
+      source:
+        'alt: x\n---\n<img src="https://images.example/x.png"><script>fetch("https://data.example/a.json").catch(() => {})</script>',
+      width: 400,
+      theme: "dark",
+    });
+    expect(result.errors.join("\n")).toContain("Blocked https://images.example/x.png (img-src)");
+    expect(result.errors.join("\n")).toContain("Blocked https://data.example/a.json (connect-src)");
+  }, 30_000);
+
   it("reports an endless loop as a timeout and keeps rendering afterwards", async () => {
     const looping = await renderer.render({ source: "<script>while (true) {}</script>", width: 400, theme: "dark" });
     expect(looping.status).toBe("timeout");

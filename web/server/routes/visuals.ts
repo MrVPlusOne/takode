@@ -4,6 +4,10 @@
  * - `GET /visual-kit/lib/:file` serves the diagram and chart helper libraries that
  *   visual frames load. Frames have an opaque origin and send no login cookie, so this
  *   path is public, like the rest of the frontend bundle.
+ * - `GET /visual-page` is the page a visual opens in, in its own browser tab, where frames would
+ *   share Takode's process (Safari, every iPhone). The visual travels compressed in the URL's
+ *   fragment, which never reaches the server, so the page is a public static shell that stores
+ *   nothing. Its sandbox header gives it an opaque origin: like a frame, it can't reach Takode.
  * - `POST /api/visuals/snapshot` renders a visual on the server and returns it without
  *   scripts, for browsers that can't isolate a visual's scripts from the page.
  * - `POST /api/visuals/preview` renders it at phone and desktop width in both themes,
@@ -18,6 +22,7 @@ import { promisify } from "node:util";
 import { gzip as gzipCallback } from "node:zlib";
 import {
   parseVisualBlock,
+  visualContentPolicy,
   VISUAL_MAX_ELEMENTS,
   VISUAL_MAX_SNAPSHOT_BYTES,
   VISUAL_MAX_SOURCE_BYTES,
@@ -62,6 +67,17 @@ export function createVisualRoutes(options: { renderer: VisualRenderer }): Hono 
         Vary: "Accept-Encoding",
         ...(gzipped ? { "Content-Encoding": "gzip" } : {}),
       },
+    });
+  });
+
+  app.get("/visual-page", (c) => {
+    const origin = new URL(c.req.url).origin;
+    return c.html(VISUAL_PAGE_SHELL, 200, {
+      // The visual's own policy, written into the page with it, narrows this to its external: sites.
+      "Content-Security-Policy": `sandbox allow-scripts; ${visualContentPolicy(origin, ["https:"])}`,
+      "Referrer-Policy": "no-referrer",
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "public, max-age=3600",
     });
   });
 
@@ -113,6 +129,24 @@ export function createVisualRoutes(options: { renderer: VisualRenderer }): Hono 
   return app;
 }
 
+/**
+ * Reads the visual document from the URL's fragment (deflate-raw, base64url) and writes it in
+ * place of itself. See `visualPageUrl` in the browser for the other side.
+ */
+const VISUAL_PAGE_SHELL = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Visual</title></head><body><script>
+(function () {
+  function fail() { document.body.textContent = "This link doesn't hold a visual this browser can show. Open it again from Takode."; }
+  try {
+    var binary = atob(location.hash.slice(1).replace(/-/g, "+").replace(/_/g, "/"));
+    var bytes = new Uint8Array(binary.length);
+    for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text().then(function (html) {
+      document.open(); document.write(html); document.close();
+    }, fail);
+  } catch (error) { fail(); }
+})();
+</script></body></html>`;
+
 /** What an agent should fix before publishing, judged from the rendered results. */
 export function checkVisual(
   source: string,
@@ -137,16 +171,26 @@ export function checkVisual(
     return checks;
   }
   const phone = renders.find((render) => render.label === "phone")!;
-  const errors = [...new Set(renders.flatMap((render) => render.errors))];
+  const allErrors = [...new Set(renders.flatMap((render) => render.errors))];
+  // The frame script reports loads the content security policy blocked as "Blocked <url> ...".
+  const blocked = allErrors.filter((error) => error.startsWith("Blocked "));
+  const errors = allErrors.filter((error) => !error.startsWith("Blocked "));
   checks.push(
     errors.length
       ? { level: "error", text: `Script errors: ${errors.join(" | ")}` }
       : { level: "ok", text: "No script errors." },
   );
+  if (blocked.length) {
+    const urls = [...new Set(blocked.map((error) => error.split(" ")[1]))];
+    checks.push({
+      level: "error",
+      text: `Tried to load from outside, which visuals can't: ${urls.join(", ")}. Draw or inline it instead, or, if it is truly needed, list the site on an \`external:\` line (see Outside resources in the visual-blocks skill).`,
+    });
+  }
   if (phone.contentWidth > phone.width + 2) {
     checks.push({
       level: "warn",
-      text: `On a phone the content is ${phone.contentWidth}px wide in a ${phone.width}px column, so it scrolls sideways. Prefer kit shapes or a top-to-bottom layout.`,
+      text: `On a phone the content is ${phone.contentWidth}px wide in a ${phone.width}px column, so it scrolls sideways. Lay it out for the phone's width (top to bottom, or an SVG drawn about 400 units wide); scroll sideways only for something that must stay wide, like a long time axis.`,
     });
   }
   const smallest = Math.min(...renders.map((render) => render.smallestTextPx ?? Infinity));
@@ -157,7 +201,7 @@ export function checkVisual(
     });
   }
   const themeFix =
-    "Don't hard-code colours: use kit tones and roles, or the --tk-* theme variables (see Light and dark in the visual-blocks skill).";
+    "Don't hard-code colours: use the --tk-* theme variables, or give each colour a value for both themes (see Light and dark in the visual-blocks skill).";
   const bright = worstFinding(renders, "dark", "brightBoxes");
   if (bright) {
     checks.push({

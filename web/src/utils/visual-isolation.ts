@@ -5,7 +5,8 @@
  * so a visual that loops or eats memory can't freeze Takode, and the page can remove
  * it. Safari (every iPhone browser) and some Android setups run the frame in the
  * page's own process, where one endless loop freezes the whole app. There a visual
- * with scripts runs only after the server drew it without trouble.
+ * with scripts never runs inside Takode: it shows as the server's still picture and
+ * opens in its own browser tab to run.
  *
  * The answer is measured, not guessed from the user agent: a probe frame keeps its thread
  * busy for a moment while the page checks whether its own timers stalled. In a shared
