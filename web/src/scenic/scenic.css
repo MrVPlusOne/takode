@@ -155,8 +155,9 @@ html.scenic :where(
 }
 
 /* The thread's status row floats: a full-width sheet under its one chip read as a large empty backing
-   (Jiayi), so only what is on the row gets paper. The chip is a slip of the sheet's paper, and the
-   waiting worker's preview, whose own card is see-through, gets a sheet of its own. */
+   (Jiayi), so only what is on the row gets paper. The chip is a slip of the sheet's paper, and each
+   card under it (the waiting worker's preview, the quests the row waits on), whose own tint is
+   see-through, gets a sheet of its own with that tint laid over it. */
 html.scenic [data-thread-status-chip] {
   background: var(--scenic-sheet);
   border-color: transparent;
@@ -179,13 +180,19 @@ html.scenic button[data-thread-status-chip]:hover {
     var(--scenic-sheet);
 }
 
-html.scenic [data-feed-thread-status-footer] > [data-testid="waiting-worker-preview"] {
+html.scenic [data-feed-thread-status-footer] > [data-thread-status-card] {
   background: var(--scenic-sheet);
 }
 
 html.scenic [data-feed-thread-status-footer] > [data-testid="waiting-worker-preview"][data-worker-status="running"] {
   background:
     linear-gradient(color-mix(in srgb, var(--color-cc-success) 5%, transparent), color-mix(in srgb, var(--color-cc-success) 5%, transparent)),
+    var(--scenic-sheet);
+}
+
+html.scenic [data-feed-thread-status-footer] > [data-testid="waiting-on-quests"] {
+  background:
+    linear-gradient(color-mix(in srgb, var(--color-cc-warning) 6%, transparent), color-mix(in srgb, var(--color-cc-warning) 6%, transparent)),
     var(--scenic-sheet);
 }
 

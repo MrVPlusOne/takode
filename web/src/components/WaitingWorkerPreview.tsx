@@ -293,6 +293,7 @@ export function WaitingWorkerPreviewPanel({
         running ? "border-l-cc-success/70 bg-cc-success/[0.05]" : "border-l-cc-muted/50 bg-cc-card/60"
       }`}
       data-worker-status={selected.status}
+      data-thread-status-card
       aria-label={`${label} live preview for ${target.questId}`}
       data-testid="waiting-worker-preview"
     >
