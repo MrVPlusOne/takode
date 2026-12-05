@@ -19,6 +19,7 @@ import type { SessionViewModel } from "../utils/session-view-model.js";
 import { resolveSessionNavigation } from "../utils/session-navigation-resolver.js";
 import { SessionInfoQuests, sessionInfoQuests } from "./SessionInfoQuests.js";
 import { SessionPathSummary } from "./SessionPathSummary.js";
+import { SessionIdentityRow } from "./SessionIdentityRow.js";
 import { SessionMachineRow } from "./HostBadge.js";
 import { SessionPauseSourcesControl } from "./SessionPauseControls.js";
 import { SessionContextStats, SessionPayloadStats } from "./SessionPayloadStats.js";
@@ -558,6 +559,11 @@ export function SessionInfoPopover({
             <SystemPromptCollapsible sessionId={sessionId} />
           </>
         )}
+        <SessionIdentityRow
+          sessionId={sessionId}
+          cliSessionId={effectiveSdkSession?.cliSessionId}
+          createdAt={effectiveSdkSession?.createdAt ?? resolvedNavigation?.sidebarItem.createdAt}
+        />
       </div>
     </div>
   );

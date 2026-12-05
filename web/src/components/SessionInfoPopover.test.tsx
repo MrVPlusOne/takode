@@ -331,6 +331,9 @@ vi.mock("../utils/routing.js", async (importOriginal) => ({
   openQuestOverlayRouteAware: (questId: string) => mockOpenQuestOverlay(questId),
 }));
 
+const writeClipboardText = vi.fn((_text: string) => Promise.resolve());
+vi.mock("../utils/copy-utils.js", () => ({ writeClipboardText: (text: string) => writeClipboardText(text) }));
+
 vi.mock("../ws.js", () => ({
   sendToSession: vi.fn(),
 }));
@@ -429,6 +432,23 @@ describe("SessionInfoPopover", () => {
 
     fireEvent.click(screen.getByTestId("session-info-configure-session"));
     expect(onConfigure).toHaveBeenCalledWith("s1");
+  });
+
+  it("shows the session's IDs and created time in one row at the bottom, each ID copied whole", async () => {
+    // The session hover card dropped these to be less dense (Jiayi, Dec 4, 2026); this row is
+    // where they are found now. IDs are shortened on screen but copied in full.
+    resetStore([]);
+    updateCurrentSdkSession({ cliSessionId: "cli-abcdef-123456", createdAt: 1700000000000 });
+    render(<SessionInfoPopover sessionId="s1" onClose={() => {}} />);
+
+    const row = await screen.findByTestId("session-info-identity");
+    await waitFor(() => expect(within(row).getByTestId("session-info-copy-cli-id").textContent).toBe("clicli-abcd"));
+    expect(within(row).getByTestId("session-info-copy-session-id").textContent).toBe("sessions1");
+    expect(row.textContent).toContain("created");
+
+    fireEvent.click(within(row).getByTestId("session-info-copy-cli-id"));
+    expect(writeClipboardText).toHaveBeenCalledWith("cli-abcdef-123456");
+    await waitFor(() => expect(within(row).getByTestId("session-info-copy-cli-id").textContent).toBe("clicopied"));
   });
 
   it("pauses other input sources from Session Info, where it moved from the composer", async () => {
