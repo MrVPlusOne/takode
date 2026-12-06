@@ -160,10 +160,18 @@ export function splitDeliveryCommits(
   return { targets, inherited: commitShas.filter((sha) => !claimed.has(sha)) };
 }
 
-/** Read-only verification: exact remote heads plus local commit objects, without fetching or moving any ref. */
-export async function verifyPublishedDeliveryTarget(target: CompletePublishedDeliveryTarget): Promise<void> {
+/**
+ * Verify an approved publication against the live remote branches and return the heads it verified.
+ * A branch that moved on after approval (others landing on a busy branch) still verifies while it
+ * contains every approved commit; a missing branch or rewritten history that dropped one is refused.
+ * The approved head SHAs record what the leader saw, not a pin. A moved head missing from the checkout
+ * is fetched as objects only: no ref is written, moved or pushed.
+ */
+export async function verifyPublishedDeliveryTarget(
+  target: CompletePublishedDeliveryTarget,
+): Promise<PublishedDeliveryTarget["refs"]> {
   const label = `${target.checkoutPath} (${target.remote})`;
-  try {
+  await localCheck(label, async () => {
     const root = await readGit(target.checkoutPath, ["rev-parse", "--show-toplevel"]);
     if ((await realpath(root)) !== (await realpath(target.checkoutPath)))
       throw new DeliveryEvidenceError(
@@ -182,39 +190,65 @@ export async function verifyPublishedDeliveryTarget(target: CompletePublishedDel
     for (const sha of target.commitShas) {
       if ((await resolveCommit(target.checkoutPath, sha)) !== sha)
         throw new DeliveryEvidenceError(`Delivered commit ${sha} is unavailable in ${label}.`);
+    }
+  });
+  const heads = await readLiveHeads(target, label);
+  const moved = heads.filter(({ sha }, index) => sha !== target.refs[index]!.sha);
+  const missing: string[] = [];
+  for (const { ref, sha } of moved) if (!(await hasCommit(target.checkoutPath, sha))) missing.push(ref);
+  if (missing.length) await fetchObjects(target, missing, label);
+  await localCheck(label, async () => {
+    for (const { ref, sha } of moved) {
+      if (!(await hasCommit(target.checkoutPath, sha)))
+        throw new DeliveryEvidenceError(`Published branch ${ref} moved again during verification; retry.`);
+    }
+    for (const sha of target.commitShas) {
       let published = false;
-      for (const head of target.refs) {
+      for (const head of heads) {
         if (await isAncestor(target.checkoutPath, sha, head.sha)) {
           published = true;
           break;
         }
       }
       if (!published)
-        throw new DeliveryEvidenceError(`Delivered commit ${sha} is not reachable from an approved published head.`);
+        throw new DeliveryEvidenceError(
+          `Delivered commit ${sha} is not reachable from the approved published branches at ${label}${moved.length ? " (the branches were rewritten since the approved heads)" : ""}. Ask the leader to reconcile the approved commits; do not repeat a push to repair evidence metadata.`,
+        );
     }
+  });
+  return heads;
+}
+
+/** Local Git failures other than a stated refusal mean the checkout or its objects are not as approved. */
+async function localCheck(label: string, check: () => Promise<void>): Promise<void> {
+  try {
+    await check();
   } catch (error) {
     if (error instanceof DeliveryEvidenceError) throw error;
     throw new DeliveryEvidenceError(
       `Cannot verify local objects or configured remote for published delivery at ${label}. Restore the approved checkout/objects before recording; do not repeat a push to repair metadata.`,
     );
   }
+}
+
+async function hasCommit(cwd: string, sha: string): Promise<boolean> {
+  try {
+    return (await resolveCommit(cwd, sha)) === sha;
+  } catch {
+    return false;
+  }
+}
+
+/** The approved refs' current remote heads, in approval order. */
+async function readLiveHeads(target: CompletePublishedDeliveryTarget, label: string) {
   let output: string;
   try {
-    // Restrict Git transport helpers; all values are separate argv entries, and publication is only read.
-    output = await readGit(target.checkoutPath, [
-      "-c",
-      "protocol.allow=never",
-      "-c",
-      "protocol.https.allow=always",
-      "-c",
-      "protocol.ssh.allow=always",
-      "-c",
-      "protocol.file.allow=always",
+    output = await remoteGit(target, [
       "ls-remote",
       "--refs",
       "--",
       target.repositoryUrl,
-      ...target.refs.map((entry) => entry.ref),
+      ...target.refs.map((e) => e.ref),
     ]);
   } catch {
     throw new DeliveryEvidenceError(
@@ -222,16 +256,55 @@ export async function verifyPublishedDeliveryTarget(target: CompletePublishedDel
       503,
     );
   }
-  const heads = new Map(
+  const live = new Map(
     output.split("\n").map((line) => {
       const [sha, ref] = line.split("\t");
       return [ref, sha];
     }),
   );
-  for (const { ref, sha } of target.refs) {
-    if (heads.get(ref) !== sha)
+  return target.refs.map(({ ref }) => {
+    const sha = live.get(ref);
+    if (!sha)
       throw new DeliveryEvidenceError(
-        `Published target mismatch for ${ref} at ${label}: expected ${sha}, found ${heads.get(ref) ?? "missing"}. Ask the leader to reconcile the approved refs; do not repeat a push to repair evidence metadata.`,
+        `Published target mismatch for ${ref} at ${label}: the branch is missing. Ask the leader to reconcile the approved refs; do not repeat a push to repair evidence metadata.`,
       );
+    return { ref, sha };
+  });
+}
+
+/** Bring a moved head's commits into the checkout without writing FETCH_HEAD or any ref. */
+async function fetchObjects(target: CompletePublishedDeliveryTarget, refs: string[], label: string): Promise<void> {
+  try {
+    await remoteGit(target, [
+      "fetch",
+      "--no-write-fetch-head",
+      "--no-tags",
+      "--no-auto-gc",
+      "--recurse-submodules=no",
+      "--quiet",
+      "--",
+      target.repositoryUrl,
+      ...refs,
+    ]);
+  } catch {
+    throw new DeliveryEvidenceError(
+      `Cannot fetch the moved published branches for ${label}. Publication is unverified, not undone; retry after restoring remote access, without repeating publication.`,
+      503,
+    );
   }
+}
+
+/** Restrict Git transport helpers; all values are separate argv entries, and publication is only read. */
+function remoteGit(target: CompletePublishedDeliveryTarget, args: string[]): Promise<string> {
+  return readGit(target.checkoutPath, [
+    "-c",
+    "protocol.allow=never",
+    "-c",
+    "protocol.https.allow=always",
+    "-c",
+    "protocol.ssh.allow=always",
+    "-c",
+    "protocol.file.allow=always",
+    ...args,
+  ]);
 }

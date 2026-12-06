@@ -358,6 +358,54 @@ describe("independent published delivery through real guarded routes", () => {
     }
   });
 
+  // Someone else lands on the published branch between approval and recording, from another clone,
+  // so the approved checkout lacks the new head until verification fetches it.
+  function landElsewhere(name: string, onto: string, force = false): string {
+    const other = join(root, `other-${name}`);
+    git(root, "clone", "--quiet", target.repositoryUrl, other);
+    git(other, "config", "user.email", "other@example.test");
+    git(other, "config", "user.name", "Other");
+    git(other, "checkout", "--quiet", "--detach", onto);
+    const sha = commit(other, name);
+    git(other, "push", ...(force ? ["--force"] : []), "origin", `${sha}:${target.refs.at(-1)!.ref}`);
+    return sha;
+  }
+
+  it("records a branch that moved on after approval while it still contains the approved commits", async () => {
+    target.refs = [target.refs.at(-1)!];
+    const approvedHead = target.refs[0]!.sha;
+    const id = await approve();
+    const landed = landElsewhere("landed-by-someone-else", approvedHead);
+    const refsBefore = git(source, "for-each-ref");
+    const response = await post("work-to-memory", evidence(id));
+    expect(response.status, JSON.stringify(await response.json())).toBe(200);
+    expect(row.status).toBe("MEMORY");
+    const saved = (await store.getQuest(questId))!;
+    expect(saved.commitShas).toEqual(target.commitShas);
+    // The delivery records the head actually verified; the approval keeps the head the leader saw.
+    const delivery = saved.codeDeliveries![0]!;
+    expect(delivery.targetHeadSha).toBe(landed);
+    expect(delivery.target.publication?.refs).toEqual([{ ref: target.refs[0]!.ref, sha: landed }]);
+    expect(saved.deliveryTargetApprovals![0]!.target.refs[0]!.sha).toBe(approvedHead);
+    // Verification fetched the new head's objects without writing any ref or FETCH_HEAD.
+    expect(git(source, "for-each-ref")).toBe(refsBefore);
+    expect(git(source, "cat-file", "-t", landed)).toBe("commit");
+    expect(() => git(source, "rev-parse", "--verify", "--quiet", "FETCH_HEAD")).toThrow();
+  });
+
+  it("refuses a branch whose history was rewritten to drop the approved commits", async () => {
+    target.refs = [target.refs.at(-1)!];
+    const id = await approve();
+    landElsewhere("rewritten", `${target.commitShas[0]}^`, true);
+    const response = await post("work-to-memory", evidence(id));
+    expect(response.status).toBe(409);
+    expect((await response.json()).error).toContain("rewritten since the approved heads");
+    const saved = (await store.getQuest(questId))!;
+    expect(saved.commitShas).toBeUndefined();
+    expect(saved.codeDeliveries).toBeUndefined();
+    expect(row.status).toBe("WORKING");
+  });
+
   it("diagnoses the inherited target, records all published branches and enters Memory after a restart", async () => {
     const inheritedHead = git(inherited, "rev-parse", "HEAD");
     const missing = await post("work-to-memory", evidence());

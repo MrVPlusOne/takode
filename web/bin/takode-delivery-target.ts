@@ -17,9 +17,12 @@ none is recorded unless all verify.
 checkoutPath is on the machine holding the worker's port target (its remote host,
 if any), where Takode verifies it.
 List all relevant final target commits in delivery order, separately from ref heads.
-Both lists require full lowercase SHAs. Each commit must be reachable from an exact
-published head. Use Work/publication receipts to establish the complete set; exclude
-unrelated ancestors and discarded pre-squash increments. Git does not infer ownership.
+Both lists require full lowercase SHAs. Each commit must be reachable from the
+published branches. The approval stays valid when a branch moves on afterwards
+(others land on it) and still contains every approved commit; it is refused only
+when a branch is gone or rewritten without them. Use Work/publication receipts to
+establish the complete set; exclude unrelated ancestors and discarded pre-squash
+increments. Git does not infer ownership.
 The worker names the approvals with --delivery-target <id>[,<id>...] on
 record-work-delivery or work-to-memory, and lists every approved commit in --commits
 (plus any inherited-target commits), without --no-code.

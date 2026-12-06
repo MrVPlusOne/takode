@@ -44,17 +44,18 @@ export async function buildCodeDelivery(input: {
   const approval = input.deliveryTargetId
     ? resolveDeliveryTargetApproval({ ...input, deliveryTargetId: input.deliveryTargetId })
     : undefined;
-  if (approval) await verifyPublishedDeliveryTarget(approval.target);
-  const lastRef = approval?.target.refs.at(-1);
+  // The delivery records the heads verified now, which may be ahead of the approved ones.
+  const published = approval && { ...approval.target, refs: await verifyPublishedDeliveryTarget(approval.target) };
+  const lastRef = published?.refs.at(-1);
   const verified =
-    approval && lastRef
+    published && lastRef
       ? {
-          repoRoot: approval.target.checkoutPath,
-          checkoutPath: approval.target.checkoutPath,
+          repoRoot: published.checkoutPath,
+          checkoutPath: published.checkoutPath,
           branch: lastRef.ref.slice("refs/heads/".length),
           mode: "published" as const,
           headSha: lastRef.sha,
-          commitShas: approval.target.commitShas,
+          commitShas: published.commitShas,
         }
       : await verifyReplacementWorkEvidence(input.caller, input.commitShas);
   if ("error" in verified) {
@@ -71,7 +72,7 @@ export async function buildCodeDelivery(input: {
     checkoutPath: verified.checkoutPath,
     branch: verified.branch,
     mode: verified.mode,
-    ...(approval ? { publication: { ...approval.target, approvalId: approval.id } } : {}),
+    ...(approval && published ? { publication: { ...published, approvalId: approval.id } } : {}),
   };
   const freshShas = verified.commitShas.filter(
     (sha) => !input.existing?.commitShas?.some((old) => sha.startsWith(old.toLowerCase())),
