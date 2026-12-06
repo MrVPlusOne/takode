@@ -4,9 +4,9 @@ import {
   NOTE_CLASS,
   ReviewCode,
   ReviewCounts,
-  ReviewEndSections,
   ReviewMarkdown,
   ReviewMessage,
+  ReviewOtherChanges,
   SEND_BUTTON_CLASS,
   StopAnswer,
   StopHeading,
@@ -20,9 +20,10 @@ import { AllLineComments, LineCommentLayer, StopLineComments } from "./GuidedRev
 import { useSendKey } from "../hooks/useSendKey.js";
 
 /**
- * A guided review as a walkthrough, one stop at a time: an overview first, then each stop with the
- * agent's explanation and the user's answer beside its code (stacked on phones), then what was checked
- * and summarized and the answers to send. Moves with Back and Next, the arrow keys, a swipe, or the
+ * A guided review as a walkthrough, one stop at a time: an overview first (the agent's explanation,
+ * then the changes with no stop of their own: what it checked and what it summarized), then each stop
+ * with the agent's explanation and the user's answer beside its code (stacked on phones), then a
+ * wrap-up with the answers to send. Moves with Back and Next, the arrow keys, a swipe, or the
  * progress rail; in a stop's answer field the user's send key moves on, since the arrow keys move the
  * text cursor there (Jiayi, Nov 14). It never sends the answers: the last stop's leads to the wrap-up.
  */
@@ -96,9 +97,12 @@ export function Walkthrough({
     if (Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy)) go(step + (dx < 0 ? 1 : -1));
   };
 
+  // A tile opens the first stop of its kind; checked and summarized changes have none, as they are
+  // listed further down the overview, so their tiles scroll there.
   const jumpToPart = (part: ReviewPart) => {
     const first = tour.findIndex(({ stop }) => stop.tier === part);
-    go(first >= 0 ? first + 1 : last);
+    if (first >= 0) go(first + 1);
+    else scrollRef.current?.querySelector(`[data-review-part="${part}"]`)?.scrollIntoView({ behavior: "smooth" });
   };
   const current = step >= 1 && step <= tour.length ? tour[step - 1] : null;
   const animation: CSSProperties = { ["--guided-step-from" as string]: `${direction * 28}px` };
@@ -135,6 +139,7 @@ export function Walkthrough({
               <div className={NOTE_CLASS}>
                 <ReviewMarkdown text={meta.map.overview} sessionId={sessionId} />
               </div>
+              <ReviewOtherChanges target={target} onOpenFullDiff={onOpenFullDiff} />
             </div>
           )}
           {current && <WalkthroughStop target={target} entry={current} onNext={() => go(step + 1)} />}
@@ -143,7 +148,6 @@ export function Walkthrough({
               <YourAnswers target={target} tour={tour} onSelect={(n) => go(n + 1)} />
               <AllLineComments target={target} />
               <ReviewMessage target={target} />
-              <ReviewEndSections target={target} onOpenFullDiff={onOpenFullDiff} />
             </div>
           )}
         </div>
@@ -270,8 +274,7 @@ function YourAnswers({
 
 /**
  * Where the reader is: the overview and the wrap-up as small labelled ends (Jiayi, Nov 14: one
- * click to either, as she often opens the wrap-up just to see how the changed lines spread across
- * files), and between them one segment per stop in its tier's colour, faint until answered, taller
+ * click to either), and between them one segment per stop in its tier's colour, faint until answered, taller
  * for the current stop. A tap moves to that place.
  */
 function ProgressRail({

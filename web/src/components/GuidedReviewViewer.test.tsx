@@ -114,6 +114,14 @@ describe("guided review", () => {
     expect(walkthrough).toHaveTextContent("An agent read all 27 changed lines");
     expect(walkthrough).toHaveTextContent("Adds a retry helper and uses it for profile loads");
     expect(within(viewer).queryByTestId("guided-review-stop")).toBeNull();
+    // The changes with no stop of their own are part of the overview (Jiayi, Dec 5): what was
+    // checked and what was summarized. A checked row names its files, labeling one the change
+    // added (from its saved diff header), and opens to its evidence.
+    const checkedRow = within(viewer).getByRole("button", { name: /The helper's comment/ });
+    expect(checkedRow).toHaveTextContent("retry.tsNew");
+    fireEvent.click(checkedRow);
+    expect(viewer).toHaveTextContent("Matches what the code does.");
+    expect(viewer).toHaveTextContent("Summarized (2)");
 
     fireEvent.click(within(viewer).getByRole("button", { name: "Start the walkthrough" }));
     // Decisions come first, then careful looks; each stop shows the code saved with the review.
@@ -128,16 +136,12 @@ describe("guided review", () => {
     expect(currentStop(viewer)).toHaveTextContent("PROFILE_TIMEOUT_MS = 15_000");
     expect(apiMock.getGuidedReviewCommit).not.toHaveBeenCalled();
 
-    // The last stop leads to the wrap-up: the answers so far, then what was checked and summarized.
+    // The last stop leads to the wrap-up, which only wraps up: the answers so far and the message.
     fireEvent.click(within(viewer).getByRole("button", { name: "Wrap up" }));
     expect(within(viewer).queryByTestId("guided-review-stop")).toBeNull();
     expect(viewer).toHaveTextContent("Your answers");
-    // A checked stop's row names its files, labeling one the change added (from its saved diff header).
-    const checkedRow = within(viewer).getByRole("button", { name: /The helper's comment/ });
-    expect(checkedRow).toHaveTextContent("retry.tsNew");
-    fireEvent.click(checkedRow);
-    expect(viewer).toHaveTextContent("Matches what the code does.");
-    expect(viewer).toHaveTextContent("Summarized (2)");
+    expect(within(viewer).queryByRole("button", { name: /The helper's comment/ })).toBeNull();
+    expect(viewer).not.toHaveTextContent("Summarized (2)");
     fireEvent.click(within(viewer).getByRole("button", { name: "Back" }));
     expect(currentStop(viewer)).toHaveTextContent("Timeout tripled to 15 seconds");
   });
@@ -215,6 +219,22 @@ describe("guided review", () => {
     for (let n = 0; n < 3; n++) fireEvent.keyDown(document.body, { key: "ArrowLeft" });
     fireEvent.click(within(viewer).getByRole("button", { name: /to look at/ }));
     expect(currentStop(viewer)).toHaveTextContent("Timeout tripled to 15 seconds");
+
+    // Checked and summarized changes have no stops: their tiles scroll to their lists on the overview.
+    fireEvent.click(within(rail).getByRole("button", { name: "Overview" }));
+    const scrolledTo: (string | undefined)[] = [];
+    const scrollIntoView = vi.fn(function (this: HTMLElement) {
+      scrolledTo.push(this.dataset.reviewPart);
+    });
+    Element.prototype.scrollIntoView = scrollIntoView;
+    try {
+      fireEvent.click(within(viewer).getByRole("button", { name: /summarized/ }));
+      fireEvent.click(within(viewer).getByRole("button", { name: /checked by the agent/ }));
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+    expect(scrolledTo).toEqual(["summaries", "checked"]);
+    expect(within(viewer).getByRole("button", { name: "Start the walkthrough" })).toBeInTheDocument();
   });
 
   it("fills one answer field from the suggestions, keeps typing while Escape is pressed in it, and sends once", async () => {
@@ -372,6 +392,9 @@ describe("guided review", () => {
     expect(walkthrough).not.toHaveTextContent("quest:q-2813");
     // Quest links carry the chat feed's thread icon, which closes the review when it jumps.
     expect(within(walkthrough).getByTestId("quest-feed-preview-button")).toBeInTheDocument();
+    // Summaries are listed on the overview too.
+    expect(walkthrough).toHaveTextContent("See retry.test.ts.");
+    expect(walkthrough).not.toHaveTextContent("file:src/retry.test.ts");
 
     fireEvent.click(within(viewer).getByRole("button", { name: "Start the walkthrough" }));
     expect(currentStop(viewer)).toHaveTextContent("Asked for in #5.");
@@ -383,8 +406,6 @@ describe("guided review", () => {
     fireEvent.keyDown(document.body, { key: "ArrowRight" });
     fireEvent.keyDown(document.body, { key: "ArrowRight" });
     fireEvent.keyDown(document.body, { key: "ArrowRight" });
-    expect(viewer).toHaveTextContent("See retry.test.ts.");
-    expect(viewer).not.toHaveTextContent("file:src/retry.test.ts");
 
     // Once sent, an answer shows as Markdown on its stop.
     fireEvent.click(within(viewer).getByRole("button", { name: "Send answers" }));
@@ -396,7 +417,6 @@ describe("guided review", () => {
 
   it("lists each summarized area's files with the lines it covers, counted from the diff", async () => {
     const viewer = await openTour();
-    for (let n = 0; n < 4; n++) fireEvent.keyDown(document.body, { key: "ArrowRight" });
     // The client's other changes are in stops, which its row says; the test file is all summarized,
     // and labeled New because git's diff says the change added it.
     expect(fileRows(viewer, "Import")).toEqual(["client.ts src also in stops +1 −0"]);
@@ -409,7 +429,6 @@ describe("guided review", () => {
         for (const summary of meta.map.summaries) delete summary.files;
       }),
     );
-    for (let n = 0; n < 4; n++) fireEvent.keyDown(document.body, { key: "ArrowRight" });
     expect(fileRows(viewer, "Tests")).toEqual(["retry.test.ts src"]);
   });
 
@@ -465,8 +484,6 @@ describe("guided review", () => {
     });
     // The checked stop points at line 41; its code shows in a height-capped frame that scrolls.
     const viewer = await openTour(reviewMessage((meta) => (meta.map.stops[3]!.code[0]!.lines = [41, 41])));
-    fireEvent.click(within(viewer).getByRole("button", { name: "Start the walkthrough" }));
-    for (const step of ["Next", "Next", "Wrap up"]) fireEvent.click(within(viewer).getByRole("button", { name: step }));
     fireEvent.click(within(viewer).getByRole("button", { name: /The helper's comment/ }));
     const above = await within(viewer).findByRole("button", { name: "Show 30 more lines above" });
     const stop = above.parentElement!;

@@ -371,8 +371,13 @@ export function useReviewSend(target: GuidedReviewTarget) {
 export const SEND_BUTTON_CLASS =
   "h-10 shrink-0 rounded-lg bg-cc-primary px-5 text-[14px] text-white disabled:opacity-40";
 
-/** What the agent checked and what it summarized, after the stops. */
-export function ReviewEndSections({
+/**
+ * The changes with no walkthrough stop of their own: what the agent checked and what it summarized.
+ * They belong to the overview of the change, so the overview shows them under the agent's text
+ * (Jiayi, Dec 5: on the wrap-up they hid the shape of the change at the end, and the wrap-up is for
+ * wrapping up). A count tile scrolls to its section through `data-review-part`.
+ */
+export function ReviewOtherChanges({
   target,
   onOpenFullDiff,
 }: {
