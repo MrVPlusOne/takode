@@ -75,7 +75,8 @@ export function writeClipboardImage(src: string): Promise<void> {
 }
 
 async function imageAsPng(src: string): Promise<Blob> {
-  const response = await fetch(src);
+  // Asks the server again, so a file rewritten at the same path is copied as it is now.
+  const response = await fetch(src, { cache: "no-cache" });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const blob = await response.blob();
   if (blob.type === "image/png") return blob;

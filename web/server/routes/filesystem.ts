@@ -77,6 +77,8 @@ export interface ResolvedFileLinkPath {
   isImage: boolean;
   mimeType?: string;
   size?: number;
+  /** When the file was last modified (epoch ms): a file rewritten in place gets a new value. */
+  modifiedAt?: number;
   canRevealInFinder: boolean;
   canOpenContainingFolder: boolean;
   openContainingFolderLabel: string;
@@ -231,7 +233,7 @@ export async function resolveFileLinkPath(
     isDirectory,
     isImage: Boolean(isFile && mimeType),
     ...(mimeType ? { mimeType } : {}),
-    ...(info ? { size: info.size } : {}),
+    ...(info ? { size: info.size, modifiedAt: info.mtimeMs } : {}),
     canRevealInFinder: local && process.platform === "darwin" && Boolean(info),
     canOpenContainingFolder,
     openContainingFolderLabel: openCapability.openContainingFolderLabel,

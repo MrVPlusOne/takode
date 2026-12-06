@@ -1,12 +1,18 @@
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { findLocalImageReferences } from "../../shared/local-image-references.js";
-import { fileLinkDownload, type SaveableFile } from "../api/file-link-actions.js";
+import {
+  fileLinkDownload,
+  resolveFileLinkAction,
+  type FileLinkActionTarget,
+  type SaveableFile,
+} from "../api/file-link-actions.js";
 
 /**
  * Markdown images with local paths shown inline, where chat would show them as thumbnails, for
  * surfaces that render Markdown on their own (topic pages). The images are read through the
- * session whose files they are, so a remote host's images show too. `refreshKey` changes the
- * image URLs, so a file rewritten in place (a monitor's plot) shows its current version.
+ * session whose files they are, so a remote host's images show too. A change of `refreshKey` asks
+ * for each file's version again, so a file rewritten in place (a monitor's plot) shows its current
+ * version while the page stays open.
  */
 export const InlineLocalImagesContext = createContext<{
   sessionId?: string;
@@ -14,6 +20,12 @@ export const InlineLocalImagesContext = createContext<{
   /** When each image was last modified, by the path the Markdown uses: shown under it as "Redrawn …". */
   modifiedAt?: Record<string, number>;
 } | null>(null);
+
+/**
+ * When the message showing these images was sent (epoch ms). A local image rewritten after it
+ * says so ("Redrawn …"), since the picture then differs from what the message first showed.
+ */
+export const MessageSentAtContext = createContext<number | undefined>(undefined);
 
 /** True inside a Markdown link: an image there follows the link instead of opening the image viewer. */
 export const MarkdownLinkContext = createContext(false);
@@ -124,6 +136,7 @@ export function InlineLocalImage({
   variant?: ImageVariant;
   alt: string;
   sessionId?: string;
+  /** A change asks for the file's version again: pages that stay open pass a clock. */
   refreshKey: string;
   /** Shown when the image cannot be loaded: the link chat would show. */
   fallback: React.ReactNode;
@@ -132,12 +145,21 @@ export function InlineLocalImage({
   modifiedAt?: number;
 }) {
   const [failed, setFailed] = useState(false);
+  const version = useLocalFileVersion({ path, isRelative, ...(sessionId ? { sessionId } : {}) }, refreshKey);
+  const sentAt = useContext(MessageSentAtContext);
   if (failed) return <>{fallback}</>;
+  // Until the version is known there is no URL that is sure to show the file as it is now.
+  if (!version) return null;
   const url = (size: ImageVariant) => {
-    const params = new URLSearchParams({ path, isRelative: isRelative ? "1" : "0", variant: size, v: refreshKey });
+    const params = new URLSearchParams({ path, isRelative: isRelative ? "1" : "0", variant: size, v: version.key });
     if (sessionId) params.set("sessionId", sessionId);
     return `/api/fs/file-link/image?${params.toString()}`;
   };
+  const redrawnAt =
+    modifiedAt ??
+    (sentAt !== undefined && version.modifiedAt !== undefined && version.modifiedAt > sentAt
+      ? version.modifiedAt
+      : undefined);
   const image = (
     <ViewableImage
       src={url(variant)}
@@ -152,13 +174,17 @@ export function InlineLocalImage({
       onOpen={onOpen}
     />
   );
-  if (modifiedAt === undefined) return image;
+  return redrawnAt === undefined ? image : <RedrawnImage at={redrawnAt}>{image}</RedrawnImage>;
+}
+
+/** A picture whose file was rewritten in place, with when that happened under it. */
+export function RedrawnImage({ at, children }: { at: number; children: React.ReactNode }) {
   return (
     <span className="inline-flex max-w-full flex-col">
-      {image}
+      {children}
       <span className="mt-0.5 text-[11px] text-cc-muted" data-testid="inline-image-modified">
         Redrawn{" "}
-        {new Date(modifiedAt).toLocaleString(undefined, {
+        {new Date(at).toLocaleString(undefined, {
           month: "short",
           day: "numeric",
           hour: "numeric",
@@ -167,4 +193,55 @@ export function InlineLocalImage({
       </span>
     </span>
   );
+}
+
+/** A local file's version: `key` changes whenever the file is rewritten. */
+export interface LocalFileVersion {
+  key: string;
+  /** When the file was last modified (epoch ms), when known. */
+  modifiedAt?: number;
+}
+
+/**
+ * The current version of a local file, asked for on mount and whenever `refreshKey` changes;
+ * undefined until the first answer. Image URLs name it because a browser keeps showing the picture
+ * it first loaded for a URL as long as the page is open, whatever the server says about caching,
+ * so a file rewritten at the same path (a regenerated figure) needs a new URL to show its new
+ * content. When the file cannot be asked about, `refreshKey` stands in for its version.
+ */
+export function useLocalFileVersion(target: FileLinkActionTarget, refreshKey: string): LocalFileVersion | undefined {
+  const file = `${target.sessionId ?? ""}\0${target.isRelative ? 1 : 0}\0${target.path}`;
+  const [resolved, setResolved] = useState<{ file: string; version: LocalFileVersion }>();
+  useEffect(() => {
+    let cancelled = false;
+    void fileVersion(target, `${file}\0${refreshKey}`, refreshKey).then(
+      (version) => !cancelled && setResolved({ file, version }),
+    );
+    return () => {
+      cancelled = true;
+    };
+    // `file` covers the target's identity.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file, refreshKey]);
+  // A newer answer replaces the shown version without blanking the picture meanwhile.
+  return resolved?.file === file ? resolved.version : undefined;
+}
+
+/** Requests in flight, by file and refresh key, so the same picture shown twice asks once. */
+const versionRequests = new Map<string, Promise<LocalFileVersion>>();
+
+function fileVersion(target: FileLinkActionTarget, requestKey: string, refreshKey: string): Promise<LocalFileVersion> {
+  let request = versionRequests.get(requestKey);
+  if (!request) {
+    request = resolveFileLinkAction(target)
+      .then((file) =>
+        file.modifiedAt === undefined
+          ? { key: refreshKey }
+          : { key: `${file.modifiedAt}-${file.size ?? 0}`, modifiedAt: file.modifiedAt },
+      )
+      .catch(() => ({ key: refreshKey }))
+      .finally(() => versionRequests.delete(requestKey));
+    versionRequests.set(requestKey, request);
+  }
+  return request;
 }

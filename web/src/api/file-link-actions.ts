@@ -19,6 +19,8 @@ export interface FileLinkResolveResponse {
   isImage: boolean;
   mimeType?: string;
   size?: number;
+  /** When the file was last modified (epoch ms). */
+  modifiedAt?: number;
   canRevealInFinder: boolean;
   canOpenContainingFolder: boolean;
   openContainingFolderLabel: string;

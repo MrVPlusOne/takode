@@ -269,7 +269,7 @@ describe("saved Markdown reports", () => {
     expect(screen.getByRole("button", { name: "Open version 3 of 3 in Library" })).toBeTruthy();
   });
 
-  it("names the session that wrote a shared report and reads its pictures there", () => {
+  it("names the session that wrote a shared report and reads its pictures there", async () => {
     // A leader shares a worker's report (takode artifact share): it keeps the report card, says
     // whose report it is, and its pictures (beside the report's file) load through the worker.
     const report = makeMarkdownReportFixture();
@@ -280,7 +280,8 @@ describe("saved Markdown reports", () => {
     render(<MessageBubble message={message} sessionId={report.source.sessionId} />);
     expect(screen.getByText("Report by")).toBeTruthy();
     expect(screen.getByText("#7")).toBeTruthy();
-    const image = screen.getByAltText("benchy");
+    // The picture shows once the file's version is known (its URL names it).
+    const image = await screen.findByAltText("benchy");
     expect(Object.fromEntries(new URL(image.getAttribute("src")!, "http://x").searchParams)).toMatchObject({
       path: "/project/reports/photos/benchy.jpg",
       sessionId: "print-worker",

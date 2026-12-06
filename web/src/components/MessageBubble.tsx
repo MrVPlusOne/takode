@@ -73,6 +73,7 @@ import {
 } from "./image-preview-utils.js";
 import { AssistantMessageMenu, UserMessageMenu } from "./MessageActionMenus.js";
 import { ReadAloudMessageContext, ReadAloudPlayer } from "./ReadAloudPlayer.js";
+import { MessageSentAtContext } from "./inline-local-images.js";
 import { MessageTimeLabel, isValidMessageTimestamp } from "./MessageTimestamp.js";
 import { MessageTimeShownByWrapperContext } from "./message-time-labels.js";
 import { ContinuedInLinks } from "./QuestForkLinks.js";
@@ -1117,7 +1118,10 @@ function getInlineToolNotificationCategory(blocks: ContentBlock[]): "review" | n
   return null;
 }
 
-/** An assistant message; draft cards in it read aloud from their headers, in its player. */
+/**
+ * An assistant message; draft cards in it read aloud from their headers, in its player, and their
+ * pictures say when they were redrawn after it.
+ */
 function AssistantMessage(props: ComponentProps<typeof AssistantMessageContent>) {
   const { message, sessionId, readOnly } = props;
   const readAloud = useMemo(
@@ -1126,7 +1130,9 @@ function AssistantMessage(props: ComponentProps<typeof AssistantMessageContent>)
   );
   return (
     <ReadAloudMessageContext.Provider value={readAloud}>
-      <AssistantMessageContent {...props} />
+      <MessageSentAtContext.Provider value={message.timestamp}>
+        <AssistantMessageContent {...props} />
+      </MessageSentAtContext.Provider>
     </ReadAloudMessageContext.Provider>
   );
 }

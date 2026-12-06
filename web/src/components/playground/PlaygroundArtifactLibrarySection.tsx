@@ -5,6 +5,9 @@ import {
   type ArtifactSummary,
 } from "../../../shared/artifact-library.js";
 import { MessageBubble } from "../MessageBubble.js";
+import { DraftPostCard } from "../DraftPostCard.js";
+import { RedrawnImage } from "../inline-local-images.js";
+import { MarkdownContent } from "../MarkdownContent.js";
 import { ArtifactCard } from "../library/ArtifactThumbnail.js";
 import { Card, Section } from "./shared.js";
 
@@ -224,6 +227,29 @@ export function PlaygroundArtifactLibrarySection() {
       <Card label="Post with replies: one card, where to post it, marks, attachment, removed reply, copied parts dimmed">
         <div className="max-w-[640px]" data-testid="playground-artifact-thread-post">
           <MessageBubble message={THREAD_POST_MESSAGE} sessionId="playground-session" />
+        </div>
+      </Card>
+      <Card label="Attached figure regenerated at the same path after the draft: current picture, marked Redrawn">
+        <div className="max-w-[640px]" data-testid="playground-artifact-redrawn-attachment">
+          <DraftPostCard
+            title="Model-checking datasets intro"
+            parts={[
+              {
+                text: "The agent chooses its own abstraction: one real run, two models that both pass.",
+                label: "Message",
+                attachments: [{ path: "/home/coder/figs/own-abstraction.png" }],
+              },
+            ]}
+            renderMarkdown={(text) => <MarkdownContent text={text} />}
+            attachments={{
+              render: () => (
+                <RedrawnImage at={Date.UTC(2026, 11, 6, 20, 9)}>
+                  <img src="/app-logo.png" alt="" className="max-h-80 max-w-full rounded-lg border border-cc-border" />
+                </RedrawnImage>
+              ),
+              copySource: () => "/app-logo.png",
+            }}
+          />
         </div>
       </Card>
       <Card label="Revision naming one part (shown alone until its version loads)">

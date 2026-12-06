@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -83,6 +83,27 @@ describe("file-link filesystem actions", () => {
     expect(body.exists).toBe(true);
     expect(body.isFile).toBe(true);
     expect(body.isImage).toBe(false);
+  });
+
+  it("says when a linked file was last modified, so pictures rewritten in place get new URLs", async () => {
+    // The browser names this time in a local image's URL: a figure regenerated at the same path
+    // must get a new value, or the page keeps showing the picture it loaded first.
+    const figure = join(tempDir, "fig.png");
+    await writeFile(figure, "old");
+    await utimes(figure, new Date(1_000_000), new Date(1_000_000));
+    const resolveFigure = async () => {
+      const res = await makeApp(tempDir).request("/api/fs/file-link/resolve", {
+        method: "POST",
+        body: JSON.stringify({ path: figure, isRelative: false, sessionId: "s1" }),
+        headers: { "Content-Type": "application/json" },
+      });
+      return ((await res.json()) as { modifiedAt?: number }).modifiedAt;
+    };
+    expect(await resolveFigure()).toBe(1_000_000);
+
+    await writeFile(figure, "new");
+    await utimes(figure, new Date(2_000_000), new Date(2_000_000));
+    expect(await resolveFigure()).toBe(2_000_000);
   });
 
   it("rejects relative file-link paths that escape the session root", async () => {
