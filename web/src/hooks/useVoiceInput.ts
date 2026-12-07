@@ -417,7 +417,9 @@ export function useVoiceInput(options: UseVoiceInputOptions = {}): UseVoiceInput
    * stayed flat for whole recordings. The meter is checked about once a second, and after the
    * microphone unmutes; a meter that stopped or runs slow is first suspended and resumed, then, if
    * that did not help, replaced by a fresh context, which picks up the current route. What was done
-   * is saved as `meterRestarts`, such as "clock 0.00 → resume".
+   * is saved as `meterRestarts`, such as "clock 0.00 → resume". Both only restart WebKit's audio
+   * output when no other context in the page is running, because running contexts share it; alert
+   * sounds therefore suspend their context between alerts (`notification-sound.ts`).
    */
   const meterDirectRecording = useCallback(
     (stream: MediaStream, tapMeter: VoiceAudioBridge | null) => {

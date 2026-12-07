@@ -17,6 +17,10 @@ let scheduled: ScheduledNote[] = [];
 /** Start times of decoded (custom) sounds, and how many files were decoded. */
 let bufferStarts: number[] = [];
 let decodeCount = 0;
+/** Every context the module created; it keeps reusing one until it is closed. */
+const contexts: FakeAudioContext[] = [];
+/** The fake clock moves a minute on per test, past any sound an earlier test scheduled. */
+let testClock = Date.now();
 
 /**
  * Minimal Web Audio stand-in recording what each oscillator was told to do,
@@ -26,6 +30,15 @@ class FakeAudioContext {
   state = "running";
   currentTime = 10;
   destination = {};
+  constructor() {
+    contexts.push(this);
+  }
+  async suspend() {
+    this.state = "suspended";
+  }
+  async resume() {
+    this.state = "running";
+  }
   createOscillator() {
     const note: ScheduledNote = { type: "", startFreq: 0, glideTo: null, peakGain: 0, start: 0 };
     scheduled.push(note);
@@ -72,9 +85,12 @@ describe("notification sounds", () => {
     bufferStarts = [];
     decodeCount = 0;
     vi.stubGlobal("AudioContext", FakeAudioContext);
+    testClock += 60_000;
+    vi.useFakeTimers({ now: testClock });
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -160,5 +176,65 @@ describe("notification sounds", () => {
 
     expect(bufferStarts).toEqual([]);
     expect(scheduled.map((n) => n.startFreq)).toEqual([659.25, 659.25]);
+  });
+  // On iPhone every running context shares one audio output, and a context left running between
+  // alerts kept a stalled output alive for voice input's level meter. The alert context must run
+  // only while a sound plays.
+  it("suspends its audio context once a sound has played and resumes it for the next alert", async () => {
+    const review = NOTIFICATION_SOUND_SETS[0].review;
+    const lengthMs = Math.max(...review.map((tone) => tone.at + tone.duration)) * 1000;
+
+    await playReviewSound("classic");
+    const context = contexts[contexts.length - 1];
+    vi.advanceTimersByTime(lengthMs);
+    expect(context.state).toBe("running");
+    vi.advanceTimersByTime(300);
+    expect(context.state).toBe("suspended");
+
+    // The next alert resumes the same context before scheduling its notes.
+    scheduled = [];
+    await playReviewSound("classic");
+    expect(context.state).toBe("running");
+    expect(scheduled).toHaveLength(review.length);
+    expect(contexts[contexts.length - 1]).toBe(context);
+  });
+
+  it("keeps the context running until the last of overlapping sounds has played", async () => {
+    const needsInput = NOTIFICATION_SOUND_SETS[0].needsInput;
+    const lengthMs = Math.max(...needsInput.map((tone) => tone.at + tone.duration)) * 1000;
+
+    await playNeedsInputSound("classic");
+    const context = contexts[contexts.length - 1];
+    vi.advanceTimersByTime(lengthMs - 100);
+    // A second alert near the end of the first pushes the suspension past its own end.
+    await playNeedsInputSound("classic");
+    vi.advanceTimersByTime(lengthMs);
+    expect(context.state).toBe("running");
+    vi.advanceTimersByTime(300);
+    expect(context.state).toBe("suspended");
+  });
+
+  it("does not suspend the context under a sound that is still loading", async () => {
+    await playReviewSound("classic");
+    const context = contexts[contexts.length - 1];
+
+    // A custom sound waits for its file while the first sound's suspension comes due.
+    let respond: (response: Response) => void = () => undefined;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>((resolve) => (respond = resolve))),
+    );
+    const custom = playReviewSound("custom");
+    vi.advanceTimersByTime(5_000);
+    expect(context.state).toBe("running");
+
+    // Ten bytes decode to one second; the context stays up for it, then suspends.
+    respond(new Response(new Uint8Array(10), { headers: { ETag: '"loading"' } }));
+    await custom;
+    expect(bufferStarts).toEqual([10]);
+    vi.advanceTimersByTime(1_000);
+    expect(context.state).toBe("running");
+    vi.advanceTimersByTime(300);
+    expect(context.state).toBe("suspended");
   });
 });

@@ -8,6 +8,13 @@ import {
 } from "./notification-sound-sets.js";
 
 let audioContext: AudioContext | null = null;
+/** Sounds being prepared or scheduled; the context is never suspended under them. */
+let soundsStarting = 0;
+/** When (`Date.now()`) the last scheduled sound has finished playing. */
+let quietAt = 0;
+let suspendTimer: ReturnType<typeof setTimeout> | undefined;
+/** Extra time after a sound's last note before its context is suspended. */
+const SUSPEND_AFTER_SOUND_MS = 250;
 
 function getAudioContext(): AudioContext {
   // Recreate if the context was closed (browser can close it when tab is
@@ -42,9 +49,48 @@ async function playSound(
   slot: CustomNotificationSoundSlot,
   delay: number,
 ): Promise<number> {
+  soundsStarting += 1;
+  let length = 0;
+  try {
+    length = await startSound(setId, slot, delay);
+  } finally {
+    soundsStarting -= 1;
+    quietAt = Math.max(quietAt, Date.now() + (delay + length) * 1000 + SUSPEND_AFTER_SOUND_MS);
+    suspendWhenQuiet();
+  }
+  return length;
+}
+
+/**
+ * Suspends the context once every scheduled sound has played, so it runs only while an alert sounds.
+ *
+ * On iPhone (WebKit), running audio contexts with the same output format share one audio output. A
+ * context left running keeps that output alive, and once iOS stalls it, every context the page
+ * starts later joins the stalled output with its clock stopped: voice input's level meter then
+ * showed silence for whole recordings until the page was reloaded. A suspended context leaves the
+ * output, so the next context to run starts it afresh.
+ */
+function suspendWhenQuiet(): void {
+  clearTimeout(suspendTimer);
+  suspendTimer = setTimeout(
+    () => {
+      // A sound still starting reschedules this when it is scheduled.
+      if (soundsStarting > 0 || audioContext?.state !== "running") return;
+      if (Date.now() < quietAt) return suspendWhenQuiet();
+      void audioContext.suspend().catch((err) => console.warn("[notification-sound] Could not suspend:", err));
+    },
+    Math.max(0, quietAt - Date.now()),
+  );
+}
+
+async function startSound(
+  setId: NotificationSoundSetId,
+  slot: CustomNotificationSoundSlot,
+  delay: number,
+): Promise<number> {
   try {
     const ctx = getAudioContext();
-    if (ctx.state === "suspended") await ctx.resume();
+    if (ctx.state !== "running") await ctx.resume();
     if (setId === CUSTOM_NOTIFICATION_SOUND_SET) {
       const buffer = await loadCustomSound(ctx, slot);
       if (buffer) {
