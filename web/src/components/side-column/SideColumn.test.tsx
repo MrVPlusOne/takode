@@ -32,7 +32,6 @@ vi.mock("./SideConversation.js", () => ({
   ),
 }));
 vi.mock("./NewSideChat.js", () => ({
-  newSideChatDraftKey: (leaderId: string) => `${leaderId}#side:new`,
   NewSideChat: ({ item }: { item: { startedFrom: string | null; leaderId: string } }) => (
     <div data-testid="mock-new-chat" data-leader={item.leaderId}>
       {item.startedFrom ?? "none"}

@@ -1591,6 +1591,17 @@ export const useStore = create<AppState>((set, get) => ({
     notifyLocalDraftChange(owner.sessionId, owner.target);
   },
 
+  replaceComposerDraft: (sessionId, draft) => {
+    set((s) => {
+      const composerDrafts = new Map(s.composerDrafts);
+      if (draft) composerDrafts.set(sessionId, draft);
+      else composerDrafts.delete(sessionId);
+      return { composerDrafts };
+    });
+    const owner = composerDraftOwner(sessionId);
+    notifyLocalDraftChange(owner.sessionId, owner.target, { replace: true });
+  },
+
   applySyncedComposerDraft: (sessionId, synced) =>
     set((s) => {
       const composerDrafts = new Map(s.composerDrafts);

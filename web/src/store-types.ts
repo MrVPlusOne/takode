@@ -490,6 +490,11 @@ export interface AppState {
   composerDrafts: Map<string, ComposerDraft>;
   setComposerDraft: (sessionId: string, draft: ComposerDraft) => void;
   clearComposerDraft: (sessionId: string) => void;
+  /**
+   * Starts a draft over with `draft` (none: empty), here and for every browser, replacing what the
+   * server holds even when this tab has not loaded that draft yet.
+   */
+  replaceComposerDraft: (sessionId: string, draft: ComposerDraft | null) => void;
   /** Voice edits finished after their composer went away, shown as proposals when it is back. */
   recoveredVoiceEdits: Map<string, VoiceEditProposal>;
   setRecoveredVoiceEdit: (sessionId: string, proposal: VoiceEditProposal | null) => void;

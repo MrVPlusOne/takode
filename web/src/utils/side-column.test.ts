@@ -10,6 +10,7 @@ import {
   lastThreadShownOf,
   mergeLeaderColumns,
   newSideChat,
+  newSideChatDraftKey,
   notePaneClick,
   openConversationInSide,
   otherColumnClickLabel,
@@ -22,6 +23,7 @@ import {
   selectSideTab,
   showMainView,
   sideFoldId,
+  startNewSideChat,
   unfoldSideItem,
   useSideColumnStore,
   wantsSideClick,
@@ -583,5 +585,51 @@ describe("a side pane's back and forward", () => {
     expect(items()).toEqual([expect.objectContaining({ id: other, threadKey: "q-3" })]);
     expect(goSidePane(other, "forward")).toBe(true);
     expect(keys()).toEqual(["q-7"]);
+  });
+});
+
+/**
+ * A new thread starts empty (Jiayi, Dec 7): passages taken along with "Ask in new thread" days
+ * before stayed in the leader's unstarted-thread draft, came back in a later New thread from the same
+ * quest, and read as the quest thread's comments carried into the new one.
+ */
+describe("starting a new thread", () => {
+  const draftKey = newSideChatDraftKey("l1");
+  const passage = (id: string) => ({ id, selectedText: `passage ${id}`, comment: "" });
+  const draft = () => useStore.getState().composerDrafts.get(draftKey);
+  beforeEach(() => useStore.getState().reset());
+
+  it("drops what an earlier new thread left unsent", () => {
+    // Left from an earlier "Ask in new thread", whose new thread has since left the column.
+    useStore.getState().setComposerDraft(draftKey, { text: "old", images: [], annotations: [passage("old")] });
+
+    startNewSideChat("l1");
+    expect(items()).toEqual([expect.objectContaining({ kind: "new-chat", leaderId: "l1" })]);
+    expect(draft()).toBeUndefined();
+
+    // Taking a passage along starts over the same way once the new thread is no longer the one open.
+    closeSideItem(items()[0]!.id);
+    useStore.getState().setComposerDraft(draftKey, { text: "old", images: [], annotations: [passage("old")] });
+    startNewSideChat("l1", passage("p1"));
+    expect(draft()).toEqual({ text: "", images: [], annotations: [passage("p1")] });
+  });
+
+  it("continues the new thread being written in the column, so several passages go into one", () => {
+    startNewSideChat("l1", passage("p1"));
+    useStore.getState().setComposerDraft(draftKey, { ...draft()!, text: "What about these?" });
+    startNewSideChat("l1", passage("p2"));
+    expect(draft()).toEqual({ text: "What about these?", images: [], annotations: [passage("p1"), passage("p2")] });
+    // New thread pressed while it is open on screen keeps it too.
+    startNewSideChat("l1");
+    expect(draft()?.annotations).toHaveLength(2);
+  });
+
+  it("starts over once something else was opened in the column since", () => {
+    startNewSideChat("l1", passage("p1"));
+    openInSide({ kind: "conversation", threadKey: "q-7", leaderId: "l1" });
+    startNewSideChat("l1");
+    expect(draft()).toBeUndefined();
+    expect(useSideColumnStore.getState().focus).toBe(items()[0]!.id);
+    expect(items()[0]).toEqual(expect.objectContaining({ kind: "new-chat" }));
   });
 });

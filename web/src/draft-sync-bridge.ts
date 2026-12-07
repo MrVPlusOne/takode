@@ -9,7 +9,20 @@ export type LocalDraftTarget =
   | { kind: "needs-input"; notificationId: string }
   | { kind: "guided-review"; reviewId: string };
 
-type LocalDraftChangeListener = (sessionId: string, target: LocalDraftTarget) => void;
+export interface LocalDraftChangeOptions {
+  /**
+   * The edit starts the draft over: it replaces whatever the server holds, even a draft this tab
+   * has not loaded yet (a session it is not subscribed to), which would otherwise arrive later and
+   * bring the old content back.
+   */
+  replace?: boolean;
+}
+
+type LocalDraftChangeListener = (
+  sessionId: string,
+  target: LocalDraftTarget,
+  options?: LocalDraftChangeOptions,
+) => void;
 
 let listener: LocalDraftChangeListener | null = null;
 
@@ -17,8 +30,12 @@ export function setLocalDraftChangeListener(next: LocalDraftChangeListener | nul
   listener = next;
 }
 
-export function notifyLocalDraftChange(sessionId: string, target: LocalDraftTarget): void {
-  listener?.(sessionId, target);
+export function notifyLocalDraftChange(
+  sessionId: string,
+  target: LocalDraftTarget,
+  options?: LocalDraftChangeOptions,
+): void {
+  listener?.(sessionId, target, options);
 }
 
 const SIDE_PLACE_SEPARATOR = "#side:";

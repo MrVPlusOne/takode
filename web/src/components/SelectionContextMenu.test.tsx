@@ -11,10 +11,9 @@ vi.mock("../utils/top-bar-slots.js", async (importOriginal) => ({
 }));
 
 import { useStore } from "../store.js";
-import { useSideColumnStore } from "../utils/side-column.js";
+import { newSideChatDraftKey, useSideColumnStore } from "../utils/side-column.js";
 import { markLeaderThreadDisplayed } from "../utils/thread-viewport.js";
 import { showMainView } from "../utils/side-column.js";
-import { newSideChatDraftKey } from "./side-column/NewSideChat.js";
 import { SelectionContextMenu } from "./SelectionContextMenu.js";
 import { ComposerTargetContext } from "./composer-target.js";
 import { fingerTap } from "../test-fixtures/finger-tap.js";

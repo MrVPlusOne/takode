@@ -7,10 +7,10 @@ import {
   closeSideItem,
   HOME_ITEM,
   notePaneClick,
-  openInSide,
   isChatItem,
   isConversationItem,
-  newSideChat,
+  newSideChatDraftKey,
+  startNewSideChat,
   replaceSideItem,
   selectSideTab,
   unfoldSideItem,
@@ -42,7 +42,7 @@ import { getQuestLeaderSessionId } from "../../utils/quest-helpers.js";
 import { QuestInlineLink } from "../QuestInlineLink.js";
 import { THREAD_GROUP_DOT, type ThreadGroupId } from "../ThreadTabGroups.js";
 import { SideConversation } from "./SideConversation.js";
-import { NewSideChat, newSideChatDraftKey } from "./NewSideChat.js";
+import { NewSideChat } from "./NewSideChat.js";
 import { SideTabs } from "./SideTabs.js";
 import { useSidePaneBackForward } from "./side-pane-back-forward.js";
 import { SideChatLeaderMenu, useLeaderCard } from "./SideChatLeaders.js";
@@ -245,7 +245,7 @@ export function SideColumn({
             type="button"
             onClick={() => {
               // Opens on the Chats tab, at its top, ready to type.
-              openInSide(newSideChat(leaderId));
+              startNewSideChat(leaderId);
               useStore.getState().focusComposer(newSideChatDraftKey(leaderId), { whenShown: true });
             }}
             className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-[13px] text-cc-primary hover:bg-cc-hover"

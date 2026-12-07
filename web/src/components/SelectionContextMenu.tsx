@@ -7,8 +7,7 @@ import { htmlFragmentToMarkdown, htmlFragmentToRichText } from "../utils/html-to
 import { selectionCopyForSlack } from "../utils/slack-copy.js";
 import type { TextSelectionState } from "../hooks/useTextSelection.js";
 import { useLeaderNavigation } from "../utils/top-bar-slots.js";
-import { newSideChat, openInSide } from "../utils/side-column.js";
-import { newSideChatDraftKey } from "./side-column/NewSideChat.js";
+import { startNewSideChat } from "../utils/side-column.js";
 import { useComposerTarget } from "./composer-target.js";
 import type { AnnotationEditorState } from "../types.js";
 
@@ -113,23 +112,11 @@ export function SelectionContextMenu({
   const handleAskInSideChat = useCallback(() => {
     if (!selection.plainText.trim()) return;
     // The new thread is with this passage's leader, whichever view or pane the passage is in.
-    openInSide(newSideChat(sessionId));
-    const store = useStore.getState();
-    const draftKey = newSideChatDraftKey(sessionId);
-    const current = store.composerDrafts.get(draftKey);
-    store.setComposerDraft(draftKey, {
-      ...current,
-      text: current?.text ?? "",
-      images: current?.images ?? [],
-      annotations: [
-        ...(current?.annotations ?? []),
-        {
-          id: crypto.randomUUID(),
-          selectedText: selection.plainText,
-          comment: "",
-          ...captureAnnotationSource(selection.range),
-        },
-      ],
+    startNewSideChat(sessionId, {
+      id: crypto.randomUUID(),
+      selectedText: selection.plainText,
+      comment: "",
+      ...captureAnnotationSource(selection.range),
     });
     selection.clear();
     onClose();

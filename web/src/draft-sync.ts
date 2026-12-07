@@ -19,6 +19,7 @@ import {
   composerDraftOwner,
   setLocalDraftChangeListener,
   sideComposerDraftKey,
+  type LocalDraftChangeOptions,
   type LocalDraftTarget,
 } from "./draft-sync-bridge.js";
 import { useStore } from "./store.js";
@@ -44,6 +45,8 @@ import { toSyncedComposerDraft } from "./utils/synced-composer-draft.js";
 export const DRAFT_SYNC_DELAY_MS = 400;
 export const DRAFT_SYNC_MAX_WAIT_MS = 1500;
 const DRAFT_SYNC_RETRY_MS = 5000;
+/** A `serverValue` no draft serializes to: what the server holds is not known. */
+const UNKNOWN_SERVER_VALUE = "";
 
 type DraftValue = SyncedComposerDraft | SyncedNeedsInputAnswers | SyncedGuidedReviewDraft | null;
 
@@ -115,8 +118,11 @@ function serialize(value: DraftValue): string {
   return JSON.stringify(value ?? null);
 }
 
-function handleLocalDraftChange(sessionId: string, target: LocalDraftTarget): void {
+function handleLocalDraftChange(sessionId: string, target: LocalDraftTarget, options?: LocalDraftChangeOptions): void {
   const slot = slotFor(sessionId, target);
+  // What the server holds is treated as unknown, so even a clear goes out; a snapshot arriving
+  // meanwhile is older than this write and is not adopted.
+  if (options?.replace) slot.serverValue = UNKNOWN_SERVER_VALUE;
   const value = serialize(localValue(sessionId, target));
   if (!isPending(slot) && value === slot.serverValue) return;
   if (value === "null") {

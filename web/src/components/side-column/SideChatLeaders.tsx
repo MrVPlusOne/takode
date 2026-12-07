@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { topicApi } from "../../api/topics.js";
 import { useOutsidePress } from "../../hooks/useOutsidePress.js";
 import { useStore } from "../../store.js";
-import { newSideChat, openInSide } from "../../utils/side-column.js";
+import { startNewSideChat } from "../../utils/side-column.js";
 import { LeaderProfilePortraitImage } from "../LeaderProfilePortraitButton.js";
 
 /** A leader as a side chat names it: its number, name and portrait. */
@@ -67,7 +67,7 @@ export function SideChatLeaderMenu({ mainLeaderId }: { mainLeaderId: string | nu
   const mainLeader = useLeaderCard(mainLeaderId ?? "");
   const start = (leaderId: string) => {
     setOpen(false);
-    openInSide(newSideChat(leaderId));
+    startNewSideChat(leaderId);
   };
   return (
     <span className="relative flex">

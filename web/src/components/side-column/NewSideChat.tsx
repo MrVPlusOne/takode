@@ -2,21 +2,12 @@ import { useMemo } from "react";
 import { useStore } from "../../store.js";
 import { topicApi } from "../../api/topics.js";
 import { rememberThreads } from "../../utils/leader-topics.js";
-import { replaceSideItem, type SideItem } from "../../utils/side-column.js";
+import { newSideChatDraftKey, replaceSideItem, type SideItem } from "../../utils/side-column.js";
 import { ComposerFeedLayout } from "../ComposerFeedLayout.js";
 import { Composer } from "../Composer.js";
 import { NewThreadIcon } from "../library/library-icons.js";
 import { ThreadOriginName, threadNameFromMessage } from "./thread-names.js";
-import { sideComposerDraftKey } from "../../draft-sync-bridge.js";
 import { LeaderName } from "./SideChatLeaders.js";
-
-/**
- * The draft of the leader's thread not started yet. The column holds one new thread per leader,
- * so its draft is that leader's, and another device's New side chat with it continues it.
- */
-export function newSideChatDraftKey(leaderId: string): string {
-  return sideComposerDraftKey(leaderId, "new");
-}
 
 /**
  * A thread about to start with a leader: an empty page over its own message box. Its first message

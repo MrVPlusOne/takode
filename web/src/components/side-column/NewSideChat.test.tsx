@@ -24,8 +24,8 @@ vi.mock("./thread-names.js", () => ({
 vi.mock("./SideChatLeaders.js", () => ({
   LeaderName: ({ sessionId }: { sessionId: string }) => <>{`leader ${sessionId}`}</>,
 }));
-import { openInSide, useSideColumnStore } from "../../utils/side-column.js";
-import { NewSideChat, newSideChatDraftKey } from "./NewSideChat.js";
+import { newSideChatDraftKey, openInSide, useSideColumnStore } from "../../utils/side-column.js";
+import { NewSideChat } from "./NewSideChat.js";
 
 afterEach(() => {
   cleanup();

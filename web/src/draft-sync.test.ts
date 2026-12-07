@@ -423,7 +423,50 @@ describe("side column draft sync", () => {
     expect(useStore.getState().composerDrafts.get(home)?.images).toHaveLength(1);
     expect(useStore.getState().composerDrafts.get(artifactChat)?.text).toBe("a question on this report");
   });
+
+  it("starts a draft over on the server even before this tab has loaded the session's drafts", async () => {
+    // A new thread starts empty, also with a leader this tab is not subscribed to yet: the old
+    // unsent draft is dropped on the server, and the subscribe that follows doesn't bring it back.
+    applySessionDraftWrite(
+      server.session,
+      {
+        clientId: OTHER_BROWSER,
+        write: { kind: "side-composer", place: "new", draft: { text: "", annotations: [passage("old")] } },
+      },
+      { broadcastToBrowsers: () => {}, persistSession: () => {} },
+    );
+    const staleSnapshot = structuredClone(server.session.drafts);
+
+    useStore.getState().replaceComposerDraft(side("new"), null);
+    // The subscribe's snapshot, taken before the write, arrives while it is on its way.
+    applySessionDraftsSnapshot("s1", staleSnapshot);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(server.session.drafts?.sideComposers?.new).toBeUndefined();
+    expect(useStore.getState().composerDrafts.has(side("new"))).toBe(false);
+
+    // Starting over with a passage replaces the old draft the same way.
+    applySessionDraftWrite(
+      server.session,
+      {
+        clientId: OTHER_BROWSER,
+        write: { kind: "side-composer", place: "new", draft: { text: "old text", annotations: [passage("old")] } },
+      },
+      { broadcastToBrowsers: () => {}, persistSession: () => {} },
+    );
+    resetDraftSyncForTests();
+    useStore.getState().reset();
+    useStore.getState().replaceComposerDraft(side("new"), { text: "", images: [], annotations: [passage("fresh")] });
+    applySessionDraftsSnapshot("s1", server.session.drafts);
+    await settle();
+    expect(server.session.drafts?.sideComposers?.new?.draft).toEqual({ text: "", annotations: [passage("fresh")] });
+    expect(useStore.getState().composerDrafts.get(side("new"))?.annotations).toEqual([passage("fresh")]);
+  });
 });
+
+function passage(id: string) {
+  return { id, selectedText: `passage ${id}`, comment: "" };
+}
 
 describe("needs-input draft sync", () => {
   it("shares answers across browsers and reloads", async () => {

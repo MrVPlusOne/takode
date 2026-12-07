@@ -4,6 +4,8 @@ import { readDisplayedLeaderThreadKey } from "./thread-viewport.js";
 import { ALL_THREADS_KEY, MAIN_THREAD_KEY, normalizeThreadKey } from "./thread-projection.js";
 import { threadForMessagesOf } from "./leader-topics.js";
 import { useStore } from "../store.js";
+import { sideComposerDraftKey } from "../draft-sync-bridge.js";
+import type { ConversationAnnotation } from "../../shared/conversation-annotations.js";
 import { platformIsMac } from "../shortcuts.js";
 import type { OpenInSideModifier } from "../../shared/shortcut-settings.js";
 import { openLibraryArtifact } from "./library-nav.js";
@@ -404,6 +406,49 @@ export function newSideChat(leaderId: string): SideItemInput {
   const quest = /^q-\d+$/.test(key);
   const startedFrom = quest || (onScreen === leaderId && key.startsWith("topic:")) ? key : null;
   return { kind: "new-chat", leaderId, startedFrom, ...(startedFrom && onScreen ? { startedIn: onScreen } : {}) };
+}
+
+/**
+ * The draft of the leader's thread not started yet. The column holds one new thread per leader,
+ * so its draft is that leader's, shown by every device's column holding it (`startNewSideChat`
+ * says when it starts over).
+ */
+export function newSideChatDraftKey(leaderId: string): string {
+  return sideComposerDraftKey(leaderId, "new");
+}
+
+/**
+ * Opens a new thread with a leader in the side column, about what the main view shows, with
+ * `passage` in its message box when one is taken along ("Ask in new thread"). A new thread starts
+ * empty: what an earlier one left unsent is dropped, for every browser, since it belongs to that
+ * attempt (Jiayi, Dec 7: passages taken along three days before came back in a new thread from the
+ * same quest and read as comments carried over from it). The new thread being written in the
+ * column now (open, and opened last) is continued instead, so several passages can go into one.
+ */
+export function startNewSideChat(leaderId: string, passage?: ConversationAnnotation): void {
+  const draftKey = newSideChatDraftKey(leaderId);
+  const continued = isNewSideChatOpen(leaderId);
+  openInSide(newSideChat(leaderId));
+  const store = useStore.getState();
+  if (!continued) {
+    store.replaceComposerDraft(draftKey, passage ? { text: "", images: [], annotations: [passage] } : null);
+    return;
+  }
+  if (!passage) return;
+  const current = store.composerDrafts.get(draftKey);
+  store.setComposerDraft(draftKey, {
+    ...current,
+    text: current?.text ?? "",
+    images: current?.images ?? [],
+    annotations: [...(current?.annotations ?? []), passage],
+  });
+}
+
+/** Whether the column shows the new thread with a leader open, as the item opened last. */
+function isNewSideChatOpen(leaderId: string): boolean {
+  const { items, focus } = useSideColumnStore.getState();
+  const item = items.find((entry) => entry.kind === "new-chat" && entry.leaderId === leaderId);
+  return !!item && item.id === focus && !isRememberedFolded(sideFoldId(item.id));
 }
 
 /** The conversation the main view shows, as its view reports it while on screen (`showMainView`). */
