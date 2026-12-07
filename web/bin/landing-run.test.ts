@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -234,6 +234,49 @@ describe("landing run", () => {
     expect(requeued.outcome).toBe("requeue");
     expect(report.pushedTip).toBeUndefined();
     expect(await originTip()).toBe(intruder.tip);
+  });
+
+  /** Make origin refuse any push that adds a file named leak.txt, as a leak check or push protection would. */
+  async function refuseLeaks() {
+    const hook = join(origin, "hooks", "pre-receive");
+    await writeFile(
+      hook,
+      'while read old new ref; do\n  if git log --format= --name-only "$old..$new" | grep -qx leak.txt; then\n    echo "leak check: leak.txt is internal"; exit 1\n  fi\ndone\n',
+    );
+    await chmod(hook, 0o755);
+  }
+
+  it("bounces the change the remote refuses, lands the ones ahead of it and requeues the rest", async () => {
+    // Requeueing a refused push would retry it forever and hold up every later change, so the run
+    // pushes one change at a time to find the refused one.
+    await refuseLeaks();
+    const first = await entry([{ "a.txt": "a\n" }]);
+    const leaky = await entry([{ "leak.txt": "internal\n" }]);
+    const third = await entry([{ "c.txt": "c\n" }]);
+    const { report } = await land([first, leaky, third]);
+
+    expect(report.outcomes.map((item) => item.outcome)).toEqual(["landed", "bounced", "requeue"]);
+    const bounced = outcome(report, leaky);
+    expect(bounced.outcome === "bounced" && bounced.details).toContain("leak check: leak.txt is internal");
+    expect(await git(origin, ["show", "main:a.txt"])).toBe("a");
+    await expect(git(origin, ["show", "main:leak.txt"])).rejects.toThrow();
+    await expect(git(origin, ["show", "main:c.txt"])).rejects.toThrow();
+    // The recorded plan and pushed tip are the prefix that reached the remote.
+    expect(report.pushedTip).toBe(await originTip());
+    expect(plans.at(-2)!.tip).toBe(report.pushedTip);
+    expect(await git(base, ["rev-parse", "HEAD"])).toBe(report.pushedTip);
+  });
+
+  it("bounces a lone refused change without pushing it again", async () => {
+    await refuseLeaks();
+    const before = await originTip();
+    const only = await entry([{ "leak.txt": "internal\n" }]);
+    const { report } = await land([only]);
+    const bounced = outcome(report, only);
+    expect(bounced.outcome === "bounced" && bounced.details).toContain("leak check");
+    expect(plans).toHaveLength(1);
+    expect(report.pushedTip).toBeUndefined();
+    expect(await originTip()).toBe(before);
   });
 
   it("bounces every entry without gating when the target no longer has a saved gate", async () => {

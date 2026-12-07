@@ -2,7 +2,8 @@
  * One landing run: take every waiting landing-queue entry, stack them on the
  * remote branch tip in a dedicated checkout, gate the combined tree once and
  * push exactly the commit that was gated. A change that conflicts or breaks
- * the gate bounces back to its owner and the rest are re-gated without it.
+ * the gate bounces back to its owner and the rest are re-gated without it; one
+ * the remote or a push hook refuses bounces too, and the changes ahead of it land.
  * Runs as a runner process the server starts (or a leader starts by hand) on a
  * machine with a checkout of the repository, holding the target's port lease
  * in the queue's name.
@@ -116,6 +117,8 @@ export async function runLanding(options: LandingRunOptions): Promise<{ runId?: 
   let baselinePath: string | undefined;
   let pushedTip: string | undefined;
   let landed: Stacked[] = [];
+  /** How many of `landed` (from the start) the remote has; the push may land a prefix. */
+  let pushedCount = 0;
   try {
     const baseSha = await git(base, ["rev-parse", remoteRef]);
     await git(base, ["var", "GIT_COMMITTER_IDENT"]).catch(() => {
@@ -205,30 +208,69 @@ export async function runLanding(options: LandingRunOptions): Promise<{ runId?: 
     }
 
     if (landed.length > 0) {
-      const tip = landed.at(-1)!.tip;
       setPhase("pushing");
-      const mapping = Object.fromEntries(landed.map((item) => [item.entry.id, item.mapping]));
-      await api.plan(run.id, { base: baseSha, tip, mapping });
-      if (leaseLost) throw new Error("The landing run lost the port lease before pushing.");
-      await api.renewLease();
-      try {
-        await time("push", () =>
-          git(options.landingDir, ["push", "--quiet", remote, `${tip}:refs/heads/${target.branch}`]),
-        );
-      } catch (error) {
-        for (const item of landed)
-          outcomes.set(item.entry.id, {
-            entryId: item.entry.id,
-            outcome: "requeue",
-            reason: `The push was rejected (${(error as Error).message.split("\n")[0]}); the next landing run retries on the new tip.`,
-          });
-        landed = [];
-        return await finish();
+      /** Push the stack's tip; returns Git's error when the push is rejected. */
+      const push = async (stack: Stacked[]): Promise<string | undefined> => {
+        const tip = stack.at(-1)!.tip;
+        const mapping = Object.fromEntries(stack.map((item) => [item.entry.id, item.mapping]));
+        await api.plan(run.id, { base: baseSha, tip, mapping });
+        if (leaseLost) throw new Error("The landing run lost the port lease before pushing.");
+        await api.renewLease();
+        try {
+          await time("push", () =>
+            git(options.landingDir, ["push", "--quiet", remote, `${tip}:refs/heads/${target.branch}`]),
+          );
+        } catch (error) {
+          return (error as Error).message;
+        }
+        pushedTip = tip;
+        pushedCount = stack.length;
+        return undefined;
+      };
+      const remoteStillAt = async (sha: string) =>
+        (await git(base, ["ls-remote", remote, `refs/heads/${target.branch}`]).catch(() => "")).split(/\s/)[0] === sha;
+      const requeue = (items: Stacked[], reason: string) => {
+        for (const item of items) outcomes.set(item.entry.id, { entryId: item.entry.id, outcome: "requeue", reason });
+      };
+
+      let refusal = await push(landed);
+      if (refusal !== undefined) {
+        // A remote that moved since the fetch rejects the push, and the next run retries on its new
+        // tip. Otherwise a push hook or the remote refused the content itself (a leak check, push
+        // protection): retrying would be refused forever and hold up the whole queue. So push the
+        // stack one change at a time to find the change it refuses: the changes before it land, it
+        // bounces with the refusal, and the ones after it wait for the next run.
+        let accepted = 0;
+        for (; accepted < landed.length - 1; accepted++) {
+          const prefixRefusal = await push(landed.slice(0, accepted + 1));
+          if (prefixRefusal === undefined) continue;
+          refusal = prefixRefusal;
+          break;
+        }
+        const pushedSoFar = accepted > 0 ? landed[accepted - 1]!.tip : baseSha;
+        if (await remoteStillAt(pushedSoFar)) {
+          bounce(
+            landed[accepted]!.entry,
+            "The push was refused; fix what the refusal reports and submit again.",
+            refusal,
+          );
+          requeue(
+            landed.slice(accepted + 1),
+            "A change ahead of it was refused at push; the next landing run retries.",
+          );
+        } else {
+          requeue(
+            landed.slice(accepted),
+            `The push was rejected (${refusal.split("\n")[0]}); the next landing run retries on the new tip.`,
+          );
+        }
+        landed = landed.slice(0, accepted);
       }
-      pushedTip = tip;
-      for (const item of landed)
-        outcomes.set(item.entry.id, { entryId: item.entry.id, outcome: "landed", mapping: item.mapping });
-      await time("sync base", () => syncBaseCheckout(options, remoteRef, tip));
+      if (pushedTip) {
+        for (const item of landed)
+          outcomes.set(item.entry.id, { entryId: item.entry.id, outcome: "landed", mapping: item.mapping });
+        await time("sync base", () => syncBaseCheckout(options, remoteRef, pushedTip!));
+      }
     }
     return await finish();
   } catch (error) {
@@ -236,7 +278,7 @@ export async function runLanding(options: LandingRunOptions): Promise<{ runId?: 
     log(`Landing run failed: ${message}`);
     for (const entry of claim.entries) {
       if (outcomes.has(entry.id)) continue;
-      const item = pushedTip ? landed.find((candidate) => candidate.entry.id === entry.id) : undefined;
+      const item = landed.slice(0, pushedCount).find((candidate) => candidate.entry.id === entry.id);
       outcomes.set(
         entry.id,
         item
