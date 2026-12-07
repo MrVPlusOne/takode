@@ -68,7 +68,7 @@ async function setup() {
   await writeFile(figure, "png bytes");
   const sessions: LibrarySessionLike[] = [
     {
-      id: "msi-leader",
+      id: "acme-leader",
       messageHistory: [
         assistant("m1", "```draft\ntitle: T7 update\n---\nhello\n```"),
         assistant("m2", `![evals](${figure})`),
@@ -85,7 +85,7 @@ async function setup() {
   const library = new ArtifactLibrary(store, {
     getSession: (id) => sessions.find((session) => session.id === id),
     listSessions: () => sessions,
-    spaceFor: (id) => (id.startsWith("msi") ? "MSI" : "Takode"),
+    spaceFor: (id) => (id.startsWith("acme") ? "Acme" : "Takode"),
     refreshConversation: (id) => refreshed.push(id),
   });
   await library.backfill();
@@ -96,7 +96,7 @@ async function setup() {
     localImageVariantStore: variants,
     resolveId: (raw: string) => raw,
     authenticateCompanionCallerOptional: () => (caller ? { callerId: caller, caller: {} } : null),
-    launcher: { listSessions: () => [{ sessionId: "msi-worker", herdedBy: "msi-leader" }] },
+    launcher: { listSessions: () => [{ sessionId: "acme-worker", herdedBy: "acme-leader" }] },
     wsBridge: { getSession: (id: string) => sessions.find((session) => session.id === id) },
   } as unknown as RouteContext;
   const thumbnails = {
@@ -121,9 +121,9 @@ async function setup() {
 describe("artifact routes", () => {
   it("lists an agent's own space by default, and every space on request", async () => {
     const { app, setCaller } = await setup();
-    setCaller("msi-leader");
+    setCaller("acme-leader");
     const own = await (await app.request("/artifacts")).json();
-    expect(own.space).toBe("MSI");
+    expect(own.space).toBe("Acme");
     expect(own.artifacts.map((artifact: { title: string }) => artifact.title).sort()).toEqual(["T7 update", "evals"]);
 
     const all = await (await app.request("/artifacts?space=all&kind=post")).json();
@@ -132,7 +132,7 @@ describe("artifact routes", () => {
       "Release note",
       "T7 update",
     ]);
-    expect(all.spaces).toEqual(["MSI", "Takode"]);
+    expect(all.spaces).toEqual(["Acme", "Takode"]);
   });
 
   it("serves a figure from the library's own copy and a version's text by ID prefix", async () => {
@@ -169,7 +169,7 @@ describe("artifact routes", () => {
     await writeFile(shot, await makeScreenshotLikePng(800, 600));
     await variants.prepare(shot, "image/png");
     sessions[0]!.messageHistory.push(assistant("m4", `![shot](${shot})`));
-    library.sessionSaved("msi-leader");
+    library.sessionSaved("acme-leader");
     await library.idle();
 
     const figure = store.list({ kind: "figure", query: "shot" }).artifacts[0]!;
@@ -190,7 +190,7 @@ describe("artifact routes", () => {
       title: "T7 thread update",
       starred: true,
     });
-    expect(refreshed).toEqual(["msi-leader"]);
+    expect(refreshed).toEqual(["acme-leader"]);
 
     const merged = await app.request(`/artifacts/${release.id}/merge`, {
       method: "POST",
@@ -206,15 +206,15 @@ describe("artifact routes", () => {
     // refresh the conversation, and the marker must say starred until it is unstarred.
     const { app, store, refreshed } = await setup();
     const t7 = store.list({ query: "T7" }).artifacts[0];
-    const marker = () => store.markersForMessage("msi-leader", "m1")[0]!.marker;
+    const marker = () => store.markersForMessage("acme-leader", "m1")[0]!.marker;
     expect(marker().starred).toBeUndefined();
 
     await app.request(`/artifacts/${t7.id}`, { method: "PATCH", body: JSON.stringify({ starred: true }) });
-    expect(refreshed).toEqual(["msi-leader"]);
+    expect(refreshed).toEqual(["acme-leader"]);
     expect(marker().starred).toBe(true);
 
     await app.request(`/artifacts/${t7.id}`, { method: "PATCH", body: JSON.stringify({ starred: false }) });
-    expect(refreshed).toEqual(["msi-leader", "msi-leader"]);
+    expect(refreshed).toEqual(["acme-leader", "acme-leader"]);
     expect(marker().starred).toBeUndefined();
   });
 
@@ -227,7 +227,7 @@ describe("artifact routes", () => {
       body: JSON.stringify({ parts: [0] }),
     });
     expect((await copied.json()).versions[0]).toMatchObject({ n: 1, copied: [0] });
-    expect(refreshed).toEqual(["msi-leader"]);
+    expect(refreshed).toEqual(["acme-leader"]);
     const bad = await app.request(`/artifacts/${t7.id}/versions/1/copied`, {
       method: "POST",
       body: JSON.stringify({ parts: "all" }),
@@ -242,7 +242,7 @@ describe("artifact routes", () => {
 
   it("scopes a leader's Library to it and its workers, and serves thumbnails for good under a versioned URL", async () => {
     const { app } = await setup();
-    const own = await (await app.request("/artifacts?leader=msi-leader&space=all")).json();
+    const own = await (await app.request("/artifacts?leader=acme-leader&space=all")).json();
     expect(own.artifacts.map((artifact: { title: string }) => artifact.title).sort()).toEqual(["T7 update", "evals"]);
 
     const versioned = await app.request("/artifacts/abc/thumb?v=0123456789abcdef&theme=light");

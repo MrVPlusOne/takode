@@ -38,7 +38,7 @@ async function newStore() {
 describe("thread numbers", () => {
   it("numbers threads globally in the order they start, and finds them by address", async () => {
     const store = await newStore();
-    const first = store.startThread({ space: "MSI", name: "Composer height", leaderId: "leader-a" });
+    const first = store.startThread({ space: "Acme", name: "Composer height", leaderId: "leader-a" });
     now += 1000;
     const second = store.startThread({ space: "Takode", name: "Relay", leaderId: "leader-b" });
     expect([first.address, second.address]).toEqual(["t-1", "t-2"]);
@@ -53,17 +53,17 @@ describe("thread numbers", () => {
     resetThreadNumbersForTest();
     const reloaded = await newStore();
     expect(threadAddress(first.key)).toBe("t-1");
-    expect(reloaded.startThread({ space: "MSI", name: "Later", leaderId: "leader-a" }).address).toBe("t-3");
+    expect(reloaded.startThread({ space: "Acme", name: "Later", leaderId: "leader-a" }).address).toBe("t-3");
   });
 
   it("finds threads by handle as they are started and removed", async () => {
     // Handle lookups use an index built once (projections resolve a handle per message on every
     // recompute); starting or removing a thread must be seen by the very next lookup.
     const store = await newStore();
-    const first = store.startThread({ space: "MSI", name: "First", leaderId: "leader-a" });
+    const first = store.startThread({ space: "Acme", name: "First", leaderId: "leader-a" });
     expect(store.resolveHandle(first.id)?.id).toBe(first.id);
     expect(store.thread(first.key)?.id).toBe(first.id);
-    const second = store.startThread({ space: "MSI", name: "Second", leaderId: "leader-a" });
+    const second = store.startThread({ space: "Acme", name: "Second", leaderId: "leader-a" });
     expect(store.resolveHandle(second.key.slice("topic:".length))?.id).toBe(second.id);
     store.removeThread(first.key);
     expect(store.resolveHandle(first.id)).toBeUndefined();
@@ -81,7 +81,7 @@ describe("thread numbers", () => {
     store.setCursor("leader-a", 5);
     await store.flush();
     expect(await saved()).toBeUndefined();
-    store.startThread({ space: "MSI", name: "News", leaderId: "leader-a" });
+    store.startThread({ space: "Acme", name: "News", leaderId: "leader-a" });
     await store.flush();
     expect(await saved()).toBe(5);
     store.setCursor("leader-a", 9);
@@ -94,11 +94,11 @@ describe("thread numbers", () => {
 
   it("numbers threads saved before addresses existed by when they started, after numbers already given", async () => {
     const store = await newStore();
-    const older = store.startThread({ space: "MSI", name: "Older", leaderId: "leader-a" });
+    const older = store.startThread({ space: "Acme", name: "Older", leaderId: "leader-a" });
     now += 1000;
-    const numbered = store.startThread({ space: "MSI", name: "Numbered", leaderId: "leader-a" });
+    const numbered = store.startThread({ space: "Acme", name: "Numbered", leaderId: "leader-a" });
     now += 1000;
-    const newer = store.startThread({ space: "MSI", name: "Newer", leaderId: "leader-b" });
+    const newer = store.startThread({ space: "Acme", name: "Newer", leaderId: "leader-b" });
     await store.flush();
 
     // Rewrite the file as an older server left it: one thread numbered (as if the user already
@@ -120,7 +120,7 @@ describe("thread numbers", () => {
         ["Newer", "t-7"],
       ]),
     );
-    expect(upgraded.startThread({ space: "MSI", name: "Next", leaderId: "leader-a" }).address).toBe("t-8");
+    expect(upgraded.startThread({ space: "Acme", name: "Next", leaderId: "leader-a" }).address).toBe("t-8");
     await upgraded.flush();
     const resaved = JSON.parse(await readFile(file, "utf-8"));
     expect(resaved.topics[older.id].thread.number).toBe(6);

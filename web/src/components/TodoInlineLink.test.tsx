@@ -50,7 +50,7 @@ function todoState(revision = 5): TodoState {
       },
       {
         id: "td-2",
-        markdown: "Review Junhong's PR 98888\nMixture-weight change; may only need the stamp.",
+        markdown: "Review Mira's PR 98888\nMixture-weight change; may only need the stamp.",
         rank: 1024,
         categoryId: "cat-work",
         status: "todo",
@@ -222,7 +222,7 @@ describe("to-do links", () => {
       actor: BRIEFING,
       authorization: { kind: "agent_direct" },
       at: Date.now() - 5 * 3_600_000,
-      source: "Slack group chat with Junhong, Oct 4",
+      source: "Slack group chat with Mira, Oct 4",
     };
     const completed: TodoMutationProvenance = {
       actor: BRIEFING,
@@ -237,7 +237,7 @@ describe("to-do links", () => {
 
     const provenance = await screen.findByTestId("todo-provenance");
     expect(provenance.textContent).toContain(
-      "Added by #2978 Briefing Worker 5h ago · from Slack group chat with Junhong, Oct 4",
+      "Added by #2978 Briefing Worker 5h ago · from Slack group chat with Mira, Oct 4",
     );
     expect(provenance.textContent).toContain(
       "Changed by #2978 Briefing Worker 1h ago · standing approval: daily-briefing skill, To-do hygiene",
@@ -257,7 +257,7 @@ describe("to-do links", () => {
 
     fingerTap(screen.getByRole("link", { name: "PR 98888 review" }));
     const dialog = await screen.findByRole("dialog", { name: "To-do" });
-    await screen.findByText("Review Junhong's PR 98888");
+    await screen.findByText("Review Mira's PR 98888");
     expect(within(dialog).getByLabelText<HTMLSelectElement>("Category").value).toBe("cat-work");
     expect(screen.getByTestId("todo-provenance").textContent).toContain("you approved its proposal");
     fireEvent.keyDown(document, { key: "Escape" });

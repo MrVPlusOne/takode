@@ -3,16 +3,16 @@ import { markdownToPlainText, stripInlineMarkdown } from "./markdown-plain-text.
 
 /**
  * Markdown to plain text for titles, labels and copies. The bug this guards: underscores inside
- * words and code were taken for emphasis, so a to-do titled "... to QA_DATASETS_1031" showed as
+ * words and code were taken for emphasis, so a to-do titled "... to EVAL_SETS_1031" showed as
  * "... to QADATASETS1031", in the title and in the link built from it.
  */
 describe("stripInlineMarkdown", () => {
   it("keeps underscores inside words, identifiers and code spans", () => {
-    expect(stripInlineMarkdown("Review Junhong's PR #111645 adding SWE Atlas QA to QA_DATASETS_1031")).toBe(
-      "Review Junhong's PR #111645 adding SWE Atlas QA to QA_DATASETS_1031",
+    expect(stripInlineMarkdown("Review Mira's PR #4512 adding the new QA set to EVAL_SETS_1031")).toBe(
+      "Review Mira's PR #4512 adding the new QA set to EVAL_SETS_1031",
     );
-    expect(stripInlineMarkdown("Review PR adding SWE Atlas QA to `QA_DATASETS_1031`")).toBe(
-      "Review PR adding SWE Atlas QA to QA_DATASETS_1031",
+    expect(stripInlineMarkdown("Review PR adding the new QA set to `EVAL_SETS_1031`")).toBe(
+      "Review PR adding the new QA set to EVAL_SETS_1031",
     );
     // `__init__` needs backticks, as when Markdown renders it: bare, it is strong text.
     expect(stripInlineMarkdown("rename snake_case_name and `__init__` in `my_module.py`")).toBe(
@@ -65,18 +65,16 @@ describe("markdownToPlainText", () => {
 
   it("keeps identifiers and code intact in whole messages", () => {
     const markdown = [
-      "# Update QA_DATASETS_1031",
+      "# Update EVAL_SETS_1031",
       "",
-      "- add `swe_atlas_qa` to the _list_",
+      "- add `new_qa_set_qa` to the _list_",
       "",
       "```python",
-      "QA_DATASETS = [*base, swe_atlas]",
+      "EVAL_SETS = [*base, new_qa_set]",
       "```",
     ].join("\n");
     expect(markdownToPlainText(markdown)).toBe(
-      ["Update QA_DATASETS_1031", "", "add swe_atlas_qa to the list", "", "QA_DATASETS = [*base, swe_atlas]"].join(
-        "\n",
-      ),
+      ["Update EVAL_SETS_1031", "", "add new_qa_set_qa to the list", "", "EVAL_SETS = [*base, new_qa_set]"].join("\n"),
     );
   });
 });

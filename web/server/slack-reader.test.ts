@@ -149,7 +149,7 @@ describe("readThreadReplies", () => {
     const text = results
       .map(
         (r, i) =>
-          `### Result ${i + 1} of ${results.length}\nFrom: Wenxu Mao (ID: U1) \nTime: 15:44 PST\nMessage_ts: ${r.ts}\n` +
+          `### Result ${i + 1} of ${results.length}\nFrom: Tianle Xie (ID: U1) \nTime: 15:44 PST\nMessage_ts: ${r.ts}\n` +
           `Permalink: [link](https://acme.slack.com/archives/C7/p1?thread_ts=${r.threadTs}&cid=C7)\nText: \nreply ${r.ts}\n\n---\n`,
       )
       .join("\n");

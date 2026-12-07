@@ -68,7 +68,7 @@ describe("MarkdownContent line breaks", () => {
     // viewer, a single newline there is a space, so a wrapped sentence must not break mid-line.
     // A ```draft block inside such a file is a chat message, whose newlines stay line breaks.
     const text = [
-      "Measured with four 77B tries",
+      "Measured with four 70B tries",
       "per row and audited by hand.",
       "",
       "```draft",
@@ -82,7 +82,7 @@ describe("MarkdownContent line breaks", () => {
 
     const [paragraph, ...draftParagraphs] = container.querySelectorAll("p");
     expect(paragraph?.querySelector("br")).toBeNull();
-    expect(paragraph?.textContent).toBe("Measured with four 77B tries\nper row and audited by hand.");
+    expect(paragraph?.textContent).toBe("Measured with four 70B tries\nper row and audited by hand.");
     const draftParagraph = draftParagraphs.find((p) => p.textContent?.startsWith("First line"));
     expect(draftParagraph?.querySelector("br")).toBeTruthy();
   });
@@ -1779,10 +1779,10 @@ describe("MarkdownContent quest links", () => {
 
     it("grays the item out for a machine that isn't set up", async () => {
       mockGetSettings.mockResolvedValue({ editorConfig: { editor: "vscode-local" } });
-      mockUseFileMachine.mockReturnValue({ name: "condor", settings: { claudeBinary: "", codexBinary: "" } });
+      mockUseFileMachine.mockReturnValue({ name: "cobalt", settings: { claudeBinary: "", codexBinary: "" } });
       await openMenu("[app.ts](file:/tmp/app.ts)", "app.ts");
       // A disabled menu item is shown but can't be chosen.
-      const item = await screen.findByText("Open in VS Code: not set up for condor");
+      const item = await screen.findByText("Open in VS Code: not set up for cobalt");
       expect(item.closest("button")).toBeNull();
     });
 

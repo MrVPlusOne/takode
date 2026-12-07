@@ -17,7 +17,7 @@ describe("takode artifact list", () => {
       id: "0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b",
       kind: "post",
       title: "T7 thread update",
-      space: "MSI",
+      space: "Acme",
       sessionId: "s1",
       threadKey: "q-2713",
       createdAt: now,
@@ -41,11 +41,11 @@ describe("takode artifact list", () => {
     const text = formatArtifactList({
       artifacts: [artifact],
       total: 2,
-      spaces: ["MSI"],
-      space: "MSI",
+      spaces: ["Acme"],
+      space: "Acme",
     });
     expect(text.split("\n")).toEqual([
-      "2 artifacts (space MSI), newest first:",
+      "2 artifacts (space Acme), newest first:",
       "  Post v3  [T7 thread update](artifact:0f1e2d3c) ★  · q-2713 · 0s ago",
       "… 1 more (--limit)",
     ]);

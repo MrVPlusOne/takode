@@ -46,7 +46,7 @@ describe("antigravityModelsFromCatalog", () => {
         // GPT models answer only the Responses API, which Antigravity's gateway mode does not speak.
         model("gpt-6-sol", "OpenAI", ["/responses"]),
         // MAI models list chat completions but failed through Antigravity.
-        model("mai-code-2", "Microsoft", ["/chat/completions"]),
+        model("acme-code-2", "Acme", ["/chat/completions"]),
         model("gemini-hidden", "Google", ["/chat/completions"], { model_picker_enabled: false }),
       ],
     };

@@ -43,7 +43,7 @@ describe("buildRecentSessionNodes", () => {
           reviewers: [],
         },
       ]),
-      space("msi", [
+      space("acme", [
         { leader: session("asked", { lastUserMessageAt: 10, lastAttentionAt: 500 }), workers: [], reviewers: [] },
       ]),
       // A session the user created but never messaged still counts its creation.
@@ -54,7 +54,7 @@ describe("buildRecentSessionNodes", () => {
 
     expect(nodes.map((node) => [node.leader.id, node.spaceName, node.recentAt])).toEqual([
       ["herd-leader", "TAKODE", 900],
-      ["asked", "MSI", 500],
+      ["asked", "ACME", 500],
       ["created", "PERSONAL", 300],
       ["old-leader", "TAKODE", 100],
     ]);

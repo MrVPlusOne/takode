@@ -172,20 +172,20 @@ describe("buildCompanionInstructions", () => {
       worktree: {
         branch: "main-wt-5892-wt-6573",
         parentBranch: "main-wt-5892",
-        repoRoot: "/Users/jiayiwei/Code/yolo",
+        repoRoot: "/Users/me/Code/trainer",
         portTarget: {
-          repoRoot: "/Users/jiayiwei/Code/yolo",
+          repoRoot: "/Users/me/Code/trainer",
           branch: "main-wt-5892",
-          worktreePath: "/Users/jiayiwei/.companion/worktrees/yolo/main-wt-5892",
+          worktreePath: "/Users/me/.companion/worktrees/trainer/main-wt-5892",
           sourceSessionNum: 2468,
           sourceLabel: "#2468 QA Data Leader",
         },
       },
     });
 
-    expect(result).toContain("Base repo checkout: `/Users/jiayiwei/Code/yolo`");
+    expect(result).toContain("Base repo checkout: `/Users/me/Code/trainer`");
     expect(result).toContain("Base branch / port target: `main-wt-5892`");
-    expect(result).toContain("Port target worktree: `/Users/jiayiwei/.companion/worktrees/yolo/main-wt-5892`");
+    expect(result).toContain("Port target worktree: `/Users/me/.companion/worktrees/trainer/main-wt-5892`");
     expect(result).toContain("Port target source: #2468 QA Data Leader");
   });
 
@@ -197,18 +197,18 @@ describe("buildCompanionInstructions", () => {
       worktree: {
         branch: "fv-evals-wt-12",
         parentBranch: "fv-evals",
-        repoRoot: "/repo/yolo",
+        repoRoot: "/repo/trainer",
         portTarget: {
-          repoRoot: "/repo/yolo",
+          repoRoot: "/repo/trainer",
           branch: "fv-evals",
-          worktreePath: "/home/me/.companion/tracks/yolo/fv",
+          worktreePath: "/home/me/.companion/tracks/trainer/fv",
           track: "fv",
           sourceLabel: "track fv",
         },
       },
     });
 
-    expect(result).toContain("Base repo checkout: `/home/me/.companion/tracks/yolo/fv`");
+    expect(result).toContain("Base repo checkout: `/home/me/.companion/tracks/trainer/fv`");
     expect(result).toContain("Base branch / port target: `fv-evals`");
     expect(result).toContain("Track: `fv`");
     expect(result).not.toContain("Port target worktree");

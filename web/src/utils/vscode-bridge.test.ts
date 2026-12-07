@@ -94,8 +94,8 @@ describe("vscode-bridge", () => {
       buildSshEditorUri({ absolutePath: "/home/coder/a b.ts", line: 7, column: 2 }, "vscode-local", "devbox"),
     ).toBe("vscode://vscode-remote/ssh-remote+devbox/home/coder/a%20b.ts:7:2");
     expect(
-      buildSshEditorUri({ absolutePath: "/home/coder/reports/", targetKind: "directory" }, "cursor", "condor1-cpu"),
-    ).toBe("cursor://vscode-remote/ssh-remote+condor1-cpu/home/coder/reports/");
+      buildSshEditorUri({ absolutePath: "/home/coder/reports/", targetKind: "directory" }, "cursor", "cobalt1"),
+    ).toBe("cursor://vscode-remote/ssh-remote+cobalt1/home/coder/reports/");
   });
 
   it("posts directory-open requests to the embedded VS Code wrapper without file coordinates", () => {

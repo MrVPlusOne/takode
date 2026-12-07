@@ -261,11 +261,11 @@ This does not create the original disconnect, but it does prolong it.
 ## Current Instrumentation
 
 This investigation now has fresh instrumentation in both Takode and the local
-`mai-agents` wrapper so the next repro should answer more specific questions.
+Codex wrapper script so the next repro should answer more specific questions.
 
-### mai-agents wrapper change
+### Codex wrapper change
 
-`/Users/jiayiwei/Code/mai-agents/codex.sh` now:
+The wrapper's `codex.sh` now:
 
 - resolves `codex` once before launch
 - emits wrapper diagnostics to stderr when `MAI_CODEX_DEBUG_WRAPPER=1`

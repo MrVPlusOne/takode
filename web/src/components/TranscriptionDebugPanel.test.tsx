@@ -206,13 +206,13 @@ describe("TranscriptionDebugPanel", () => {
     mockApi.getTranscriptionLogEntry.mockResolvedValueOnce({
       ...(await mockApi.getTranscriptionLogEntry()),
       sttModel: "gpt-transcribe",
-      sttReplayContext: { keywords: ["Takode", "Qingyu", "PRF"] },
+      sttReplayContext: { keywords: ["Takode", "Ruoxi", "PRF"] },
     });
     render(<TranscriptionDebugPanel />);
     fireEvent.click(screen.getByText("Show"));
     fireEvent.click(await screen.findByText("gpt-transcribe"));
 
-    expect(await screen.findByText("Takode, Qingyu, PRF")).toBeInTheDocument();
+    expect(await screen.findByText("Takode, Ruoxi, PRF")).toBeInTheDocument();
     expect(screen.getByText(/STT Keywords \(3, sent to gpt-transcribe\)/)).toBeInTheDocument();
     expect(screen.getByText(/· Enh 2\.0s/)).toBeInTheDocument();
     expect(screen.queryByText(/&middot;/)).not.toBeInTheDocument();

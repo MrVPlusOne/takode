@@ -82,10 +82,10 @@ async function takode(args: string[]) {
 const create = ["timer", "create", "Run done", "--every", "5m"];
 
 it("sends the check, machine and wake count and prints the first result", async () => {
-  const result = await takode([...create, "--host", "condor", "--check", "grep -q DONE b.log", "--wake-every", "4"]);
+  const result = await takode([...create, "--host", "cobalt", "--check", "grep -q DONE b.log", "--wake-every", "4"]);
   expect(result.code, result.stderr).toBe(0);
   expect(bodies).toEqual([
-    { title: "Run done", every: "5m", host: "condor", check: "grep -q DONE b.log", wakeEvery: 4 },
+    { title: "Run done", every: "5m", host: "cobalt", check: "grep -q DONE b.log", wakeEvery: 4 },
   ]);
   expect(result.stdout).toContain("Created timer t4");
   expect(result.stdout).toContain("every 4 checks that do not");

@@ -10,7 +10,7 @@ vi.mock("../tree-group-store.js", () => ({
     groups: [
       { id: "default", name: "Default" },
       { id: "g-takode", name: "Takode" },
-      { id: "g-msi", name: "MSI" },
+      { id: "g-acme", name: "Acme" },
     ],
     assignments: {},
     nodeOrder: {},
@@ -98,20 +98,20 @@ describe("GET /takode/activity", () => {
     treeGroupId: "g-takode",
     history: [ask("Takode work", 100)],
   };
-  const msi: FakeSession = { sessionId: "m", sessionNum: 2, treeGroupId: "g-msi", history: [ask("MSI work", 200)] };
+  const acme: FakeSession = { sessionId: "m", sessionNum: 2, treeGroupId: "g-acme", history: [ask("Acme work", 200)] };
 
   it("limits a session caller to its own space unless it names spaces", async () => {
     // The default keeps one space's content out of another space's sessions.
-    const { get } = setup([takode, msi], "t");
+    const { get } = setup([takode, acme], "t");
     expect(await get("")).toMatchObject({ status: 200, body: { spaces: ["Takode"] } });
     expect(sessionNums((await get("")).body)).toEqual([1]);
-    expect(sessionNums((await get("&space=msi")).body)).toEqual([2]);
+    expect(sessionNums((await get("&space=acme")).body)).toEqual([2]);
     expect(sessionNums((await get("&space=all")).body)).toEqual([1, 2]);
-    expect(sessionNums((await get("&space=Takode,g-msi")).body)).toEqual([1, 2]);
+    expect(sessionNums((await get("&space=Takode,g-acme")).body)).toEqual([1, 2]);
   });
 
   it("covers every space for a caller outside any session, and rejects unknown spaces", async () => {
-    const { get } = setup([takode, msi], null);
+    const { get } = setup([takode, acme], null);
     expect((await get("")).body.spaces).toBeNull();
     expect(sessionNums((await get("")).body)).toEqual([1, 2]);
     const unknown = await get("&space=Nope");

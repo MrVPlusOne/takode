@@ -1186,7 +1186,7 @@ describe("host outage events", () => {
     const offlineSince = Date.now() - 2 * 60_000;
     dispatcher.emitTakodeEventForOrchestrator("leader-a", "leader-a", "host_offline", {
       hostId: "h1",
-      hostName: "condor1-cpu-takode",
+      hostName: "cobalt-agent-host",
       offlineSince,
       sessions: [
         { sessionId: "worker-1", sessionNum: 2937, reasons: ["mid-turn", "q-12 in Work"], questId: "q-12" },
@@ -1196,7 +1196,7 @@ describe("host outage events", () => {
     vi.advanceTimersByTime(600);
     dispatcher.emitTakodeEventForOrchestrator("leader-a", "leader-a", "host_online", {
       hostId: "h1",
-      hostName: "condor1-cpu-takode",
+      hostName: "cobalt-agent-host",
       offlineForMs: 16 * 60 * 60_000,
       sessions: [{ sessionId: "worker-1", sessionNum: 2937, reasons: ["mid-turn", "q-12 in Work"], questId: "q-12" }],
       questId: "q-12",
@@ -1206,12 +1206,12 @@ describe("host outage events", () => {
     const calls = vi.mocked(bridge.injectUserMessage).mock.calls;
     expect(calls.map((call) => call[0])).toEqual(["leader-a", "leader-a"]);
     expect(calls[0]![1]).toContain(
-      "host_offline | host condor1-cpu-takode has not answered for 2m 0s; these sessions there are stalled and messages to them wait until it is back: [#2937](session:2937) (mid-turn, q-12 in Work); [#2940](session:2940) (2 messages waiting)",
+      "host_offline | host cobalt-agent-host has not answered for 2m 0s; these sessions there are stalled and messages to them wait until it is back: [#2937](session:2937) (mid-turn, q-12 in Work); [#2940](session:2940) (2 messages waiting)",
     );
     // Sessions on different quests: the alert stays in the main thread.
     expect(calls[0]![4]).toMatchObject({ threadKey: "main" });
     expect(calls[1]![1]).toContain(
-      "host_online | host condor1-cpu-takode is back after 16h 0m; [#2937](session:2937) can continue",
+      "host_online | host cobalt-agent-host is back after 16h 0m; [#2937](session:2937) can continue",
     );
     expect(calls[1]![4]).toMatchObject({ threadKey: "q-12" });
 

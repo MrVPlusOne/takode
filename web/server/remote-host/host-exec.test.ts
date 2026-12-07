@@ -94,8 +94,8 @@ describe("HostExec", () => {
   function createExec(overrides: Partial<HostExecDeps> = {}): HostExec {
     return new HostExec({
       links: manager,
-      resolveHost: async (name) => (name === "condor" || name === HOST_ID ? { id: HOST_ID, name: "condor" } : null),
-      machineNames: async () => ["devbox", "condor"],
+      resolveHost: async (name) => (name === "cobalt" || name === HOST_ID ? { id: HOST_ID, name: "cobalt" } : null),
+      machineNames: async () => ["devbox", "cobalt"],
       execDisabled: () => false,
       notify: (sessionId, text) => notices.push({ sessionId, text }),
       onSessionChange: (sessionId) => changed.push(sessionId),
@@ -109,7 +109,7 @@ describe("HostExec", () => {
       sessionId: "session-a",
       sessionNum: 7,
       questId: "q-1",
-      host: "condor",
+      host: "cobalt",
       command,
       ...(extra.cwd ? { cwd: extra.cwd } : {}),
       ...(extra.memoryLimitBytes ? { memoryLimitBytes: extra.memoryLimitBytes } : {}),
@@ -128,7 +128,7 @@ describe("HostExec", () => {
     await waitFor(() => manager.status(HOST_ID).online);
     const exec = createExec();
     const started = await run(exec, "echo out; echo err >&2; exit 3");
-    expect(started).toMatchObject({ id: "x-1", host: "condor", status: "running", sessionNum: 7, questId: "q-1" });
+    expect(started).toMatchObject({ id: "x-1", host: "cobalt", status: "running", sessionNum: 7, questId: "q-1" });
     const job = await finished(exec, started.id);
     expect(job).toMatchObject({ status: "exited", exitCode: 3, signal: null });
     expect(job.endedAt).not.toBeNull();
@@ -238,7 +238,7 @@ describe("HostExec", () => {
     const exec = createExec();
     const started = await run(exec, "sleep 0.3");
     expect(exec.backgroundTasks("session-a")?.tasks).toEqual([
-      expect.objectContaining({ taskId: started.id, description: expect.stringContaining("takode exec on condor") }),
+      expect.objectContaining({ taskId: started.id, description: expect.stringContaining("takode exec on cobalt") }),
     ]);
     expect(exec.backgroundTasks("session-a", { notifyingOnly: true })).toBeNull();
     await finished(exec, started.id);
@@ -259,7 +259,7 @@ describe("HostExec", () => {
       sessionId: "session-a",
       sessionNum: 7,
       questId: null,
-      host: "condor",
+      host: "cobalt",
       command: "sleep 0.3",
       notifyAfterMs: 7_200_000,
     });
@@ -399,7 +399,7 @@ describe("HostExec", () => {
   // The user's off switch, unknown names and an offline host are refused before anything starts.
   it("refuses machines that are turned off, unknown or offline", async () => {
     const offline = createExec();
-    await expect(run(offline, "true")).rejects.toMatchObject({ status: 409, message: "Host condor is offline" });
+    await expect(run(offline, "true")).rejects.toMatchObject({ status: 409, message: "Host cobalt is offline" });
     const disabled = createExec({ execDisabled: () => true });
     await expect(run(disabled, "true")).rejects.toMatchObject({ status: 403 });
     await expect(
@@ -410,7 +410,7 @@ describe("HostExec", () => {
         host: "nope",
         command: "true",
       }),
-    ).rejects.toEqual(new HostExecError(404, "No machine named nope; machines: devbox, condor"));
+    ).rejects.toEqual(new HostExecError(404, "No machine named nope; machines: devbox, cobalt"));
     expect(offline.list()).toEqual([]);
   });
 
@@ -423,14 +423,14 @@ describe("HostExec", () => {
     connectHost();
     await waitFor(() => manager.status(HOST_ID).online);
     const exec = createExec();
-    const result = await exec.check({ host: "condor", command: "echo 3/16 done; exit 1", timeoutMs: 10_000 });
+    const result = await exec.check({ host: "cobalt", command: "echo 3/16 done; exit 1", timeoutMs: 10_000 });
     expect(result).toEqual({ exitCode: 1, output: "3/16 done\n" });
-    const inFolder = await exec.check({ host: "condor", command: "pwd", cwd: dir, timeoutMs: 10_000 });
+    const inFolder = await exec.check({ host: "cobalt", command: "pwd", cwd: dir, timeoutMs: 10_000 });
     expect(inFolder.output.trim()).toBe(dir);
     // A check is its session's own command: the session's Takode identity reaches it, so a check
     // that calls takode or quest is authenticated (a takode exec command gets none).
     const identity = await exec.check({
-      host: "condor",
+      host: "cobalt",
       command: 'echo "$COMPANION_SESSION_ID $COMPANION_AUTH_TOKEN ${TAKODE_EXEC_JOB:-no-job}"',
       timeoutMs: 10_000,
       env: { COMPANION_SESSION_ID: "session-7", COMPANION_AUTH_TOKEN: "token-7" },
@@ -444,7 +444,7 @@ describe("HostExec", () => {
     connectHost();
     await waitFor(() => manager.status(HOST_ID).online);
     const exec = createExec();
-    const slow = await exec.check({ host: "condor", command: "echo started; sleep 30", timeoutMs: 300 });
+    const slow = await exec.check({ host: "cobalt", command: "echo started; sleep 30", timeoutMs: 300 });
     expect(slow.exitCode).toBeNull();
     expect(slow.error).toMatch(/its time limit/);
     expect(slow.output).toBe("started\n");
@@ -452,7 +452,7 @@ describe("HostExec", () => {
     const unknown = await exec.check({ host: "nowhere", command: "true", timeoutMs: 1_000 });
     expect(unknown).toMatchObject({ exitCode: null, error: expect.stringContaining("No machine named nowhere") });
     const off = await createExec({ execDisabled: () => true }).check({
-      host: "condor",
+      host: "cobalt",
       command: "true",
       timeoutMs: 1_000,
     });
@@ -503,7 +503,7 @@ describe("HostExec", () => {
     expect(job).toMatchObject({ status: "exited", exitCode: 0 });
     expect(job).not.toHaveProperty("background");
     await waitFor(() => notices.length === 1);
-    expect(notices[0]!.text).toContain(`${HOST_EXEC_MESSAGE_TAG} x-1 on condor: exit 0`);
+    expect(notices[0]!.text).toContain(`${HOST_EXEC_MESSAGE_TAG} x-1 on cobalt: exit 0`);
     expect(notices[0]!.text).toContain("legacy");
   });
 });

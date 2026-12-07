@@ -130,7 +130,7 @@ describe("takode todo", () => {
 
   it("keeps underscores of identifiers and code in the title and link it prints", async () => {
     // The reported to-do: its title lost every underscore, in list, show and the ready-to-paste link.
-    const title = "Review Junhong's PR #111645 adding SWE Atlas QA to `QA_DATASETS_1031` and _soon_";
+    const title = "Review Mira's PR #4512 adding the new QA set to `EVAL_SETS_1031` and _soon_";
     const server = createServer((req, res) => {
       res.writeHead(200, { "content-type": "application/json" });
       if (req.url === "/api/takode/me")
@@ -150,7 +150,7 @@ describe("takode todo", () => {
     await once(server, "listening");
     const port = (server.address() as AddressInfo).port;
     try {
-      const plain = "Review Junhong's PR #111645 adding SWE Atlas QA to QA_DATASETS_1031 and soon";
+      const plain = "Review Mira's PR #4512 adding the new QA set to EVAL_SETS_1031 and soon";
       expect((await runTakode(["todo", "list"], port)).stdout).toContain(plain);
       expect((await runTakode(["todo", "show", "td-1"], port)).stdout).toContain(`Link: [${plain}](todo:td-1)`);
     } finally {
@@ -453,7 +453,7 @@ describe("takode todo", () => {
         actor: { kind: "session", label: "Daily briefing" },
         authorization: { kind: "agent_direct" },
         at: 100,
-        source: "Slack DM from Junhong",
+        source: "Slack DM from Mira",
       },
       lastModifiedBy: {
         actor: { kind: "session", label: "Daily briefing" },
@@ -480,7 +480,7 @@ describe("takode todo", () => {
     await once(server, "listening");
     const port = (server.address() as AddressInfo).port;
     try {
-      const add = await runTakode(["todo", "add", "Review PR 98888", "--source", "Slack DM from Junhong"], port);
+      const add = await runTakode(["todo", "add", "Review PR 98888", "--source", "Slack DM from Mira"], port);
       expect(add.status).toBe(0);
       expect(add.stdout).toContain("Link: [Reply to Alice](todo:td-1)");
       const done = await runTakode(
@@ -489,12 +489,12 @@ describe("takode todo", () => {
       );
       expect(done.status).toBe(0);
       expect(received).toEqual([
-        ["/api/todos/items", { markdown: "Review PR 98888", source: "Slack DM from Junhong" }],
+        ["/api/todos/items", { markdown: "Review PR 98888", source: "Slack DM from Mira" }],
         ["/api/todos/items/td-1/status", { status: "done", standingApproval: "daily-briefing skill, To-do hygiene" }],
       ]);
 
       const show = await runTakode(["todo", "show", "td-1"], port);
-      expect(show.stdout).toContain("Added by: session (Daily briefing), from Slack DM from Junhong");
+      expect(show.stdout).toContain("Added by: session (Daily briefing), from Slack DM from Mira");
       expect(show.stdout).toContain("Last change: session (Daily briefing), standing approval");
       expect(show.stdout).toContain("Standing approval: daily-briefing skill, To-do hygiene");
 

@@ -243,7 +243,7 @@ export async function handleTimer(base: string, args: string[]): Promise<void> {
           '  takode timer create "Check build health" --desc "Inspect the latest failing shard if red." --in 30m\n' +
           '  takode timer create "Deploy reminder" --at 3pm\n' +
           '  takode timer create "Refresh context" --desc "Summarize new blockers since the last run." --every 10m\n' +
-          `  takode timer create "Wave 1 at Harbor" --every 5m --host condor --check 'grep -q "harbor: passed" ~/logs/build.log'\n` +
+          `  takode timer create "Wave 1 at Harbor" --every 5m --host cobalt --check 'grep -q "harbor: passed" ~/logs/build.log'\n` +
           "  takode timer list\n" +
           "  takode timer cancel t1",
       );

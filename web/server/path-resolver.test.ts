@@ -436,11 +436,11 @@ describe("expandTilde", () => {
   });
 
   it("expands ~/path to home directory + path", () => {
-    expect(expandTilde("~/projects/HQ")).toBe("/home/testuser/projects/HQ");
+    expect(expandTilde("~/projects/notes")).toBe("/home/testuser/projects/notes");
   });
 
   it("expands ~/single-segment", () => {
-    expect(expandTilde("~/HQ")).toBe("/home/testuser/HQ");
+    expect(expandTilde("~/notes")).toBe("/home/testuser/notes");
   });
 
   it("leaves absolute paths unchanged", () => {

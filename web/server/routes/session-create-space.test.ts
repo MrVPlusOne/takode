@@ -6,7 +6,7 @@ const treeState = {
   groups: [
     { id: "default", name: "Default" },
     { id: "g-takode", name: "Takode" },
-    { id: "g-msi", name: "MSI" },
+    { id: "g-acme", name: "Acme" },
   ],
 };
 const base = { treeState, fallbackSlug: "Takode" };
@@ -24,11 +24,11 @@ describe("resolveSessionSpaceForCreate", () => {
   it("moves to the session space of the requested memory space when the creator's disagrees", () => {
     // The group comes from the request, so the post-launch leader grouping must not move it back.
     expect(
-      resolveSessionSpaceForCreate({ ...base, requestedMemorySlug: "MSI", creatorTreeGroupId: "default" }),
+      resolveSessionSpaceForCreate({ ...base, requestedMemorySlug: "Acme", creatorTreeGroupId: "default" }),
     ).toEqual({
       ok: true,
-      treeGroupId: "g-msi",
-      memorySessionSpaceSlug: "MSI",
+      treeGroupId: "g-acme",
+      memorySessionSpaceSlug: "Acme",
       treeGroupFromRequest: true,
     });
   });
@@ -41,10 +41,10 @@ describe("resolveSessionSpaceForCreate", () => {
   });
 
   it("derives the memory space from the creator's session space when nothing is requested", () => {
-    expect(resolveSessionSpaceForCreate({ ...base, creatorTreeGroupId: "g-msi" })).toEqual({
+    expect(resolveSessionSpaceForCreate({ ...base, creatorTreeGroupId: "g-acme" })).toEqual({
       ok: true,
-      treeGroupId: "g-msi",
-      memorySessionSpaceSlug: "MSI",
+      treeGroupId: "g-acme",
+      memorySessionSpaceSlug: "Acme",
       treeGroupFromRequest: false,
     });
     expect(resolveSessionSpaceForCreate(base)).toEqual({
@@ -60,7 +60,7 @@ describe("resolveSessionSpaceForCreate", () => {
       resolveSessionSpaceForCreate({ ...base, requestedTreeGroupId: "default", requestedMemorySlug: " Takode " }),
     ).toMatchObject({ ok: true, treeGroupId: "default", memorySessionSpaceSlug: "Takode" });
     expect(
-      resolveSessionSpaceForCreate({ ...base, requestedTreeGroupId: "g-msi", requestedMemorySlug: "Takode" }),
+      resolveSessionSpaceForCreate({ ...base, requestedTreeGroupId: "g-acme", requestedMemorySlug: "Takode" }),
     ).toMatchObject({ ok: false });
   });
 });

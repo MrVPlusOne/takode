@@ -109,13 +109,13 @@ describe("to-do routes", () => {
 
     const added = await jsonRequest("/todos/items", "POST", {
       markdown: "Review PR 98888",
-      source: " Slack group chat with Junhong, Oct 4 ",
+      source: " Slack group chat with Mira, Oct 4 ",
     });
     expect(added.status).toBe(201);
     expect((await added.json()).item.createdBy).toMatchObject({
       actor: { kind: "session", sessionId: "session-1", label: "Worker 7" },
       authorization: { kind: "agent_direct" },
-      source: "Slack group chat with Junhong, Oct 4",
+      source: "Slack group chat with Mira, Oct 4",
     });
 
     // A scheduled workflow is recorded as the workflow, from the server's own caller record.
@@ -160,7 +160,7 @@ describe("to-do routes", () => {
   });
 
   it("records the standing approval an agent cites for a change that otherwise needs the user's reply", async () => {
-    const item = (await (await jsonRequest("/todos/items", "POST", { markdown: "Reply to Junhong" })).json()).item;
+    const item = (await (await jsonRequest("/todos/items", "POST", { markdown: "Reply to Mira" })).json()).item;
     optionalCaller = caller();
 
     // Without the user's reply or a cited standing approval, the change is refused.
@@ -394,7 +394,7 @@ describe("to-do routes", () => {
     // The split: adding text, starting or reopening a to-do and restoring are low-risk; rewording or
     // removing text, completing, archiving, moving and category changes need the user's approval.
     const item = (
-      await (await jsonRequest("/todos/items", "POST", { markdown: "Review PR 98888\nAsked by Junhong" })).json()
+      await (await jsonRequest("/todos/items", "POST", { markdown: "Review PR 98888\nAsked by Mira" })).json()
     ).item;
     const done = (await (await jsonRequest("/todos/items", "POST", { markdown: "Old task", status: "done" })).json())
       .item;
@@ -404,11 +404,7 @@ describe("to-do routes", () => {
 
     optionalCaller = caller();
     const allowed: Array<[string, string, unknown]> = [
-      [
-        `/todos/items/${item.id}`,
-        "PATCH",
-        { markdown: "Review PR 98888\nAsked by Junhong\nWeights question answered" },
-      ],
+      [`/todos/items/${item.id}`, "PATCH", { markdown: "Review PR 98888\nAsked by Mira\nWeights question answered" }],
       [`/todos/items/${item.id}/status`, "POST", { status: "doing" }],
       [`/todos/items/${done.id}/status`, "POST", { status: "todo" }],
       [`/todos/items/${archived.id}/restore`, "POST", {}],
@@ -421,11 +417,7 @@ describe("to-do routes", () => {
 
     const needsApproval: Array<[string, string, unknown]> = [
       // Renaming the title or dropping a line the user wrote.
-      [
-        `/todos/items/${item.id}`,
-        "PATCH",
-        { markdown: "Review PR 98899\nAsked by Junhong\nWeights question answered" },
-      ],
+      [`/todos/items/${item.id}`, "PATCH", { markdown: "Review PR 98899\nAsked by Mira\nWeights question answered" }],
       [`/todos/items/${item.id}`, "PATCH", { markdown: "Review PR 98888\nWeights question answered" }],
       [`/todos/items/${item.id}/status`, "POST", { status: "done" }],
       [`/todos/items/${item.id}/archive`, "POST", {}],
@@ -439,9 +431,7 @@ describe("to-do routes", () => {
       expect(response.status, `${method} ${path}`).toBe(403);
       expect((await response.json()).error).toContain("--authorized-by");
     }
-    expect((await store.getItem(item.id)).markdown).toBe(
-      "Review PR 98888\nAsked by Junhong\nWeights question answered",
-    );
+    expect((await store.getItem(item.id)).markdown).toBe("Review PR 98888\nAsked by Mira\nWeights question answered");
   });
 
   it("sets, changes and clears due dates; agents may only give a to-do its first one", async () => {

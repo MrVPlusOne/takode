@@ -217,7 +217,7 @@ const OWNER_SESSION: SdkSessionInfo = {
   state: "running",
   cliConnected: true,
   status: "running",
-  cwd: "/home/coder/code/takode",
+  cwd: "/home/dev/code/takode",
   createdAt: NOW - 40 * MINUTE,
   backendType: "claude-sdk",
   model: "claude-opus-5-5",

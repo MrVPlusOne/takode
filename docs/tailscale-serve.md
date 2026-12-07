@@ -1,6 +1,6 @@
 # Tailscale HTTPS for Prod + Dev
 
-Use [`scripts/tailscale-serve.sh`](file:/home/jiayiwei/.companion/worktrees/companion/jiayi-wt-2726/scripts/tailscale-serve.sh) to expose Takode over Tailscale HTTPS.
+Use [`scripts/tailscale-serve.sh`](file:scripts/tailscale-serve.sh) to expose Takode over Tailscale HTTPS.
 
 Everyone who can reach the served address can use Takode unless a login password is set; see [Browser login](browser-login.md).
 
@@ -29,13 +29,13 @@ The current app is root-based, not path-prefix-safe.
 
 Concrete blockers in the current repo:
 
-- [`web/index.html`](file:/home/jiayiwei/.companion/worktrees/companion/jiayi-wt-2726/web/index.html) loads root-relative assets like `/src/main.tsx`
+- [`web/index.html`](file:web/index.html) loads root-relative assets like `/src/main.tsx`
 - Production builds emit root-relative `/assets/...` URLs
-- [`web/src/api.ts`](file:/home/jiayiwei/.companion/worktrees/companion/jiayi-wt-2726/web/src/api.ts) calls `/api/...`
-- [`web/src/ws-transport.ts`](file:/home/jiayiwei/.companion/worktrees/companion/jiayi-wt-2726/web/src/ws-transport.ts) connects to `/ws/browser/...`
-- [`web/src/terminal-ws.ts`](file:/home/jiayiwei/.companion/worktrees/companion/jiayi-wt-2726/web/src/terminal-ws.ts) connects to `/ws/terminal/...`
-- [`web/src/components/MessageBubble.tsx`](file:/home/jiayiwei/.companion/worktrees/companion/jiayi-wt-2726/web/src/components/MessageBubble.tsx) loads `/api/images/...`
-- [`web/vite.config.ts`](file:/home/jiayiwei/.companion/worktrees/companion/jiayi-wt-2726/web/vite.config.ts) proxies `/api` and `/ws` at the root
+- [`web/src/api.ts`](file:web/src/api.ts) calls `/api/...`
+- [`web/src/ws-transport.ts`](file:web/src/ws-transport.ts) connects to `/ws/browser/...`
+- [`web/src/terminal-ws.ts`](file:web/src/terminal-ws.ts) connects to `/ws/terminal/...`
+- [`web/src/components/MessageBubble.tsx`](file:web/src/components/MessageBubble.tsx) loads `/api/images/...`
+- [`web/vite.config.ts`](file:web/vite.config.ts) proxies `/api` and `/ws` at the root
 
 If the dev UI were mounted at `/dev`, those absolute URLs would still target `/api`, `/ws`, `/assets`, and `/src` at the root of the hostname instead of `/dev/...`. That would break normal API traffic, browser WebSockets, terminal WebSockets, image fetches, and Vite asset/HMR loading.
 

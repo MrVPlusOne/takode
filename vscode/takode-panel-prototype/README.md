@@ -39,7 +39,7 @@ Why this shape:
 2. Launch desktop VS Code with this extension in development mode:
 
    ```bash
-   code --extensionDevelopmentPath=/home/jiayiwei/.companion/worktrees/companion/jiayi-wt-7712/vscode/takode-panel-prototype
+   code --extensionDevelopmentPath="$PWD"
    ```
 
 3. In the Extension Development Host window, run `Takode: Open Panel` from the command palette.

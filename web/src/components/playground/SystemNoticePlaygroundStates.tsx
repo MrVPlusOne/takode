@@ -108,7 +108,7 @@ export function PlaygroundInstructionChangeMessage() {
 
 const COMMAND_FINISHED_MESSAGES: Record<"succeeded" | "failed", string> = {
   succeeded: [
-    "[Command finished] x-12 on condor1-cpu-takode: exit 0 after 14m 3s.",
+    "[Command finished] x-12 on cobalt-agent-host: exit 0 after 14m 3s.",
     "",
     "```text",
     "$ cd ~/images && docker build -t trainer:latest .",
@@ -119,11 +119,11 @@ const COMMAND_FINISHED_MESSAGES: Record<"succeeded" | "failed", string> = {
     "All of its output: `takode exec logs x-12`.",
   ].join("\n"),
   failed: [
-    "[Command finished] x-13 on condor1-cpu-takode: exit 2 after 8s.",
+    "[Command finished] x-13 on cobalt-agent-host: exit 2 after 8s.",
     "",
     "```text",
     "$ python publish_dataset.py --split eval",
-    "FileNotFoundError: /mnt/vast/data/eval/manifest.json",
+    "FileNotFoundError: /data/data/eval/manifest.json",
     "```",
     "",
     "All of its output: `takode exec logs x-13`.",
@@ -244,9 +244,9 @@ export function PlaygroundWaitingCheckMessage() {
  */
 export function PlaygroundSlackUpdatesMessage({ repeat }: { repeat: boolean }) {
   const thread = {
-    channelId: "C0AMX973N8P",
+    channelId: "C1DATAP01",
     threadTs: "1793914798.906149",
-    label: "formal verification public benchmark nll eval proposal :thread:",
+    label: "public benchmark eval proposal :thread:",
     threadKey: "q-12",
     introduce: !repeat,
   };
@@ -257,7 +257,7 @@ export function PlaygroundSlackUpdatesMessage({ repeat }: { repeat: boolean }) {
           messages: [
             {
               ts: "1794362001.000200",
-              author: "Yang Zou",
+              author: "Eli Novak",
               time: "2026-11-10 17:53:21 PST",
               text: "Decontam numbers are in.",
             },
@@ -271,13 +271,13 @@ export function PlaygroundSlackUpdatesMessage({ repeat }: { repeat: boolean }) {
           messages: [
             {
               ts: "1794358314.762619",
-              author: "Weixin Wu",
+              author: "Omar Haddad",
               time: "2026-11-10 16:51:54 PST",
-              text: "yeah, I was discussing exactly the same thing with Aroma about diversity.\nWe can sample uniformly and dedupe before the scaling fit.",
+              text: "yeah, I was discussing exactly the same thing with Nora about diversity.\nWe can sample uniformly and dedupe before the scaling fit.",
             },
             {
               ts: "1794358401.100200",
-              author: "Aroma Mahendru",
+              author: "Nora Quinn",
               time: "2026-11-10 16:53:21 PST",
               text: "Sounds good, let's do both.",
             },
@@ -286,12 +286,12 @@ export function PlaygroundSlackUpdatesMessage({ repeat }: { repeat: boolean }) {
         },
         {
           channelId: "D0A1B2C3D4E",
-          label: "@Yang Zou",
+          label: "@Eli Novak",
           introduce: true,
           messages: [
             {
               ts: "1794359000.000100",
-              author: "Yang Zou",
+              author: "Eli Novak",
               time: "2026-11-10 17:03:20 PST",
               text: "Sent you the decontam script.",
             },
@@ -317,7 +317,7 @@ export function PlaygroundSlackUpdatesMessage({ repeat }: { repeat: boolean }) {
  * own markup: a mention, a link, bold and a code block opened mid-line.
  */
 export function PlaygroundSlackThreadRepliesMessage() {
-  const channelId = "C0B7GROUPDM";
+  const channelId = "C1GROUPDM";
   const parentTs = "1795332328.445269";
   const olderThreadTs = "1795320000.100100";
   const at = (clock: string, date = "2026-11-21") => `${date} ${clock} PST`;

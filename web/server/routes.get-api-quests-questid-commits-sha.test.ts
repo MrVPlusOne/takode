@@ -524,7 +524,7 @@ describe("POST /api/quests", () => {
       sessionSpaceSlug: input.sessionSpaceSlug,
     }));
     launcher.getSession.mockImplementation((sessionId: string) =>
-      sessionId === "creator" ? ({ sessionId, memorySessionSpaceSlug: "MSI" } as any) : undefined,
+      sessionId === "creator" ? ({ sessionId, memorySessionSpaceSlug: "Acme" } as any) : undefined,
     );
 
     const res = await app.request("/api/quests", {
@@ -538,8 +538,8 @@ describe("POST /api/quests", () => {
     });
 
     expect(res.status).toBe(201);
-    await expect(res.json()).resolves.toMatchObject({ questId: "q-1", sessionSpaceSlug: "MSI" });
-    expect(questStore.createQuest).toHaveBeenCalledWith(expect.objectContaining({ sessionSpaceSlug: "MSI" }));
+    await expect(res.json()).resolves.toMatchObject({ questId: "q-1", sessionSpaceSlug: "Acme" });
+    expect(questStore.createQuest).toHaveBeenCalledWith(expect.objectContaining({ sessionSpaceSlug: "Acme" }));
   });
 
   it("lets explicit quest session-space metadata override the authenticated creator default", async () => {
@@ -553,7 +553,7 @@ describe("POST /api/quests", () => {
       sessionSpaceSlug: input.sessionSpaceSlug,
     }));
     launcher.getSession.mockImplementation((sessionId: string) =>
-      sessionId === "creator" ? ({ sessionId, memorySessionSpaceSlug: "MSI" } as any) : undefined,
+      sessionId === "creator" ? ({ sessionId, memorySessionSpaceSlug: "Acme" } as any) : undefined,
     );
 
     const res = await app.request("/api/quests", {
@@ -767,7 +767,7 @@ describe("GET /api/quests/:questId/memory-commits/:sha", () => {
 
   it("resolves memory commits from the quest Journey worker memory space", async () => {
     // This covers done quests like q-1489, where the attached memory commit was
-    // authored in MSI even though the viewer request runs from a Takode session.
+    // authored in Acme even though the viewer request runs from a Takode session.
     vi.spyOn(questStore, "getQuest").mockResolvedValueOnce({
       id: "q-1-v4",
       questId: "q-1",
@@ -781,7 +781,7 @@ describe("GET /api/quests/:questId/memory-commits/:sha", () => {
       journeyRuns: [
         {
           runId: "run-1",
-          workerSessionId: "worker-msi",
+          workerSessionId: "worker-acme",
           source: "board",
           phaseIds: ["alignment", "memory"],
           status: "completed",
@@ -792,20 +792,26 @@ describe("GET /api/quests/:questId/memory-commits/:sha", () => {
       ],
     } as any);
     launcher.getSession.mockImplementation((sessionId: string) =>
-      sessionId === "worker-msi" ? ({ sessionId, memorySessionSpaceSlug: "MSI" } as any) : undefined,
+      sessionId === "worker-acme" ? ({ sessionId, memorySessionSpaceSlug: "Acme" } as any) : undefined,
     );
     mockMemoryCommitDiff.mockResolvedValueOnce({
-      repo: { root: "/memory/prod/MSI", serverId: "s", serverSlug: "prod", sessionSpaceSlug: "MSI", initialized: true },
+      repo: {
+        root: "/memory/prod/Acme",
+        serverId: "s",
+        serverSlug: "prod",
+        sessionSpaceSlug: "Acme",
+        initialized: true,
+      },
       commit: {
         sha: "abc1234567890abcdef",
         shortSha: "abc1234",
         timestamp: 1713292534000,
-        message: "Record MSI memory",
+        message: "Record Acme memory",
         authorName: "Takode",
         authorEmail: "takode-memory@local",
         actor: null,
         quest: "q-1",
-        session: "worker-msi",
+        session: "worker-acme",
         sources: ["q-1"],
         changedFiles: [{ status: "M", path: "current/slack-reading-state.md" }],
       },
@@ -819,11 +825,11 @@ describe("GET /api/quests/:questId/memory-commits/:sha", () => {
     await expect(res.json()).resolves.toMatchObject({
       sha: "abc1234567890abcdef",
       shortSha: "abc1234",
-      message: "Record MSI memory",
+      message: "Record Acme memory",
       available: true,
     });
     expect(mockMemoryCommitDiff).toHaveBeenCalledTimes(1);
-    expect(mockMemoryCommitDiff).toHaveBeenCalledWith({ sessionSpaceSlug: "MSI", readOnly: true }, "abc1234");
+    expect(mockMemoryCommitDiff).toHaveBeenCalledWith({ sessionSpaceSlug: "Acme", readOnly: true }, "abc1234");
   });
 
   it("resolves memory commits from explicit quest session-space metadata first", async () => {
@@ -836,7 +842,7 @@ describe("GET /api/quests/:questId/memory-commits/:sha", () => {
       description: "Ready",
       claimedAt: Date.now(),
       verificationItems: [],
-      sessionSpaceSlug: "MSI",
+      sessionSpaceSlug: "Acme",
       previousOwnerSessionIds: ["worker-takode"],
       memoryCommitShas: ["abc1234"],
     } as any);
@@ -844,7 +850,13 @@ describe("GET /api/quests/:questId/memory-commits/:sha", () => {
       sessionId === "worker-takode" ? ({ sessionId, memorySessionSpaceSlug: "Takode" } as any) : undefined,
     );
     mockMemoryCommitDiff.mockResolvedValueOnce({
-      repo: { root: "/memory/prod/MSI", serverId: "s", serverSlug: "prod", sessionSpaceSlug: "MSI", initialized: true },
+      repo: {
+        root: "/memory/prod/Acme",
+        serverId: "s",
+        serverSlug: "prod",
+        sessionSpaceSlug: "Acme",
+        initialized: true,
+      },
       commit: {
         sha: "abc1234567890abcdef",
         shortSha: "abc1234",
@@ -870,7 +882,7 @@ describe("GET /api/quests/:questId/memory-commits/:sha", () => {
       available: true,
     });
     expect(mockMemoryCommitDiff).toHaveBeenCalledTimes(1);
-    expect(mockMemoryCommitDiff).toHaveBeenCalledWith({ sessionSpaceSlug: "MSI", readOnly: true }, "abc1234");
+    expect(mockMemoryCommitDiff).toHaveBeenCalledWith({ sessionSpaceSlug: "Acme", readOnly: true }, "abc1234");
   });
 
   it("rejects memory commits that are not attached to the quest", async () => {
@@ -905,11 +917,11 @@ describe("GET /api/quests/:questId/memory-commits/:sha", () => {
       description: "Ready",
       claimedAt: Date.now(),
       verificationItems: [],
-      previousOwnerSessionIds: ["worker-msi"],
+      previousOwnerSessionIds: ["worker-acme"],
       memoryCommitShas: ["abc1234"],
     } as any);
     launcher.getSession.mockImplementation((sessionId: string) =>
-      sessionId === "worker-msi" ? ({ sessionId, memorySessionSpaceSlug: "MSI" } as any) : undefined,
+      sessionId === "worker-acme" ? ({ sessionId, memorySessionSpaceSlug: "Acme" } as any) : undefined,
     );
     mockMemoryCommitDiff.mockResolvedValue(null);
 
@@ -921,7 +933,7 @@ describe("GET /api/quests/:questId/memory-commits/:sha", () => {
       available: false,
       reason: "commit_not_available",
     });
-    expect(mockMemoryCommitDiff).toHaveBeenNthCalledWith(1, { sessionSpaceSlug: "MSI", readOnly: true }, "abc1234");
+    expect(mockMemoryCommitDiff).toHaveBeenNthCalledWith(1, { sessionSpaceSlug: "Acme", readOnly: true }, "abc1234");
     expect(mockMemoryCommitDiff).toHaveBeenNthCalledWith(2, { sessionSpaceSlug: "Takode", readOnly: true }, "abc1234");
   });
 

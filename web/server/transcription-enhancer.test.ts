@@ -194,16 +194,16 @@ describe("buildTranscriptionContext", () => {
     } as unknown as BrowserIncomingMessage;
     const history = [
       userMsg("Start the retrofit"),
-      assistantMsg("The retrofit runs on Qingyu's shared pool."),
+      assistantMsg("The retrofit runs on Ruoxi's shared pool."),
       herdEvent,
       assistantMsg("The cutoff is Thursday 9 AM."),
     ];
-    expect(buildTranscriptionContext(history)).not.toContain("Qingyu's shared pool");
+    expect(buildTranscriptionContext(history)).not.toContain("Ruoxi's shared pool");
     const leader = buildTranscriptionContext(history, { everyReply: true });
-    expect(leader).toContain("Qingyu's shared pool");
-    expect(leader.indexOf("Qingyu's shared pool")).toBeLessThan(leader.indexOf("The cutoff is Thursday"));
+    expect(leader).toContain("Ruoxi's shared pool");
+    expect(leader.indexOf("Ruoxi's shared pool")).toBeLessThan(leader.indexOf("The cutoff is Thursday"));
     const stt = buildSttPrompt({ messageHistory: history, everyReply: true });
-    expect(stt).toContain("Qingyu's shared pool");
+    expect(stt).toContain("Ruoxi's shared pool");
   });
 
   it("builds context from multiple turns", () => {
@@ -1026,9 +1026,9 @@ describe("buildSttPrompt", () => {
 
 describe("workspace context in prompts", () => {
   const workspace = {
-    questTitles: ["Analyze seeded-QA signals in T7"],
-    activity: ["[user] Ask Wenxu about the Condor job."],
-    terms: ["seeded-QA", "Wenxu", "Condor"],
+    questTitles: ["Analyze synth-QA signals in T7"],
+    activity: ["[user] Ask Tianle about the Cobalt job."],
+    terms: ["synth-QA", "Tianle", "Cobalt"],
   };
 
   it("adds workspace terms, recent quests and activity to the cleanup prompt", () => {
@@ -1037,10 +1037,10 @@ describe("workspace context in prompts", () => {
       workspace,
     });
     expect(prompt).toContain(
-      "<CUSTOM_VOCABULARY>\nImportant Vocabulary: Takode\nTerms used recently in this workspace, most relevant first: seeded-QA, Wenxu, Condor\n</CUSTOM_VOCABULARY>",
+      "<CUSTOM_VOCABULARY>\nImportant Vocabulary: Takode\nTerms used recently in this workspace, most relevant first: synth-QA, Tianle, Cobalt\n</CUSTOM_VOCABULARY>",
     );
-    expect(prompt).toContain("<RECENT_QUESTS>\nRecent quests: Analyze seeded-QA signals in T7\n</RECENT_QUESTS>");
-    expect(prompt).toContain("[user] Ask Wenxu about the Condor job.");
+    expect(prompt).toContain("<RECENT_QUESTS>\nRecent quests: Analyze synth-QA signals in T7\n</RECENT_QUESTS>");
+    expect(prompt).toContain("[user] Ask Tianle about the Cobalt job.");
     // Workspace blocks are context: they come before the transcript.
     expect(prompt.indexOf("<RECENT_ACTIVITY>")).toBeLessThan(prompt.indexOf("<TRANSCRIPT>"));
   });
@@ -1064,8 +1064,8 @@ describe("workspace context in prompts", () => {
     // A long thread fills the conversation budget; the workspace still fits and the cap holds.
     const messageHistory = Array.from({ length: 40 }, (_, i) => userMsg(`message ${i} ${"word ".repeat(200)}`));
     const prompt = buildSttPrompt({ sessionName: "Daily Leader", messageHistory, workspace });
-    expect(prompt).toContain("Recent quests: Analyze seeded-QA signals in T7");
-    expect(prompt).toContain("<RECENT_ACTIVITY>\n[user] Ask Wenxu about the Condor job.\n</RECENT_ACTIVITY>");
+    expect(prompt).toContain("Recent quests: Analyze synth-QA signals in T7");
+    expect(prompt).toContain("<RECENT_ACTIVITY>\n[user] Ask Tianle about the Cobalt job.\n</RECENT_ACTIVITY>");
     // The workspace takes its room from the conversation; the fixed instructions add ~400 characters.
     expect(prompt.length).toBeLessThanOrEqual(STT_PROMPT_MAX_CHARS + 500);
   });

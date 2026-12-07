@@ -692,7 +692,7 @@ describe("Codex resumed-turn recovery", () => {
             type: "tool_use",
             id: "cmd_sed",
             name: "Bash",
-            input: { command: "sed -n '1,240p' /Users/jiayiwei/Code/companion/.claude/skills/confirm/SKILL.md" },
+            input: { command: "sed -n '1,240p' /Users/me/Code/companion/.claude/skills/confirm/SKILL.md" },
           },
         ],
         stop_reason: "tool_use",

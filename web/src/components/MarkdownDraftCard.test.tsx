@@ -107,10 +107,10 @@ describe("draft card", () => {
   it("warns that Slack's own mention tokens won't become mentions, outside what is copied", async () => {
     // `<@U…>` and `<!here>` only work through Slack's API; pasted, they stay text. The warning sits on
     // the card but is never part of the copy.
-    const text = ["```draft", "Thanks <@U09FAJKF4H0>, see <#C01ABCDEF|eval-runs> <!here>", "```"].join("\n");
+    const text = ["```draft", "Thanks <@U1SAMPL01>, see <#C01ABCDEF|eval-runs> <!here>", "```"].join("\n");
     render(<MarkdownContent text={text} />);
     const warning = screen.getByTestId("draft-post-mention-warning");
-    expect(warning).toHaveTextContent("<@U09FAJKF4H0>");
+    expect(warning).toHaveTextContent("<@U1SAMPL01>");
     expect(warning).toHaveTextContent("<#C01ABCDEF|eval-runs>");
     expect(warning).toHaveTextContent("<!here>");
     expect(warning).toHaveTextContent("Write @Full Name instead.");

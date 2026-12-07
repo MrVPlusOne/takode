@@ -21,7 +21,7 @@ const TERM_LIMIT = 100;
 /**
  * The speech recognizer gets at most this many keywords (Settings vocabulary first). A long list dilutes
  * it: replaying 12 past misheard-term dictations, 48 keywords got the term right in 13 of 24 runs and
- * 108 in 8, and the colleague Qingyu came out "Chengyu's" or "Chainwise" with 108.
+ * 108 in 8, and the colleague Ruoxi came out "Roxy's" or "Chainwise" with 108.
  */
 const STT_KEYWORD_LIMIT = 48;
 /** Shorter terms (MB, AI, T7) are mostly noise a recognizer already handles. */
@@ -187,8 +187,8 @@ const PLAIN_WORD = /(?<![\w/@.-])[A-Za-z][a-z]+(?![\w/@-])/g;
 
 /**
  * Pick the words a general speech recognizer is likely to get wrong: names and other capitalized
- * words in mid-sentence, acronyms and camel-case names, words with digits (12B, T7) and
- * hyphen- or underscore-joined names (seeded-QA, vsc3p_telemetry). Each text counts a word once;
+ * words in mid-sentence, acronyms and camel-case names, words with digits (13B, T7) and
+ * hyphen- or underscore-joined names (synth-QA, app_telemetry). Each text counts a word once;
  * the weighted counts rank the words, and a word must reach a weight of 2 to qualify. Words shorter
  * than TERM_MIN_CHARS, words in `known` (lowercase) and their repeats are left out.
  */
@@ -242,7 +242,7 @@ export function extractKeyTerms(
     .map(([, entry]) => [...entry.forms].sort((a, b) => b[1] - a[1])[0]![0]);
 }
 
-/** Adjective endings that turn a term into a phrase about it (MSI-style, LLM-based). */
+/** Adjective endings that turn a term into a phrase about it (SDK-style, LLM-based). */
 const TERM_SUFFIXES =
   /^(.+)-(style|based|friendly|like|only|side|level|wide|specific|related|aware|heavy|free|compatible|powered|driven)$/;
 

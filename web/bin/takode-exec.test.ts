@@ -7,8 +7,8 @@ import { parseExecRun, parseMemorySize } from "./takode-exec.js";
  */
 describe("parseExecRun", () => {
   it("separates takode's options from the remote command", () => {
-    expect(parseExecRun(["--host", "condor", "--cwd", "~/repo", "--", "sbatch", "--help"])).toEqual({
-      host: "condor",
+    expect(parseExecRun(["--host", "cobalt", "--cwd", "~/repo", "--", "sbatch", "--help"])).toEqual({
+      host: "cobalt",
       cwd: "~/repo",
       json: false,
       command: "sbatch --help",
@@ -22,8 +22,8 @@ describe("parseExecRun", () => {
       json: false,
       command: "lake build",
     });
-    expect(parseExecRun(["--host", "condor", "--pool", "lean-checks", "--", "make"])).toMatchObject({
-      host: "condor",
+    expect(parseExecRun(["--host", "cobalt", "--pool", "lean-checks", "--", "make"])).toMatchObject({
+      host: "cobalt",
       pool: "lean-checks",
     });
   });
@@ -36,7 +36,7 @@ describe("parseExecRun", () => {
     }) as never);
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      expect(() => parseExecRun(["--host", "condor", "--background", "--", "make"])).toThrow("exit");
+      expect(() => parseExecRun(["--host", "cobalt", "--background", "--", "make"])).toThrow("exit");
       expect(error.mock.calls[0]![0]).toContain("--background was removed");
       expect(error.mock.calls[0]![0]).toContain("run_in_background");
     } finally {
@@ -46,8 +46,8 @@ describe("parseExecRun", () => {
   });
 
   it("takes the command without -- when it follows the options", () => {
-    expect(parseExecRun(["--host", "condor", "--json", "squeue -u $USER"])).toMatchObject({
-      host: "condor",
+    expect(parseExecRun(["--host", "cobalt", "--json", "squeue -u $USER"])).toMatchObject({
+      host: "cobalt",
       json: true,
       command: "squeue -u $USER",
     });
@@ -68,7 +68,7 @@ describe("--notify-after", () => {
 /** `--memory-limit` takes a size with a binary unit; a bare number is refused, so `64` cannot mean 64 bytes. */
 describe("--memory-limit", () => {
   it("is passed on in bytes", () => {
-    expect(parseExecRun(["--host", "condor", "--memory-limit", "64G", "--", "make"])).toMatchObject({
+    expect(parseExecRun(["--host", "cobalt", "--memory-limit", "64G", "--", "make"])).toMatchObject({
       memoryLimitBytes: 64 * 2 ** 30,
       command: "make",
     });

@@ -278,8 +278,8 @@ describe("takode spawn model payloads", () => {
         return json(200, {
           sessionId: "leader-on-host",
           backendType: "claude",
-          cwd: "/home/coder/takode",
-          repoRoot: "/home/coder/takode",
+          cwd: "/home/dev/takode",
+          repoRoot: "/home/dev/takode",
           gitBranch: "HEAD",
           hostId: "host-id-1",
         });

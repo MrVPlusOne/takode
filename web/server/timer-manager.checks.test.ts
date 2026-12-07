@@ -117,9 +117,9 @@ describe("TimerManager timer checks", () => {
       /could not run on devbox \(exit 127\):\nsh: grpe: command not found/,
     );
 
-    checks.results.push({ exitCode: null, output: "", error: "Host condor is offline" });
-    await expect(manager.createTimer("s1", { title: "x", every: "5m", host: "condor", check: "true" })).rejects.toThrow(
-      "could not run on condor (Host condor is offline)",
+    checks.results.push({ exitCode: null, output: "", error: "Host cobalt is offline" });
+    await expect(manager.createTimer("s1", { title: "x", every: "5m", host: "cobalt", check: "true" })).rejects.toThrow(
+      "could not run on cobalt (Host cobalt is offline)",
     );
     expect(manager.listTimers("s1")).toEqual([]);
   });
@@ -187,11 +187,11 @@ describe("TimerManager timer checks", () => {
 
   it("counts a check that could not run as not passed and shows why at the periodic wake", async () => {
     await manager.createTimer("s1", { title: "x", every: "5m", check: "true", wakeEvery: 1 });
-    checks.results.push({ exitCode: null, output: "", error: "Host condor is offline" });
+    checks.results.push({ exitCode: null, output: "", error: "Host cobalt is offline" });
     await tick(5);
 
     const content = bridge.injectUserMessage.mock.calls[0]![1] as string;
-    expect(content).toContain("Latest result: could not run: Host condor is offline");
+    expect(content).toContain("Latest result: could not run: Host cobalt is offline");
     expect(manager.listTimers("s1")).toHaveLength(1);
   });
 

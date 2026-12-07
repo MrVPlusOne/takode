@@ -502,7 +502,7 @@ describe("ToolBlock", () => {
       <ToolBlock
         name="Edit"
         input={{
-          file_path: "/home/user/code_foundations/single_chat_turn_rl/unroll_frank_env_building.py",
+          file_path: "/home/user/trainer/rollouts/unroll_legacy_env_building.py",
           content: ["def build_env():", "    return 'ok'"].join("\n"),
         }}
         toolUseId="tool-7c-codex-edit-content"
@@ -510,8 +510,8 @@ describe("ToolBlock", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Edit File.*unroll_frank_env_building\.py/ }));
-    expect(screen.getByText("unroll_frank_env_building.py")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Edit File.*unroll_legacy_env_building\.py/ }));
+    expect(screen.getByText("unroll_legacy_env_building.py")).toBeTruthy();
     expect(container.querySelector(".diff-line-add")).toBeTruthy();
     expect(screen.queryByText("No changes")).toBeNull();
   });
@@ -535,10 +535,10 @@ describe("ToolBlock", () => {
         name="Edit"
         input={{
           file_path:
-            "/Users/jiayiwei/.companion/worktrees/yolo/jiayi--reward-hacking-judge-wt-7255/code_foundations/src/code_foundations/single_chat_turn_rl/unroll_frank_datasets.py",
+            "/Users/me/.companion/worktrees/trainer/feature-judge-wt-7255/src/trainer/datasets/rollouts/unroll_legacy_datasets.py",
           changes: [
             {
-              path: "/Users/jiayiwei/.companion/worktrees/yolo/jiayi--reward-hacking-judge-wt-7255/code_foundations/src/code_foundations/single_chat_turn_rl/unroll_frank_datasets.py",
+              path: "/Users/me/.companion/worktrees/trainer/feature-judge-wt-7255/src/trainer/datasets/rollouts/unroll_legacy_datasets.py",
               kind: "update",
               diff: exact540Diff,
             },
@@ -549,8 +549,8 @@ describe("ToolBlock", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Edit File.*unroll_frank_datasets\.py/ }));
-    expect(screen.getByText("unroll_frank_datasets.py")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Edit File.*unroll_legacy_datasets\.py/ }));
+    expect(screen.getByText("unroll_legacy_datasets.py")).toBeTruthy();
     expect(container.querySelector(".diff-line-del")).toBeTruthy();
     expect(container.querySelector(".diff-line-add")).toBeTruthy();
     expect(screen.queryByText("No changes")).toBeNull();

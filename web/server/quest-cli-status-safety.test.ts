@@ -129,7 +129,7 @@ describe("quest CLI status safety", () => {
           COMPANION_PORT: String(server.port),
           COMPANION_SESSION_ID: undefined,
           COMPANION_AUTH_TOKEN: undefined,
-          COMPANION_MEMORY_SPACE_SLUG: "MSI",
+          COMPANION_MEMORY_SPACE_SLUG: "Acme",
           HOME: tmp,
         },
         tmp,
@@ -137,7 +137,7 @@ describe("quest CLI status safety", () => {
 
       expect(result.status).toBe(0);
       expect(result.stderr).toBe("");
-      expect(JSON.parse(result.stdout)).toMatchObject({ questId: "q-1", sessionSpaceSlug: "MSI" });
+      expect(JSON.parse(result.stdout)).toMatchObject({ questId: "q-1", sessionSpaceSlug: "Acme" });
     } finally {
       await server.stop();
       rmSync(tmp, { recursive: true, force: true });
@@ -156,7 +156,7 @@ describe("quest CLI status safety", () => {
           COMPANION_PORT: String(server.port),
           COMPANION_SESSION_ID: undefined,
           COMPANION_AUTH_TOKEN: undefined,
-          COMPANION_MEMORY_SPACE_SLUG: "MSI",
+          COMPANION_MEMORY_SPACE_SLUG: "Acme",
           HOME: tmp,
         },
         tmp,

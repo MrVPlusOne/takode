@@ -32,10 +32,10 @@ afterEach(() => {
 describe("takode user-content", () => {
   it("resolves machine names, including the server's own, for actions", async () => {
     const { posts } = serve({});
-    await handleUserContent("http://takode/api", ["remove-skills", "--machine", "laptop", "hq-notes", "--dangling"]);
+    await handleUserContent("http://takode/api", ["remove-skills", "--machine", "laptop", "team-notes", "--dangling"]);
     await handleUserContent("http://takode/api", ["take-over", "--machine", "devbox"]);
     expect(posts).toEqual([
-      { path: "/user-content/remove-skills", body: { hostId: "h1", skills: ["hq-notes"], dangling: true } },
+      { path: "/user-content/remove-skills", body: { hostId: "h1", skills: ["team-notes"], dangling: true } },
       { path: "/user-content/take-over", body: { hostId: null } },
     ]);
     await expect(handleUserContent("http://takode/api", ["import", "--machine", "nowhere"])).rejects.toThrow(

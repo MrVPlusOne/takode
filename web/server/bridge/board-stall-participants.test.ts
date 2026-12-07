@@ -96,7 +96,7 @@ describe("background job waits", () => {
   it("counts from a job's start or its latest sign of life, whichever is later", () => {
     expect(backgroundWaitEndsAt({ backgroundJobs: [] })).toBe(0);
     expect(backgroundWaitEndsAt({ backgroundJobs: [job("gate", "Run full gate")] })).toBe(30 * MINUTE);
-    const command = { taskId: "x-3", description: "takode exec on condor: make", startedAt: 0, activeAt: 90 * MINUTE };
+    const command = { taskId: "x-3", description: "takode exec on cobalt: make", startedAt: 0, activeAt: 90 * MINUTE };
     expect(backgroundWaitEndsAt({ backgroundJobs: [command] })).toBe(120 * MINUTE);
   });
 
@@ -120,7 +120,7 @@ describe("background job waits", () => {
   // board and the waits list see them together.
   it("merges a session's jobs from several sources", () => {
     const claude = { tasks: [job("gate", "Run full gate")], changedAt: 5 };
-    const exec = { tasks: [job("x-1", "takode exec on condor: make")], changedAt: 9 };
+    const exec = { tasks: [job("x-1", "takode exec on cobalt: make")], changedAt: 9 };
     expect(mergeBackgroundTasks(null, undefined)).toBeNull();
     expect(mergeBackgroundTasks(claude, null)).toBe(claude);
     expect(mergeBackgroundTasks(claude, exec)).toEqual({ tasks: [...claude.tasks, ...exec.tasks], changedAt: 9 });

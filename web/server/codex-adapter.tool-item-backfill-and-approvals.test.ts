@@ -302,7 +302,7 @@ describe("CodexAdapter", () => {
     const rawCommand = `// thread:q-1632
 const out = await tools.exec_command({
   cmd: ${JSON.stringify(`# thread:q-1632\n\n${command}`)},
-  workdir: "/Users/jiayiwei/.companion/worktrees/yolo/main-wt-5892",
+  workdir: "/Users/me/.companion/worktrees/trainer/main-wt-5892",
   max_output_tokens: 40000
 });
 text(out.output);`;

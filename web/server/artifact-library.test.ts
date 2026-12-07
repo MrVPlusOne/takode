@@ -93,7 +93,7 @@ async function setup(
   const library = new ArtifactLibrary(store, {
     getSession: (id) => sessions.find((session) => session.id === id),
     listSessions: () => sessions,
-    spaceFor: () => "MSI",
+    spaceFor: () => "Acme",
     refreshConversation: (id) => refreshed.push(id),
     ...hooks,
   });
@@ -144,11 +144,11 @@ describe("extraction", () => {
       attachments: [],
     });
     const captures = extractFromTextBlocks([
-      "```draft\ntitle: Reply to Dan\n---\nA\n```\n```draft\ntitle: Reply to Frank\n---\nB\n```\n```draft\nC\n```",
+      "```draft\ntitle: Reply to Rosa\n---\nA\n```\n```draft\ntitle: Reply to Theo\n---\nB\n```\n```draft\nC\n```",
     ]);
     expect(captures.map((capture) => capture.kind === "post" && [capture.title, capture.parts])).toEqual([
-      ["Reply to Dan", ["A"]],
-      ["Reply to Frank", ["B", "C"]],
+      ["Reply to Rosa", ["A"]],
+      ["Reply to Theo", ["B", "C"]],
     ]);
   });
 
@@ -199,7 +199,7 @@ describe("versions and projection", () => {
     expect(listed.artifacts[0]).toMatchObject({
       kind: "post",
       versionCount: 2,
-      space: "MSI",
+      space: "Acme",
     });
     expect(refreshed).toContain("s1");
 
@@ -413,7 +413,7 @@ describe("versions and projection", () => {
     // and never saw the text: on Oct 26 two revisions of a titled draft never became versions
     // (and their older card never collapsed). The text either replaces that row (a leader's routed
     // answer) or joins it in place; both are read now, once.
-    const draft = (body: string) => `\`\`\`\`draft\ntitle: Latest evals for Dan\n---\n${body}\n\`\`\`\``;
+    const draft = (body: string) => `\`\`\`\`draft\ntitle: Latest evals for Rosa\n---\n${body}\n\`\`\`\``;
     const thinkingOnly = (at: number) => {
       const row = assistant("", at, "q-1");
       if (row.type === "assistant") row.message.content = [{ type: "thinking", thinking: "" }];
@@ -485,7 +485,7 @@ describe("versions and projection", () => {
     const library = new ArtifactLibrary(store, {
       getSession: () => session,
       listSessions: () => [session],
-      spaceFor: () => "MSI",
+      spaceFor: () => "Acme",
       refreshConversation: () => {},
       onNewVersion: (version) => told.push(version.title),
     });
@@ -509,7 +509,7 @@ describe("versions and projection", () => {
     // copies were the newest version, so both stayed open and the earlier one read as an older
     // version that failed to collapse. Only the newest message showing a version stays open.
     const titled = (body: string, at: number) =>
-      assistant(`\`\`\`draft\ntitle: Latest evals for Dan\n---\n${body}\n\`\`\``, at, "q-1");
+      assistant(`\`\`\`draft\ntitle: Latest evals for Rosa\n---\n${body}\n\`\`\``, at, "q-1");
     const session: LibrarySessionLike = {
       id: "s1",
       messageHistory: [titled("First.", NOW), titled("Revised.", NOW + 1), titled("Revised.", NOW + 2)],
@@ -542,7 +542,7 @@ describe("versions and projection", () => {
 
   it("keeps a post's destination with its versions until a revision names another", async () => {
     // A `to:` link says where the post is to be sent; revisions that don't repeat it keep it.
-    const block = (header: string, body: string) => `\`\`\`draft\ntitle: Note for Dan\n${header}---\n${body}\n\`\`\``;
+    const block = (header: string, body: string) => `\`\`\`draft\ntitle: Note for Rosa\n${header}---\n${body}\n\`\`\``;
     const session: LibrarySessionLike = {
       id: "s1",
       messageHistory: [
@@ -575,7 +575,7 @@ describe("versions and projection", () => {
   it("remembers which parts of a post were copied, and a revision keeps that only for unchanged parts", async () => {
     // A draft card's Copy records the copied parts on the version, so every device dims those buttons. A
     // new version starts with the parts it kept unchanged from a copied part; edited parts are new.
-    const block = (header: string, body: string) => `\`\`\`draft\ntitle: Note for Dan\n${header}---\n${body}\n\`\`\``;
+    const block = (header: string, body: string) => `\`\`\`draft\ntitle: Note for Rosa\n${header}---\n${body}\n\`\`\``;
     const session: LibrarySessionLike = {
       id: "s1",
       messageHistory: [assistant(`${block("", "Message.")}\n\n\`\`\`draft\nReply.\n\`\`\``, NOW, "q-1")],

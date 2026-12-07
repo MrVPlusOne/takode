@@ -38,7 +38,7 @@ export function markdownToPlainText(markdown: string): string {
  * Inline Markdown as plain text: link and image labels kept, code spans unwrapped with their
  * content untouched, and emphasis and strikethrough marks dropped. As in CommonMark, underscores
  * mark emphasis only at the edges of a word, so `snake_case` words and identifiers such as
- * QA_DATASETS_1031 keep theirs. For one-line titles and labels as much as for whole messages.
+ * EVAL_SETS_1031 keep theirs. For one-line titles and labels as much as for whole messages.
  */
 export function stripInlineMarkdown(markdown: string): string {
   return stripEscapedInlineMarkdown(markdown.replaceAll("\0", "\0\0")).replace(/\0\0/g, "\0");

@@ -1591,8 +1591,8 @@ describe("work board", () => {
       "",
       "QUEST    TITLE                WORKER / REVIEWER               STATE              WAIT-FOR         ACTION",
       "--------------------------------------------------------------------------------------------------------------",
-      "q-460    Re-unroll Frank d…   #618 running / #647 idle       WORKING            --               inspect worker; answer blockers, resume Work, or re-dispatch",
-      "q-461    Launch Nex AGI da…   #618 running / #647 idle       QUEUED             wait q-460       wait for q-460",
+      "q-460    Re-unroll Theo d…   #618 running / #647 idle       WORKING            --               inspect worker; answer blockers, resume Work, or re-dispatch",
+      "q-461    Launch Acme AI da…   #618 running / #647 idle       QUEUED             wait q-460       wait for q-460",
       "",
       "1 quest completed",
     ].join("\n");
@@ -1910,14 +1910,14 @@ describe("work board", () => {
 
     bridge.upsertBoardRow("s1", {
       questId: "q-460",
-      title: "Re-unroll Frank datasets with accurate tokenizer",
+      title: "Re-unroll Theo datasets with accurate tokenizer",
       worker: "worker-618",
       workerNum: 618,
       status: "PLANNING",
     });
     bridge.upsertBoardRow("s1", {
       questId: "q-461",
-      title: "Launch Nex AGI datagen on ~100 nodes",
+      title: "Launch Acme AI datagen on ~100 nodes",
       worker: "worker-618",
       workerNum: 618,
       status: "QUEUED",

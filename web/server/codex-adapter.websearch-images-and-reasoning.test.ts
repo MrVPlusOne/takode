@@ -201,8 +201,8 @@ describe("CodexAdapter", () => {
             status: "completed",
             action: {
               type: "search",
-              query: "June 2026 Visa Bulletin employment final action dates",
-              queries: ["June 2026 Visa Bulletin employment final action dates"],
+              query: "June 2026 Bun release notes",
+              queries: ["June 2026 Bun release notes"],
             },
           },
         },
@@ -224,9 +224,9 @@ describe("CodexAdapter", () => {
         message: { content: Array<{ type: string; input?: { query?: string; action?: Record<string, unknown> } }> };
       }
     ).message.content.find((b) => b.type === "tool_use");
-    expect(toolBlock?.input?.query).toBe("June 2026 Visa Bulletin employment final action dates");
+    expect(toolBlock?.input?.query).toBe("June 2026 Bun release notes");
     expect(toolBlock?.input?.action?.type).toBe("search");
-    expect(toolBlock?.input?.action?.queries).toEqual(["June 2026 Visa Bulletin employment final action dates"]);
+    expect(toolBlock?.input?.action?.queries).toEqual(["June 2026 Bun release notes"]);
   });
 
   it("normalizes raw web_search_call open_page actions into WebSearch URL detail", async () => {
@@ -248,7 +248,7 @@ describe("CodexAdapter", () => {
             status: "completed",
             action: {
               type: "open_page",
-              url: "https://travel.state.gov/content/travel/en/legal/visa-law0/visa-bulletin/2026/visa-bulletin-for-june-2026.html",
+              url: "https://example.com/docs/releases/2026/release-notes-june-2026.html",
             },
           },
         },
@@ -272,9 +272,7 @@ describe("CodexAdapter", () => {
     ).message.content.find((b) => b.type === "tool_use");
     expect(toolBlock?.input?.query).toBe("");
     expect(toolBlock?.input?.action?.type).toBe("open_page");
-    expect(toolBlock?.input?.action?.url).toBe(
-      "https://travel.state.gov/content/travel/en/legal/visa-law0/visa-bulletin/2026/visa-bulletin-for-june-2026.html",
-    );
+    expect(toolBlock?.input?.action?.url).toBe("https://example.com/docs/releases/2026/release-notes-june-2026.html");
 
     const resultMsg = messages
       .filter((m) => m.type === "assistant")
@@ -287,7 +285,7 @@ describe("CodexAdapter", () => {
     const resultBlock = (
       resultMsg as { message: { content: Array<{ type: string; tool_use_id?: string; content?: string }> } }
     ).message.content.find((b) => b.type === "tool_result");
-    expect(resultBlock?.content).toContain("visa-bulletin-for-june-2026.html");
+    expect(resultBlock?.content).toContain("release-notes-june-2026.html");
   });
 
   it("deduplicates replayed rawResponseItem/completed view_image calls", async () => {

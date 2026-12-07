@@ -209,7 +209,7 @@ function buildSessionRecoveryReminder(content: string): SystemReminderViewModel 
 
 /**
  * A background `takode exec` command ended. The first line reads
- * "x-12 on condor: exit 0 after 3m 5s."; the chip keeps the command and machine
+ * "x-12 on cobalt: exit 0 after 3m 5s."; the chip keeps the command and machine
  * with the outcome as its badge, short enough for a phone. The run time and
  * last output lines stay in the detail.
  */

@@ -103,9 +103,8 @@ is complete, but uses this progress to tell a long reply from a stuck turn.
 
 ## Fable
 
-Copilot offers Fable only to accounts that were granted access to it, which
-inside Microsoft means joining the "Fable 5.x with justification - Gated
-Access High" group (see [Copilot model guidelines](https://aka.ms/copilot/guidelines/models)).
+Copilot offers Fable only to accounts that were granted access to it; in an
+organization's Copilot plan, an administrator grants that access.
 Access can take a few days to show up after approval.
 
 The setup script asks Copilot which models your account can use (as in

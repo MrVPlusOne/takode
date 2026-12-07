@@ -710,7 +710,7 @@ describe("result-message-controller", () => {
     session.messageHistory.push(
       routedFinal("bold-answer", 1, {
         threadKey: "q-7",
-        text: "It reads as **genuine excitement, but an open call, not a pointed request to you.** The `????!!!!` fits [Frank's posts](https://example.com).\n\n- More detail.",
+        text: "It reads as **genuine excitement, but an open call, not a pointed request to you.** The `????!!!!` fits [Theo's posts](https://example.com).\n\n- More detail.",
       }),
     );
     session.userMessageIdsThisTurn = [0];

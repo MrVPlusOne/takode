@@ -40,7 +40,7 @@ export interface TodoMutationProvenance {
   actor: TodoActor;
   authorization: TodoAuthorization;
   at: number;
-  /** Where an agent found the to-do it added, e.g. "Slack group chat with Junhong, Oct 4". */
+  /** Where an agent found the to-do it added, e.g. "Slack group chat with Mira, Oct 4". */
   source?: string;
 }
 

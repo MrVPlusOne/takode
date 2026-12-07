@@ -55,7 +55,7 @@ async function newLibrary(sessions: LibrarySessionLike[]) {
   const library = new ArtifactLibrary(store, {
     getSession: (id) => sessions.find((session) => session.id === id),
     listSessions: () => sessions,
-    spaceFor: () => "MSI",
+    spaceFor: () => "Acme",
     refreshConversation: () => {},
   });
   return { store, library };

@@ -466,7 +466,7 @@ export function SettingsVoiceTranscriptionSection({
             type="text"
             value={transcriptionVocabulary}
             onChange={(e) => setTranscriptionVocabulary(e.target.value)}
-            placeholder="Takode, LiteLLM, worktree, mai-agents"
+            placeholder="Takode, LiteLLM, worktree, Kubernetes"
             className="w-full px-3 py-2.5 text-sm bg-cc-input-bg border border-cc-border rounded-lg text-cc-fg focus:outline-none focus:border-cc-primary/60 font-mono"
           />
           <p className="mt-1 text-xs text-cc-muted">

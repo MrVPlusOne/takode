@@ -43,7 +43,7 @@ function showRoute(hash: string) {
 function topic(overrides: Partial<TopicSummary>): TopicSummary {
   return {
     id: "t7",
-    space: "MSI",
+    space: "Acme",
     name: "T7 run",
     nameSource: "agent",
     tentative: false,
@@ -64,19 +64,19 @@ const LIST: TopicListResponse = {
     topic({ id: "qa", name: "Seeded QA", tentative: true, summary: "", questIds: ["q-2790"] }),
   ],
   changes: [
-    { id: "c1", at: NOW, space: "MSI", text: 'Folded "256K twin" into "T7 run"', byAgent: true, undone: false },
+    { id: "c1", at: NOW, space: "Acme", text: 'Folded "256K twin" into "T7 run"', byAgent: true, undone: false },
   ],
   leaders: [
     {
       sessionId: "l1",
       sessionNum: 2851,
       name: "Daily Leader",
-      space: "MSI",
+      space: "Acme",
       enabled: false,
       questCount: 24,
     },
   ],
-  spaces: ["MSI"],
+  spaces: ["Acme"],
   suggestions: [],
 };
 
@@ -105,7 +105,7 @@ const ARTIFACT: ArtifactSummary = {
   id: "a1",
   kind: "post",
   title: "T7 thread update",
-  space: "MSI",
+  space: "Acme",
   sessionId: "l1",
   threadKey: "q-2713",
   createdAt: NOW,
@@ -127,7 +127,7 @@ const DETAIL: TopicDetail = {
   aliases: [],
   writtenAt: NOW,
   instructions: "",
-  page: ["T7 is the 12B coding run with 384K context.", "## History\n- **Oct 23** · Step ~165."].join("\n"),
+  page: ["T7 is the 7B coding run with 384K context.", "## History\n- **Oct 23** · Step ~165."].join("\n"),
   stands: [{ leaderId: "l1", leaderNum: 2957, lines: ["Compare with the 256K twin at step 200."], at: NOW }],
   events: [],
   quests: [
@@ -194,7 +194,7 @@ describe("TopicSidePanel", () => {
     const plot = "/runs/t7/evals_by_data.png";
     vi.mocked(topicApi.get).mockResolvedValue({
       ...DETAIL,
-      page: `T7 is the 12B coding run.\n\n## Latest plots\n![Evals](${plot})`,
+      page: `T7 is the 7B coding run.\n\n## Latest plots\n![Evals](${plot})`,
       pictures: { [plot]: NOW },
       picturesNewerThanText: true,
     });
@@ -265,7 +265,7 @@ describe("TopicSidePanel", () => {
     // q-2713 is filed under T7 run, so the panel opens on that page.
     render(<TopicSidePanel leaderId="l1" threadKey="q-2713" variant="docked" />);
     const view = await screen.findByTestId("topic-view");
-    expect(within(view).getByTestId("topic-lead")).toHaveTextContent("T7 is the 12B coding run with 384K context.");
+    expect(within(view).getByTestId("topic-lead")).toHaveTextContent("T7 is the 7B coding run with 384K context.");
     // Only quests still open are listed (live), not every quest of the topic. In the side column
     // they start folded behind their count: the overview above lists what runs.
     const open = within(view).getByTestId("topic-open-quests");
@@ -577,7 +577,7 @@ describe("TopicSidePanel", () => {
     act(() => setTopicSheetOpen(true));
     render(<SideColumnPhoneSheet leaderId="l1" threadKey="q-2713" />);
     const view = await screen.findByTestId("topic-view");
-    await waitFor(() => expect(within(view).getByTestId("topic-lead")).toHaveTextContent("T7 is the 12B"));
+    await waitFor(() => expect(within(view).getByTestId("topic-lead")).toHaveTextContent("T7 is the 7B"));
     view.scrollTop = 240;
 
     act(() => setTopicSheetOpen(false));

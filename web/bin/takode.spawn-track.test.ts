@@ -31,15 +31,15 @@ async function runTakode(args: string[], port: number) {
 
 const track = {
   name: "fv",
-  repo: "yolo",
+  repo: "trainer",
   branch: "jiayi/fv-evals",
   follows: "main",
   owner: 2957,
   machine: "devbox",
   workers: [],
   status: { behind: 12, lastCommitAt: Date.now() - 3 * 3600_000 },
-  repoRoot: "/repo/yolo",
-  checkoutPath: "/home/me/.companion/tracks/yolo/fv",
+  repoRoot: "/repo/trainer",
+  checkoutPath: "/home/me/.companion/tracks/trainer/fv",
 };
 
 /**
@@ -62,9 +62,9 @@ async function withServer(run: (port: number, seen: { creates: JsonObject[]; cal
         sessionId: "leader-1",
         sessionNum: 2957,
         backendType: "claude",
-        cwd: "/worktrees/yolo/main-wt-5411",
+        cwd: "/worktrees/trainer/main-wt-5411",
         isWorktree: true,
-        repoRoot: "/repo/yolo",
+        repoRoot: "/repo/trainer",
         branch: "main",
         actualBranch: "main-wt-5411",
       });
@@ -83,12 +83,12 @@ async function withServer(run: (port: number, seen: { creates: JsonObject[]; cal
         name: "Worker",
         state: "running",
         backendType: "claude",
-        cwd: "/worktrees/yolo/x",
+        cwd: "/worktrees/trainer/x",
         createdAt: Date.now(),
         cliConnected: true,
         isGenerating: false,
         isWorktree: true,
-        repoRoot: "/repo/yolo",
+        repoRoot: "/repo/trainer",
       });
     }
     reply(404, { error: "not found" });
@@ -111,13 +111,13 @@ describe("takode spawn --track", () => {
       // The checkout is brought up to what landed before the worker starts from it.
       expect(seen.calls).toContain("POST /api/takode/tracks/fv/pull");
       expect(seen.creates[0]).toMatchObject({
-        cwd: "/home/me/.companion/tracks/yolo/fv",
+        cwd: "/home/me/.companion/tracks/trainer/fv",
         useWorktree: true,
         branch: "jiayi/fv-evals",
         worktreePortTarget: {
-          repoRoot: "/repo/yolo",
+          repoRoot: "/repo/trainer",
           branch: "jiayi/fv-evals",
-          worktreePath: "/home/me/.companion/tracks/yolo/fv",
+          worktreePath: "/home/me/.companion/tracks/trainer/fv",
           track: "fv",
           sourceLabel: "track fv",
         },
@@ -158,7 +158,7 @@ describe("formatTrackLine", () => {
       now,
     );
     expect(line).toBe(
-      "fv  yolo:jiayi/fv-evals  owner #2957; up to date with main, last commit 5m ago; workers #3361 q-3005",
+      "fv  trainer:jiayi/fv-evals  owner #2957; up to date with main, last commit 5m ago; workers #3361 q-3005",
     );
     expect(formatTrackLine({ ...track, status: { unavailable: "laptop is offline" } }, now)).toContain(
       "status unknown (laptop is offline)",

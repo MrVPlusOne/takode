@@ -626,7 +626,7 @@ describe("TodoListPanel", () => {
         actor: { kind: "workflow", workflowId: "briefing", label: "Daily briefing" },
         authorization: { kind: "agent_direct" },
         at: Date.now() - 2 * 3_600_000,
-        source: "Slack DM from Junhong",
+        source: "Slack DM from Mira",
       },
     };
     mocks.getTodoState.mockResolvedValue(state);
@@ -634,7 +634,7 @@ describe("TodoListPanel", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Open Review result" }));
     expect(await screen.findByTestId("todo-provenance")).toHaveTextContent(
-      "Added by Daily briefing 2h ago · from Slack DM from Junhong",
+      "Added by Daily briefing 2h ago · from Slack DM from Mira",
     );
   });
 

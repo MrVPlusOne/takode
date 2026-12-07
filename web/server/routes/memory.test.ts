@@ -100,7 +100,7 @@ source:
   });
 
   it("lists tree-group session spaces before their memory repo exists", async () => {
-    // Verifies Memory UI discovery includes current-server tree groups such as MSI,
+    // Verifies Memory UI discovery includes current-server tree groups such as Acme,
     // then initializes that repo only when the user explicitly opens the space.
     const treeGroupsPath = join(home, "tree-groups.json");
     const treeGroupStore = await import("../tree-group-store.js");
@@ -108,15 +108,15 @@ source:
     await treeGroupStore.setState({
       groups: [
         { id: "default", name: "Default" },
-        { id: "msi", name: "MSI" },
+        { id: "acme", name: "Acme" },
       ],
-      assignments: { "session-1": "msi" },
+      assignments: { "session-1": "acme" },
       nodeOrder: {},
     });
     await treeGroupStore._flushForTest();
 
     const app = await makeApp();
-    const msiRoot = join(home, ".companion", "memory", "prod", "MSI");
+    const msiRoot = join(home, ".companion", "memory", "prod", "Acme");
     const spacesRes = await app.request("/memory/spaces");
 
     expect(spacesRes.status).toBe(200);
@@ -129,7 +129,7 @@ source:
           current: false,
           initialized: false,
           hasAuthoredData: false,
-          sessionSpaceSlug: "MSI",
+          sessionSpaceSlug: "Acme",
           serverId: "server-test",
         }),
       ]),
@@ -141,7 +141,7 @@ source:
     expect(catalog.repo).toMatchObject({
       root: msiRoot,
       serverSlug: "prod",
-      sessionSpaceSlug: "MSI",
+      sessionSpaceSlug: "Acme",
       initialized: true,
     });
     expect(catalog.entries).toEqual([]);

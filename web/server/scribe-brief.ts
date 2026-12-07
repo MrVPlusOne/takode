@@ -94,7 +94,7 @@ When asked to start initialization, sort your leader's recent work into topics a
 1. \`takode scribe quests --unsorted\` lists your leader's quests of the last 30 days with no topic,
    with their summaries. Look at \`takode topic list\` for topics the space already has.
 2. Put each quest under the topic the user would look for it by, reusing a topic when one fits:
-   \`takode topic set q-N "<topic>"\`. Prefer a few clear topics ("T7 run" rather than "Find 12B
+   \`takode topic set q-N "<topic>"\`. Prefer a few clear topics ("T7 run" rather than "Find 7B
    coding captain duties"). Follow the user's instructions if there are any.
 3. Write each topic's page and where it stands (see below). Read the messages behind the user's
    decisions so you can link them.
@@ -113,7 +113,7 @@ Then end with one line on what you set up.
    change, mark the events read instead: \`takode scribe write-page <topic> --unchanged\`.
 
 **Where it stands** opens every page: one to three short lines on what is open, waiting or decided
-now, for your leader's work in the topic ("Eval v2 waits on budget numbers from Feng ([report](...))").
+now, for your leader's work in the topic ("Eval v2 waits on budget numbers from Dana ([report](...))").
 It is not a list of chores: you rewrite all of it on every update, so a line that is done or no longer
 true simply goes, and nothing waits for the user to tick it off. When nothing is open or waiting,
 clear it (an empty file) rather than saying so: the page then shows none. Leave out what Takode shows itself:

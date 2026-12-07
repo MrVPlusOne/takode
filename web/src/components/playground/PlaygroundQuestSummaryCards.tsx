@@ -199,15 +199,14 @@ export function PlaygroundQuestCompletionSummary() {
           id: "playground-completion-summary-side-quest",
           questId: SIDE_QUEST_DONE_ID,
           version: 1,
-          title: "QA eval trend numbers from Condor",
-          description: "Read-only: QA eval trend numbers from Condor, to compare with the laptop worker's check.",
+          title: "QA eval trend numbers from Cobalt",
+          description: "Read-only: QA eval trend numbers from Cobalt, to compare with the laptop worker's check.",
           status: "done",
           createdAt: 1,
           // Before the worker event that completes the dispatch-only thread.
           completedAt: messageTimestamp(1) + 30_000,
           verificationItems: [],
-          debriefTldr:
-            "- Condor rollouts confirm Frank's chart is the 77B T3 run; exec dips slightly, seeded QA rises.",
+          debriefTldr: "- Cobalt rollouts confirm Theo's chart is the 70B T3 run; exec dips slightly, synth QA rises.",
           relationships: { startedFrom: SIDE_QUEST_STARTED_FROM },
         }),
       questTitlePreviews: new Map(state.questTitlePreviews).set(EXCERPT_QUEST_ID, {
@@ -299,7 +298,7 @@ const SIDE_QUEST_QUESTS = new Map([
       },
       {
         questId: SIDE_QUEST_DONE_ID,
-        title: "QA eval trend numbers from Condor",
+        title: "QA eval trend numbers from Cobalt",
         startedFrom: SIDE_QUEST_STARTED_FROM,
         sideQuest: true,
       },
@@ -321,7 +320,7 @@ const SIDE_QUEST_ANSWERS = new Map([
       threadKey: EXCERPT_QUEST_ID,
       timestamp: messageTimestamp(6),
       markdown:
-        "Both checks are in, and they agree. **Frank's chart is the 77B Big Climb T3 run, not 12B.** Our seeded-QA eval is flat to rising in every run.",
+        "Both checks are in, and they agree. **Theo's chart is the 70B long T3 run, not 7B.** Our synth-QA eval is flat to rising in every run.",
     },
   ],
 ]);
@@ -405,7 +404,7 @@ export function PlaygroundQuestDescriptionSummary() {
                   EXCERPT_QUEST_ID,
                   "human",
                   SIDE_QUEST_STARTED_FROM.messageId,
-                  "Check this on both the laptop and Condor, then compare.",
+                  "Check this on both the laptop and Cobalt, then compare.",
                   3,
                 ),
                 message(

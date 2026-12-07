@@ -26,8 +26,8 @@ function renderQuestmaster(props: { isActive?: boolean } = {}) {
 describe("QuestmasterPage quest creation", () => {
   it("opens quest overlay for newly created quest", async () => {
     // After creating a quest, openQuestOverlay should be called with the new quest's ID.
-    mockState.currentSessionId = "session-msi";
-    mockState.sessions.set("session-msi", { memorySessionSpaceSlug: "MSI" });
+    mockState.currentSessionId = "session-acme";
+    mockState.sessions.set("session-acme", { memorySessionSpaceSlug: "Acme" });
     renderQuestmaster();
 
     fireEvent.click(screen.getByRole("button", { name: /New Quest/i }));
@@ -41,7 +41,7 @@ describe("QuestmasterPage quest creation", () => {
         title: "Investigate reconnect jitter",
         description: undefined,
         tags: undefined,
-        sessionSpaceSlug: "MSI",
+        sessionSpaceSlug: "Acme",
         images: undefined,
       });
     });

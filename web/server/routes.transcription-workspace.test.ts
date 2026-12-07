@@ -46,7 +46,7 @@ beforeEach(async () => {
     namerConfig: { backend: "claude" },
   } as ReturnType<typeof settingsManager.getSettings>);
   vi.mocked(questStore.listQuests).mockResolvedValue([
-    { questId: "q-1", title: "Analyze seeded-QA signals", sessionSpaceSlug: "work", createdAt: now - 3_600_000 },
+    { questId: "q-1", title: "Analyze synth-QA signals", sessionSpaceSlug: "work", createdAt: now - 3_600_000 },
     { questId: "q-2", title: "Unrelated other-space quest", sessionSpaceSlug: "home", createdAt: now - 3_600_000 },
   ] as Awaited<ReturnType<typeof questStore.listQuests>>);
 
@@ -59,7 +59,7 @@ beforeEach(async () => {
     },
     "session-2": {
       state: {},
-      messageHistory: [userMessage("Ask Wenxu about the Condor job. Wenxu agreed to check Condor.")],
+      messageHistory: [userMessage("Ask Tianle about the Cobalt job. Tianle agreed to check Cobalt.")],
       taskHistory: [],
     },
   };
@@ -100,11 +100,11 @@ describe("transcription workspace context", () => {
     // Real route and prompt construction with mocked fetch: no provider calls.
     const sent = await transcribe();
     // The user's own vocabulary is never filtered, even an everyday word the picker would drop.
-    expect(sent.getAll("keywords[]")).toEqual(expect.arrayContaining(["Takode", "Yes", "Wenxu", "Condor", "Kestrel"]));
+    expect(sent.getAll("keywords[]")).toEqual(expect.arrayContaining(["Takode", "Yes", "Tianle", "Cobalt", "Kestrel"]));
     const prompt = String(sent.get("prompt"));
-    expect(prompt).toContain("Recent quests: Analyze seeded-QA signals");
+    expect(prompt).toContain("Recent quests: Analyze synth-QA signals");
     expect(prompt).not.toContain("Unrelated other-space quest");
-    expect(prompt).toContain("[user] Ask Wenxu about the Condor job.");
+    expect(prompt).toContain("[user] Ask Tianle about the Cobalt job.");
     // The dictated thread's own messages reach the prompt as conversation, not as workspace activity.
     const activity = prompt.slice(prompt.indexOf("<RECENT_ACTIVITY>"), prompt.indexOf("</RECENT_ACTIVITY>"));
     expect(activity).not.toContain("Kestrel");
@@ -113,9 +113,9 @@ describe("transcription workspace context", () => {
   it("gives comment voice input the same workspace context and its own conversation", async () => {
     const context = { activeId: "active", selectedText: "the job", mainComposerText: "", otherAnnotations: [] };
     const sent = await transcribe({ annotationContext: JSON.stringify(context), composerText: "" });
-    expect(sent.getAll("keywords[]")).toEqual(expect.arrayContaining(["Wenxu", "Condor"]));
+    expect(sent.getAll("keywords[]")).toEqual(expect.arrayContaining(["Tianle", "Cobalt"]));
     const prompt = String(sent.get("prompt"));
-    expect(prompt).toContain("Recent quests: Analyze seeded-QA signals");
+    expect(prompt).toContain("Recent quests: Analyze synth-QA signals");
     expect(prompt).toContain("<COMMENTED_TEXT>\nthe job\n</COMMENTED_TEXT>");
     expect(prompt).toContain("Notes in my own thread about Kestrel");
   });
@@ -126,16 +126,16 @@ describe("transcription workspace context", () => {
       "Takode",
       "Yes",
       "Kestrel",
-      "seeded-QA",
-      "Wenxu",
-      "Condor",
+      "synth-QA",
+      "Tianle",
+      "Cobalt",
     ]);
     const settings = settingsManager.getSettings();
     vi.mocked(settingsManager.getSettings).mockReturnValue({
       ...settings,
-      transcriptionConfig: { ...settings.transcriptionConfig, customVocabulary: "Takode, condor" },
+      transcriptionConfig: { ...settings.transcriptionConfig, customVocabulary: "Takode, cobalt" },
     });
-    expect((await transcribe()).getAll("keywords[]")).toEqual(["Takode", "condor", "Kestrel", "seeded-QA", "Wenxu"]);
+    expect((await transcribe()).getAll("keywords[]")).toEqual(["Takode", "cobalt", "Kestrel", "synth-QA", "Tianle"]);
   });
 
   it("sends phrases the cleanup fixed in earlier dictations of the space right after the user's vocabulary", async () => {
@@ -153,9 +153,9 @@ describe("transcription workspace context", () => {
 
   it("reuses the quest titles and terms between dictations but reads recent activity fresh", async () => {
     await transcribe();
-    sessions["session-2"]!.messageHistory.push(userMessage("Ping Lianghong about the eval."));
+    sessions["session-2"]!.messageHistory.push(userMessage("Ping Haowen about the eval."));
     const sent = await transcribe();
     expect(questStore.listQuests).toHaveBeenCalledTimes(1);
-    expect(String(sent.get("prompt"))).toContain("[user] Ping Lianghong about the eval.");
+    expect(String(sent.get("prompt"))).toContain("[user] Ping Haowen about the eval.");
   });
 });

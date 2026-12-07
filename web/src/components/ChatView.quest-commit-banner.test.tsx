@@ -312,14 +312,14 @@ describe("QuestThreadBanner commit affordance", () => {
     const row: QuestThreadBannerRow = {
       threadKey: "q-1812",
       questId: "q-1812",
-      title: "Summarize Parsewave VaultScan Example",
+      title: "Summarize Northwind VaultScan Example",
       status: "done",
       boardStatus: "QUEUED",
       section: "done",
       journey: { mode: "active", phaseIds: ["alignment", "work", "memory"], currentPhaseId: "work" },
       boardRow: {
         questId: "q-1812",
-        title: "Summarize Parsewave VaultScan Example",
+        title: "Summarize Northwind VaultScan Example",
         status: "QUEUED",
         waitFor: ["free-worker"],
         updatedAt: 1,
@@ -330,7 +330,7 @@ describe("QuestThreadBanner commit affordance", () => {
 
     const banner = screen.getByTestId("quest-thread-banner");
     expect(banner).toHaveTextContent("q-1812");
-    expect(banner).toHaveTextContent("Summarize Parsewave VaultScan Example");
+    expect(banner).toHaveTextContent("Summarize Northwind VaultScan Example");
     expect(within(banner).queryByTestId("quest-thread-queued-status-chip")).not.toBeInTheDocument();
     expect(banner).not.toHaveTextContent("Queued, waiting for free worker");
   });

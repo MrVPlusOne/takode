@@ -312,8 +312,7 @@ diff --git a/src/b.ts b/src/b.ts
   });
 
   it("truncates long file paths in headers and keeps the full path as a tooltip", () => {
-    const longPath =
-      "/home/jiayiwei/.companion/worktrees/companion/jiayi-wt-7712/vscode/takode-panel-prototype/package.json";
+    const longPath = "/home/me/.companion/worktrees/companion/jiayi-wt-7712/vscode/takode-panel-prototype/package.json";
     render(<DiffViewer oldText="a" newText="b" fileName={longPath} />);
 
     expect(screen.getByText(".../vscode/takode-panel-prototype/")).toBeTruthy();

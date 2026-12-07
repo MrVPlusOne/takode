@@ -3,7 +3,7 @@ import { shortenHome, cwdRelativeToRoot } from "./path-display.js";
 
 describe("shortenHome", () => {
   it("replaces /home/<user> prefix with ~", () => {
-    expect(shortenHome("/home/jiayiwei/companion/web")).toBe("~/companion/web");
+    expect(shortenHome("/home/me/companion/web")).toBe("~/companion/web");
   });
 
   it("replaces /Users/<user> prefix with ~ (macOS)", () => {

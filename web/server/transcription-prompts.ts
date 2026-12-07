@@ -81,7 +81,7 @@ function isSystemNoise(msg: BrowserIncomingMessage): boolean {
 
 /**
  * How to fix names and terms the speech recognizer misheard, shared by every enhancer prompt. Without it
- * the model keeps a near miss ("Chengyu's" for a colleague named Qingyu) even with the name in the context,
+ * the model keeps a near miss ("Roxy's" for a colleague named Ruoxi) even with the name in the context,
  * treating the fix as adding content. A miss that is far in spelling ("Chainwise") is left to the speech
  * recognizer's keywords: no wording tried got the cleanup model to recover it from text.
  *

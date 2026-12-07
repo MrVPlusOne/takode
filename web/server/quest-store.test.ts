@@ -143,10 +143,10 @@ describe("createQuest", () => {
   it("normalizes and persists quest session-space metadata on create and edit", async () => {
     const q = await questStore.createQuest({
       title: "Session-space quest",
-      sessionSpaceSlug: " MSI ",
+      sessionSpaceSlug: " Acme ",
     });
 
-    expect(q.sessionSpaceSlug).toBe("MSI");
+    expect(q.sessionSpaceSlug).toBe("Acme");
 
     const updated = await questStore.patchQuest(q.questId, { sessionSpaceSlug: "Other" });
     expect(updated?.sessionSpaceSlug).toBe("Other");

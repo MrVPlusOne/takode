@@ -606,7 +606,7 @@ describe("POST /api/sessions/create tree groups and memory session spaces", () =
   });
 
   it("uses the requested tree group name as the default memory session-space for Codex leaders", async () => {
-    const group = await treeGroupStore.createGroup("MSI");
+    const group = await treeGroupStore.createGroup("Acme");
 
     const res = await app.request("/api/sessions/create", {
       method: "POST",
@@ -623,9 +623,9 @@ describe("POST /api/sessions/create tree groups and memory session spaces", () =
     expect(launcher.launch).toHaveBeenCalledWith(
       expect.objectContaining({
         backendType: "codex",
-        memorySessionSpaceSlug: "MSI",
+        memorySessionSpaceSlug: "Acme",
         env: expect.objectContaining({
-          COMPANION_MEMORY_SPACE_SLUG: "MSI",
+          COMPANION_MEMORY_SPACE_SLUG: "Acme",
         }),
       }),
     );
@@ -633,7 +633,7 @@ describe("POST /api/sessions/create tree groups and memory session spaces", () =
       "session-1",
       expect.objectContaining({
         treeGroupId: group.id,
-        memorySessionSpaceSlug: "MSI",
+        memorySessionSpaceSlug: "Acme",
       }),
     );
   });
@@ -642,7 +642,7 @@ describe("POST /api/sessions/create tree groups and memory session spaces", () =
     // A session's tree group decides its memory space. A request naming both
     // must not silently create a session grouped in one space that writes
     // memory into another, so the mismatch is refused before launch.
-    const group = await treeGroupStore.createGroup("MSI");
+    const group = await treeGroupStore.createGroup("Acme");
 
     const res = await app.request("/api/sessions/create", {
       method: "POST",
@@ -655,42 +655,42 @@ describe("POST /api/sessions/create tree groups and memory session spaces", () =
     });
 
     expect(res.status).toBe(400);
-    expect((await res.json()).error).toContain('Memory space "ExplicitSpace" does not match session space "MSI"');
+    expect((await res.json()).error).toContain('Memory space "ExplicitSpace" does not match session space "Acme"');
     expect(launcher.launch).not.toHaveBeenCalled();
   });
 
   it("accepts a memory session-space slug that matches the requested tree group", async () => {
-    const group = await treeGroupStore.createGroup("MSI");
+    const group = await treeGroupStore.createGroup("Acme");
 
     const res = await app.request("/api/sessions/create", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ cwd: "/test", treeGroupId: group.id, memorySessionSpaceSlug: "MSI" }),
+      body: JSON.stringify({ cwd: "/test", treeGroupId: group.id, memorySessionSpaceSlug: "Acme" }),
     });
 
     expect(res.status).toBe(200);
     expect(bridge.applyInitialSessionState).toHaveBeenCalledWith(
       "session-1",
-      expect.objectContaining({ treeGroupId: group.id, memorySessionSpaceSlug: "MSI" }),
+      expect.objectContaining({ treeGroupId: group.id, memorySessionSpaceSlug: "Acme" }),
     );
   });
 
   it("places a session in the tree group named by its memory space when no group is requested", async () => {
     // The replacement-leader incident: a direct create with role orchestrator,
-    // memorySessionSpaceSlug MSI and no treeGroupId got MSI memory but landed
+    // memorySessionSpaceSlug Acme and no treeGroupId got Acme memory but landed
     // in Default. The memory space must now pick the matching session space.
-    const group = await treeGroupStore.createGroup("MSI");
+    const group = await treeGroupStore.createGroup("Acme");
 
     const res = await app.request("/api/sessions/create", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ role: "orchestrator", cwd: "/test", memorySessionSpaceSlug: "MSI" }),
+      body: JSON.stringify({ role: "orchestrator", cwd: "/test", memorySessionSpaceSlug: "Acme" }),
     });
 
     expect(res.status).toBe(200);
     expect(bridge.applyInitialSessionState).toHaveBeenCalledWith(
       "session-1",
-      expect.objectContaining({ treeGroupId: group.id, memorySessionSpaceSlug: "MSI" }),
+      expect.objectContaining({ treeGroupId: group.id, memorySessionSpaceSlug: "Acme" }),
     );
     expect(await treeGroupStore.getGroupForSession("session-1")).toBe(group.id);
   });
@@ -724,13 +724,13 @@ describe("POST /api/sessions/create tree groups and memory session spaces", () =
   });
 
   it("rejects a memory session-space slug shared by several session spaces", async () => {
-    await treeGroupStore.createGroup("MSI");
-    await treeGroupStore.createGroup("MSI");
+    await treeGroupStore.createGroup("Acme");
+    await treeGroupStore.createGroup("Acme");
 
     const res = await app.request("/api/sessions/create", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ cwd: "/test", memorySessionSpaceSlug: "MSI" }),
+      body: JSON.stringify({ cwd: "/test", memorySessionSpaceSlug: "Acme" }),
     });
 
     expect(res.status).toBe(400);
@@ -741,10 +741,10 @@ describe("POST /api/sessions/create tree groups and memory session spaces", () =
     // Leaders create replacement or extra leaders with createdBy so the new
     // leader inherits their session space, but a leader is never a worker:
     // it must not be herded, and the creator's grouping must still apply.
-    const group = await treeGroupStore.createGroup("MSI");
-    ensureBridgeSession(bridge, "leader-msi", { state: { treeGroupId: group.id } });
+    const group = await treeGroupStore.createGroup("Acme");
+    ensureBridgeSession(bridge, "leader-acme", { state: { treeGroupId: group.id } });
     launcher.getSession.mockImplementation((id: string) =>
-      id === "leader-msi" ? { sessionId: id, isOrchestrator: true } : undefined,
+      id === "leader-acme" ? { sessionId: id, isOrchestrator: true } : undefined,
     );
 
     const res = await app.request("/api/sessions/create", {
@@ -754,42 +754,42 @@ describe("POST /api/sessions/create tree groups and memory session spaces", () =
         backend: "codex",
         role: "orchestrator",
         cwd: "/test",
-        createdBy: "leader-msi",
-        memorySessionSpaceSlug: "MSI",
+        createdBy: "leader-acme",
+        memorySessionSpaceSlug: "Acme",
       }),
     });
 
     expect(res.status).toBe(200);
     expect(launcher.launch).toHaveBeenCalledWith(
-      expect.objectContaining({ isOrchestrator: true, memorySessionSpaceSlug: "MSI" }),
+      expect.objectContaining({ isOrchestrator: true, memorySessionSpaceSlug: "Acme" }),
     );
     expect(launcher.herdSessions).not.toHaveBeenCalled();
     expect(bridge.applyInitialSessionState).toHaveBeenCalledWith(
       "session-1",
-      expect.objectContaining({ treeGroupId: group.id, memorySessionSpaceSlug: "MSI" }),
+      expect.objectContaining({ treeGroupId: group.id, memorySessionSpaceSlug: "Acme" }),
     );
     expect(await treeGroupStore.getGroupForSession("session-1")).toBe(group.id);
   });
 
   it("uses the creator tree group as the default memory session-space for spawned sessions", async () => {
-    const group = await treeGroupStore.createGroup("MSI");
-    ensureBridgeSession(bridge, "leader-msi", { state: { treeGroupId: group.id } });
+    const group = await treeGroupStore.createGroup("Acme");
+    ensureBridgeSession(bridge, "leader-acme", { state: { treeGroupId: group.id } });
 
     const res = await app.request("/api/sessions/create", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         cwd: "/test",
-        createdBy: "leader-msi",
+        createdBy: "leader-acme",
       }),
     });
 
     expect(res.status).toBe(200);
     expect(launcher.launch).toHaveBeenCalledWith(
       expect.objectContaining({
-        memorySessionSpaceSlug: "MSI",
+        memorySessionSpaceSlug: "Acme",
         env: expect.objectContaining({
-          COMPANION_MEMORY_SPACE_SLUG: "MSI",
+          COMPANION_MEMORY_SPACE_SLUG: "Acme",
         }),
       }),
     );
@@ -797,7 +797,7 @@ describe("POST /api/sessions/create tree groups and memory session spaces", () =
       "session-1",
       expect.objectContaining({
         treeGroupId: group.id,
-        memorySessionSpaceSlug: "MSI",
+        memorySessionSpaceSlug: "Acme",
       }),
     );
   });
@@ -807,7 +807,7 @@ describe("POST /api/sessions/create tree groups and memory session spaces", () =
     // another session space. The requested tree group must stay authoritative so
     // the visible group and default memory repo cannot diverge after launch.
     const leaderGroup = await treeGroupStore.createGroup("Takode");
-    const requestedGroup = await treeGroupStore.createGroup("MSI");
+    const requestedGroup = await treeGroupStore.createGroup("Acme");
     ensureBridgeSession(bridge, "leader-takode", { state: { treeGroupId: leaderGroup.id } });
     launcher.getSession.mockImplementation((id: string) =>
       id === "leader-takode" ? { sessionId: id, isOrchestrator: true } : undefined,
@@ -826,9 +826,9 @@ describe("POST /api/sessions/create tree groups and memory session spaces", () =
     expect(res.status).toBe(200);
     expect(launcher.launch).toHaveBeenCalledWith(
       expect.objectContaining({
-        memorySessionSpaceSlug: "MSI",
+        memorySessionSpaceSlug: "Acme",
         env: expect.objectContaining({
-          COMPANION_MEMORY_SPACE_SLUG: "MSI",
+          COMPANION_MEMORY_SPACE_SLUG: "Acme",
         }),
       }),
     );
@@ -840,7 +840,7 @@ describe("POST /api/sessions/create tree groups and memory session spaces", () =
       "session-1",
       expect.objectContaining({
         treeGroupId: requestedGroup.id,
-        memorySessionSpaceSlug: "MSI",
+        memorySessionSpaceSlug: "Acme",
       }),
     );
     expect(await treeGroupStore.getGroupForSession("session-1")).toBe(requestedGroup.id);
@@ -1041,7 +1041,7 @@ describe("POST /api/sessions/create tree groups and memory session spaces", () =
   });
 
   it("uses the requested tree group name as the memory session-space when resuming Codex sessions", async () => {
-    const group = await treeGroupStore.createGroup("MSI");
+    const group = await treeGroupStore.createGroup("Acme");
 
     const res = await app.request("/api/sessions/create", {
       method: "POST",
@@ -1059,9 +1059,9 @@ describe("POST /api/sessions/create tree groups and memory session spaces", () =
       expect.objectContaining({
         backendType: "codex",
         resumeCliSessionId: "codex-resume-1",
-        memorySessionSpaceSlug: "MSI",
+        memorySessionSpaceSlug: "Acme",
         env: expect.objectContaining({
-          COMPANION_MEMORY_SPACE_SLUG: "MSI",
+          COMPANION_MEMORY_SPACE_SLUG: "Acme",
         }),
       }),
     );

@@ -9,7 +9,7 @@ import { SCRIBE_BRIEF } from "./scribe-brief.js";
  */
 describe("Scribe instructions", () => {
   const launcher = {
-    sessions: new Map([["leader", { sessionNum: 2957, name: "fallback", memorySessionSpaceSlug: "MSI" }]]),
+    sessions: new Map([["leader", { sessionNum: 2957, name: "fallback", memorySessionSpaceSlug: "Acme" }]]),
     scribeLeaderName: () => "Daily Leader",
     getMemorySessionSpaceSlug: () => "Default",
     getOrchestratorGuardrails: () => "leader prompt",
@@ -19,7 +19,7 @@ describe("Scribe instructions", () => {
   it("names the leader and carries the brief, on launch and on relaunch", () => {
     const instructions = CliLauncher.prototype.getScribeInstructions.call(launcher as never, "leader");
     expect(instructions).toContain('leader #2957 "Daily Leader"');
-    expect(instructions).toContain("MSI session space");
+    expect(instructions).toContain("Acme session space");
     expect(instructions).toContain(SCRIBE_BRIEF);
     const relaunch = (
       CliLauncher.prototype as unknown as {

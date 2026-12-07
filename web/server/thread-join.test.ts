@@ -30,8 +30,8 @@ afterEach(async () => {
 });
 
 function fixture() {
-  const earlier = store.startThread({ space: "MSI", name: "Collapsed composer sits low", leaderId: "leader" });
-  const later = store.startThread({ space: "MSI", name: "Composer a bit high", leaderId: "leader" });
+  const earlier = store.startThread({ space: "Acme", name: "Collapsed composer sits low", leaderId: "leader" });
+  const later = store.startThread({ space: "Acme", name: "Composer a bit high", leaderId: "leader" });
   const message = (id: string, threadKey: string) =>
     ({ type: "user_message", id, content: id, timestamp: 1, threadKey }) as unknown as BrowserIncomingMessage;
   const session = {

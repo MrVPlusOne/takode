@@ -9,16 +9,16 @@ import {
 // of a reply inside another thread, Nov 20), detailed and concise.
 const EMPTY_DETAILED = JSON.stringify({
   messages:
-    "=== THREAD PARENT MESSAGE ===\nFrom: Wenxu Mao (U0AM9ST0TL1)\nTime: 2026-11-20 15:44:08 PST\nMessage TS: 1795218248.073529\nno restart?\n\nNo thread messsages\n",
+    "=== THREAD PARENT MESSAGE ===\nFrom: Tianle Xie (U1TIANX01)\nTime: 2026-11-20 15:44:08 PST\nMessage TS: 1795218248.073529\nno restart?\n\nNo thread messsages\n",
   pagination_info: "There are no more messages in this thread.\n",
 });
 const EMPTY_CONCISE = JSON.stringify({
-  messages: "THREAD: no restart? [Wenxu Mao]\n\nNo thread messsages\n",
+  messages: "THREAD: no restart? [Tianle Xie]\n\nNo thread messsages\n",
   pagination_info: "There are no more messages in this thread.\n",
 });
 const WITH_REPLIES = JSON.stringify({
   messages:
-    "=== THREAD PARENT MESSAGE ===\nFrom: Junhong Shen (U1)\nTime: 14:20 PST\nMessage TS: 1.000001\nrebuild?\n\n=== THREAD REPLIES (1 total) ===\n\n--- Reply 1 of 1 ---\nFrom: Jiayi Wei (U2)\nTime: 14:21 PST\nMessage TS: 2.000001\nin place",
+    "=== THREAD PARENT MESSAGE ===\nFrom: Mira Okafor (U1)\nTime: 14:20 PST\nMessage TS: 1.000001\nrebuild?\n\n=== THREAD REPLIES (1 total) ===\n\n--- Reply 1 of 1 ---\nFrom: Jiayi Wei (U2)\nTime: 14:21 PST\nMessage TS: 2.000001\nin place",
   pagination_info: "There are no more messages in this thread.\n",
 });
 const input = { channel_id: "C7", message_ts: "1795218248.073529" };

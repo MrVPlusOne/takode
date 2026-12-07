@@ -255,7 +255,7 @@ Takode-owned memory.
     process.env.COMPANION_SERVER_SLUG = "prod";
     process.env.COMPANION_MEMORY_SPACE_SLUG = "Takode";
     const takodeRoot = join(tempDir, ".companion", "memory", "prod", "Takode");
-    const msiRoot = join(tempDir, ".companion", "memory", "prod", "MSI");
+    const msiRoot = join(tempDir, ".companion", "memory", "prod", "Acme");
 
     await memoryStore.ensureMemoryRepo();
     await mkdir(join(takodeRoot, "current"), { recursive: true });
@@ -272,7 +272,7 @@ Takode-owned memory.
       "utf-8",
     );
 
-    const spaces = await memoryStore.listMemorySpaces({ expectedSessionSpaceSlugs: ["MSI"] });
+    const spaces = await memoryStore.listMemorySpaces({ expectedSessionSpaceSlugs: ["Acme"] });
     expect(spaces).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -281,7 +281,7 @@ Takode-owned memory.
           current: false,
           initialized: false,
           hasAuthoredData: false,
-          sessionSpaceSlug: "MSI",
+          sessionSpaceSlug: "Acme",
           serverId: "same-server",
         }),
       ]),
@@ -289,13 +289,13 @@ Takode-owned memory.
 
     const options = await memoryStore.resolveMemoryOptionsForSpace({
       root: msiRoot,
-      expectedSessionSpaceSlugs: ["MSI"],
+      expectedSessionSpaceSlugs: ["Acme"],
     });
     expect(options).toEqual(
       expect.objectContaining({
         root: msiRoot,
         serverSlug: "prod",
-        sessionSpaceSlug: "MSI",
+        sessionSpaceSlug: "Acme",
         readOnly: false,
         serverId: "same-server",
       }),

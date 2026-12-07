@@ -13,7 +13,7 @@ describe("quest session-space helpers", () => {
       description: "Done",
       createdAt: 1,
       completedAt: 2,
-      sessionSpaceSlug: "MSI",
+      sessionSpaceSlug: "Acme",
       previousOwnerSessionIds: ["worker-other"],
     } as QuestmasterTask;
 
@@ -22,8 +22,8 @@ describe("quest session-space helpers", () => {
       defaultSessionSpaceSlug: "Takode",
     });
 
-    expect(candidates).toEqual(["MSI", "Other", "Takode"]);
-    expect(getQuestSessionSpaceSlug(quest)).toBe("MSI");
+    expect(candidates).toEqual(["Acme", "Other", "Takode"]);
+    expect(getQuestSessionSpaceSlug(quest)).toBe("Acme");
   });
 
   it("falls back through Journey provenance when explicit metadata is missing", () => {
@@ -40,7 +40,7 @@ describe("quest session-space helpers", () => {
       journeyRuns: [
         {
           runId: "run-1",
-          workerSessionId: "worker-msi",
+          workerSessionId: "worker-acme",
           leaderSessionId: "leader-takode",
           source: "board",
           phaseIds: ["alignment"],
@@ -54,12 +54,12 @@ describe("quest session-space helpers", () => {
 
     const candidates = getQuestSessionSpaceCandidates(quest, {
       resolveSessionSpaceSlug: (sessionId) =>
-        sessionId === "worker-msi" ? "MSI" : sessionId === "leader-takode" ? "Takode" : undefined,
+        sessionId === "worker-acme" ? "Acme" : sessionId === "leader-takode" ? "Takode" : undefined,
       defaultSessionSpaceSlug: "Takode",
     });
 
-    expect(candidates).toEqual(["MSI", "Takode"]);
-    expect(getQuestSessionSpaceSlug(quest, { resolveSessionSpaceSlug: () => "MSI" })).toBe("MSI");
+    expect(candidates).toEqual(["Acme", "Takode"]);
+    expect(getQuestSessionSpaceSlug(quest, { resolveSessionSpaceSlug: () => "Acme" })).toBe("Acme");
   });
 
   it("never resolves direct Codex owner IDs through Takode session lookup", () => {

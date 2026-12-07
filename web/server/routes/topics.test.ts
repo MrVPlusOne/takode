@@ -20,7 +20,7 @@ vi.mock("../quest-store.js", () => {
       questId: "q-1",
       title: "Launch T7",
       status: "done",
-      sessionSpaceSlug: "MSI",
+      sessionSpaceSlug: "Acme",
       createdAt: 1,
       leaderSessionId: "leader",
       // Finished just now: its wrap-up and unticked checks are what the Scribe builds Now from.
@@ -33,7 +33,7 @@ vi.mock("../quest-store.js", () => {
         { text: "Restart the server", checked: true },
       ],
     },
-    { questId: "q-2", title: "256K twin", status: "in_progress", sessionSpaceSlug: "MSI", createdAt: 2 },
+    { questId: "q-2", title: "256K twin", status: "in_progress", sessionSpaceSlug: "Acme", createdAt: 2 },
   ];
   return {
     getQuest: async (id: string) => quests.find((quest) => quest.questId === id) ?? null,
@@ -89,7 +89,7 @@ async function setup(leaderThreadStatuses?: Record<string, LeaderThreadStatus>) 
     resolveId: (raw: string) => raw,
     authenticateCompanionCallerOptional: () => (caller ? { callerId: caller, caller: {} } : null),
     launcher: {
-      getSession: (id: string) => ({ memorySessionSpaceSlug: "MSI", isOrchestrator: id === "leader" }),
+      getSession: (id: string) => ({ memorySessionSpaceSlug: "Acme", isOrchestrator: id === "leader" }),
       getSessionNum: () => 7,
     },
     wsBridge: {
@@ -129,12 +129,12 @@ describe("topic routes", () => {
     setCaller("leader");
     store.enableLeader("leader");
     const filed = await (await send("/topics/assign", "POST", { questId: "q-1", topic: "T7 run" })).json();
-    expect(filed).toMatchObject({ created: true, topic: { name: "T7 run", space: "MSI", nameSource: "agent" } });
+    expect(filed).toMatchObject({ created: true, topic: { name: "T7 run", space: "Acme", nameSource: "agent" } });
     // A topic the leader started goes to its Scribe to check that it is distinct enough.
     expect(store.topicsToReview("leader").map((topic) => topic.name)).toEqual(["T7 run"]);
 
     const status = await (await app.request("/topics/caller-status")).json();
-    expect(status).toEqual({ enabled: true, space: "MSI", topics: ["T7 run"] });
+    expect(status).toEqual({ enabled: true, space: "Acme", topics: ["T7 run"] });
 
     // A quest the leader just created has no leader recorded until it is dispatched: its filing is
     // still the leader's event, so its Scribe hears of it and can check it belongs there.
@@ -145,7 +145,7 @@ describe("topic routes", () => {
 
   it("turns a Scribe's rename of a topic the user named into a suggestion, while the user renames directly", async () => {
     const { app, store, send, setCaller } = await setup();
-    const { topic } = store.assign({ questId: "q-1", space: "MSI", name: "T7 run", by: "user", byAgent: false });
+    const { topic } = store.assign({ questId: "q-1", space: "Acme", name: "T7 run", by: "user", byAgent: false });
 
     setCaller("scribe");
     const suggested = await (
@@ -156,7 +156,7 @@ describe("topic routes", () => {
 
     // The panel shows it; accepting renames the topic in the user's name.
     setCaller(null);
-    const list = await (await app.request("/topics?space=MSI")).json();
+    const list = await (await app.request("/topics?space=Acme")).json();
     expect(list.suggestions).toHaveLength(1);
     await send(`/topics/suggestions/${list.suggestions[0].id}`, "POST", { accept: true });
     expect(store.resolve(topic.id)).toMatchObject({ name: "Coding T7", nameSource: "user" });
@@ -164,15 +164,15 @@ describe("topic routes", () => {
 
   it("moves several quests in one request as one change, made by the Scribe that sent it", async () => {
     const { app, store, send, setCaller } = await setup();
-    store.assign({ questId: "q-1", space: "MSI", name: "T7 run", by: "agent", byAgent: false });
-    store.assign({ questId: "q-2", space: "MSI", name: "Twin", by: "agent", byAgent: false });
+    store.assign({ questId: "q-1", space: "Acme", name: "T7 run", by: "agent", byAgent: false });
+    store.assign({ questId: "q-2", space: "Acme", name: "Twin", by: "agent", byAgent: false });
     setCaller("scribe");
     const moved = await (
       await send("/topics/move", "POST", { questIds: ["q-1", "q-2"], topic: "Long context" })
     ).json();
     expect(moved).toMatchObject({ name: "Long context", questIds: ["q-1", "q-2"] });
     setCaller(null);
-    const { changes } = await (await app.request("/topics?space=MSI")).json();
+    const { changes } = await (await app.request("/topics?space=Acme")).json();
     expect(changes).toEqual([
       expect.objectContaining({
         text: 'Moved q-1 and q-2 to "Long context" from "T7 run" (1) and "Twin" (1)',
@@ -188,14 +188,14 @@ describe("topic routes", () => {
 
   it("lets the user dismiss changes from the panel without undoing them", async () => {
     const { app, store, send, setCaller } = await setup();
-    const { topic } = store.assign({ questId: "q-1", space: "MSI", name: "T7 run", by: "user", byAgent: false });
-    const { topic: twin } = store.assign({ questId: "q-2", space: "MSI", name: "Twin", by: "agent", byAgent: false });
+    const { topic } = store.assign({ questId: "q-1", space: "Acme", name: "T7 run", by: "user", byAgent: false });
+    const { topic: twin } = store.assign({ questId: "q-2", space: "Acme", name: "Twin", by: "agent", byAgent: false });
     store.merge(twin.id, topic.id, true, "Folded");
     setCaller(null);
-    const before = await (await app.request("/topics?space=MSI")).json();
+    const before = await (await app.request("/topics?space=Acme")).json();
     expect(before.changes).toHaveLength(1);
     expect((await send("/topics/changes/dismiss", "POST", { ids: [before.changes[0].id] })).status).toBe(200);
-    expect((await (await app.request("/topics?space=MSI")).json()).changes).toEqual([]);
+    expect((await (await app.request("/topics?space=Acme")).json()).changes).toEqual([]);
     expect(store.topicOfQuest("q-2")?.name).toBe("T7 run");
     expect((await send("/topics/changes/dismiss", "POST", {})).status).toBe(400);
   });
@@ -203,7 +203,7 @@ describe("topic routes", () => {
   it("saves a page whose quoted decision is not in its linked message, and warns about it", async () => {
     // A warning instead of a refusal: the Scribe fixes the quote, and a wrong check can't make it loop.
     const { store, send } = await setup();
-    const { topic } = store.assign({ questId: "q-1", space: "MSI", name: "T7 run", by: "agent", byAgent: false });
+    const { topic } = store.assign({ questId: "q-1", space: "Acme", name: "T7 run", by: "agent", byAgent: false });
     const bad = await send(`/scribe/topics/${topic.id}/page`, "POST", {
       markdown: '## Your decisions\n- "Use 0.05 instead" ([message](session:7:4))',
     });
@@ -220,12 +220,12 @@ describe("topic routes", () => {
 
   it("tells a Scribe, without an error, when the user already dismissed a name or undid a fold", async () => {
     const { store, send, setCaller } = await setup();
-    const { topic } = store.assign({ questId: "q-1", space: "MSI", name: "T7 run", by: "user", byAgent: false });
-    const { topic: twin } = store.assign({ questId: "q-2", space: "MSI", name: "Twin", by: "agent", byAgent: false });
+    const { topic } = store.assign({ questId: "q-1", space: "Acme", name: "T7 run", by: "user", byAgent: false });
+    const { topic: twin } = store.assign({ questId: "q-2", space: "Acme", name: "Twin", by: "agent", byAgent: false });
     const suggestion = store.suggestRename(topic.id, "Coding T7", "leader") as { id: string };
     store.answerSuggestion(suggestion.id, false);
     store.merge(twin.id, topic.id, true, "Folded");
-    store.undo(store.changes("MSI")[0]!.id);
+    store.undo(store.changes("Acme")[0]!.id);
 
     setCaller("scribe");
     const renamed = await send(`/topics/${topic.id}`, "PATCH", { name: "Coding T7" });
@@ -262,7 +262,7 @@ describe("topic routes", () => {
     // Events exist only since topics were turned on; a quest that finished before that still says
     // when its topic was last active.
     const { app, store, setCaller } = await setup();
-    store.assign({ questId: "q-1", space: "MSI", name: "T7 run", by: "agent", byAgent: false, leaderId: "leader" });
+    store.assign({ questId: "q-1", space: "Acme", name: "T7 run", by: "agent", byAgent: false, leaderId: "leader" });
     setCaller("leader");
     const listed = (await (await app.request("/topics?leader=leader")).json()).topics[0];
     expect(listed).toMatchObject({ name: "T7 run", latestActivity: { text: "q-1 finished", questId: "q-1" } });
@@ -273,7 +273,7 @@ describe("topic routes", () => {
     const { app, store, send, setCaller } = await setup();
     const { topic } = store.assign({
       questId: "q-1",
-      space: "MSI",
+      space: "Acme",
       name: "T7 run",
       by: "agent",
       byAgent: false,
@@ -283,9 +283,9 @@ describe("topic routes", () => {
     const read = await (await app.request(`/scribe/topics/${topic.id}/changes`)).json();
     expect(read.stands).toEqual([]);
     const saved = await (
-      await send(`/scribe/topics/${topic.id}/stands`, "POST", { lines: ["Waits on Parsewave's images"] })
+      await send(`/scribe/topics/${topic.id}/stands`, "POST", { lines: ["Waits on Northwind's images"] })
     ).json();
-    expect(saved).toEqual({ lines: ["Waits on Parsewave's images"] });
+    expect(saved).toEqual({ lines: ["Waits on Northwind's images"] });
     // Writing it covers what the Scribe read, like a page save.
     expect(store.pendingEvents(topic.id, "leader")).toEqual([]);
     expect((await send(`/scribe/topics/${topic.id}/stands`, "POST", { lines: ["a", "b", "c", "d"] })).status).toBe(400);
@@ -294,11 +294,11 @@ describe("topic routes", () => {
     // The panel gets it with the page, with its leader's number; the Scribe sees it as its own.
     setCaller("leader");
     expect((await (await app.request(`/topics/${topic.id}`)).json()).stands).toMatchObject([
-      { leaderId: "leader", leaderNum: 7, lines: ["Waits on Parsewave's images"] },
+      { leaderId: "leader", leaderNum: 7, lines: ["Waits on Northwind's images"] },
     ]);
     setCaller("scribe");
     expect((await (await app.request(`/scribe/topics/${topic.id}/changes`)).json()).stands).toMatchObject([
-      { lines: ["Waits on Parsewave's images"], yours: true },
+      { lines: ["Waits on Northwind's images"], yours: true },
     ]);
 
     // A Now or Where it stands section written into the page would show twice: it is left out.
@@ -316,7 +316,7 @@ describe("topic routes", () => {
 
   it("gives the page each finished quest's one-line wrap-up for its quest log", async () => {
     const { app, store, setCaller } = await setup();
-    const { topic } = store.assign({ questId: "q-1", space: "MSI", name: "T7 run", by: "agent", byAgent: false });
+    const { topic } = store.assign({ questId: "q-1", space: "Acme", name: "T7 run", by: "agent", byAgent: false });
     setCaller("leader");
     const detail = await (await app.request(`/topics/${topic.id}`)).json();
     expect(detail.quests).toEqual([
@@ -333,8 +333,8 @@ describe("topic routes", () => {
   // (its wrap-up is in the quest log).
   it("gives each open quest its line of news, the Scribe's when written", async () => {
     const { app, store, setCaller } = await setup();
-    const { topic } = store.assign({ questId: "q-2", space: "MSI", name: "T7 run", by: "agent", byAgent: false });
-    store.assign({ questId: "q-1", space: "MSI", name: "T7 run", by: "agent", byAgent: false });
+    const { topic } = store.assign({ questId: "q-2", space: "Acme", name: "T7 run", by: "agent", byAgent: false });
+    store.assign({ questId: "q-1", space: "Acme", name: "T7 run", by: "agent", byAgent: false });
     setCaller("leader");
     const quests = async () =>
       Object.fromEntries(
@@ -354,7 +354,7 @@ describe("topic routes", () => {
     const { app, store, send, setCaller } = await setup();
     const { topic } = store.assign({
       questId: "q-1",
-      space: "MSI",
+      space: "Acme",
       name: "Daily briefing",
       by: "agent",
       byAgent: false,
@@ -377,7 +377,7 @@ describe("topic routes", () => {
     const { app, store, send, setCaller } = await setup();
     const { topic } = store.assign({
       questId: "q-1",
-      space: "MSI",
+      space: "Acme",
       name: "T7 run",
       by: "agent",
       byAgent: false,
@@ -436,9 +436,9 @@ describe("topic routes", () => {
 
   it("shows a leader's panel the topics of its own quests", async () => {
     const { app, store } = await setup();
-    store.assign({ questId: "q-1", space: "MSI", name: "T7 run", by: "agent", byAgent: false });
-    store.assign({ questId: "q-2", space: "MSI", name: "Seeded QA", by: "agent", byAgent: false });
-    const everything = await (await app.request("/topics?space=MSI")).json();
+    store.assign({ questId: "q-1", space: "Acme", name: "T7 run", by: "agent", byAgent: false });
+    store.assign({ questId: "q-2", space: "Acme", name: "Seeded QA", by: "agent", byAgent: false });
+    const everything = await (await app.request("/topics?space=Acme")).json();
     expect(everything.topics.map((topic: { name: string }) => topic.name).sort()).toEqual(["Seeded QA", "T7 run"]);
     const own = await (await app.request("/topics?leader=leader")).json();
     expect(own.topics.map((topic: { name: string }) => topic.name)).toEqual(["T7 run"]);
@@ -517,7 +517,7 @@ describe("topic routes", () => {
   it("lets a leader open a thread of its own, filed under a topic, and leaves none behind for an unknown topic", async () => {
     const { app, store, send, setCaller } = await setup();
     store.enableLeader("leader");
-    store.assign({ questId: "q-2", space: "MSI", name: "T7 run", by: "agent", byAgent: false });
+    store.assign({ questId: "q-2", space: "Acme", name: "T7 run", by: "agent", byAgent: false });
     setCaller("leader");
     const { thread } = await (
       await send("/topics/threads", "POST", { leader: "leader", name: "Faster eval sweeps", topic: "T7 run" })
@@ -540,8 +540,8 @@ describe("topic routes", () => {
   it("lets a leader's Scribe join a thread onto an earlier one, and the user undo it", async () => {
     const { store, service, send, setCaller } = await setup();
     store.enableLeader("leader");
-    const earlier = store.startThread({ space: "MSI", name: "Composer sits low", leaderId: "leader" });
-    const later = store.startThread({ space: "MSI", name: "Composer a bit high", leaderId: "leader" });
+    const earlier = store.startThread({ space: "Acme", name: "Composer sits low", leaderId: "leader" });
+    const later = store.startThread({ space: "Acme", name: "Composer a bit high", leaderId: "leader" });
     setCaller("scribe");
     const joined = await send("/scribe/join", "POST", { thread: later.key, into: earlier.key });
     // The Scribe reads both threads back by their addresses.
@@ -560,8 +560,8 @@ describe("topic routes", () => {
   it("lets a Scribe undo its own wrong join, with a reason its leader hears", async () => {
     const { store, service, send, setCaller } = await setup();
     store.enableLeader("leader");
-    const earlier = store.startThread({ space: "MSI", name: "Composer sits low", leaderId: "leader" });
-    const later = store.startThread({ space: "MSI", name: "Composer a bit high", leaderId: "leader" });
+    const earlier = store.startThread({ space: "Acme", name: "Composer sits low", leaderId: "leader" });
+    const later = store.startThread({ space: "Acme", name: "Composer a bit high", leaderId: "leader" });
     setCaller("scribe");
     await send("/scribe/join", "POST", { thread: later.key, into: earlier.key });
     service.rideAlongNotes().take("leader");
@@ -585,7 +585,7 @@ describe("topic routes", () => {
     expect(await saved.json()).toEqual({ saved: 1 });
     expect((await lines())["q-1"]).toMatchObject({ text: "T7 is live; the phone check is left.", source: "scribe" });
     // A thread's line may name it by address (`t-N`); it is kept under the thread's key.
-    const thread = store.startThread({ space: "MSI", name: "Relay", leaderId: "leader" });
+    const thread = store.startThread({ space: "Acme", name: "Relay", leaderId: "leader" });
     const byAddress = await send("/scribe/lines", "POST", { lines: [{ key: thread.address, text: "Relay is up." }] });
     expect(await byAddress.json()).toEqual({ saved: 1 });
     expect(store.homeLines("leader")[thread.key]).toMatchObject({ text: "Relay is up." });
@@ -616,7 +616,7 @@ describe("topic routes", () => {
       }) as const;
     const { app, store, send, setCaller } = await setup(statuses);
     store.enableLeader("leader");
-    const thread = store.startThread({ space: "MSI", name: "Relay", leaderId: "leader" });
+    const thread = store.startThread({ space: "Acme", name: "Relay", leaderId: "leader" });
     const lines = async () => (await (await app.request("/topics/home-lines?leader=leader&quests=q-1")).json()).lines;
     // The Scribe's line about the last finished result.
     store.noteResult("leader", "q-1", { kind: "answer", text: "Sixth version checked." });
@@ -648,7 +648,7 @@ describe("topic routes", () => {
     // filings, never go to this Scribe, so counting them asked the user to click for nothing.
     const { app, store } = await setup();
     store.enableLeader("leader");
-    const { topic } = store.assign({ questId: "q-1", space: "MSI", name: "T7 run", by: "agent", byAgent: true });
+    const { topic } = store.assign({ questId: "q-1", space: "Acme", name: "T7 run", by: "agent", byAgent: true });
     store.addEvent(topic.id, { at: 10, kind: "message", leaderId: "leader", text: "mine" });
     store.addEvent(topic.id, { at: 11, kind: "message", leaderId: "other", text: "theirs" });
 

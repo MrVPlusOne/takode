@@ -82,9 +82,9 @@ describe("session list hydration", () => {
     useStore.getState().setSdkSessions([archived]);
     mockApi.listSessions.mockResolvedValueOnce([active]);
     mockApi.getTreeGroups.mockResolvedValueOnce({
-      groups: [{ id: "msi", name: "MSI", createdAt: 1, updatedAt: 1 }],
-      assignments: { active: "msi" },
-      nodeOrder: { msi: ["active"] },
+      groups: [{ id: "acme", name: "Acme", createdAt: 1, updatedAt: 1 }],
+      assignments: { active: "acme" },
+      nodeOrder: { acme: ["active"] },
     });
 
     await refreshActiveSessionMetadata({ force: true, includeTreeGroups: true });
@@ -96,7 +96,7 @@ describe("session list hydration", () => {
         (tab) => tab.threadKey,
       ),
     ).toEqual(["q-1200"]);
-    expect(useStore.getState().treeGroups.map((group) => group.name)).toEqual(["MSI"]);
+    expect(useStore.getState().treeGroups.map((group) => group.name)).toEqual(["Acme"]);
   });
 
   it("merges partial archived pages without replacing active session rows", () => {

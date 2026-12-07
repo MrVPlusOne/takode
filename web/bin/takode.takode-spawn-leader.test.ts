@@ -36,7 +36,7 @@ async function runTakode(args: string[], port: number) {
 }
 
 /**
- * A fake Takode server with one leader in the MSI session space, a second
+ * A fake Takode server with one leader in the Acme session space, a second
  * session space and a remote host, recording every create request.
  */
 async function startFakeServer() {
@@ -56,14 +56,14 @@ async function startFakeServer() {
         backendType: "codex",
         cwd: "/home/me",
         isWorktree: false,
-        memorySessionSpaceSlug: "MSI",
+        memorySessionSpaceSlug: "Acme",
       });
     }
     if (method === "GET" && url === "/api/tree-groups") {
       return json(res, {
         groups: [
           { id: "default", name: "Default" },
-          { id: "group-msi", name: "MSI" },
+          { id: "group-acme", name: "Acme" },
           { id: "group-takode", name: "Takode" },
         ],
       });
@@ -105,7 +105,7 @@ describe("takode spawn --leader", () => {
       expect(createBodies[0]).toMatchObject({
         role: "orchestrator",
         createdBy: "leader-1",
-        memorySessionSpaceSlug: "MSI",
+        memorySessionSpaceSlug: "Acme",
         useWorktree: false,
       });
       expect(createBodies[0]).not.toHaveProperty("treeGroupId");
@@ -124,7 +124,7 @@ describe("takode spawn --leader", () => {
         role: "orchestrator",
         hostId: "host-devbox",
         cwd: "/home/coder",
-        memorySessionSpaceSlug: "MSI",
+        memorySessionSpaceSlug: "Acme",
       });
     } finally {
       server.close();
@@ -172,8 +172,8 @@ describe("takode spawn --leader", () => {
   it.each([
     [["--leader", "--reviewer", "3"], "--leader cannot be combined with --reviewer"],
     [["--leader", "--count", "2"], "--leader cannot be combined with --count"],
-    [["--session-space", "MSI"], "--session-space is only supported with --leader"],
-    [["--memory-space", "MSI"], "--memory-space is only supported with --leader"],
+    [["--session-space", "Acme"], "--session-space is only supported with --leader"],
+    [["--memory-space", "Acme"], "--memory-space is only supported with --leader"],
   ])("rejects %j", async (flags, message) => {
     const { server, port, createBodies } = await startFakeServer();
     try {

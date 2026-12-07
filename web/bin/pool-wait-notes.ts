@@ -50,7 +50,7 @@ export function stillWaitingLine(
   );
 }
 
-/** A pool's name without the machine: `lean@condor` and `lean` are both `lean`. */
+/** A pool's name without the machine: `lean@cobalt` and `lean` are both `lean`. */
 function poolName(key: string): string {
   return key.trim().toLowerCase().split("@")[0]!;
 }

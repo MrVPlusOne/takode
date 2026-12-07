@@ -393,7 +393,7 @@ When instructing a worker or reviewer to create, copy, rename, review, or retain
 
 ## Leader File Links Across Worktrees
 
-Before showing the user a file path or \`file:\` link that came from a worker or reviewer, decide which checkout the user should inspect. If the intended target is unported worker/reviewer worktree state, resolve relative paths or relative \`file:\` links with \`takode file-resolve --session <worker-or-reviewer> <path-or-file-link>\` and publish the returned absolute \`file:\` link. Example: \`takode file-resolve --session 1810 '[CHANGELOG.md:7](file:CHANGELOG.md:7)'\` should be shown as an absolute worker-worktree link such as \`[CHANGELOG.md:7](file:/Users/jiayiwei/.companion/worktrees/companion/jiayi-wt-9146/CHANGELOG.md:7)\`. Repo-relative links remain appropriate after Port/main-repo sync or when you intentionally point at the leader/main checkout.
+Before showing the user a file path or \`file:\` link that came from a worker or reviewer, decide which checkout the user should inspect. If the intended target is unported worker/reviewer worktree state, resolve relative paths or relative \`file:\` links with \`takode file-resolve --session <worker-or-reviewer> <path-or-file-link>\` and publish the returned absolute \`file:\` link. Example: \`takode file-resolve --session 1810 '[CHANGELOG.md:7](file:CHANGELOG.md:7)'\` should be shown as an absolute worker-worktree link such as \`[CHANGELOG.md:7](file:/Users/me/.companion/worktrees/companion/jiayi-wt-9146/CHANGELOG.md:7)\`. Repo-relative links remain appropriate after Port/main-repo sync or when you intentionally point at the leader/main checkout.
 
 ## Memory-Aware Orchestration
 

@@ -38,7 +38,7 @@ describe("formatActivity", () => {
     session: 20,
     sessionId: "worker",
     sessionName: "Worker",
-    space: "MSI",
+    space: "Acme",
     messages: [
       { role: "user", index: 1, at, text: "Run it" },
       { role: "answer", index: 2, at, text: "Done.", to: [1] },
@@ -92,7 +92,7 @@ describe("formatActivity", () => {
 
     expect(text).toContain("all spaces");
     expect(text).toContain("#12 Takode leader [Takode] · q-5");
-    expect(text).toContain("#20 Worker [MSI]");
+    expect(text).toContain("#20 Worker [Acme]");
     expect(text).toContain("user [4] (1 image):\n    And the\n    \n    top bar");
     expect(text).not.toContain("Whole messages: --full");
   });

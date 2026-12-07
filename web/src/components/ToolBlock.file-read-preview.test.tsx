@@ -17,7 +17,7 @@ beforeEach(() => {
 
 describe("ToolBlock file-read command previews", () => {
   it("renders clear sed reads as a compact file-read preview while preserving expanded command text", () => {
-    const command = "sed -n '1,160p' /Users/jiayiwei/Code/HQ/.claude/skills/check/SKILL.md";
+    const command = "sed -n '1,160p' /Users/me/Code/notes/.claude/skills/check/SKILL.md";
     const { container } = render(
       <ToolBlock name="Bash" input={{ command }} toolUseId="sed-read-preview" sessionId="preview-session" />,
     );
@@ -26,7 +26,7 @@ describe("ToolBlock file-read command previews", () => {
     expect(screen.getByText(".../skills/check/")).toBeTruthy();
     expect(screen.getByText("SKILL.md")).toBeTruthy();
     expect(screen.queryByText(/sed -n/)).toBeNull();
-    expect(screen.getAllByTitle("/Users/jiayiwei/Code/HQ/.claude/skills/check/SKILL.md").length).toBeGreaterThan(0);
+    expect(screen.getAllByTitle("/Users/me/Code/notes/.claude/skills/check/SKILL.md").length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole("button"));
 

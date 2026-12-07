@@ -88,7 +88,7 @@ describe("message delivery against the bridge", () => {
     let hostOnline = false;
     configureRemoteMachines({ status: () => ({ online: hostOnline }) } as unknown as HostLinkManager);
     const session = bridge.getOrCreateSession("s3", "claude-sdk");
-    session.state.host_id = "condor";
+    session.state.host_id = "cobalt";
     const backend = createClaudeSdkTestBackend("s3").attach(bridge);
 
     expect(bridge.injectUserMessage("s3", "hourly check", LEADER)).toBe("queued");

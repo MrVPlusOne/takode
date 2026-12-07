@@ -75,18 +75,18 @@ describe("rewritePathsInFile", () => {
   });
 
   it("does not false-match prefix-sharing paths", () => {
-    // /home/jiayi should NOT match /home/jiayiwei because we use trailing-slash matching
+    // /home/alex should NOT match /home/alexander because we use trailing-slash matching
     const filePath = join(tempDir, "test.json");
     const original = JSON.stringify({
-      cwd: "/home/jiayiwei/.companion/worktrees/repo/branch",
-      other: "/home/jiayi/.companion/worktrees/repo/branch",
+      cwd: "/home/alexander/.companion/worktrees/repo/branch",
+      other: "/home/alex/.companion/worktrees/repo/branch",
     });
     writeFileSync(filePath, original, "utf-8");
 
-    rewritePathsInFile(filePath, "/home/jiayi", "/home/bob");
+    rewritePathsInFile(filePath, "/home/alex", "/home/bob");
 
     const result = JSON.parse(readFileSync(filePath, "utf-8"));
-    expect(result.cwd).toBe("/home/jiayiwei/.companion/worktrees/repo/branch");
+    expect(result.cwd).toBe("/home/alexander/.companion/worktrees/repo/branch");
     expect(result.other).toBe("/home/bob/.companion/worktrees/repo/branch");
   });
 
@@ -178,12 +178,12 @@ describe("rewritePathsInDir", () => {
 
 describe("cwdToProjectDir", () => {
   it("converts a standard Linux path", () => {
-    expect(cwdToProjectDir("/home/jiayiwei/companion")).toBe("-home-jiayiwei-companion");
+    expect(cwdToProjectDir("/home/alexander/companion")).toBe("-home-alexander-companion");
   });
 
   it("handles dotfiles in paths (double dash from / + .)", () => {
-    expect(cwdToProjectDir("/home/jiayiwei/.companion/worktrees/companion/jiayi-9104")).toBe(
-      "-home-jiayiwei--companion-worktrees-companion-jiayi-9104",
+    expect(cwdToProjectDir("/home/alexander/.companion/worktrees/companion/jiayi-9104")).toBe(
+      "-home-alexander--companion-worktrees-companion-jiayi-9104",
     );
   });
 
@@ -616,8 +616,8 @@ describe("migrateClaudeProjectDir", () => {
   it("moves JSONL files from old project dir to new project dir", () => {
     // Simulate: worktree was at jiayi-wt-1234, JSONL lives in that project dir.
     // Worktree is recreated at jiayi-wt-5678 — JSONL must follow.
-    const oldCwd = "/mnt/home/user/.companion/worktrees/repo/branch-wt-1234";
-    const newCwd = "/mnt/home/user/.companion/worktrees/repo/branch-wt-5678";
+    const oldCwd = "/nfs/home/user/.companion/worktrees/repo/branch-wt-1234";
+    const newCwd = "/nfs/home/user/.companion/worktrees/repo/branch-wt-5678";
 
     const oldProjectDir = cwdToProjectDir(oldCwd);
     const newProjectDir = cwdToProjectDir(newCwd);
@@ -642,15 +642,15 @@ describe("migrateClaudeProjectDir", () => {
   });
 
   it("is a no-op when old and new cwds produce the same project dir", () => {
-    const cwd = "/mnt/home/user/project";
+    const cwd = "/nfs/home/user/project";
     migrateClaudeProjectDir(cwd, cwd, projectsBase);
     // No crash, no dirs created
     expect(existsSync(join(tempClaudeHome, ".claude", "projects"))).toBe(false);
   });
 
   it("is a no-op when the old project dir doesn't exist", () => {
-    const oldCwd = "/mnt/home/user/old-wt-1111";
-    const newCwd = "/mnt/home/user/new-wt-2222";
+    const oldCwd = "/nfs/home/user/old-wt-1111";
+    const newCwd = "/nfs/home/user/new-wt-2222";
     migrateClaudeProjectDir(oldCwd, newCwd, projectsBase);
     // No crash, new dir not created either (nothing to move)
     expect(existsSync(join(tempClaudeHome, ".claude", "projects", cwdToProjectDir(newCwd)))).toBe(false);

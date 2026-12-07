@@ -35,9 +35,9 @@ describe("user content routes", () => {
   it("passes the machine, skill names and dangling choice to the removal", async () => {
     const retireSkills = vi.fn(async () => ({ moved: [], skipped: [] }));
     const response = await app(undefined, { retireSkills } as never).fetch(
-      post("/user-content/remove-skills", { hostId: "h1", skills: ["hq-notes", 3], dangling: true }),
+      post("/user-content/remove-skills", { hostId: "h1", skills: ["team-notes", 3], dangling: true }),
     );
     expect(response.status).toBe(200);
-    expect(retireSkills).toHaveBeenCalledWith("h1", ["hq-notes"], true);
+    expect(retireSkills).toHaveBeenCalledWith("h1", ["team-notes"], true);
   });
 });

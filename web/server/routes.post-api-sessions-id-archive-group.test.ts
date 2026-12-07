@@ -581,7 +581,7 @@ describe("POST /api/sessions/:id/archive-group", () => {
   });
 
   it("archives the leader's Scribe after the leader, so the Scribe can't be restarted for it", async () => {
-    // Feng (Nov 5): archiving a leader with its workers left its Scribe running. The Scribe is a
+    // Dana (Nov 5): archiving a leader with its workers left its Scribe running. The Scribe is a
     // herded worker, but archiving it first let its ending turn start a new Scribe for the still
     // active leader. The Scribe now goes after its leader, with the leader's own archive.
     const sessions = new Map<string, any>([

@@ -602,7 +602,7 @@ describe("leader mode model-only reminder collapsed preview selection", () => {
       makeAssistantMessage("a-progress", "I’m formatting the reviewer assignments now.", 2),
       makeAssistantMessage(
         "a-table",
-        "| PR | Brief description | Suggested reviewer(s) |\n|---|---|---|\n| #68139 | Recover lost Responses API state | Qingyu + additional code owner required |",
+        "| PR | Brief description | Suggested reviewer(s) |\n|---|---|---|\n| #68139 | Recover lost Responses API state | Ruoxi + additional code owner required |",
         3,
       ),
       makeMessage({

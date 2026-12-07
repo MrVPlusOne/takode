@@ -1182,14 +1182,14 @@ describe("NewSessionModal", () => {
       askPermission: true,
       sessionRole: "leader",
       envSlug: "",
-      cwd: "/Users/me/Code/yolo",
+      cwd: "/Users/me/Code/trainer",
       useWorktree: true,
       codexInternetAccess: true,
       codexReasoningEffort: "high",
     });
-    mockGetRecentDirs.mockReturnValue(["/Users/me/Code/yolo", "/home/coder/takode"]);
+    mockGetRecentDirs.mockReturnValue(["/Users/me/Code/trainer", "/home/dev/takode"]);
     mockApi.checkFolders.mockImplementation(async (paths: string[]) =>
-      paths.map((path) => path.startsWith("/home/coder/")),
+      paths.map((path) => path.startsWith("/home/dev/")),
     );
 
     render(
@@ -1202,14 +1202,14 @@ describe("NewSessionModal", () => {
     );
 
     expect(await screen.findByText("takode")).toBeInTheDocument();
-    expect(screen.getByTestId("new-session-folder-path")).toHaveTextContent("devbox · /home/coder/takode");
-    expect(screen.queryByText("yolo")).not.toBeInTheDocument();
-    expect(mockApi.checkFolders).toHaveBeenCalledWith(["/Users/me/Code/yolo"], undefined);
+    expect(screen.getByTestId("new-session-folder-path")).toHaveTextContent("devbox · /home/dev/takode");
+    expect(screen.queryByText("trainer")).not.toBeInTheDocument();
+    expect(mockApi.checkFolders).toHaveBeenCalledWith(["/Users/me/Code/trainer"], undefined);
 
     await waitFor(() => expect(screen.getByRole("button", { name: "Create Session" })).toBeEnabled());
     await user.click(screen.getByRole("button", { name: "Create Session" }));
     await waitFor(() => expect(mockQueuePendingSession).toHaveBeenCalled());
-    expect(latestQueuedCreateOpts()).toEqual(expect.objectContaining({ cwd: "/home/coder/takode" }));
+    expect(latestQueuedCreateOpts()).toEqual(expect.objectContaining({ cwd: "/home/dev/takode" }));
     expect(latestQueuedCreateOpts()).not.toHaveProperty("hostId");
   });
 
@@ -1222,12 +1222,12 @@ describe("NewSessionModal", () => {
     render(<NewSessionModal open={true} onClose={() => {}} />);
 
     await user.click(await screen.findByText("project"));
-    await act(async () => folderPickerProps!.onSelect("/Users/me/Code/yolo"));
+    await act(async () => folderPickerProps!.onSelect("/Users/me/Code/trainer"));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "This folder does not exist on devbox. Choose a folder on devbox.",
     );
-    expect(screen.getByText("yolo")).toBeInTheDocument();
+    expect(screen.getByText("trainer")).toBeInTheDocument();
     const create = screen.getByRole("button", { name: "Create Session" });
     expect(create).toBeDisabled();
     await user.click(create);

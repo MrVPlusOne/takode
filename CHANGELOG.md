@@ -52,7 +52,7 @@ Under the hood, Claude sessions now run only through the Claude Agent SDK, with 
 
 ### Fixed
 
-- **Chinese names in Read aloud** -- Read aloud now writes Chinese names in Chinese characters before the voice speaks them (the person's own characters when the conversation shows them), so a name like Boxuan or Celong is said the Mandarin way instead of with English spelling rules, in English and Chinese text alike.
+- **Chinese names in Read aloud** -- Read aloud now writes Chinese names in Chinese characters before the voice speaks them (the person's own characters when the conversation shows them), so a name like Xiaoming or Ceyuan is said the Mandarin way instead of with English spelling rules, in English and Chinese text alike.
 
 ## 2026-11-25
 
@@ -547,7 +547,7 @@ Under the hood, Claude sessions now run only through the Claude Agent SDK, with 
 - **Turns cut off by a restart** -- Sessions whose turn was cut off by Restart Server continue it, instead of stopping until their next message.
 - **Workers waiting on a landing** -- A quest waiting in the landing queue no longer keeps its worker from claiming the next quest.
 - **Quests without a checkout** -- A quest that changed no code completes for a worker that works outside a git checkout.
-- **Underscores in titles** -- Titles and summaries keep the underscores in identifiers such as `QA_DATASETS_1031`.
+- **Underscores in titles** -- Titles and summaries keep the underscores in identifiers such as `EVAL_SETS_1031`.
 - **Reminder times on a strip** -- A Notify Me reminder's time stays on one line on a thread's strip.
 
 ## 2026-10-30

@@ -38,7 +38,7 @@ const ACTIVE_ROWS: BoardRowData[] = [
   },
   {
     questId: "q-2409",
-    title: "Put newer Git first on the Condor host PATH",
+    title: "Put newer Git first on the Cobalt host PATH",
     worker: "access-worker-2",
     workerNum: 2903,
     status: "USER_CHECKPOINTING",
@@ -98,7 +98,7 @@ const COMPLETED_ROWS: BoardRowData[] = [
   },
   {
     questId: "q-2408",
-    title: "Let Condor-hosted leaders land through the queue",
+    title: "Let Cobalt-hosted leaders land through the queue",
     worker: "access-worker-4",
     workerNum: 2904,
     status: "DONE",

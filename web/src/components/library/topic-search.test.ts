@@ -30,7 +30,7 @@ describe("searchTopics", () => {
     expect(searchTopics(TOPICS, "evening").map((item) => item.id)).toEqual(["c"]);
     expect(searchTopics(TOPICS, "relay")).toEqual([]);
     // Words match from their start: "lean" finds Lean, not a word that only contains it.
-    expect(searchTopics([topic("x", "Condor cleanup"), ...TOPICS], "lean").map((item) => item.id)).toEqual(["a"]);
+    expect(searchTopics([topic("x", "Cobalt cleanup"), ...TOPICS], "lean").map((item) => item.id)).toEqual(["a"]);
   });
 
   it("returns the whole list for an empty or blank query", () => {

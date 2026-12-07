@@ -93,7 +93,7 @@ export function PlaygroundTimerStates() {
                           fireCount: 0,
                           check: {
                             command: "cat ~/runs/w1.status; grep -q harbor-passed ~/runs/w1.status",
-                            host: "condor1-cpu-takode",
+                            host: "cobalt-agent-host",
                             wakeEvery: 10,
                             checksSinceWake: 6,
                             lastResult: { at: now - 180_000, exitCode: 1, output: "baking 227/337 images\n" },

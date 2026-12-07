@@ -155,7 +155,7 @@ let _cachedShellEnv: Record<string, string> | null = null;
  *
  * When the Companion runs as a daemon or is started outside the user's normal
  * shell (e.g. via systemd, launchd, or a bare `bun server/index.ts`), important
- * env vars set by shell profiles (e.g. LITELLM_API_KEY from mai-agents) are
+ * env vars set by shell profiles (e.g. LITELLM_API_KEY from a model proxy setup) are
  * missing from process.env. This function spawns a login shell — just like
  * captureUserShellPath() — to capture the specified env vars.
  *

@@ -15,41 +15,41 @@ import {
 // a quoted line and a link inside a reply.
 const THREAD_TEXT = [
   "=== THREAD PARENT MESSAGE ===",
-  "From: Aroma Mahendru (U098HTLRGUV)",
+  "From: Nora Quinn (U1NORAQ01)",
   "Time: 2026-11-05 13:39:58 PST",
   "Message TS: 1793914798.906149",
-  "formal verification public benchmark nll eval  proposal :thread:",
+  "public benchmark eval  proposal :thread:",
   "Reactions: thankyou2 (7)",
   "",
   "=== THREAD REPLIES (2 total) ===",
   "",
   "--- Reply 1 of 2 ---",
-  "From: Jiayi Wei (U0964LU3BUZ)",
+  "From: Jiayi Wei (U1JIAYI01)",
   "Time: 2026-11-10 16:47:10 PST",
   "Message TS: 1794358030.612919",
   "maybe we can do both types of evals?",
   "",
   "--- Reply 2 of 2 ---",
-  "From: Weixin Wu (U0A7UMYRCRG)",
+  "From: Omar Haddad (U1OMARH01)",
   "Time: 2026-11-10 16:51:54 PST",
   "Message TS: 1794358314.762619",
   "> maybe we can do both types of evals?",
-  "yeah, see <https://microsoft-ai.slack.com/archives/C0A2UQ5V0FK/p1794217747977149|this>",
+  "yeah, see <https://acme.slack.com/archives/C1EVALS01/p1794217747977149|this>",
 ].join("\n");
 
 // Text as `slack_read_channel` printed it: newest first, with reply counts.
 const CHANNEL_TEXT = [
-  "Channel: #sq-pretraining-data-code (C0AMX973N8P)",
+  "Channel: #data-pipeline (C1DATAP01)",
   "",
-  "=== Message from Ming-Hao Yu (U090G4F70GN) at 2026-11-10 16:50:13 PST === ",
+  "=== Message from Priya Nair (U1PRIYA01) at 2026-11-10 16:50:13 PST === ",
   "Message TS: 1794358213.821889",
-  "[Question] Trace data knowledge extraction :thread:",
+  "[Question] Log parsing for the new dashboard :thread:",
   "Thread: 7 replies (latest: 2026-11-10 17:46:38 PST)",
   "Reactions: thankyou2 (2)",
   "",
-  "=== Message from Bing Zhang (U09PVA7PZAQ) at 2026-11-10 16:45:44 PST === ",
+  "=== Message from Lena Fischer (U1LENAF01) at 2026-11-10 16:45:44 PST === ",
   "Message TS: 1794357944.595709",
-  "Cross-pillar eval holdout",
+  "Holdout split for the next eval",
 ].join("\n");
 
 describe("parseSlackMessages", () => {
@@ -62,13 +62,13 @@ describe("parseSlackMessages", () => {
     ]);
     expect(messages[0]).toEqual({
       ts: "1793914798.906149",
-      author: "Aroma Mahendru",
+      author: "Nora Quinn",
       time: "2026-11-05 13:39:58 PST",
-      text: "formal verification public benchmark nll eval  proposal :thread:",
+      text: "public benchmark eval  proposal :thread:",
     });
     // Quoted lines and links are message text, not structure.
     expect(messages[2]!.text).toBe(
-      "> maybe we can do both types of evals?\nyeah, see <https://microsoft-ai.slack.com/archives/C0A2UQ5V0FK/p1794217747977149|this>",
+      "> maybe we can do both types of evals?\nyeah, see <https://acme.slack.com/archives/C1EVALS01/p1794217747977149|this>",
     );
   });
 
@@ -77,19 +77,19 @@ describe("parseSlackMessages", () => {
     expect(messages).toEqual([
       {
         ts: "1794358213.821889",
-        author: "Ming-Hao Yu",
+        author: "Priya Nair",
         time: "2026-11-10 16:50:13 PST",
-        text: "[Question] Trace data knowledge extraction :thread:",
+        text: "[Question] Log parsing for the new dashboard :thread:",
         replies: 7,
       },
       {
         ts: "1794357944.595709",
-        author: "Bing Zhang",
+        author: "Lena Fischer",
         time: "2026-11-10 16:45:44 PST",
-        text: "Cross-pillar eval holdout",
+        text: "Holdout split for the next eval",
       },
     ]);
-    expect(parseSlackChannelName(CHANNEL_TEXT)).toBe("#sq-pretraining-data-code");
+    expect(parseSlackChannelName(CHANNEL_TEXT)).toBe("#data-pipeline");
   });
 
   it("keeps a thread's reply count when Slack prints it before forwarded text", () => {
@@ -97,18 +97,18 @@ describe("parseSlackMessages", () => {
     // the forwarded message it carries, so it is not trailing metadata.
     const [forwarded] = parseSlackMessages(
       [
-        "=== Message from Frank Xu (U08BC1BR7D4) at 2026-11-18 18:47:11 PST === ",
+        "=== Message from Theo Grant (U1THEOG01) at 2026-11-18 18:47:11 PST === ",
         "Message TS: 1795056431.217309",
-        "<@U09TLUFKAQ4|Qingyu Chen> 你要不看看这个",
+        "<@U1RUOXI01|Ruoxi Lin> 你要不看看这个",
         "Thread: 16 replies (latest: 2026-11-18 19:31:44 PST)",
-        "Forwarded message from Timo Schick: btw this is papyrus usage",
+        "Forwarded message from Kai Moreno: btw this is the wiki usage",
       ].join("\n"),
     );
     expect(forwarded).toEqual({
       ts: "1795056431.217309",
-      author: "Frank Xu",
+      author: "Theo Grant",
       time: "2026-11-18 18:47:11 PST",
-      text: "<@U09TLUFKAQ4|Qingyu Chen> 你要不看看这个\nForwarded message from Timo Schick: btw this is papyrus usage",
+      text: "<@U1RUOXI01|Ruoxi Lin> 你要不看看这个\nForwarded message from Kai Moreno: btw this is the wiki usage",
       replies: 16,
     });
   });
@@ -120,14 +120,14 @@ describe("parseSlackMessages, as Slack's tools print text since November 2026", 
   it("reads the text without the tool's quoting, keeping the message's own quote", () => {
     const messages = parseSlackMessages(
       [
-        "=== Message from Boxuan Li (U0ABEA5JMTK) at 2026-11-19 14:31:30 PST === ",
+        "=== Message from Haoran Su (U1HAORS01) at 2026-11-19 14:31:30 PST === ",
         "Message TS: 1795127490.643249",
-        "> <#C0CD5MC939A>",
+        "> <#C1EVRUN01>",
         "> Thread: 1 replies (latest: 2026-11-19 15:46:36 PST)",
         "> Reactions: 6-balloon (1)",
         "",
         "--- Reply 14 of 100 ---",
-        "From: Frank Xu (U08BC1BR7D4)",
+        "From: Theo Grant (U1THEOG01)",
         "Time: 2026-11-16 22:50:11 PST",
         "Message TS: 1794898211.703659",
         "> > 他来私聊我的",
@@ -139,14 +139,14 @@ describe("parseSlackMessages, as Slack's tools print text since November 2026", 
     expect(messages).toEqual([
       {
         ts: "1795127490.643249",
-        author: "Boxuan Li",
+        author: "Haoran Su",
         time: "2026-11-19 14:31:30 PST",
-        text: "<#C0CD5MC939A>",
+        text: "<#C1EVRUN01>",
         replies: 1,
       },
       {
         ts: "1794898211.703659",
-        author: "Frank Xu",
+        author: "Theo Grant",
         time: "2026-11-16 22:50:11 PST",
         text: "> 他来私聊我的\n私聊你什么？\n\nsecond paragraph",
       },
@@ -162,24 +162,24 @@ describe("parseSlackSearchMessages", () => {
     "",
     "## Messages (3 results)",
     "### Result 1 of 3",
-    "Channel: Group DM (ID: C0C0AJ3JLL8)",
-    "Participants: Jiayi Wei (ID: U0964LU3BUZ), Junhong Shen (ID: U0AGBRAGMFA)",
-    "From: Junhong Shen (ID: U0AGBRAGMFA) ",
+    "Channel: Group DM (ID: C1GROUP01)",
+    "Participants: Jiayi Wei (ID: U1JIAYI01), Mira Okafor (ID: U1MIRAO01)",
+    "From: Mira Okafor (ID: U1MIRAO01) ",
     "Time: 2026-11-20 14:20:17 PST",
     "Message_ts: 1795213217.145369",
     "Reply count: 38",
-    "Permalink: [link](https://acme.enterprise.slack.com/archives/C0C0AJ3JLL8/p1795213217145369?thread_ts=1795213217.145369&cid=C0C0AJ3JLL8)",
+    "Permalink: [link](https://acme.enterprise.slack.com/archives/C1GROUP01/p1795213217145369?thread_ts=1795213217.145369&cid=C1GROUP01)",
     "Text: ",
-    "如果你要是新建一个按道理要重新12b->77b",
+    "如果你要是新建一个按道理要重新跑一遍",
     "",
     "---",
     "",
     "### Result 2 of 3",
-    "Channel: Group DM (ID: C0C0AJ3JLL8)",
-    "From: Wenxu Mao (ID: U0AM9ST0TL1) ",
+    "Channel: Group DM (ID: C1GROUP01)",
+    "From: Tianle Xie (ID: U1TIANX01) ",
     "Time: 2026-11-20 15:44:08 PST",
     "Message_ts: 1795218248.073529",
-    "Permalink: [link](https://acme.enterprise.slack.com/archives/C0C0AJ3JLL8/p1795218248073529?thread_ts=1795213217.145369&cid=C0C0AJ3JLL8)",
+    "Permalink: [link](https://acme.enterprise.slack.com/archives/C1GROUP01/p1795218248073529?thread_ts=1795213217.145369&cid=C1GROUP01)",
     "Text: ",
     "应该不会restart?",
     "> quoted line",
@@ -187,11 +187,11 @@ describe("parseSlackSearchMessages", () => {
     "---",
     "",
     "### Result 3 of 3",
-    "Channel: Group DM (ID: C0C0AJ3JLL8)",
+    "Channel: Group DM (ID: C1GROUP01)",
     "From:  (ID: U00)  [BOT]",
     "Time: 2026-11-20 16:03:18 PST",
     "Message_ts: 1795219398.946179",
-    "Permalink: [link](https://acme.enterprise.slack.com/archives/C0C0AJ3JLL8/p1795219398946179?thread_ts=1795219398.310939&cid=C0C0AJ3JLL8)",
+    "Permalink: [link](https://acme.enterprise.slack.com/archives/C1GROUP01/p1795219398946179?thread_ts=1795219398.310939&cid=C1GROUP01)",
     "Text: ",
     "This channel aims to resolve all feature requests.",
     "",
@@ -204,14 +204,14 @@ describe("parseSlackSearchMessages", () => {
       // A thread's first message names itself as the thread: it is no reply.
       {
         ts: "1795213217.145369",
-        author: "Junhong Shen",
+        author: "Mira Okafor",
         time: "2026-11-20 14:20:17 PST",
-        text: "如果你要是新建一个按道理要重新12b->77b",
+        text: "如果你要是新建一个按道理要重新跑一遍",
         replies: 38,
       },
       {
         ts: "1795218248.073529",
-        author: "Wenxu Mao",
+        author: "Tianle Xie",
         time: "2026-11-20 15:44:08 PST",
         text: "应该不会restart?\n> quoted line",
         threadTs: "1795213217.145369",
@@ -232,10 +232,10 @@ describe("parseSlackSearchMessages", () => {
     const [message] = parseSlackSearchMessages(
       [
         "### Result 1 of 1",
-        "From: Boxuan Li (ID: U0ABEA5JMTK) ",
+        "From: Haoran Su (ID: U1HAORS01) ",
         "Time: 2026-11-24 18:02:27 PST",
         "Message_ts: 1795572147.514069",
-        "Permalink: [link](https://acme.enterprise.slack.com/archives/C0C0AJ3JLL8/p1795572147514069?thread_ts=1794897889.052189&cid=C0C0AJ3JLL8)",
+        "Permalink: [link](https://acme.enterprise.slack.com/archives/C1GROUP01/p1795572147514069?thread_ts=1794897889.052189&cid=C1GROUP01)",
         "Text: ",
         "> ```# Printed when the grader left no usable grade.",
         '> MARKER = "GRADER_UNAVAILABLE"```',
@@ -276,17 +276,15 @@ describe("parseSlackPermalinkOrigin", () => {
         "",
         "## Messages (1 results)",
         "### Result 1 of 1",
-        "Channel: #sq-bc-coding-qa (ID: C0BQED9JD8F)",
+        "Channel: #coding-qa (ID: C1CODQA01)",
         "Message_ts: 1795036624.571469",
-        "Permalink: [link](https://microsoft-ai.enterprise.slack.com/archives/C0BQED9JD8F/p1795036624571469?thread_ts=1794776813.089009&cid=C0BQED9JD8F)",
+        "Permalink: [link](https://acme.enterprise.slack.com/archives/C1CODQA01/p1795036624571469?thread_ts=1794776813.089009&cid=C1CODQA01)",
         "Text: ",
         "thx I see",
       ].join("\n"),
       pagination_info: "",
     });
-    expect(parseSlackPermalinkOrigin([{ type: "text", text: result }])).toBe(
-      "https://microsoft-ai.enterprise.slack.com",
-    );
+    expect(parseSlackPermalinkOrigin([{ type: "text", text: result }])).toBe("https://acme.enterprise.slack.com");
     expect(parseSlackPermalinkOrigin(JSON.stringify({ results: "## Messages (0 results)" }))).toBeNull();
     // Only Slack's own addresses become link targets.
     const elsewhere = JSON.stringify({ results: "Permalink: [link](https://example.com/archives/C1)" });
@@ -320,11 +318,11 @@ describe("slackMarkdown", () => {
   it("turns links, mentions and channels into what Slack shows", () => {
     expect(
       slackMarkdown(
-        "<@U09TLUFKAQ4|Qingyu Chen> see <https://ex.com/a_(b)|the doc> in <#C0CD5MC939A|fv-eval> and <#C0CD5MC939A>, <!here>",
+        "<@U1RUOXI01|Ruoxi Lin> see <https://ex.com/a_(b)|the doc> in <#C1EVRUN01|eval-runs> and <#C1EVRUN01>, <!here>",
       ),
-    ).toBe("@Qingyu Chen see [the doc](https://ex.com/a_%28b%29) in #fv-eval and #C0CD5MC939A, @here");
-    expect(slackMarkdown("<https://msi.example.com/d> or <https://x.io|https://x.io> to <!subteam^S1|@fv-team>")).toBe(
-      "<https://msi.example.com/d> or <https://x.io> to @fv-team",
+    ).toBe("@Ruoxi Lin see [the doc](https://ex.com/a_%28b%29) in #eval-runs and #C1EVRUN01, @here");
+    expect(slackMarkdown("<https://acme.example.com/d> or <https://x.io|https://x.io> to <!subteam^S1|@fv-team>")).toBe(
+      "<https://acme.example.com/d> or <https://x.io> to @fv-team",
     );
     // Angle brackets that are not Slack markup stay as typed.
     expect(slackMarkdown("a <b> c")).toBe("a <b> c");
@@ -341,7 +339,7 @@ describe("formatSlackUpdatesNotice", () => {
     channelId: "C1",
     threadTs: "1.000001",
     label: "eval proposal",
-    messages: [{ ts: "2.000001", author: "Weixin Wu", time: "16:51 PST", text: "line one\nline two" }],
+    messages: [{ ts: "2.000001", author: "Omar Haddad", time: "16:51 PST", text: "line one\nline two" }],
     omitted: 2,
     threadKey: "q-12",
   };
@@ -352,8 +350,8 @@ describe("formatSlackUpdatesNotice", () => {
         { ...thread, introduce: true },
         {
           channelId: "D1",
-          label: "@Yang Zou",
-          messages: [{ ts: "3.000001", author: "Yang Zou", time: "17:03 PST", text: "sent" }],
+          label: "@Eli Novak",
+          messages: [{ ts: "3.000001", author: "Eli Novak", time: "17:03 PST", text: "sent" }],
           omitted: 0,
           introduce: true,
         },
@@ -364,10 +362,10 @@ describe("formatSlackUpdatesNotice", () => {
     expect(lines[0]).toBe("[Slack updates] 4 new messages in Slack conversations you read.");
     expect(lines[1]).toContain("`slack_read_thread`");
     expect(notice).toContain(
-      '`C1/1.000001`: thread "eval proposal", read in q-12\n\n**Weixin Wu** 16:51 PST\n> line one\n> line two',
+      '`C1/1.000001`: thread "eval proposal", read in q-12\n\n**Omar Haddad** 16:51 PST\n> line one\n> line two',
     );
     expect(notice).toContain("+2 newer messages not shown.");
-    expect(notice).toContain('`D1`: direct messages "@Yang Zou"');
+    expect(notice).toContain('`D1`: direct messages "@Eli Novak"');
   });
 
   it("links each conversation's first new message in Slack when given the workspace address", () => {
@@ -377,7 +375,7 @@ describe("formatSlackUpdatesNotice", () => {
         {
           channelId: "D1",
           label: "DM",
-          messages: [{ ts: "3.000001", author: "Yang Zou", time: "17:03 PST", text: "sent" }],
+          messages: [{ ts: "3.000001", author: "Eli Novak", time: "17:03 PST", text: "sent" }],
           omitted: 0,
           introduce: false,
         },
@@ -451,7 +449,7 @@ describe("formatSlackUpdatesNotice", () => {
   });
 
   it("gives a date once across conversations, and again when the time zone changes", () => {
-    const message = (ts: string, time: string) => ({ ts, author: "Yang Zou", time, text: "hi" });
+    const message = (ts: string, time: string) => ({ ts, author: "Eli Novak", time, text: "hi" });
     const notice = formatSlackUpdatesNotice(
       [
         {
@@ -472,9 +470,9 @@ describe("formatSlackUpdatesNotice", () => {
       ],
       { explain: false },
     );
-    expect(notice).toContain("**Yang Zou** 2026-11-21 09:00 PST");
-    expect(notice).toContain("**Yang Zou** 09:05\n");
-    expect(notice).toContain("**Yang Zou** 2026-11-21 12:06 EST");
+    expect(notice).toContain("**Eli Novak** 2026-11-21 09:00 PST");
+    expect(notice).toContain("**Eli Novak** 09:05\n");
+    expect(notice).toContain("**Eli Novak** 2026-11-21 12:06 EST");
   });
 
   it("carries only the conversation ID and new messages in a repeated update", () => {
@@ -486,7 +484,7 @@ describe("formatSlackUpdatesNotice", () => {
         "",
         "`C1/1.000001`",
         "",
-        "**Weixin Wu** 16:51 PST",
+        "**Omar Haddad** 16:51 PST",
         "> line one",
         "> line two",
       ].join("\n"),
@@ -500,7 +498,7 @@ describe("formatSlackUpdatesNotice", () => {
     const [message] = parseSlackSearchMessages(
       [
         "### Result 1 of 1",
-        "From: Boxuan Li (ID: U0ABEA5JMTK) ",
+        "From: Haoran Su (ID: U1HAORS01) ",
         "Time: 2026-11-24 18:02:27 PST",
         "Message_ts: 1795572147.514069",
         "Permalink: [link](https://acme.slack.com/archives/C1/p1795572147514069?thread_ts=1.000001&cid=C1)",
@@ -516,7 +514,7 @@ describe("formatSlackUpdatesNotice", () => {
     expect(notice.split("\n").slice(-7)).toEqual([
       "In thread `C1/1.000001`:",
       "",
-      "↳ **Boxuan Li** 2026-11-24 18:02 PST",
+      "↳ **Haoran Su** 2026-11-24 18:02 PST",
       "> ```",
       "> # Printed when no grade.",
       '> MARKER = "X"',

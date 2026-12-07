@@ -59,10 +59,10 @@ describe("draft blocks", () => {
 describe("destinations", () => {
   it("reads a to: link, named or bare, and only takes web links", () => {
     expect(
-      parseDraftBlock("title: Note\nto: [#ws-bc-coding thread](<https://x.slack.com/archives/C1/p17>)\n---\nHi"),
+      parseDraftBlock("title: Note\nto: [#coding-team thread](<https://x.slack.com/archives/C1/p17>)\n---\nHi"),
     ).toEqual({
       title: "Note",
-      destination: { url: "https://x.slack.com/archives/C1/p17", label: "#ws-bc-coding thread" },
+      destination: { url: "https://x.slack.com/archives/C1/p17", label: "#coding-team thread" },
       body: "Hi",
       attachments: [],
     });
@@ -71,7 +71,7 @@ describe("destinations", () => {
       label: "review thread",
     });
     expect(parseDestination("javascript:alert(1)")).toBeNull();
-    expect(parseDestination("#ws-bc-coding")).toBeNull();
+    expect(parseDestination("#coding-team")).toBeNull();
   });
 
   it("names a destination from its link when the draft gives no name", () => {
@@ -79,7 +79,7 @@ describe("destinations", () => {
     expect(destinationLabel({ url: "https://x.slack.com/archives/C1" })).toBe("Slack channel");
     expect(destinationLabel({ url: "https://github.com/org/takode/pull/42" })).toBe("PR #42 in takode");
     expect(destinationLabel({ url: "https://www.example.com/a" })).toBe("example.com");
-    expect(destinationLabel({ url: "https://x.slack.com/archives/C1", label: "#ws-bc-coding" })).toBe("#ws-bc-coding");
+    expect(destinationLabel({ url: "https://x.slack.com/archives/C1", label: "#coding-team" })).toBe("#coding-team");
   });
 });
 
@@ -153,9 +153,9 @@ describe("Slack's own syntax in drafts", () => {
 
   it("finds Slack mention tokens outside code, once each", () => {
     const text =
-      "Hi <@U09FAJKF4H0> and <@W12AB|Ana>, in <#C01ABC> <!here> <!subteam^S12AB|@evals> <@U09FAJKF4H0> `<!channel>`";
+      "Hi <@U1SAMPL01> and <@W12AB|Ana>, in <#C01ABC> <!here> <!subteam^S12AB|@evals> <@U1SAMPL01> `<!channel>`";
     expect(slackNativeMentionTokens(text)).toEqual([
-      "<@U09FAJKF4H0>",
+      "<@U1SAMPL01>",
       "<@W12AB|Ana>",
       "<#C01ABC>",
       "<!here>",

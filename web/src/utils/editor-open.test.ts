@@ -36,7 +36,7 @@ describe("editorOpenFor", () => {
   });
 
   it("explains how to set up a machine that isn't, and offers nothing without an editor", () => {
-    const result = editorOpenFor("vscode-local", { name: "condor", settings: { ...settings, editorAccess: "ssh" } });
+    const result = editorOpenFor("vscode-local", { name: "cobalt", settings: { ...settings, editorAccess: "ssh" } });
     expect(result.kind).toBe("unavailable");
     if (result.kind === "unavailable") expect(result.reason).toContain("Settings > Hosts");
     expect(editorOpenFor("vscode-local", null).kind).toBe("unavailable");

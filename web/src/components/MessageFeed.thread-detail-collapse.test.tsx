@@ -800,7 +800,7 @@ describe("MessageFeed - collapsed thread-detail markers", () => {
         id: "a-table",
         role: "assistant",
         content:
-          "| PR | Brief description | Suggested reviewer(s) |\n|---|---|---|\n| #68139 | Recover lost Responses API state | Qingyu + additional code owner required |",
+          "| PR | Brief description | Suggested reviewer(s) |\n|---|---|---|\n| #68139 | Recover lost Responses API state | Ruoxi + additional code owner required |",
         metadata: { threadRefs: [threadRef] },
       }),
       makeMessage({

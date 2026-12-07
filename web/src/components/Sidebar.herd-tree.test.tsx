@@ -941,7 +941,7 @@ describe("Sidebar herd tree behavior", { timeout: 10000 }, () => {
 
 describe("Sidebar Recent view", { timeout: 10000 }, () => {
   // Three spaces: Takode holds a leader whose worker the user answered most recently and an older
-  // standalone session; MSI holds a leader whose result just became unread; Personal is empty.
+  // standalone session; Acme holds a leader whose result just became unread; Personal is empty.
   function recentViewState(): MockStoreState {
     return createMockState({
       sidebarViewMode: "recent",
@@ -962,7 +962,7 @@ describe("Sidebar Recent view", { timeout: 10000 }, () => {
         }),
         makeSdkSession("solo-a", { name: "Old Solo", sessionNum: 3, createdAt: 3, lastUserMessageAt: 50 }),
         makeSdkSession("leader-b", {
-          name: "MSI Leader",
+          name: "Acme Leader",
           sessionNum: 4,
           isOrchestrator: true,
           createdAt: 4,
@@ -971,13 +971,13 @@ describe("Sidebar Recent view", { timeout: 10000 }, () => {
       ],
       treeGroups: [
         { id: "takode", name: "Takode" },
-        { id: "msi", name: "MSI" },
+        { id: "acme", name: "Acme" },
         { id: "personal", name: "Personal" },
       ],
       treeAssignments: new Map([
         ["leader-a", "takode"],
         ["solo-a", "takode"],
-        ["leader-b", "msi"],
+        ["leader-b", "acme"],
       ]),
     });
   }
@@ -993,7 +993,7 @@ describe("Sidebar Recent view", { timeout: 10000 }, () => {
     expect(roots).toEqual(["leader-a", "leader-b", "solo-a"]);
     expect(screen.getAllByTestId("session-space-label").map((label) => label.textContent)).toEqual([
       "Takode",
-      "MSI",
+      "Acme",
       "Takode",
     ]);
     // No per-space headers or per-space New buttons in this view.
@@ -1027,7 +1027,7 @@ describe("Sidebar Recent view", { timeout: 10000 }, () => {
     fingerTap(status);
     const breakdown = screen.getByTestId("recent-spaces-status-breakdown");
     expect(breakdown).toHaveTextContent("Takode");
-    expect(breakdown).toHaveTextContent("MSI");
+    expect(breakdown).toHaveTextContent("Acme");
     expect(breakdown).toHaveTextContent("Personal");
 
     // A second tap on the same spot closes it again.

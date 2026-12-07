@@ -8,7 +8,7 @@ import type { RouteContext } from "./context.js";
 const job = (overrides: Partial<ExecJob> = {}): ExecJob => ({
   id: "x-1",
   hostId: "host-1",
-  host: "condor",
+  host: "cobalt",
   command: "make",
   cwd: null,
   sessionId: "owner",
@@ -77,24 +77,24 @@ describe("takode exec routes", () => {
 
   // A memory limit reaches HostExec in bytes; anything but a positive whole number is refused.
   it("passes a memory limit on and refuses a malformed one", async () => {
-    const res = await post("/takode/exec", { host: "condor", command: "make", memoryLimitBytes: 2 ** 30 });
+    const res = await post("/takode/exec", { host: "cobalt", command: "make", memoryLimitBytes: 2 ** 30 });
     expect(res.status).toBe(201);
     expect(exec.start).toHaveBeenCalledWith(expect.objectContaining({ memoryLimitBytes: 2 ** 30 }));
     for (const memoryLimitBytes of [0, -1, 1.5, "1G"]) {
-      const bad = await post("/takode/exec", { host: "condor", command: "make", memoryLimitBytes });
+      const bad = await post("/takode/exec", { host: "cobalt", command: "make", memoryLimitBytes });
       expect(bad.status).toBe(400);
     }
     expect(exec.start).toHaveBeenCalledTimes(1);
   });
 
   it("starts a command for the calling session with its claimed quest", async () => {
-    const res = await post("/takode/exec", { host: "condor", command: "make", cwd: "~/repo" });
+    const res = await post("/takode/exec", { host: "cobalt", command: "make", cwd: "~/repo" });
     expect(res.status).toBe(201);
     expect(exec.start).toHaveBeenCalledWith({
       sessionId: "owner",
       sessionNum: 4,
       questId: "q-9",
-      host: "condor",
+      host: "cobalt",
       command: "make",
       pool: null,
       cwd: "~/repo",
@@ -116,17 +116,17 @@ describe("takode exec routes", () => {
   // A takode CLI from before --background was removed would return at once and
   // leave the command without a caller, which stops it; it is refused instead.
   it("refuses a background start from an old CLI", async () => {
-    const res = await post("/takode/exec", { host: "condor", command: "make", background: true });
+    const res = await post("/takode/exec", { host: "cobalt", command: "make", background: true });
     expect(res.status).toBe(400);
     expect(((await res.json()) as { error: string }).error).toContain("--background was removed");
     expect(exec.start).not.toHaveBeenCalled();
   });
 
   it("answers a refused start with its status and reason", async () => {
-    exec.start.mockRejectedValueOnce(new HostExecError(403, "Running commands on condor is turned off"));
-    const res = await post("/takode/exec", { host: "condor", command: "make" });
+    exec.start.mockRejectedValueOnce(new HostExecError(403, "Running commands on cobalt is turned off"));
+    const res = await post("/takode/exec", { host: "cobalt", command: "make" });
     expect(res.status).toBe(403);
-    expect(await res.json()).toEqual({ error: "Running commands on condor is turned off" });
+    expect(await res.json()).toEqual({ error: "Running commands on cobalt is turned off" });
     expect((await post("/takode/exec", { command: "make" })).status).toBe(400);
   });
 
@@ -153,12 +153,12 @@ describe("takode exec routes", () => {
     exec.wait.mockResolvedValue(job({ status: "queued", pool: "checks" }));
     exec.slotWait.mockImplementation(
       (_id: string, label: (sessionId: string) => string) =>
-        `checks@condor: place 1 in line, 1/1 slots held by ${label("owner")}`,
+        `checks@cobalt: place 1 in line, 1/1 slots held by ${label("owner")}`,
     );
     const body = await (await app.request("/api/takode/exec/jobs/x-1?wait=1")).json();
     expect(body).toMatchObject({
       job: { status: "queued" },
-      slotWait: "checks@condor: place 1 in line, 1/1 slots held by #4 (yours)",
+      slotWait: "checks@cobalt: place 1 in line, 1/1 slots held by #4 (yours)",
     });
     exec.wait.mockResolvedValue(job());
     exec.slotWait.mockReturnValue(null);
@@ -187,7 +187,7 @@ describe("takode exec routes", () => {
     expect(injected[0]!.text).toContain("$ make bench");
 
     await post("/takode/command-overrun", { ...overrun, jobId: "x-1" });
-    expect(injected[1]!.text).toContain("x-1 on condor");
+    expect(injected[1]!.text).toContain("x-1 on cobalt");
     expect(injected[1]!.text).toContain("takode exec logs x-1");
 
     exec.get.mockReturnValueOnce(job({ status: "queued", pool: "builds" }));

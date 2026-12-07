@@ -35,8 +35,8 @@ describe("ToolBlock multi-file Edit rendering", () => {
     // file's header or Open File target.
     window.history.replaceState({}, "", "/?takodeHost=vscode");
     const postMessageSpy = vi.spyOn(window.parent, "postMessage");
-    const leaderDispatchPath = "/Users/jiayiwei/Code/companion/.claude/skills/leader-dispatch/SKILL.md";
-    const questDesignPath = "/Users/jiayiwei/Code/companion/.claude/skills/quest-design/SKILL.md";
+    const leaderDispatchPath = "/Users/me/Code/companion/.claude/skills/leader-dispatch/SKILL.md";
+    const questDesignPath = "/Users/me/Code/companion/.claude/skills/quest-design/SKILL.md";
 
     const { container } = render(
       <ToolBlock
@@ -136,7 +136,7 @@ describe("ToolBlock multi-file Write rendering", () => {
                 "#!/usr/bin/env bash",
                 "set -uo pipefail",
                 "",
-                "EXP_ROOT=/mnt/vast/data/example/run",
+                "EXP_ROOT=/data/data/example/run",
                 'DATAGEN_LOG="$EXP_ROOT/logs/datagen.log"',
                 "",
                 "{",
@@ -213,8 +213,8 @@ describe("ToolBlock multi-file Write rendering", () => {
     // new-file diff with no per-file headers or Open File targets.
     window.history.replaceState({}, "", "/?takodeHost=vscode");
     const postMessageSpy = vi.spyOn(window.parent, "postMessage");
-    const configPath = "/Users/jiayiwei/Code/companion/web/src/config.ts";
-    const serverConfigPath = "/Users/jiayiwei/Code/companion/web/server/config.ts";
+    const configPath = "/Users/me/Code/companion/web/src/config.ts";
+    const serverConfigPath = "/Users/me/Code/companion/web/server/config.ts";
 
     const { container } = render(
       <ToolBlock

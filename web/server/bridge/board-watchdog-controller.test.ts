@@ -405,7 +405,7 @@ describe("Work Board stall check for background jobs", () => {
   // Claude session reports none.)
   const execJob = (startedAt: number): BackgroundTaskInfo => ({
     taskId: "x-802",
-    description: "Run eval on condor",
+    description: "Run eval on cobalt",
     startedAt,
   });
 
@@ -430,7 +430,7 @@ describe("Work Board stall check for background jobs", () => {
     expect(emitted).toHaveLength(1);
     expect(emitted[0]).toMatchObject({
       workerStatus: "disconnected",
-      reason: "worker disconnected with background job running over 30m (Run eval on condor)",
+      reason: "worker disconnected with background job running over 30m (Run eval on cobalt)",
       signature: `q-90|WORKING|background:x-802|since:${30 * MINUTE}`,
     });
   });
@@ -475,7 +475,7 @@ describe("Work Board stall check for background jobs", () => {
         worker: { sessionNum: 10 },
         holder: { sessionNum: 11, disconnected: true, backgroundJobs: [execJob(0)], backgroundChangedAt: 0 },
       },
-      { worker: { "builds@condor": ["holder"] } },
+      { worker: { "builds@cobalt": ["holder"] } },
     );
     sweepPastThreshold();
     expect(emitted).toHaveLength(0);
@@ -533,7 +533,7 @@ describe("Work Board stall check for background jobs", () => {
     );
     deps.getLeaseWaits = vi.fn((sessionId: string) =>
       sessionId === "worker"
-        ? [{ resourceKey: "lean@condor", holderSessionIds: ["worker"], position: 1, queuedAt: MINUTE }]
+        ? [{ resourceKey: "lean@cobalt", holderSessionIds: ["worker"], position: 1, queuedAt: MINUTE }]
         : [],
     );
     sweepBoardStallWarnings([leader], 40 * MINUTE, deps);
@@ -541,7 +541,7 @@ describe("Work Board stall check for background jobs", () => {
     expect(emitted).toHaveLength(1);
     expect(emitted[0]).toMatchObject({
       reason:
-        "worker queued for lean@condor for 42m 0s; lease holder #10 idle with background job running over 30m " +
+        "worker queued for lean@cobalt for 42m 0s; lease holder #10 idle with background job running over 30m " +
         "(takode lease run lean -- ./build.sh); the worker holds slots of it itself, so a command holding a slot " +
         "may be waiting for another (nested pool slots)",
       action: expect.stringContaining("stop a command that waits for a slot of a pool it already holds"),

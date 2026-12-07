@@ -79,7 +79,7 @@ function tab(questId: string, overrides: Partial<LeaderThreadTabsProjectionTab> 
 }
 
 const TAKODE = node("takode", "DevBox takode");
-const MSI = node("msi", "Daily Leader");
+const Acme = node("acme", "Daily Leader");
 const LEADERS: LeaderThreadsInput[] = [
   {
     node: TAKODE,
@@ -114,7 +114,7 @@ const LEADERS: LeaderThreadsInput[] = [
     userInteractionAt: { "q-1": 10, "q-4": 70, main: 40 },
   },
   {
-    node: MSI,
+    node: Acme,
     tabs: [tab("q-3", { completed: true, groupChangedAt: 30 })],
     runningQuestIds: [],
     threads: [],
@@ -133,7 +133,7 @@ describe("threadRows", () => {
         entry: { questId: "q-1", notification: {} },
         threadKey: "q-1",
       },
-      { kind: "unread", key: "u", sessionId: "msi", threadKey: "q-3" },
+      { kind: "unread", key: "u", sessionId: "acme", threadKey: "q-3" },
       // Main's answer waits in the leader log.
       { kind: "unread", key: "m", sessionId: "takode", threadKey: "main" },
     ];
@@ -178,7 +178,7 @@ describe("threadRows with thread statuses", () => {
       updatedAt: 1,
     });
     const input: LeaderThreadsInput = {
-      node: MSI,
+      node: Acme,
       tabs: [tab("q-3", { completed: true }), tab("q-5", { completed: true })],
       runningQuestIds: [],
       threads: [
@@ -186,7 +186,7 @@ describe("threadRows with thread statuses", () => {
           id: "cc",
           key: "topic:cc",
           name: "Waiting on a side quest",
-          leaderId: "msi",
+          leaderId: "acme",
           createdAt: 1,
           activityAt: 1,
           status: status("topic:cc", "waiting"),
@@ -236,7 +236,7 @@ describe("leaderCounts", () => {
         timestamp: 6,
       },
       // Another leader's answer doesn't count here.
-      { kind: "unread", key: "u5", sessionId: "msi", threadKey: "q-3", timestamp: 7 },
+      { kind: "unread", key: "u5", sessionId: "acme", threadKey: "q-3", timestamp: 7 },
       // Nor a Notify Me result: the status row doesn't put it under Unread (Jiayi, Nov 3: Daily
       // Leader's row showed 2 blue for two tracked results while its status row had no Unread).
       { kind: "notify-me", key: "t1", sessionId: "takode", entry: {}, threadKey: "q-4", timestamp: 8 },
@@ -308,11 +308,11 @@ describe("threadRows across leaders", () => {
     const rows = threadRows(
       [
         { node: TAKODE, tabs: [tab("q-7", { ownership: "other-leader" })], runningQuestIds: [], threads: [] },
-        { node: MSI, tabs: [tab("q-7", { ownership: "own" })], runningQuestIds: [], threads: [] },
+        { node: Acme, tabs: [tab("q-7", { ownership: "own" })], runningQuestIds: [], threads: [] },
       ],
       [],
     );
-    expect(rows.map((row) => [row.threadKey, row.leader.leader.id])).toEqual([["q-7", "msi"]]);
+    expect(rows.map((row) => [row.threadKey, row.leader.leader.id])).toEqual([["q-7", "acme"]]);
   });
 });
 
@@ -516,14 +516,14 @@ describe("SidebarThreadsMode", () => {
       />,
     );
     fireEvent.contextMenu(screen.getAllByTestId("threads-mode-leader")[1]!, { clientX: 5, clientY: 6 });
-    expect(onContextMenu).toHaveBeenCalledWith(expect.objectContaining({ clientX: 5, clientY: 6 }), "msi");
+    expect(onContextMenu).toHaveBeenCalledWith(expect.objectContaining({ clientX: 5, clientY: 6 }), "acme");
     view.rerender(
       <SidebarThreadsMode
         data={{ leaders: LEADERS, others: [] }}
         currentSessionId={null}
         onOpened={() => {}}
         otherSessions={() => null}
-        sessionRowProps={{ ...(sessionRowProps as object), editingSessionId: "msi", editingName: "Daily" } as never}
+        sessionRowProps={{ ...(sessionRowProps as object), editingSessionId: "acme", editingName: "Daily" } as never}
       />,
     );
     expect((screen.getByTestId("threads-mode-leader-rename") as HTMLInputElement).value).toBe("Daily");
@@ -546,7 +546,7 @@ describe("SidebarThreadsMode", () => {
     const row = screen.getAllByTestId("threads-mode-leader")[1]!;
     expect(row.getAttribute("title")).toBeNull();
     fireEvent.mouseEnter(row);
-    expect(onHoverStart).toHaveBeenCalledWith("msi", expect.anything());
+    expect(onHoverStart).toHaveBeenCalledWith("acme", expect.anything());
     fireEvent.mouseLeave(row);
     expect(onHoverEnd).toHaveBeenCalled();
   });

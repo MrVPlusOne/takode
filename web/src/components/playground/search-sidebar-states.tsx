@@ -80,7 +80,7 @@ const PLAYGROUND_RECENT_ASKS_RESPONSE: RecentAskBundlesResponse = {
       sessionSpaceName: "Takode",
       ownerThreadKey: "q-1927",
       questId: "q-1927",
-      questTitle: "Inspect Parsewave batch and build viewer",
+      questTitle: "Inspect Northwind batch and build viewer",
       questStatus: "in_progress",
       firstAskedAt: Date.now() - 18 * 60_000,
       lastAskedAt: Date.now() - 18 * 60_000,

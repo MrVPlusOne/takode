@@ -221,8 +221,8 @@ Sessions can run commands on any machine with a Takode node, whatever machine
 they run on themselves, with `takode exec` (see `takode exec --help`):
 
 ```bash
-takode exec --host fv-agent-host --cwd '~/repo' -- 'git status --short'
-takode exec --host fv-agent-host --memory-limit 64G -- 'cd ~/images && make build'
+takode exec --host cobalt-agent-host --cwd '~/repo' -- 'git status --short'
+takode exec --host cobalt-agent-host --memory-limit 64G -- 'cd ~/images && make build'
 takode exec status x-12; takode exec logs x-12; takode exec kill x-12
 ```
 
@@ -321,10 +321,10 @@ slot frees up; its slot is freed when it ends, is stopped, or its caller goes
 away. A leader sets the pool's size:
 
 ```bash
-takode lease configure lean-checks@fv-agent-host --capacity 48
-takode exec --host fv-agent-host --pool lean-checks -- 'bash ~/pipeline/lean.sh Task.lean'
+takode lease configure lean-checks@cobalt-agent-host --capacity 48
+takode exec --host cobalt-agent-host --pool lean-checks -- 'bash ~/pipeline/lean.sh Task.lean'
 takode exec --pool lean-checks -- 'bash ~/pipeline/lean.sh Task.lean'
-takode lease status lean-checks@fv-agent-host
+takode lease status lean-checks@cobalt-agent-host
 ```
 
 Without `--host`, the command can run on any machine where the pool has a

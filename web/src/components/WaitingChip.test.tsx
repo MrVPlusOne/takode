@@ -197,7 +197,7 @@ describe("WaitingChip", () => {
               originalSpec: "5m",
               check: {
                 command: "cat w1.status; grep -q passed w1.status",
-                host: "condor",
+                host: "cobalt",
                 wakeEvery: 10,
                 checksSinceWake: 7,
                 lastResult: { at: Date.now() - 120_000, exitCode: 1, output: "old line\nbaking 227/337\n" },
@@ -210,7 +210,7 @@ describe("WaitingChip", () => {
     render(<WaitingChip sessionId="s1" />);
     fireEvent.click(screen.getByRole("button"));
     const check = screen.getByTestId("timer-check");
-    expect(check).toHaveTextContent("Checks on condor: cat w1.status; grep -q passed w1.status");
+    expect(check).toHaveTextContent("Checks on cobalt: cat w1.status; grep -q passed w1.status");
     expect(check).toHaveTextContent("Last check 2m ago: not yet (exit 1)");
     expect(check).toHaveTextContent("or after 3 more checks");
     expect(check).toHaveTextContent("baking 227/337");

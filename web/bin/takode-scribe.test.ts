@@ -8,7 +8,7 @@ import { formatScribeStatus, parseHomeLineInput, type ScribeStatusResponse } fro
  */
 
 const STATUS: ScribeStatusResponse = {
-  leader: { sessionId: "leader-1", sessionNum: 2957, space: "MSI" },
+  leader: { sessionId: "leader-1", sessionNum: 2957, space: "Acme" },
   enabled: true,
   topics: 9,
   scribe: {
@@ -16,16 +16,16 @@ const STATUS: ScribeStatusResponse = {
     paused: true,
     instructions: "One topic per training run.",
   },
-  suggestions: [{ id: "s1", topicId: "t1", topicName: "Interview with Qi Chen", name: "Interviews", at: 0 }],
+  suggestions: [{ id: "s1", topicId: "t1", topicName: "Interview with Lea Wong", name: "Interviews", at: 0 }],
 };
 
 describe("formatScribeStatus", () => {
   it("names the Scribe, its spend, the instructions and waiting renames", () => {
     expect(formatScribeStatus(STATUS).split("\n")).toEqual([
-      "Topics for #2957 (space MSI): 9 topics",
+      "Topics for #2957 (space Acme): 9 topics",
       "Scribe #3146: Up to date (paused)",
       'Instructions: "One topic per training run."',
-      'Waiting for the user: rename "Interview with Qi Chen" to "Interviews"',
+      'Waiting for the user: rename "Interview with Lea Wong" to "Interviews"',
     ]);
   });
 

@@ -114,8 +114,8 @@ See [Dependency and Install Policy](docs/dependency-policy.md) for the contribut
 - In Codex tool calls, prefer a non-login shell (`login: false`) for command execution. In this environment, login shells can drop `~/.bun/bin` and `~/.nvm/.../bin` from `PATH`.
 - Before running tests/builds, verify runtime availability with `command -v bun && bun --version` (and optionally `command -v node && node -v`).
 - If PATH is still wrong, use absolute binaries as a fallback:
-  - `/home/jiayiwei/.bun/bin/bun`
-  - `/home/jiayiwei/.nvm/versions/node/v22.21.1/bin/node`
+  - `~/.bun/bin/bun`
+  - `~/.nvm/versions/node/<version>/bin/node`
 
 ## Testing
 

@@ -7,8 +7,8 @@ import { threadNameFromMessage } from "./thread-names.js";
  */
 describe("threadNameFromMessage", () => {
   it("takes the first words of the first line with text, cut at a word", () => {
-    expect(threadNameFromMessage("Quick question: why can't Lingxiao's Claude use web search with Copilot?")).toBe(
-      "Quick question: why can't Lingxiao's Claude use…",
+    expect(threadNameFromMessage("Quick question: why can't Shuyao's Claude use web search with Copilot?")).toBe(
+      "Quick question: why can't Shuyao's Claude use…",
     );
     expect(threadNameFromMessage("\n\n## Phone can't reach Takode\nSafari says the server stopped")).toBe(
       "Phone can't reach Takode",

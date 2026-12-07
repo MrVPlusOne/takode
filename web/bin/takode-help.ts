@@ -550,8 +550,8 @@ Examples:
   takode timer create "Check build health" --desc "Inspect the latest failing shard if red." --in 30m
   takode timer create "Deploy reminder" --at 3pm
   takode timer create "Refresh context" --desc "Summarize new blockers since the last run." --every 10m
-  takode timer create "Wave 1 at Harbor" --every 5m --host condor --check 'grep -q "harbor: passed" ~/logs/build.log' --desc "Launch the GPT-5.6 run on wave 1."
-  takode timer create "Condor load high" --every 10m --host condor --check 'awk "{exit !(\\$1 > 60)}" /proc/loadavg' --wake-every 12
+  takode timer create "Wave 1 at Harbor" --every 5m --host cobalt --check 'grep -q "harbor: passed" ~/logs/build.log' --desc "Launch the GPT-5.6 run on wave 1."
+  takode timer create "Cobalt load high" --every 10m --host cobalt --check 'awk "{exit !(\\$1 > 60)}" /proc/loadavg' --wake-every 12
 `;
 
 const TIMER_LIST_HELP = `Usage: takode timer list

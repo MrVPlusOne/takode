@@ -23,7 +23,7 @@ describe("held resource lease slots", () => {
     ),
     invalidateSessionNavigation: vi.fn(),
   };
-  const hold = (holderId: string, resourceKeys = ["checks@condor"], callerSessionId = "worker", ttlMs = 60_000) =>
+  const hold = (holderId: string, resourceKeys = ["checks@cobalt"], callerSessionId = "worker", ttlMs = 60_000) =>
     manager.hold({ resourceKeys, holderId, callerSessionId, purpose: `check ${holderId}`, ttlMs });
 
   beforeEach(() => {
@@ -44,10 +44,10 @@ describe("held resource lease slots", () => {
   // gets a slot per running command, up to capacity, and the next one waits
   // in line; promotion wakes the waiting caller without messaging the session.
   it("gives one session a slot per command and promotes a waiter without messaging the session", async () => {
-    await manager.configure("checks@condor", 2);
+    await manager.configure("checks@cobalt", 2);
     expect(await hold("run:a")).toMatchObject({ status: "held", lease: { slot: 1, holderId: "run:a" } });
     expect(await hold("run:b")).toMatchObject({ status: "held", lease: { slot: 2 } });
-    expect(await hold("run:c")).toEqual({ status: "queued", resourceKeys: ["checks@condor"], position: 1 });
+    expect(await hold("run:c")).toEqual({ status: "queued", resourceKeys: ["checks@cobalt"], position: 1 });
     // Asking again for a holder reports where it stands instead of taking another slot.
     expect(await hold("run:a")).toMatchObject({ status: "held", lease: { slot: 1 } });
 
@@ -60,7 +60,7 @@ describe("held resource lease slots", () => {
     await hold("run:e");
     expect(manager.getLeaseWaits("worker")).toEqual([
       // Its earliest command in line sets how long it has waited.
-      { resourceKey: "checks@condor", holderSessionIds: ["worker"], position: 1, queuedAt: Date.now() },
+      { resourceKey: "checks@cobalt", holderSessionIds: ["worker"], position: 1, queuedAt: Date.now() },
     ]);
   });
 
@@ -68,16 +68,16 @@ describe("held resource lease slots", () => {
   // commands does not make `acquire` report the session as already holding,
   // and session-level renew/release/withdraw never touch a command's slot.
   it("keeps a session's own lease separate from the slots its commands hold", async () => {
-    await manager.configure("checks@condor", 3);
+    await manager.configure("checks@cobalt", 3);
     await hold("run:a");
-    const own = await manager.acquire({ resourceKey: "checks@condor", callerSessionId: "worker", purpose: "own" });
+    const own = await manager.acquire({ resourceKey: "checks@cobalt", callerSessionId: "worker", purpose: "own" });
     expect(own).toMatchObject({ status: "acquired", lease: { slot: 2 } });
-    expect(manager.holdsLease("checks@condor", "worker")).toBe(true);
-    await manager.release("checks@condor", "worker");
-    expect(manager.holdsLease("checks@condor", "worker")).toBe(false);
+    expect(manager.holdsLease("checks@cobalt", "worker")).toBe(true);
+    await manager.release("checks@cobalt", "worker");
+    expect(manager.holdsLease("checks@cobalt", "worker")).toBe(false);
     // Only the command's slot is left; releasing it by slot without force is refused.
-    await expect(manager.release("checks@condor", "worker")).rejects.toThrow(/No active lease|Only/);
-    await expect(manager.release("checks@condor", "worker", false, 1)).rejects.toThrow(/held by a running command/);
+    await expect(manager.release("checks@cobalt", "worker")).rejects.toThrow(/No active lease|Only/);
+    await expect(manager.release("checks@cobalt", "worker", false, 1)).rejects.toThrow(/held by a running command/);
     expect(await manager.waitHold("run:a", "gone", 0)).toMatchObject({ status: "held" });
   });
 
@@ -85,20 +85,20 @@ describe("held resource lease slots", () => {
   // and takes the first slot that frees, leaving the other lines in the same
   // step, so it never holds two slots or blocks a line it no longer needs.
   it("waits in several pools and takes the first slot that frees, leaving the other lines", async () => {
-    await manager.configure("checks@condor", 1);
-    await manager.configure("checks@condor2", 1);
-    await hold("run:x", ["checks@condor"], "other");
-    await hold("run:y", ["checks@condor2"], "other");
-    const both = ["checks@condor", "checks@condor2"];
+    await manager.configure("checks@cobalt", 1);
+    await manager.configure("checks@cobalt2", 1);
+    await hold("run:x", ["checks@cobalt"], "other");
+    await hold("run:y", ["checks@cobalt2"], "other");
+    const both = ["checks@cobalt", "checks@cobalt2"];
     expect(await hold("run:a", both)).toEqual({ status: "queued", resourceKeys: both, position: 1 });
     expect(await hold("run:b", both)).toMatchObject({ status: "queued", position: 2 });
 
     await manager.releaseHold("run:y", "other");
     expect(await manager.waitHold("run:a", "queued", 0)).toMatchObject({
       status: "held",
-      lease: { resourceKey: "checks@condor2" },
+      lease: { resourceKey: "checks@cobalt2" },
     });
-    // run:a left condor's line, so run:b is now first there.
+    // run:a left cobalt's line, so run:b is now first there.
     expect(await manager.waitHold("run:b", "gone", 0)).toEqual({
       status: "queued",
       resourceKeys: both,
@@ -107,29 +107,29 @@ describe("held resource lease slots", () => {
     await manager.releaseHold("run:x", "other");
     expect(await manager.waitHold("run:b", "queued", 0)).toMatchObject({
       status: "held",
-      lease: { resourceKey: "checks@condor" },
+      lease: { resourceKey: "checks@cobalt" },
     });
-    expect((await manager.getStatus("checks@condor")).waiters).toEqual([]);
-    expect((await manager.getStatus("checks@condor2")).waiters).toEqual([]);
+    expect((await manager.getStatus("checks@cobalt")).waiters).toEqual([]);
+    expect((await manager.getStatus("checks@cobalt2")).waiters).toEqual([]);
   });
 
   // With free slots on several machines, the command goes where most are free.
   it("starts on the pool with the most free slots", async () => {
-    await manager.configure("checks@condor", 4);
-    await manager.configure("checks@condor2", 8);
-    expect(await hold("run:a", ["checks@condor", "checks@condor2"])).toMatchObject({
+    await manager.configure("checks@cobalt", 4);
+    await manager.configure("checks@cobalt2", 8);
+    expect(await hold("run:a", ["checks@cobalt", "checks@cobalt2"])).toMatchObject({
       status: "held",
-      lease: { resourceKey: "checks@condor2" },
+      lease: { resourceKey: "checks@cobalt2" },
     });
   });
 
   // Liveness: a command's slot and its place in line last only as long as
   // their caller renews them, so a caller that died frees both on its own.
   it("frees the slot and the place in line of a holder that stops renewing", async () => {
-    await manager.configure("checks@condor", 1);
-    await hold("run:a", ["checks@condor"], "worker", 10_000);
-    await hold("run:b", ["checks@condor"], "worker", 10_000);
-    await hold("run:c", ["checks@condor"], "worker", 10_000);
+    await manager.configure("checks@cobalt", 1);
+    await hold("run:a", ["checks@cobalt"], "worker", 10_000);
+    await hold("run:b", ["checks@cobalt"], "worker", 10_000);
+    await hold("run:c", ["checks@cobalt"], "worker", 10_000);
     vi.setSystemTime(Date.now() + 8_000);
     await manager.renewHold("run:a", "worker");
     await manager.renewHold("run:c", "worker");
@@ -147,10 +147,10 @@ describe("held resource lease slots", () => {
 
   // A leader can still recover a slot; the command's waiting caller learns it lost it.
   it("lets a leader force-release a held slot and wakes its holder", async () => {
-    await manager.configure("checks@condor", 2);
+    await manager.configure("checks@cobalt", 2);
     await hold("run:a");
     const waiting = manager.waitHold("run:a", "held", 30_000);
-    await manager.release("checks@condor", "leader", true, 1);
+    await manager.release("checks@cobalt", "leader", true, 1);
     await expect(waiting).resolves.toEqual({ status: "gone" });
   });
 
@@ -158,7 +158,7 @@ describe("held resource lease slots", () => {
     await hold("run:a");
     await expect(manager.renewHold("run:a", "intruder")).rejects.toThrow(/another session/);
     await expect(manager.releaseHold("run:a", "intruder")).rejects.toThrow(/another session/);
-    await expect(hold("run:a", ["checks@condor"], "intruder")).rejects.toThrow(/another session/);
+    await expect(hold("run:a", ["checks@cobalt"], "intruder")).rejects.toThrow(/another session/);
   });
 
   // Server components (takode exec) own holders by prefix: they get a callback
@@ -170,24 +170,24 @@ describe("held resource lease slots", () => {
     await hold("exec:x-1");
     await manager.releaseHold("run:a", "worker");
     await vi.runOnlyPendingTimersAsync();
-    expect(promoted).toMatchObject([{ holderId: "exec:x-1", resourceKey: "checks@condor", slot: 1 }]);
+    expect(promoted).toMatchObject([{ holderId: "exec:x-1", resourceKey: "checks@cobalt", slot: 1 }]);
   });
 
   // A command waiting in line prints this description now and then, so a long
   // wait shows who holds the pool and that no slot has moved: what a nested-slot
   // deadlock (every slot held by the waiting session's own outer commands) looks like.
   it("describes a waiting command's place, the pool's holders and the time since a slot changed hands", async () => {
-    await manager.configure("checks@condor", 3);
+    await manager.configure("checks@cobalt", 3);
     const hour = 60 * 60_000;
-    await hold("run:a", ["checks@condor"], "worker", hour);
-    await hold("run:b", ["checks@condor"], "worker", hour);
-    await hold("run:other", ["checks@condor"], "other-worker", hour);
+    await hold("run:a", ["checks@cobalt"], "worker", hour);
+    await hold("run:b", ["checks@cobalt"], "worker", hour);
+    await hold("run:other", ["checks@cobalt"], "other-worker", hour);
     vi.setSystemTime(Date.now() + 12 * 60_000);
     await hold("run:c");
     const label = (sessionId: string) => (sessionId === "worker" ? "#7 (yours)" : "#8");
 
     expect(manager.describeHoldWait("run:c", Date.now(), label)).toBe(
-      "checks@condor: place 1 in line, 3/3 slots held by #7 (yours) x2, #8, none changed hands for 12m 0s",
+      "checks@cobalt: place 1 in line, 3/3 slots held by #7 (yours) x2, #8, none changed hands for 12m 0s",
     );
     // A command that holds its slot, or never asked for one, is not waiting.
     expect(manager.describeHoldWait("run:a", Date.now(), label)).toBeNull();
@@ -197,7 +197,7 @@ describe("held resource lease slots", () => {
   // Held slots and places in line survive a coordinator restart.
   it("keeps holders and the expiry of their places in line across a reload", async () => {
     await hold("run:a");
-    await hold("run:b", ["checks@condor"], "worker", 10_000);
+    await hold("run:b", ["checks@cobalt"], "worker", 10_000);
     await store.flushForTest();
     const reloaded = new ResourceLeaseManager(bridge, new ResourceLeaseStore("test", directory));
     expect(await reloaded.waitHold("run:a", "gone", 0)).toMatchObject({ status: "held" });

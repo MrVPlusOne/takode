@@ -23,12 +23,12 @@ describe("host outage alerts", () => {
 
   beforeEach(() => {
     clock = 1_000_000;
-    statuses = new Map([["condor", { online: true, lastSeenAt: clock, updating: false }]]);
+    statuses = new Map([["cobalt", { online: true, lastSeenAt: clock, updating: false }]]);
     sessions = [
-      { sessionId: "busy-a", sessionNum: 11, hostId: "condor", herdedBy: "leader-1" },
-      { sessionId: "idle-b", sessionNum: 12, hostId: "condor", herdedBy: "leader-1" },
-      { sessionId: "quest-c", sessionNum: 13, hostId: "condor", herdedBy: "leader-2" },
-      { sessionId: "unherded-d", sessionNum: 14, hostId: "condor" },
+      { sessionId: "busy-a", sessionNum: 11, hostId: "cobalt", herdedBy: "leader-1" },
+      { sessionId: "idle-b", sessionNum: 12, hostId: "cobalt", herdedBy: "leader-1" },
+      { sessionId: "quest-c", sessionNum: 13, hostId: "cobalt", herdedBy: "leader-2" },
+      { sessionId: "unherded-d", sessionNum: 14, hostId: "cobalt" },
       { sessionId: "local-e", sessionNum: 15, herdedBy: "leader-1" },
     ];
     held = new Map([
@@ -52,7 +52,7 @@ describe("host outage alerts", () => {
   /** The host goes silent: what each session had under way is noted then, as alert checks run on status changes. */
   function goSilent(): number {
     const silentAt = clock;
-    statuses.set("condor", { online: false, lastSeenAt: silentAt });
+    statuses.set("cobalt", { online: false, lastSeenAt: silentAt });
     alerts.check();
     return silentAt;
   }
@@ -74,8 +74,8 @@ describe("host outage alerts", () => {
         leaderId: "leader-1",
         event: "host_offline",
         data: {
-          hostId: "condor",
-          hostName: "condor-name",
+          hostId: "cobalt",
+          hostName: "cobalt-name",
           offlineSince: silentAt,
           sessions: [{ sessionId: "busy-a", sessionNum: 11, reasons: ["mid-turn", "1 message waiting"] }],
         },
@@ -84,8 +84,8 @@ describe("host outage alerts", () => {
         leaderId: "leader-2",
         event: "host_offline",
         data: {
-          hostId: "condor",
-          hostName: "condor-name",
+          hostId: "cobalt",
+          hostName: "cobalt-name",
           offlineSince: silentAt,
           sessions: [{ sessionId: "quest-c", sessionNum: 13, reasons: ["mid-turn", "q-7 in Work"], questId: "q-7" }],
           // Every listed session works on q-7, so the alert goes to that quest's thread.
@@ -98,15 +98,15 @@ describe("host outage alerts", () => {
     alerts.check();
     expect(events).toHaveLength(2);
 
-    statuses.set("condor", { online: true, lastSeenAt: clock });
+    statuses.set("cobalt", { online: true, lastSeenAt: clock });
     alerts.check();
     expect(events.slice(2)).toEqual([
       {
         leaderId: "leader-1",
         event: "host_online",
         data: {
-          hostId: "condor",
-          hostName: "condor-name",
+          hostId: "cobalt",
+          hostName: "cobalt-name",
           offlineForMs: clock - silentAt,
           sessions: [{ sessionId: "busy-a", sessionNum: 11, reasons: ["mid-turn", "1 message waiting"] }],
         },
@@ -115,8 +115,8 @@ describe("host outage alerts", () => {
         leaderId: "leader-2",
         event: "host_online",
         data: {
-          hostId: "condor",
-          hostName: "condor-name",
+          hostId: "cobalt",
+          hostName: "cobalt-name",
           offlineForMs: clock - silentAt,
           sessions: [{ sessionId: "quest-c", sessionNum: 13, reasons: ["mid-turn", "q-7 in Work"], questId: "q-7" }],
           questId: "q-7",
@@ -134,7 +134,7 @@ describe("host outage alerts", () => {
     goSilent();
     clock += 60 * 60_000;
     alerts.check();
-    statuses.set("condor", { online: true, lastSeenAt: clock });
+    statuses.set("cobalt", { online: true, lastSeenAt: clock });
     alerts.check();
     expect(events).toEqual([]);
   });
@@ -156,7 +156,7 @@ describe("host outage alerts", () => {
   it("sends no return notice for an outage that was never reported", () => {
     goSilent();
     clock += HOST_OFFLINE_ALERT_MS - 1;
-    statuses.set("condor", { online: true, lastSeenAt: clock });
+    statuses.set("cobalt", { online: true, lastSeenAt: clock });
     alerts.check();
     clock += HOST_OFFLINE_ALERT_MS;
     alerts.check();
@@ -169,7 +169,7 @@ describe("host outage alerts", () => {
     clock += HOST_OFFLINE_ALERT_MS;
     alerts.check();
     sessions = sessions.map((session) => (session.sessionId === "quest-c" ? { ...session, archived: true } : session));
-    statuses.set("condor", { online: true, lastSeenAt: clock });
+    statuses.set("cobalt", { online: true, lastSeenAt: clock });
     alerts.check();
     expect(events.filter((event) => event.event === "host_online").map((event) => event.leaderId)).toEqual([
       "leader-1",
@@ -179,7 +179,7 @@ describe("host outage alerts", () => {
   // A host the coordinator never heard from since it started (it was already
   // gone across a coordinator restart) counts as offline from the start.
   it("reports a host that never connected since the coordinator started", () => {
-    statuses.set("condor", { online: false, lastSeenAt: null });
+    statuses.set("cobalt", { online: false, lastSeenAt: null });
     clock += HOST_OFFLINE_ALERT_MS;
     alerts.check();
     expect(events.map((event) => [event.leaderId, event.event])).toEqual([
@@ -192,12 +192,12 @@ describe("host outage alerts", () => {
   // reported only if it is still away once the update stops counting as in flight.
   it("stays quiet while the host restarts for an update", () => {
     const silentAt = clock;
-    statuses.set("condor", { online: false, lastSeenAt: silentAt, updating: true });
+    statuses.set("cobalt", { online: false, lastSeenAt: silentAt, updating: true });
     clock += 10 * 60_000;
     alerts.check();
     expect(events).toEqual([]);
 
-    statuses.set("condor", { online: false, lastSeenAt: silentAt, updating: false });
+    statuses.set("cobalt", { online: false, lastSeenAt: silentAt, updating: false });
     alerts.check();
     expect(events.map((event) => event.event)).toEqual(["host_offline", "host_offline"]);
   });
@@ -210,7 +210,7 @@ describe("host outage alerts", () => {
     clock += HOST_OFFLINE_ALERT_MS;
     alerts.check();
     held.delete("busy-a");
-    statuses.set("condor", { online: true, lastSeenAt: clock });
+    statuses.set("cobalt", { online: true, lastSeenAt: clock });
     alerts.check();
     const returns = events.filter((event) => event.event === "host_online");
     expect(returns.map((event) => [event.leaderId, event.data.quiet])).toEqual([

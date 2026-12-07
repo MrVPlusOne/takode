@@ -66,7 +66,7 @@ const DETAIL: ArtifactDetail = {
   id: "a1",
   kind: "report",
   title: "The Rocq proof eval, explained",
-  space: "MSI",
+  space: "Acme",
   sessionId: "leader-1",
   threadKey: "q-2925",
   createdAt: NOW,
@@ -193,7 +193,7 @@ describe("an artifact's side chat", () => {
     }
   });
 
-  // A worker's report opened on its own (Lingxiao, Nov 25): it used to offer no Comment at all.
+  // A worker's report opened on its own (Shuyao, Nov 25): it used to offer no Comment at all.
   // Its comments go to the worker's own message box, as they do in the worker's conversation.
   it("comments on a worker's artifact in the worker's own conversation", async () => {
     listSource({ isOrchestrator: false });

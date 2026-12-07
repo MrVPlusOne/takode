@@ -15,7 +15,7 @@ stream create "AI judging" --summary "4-lane monitor active" --tags "ml,judging"
 stream list
 stream show ai-judging
 stream update ai-judging --type decision --entry "Use four judging lanes" --source session:989:3202
-stream update ai-judging --type artifact --entry "Canonical output path recorded" --artifact /mnt/vast/path/output.lance
+stream update ai-judging --type artifact --entry "Canonical output path recorded" --artifact /data/path/output.lance
 stream archive ai-judging --reason "Project complete"
 stream search "Nebius schema"
 stream dashboard 23b-war-room

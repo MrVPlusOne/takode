@@ -206,12 +206,12 @@ describe("artifacts in the feed", () => {
     render(
       <MarkdownContent
         text={
-          "```draft\ntitle: Note\nto: [#ws-bc-coding thread](https://x.slack.com/archives/C1/p17)\n---\nHi Dan\n```"
+          "```draft\ntitle: Note\nto: [#coding-team thread](https://x.slack.com/archives/C1/p17)\n---\nHi Rosa\n```"
         }
       />,
     );
     const link = screen.getByTestId("draft-post-destination");
-    expect(link).toHaveTextContent("Post in #ws-bc-coding thread");
+    expect(link).toHaveTextContent("Post in #coding-team thread");
     expect(link).toHaveAttribute("href", "https://x.slack.com/archives/C1/p17");
     expect(link).toHaveAttribute("target", "_blank");
     // The header line isn't part of the message.

@@ -2,9 +2,9 @@ import { parseFileReadCommand } from "./terminal-command-preview.js";
 
 describe("parseFileReadCommand", () => {
   it("recognizes a clear sed range read", () => {
-    expect(parseFileReadCommand("sed -n '1,160p' /Users/jiayiwei/Code/HQ/.claude/skills/check/SKILL.md")).toEqual({
+    expect(parseFileReadCommand("sed -n '1,160p' /Users/me/Code/notes/.claude/skills/check/SKILL.md")).toEqual({
       commandName: "sed",
-      filePath: "/Users/jiayiwei/Code/HQ/.claude/skills/check/SKILL.md",
+      filePath: "/Users/me/Code/notes/.claude/skills/check/SKILL.md",
     });
   });
 

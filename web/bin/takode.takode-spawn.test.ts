@@ -251,7 +251,7 @@ describe("takode spawn", () => {
   });
 
   it("preserves leader worktree port target when explicit cwd is the leader worktree", async () => {
-    const leaderWorktree = "/Users/jiayiwei/.companion/worktrees/yolo/main-wt-5892";
+    const leaderWorktree = "/Users/me/.companion/worktrees/trainer/main-wt-5892";
     const createBodies: JsonObject[] = [];
     const server = createServer(async (req, res) => {
       const method = req.method || "";
@@ -259,22 +259,22 @@ describe("takode spawn", () => {
 
       if (method === "GET" && url === "/api/takode/me") {
         res.writeHead(200, { "content-type": "application/json" });
-        res.end(JSON.stringify({ sessionId: "leader-yolo-worktree", isOrchestrator: true }));
+        res.end(JSON.stringify({ sessionId: "leader-trainer-worktree", isOrchestrator: true }));
         return;
       }
 
-      if (method === "GET" && url === "/api/sessions/leader-yolo-worktree") {
+      if (method === "GET" && url === "/api/sessions/leader-trainer-worktree") {
         res.writeHead(200, { "content-type": "application/json" });
         res.end(
           JSON.stringify({
-            sessionId: "leader-yolo-worktree",
+            sessionId: "leader-trainer-worktree",
             sessionNum: 2078,
             name: "QA Data Leader",
             permissionMode: "codex-full-access",
             backendType: "codex",
             cwd: leaderWorktree,
             isWorktree: true,
-            repoRoot: "/Users/jiayiwei/Code/yolo",
+            repoRoot: "/Users/me/Code/trainer",
             branch: "main",
             actualBranch: "main-wt-5892",
             gitBranch: "main-wt-5892",
@@ -286,20 +286,20 @@ describe("takode spawn", () => {
       if (method === "POST" && url === "/api/sessions/create") {
         createBodies.push(await readJson(req));
         res.writeHead(200, { "content-type": "application/json" });
-        res.end(JSON.stringify({ sessionId: "worker-yolo-worktree" }));
+        res.end(JSON.stringify({ sessionId: "worker-trainer-worktree" }));
         return;
       }
 
-      if (method === "GET" && url === "/api/sessions/worker-yolo-worktree/info") {
+      if (method === "GET" && url === "/api/sessions/worker-trainer-worktree/info") {
         res.writeHead(200, { "content-type": "application/json" });
         res.end(
           JSON.stringify({
-            sessionId: "worker-yolo-worktree",
+            sessionId: "worker-trainer-worktree",
             sessionNum: 2097,
             name: "Build V0 QA extraction pipeline",
             state: "running",
             backendType: "codex",
-            cwd: "/Users/jiayiwei/.companion/worktrees/yolo/main-wt-5892-wt-6573",
+            cwd: "/Users/me/.companion/worktrees/trainer/main-wt-5892-wt-6573",
             createdAt: Date.now(),
             cliConnected: true,
             isGenerating: false,
@@ -321,8 +321,8 @@ describe("takode spawn", () => {
 
     const result = await runTakode(["spawn", "--port", String(port), "--cwd", leaderWorktree], {
       ...process.env,
-      COMPANION_SESSION_ID: "leader-yolo-worktree",
-      COMPANION_AUTH_TOKEN: "auth-yolo-worktree",
+      COMPANION_SESSION_ID: "leader-trainer-worktree",
+      COMPANION_AUTH_TOKEN: "auth-trainer-worktree",
     });
 
     server.close();
@@ -333,13 +333,13 @@ describe("takode spawn", () => {
       backend: "codex",
       cwd: leaderWorktree,
       useWorktree: true,
-      createdBy: "leader-yolo-worktree",
+      createdBy: "leader-trainer-worktree",
       branch: "main-wt-5892",
       worktreePortTarget: {
-        repoRoot: "/Users/jiayiwei/Code/yolo",
+        repoRoot: "/Users/me/Code/trainer",
         branch: "main-wt-5892",
         worktreePath: leaderWorktree,
-        sourceSessionId: "leader-yolo-worktree",
+        sourceSessionId: "leader-trainer-worktree",
         sourceSessionNum: 2078,
         sourceLabel: "#2078 QA Data Leader",
       },

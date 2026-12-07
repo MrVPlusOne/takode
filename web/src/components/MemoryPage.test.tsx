@@ -87,12 +87,12 @@ function spacesResponseWithMsi(): MemorySpacesResponse {
       base.spaces[0],
       {
         slug: "prod",
-        root: "/Users/test/.companion/memory/prod/MSI",
+        root: "/Users/test/.companion/memory/prod/Acme",
         current: false,
         initialized: true,
         authoredDirs: ["current"],
         hasAuthoredData: true,
-        sessionSpaceSlug: "MSI",
+        sessionSpaceSlug: "Acme",
         serverId: "server-test",
       },
       base.spaces[1],
@@ -381,14 +381,14 @@ describe("MemoryPage", () => {
     mockListMemorySpaces.mockResolvedValue(spacesResponse());
     mockGetMemoryCatalog.mockImplementation((opts?: { root?: string }) => {
       if (opts?.root?.endsWith("/Other")) return Promise.resolve(otherCatalogResponse());
-      if (opts?.root?.endsWith("/MSI")) {
+      if (opts?.root?.endsWith("/Acme")) {
         const catalog = catalogResponse();
         return Promise.resolve({
           ...catalog,
           repo: {
             ...catalog.repo,
-            root: "/Users/test/.companion/memory/prod/MSI",
-            sessionSpaceSlug: "MSI",
+            root: "/Users/test/.companion/memory/prod/Acme",
+            sessionSpaceSlug: "Acme",
           },
         });
       }
@@ -535,13 +535,13 @@ describe("MemoryPage", () => {
   it("defaults to the last viewed session's explicit memory session space", async () => {
     mockListMemorySpaces.mockResolvedValueOnce(spacesResponseWithMsi());
     useStore.setState({
-      currentSessionId: "msi-session",
+      currentSessionId: "acme-session",
       sessions: new Map([
         [
-          "msi-session",
+          "acme-session",
           makeSession({
-            session_id: "msi-session",
-            memorySessionSpaceSlug: "MSI",
+            session_id: "acme-session",
+            memorySessionSpaceSlug: "Acme",
             treeGroupId: "default",
           }),
         ],
@@ -551,11 +551,11 @@ describe("MemoryPage", () => {
     render(<MemoryPage embedded />);
 
     await waitFor(() =>
-      expect(screen.getByLabelText("Memory space")).toHaveValue("/Users/test/.companion/memory/prod/MSI"),
+      expect(screen.getByLabelText("Memory space")).toHaveValue("/Users/test/.companion/memory/prod/Acme"),
     );
     await waitFor(() =>
       expect(mockGetMemoryCatalog).toHaveBeenLastCalledWith({
-        root: "/Users/test/.companion/memory/prod/MSI",
+        root: "/Users/test/.companion/memory/prod/Acme",
         recentLimit: 20,
       }),
     );
@@ -568,19 +568,19 @@ describe("MemoryPage", () => {
       sessions: new Map([["grouped-session", makeSession({ session_id: "grouped-session" })]]),
       treeGroups: [
         { id: "default", name: "Default" },
-        { id: "msi", name: "MSI" },
+        { id: "acme", name: "Acme" },
       ],
-      treeAssignments: new Map([["grouped-session", "msi"]]),
+      treeAssignments: new Map([["grouped-session", "acme"]]),
     });
 
     render(<MemoryPage embedded />);
 
     await waitFor(() =>
-      expect(screen.getByLabelText("Memory space")).toHaveValue("/Users/test/.companion/memory/prod/MSI"),
+      expect(screen.getByLabelText("Memory space")).toHaveValue("/Users/test/.companion/memory/prod/Acme"),
     );
     await waitFor(() =>
       expect(mockGetMemoryCatalog).toHaveBeenLastCalledWith({
-        root: "/Users/test/.companion/memory/prod/MSI",
+        root: "/Users/test/.companion/memory/prod/Acme",
         recentLimit: 20,
       }),
     );
@@ -594,7 +594,7 @@ describe("MemoryPage", () => {
           "missing-space-session",
           makeSession({
             session_id: "missing-space-session",
-            memorySessionSpaceSlug: "MSI",
+            memorySessionSpaceSlug: "Acme",
           }),
         ],
       ]),
@@ -644,13 +644,13 @@ describe("MemoryPage", () => {
 
     act(() => {
       useStore.setState({
-        currentSessionId: "msi-session",
+        currentSessionId: "acme-session",
         sessions: new Map([
           [
-            "msi-session",
+            "acme-session",
             makeSession({
-              session_id: "msi-session",
-              memorySessionSpaceSlug: "MSI",
+              session_id: "acme-session",
+              memorySessionSpaceSlug: "Acme",
             }),
           ],
         ]),

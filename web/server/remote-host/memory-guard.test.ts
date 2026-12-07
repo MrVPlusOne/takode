@@ -218,7 +218,7 @@ describe("command memory limits", () => {
     { procId: "p-other", pid: 500, command: true },
   ];
 
-  // The Condor incident's fix: a command past its own limit goes whole, every
+  // The Cobalt incident's fix: a command past its own limit goes whole, every
   // group it spans, while the machine itself is nowhere near full (here the
   // machine's memory cannot even be read, as on macOS).
   it("kills all of a command once its processes use more than its limit", async () => {
@@ -295,7 +295,7 @@ describe("readMemoryUse", () => {
 
   const MEMINFO = "MemTotal:       1054867456 kB\nMemFree:        728760320 kB\nMemAvailable:   995098624 kB\n";
 
-  // The Condor incident: a node in a Slurm job on a hybrid cgroup machine. The
+  // The Cobalt incident: a node in a Slurm job on a hybrid cgroup machine. The
   // job's 800 GiB limit sits on the v1 memory controller; the `0::` group has
   // no memory files. Reading only v2 fell back to the machine's 1 TB, so the
   // guard never acted before the job's own OOM killer did.

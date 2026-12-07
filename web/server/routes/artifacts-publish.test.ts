@@ -33,15 +33,15 @@ async function setup() {
   const library = new ArtifactLibrary(store, {
     getSession: () => undefined,
     listSessions: () => [],
-    spaceFor: () => "MSI",
+    spaceFor: () => "Acme",
     refreshConversation: () => {},
     onNewVersion: (version) => versionsTold.push(version.version),
   });
   const ctx = {
     resolveId: (raw: string) => raw,
-    authenticateTakodeCaller: () => ({ callerId: "msi-worker", caller: {} }),
+    authenticateTakodeCaller: () => ({ callerId: "acme-worker", caller: {} }),
     authenticateCompanionCallerOptional: () => null,
-    launcher: { listSessions: () => [{ sessionId: "msi-worker", herdedBy: "msi-leader" }] },
+    launcher: { listSessions: () => [{ sessionId: "acme-worker", herdedBy: "acme-leader" }] },
   } as unknown as RouteContext;
   return { app: createArtifactRoutes(ctx, () => library), store, versionsTold };
 }
@@ -74,7 +74,7 @@ describe("publishing a PowerPoint deck", () => {
     expect(response.status).toBe(201);
     const published = await response.json();
     // Titled by the file's name, so a revised deck keeps its history.
-    expect(published).toMatchObject({ kind: "deck", title: "Fv coding weekly", space: "MSI", threadKey: "q-7" });
+    expect(published).toMatchObject({ kind: "deck", title: "Fv coding weekly", space: "Acme", threadKey: "q-7" });
     expect(published).toMatchObject({ version: 1, added: true });
     expect(versionsTold).toEqual([1]);
 
@@ -83,7 +83,7 @@ describe("publishing a PowerPoint deck", () => {
     expect(listed.map((artifact) => artifact.id)).toEqual([published.id]);
     expect(listed[0]!.thumb).toBeTruthy();
     // It counts among the leader's artifacts, since its worker published it.
-    expect((await (await app.request("/artifacts?leader=msi-leader&kind=deck")).json()).total).toBe(1);
+    expect((await (await app.request("/artifacts?leader=acme-leader&kind=deck")).json()).total).toBe(1);
 
     const content = await (await app.request(`/artifacts/${published.id}/versions/1`)).json();
     expect(content).toMatchObject({ kind: "pptx", name: "fv_coding_weekly.pptx", bytes: DECK.length });

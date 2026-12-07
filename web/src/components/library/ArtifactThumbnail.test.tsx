@@ -21,7 +21,7 @@ function deck(excerpt: string): ArtifactSummary {
     id: "d1",
     kind: "deck",
     title: "Program verification evals",
-    space: "MSI",
+    space: "Acme",
     sessionId: "s1",
     threadKey: "q-1",
     createdAt: NOW,

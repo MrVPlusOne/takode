@@ -24,7 +24,7 @@ function space(id: string, counts: { running: number; permission: number; unread
 
 const SPACES = [
   space("takode", { running: 1, permission: 0, unread: 2 }),
-  space("msi", { running: 0, permission: 1, unread: 1 }),
+  space("acme", { running: 0, permission: 1, unread: 1 }),
 ];
 
 /** A tap, as on a phone: the button toggles the breakdown on touch. */

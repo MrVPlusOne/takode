@@ -99,7 +99,7 @@ export function usePlaygroundHandoffLeaderSession(): void {
         {
           sessionId: PLAYGROUND_HANDOFF_LEADER_SESSION_ID,
           state: "connected" as const,
-          cwd: "/home/coder/code/takode",
+          cwd: "/home/dev/code/takode",
           createdAt: Date.now() - 600_000,
           sessionNum: PLAYGROUND_HANDOFF_LEADER_SESSION_NUM,
           name: "DevBox Takode",

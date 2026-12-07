@@ -47,9 +47,8 @@ compatibility work, and document the reason in the quest or commit notes.
 ## Configured Registries and Proxies
 
 Many machines install packages through a configured registry, such as a company
-npm proxy or mirror set in `.npmrc` or `bunfig.toml` (a Microsoft npm proxy is
-one example). Such a registry is part of the machine's safety setup, and it can
-lag public releases by days.
+npm proxy or mirror set in `.npmrc` or `bunfig.toml`. Such a registry is part
+of the machine's safety setup, and it can lag public releases by days.
 
 - Install through the configured registry. Do not bypass it with `--registry`,
   `NPM_CONFIG_REGISTRY` or tool settings pointing elsewhere to get a version it

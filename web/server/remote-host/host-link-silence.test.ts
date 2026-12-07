@@ -4,7 +4,7 @@ import { HostLinkManager, type HostLinkSocket } from "./host-link-manager.js";
 /**
  * A host that vanishes without its connection closing: a relay or tunnel in
  * between keeps its own end open, so the coordinator's socket stays up and
- * its sends succeed. This is how the Condor host disappeared when Slurm moved
+ * its sends succeed. This is how the Cobalt host disappeared when Slurm moved
  * its job to another node.
  */
 describe("host link silence", () => {

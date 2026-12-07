@@ -53,7 +53,7 @@ beforeEach(() => {
     ["leader-2", createSession("leader-2")],
   ]);
   quests = new Map([
-    ["q-25", { questId: "q-25", title: "77B failure modes", status: "in_progress", leaderSessionId: "leader-2" }],
+    ["q-25", { questId: "q-25", title: "70B failure modes", status: "in_progress", leaderSessionId: "leader-2" }],
     ["q-31", { questId: "q-31", title: "Board guard", status: "in_progress", leaderSessionId: "leader-1" }],
   ]);
   vi.spyOn(questStore, "getQuest").mockImplementation(

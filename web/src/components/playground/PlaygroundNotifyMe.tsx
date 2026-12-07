@@ -55,7 +55,7 @@ export function PlaygroundNotifyMe() {
         {/* A reminder set on a thread's strip: the icon button widens to say when, on one line. */}
         <div className="flex h-8 max-w-sm items-center gap-1.5 border-b border-cc-border/80 text-xs">
           <span className="min-w-0 flex-1 truncate font-medium text-cc-fg">
-            q-2944 Rebase the seeded-QA pipeline PR and fix regressions
+            q-2944 Rebase the synth-QA pipeline PR and fix regressions
           </span>
           <NotifyMeControlView
             enabled={false}

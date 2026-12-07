@@ -13,7 +13,7 @@ const AGENT_ADDED: TodoMutationProvenance = {
   actor: BRIEFING,
   authorization: { kind: "agent_direct" },
   at: HOURS_AGO(5),
-  source: "Slack group chat with Junhong, Oct 4",
+  source: "Slack group chat with Mira, Oct 4",
 };
 
 /** Changed by an agent under a standing approval it cited. */
@@ -81,7 +81,7 @@ function demoState(): TodoState {
       },
       {
         id: "td-32",
-        markdown: "Check whether Junhong's QA-grading PR still needs a review\nHe asked the group for a stamp.",
+        markdown: "Check whether Mira's QA-grading PR still needs a review\nHe asked the group for a stamp.",
         rank: 3072,
         categoryId: "cat-work",
         status: "done",
@@ -94,7 +94,7 @@ function demoState(): TodoState {
       },
       {
         id: "td-33",
-        markdown: "Review Junhong's QA mixture-weight PR 98888",
+        markdown: "Review Mira's QA mixture-weight PR 98888",
         rank: 4096,
         categoryId: "cat-work",
         status: "todo",
@@ -190,7 +190,7 @@ export function PlaygroundTodoLinkDemo() {
 
   return (
     <TodoLinkSourceContext.Provider value={source}>
-      <MarkdownContent text="To-dos: [Ship the export feature](todo:td-31) (doing, linked quest), [Reply to Alice about the offsite](todo:td-30) (overdue), [Check Junhong's QA-grading PR](todo:td-32) (added by an agent, marked done under a standing approval) and [Book the team dinner](todo:td-34) (archived). Older proposal links: [PR 98888 review](todo:tp-36) (opens the to-do it created) and [file the September expense report](todo:tp-35) (never added)." />
+      <MarkdownContent text="To-dos: [Ship the export feature](todo:td-31) (doing, linked quest), [Reply to Alice about the offsite](todo:td-30) (overdue), [Check Mira's QA-grading PR](todo:td-32) (added by an agent, marked done under a standing approval) and [Book the team dinner](todo:td-34) (archived). Older proposal links: [PR 98888 review](todo:tp-36) (opens the to-do it created) and [file the September expense report](todo:tp-35) (never added)." />
       <button
         type="button"
         onClick={() => setPageSheetOpen(true)}

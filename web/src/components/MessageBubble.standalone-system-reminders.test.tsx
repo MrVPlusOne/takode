@@ -220,7 +220,7 @@ describe("MessageBubble standalone system reminder messages", () => {
     // lines and run time; the chip keeps the command id, machine and outcome.
     const msg = makeMessage({
       content: [
-        "[Command finished] x-12 on condor1-cpu-takode: exit 2 after 3m 5s.",
+        "[Command finished] x-12 on cobalt-agent-host: exit 2 after 3m 5s.",
         "",
         "```text",
         "$ make images",
@@ -238,7 +238,7 @@ describe("MessageBubble standalone system reminder messages", () => {
     expect(chip.getAttribute("data-chip-kind")).toBe("command-finished");
     expect(chip.getAttribute("data-chip-tone")).toBe("attention");
     expect(chip.textContent).toContain("Command");
-    expect(chip.textContent).toContain("x-12 on condor1-cpu-takode");
+    expect(chip.textContent).toContain("x-12 on cobalt-agent-host");
     expect(chip.textContent).toContain("exit 2");
     expect(chip.textContent).not.toContain("missing base image");
 
@@ -566,12 +566,12 @@ describe("MessageBubble standalone system reminder messages", () => {
       content: formatSlackUpdatesNotice(
         [
           {
-            channelId: "C0AMX973N8P",
+            channelId: "C1DATAP01",
             threadTs: "1793914798.906149",
             label: "eval proposal",
             messages: [
-              { ts: "1794358314.762619", author: "Weixin Wu", time: "16:51 PST", text: "Let's do both." },
-              { ts: "1794358315.762619", author: "Weixin Wu", time: "16:52 PST", text: "Starting now." },
+              { ts: "1794358314.762619", author: "Omar Haddad", time: "16:51 PST", text: "Let's do both." },
+              { ts: "1794358315.762619", author: "Omar Haddad", time: "16:52 PST", text: "Starting now." },
             ],
             omitted: 1,
             introduce: false,
@@ -586,10 +586,10 @@ describe("MessageBubble standalone system reminder messages", () => {
 
     const chip = screen.getByTestId("standalone-system-reminder-chip");
     expect(chip.getAttribute("data-chip-kind")).toBe("slack-updates");
-    expect(chip.textContent).toContain("Slack updates · Weixin Wu");
-    expect(chip.textContent).not.toContain("Weixin Wu, Weixin Wu");
+    expect(chip.textContent).toContain("Slack updates · Omar Haddad");
+    expect(chip.textContent).not.toContain("Omar Haddad, Omar Haddad");
     expect(chip.textContent).toContain("3 new");
-    expect(chip.textContent).not.toContain("C0AMX973N8P");
+    expect(chip.textContent).not.toContain("C1DATAP01");
 
     fireEvent.click(chip);
     expect(screen.getByText(/Let's do both/)).toBeTruthy();

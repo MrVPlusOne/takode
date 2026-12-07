@@ -23,7 +23,7 @@ function summary(overrides: Partial<ArtifactSummary>): ArtifactSummary {
     id: "a1",
     kind: "post",
     title: "T7 thread update",
-    space: "MSI",
+    space: "Acme",
     sessionId: "s1",
     threadKey: "q-2713",
     createdAt: NOW,
@@ -84,7 +84,7 @@ beforeEach(() => {
             artifacts: [POST],
             total: 1,
             kinds: { figure: 1, post: 1 },
-            spaces: ["MSI", "Takode"],
+            spaces: ["Acme", "Takode"],
           }),
         );
       }
@@ -127,7 +127,7 @@ describe("LibraryPage", () => {
     fireEvent.click(screen.getByRole("tab", { name: "All" }));
     await waitFor(() => expect(requests.at(-1)).not.toContain("kind="));
     // All spaces are shown here, so cards name their space too.
-    expect(await screen.findByText(`Post · v3 · MSI · ${clock(NOW)}`)).toBeInTheDocument();
+    expect(await screen.findByText(`Post · v3 · Acme · ${clock(NOW)}`)).toBeInTheDocument();
 
     fireEvent.click(within(screen.getByTestId("library-artifact-card")).getByText("T7 thread update"));
     expect(await screen.findByText("Draft version 3")).toBeInTheDocument();

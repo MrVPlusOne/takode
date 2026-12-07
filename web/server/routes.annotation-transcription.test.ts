@@ -122,16 +122,16 @@ describe("annotation transcription requests", () => {
       { type: "user_message", content: "Where do the retrofit jobs run?", timestamp: 1 },
       {
         type: "assistant",
-        message: { content: [{ type: "text", text: "They run on Qingyu's shared pool at mid priority." }] },
+        message: { content: [{ type: "text", text: "They run on Ruoxi's shared pool at mid priority." }] },
         timestamp: 2,
       },
     ];
     mockVoiceSettings({ sttModel: "gpt-transcribe" });
     vi.mocked(fetch)
-      .mockResolvedValueOnce(new Response(JSON.stringify({ text: "Use the shared fleet from Chengyu's" })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ text: "Use the shared fleet from Roxy's" })))
       .mockResolvedValueOnce(
         new Response(
-          JSON.stringify({ choices: [{ message: { content: "Use Qingyu's fleet" }, finish_reason: "stop" }] }),
+          JSON.stringify({ choices: [{ message: { content: "Use Ruoxi's fleet" }, finish_reason: "stop" }] }),
         ),
       );
     const form = new FormData();
@@ -142,12 +142,12 @@ describe("annotation transcription requests", () => {
       JSON.stringify({ activeId: "active", selectedText: "queued jobs", mainComposerText: "", otherAnnotations: [] }),
     );
     const res = await app.request("/api/transcribe", { method: "POST", body: form });
-    expect(await res.text()).toContain("Use Qingyu's fleet");
+    expect(await res.text()).toContain("Use Ruoxi's fleet");
     const sttForm = vi.mocked(fetch).mock.calls[0][1]!.body as FormData;
-    expect(String(sttForm.get("prompt"))).toContain("Qingyu's shared pool");
+    expect(String(sttForm.get("prompt"))).toContain("Ruoxi's shared pool");
     const request = JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]!.body));
     expect(request.messages[1].content).toMatch(
-      /<CONVERSATION_CONTEXT>[\s\S]*Qingyu's shared pool[\s\S]*<COMMENTED_TEXT>/,
+      /<CONVERSATION_CONTEXT>[\s\S]*Ruoxi's shared pool[\s\S]*<COMMENTED_TEXT>/,
     );
   });
 

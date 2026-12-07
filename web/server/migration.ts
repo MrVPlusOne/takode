@@ -454,7 +454,7 @@ export function rewritePathsInDir(dir: string, oldHome: string, newHome: string)
 /**
  * Rewrite paths in a single JSON/JSONL file, preserving the original mtime.
  * Uses trailing-slash matching to avoid false prefix matches
- * (e.g. /home/jiayi won't match /home/jiayiwei).
+ * (e.g. /home/alex won't match /home/alexander).
  */
 export function rewritePathsInFile(filePath: string, oldHome: string, newHome: string): void {
   if (oldHome === newHome) return;
@@ -739,7 +739,7 @@ function mergeJsonArray(importedPath: string, targetPath: string, key: string): 
 /**
  * Convert a working directory path to Claude Code's project directory name.
  * Claude Code encodes the cwd by replacing `/` and `.` with `-`.
- * e.g. `/home/jiayiwei/.companion/worktrees/foo` → `-home-jiayiwei--companion-worktrees-foo`
+ * e.g. `/home/alexander/.companion/worktrees/foo` → `-home-alexander--companion-worktrees-foo`
  */
 export function cwdToProjectDir(cwd: string): string {
   return cwd.replace(/[/.]/g, "-");

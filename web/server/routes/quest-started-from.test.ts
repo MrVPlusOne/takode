@@ -161,7 +161,7 @@ describe("GET /sessions/:id/started-quests", () => {
     ] as unknown as BrowserIncomingMessage[];
     const sideQuest = {
       questId: "q-11",
-      title: "Condor check",
+      title: "Cobalt check",
       createdAt: 1500,
       relationships: { startedFrom: { sessionId: "leader-1", messageId: "ask", threadKey: "q-10", timestamp: 1000 } },
     } as QuestmasterTask;

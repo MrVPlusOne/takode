@@ -92,7 +92,7 @@ describe("host routes", () => {
 
   // The user's per-machine off switch for takode exec: stored as a boolean, off by default.
   it("stores whether sessions may run commands on a machine", async () => {
-    const { host } = await registry.register("condor");
+    const { host } = await registry.register("cobalt");
     expect(registry.machineSettings(host.id).execDisabled).toBeUndefined();
     expect((await (await put(host.id, { execDisabled: true })).json()).settings.execDisabled).toBe(true);
     expect(registry.machineSettings(host.id).execDisabled).toBe(true);

@@ -122,17 +122,17 @@ interface GenerationResult {
 }
 
 const PORTRAIT_SHEETS: PortraitSheet[] = [
-  { id: "tako1", poolId: "tako", layout: "grid", sourcePath: "/Users/jiayiwei/Downloads/Tako-portraits/tako1.PNG" },
-  { id: "tako2", poolId: "tako", layout: "grid", sourcePath: "/Users/jiayiwei/Downloads/Tako-portraits/tako2.PNG" },
-  { id: "tako3", poolId: "tako", layout: "grid", sourcePath: "/Users/jiayiwei/Downloads/Tako-portraits/tako3.PNG" },
-  { id: "shmi1", poolId: "shmi", layout: "grid", sourcePath: "/Users/jiayiwei/Downloads/Shmi-portraits/shmi1.PNG" },
-  { id: "shmi2", poolId: "shmi", layout: "grid", sourcePath: "/Users/jiayiwei/Downloads/Shmi-portraits/shmi2.PNG" },
-  { id: "shmi3", poolId: "shmi", layout: "grid", sourcePath: "/Users/jiayiwei/Downloads/Shmi-portraits/shmi3.PNG" },
+  { id: "tako1", poolId: "tako", layout: "grid", sourcePath: "/Users/me/Downloads/Tako-portraits/tako1.PNG" },
+  { id: "tako2", poolId: "tako", layout: "grid", sourcePath: "/Users/me/Downloads/Tako-portraits/tako2.PNG" },
+  { id: "tako3", poolId: "tako", layout: "grid", sourcePath: "/Users/me/Downloads/Tako-portraits/tako3.PNG" },
+  { id: "shmi1", poolId: "shmi", layout: "grid", sourcePath: "/Users/me/Downloads/Shmi-portraits/shmi1.PNG" },
+  { id: "shmi2", poolId: "shmi", layout: "grid", sourcePath: "/Users/me/Downloads/Shmi-portraits/shmi2.PNG" },
+  { id: "shmi3", poolId: "shmi", layout: "grid", sourcePath: "/Users/me/Downloads/Shmi-portraits/shmi3.PNG" },
   {
     id: "animals1",
     poolId: "animals",
     layout: "circles",
-    sourcePath: "/Users/jiayiwei/Downloads/Whimsical Woodland Animal Portrait Grid.png",
+    sourcePath: "/Users/me/Downloads/Whimsical Woodland Animal Portrait Grid.png",
     names: [
       "Cat",
       "Dog",
@@ -156,7 +156,7 @@ const PORTRAIT_SHEETS: PortraitSheet[] = [
     id: "animals2",
     poolId: "animals",
     layout: "circles",
-    sourcePath: "/Users/jiayiwei/Downloads/animal_avatars_grid_2.png",
+    sourcePath: "/Users/me/Downloads/animal_avatars_grid_2.png",
     names: [
       "Tiger",
       "Flamingo",
@@ -180,7 +180,7 @@ const PORTRAIT_SHEETS: PortraitSheet[] = [
     id: "animals3",
     poolId: "animals",
     layout: "circles",
-    sourcePath: "/Users/jiayiwei/Downloads/animal_avatars_grid_3.png",
+    sourcePath: "/Users/me/Downloads/animal_avatars_grid_3.png",
     names: [
       "Guinea pig",
       "Wolf",
@@ -204,7 +204,7 @@ const PORTRAIT_SHEETS: PortraitSheet[] = [
     id: "animals4",
     poolId: "animals",
     layout: "circles",
-    sourcePath: "/Users/jiayiwei/Downloads/animal_avatars_grid_4.png",
+    sourcePath: "/Users/me/Downloads/animal_avatars_grid_4.png",
     names: [
       "Hippo",
       "Cockatoo",

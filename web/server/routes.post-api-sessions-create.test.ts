@@ -1291,13 +1291,13 @@ describe("POST /api/sessions/create", () => {
   it("keeps a track port target and bases the worker on the track branch", async () => {
     vi.mocked(gitUtils.getRepoInfoAsync).mockResolvedValueOnce({
       repoRoot: "/repo",
-      repoName: "yolo",
+      repoName: "trainer",
       currentBranch: "fv-evals",
       defaultBranch: "main",
       isWorktree: true,
     });
     vi.mocked(gitUtils.ensureWorktreeAsync).mockResolvedValueOnce({
-      worktreePath: "/home/.companion/worktrees/yolo/fv-evals-wt-12",
+      worktreePath: "/home/.companion/worktrees/trainer/fv-evals-wt-12",
       branch: "fv-evals",
       actualBranch: "fv-evals-wt-12",
       isNew: true,
@@ -1305,7 +1305,7 @@ describe("POST /api/sessions/create", () => {
     const portTarget = {
       repoRoot: "/repo",
       branch: "fv-evals",
-      worktreePath: "/home/.companion/tracks/yolo/fv",
+      worktreePath: "/home/.companion/tracks/trainer/fv",
       track: "fv",
       sourceLabel: "track fv",
     };
@@ -1314,7 +1314,7 @@ describe("POST /api/sessions/create", () => {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        cwd: "/home/.companion/tracks/yolo/fv",
+        cwd: "/home/.companion/tracks/trainer/fv",
         useWorktree: true,
         branch: "fv-evals",
         worktreePortTarget: portTarget,

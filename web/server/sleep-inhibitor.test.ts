@@ -39,7 +39,7 @@ describe("SleepInhibitor", () => {
       here: { generating: true },
       "laptop-busy": { hostId: "laptop", generating: true },
       "laptop-idle": { hostId: "laptop", generating: false },
-      "condor-idle": { hostId: "condor", generating: false },
+      "cobalt-idle": { hostId: "cobalt", generating: false },
     });
     inhibitor.sweep();
     expect(caffeinate.keepAwakeFor).toHaveBeenCalledWith(600);

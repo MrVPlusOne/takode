@@ -109,7 +109,7 @@ function makeWatch(): SlackConversationWatch {
 }
 
 function message(ts: string, text = `message ${ts}`): SlackMessage {
-  return { ts, author: "Weixin Wu", time: "16:51 PST", text };
+  return { ts, author: "Omar Haddad", time: "16:51 PST", text };
 }
 
 function printedThread(messages: SlackMessage[]): string {
@@ -170,7 +170,7 @@ describe("slackReadsInToolResults", () => {
 
   it("records a direct-message read only when the session was sent a link into it", () => {
     const printed =
-      "Channel: @Yang Zou (D1)\n\n=== Message from Yang Zou (U2) at 17:03 PST ===\nMessage TS: 300.000001\nhi";
+      "Channel: @Eli Novak (D1)\n\n=== Message from Eli Novak (U2) at 17:03 PST ===\nMessage TS: 300.000001\nhi";
     const unlinked = sessionWithRead("mcp__slack__slack_read_channel", { channel_id: "D1" }, printed);
     expect(slackReadsInToolResults(unlinked.session, unlinked.results)).toEqual([]);
 
@@ -180,7 +180,7 @@ describe("slackReadsInToolResults", () => {
     } as never;
     const linked = sessionWithRead("mcp__slack__slack_read_channel", { channel_id: "D1" }, printed, [link]);
     expect(slackReadsInToolResults(linked.session, linked.results)).toEqual([
-      { channelId: "D1", label: "@Yang Zou", seenTs: "300.000001" },
+      { channelId: "D1", label: "@Eli Novak", seenTs: "300.000001" },
     ]);
   });
 
@@ -228,7 +228,7 @@ describe("slackReadsInToolResults", () => {
         message_ts: "100.000001",
         response_format: "concise",
       },
-      "THREAD: eval proposal [Jiayi Wei]\n\n> Feng Chen: sounds good\n",
+      "THREAD: eval proposal [Jiayi Wei]\n\n> Dana Reyes: sounds good\n",
     );
     expect(slackReadsInToolResults(thread.session, thread.results, 1_794_727_743_512)).toEqual([
       {
@@ -246,7 +246,7 @@ describe("slackReadsInToolResults", () => {
     const dm = sessionWithRead(
       "mcp__slack__slack_read_channel",
       { channel_id: "D1", limit: 5, response_format: "concise" },
-      "Channel: DM (D1)\n\nYang Zou: hi [2026-11-14 23:09:34 PST]",
+      "Channel: DM (D1)\n\nEli Novak: hi [2026-11-14 23:09:34 PST]",
       [link],
     );
     expect(slackReadsInToolResults(dm.session, dm.results, 2_000)).toEqual([
@@ -267,7 +267,7 @@ describe("slackReadsInToolResults", () => {
       {
         type: "text",
         text: JSON.stringify({
-          messages: "THREAD: review the refactor PR [Junhong Shen]\n\n> Jiayi Wei: looks good\n",
+          messages: "THREAD: review the refactor PR [Mira Okafor]\n\n> Jiayi Wei: looks good\n",
           pagination_info: "There are no more messages in this thread.\n",
         }),
       },
@@ -781,7 +781,7 @@ describe("attachSlackUpdates", () => {
     const second = attachSlackUpdates(session, userMessage("two"))!.message.deliveryContent!;
     expect(second).not.toContain("Only messages you have not seen are shown");
     expect(second).not.toContain("eval proposal");
-    expect(second).toContain("`C1/1.000001`\n\n**Weixin Wu**");
+    expect(second).toContain("`C1/1.000001`\n\n**Omar Haddad**");
     expect(second).toContain("> another reply");
     expect(second).not.toContain("> new reply");
     expect(second).toContain('`C2/9.000001`: thread "other thread"');
