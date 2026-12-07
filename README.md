@@ -208,6 +208,7 @@ The [Architecture & Contributor Guide](CLAUDE.md) covers how the server, fronten
 - [Architecture & Contributor Guide](CLAUDE.md)
 - [Dependency and Install Policy](docs/dependency-policy.md)
 - [Feed and Thread Debugging Guardrails](docs/feed-thread-debugging.md)
+- [Branch History Rewrites](docs/branch-history.md): how to move a local branch after a rewrite
 
 ## Name
 
