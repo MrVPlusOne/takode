@@ -235,20 +235,20 @@ export async function runLanding(options: LandingRunOptions): Promise<{ runId?: 
 
       let refusal = await push(landed);
       if (refusal !== undefined) {
-        // A remote that moved since the fetch rejects the push, and the next run retries on its new
-        // tip. Otherwise a push hook or the remote refused the content itself (a leak check, push
-        // protection): retrying would be refused forever and hold up the whole queue. So push the
-        // stack one change at a time to find the change it refuses: the changes before it land, it
-        // bounces with the refusal, and the ones after it wait for the next run.
+        // A push that never got through (login, connection: git says `fatal:`) or that a moved remote
+        // rejected waits for the next run. A push hook or the remote refusing the content itself (a
+        // leak check, push protection) would be refused forever and hold up the whole queue, so the
+        // stack is pushed one change at a time to find the change it refuses: the changes before it
+        // land, it bounces with the refusal, and the ones after it wait for the next run.
         let accepted = 0;
-        for (; accepted < landed.length - 1; accepted++) {
+        for (; isRefusal(refusal) && accepted < landed.length - 1; accepted++) {
           const prefixRefusal = await push(landed.slice(0, accepted + 1));
           if (prefixRefusal === undefined) continue;
           refusal = prefixRefusal;
           break;
         }
         const pushedSoFar = accepted > 0 ? landed[accepted - 1]!.tip : baseSha;
-        if (await remoteStillAt(pushedSoFar)) {
+        if (isRefusal(refusal) && (await remoteStillAt(pushedSoFar))) {
           bounce(
             landed[accepted]!.entry,
             "The push was refused; fix what the refusal reports and submit again.",
@@ -259,10 +259,7 @@ export async function runLanding(options: LandingRunOptions): Promise<{ runId?: 
             "A change ahead of it was refused at push; the next landing run retries.",
           );
         } else {
-          requeue(
-            landed.slice(accepted),
-            `The push was rejected (${refusal.split("\n")[0]}); the next landing run retries on the new tip.`,
-          );
+          requeue(landed.slice(accepted), `The push failed (${refusal.split("\n")[0]}); the next landing run retries.`);
         }
         landed = landed.slice(0, accepted);
       }
@@ -322,6 +319,14 @@ export async function runLanding(options: LandingRunOptions): Promise<{ runId?: 
     });
     return { runId: run.id, summary };
   }
+}
+
+/**
+ * Whether a failed push reached the remote and was refused there or by a push hook, as opposed to
+ * one that never got through: git reports login and connection failures with a `fatal:` line.
+ */
+function isRefusal(pushError: string): boolean {
+  return /error: failed to push some refs|! \[remote rejected\]/.test(pushError) && !/\bfatal: /.test(pushError);
 }
 
 async function prepareLandingCheckout(base: string, dir: string, commit: string): Promise<void> {

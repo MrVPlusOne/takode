@@ -279,6 +279,25 @@ describe("landing run", () => {
     expect(await originTip()).toBe(before);
   });
 
+  it("requeues the batch when the push cannot get through, though the branch has not moved", async () => {
+    // A lost login or dropped connection also leaves the branch where it was, but git reports it
+    // with `fatal:`; the changes are fine and a later run (often on another machine) lands them.
+    const before = await originTip();
+    const first = await entry([{ "a.txt": "a\n" }]);
+    const second = await entry([{ "b.txt": "b\n" }]);
+    beforePush = async () => {
+      // The branch stays readable through the fetch URL; only pushing fails.
+      await git(base, ["config", "remote.origin.pushurl", join(root, "unreachable.git")]);
+    };
+    const { report } = await land([first, second]);
+    expect(report.outcomes.map((item) => item.outcome)).toEqual(["requeue", "requeue"]);
+    const requeued = outcome(report, first);
+    expect(requeued.outcome === "requeue" && requeued.reason).toContain("fatal:");
+    // No one-change-at-a-time search for a push that never got through.
+    expect(plans).toHaveLength(1);
+    expect(await originTip()).toBe(before);
+  });
+
   it("bounces every entry without gating when the target no longer has a saved gate", async () => {
     // Opting out (removing the saved gate) while changes wait sends them back to the classic flow.
     const only = await entry([{ "a.txt": "a\n" }]);
