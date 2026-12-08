@@ -30,6 +30,7 @@ import { ThreadUpdateLine, type ThreadNews } from "../ThreadUpdate.js";
 import { ClockIcon, formatSnoozeUntil } from "../RemindLaterChoices.js";
 import { ActiveOutputSpinner, AttentionBell, isRunning, THREAD_GROUP_DOT, threadGroupOf } from "../ThreadTabGroups.js";
 import type { PrimaryThreadChip } from "../WorkBoardThreadTabs.js";
+import { isThreadKeptOnTop, orderThreads } from "../../utils/thread-list-order.js";
 import { ThreadsByTopic, HomeViewSwitch, shownBeforeMore, useHomeView } from "./HomeExtras.js";
 
 export type HomeFilter = "all" | "needs-input" | "new" | "running";
@@ -56,30 +57,37 @@ export interface HomeThread {
 }
 
 /**
- * The leader's threads in Home's order: questions for the user first, then by when the user last
- * dealt with them (`userInteractionAt` from the leader's tab projection; a thread the user started,
- * from its start) or, while it has an unread result, by that result's time, as the status row's
- * Unread list dates it. Without that, a thread the user never dealt with, such as a daily briefing
- * a leader's timer starts, sank below every other thread and out of sight with its unread report
- * (Jiayi, Dec 3). Cancelled quests are already left out of the members (`ThreadTabRail`).
+ * The leader's threads in Home's order, the sessions panel's Threads view's (`orderThreads`):
+ * questions, then unread results, each by when it came, then by when the user last dealt with them
+ * (`userInteractionAt` from the leader's tab projection; a thread the user started, from its start).
+ * An unread result also dates its row, as the status row's Unread list dates it.
+ * Cancelled quests are already left out of the members (`ThreadTabRail`).
  */
 export function homeThreadOrder(
   threads: readonly PrimaryThreadChip[],
   userInteractionAt: Readonly<Record<string, number>>,
 ): HomeThread[] {
-  const asking = (thread: HomeThread) => (thread.tab.needsInput ? 1 : 0);
-  return threads
-    .map((tab) => {
-      const key = normalizeThreadKey(tab.threadKey);
-      const own = userInteractionAt[key === ALL_THREADS_KEY ? MAIN_THREAD_KEY : key] ?? 0;
-      const activityAt = Math.max(tab.updatedAt, tab.groupChangedAt ?? 0);
-      return {
-        tab,
-        at: Math.max(own, tab.userStartedAt ?? 0, tab.blueNudge ? activityAt : 0),
-        activityAt,
-      };
-    })
-    .sort((a, b) => asking(b) - asking(a) || b.at - a.at || b.activityAt - a.activityAt);
+  const listed = threads.map((tab) => {
+    const key = normalizeThreadKey(tab.threadKey);
+    const own = userInteractionAt[key === ALL_THREADS_KEY ? MAIN_THREAD_KEY : key] ?? 0;
+    const activityAt = Math.max(tab.updatedAt, tab.groupChangedAt ?? 0);
+    return {
+      tab,
+      at: Math.max(own, tab.userStartedAt ?? 0, tab.blueNudge ? activityAt : 0),
+      activityAt,
+    };
+  });
+  return orderThreads(listed, (thread) => ({
+    group: threadGroupOf(thread.tab),
+    at: thread.at,
+    noticeAt: thread.tab.needsInput || thread.tab.blueNudge ? thread.activityAt : 0,
+    activityAt: thread.activityAt,
+  }));
+}
+
+/** Whether a thread is kept on top of Home: it has a question or an unread result. */
+function onTop(thread: HomeThread): boolean {
+  return isThreadKeptOnTop(threadGroupOf(thread.tab));
 }
 
 /** Whether a thread is in a filter: a question, an unread result, or work going on. */
@@ -192,8 +200,8 @@ export function HomeThreadList({
           {shown.map((thread, index) => (
             <div key={thread.tab.threadKey}>
               {row(thread)}
-              {/* A line under the questions kept on top, where the order by recency starts. */}
-              {thread.tab.needsInput && shown[index + 1] && !shown[index + 1]!.tab.needsInput && (
+              {/* A line under the questions and unread results kept on top, where the order by recency starts. */}
+              {onTop(thread) && shown[index + 1] && !onTop(shown[index + 1]!) && (
                 <div className="mx-4 border-t border-cc-border/60" data-testid="home-pinned-end" />
               )}
             </div>

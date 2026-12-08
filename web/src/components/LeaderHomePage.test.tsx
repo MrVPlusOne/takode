@@ -86,10 +86,10 @@ afterEach(() => {
 });
 
 describe("LeaderHomePage", () => {
-  it("lists each thread once, questions on top, then by when the user last dealt with it", () => {
-    // Jiayi (Nov 1): Home's groups overlapped (an unread quest under Unread and Idle). It is now
-    // one list like the sessions panel's Threads view: the user's own dealings (from the leader's
-    // tab projection) set the order. The unread thread's result here is older than its start.
+  it("lists each thread once, questions and unread results on top, then by when the user last dealt with it", () => {
+    // Jiayi (Nov 1): Home's groups overlapped (an unread quest under Unread and Idle). It is one
+    // list like the sessions panel's Threads view, in the same order: questions, then unread results
+    // (Jiayi, Dec 8), then the user's own dealings (from the leader's tab projection).
     useStore.getState().applySyncedProjectionSnapshot({
       projection: LEADER_THREAD_TABS_PROJECTION,
       key: "l1",
@@ -109,8 +109,12 @@ describe("LeaderHomePage", () => {
     });
     render(<LeaderHomePage leaderId="l1" />);
     const rows = () => screen.getAllByTestId("home-thread-row").map((row) => row.dataset.threadKey);
-    expect(rows()).toEqual(["q-4", "q-2", "topic:aaaa0001", "q-9"]);
-    expect(screen.getByTestId("home-pinned-end")).toBeTruthy();
+    expect(rows()).toEqual(["q-4", "topic:aaaa0001", "q-2", "q-9"]);
+    // One line, under the unread thread, where the order by the user's dealings starts.
+    expect(screen.getAllByTestId("home-pinned-end")).toHaveLength(1);
+    expect(screen.getAllByTestId("home-thread-row")[1]!.nextElementSibling?.getAttribute("data-testid")).toBe(
+      "home-pinned-end",
+    );
     fireEvent.click(screen.getAllByTestId("home-thread-row")[0]!);
     expect(navigateToSessionThread).toHaveBeenCalledWith("l1", "q-4");
     // Filters narrow the same list; a filter with nothing in it is left out.
@@ -123,10 +127,11 @@ describe("LeaderHomePage", () => {
     ]);
   });
 
-  it("lists an unread result at its time, past every quiet thread the user dealt with", () => {
+  it("keeps every unread result on top, the newest first, dated by its result", () => {
     // Jiayi (Dec 3): the Unread list had a daily briefing a leader's timer started, but Home sank it
-    // below the 40 threads shown, since the user had never dealt with it. An unread thread is now
-    // dated by its result, as the Unread list dates it, and never goes behind "N older".
+    // below the 40 threads shown, since the user had never dealt with it. An unread thread is dated
+    // by its result, as the Unread list dates it, and stays above every quiet thread (Jiayi, Dec 8),
+    // even one whose result is older than them all.
     const now = Date.now();
     const quiet = Array.from({ length: 45 }, (_, index) =>
       member(`q-${100 + index}`, { questId: `q-${100 + index}`, completed: true }),
@@ -157,12 +162,10 @@ describe("LeaderHomePage", () => {
     });
     render(<LeaderHomePage leaderId="l1" />);
     const rows = screen.getAllByTestId("home-thread-row");
-    expect(rows.slice(0, 2).map((row) => row.dataset.threadKey)).toEqual(["q-100", "q-101"]);
-    expect(rows[26]!.dataset.threadKey).toBe("q-3");
-    expect(within(rows[26]!).getByText("36m ago")).toBeTruthy();
-    // 40 quiet threads, then the old unread one; the other 5 quiet ones wait behind "5 older".
+    expect(rows.slice(0, 4).map((row) => row.dataset.threadKey)).toEqual(["q-3", "q-7", "q-100", "q-101"]);
+    expect(within(rows[0]!).getByText("36m ago")).toBeTruthy();
+    // The 2 unread ones and 40 quiet threads; the other 5 quiet ones wait behind "5 older".
     expect(rows).toHaveLength(42);
-    expect(rows[41]!.dataset.threadKey).toBe("q-7");
     expect(screen.getByTestId("home-more").textContent).toBe("5 older");
   });
 

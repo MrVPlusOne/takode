@@ -14,7 +14,7 @@ In Claude Code or the Codex app you talk to one agent and watch it work. In Tako
 
 ## Talking to a leader
 
-- **Home**: where a leader opens. It lists the leader's threads by when you last dealt with them, questions pinned on top, each with a line of news. Type there to start a new thread.
+- **Home**: where a leader opens. It lists the leader's threads with questions and then unread results on top, newest first, and the rest by when you last dealt with them, each with a line of news. Type there to start a new thread.
 - **Thread**: one conversation with a leader about one subject, addressed as t-1, t-2 and so on. Threads never need closing.
 - **Quest thread**: a thread whose request became a quest, so the conversation and the work stay together. Usually one quest per thread.
 - **Side quest**: a quick quest a leader files to help answer something you asked in a thread. Its result comes back as an answer in that thread, which waits for it, so you need not open the side quest; writing in the side quest's own thread makes it an ordinary quest.
@@ -52,7 +52,7 @@ In Claude Code or the Codex app you talk to one agent and watch it work. In Tako
 
 ## Places on screen
 
-- **Sessions panel**: the sidebar. Spaces lists sessions by space, Recent by when you used them, and Threads lists every leader's threads by when you last dealt with them.
+- **Sessions panel**: the sidebar. Spaces lists sessions by space, Recent by when you used them, and Threads lists every leader's threads in Home's order.
 - **Side column**: on wide screens, a temporary workspace beside the conversation. Dock a thread you are waiting on, keep working, and its answer or question appears right there. Its tabs show one kind at a time: Chats, Quests and Pages for what you put there, and Topic for the topic page. In each tab one item is open at a time and fills the column; opening another folds it.
 - **Library**: reports, slide decks, figures, drafts and topic pages that leaders and workers made.
 - **Universal Search**: finds threads by name, sessions, quests and messages, including everything you wrote.

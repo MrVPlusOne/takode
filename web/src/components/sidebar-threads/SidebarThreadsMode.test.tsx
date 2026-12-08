@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 /**
  * The sessions panel's Threads view: every leader's threads (quest threads from each leader's synced
- * tab projection, its other threads, the leader log while Main waits) in one list, the one the user
- * last dealt with first, questions kept on top; each row with its leader's picture, news line and
- * counts; then the leaders and the other sessions. Jiayi (Nov 1): the panel is for finding the
- * thread just used, like a chat app; the bell and each leader's Home are for what needs attention.
+ * tab projection, its other threads, the leader log while Main waits) in one list, questions and
+ * unread results kept on top, then the one the user last dealt with first; each row with its
+ * leader's picture, news line and counts; then the leaders and the other sessions. Jiayi (Nov 1):
+ * the panel is for finding the thread just used, like a chat app. Jiayi (Dec 8): unread results
+ * sank below threads already read, so they join the questions on top, as on each leader's Home.
  */
 import { useHomeLinesCache } from "../home/HomeExtras.js";
 import { cleanup, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
@@ -123,7 +124,7 @@ const LEADERS: LeaderThreadsInput[] = [
 ];
 
 describe("threadRows", () => {
-  it("lists every leader's threads by when the user last dealt with them, questions on top", () => {
+  it("keeps questions, then unread results on top by when they came, then lists by the user's last dealing", () => {
     queue.items = [
       // A worker's question about q-1 counts in q-1.
       {
@@ -132,22 +133,23 @@ describe("threadRows", () => {
         sessionId: "worker",
         entry: { questId: "q-1", notification: {} },
         threadKey: "q-1",
+        timestamp: 5,
       },
-      { kind: "unread", key: "u", sessionId: "acme", threadKey: "q-3" },
-      // Main's answer waits in the leader log.
-      { kind: "unread", key: "m", sessionId: "takode", threadKey: "main" },
+      // q-3's result came before the user last looked at q-3 (60): the result's time places it.
+      { kind: "unread", key: "u", sessionId: "acme", threadKey: "q-3", timestamp: 20 },
+      // Main's answer waits in the leader log; it came after q-3's result.
+      { kind: "unread", key: "m", sessionId: "takode", threadKey: "main", timestamp: 80 },
     ];
     const rows = threadRows(LEADERS, queue.items as never);
     expect(rows.map((row) => [row.threadKey, row.group])).toEqual([
       // A question for the user stays on top, though the user dealt with q-1 longest ago.
       ["q-1", "needs-input"],
+      // Then the unread results, the newest result first: the leader log's, then q-3's.
+      ["all", "new-results"],
+      ["q-3", "new-results"],
       // Then by the user's last dealing: the thread they just started, from its start...
       ["topic:aa", "in-progress"],
       ["q-4", "in-progress"],
-      // ...an unread result where it was (unread doesn't move a row; its dot and count say so)...
-      ["q-3", "new-results"],
-      // ...the leader log at the user's last message in Main...
-      ["all", "new-results"],
       ["topic:bb", "idle"],
       // ...and last a thread the user never dealt with.
       ["q-2", "idle"],

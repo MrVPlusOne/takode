@@ -37,6 +37,7 @@ import { StatusCountDots } from "../SessionItem.js";
 import { StackedPanes } from "../StackedPanes.js";
 import type { ThreadGroupId } from "../ThreadTabGroups.js";
 import { ThreadHoverCard, useThreadHoverCard } from "./ThreadHoverCard.js";
+import { isThreadKeptOnTop, orderThreads } from "../../utils/thread-list-order.js";
 
 /**
  * The sessions panel's Threads view: every leader's threads (quest threads and its other threads, as
@@ -105,9 +106,9 @@ export interface LeaderThreadsInput {
 }
 
 /**
- * Every leader's threads as rows, the one the user last dealt with first; threads with a question
- * for the user stay on top, in the same order among themselves. Nothing else moves a row: an unread
- * result or running work shows only in its dot and counts. A thread's counts come from the attention
+ * Every leader's threads as rows in the order each leader's Home uses (`orderThreads`): questions,
+ * then unread results, each newest first, then the one the user last dealt with first. Running work
+ * shows only in its dot and counts. A thread's counts come from the attention
  * list (questions amber, unread results blue), and work going on (a running quest, a thread the
  * leader marked Waiting, or the thread it is answering in) is green; a question a leader's worker asks about one of its quests counts in that quest. Main's
  * questions and results are read in the leader log, which is a row while they wait, as in the
@@ -115,10 +116,12 @@ export interface LeaderThreadsInput {
  */
 export function threadRows(leaders: readonly LeaderThreadsInput[], queue: readonly NextAttentionItem[]): ThreadRow[] {
   const rows = leaders.flatMap((input) => leaderThreadRows(input, queue));
-  const asking = (row: ThreadRow) => (row.group === "needs-input" ? 1 : 0);
-  return withoutRepeatedQuests(rows, leaders).sort(
-    (a, b) => asking(b) - asking(a) || b.at - a.at || b.activityAt - a.activityAt,
-  );
+  return orderThreads(withoutRepeatedQuests(rows, leaders), (row) => ({
+    group: row.group,
+    at: row.at,
+    noticeAt: (row.group === "needs-input" ? row.counts.permissionAt : row.counts.unreadAt) ?? 0,
+    activityAt: row.activityAt,
+  }));
 }
 
 /** One leader's threads as rows, each in one status group, as its status row has them. */
@@ -487,11 +490,11 @@ export function SidebarThreadsMode({
                 {shown.map((row, index) => (
                   <ThreadRowButton
                     key={row.key}
-                    // A line under the questions kept on top, where the order by recency starts.
+                    // A line under the questions and unread results kept on top, where the order by recency starts.
                     lastPinned={
-                      row.group === "needs-input" &&
-                      shown[index + 1]?.group !== "needs-input" &&
-                      index + 1 < shown.length
+                      isThreadKeptOnTop(row.group) &&
+                      index + 1 < shown.length &&
+                      !isThreadKeptOnTop(shown[index + 1]!.group)
                     }
                     row={row}
                     line={lineOf(row.leader.leader.id, row.threadKey)}
