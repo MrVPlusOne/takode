@@ -154,16 +154,20 @@ there as well. Without it, everything but web search still works.
 
 Copilot refuses a request larger than 5 MiB, and Antigravity sends the whole
 conversation with every request, including the images it has read (sent as
-WebP of at most 1568 px). Takode measures each request. When your next message
-would take a conversation past the limit, Takode first has Antigravity compact
-it, while it still fits, and then sends the message; the feed shows the
-compaction with Antigravity's summary. A conversation can also outgrow the
-limit in the middle of a turn, as it reads more images. Then each request of
-that turn shows its oldest images smaller, a step at a time, and leaves the
-oldest out only if even their smallest versions do not fit; the model gets a
-note for each and can read the file again. In the rare conversation whose text
-alone is too large, its oldest tool outputs are left out the same way. Your
-next message then compacts the conversation.
+WebP of at most 1568 px). Takode measures each request and has Antigravity
+compact the conversation before a request would pass the limit, while it still
+fits: before your next message, and within a long turn before its next step
+(Takode reports a token count past Antigravity's compaction point, about 512K
+for Gemini 4 Neon and Carbon, so Antigravity compacts by itself and keeps
+working; the context meter shows that count until the next step). The feed shows
+each compaction with Antigravity's summary. A request that still does not fit,
+such as a single step that alone outgrows the limit, shows its oldest images
+smaller, a step at a time, and leaves the oldest out only if even their smallest
+versions do not fit; the model gets a note for each and can read the file
+again. In the rare conversation whose text alone is too large, its oldest tool
+outputs are left out the same way. Other Gemini models compact within a turn
+only by their own token count, so a long turn of images relies on that fitting
+until the next message.
 
 ### Restarts
 

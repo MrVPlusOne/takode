@@ -15,7 +15,7 @@ import type { Readable, Writable } from "node:stream";
 import type { EventEmitter } from "node:events";
 import { serverWorkAdmission } from "./server-work-admission.js";
 import { detectLongSleepBashCommand } from "./bridge/bash-sleep-policy.js";
-import { overflowingRequestBytes, takeCompactionSummary } from "./antigravity-request-size.js";
+import { listenForCompactions, overflowingRequestBytes } from "./antigravity-request-size.js";
 import {
   AcpToClaudeTranslator,
   mapAcpToolCall,
@@ -146,6 +146,9 @@ export class AntigravityAdapter
    */
   private compaction: { message: BrowserOutgoingMessage; text: string; waiting: BrowserOutgoingMessage[] } | null =
     null;
+  /** A compaction the feed shows as running: Antigravity asked for its summary (see `listenForCompactions`). */
+  private compactionShown = false;
+  private readonly stopListening: () => void;
   private lastStreamActivityAt = 0;
   private progressTimer: ReturnType<typeof setInterval> | null = null;
   private readonly translator: AcpToClaudeTranslator;
@@ -169,6 +172,11 @@ export class AntigravityAdapter
     );
     this.started = new Promise((resolve) => {
       this.settleStarted = resolve;
+    });
+    // Antigravity compacts silently over ACP; the gateway sees its summary request and answer.
+    this.stopListening = listenForCompactions(sessionId, {
+      started: () => this.showCompactionStarted(),
+      finished: (summary) => this.showCompactionFinished(summary),
     });
     this.initialize().catch((err) => {
       const error = err instanceof Error ? err.message : String(err);
@@ -238,6 +246,7 @@ export class AntigravityAdapter
   }
 
   async disconnect(): Promise<void> {
+    this.stopListening();
     this.connected = false;
     this.outstandingPrompts = 0;
     this.clearQuestion();
@@ -495,9 +504,8 @@ export class AntigravityAdapter
   /**
    * Send a message, first compacting the conversation when the message starts a turn
    * and would take its next request past Copilot's limit. The compaction belongs to
-   * the message's turn, shown as Takode shows Claude's: a compaction marker with
-   * Antigravity's summary. Like Claude Code, the message goes on after the
-   * compaction even when it failed or was interrupted.
+   * the message's turn. Like Claude Code, the message goes on after the compaction
+   * even when it failed or was interrupted.
    */
   private promptAfterCompactingIfFull(message: BrowserOutgoingMessage, text: string): void {
     const bytes = this.hasTurnInFlight() ? null : overflowingRequestBytes(this.sessionId, text);
@@ -513,7 +521,6 @@ export class AntigravityAdapter
     this.translator.startTurn();
     this.outstandingPrompts++;
     this.startProgress();
-    this.emit({ type: "status_change", status: "compacting" } as unknown as BrowserIncomingMessage);
     this.call("session/prompt", { sessionId: this.acpSessionId, prompt: [{ type: "text", text: "/compact" }] }).then(
       () => this.compactionSettled(),
       (err: Error) => this.compactionSettled(err.message),
@@ -526,21 +533,36 @@ export class AntigravityAdapter
     if (!compaction) return;
     this.compaction = null;
     if (error) console.warn(`[antigravity-adapter] Compaction failed for session ${this.sessionId}: ${error}`);
-    const summary =
-      takeCompactionSummary(this.sessionId) ??
-      (error
-        ? `Antigravity could not compact the conversation: ${error}`
-        : "Antigravity compacted the conversation before the next message, which would have taken its model request past Copilot's size limit.");
-    this.emit({
-      type: "user",
-      message: { role: "user", content: summary },
-      parent_tool_use_id: null,
-    } as unknown as BrowserIncomingMessage);
-    this.emit({ type: "status_change", status: null } as unknown as BrowserIncomingMessage);
+    this.endShownCompaction(error);
     // Sent while the compaction's prompt still counts, so the message continues its turn.
     this.prompt(compaction.text);
     this.outstandingPrompts--;
     for (const waiting of compaction.waiting) this.dispatchOutgoing(waiting);
+  }
+
+  /** Show a compaction as Takode shows Claude's: compacting, then a marker with the summary. */
+  private showCompactionStarted(): void {
+    if (this.compactionShown || !this.hasTurnInFlight()) return;
+    this.compactionShown = true;
+    this.emit({ type: "status_change", status: "compacting" } as unknown as BrowserIncomingMessage);
+  }
+
+  private showCompactionFinished(summary: string): void {
+    if (!this.compactionShown) return;
+    this.compactionShown = false;
+    this.emit({
+      type: "user",
+      message: { role: "user", content: summary || "Antigravity compacted the conversation." },
+      parent_tool_use_id: null,
+    } as unknown as BrowserIncomingMessage);
+    this.emit({ type: "status_change", status: null } as unknown as BrowserIncomingMessage);
+  }
+
+  /** A compaction shown as running that ended without a summary (it failed, or the turn ended). */
+  private endShownCompaction(error?: string): void {
+    if (this.compactionShown) {
+      this.showCompactionFinished(`Antigravity's compaction did not finish${error ? `: ${error}` : ""}.`);
+    }
   }
 
   private promptSettled(outcome: { stopReason?: string; usage?: AcpPromptUsage; error?: string }): void {
@@ -549,6 +571,7 @@ export class AntigravityAdapter
     // A later prompt continues this turn.
     if (this.outstandingPrompts > 0) return;
     this.stopProgress();
+    this.endShownCompaction(outcome.error);
     if (this.openQuestion) {
       this.heldOutcome = outcome;
       return;
@@ -838,6 +861,7 @@ export class AntigravityAdapter
     const wasConnected = this.connected;
     this.connected = false;
     this.outstandingPrompts = 0;
+    this.endShownCompaction(error);
     this.clearQuestion();
     this.stopProgress();
     this.pendingPermissions.clear();

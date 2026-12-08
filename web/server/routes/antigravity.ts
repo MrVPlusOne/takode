@@ -10,7 +10,7 @@ import {
   withinRequestLimit,
 } from "../antigravity-copilot-gateway.js";
 import { attachReadImages } from "../antigravity-gateway-images.js";
-import { noteModelRequest, streamedAnswerReader } from "../antigravity-request-size.js";
+import { watchModelRequest } from "../antigravity-request-size.js";
 import { machineFor } from "../remote-host/session-machine.js";
 
 /**
@@ -75,7 +75,7 @@ export function createAntigravityRoutes(ctx: RouteContext) {
         (path, maxBytes) => machineFor(auth.caller.hostId).readFile(path, maxBytes),
       );
       // Measured before fitting: what the conversation would send decides when it compacts.
-      const answered = noteModelRequest(sessionId, withImages.body, withImages.bytes);
+      const watch = watchModelRequest(sessionId, withImages.body, withImages.bytes);
       const adapted = withinRequestLimit(withImages.body);
       noteActivity();
       const pending = forwardToCopilot(adapted, { signal: c.req.raw.signal });
@@ -95,9 +95,10 @@ export function createAntigravityRoutes(ctx: RouteContext) {
         );
         return response;
       }
-      const answer = streamedAnswerReader();
-      return observeStream(response, noteActivity, answer.push, (error) => {
-        if (error === undefined) answered(answer.answer());
+      const watched = response.body
+        ? new Response(response.body.pipeThrough(watch), { status: response.status, headers: response.headers })
+        : response;
+      return observeStream(watched, noteActivity, (error) => {
         if (held && error === undefined) {
           const seconds = Math.round((Date.now() - startedAt) / 1000);
           console.log(`[antigravity-gateway] Held answer for session ${sessionId} completed after ${seconds} s`);
@@ -127,15 +128,10 @@ const STREAMING_ACTIVITY_INTERVAL_MS = 30_000;
 
 /**
  * `response` with `note` called every 30 seconds until its body has been read,
- * each chunk shown to `onChunk`, and `onEnd` told how it ended: no argument when
- * it was read to the end, the error when it broke or Antigravity dropped it.
+ * and `onEnd` told how it ended: no argument when it was read to the end, the
+ * error when it broke or Antigravity dropped it.
  */
-function observeStream(
-  response: Response,
-  note: () => void,
-  onChunk: (chunk: Uint8Array) => void,
-  onEnd: (error?: unknown) => void,
-): Response {
+function observeStream(response: Response, note: () => void, onEnd: (error?: unknown) => void): Response {
   if (!response.body) {
     onEnd();
     return response;
@@ -151,7 +147,6 @@ function observeStream(
           onEnd();
           controller.close();
         } else {
-          onChunk(value);
           controller.enqueue(value);
         }
       } catch (err) {

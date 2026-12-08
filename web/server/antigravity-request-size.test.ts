@@ -1,95 +1,145 @@
-// Tests for measuring Antigravity sessions' model requests, which decides when a
-// session compacts before a message: the next request is the conversation's last
-// one, plus its answer, plus the new message. Request shapes are agy 1.5.24's: a
-// system message first, and a compaction request ending with its summary prompt.
-import { afterEach, describe, expect, it } from "vitest";
+// Tests for measuring Antigravity sessions' model requests and having Antigravity compact
+// in time: before a turn's message (the adapter asks `overflowingRequestBytes`) and within
+// a turn (the gateway raises the prompt tokens an answer reports, which is what agy
+// 1.5.24 decides compaction by). Request shapes are agy's: a system message first, and a
+// compaction request ending with its summary prompt.
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { COPILOT_MAX_REQUEST_BYTES } from "./antigravity-copilot-gateway.js";
 import {
-  noteModelRequest,
+  listenForCompactions,
   overflowingRequestBytes,
   resetRequestSizesForTest,
-  streamedAnswerReader,
-  takeCompactionSummary,
+  watchModelRequest,
 } from "./antigravity-request-size.js";
+import { gatewayExchange, reportedPromptTokens } from "./test-fixtures/antigravity-gateway-exchange.js";
 
-afterEach(() => resetRequestSizesForTest());
+afterEach(() => {
+  resetRequestSizesForTest();
+  vi.restoreAllMocks();
+});
 
+const LIMIT = COPILOT_MAX_REQUEST_BYTES;
 const main = {
+  model: "gemini-4-neon",
   messages: [
     { role: "system", content: "You are Antigravity" },
     { role: "user", content: "hi" },
   ],
 };
-const noAnswer = { text: "", toolCallBytes: 0 };
+const compaction = {
+  ...main,
+  messages: [
+    ...main.messages,
+    { role: "user", content: "You have been working on the task described above but have not yet completed" },
+  ],
+};
 
 describe("overflowingRequestBytes", () => {
   it("knows nothing before a request was measured", () => {
     expect(overflowingRequestBytes("s", "hello")).toBeNull();
   });
 
-  it("adds the last answer and the new message to the conversation's last request", () => {
-    const answered = noteModelRequest("s", main, COPILOT_MAX_REQUEST_BYTES - 50_000);
+  it("adds the last answer and the new message to the conversation's last request", async () => {
+    await gatewayExchange("s", main, LIMIT - 50_000);
     expect(overflowingRequestBytes("s", "hello")).toBeNull();
+    expect(overflowingRequestBytes("s", "x".repeat(60_000))).toBeGreaterThan(LIMIT);
     // A long final answer is part of the next request, so it can tip it over.
-    answered({ text: "答".repeat(20_000), toolCallBytes: 0 });
-    expect(overflowingRequestBytes("s", "hello")).toBeGreaterThan(COPILOT_MAX_REQUEST_BYTES);
-  });
-
-  it("counts a long message", () => {
-    noteModelRequest("s", main, COPILOT_MAX_REQUEST_BYTES - 50_000)(noAnswer);
-    expect(overflowingRequestBytes("s", "x".repeat(60_000))).toBeGreaterThan(COPILOT_MAX_REQUEST_BYTES);
+    await gatewayExchange("s", main, LIMIT - 50_000, { text: "答".repeat(20_000) });
+    expect(overflowingRequestBytes("s", "hello")).toBeGreaterThan(LIMIT);
   });
 
   // Sub-agents and title requests are other conversations (other system prompts); a
   // small one sent later must not hide how large the main conversation is.
-  it("goes by the largest conversation, not the latest request", () => {
-    noteModelRequest("s", main, COPILOT_MAX_REQUEST_BYTES)(noAnswer);
-    noteModelRequest("s", { messages: [{ role: "system", content: "Title this" }] }, 1_000)(noAnswer);
+  it("goes by the largest conversation, not the latest request", async () => {
+    await gatewayExchange("s", main, LIMIT);
+    await gatewayExchange("s", { messages: [{ role: "system", content: "Title this" }] }, 1_000);
     expect(overflowingRequestBytes("s", "hello")).not.toBeNull();
-    // The main conversation's own later, smaller request (after agy compacted it itself) replaces its size.
-    noteModelRequest("s", main, 100_000)(noAnswer);
+    // The main conversation's own later, smaller request replaces its size.
+    await gatewayExchange("s", main, 100_000);
     expect(overflowingRequestBytes("s", "hello")).toBeNull();
+  });
+});
+
+describe("compaction within a turn", () => {
+  it("reports Antigravity's compaction point when the next step may not fit", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    // Two steps that each added 900 KB (an image read): the session's largest step.
+    await gatewayExchange("s", main, 3_000_000, { toolCall: true });
+    expect(reportedPromptTokens(await gatewayExchange("s", main, 3_900_000, { toolCall: true }))).toBe(1000);
+    // Another step that size would pass 5 MiB, so Antigravity is made to compact first.
+    const stream = await gatewayExchange("s", main, 4_500_000, {
+      toolCall: true,
+      promptTokens: 200_000,
+      usageTwice: true,
+    });
+    // Copilot can report usage twice; both reports are raised, decided once.
+    expect(stream.match(/"prompt_tokens":600000/g)).toHaveLength(2);
+    expect(log).toHaveBeenCalledTimes(1);
+    // The rest of the stream passes unchanged.
+    expect(stream).toContain('"read_file"');
+    expect(stream.endsWith("data: [DONE]\n\n")).toBe(true);
+  });
+
+  it("leaves the reported tokens alone when the turn ends, the step fits, or the model cannot be made to", async () => {
+    await gatewayExchange("s", main, 3_000_000, { toolCall: true });
+    await gatewayExchange("s", main, 3_900_000, { toolCall: true });
+    // A final answer: the next request is the next message's, which the adapter checks.
+    expect(reportedPromptTokens(await gatewayExchange("s", main, 4_500_000, { text: "Done" }))).toBe(1000);
+    // Models that compact only where agy first cuts the oldest messages are not made to.
+    const flash = { ...main, model: "gemini-3.8-flash" };
+    await gatewayExchange("f", flash, 3_000_000, { toolCall: true });
+    await gatewayExchange("f", flash, 3_900_000, { toolCall: true });
+    expect(reportedPromptTokens(await gatewayExchange("f", flash, 4_500_000, { toolCall: true }))).toBe(1000);
+  });
+
+  it("does not compact again right after a compaction", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    await gatewayExchange("s", main, 3_000_000, { toolCall: true });
+    await gatewayExchange("s", main, 4_000_000, { toolCall: true });
+    await gatewayExchange("s", compaction, 4_100_000, { text: "Summary" });
+    // A single step this large could not fit after compacting either; the gateway's fitting covers it.
+    expect(reportedPromptTokens(await gatewayExchange("s", main, LIMIT, { toolCall: true }))).toBe(1000);
   });
 });
 
 describe("compaction requests", () => {
-  it("keep their summary for the compaction marker, and their size does not count", () => {
-    noteModelRequest("s", main, COPILOT_MAX_REQUEST_BYTES)(noAnswer);
-    const compaction = {
-      messages: [
-        ...main.messages,
-        { role: "user", content: "You have been working on the task described above but have not yet completed" },
-      ],
-    };
-    noteModelRequest("s", compaction, COPILOT_MAX_REQUEST_BYTES * 2)({ text: " The summary ", toolCallBytes: 0 });
-    expect(takeCompactionSummary("s")).toBe("The summary");
-    // Taking it also forgets the sizes the compaction made stale.
+  it("tell the session's listener when Antigravity compacts and what it summarized", async () => {
+    const listener = { started: vi.fn(), finished: vi.fn() };
+    const stop = listenForCompactions("s", listener);
+    await gatewayExchange("s", main, LIMIT);
+    expect(listener.started).not.toHaveBeenCalled();
+    await gatewayExchange("s", compaction, 2 * LIMIT, { text: " The summary " });
+    expect(listener.started).toHaveBeenCalledTimes(1);
+    expect(listener.finished).toHaveBeenCalledWith("The summary");
+    // Its size does not count, and the sizes it made stale are forgotten.
     expect(overflowingRequestBytes("s", "hello")).toBeNull();
-    expect(takeCompactionSummary("s")).toBeUndefined();
+    stop();
+    await gatewayExchange("s", compaction, 1_000, { text: "Again" });
+    expect(listener.finished).toHaveBeenCalledTimes(1);
   });
 });
 
-describe("streamedAnswerReader", () => {
-  it("collects the reply text and tool calls of an event stream split anywhere", () => {
+describe("the watched stream", () => {
+  it("passes events split anywhere unchanged, measuring the answer", async () => {
     const events = [
       { choices: [{ delta: { role: "assistant", content: "Hello " } }] },
       { choices: [{ delta: { content: "世界" } }] },
-      {
-        choices: [
-          { delta: { tool_calls: [{ index: 0, function: { name: "read_file", arguments: '{"Path":"a"}' } }] } },
-        ],
-      },
       { choices: [], usage: { prompt_tokens: 1 } },
     ];
-    const stream = `: keep-alive\n\n${events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("")}data: [DONE]\n\n`;
-    const bytes = new TextEncoder().encode(stream);
-    const reader = streamedAnswerReader();
+    const text = `: keep-alive\n\n${events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("")}data: [DONE]\n\n`;
+    const bytes = new TextEncoder().encode(text);
     // Chunks cut through lines and through a multi-byte character.
-    for (let start = 0; start < bytes.length; start += 7) reader.push(bytes.subarray(start, start + 7));
-    const answer = reader.answer();
-    expect(answer.text).toBe("Hello 世界");
-    expect(answer.toolCallBytes).toBe(
-      Buffer.byteLength(JSON.stringify({ name: "read_file", arguments: '{"Path":"a"}' })),
-    );
+    const chunks = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (let start = 0; start < bytes.length; start += 7) controller.enqueue(bytes.subarray(start, start + 7));
+        controller.close();
+      },
+    });
+    const out = await new Response(chunks.pipeThrough(watchModelRequest("s", main, 1_000))).text();
+    expect(out).toBe(text);
+    // The answer was measured: a message that fits only without it now overflows.
+    const answer = Buffer.byteLength(JSON.stringify({ role: "assistant", content: "Hello 世界" }));
+    const fitsWithoutAnswer = "x".repeat(LIMIT - 1_000 - 1024 - 2 - answer + 10);
+    expect(overflowingRequestBytes("s", fitsWithoutAnswer)).not.toBeNull();
   });
 });

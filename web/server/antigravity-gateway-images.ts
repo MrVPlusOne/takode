@@ -14,12 +14,12 @@
  *
  * Antigravity sends the whole conversation with every request, so each image is
  * added again each time. Images are kept per session, tool call and path: later
- * requests repeat the same bytes without reading the file again. Before a message
- * would take a request past Copilot's limit (`COPILOT_MAX_REQUEST_BYTES`), the
- * session compacts (`antigravity-request-size.ts`), so requests normally carry
- * every image as it was first sent. Only growth within a turn can outrun that;
- * such a request shows its oldest images smaller, a step at a time, and leaves
- * images out (with a note) only when the smallest versions still do not fit.
+ * requests repeat the same bytes without reading the file again. Antigravity is made
+ * to compact before a request would pass Copilot's limit (`COPILOT_MAX_REQUEST_BYTES`;
+ * see `antigravity-request-size.ts`), so requests normally carry every image as it was
+ * first sent. A request that still would not fit (a step that alone outgrows the
+ * limit, agy's compaction request itself) shows its oldest images smaller, a step at
+ * a time, and leaves images out (with a note) only when the smallest versions do not fit.
  */
 import { posix } from "node:path";
 import { COPILOT_MAX_REQUEST_BYTES } from "./antigravity-copilot-gateway.js";
