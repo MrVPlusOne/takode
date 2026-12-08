@@ -52,7 +52,7 @@ export function MarkdownTableCopyButton({ tableRef }: { tableRef: RefObject<HTML
       <button
         type="button"
         onClick={toggle}
-        className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-cc-border bg-cc-card text-cc-muted shadow-sm hover:text-cc-fg hover:bg-cc-hover transition-colors cursor-pointer"
+        className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-cc-border bg-cc-card text-cc-muted shadow-sm hover:text-cc-fg hover:bg-cc-hover transition-colors cursor-pointer pointer-coarse:h-7 pointer-coarse:w-7"
         data-testid="markdown-table-copy"
         aria-label="Copy table"
         title={copied ? "Copied" : "Copy table"}

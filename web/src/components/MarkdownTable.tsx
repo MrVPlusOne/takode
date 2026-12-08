@@ -1,36 +1,25 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { backdropClickProps } from "../utils/backdrop-click.js";
-import { useOutsidePress } from "../hooks/useOutsidePress.js";
 import { MarkdownTableCopyButton } from "./MarkdownTableCopyButton.js";
 
 /**
- * A table in rendered Markdown, with Copy and View table. The buttons float over the table's top
- * corner and show only while the pointer is over the table (or a button has keyboard focus), so a
- * page of tables reads cleanly. Touch has no hover: a tap on the table shows them until a tap
- * lands elsewhere.
+ * A table in rendered Markdown, with Copy and View table. With a mouse the buttons float over the
+ * table's top corner and show only while the pointer is over the table (or a button has keyboard
+ * focus), so a page of tables reads cleanly. Touch screens have no hover, and buttons floating
+ * there would cover the header, so they sit on their own line above the table, always shown, so
+ * nothing appears or shifts under the finger.
  */
 export function MarkdownTableWithViewer({ children }: { children: ReactNode }) {
   const [expanded, setExpanded] = useState(false);
-  const [touched, setTouched] = useState(false);
   const blockRef = useRef<HTMLDivElement>(null);
-  useOutsidePress([blockRef], () => setTouched(false), touched);
-  const onPointerDown = (event: PointerEvent) => {
-    if (event.pointerType !== "mouse") setTouched(true);
-  };
 
   return (
     <>
-      <div
-        className="group/table relative my-2"
-        ref={blockRef}
-        data-markdown-table=""
-        data-controls-shown={touched ? "" : undefined}
-        onPointerDown={onPointerDown}
-      >
+      <div className="group/table relative my-2" ref={blockRef} data-markdown-table="">
         {/* Controls, not content: kept out of selections and copies. Hidden ones take no taps. */}
         <div
-          className="pointer-events-none absolute right-1 top-1 z-10 flex select-none items-center gap-1 opacity-0 transition-opacity group-hover/table:pointer-events-auto group-hover/table:opacity-100 group-data-[controls-shown]/table:pointer-events-auto group-data-[controls-shown]/table:opacity-100 has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100"
+          className="pointer-events-none absolute right-1 top-1 z-10 flex select-none items-center gap-1 opacity-0 transition-opacity group-hover/table:pointer-events-auto group-hover/table:opacity-100 has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:static pointer-coarse:mb-1 pointer-coarse:justify-end pointer-coarse:opacity-100"
           data-copy-exclude=""
           data-testid="markdown-table-controls"
         >
@@ -38,7 +27,7 @@ export function MarkdownTableWithViewer({ children }: { children: ReactNode }) {
           <button
             type="button"
             onClick={() => setExpanded(true)}
-            className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-cc-border bg-cc-card text-cc-muted shadow-sm hover:bg-cc-hover hover:text-cc-fg transition-colors cursor-pointer"
+            className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-cc-border bg-cc-card text-cc-muted shadow-sm hover:bg-cc-hover hover:text-cc-fg transition-colors cursor-pointer pointer-coarse:h-7 pointer-coarse:w-7"
             aria-label="View table"
             title="View table"
             data-testid="markdown-table-expand"

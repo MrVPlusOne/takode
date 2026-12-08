@@ -11,45 +11,43 @@ import { MarkdownContent } from "./MarkdownContent.js";
 const TABLE = "| Domain | Share |\n| --- | --- |\n| SWE | 15.5% |";
 
 // Copy and View table float over the table and stay out of sight until wanted, so a page of
-// tables reads cleanly. A mouse reveals them by hovering (CSS); touch has no hover, so a tap on
-// the table shows them until a press lands elsewhere.
+// tables reads cleanly. A mouse reveals them by hovering (CSS). Touch screens have no hover, and
+// floating buttons there covered the header, so on a coarse pointer they sit on their own line
+// above the table, always shown. jsdom has no media queries, so these check the classes.
 describe("table controls", () => {
-  it("float over the table and are hidden by default, taking no taps while hidden", () => {
+  it("float over the table and are hidden by default for a mouse, taking no taps while hidden", () => {
     render(<MarkdownContent text={TABLE} />);
     const controls = screen.getByTestId("markdown-table-controls");
     expect(controls.className).toContain("absolute");
     expect(controls.className).toContain("opacity-0");
-    // Invisible buttons over the header must not catch a tap meant for the table.
+    // Invisible buttons over the header must not catch a click meant for the table.
     expect(controls.className).toContain("pointer-events-none");
     expect(controls.className).toContain("group-hover/table:opacity-100");
-    expect(screen.getByTestId("markdown-table-controls").closest("[data-markdown-table]")).not.toHaveAttribute(
-      "data-controls-shown",
-    );
   });
 
-  it("show after a tap on the table and hide when a press lands outside it", () => {
-    render(
-      <div>
-        <MarkdownContent text={TABLE} />
-        <p>Elsewhere</p>
-      </div>,
+  it("sit on their own line above the table on touch screens, always shown", () => {
+    render(<MarkdownContent text={TABLE} />);
+    const controls = screen.getByTestId("markdown-table-controls");
+    const classes = controls.className.split(/\s+/);
+    // In flow (not over the header), shown and tappable without a reveal tap that would shift layout.
+    expect(classes).toEqual(
+      expect.arrayContaining([
+        "pointer-coarse:static",
+        "pointer-coarse:opacity-100",
+        "pointer-coarse:pointer-events-auto",
+        "pointer-coarse:justify-end",
+      ]),
     );
-    const table = screen.getByRole("table").closest("[data-markdown-table]")!;
-    fingerTap(screen.getByText("SWE"));
-    expect(table).toHaveAttribute("data-controls-shown");
-    // Tapping a button keeps them shown while it acts.
+    // The line comes before the table, so the table starts below it.
+    const table = screen.getByRole("table");
+    expect(controls.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("open the table view from a tap", () => {
+    render(<MarkdownContent text={TABLE} />);
     fingerTap(screen.getByRole("button", { name: "View table" }));
     expect(screen.getByTestId("markdown-table-dialog")).toBeTruthy();
     fireEvent.keyDown(document, { key: "Escape" });
-    expect(table).toHaveAttribute("data-controls-shown");
-
-    fireEvent.pointerDown(screen.getByText("Elsewhere"), { pointerType: "touch" });
-    expect(table).not.toHaveAttribute("data-controls-shown");
-  });
-
-  it("leave a mouse press to hover, so clicking a table doesn't pin them", () => {
-    render(<MarkdownContent text={TABLE} />);
-    fireEvent.pointerDown(screen.getByText("SWE"), { pointerType: "mouse" });
-    expect(screen.getByRole("table").closest("[data-markdown-table]")).not.toHaveAttribute("data-controls-shown");
+    expect(screen.queryByTestId("markdown-table-dialog")).toBeNull();
   });
 });
