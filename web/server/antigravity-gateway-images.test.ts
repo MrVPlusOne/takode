@@ -46,6 +46,11 @@ function imageParts(body: Record<string, any>): string[] {
     .map((part: any) => (part.type === "image_url" ? "image" : part.text));
 }
 
+/** The request `attachReadImages` sends. */
+async function attachBody(...args: Parameters<typeof attachReadImages>) {
+  return (await attachReadImages(...args)).body;
+}
+
 describe("attachReadImages", () => {
   it("adds the images a turn read as WebP in one message after its tool results", async () => {
     const png = await makeScreenshotLikePng(2400, 1500);
@@ -66,7 +71,7 @@ describe("attachReadImages", () => {
       ],
     };
 
-    const out = await attachReadImages(body, session, readFile);
+    const out = await attachBody(body, session, readFile);
 
     // One message after every tool result: chat completions needs each tool result
     // right after the assistant message that called it.
@@ -84,11 +89,11 @@ describe("attachReadImages", () => {
     expect(parts[0].text).toContain("/w/one.png");
     // A relative path is read from the session's working directory.
     expect(readFile).toHaveBeenCalledWith("/w/shots/two.png", expect.any(Number));
-    // Compressed like every image Takode gives a model: WebP, at most 1920 px wide.
+    // Sent again with every request, so smaller than Claude's: WebP, at most 1568 px wide.
     const url = parts[1].image_url.url as string;
     expect(url).toMatch(/^data:image\/webp;base64,/);
     const meta = await sharp(Buffer.from(url.split(",")[1], "base64")).metadata();
-    expect([meta.format, meta.width]).toEqual(["webp", 1920]);
+    expect([meta.format, meta.width]).toEqual(["webp", 1568]);
     // The request Antigravity sent is not changed.
     expect(body.messages).toHaveLength(6);
   });
@@ -96,43 +101,59 @@ describe("attachReadImages", () => {
   it("repeats an image's first bytes in later requests without reading the file again", async () => {
     const readFile = vi.fn(async () => makeScreenshotLikePng(200, 100));
     const body = readsOf(["/w/one.png"]);
-    const first = await attachReadImages(body, session, readFile);
-    const second = await attachReadImages(body, session, readFile);
+    const first = await attachBody(body, session, readFile);
+    const second = await attachBody(body, session, readFile);
     expect(second.messages[2]).toEqual(first.messages[2]);
     expect(readFile).toHaveBeenCalledTimes(1);
   });
 
-  it("sends only the newest images that fit in the room the conversation's text leaves", async () => {
-    // Noise does not compress: each image stays well over a megabyte as WebP.
+  it("shows the oldest images smaller, then leaves them out, only when a request would not fit", async () => {
+    // Noise does not compress: each image stays over a megabyte as WebP, six about 7 MB.
     const pixels = Buffer.from(Array.from({ length: 1200 * 800 * 3 }, () => Math.floor(Math.random() * 256)));
     const noise = await sharp(pixels, { raw: { width: 1200, height: 800, channels: 3 } })
       .png()
       .toBuffer();
     const readFile = vi.fn(async () => noise);
     const paths = ["/w/1.png", "/w/2.png", "/w/3.png", "/w/4.png", "/w/5.png", "/w/6.png"];
-    const out = await attachReadImages(readsOf(paths), session, readFile);
+    const out = await attachBody(readsOf(paths), session, readFile);
     const parts = imageParts(out);
-    const sent = parts.filter((part) => part === "image").length;
-    expect(sent).toBeGreaterThan(0);
-    expect(sent).toBeLessThan(paths.length);
-    // The oldest are the ones left out, and the request stays within Copilot's 5 MiB.
-    expect(parts[0]).toContain("/w/1.png is left out");
-    expect(parts.at(-1)).toBe("image");
+    // Every image is still there; the oldest are smaller and say so, the newest is whole.
+    expect(parts.filter((part) => part === "image")).toHaveLength(paths.length);
+    expect(parts[0]).toContain("/w/1.png, made smaller");
+    expect(parts.at(-2)).toBe("The image read_file read from /w/6.png:");
     expect(Buffer.byteLength(JSON.stringify(out))).toBeLessThanOrEqual(5 * 1024 * 1024);
 
-    // A long conversation leaves less room: the same images, two megabytes of earlier
-    // text (as in a leader session that failed every request with 413), fewer images.
+    // When even the smallest versions do not fit beside a long conversation's text,
+    // the oldest are left out, with a note, and the newest stays.
     const long = readsOf(paths);
-    long.messages.unshift({ role: "user", content: "x".repeat(2 * 1024 * 1024) } as any);
-    const fewer = await attachReadImages(long, session, readFile);
-    expect(imageParts(fewer).filter((part) => part === "image").length).toBeLessThan(sent);
-    expect(Buffer.byteLength(JSON.stringify(fewer))).toBeLessThanOrEqual(5 * 1024 * 1024);
+    long.messages.unshift({ role: "user", content: "x".repeat(5 * 1024 * 1024 - 120_000) } as any);
+    const fewer = imageParts(await attachBody(long, session, readFile));
+    expect(fewer.filter((part) => part === "image").length).toBeLessThan(paths.length);
+    expect(fewer[0]).toContain("/w/1.png is left out");
+    expect(fewer.at(-1)).toBe("image");
+    expect(Buffer.byteLength(JSON.stringify(await attachBody(long, session, readFile)))).toBeLessThanOrEqual(
+      5 * 1024 * 1024,
+    );
+  });
+
+  it("measures the request with every image, including the ones left out", async () => {
+    // The size decides when the session compacts, so images left out to fit still count.
+    const readFile = vi.fn(async () => makeScreenshotLikePng(400, 300));
+    const body = readsOf(["/w/1.png", "/w/2.png"]);
+    const all = await attachReadImages(body, session, readFile);
+    expect(all.bytes).toBeGreaterThanOrEqual(Buffer.byteLength(JSON.stringify(all.body)));
+    const fitted = await attachReadImages(body, session, readFile, Buffer.byteLength(JSON.stringify(body)) + 300);
+    expect(imageParts(fitted.body)).not.toContain("image");
+    expect(fitted.bytes).toBe(all.bytes);
+    // Without images, it is the request's own size.
+    const plain = { messages: [{ role: "user", content: "hi" }] };
+    expect((await attachReadImages(plain, session, readFile)).bytes).toBe(Buffer.byteLength(JSON.stringify(plain)));
   });
 
   it("sends no image when the text alone fills the limit", async () => {
     const body = readsOf(["/w/one.png"]);
     const readFile = vi.fn(async () => makeScreenshotLikePng(200, 100));
-    const parts = imageParts(await attachReadImages(body, session, readFile, Buffer.byteLength(JSON.stringify(body))));
+    const parts = imageParts(await attachBody(body, session, readFile, Buffer.byteLength(JSON.stringify(body))));
     expect(parts).toEqual([expect.stringContaining("/w/one.png is left out")]);
   });
 
@@ -142,23 +163,23 @@ describe("attachReadImages", () => {
     const readFile = vi.fn(async (): Promise<Buffer> => {
       throw new Error("host offline");
     });
-    expect(await attachReadImages(body, session, readFile)).toBe(body);
-    expect(await attachReadImages(body, session, readFile)).toBe(body);
+    expect(await attachBody(body, session, readFile)).toBe(body);
+    expect(await attachBody(body, session, readFile)).toBe(body);
     expect(readFile).toHaveBeenCalledTimes(1);
     // A host back online, or a file restored, shows the image again.
     vi.setSystemTime(Date.now() + 61_000);
     readFile.mockImplementation(async () => makeScreenshotLikePng(200, 100));
-    expect(imageParts(await attachReadImages(body, session, readFile))).toContain("image");
+    expect(imageParts(await attachBody(body, session, readFile))).toContain("image");
   });
 
   it("leaves requests alone when nothing read an image the model takes", async () => {
     const noImages = { messages: [{ role: "user", content: "hi" }] };
-    expect(await attachReadImages(noImages, session, vi.fn())).toBe(noImages);
+    expect(await attachBody(noImages, session, vi.fn())).toBe(noImages);
     const svg = {
       messages: [{ role: "assistant", tool_calls: [readCall("a", "/w/icon.svg")] }, binaryResult("a", "image/svg+xml")],
     };
     const readFile = vi.fn();
-    expect(await attachReadImages(svg, session, readFile)).toBe(svg);
+    expect(await attachBody(svg, session, readFile)).toBe(svg);
     expect(readFile).not.toHaveBeenCalled();
   });
 });

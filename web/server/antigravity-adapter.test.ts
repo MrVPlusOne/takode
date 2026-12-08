@@ -1,11 +1,14 @@
 // Tests for the Antigravity adapter against a scripted stand-in for `agy acp`:
 // startup and resume, prompts and their single result (also when a second prompt
 // steers the running turn), permission requests answered from Takode, interrupts,
-// and updates that arrive after a turn ended.
+// updates that arrive after a turn ended, and compacting before a message that would
+// take the next model request past Copilot's size limit.
 import { EventEmitter } from "node:events";
 import { PassThrough, Writable } from "node:stream";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { AntigravityAdapter, missingConversationError } from "./antigravity-adapter.js";
+import { COPILOT_MAX_REQUEST_BYTES } from "./antigravity-copilot-gateway.js";
+import { noteModelRequest, resetRequestSizesForTest } from "./antigravity-request-size.js";
 import { isMissingClaudeConversationError } from "./cli-launcher.js";
 
 type Sent = { id?: number | string; method?: string; params?: any; result?: any; error?: any };
@@ -88,6 +91,13 @@ async function startAdapter(options: { answers?: Record<string, (params: any) =>
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
 
+afterEach(() => resetRequestSizesForTest());
+
+/** The text of each `session/prompt` the adapter sent, in order. */
+function promptTexts(fake: FakeAcp): string[] {
+  return fake.calls("session/prompt").map((call) => call.params.prompt[0].text);
+}
+
 describe("AntigravityAdapter", () => {
   it("starts a conversation with Takode's instructions appended to Antigravity's system prompt", async () => {
     const { fake, received } = await startAdapter({ permissionMode: "acceptEdits", model: "claude-opus-5.5" });
@@ -169,6 +179,74 @@ describe("AntigravityAdapter", () => {
     await tick();
     expect(received.map((msg) => msg.type).slice(-2)).toEqual(["assistant", "result"]);
     expect(adapter.hasTurnInFlight()).toBe(false);
+  });
+
+  // The gateway measured the conversation's last request just under Copilot's 5 MiB; a
+  // new message would take the next one over, so the conversation compacts first,
+  // while it still fits, and the message follows in the same turn.
+  it("compacts first when a message would take the next request past Copilot's limit", async () => {
+    const { fake, adapter, received } = await startAdapter();
+    const conversation = { messages: [{ role: "system", content: "Antigravity" }] };
+    noteModelRequest("session-1", conversation, COPILOT_MAX_REQUEST_BYTES - 500)({ text: "", toolCallBytes: 0 });
+    adapter.sendBrowserMessage({ type: "user_message", content: "a short question" } as never);
+    await tick();
+    expect(promptTexts(fake)).toEqual(["/compact"]);
+    expect(received.at(-1)).toEqual({ type: "status_change", status: "compacting" });
+    // Input arriving meanwhile waits: another prompt would cut the compaction short.
+    adapter.sendBrowserMessage({ type: "user_message", content: "and a herd event" } as never);
+    await tick();
+    expect(promptTexts(fake)).toEqual(["/compact"]);
+    expect(adapter.hasTurnInFlight()).toBe(true);
+
+    // agy's summary request went through the gateway, which keeps the summary for the marker.
+    noteModelRequest(
+      "session-1",
+      { messages: [{ role: "user", content: "You have been working on the task described above but ..." }] },
+      1,
+    )({ text: "Summary of the work so far", toolCallBytes: 0 });
+    fake.send({ id: fake.calls("session/prompt")[0].id, result: { stopReason: "end_turn" } });
+    await tick();
+    expect(received.slice(-2)).toEqual([
+      { type: "user", message: { role: "user", content: "Summary of the work so far" }, parent_tool_use_id: null },
+      { type: "status_change", status: null },
+    ]);
+    expect(promptTexts(fake)).toEqual(["/compact", "a short question", "and a herd event"]);
+    // No result yet: the compaction and the message are one turn.
+    expect(received.filter((msg) => msg.type === "result")).toHaveLength(0);
+    for (const call of fake.calls("session/prompt").slice(1)) {
+      fake.send({ id: call.id, result: { stopReason: "end_turn" } });
+    }
+    await tick();
+    expect(received.filter((msg) => msg.type === "result")).toHaveLength(1);
+    expect(adapter.hasTurnInFlight()).toBe(false);
+
+    // The compaction made the old size stale: the next message goes straight out.
+    adapter.sendBrowserMessage({ type: "user_message", content: "next" } as never);
+    await tick();
+    expect(promptTexts(fake).at(-1)).toBe("next");
+  });
+
+  it("sends a message that fits, or one that joins a running turn, without compacting", async () => {
+    const { fake, adapter } = await startAdapter();
+    const conversation = { messages: [{ role: "system", content: "Antigravity" }] };
+    noteModelRequest("session-1", conversation, COPILOT_MAX_REQUEST_BYTES - 100_000)({ text: "", toolCallBytes: 0 });
+    adapter.sendBrowserMessage({ type: "user_message", content: "fits" } as never);
+    await tick();
+    // Mid-turn input joins the request under way; only a turn's first message compacts.
+    noteModelRequest("session-1", conversation, COPILOT_MAX_REQUEST_BYTES)({ text: "", toolCallBytes: 0 });
+    adapter.sendBrowserMessage({ type: "user_message", content: "steer" } as never);
+    await tick();
+    expect(promptTexts(fake)).toEqual(["fits", "steer"]);
+  });
+
+  it("keeps a message waiting for a compaction when the process ends", async () => {
+    const { fake, adapter } = await startAdapter();
+    noteModelRequest("session-1", { messages: [] }, COPILOT_MAX_REQUEST_BYTES)({ text: "", toolCallBytes: 0 });
+    adapter.sendBrowserMessage({ type: "user_message", content: "the message" } as never);
+    await tick();
+    fake.emit("exit", 1, null);
+    await tick();
+    expect(adapter.drainPendingOutgoing()).toEqual([{ type: "user_message", content: "the message" }]);
   });
 
   it("asks Takode about a permission request and answers Antigravity with the chosen option", async () => {

@@ -89,6 +89,8 @@ interface OptimizeOptions {
    * extra bytes do not change what the model sees.
    */
   priority?: OptimizePriority;
+  /** Lossy WebP quality to use instead of the priority's settings. */
+  quality?: number;
 }
 
 interface OptimizeFileOptions extends OptimizeOptions {
@@ -161,7 +163,9 @@ export async function optimizeImageBufferForStore(
     if ((meta.pages ?? 1) > 1) return unchanged;
 
     const resized = exceedsMaxDim(meta, maxDim);
-    const settings = WEBP_SETTINGS[options.priority ?? "size"];
+    const settings: { lossless?: WebpOptions; lossy: WebpOptions } = options.quality
+      ? { lossy: { quality: options.quality, effort: 2 } }
+      : WEBP_SETTINGS[options.priority ?? "size"];
     const encode = (webp: WebpOptions) => {
       let pipeline = sharp(data).rotate();
       if (resized)

@@ -153,11 +153,17 @@ there as well. Without it, everything but web search still works.
 ### Images and long conversations
 
 Copilot refuses a request larger than 5 MiB, and Antigravity sends the whole
-conversation with every request, images included. So each request carries
-only the newest images that fit beside the conversation's text; for an older
-image the model gets a note that it was left out, and it can read the file
-again when it needs it. In the rare conversation whose text alone outgrows the
-limit, its oldest tool outputs are left out the same way.
+conversation with every request, including the images it has read (sent as
+WebP of at most 1568 px). Takode measures each request. When your next message
+would take a conversation past the limit, Takode first has Antigravity compact
+it, while it still fits, and then sends the message; the feed shows the
+compaction with Antigravity's summary. A conversation can also outgrow the
+limit in the middle of a turn, as it reads more images. Then each request of
+that turn shows its oldest images smaller, a step at a time, and leaves the
+oldest out only if even their smallest versions do not fit; the model gets a
+note for each and can read the file again. In the rare conversation whose text
+alone is too large, its oldest tool outputs are left out the same way. Your
+next message then compacts the conversation.
 
 ### Restarts
 

@@ -8,15 +8,18 @@
  * neither the screenshots it reads nor the user's image attachments, which
  * Takode hands every agent as files to read. So the gateway reads each such
  * image from the session's machine and adds it in a user message right after
- * the tool results, compressed like every image Takode gives a model (WebP, at
- * most 1920 px; Claude's Read gets the same from `claude-read-image-hook.ts`).
+ * the tool results as WebP. Its images are smaller than the ones Claude's Read gets
+ * (`claude-read-image-hook.ts`: quality 90, at most 1920 px): they go again with
+ * every request, so they take quality 80 at most 1568 px, about half the bytes.
  *
  * Antigravity sends the whole conversation with every request, so each image is
  * added again each time. Images are kept per session, tool call and path: later
- * requests repeat the same bytes without reading the file again. Images get only
- * the room the conversation's text leaves within Copilot's request limit
- * (`COPILOT_MAX_REQUEST_BYTES`), newest first; older ones become a note, so a
- * session that reads many screenshots never sends a request Copilot refuses.
+ * requests repeat the same bytes without reading the file again. Before a message
+ * would take a request past Copilot's limit (`COPILOT_MAX_REQUEST_BYTES`), the
+ * session compacts (`antigravity-request-size.ts`), so requests normally carry
+ * every image as it was first sent. Only growth within a turn can outrun that;
+ * such a request shows its oldest images smaller, a step at a time, and leaves
+ * images out (with a note) only when the smallest versions still do not fit.
  */
 import { posix } from "node:path";
 import { COPILOT_MAX_REQUEST_BYTES } from "./antigravity-copilot-gateway.js";
@@ -25,10 +28,25 @@ import { optimizeImageBufferForStore } from "./image-optimizer.js";
 const BINARY_IMAGE_RESULT = /Showing binary file of type (image\/[a-z0-9.+-]+)/i;
 /** Images Copilot's Gemini models accept; others (such as SVG) are left as text. */
 const MODEL_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+/**
+ * Each image's encodings: the first is how requests send it; the others are the
+ * smaller steps a request that would not fit uses. Quality 80 at most 1568 px kept 46%
+ * of the bytes of Claude's encoding on eight 3D-print renders and photos, and 43% on a
+ * Retina screenshot whose Chinese and English text stayed crisp.
+ */
+const IMAGE_SIZES = [
+  { maxDim: 1568, quality: 80 },
+  { maxDim: 1024, quality: 70 },
+  { maxDim: 768, quality: 60 },
+  { maxDim: 512, quality: 50 },
+];
 /** Larger files are not read: no screenshot comes near this. */
 const MAX_SOURCE_BYTES = 50 * 1024 * 1024;
-/** What sending an image adds to a request beyond its data URL, at most: the JSON of its part. */
-const IMAGE_PART_BYTES = 100;
+/**
+ * What showing an image adds to a request beyond its data URL, at most, compared with
+ * its note: the JSON of its part, and a smaller image's longer introduction.
+ */
+const IMAGE_PART_BYTES = 200;
 /** Encoded images kept for later requests, across sessions; the least recently used go first. */
 const CACHE_BUDGET_BYTES = 64 * 1024 * 1024;
 /** A failed read (a file gone, a host offline) is tried again after this long, not on every request. */
@@ -54,22 +72,32 @@ interface ReadImage {
   url: string | null;
 }
 
+/** An image a request shows: its data URL, and which of `IMAGE_SIZES` it is. */
+interface ShownImage {
+  url: string;
+  step: number;
+}
+
 /**
  * The request with each image `read_file` read added after its turn's tool
  * results, or the same request when it has none. Relative paths are read from
- * the session's working directory, as Antigravity's tools use it. The newest
- * images that fit within `maxBytes` with the rest of the request are sent.
+ * the session's working directory, as Antigravity's tools use it. A request that
+ * would be larger than `maxBytes` shows its oldest images smaller, a step at a time,
+ * and leaves the oldest out only when the smallest versions do not fit either.
+ * `bytes` is how large the request would be with every image, for deciding when
+ * the conversation should be compacted (`antigravity-request-size.ts`).
  */
 export async function attachReadImages(
   body: Record<string, any>,
   session: { id: string; cwd: string },
   readFile: ReadSessionFile,
   maxBytes = COPILOT_MAX_REQUEST_BYTES,
-): Promise<Record<string, any>> {
+): Promise<{ body: Record<string, any>; bytes: number }> {
+  const unchanged = () => ({ body, bytes: Buffer.byteLength(JSON.stringify(body)) });
   const messages = body.messages;
-  if (!Array.isArray(messages)) return body;
+  if (!Array.isArray(messages)) return unchanged();
   const readPaths = readFileCallPaths(messages);
-  if (readPaths.size === 0) return body;
+  if (readPaths.size === 0) return unchanged();
 
   const images: ReadImage[] = [];
   messages.forEach((message, messageIndex) => {
@@ -85,16 +113,39 @@ export async function attachReadImages(
       image.url = await imageDataUrl(image, readFile);
     }),
   );
-  if (!images.some((image) => image.url)) return body;
-  // Measured with every image as its note; each image sent instead adds its data.
-  let bytes = Buffer.byteLength(JSON.stringify(withImages(body, images, new Set())));
-  const sent = new Set<ReadImage>();
-  for (const image of [...images].reverse()) {
-    if (!image.url || bytes + image.url.length + IMAGE_PART_BYTES > maxBytes) continue;
+  if (!images.some((image) => image.url)) return unchanged();
+  // Measured with every image as its note; each image shown adds its data.
+  let bytes = Buffer.byteLength(JSON.stringify(withImages(body, images, new Map())));
+  const shown = new Map<ReadImage, ShownImage>();
+  for (const image of images) {
+    if (!image.url) continue;
+    shown.set(image, { url: image.url, step: 0 });
     bytes += image.url.length + IMAGE_PART_BYTES;
-    sent.add(image);
   }
-  return withImages(body, images, sent);
+  const allBytes = bytes;
+  // Too large: smaller images, oldest first and a step at a time, before leaving any out.
+  for (let step = 1; step < IMAGE_SIZES.length && bytes > maxBytes; step++) {
+    for (const [image, current] of shown) {
+      if (bytes <= maxBytes) break;
+      const url = await smallerDataUrl(image, current.url, step);
+      bytes += url.length - current.url.length;
+      shown.set(image, { url, step });
+    }
+  }
+  for (const [image, current] of shown) {
+    if (bytes <= maxBytes) break;
+    bytes -= current.url.length + IMAGE_PART_BYTES;
+    shown.delete(image);
+  }
+  if (allBytes > maxBytes) {
+    const smaller = [...shown.values()].filter((image) => image.step > 0).length;
+    const leftOut = images.filter((image) => image.url && !shown.has(image)).length;
+    console.log(
+      `[antigravity-gateway] Fitted a request of session ${session.id} within ${maxBytes} bytes: ` +
+        `${smaller} images smaller, ${leftOut} left out`,
+    );
+  }
+  return { body: withImages(body, images, shown), bytes: allBytes };
 }
 
 /** For tests: forget the kept images. */
@@ -103,8 +154,12 @@ export function resetReadImageCacheForTest(): void {
   cachedBytes = 0;
 }
 
-/** `body` with the `sent` images, and a note for each other image read, after their turn's tool results. */
-function withImages(body: Record<string, any>, images: ReadImage[], sent: Set<ReadImage>): Record<string, any> {
+/** `body` with the `shown` images, and a note for each other image read, after their turn's tool results. */
+function withImages(
+  body: Record<string, any>,
+  images: ReadImage[],
+  shown: Map<ReadImage, ShownImage>,
+): Record<string, any> {
   const messages: any[] = body.messages;
   const next: any[] = [];
   let pending: Array<Record<string, unknown>> = [];
@@ -117,17 +172,19 @@ function withImages(body: Record<string, any>, images: ReadImage[], sent: Set<Re
     next.push(message);
     for (const image of images) {
       if (image.messageIndex !== messageIndex || !image.url) continue;
-      if (sent.has(image)) {
-        pending.push(
-          { type: "text", text: `The image read_file read from ${image.path}:` },
-          { type: "image_url", image_url: { url: image.url } },
-        );
-      } else {
+      const show = shown.get(image);
+      if (!show) {
         pending.push({
           type: "text",
           text: `The image read_file read from ${image.path} is left out to keep the request within Copilot's size limit; read it again if you need it.`,
         });
+        continue;
       }
+      const intro =
+        show.step === 0
+          ? `The image read_file read from ${image.path}:`
+          : `The image read_file read from ${image.path}, made smaller to keep the request within Copilot's size limit (read it again for full detail):`;
+      pending.push({ type: "text", text: intro }, { type: "image_url", image_url: { url: show.url } });
     }
   });
   if (pending.length) next.push({ role: "user", content: pending });
@@ -169,7 +226,7 @@ async function imageDataUrl(image: ReadImage, readFile: ReadSessionFile): Promis
   try {
     const data = await readFile(image.path, MAX_SOURCE_BYTES + 1);
     if (data.length > MAX_SOURCE_BYTES) throw new Error(`larger than ${MAX_SOURCE_BYTES} bytes`);
-    const optimized = await optimizeImageBufferForStore(data, image.mimeType);
+    const optimized = await optimizeImageBufferForStore(data, image.mimeType, IMAGE_SIZES[0]);
     const url = `data:${optimized.mediaType};base64,${optimized.data.toString("base64")}`;
     keep(image.key, { url });
     return url;
@@ -181,6 +238,30 @@ async function imageDataUrl(image: ReadImage, readFile: ReadSessionFile): Promis
     keep(image.key, { failedAt: Date.now() });
     return null;
   }
+}
+
+/**
+ * The image at `IMAGE_SIZES[step]`, made from the version a request sends (`url`) and kept
+ * like it; `url` itself when it cannot be made smaller.
+ */
+async function smallerDataUrl(image: ReadImage, url: string, step: number): Promise<string> {
+  const key = `${image.key}\0${step}`;
+  const kept = cache.get(key);
+  if (kept && "url" in kept) {
+    cache.delete(key);
+    cache.set(key, kept);
+    return kept.url;
+  }
+  const comma = url.indexOf(",");
+  const mediaType = url.slice("data:".length, url.indexOf(";"));
+  const smaller = await optimizeImageBufferForStore(
+    Buffer.from(url.slice(comma + 1), "base64"),
+    mediaType,
+    IMAGE_SIZES[step],
+  );
+  const result = smaller.reencoded ? `data:${smaller.mediaType};base64,${smaller.data.toString("base64")}` : url;
+  keep(key, { url: result });
+  return result;
 }
 
 function entryBytes(entry: KeptImage): number {
