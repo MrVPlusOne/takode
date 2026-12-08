@@ -1,6 +1,7 @@
 // Tests for Takode's Copilot gateway for Antigravity: which Copilot models are
 // offered, how each request from Antigravity is adapted for Copilot (reasoning
-// effort, parameterless tools), and retrying Copilot's short 429 bursts.
+// effort, parameterless tools, Copilot's request size limit), and retrying Copilot's
+// short 429 bursts.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("node:child_process", () => ({
@@ -18,9 +19,13 @@ const {
   gatewayReasoningEffort,
   listAntigravityModels,
   resetAntigravityGatewayCachesForTest,
+  withinRequestLimit,
 } = await import("./antigravity-copilot-gateway.js");
 
-afterEach(() => resetAntigravityGatewayCachesForTest());
+afterEach(() => {
+  resetAntigravityGatewayCachesForTest();
+  vi.restoreAllMocks();
+});
 
 describe("antigravityModelsFromCatalog", () => {
   it("offers only Google's chat models that serve chat completions with tools", () => {
@@ -126,6 +131,47 @@ describe("adaptGatewayRequest", () => {
         items: { type: "array", items: { type: "object", properties: {} } },
       },
     });
+  });
+});
+
+describe("withinRequestLimit", () => {
+  // Shaped like agy's requests: tool outputs are JSON text, a conversation in
+  // other scripts takes more bytes than characters.
+  const tool = (id: string, output: string) => ({
+    role: "tool",
+    tool_call_id: id,
+    content: JSON.stringify({ output }),
+  });
+  const bytes = (body: unknown) => Buffer.byteLength(JSON.stringify(body));
+
+  it("leaves a request within the limit alone", () => {
+    const body = { messages: [{ role: "user", content: "hi" }, tool("a", "x".repeat(1000))] };
+    expect(withinRequestLimit(body, 5000)).toBe(body);
+  });
+
+  it("replaces the oldest tool outputs until the request fits, counting bytes, not characters", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const body = {
+      messages: [
+        { role: "user", content: "看看这些文件" },
+        tool("a", "旧".repeat(1000)),
+        tool("b", "中".repeat(1000)),
+        { role: "assistant", content: "好" },
+        tool("c", "新".repeat(1000)),
+      ],
+    };
+    // 3,000 characters of output but about 9,000 bytes: only the oldest two must go.
+    const out = withinRequestLimit(body, bytes(body) - 4000);
+    expect(bytes(out)).toBeLessThanOrEqual(bytes(body) - 4000);
+    expect(out.messages.map((m: any) => JSON.stringify(m.content).includes("left out"))).toEqual([
+      false,
+      true,
+      true,
+      false,
+      false,
+    ]);
+    // Tool results keep their ids, so each still answers its call.
+    expect(out.messages[1].tool_call_id).toBe("a");
   });
 });
 

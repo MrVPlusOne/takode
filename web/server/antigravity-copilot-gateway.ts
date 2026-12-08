@@ -22,7 +22,8 @@
  * - a streamed answer Copilot is slow to start gets its headers within 15 s, so
  *   agy's 60 s header timeout never throws it away (`answerWithinHeaderTimeout`).
  * - images `read_file` read, which this protocol drops from tool results, are added
- *   back (`antigravity-gateway-images.ts`).
+ *   back (`antigravity-gateway-images.ts`);
+ * - every request is kept within Copilot's 5 MiB body limit (`COPILOT_MAX_REQUEST_BYTES`).
  *
  * Antigravity sessions are offered only Copilot's Google (Gemini) models: Antigravity
  * is Google's agent, and pairing it with other vendors' models makes no sense to the
@@ -137,6 +138,45 @@ export function antigravityModelsFromCatalog(catalog: unknown): AntigravityModel
     });
   }
   return models;
+}
+
+/**
+ * The largest request body Copilot's chat completions take: exactly 5 MiB, measured
+ * December 8, 2026 (5,242,880 bytes answered, one byte more refused with 413 "Request
+ * Entity Too Large"). Antigravity sends its whole conversation with every request and
+ * retries nothing on a 413, so a conversation past it failed every message after.
+ */
+export const COPILOT_MAX_REQUEST_BYTES = 5 * 1024 * 1024;
+
+const LEFT_OUT_TOOL_OUTPUT =
+  "This tool output is left out to keep the request within Copilot's size limit; run the tool again if you need it.";
+
+/**
+ * The request within `maxBytes`: when its text alone is larger (images the gateway adds
+ * already give way, see `antigravity-gateway-images.ts`), the oldest tool outputs are
+ * replaced with a note until it fits. The same request when it fits.
+ */
+export function withinRequestLimit(
+  body: Record<string, any>,
+  maxBytes = COPILOT_MAX_REQUEST_BYTES,
+): Record<string, any> {
+  let excess = Buffer.byteLength(JSON.stringify(body)) - maxBytes;
+  if (excess <= 0 || !Array.isArray(body.messages)) return body;
+  let shortened = 0;
+  const messages = body.messages.map((message: any) => {
+    if (excess <= 0 || message?.role !== "tool") return message;
+    const saved =
+      Buffer.byteLength(JSON.stringify(message.content ?? null)) -
+      Buffer.byteLength(JSON.stringify(LEFT_OUT_TOOL_OUTPUT));
+    if (saved <= 0) return message;
+    excess -= saved;
+    shortened++;
+    return { ...message, content: LEFT_OUT_TOOL_OUTPUT };
+  });
+  console.warn(
+    `[antigravity-gateway] Left out the ${shortened} oldest tool outputs to keep a request within Copilot's ${maxBytes} bytes`,
+  );
+  return { ...body, messages };
 }
 
 /** Reasoning levels from lowest to highest, for fitting a choice into what a model supports. */

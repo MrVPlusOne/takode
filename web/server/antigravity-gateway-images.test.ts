@@ -102,7 +102,7 @@ describe("attachReadImages", () => {
     expect(readFile).toHaveBeenCalledTimes(1);
   });
 
-  it("sends only the newest images that fit 5 MB and notes the older ones", async () => {
+  it("sends only the newest images that fit in the room the conversation's text leaves", async () => {
     // Noise does not compress: each image stays well over a megabyte as WebP.
     const pixels = Buffer.from(Array.from({ length: 1200 * 800 * 3 }, () => Math.floor(Math.random() * 256)));
     const noise = await sharp(pixels, { raw: { width: 1200, height: 800, channels: 3 } })
@@ -110,13 +110,30 @@ describe("attachReadImages", () => {
       .toBuffer();
     const readFile = vi.fn(async () => noise);
     const paths = ["/w/1.png", "/w/2.png", "/w/3.png", "/w/4.png", "/w/5.png", "/w/6.png"];
-    const parts = imageParts(await attachReadImages(readsOf(paths), session, readFile));
+    const out = await attachReadImages(readsOf(paths), session, readFile);
+    const parts = imageParts(out);
     const sent = parts.filter((part) => part === "image").length;
     expect(sent).toBeGreaterThan(0);
     expect(sent).toBeLessThan(paths.length);
-    // The oldest are the ones left out.
+    // The oldest are the ones left out, and the request stays within Copilot's 5 MiB.
     expect(parts[0]).toContain("/w/1.png is left out");
     expect(parts.at(-1)).toBe("image");
+    expect(Buffer.byteLength(JSON.stringify(out))).toBeLessThanOrEqual(5 * 1024 * 1024);
+
+    // A long conversation leaves less room: the same images, two megabytes of earlier
+    // text (as in a leader session that failed every request with 413), fewer images.
+    const long = readsOf(paths);
+    long.messages.unshift({ role: "user", content: "x".repeat(2 * 1024 * 1024) } as any);
+    const fewer = await attachReadImages(long, session, readFile);
+    expect(imageParts(fewer).filter((part) => part === "image").length).toBeLessThan(sent);
+    expect(Buffer.byteLength(JSON.stringify(fewer))).toBeLessThanOrEqual(5 * 1024 * 1024);
+  });
+
+  it("sends no image when the text alone fills the limit", async () => {
+    const body = readsOf(["/w/one.png"]);
+    const readFile = vi.fn(async () => makeScreenshotLikePng(200, 100));
+    const parts = imageParts(await attachReadImages(body, session, readFile, Buffer.byteLength(JSON.stringify(body))));
+    expect(parts).toEqual([expect.stringContaining("/w/one.png is left out")]);
   });
 
   it("tries a failed read again only after a minute, and leaves the request alone meanwhile", async () => {

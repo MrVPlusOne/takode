@@ -11,6 +11,8 @@ vi.mock("../antigravity-copilot-gateway.js", () => ({
   forwardToCopilot,
   answerWithinHeaderTimeout: (pending: Promise<Response>) => pending,
   LateCopilotFailure: class extends Error {},
+  withinRequestLimit: (body: unknown) => body,
+  COPILOT_MAX_REQUEST_BYTES: 5 * 1024 * 1024,
 }));
 
 const { createAntigravityRoutes } = await import("./antigravity.js");

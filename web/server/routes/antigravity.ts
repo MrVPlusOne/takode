@@ -7,6 +7,7 @@ import {
   forwardToCopilot,
   LateCopilotFailure,
   listAntigravityModels,
+  withinRequestLimit,
 } from "../antigravity-copilot-gateway.js";
 import { attachReadImages } from "../antigravity-gateway-images.js";
 import { machineFor } from "../remote-host/session-machine.js";
@@ -67,10 +68,12 @@ export function createAntigravityRoutes(ctx: RouteContext) {
     // Antigravity shows nothing while its model thinks or a sub-agent works; its requests here show it is busy.
     const noteActivity = () => ctx.wsBridge.noteBackendActivity(sessionId);
     try {
-      const adapted = await attachReadImages(
-        adaptGatewayRequest(body, auth.caller.claudeReasoningEffort, supported),
-        { id: sessionId, cwd: auth.caller.cwd },
-        (path, maxBytes) => machineFor(auth.caller.hostId).readFile(path, maxBytes),
+      const adapted = withinRequestLimit(
+        await attachReadImages(
+          adaptGatewayRequest(body, auth.caller.claudeReasoningEffort, supported),
+          { id: sessionId, cwd: auth.caller.cwd },
+          (path, maxBytes) => machineFor(auth.caller.hostId).readFile(path, maxBytes),
+        ),
       );
       noteActivity();
       const pending = forwardToCopilot(adapted, { signal: c.req.raw.signal });
@@ -86,7 +89,7 @@ export function createAntigravityRoutes(ctx: RouteContext) {
       if (!response.ok) {
         settle({ status: response.status });
         console.warn(
-          `[antigravity-gateway] Copilot answered ${response.status} for session ${sessionId} (model ${adapted.model}, effort ${adapted.reasoning_effort ?? "default"})`,
+          `[antigravity-gateway] Copilot answered ${response.status} for session ${sessionId} (model ${adapted.model}, effort ${adapted.reasoning_effort ?? "default"}, ${Buffer.byteLength(JSON.stringify(adapted))} bytes)`,
         );
         return response;
       }

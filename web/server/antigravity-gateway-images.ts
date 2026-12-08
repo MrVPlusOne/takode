@@ -13,12 +13,13 @@
  *
  * Antigravity sends the whole conversation with every request, so each image is
  * added again each time. Images are kept per session, tool call and path: later
- * requests repeat the same bytes without reading the file again. Only the newest
- * images up to `REQUEST_IMAGE_BUDGET_BYTES` go with a request (Claude compacts at
- * the same size, see `bridge/claude-image-compaction.ts`); older ones become a note, so
- * a session that reads many screenshots does not send ever larger requests.
+ * requests repeat the same bytes without reading the file again. Images get only
+ * the room the conversation's text leaves within Copilot's request limit
+ * (`COPILOT_MAX_REQUEST_BYTES`), newest first; older ones become a note, so a
+ * session that reads many screenshots never sends a request Copilot refuses.
  */
 import { posix } from "node:path";
+import { COPILOT_MAX_REQUEST_BYTES } from "./antigravity-copilot-gateway.js";
 import { optimizeImageBufferForStore } from "./image-optimizer.js";
 
 const BINARY_IMAGE_RESULT = /Showing binary file of type (image\/[a-z0-9.+-]+)/i;
@@ -26,8 +27,8 @@ const BINARY_IMAGE_RESULT = /Showing binary file of type (image\/[a-z0-9.+-]+)/i
 const MODEL_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
 /** Larger files are not read: no screenshot comes near this. */
 const MAX_SOURCE_BYTES = 50 * 1024 * 1024;
-/** Image data one request carries at most, newest images first. */
-const REQUEST_IMAGE_BUDGET_BYTES = 5 * 1024 * 1024;
+/** What sending an image adds to a request beyond its data URL, at most: the JSON of its part. */
+const IMAGE_PART_BYTES = 100;
 /** Encoded images kept for later requests, across sessions; the least recently used go first. */
 const CACHE_BUDGET_BYTES = 64 * 1024 * 1024;
 /** A failed read (a file gone, a host offline) is tried again after this long, not on every request. */
@@ -56,12 +57,14 @@ interface ReadImage {
 /**
  * The request with each image `read_file` read added after its turn's tool
  * results, or the same request when it has none. Relative paths are read from
- * the session's working directory, as Antigravity's tools use it.
+ * the session's working directory, as Antigravity's tools use it. The newest
+ * images that fit within `maxBytes` with the rest of the request are sent.
  */
 export async function attachReadImages(
   body: Record<string, any>,
   session: { id: string; cwd: string },
   readFile: ReadSessionFile,
+  maxBytes = COPILOT_MAX_REQUEST_BYTES,
 ): Promise<Record<string, any>> {
   const messages = body.messages;
   if (!Array.isArray(messages)) return body;
@@ -83,8 +86,26 @@ export async function attachReadImages(
     }),
   );
   if (!images.some((image) => image.url)) return body;
-  const sent = newestWithinBudget(images);
+  // Measured with every image as its note; each image sent instead adds its data.
+  let bytes = Buffer.byteLength(JSON.stringify(withImages(body, images, new Set())));
+  const sent = new Set<ReadImage>();
+  for (const image of [...images].reverse()) {
+    if (!image.url || bytes + image.url.length + IMAGE_PART_BYTES > maxBytes) continue;
+    bytes += image.url.length + IMAGE_PART_BYTES;
+    sent.add(image);
+  }
+  return withImages(body, images, sent);
+}
 
+/** For tests: forget the kept images. */
+export function resetReadImageCacheForTest(): void {
+  cache.clear();
+  cachedBytes = 0;
+}
+
+/** `body` with the `sent` images, and a note for each other image read, after their turn's tool results. */
+function withImages(body: Record<string, any>, images: ReadImage[], sent: Set<ReadImage>): Record<string, any> {
+  const messages: any[] = body.messages;
   const next: any[] = [];
   let pending: Array<Record<string, unknown>> = [];
   messages.forEach((message, messageIndex) => {
@@ -104,19 +125,13 @@ export async function attachReadImages(
       } else {
         pending.push({
           type: "text",
-          text: `The image read_file read from ${image.path} is left out to keep requests small; read it again if you need it.`,
+          text: `The image read_file read from ${image.path} is left out to keep the request within Copilot's size limit; read it again if you need it.`,
         });
       }
     }
   });
   if (pending.length) next.push({ role: "user", content: pending });
   return { ...body, messages: next };
-}
-
-/** For tests: forget the kept images. */
-export function resetReadImageCacheForTest(): void {
-  cache.clear();
-  cachedBytes = 0;
 }
 
 /** Path of every `read_file` call in the conversation, by tool call id. */
@@ -141,18 +156,6 @@ function binaryImageType(content: unknown): string | null {
   const text = typeof content === "string" ? content : JSON.stringify(content ?? "");
   const mimeType = BINARY_IMAGE_RESULT.exec(text)?.[1]?.toLowerCase();
   return mimeType && MODEL_IMAGE_TYPES.has(mimeType) ? mimeType : null;
-}
-
-/** The images a request carries in full: the newest whose data fits the budget together. */
-function newestWithinBudget(images: ReadImage[]): Set<ReadImage> {
-  const sent = new Set<ReadImage>();
-  let bytes = 0;
-  for (const image of [...images].reverse()) {
-    if (!image.url || bytes + image.url.length > REQUEST_IMAGE_BUDGET_BYTES) continue;
-    bytes += image.url.length;
-    sent.add(image);
-  }
-  return sent;
 }
 
 async function imageDataUrl(image: ReadImage, readFile: ReadSessionFile): Promise<string | null> {

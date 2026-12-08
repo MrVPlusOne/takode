@@ -150,6 +150,15 @@ search Claude sessions on Copilot use). It runs on the session's machine with
 that machine's `gh` sign-in, so on a remote host sign in with `gh auth login`
 there as well. Without it, everything but web search still works.
 
+### Images and long conversations
+
+Copilot refuses a request larger than 5 MiB, and Antigravity sends the whole
+conversation with every request, images included. So each request carries
+only the newest images that fit beside the conversation's text; for an older
+image the model gets a note that it was left out, and it can read the file
+again when it needs it. In the rare conversation whose text alone outgrows the
+limit, its oldest tool outputs are left out the same way.
+
 ### Restarts
 
 Takode cannot take over a running `agy` process after the server restarts.
