@@ -1,4 +1,4 @@
-import { watchModelRequest } from "../antigravity-request-size.js";
+import { type TriggerMissed, watchModelRequest } from "../antigravity-request-size.js";
 
 /** One answer Copilot streams back, in chat-completions events. */
 export interface FakeAnswer {
@@ -45,8 +45,11 @@ export async function gatewayExchange(
   body: Record<string, any>,
   bytes: number,
   answer: FakeAnswer = {},
+  onTriggerMissed?: (missed: TriggerMissed) => void,
 ): Promise<string> {
-  const watched = new Response(answerEvents(answer)).body!.pipeThrough(watchModelRequest(sessionId, body, bytes));
+  const watched = new Response(answerEvents(answer)).body!.pipeThrough(
+    watchModelRequest(sessionId, body, bytes, onTriggerMissed),
+  );
   return new Response(watched).text();
 }
 

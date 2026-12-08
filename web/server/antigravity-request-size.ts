@@ -21,6 +21,8 @@
  *   task. The next request is predicted as the conversation's last request, plus the
  *   answer, plus the most a step of this session has added so far. The context meter
  *   shows the raised count until the compaction's next request reports the real one.
+ *   When Antigravity goes on without compacting (a newer agy may compact elsewhere),
+ *   the gateway is told (`onTriggerMissed`) and alerts the user.
  *
  * The gateway's fitting (`attachReadImages`, `withinRequestLimit`) is only the fallback
  * for a step that alone outgrows the limit, a model that cannot be made to compact
@@ -65,6 +67,17 @@ interface SessionSizes {
   conversations: Map<string, ConversationSize>;
   /** The most one step (a request's tool results) has added to a conversation of this session. */
   largestStepBytes: number;
+  /**
+   * The conversation and request Antigravity was made to compact after (its message
+   * count), until its next request shows whether it did (`TriggerMissed`).
+   */
+  awaitingCompaction?: { key: string; messages: number; model: string };
+}
+
+/** Antigravity sent its next request without compacting, although the gateway reported its compaction point. */
+export interface TriggerMissed {
+  model: string;
+  reportedTokens: number;
 }
 
 /** What the session's adapter hears about Antigravity's compactions. */
@@ -99,6 +112,7 @@ export function watchModelRequest(
   sessionId: string,
   body: Record<string, any>,
   bytes: number,
+  onTriggerMissed?: (missed: TriggerMissed) => void,
 ): TransformStream<Uint8Array, Uint8Array> {
   const session: SessionSizes = sessions.get(sessionId) ?? { conversations: new Map(), largestStepBytes: 0 };
   sessions.set(sessionId, session);
@@ -107,7 +121,9 @@ export function watchModelRequest(
     .update(JSON.stringify(messages[0] ?? null))
     .digest("hex");
   const last = messages.at(-1);
+  const awaited = session.awaitingCompaction;
   if (last?.role === "user" && typeof last.content === "string" && COMPACTION_PROMPT.test(last.content)) {
+    session.awaitingCompaction = undefined;
     listeners.get(sessionId)?.started();
     return answerStream({
       onEnd: (answer) => {
@@ -118,6 +134,15 @@ export function watchModelRequest(
     });
   }
 
+  // The conversation's next request: shorter once compacted (also when its summary request
+  // was not recognized), the same again when its last request is retried, and longer when
+  // Antigravity went on without compacting.
+  if (awaited?.key === key && messages.length !== awaited.messages) {
+    session.awaitingCompaction = undefined;
+    if (messages.length > awaited.messages) {
+      onTriggerMissed?.({ model: awaited.model, reportedTokens: COMPACTION_POINT_TOKENS[awaited.model] ?? 0 });
+    }
+  }
   const previous = session.conversations.get(key);
   if (previous) {
     const step = bytes - previous.requestBytes - previous.answerBytes;
@@ -138,6 +163,7 @@ export function watchModelRequest(
       `[antigravity-gateway] Session ${sessionId}'s next request may reach ${next} bytes; ` +
         `reporting ${compactionPoint} prompt tokens so Antigravity compacts first`,
     );
+    session.awaitingCompaction = { key, messages: messages.length, model: body.model };
     return true;
   };
   return answerStream({

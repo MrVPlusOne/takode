@@ -10,7 +10,8 @@ import {
   withinRequestLimit,
 } from "../antigravity-copilot-gateway.js";
 import { attachReadImages } from "../antigravity-gateway-images.js";
-import { watchModelRequest } from "../antigravity-request-size.js";
+import { type TriggerMissed, watchModelRequest } from "../antigravity-request-size.js";
+import * as sessionNames from "../session-names.js";
 import { machineFor } from "../remote-host/session-machine.js";
 
 /**
@@ -33,6 +34,31 @@ export function createAntigravityRoutes(ctx: RouteContext) {
    * keeps its own count; only the most recent few are kept.
    */
   const failedRequests = new Map<string, Map<string, { failures: number; status: number | null }>>();
+  let triggerMissAlertedAt = 0;
+
+  /**
+   * Antigravity went on without the compaction the gateway asked for (see
+   * `antigravity-request-size.ts`): its long turns now rely on shrinking images, and a
+   * newer agy has probably moved its compaction point. The user is alerted on the
+   * phone like a failing backup. Every session is affected, so while it keeps
+   * happening the alert repeats only after `TRIGGER_MISS_ALERT_INTERVAL_MS` (a phone
+   * showing Takode at that moment gets no alert, so once per run could be lost).
+   */
+  const alertTriggerMissed = (sessionId: string, missed: TriggerMissed) => {
+    const name = sessionNames.getName(sessionId) ?? ctx.launcher.getSession(sessionId)?.name ?? sessionId.slice(0, 8);
+    const body =
+      `In "${name}" (${missed.model}), Takode reported ${missed.reportedTokens} prompt tokens so Antigravity ` +
+      "would compact before its next request, but it went on without compacting. A newer agy may compact at " +
+      "another point; until Takode is updated, long turns shrink or leave out images instead.";
+    console.warn(`[antigravity-gateway] Antigravity did not compact when asked: ${body}`);
+    if (Date.now() - triggerMissAlertedAt < TRIGGER_MISS_ALERT_INTERVAL_MS) return;
+    triggerMissAlertedAt = Date.now();
+    void ctx.pushoverNotifier?.sendReminder({
+      title: "Antigravity did not compact when Takode asked",
+      body,
+      path: `/#/session/${encodeURIComponent(sessionId)}`,
+    });
+  };
 
   api.post("/antigravity/gateway/v1/chat/completions", async (c) => {
     const auth = ctx.authenticateTakodeCaller(c);
@@ -75,7 +101,9 @@ export function createAntigravityRoutes(ctx: RouteContext) {
         (path, maxBytes) => machineFor(auth.caller.hostId).readFile(path, maxBytes),
       );
       // Measured before fitting: what the conversation would send decides when it compacts.
-      const watch = watchModelRequest(sessionId, withImages.body, withImages.bytes);
+      const watch = watchModelRequest(sessionId, withImages.body, withImages.bytes, (missed) =>
+        alertTriggerMissed(sessionId, missed),
+      );
       const adapted = withinRequestLimit(withImages.body);
       noteActivity();
       const pending = forwardToCopilot(adapted, { signal: c.req.raw.signal });
@@ -119,6 +147,9 @@ export function createAntigravityRoutes(ctx: RouteContext) {
 
   return api;
 }
+
+/** How often a compaction Antigravity keeps skipping is alerted again. */
+const TRIGGER_MISS_ALERT_INTERVAL_MS = 12 * 60 * 60_000;
 
 /** Failed requests remembered per session, to recognize their retries. */
 const MAX_FAILED_REQUESTS = 8;

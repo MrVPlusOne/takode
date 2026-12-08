@@ -102,6 +102,50 @@ describe("compaction within a turn", () => {
   });
 });
 
+describe("a compaction Antigravity was asked for", () => {
+  /** Requests of the main conversation: each step adds an answer and a tool result. */
+  const step = (n: number) => ({
+    ...main,
+    messages: [...main.messages, ...Array.from({ length: n }, (_, i) => ({ role: "tool", content: `r${i}` }))],
+  });
+  /** Steps that make the gateway report the compaction point on the last answer. */
+  async function raise(onTriggerMissed: (missed: unknown) => void, session = "s") {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    await gatewayExchange(session, step(0), 3_000_000, { toolCall: true }, onTriggerMissed);
+    await gatewayExchange(session, step(2), 3_900_000, { toolCall: true }, onTriggerMissed);
+    const raised = await gatewayExchange(session, step(4), 4_500_000, { toolCall: true }, onTriggerMissed);
+    expect(reportedPromptTokens(raised)).toBe(600_000);
+  }
+
+  it("is reported missed when the conversation's next request did not compact", async () => {
+    const missed = vi.fn();
+    await raise(missed);
+    // A sub-agent's request in between, and a retry of the same request, decide nothing.
+    await gatewayExchange(
+      "s",
+      { model: "gemini-4-neon", messages: [{ role: "system", content: "Sub-agent" }] },
+      1_000,
+      {},
+      missed,
+    );
+    await gatewayExchange("s", step(4), 4_500_000, { toolCall: true }, missed);
+    expect(missed).not.toHaveBeenCalled();
+    await gatewayExchange("s", step(6), 5_400_000, { toolCall: true }, missed);
+    expect(missed).toHaveBeenCalledWith({ model: "gemini-4-neon", reportedTokens: 600_000 });
+  });
+
+  it("is not reported when Antigravity compacted, also with a summary prompt Takode does not recognize", async () => {
+    const missed = vi.fn();
+    await raise(missed);
+    await gatewayExchange("s", compaction, 4_600_000, { text: "Summary" }, missed);
+    await gatewayExchange("s", step(0), 100_000, { toolCall: true }, missed);
+    // A future agy's summary request may read differently; its next request is shorter all the same.
+    await raise(missed, "t");
+    await gatewayExchange("t", step(1), 100_000, { toolCall: true }, missed);
+    expect(missed).not.toHaveBeenCalled();
+  });
+});
+
 describe("compaction requests", () => {
   it("tell the session's listener when Antigravity compacts and what it summarized", async () => {
     const listener = { started: vi.fn(), finished: vi.fn() };

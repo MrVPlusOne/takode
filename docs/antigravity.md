@@ -200,6 +200,14 @@ all, most often because of its `gh` sign-in (as above); "Copilot answered 400"
 (or 403) means Copilot refused it, for example because the model isn't enabled
 for your account.
 
+**A phone alert says "Antigravity did not compact when Takode asked".** Takode
+reported a token count past Antigravity's compaction point so it would compact
+in the middle of a long turn, and it went on without compacting. A newer `agy`
+probably compacts at another point. Sessions keep working, but long turns of
+images shrink or leave out images instead of compacting until Takode is updated
+for the new version. The alert repeats at most every 12 hours; the server log
+names each case: `takode logs --pattern "did not compact"`.
+
 **"Retrying model request (n)" shows in the feed.** Copilot refused or dropped
 a request and Antigravity is sending it again. A few in a row are normal
 under load; a long streak means Copilot keeps failing, see the server log as
