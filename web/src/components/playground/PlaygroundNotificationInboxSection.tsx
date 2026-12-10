@@ -545,7 +545,7 @@ export function PlaygroundNotificationInboxSection() {
             <p className="text-[10px] text-cc-muted">
               Click &quot;Seed notification data&quot; first. Right-click or long-press the chip for this session&apos;s
               list: the top bar&apos;s Needs attention list for one session, with Questions first and the muted one in
-              the collapsed Muted questions section. Rows keep only Go to; right-click or long-press a row for Mute,
+              the collapsed Muted questions section. Tapping a row opens it; right-click or long-press a row for Mute,
               Remind me later and the like. Answering happens at the question itself.
             </p>
           </div>
@@ -561,7 +561,7 @@ export function PlaygroundNotificationInboxSection() {
               the session&apos;s list right away: the same sections and rows as the top bar&apos;s Needs attention list
               (Questions, Urgent, Reminders, Unread by topic, Notify Me), without the session number, each row naming
               its topic, and the next row marked. It opens above the chip inside the feed, never wider than the feed.
-              Rows keep only Go to; right-click or long-press a row (not the chip) for its own menu. Here steps only
+              Tapping a row opens it; right-click or long-press a row (not the chip) for its own menu. Here steps only
               move the position; in a session they jump to each item, as does the Next Item in This Session shortcut.
             </p>
             <div className="flex flex-wrap gap-4">

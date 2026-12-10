@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { LONG_PRESS_TARGET_CLASS, useLongPress } from "../hooks/useLongPress.js";
 import { attentionItemMenuItems, attentionPlaceMenuItems } from "../utils/attention-item-menu.js";
 import {
@@ -27,9 +27,6 @@ import { LeaderProfilePortraitImage } from "./LeaderProfilePortraitButton.js";
 import type { LeaderProfilePortrait } from "../../shared/leader-profile-portraits.js";
 
 const QUEST_THREAD = /^q-\d+$/;
-
-const GO_TO_BUTTON_CLASS =
-  "inline-flex shrink-0 items-center rounded border border-cc-border/70 bg-cc-card px-2 py-0.5 text-[11px] font-medium text-cc-muted transition-colors hover:bg-cc-hover hover:text-cc-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cc-muted/45 cursor-pointer";
 
 const GROUP_ARIA_LABEL: Record<AttentionSection, string> = {
   "needs-input": "Questions for you",
@@ -114,9 +111,9 @@ function withoutQuestId(title: string, questId: string): string {
 }
 
 /**
- * One item in an attention list: what it is, where it lives and a Go to, its
- * only inline action. Right-click or long-press opens the actions that fit its
- * kind (see `attentionItemMenuItems`).
+ * One item in an attention list: what it is and where it lives. Tapping it goes there, like a
+ * thread tab group's rows; right-click or long-press opens the actions that fit its kind (see
+ * `attentionItemMenuItems`).
  * The second line names the thread tab it belongs to ("q-12 Title · #2851 ·
  * 5m ago", or "Main · #2851 · …"), and `sessionLabel` for session-level items
  * without a thread. `sessionTag` is the short session reference kept beside a
@@ -145,55 +142,34 @@ export function AttentionItemRow({
   topic?: string | null;
 }) {
   const label = attentionItemLabel(item);
-  const [menu, setMenu] = useState<{ x: number; y: number; items: ContextMenuItem[] } | null>(null);
-  const longPress = useLongPress((x, y) => {
-    // Built when opened, so actions reflect the current state (such as which session is on screen).
-    const items = attentionItemMenuItems(item);
-    if (items.length > 0) setMenu({ x, y, items });
-  });
   return (
-    <>
-      <div
-        {...longPress.handlers}
-        style={longPress.pressStyle}
-        className={`flex items-start gap-2 px-3 py-2 ${LONG_PRESS_TARGET_CLASS} ${isNext ? "bg-cc-hover/30" : ""}`}
-        data-testid="attention-item-row"
-        data-attention-kind={attentionKindOf(item)}
-        data-attention-next={isNext ? "true" : undefined}
-      >
-        <span className="mt-0.5">
-          <ItemIcon item={item} />
+    <AttentionRowButton
+      name={label}
+      onOpen={() => onOpen(item)}
+      // Built when opened, so actions reflect the current state (such as which session is on screen).
+      menuItems={() => attentionItemMenuItems(item)}
+      isNext={isNext}
+      testId="attention-item-row"
+      kind={attentionKindOf(item)}
+    >
+      <span className="mt-0.5">
+        <ItemIcon item={item} />
+      </span>
+      <span className="block min-w-0 flex-1">
+        <span className="flex min-w-0 items-start gap-2">
+          <span className="min-w-0 flex-1 truncate text-[12px] text-cc-fg/90">{label}</span>
+          {isNext && <NextMark />}
         </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-start gap-2">
-            <span className="min-w-0 flex-1 truncate text-[12px] text-cc-fg/90">{label}</span>
-            {isNext && (
-              <span className="shrink-0 rounded border border-cc-border/70 px-1 py-px text-[10px] font-medium text-cc-muted">
-                Next
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={() => onOpen(item)}
-              className={GO_TO_BUTTON_CLASS}
-              aria-label={`Go to ${label}`}
-            >
-              Go to
-            </button>
-          </div>
-          <AttentionItemPlace
-            place={attentionThreadPlace(item, threads)}
-            sessionLabel={sessionLabel}
-            sessionTag={sessionTag}
-            timestamp={item.timestamp}
-            topic={topic}
-          />
-          {note && <AttentionNote note={note} />}
-        </div>
-      </div>
-      {/* Outside the row, so taps and right-clicks in the menu do not reach the row's gesture handlers. */}
-      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
-    </>
+        <AttentionItemPlace
+          place={attentionThreadPlace(item, threads)}
+          sessionLabel={sessionLabel}
+          sessionTag={sessionTag}
+          timestamp={item.timestamp}
+          topic={topic}
+        />
+        {note && <AttentionNote note={note} />}
+      </span>
+    </AttentionRowButton>
   );
 }
 
@@ -219,7 +195,7 @@ export function AttentionItemPlace({
   const lead = place ? null : sessionLabel;
   const topicName = topic && place && topic !== place.thread ? topic : null;
   return (
-    <p
+    <span
       className="mt-0.5 flex min-w-0 items-baseline gap-1 text-[10px] text-cc-muted"
       data-testid="attention-item-place"
     >
@@ -247,7 +223,7 @@ export function AttentionItemPlace({
           {tail.join(" · ")}
         </span>
       )}
-    </p>
+    </span>
   );
 }
 
@@ -355,8 +331,8 @@ function byPlace(items: readonly NextAttentionItem[]) {
  * name it (Jiayi, Nov 2: rows were Library topics before): a quest by its title, a reopened one by
  * its newest round first, a plain thread by its name, Main as the leader log; with its leader's
  * portrait across sessions. Then how many new answers it holds ("3 new answers", answers to one
- * request counted once) and the newest one's words. Go to opens its first unread; the menu marks
- * it all read or brings it back later.
+ * request counted once) and the newest one's words. Tapping it opens its first unread; the menu
+ * marks it all read or brings it back later.
  */
 function AttentionPlaceRow({
   items,
@@ -381,7 +357,6 @@ function AttentionPlaceRow({
   isNext: boolean;
   note?: string;
 }) {
-  const [menu, setMenu] = useState<{ x: number; y: number; items: ContextMenuItem[] } | null>(null);
   const first = firstUnreadItem(items);
   const newest = items.reduce((latest, item) => (item.timestamp > latest.timestamp ? item : latest), items[0]!);
   const threadPlace = attentionThreadPlace(first, threads);
@@ -393,93 +368,131 @@ function AttentionPlaceRow({
       : threadPlace.thread
     : (sessionLabel ?? "Latest result");
   const fullName = questId ? `${questId} ${name}` : name;
+  return (
+    <AttentionRowButton
+      name={name}
+      onOpen={() => onOpen(first)}
+      menuItems={() => attentionPlaceMenuItems(items, first)}
+      isNext={isNext}
+      testId="attention-place-row"
+      kind="unread"
+    >
+      <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center">
+        {portrait ? (
+          <span title={sessionLabel} className="flex">
+            <LeaderProfilePortraitImage portrait={portrait} size="sm" />
+          </span>
+        ) : (
+          <AttentionKindIcon kind="unread" />
+        )}
+      </span>
+      <span className="block min-w-0 flex-1">
+        <span className="flex min-w-0 items-start gap-2">
+          <span
+            className="flex min-w-0 flex-1 gap-1.5 text-[12px] text-cc-fg/90"
+            title={fullName}
+            data-testid="attention-place-name"
+          >
+            <span className="min-w-0 truncate">
+              {!questId && threadPlace && isTopicViewKey(first.threadKey ?? "") && (
+                <NewThreadIcon className="mr-1 inline h-3 w-3 align-[-1px] text-cc-primary" />
+              )}
+              {name}
+            </span>
+          </span>
+          {isNext && <NextMark />}
+        </span>
+        <span
+          className="mt-0.5 flex min-w-0 items-baseline gap-1 text-[10px] text-cc-muted"
+          data-testid="attention-place-summary"
+        >
+          {topic && topic !== name && (
+            <span
+              className="inline-flex min-w-0 max-w-[35%] shrink-0 items-baseline gap-1"
+              data-testid="attention-item-topic"
+            >
+              <TopicIcon className="h-3 w-3 shrink-0 self-center text-cc-primary" />
+              <span className="truncate font-medium text-cc-fg/70">{topic}</span>
+              <span aria-hidden="true">·</span>
+            </span>
+          )}
+          <span className="shrink-0 text-cc-info">{newThingsText(items)}</span>
+          <span className="min-w-0 truncate">· {attentionItemLabel(newest)}</span>
+          <span className="shrink-0">
+            {[sessionTag, newest.timestamp > 0 ? formatRelativeTime(newest.timestamp) : null]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+        </span>
+        {note && <AttentionNote note={note} />}
+      </span>
+    </AttentionRowButton>
+  );
+}
+
+/**
+ * A row of the attention list as one button (Jiayi, Dec 10: a small Go to was the only way in, unlike
+ * the thread tab groups' rows). `name` is what it opens, read as "Go to <name>"; its inside holds
+ * no other control. Right-click or long-press opens `menuItems`, and the long-press never also opens the row.
+ */
+function AttentionRowButton({
+  name,
+  onOpen,
+  menuItems,
+  isNext,
+  testId,
+  kind,
+  children,
+}: {
+  name: string;
+  onOpen: () => void;
+  menuItems: () => ContextMenuItem[];
+  isNext: boolean;
+  testId: string;
+  kind: string;
+  children: ReactNode;
+}) {
+  const [menu, setMenu] = useState<{ x: number; y: number; items: ContextMenuItem[] } | null>(null);
   const longPress = useLongPress((x, y) => {
-    const menuItems = attentionPlaceMenuItems(items, first);
-    if (menuItems.length > 0) setMenu({ x, y, items: menuItems });
+    const items = menuItems();
+    if (items.length > 0) setMenu({ x, y, items });
   });
   return (
     <>
-      <div
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={`Go to ${name}`}
         {...longPress.handlers}
         style={longPress.pressStyle}
-        className={`flex items-start gap-2 px-3 py-2 ${LONG_PRESS_TARGET_CLASS} ${isNext ? "bg-cc-hover/30" : ""}`}
-        data-testid="attention-place-row"
-        data-attention-kind="unread"
+        className={`flex w-full items-start gap-2 px-3 py-2 text-left transition-colors cursor-pointer hover:bg-cc-hover/40 focus-visible:outline-none focus-visible:bg-cc-hover/40 ${LONG_PRESS_TARGET_CLASS} ${isNext ? "bg-cc-hover/30" : ""}`}
+        data-testid={testId}
+        data-attention-kind={kind}
         data-attention-next={isNext ? "true" : undefined}
       >
-        <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center">
-          {portrait ? (
-            <span title={sessionLabel} className="flex">
-              <LeaderProfilePortraitImage portrait={portrait} size="sm" />
-            </span>
-          ) : (
-            <AttentionKindIcon kind="unread" />
-          )}
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-start gap-2">
-            <span
-              className="flex min-w-0 flex-1 gap-1.5 text-[12px] text-cc-fg/90"
-              title={fullName}
-              data-testid="attention-place-name"
-            >
-              <span className="min-w-0 truncate">
-                {!questId && threadPlace && isTopicViewKey(first.threadKey ?? "") && (
-                  <NewThreadIcon className="mr-1 inline h-3 w-3 align-[-1px] text-cc-primary" />
-                )}
-                {name}
-              </span>
-            </span>
-            {isNext && (
-              <span className="shrink-0 rounded border border-cc-border/70 px-1 py-px text-[10px] font-medium text-cc-muted">
-                Next
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={() => onOpen(first)}
-              className={GO_TO_BUTTON_CLASS}
-              aria-label={`Go to ${name}`}
-            >
-              Go to
-            </button>
-          </div>
-          <p
-            className="mt-0.5 flex min-w-0 items-baseline gap-1 text-[10px] text-cc-muted"
-            data-testid="attention-place-summary"
-          >
-            {topic && topic !== name && (
-              <span
-                className="inline-flex min-w-0 max-w-[35%] shrink-0 items-baseline gap-1"
-                data-testid="attention-item-topic"
-              >
-                <TopicIcon className="h-3 w-3 shrink-0 self-center text-cc-primary" />
-                <span className="truncate font-medium text-cc-fg/70">{topic}</span>
-                <span aria-hidden="true">·</span>
-              </span>
-            )}
-            <span className="shrink-0 text-cc-info">{newThingsText(items)}</span>
-            <span className="min-w-0 truncate">· {attentionItemLabel(newest)}</span>
-            <span className="shrink-0">
-              {[sessionTag, newest.timestamp > 0 ? formatRelativeTime(newest.timestamp) : null]
-                .filter(Boolean)
-                .join(" · ")}
-            </span>
-          </p>
-          {note && <AttentionNote note={note} />}
-        </div>
-      </div>
+        {children}
+      </button>
+      {/* Outside the row, so taps and right-clicks in the menu do not reach the row's gesture handlers. */}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
     </>
+  );
+}
+
+/** Marks the row the list's Next step opens. */
+function NextMark() {
+  return (
+    <span className="shrink-0 rounded border border-cc-border/70 px-1 py-px text-[10px] font-medium text-cc-muted">
+      Next
+    </span>
   );
 }
 
 /** A row's one-line note, under its place line. */
 function AttentionNote({ note }: { note: string }) {
   return (
-    <p className="mt-0.5 truncate text-[11.5px] text-cc-fg/75" title={note} data-testid="attention-note">
+    <span className="mt-0.5 block truncate text-[11.5px] text-cc-fg/75" title={note} data-testid="attention-note">
       {note}
-    </p>
+    </span>
   );
 }
 

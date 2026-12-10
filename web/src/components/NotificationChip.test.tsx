@@ -390,7 +390,7 @@ describe("NotificationChip", () => {
     expect(within(list).getByRole("region", { name: "Muted questions" })).toHaveTextContent("Muted ask");
   });
 
-  it("opens an item from its Go to and closes the list", () => {
+  it("opens an item when its row is tapped and closes the list", () => {
     setNotifications("s1", [
       { id: "ask", category: "needs-input", summary: "Pick one", timestamp: 100, messageId: "m-1", done: false },
     ]);
@@ -637,13 +637,9 @@ describe("NotificationChip", () => {
         // Unread results show one row per place; the Notify Me result is its own row.
         const unreadRow = within(dialog).getByTestId("attention-place-row");
         const notifyRow = within(dialog).getByTestId("attention-item-row");
-        // Only Go to stays inline.
-        expect(within(notifyRow!).queryByRole("button", { name: /Acknowledge/ })).toBeNull();
-        expect(
-          within(notifyRow!)
-            .getAllByRole("button")
-            .map((button) => button.textContent),
-        ).toEqual(["Go to"]);
+        // The row itself is the only inline control: tapping it goes there, its actions are in the menu.
+        expect(notifyRow).toHaveAccessibleName("Go to Landed");
+        expect(within(notifyRow!).queryAllByRole("button")).toEqual([]);
 
         fireEvent.contextMenu(notifyRow!);
         fireEvent.pointerDown(screen.getByRole("button", { name: "Acknowledge" }));

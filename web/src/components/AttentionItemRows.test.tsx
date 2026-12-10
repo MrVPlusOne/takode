@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { render, screen, within } from "@testing-library/react";
+import { fingerTap } from "../test-fixtures/finger-tap.js";
 import { describe, expect, it, vi } from "vitest";
 import type { SessionNotification } from "../types.js";
 import { LEADER_PROFILE_PORTRAITS } from "../../shared/leader-profile-portraits.js";
@@ -147,6 +148,47 @@ describe("AttentionItemSections", () => {
     expect(
       within(screen.getByRole("region", { name: "Unread results" })).getAllByTestId("attention-place-row"),
     ).toHaveLength(1);
+  });
+
+  it("goes to an item when its row is tapped anywhere, with no separate Go to", () => {
+    // Jiayi (Dec 10): rows only opened from a small Go to button, unlike the thread tab groups'
+    // rows. Now the whole row is the button: a tap on its second line, or on the Next mark, opens it,
+    // and a place row opens its first unread answer.
+    const ask = {
+      sessionId: "leader",
+      sessionName: "Leader",
+      sessionNum: 1,
+      notification: {
+        id: "ask",
+        category: "needs-input",
+        summary: "Pick one",
+        timestamp: 400,
+        threadKey: "q-9",
+        done: false,
+      } as SessionNotification,
+    };
+    const queue = buildNextAttentionQueue({
+      needsInput: [ask],
+      notifyMe: [],
+      unread: [answer("b", "q-3", 300, "Answer in q-3 | Newer"), answer("a", "q-3", 200, "Answer in q-3 | Older")],
+    });
+    const onOpen = vi.fn();
+    render(
+      <AttentionItemSections items={queue} kinds={["needs-input", "unread"]} onOpen={onOpen} nextKey={queue[0]!.key} />,
+    );
+    expect(screen.queryByRole("button", { name: "Go to" })).toBeNull();
+
+    const question = screen.getByTestId("attention-item-row");
+    expect(screen.getByRole("button", { name: "Go to Pick one" })).toBe(question);
+    expect(within(question).queryAllByRole("button")).toEqual([]);
+    fingerTap(within(question).getByTestId("attention-item-place"));
+    expect(onOpen).toHaveBeenLastCalledWith(queue[0]);
+    fingerTap(within(question).getByText("Next"));
+    expect(onOpen).toHaveBeenCalledTimes(2);
+
+    const place = screen.getByTestId("attention-place-row");
+    fingerTap(within(place).getByTestId("attention-place-summary"));
+    expect(onOpen).toHaveBeenLastCalledWith(expect.objectContaining({ summary: "Answer in q-3 | Older" }));
   });
 
   it("names an unread message by its words", () => {

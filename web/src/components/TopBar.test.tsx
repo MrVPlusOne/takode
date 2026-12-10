@@ -1330,17 +1330,15 @@ describe("TopBar phone layout and Next", () => {
     expect(places[1]).not.toContain("Worker One");
   });
 
-  it("keeps only Go to on rows and offers the prompt actions in a row menu that leaves the list open", () => {
+  it("makes each row the button that opens it and offers the prompt actions in a row menu that leaves the list open", () => {
     resetStore(twoPromptsState());
     render(<TopBar />);
     fireEvent.click(screen.getByTestId("attention-list-button"));
     const panel = screen.getByRole("dialog", { name: "Everything that needs attention" });
     const row = within(panel).getAllByTestId("attention-item-row")[0]!;
-    expect(
-      within(row)
-        .getAllByRole("button")
-        .map((button) => button.textContent),
-    ).toEqual(["Go to"]);
+    // The row itself is the only inline control (no separate Go to); its actions are in the menu.
+    expect(row.tagName).toBe("BUTTON");
+    expect(within(row).queryAllByRole("button")).toEqual([]);
 
     fireEvent.contextMenu(row);
     const mute = screen.getByRole("button", { name: "Mute" });
@@ -1369,7 +1367,7 @@ describe("TopBar phone layout and Next", () => {
     expect(places[1]).toMatch(/^#101 Worker One· /);
   });
 
-  it("opens one item from the list with Go to and closes the list", () => {
+  it("opens one item from the list by tapping its row and closes the list", () => {
     resetStore(twoPromptsState());
     render(<TopBar />);
 
