@@ -612,6 +612,26 @@ describe("direct user needs-input reminders", () => {
     ).toHaveLength(1);
   });
 
+  it("tells the leader how to treat a card answer only when the question was answered in the card", async () => {
+    // A card answer is the user's reply to the leader's own question; the notice arriving with it
+    // says the reply is answered by the result it unblocks. A prompt resolved some other way
+    // (manual resolve, dismissal) has no such reply, so its notice must not carry that guidance.
+    const guidanceFragment = "mark the thread Waiting";
+    const answeredInCard: SessionNotification = {
+      ...externallyResolvedNeedsInput("n-5", "Pick a layout", 500),
+      resolutionNotice: { status: "pending", source: "response", resolvedAt: 550 },
+    };
+    const cardSession = makeSession([answeredInCard]);
+    await deliverUserMessage(cardSession, userMessage({ content: "Answer: B" }), makeDeps({ isOrchestrator: true }));
+    expect(sentClaudeContent(cardSession)).toContain("5. Pick a layout (answered in notification UI).");
+    expect(sentClaudeContent(cardSession)).toContain(guidanceFragment);
+
+    const manualSession = makeSession([externallyResolvedNeedsInput("n-6", "Already handled", 600)]);
+    await deliverUserMessage(manualSession, userMessage(), makeDeps({ isOrchestrator: true }));
+    expect(sentClaudeContent(manualSession)).toContain("[Needs-input resolution notice]");
+    expect(sentClaudeContent(manualSession)).not.toContain(guidanceFragment);
+  });
+
   it("keeps unresolved reminders and deferred resolution notices separate in mixed cases", async () => {
     const session = makeSession([
       externallyResolvedNeedsInput("n-2", "Already handled", 200),

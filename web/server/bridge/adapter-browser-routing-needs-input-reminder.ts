@@ -142,12 +142,22 @@ export function buildNeedsInputResolutionNoticeForDirectUserMessage(
     return `  ${id}. ${formatReminderSummary(notification.summary)} (${source}).`;
   });
 
+  // A card answer is the user's reply to the leader's own question. Leaders tended to answer it on
+  // the spot with a restatement ("Approved, #12 is doing it"), which made the thread unread for
+  // nothing, so the notice that arrives with the reply says what it is answered by.
+  const answeredInCard = visible.some((notification) => notification.resolutionNotice?.source === "response");
+
   return {
     text: [
       "[Needs-input resolution notice]",
       header,
       ...lines,
       "Do not run `takode notify resolve` for these same-session prompts unless a new prompt is recreated later.",
+      ...(answeredInCard
+        ? [
+            "The user's reply to a question answered in the notification UI unblocks work rather than asking for something new: answer its ID with the result of that work and, until then, acknowledge it in commentary and mark the thread Waiting. Answer at once only what the reply asks that you can answer now, or when nothing more follows from the decision.",
+          ]
+        : []),
     ].join("\n"),
     notificationIds: visible.map((notification) => notification.id),
     threadRoute: messageRoute,
