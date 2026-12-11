@@ -111,6 +111,7 @@ const CONTENT_QUESTIONS = [
   "  - Can a reader answer the question this visual is for by pointing at the picture, without reading sentences?",
   "  - Would its labels read the same as bullet points? Then draw the real structure, or write prose instead.",
   '  - Imagine the user replies "boxes of text, not illustrative, do better". If you can already see a better picture, draw that one now.',
+  "  - Is colour doing a job: mostly neutral, one or two accent hues that each mean something, words in ink?",
   "  - Is the phone version readable, and do both themes look right?",
 ].join("\n");
 

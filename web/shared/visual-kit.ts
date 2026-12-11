@@ -23,22 +23,24 @@ export const VISUAL_KIT_CSS = String.raw`
 :root {
   --tk-bg: #F5F5F0; --tk-card: #FFFFFF; --tk-fg: #1a1a18; --tk-muted: #6f6a60; --tk-border: rgba(0,0,0,0.13);
   --tk-code: #ECE9DF; --tk-arrow: #b3ada2; --tk-primary: #ae5630;
-  --tk-decide: #a35a1c; --tk-look: #1f6aa5; --tk-checked: #2f8a52; --tk-good: #2d7d46; --tk-bad: #c53030;
-  --tk-warn: #8a4b00; --tk-tone-muted: #8f897e;
-  --tk-role-purple: #7048c0; --tk-role-blue: #2563c4; --tk-role-green: #2a7d4a; --tk-role-orange: #b85a14;
-  --tk-role-pink: #b8407a; --tk-role-teal: #13807e; --tk-role-grey: #736e65;
-  --tk-tint: 10%;
+  /* Tones and roles share one lightness and a moderate chroma (OKLCH), so any two sit together
+     calmly on the warm page; only --tk-bad is stronger, as the accent for what goes wrong. */
+  --tk-decide: #9c5d21; --tk-look: #346ca3; --tk-checked: #3b834e; --tk-good: #347d48; --tk-bad: #b63b35;
+  --tk-warn: #875814; --tk-tone-muted: #8f897e;
+  --tk-role-purple: #765ca2; --tk-role-blue: #3d6daa; --tk-role-green: #347d48; --tk-role-orange: #a76029;
+  --tk-role-pink: #a14f72; --tk-role-teal: #0b7f7f; --tk-role-grey: #726e67;
+  --tk-tint: 7%;
   color-scheme: light;
   font: 14.5px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 html.dark {
   --tk-bg: #1e1e1e; --tk-card: #181818; --tk-fg: #eeeeee; --tk-muted: #8f8f8f; --tk-border: rgba(255,255,255,0.10);
   --tk-code: #111111; --tk-arrow: #5f5f5f; --tk-primary: #d98a5f;
-  --tk-decide: #e0924f; --tk-look: #5ea8e6; --tk-checked: #5cc488; --tk-good: #48bb78; --tk-bad: #fc8181;
-  --tk-warn: #f6d365; --tk-tone-muted: #8a8a8a;
-  --tk-role-purple: #b197f2; --tk-role-blue: #6aa6ef; --tk-role-green: #5cc488; --tk-role-orange: #eb9a55;
-  --tk-role-pink: #ee8bbd; --tk-role-teal: #4cc3bd; --tk-role-grey: #9b9b9b;
-  --tk-tint: 13%;
+  --tk-decide: #dd9b5f; --tk-look: #76ace4; --tk-checked: #73bf88; --tk-good: #66ba7f; --tk-bad: #f07e79;
+  --tk-warn: #e5c370; --tk-tone-muted: #8a8a8a;
+  --tk-role-purple: #b59ce3; --tk-role-blue: #7faee9; --tk-role-green: #73bf88; --tk-role-orange: #e29c65;
+  --tk-role-pink: #e590b1; --tk-role-teal: #62c0bc; --tk-role-grey: #9e9b96;
+  --tk-tint: 10%;
   /* Scrollbars and form controls inside the visual follow its theme. */
   color-scheme: dark;
 }
@@ -148,7 +150,7 @@ button[aria-pressed="true"] { border-color: var(--tk-primary); box-shadow: inset
 .tk-seq { display: grid; grid-template-columns: max-content 18px max-content minmax(0, 1fr); gap: 7px 8px; align-items: baseline; margin: 0 0 10px; font-size: 13.5px; }
 .tk-msg { display: contents; }
 .tk-msg > :last-child { min-width: 0; }
-.tk-actor { font-size: 12.5px; font-weight: 600; border-radius: 6px; padding: 1px 8px; background: color-mix(in srgb, var(--tone, var(--tk-tone-muted)) 16%, transparent); color: var(--tone, var(--tk-fg)); white-space: nowrap; justify-self: start; }
+.tk-actor { font-size: 12.5px; font-weight: 600; border-radius: 6px; padding: 1px 8px; background: color-mix(in srgb, var(--tone, var(--tk-tone-muted)) 16%, transparent); color: var(--tk-fg); white-space: nowrap; justify-self: start; }
 .tk-to { color: var(--tk-arrow); text-align: center; }
 .tk-to::before { content: "\2192"; }
 .tk-msg.tk-back .tk-to::before { content: "\21E2"; }
@@ -162,14 +164,14 @@ button[aria-pressed="true"] { border-color: var(--tk-primary); box-shadow: inset
 .tk-event::before { content: ""; position: absolute; left: -21px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--tk-card); border: 2px solid var(--tone, var(--tk-arrow)); }
 .tk-event:is([data-tone], [data-role])::before { background: var(--tone); }
 .tk-event time { display: block; font-size: 12px; color: var(--tk-muted); }
-.tk-event:is([data-tone], [data-role]) > b { color: var(--tone); }
+.tk-event[data-tone] > b { color: var(--tone); }
 
 /* Before / after and other side-by-side comparisons */
 .tk-compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; gap: 10px; margin: 0 0 10px; }
 .tk-side { background: var(--tk-card); border: 1px solid var(--tk-border); border-radius: 12px; padding: 10px 13px; min-width: 0; }
 .tk-side > h4 { margin-bottom: 6px; }
 .tk-side:is([data-tone], [data-role]) { border-top: 3px solid var(--tone); }
-.tk-side:is([data-tone], [data-role]) > h4 { color: var(--tone); }
+.tk-side[data-tone] > h4 { color: var(--tone); }
 .tk-side ul { margin: 0; padding-left: 18px; font-size: 13.5px; }
 
 /* Nested sets: 1,600 tasks > 100 tested > 10 picked */
@@ -189,23 +191,24 @@ button[aria-pressed="true"] { border-color: var(--tk-primary); box-shadow: inset
 .tk-note { border-left: 3px solid var(--tone, var(--tk-primary)); background: color-mix(in srgb, var(--tone, var(--tk-primary)) 8%, transparent); padding: 7px 12px; border-radius: 0 8px 8px 0; font-size: 13.5px; margin: 0 0 10px; }
 
 /* Zones: a dashed region (a machine, a layer, a team) holding boxes or a flow; its h4 names it */
-.tk-zone { border: 1.5px dashed color-mix(in srgb, var(--tone, var(--tk-arrow)) 70%, transparent); border-radius: 12px; padding: 8px 12px 12px; background: color-mix(in srgb, var(--tone, var(--tk-arrow)) 5%, transparent); min-width: 0; margin: 0 0 10px; }
-.tk-zone > h4 { font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--tone, var(--tk-muted)); margin: 0 0 8px; }
+.tk-zone { border: 1.5px dashed color-mix(in srgb, var(--tone, var(--tk-arrow)) 60%, transparent); border-radius: 12px; padding: 8px 12px 12px; background: color-mix(in srgb, var(--tk-fg) 2.5%, transparent); min-width: 0; margin: 0 0 10px; }
+.tk-zone > h4 { font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--tk-muted); margin: 0 0 8px; }
 .tk-zone > :last-child { margin-bottom: 0; }
 .tk-flow > .tk-zone { margin: 0; }
 
 /* Hand-laid SVG diagrams: tinted boxes, dashed zones, arrows and labels in tones or roles.
    Arrows end in the kit's arrowhead; set text-anchor on labels yourself. */
-svg .tk-node { fill: color-mix(in srgb, var(--tone, var(--tk-arrow)) var(--tk-tint), var(--tk-card)); stroke: color-mix(in srgb, var(--tone, var(--tk-arrow)) 60%, transparent); stroke-width: 1.2px; rx: 8px; }
-svg .tk-zone { fill: color-mix(in srgb, var(--tone, var(--tk-arrow)) 5%, transparent); stroke: color-mix(in srgb, var(--tone, var(--tk-arrow)) 70%, transparent); stroke-width: 1.5px; stroke-dasharray: 6 4; rx: 12px; }
+svg .tk-node { fill: color-mix(in srgb, var(--tone, var(--tk-arrow)) var(--tk-tint), var(--tk-card)); stroke: color-mix(in srgb, var(--tone, var(--tk-arrow)) 55%, transparent); stroke-width: 1.2px; rx: 8px; }
+svg .tk-zone { fill: color-mix(in srgb, var(--tk-fg) 2.5%, transparent); stroke: color-mix(in srgb, var(--tone, var(--tk-arrow)) 60%, transparent); stroke-width: 1.5px; stroke-dasharray: 6 4; rx: 12px; }
 svg .tk-edge { fill: none; stroke: var(--tone, var(--tk-arrow)); stroke-width: 1.5px; marker-end: url(#tk-arrow); }
 svg .tk-edge.tk-dashed { stroke-dasharray: 5 4; }
 svg .tk-edge.tk-both { marker-start: url(#tk-arrow); }
 #tk-arrow path { fill: var(--tk-arrow); fill: context-stroke; }
 svg .tk-label { fill: var(--tk-fg); font: 600 13px system-ui, -apple-system, "Segoe UI", sans-serif; }
 svg .tk-small { fill: var(--tk-muted); font: 11.5px system-ui, -apple-system, "Segoe UI", sans-serif; }
-svg :is(.tk-label, .tk-small):is([data-tone], [data-role]) { fill: var(--tone); }
-svg .tk-zone-label { fill: var(--tone, var(--tk-muted)); font: 600 11px system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .06em; text-transform: uppercase; }
+/* Labels stay in ink: a role colours its shape, never its text. A tone (a status) may colour a label. */
+svg :is(.tk-label, .tk-small)[data-tone] { fill: var(--tone); }
+svg .tk-zone-label { fill: var(--tk-muted); font: 600 11px system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .06em; text-transform: uppercase; }
 
 /* Numbered marks: a numbered dot on the spot a note is about. The frame script numbers them,
    writes the key under the drawing and shows a mark's note on hover, tap or focus. */
