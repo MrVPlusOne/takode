@@ -17,10 +17,15 @@ describe("monitoring projection shape", () => {
     // A due "Remind me later" gives Main a pending result; acknowledging it removes Main again,
     // so a Main entry without a pending result never comes from the server.
     expect(isThreadMonitoringProjectionValue({ ...value, threads: { main: { pendingResultId: "2" } } })).toBe(true);
+    // A plain thread likewise, for its reminder.
+    expect(
+      isThreadMonitoringProjectionValue({ ...value, threads: { "topic:8df94bcb": { pendingResultId: "2" } } }),
+    ).toBe(true);
   });
   it.each([
     { threads: [] },
     { threads: { main: { pendingResultId: null } } },
+    { threads: { "topic:8df94bcb": { pendingResultId: null } } },
     { threads: { "q-42": {} } },
     { pendingCount: 0 },
     { trackedCount: 0 },

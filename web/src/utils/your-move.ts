@@ -33,8 +33,11 @@ export function collectYourMoves(
   const snoozed: YourMoveItem[] = [];
   for (const session of state.sdkSessions) {
     if (session.archived || !session.isOrchestrator) continue;
-    const marks = resolveLeaderThreadTabsProjection(state, session.sessionId).value?.yourMove ?? {};
-    for (const [threadKey, mark] of Object.entries(marks)) {
+    const projection = resolveLeaderThreadTabsProjection(state, session.sessionId).value;
+    for (const [threadKey, mark] of Object.entries(projection?.yourMove ?? {})) {
+      // Put off together with the thread's Remind me later: its reminder (in Snoozed, then due)
+      // carries the mark, so it is one entry with one time (`collectThreadReminders`).
+      if (projection?.threadReminders?.[threadKey]) continue;
       const item = {
         ...mark,
         key: `your-move:${session.sessionId}:${threadKey}`,

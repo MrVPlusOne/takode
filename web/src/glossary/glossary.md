@@ -45,7 +45,7 @@ In Claude Code or the Codex app you talk to one agent and watch it work. In Tako
 - **In progress**: threads where work is running right now, such as a worker on its quest, or that the leader marked Waiting (for example on side quests), shown in green.
 - **Waiting check**: Takode's note asking a leader to settle threads it still marks Waiting after what they waited on finished, so they don't stay In progress.
 - **Idle**: threads where nothing is running or waited on, finished quests included, shown in grey.
-- **Your move**: a thread whose next step is yours, such as research or a brainstorm you asked for that you still have to read and answer. The Scribe marks it with a note on what you wanted to come back for; it counts in the attention list, in grey and without alerts, until you reply there, comment on the result or tap Done.
+- **Your move**: a thread whose next step is yours, such as research or a brainstorm you asked for that you still have to read and answer. The Scribe marks it with a note on what you wanted to come back for; while its result is still unread it shows under Unread with a Your move line, then in its own Your move section, in grey and without alerts, until you reply there, comment on the result or tap Done.
 - **Status row**: the row under the top bar for the leader on screen: Home, Idle, In progress, Unread and Needs you. Tap a group to see its threads.
 - **Attention list**: the bell in the top bar collects every leader's questions, unread results and, last, the threads that are your move; Next steps through them.
 - **Notify Me**: a quest's menu option to be told when it finishes.

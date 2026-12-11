@@ -1,4 +1,8 @@
-import { THREAD_MONITORING_PROJECTION, type ThreadMonitoringProjectionValue } from "../shared/thread-monitoring.js";
+import {
+  THREAD_MONITORING_PROJECTION,
+  isReminderOnlyThreadKey,
+  type ThreadMonitoringProjectionValue,
+} from "../shared/thread-monitoring.js";
 import { SYNCED_PROJECTION_DESCRIPTORS } from "../shared/synced-projection-registry.js";
 import type { Session } from "./bridge/ws-bridge-session.js";
 import type { SyncedProjectionDefinition } from "./synced-projection-runtime.js";
@@ -15,8 +19,12 @@ export function buildThreadMonitoringProjection(session: {
     trackedCount: Object.keys(monitors).length,
     pendingCount: Object.values(monitors).filter((monitor) => monitor.pending !== null).length,
     threads: Object.fromEntries(
-      // Main is never a tab; it has a monitor only while a reminder waits to be acknowledged.
-      [...(monitors.main ? ["main"] : []), ...open.filter((key) => monitors[key])]
+      // Main and plain threads are never tabs; they have a monitor only while a reminder waits to be
+      // acknowledged.
+      [
+        ...Object.keys(monitors).filter((key) => isReminderOnlyThreadKey(key) && monitors[key]!.pending),
+        ...open.filter((key) => monitors[key] && !isReminderOnlyThreadKey(key)),
+      ]
         .slice(0, 50)
         .map((key) => [key, { pendingResultId: monitors[key].pending?.id ?? null }]),
     ),

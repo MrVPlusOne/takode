@@ -89,7 +89,8 @@ export function wakeDueThreadReminders(
       ),
     );
     for (const threadKey of alerted) {
-      if (threadKey !== "main") deps.promoteLeaderThreadTabForAttention?.(session.id, threadKey, now, "primary");
+      // Only quests have tabs to bring back; Main and plain threads come back through the list.
+      if (/^q-\d+$/.test(threadKey)) deps.promoteLeaderThreadTabForAttention?.(session.id, threadKey, now, "primary");
     }
     deps.persistSession(session);
     for (const threadKey of alerted) deps.onMonitoredThreadResult?.(session, threadKey);

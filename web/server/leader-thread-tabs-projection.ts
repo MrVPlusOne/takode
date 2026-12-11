@@ -57,6 +57,7 @@ import { isCanonicalLeaderUserMessageId } from "../shared/leader-user-message-id
 import { isRootAgentHistoryMessage } from "./root-agent-feed-message.js";
 import { isActualHumanUserMessage } from "./user-message-classification.js";
 import { openYourMoveMarks } from "./bridge/your-move.js";
+import { isReminderOnlyThreadKey } from "../shared/thread-monitoring.js";
 import { SYNCED_PROJECTION_DESCRIPTORS } from "../shared/synced-projection-registry.js";
 import { jsonUtf8ByteLength } from "../shared/synced-projection-codec.js";
 import {
@@ -832,7 +833,7 @@ function collectSideQuestSources(
 function projectThreadReminders(session: Session): Record<string, LeaderThreadReminderProjection> {
   return Object.fromEntries(
     Object.entries(session.state.leaderThreadReminders ?? {})
-      .filter(([key, reminder]) => (key === "main" || /^q-\d+$/.test(key)) && reminder.remindAt > 0)
+      .filter(([key, reminder]) => (isReminderOnlyThreadKey(key) || /^q-\d+$/.test(key)) && reminder.remindAt > 0)
       .sort(([, left], [, right]) => left.remindAt - right.remindAt)
       .slice(0, LEADER_THREAD_TABS_PROJECTION_MAX_STATUSES)
       .map(([key, reminder]) => [

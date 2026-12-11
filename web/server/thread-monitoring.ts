@@ -1,4 +1,8 @@
-import type { ThreadMonitoringState, MonitoredThreadResult } from "../shared/thread-monitoring.js";
+import {
+  isReminderOnlyThreadKey,
+  type MonitoredThreadResult,
+  type ThreadMonitoringState,
+} from "../shared/thread-monitoring.js";
 import { leaderMessageThreadKey } from "../shared/leader-thread-response-routing.js";
 import type { LeaderThreadStatus } from "../shared/thread-status-marker.js";
 import type { BrowserIncomingMessage, SessionNotification } from "./session-types.js";
@@ -99,8 +103,9 @@ export function acknowledgeMonitoredThreadResult(
   const monitor = current?.threads[threadKey];
   if (!current || !monitor?.pending || monitor.pending.id !== observedResultId) return false;
   const threads = { ...current.threads, [threadKey]: { ...monitor, pending: null } };
-  // Notify Me does not track Main: its monitor exists only while a reminder waits to be acknowledged.
-  if (threadKey === "main") delete threads.main;
+  // Notify Me tracks only quests: Main's and a plain thread's monitor exists only while a reminder
+  // waits to be acknowledged.
+  if (isReminderOnlyThreadKey(threadKey)) delete threads[threadKey];
   session.state.threadMonitoring = { ...current, revision: current.revision + 1, threads };
   return true;
 }

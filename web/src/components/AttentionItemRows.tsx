@@ -16,6 +16,7 @@ import {
   ATTENTION_SECTION_TITLE,
   AttentionKindIcon,
   BellIcon,
+  YourMoveIcon,
   attentionKindOf,
   formatRelativeTime,
 } from "./AttentionKind.js";
@@ -25,6 +26,8 @@ import { ClockIcon, formatSnoozeUntil } from "./RemindLaterChoices.js";
 import { NewThreadIcon, TopicIcon } from "./library/library-icons.js";
 import { LeaderProfilePortraitImage } from "./LeaderProfilePortraitButton.js";
 import { YourMoveRow } from "./YourMoveRows.js";
+import { finishYourMove } from "../api/your-move.js";
+import type { YourMoveItem } from "../utils/your-move.js";
 import type { LeaderProfilePortrait } from "../../shared/leader-profile-portraits.js";
 
 const QUEST_THREAD = /^q-\d+$/;
@@ -150,7 +153,7 @@ export function AttentionItemRow({
       name={label}
       onOpen={() => onOpen(item)}
       // Built when opened, so actions reflect the current state (such as which session is on screen).
-      menuItems={() => attentionItemMenuItems(item)}
+      menuItems={() => withClearYourMove(attentionItemMenuItems(item), item.yourMove)}
       isNext={isNext}
       testId="attention-item-row"
       kind={attentionKindOf(item)}
@@ -171,6 +174,7 @@ export function AttentionItemRow({
           topic={topic}
         />
         {note && <AttentionNote note={note} />}
+        {item.yourMove && <YourMoveLine note={item.yourMove.note} />}
       </span>
     </AttentionRowButton>
   );
@@ -375,6 +379,7 @@ function AttentionPlaceRow({
   note?: string;
 }) {
   const first = firstUnreadItem(items);
+  const yourMove = items.find((item) => item.yourMove)?.yourMove;
   const newest = items.reduce((latest, item) => (item.timestamp > latest.timestamp ? item : latest), items[0]!);
   const threadPlace = attentionThreadPlace(first, threads);
   const questId = threadPlace && QUEST_THREAD.test(threadPlace.thread) ? threadPlace.thread : null;
@@ -389,7 +394,7 @@ function AttentionPlaceRow({
     <AttentionRowButton
       name={name}
       onOpen={() => onOpen(first)}
-      menuItems={() => attentionPlaceMenuItems(items, first)}
+      menuItems={() => withClearYourMove(attentionPlaceMenuItems(items, first), yourMove)}
       isNext={isNext}
       testId="attention-place-row"
       kind="unread"
@@ -442,6 +447,7 @@ function AttentionPlaceRow({
           </span>
         </span>
         {note && <AttentionNote note={note} />}
+        {yourMove && <YourMoveLine note={yourMove.note} />}
       </span>
     </AttentionRowButton>
   );
@@ -502,6 +508,43 @@ export function NextMark() {
       Next
     </span>
   );
+}
+
+/**
+ * The thread is also the user's move: a quiet line under the row that already stands for it (Dec 11
+ * deep brainstorm: each thread shows and counts once). Once the row goes, the thread moves to the
+ * Your move section.
+ */
+function YourMoveLine({ note }: { note: string }) {
+  return (
+    <span
+      className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] text-cc-fg/75"
+      title={`Your move: ${note}`}
+      data-testid="attention-your-move-line"
+    >
+      <YourMoveIcon className="h-3 w-3 shrink-0" />
+      <span className="shrink-0 font-medium">Your move</span>
+      <span className="min-w-0 truncate">· {note}</span>
+    </span>
+  );
+}
+
+/**
+ * Adds "Clear Your move" to a row that carries the mark: it ends only the mark, so a wrong one is
+ * fixed without marking unseen results read.
+ */
+function withClearYourMove(items: ContextMenuItem[], mark: YourMoveItem | undefined): ContextMenuItem[] {
+  if (!mark) return items;
+  return [
+    ...items,
+    {
+      label: "Clear Your move",
+      onClick: () =>
+        void finishYourMove(mark.sessionId, mark.threadKey).catch((error) =>
+          console.warn("[your-move] Clear Your move failed:", error),
+        ),
+    },
+  ];
 }
 
 /** A row's one-line note, under its place line. */

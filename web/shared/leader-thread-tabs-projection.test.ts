@@ -389,6 +389,10 @@ describe("leader thread tabs projection wire contract", () => {
     const patch = createLeaderThreadTabsProjectionPatch(previous, next);
     expect(patch).toEqual({ r: { "q-1": { remindAt: 5_000, messageId: "m-1" } } });
     expect(applyLeaderThreadTabsProjectionPatch(previous, patch)?.threadReminders).toEqual(next.threadReminders);
+    // A plain thread's reminder is carried too.
+    expect(
+      isLeaderThreadTabsProjectionValue({ ...previous, threadReminders: { "topic:8df94bcb": { remindAt: 5_000 } } }),
+    ).toBe(true);
     // Cancelling the last reminder sends an empty map.
     const cleared = createLeaderThreadTabsProjectionPatch(next, { ...next, threadReminders: {} });
     expect(applyLeaderThreadTabsProjectionPatch(next, cleared)?.threadReminders).toEqual({});

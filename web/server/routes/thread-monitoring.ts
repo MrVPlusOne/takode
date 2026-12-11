@@ -8,6 +8,8 @@ import {
 import { getQuest } from "../quest-store.js";
 import { findSideQuestSource, indexLeaderRequests } from "../side-quest.js";
 import type { RouteContext } from "./context.js";
+import { isReminderOnlyThreadKey } from "../../shared/thread-monitoring.js";
+import { getTopicService } from "./topics.js";
 
 /** Browser-owned monitoring commands and a bounded global list, independent of tab visibility. */
 export function registerThreadMonitoringRoutes(api: Hono, ctx: RouteContext): void {
@@ -30,7 +32,10 @@ export function registerThreadMonitoringRoutes(api: Hono, ctx: RouteContext): vo
           title:
             threadKey === "main"
               ? "Main"
-              : session.board.get(threadKey)?.title || session.completedBoard.get(threadKey)?.title || threadKey,
+              : session.board.get(threadKey)?.title ||
+                session.completedBoard.get(threadKey)?.title ||
+                getTopicService()?.store.thread(threadKey)?.name ||
+                threadKey,
           trackedAt: monitor.trackedAt,
           pending: monitor.pending,
         });
@@ -53,7 +58,7 @@ export function registerThreadMonitoringRoutes(api: Hono, ctx: RouteContext): vo
     });
     await Promise.all(
       page.map(async (entry) => {
-        if (entry.threadKey === "main") return;
+        if (!/^q-\d+$/.test(entry.threadKey)) return;
         const quest = await getQuest(entry.threadKey);
         if (quest?.title) entry.title = quest.title;
       }),
@@ -76,8 +81,8 @@ export function registerThreadMonitoringRoutes(api: Hono, ctx: RouteContext): vo
     const body = await c.req.json().catch(() => null);
     if (!body || !["track", "untrack", "acknowledge"].includes(body.action))
       return c.json({ error: "Invalid monitoring action" }, 400);
-    // Main can only acknowledge a reminder; Notify Me tracking covers quest tabs.
-    const allowed = /^q-\d+$/.test(threadKey) || (threadKey === "main" && body.action === "acknowledge");
+    // Main and plain threads can only acknowledge a reminder; Notify Me tracking covers quest tabs.
+    const allowed = /^q-\d+$/.test(threadKey) || (isReminderOnlyThreadKey(threadKey) && body.action === "acknowledge");
     if (!allowed) return c.json({ error: "Notify Me is available on named task tabs" }, 400);
     if (
       body.action === "track" &&

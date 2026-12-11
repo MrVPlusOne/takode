@@ -10,6 +10,7 @@ import {
   jsonUtf8ByteLength,
 } from "./synced-projection-codec.js";
 import { isYourMoveMarks, yourMoveMarksEqual, type YourMoveMark } from "./your-move.js";
+import { isReminderOnlyThreadKey } from "./thread-monitoring.js";
 import {
   arraysEqual,
   reconcileArray,
@@ -171,7 +172,7 @@ function isThreadReminders(value: unknown): value is Record<string, LeaderThread
     entries.length <= LEADER_THREAD_TABS_PROJECTION_MAX_STATUSES &&
     entries.every(
       ([key, reminder]) =>
-        (key === "main" || /^q-\d+$/.test(key)) &&
+        (isReminderOnlyThreadKey(key) || /^q-\d+$/.test(key)) &&
         !!reminder &&
         typeof reminder === "object" &&
         isNonNegativeNumber((reminder as LeaderThreadReminderProjection).remindAt) &&

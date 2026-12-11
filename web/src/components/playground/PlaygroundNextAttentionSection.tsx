@@ -196,6 +196,21 @@ const VIEWED_TABS = [
   { sessionId: "playground-attention-other", threadKey: null, viewedAt: NOW - 2 * 3_600_000 },
 ];
 
+/**
+ * A thread that is both unread and the user's move (q-3518's roadmap report, marked by the Scribe
+ * before it was read): one Unread row with a quiet Your move line, counted once; once read it moves
+ * to the Your move section, beside a mark whose result was already read.
+ */
+const MIXED_QUEUE = buildNextAttentionQueue({
+  needsInput: [],
+  notifyMe: [],
+  unread: [unreadMessage("r-9", "q-3518", QUEST_TITLES["q-3518"]!, 4, "Report in q-3518 | Game dev roadmap")],
+  yourMove: [
+    yourMove("q-3518", "Choose a first game milestone", 0.05),
+    yourMove("q-3490", "Decide whether to adopt the brainstorm's changes to plans A and C", 5),
+  ],
+});
+
 /** The list with a working Next: the "Next" marker and position move through the whole list. */
 function InteractiveAttentionList() {
   const { next, goNext, open } = useAttentionNavigator("playground:global-attention", QUEUE, { navigate: false });
@@ -286,6 +301,24 @@ export function PlaygroundNextAttentionSection() {
           </Card>
           <Card label="Attention list with Next (click Next to walk it)">
             <InteractiveAttentionList />
+          </Card>
+          <Card label="Phone width: an unread thread that is also Your move shows once, under Unread, with a Your move line (long-press for Clear Your move); a read one sits in Your move">
+            <div className="w-[390px] max-w-full">
+              <AttentionListPanel
+                inline
+                items={MIXED_QUEUE}
+                nextKey={MIXED_QUEUE[0]?.key ?? null}
+                nextPosition={1}
+                onClose={() => {}}
+                onNext={() => {}}
+                onOpen={() => {}}
+                sessionsOverride={SESSIONS}
+                threadsOverride={{
+                  titleFor: (_sessionId, threadKey) => QUEST_TITLES[threadKey],
+                  hasThreadTabs: (sessionId) => sessionId === "playground-attention-leader",
+                }}
+              />
+            </div>
           </Card>
           <Card label="Phone top bar">
             <div className="overflow-x-auto">

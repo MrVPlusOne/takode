@@ -295,6 +295,52 @@ describe("GlobalAttentionMenu", () => {
       ),
     );
   });
+
+  // Dec 11 deep brainstorm: a thread that is both unread and the user's move shows and counts once,
+  // under Unread with a quiet Your move line. "Clear Your move" in its menu ends only the mark: a
+  // wrong mark is fixed without marking unseen results read.
+  it("puts the mark on the thread's unread row and clears it without reading the results", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
+    vi.stubGlobal("fetch", fetchMock);
+    publishYourMove({ "q-12": { note: "Choose a first game milestone", setAt: Date.now() - 60_000 } });
+    useStore.setState({
+      sessionNotifications: new Map([
+        [
+          "leader",
+          [
+            {
+              id: "n-7",
+              category: "review",
+              summary: "Report in q-12 | Game dev roadmap",
+              timestamp: Date.now() - 120_000,
+              messageId: "m-report",
+              threadKey: "q-12",
+              questId: "q-12",
+              done: false,
+            },
+          ],
+        ],
+      ]),
+    });
+    render(<GlobalAttentionMenu />);
+    // One place, blue: the unread result leads.
+    const pill = screen.getByRole("button", { name: "Everything that needs attention (1)" });
+    expect(pill.className).toContain("text-cc-info");
+    fireEvent.click(pill);
+    const list = screen.getByRole("dialog", { name: "Everything that needs attention" });
+    expect(within(list).queryByRole("region", { name: "Threads waiting on your move" })).not.toBeInTheDocument();
+    const row = within(list).getByTestId("attention-place-row");
+    expect(within(row).getByTestId("attention-your-move-line")).toHaveTextContent(
+      /Your move\s*· Choose a first game milestone/,
+    );
+    fireEvent.contextMenu(row);
+    fireEvent.click(screen.getByRole("button", { name: "Clear Your move" }));
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith("/api/sessions/leader/your-move/done", expect.anything()),
+    );
+    // Only the mark ended: nothing asked to mark the result read.
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual(["/api/sessions/leader/your-move/done"]);
+  });
 });
 
 /** Publishes the leader's Your move marks in its tab projection, as the server would. */

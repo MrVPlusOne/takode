@@ -180,6 +180,19 @@ describe("reminders in Notify Me", () => {
     expect(acknowledgeMonitoredThreadResult(session, "q-42", "2")).toBe(true);
     expect(Object.keys(session.state.threadMonitoring!.threads)).toEqual(["q-42"]);
   });
+
+  it("brings a plain thread back like Main: shown while its reminder waits, gone once acknowledged", () => {
+    // Plain threads (`topic:<handle>`) have no tab and can't be tracked, but Remind me later works on
+    // them too (a Your move put off with an unread result there). Their due reminder used to be
+    // dropped from the projection, so it never came back.
+    const session = fixture();
+    expect(recordReminderResult(session, "topic:8df94bcb", "Reminder: Scanner", 5)).toBe(true);
+    const projection = buildThreadMonitoringProjection(session);
+    expect(projection.threads).toEqual({ "topic:8df94bcb": { pendingResultId: "1" } });
+    expect(isThreadMonitoringProjectionValue(projection)).toBe(true);
+    expect(acknowledgeMonitoredThreadResult(session, "topic:8df94bcb", "1")).toBe(true);
+    expect(session.state.threadMonitoring!.threads).toEqual({});
+  });
 });
 
 describe("where a Notify Me result opens", () => {

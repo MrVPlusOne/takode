@@ -19,7 +19,8 @@ import type { YourMoveItem } from "./your-move.js";
  * reminders that came due, unread answers (grouped by thread), watched quests
  * with a result, then threads that are the user's move. Newest first within a section (Your move
  * oldest first); a thread's unread answers in reading order. A thread that already appears in an
- * earlier section is not repeated as unread or as the user's move.
+ * earlier section is not repeated as unread; one that is also the user's move carries it on that
+ * row (`yourMove`) until the row goes.
  */
 export type NextAttentionItem =
   | (NextAttentionBase & { kind: "needs-input"; entry: GlobalNeedsInputEntry })
@@ -42,6 +43,12 @@ interface NextAttentionBase {
   threadKey: string | null;
   label: string;
   timestamp: number;
+  /**
+   * The thread is also the user's move: set on the row that already stands for the thread (an
+   * unread result, an urgent answer, a reminder or a watched result), which then carries a quiet
+   * "Your move" line instead of the thread showing and counting twice (Dec 11 deep brainstorm).
+   */
+  yourMove?: YourMoveItem;
 }
 
 export interface UnreadAttentionCandidate {
@@ -144,21 +151,6 @@ export function buildNextAttentionQueue(input: {
       : `unread:${candidate.sessionId}:${candidate.threadKey ?? ""}`;
     items.push({ kind: "unread", key, ...candidate });
   }
-  // A thread already in the list (a question there, or an unread result the mark is usually about)
-  // shows there; its Your move row comes once it is read and the question answered.
-  const listed = new Set(items.map((item) => coverageKey(item.sessionId, item.threadKey)));
-  for (const mark of input.yourMove ?? []) {
-    if (listed.has(coverageKey(mark.sessionId, mark.threadKey))) continue;
-    items.push({
-      kind: "your-move",
-      mark,
-      key: mark.key,
-      sessionId: mark.sessionId,
-      threadKey: mark.threadKey,
-      label: mark.note,
-      timestamp: mark.setAt,
-    });
-  }
   // Unread answers are grouped by thread (Jiayi, Nov 2: threads are the unit, as in the status row
   // and the Threads view; it grouped by Library topic before): the thread with the newest answer
   // first, and inside it in reading order (see queuePlace).
@@ -169,7 +161,39 @@ export function buildNextAttentionQueue(input: {
     newestByThread.set(group, Math.max(newestByThread.get(group) ?? 0, item.timestamp));
   }
   for (const item of items) placeOf.set(item, queuePlace(item, newestByThread));
-  return items.sort((a, b) => comparePlaces(placeOf.get(a)!, placeOf.get(b)!, a.key, b.key));
+  items.sort((a, b) => comparePlaces(placeOf.get(a)!, placeOf.get(b)!, a.key, b.key));
+  return [...items, ...placeYourMoves(items, input.yourMove ?? [])];
+}
+
+/**
+ * Each thread appears and counts once. A Your move thread already in the list rides on its first
+ * row there as a quiet line (while its result is unread, say); once that row goes it shows in its
+ * own section, last. A waiting question takes the thread: answering it ends the mark anyway.
+ * Returns the marks' own rows, oldest first.
+ */
+function placeYourMoves(items: readonly NextAttentionItem[], marks: readonly YourMoveItem[]): NextAttentionItem[] {
+  const own: NextAttentionItem[] = [];
+  for (const mark of marks) {
+    const thread = coverageKey(mark.sessionId, mark.threadKey);
+    const rows = items.filter((item) => coverageKey(item.sessionId, item.threadKey) === thread);
+    if (rows.some((item) => item.kind === "needs-input")) continue;
+    if (rows[0]) {
+      rows[0].yourMove = mark;
+      continue;
+    }
+    const item: NextAttentionItem = {
+      kind: "your-move",
+      mark,
+      key: mark.key,
+      sessionId: mark.sessionId,
+      threadKey: mark.threadKey,
+      label: mark.note,
+      timestamp: mark.setAt,
+    };
+    placeOf.set(item, queuePlace(item));
+    own.push(item);
+  }
+  return own.sort((a, b) => a.timestamp - b.timestamp || (a.key < b.key ? -1 : 1));
 }
 
 /** Each item's place, as computed when its queue was built (thread groups depend on the whole queue). */
@@ -249,6 +273,8 @@ export function collectThreadReminders(
     const projection = resolveLeaderThreadTabsProjection(state, session.sessionId).value;
     for (const [threadKey, reminder] of Object.entries(projection?.threadReminders ?? {})) {
       const tab = projection?.tabs.find((candidate) => candidate.threadKey === threadKey);
+      // A Your move put off with the thread's reminder comes back with it: one entry, one time.
+      const mark = projection?.yourMove?.[threadKey];
       items.push({
         kind: "unread",
         key: `reminder:${session.sessionId}:${threadKey}`,
@@ -258,6 +284,16 @@ export function collectThreadReminders(
         // No age: the row shows when the thread comes back instead.
         timestamp: 0,
         remindAt: reminder.remindAt,
+        ...(mark
+          ? {
+              yourMove: {
+                ...mark,
+                key: `your-move:${session.sessionId}:${threadKey}`,
+                sessionId: session.sessionId,
+                threadKey,
+              },
+            }
+          : {}),
       });
     }
   }

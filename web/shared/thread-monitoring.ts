@@ -48,6 +48,14 @@ export interface ThreadMonitoringPage {
   nextOffset: number | null;
 }
 
+/**
+ * Threads Notify Me can't track that still get a monitor while a "Remind me later" result waits to be
+ * acknowledged: Main and the leader's plain threads (`topic:<handle>`). Only quests are tracked.
+ */
+export function isReminderOnlyThreadKey(key: string): boolean {
+  return key === "main" || /^topic:[0-9a-f]{8}$/.test(key);
+}
+
 export function isThreadMonitoringProjectionValue(value: unknown): value is ThreadMonitoringProjectionValue {
   if (!value || typeof value !== "object") return false;
   const candidate = value as ThreadMonitoringProjectionValue;
@@ -69,12 +77,13 @@ export function isThreadMonitoringProjectionValue(value: unknown): value is Thre
     entries.length <= Math.min(50, candidate.trackedCount) &&
     entries.every(
       ([key, entry]) =>
-        (key === "main" || /^q-\d+$/.test(key)) &&
+        (isReminderOnlyThreadKey(key) || /^q-\d+$/.test(key)) &&
         key.length <= 80 &&
         entry &&
         typeof entry === "object" &&
-        // Main is never tracked: it appears only while a reminder's result waits to be acknowledged.
-        ((entry.pendingResultId === null && key !== "main") ||
+        // Main and plain threads are never tracked: they appear only while a reminder's result waits
+        // to be acknowledged.
+        ((entry.pendingResultId === null && !isReminderOnlyThreadKey(key)) ||
           (typeof entry.pendingResultId === "string" && /^\d+$/.test(entry.pendingResultId))),
     ) &&
     entries.filter(([, entry]) => entry.pendingResultId !== null).length <= candidate.pendingCount
