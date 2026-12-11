@@ -70,6 +70,12 @@ export function setYourMove(
   if (result && userRespondedSince(session.messageHistory ?? [], key, result.timestamp)) {
     throw new YourMoveError("The user already replied in this thread after its newest result; leave it unmarked.");
   }
+  // A question waiting in the thread already holds the user's attention, and answering it ends a
+  // mark anyway (Dec 11: a Scribe marked q-3490 "log in, or choose rebuild or skip" while that very
+  // question was open).
+  if (hasOpenQuestion(session, key)) {
+    throw new YourMoveError("A question in this thread already waits for the user's answer; leave it unmarked.");
+  }
   const mark: LeaderYourMove = {
     note,
     // Keep the original time when only the note changes, so the row says how long it has waited.
@@ -158,6 +164,17 @@ export function openYourMoveMarks(session: SessionLike): Record<string, YourMove
           ...(mark.snoozedUntil ? { snoozedUntil: mark.snoozedUntil } : {}),
         },
       ]),
+  );
+}
+
+/** Whether an unanswered, unmuted needs-input question belongs to the thread. */
+function hasOpenQuestion(session: SessionLike, key: string): boolean {
+  return ((session.notifications ?? []) as SessionNotification[]).some(
+    (notification) =>
+      notification.category === "needs-input" &&
+      !notification.done &&
+      !notification.muted &&
+      yourMoveKey(notification.threadKey?.trim() || notification.questId || "main") === key,
   );
 }
 

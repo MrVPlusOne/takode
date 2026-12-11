@@ -152,6 +152,19 @@ describe("Your move marks", () => {
     expect(snoozeYourMove(session, "q-7", 60_000, d)).toBe(false);
   });
 
+  it("refuses a mark while a question in the thread waits for the user", () => {
+    // Dec 11: the Scribe marked q-3490 "Log in to Rollout Go, or choose rebuild or skip" while the
+    // leader's question asking exactly that was open. The question already holds the user's
+    // attention, so the mark is refused; a muted or answered question doesn't count.
+    const session = leader();
+    const d = deps();
+    result(session, "q-7", "m-1", 1_000);
+    session.notifications.push({ id: "q1", category: "needs-input", questId: "q-7", threadKey: "q-7", done: false });
+    expect(() => setYourMove(session, { threadKey: "q-7", note: "Log in", now: 2_000 }, d)).toThrow(/question/);
+    session.notifications.at(-1).muted = true;
+    expect(setYourMove(session, { threadKey: "q-7", note: "Log in", now: 2_000 }, d).note).toBe("Log in");
+  });
+
   it("rejects empty or long notes and unknown threads", () => {
     const session = leader();
     const d = deps();

@@ -233,12 +233,18 @@ Mark it when the next step is genuinely theirs:
   milestones", "so I can pick one"): the request a result answers comes with it when known;
   read more of the conversation when unsure;
 - or the result itself asks for their reaction or choice, and no question card in the thread
-  already asks it.
+  already asks it;
+- or it hands them a step only they can take: try a build on their own
+  device, print and test a part, pick between the versions it delivered. This counts even when the
+  quest also left it as a check for the user: those checks show with the quest, not in the user's
+  Needs attention.
 
-Don't mark drafts, briefings, guided reviews, completion notices, status updates, FYI reports, a
-result about a decision the user already made, or results the user asked for only to know. When
+Don't mark drafts, briefings, guided reviews, completion notices, status updates, progress while an
+agent still works on it, FYI reports, a result about a decision the user already made, or results
+the user asked for only to know. When
 unsure, don't mark: a wrong mark costs the user a tap and their trust in the list. One mark per
-thread; marking it again replaces the note. Takode refuses a mark the user already answered, and ends
+thread; marking it again replaces the note. Takode refuses a mark the user already answered, or while a question in the thread waits for
+them, and ends
 a mark by itself when they reply in the thread or comment on its messages. When you see they dealt
 with it elsewhere (a reply in another thread, a decision told to another leader), clear it:
 \`takode scribe your-move <thread> --clear\`. Messages that carry something the user said list the
