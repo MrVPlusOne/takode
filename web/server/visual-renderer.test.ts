@@ -104,6 +104,37 @@ describe.skipIf(!chrome)("VisualRenderer with a real Chrome", () => {
     expect(result.errors.join("\n")).toContain("Blocked https://data.example/a.json (connect-src)");
   }, 30_000);
 
+  it("numbers marks, writes their key once and shows a note on tap", async () => {
+    // Two marks drawn on an SVG and one in HTML, each with its note. The kit numbers them in
+    // order and writes the key under the drawing, so a still picture or an export carries every
+    // note. A tap shows that mark's note (the visual's own load handler taps the second mark
+    // after the kit has numbered it, and copies the popover's text into the page).
+    const source =
+      'alt: x\n---\n<div style="max-width:560px"><svg viewBox="0 0 200 60"><circle class="tk-mark" data-tone="bad" cx="30" cy="30" data-note="Script writes the files"/>' +
+      '<circle class="tk-mark" cx="150" cy="30" data-note="Checker trusts them"/></svg><p>See <span class="tk-mark" data-note="Inline note"></span></p><p id="out"></p></div>' +
+      "<script>addEventListener('load', function () { document.querySelectorAll('.tk-mark')[1].dispatchEvent(new MouseEvent('click', { bubbles: true })); document.getElementById('out').textContent = 'pop:' + document.querySelector('.tk-pop').textContent; });</script>";
+    const result = await renderer.render({ source, width: 400, theme: "dark", snapshot: true });
+    expect(result.status).toBe("ok");
+    const still = result.snapshotHtml!;
+    expect(still).toContain("pop:2. Checker trusts them");
+    // The popover itself is left out of the still picture; the key is in it, inside the wrapper.
+    expect(still).not.toContain('class="tk-pop"');
+    const key = /<ol class="tk-key"[^>]*>([\s\S]*?)<\/ol>/.exec(still)?.[1] ?? "";
+    expect(
+      key
+        .replace(/<[^>]+>/g, " ")
+        .replace(/\s+/g, " ")
+        .trim(),
+    ).toBe("1 Script writes the files 2 Checker trusts them 3 Inline note");
+    expect(key).toContain('data-tone="bad"');
+    expect(still).toMatch(/<\/ol><\/div>$/);
+
+    // Showing the still picture runs the kit again: it must not number the marks or write the key twice.
+    const again = await renderer.render({ source: `alt: x\n---\n${still}`, width: 400, theme: "dark", snapshot: true });
+    expect(again.snapshotHtml!.match(/class="tk-key"/g)).toHaveLength(1);
+    expect(again.snapshotHtml!.match(/class="tk-mark-n"/g)).toHaveLength(2);
+  }, 30_000);
+
   it("reports an endless loop as a timeout and keeps rendering afterwards", async () => {
     const looping = await renderer.render({ source: "<script>while (true) {}</script>", width: 400, theme: "dark" });
     expect(looping.status).toBe("timeout");

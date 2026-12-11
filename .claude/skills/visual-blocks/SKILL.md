@@ -1,18 +1,38 @@
 ---
 name: visual-blocks
-description: "Use when an answer, report or guided review would explain better with a picture than with prose or a table: a pipeline or flow, how something unfolds over time, states and what moves between them, a search or branch history, who sends what to whom, what the user sees on screen, before/after, nested counts, numbers across runs or steps. Also use when asked for slides, a presentation or a deck. Explains the ```visual block, drawing the subject itself in HTML and SVG (with small scripts for step-throughs and toggles), Takode's optional visual kit and its theme colours, the Mermaid and chart helpers, phone width, light and dark, the required preview with `takode visual preview` before publishing, outside resources, and slide decks (`slides: true` reports shown one slide at a time, with speaker notes that Play reads aloud)."
+description: "Use whenever you write a long report, a long answer or an explanation (they default to visual explanations wherever a picture explains better than text), and whenever an answer, report or guided review would explain better with a picture: a system and where it breaks, a concrete case happening, a pipeline or flow, how something unfolds over time, states and what moves between them, a search or branch history, who sends what to whom, what the user sees on screen, before/after, nested counts, numbers across runs or steps. Also use when asked for slides, a presentation or a deck. Explains deciding what to draw before writing markup, the ```visual block, drawing the subject itself in HTML and SVG (with numbered marks whose notes show on hover or tap, and small scripts for step-throughs and toggles), Takode's optional visual kit and its theme colours, the Mermaid and chart helpers, phone width, light and dark, the required preview with `takode visual preview` and the self-critique before publishing, outside resources, and slide decks (`slides: true` reports shown one slide at a time, with speaker notes that Play reads aloud)."
 ---
 
 # Visual blocks
 
 A ```visual fence in any Markdown you write (chat answers, `takode report` files, guided-review overviews and stop notes) shows a visual you write in HTML, CSS and SVG, in both themes, at phone and desktop width. Takode runs it in a sandboxed frame, so a mistake can't break the app, but a mistake still makes your answer worse. Preview every visual before you publish it.
 
-## When a visual helps
+## Visual first
 
-Draw when the reader needs to see **order or timing** (three or more steps, a pipeline, events on a time axis, a branch history), **states and transitions**, **who talks to whom** (agents, hosts, services), **what the user sees** (a screen, a field, a menu), **containment** (1,600 tasks, 220 of them with a sidecar, 10 that matter), or **numbers across two dimensions** (runs by benchmarks, gains with noise ranges). Don't draw an argument, a tradeoff or a single fact: write a sentence.
+When you write a long report or a long answer, or explain something (how a system works, why something failed, what changed, how a result came about), assume the reader is a visual learner. Plan the explanation around pictures they can walk through, and let prose carry what pictures can't: the answer in a sentence first, then each picture with only the sentences it can't say itself. A good visual explanation is easier to follow than the text it replaces, and more interesting to look at: the reader takes in the whole at a glance, then follows it part by part.
 
-- Lead with the one-sentence answer in prose, then the visual, then only what the picture can't say.
+Use a picture only where it explains better than words. Draw when the reader needs to see **order or timing** (three or more steps, a pipeline, events on a time axis, a branch history), **states and transitions**, **who talks to whom** (agents, hosts, services), **what the user sees** (a screen, a field, a menu), **containment** (1,600 tasks, 220 of them with a sidecar, 10 that matter), **a system and where it goes wrong**, **one concrete case happening**, or **numbers across two dimensions** (runs by benchmarks, gains with noise ranges). Keep an argument, a tradeoff, a single fact, and a ranked list or a plan whose only structure is its order in prose. Short replies need no visual.
+
 - One idea per visual, small enough to take in at once (about a dozen labelled parts). A report with several ideas has several visuals, with prose between them.
+- Asked to make something you already wrote more visual, don't turn each section of your text into a visual: design the pictures afresh from the subject, and leave the parts that read best as sentences in prose.
+- A leader asked for a substantial visual walkthrough, or a report that needs several visuals, may hand it to a focused worker: give it the facts and sources (not a prose draft to re-box), who the reader is and what they should come to understand, and review what comes back. Quick visuals stay inline.
+
+## Decide what to draw before any markup
+
+Before writing markup, settle a short brief for yourself, as if handing the visual to another agent (it stays in your notes, not in the answer):
+
+1. **The question.** What one thing should the reader be able to answer by pointing at the picture? ("Which step writes the file the checker trusts?", "Where does the time go?")
+2. **The subject.** What will you draw: the real objects and where things happen (machines, processes, files, screens, people, the steps of one real run), or one concrete case shown happening (a real input, a real run, its actual numbers, or a clearly labelled made-up example when explaining a general mechanism)?
+3. **What stays prose.** Which facts have no shape of their own and belong in sentences before or after the picture?
+4. **Not a reformat.** Would the picture's labels paste back as the bullets you already wrote? Then you are re-laying your text, not drawing: go back to 2.
+
+Design goals for what you then draw:
+
+- **The structure shows without reading.** Position, arrows, containment, scale and order carry the meaning; words are labels of a few words next to what they name.
+- **Problems sit where they happen.** A failure, a risk or a weak spot is marked on the part or the edge where it occurs, not listed beside the picture.
+- **Concrete beats generic.** A real case, with its actual names, numbers and screens, teaches more than boxes standing for categories. For an analysis, a good case and a bad case side by side, drawn as the thing itself, often explains best.
+- **It can be walked.** The eye has a path through it (left to right, top to bottom, numbered marks, a time axis), and the prose follows the same path.
+- **It fits its subject.** Different subjects get different pictures. If every visual you make looks like the same stack of cards, you are not drawing the subjects.
 
 ## Draw the subject, not boxes of text
 
@@ -20,6 +40,8 @@ The best visual draws the thing it explains, the way someone who knows it well w
 
 A row of boxes holding sentences is a list with borders. Check each visual: if its boxes would read the same as bullet points, either write the bullets or draw the real structure. Some shapes that carry more than boxes:
 
+- **A system map with its weak spots:** machines or containers as regions, the real objects inside them (files, screens, queues, processes), arrows for what flows where and who trusts what, and a numbered mark on the exact part or edge where each thing goes wrong.
+- **A concrete case shown happening:** one case followed end to end, or a good case and a bad case side by side, drawn as the thing itself (the window, the file, the field, the numbers), so the reader sees the difference instead of reading about it.
 - **Lanes on a time axis:** one lane per actor, events as dots at their times, arrows for what causes what, a shaded band for a gap, a lag or a window. Good for races, delays and "this lands before that".
 - **States and transitions:** the states as nodes, transitions as arrows labelled with what triggers them (solid for what a person does, dashed for what arrives later), and the edge where things go wrong in a warning tone.
 - **A tree or graph:** a search that branches, with states that merge and the one path that ends in the failure; a branch history as forks and merges (draw dates only when they matter).
@@ -27,7 +49,9 @@ A row of boxes holding sentences is a list with borders. Check each visual: if i
 - **A step-through:** when the story is "what happens, step by step", draw every step on one picture (numbered marks on the lanes, the screen before and after), list the steps under it, and add Back and Next that highlight one step and dim the rest. The picture stays complete without a tap.
 - **Real proportions:** sizes, durations and counts drawn to scale (bars, areas, a timeline in milliseconds), or a chart (see Helpers).
 
-Write it by hand: you know the subject, so choose the layout that fits it. Hand-placed inline SVG suits drawings with short labels (the kit's SVG classes give themed boxes, arrows and labels ready-made). When boxes must hold sentences that wrap, lay the boxes out in HTML (CSS grid or flex) and draw only the connectors in SVG. Put labels on the drawing next to what they name, with room to spare around lines and arrowheads; keep a small legend only for line styles or colours that need one, and add a caption line for the takeaway. Facts with no shape of their own (a list of PRs, three outcomes) can sit under the drawing as a short list or kit rows; the drawing carries the structure.
+Write it by hand: you know the subject, so choose the layout that fits it. Hand-placed inline SVG suits drawings with short labels (the kit's SVG classes give themed boxes, regions, arrows and labels ready-made). Put labels on the drawing next to what they name, with room to spare around lines and arrowheads; keep a small legend only for line styles or colours that need one, and add a caption line for the takeaway.
+
+Labels on a drawing are a few words. When a spot needs a sentence, give it a **numbered mark**: `<circle class="tk-mark" cx="120" cy="80" data-note="The script writes the screenshots itself."/>` in SVG, or `<span class="tk-mark" data-note="…"></span>` in HTML, with `data-tone` or `data-role` for its colour. The kit numbers the marks in order, shows a mark's note when the reader hovers over it or taps it, and writes the numbered key under the drawing (or into an empty `<ol class="tk-key"></ol>` where you place one), so still pictures and exports carry every note; repeat the notes in `alt:`. Keep notes to a sentence: the drawing still carries the answer. When something really needs wrapping text (a side-by-side comparison, the rows of a table, a screen or code panel), lay those boxes out in HTML (CSS grid or flex) and draw only the connectors in SVG; don't use them to turn the steps or parts of a system into a stack of text cards. Facts with no shape of their own (a list of PRs, three outcomes) can sit under the drawing as a short list or kit rows; the drawing carries the structure.
 
 ## Format
 
@@ -57,26 +81,7 @@ A visual's sandbox can't load local files. For a real photo, screenshot or plot 
 
 ## The kit
 
-Takode's kit has ready-made shapes in Takode's look for generic content, where drawing your own adds nothing: a row of headline numbers, bars for a few values, a before/after, a simple chain of steps, a callout. They need no CSS and follow the theme and phone width by themselves. They hold text, so they don't replace drawing the subject.
-
-| Shape | Markup |
-|---|---|
-| Stat cards | `<div class="tk-stats"><div class="tk-stat" data-tone="decide"><b>5</b><span>decisions</span></div>…</div>` |
-| Flow or pipeline (arrows between boxes; stacks top-down on phones) | `<div class="tk-flow">` with `.tk-box`, `.tk-card` or `.tk-stage` children. Add `tk-numbered` to number stages, `tk-down` to always stack. Label the arrow into a box with `<span class="tk-in">case index</span>` as its first child. |
-| Stage contents | `<h3>`, `<div class="tk-sub">`, `<div class="tk-steps"><div class="tk-step">Step<small>detail</small></div>…</div>`, `<div class="tk-out"><span>output</span></div>`, `<div class="tk-aside">` for a dashed side note |
-| Sequence (who sends what) | `<div class="tk-seq"><div class="tk-msg"><span class="tk-actor" data-tone="look">Worker</span><span class="tk-to"></span><span class="tk-actor">Server</span><span>message</span></div>…</div>`; add `tk-back` to a reply |
-| Timeline | `<div class="tk-timeline"><div class="tk-event" data-tone="look"><time>when or lane</time>What happened</div>…</div>` |
-| Before / after, side by side | `<div class="tk-compare"><div class="tk-side" data-tone="bad"><h4>Before</h4><ul><li>…</li></ul></div>…</div>` |
-| Findings with chips | `<div class="tk-rows"><div class="tk-head">Header</div><div class="tk-row" data-tone="decide"><div>What<small>why</small></div><div class="tk-chips"><span class="tk-chip">area</span></div></div>…</div>` |
-| Nested counts | `<div class="tk-nest"><div class="tk-set"><b>1,600</b><span>tasks</span><div class="tk-set" data-tone="look">…</div></div></div>` |
-| Bars | `<div class="tk-bars"><div class="tk-bar" data-tone="look"><span>Label</span><i style="--v:.62"></i><b>62%</b></div>…</div>` (`--v` from 0 to 1) |
-| Callout | `<div class="tk-note" data-tone="warn"><b>Note:</b> …</div>` |
-| Small labels | `.tk-section` (uppercase heading), `.tk-lead`, `.tk-caption`, `.tk-legend > span[data-tone]`, `.tk-badge[data-tone]`, `code` |
-| Cards grid | `<div class="tk-grid"><div class="tk-card">…</div></div>` |
-| Zone (a machine, layer or team holding boxes) | `<div class="tk-zone" data-role="grey"><h4>DevBox</h4>…boxes or a tk-flow…</div>`; zones can be `tk-flow` children |
-| SVG classes | `rect.tk-node` (tinted box), `rect.tk-zone` (dashed region), `path.tk-edge` (a line ending in an arrowhead of its own colour; add `tk-dashed`, `tk-both`), `text.tk-label` (13 px, semibold), `text.tk-small` (11.5 px, muted), `text.tk-zone-label`; `data-role` or `data-tone` colours any of them, edges and text included (the kit's fill beats a plain `fill=` attribute, so colour these through `data-tone`, `data-role` or `style=`); set `text-anchor` yourself |
-
-Tones colour by status: `data-tone="decide|look|checked|good|bad|warn|muted|primary"`. Roles give actors their colour: `data-role="purple|blue|green|orange|pink|teal|grey"`, with a `tk-legend` once when the drawing doesn't label them. Both work on every kit shape, on the SVG classes and as Mermaid classes.
+The kit gives Takode's `--tk-*` theme colours (above), SVG classes for hand-drawn diagrams (`rect.tk-node`, `rect.tk-zone`, `path.tk-edge`, `text.tk-label`, numbered marks), and ready-made shapes for generic content where drawing your own adds nothing: a row of headline numbers, bars for a few values, a before/after, a callout. `data-tone="decide|look|checked|good|bad|warn|muted|primary"` colours by status and `data-role="purple|blue|green|orange|pink|teal|grey"` gives each actor one colour, on any kit shape, SVG class or Mermaid node. Read `kit.md` in this skill's folder before using any kit shape, SVG class or numbered mark: it has the exact markup and its caveats (the kit's fill beats a plain `fill=` attribute, `tk-edge` draws its own arrowhead, set `text-anchor` yourself). Kit shapes hold text, so they come after you have decided what to draw, never instead of it.
 
 ## Helpers
 
@@ -89,7 +94,13 @@ Tones colour by status: `data-tone="decide|look|checked|good|bad|warn|muted|prim
 takode visual preview visual.txt      # the fence body, or a file with the whole fence
 ```
 
-It renders the visual on the Takode server at a phone's and a desktop's message width, dark and light, writes four PNGs and prints checks: missing alt text, script errors, sideways scrolling on phones, text under 11 px, bright boxes in the dark theme, text too faint to read, blocked outside resources, too many elements, too tall, slow. **Look at all four images.** Ask whether the picture explains the point at a glance, whether the phone version is still readable, and whether both themes look right; fix what's wrong and preview again before you publish. Then paste the same text into the ```visual fence. The preview is for you: don't mention it in the answer.
+It renders the visual on the Takode server at a phone's and a desktop's message width, dark and light, writes four PNGs and `sheet.png` with all four in one image, and prints checks: missing alt text, script errors, sideways scrolling on phones, text under 11 px, bright boxes in the dark theme, text too faint to read, blocked outside resources, too many elements, too tall, slow. The checks cover layout only. **Read the sheet** (open a single PNG when small labels or overlaps are hard to judge there) and judge the content too:
+
+- Can the reader answer your brief's question by pointing at the picture, from its structure and short labels rather than by reading sentences?
+- Would its labels read the same as bullet points? Then draw the real structure, or write prose.
+- Is the phone version readable, and do both themes look right?
+
+Before publishing, critique it once more: imagine the user replies "this is boxes of text, not illustrative, do better". If you can already see a better picture, draw that one now. Fix what's wrong and preview again before you publish, then paste the same text into the ```visual fence. The preview is for you: don't mention it in the answer.
 
 ## Outside resources
 

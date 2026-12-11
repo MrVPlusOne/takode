@@ -71,6 +71,35 @@ const DRAWN_MESSAGE: ChatMessage = {
   ),
 };
 
+/**
+ * A system map with numbered marks: the kit numbers them, shows a mark's note on hover or tap
+ * and writes the key under the drawing, so still pictures and exports keep every note. Runs no
+ * code of its own, so every device shows it in place.
+ */
+const MARKS_MESSAGE: ChatMessage = {
+  id: "playground-visual-marks",
+  role: "assistant",
+  timestamp: 0,
+  content: fence(
+    [
+      "title: Who makes the files the checker trusts",
+      "alt: The runner's task script writes output files and the checker's matcher trusts them. 1. The task script can write into output directly, so it can make the evidence itself. 2. The checker never asks who wrote a file.",
+      "---",
+      '<div style="max-width:560px"><svg viewBox="0 0 400 190" role="img">',
+      '<rect class="tk-zone" x="6" y="10" width="180" height="170" data-role="orange"/><text class="tk-zone-label" x="18" y="30" data-role="orange">Runner</text>',
+      '<rect class="tk-node" x="24" y="48" width="140" height="40" data-role="orange"/><text class="tk-label" x="94" y="73" text-anchor="middle">task script</text>',
+      '<rect class="tk-node" x="24" y="124" width="140" height="40" data-role="teal"/><text class="tk-label" x="94" y="149" text-anchor="middle">output/</text>',
+      '<path class="tk-edge" d="M94 88 V122" data-tone="bad"/>',
+      '<circle class="tk-mark" cx="114" cy="105" data-tone="bad" data-note="The task script can write into output/ directly, so it can make the evidence itself."/>',
+      '<rect class="tk-zone" x="214" y="10" width="180" height="170" data-role="blue"/><text class="tk-zone-label" x="226" y="30" data-role="blue">Checker</text>',
+      '<rect class="tk-node" x="234" y="124" width="140" height="40" data-role="blue"/><text class="tk-label" x="304" y="149" text-anchor="middle">matcher</text>',
+      '<path class="tk-edge" d="M166 144 H232"/>',
+      '<circle class="tk-mark" cx="200" cy="144" data-tone="bad" data-note="The checker never asks who wrote a file."/>',
+      "</svg></div>",
+    ].join("\n"),
+  ),
+};
+
 /** A source over the size limit: shown as its plain-text version, never drawn. */
 const TOO_LARGE_MESSAGE: ChatMessage = {
   id: "playground-visual-too-large",
@@ -90,6 +119,11 @@ export function PlaygroundVisualBlocksSection() {
       <Card label="Drawn by hand: lanes on a time axis, with a step-through">
         <div className="max-w-[640px]" data-testid="playground-visual-drawn">
           <MessageBubble message={DRAWN_MESSAGE} sessionId="playground-visuals" />
+        </div>
+      </Card>
+      <Card label="Numbered marks: hover or tap a number for its note; the key is written under the drawing">
+        <div className="max-w-[640px]" data-testid="playground-visual-marks">
+          <MessageBubble message={MARKS_MESSAGE} sessionId="playground-visuals" />
         </div>
       </Card>
       <Card label="Kit visual in an answer (no scripts)">

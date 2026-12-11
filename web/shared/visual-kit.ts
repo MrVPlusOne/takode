@@ -4,14 +4,16 @@
  * Agents mostly draw their own HTML and SVG; the kit gives them Takode's theme colours as
  * `--tk-*` variables, plus ready-made shapes in Takode's own look for generic content (pipelines
  * and flows, steps, timelines, before/after, stat cards, rows with chips, nested sets, bars,
- * notes, zones and diagram shapes for hand-laid SVG), in both themes and narrowing to phone
+ * notes, zones and diagram shapes for hand-laid SVG, numbered marks), in both themes and narrowing to phone
  * widths. Tones (`data-tone="decide|look|checked|good|bad|warn|muted|primary"`) colour by
  * status; roles (`data-role="purple|blue|green|orange|pink|teal|grey"`) give each actor in a
  * picture (you, agents, the server, files) one colour that means nothing else.
  *
  * The frame script reports the frame's height (and, live, a heartbeat and a still copy) to the page, forwards
  * link taps, makes `prefers-color-scheme` follow Takode's theme, reports loads the content
- * security policy blocked, and in live mode renders the diagram (`.tk-mermaid`) and chart
+ * security policy blocked, numbers the marks (`.tk-mark`), writes their key and shows a mark's
+ * note on hover or tap (in every mode, so still pictures and exports have the key too), and in
+ * live mode renders the diagram (`.tk-mermaid`) and chart
  * (`.tk-chart`, Vega-Lite) helpers with Takode's theme. It sets
  * `window.__tkVisual.ready` once the visual has settled, which the server renderer
  * waits for too.
@@ -205,6 +207,18 @@ svg .tk-small { fill: var(--tk-muted); font: 11.5px system-ui, -apple-system, "S
 svg :is(.tk-label, .tk-small):is([data-tone], [data-role]) { fill: var(--tone); }
 svg .tk-zone-label { fill: var(--tone, var(--tk-muted)); font: 600 11px system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .06em; text-transform: uppercase; }
 
+/* Numbered marks: a numbered dot on the spot a note is about. The frame script numbers them,
+   writes the key under the drawing and shows a mark's note on hover, tap or focus. */
+svg circle.tk-mark { fill: var(--tone, var(--tk-primary)); stroke: var(--tk-card); stroke-width: 1.5px; cursor: pointer; }
+svg text.tk-mark-n { fill: var(--tk-bg); font: 700 12px system-ui, -apple-system, "Segoe UI", sans-serif; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.tk-mark:not(circle), .tk-key-n { display: inline-flex; align-items: center; justify-content: center; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; background: var(--tone, var(--tk-primary)); color: var(--tk-bg); font-size: 11.5px; font-weight: 700; line-height: 1; vertical-align: 1px; }
+.tk-mark { cursor: pointer; }
+.tk-mark:focus { outline: none; }
+.tk-mark:focus-visible { outline: 2px solid var(--tk-fg); outline-offset: 2px; }
+.tk-key { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 5px; font-size: 13px; }
+.tk-key > li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 4px; align-items: baseline; }
+.tk-pop { position: fixed; z-index: 10; max-width: min(280px, calc(100vw - 8px)); background: var(--tk-card); color: var(--tk-fg); border: 1px solid var(--tk-arrow); border-radius: 8px; padding: 6px 10px; font-size: 13px; line-height: 1.4; box-shadow: 0 4px 14px rgba(0,0,0,.25); pointer-events: none; }
+
 .tk-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin: 0 0 10px; }
 
 /* Helpers */
@@ -279,7 +293,7 @@ export const VISUAL_KIT_BOOTSTRAP = String.raw`(function () {
       img.style.cssText = source.style.cssText;
       canvas.replaceWith(img);
     });
-    clone.querySelectorAll("script, iframe, object, embed, #tk-defs").forEach(function (node) { node.remove(); });
+    clone.querySelectorAll("script, iframe, object, embed, #tk-defs, .tk-pop").forEach(function (node) { node.remove(); });
     clone.querySelectorAll("*").forEach(function (node) {
       node.getAttributeNames().forEach(function (name) { if (/^on/i.test(name)) node.removeAttribute(name); });
     });
@@ -340,6 +354,118 @@ export const VISUAL_KIT_BOOTSTRAP = String.raw`(function () {
     if (event.blockedURI && /^https?:/i.test(event.blockedURI)) {
       state.errors.push("Blocked " + event.blockedURI + " (" + event.effectiveDirective + "): visuals load nothing from outside unless the site is listed under external:");
     }
+  });
+
+  // Numbered marks (.tk-mark with a data-note): numbered in order, with a key under the drawing
+  // so a still picture or an export carries every note. A still picture is built from a page
+  // that already ran this, so marks numbered before and a built key are left as they are.
+  function buildMarks() {
+    var marks = document.querySelectorAll(".tk-mark");
+    if (!marks.length) return;
+    var svgNs = "http://www.w3.org/2000/svg";
+    var items = [];
+    Array.prototype.forEach.call(marks, function (mark, index) {
+      var n = mark.getAttribute("data-tk-n");
+      if (!n) {
+        n = String(index + 1);
+        mark.setAttribute("data-tk-n", n);
+        mark.setAttribute("tabindex", "0");
+        mark.setAttribute("role", "button");
+        mark.setAttribute("aria-label", n + ": " + (mark.getAttribute("data-note") || ""));
+        if (mark.namespaceURI === svgNs) {
+          if (!mark.hasAttribute("r")) mark.setAttribute("r", "10");
+          var label = document.createElementNS(svgNs, "text");
+          label.setAttribute("class", "tk-mark-n");
+          label.setAttribute("x", mark.getAttribute("cx") || "0");
+          label.setAttribute("y", mark.getAttribute("cy") || "0");
+          if (mark.hasAttribute("transform")) label.setAttribute("transform", mark.getAttribute("transform"));
+          label.textContent = n;
+          mark.parentNode.insertBefore(label, mark.nextSibling);
+        } else {
+          mark.textContent = n;
+        }
+      }
+      items.push({ n: n, note: mark.getAttribute("data-note") || "", mark: mark });
+    });
+    var key = document.querySelector(".tk-key");
+    if (key && key.hasAttribute("data-tk-built")) return;
+    if (!key) {
+      key = document.createElement("ol");
+      key.className = "tk-key";
+      keyHome().appendChild(key);
+    }
+    key.setAttribute("data-tk-built", "");
+    items.forEach(function (item) {
+      var row = document.createElement("li");
+      var badge = document.createElement("span");
+      badge.className = "tk-key-n";
+      ["data-tone", "data-role"].forEach(function (name) {
+        if (item.mark.hasAttribute(name)) badge.setAttribute(name, item.mark.getAttribute(name));
+      });
+      badge.textContent = item.n;
+      row.appendChild(badge);
+      row.appendChild(document.createTextNode(item.note));
+      key.appendChild(row);
+    });
+  }
+  // The key goes at the end of the visual: inside its one wrapper when it has one (such as a
+  // max-width div), so it lines up with the drawing. An empty <ol class="tk-key"> places it instead.
+  function keyHome() {
+    var content = Array.prototype.filter.call(document.body.children, function (element) {
+      return element.id !== "tk-defs" && !/^(SCRIPT|STYLE)$/.test(element.tagName);
+    });
+    return content.length === 1 && content[0].tagName === "DIV" ? content[0] : document.body;
+  }
+
+  // A mark's note shows next to it on hover (mouse), on tap (kept until the next tap) and on focus.
+  var pop = null;
+  var pinned = null;
+  function markAt(target) { return target && target.closest ? target.closest(".tk-mark") : null; }
+  function showNote(mark) {
+    var note = mark.getAttribute("data-note");
+    if (!note) return;
+    if (!pop) {
+      pop = document.createElement("div");
+      pop.className = "tk-pop";
+      pop.setAttribute("role", "tooltip");
+      document.body.appendChild(pop);
+    }
+    pop.textContent = (mark.getAttribute("data-tk-n") || "") + ". " + note;
+    pop.hidden = false;
+    var box = mark.getBoundingClientRect();
+    var width = pop.offsetWidth, tall = pop.offsetHeight;
+    pop.style.left = Math.max(4, Math.min(box.left + box.width / 2 - width / 2, window.innerWidth - width - 4)) + "px";
+    pop.style.top = (box.bottom + 6 + tall <= window.innerHeight ? box.bottom + 6 : Math.max(4, box.top - 6 - tall)) + "px";
+  }
+  function hideNote() {
+    pinned = null;
+    if (pop) pop.hidden = true;
+  }
+  document.addEventListener("pointerover", function (event) {
+    var mark = markAt(event.target);
+    if (mark && event.pointerType === "mouse" && !pinned) showNote(mark);
+  });
+  document.addEventListener("pointerout", function (event) {
+    if (markAt(event.target) && event.pointerType === "mouse" && !pinned) hideNote();
+  });
+  document.addEventListener("click", function (event) {
+    var mark = markAt(event.target);
+    if (mark && mark !== pinned) {
+      showNote(mark);
+      pinned = mark;
+    } else if (pop && !pop.hidden) {
+      hideNote();
+    }
+  });
+  document.addEventListener("focusin", function (event) {
+    var mark = markAt(event.target);
+    if (mark) showNote(mark);
+  });
+  document.addEventListener("focusout", function (event) {
+    if (markAt(event.target) && !pinned) hideNote();
+  });
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") hideNote();
   });
 
   function renderMermaid() {
@@ -477,6 +603,7 @@ export const VISUAL_KIT_BOOTSTRAP = String.raw`(function () {
   function settle() {
     // Styles the visual's own scripts added follow the theme too.
     followTheme();
+    try { buildMarks(); } catch (error) { state.errors.push("Marks: " + error); }
     var helpers =
       config.mode === "live"
         ? Promise.all([renderMermaid().then(fitDiagrams), renderCharts()])

@@ -1,6 +1,6 @@
 ---
 name: explain-clearly
-description: "Use when writing or revising substantial user-facing explanations or informative or educational artifacts such as multi-paragraph chat, documents, reports, slide narratives, tutorials, or explanatory HTML. Express the user's preference for natural, easy-to-follow, audience-aware, fresh-reader, concept-first, progressively layered writing. Avoid templated or AI-ish prose, internal-workflow or audit framing, hidden-history dependence, irrelevant coding-agent language, unexplained details, and information dumping. Leave exact structure and techniques to judgment and narrower skills; skip for trivial replies, translation, raw code or data delivery, or internal work logs."
+description: "Use when writing or revising substantial user-facing explanations or informative or educational artifacts such as multi-paragraph chat, documents, reports, slide narratives, tutorials, or explanatory HTML. Express the user's preference for natural, easy-to-follow, audience-aware, fresh-reader, concept-first, progressively layered writing, with visuals the reader can walk through wherever a picture explains better than text. Avoid templated or AI-ish prose, internal-workflow or audit framing, hidden-history dependence, irrelevant coding-agent language, unexplained details, and information dumping. Leave exact structure and techniques to judgment and narrower skills; skip for trivial replies, translation, raw code or data delivery, or internal work logs."
 ---
 
 # Explain Clearly
@@ -14,6 +14,7 @@ Use these as high-level preferences, not a required workflow or template. Exerci
 - Make the explanation self-contained for a fresh reader rather than relying on hidden history or unexplained context.
 - Lead with the core idea, answer, or mental model before secondary machinery unless the audience or task calls for a different order.
 - Layer secondary detail so it does not overwhelm the main point. Adapt the depth and presentation to the medium and context rather than applying one format recipe.
+- Assume the reader is a visual learner. In long reports, long answers and explanations, show what a picture explains better than text (a system and where it goes wrong, a concrete case happening, a flow, a timeline, what the user sees) as visuals the reader can walk through, and keep prose for arguments, tradeoffs and the rest. In Takode Markdown (answers, reports, guided reviews) the `visual-blocks` skill covers how; elsewhere, use what the medium supports.
 
 ## Avoid
 
