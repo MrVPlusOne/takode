@@ -31,4 +31,28 @@ describe("hosted diff file navigation", () => {
     view.unmount();
     target.remove();
   });
+
+  it("opens at a requested file once, matching a deleted file by its old path", () => {
+    // A changes list opens the diff at the file the user tapped; later scrolling is the reader's.
+    const patch =
+      "diff --git a/src/a.test.ts b/src/a.test.ts\n--- a/src/a.test.ts\n+++ /dev/null\n@@ -1 +0,0 @@\n-old test\ndiff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-old code\n+new code\n";
+    const scrolled: Element[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    try {
+      const view = render(<DiffViewer unifiedDiff={patch} mode="full" initialFile="src/a.test.ts" />);
+      const files = view.container.querySelectorAll<HTMLElement>(".diff-file");
+      expect(scrolled).toEqual([files[1]]);
+      view.rerender(<DiffViewer unifiedDiff={patch} mode="full" initialFile="src/a.test.ts" />);
+      expect(scrolled).toHaveLength(1);
+      // A file the diff does not contain leaves the view at its top.
+      view.rerender(<DiffViewer unifiedDiff={patch} mode="full" initialFile="src/other.ts" />);
+      expect(scrolled).toHaveLength(1);
+      view.unmount();
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
 });

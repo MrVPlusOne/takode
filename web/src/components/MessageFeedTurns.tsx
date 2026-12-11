@@ -14,6 +14,7 @@ import {
   appendTimedMessagesFromEntries,
   buildMinuteBoundaryLabelMap,
   getQuestCompletionFeedBlockId,
+  getQuestRoundChangesFeedBlockId,
   getTurnFeedBlockId,
   isTimedChatMessage,
 } from "./message-feed-utils.js";
@@ -37,7 +38,8 @@ import {
   readyThreadResponseRows,
   readyThreadResponseTurnHasContent,
   readyThreadResponseTurnHasMessage,
-  firstEntryAfter,
+  NO_TIMED_CARDS,
+  timedCardPlaces,
   type CollapsedTurnRow,
   type TimedCard,
 } from "./ReadyThreadResponseRows.js";
@@ -47,6 +49,7 @@ import { TurnThreadStatusFooter } from "./MessageFeedThreadStatus.js";
 import type { WaitingWorkerTarget } from "./WaitingWorkerPreview.js";
 import type { QuestLinkSurface } from "./quest-link-surface.js";
 import { QuestCompletionSummaryCard } from "./QuestCompletionSummaryCard.js";
+import { QuestRoundChangesCard, useQuestRoundChangesSlots } from "./QuestRoundChanges.js";
 import { AnswerReferencesContext, answerChromeFor, type AnswerReferenceData } from "./answer-references.js";
 import { QuestDescriptionSummaryCard } from "./QuestDescriptionSummaryCard.js";
 import { useQuestRecord } from "./QuestSummaryCard.js";
@@ -150,7 +153,7 @@ function CollapsedTurnContent({
   needsInputAnchorMessageIds,
   preserveHostQuestQuiz,
   unansweredMessageEntry,
-  completionCard,
+  timedCards,
   quizShownBelow = [],
 }: {
   turn: Turn;
@@ -166,7 +169,7 @@ function CollapsedTurnContent({
   needsInputAnchorMessageIds: ReadonlySet<string>;
   preserveHostQuestQuiz: boolean;
   unansweredMessageEntry: Extract<FeedEntry, { kind: "message" }> | null;
-  completionCard: TimedCard | null;
+  timedCards: readonly TimedCard[];
   /** Quizzes the open part of a folded turn below the card renders where they were posted. */
   quizShownBelow?: readonly string[];
 }) {
@@ -209,7 +212,7 @@ function CollapsedTurnContent({
       currentThreadKey={currentThreadKey}
       onSelectThread={onSelectThread}
       questLinkSurface={questLinkSurface}
-      timedCard={completionCard}
+      timedCards={timedCards}
     />
   );
 }
@@ -264,14 +267,14 @@ interface TurnEntryRun {
   key: string;
   activity: boolean;
   entries: FeedEntry[];
-  /** The turn's timed card goes right before this run. */
-  startsAfterCard?: boolean;
+  /** Index of the run's first entry in the turn's entries, where timed cards may go before it. */
+  firstIndex: number;
 }
 
 function groupTurnActivity(
   turn: Turn,
-  presentation?: ThreadResponsePresentation | null,
-  cardAt?: number,
+  presentation: ThreadResponsePresentation | null | undefined,
+  cardIndices: ReadonlySet<number>,
 ): TurnEntryRun[] {
   // System events' separate collapse policy must not split the surrounding
   // activity guide. Retained answers and decisions remain layout boundaries.
@@ -280,7 +283,6 @@ function groupTurnActivity(
   for (const response of presentation?.currentResponses ?? []) retainedIds.add(response.response.currentMessageId);
   const runs: TurnEntryRun[] = [];
   const entries = turnPresentationEntries(turn);
-  const cardIndex = cardAt === undefined ? -1 : firstEntryAfter(entries, cardAt);
 
   // Group only adjacent activity; an answer or decision breaks the guide without
   // moving any entry across it. Existing feed classification owns visibility.
@@ -288,9 +290,8 @@ function groupTurnActivity(
     const key = getEntryId(entry);
     const activity = guidedEntryIds.has(key) && !retainedIds.has(key);
     const previous = runs.at(-1);
-    if (index === cardIndex) runs.push({ key, activity, entries: [entry], startsAfterCard: true });
-    else if (previous?.activity === activity) previous.entries.push(entry);
-    else runs.push({ key, activity, entries: [entry] });
+    if (previous && previous.activity === activity && !cardIndices.has(index)) previous.entries.push(entry);
+    else runs.push({ key, activity, entries: [entry], firstIndex: index });
   });
   return runs;
 }
@@ -301,32 +302,33 @@ const NO_PENDING_CODEX_INPUTS: PendingCodexInput[] = [];
 export const TurnEntriesExpanded = memo(function TurnEntriesExpanded({
   turn,
   threadStatusFooter,
-  timedCard = null,
+  timedCards = NO_TIMED_CARDS,
   isLatestTurn = false,
   ...feedProps
 }: {
   turn: Turn;
   threadStatusFooter?: ReactNode;
-  /** Placed before the first entry written after its time, else after the entries. */
-  timedCard?: TimedCard | null;
+  /** Each placed before the first entry written after its time, else after the entries. */
+  timedCards?: readonly TimedCard[];
   /** The feed's last turn, whose trailing activity group is still active. */
   isLatestTurn?: boolean;
 } & Omit<ComponentProps<typeof FeedEntries>, "entries" | "endsFeed" | "followsMessageId">) {
-  const cardAt = timedCard?.at;
+  const places = useMemo(() => timedCardPlaces(turnPresentationEntries(turn), timedCards), [turn, timedCards]);
   const runs = useMemo(
-    () => groupTurnActivity(turn, feedProps.threadResponsePresentation, cardAt),
-    [turn, feedProps.threadResponsePresentation, cardAt],
+    () => groupTurnActivity(turn, feedProps.threadResponsePresentation, new Set(places.keys())),
+    [turn, feedProps.threadResponsePresentation, places],
   );
-  const card = timedCard && (
-    <div
-      key="timed-card"
-      className="min-w-0 pl-9 empty:hidden"
-      data-testid="expanded-turn-timed-card"
-      data-feed-block-id={timedCard.blockId}
-    >
-      {timedCard.node}
-    </div>
-  );
+  const cardsAt = (index: number) =>
+    (places.get(index) ?? []).map((card) => (
+      <div
+        key={card.key}
+        className="min-w-0 pl-9 empty:hidden"
+        data-testid="expanded-turn-timed-card"
+        data-feed-block-id={card.blockId}
+      >
+        {card.node}
+      </div>
+    ));
   const turnMessageId = turn.userEntry?.kind === "message" ? turn.userEntry.msg.id : undefined;
   // One flat keyed list, so the card and every run keep their elements when the card's place changes.
   const items: ReactNode[] = [];
@@ -353,10 +355,10 @@ export const TurnEntriesExpanded = memo(function TurnEntriesExpanded({
         {run.activity ? <HidePawContext.Provider value={true}>{content}</HidePawContext.Provider> : content}
       </div>
     );
-    if (run.startsAfterCard) items.push(card);
+    items.push(...cardsAt(run.firstIndex));
     items.push(runElement);
   });
-  if (!runs.some((run) => run.startsAfterCard)) items.push(card);
+  items.push(...cardsAt(-1));
   return (
     <>
       {items}
@@ -476,10 +478,20 @@ export const TurnEntries = memo(function TurnEntries({
     [leaderSession, turns, currentThreadKey],
   );
   const completedAt = threadQuest?.status === "done" ? threadQuest.completedAt : null;
-  const completionSummaryHostTurnId = useMemo(
-    () => (threadQuestId ? questCompletionSummaryHost(turns, completedAt, hasOlderSections, hasNewerSections) : null),
-    [threadQuestId, completedAt, hasOlderSections, hasNewerSections, turns],
-  );
+  const roundChangesSlots = useQuestRoundChangesSlots(threadQuestId);
+  // The timed cards each turn hosts, in time order: the Quest complete card and each finished round's changes.
+  const timedCardHosts = useMemo(() => {
+    const hosts = new Map<string, Array<{ at: number; round?: number }>>();
+    if (!threadQuestId) return hosts;
+    const slots = [...(completedAt !== null ? [{ at: completedAt }] : []), ...roundChangesSlots];
+    for (const slot of slots) {
+      const hostId = questCompletionSummaryHost(turns, slot.at, hasOlderSections, hasNewerSections);
+      if (hostId) hosts.set(hostId, [...(hosts.get(hostId) ?? []), slot]);
+    }
+    // Stable, so at the same moment the Quest complete card stays above its round's changes.
+    for (const list of hosts.values()) list.sort((a, b) => a.at - b.at);
+    return hosts;
+  }, [threadQuestId, completedAt, roundChangesSlots, hasOlderSections, hasNewerSections, turns]);
   const readyThreadResponsePresentation = readyResponsePresentation(threadResponsePresentation, visibleThreadStatuses);
   const hasThreadStatusFooter = visibleThreadStatuses.length > 0 || workerPreviewTarget !== null;
   const threadStatusFooterTurnId = useMemo(
@@ -578,35 +590,48 @@ export const TurnEntries = memo(function TurnEntries({
             false;
           const turnSummaryDuration = getTurnSummaryDurationMs(turn);
           const showThreadStatusFooter = turn.id === threadStatusFooterTurnId;
-          const completionCard: TimedCard | null =
-            threadQuestId && completedAt !== null && completionSummaryHostTurnId === turn.id
-              ? {
-                  at: completedAt,
-                  blockId: getQuestCompletionFeedBlockId(threadQuestId),
-                  node: (
-                    <QuestCompletionSummaryCard
-                      questId={threadQuestId}
-                      sessionId={sessionId}
-                      questLinkSurface={questLinkSurface}
-                    />
-                  ),
-                }
-              : null;
-          // The Quest complete card goes with the part of a folded turn it happened in.
-          const completionCardInTail =
-            completionCard !== null && fold !== null && tailEntries.length > 0 && completionCard.at > fold.foldAt;
-          // Without entries or collapsed rows to sit among, the card ends the turn.
+          const timedCards: TimedCard[] =
+            threadQuestId && timedCardHosts.has(turn.id)
+              ? timedCardHosts.get(turn.id)!.map(({ at, round }) =>
+                  round === undefined
+                    ? {
+                        key: "quest-complete",
+                        at,
+                        blockId: getQuestCompletionFeedBlockId(threadQuestId),
+                        node: (
+                          <QuestCompletionSummaryCard
+                            questId={threadQuestId}
+                            sessionId={sessionId}
+                            questLinkSurface={questLinkSurface}
+                          />
+                        ),
+                      }
+                    : {
+                        key: `round-changes:${round}`,
+                        at,
+                        blockId: getQuestRoundChangesFeedBlockId(threadQuestId, round),
+                        node: <QuestRoundChangesCard questId={threadQuestId} round={round} />,
+                      },
+                )
+              : [];
+          // Each card goes with the part of a folded turn it happened in.
+          const inTail = (card: TimedCard) => fold !== null && tailEntries.length > 0 && card.at > fold.foldAt;
+          const headCards = timedCards.filter((card) => !inTail(card));
+          const tailCards = timedCards.filter(inTail);
+          // Without entries or collapsed rows to sit among, the cards end the turn.
           const hasEntryRows = isActivityExpanded ? turnPresentationEntries(turn).length > 0 : hasCollapsedContent;
-          const completionSummaryCard =
-            completionCard && !hasEntryRows ? (
-              <div className="min-w-0 pl-9" data-feed-block-id={completionCard.blockId}>
-                {completionCard.node}
-              </div>
-            ) : null;
+          const endingCards =
+            timedCards.length > 0 && !hasEntryRows
+              ? timedCards.map((card) => (
+                  <div key={card.key} className="min-w-0 pl-9" data-feed-block-id={card.blockId}>
+                    {card.node}
+                  </div>
+                ))
+              : null;
           const threadStatusFooter =
-            showThreadStatusFooter || completionSummaryCard ? (
+            showThreadStatusFooter || endingCards ? (
               <>
-                {completionSummaryCard}
+                {endingCards}
                 {showThreadStatusFooter && (
                   <TurnThreadStatusFooter
                     statuses={visibleThreadStatuses}
@@ -675,7 +700,7 @@ export const TurnEntries = memo(function TurnEntries({
                         sessionId={sessionId}
                         currentThreadKey={currentThreadKey}
                         threadStatusFooter={threadStatusFooter}
-                        timedCard={completionCard}
+                        timedCards={timedCards}
                         minuteBoundaryLabels={entryBoundaryLabels}
                         isCodexSession={isCodexSession}
                         activeCodexTerminalIds={activeCodexTerminalIds}
@@ -739,7 +764,7 @@ export const TurnEntries = memo(function TurnEntries({
                               needsInputAnchorMessageIds={needsInputAnchorMessageIds}
                               preserveHostQuestQuiz={preserveHostQuestQuiz}
                               unansweredMessageEntry={unansweredMessageEntry}
-                              completionCard={completionCardInTail ? null : completionCard}
+                              timedCards={headCards}
                               quizShownBelow={foldTail ? turnQuestQuizIds(foldTail) : undefined}
                             />
                           </div>
@@ -752,7 +777,7 @@ export const TurnEntries = memo(function TurnEntries({
                           sessionId={sessionId}
                           currentThreadKey={currentThreadKey}
                           threadStatusFooter={threadStatusFooter}
-                          timedCard={completionCardInTail ? completionCard : null}
+                          timedCards={tailCards}
                           minuteBoundaryLabels={entryBoundaryLabels}
                           isCodexSession={isCodexSession}
                           activeCodexTerminalIds={activeCodexTerminalIds}

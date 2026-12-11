@@ -45,6 +45,11 @@ export function getQuestCompletionFeedBlockId(questId: string): string {
   return `quest-completion:${questId}`;
 }
 
+/** A finished round's changes card in its quest thread. */
+export function getQuestRoundChangesFeedBlockId(questId: string, round: number): string {
+  return `quest-round-changes:${questId}:${round}`;
+}
+
 export function getTurnFeedBlockId(turnId: string): string {
   return `turn:${turnId}`;
 }

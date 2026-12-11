@@ -10,6 +10,7 @@ import { PlaygroundFinalFold } from "./PlaygroundFinalFold.js";
 import { PlaygroundAnswersApart } from "./PlaygroundAnswersApart.js";
 import { PlaygroundCollapsedAnsweredDecision } from "./PlaygroundCollapsedAnsweredDecision.js";
 import { PlaygroundQuestCompletionSummary, PlaygroundQuestDescriptionSummary } from "./PlaygroundQuestSummaryCards.js";
+import { PlaygroundQuestRoundChanges } from "./PlaygroundQuestRoundChanges.js";
 
 // A few minutes ago, so message times in these demos read like real ones.
 const PLAYGROUND_TIME = Date.now() - 5 * 60_000;
@@ -632,6 +633,7 @@ export function PlaygroundThreadResponseSection() {
       <PlaygroundFinalFold />
       <PlaygroundQuestDescriptionSummary />
       <PlaygroundQuestCompletionSummary />
+      <PlaygroundQuestRoundChanges />
       <Section
         title="Routed Answers"
         description="Every valid routed answer remains visible in source chronology with its original coverage preview; later answers add or correct substance, Ready controls whole-thread collapse, and expanded history preserves all commentary and answer rows."

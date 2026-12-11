@@ -21,11 +21,11 @@ const SIDE_QUEST_DONE_ID = "q-9025";
 const EMPTY_IDS = new Set<string>();
 const NOOP = () => {};
 
-function messageTimestamp(index: number): number {
+export function messageTimestamp(index: number): number {
   return 1_700_000_000_000 + index * 60_000;
 }
 
-function message(
+export function message(
   questId: string,
   type: "herd" | "human" | "assistant",
   id: string,
@@ -124,7 +124,7 @@ function threadSections(questId: string, history: BrowserIncomingMessage[]) {
   return buildFeedSections(buildFeedModel(feed.messages, true, 0, undefined, null, true).turns);
 }
 
-function QuestThread({
+export function QuestThread({
   questId,
   history,
   testId,
@@ -183,6 +183,8 @@ export function PlaygroundQuestCompletionSummary() {
           // Between the work note and the herd event reporting the completion.
           completedAt: messageTimestamp(1) + 30_000,
           verificationItems: [],
+          // Commits recorded before deliveries existed: what changed is unknown, so no changes card shows.
+          commitShas: ["9".repeat(40)],
           debriefTldr:
             "- Quest reads now come from an in-memory store, so `takode board show` dropped from ~300 ms to ~20 ms.\n- Writes still re-serialize the store and take about 100 ms.",
           debrief:

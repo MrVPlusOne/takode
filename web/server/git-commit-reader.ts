@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { summarizeDiffFileStats } from "../shared/diff-file-groups.js";
-import type { CommitComparison, CommitSummary } from "../shared/quest-delivery.js";
+import type { CommitComparison, CommitFileStats, CommitSummary } from "../shared/quest-delivery.js";
 
 const MAX_PATCH_BYTES = 2 * 1024 * 1024;
 
@@ -151,7 +151,7 @@ async function readStats(cwd: string, metadata: CommitMetadata) {
   let additions = 0;
   let deletions = 0;
   let binaryFiles = 0;
-  const files = [];
+  const files: CommitFileStats[] = [];
   for (const row of numstat.split("\0")) {
     const first = row.indexOf("\t");
     const second = row.indexOf("\t", first + 1);
@@ -166,9 +166,9 @@ async function readStats(cwd: string, metadata: CommitMetadata) {
     additions += add;
     deletions += del;
     if (binary) binaryFiles += 1;
-    files.push({ path, additions: add, deletions: del });
+    files.push({ path, additions: add, deletions: del, ...(binary ? { binary: true as const } : {}) });
   }
-  return { additions, deletions, binaryFiles, splitStats: summarizeDiffFileStats(files) };
+  return { additions, deletions, binaryFiles, splitStats: summarizeDiffFileStats(files), files };
 }
 
 async function readPatch(

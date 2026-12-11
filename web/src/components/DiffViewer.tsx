@@ -43,6 +43,8 @@ export interface DiffViewerProps {
   collapsibleFiles?: boolean;
   /** Place file navigation in a host toolbar while retaining parsed order and collapse ownership here. */
   fileNavigationTarget?: HTMLElement | null;
+  /** A file path to scroll to once the diff shows (full mode), such as the file tapped in a changes list. */
+  initialFile?: string;
   /** Lines to mark (such as lines with comments), by file name and the line's old and new numbers. */
   isLineMarked?: (fileName: string, line: DiffLineNumbers) => boolean;
   /**
@@ -753,6 +755,7 @@ export const DiffViewer = memo(function DiffViewer({
   stickyFileHeaders = false,
   collapsibleFiles = false,
   fileNavigationTarget,
+  initialFile,
   isLineMarked,
   lineEmphasis,
 }: DiffViewerProps) {
@@ -838,6 +841,20 @@ export const DiffViewer = memo(function DiffViewer({
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [expanded]);
+
+  // Jump to the requested file once per diff; later scrolling is the reader's.
+  const jumpedToFile = useRef<{ data: ParsedFileDiff[]; file: string } | null>(null);
+  useEffect(() => {
+    if (isCompact || !initialFile) return;
+    if (jumpedToFile.current?.data === data && jumpedToFile.current.file === initialFile) return;
+    const wanted = normalizeDiffPath(initialFile);
+    const index = data.findIndex((file) =>
+      [file.fileName || fileName || "", file.previousFileName ?? ""].some((name) => normalizeDiffPath(name) === wanted),
+    );
+    if (index < 0) return;
+    jumpedToFile.current = { data, file: initialFile };
+    fileElements.current.get(index)?.scrollIntoView({ block: "start", inline: "nearest" });
+  }, [isCompact, initialFile, data, fileName]);
 
   useEffect(() => {
     // Reset gap expansion state when the diff content changes.

@@ -1671,6 +1671,10 @@ export const api = {
     get<{ snapshots: Array<{ index: number; count: number; label: string }>; commitShas: string[] }>(
       `/quests/${encodeURIComponent(questId)}/deliveries/${encodeURIComponent(deliveryId)}/review/${encodeURIComponent(sha)}?snapshot=${snapshot}`,
     ),
+  getQuestDeliveryFiles: (questId: string, deliveryId: string) =>
+    get<{ commits: import("../shared/quest-delivery.js").DeliveryCommitFiles[] }>(
+      `/quests/${encodeURIComponent(questId)}/deliveries/${encodeURIComponent(deliveryId)}/files`,
+    ),
   getQuestDeliveryCommit: (
     questId: string,
     deliveryId: string,

@@ -75,6 +75,12 @@ describe("explicit commit comparisons", () => {
       binaryFiles: 1,
       comparison: { baseSha: root, parentCount: 1 },
     });
+    // Per-file counts are what a changes list shows: a binary file is marked rather than counted,
+    // and a path with a tab survives the NUL-separated numstat intact.
+    expect(summary.files).toEqual([
+      { path: "binary.bin", additions: 0, deletions: 0, binary: true },
+      { path: "name with\ttab.txt", additions: 1, deletions: 0 },
+    ]);
     expect((await readCommitPatch(repo, commit)).diff).toContain("+trailing spaces  \n");
     const bounded = await readCommitDetails(repo, commit, true, 12);
     expect(bounded).toMatchObject({ additions: 1, binaryFiles: 1, truncated: true });

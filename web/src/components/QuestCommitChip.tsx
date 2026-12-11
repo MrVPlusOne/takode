@@ -28,7 +28,7 @@ export interface QuestDeliveryClient {
   }>;
 }
 
-const deliveryClient: QuestDeliveryClient = {
+export const deliveryClient: QuestDeliveryClient = {
   delivery: (...args) => api.getQuestDelivery(...args),
   commit: (...args) => api.getQuestDeliveryCommit(...args),
   review: (...args) => api.getQuestDeliveryReview(...args),
@@ -173,16 +173,19 @@ export function QuestCommitChip({
   );
 }
 
-function QuestDeliveryModal({
+/** One recorded delivery in the diff view, opened at a commit (and optionally scrolled to one of its files). */
+export function QuestDeliveryModal({
   questId,
   delivery,
   initialSha,
+  initialFile,
   client,
   onClose,
 }: {
   questId: string;
   delivery: QuestDeliveryView;
   initialSha: string;
+  initialFile?: string;
   client: QuestDeliveryClient;
   onClose: () => void;
 }) {
@@ -264,6 +267,7 @@ function QuestDeliveryModal({
       state={state}
       onClose={closeModal}
       commitLabel={review ? "Review commit" : delivery.range ? "Range commit" : "Delivered commit"}
+      initialFile={initialFile && !review ? { sha: initialSha, path: initialFile } : undefined}
       headerContext={
         <>
           <span className="order-first max-w-40 truncate text-[10px] text-cc-muted" title={delivery.branch}>

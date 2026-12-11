@@ -12,7 +12,7 @@ import {
 } from "../../src/test-fixtures/commit-delivery-fixture.js";
 
 vi.mock("../quest-store.js", () => ({ getQuest: vi.fn() }));
-vi.mock("../git-commit-reader.js", () => ({ readCommitDetails: vi.fn() }));
+vi.mock("../git-commit-reader.js", () => ({ readCommitDetails: vi.fn(), readCommitSummary: vi.fn() }));
 vi.mock("../port-tracking.js", () => ({ verifyReview: vi.fn() }));
 
 let app: Hono;
@@ -112,5 +112,29 @@ describe("recorded delivery lookup", () => {
     });
     expect(full.recordedStats).not.toHaveProperty("comparison");
     expect(JSON.stringify(legacy)).toBe(before);
+  });
+
+  it("lists each commit's files: saved counts as recorded, older commits read from Git, unreadable ones as null", async () => {
+    // A changes card shows per-file counts; deliveries recorded before they were saved are read from
+    // their recorded repository, and a commit Git can no longer read is reported rather than guessed.
+    const saved = [{ path: "web/src/app.ts", additions: 3, deletions: 1 }];
+    const withSaved = structuredClone(deliveryFixture);
+    withSaved.commits[0]!.files = saved;
+    vi.mocked(store.getQuest).mockResolvedValue({ ...quest(), codeDeliveries: [withSaved] } as never);
+    vi.mocked(reader.readCommitSummary).mockRejectedValue(new Error("bad object"));
+    expect(await (await app.request(`${prefix}/files`)).json()).toEqual({
+      commits: [
+        { sha: FIRST_DELIVERY_SHA, files: saved },
+        { sha: deliveryFixture.commits[1]!.sha, files: null },
+      ],
+    });
+    expect(reader.readCommitSummary).toHaveBeenCalledTimes(1);
+    expect(reader.readCommitSummary).toHaveBeenCalledWith("/fixture/repo", deliveryFixture.commits[1]!.sha);
+
+    const read = [{ path: "art.png", additions: 0, deletions: 0, binary: true as const }];
+    vi.mocked(reader.readCommitSummary).mockResolvedValue({ ...deliveryFixture.commits[1]!, files: read });
+    const commits = (await (await app.request(`${prefix}/files`)).json()).commits;
+    expect(commits[1]).toEqual({ sha: deliveryFixture.commits[1]!.sha, files: read });
+    expect((await app.request(`/quests/q-9904/deliveries/${"f".repeat(32)}/files`)).status).toBe(404);
   });
 });

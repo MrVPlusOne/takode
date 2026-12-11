@@ -410,6 +410,82 @@ describe("MessageFeed quest completion summary", () => {
     expect(screen.getByTestId("quest-completion-summary")).toHaveTextContent("Reads are fast too.");
   });
 
+  it("keeps each finished round's changes card where that round finished, below its Quest complete card", () => {
+    // The user's decision: every round keeps its own changes card, while the Quest complete card
+    // follows the current record and goes away when the quest is reopened. Round 1 finished in
+    // the first turn; round 2 opened after the later request and finished at its end.
+    const delivery = (id: string, recordedAt: number, sha: string, path: string) => ({
+      id: id.repeat(32),
+      recordedAt,
+      actorSessionId: "worker",
+      phaseOccurrenceId: "no-run",
+      target: { repoRoot: "/repo", checkoutPath: "/repo", branch: "main", mode: "remote-backed" as const },
+      targetHeadSha: sha,
+      commits: [
+        {
+          sha,
+          shortSha: sha.slice(0, 7),
+          message: `Change ${path}`,
+          timestamp: 1,
+          additions: 5,
+          deletions: 1,
+          binaryFiles: 0,
+          files: [{ path, additions: 5, deletions: 1 }],
+        },
+      ],
+    });
+    const rounds = [
+      { openedAt: 1, closedAt: COMPLETED_AT, title: "Writes" },
+      { openedAt: 1_700_000_000_015, title: "Reads" },
+    ];
+    const codeDeliveries = [
+      delivery("a", 1_700_000_000_003, "1".repeat(40), "store.ts"),
+      delivery("b", 1_700_000_000_025, "2".repeat(40), "reader.ts"),
+    ];
+    const commitShas = ["1".repeat(40), "2".repeat(40)];
+    installHistory(laterExchange(wrapUpHistory("Quest closed.")), {
+      id: "completion-summary-quest",
+      questId: QUEST_ID,
+      version: 3,
+      title: "Speed up quest writes",
+      description: "Make quest writes fast.",
+      status: "in_progress",
+      createdAt: 1,
+      sessionId: "worker",
+      claimedAt: 3,
+      rounds,
+      codeDeliveries,
+      commitShas,
+    } as QuestmasterTask);
+    render(<MessageFeed sessionId={SESSION_ID} threadKey={QUEST_ID} />);
+    const turn = (id: string) => document.querySelector<HTMLElement>(`.turn-container[data-turn-id="${id}"]`)!;
+    // Reopened: no Quest complete card, but round 1's changes stay in the turn where it finished.
+    expect(screen.queryByTestId("quest-completion-summary")).not.toBeInTheDocument();
+    expect(screen.getAllByTestId("quest-round-changes")).toHaveLength(1);
+    expect(within(turn("request-1")).getByTestId("quest-round-changes")).toHaveTextContent("Round 1 · Writes");
+
+    act(() => {
+      useStore.getState().upsertQuestDetail(
+        doneQuest({
+          version: 4,
+          completedAt: 1_700_000_000_030,
+          quizItems: undefined,
+          rounds,
+          codeDeliveries,
+          commitShas,
+        }),
+      );
+    });
+    const later = turn("later-request");
+    const complete = within(later).getByTestId("quest-completion-summary");
+    const roundTwo = within(later).getByTestId("quest-round-changes");
+    expect(roundTwo).toHaveTextContent("Round 2 · Reads");
+    expect(roundTwo).toHaveTextContent("1 file changed · 1 commit");
+    expect(complete.compareDocumentPosition(roundTwo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(turn("request-1")).getByTestId("quest-round-changes")).toHaveTextContent("Round 1 · Writes");
+    expect(screen.getAllByTestId("quest-round-changes")).toHaveLength(2);
+  });
+
   it.each([
     ["missing debrief", doneQuest({ debrief: undefined, debriefTldr: undefined })],
     ["cancelled quest", doneQuest({ cancelled: true })],

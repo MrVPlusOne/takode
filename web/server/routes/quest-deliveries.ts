@@ -5,6 +5,7 @@ import {
   FULL_COMMIT_SHA_PATTERN,
   projectQuestDelivery,
   recordedCommitStats,
+  type DeliveryCommitFiles,
   type QuestCodeDelivery,
 } from "../../shared/quest-delivery.js";
 import { onMachine } from "../remote-host/host-operations.js";
@@ -32,6 +33,29 @@ export function registerQuestDeliveryRoutes(api: Hono): void {
       }
     }
     return c.json(projectQuestDelivery(c.req.param("questId"), delivery));
+  });
+
+  // Each delivered commit's per-file counts: saved ones as recorded, older deliveries read from Git.
+  api.get("/quests/:questId/deliveries/:deliveryId/files", async (c) => {
+    const delivery = await findDelivery(c.req.param("questId"), c.req.param("deliveryId"));
+    if (!delivery) return c.json({ error: "Recorded delivery not found." }, 404);
+    const commits = await Promise.all(
+      delivery.commits.map(async ({ sha, files }): Promise<DeliveryCommitFiles> => {
+        if (files) return { sha, files };
+        try {
+          const summary = await onMachine(delivery.hostId, "readCommitSummary", delivery.target.repoRoot, sha);
+          return { sha, files: summary.files ?? null };
+        } catch (error) {
+          console.warn(
+            "[quest-delivery] File counts unavailable:",
+            sha,
+            error instanceof Error ? error.message : error,
+          );
+          return { sha, files: null };
+        }
+      }),
+    );
+    return c.json({ commits });
   });
 
   api.get("/quests/:questId/deliveries/:deliveryId/review/:sha", async (c) => {

@@ -26,6 +26,7 @@ In Claude Code or the Codex app you talk to one agent and watch it work. In Tako
 
 - **Quest**: a durable task, such as q-42: what was asked, who is doing it, the decisions, the commits and a final summary. Questmaster lists them all.
 - **Round**: the next piece of work on a reopened quest. The quest keeps one thread, and its rounds read like small quests in a row.
+- **Changes card**: the card in a quest's thread, where each round finished, saying what that round changed in code: files, commits and lines, or "No code changes". Tap it to list the files; tap a file to see its diff.
 - **Quest Journey**: the phases a quest goes through. Most go Work, then Memory; a User Checkpoint is added while the quest waits for you, and Landing when its change goes through the landing queue.
 - **Work**: the phase where the worker investigates, builds, tests and publishes.
 - **User Checkpoint**: the quest is waiting for your answer, usually to a design or approval question.

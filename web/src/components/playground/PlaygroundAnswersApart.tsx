@@ -153,10 +153,13 @@ export function PlaygroundAnswersApart() {
           sessionId={SESSION_ID}
           currentThreadKey={QUEST_ID}
           questLinkSurface="chat-feed"
-          timedCard={{
-            at: START + 25 * MINUTE,
-            node: <QuestCompletionSummaryCard questId={QUEST_ID} questLinkSurface="chat-feed" />,
-          }}
+          timedCards={[
+            {
+              key: "quest-complete",
+              at: START + 25 * MINUTE,
+              node: <QuestCompletionSummaryCard questId={QUEST_ID} questLinkSurface="chat-feed" />,
+            },
+          ]}
         />
       </div>
     </Card>

@@ -345,8 +345,11 @@ export function QuestCommitDiffView({
   children,
   emptyTitle = "No recorded commits yet",
   emptyMessage = "This quest does not have any recorded code commits yet.",
+  initialFile,
 }: {
   state: QuestCommitDiffState;
+  /** A file of one commit to scroll to when that commit shows. */
+  initialFile?: { sha: string; path: string };
   onClose?: () => void;
   commitLabel?: string;
   /** Host-specific delivery/review controls share the compact context row. */
@@ -447,6 +450,7 @@ export function QuestCommitDiffView({
                 stickyFileHeaders
                 collapsibleFiles
                 fileNavigationTarget={fileNavigationTarget}
+                initialFile={initialFile?.sha === activeCommitEntry.sha ? initialFile.path : undefined}
               />
             </div>
           ) : (

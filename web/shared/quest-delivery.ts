@@ -17,6 +17,16 @@ export interface CommitSummary {
   binaryFiles: number;
   splitStats?: DiffFileGroupStats;
   comparison?: CommitComparison;
+  /** Per-file counts in Git's order. Saved with deliveries recorded since files were kept; absent on older ones. */
+  files?: CommitFileStats[];
+}
+
+/** One file's lines changed in a commit's comparison; a binary file has no line counts. */
+export interface CommitFileStats {
+  path: string;
+  additions: number;
+  deletions: number;
+  binary?: true;
 }
 
 export interface RetainedReviewRange {
@@ -54,6 +64,12 @@ export interface QuestDeliveryTargetApproval {
   workerSessionId: string;
   phaseOccurrenceId: string;
   target: PublishedDeliveryTarget;
+}
+
+/** A delivered commit's per-file counts; null when they could not be read. */
+export interface DeliveryCommitFiles {
+  sha: string;
+  files: CommitFileStats[] | null;
 }
 
 export interface QuestDeliveredCommit extends CommitSummary {

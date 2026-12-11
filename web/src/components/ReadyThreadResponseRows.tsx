@@ -68,15 +68,32 @@ export function readyThreadResponseTurnHasContent(
 
 /** A card shown among a turn's entries at the time it happened, such as the Quest complete card. */
 export interface TimedCard {
+  /** Stable React key, so a card keeps its element when its place among the entries changes. */
+  key: string;
   node: ReactNode;
   at: number;
   /** Feed block ID of the card's slot, so a jump can land on it. */
   blockId?: string;
 }
 
+export const NO_TIMED_CARDS: readonly TimedCard[] = [];
+
 /** Index of the first entry written after `at`, or -1; entries without a time of their own never count. */
 export function firstEntryAfter(entries: readonly FeedEntry[], at: number): number {
   return entries.findIndex((entry) => entry.kind === "message" && entry.msg.timestamp > at);
+}
+
+/**
+ * Where each timed card goes among `entries`: keyed by the index of the entry it precedes, with
+ * the cards that follow every entry under -1. Cards keep their order (callers sort them by time).
+ */
+export function timedCardPlaces(entries: readonly FeedEntry[], cards: readonly TimedCard[]): Map<number, TimedCard[]> {
+  const places = new Map<number, TimedCard[]>();
+  for (const card of cards) {
+    const index = firstEntryAfter(entries, card.at);
+    places.set(index, [...(places.get(index) ?? []), card]);
+  }
+  return places;
 }
 
 /** One row of a collapsed turn's card. */
@@ -183,7 +200,7 @@ export function CollapsedTurnRows({
   currentThreadKey,
   onSelectThread,
   questLinkSurface,
-  timedCard = null,
+  timedCards = NO_TIMED_CARDS,
 }: {
   rows: readonly CollapsedTurnRow[];
   quizQuestIds: readonly string[];
@@ -192,26 +209,25 @@ export function CollapsedTurnRows({
   currentThreadKey?: string;
   onSelectThread?: (threadKey: string) => void;
   questLinkSurface: QuestLinkSurface;
-  /** Placed before the first row written after its time, else after the rows. */
-  timedCard?: TimedCard | null;
+  /** Each placed before the first row written after its time, else after the rows. */
+  timedCards?: readonly TimedCard[];
 }) {
   const seenKeys = new Set<string>();
-  const cardIndex = timedCard
-    ? firstEntryAfter(
-        rows.map((row) => row.entry),
-        timedCard.at,
-      )
-    : -1;
-  const card = timedCard && (
-    <div
-      key="timed-card"
-      className="min-w-0 px-2.5 py-2 empty:hidden sm:px-3"
-      data-testid="collapsed-turn-timed-card"
-      data-feed-block-id={timedCard.blockId}
-    >
-      {timedCard.node}
-    </div>
+  const places = timedCardPlaces(
+    rows.map((row) => row.entry),
+    timedCards,
   );
+  const cardsAt = (index: number) =>
+    (places.get(index) ?? []).map((card) => (
+      <div
+        key={card.key}
+        className="min-w-0 px-2.5 py-2 empty:hidden sm:px-3"
+        data-testid="collapsed-turn-timed-card"
+        data-feed-block-id={card.blockId}
+      >
+        {card.node}
+      </div>
+    ));
   const renderRow = (row: CollapsedTurnRow, index: number) => {
     if (seenKeys.has(row.key)) return null;
     seenKeys.add(row.key);
@@ -240,10 +256,10 @@ export function CollapsedTurnRows({
   // One flat keyed list: a row the card moves next to keeps its element (and loaded images).
   const items: ReactNode[] = [];
   rows.forEach((row, index) => {
-    if (index === cardIndex) items.push(card);
+    items.push(...cardsAt(index));
     items.push(renderRow(row, index));
   });
-  if (cardIndex === -1) items.push(card);
+  items.push(...cardsAt(-1));
   return (
     <>
       {items}
@@ -270,7 +286,7 @@ export function ReadyThreadResponseRows({
   questLinkSurface,
   needsInputAnchorMessageIds = new Set(),
   unansweredMessageEntry = null,
-  timedCard = null,
+  timedCards = NO_TIMED_CARDS,
 }: {
   turn: Turn;
   presentation: ThreadResponsePresentation;
@@ -282,7 +298,7 @@ export function ReadyThreadResponseRows({
   needsInputAnchorMessageIds?: ReadonlySet<string>;
   /** Shown only when the turn has no answer or decision row of its own. */
   unansweredMessageEntry?: Extract<FeedEntry, { kind: "message" }> | null;
-  timedCard?: TimedCard | null;
+  timedCards?: readonly TimedCard[];
 }) {
   const { rows, quizQuestIds } = readyThreadResponseRows(
     turn,
@@ -299,7 +315,7 @@ export function ReadyThreadResponseRows({
       currentThreadKey={currentThreadKey}
       onSelectThread={onSelectThread}
       questLinkSurface={questLinkSurface}
-      timedCard={timedCard}
+      timedCards={timedCards}
     />
   );
 }
