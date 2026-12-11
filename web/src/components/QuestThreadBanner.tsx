@@ -40,6 +40,7 @@ import { getQuestStatusTheme } from "../utils/quest-status-theme.js";
 import { resolveSessionNavigation, type ResolvedSessionNavigation } from "../utils/session-navigation-resolver.js";
 import type { QuestThreadBannerRow } from "../utils/session-quest-banner-row.js";
 import type { BoardRowSessionStatus } from "../types.js";
+import { YourMoveChip } from "./YourMoveRows.js";
 import { InlineThreadUpdate } from "./ThreadUpdate.js";
 import { useThreadNews } from "./home/HomeExtras.js";
 
@@ -748,7 +749,12 @@ export function QuestThreadBanner({
           )}
           {monitorSessionId && !isSessionBanner && (
             // Right before the phase pill on phones and desktop, as one icon: the strip stays one line.
-            <span className="col-start-3 row-start-1 inline-flex shrink-0" data-testid="quest-thread-notify">
+            <span
+              className="col-start-3 row-start-1 inline-flex shrink-0 items-center gap-1"
+              data-testid="quest-thread-notify"
+            >
+              {/* While the thread is the user's move: its note, Done and Remind me later. */}
+              <YourMoveChip sessionId={monitorSessionId} threadKey={threadKey} />
               <NotifyMeControl
                 sessionId={monitorSessionId}
                 threadKey={threadKey}

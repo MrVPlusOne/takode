@@ -2,6 +2,7 @@ import { threadInteractionTimes } from "./topic-interaction.js";
 import { questsOfThread } from "./thread-requests.js";
 import { threadAddress, topicIdOfViewKey } from "../shared/topic-thread-key.js";
 import type { BrowserIncomingMessage } from "./session-types.js";
+import type { LeaderYourMove } from "./bridge/your-move.js";
 import type { QuestFeedbackEntry, QuestmasterTask } from "./quest-types.js";
 import { leaderMessageThreadKey } from "../shared/leader-thread-response-routing.js";
 import { isActualHumanUserMessage } from "./user-message-classification.js";
@@ -49,6 +50,7 @@ export interface TopicSessionLike {
     treeGroupId?: string | null;
     isGenerating?: boolean;
     leaderThreadStatuses?: Record<string, LeaderThreadStatus>;
+    leaderYourMove?: Record<string, LeaderYourMove>;
   };
 }
 
@@ -111,6 +113,8 @@ const MAX_CONSOLIDATION_CANDIDATES = 12;
 const JOIN_CANDIDATE_WINDOW_MS = 14 * 24 * 60 * 60_000;
 const MAX_JOIN_CANDIDATES = 15;
 const EXCERPT_CHARS = 280;
+/** How much of the user's request a new result lists, for judging whether it is the user's move. */
+const REQUEST_CHARS = 240;
 
 /** The page format the brief describes; Scribes whose pages are older are asked once to rewrite them. */
 export const PAGE_FORMAT = 9;
@@ -567,13 +571,43 @@ export class TopicService {
    * rewrites that thread's news line to say what the result is about (Jiayi, Nov 3), with its next
    * message, as promptly as other news from the leader.
    */
-  resultArrived(result: { leaderId: string; threadKey: string; kind: string; text: string }): void {
+  resultArrived(result: {
+    leaderId: string;
+    threadKey: string;
+    kind: string;
+    text: string;
+    answerTo?: string[];
+  }): void {
     if (!this.store.loaded || !this.store.isLeaderEnabled(result.leaderId)) return;
     const key = result.threadKey.trim().toLowerCase();
     if (!/^q-\d+$/.test(key) && !topicIdOfViewKey(key)) return;
-    this.store.noteResult(result.leaderId, key, { kind: result.kind, text: excerpt(result.text, RESULT_CHARS) });
+    const request = this.requestText(result.leaderId, result.answerTo ?? []);
+    this.store.noteResult(result.leaderId, key, {
+      kind: result.kind,
+      text: excerpt(result.text, RESULT_CHARS),
+      ...(request ? { request } : {}),
+    });
     void this.store.flush();
     this.schedule(result.leaderId, "leader");
+  }
+
+  /**
+   * The user's request an answer answers, with its link, so the Scribe can tell whether the result
+   * leaves the next step to the user ("research first, then we brainstorm"). Undefined when unknown.
+   */
+  private requestText(leaderId: string, answerTo: readonly string[]): string | undefined {
+    if (answerTo.length === 0) return undefined;
+    const wanted = new Set(answerTo);
+    const history = this.deps.getSession(leaderId)?.messageHistory ?? [];
+    const num = this.deps.sessionNum(leaderId);
+    for (let index = history.length - 1; index >= 0; index -= 1) {
+      const message = history[index] as BrowserIncomingMessage & { leaderUserMessageId?: string };
+      if (message?.type !== "user_message" || !message.leaderUserMessageId || !wanted.has(message.leaderUserMessageId))
+        continue;
+      const link = num !== null ? ` ([message](session:${num}:${index}))` : "";
+      return `"${excerpt(historyMessageText(message), REQUEST_CHARS)}"${link}`;
+    }
+    return undefined;
   }
 
   /** The leader filed a quest under a topic: its Scribe hears about it promptly. */
@@ -861,6 +895,7 @@ export class TopicService {
           : {}),
         ...(joinChecks.length ? { joinChecks: this.joinCheckContent(leaderId, joinChecks) } : {}),
         ...(results.length ? { results: await this.resultContent(results) } : {}),
+        ...(userSpoke(topics, elsewhere) ? { yourMove: this.openYourMoves(leaderId) } : {}),
         rewritePages,
         ...(sendInstructions && instructions ? { instructions: instructions.text } : {}),
         forced: forcedNames,
@@ -1492,7 +1527,7 @@ export class TopicService {
 
   /** Threads with a new result as a message lists them: address, title and what the result says. */
   private async resultContent(
-    results: ReadonlyArray<{ key: string; kind: string; text: string }>,
+    results: ReadonlyArray<{ key: string; kind: string; text: string; request?: string }>,
   ): Promise<NonNullable<UpdateContent["results"]>> {
     const titles = new Map((await this.deps.listQuests()).map((quest) => [quest.questId, quest.title]));
     return results.map((result) => ({
@@ -1500,7 +1535,20 @@ export class TopicService {
       name: titles.get(result.key) ?? this.store.thread(result.key)?.name ?? "",
       kind: result.kind,
       text: result.text,
+      ...(result.request ? { request: result.request } : {}),
     }));
+  }
+
+  /**
+   * The leader's threads marked as the user's move, when the message also carries something the user
+   * said: they may have dealt with one in another thread, and the Scribe clears it then.
+   */
+  private openYourMoves(leaderId: string): NonNullable<UpdateContent["yourMove"]> {
+    const marks = this.deps.getSession(leaderId)?.state.leaderYourMove ?? {};
+    return Object.entries(marks)
+      .filter(([, mark]) => !mark.endedAt)
+      .sort(([, a], [, b]) => a.setAt - b.setAt)
+      .map(([key, mark]) => ({ address: threadAddress(key), note: mark.note, setAt: mark.setAt }));
   }
 
   /** The leader's quests created since a time, oldest first. */
@@ -1522,6 +1570,11 @@ export class TopicService {
   private enabledLeadersIn(space: string): string[] {
     return this.store.enabledLeaderIds().filter((leaderId) => this.deps.getLeaderInfo(leaderId)?.space === space);
   }
+}
+
+/** Whether a message carries something the user said: their messages in its topics, or to other leaders. */
+function userSpoke(topics: ReadonlyArray<{ events: ReadonlyArray<{ kind: string }> }>, elsewhere: readonly unknown[]) {
+  return elsewhere.length > 0 || topics.some((topic) => topic.events.some((event) => event.kind === "message"));
 }
 
 /** Text compared for the quote check: no markdown, quotes or dashes of different shapes, or spacing. */

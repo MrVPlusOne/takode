@@ -8,6 +8,9 @@
  * the worker and what it is doing now for a running quest, and a finished quest's commits.
  */
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
+import { isYourMoveShown, type YourMoveMark } from "../../../shared/your-move.js";
+import { useThreadYourMove } from "../../utils/your-move.js";
+import { YourMoveIcon } from "../AttentionKind.js";
 import { LONG_PRESS_TARGET_CLASS, useLongPress } from "../../hooks/useLongPress.js";
 import { threadListRowMenuItems } from "../../utils/attention-item-menu.js";
 import { ContextMenu, type ContextMenuItem } from "../ContextMenu.js";
@@ -357,7 +360,8 @@ function HomeThreadRow({
   const questLabel = tab.questId ?? (plainThread || threadKey === ALL_THREADS_KEY ? null : threadKey);
   const quiet = tab.completed && !tab.needsInput && !tab.blueNudge;
   const time = tab.remindAt !== undefined ? `Remind ${formatSnoozeUntil(tab.remindAt)}` : timeAgo(at || activityAt);
-  const status = statusLine(tab, detail);
+  const yourMove = useThreadYourMove(leaderId, threadKey);
+  const status = statusLine(tab, detail, yourMove && isYourMoveShown(yourMove, Date.now()) ? yourMove : null);
   const statusClass = `flex h-5 min-w-0 items-center gap-1.5 text-[12px] ${tab.needsInput ? "text-cc-attention" : "text-cc-muted"}`;
   return (
     <button
@@ -405,9 +409,21 @@ function HomeThreadRow({
   );
 }
 
-/** The row's last line: the question waiting, else the worker at work, else the state and commits. */
-function statusLine(tab: PrimaryThreadChip, detail: RowDetail) {
+/**
+ * The row's last line: the question waiting, else the user's move, else the worker at work, else the
+ * state and commits.
+ */
+function statusLine(tab: PrimaryThreadChip, detail: RowDetail, yourMove: YourMoveMark | null) {
   if (detail.question) return <span className="truncate">Asks: {detail.question}</span>;
+  // The next step is the user's: what the Scribe noted they wanted to come back for.
+  if (yourMove && !tab.needsInput)
+    return (
+      <span className="flex min-w-0 items-center gap-1 text-cc-fg/80" data-testid="home-row-your-move">
+        <YourMoveIcon className="h-3.5 w-3.5 shrink-0" />
+        <span className="shrink-0 font-medium">Your move</span>
+        <span className="min-w-0 truncate">· {yourMove.note}</span>
+      </span>
+    );
   const state = tab.stateLabel ?? tab.detail;
   // A question another session asks about the quest: its label says who asks and what.
   if (tab.needsInput) return state ? <span className="truncate">{state}</span> : null;

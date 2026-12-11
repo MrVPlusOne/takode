@@ -394,6 +394,23 @@ describe("leader thread tabs projection wire contract", () => {
     expect(applyLeaderThreadTabsProjectionPatch(next, cleared)?.threadReminders).toEqual({});
   });
 
+  it("carries Your move marks, for plain threads too, and their changes in a patch", () => {
+    // The Scribe marking a thread, Done, a snooze: each changes only the marks, and browsers must
+    // still hear of it. Plain threads (`topic:<handle>`) carry marks like quests do.
+    const previous = value();
+    const marks = {
+      "q-1": { note: "Choose a first game milestone", setAt: 100, messageId: "m-1" },
+      "topic:8df94bcb": { note: "Decide on the scanner", setAt: 200, snoozedUntil: 9_000 },
+    };
+    const next = { ...previous, yourMove: marks };
+    expect(leaderThreadTabsProjectionEqual(previous, next)).toBe(false);
+    const patch = createLeaderThreadTabsProjectionPatch(previous, next);
+    expect(patch).toEqual({ m: marks });
+    expect(applyLeaderThreadTabsProjectionPatch(previous, patch)?.yourMove).toEqual(marks);
+    const done = createLeaderThreadTabsProjectionPatch(next, { ...next, yourMove: {} });
+    expect(applyLeaderThreadTabsProjectionPatch(next, done)?.yourMove).toEqual({});
+  });
+
   it("carries the leader's running quests, for counts outside its tabs", () => {
     // The sessions panel's Topics mode counts running quests per topic for every leader, so the
     // quests in motion travel with the synced tab state, not only the open tabs.

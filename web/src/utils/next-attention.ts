@@ -8,6 +8,7 @@ import {
 } from "./leader-thread-tabs-resolver.js";
 import { resolveNotificationOwnerThreadKey } from "./notification-thread.js";
 import { LEADER_LOG_LABEL, MAIN_THREAD_KEY } from "./thread-projection.js";
+import type { YourMoveItem } from "./your-move.js";
 
 /**
  * The attention queue: everything that needs the user, in the order the
@@ -15,9 +16,10 @@ import { LEADER_LOG_LABEL, MAIN_THREAD_KEY } from "./thread-projection.js";
  * session's feed chip).
  *
  * Sections come in a fixed priority: questions, answers a leader marked urgent,
- * reminders that came due, unread answers (grouped by thread), then watched quests
- * with a result. Newest first within a section; a thread's unread answers in reading order. A thread
- * that already appears in an earlier section is not repeated as unread.
+ * reminders that came due, unread answers (grouped by thread), watched quests
+ * with a result, then threads that are the user's move. Newest first within a section (Your move
+ * oldest first); a thread's unread answers in reading order. A thread that already appears in an
+ * earlier section is not repeated as unread or as the user's move.
  */
 export type NextAttentionItem =
   | (NextAttentionBase & { kind: "needs-input"; entry: GlobalNeedsInputEntry })
@@ -29,7 +31,8 @@ export type NextAttentionItem =
       remindAt?: number;
       /** For one unread answer, report or finished quest: its notification and message. */
       notification?: SessionNotification;
-    });
+    })
+  | (NextAttentionBase & { kind: "your-move"; mark: YourMoveItem });
 
 interface NextAttentionBase {
   /** Stable identity across queue rebuilds, used to remember where Next last went. */
@@ -58,7 +61,7 @@ export interface UnreadAttentionCandidate {
  * right after questions: a question holds up an agent and is quick to answer, while an urgent
  * answer is time-sensitive reading that should come before everything else.
  */
-export type AttentionSection = "needs-input" | "urgent" | "reminder" | "unread" | "notify-me";
+export type AttentionSection = "needs-input" | "urgent" | "reminder" | "unread" | "notify-me" | "your-move";
 
 export const ATTENTION_SECTIONS: readonly AttentionSection[] = [
   "needs-input",
@@ -66,6 +69,8 @@ export const ATTENTION_SECTIONS: readonly AttentionSection[] = [
   "reminder",
   "unread",
   "notify-me",
+  // Last: the user's move waits on no one, so fresh results and questions come first (Jiayi, Dec 10).
+  "your-move",
 ];
 
 /**
@@ -98,6 +103,8 @@ export function buildNextAttentionQueue(input: {
   needsInput: readonly GlobalNeedsInputEntry[];
   notifyMe: readonly ThreadMonitoringEntry[];
   unread: readonly UnreadAttentionCandidate[];
+  /** Threads whose next step is the user's (`useYourMoves().shown`). */
+  yourMove?: readonly YourMoveItem[];
 }): NextAttentionItem[] {
   const items: NextAttentionItem[] = [];
   for (const entry of input.needsInput) {
@@ -137,6 +144,21 @@ export function buildNextAttentionQueue(input: {
       : `unread:${candidate.sessionId}:${candidate.threadKey ?? ""}`;
     items.push({ kind: "unread", key, ...candidate });
   }
+  // A thread already in the list (a question there, or an unread result the mark is usually about)
+  // shows there; its Your move row comes once it is read and the question answered.
+  const listed = new Set(items.map((item) => coverageKey(item.sessionId, item.threadKey)));
+  for (const mark of input.yourMove ?? []) {
+    if (listed.has(coverageKey(mark.sessionId, mark.threadKey))) continue;
+    items.push({
+      kind: "your-move",
+      mark,
+      key: mark.key,
+      sessionId: mark.sessionId,
+      threadKey: mark.threadKey,
+      label: mark.note,
+      timestamp: mark.setAt,
+    });
+  }
   // Unread answers are grouped by thread (Jiayi, Nov 2: threads are the unit, as in the status row
   // and the Threads view; it grouped by Library topic before): the thread with the newest answer
   // first, and inside it in reading order (see queuePlace).
@@ -155,6 +177,8 @@ const placeOf = new WeakMap<NextAttentionItem, readonly (number | string)[]>();
 
 function queuePlace(item: NextAttentionItem, newestByThread?: ReadonlyMap<string, number>): (number | string)[] {
   const rank = ATTENTION_SECTIONS.indexOf(attentionSection(item));
+  // The thread that has waited longest on the user comes first.
+  if (item.kind === "your-move") return [rank, item.timestamp];
   if (item.kind !== "unread" || isUrgentAttentionItem(item) || !newestByThread) return [rank, -item.timestamp];
   const group = threadGroupKey(item);
   // Inside a thread Next goes in reading order, as opening a place does (firstUnreadResult): answers
@@ -179,6 +203,8 @@ export function buildAttentionBacklog(input: {
   muted: readonly GlobalNeedsInputEntry[];
   tracked: readonly ThreadMonitoringEntry[];
   reminders?: readonly NextAttentionItem[];
+  /** Your move marks put off with Remind me later. */
+  yourMoveSnoozed?: readonly YourMoveItem[];
 }): AttentionBacklog {
   const muted = buildNextAttentionQueue({ needsInput: input.muted, notifyMe: [], unread: [] });
   const tracked: NextAttentionItem[] = input.tracked
@@ -193,7 +219,12 @@ export function buildAttentionBacklog(input: {
       timestamp: entry.trackedAt,
     }));
   tracked.sort((a, b) => b.timestamp - a.timestamp);
-  return { muted, tracked, reminders: [...(input.reminders ?? [])] };
+  return {
+    muted,
+    tracked,
+    reminders: [...(input.reminders ?? [])],
+    yourMoveSnoozed: [...(input.yourMoveSnoozed ?? [])],
+  };
 }
 
 export interface AttentionBacklog {
@@ -201,6 +232,8 @@ export interface AttentionBacklog {
   tracked: NextAttentionItem[];
   /** Threads snoozed with "Remind me later", soonest first. */
   reminders: NextAttentionItem[];
+  /** Your move marks put off with Remind me later, soonest back first; listed with Snoozed. */
+  yourMoveSnoozed: YourMoveItem[];
 }
 
 /**
@@ -325,12 +358,14 @@ export function buildSessionAttentionQueue(input: {
   needsInput: readonly SessionNotification[];
   notifyMe: readonly ThreadMonitoringEntry[];
   unread: readonly UnreadAttentionCandidate[];
+  yourMove?: readonly YourMoveItem[];
 }): NextAttentionItem[] {
   const { sessionId, sessionName, sessionNum } = input;
   return buildNextAttentionQueue({
     needsInput: input.needsInput.map((notification) => ({ sessionId, sessionName, sessionNum, notification })),
     notifyMe: input.notifyMe.filter((entry) => entry.sessionId === sessionId),
     unread: input.unread.filter((candidate) => candidate.sessionId === sessionId),
+    yourMove: (input.yourMove ?? []).filter((mark) => mark.sessionId === sessionId),
   });
 }
 

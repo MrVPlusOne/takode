@@ -123,6 +123,7 @@ import {
 } from "./session-registry-controller.js";
 import { getApprovalSummary, getDenialSummary, NOTABLE_APPROVALS } from "./permission-summaries.js";
 import { readThreadOnReply } from "./session-notification-controller.js";
+import { endYourMoveOnUserMessage } from "./your-move.js";
 function findPendingExitPlanPermission(
   session: AdapterBrowserRoutingSessionLike,
   route: ThreadRouteMetadata | null,
@@ -778,6 +779,8 @@ export function ingestUserMessage(
       }
       // Replying in a thread (a message, or an answer to a question there) reads its earlier results.
       readThreadOnReply(session, explicitTarget?.threadKey ?? "main", ts, deps);
+      // Replying there, or commenting on one of its messages from anywhere, ends a thread's Your move.
+      endYourMoveOnUserMessage(session, userHistoryEntry, deps);
     }
     let userMsgHistoryIdx = -1;
     if (commit) {

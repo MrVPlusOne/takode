@@ -9,6 +9,7 @@ import {
   isNonNegativeNumber,
   jsonUtf8ByteLength,
 } from "./synced-projection-codec.js";
+import { isYourMoveMarks, yourMoveMarksEqual, type YourMoveMark } from "./your-move.js";
 import {
   arraysEqual,
   reconcileArray,
@@ -130,6 +131,8 @@ export interface LeaderThreadTabsProjectionValue {
    * threads in this order.
    */
   userInteractionAt?: Record<string, number>;
+  /** Threads whose next step is the user's ("Your move", set by the Scribe), by thread key; snoozed ones too. */
+  yourMove?: Record<string, YourMoveMark>;
 }
 
 /** The most entries `userInteractionAt` holds. */
@@ -378,6 +381,7 @@ export function isLeaderThreadTabsProjectionValue(value: unknown): value is Lead
   }
   if (candidate.threadReminders !== undefined && !isThreadReminders(candidate.threadReminders)) return false;
   if (candidate.userInteractionAt !== undefined && !isUserInteractionTimes(candidate.userInteractionAt)) return false;
+  if (candidate.yourMove !== undefined && !isYourMoveMarks(candidate.yourMove)) return false;
 
   const tabKeys = candidate.tabs.map((tab) => tab.threadKey);
   if (new Set(tabKeys).size !== tabKeys.length) return false;
@@ -406,6 +410,8 @@ export interface LeaderThreadTabsProjectionPatch {
   b?: string[];
   /** The whole map of user interaction times when it changed. */
   u?: Record<string, number>;
+  /** The whole map of Your move marks when it changed (small: at most one per thread). */
+  m?: Record<string, YourMoveMark>;
 }
 
 const STATUS_FIELDS = new Set([
@@ -467,6 +473,7 @@ export function createLeaderThreadTabsProjectionPatch(
     patch.b = next.activePhaseDots ?? [];
   }
   if (!numberRecordsEqual(previous.userInteractionAt, next.userInteractionAt)) patch.u = next.userInteractionAt ?? {};
+  if (!yourMoveMarksEqual(previous.yourMove, next.yourMove)) patch.m = next.yourMove ?? {};
   const patchBytes = jsonUtf8ByteLength(patch);
   const valueBytes = jsonUtf8ByteLength(next);
   return Object.keys(patch).length && patchBytes !== null && valueBytes !== null && patchBytes < valueBytes
@@ -489,7 +496,7 @@ export function applyLeaderThreadTabsProjectionPatch(
   }
   const patch = input as LeaderThreadTabsProjectionPatch;
   const keys = Object.keys(patch);
-  if (!keys.length || keys.some((key) => key.length !== 1 || !"dtoasprqbu".includes(key))) return undefined;
+  if (!keys.length || keys.some((key) => key.length !== 1 || !"dtoasprqbum".includes(key))) return undefined;
 
   const tabMap = new Map(previous.tabs.map((tab) => [tab.threadKey, tab]));
   if (patch.t !== undefined) {
@@ -529,6 +536,7 @@ export function applyLeaderThreadTabsProjectionPatch(
     ...(patch.q !== undefined ? { runningQuestIds: patch.q } : {}),
     ...(patch.b !== undefined ? { activePhaseDots: patch.b } : {}),
     ...(patch.u !== undefined ? { userInteractionAt: patch.u } : {}),
+    ...(patch.m !== undefined ? { yourMove: patch.m } : {}),
     tabs,
     threadStatuses,
   };
@@ -598,6 +606,7 @@ export function reconcileLeaderThreadTabsProjectionValue(
   const userInteractionAt = numberRecordsEqual(previous.userInteractionAt, next.userInteractionAt)
     ? previous.userInteractionAt
     : next.userInteractionAt;
+  const yourMove = yourMoveMarksEqual(previous.yourMove, next.yourMove) ? previous.yourMove : next.yourMove;
   if (
     tabState === previous.tabState &&
     tabs === previous.tabs &&
@@ -607,7 +616,8 @@ export function reconcileLeaderThreadTabsProjectionValue(
     threadReminders === previous.threadReminders &&
     runningQuestIds === previous.runningQuestIds &&
     activePhaseDots === previous.activePhaseDots &&
-    userInteractionAt === previous.userInteractionAt
+    userInteractionAt === previous.userInteractionAt &&
+    yourMove === previous.yourMove
   ) {
     return previous;
   }
@@ -622,6 +632,7 @@ export function reconcileLeaderThreadTabsProjectionValue(
     ...(activePhaseDots ? { activePhaseDots } : {}),
     ...(threadReminders ? { threadReminders } : {}),
     ...(userInteractionAt ? { userInteractionAt } : {}),
+    ...(yourMove ? { yourMove } : {}),
   };
 }
 

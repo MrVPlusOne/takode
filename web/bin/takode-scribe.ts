@@ -34,6 +34,10 @@ For the Scribe:
   takode scribe lines --file <path>|-                  Lines of news for your leader's Home, one per
                                                        line: <q-N|t-N> | <one plain line>
                                                        (each replaces that thread's earlier line)
+  takode scribe your-move <thread> "<note>"            The thread's newest result leaves the next step
+                                                       to the user: mark it, with a few words on what
+                                                       they wanted to come back for
+  takode scribe your-move <thread> --clear             The user dealt with it elsewhere: clear the mark
   takode scribe join <thread> <earlier>                A thread that continues an earlier
                                                        conversation (a thread, t-N, or a
                                                        quest's thread, q-N): join it on, so the two
@@ -86,6 +90,21 @@ export async function handleScribe(base: string, args: string[]): Promise<void> 
       const lines = parseHomeLineInput(await readOptionTextFile(flags.file, "--file"));
       const { saved } = (await apiPost(base, `/scribe/lines${leaderQuery}`, { lines })) as { saved: number };
       console.log(`Saved ${saved} line${saved === 1 ? "" : "s"} for your leader's Home.`);
+      return;
+    }
+    case "your-move": {
+      const usage = 'takode scribe your-move <q-N|t-N> "<note>"  (or --clear)';
+      const thread = need(positionals[0], usage);
+      if (flags.clear === true) {
+        const { cleared } = (await apiPost(base, `/scribe/your-move${leaderQuery}`, { thread, clear: true })) as {
+          cleared: boolean;
+        };
+        console.log(cleared ? `Cleared ${thread}'s Your move.` : `${thread} had no open Your move.`);
+        return;
+      }
+      const note = need(positionals[1], usage);
+      await apiPost(base, `/scribe/your-move${leaderQuery}`, { thread, note });
+      console.log(`Marked ${thread} as the user's move: "${note}".`);
       return;
     }
     case "join": {

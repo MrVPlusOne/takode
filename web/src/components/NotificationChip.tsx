@@ -27,6 +27,7 @@ import {
   attentionTone,
 } from "./AttentionKind.js";
 import { AttentionListPanel } from "./GlobalAttentionMenu.js";
+import { useYourMoves } from "../utils/your-move.js";
 import { LONG_PRESS_TARGET_CLASS, useLongPress } from "../hooks/useLongPress.js";
 
 const EMPTY: SessionNotification[] = [];
@@ -412,10 +413,12 @@ function SessionAttentionList({
   const monitoring = getSyncedProjectionValue(source, THREAD_MONITORING_PROJECTION, sessionId);
   const waitingTracked = monitoring ? monitoring.trackedCount - monitoring.pendingCount : 0;
   const tracked = useTrackedNotifyMeEntries(waitingTracked > 0, `${sessionId}:${monitoring?.revision ?? ""}`);
+  const yourMoves = useYourMoves();
   const backlog = useMemo(() => {
     const { session } = source;
     const reminders = session ? collectThreadReminders({ ...source, sdkSessions: [session] }) : [];
     return buildAttentionBacklog({
+      yourMoveSnoozed: yourMoves.snoozed.filter((item) => item.sessionId === sessionId),
       muted: muted.map((notification) => ({
         sessionId,
         sessionName: session?.name ?? "",
@@ -425,7 +428,7 @@ function SessionAttentionList({
       tracked: tracked.filter((entry) => entry.sessionId === sessionId),
       reminders,
     });
-  }, [muted, sessionId, source, tracked]);
+  }, [muted, sessionId, source, tracked, yourMoves]);
   const listed = useMemo(
     () => [...queue, ...backlog.muted, ...backlog.tracked, ...backlog.reminders],
     [backlog, queue],

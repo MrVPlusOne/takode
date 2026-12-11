@@ -1717,6 +1717,8 @@ export interface SessionState extends BackendSessionState {
   leaderThreadStatuses?: Record<string, LeaderThreadStatus>;
   /** "Remind me later" wake times keyed by normalized thread key; browsers get them through the tab projection. */
   leaderThreadReminders?: Record<string, import("./bridge/thread-reminders.js").LeaderThreadReminder>;
+  /** "Your move" marks by thread key, ended ones kept a while; browsers get the open ones through the tab projection. */
+  leaderYourMove?: Record<string, import("./bridge/your-move.js").LeaderYourMove>;
   /** When Takode last asked the leader to settle a stale Waiting thread, keyed like `leaderThreadStatuses`. */
   leaderWaitReminders?: Record<string, import("./bridge/leader-wait-check.js").LeaderWaitReminder>;
   /** Hidden sessions are omitted from normal user session lists. */
@@ -1727,6 +1729,7 @@ type BrowserSessionInternalAlias =
   | "leaderOpenThreadTabs"
   | "leaderThreadStatuses"
   | "leaderThreadReminders"
+  | "leaderYourMove"
   | "leaderWaitReminders"
   | "threadMonitoring"
   | "threadViewedAt";
@@ -1742,6 +1745,7 @@ export function projectBrowserSessionState<T extends Partial<SessionState>>(
     leaderOpenThreadTabs: _leaderOpenThreadTabs,
     leaderThreadStatuses: _leaderThreadStatuses,
     leaderThreadReminders: _leaderThreadReminders,
+    leaderYourMove: _leaderYourMove,
     leaderWaitReminders: _leaderWaitReminders,
     threadMonitoring: _threadMonitoring,
     threadViewedAt: _threadViewedAt,

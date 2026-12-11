@@ -28,6 +28,7 @@ import { handleActivity } from "./takode-activity.js";
 import { handleArtifact } from "./takode-artifact.js";
 import { handleTopic } from "./takode-topic.js";
 import { handleScribe } from "./takode-scribe.js";
+import { handleYourMove } from "./takode-your-move.js";
 import { handleReport } from "./takode-report.js";
 import { handleReview } from "./takode-review.js";
 import { handleVisual } from "./takode-visual.js";
@@ -113,6 +114,7 @@ try {
     ["artifact", { allowSessionlessRead: true }],
     ["topic", {}],
     ["scribe", {}],
+    ["your-move", { allowSessionlessRead: true }],
     ["info", { allowSessionlessRead: true }],
     ["leader-context-resume", {}],
     ["file-resolve", {}],
@@ -212,6 +214,9 @@ try {
       break;
     case "topic":
       await handleTopic(base, args);
+      break;
+    case "your-move":
+      await handleYourMove(base, args);
       break;
     case "scribe":
       await handleScribe(base, args);

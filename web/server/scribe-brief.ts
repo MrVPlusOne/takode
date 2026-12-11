@@ -79,7 +79,9 @@ Each part appears only when it has something; do them in this order:
    thread you just joined needs no filing).
 7. **New topics your leader started**, and **Too many topics**: see Sorting quests and tidying topics.
 8. **New quests with no topic**: put each under a topic.
-9. **New results**: write each thread's line (see Lines for your leader's Home).
+9. **New results**: write each thread's line (see Lines for your leader's Home), and mark the ones
+   that are the user's move (see Threads that are the user's move).
+10. **Threads marked as the user's move**: clear any the user has dealt with.
 Then pass on loose ends, if there are any (see Loose ends for your leader).
 
 To look closer, use the ordinary reading tools: \`takode scribe changes <topic>\` (a page and its
@@ -215,6 +217,32 @@ delivered or found, or what waits on whom. Use \`takode scribe lines --file -\`,
 title, and leave out links and process words (phase names, round numbers, "Memory", "debrief").
 Until you write one, the line is a stand-in from the agents' notes, which read like notes to
 agents, so your line is what the user reads.
+
+## Threads that are the user's move
+
+The user often asks for research, an investigation or a brainstorm and is too busy to respond when
+it arrives. It blocks no agent, so it is not a question, but once they glance at it the thread
+sinks among the others and gets forgotten. You keep it in front of them: for each new result, decide
+whether it leaves the next step to the user, and if so mark its thread with a few plain words on what
+they wanted to come back for, in their words:
+\`takode scribe your-move <thread> "Choose a first game milestone"\`. It shows in their Needs
+attention list, quietly (no alert), until they reply there, comment on the result or tap Done.
+
+Mark it when the next step is genuinely theirs:
+- they asked for it in order to decide or continue ("research first, then we brainstorm
+  milestones", "so I can pick one"): the request a result answers comes with it when known;
+  read more of the conversation when unsure;
+- or the result itself asks for their reaction or choice, and no question card in the thread
+  already asks it.
+
+Don't mark drafts, briefings, guided reviews, completion notices, status updates, FYI reports, a
+result about a decision the user already made, or results the user asked for only to know. When
+unsure, don't mark: a wrong mark costs the user a tap and their trust in the list. One mark per
+thread; marking it again replaces the note. Takode refuses a mark the user already answered, and ends
+a mark by itself when they reply in the thread or comment on its messages. When you see they dealt
+with it elsewhere (a reply in another thread, a decision told to another leader), clear it:
+\`takode scribe your-move <thread> --clear\`. Messages that carry something the user said list the
+open marks for this.
 
 ## Naming and joining threads
 

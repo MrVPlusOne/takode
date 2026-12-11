@@ -28,7 +28,16 @@ const everything: UpdateContent = {
     ],
     earlier: [{ key: "t-1", name: "Collapsed composer sits low" }],
   },
-  results: [{ address: "q-1", name: "T7 launch", kind: "answer", text: "T7 is live on 128 GPUs." }],
+  results: [
+    {
+      address: "q-1",
+      name: "T7 launch",
+      kind: "answer",
+      text: "T7 is live on 128 GPUs.",
+      request: '"Launch T7, then we pick the eval set together" ([message](session:7:2))',
+    },
+  ],
+  yourMove: [{ address: "t-8", note: "Choose a first game milestone", setAt: at }],
   instructions: "Group by product area",
   forced: ["T7 run"],
   elsewhere: [{ sessionNum: 9, at, index: 4, threadKey: "q-5", text: "Done with the plots" }],
@@ -53,14 +62,28 @@ describe("Scribe messages", () => {
     expect(text).toContain('\n\nEarlier threads they might continue:\n- t-1 "Collapsed composer sits low"');
     expect(text).toContain('- "Area 0" (0a1b2c3d): 15 since, 1 in it');
     expect(text).toContain(
-      'New results (write each thread\'s Home line):\n- q-1 "T7 launch", answer: T7 is live on 128 GPUs.',
+      "New results (write each thread's Home line, and mark the ones that are the user's move):\n- q-1 \"T7 launch\", answer: T7 is live on 128 GPUs.",
     );
+    // The request a result answers comes with it, so the Scribe can tell whether the next step is
+    // the user's; open Your move marks come along so it can clear one handled elsewhere.
+    expect(text).toContain(
+      '  In answer to the user\'s request: "Launch T7, then we pick the eval set together" ([message](session:7:2))',
+    );
+    expect(text).toContain("clear any the user has dealt with, here or elsewhere):\n- t-8 since ");
     // Each part's heading is one line, not a paragraph of instructions.
     for (const line of text.split("\n")) expect(line.length).toBeLessThan(160);
   });
 
   it("says nothing when nothing changed, and only names the work left in a reminder", () => {
     expect(updateMessage(leader, { topics: [], unsorted: [], forced: [] }, () => 7)).toBeNull();
+    // Open Your move marks alone are not news.
+    const marks = [{ address: "t-8", note: "Choose a milestone", setAt: at }];
+    expect(updateMessage(leader, { topics: [], unsorted: [], forced: [], yourMove: marks }, () => 7)).toBeNull();
+    // A new result alone is: the Scribe writes its line and decides whether it is the user's move.
+    const result = { address: "t-8", name: "Game dev", kind: "report", text: "Roadmap" };
+    expect(updateMessage(leader, { topics: [], unsorted: [], forced: [], results: [result] }, () => 7)).toContain(
+      '- t-8 "Game dev", report: Roadmap',
+    );
     const reminder = reminderMessage(['"T7 run": 1 event not on its page yet']);
     expect(reminder).toContain('- "T7 run": 1 event not on its page yet');
     expect(reminder).not.toContain("takode ");

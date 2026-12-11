@@ -2,6 +2,7 @@ import type { ThreadSummary } from "../../shared/library-topics.js";
 import { NewThreadIcon } from "./library/library-icons.js";
 import { useThreadNews } from "./home/HomeExtras.js";
 import { InlineThreadUpdate } from "./ThreadUpdate.js";
+import { YourMoveChip } from "./YourMoveRows.js";
 import { isOtherColumnClick, useOtherColumnClickLabel } from "../utils/side-column.js";
 
 /**
@@ -54,6 +55,7 @@ export function ThreadStrip({ thread, onMoveToSide }: { thread: ThreadSummary; o
       <span className="flex min-w-0 flex-1 text-[13px]">
         <InlineThreadUpdate news={news} />
       </span>
+      <YourMoveChip sessionId={thread.leaderId} threadKey={thread.key} />
       {onMoveToSide && <MoveToSideButton onMove={onMoveToSide} />}
     </div>
   );

@@ -1,3 +1,4 @@
+import { endYourMove, setYourMove, YourMoveError } from "../bridge/your-move.js";
 import { joinThread, unjoinThread } from "../thread-join.js";
 import { questHomeLine, threadHomeLines, withNewerWaiting, type HomeLine } from "../home-lines.js";
 import { normalizeTopicKey, threadAddress, topicHandle } from "../../shared/topic-thread-key.js";
@@ -691,6 +692,32 @@ export function createTopicRoutes(ctx: RouteContext, service: () => TopicService
       svc.store.setHomeLines(leaderId, lines);
       void svc.store.flush();
       return { saved: lines.length };
+    }),
+  );
+
+  /**
+   * A Scribe marks one of its leader's threads as the user's move (`{ thread, note }`), or clears the
+   * mark when it sees the user dealt with it elsewhere (`{ thread, clear: true }`).
+   */
+  api.post("/scribe/your-move", (c) =>
+    run(c, async (svc) => {
+      const leaderId = leaderFor(svc, c);
+      const leader = leaderId ? ctx.wsBridge.getSession(leaderId) : undefined;
+      if (!leader) throw new TopicStoreError("Name the leader (--leader).", 404);
+      const body = await c.req.json().catch(() => ({}));
+      if (typeof body.thread !== "string") throw new TopicStoreError("Name the thread.");
+      const deps = { persistSession: () => ctx.wsBridge.persistSessionById(leader.id) };
+      if (body.clear === true) {
+        return { thread: body.thread, cleared: endYourMove(leader, body.thread, "scribe", deps) };
+      }
+      if (typeof body.note !== "string") throw new TopicStoreError("Say what the user wanted to come back for.");
+      try {
+        const mark = setYourMove(leader, { threadKey: body.thread, note: body.note }, deps);
+        return { thread: body.thread, note: mark.note };
+      } catch (error) {
+        if (error instanceof YourMoveError) throw new TopicStoreError(error.message);
+        throw error;
+      }
     }),
   );
 

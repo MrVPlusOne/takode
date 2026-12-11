@@ -10,6 +10,8 @@ import { SidebarLockToggle } from "../SidebarFold.js";
 import { SidebarTitleRow } from "../SidebarTitleRow.js";
 import { SidebarGlobalSearch } from "../SidebarGlobalSearch.js";
 import { Card, PlaygroundSectionGroup, Section } from "./shared.js";
+import { YourMoveChipView, YourMoveNoteHeader } from "../YourMoveRows.js";
+import type { YourMoveItem } from "../../utils/your-move.js";
 
 const NOW = Date.now();
 const SESSIONS = [
@@ -23,6 +25,8 @@ const SESSIONS = [
   { sessionId: "playground-attention-other", sessionNum: 2855, name: "Codex login refresh" },
 ];
 const QUEST_TITLES: Record<string, string> = {
+  "q-3518": "Game dev landscape and roadmap",
+  "q-3490": "Plans A and C deep brainstorm",
   "q-2428": "Make offline hosts obvious in the session list",
   "q-2416": "Restart Server pulls the latest published code",
   "q-2415": "Restart must not hang waiting for accepted work",
@@ -100,10 +104,30 @@ function unreadMessage(
   };
 }
 
+/** Threads whose next step is the user's: a Scribe's note each; one put off until tomorrow. */
+function yourMove(threadKey: string, note: string, hoursAgo: number, snoozedHours?: number): YourMoveItem {
+  return {
+    key: `your-move:playground-attention-leader:${threadKey}`,
+    sessionId: "playground-attention-leader",
+    threadKey,
+    note,
+    setAt: NOW - hoursAgo * 3_600_000,
+    messageId: `mock-${threadKey}`,
+    ...(snoozedHours ? { snoozedUntil: NOW + snoozedHours * 3_600_000 } : {}),
+  };
+}
+const YOUR_MOVE = {
+  shown: [
+    yourMove("q-3518", "Choose a first game milestone", 46),
+    yourMove("q-3490", "Decide whether to adopt the brainstorm's changes to plans A and C", 5),
+  ],
+  snoozed: [yourMove("q-2415", "Pick which restart guard to keep", 20, 16)],
+};
+
 /**
  * A realistic cross-session queue: questions, an answer the leader marked urgent, a reminder that
- * came due, unread answers by thread (Main and two quests), and a watched
- * quest's result.
+ * came due, unread answers by thread (Main and two quests), a watched quest's result, and two
+ * threads that are the user's move.
  */
 const QUEUE = buildNextAttentionQueue({
   needsInput: [
@@ -130,10 +154,15 @@ const QUEUE = buildNextAttentionQueue({
       timestamp: NOW - 5 * 3_600_000,
     },
   ],
+  yourMove: YOUR_MOVE.shown,
 });
 
-/** Below the queue, collapsed: one muted prompt and one tracked thread still waiting for a result. */
+/**
+ * Below the queue, collapsed: one muted prompt, one tracked thread still waiting for a result, and
+ * a Your move put off until tomorrow.
+ */
 const BACKLOG = buildAttentionBacklog({
+  yourMoveSnoozed: YOUR_MOVE.snoozed,
   muted: [mutedPrompt("playground-attention-worker", "n-9", "Rename the attention sections now or later?", 300)],
   tracked: [
     {
@@ -216,10 +245,10 @@ export function PlaygroundNextAttentionSection() {
     <PlaygroundSectionGroup groupId="overview">
       <Section
         title="Attention List, Phone Top Bar and Desktop Navigation"
-        description="The top-bar count opens everything across sessions that needs the user, grouped as needs-input prompts, then Notify Me results, then unread results (newest first in each group); tapping a row opens it. A row's second line names the thread tab it belongs to (quest ID and tab title, or Main, then the session number and age) and otherwise its session; Notify Me rows lead with the result, unread rows with the unread result itself (the answer, report or finished quest), never a later Thread Ready summary. Rows have no buttons of their own; right-click or long-press a row for the actions that fit its kind (Mute and Remind me later for prompts, Acknowledge and Stop tracking for Notify Me, and Mark as read). Next in the list (and the Next Item Across Sessions shortcut) walks the whole list into the lower groups and wraps; the row it opens next is marked. No banner says where a step went: the session and tab it opens show that. Answers a leader marks urgent ([thread:q-N:A!]) get their own Urgent section right after the questions, one row each with a red exclamation mark, and turn the pill red when they lead the list. The pill takes the color of the most urgent kind waiting; while a prompt is open it counts only the open prompts, otherwise everything in the list. Below the list, collapsed and skipped by Next, sit Muted questions and tracked Notify Me threads with no result yet; with only those, the pill is a quiet bell without a count. The top bar keeps only ≡, the title and this list (leaders also get the Board button); diffs open from the quest banner chip. On desktop the sidebar header carries Back and Forward, which walk browser history and fade when there is no step, and Recently viewed, which lists the sessions and leader tabs viewed in this browser, newest first."
+        description="The top-bar count opens everything across sessions that needs the user, grouped as needs-input prompts, then Notify Me results, then unread results (newest first in each group); tapping a row opens it. A row's second line names the thread tab it belongs to (quest ID and tab title, or Main, then the session number and age) and otherwise its session; Notify Me rows lead with the result, unread rows with the unread result itself (the answer, report or finished quest), never a later Thread Ready summary. Rows have no buttons of their own; right-click or long-press a row for the actions that fit its kind (Mute and Remind me later for prompts, Acknowledge and Stop tracking for Notify Me, and Mark as read). Next in the list (and the Next Item Across Sessions shortcut) walks the whole list into the lower groups and wraps; the row it opens next is marked. No banner says where a step went: the session and tab it opens show that. Answers a leader marks urgent ([thread:q-N:A!]) get their own Urgent section right after the questions, one row each with a red exclamation mark, and turn the pill red when they lead the list. The pill takes the color of the most urgent kind waiting; while a prompt is open it counts only the open prompts, otherwise everything in the list. Last in the list comes Your move: threads whose next step is the user's, each with its Scribe's note and a Done button; they count and Next visits them, but they never sound or alert, and with nothing else waiting the pill shows them in a quiet grey. Below that, collapsed and skipped by Next, sit Muted questions, tracked Notify Me threads with no result yet and Snoozed; with only those, the pill is a quiet bell without a count. The top bar keeps only ≡, the title and this list (leaders also get the Board button); diffs open from the quest banner chip. On desktop the sidebar header carries Back and Forward, which walk browser history and fade when there is no step, and Recently viewed, which lists the sessions and leader tabs viewed in this browser, newest first."
       >
         <div className="grid gap-4" data-testid="playground-next-attention">
-          <Card label="Attention list pill (desktop and phone; amber counts only open questions, red leads with an urgent answer, blue counts everything waiting, quiet bell when only muted or tracked items remain)">
+          <Card label="Attention list pill (desktop and phone; amber counts only open questions, red leads with an urgent answer, blue counts everything waiting, grey with the Your move arrow when only threads that are the user's move remain, quiet bell when only muted or tracked items remain)">
             <div className="flex items-center gap-3">
               <AttentionListPill count={1} topKind="needs-input" />
               <AttentionListPill count={2} topKind="unread" />
@@ -227,6 +256,27 @@ export function PlaygroundNextAttentionSection() {
               <AttentionListPill count={2} topKind="needs-input" compact open />
               <AttentionListPill count={1} topKind="notify-me" compact />
               <AttentionListPill count={0} topKind={undefined} />
+              <AttentionListPill count={2} topKind="your-move" />
+            </div>
+          </Card>
+          <Card label="Your move on a thread's strip: a quiet chip (icon only on phones) that opens the Scribe's note with Done and Remind me later">
+            <div className="max-w-md space-y-3">
+              <div className="flex min-h-8 items-center gap-1.5 rounded-md border border-cc-border/80 bg-cc-bg/95 px-2.5 py-0.5 text-xs">
+                <span className="font-mono-code text-[12px] text-cc-muted">q-3518</span>
+                <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-cc-fg">
+                  {QUEST_TITLES["q-3518"]}
+                </span>
+                <YourMoveChipView
+                  sessionId="playground-attention-leader"
+                  threadKey="q-3518"
+                  mark={YOUR_MOVE.shown[0]!}
+                />
+              </div>
+              <div className="w-72 rounded-lg border border-cc-border bg-cc-card py-1 shadow-lg">
+                <YourMoveNoteHeader mark={YOUR_MOVE.shown[0]!} />
+                <div className="px-3 py-1.5 text-[12px] text-cc-fg">Done</div>
+                <div className="px-3 py-1.5 text-[12px] text-cc-fg">Remind me later ›</div>
+              </div>
             </div>
           </Card>
           <Card label="Urgent answer in the feed (a leader marked it with [thread:main:A!:u1])">

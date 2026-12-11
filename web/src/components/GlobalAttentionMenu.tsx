@@ -27,6 +27,8 @@ import {
 } from "./AttentionKind.js";
 import { useNotifyMeSummary } from "./NotifyMe.js";
 import { ATTENTION_LIST_HASH, ATTENTION_OPEN_EVENT } from "../utils/routing.js";
+import { openYourMove, useYourMoves, type YourMoveItem } from "../utils/your-move.js";
+import { YourMoveRow, type YourMoveRowProps } from "./YourMoveRows.js";
 
 import { ATTENTION_SECTIONS } from "../utils/next-attention.js";
 
@@ -57,11 +59,23 @@ export function GlobalAttentionMenu({ compact = false }: { compact?: boolean }) 
     })),
   );
   const reminders = useMemo(() => collectThreadReminders(reminderSource), [reminderSource]);
+  const yourMoves = useYourMoves();
   const backlog = useMemo(
-    () => buildAttentionBacklog({ muted: mutedEntries, tracked: trackedEntries, reminders }),
-    [mutedEntries, trackedEntries, reminders],
+    () =>
+      buildAttentionBacklog({
+        muted: mutedEntries,
+        tracked: trackedEntries,
+        reminders,
+        yourMoveSnoozed: yourMoves.snoozed,
+      }),
+    [mutedEntries, trackedEntries, reminders, yourMoves],
   );
-  const hasAnything = queue.length > 0 || mutedEntries.length > 0 || waitingTrackedCount > 0 || reminders.length > 0;
+  const hasAnything =
+    queue.length > 0 ||
+    mutedEntries.length > 0 ||
+    waitingTrackedCount > 0 ||
+    reminders.length > 0 ||
+    yourMoves.snoozed.length > 0;
   const triggerRef = useRef<HTMLButtonElement>(null);
 
   // No banner says where a step went: the session and tab it opens show that.
@@ -99,10 +113,10 @@ export function GlobalAttentionMenu({ compact = false }: { compact?: boolean }) 
   const questions = queue.filter((item) => item.kind === "needs-input");
   const count = topKind === "needs-input" ? questions.length : countAttentionPlaces(queue);
   // Something new plays a brief cue (Jiayi, Nov 3), as in the side column: a new question rings the
-  // bell; more answers pop the count.
+  // bell; more answers pop the count. A thread becoming the user's move counts but stays quiet.
   const newestAt = (items: readonly { timestamp: number }[]) => Math.max(0, ...items.map((item) => item.timestamp));
   const questionCue = useAttentionCue(questions.length, newestAt(questions));
-  const countCue = useAttentionCue(count, newestAt(queue));
+  const countCue = useAttentionCue(count, newestAt(queue.filter((item) => item.kind !== "your-move")));
 
   return (
     <>
@@ -262,7 +276,7 @@ export function AttentionListPanel({
   const panelRef = useRef<HTMLDivElement>(null);
   const sdkSessions = useStore((s) => s.sdkSessions);
   const titledItems = useMemo(
-    () => (backlog ? [...items, ...backlog.muted, ...backlog.reminders] : items),
+    () => (backlog ? [...items, ...backlog.muted, ...backlog.reminders, ...backlog.yourMoveSnoozed] : items),
     [items, backlog],
   );
   const storeThreads = useAttentionThreadTitles(titledItems);
@@ -290,6 +304,21 @@ export function AttentionListPanel({
         portraitFor: (item) => sessionInfo.get(item.sessionId)?.portrait,
         threads,
       };
+
+  // Your move rows open their thread at the result; the list closes like any other row's.
+  const yourMoveRowProps: YourMoveRowProps = {
+    onOpen: (item: YourMoveItem) => {
+      openYourMove(item, sdkSessions);
+      onClose();
+    },
+    threads,
+    ...(session
+      ? {}
+      : {
+          sessionTagFor: (item: YourMoveItem) => sessionInfo.get(item.sessionId)?.tag,
+          portraitFor: (item: YourMoveItem) => sessionInfo.get(item.sessionId)?.portrait,
+        }),
+  };
 
   // A row's context menu lives in a portal; using it must not close the list.
   useOutsidePress([panelRef, trigger, "[data-context-menu]"], onClose, !inline);
@@ -382,7 +411,15 @@ export function AttentionListPanel({
               onOpen={onOpen}
               rowProps={rowProps}
             />
-            <BacklogSection title="Snoozed" items={backlog.reminders} onOpen={onOpen} rowProps={rowProps} />
+            <BacklogSection
+              title="Snoozed"
+              items={backlog.reminders}
+              count={backlog.reminders.length + backlog.yourMoveSnoozed.length}
+              onOpen={onOpen}
+              rowProps={rowProps}
+              yourMove={backlog.yourMoveSnoozed}
+              yourMoveRowProps={yourMoveRowProps}
+            />
           </>
         )}
       </div>
@@ -408,12 +445,17 @@ function BacklogSection({
   count = items.length,
   onOpen,
   rowProps,
+  yourMove = [],
+  yourMoveRowProps,
 }: {
   title: string;
   items: readonly NextAttentionItem[];
   count?: number;
   onOpen: (item: NextAttentionItem) => void;
   rowProps: BacklogRowProps;
+  /** Your move marks put off with Remind me later (the Snoozed group lists them after reminders). */
+  yourMove?: readonly YourMoveItem[];
+  yourMoveRowProps?: YourMoveRowProps;
 }) {
   const [expanded, setExpanded] = useState(false);
   if (count === 0) return null;
@@ -430,7 +472,7 @@ function BacklogSection({
         <span className="text-[10px] text-cc-muted/70">{count}</span>
       </button>
       {expanded &&
-        (items.length === 0 ? (
+        (items.length + yourMove.length === 0 ? (
           <p className="px-3 py-2 text-[11px] text-cc-muted">Loading…</p>
         ) : (
           <div className="divide-y divide-cc-border/20">
@@ -445,6 +487,8 @@ function BacklogSection({
                 threads={rowProps.threads}
               />
             ))}
+            {yourMoveRowProps &&
+              yourMove.map((item) => <YourMoveRow key={item.key} item={item} {...yourMoveRowProps} />)}
           </div>
         ))}
     </section>

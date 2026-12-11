@@ -21,6 +21,7 @@ import { VISUAL_HELP } from "./takode-visual.js";
 import { ARTIFACT_HELP } from "./takode-artifact.js";
 import { TOPIC_HELP } from "./takode-topic.js";
 import { SCRIBE_HELP } from "./takode-scribe.js";
+import { YOUR_MOVE_HELP } from "./takode-your-move.js";
 import { THREAD_HANDOFF_HELP } from "./takode-thread-handoff.js";
 import {
   BOARD_ADVANCE_HELP,
@@ -585,6 +586,9 @@ export function printCommandHelp(command: string, argv: string[]): boolean {
     case "scribe":
       console.log(SCRIBE_HELP);
       return true;
+    case "your-move":
+      console.log(YOUR_MOVE_HELP);
+      return true;
     case "info":
       console.log(INFO_HELP);
       return true;
@@ -855,6 +859,7 @@ Commands:
   artifact      List and read saved artifacts (drafts, reports, figures, visuals, reviews) and their versions
   topic         Library topics: file quests by subject and read topic pages
   scribe        The leader's Scribe that keeps topic pages: status, instructions, pause
+  your-move     Threads whose next step is the user's, across leaders (for briefings)
   spawn    Create and auto-herd new worker sessions
   tasks    Show a session task outline (available to all sessions)
   timers   Inspect pending timers for a session

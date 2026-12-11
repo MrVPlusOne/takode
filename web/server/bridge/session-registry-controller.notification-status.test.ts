@@ -393,6 +393,8 @@ describe("session notification status metadata", () => {
         threadKey: "q-43",
         kind: "answer",
         text: "T7 holds at 0.02.",
+        // The request it answers, so the Scribe can tell whether the next step is the user's.
+        answerTo: ["u1"],
       });
     } finally {
       setLeaderUnreadResultListener(null);

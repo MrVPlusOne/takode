@@ -12,6 +12,7 @@ import {
 } from "../utils/next-attention.js";
 import { useAttentionNavigator, type AttentionNavigator } from "./useAttentionNavigator.js";
 import { usePendingNotifyMeEntries } from "./useNextAttention.js";
+import { useYourMoves } from "../utils/your-move.js";
 
 /** Fixed Notify Me and unread data for the Playground, which has no server; steps then do not navigate. */
 export interface SessionAttentionPreview {
@@ -47,6 +48,7 @@ export function useSessionAttention(
     const { session } = source;
     return preview?.unread ?? (session ? collectUnreadAttention({ ...source, sdkSessions: [session] }) : []);
   }, [preview, source]);
+  const { shown: yourMove } = useYourMoves();
   const queue = useMemo(() => {
     const { session } = source;
     return buildSessionAttentionQueue({
@@ -56,7 +58,8 @@ export function useSessionAttention(
       needsInput,
       notifyMe: preview?.notifyMe ?? liveNotifyMe,
       unread,
+      yourMove: preview ? [] : yourMove,
     });
-  }, [liveNotifyMe, needsInput, preview, sessionId, source, unread]);
+  }, [liveNotifyMe, needsInput, preview, sessionId, source, unread, yourMove]);
   return { queue, ...useAttentionNavigator(`session:${sessionId}`, queue, { navigate: !preview }) };
 }

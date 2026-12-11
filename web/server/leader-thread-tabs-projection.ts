@@ -56,6 +56,7 @@ import {
 import { isCanonicalLeaderUserMessageId } from "../shared/leader-user-message-id.js";
 import { isRootAgentHistoryMessage } from "./root-agent-feed-message.js";
 import { isActualHumanUserMessage } from "./user-message-classification.js";
+import { openYourMoveMarks } from "./bridge/your-move.js";
 import { SYNCED_PROJECTION_DESCRIPTORS } from "../shared/synced-projection-registry.js";
 import { jsonUtf8ByteLength } from "../shared/synced-projection-codec.js";
 import {
@@ -979,6 +980,7 @@ export function buildLeaderThreadTabsProjectionValue(
       .filter((key) => /^q-\d+:/.test(key))
       .slice(0, LEADER_THREAD_TABS_PROJECTION_MAX_TABS),
     threadReminders: projectThreadReminders(session),
+    yourMove: openYourMoveMarks(session),
     userInteractionAt: projectUserInteractionTimes(session, tabs),
   });
 }

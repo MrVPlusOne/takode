@@ -41,6 +41,8 @@ interface ContextMenuProps {
   y: number;
   items: ContextMenuItem[];
   onClose: () => void;
+  /** Shown above the items, such as what the menu's actions are about. */
+  header?: ReactNode;
   footer?: ReactNode;
   widthClassName?: string;
   itemClassName?: string;
@@ -71,6 +73,7 @@ export function ContextMenu({
   y,
   items,
   onClose,
+  header,
   footer,
   widthClassName = "w-fit min-w-[120px]",
   itemClassName = "",
@@ -157,6 +160,7 @@ export function ContextMenu({
         </div>
       ) : (
         <div className="py-1">
+          {header}
           {items.map((item, idx) =>
             item.disabled ? (
               <div key={`${item.label}-${idx}`} className={MENU_STYLES.disabledItem}>

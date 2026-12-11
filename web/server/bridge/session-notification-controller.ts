@@ -766,6 +766,8 @@ export interface LeaderUnreadResult {
   threadKey: string;
   kind: NonNullable<SessionNotification["unreadReason"]>;
   text: string;
+  /** The user's requests (their leader message IDs) an answer answers, when known. */
+  answerTo?: string[];
 }
 
 let unreadResultListener: ((result: LeaderUnreadResult) => void) | null = null;
@@ -823,6 +825,7 @@ function addLeaderUnreadNotification(
       threadKey: threadRoute.threadKey,
       kind: input.reason,
       text: input.text,
+      ...(input.answerTo?.length ? { answerTo: [...input.answerTo] } : {}),
     });
   } catch (error) {
     console.warn("[notifications] Could not pass on a new unread result:", (error as Error).message);

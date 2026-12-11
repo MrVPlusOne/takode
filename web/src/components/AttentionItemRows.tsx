@@ -24,6 +24,7 @@ import { NotifyMeIcon } from "./NotifyMe.js";
 import { ClockIcon, formatSnoozeUntil } from "./RemindLaterChoices.js";
 import { NewThreadIcon, TopicIcon } from "./library/library-icons.js";
 import { LeaderProfilePortraitImage } from "./LeaderProfilePortraitButton.js";
+import { YourMoveRow } from "./YourMoveRows.js";
 import type { LeaderProfilePortrait } from "../../shared/leader-profile-portraits.js";
 
 const QUEST_THREAD = /^q-\d+$/;
@@ -34,6 +35,7 @@ const GROUP_ARIA_LABEL: Record<AttentionSection, string> = {
   reminder: "Reminders that came due",
   "notify-me": "Notify Me results",
   unread: "Unread results",
+  "your-move": "Threads waiting on your move",
 };
 
 /**
@@ -42,6 +44,7 @@ const GROUP_ARIA_LABEL: Record<AttentionSection, string> = {
  * line is its title, which the second line then leaves out.
  */
 export function attentionItemLabel(item: NextAttentionItem): string {
+  if (item.kind === "your-move") return item.mark.note;
   if (item.kind === "unread" && item.remindAt !== undefined) return `Reminder ${formatSnoozeUntil(item.remindAt)}`;
   if (item.kind === "unread" && item.notification) return unreadMessageLabel(item.summary);
   if (item.kind === "unread") return item.threadKey === null ? "Latest result" : item.summary || "New result";
@@ -305,7 +308,21 @@ export function AttentionItemSections({
                       note={noteFor?.(place.items[0]!)}
                     />
                   ))
-                : group.map(row)}
+                : kind === "your-move"
+                  ? group.map((item) =>
+                      item.kind === "your-move" ? (
+                        <YourMoveRow
+                          key={item.key}
+                          item={item.mark}
+                          onOpen={() => onOpen(item)}
+                          threads={threads}
+                          sessionTagFor={() => sessionTagFor?.(item)}
+                          portraitFor={() => portraitFor?.(item)}
+                          isNext={item.key === nextKey}
+                        />
+                      ) : null,
+                    )
+                  : group.map(row)}
             </div>
           </section>
         );
@@ -435,7 +452,7 @@ function AttentionPlaceRow({
  * the thread tab groups' rows). `name` is what it opens, read as "Go to <name>"; its inside holds
  * no other control. Right-click or long-press opens `menuItems`, and the long-press never also opens the row.
  */
-function AttentionRowButton({
+export function AttentionRowButton({
   name,
   onOpen,
   menuItems,
@@ -479,7 +496,7 @@ function AttentionRowButton({
 }
 
 /** Marks the row the list's Next step opens. */
-function NextMark() {
+export function NextMark() {
   return (
     <span className="shrink-0 rounded border border-cc-border/70 px-1 py-px text-[10px] font-medium text-cc-muted">
       Next

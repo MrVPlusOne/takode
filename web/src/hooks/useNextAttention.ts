@@ -9,6 +9,7 @@ import { buildNextAttentionQueue, collectUnreadAttention, type NextAttentionItem
 import { useAttentionNavigator, type AttentionNavigator } from "./useAttentionNavigator.js";
 import { useQuestTopicsOf } from "../utils/leader-topics.js";
 import { isQuestThreadKey, isTopicThreadKey } from "../../shared/thread-routing.js";
+import { useYourMoves } from "../utils/your-move.js";
 
 export { openAttentionItem, type NextAttentionLanding } from "./useAttentionNavigator.js";
 
@@ -31,9 +32,10 @@ export function useNextAttention(): AttentionNavigator & { queue: NextAttentionI
     })),
   );
   const unread = useMemo(() => collectUnreadAttention(unreadSource), [unreadSource]);
+  const { shown: yourMove } = useYourMoves();
   const queue = useMemo(
-    () => buildNextAttentionQueue({ needsInput, notifyMe, unread }),
-    [needsInput, notifyMe, unread],
+    () => buildNextAttentionQueue({ needsInput, notifyMe, unread, yourMove }),
+    [needsInput, notifyMe, unread, yourMove],
   );
   return { queue, ...useAttentionNavigator("global", queue) };
 }

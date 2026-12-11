@@ -22,6 +22,7 @@ import {
 } from "../utils/routing.js";
 import { MAIN_THREAD_KEY } from "../utils/thread-projection.js";
 import { threadForMessagesOf } from "../utils/leader-topics.js";
+import { openYourMove } from "../utils/your-move.js";
 
 export interface NextAttentionLanding {
   item: NextAttentionItem;
@@ -118,6 +119,10 @@ export function openAttentionItem(item: NextAttentionItem, sdkSessions: SdkSessi
   }
   if (item.kind === "notify-me") {
     openNotifyMeEntry(item.entry, sdkSessions);
+    return;
+  }
+  if (item.kind === "your-move") {
+    openYourMove(item.mark, sdkSessions);
     return;
   }
   const { sessionId, threadKey } = item;

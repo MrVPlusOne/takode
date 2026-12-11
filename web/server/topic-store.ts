@@ -229,7 +229,7 @@ interface StoredScribe {
    * Threads with a new result whose line the Scribe hasn't been asked to rewrite yet (`q-N` /
    * `topic:<handle>` to the newest result), cleared once a message asks for them.
    */
-  resultsToLine?: Record<string, { kind: string; text: string; at: number }>;
+  resultsToLine?: Record<string, { kind: string; text: string; at: number; request?: string }>;
   /**
    * When the result each thread's line was last asked for arrived, until the Scribe writes that
    * line, which is then about it (`HomeLineRecord.about`).
@@ -447,14 +447,14 @@ export class TopicStore {
   }
 
   /** A new result in one of the leader's threads: its Scribe rewrites that thread's line from it. */
-  noteResult(leaderId: string, key: string, result: { kind: string; text: string }): void {
+  noteResult(leaderId: string, key: string, result: { kind: string; text: string; request?: string }): void {
     const scribe = this.scribeRecord(leaderId);
     scribe.resultsToLine = { ...scribe.resultsToLine, [key]: { ...result, at: this.now() } };
     this.dirty = true;
   }
 
   /** The leader's threads with a new result whose line the Scribe hasn't been asked for, oldest first. */
-  resultsToLine(leaderId: string): Array<{ key: string; kind: string; text: string; at: number }> {
+  resultsToLine(leaderId: string): Array<{ key: string; kind: string; text: string; at: number; request?: string }> {
     return Object.entries(this.s().scribes?.[leaderId]?.resultsToLine ?? {})
       .map(([key, result]) => ({ key, ...result }))
       .sort((a, b) => a.at - b.at);

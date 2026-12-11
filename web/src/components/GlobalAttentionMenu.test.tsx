@@ -17,6 +17,9 @@ vi.mock("../api.js", () => ({
 
 import { useStore } from "../store.js";
 import { GlobalAttentionMenu } from "./GlobalAttentionMenu.js";
+import { syncedProjectionEntryId } from "../../shared/synced-projection.js";
+import { LEADER_THREAD_TABS_PROJECTION } from "../../shared/leader-thread-tabs-projection.js";
+import type { YourMoveMark } from "../../shared/your-move.js";
 import { ATTENTION_OPEN_EVENT } from "../utils/routing.js";
 
 const RESULT: MonitoredThreadResult = {
@@ -80,6 +83,8 @@ beforeEach(() => {
     ],
     sessionNotifications: new Map(),
     sessionAttention: new Map(),
+    syncedProjectionKeys: new Set(),
+    syncedProjectionValues: new Map(),
   });
 });
 
@@ -252,4 +257,65 @@ describe("GlobalAttentionMenu", () => {
     });
     expect(screen.getByRole("dialog", { name: "Everything that needs attention" })).toBeInTheDocument();
   });
+
+  // "Your move" (Jiayi, Dec 10): a thread whose next step is the user's counts in the pill and Next
+  // visits it (she chose "count it" at the design checkpoint), but it waits on no one, so it comes
+  // last, in a quiet grey rather than amber or blue, and stays, with Done beside each row, until the user acts.
+  it("counts threads that are the user's move in a quiet pill and lists them last, with Done", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
+    vi.stubGlobal("fetch", fetchMock);
+    publishYourMove({
+      "q-12": { note: "Choose a first game milestone", setAt: Date.now() - 2 * 86_400_000, messageId: "m-1" },
+      "q-13": { note: "Pick a restart guard", setAt: 1, snoozedUntil: Date.now() + 3_600_000 },
+    });
+    render(<GlobalAttentionMenu />);
+
+    const pill = screen.getByRole("button", { name: "Everything that needs attention (1)" });
+    expect(pill).toHaveTextContent("1");
+    // Grey, not the blue of unread results or the amber of questions.
+    expect(pill.className).toContain("text-cc-fg/80");
+    expect(pill.className).not.toContain("text-cc-info");
+    fireEvent.click(pill);
+    const list = screen.getByRole("dialog", { name: "Everything that needs attention" });
+    const section = within(list).getByRole("region", { name: "Threads waiting on your move" });
+    // Next visits it.
+    expect(within(list).getByTestId("attention-list-next")).toHaveTextContent("1/1");
+    expect(section).toHaveTextContent("Choose a first game milestone");
+    expect(section).toHaveTextContent("waiting 2d");
+    // The snoozed one waits in Snoozed, collapsed, saying when it comes back.
+    expect(section).not.toHaveTextContent("Pick a restart guard");
+    fireEvent.click(within(list).getByRole("button", { name: /Snoozed/ }));
+    expect(within(list).getByRole("region", { name: "Snoozed" })).toHaveTextContent("Pick a restart guard");
+
+    fireEvent.click(within(section).getByRole("button", { name: /Done with/ }));
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/sessions/leader/your-move/done",
+        expect.objectContaining({ method: "POST", body: JSON.stringify({ threadKey: "q-12" }) }),
+      ),
+    );
+  });
 });
+
+/** Publishes the leader's Your move marks in its tab projection, as the server would. */
+function publishYourMove(marks: Record<string, YourMoveMark>) {
+  const entryId = syncedProjectionEntryId(LEADER_THREAD_TABS_PROJECTION, "leader");
+  useStore.setState((state) => ({
+    sdkSessions: state.sdkSessions.map((session) => ({ ...session, isOrchestrator: true })),
+    syncedProjectionKeys: new Set([entryId]),
+    syncedProjectionValues: new Map([
+      [
+        entryId,
+        {
+          currentQuestStateVersion: 1,
+          tabState: null,
+          tabs: [],
+          mainAttention: { needsInput: false, mutedNeedsInput: false, reviewUnread: false, updatedAt: 0, changedAt: 0 },
+          threadStatuses: {},
+          activePhaseSummary: [],
+          yourMove: marks,
+        },
+      ],
+    ]),
+  }));
+}

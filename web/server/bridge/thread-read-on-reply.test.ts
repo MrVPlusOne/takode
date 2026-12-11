@@ -122,3 +122,31 @@ function deps(isOrchestrator = true) {
     emitTakodeEvent: vi.fn(),
   } as unknown as AdapterBrowserRoutingDeps;
 }
+
+/**
+ * Replying is also how a thread stops being the user's move ("Your move", set by the Scribe):
+ * reading never ends it, sending a message in that thread does, whatever the backend.
+ */
+describe("replying in a thread ends its Your move", () => {
+  it("ends the thread's mark, and only that thread's", async () => {
+    const target = session([review("n-1", { threadKey: "q-42", timestamp: 100, messageId: "m-1" })]);
+    target.state.leaderYourMove = {
+      "q-42": { note: "Pick a milestone", setAt: 200, messageId: "m-1" },
+      "q-7": { note: "Adopt the changes?", setAt: 200 },
+    };
+    await ingestUserMessage(target, message({ threadKey: "q-42" }), deps(), { commit: false });
+    expect(target.state.leaderYourMove["q-42"]).toMatchObject({ endedBy: "reply", endedAt: expect.any(Number) });
+    expect(target.state.leaderYourMove["q-7"].endedAt).toBeUndefined();
+  });
+
+  it("leaves it open for a message the user didn't write", async () => {
+    const target = session([]);
+    target.state.leaderYourMove = { "q-42": { note: "Pick a milestone", setAt: 200 } };
+    await ingestUserMessage(
+      target,
+      message({ threadKey: "q-42", agentSource: { sessionId: "timer:t1", sessionLabel: "Timer t1" } }),
+      deps(),
+    );
+    expect(target.state.leaderYourMove["q-42"].endedAt).toBeUndefined();
+  });
+});

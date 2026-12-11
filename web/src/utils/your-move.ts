@@ -1,0 +1,121 @@
+import { useEffect, useMemo, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
+import { finishYourMove, snoozeYourMove } from "../api/your-move.js";
+import type { ContextMenuItem } from "../components/ContextMenu.js";
+import { itemRemindPresets } from "../components/RemindLaterChoices.js";
+import { useStore } from "../store.js";
+import type { SdkSessionInfo } from "../types.js";
+import { isYourMoveShown, type YourMoveMark } from "../../shared/your-move.js";
+import { normalizeThreadKey } from "../../shared/leader-projection.js";
+import { threadForMessagesOf } from "./leader-topics.js";
+import {
+  resolveLeaderThreadTabsProjection,
+  type LeaderThreadTabsProjectionSource,
+} from "./leader-thread-tabs-resolver.js";
+import { navigateToSessionMessageId, navigateToSessionThread, routeSessionRefForId } from "./routing.js";
+
+/**
+ * A leader thread whose next step is the user's ("Your move", set by the Scribe; see
+ * `shared/your-move.ts`), as the attention lists, thread strips and Home show it.
+ */
+export interface YourMoveItem extends YourMoveMark {
+  key: string;
+  sessionId: string;
+  threadKey: string;
+}
+
+/** Every leader's Your move marks from their tab projections: shown now (oldest first) and snoozed (soonest back first). */
+export function collectYourMoves(
+  state: LeaderThreadTabsProjectionSource & { sdkSessions: readonly SdkSessionInfo[] },
+  now: number,
+): { shown: YourMoveItem[]; snoozed: YourMoveItem[] } {
+  const shown: YourMoveItem[] = [];
+  const snoozed: YourMoveItem[] = [];
+  for (const session of state.sdkSessions) {
+    if (session.archived || !session.isOrchestrator) continue;
+    const marks = resolveLeaderThreadTabsProjection(state, session.sessionId).value?.yourMove ?? {};
+    for (const [threadKey, mark] of Object.entries(marks)) {
+      const item = {
+        ...mark,
+        key: `your-move:${session.sessionId}:${threadKey}`,
+        sessionId: session.sessionId,
+        threadKey,
+      };
+      (isYourMoveShown(mark, now) ? shown : snoozed).push(item);
+    }
+  }
+  shown.sort((a, b) => a.setAt - b.setAt);
+  snoozed.sort((a, b) => (a.snoozedUntil ?? 0) - (b.snoozedUntil ?? 0));
+  return { shown, snoozed };
+}
+
+/**
+ * Every leader's Your move marks, shown and snoozed, redrawn when a snooze runs out (the server keeps
+ * the time; a snoozed mark comes back by itself, without an alert).
+ */
+export function useYourMoves(): { shown: YourMoveItem[]; snoozed: YourMoveItem[] } {
+  const source = useStore(
+    useShallow((s) => ({
+      sdkSessions: s.sdkSessions,
+      syncedProjectionValues: s.syncedProjectionValues,
+      syncedProjectionKeys: s.syncedProjectionKeys,
+    })),
+  );
+  const [now, setNow] = useState(() => Date.now());
+  const moves = useMemo(() => collectYourMoves(source, now), [source, now]);
+  const nextWake = moves.snoozed[0]?.snoozedUntil;
+  useEffect(() => {
+    if (nextWake === undefined) return;
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.max(0, nextWake - Date.now()) + 500);
+    return () => window.clearTimeout(timer);
+  }, [nextWake]);
+  return moves;
+}
+
+/** One thread's open mark, shown or snoozed; null when it has none. */
+export function useThreadYourMove(sessionId: string | null | undefined, threadKey: string | null | undefined) {
+  return useStore((s) => {
+    if (!sessionId || !threadKey) return null;
+    const marks = resolveLeaderThreadTabsProjection(s, sessionId).value?.yourMove;
+    return marks?.[normalizeThreadKey(threadKey)] ?? null;
+  });
+}
+
+/** Opens the thread at the result the mark is about, else at its latest messages. */
+export function openYourMove(
+  item: Pick<YourMoveItem, "sessionId" | "threadKey" | "messageId">,
+  sdkSessions: SdkSessionInfo[],
+) {
+  const routeSessionId = routeSessionRefForId(item.sessionId, sdkSessions);
+  if (item.messageId) {
+    navigateToSessionMessageId(item.sessionId, item.messageId, {
+      routeSessionId,
+      threadKey: item.threadKey,
+      preserveMainThreadRoute: true,
+    });
+    return;
+  }
+  navigateToSessionThread(item.sessionId, threadForMessagesOf(item.sessionId, item.threadKey), false, routeSessionId, {
+    preserveMainThreadRoute: true,
+  });
+}
+
+/** Done and Remind me later, for a row's menu and the thread strip's chip. */
+export function yourMoveMenuItems(sessionId: string, threadKey: string): ContextMenuItem[] {
+  return [
+    { label: "Done", onClick: () => void finishYourMove(sessionId, threadKey).catch(logFailure("Done")) },
+    {
+      label: "Remind me later",
+      onClick: () => {},
+      children: itemRemindPresets().map((preset) => ({
+        label: preset.label,
+        onClick: () =>
+          void snoozeYourMove(sessionId, threadKey, preset.durationMs).catch(logFailure("Remind me later")),
+      })),
+    },
+  ];
+}
+
+function logFailure(action: string) {
+  return (error: unknown) => console.warn(`[your-move] ${action} failed:`, error);
+}

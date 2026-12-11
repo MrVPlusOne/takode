@@ -50,7 +50,12 @@ export interface UpdateContent {
    * Threads with a new result since the last message (an answer, report or finished quest): the
    * Scribe rewrites each one's line for its leader's Home from the newest result.
    */
-  results?: Array<{ address: string; name: string; kind: string; text: string }>;
+  results?: Array<{ address: string; name: string; kind: string; text: string; request?: string }>;
+  /**
+   * The leader's threads marked as the user's move, listed when the message carries something the
+   * user said, so the Scribe can clear one the user dealt with in another thread.
+   */
+  yourMove?: Array<{ address: string; note: string; setAt: number }>;
   /** The user's instructions for topics and pages, when they changed since this Scribe was last told. */
   instructions?: string;
   /** Topics the user asked to update now (Update now). */
@@ -104,7 +109,9 @@ export function updateMessage(
     !forced.length &&
     !rewritePages &&
     !newTopics.length &&
-    !consolidate
+    !consolidate &&
+    // A new result alone is news: its thread's line, and whether it is the user's move.
+    !content.results?.length
   ) {
     return null;
   }
@@ -177,11 +184,16 @@ export function updateMessage(
     if (unsorted.length > MAX_UNSORTED) lines.push(`- and ${unsorted.length - MAX_UNSORTED} more`);
   }
   if (content.results?.length) {
-    lines.push("", "New results (write each thread's Home line):");
+    lines.push("", "New results (write each thread's Home line, and mark the ones that are the user's move):");
     for (const result of content.results) {
       const name = result.name ? ` "${result.name}"` : "";
       lines.push(`- ${result.address}${name}, ${RESULT_KIND[result.kind] ?? result.kind}: ${result.text}`);
+      if (result.request) lines.push(`  In answer to the user's request: ${result.request}`);
     }
+  }
+  if (content.yourMove?.length) {
+    lines.push("", "Threads marked as the user's move (clear any the user has dealt with, here or elsewhere):");
+    for (const mark of content.yourMove) lines.push(`- ${mark.address} since ${shortTime(mark.setAt)}: ${mark.note}`);
   }
   return lines.join("\n");
 }
@@ -289,6 +301,10 @@ function describeEvent(event: TopicEvent, sessionNum: (sessionId: string) => num
     case "picture":
       return `${time} · ${text}`;
   }
+}
+
+function shortTime(at: number): string {
+  return new Date(at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
 function label(leader: LeaderLabel): string {

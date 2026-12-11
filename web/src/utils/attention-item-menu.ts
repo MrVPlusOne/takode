@@ -20,6 +20,7 @@ import {
 } from "./routing.js";
 import { canOpenInSide, openConversationInSide, openQuestInSide } from "./side-column.js";
 import { writeClipboardText } from "./copy-utils.js";
+import { yourMoveMenuItems } from "./your-move.js";
 
 function logFailure(action: string) {
   return (error: unknown) => console.error(`[attention-menu] ${action} failed:`, error);
@@ -63,6 +64,7 @@ export function needsInputMenuItems(sessionId: string, notification: SessionNoti
  */
 export function attentionItemMenuItems(item: NextAttentionItem): ContextMenuItem[] {
   if (item.kind === "needs-input") return needsInputMenuItems(item.sessionId, item.entry.notification);
+  if (item.kind === "your-move") return yourMoveMenuItems(item.sessionId, item.mark.threadKey);
   if (item.kind === "unread" && item.remindAt !== undefined && item.threadKey) {
     return threadReminderMenuItems(item.sessionId, item.threadKey);
   }

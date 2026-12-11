@@ -1116,13 +1116,56 @@ describe("topic service", () => {
     await vi.advanceTimersByTimeAsync(3 * 60_000);
     expect(injected).toHaveLength(1);
     // The newest result per thread, with what kind it is.
-    expect(injected[0]!.text).toContain("New results (write each thread's Home line):\n- q-1 ");
+    expect(injected[0]!.text).toContain(
+      "New results (write each thread's Home line, and mark the ones that are the user's move):\n- q-1 ",
+    );
     expect(injected[0]!.text).toContain(", report: T7 holds at 0.02.");
     expect(injected[0]!.text).not.toContain("First answer.");
     expect(injected[0]!.text).not.toContain("Log answer.");
     // Asked once: they leave the store.
     expect(store.resultsToLine("leader")).toEqual([]);
   });
+  it("sends a result on its own, with the user's request it answers, and lists open Your move marks", async () => {
+    // A result was only news when other events came along, so a lone report (the game-dev roadmap,
+    // Dec 8) waited for something else to happen before its Scribe saw it. Now it goes by itself,
+    // with the request it answers, so the Scribe can tell whether the next step is the user's.
+    const { service, injected, store, leader } = await setupService();
+    const scribe = await enable(service, store, "leader");
+    injected.length = 0;
+    leader.messageHistory.push({
+      ...userMessage("Research the landscape first, then we brainstorm milestones together", "q-1", Date.now()),
+      leaderUserMessageId: "u7",
+    } as unknown as BrowserIncomingMessage);
+    const index = leader.messageHistory.length - 1;
+    service.resultArrived({
+      leaderId: "leader",
+      threadKey: "q-1",
+      kind: "report",
+      text: "Roadmap: three milestones.",
+      answerTo: ["u7"],
+    });
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(injected).toHaveLength(1);
+    expect(injected[0]!.text).toContain(", report: Roadmap: three milestones.");
+    expect(injected[0]!.text).toContain(
+      `  In answer to the user's request: "Research the landscape first, then we brainstorm milestones together" ([message](session:7:${index}))`,
+    );
+    await service.scribeTurnEnded(scribe);
+
+    // Open marks come along when the user said something, so the Scribe can clear one handled elsewhere.
+    (leader.state as Record<string, unknown>).leaderYourMove = {
+      "q-1": { note: "Choose a first milestone", setAt: Date.now() },
+    };
+    store.assign({ questId: "q-1", space: "Acme", name: "T7 run", by: "agent", byAgent: true, leaderId: "leader" });
+    await service.scribeTurnEnded(scribe);
+    injected.length = 0;
+    leader.messageHistory.push(userMessage("Let's take milestone two", "q-1", Date.now()));
+    service.sessionSaved("leader");
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(injected.at(-1)?.text).toContain("Threads marked as the user's move");
+    expect(injected.at(-1)?.text).toContain("- q-1 since ");
+  });
+
   it("tells the Scribe what the user told other leaders since its last message, once", async () => {
     // Jiayi handled a follow-up through another leader and the page kept listing it: the Scribe saw
     // only its own leader. Each message now brings the user's messages to the other leaders.
