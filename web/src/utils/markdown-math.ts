@@ -1,7 +1,7 @@
 import type { Element, Parent as HastParent, Root as HastRoot } from "hast";
 import type { Processor } from "unified";
 import type { VFile } from "vfile";
-import { markdownSourceParser } from "./markdown-syntax.js";
+import { markdownMathSourceParser, markdownSourceParser } from "./markdown-syntax.js";
 
 interface MarkdownPosition {
   start?: { offset?: number };
@@ -84,6 +84,7 @@ export function prepareMarkdownMathSource(originalText: string): PreparedMarkdow
   const backslashPairs = new Map<string, BackslashDelimiter>();
   const baselineImageAlts = new Map<string, string>();
   const hasBackslashCandidate = hasBackslashMathCandidate(originalText);
+  const hasDollarPair = originalText.indexOf("$") !== originalText.lastIndexOf("$");
   const needsImageBaseline = originalText.includes("![") && originalText.includes("$");
   const unchanged = (preserveBackslashLiterals: boolean): PreparedMarkdownMathSource => ({
     originalText,
@@ -94,17 +95,45 @@ export function prepareMarkdownMathSource(originalText: string): PreparedMarkdow
     preserveBackslashLiterals,
   });
 
-  if (!hasBackslashCandidate && !needsImageBaseline) return unchanged(false);
+  if (!hasBackslashCandidate && !hasDollarPair && !needsImageBaseline) return unchanged(false);
   if (originalText.length > MAX_BACKSLASH_COMPAT_SOURCE_LENGTH) return unchanged(hasBackslashCandidate);
 
-  const tree = parseCompatibilityTree(originalText);
-  if (!tree) return unchanged(hasBackslashCandidate);
-  collectBaselineImageAlts(tree, baselineImageAlts);
-  if (!hasBackslashCandidate) return unchanged(false);
+  const characters = originalText.split("");
+  let markers: MathSourceMarkers | null = null;
+  if (hasBackslashCandidate || needsImageBaseline) {
+    const tree = parseCompatibilityTree(originalText);
+    if (!tree) return unchanged(hasBackslashCandidate);
+    collectBaselineImageAlts(tree, baselineImageAlts);
+    if (hasBackslashCandidate) {
+      markers = chooseMathSourceMarkers(originalText);
+      if (!markers) return unchanged(true);
+      convertBackslashDelimiters(tree, originalText, characters, markers, backslashPairs);
+    }
+  }
 
-  const markers = chooseMathSourceMarkers(originalText);
-  if (!markers) return unchanged(true);
+  if (hasDollarPair) {
+    markers ??= chooseMathSourceMarkers(originalText);
+    if (markers) literalizeUnsafeDollarOpeners(originalText, characters, markers);
+  }
 
+  return {
+    originalText,
+    renderText: markers ? characters.join("") : originalText,
+    markers,
+    backslashPairs,
+    baselineImageAlts,
+    preserveBackslashLiterals: false,
+  };
+}
+
+/** Rewrite `\(...\)` and `\[...\]` in place as remark-math `$` and `$$` spans, marking unmatched delimiters literal. */
+function convertBackslashDelimiters(
+  tree: MarkdownNode,
+  originalText: string,
+  characters: string[],
+  markers: MathSourceMarkers,
+  backslashPairs: Map<string, BackslashDelimiter>,
+): void {
   const { protection, structuralScopes, chunkScopes } = findMarkdownProtection(tree, originalText);
   const { pairs, unmatchedBackslashes } = findBackslashMathDelimiters(
     originalText,
@@ -112,18 +141,7 @@ export function prepareMarkdownMathSource(originalText: string): PreparedMarkdow
     structuralScopes,
     chunkScopes,
   );
-  if (pairs.length === 0 && unmatchedBackslashes.size === 0) {
-    return {
-      originalText,
-      renderText: originalText,
-      markers,
-      backslashPairs,
-      baselineImageAlts,
-      preserveBackslashLiterals: false,
-    };
-  }
 
-  const characters = originalText.split("");
   for (const backslashIndex of unmatchedBackslashes) characters[backslashIndex] = markers.literalBackslash;
 
   for (const pair of pairs) {
@@ -148,15 +166,39 @@ export function prepareMarkdownMathSource(originalText: string): PreparedMarkdow
       if (characters[index] === "$") characters[index] = markers.mathDollar;
     }
   }
+}
 
-  return {
-    originalText,
-    renderText: characters.join(""),
-    markers,
-    backslashPairs,
-    baselineImageAlts,
-    preserveBackslashLiterals: false,
-  };
+/**
+ * Make each `$` that opens an unsafe single-dollar span literal before the render parse.
+ *
+ * remark-math pairs any two `$` in a paragraph, so prose like `$104 ... [link](url) ... $2,981` parses
+ * as one formula and the Markdown between them (links, emphasis) never forms. Such spans are shown as
+ * text anyway (see {@link isSafeSingleDollarMath}); marking the opener literal here lets the text
+ * between them parse as Markdown. A freed closer can pair with a later `$`, so this parses again
+ * until no unsafe span is left; each pass marks at least one more `$`, so it ends.
+ */
+function literalizeUnsafeDollarOpeners(originalText: string, characters: string[], markers: MathSourceMarkers): void {
+  for (;;) {
+    const tree = markdownMathSourceParser.parse(characters.join("")) as MarkdownNode;
+    const openers: number[] = [];
+    collectUnsafeDollarOpeners(tree, originalText, openers);
+    if (openers.length === 0) return;
+    for (const opener of openers) characters[opener] = markers.mathDollar;
+  }
+}
+
+function collectUnsafeDollarOpeners(node: MarkdownNode, originalText: string, openers: number[]): void {
+  if (node.type === "inlineMath") {
+    const start = node.position?.start?.offset;
+    const end = node.position?.end?.offset;
+    if (typeof start !== "number" || typeof end !== "number") return;
+    const rawSource = originalText.slice(start, end);
+    if (countLeadingCharacter(rawSource, "$") === 1 && !isSafeSingleDollarMath(rawSource, node, originalText)) {
+      openers.push(start);
+    }
+    return;
+  }
+  for (const child of node.children ?? []) collectUnsafeDollarOpeners(child, originalText, openers);
 }
 
 function hasBackslashMathCandidate(source: string): boolean {
@@ -449,6 +491,7 @@ function visitMarkdownParent(
       if (child.type === "inlineMath") {
         if (rawSource.startsWith("$") && rawSource.endsWith("$")) {
           const delimiterSize = countLeadingCharacter(rawSource, "$");
+          // Preparation already made these openers literal; this covers sources it skips (oversized ones).
           if (delimiterSize === 1 && !isSafeSingleDollarMath(rawSource, child, prepared.originalText)) {
             parent.children[index] = { type: "text", value: rawSource, position: child.position };
             continue;

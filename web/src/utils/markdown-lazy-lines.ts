@@ -1,9 +1,5 @@
-import remarkGfm from "remark-gfm";
-import remarkMath from "remark-math";
-import remarkParse from "remark-parse";
-import { unified } from "unified";
 import { prepareMarkdownMathSource } from "./markdown-math.js";
-import { REMARK_GFM_OPTIONS } from "./markdown-syntax.js";
+import { markdownMathSourceParser } from "./markdown-syntax.js";
 
 interface SourceNode {
   type: string;
@@ -12,12 +8,6 @@ interface SourceNode {
 }
 
 type Container = SourceNode & { type: "blockquote" | "listItem" };
-
-/** The renderer's block syntax, math included, so `$$` blocks stay math here as they do when rendered. */
-const messageSourceParser =
-  typeof remarkGfm === "function"
-    ? unified().use(remarkParse).use(remarkGfm, REMARK_GFM_OPTIONS).use(remarkMath).freeze()
-    : unified().use(remarkParse).use(remarkMath).freeze();
 
 /**
  * Message source in which a line belongs only to the quotes and list items it is typed in.
@@ -33,10 +23,10 @@ export function separateLazyLines(source: string): string {
   if (!mayHaveLazyLine(source)) return source;
   const lines = source.split("\n");
   const separators = new Map<number, string>();
-  // Parse what the renderer parses: `\[ ... \]` becomes `$$ ... $$` there, in place, so a formula's
-  // lines (`+ x`, `- y`) are never read as list items.
+  // Parse what the renderer parses, math included: `\[ ... \]` becomes `$$ ... $$` there, in place, so a
+  // formula's lines (`+ x`, `- y`) are never read as list items, and `$$` blocks stay math.
   const renderText = prepareMarkdownMathSource(source).renderText;
-  collectSeparators(messageSourceParser.parse(renderText) as SourceNode, [], lines, separators);
+  collectSeparators(markdownMathSourceParser.parse(renderText) as SourceNode, [], lines, separators);
   if (separators.size === 0) return source;
   return lines.flatMap((line, index) => (separators.has(index) ? [separators.get(index)!, line] : [line])).join("\n");
 }

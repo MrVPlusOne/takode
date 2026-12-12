@@ -1,4 +1,5 @@
 import remarkGfm, { type Options as RemarkGfmOptions } from "remark-gfm";
+import remarkMath from "remark-math";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
 
@@ -14,3 +15,9 @@ export const markdownSourceParser =
   typeof remarkGfm === "function"
     ? unified().use(remarkParse).use(remarkGfm, REMARK_GFM_OPTIONS).freeze()
     : unified().use(remarkParse).freeze();
+
+/** {@link markdownSourceParser} with math, so `$` and `$$` spans tokenize as they do when rendered. */
+export const markdownMathSourceParser =
+  typeof remarkGfm === "function"
+    ? unified().use(remarkParse).use(remarkGfm, REMARK_GFM_OPTIONS).use(remarkMath).freeze()
+    : unified().use(remarkParse).use(remarkMath).freeze();
