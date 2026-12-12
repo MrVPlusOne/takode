@@ -306,6 +306,23 @@ describe("Codex launch env", () => {
     expect(updatedConfig).toContain('"GIT_SEQUENCE_EDITOR"');
   });
 
+  it.each([
+    [undefined, "codex_cli_rs"],
+    ["codex_exec", "codex_exec"],
+  ])("identifies Codex requests with the Codex CLI's product token (profile value %s)", async (profile, expected) => {
+    // Copilot refuses rollout models (GPT-6.3 Astra) unless the User-Agent starts
+    // with a Codex CLI token, which the app-server would otherwise take from
+    // Takode's client name. An env profile's own value still wins.
+    await launcher.launch({
+      backendType: "codex",
+      cwd: "/tmp/project",
+      codexSandbox: "workspace-write",
+      ...(profile ? { env: { CODEX_INTERNAL_ORIGINATOR_OVERRIDE: profile } } : {}),
+    });
+    await waitForSpawnCalls(1);
+    expect(mockSpawn.mock.calls[0][1].env.CODEX_INTERNAL_ORIGINATOR_OVERRIDE).toBe(expected);
+  });
+
   it("passes noninteractive Git editors into containerized Codex sessions and generated config", async () => {
     // Container Codex can generate config.toml inside the docker exec script;
     // that generated config must preserve the shell-command Git editor policy.
@@ -341,6 +358,8 @@ describe("Codex launch env", () => {
     expect(dockerExecEnvValue(cmdAndArgs, "GIT_EDITOR")).toBe("true");
     expect(dockerExecEnvValue(cmdAndArgs, "GIT_SEQUENCE_EDITOR")).toBe("true");
     expect(dockerExecEnvValue(cmdAndArgs, "EDITOR")).toBe("code --wait");
+    // Containers also send the Codex CLI's User-Agent token (see the host test above).
+    expect(dockerExecEnvValue(cmdAndArgs, "CODEX_INTERNAL_ORIGINATOR_OVERRIDE")).toBe("codex_cli_rs");
 
     const bashIndex = cmdAndArgs.indexOf("-lc");
     expect(bashIndex).toBeGreaterThan(-1);

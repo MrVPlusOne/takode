@@ -112,6 +112,16 @@ const takodeNonLeaderModelCatalogFilename = "takode-model-catalog.json";
 const takodeNonLeaderModelCatalogSourceFilename = "takode-model-catalog-source.json";
 const containerTakodeNonLeaderModelCatalogPath = "/root/.codex/takode-model-catalog.json";
 const containerTakodeLeaderModelCatalogPath = "/root/.codex/takode-leader-model-catalog.json";
+/**
+ * GitHub Copilot serves some models (GPT-6.3 Astra during its rollout) only to
+ * requests whose User-Agent starts with a Codex CLI product token, and answers
+ * others with `model_not_supported`. The app-server takes that token from the
+ * client name Takode sends at `initialize`; this Codex setting keeps the CLI's
+ * own token instead, while the User-Agent still names Takode's client in its
+ * suffix (`codex_cli_rs/<version> (...) (thecompanion; 1.0.0)`). An env profile
+ * may still set its own value.
+ */
+const codexOriginatorEnv = { CODEX_INTERNAL_ORIGINATOR_OVERRIDE: "codex_cli_rs" };
 
 type HostCodexBinaryKind = "native" | "dotslash" | "bootstrap";
 const hostLaunchBinaryCache = new Map<string, TimedPromiseCacheEntry<{ binary: string; dotslashCache?: string }>>();
@@ -1764,7 +1774,7 @@ export async function prepareCodexSpawn(
 
     if (isContainerized) {
       const dockerArgs = ["docker", "exec", "-i"];
-      const containerEnv = withNonInteractiveGitEditorEnv(options.env ?? {});
+      const containerEnv = withNonInteractiveGitEditorEnv({ ...codexOriginatorEnv, ...options.env });
       for (const [key, value] of Object.entries(containerEnv)) {
         dockerArgs.push("-e", `${key}=${value}`);
       }
@@ -1853,6 +1863,7 @@ export async function prepareCodexSpawn(
         ...shellEnv,
         ...providerEnv,
         MAI_CODEX_DEBUG_WRAPPER: "1",
+        ...codexOriginatorEnv,
         ...options.env,
         CODEX_HOME: codexHome,
         ...(dotslashCache ? { DOTSLASH_CACHE: dotslashCache } : {}),
