@@ -16,7 +16,7 @@ import {
   type ScribeOverview,
   type ThreadSummary,
 } from "../shared/library-topics.js";
-import type { TopicStore } from "./topic-store.js";
+import type { PendingResult, TopicStore } from "./topic-store.js";
 import type { LeaderThreadStatus } from "../shared/thread-status-marker.js";
 import type { RideAlongNotes } from "./herd-event-dispatcher.js";
 import {
@@ -167,8 +167,13 @@ function eventTiming(kind: TopicEvent["kind"]): EventTiming {
 
 /** A burst of events waits for a pause this long before it goes, so a burst is one message. */
 const DEBOUNCE_MS = 3 * 60_000;
-/** How much of a new result's text goes to the Scribe for its thread's line. */
-const RESULT_CHARS = 600;
+/**
+ * How much of a new result's text goes to the Scribe: its beginning says what was found, and its
+ * end is where leaders hand the next step to the user ("Scaling it up is your call"). The end is
+ * longer because a draft for the user often follows that step (one sat 870 characters from the end).
+ */
+const RESULT_HEAD_CHARS = 400;
+const RESULT_TAIL_CHARS = 1000;
 /** No waiting event waits longer than this. */
 const MAX_WAIT_MS = 10 * 60_000;
 /** The user's messages to other leaders go to a Scribe from this far back, the first time. */
@@ -584,7 +589,7 @@ export class TopicService {
     const request = this.requestText(result.leaderId, result.answerTo ?? []);
     this.store.noteResult(result.leaderId, key, {
       kind: result.kind,
-      text: excerpt(result.text, RESULT_CHARS),
+      text: headAndTail(result.text, RESULT_HEAD_CHARS, RESULT_TAIL_CHARS),
       ...(request ? { request } : {}),
     });
     void this.store.flush();
@@ -1525,18 +1530,30 @@ export class TopicService {
     return { done: quests.filter((quest) => this.store.topicOfQuest(quest.questId)).length, total: quests.length };
   }
 
-  /** Threads with a new result as a message lists them: address, title and what the result says. */
+  /**
+   * Threads with new results as a message lists them: address, title and what each result says. A
+   * finished quest says what its wrap-up says, not just that it is ready for review.
+   */
   private async resultContent(
-    results: ReadonlyArray<{ key: string; kind: string; text: string; request?: string }>,
+    threads: ReadonlyArray<{ key: string; results: ReadonlyArray<PendingResult> }>,
   ): Promise<NonNullable<UpdateContent["results"]>> {
-    const titles = new Map((await this.deps.listQuests()).map((quest) => [quest.questId, quest.title]));
-    return results.map((result) => ({
-      address: /^q-\d+$/.test(result.key) ? result.key : threadAddress(result.key),
-      name: titles.get(result.key) ?? this.store.thread(result.key)?.name ?? "",
-      kind: result.kind,
-      text: result.text,
-      ...(result.request ? { request: result.request } : {}),
-    }));
+    const quests = new Map((await this.deps.listQuests()).map((quest) => [quest.questId, quest]));
+    return threads.map(({ key, results }) => {
+      const quest = quests.get(key);
+      const wrapUp = (quest as { debriefTldr?: string } | undefined)?.debriefTldr?.trim();
+      return {
+        address: /^q-\d+$/.test(key) ? key : threadAddress(key),
+        name: quest?.title ?? this.store.thread(key)?.name ?? "",
+        results: results.map((result) => ({
+          kind: result.kind,
+          text:
+            result.kind === "quest-complete" && wrapUp
+              ? headAndTail(wrapUp, RESULT_HEAD_CHARS, RESULT_TAIL_CHARS)
+              : result.text,
+          ...(result.request ? { request: result.request } : {}),
+        })),
+      };
+    });
   }
 
   /**
@@ -1592,6 +1609,16 @@ function normalizeQuote(text: string): string {
 function excerpt(text: string, limit = EXCERPT_CHARS): string {
   const clean = text.replace(/\s+/g, " ").trim();
   return clean.length > limit ? `${clean.slice(0, limit - 1).trimEnd()}…` : clean;
+}
+
+/** A long text's beginning and end with "…" between; a short one whole. */
+export function headAndTail(text: string, head: number, tail: number): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (clean.length <= head + tail) return clean;
+  const end = clean.slice(-tail);
+  // Start the end at a word, unless it is one long word.
+  const space = end.indexOf(" ");
+  return `${clean.slice(0, head).trimEnd()} … ${space > 0 && space < 40 ? end.slice(space + 1) : end}`;
 }
 
 /** A history message's text: a user message with its comments, or an answer's text blocks. */

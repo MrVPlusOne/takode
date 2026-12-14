@@ -226,10 +226,11 @@ interface StoredScribe {
    */
   homeLines?: Record<string, HomeLineRecord>;
   /**
-   * Threads with a new result whose line the Scribe hasn't been asked to rewrite yet (`q-N` /
-   * `topic:<handle>` to the newest result), cleared once a message asks for them.
+   * Threads with new results the Scribe hasn't been sent yet (`q-N` / `topic:<handle>` to its
+   * results, oldest first), cleared once a message carries them. Saved before Dec 14, 2026 as the
+   * newest result alone.
    */
-  resultsToLine?: Record<string, { kind: string; text: string; at: number; request?: string }>;
+  resultsToLine?: Record<string, PendingResult[] | PendingResult>;
   /**
    * When the result each thread's line was last asked for arrived, until the Scribe writes that
    * line, which is then about it (`HomeLineRecord.about`).
@@ -260,8 +261,22 @@ export interface ScribeInstructions {
   updatedAt: number;
 }
 
+/** A result in one of a leader's threads waiting for its Scribe's next message. */
+export interface PendingResult {
+  /** "answer", "report" or "quest-complete". */
+  kind: string;
+  /** Its text, as much as the Scribe is sent. */
+  text: string;
+  at: number;
+  /** The user's request it answers, quoted with its link, when known. */
+  request?: string;
+}
+
 /** The Scribe's Home lines kept per leader: enough for every thread its Home lists. */
 const HOME_LINES_KEPT = 300;
+
+/** Results not yet sent kept per thread, newest kept. */
+const RESULTS_KEPT_PER_THREAD = 8;
 
 /** New threads younger than this are checked for continuing an earlier conversation. */
 const JOIN_CHECK_WINDOW_MS = 2 * 24 * 60 * 60_000;
@@ -446,29 +461,47 @@ export class TopicStore {
     return newest;
   }
 
-  /** A new result in one of the leader's threads: its Scribe rewrites that thread's line from it. */
+  /**
+   * A new result in one of the leader's threads. It joins the thread's results not yet sent, so an
+   * answer that leaves a decision to the user still reaches the Scribe when its quest finishes a
+   * minute later (Dec 14, 2026: the finished quest used to replace the answer, and four threads that
+   * were the user's move went unmarked).
+   */
   noteResult(leaderId: string, key: string, result: { kind: string; text: string; request?: string }): void {
     const scribe = this.scribeRecord(leaderId);
-    scribe.resultsToLine = { ...scribe.resultsToLine, [key]: { ...result, at: this.now() } };
+    // Messages go every few minutes, so only a Scribe that keeps failing gathers more than this.
+    const kept = [...pendingResults(scribe, key), { ...result, at: this.now() }].slice(-RESULTS_KEPT_PER_THREAD);
+    scribe.resultsToLine = { ...scribe.resultsToLine, [key]: kept };
     this.dirty = true;
   }
 
-  /** The leader's threads with a new result whose line the Scribe hasn't been asked for, oldest first. */
-  resultsToLine(leaderId: string): Array<{ key: string; kind: string; text: string; at: number; request?: string }> {
-    return Object.entries(this.s().scribes?.[leaderId]?.resultsToLine ?? {})
-      .map(([key, result]) => ({ key, ...result }))
+  /**
+   * The leader's threads with results not yet sent to its Scribe, each with its results oldest first
+   * and when the newest arrived; the thread whose newest result is oldest comes first.
+   */
+  resultsToLine(leaderId: string): Array<{ key: string; at: number; results: PendingResult[] }> {
+    const scribe = this.s().scribes?.[leaderId];
+    return Object.keys(scribe?.resultsToLine ?? {})
+      .map((key) => {
+        const results = pendingResults(scribe!, key);
+        return { key, at: Math.max(...results.map((result) => result.at)), results };
+      })
+      .filter((thread) => thread.results.length > 0)
       .sort((a, b) => a.at - b.at);
   }
 
-  /** A message asked for these threads' lines; results that arrived after `before` stay. */
+  /** A message carried these threads' results up to `before`; results that arrived after it stay. */
   markResultsLined(leaderId: string, keys: readonly string[], before: number): void {
     const scribe = this.s().scribes?.[leaderId];
     if (!scribe?.resultsToLine) return;
     for (const key of keys) {
-      const at = scribe.resultsToLine[key]?.at;
-      if (at === undefined || at > before) continue;
-      delete scribe.resultsToLine[key];
-      scribe.linedResults = { ...scribe.linedResults, [key]: at };
+      const results = pendingResults(scribe, key);
+      const sent = results.filter((result) => result.at <= before);
+      if (!sent.length) continue;
+      const left = results.filter((result) => result.at > before);
+      if (left.length) scribe.resultsToLine[key] = left;
+      else delete scribe.resultsToLine[key];
+      scribe.linedResults = { ...scribe.linedResults, [key]: Math.max(...sent.map((result) => result.at)) };
     }
     this.dirty = true;
   }
@@ -1767,6 +1800,13 @@ export class TopicStore {
     scribes[leaderId] ??= {};
     return scribes[leaderId];
   }
+}
+
+/** A thread's results not yet sent to the Scribe, oldest first (one, as saved before Dec 14, 2026). */
+function pendingResults(scribe: StoredScribe, key: string): PendingResult[] {
+  const saved = scribe.resultsToLine?.[key];
+  if (!saved) return [];
+  return Array.isArray(saved) ? saved : [saved];
 }
 
 /**

@@ -32,9 +32,13 @@ const everything: UpdateContent = {
     {
       address: "q-1",
       name: "T7 launch",
-      kind: "answer",
-      text: "T7 is live on 128 GPUs.",
-      request: '"Launch T7, then we pick the eval set together" ([message](session:7:2))',
+      results: [
+        {
+          kind: "answer",
+          text: "T7 is live on 128 GPUs.",
+          request: '"Launch T7, then we pick the eval set together" ([message](session:7:2))',
+        },
+      ],
     },
   ],
   yourMove: [{ address: "t-8", note: "Choose a first game milestone", setAt: at }],
@@ -80,12 +84,49 @@ describe("Scribe messages", () => {
     const marks = [{ address: "t-8", note: "Choose a milestone", setAt: at }];
     expect(updateMessage(leader, { topics: [], unsorted: [], forced: [], yourMove: marks }, () => 7)).toBeNull();
     // A new result alone is: the Scribe writes its line and decides whether it is the user's move.
-    const result = { address: "t-8", name: "Game dev", kind: "report", text: "Roadmap" };
+    const result = { address: "t-8", name: "Game dev", results: [{ kind: "report", text: "Roadmap" }] };
     expect(updateMessage(leader, { topics: [], unsorted: [], forced: [], results: [result] }, () => 7)).toContain(
       '- t-8 "Game dev", report: Roadmap',
     );
     const reminder = reminderMessage(['"T7 run": 1 event not on its page yet']);
     expect(reminder).toContain('- "T7 run": 1 event not on its page yet');
     expect(reminder).not.toContain("takode ");
+  });
+
+  it("lists every new result of a thread, so a quest finishing can't hide the answer before it", () => {
+    // Dec 14, 2026 (q-3569): an answer ending "Scaling it up is your call" was followed a minute
+    // later by its quest finishing, and the Scribe saw only "finished", which its brief says not to
+    // mark. Each result now shows, oldest first, with the request it answers.
+    const text = updateMessage(
+      leader,
+      {
+        topics: [],
+        unsorted: [],
+        forced: [],
+        results: [
+          {
+            address: "q-3",
+            name: "Spec-writing pilot",
+            results: [
+              {
+                kind: "answer",
+                text: "15 of 50 rows are stretch. … Scaling it up is your call.",
+                request: '"Pilot it"',
+              },
+              { kind: "quest-complete", text: "Real-software spec writing is stretch-heavy." },
+            ],
+          },
+        ],
+      },
+      () => 7,
+    )!;
+    expect(text).toContain(
+      [
+        '- q-3 "Spec-writing pilot", 2 results, oldest first:',
+        "  - answer: 15 of 50 rows are stretch. … Scaling it up is your call.",
+        '    In answer to the user\'s request: "Pilot it"',
+        "  - finished: Real-software spec writing is stretch-heavy.",
+      ].join("\n"),
+    );
   });
 });

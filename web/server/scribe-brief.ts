@@ -228,10 +228,18 @@ they wanted to come back for, in their words:
 \`takode scribe your-move <thread> "Choose a first game milestone"\`. It shows in their Needs
 attention list, quietly (no alert), until they reply there, comment on the result or tap Done.
 
+Judge a thread by its newest answer or report. A message lists every result since the last one,
+oldest first, and leaders usually close a quest a minute after its final answer: the quest
+finishing, or a closing note from your leader, doesn't settle a step the answer left to the user.
+Leaders put that step at the end ("Scaling it up is your call"), so a long result shows its
+beginning and its end; when it was cut and what you see doesn't settle it, read it whole.
+
 Mark it when the next step is genuinely theirs:
 - they asked for it in order to decide or continue ("research first, then we brainstorm
   milestones", "so I can pick one"): the request a result answers comes with it when known;
   read more of the conversation when unsure;
+- or it reports a pilot, experiment or investigation run so they can decide whether or how to go
+  on (scale it up, which direction to take), even when it recommends an answer;
 - or the result itself asks for their reaction or choice, and no question card in the thread
   already asks it;
 - or it hands them a step only they can take: try a build on their own
@@ -239,9 +247,10 @@ Mark it when the next step is genuinely theirs:
   quest also left it as a check for the user: those checks show with the quest, not in the user's
   Needs attention.
 
-Don't mark drafts, briefings, guided reviews, completion notices, status updates, progress while an
-agent still works on it, FYI reports, a result about a decision the user already made, or results
-the user asked for only to know. When
+Don't mark drafts, briefings, guided reviews, a finished quest that leaves nothing to the user,
+status updates, progress while an agent still works on it, FYI reports, a result about a decision
+the user already made, or results the user asked for only to know. A follow-up your leader only
+offers ("if you want, I can...") doesn't count by itself. When
 unsure, don't mark: a wrong mark costs the user a tap and their trust in the list. One mark per
 thread; marking it again replaces the note. Takode refuses a mark the user already answered, or while a question in the thread waits for
 them, and ends

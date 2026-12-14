@@ -47,10 +47,11 @@ export interface UpdateContent {
     earlier: Array<{ key: string; name: string }>;
   };
   /**
-   * Threads with a new result since the last message (an answer, report or finished quest): the
-   * Scribe rewrites each one's line for its leader's Home from the newest result.
+   * Threads with new results since the last message (answers, reports, a finished quest), each
+   * with every one of them, oldest first: the Scribe rewrites the thread's line for its leader's
+   * Home and decides whether the next step is the user's.
    */
-  results?: Array<{ address: string; name: string; kind: string; text: string; request?: string }>;
+  results?: Array<{ address: string; name: string; results: Array<{ kind: string; text: string; request?: string }> }>;
   /**
    * The leader's threads marked as the user's move, listed when the message carries something the
    * user said, so the Scribe can clear one the user dealt with in another thread.
@@ -185,17 +186,29 @@ export function updateMessage(
   }
   if (content.results?.length) {
     lines.push("", "New results (write each thread's Home line, and mark the ones that are the user's move):");
-    for (const result of content.results) {
-      const name = result.name ? ` "${result.name}"` : "";
-      lines.push(`- ${result.address}${name}, ${RESULT_KIND[result.kind] ?? result.kind}: ${result.text}`);
-      if (result.request) lines.push(`  In answer to the user's request: ${result.request}`);
-    }
+    for (const thread of content.results) lines.push(...resultLines(thread));
   }
   if (content.yourMove?.length) {
     lines.push("", "Threads marked as the user's move (clear any the user has dealt with, here or elsewhere):");
     for (const mark of content.yourMove) lines.push(`- ${mark.address} since ${shortTime(mark.setAt)}: ${mark.note}`);
   }
   return lines.join("\n");
+}
+
+/** One thread's new results: one line for a single result, else the thread and one line each. */
+function resultLines(thread: NonNullable<UpdateContent["results"]>[number]): string[] {
+  const name = thread.name ? ` "${thread.name}"` : "";
+  const kind = (result: { kind: string }) => RESULT_KIND[result.kind] ?? result.kind;
+  const request = (result: { request?: string }, indent: string) =>
+    result.request ? [`${indent}In answer to the user's request: ${result.request}`] : [];
+  if (thread.results.length === 1) {
+    const [result] = thread.results;
+    return [`- ${thread.address}${name}, ${kind(result!)}: ${result!.text}`, ...request(result!, "  ")];
+  }
+  return [
+    `- ${thread.address}${name}, ${thread.results.length} results, oldest first:`,
+    ...thread.results.flatMap((result) => [`  - ${kind(result)}: ${result.text}`, ...request(result, "    ")]),
+  ];
 }
 
 /** The reminder after the Scribe stopped with work of the last message left. */

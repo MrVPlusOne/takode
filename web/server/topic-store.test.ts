@@ -1115,12 +1115,14 @@ describe("topic service", () => {
     service.resultArrived({ leaderId: "leader", threadKey: "main", kind: "answer", text: "Log answer." });
     await vi.advanceTimersByTimeAsync(3 * 60_000);
     expect(injected).toHaveLength(1);
-    // The newest result per thread, with what kind it is.
+    // Every result of the thread since the last message, oldest first, with what kind each is: a
+    // newer one no longer replaces an older one the Scribe hasn't seen (Dec 14, 2026).
     expect(injected[0]!.text).toContain(
       "New results (write each thread's Home line, and mark the ones that are the user's move):\n- q-1 ",
     );
-    expect(injected[0]!.text).toContain(", report: T7 holds at 0.02.");
-    expect(injected[0]!.text).not.toContain("First answer.");
+    expect(injected[0]!.text).toContain(
+      ", 2 results, oldest first:\n  - answer: First answer.\n  - report: T7 holds at 0.02.",
+    );
     expect(injected[0]!.text).not.toContain("Log answer.");
     // Asked once: they leave the store.
     expect(store.resultsToLine("leader")).toEqual([]);
@@ -1164,6 +1166,70 @@ describe("topic service", () => {
     await vi.advanceTimersByTimeAsync(3 * 60_000);
     expect(injected.at(-1)?.text).toContain("Threads marked as the user's move");
     expect(injected.at(-1)?.text).toContain("- q-1 since ");
+  });
+
+  it("keeps an answer that hands the user a decision when its quest finishes before the Scribe hears", async () => {
+    // Dec 14, 2026 (Daily Leader, q-3569): the answer ended "Scaling it up is your call", the quest
+    // finished a minute later, and the Scribe's message three minutes after that listed only
+    // "finished: q-3569 ready for review: ...", which its brief says not to mark. The answer was
+    // also cut to its first 600 characters, so even alone its last line never reached the Scribe.
+    // Now it shows its beginning and its end.
+    const { service, injected, store, quests } = await setupService();
+    const scribe = await enable(service, store, "leader");
+    store.assign({ questId: "q-90", space: "Acme", name: "T7 run", by: "agent", byAgent: true, leaderId: "leader" });
+    await service.scribeTurnEnded(scribe);
+    injected.length = 0;
+    const findings = Array.from({ length: 80 }, (_, row) => `Row ${row} lands in stretch, as banded on the 77B.`).join(
+      " ",
+    );
+    service.resultArrived({
+      leaderId: "leader",
+      threadKey: "q-90",
+      kind: "answer",
+      text: `**Real software is the hard form.** ${findings}\n\nScaling it up is your call.`,
+    });
+    vi.advanceTimersByTime(60_000);
+    quests.push({
+      ...{ questId: "q-90", title: "Spec-writing pilot", createdAt: NOW, leaderSessionId: "leader", status: "done" },
+      debriefTldr: "Stretch-heavy; gate on fairness first.",
+    } as Quest);
+    service.resultArrived({
+      leaderId: "leader",
+      threadKey: "q-90",
+      kind: "quest-complete",
+      text: "q-90 ready for review",
+    });
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    const text = injected.at(-1)!.text;
+    expect(text).toContain('- q-90 "Spec-writing pilot", 2 results, oldest first:');
+    // The answer's beginning and its end, where the hand-off sits.
+    expect(text).toContain(
+      "  - answer: **Real software is the hard form.** Row 0 lands in stretch, as banded on the 77B.",
+    );
+    expect(text).toMatch(/ … .*Row 79 lands in stretch, as banded on the 77B\. Scaling it up is your call\.\n/);
+    expect(text).not.toContain("Row 20 lands");
+    // The finished quest says what its wrap-up says, not just that it is ready for review.
+    expect(text).toContain("  - finished: Stretch-heavy; gate on fairness first.");
+    expect(store.resultsToLine("leader")).toEqual([]);
+  });
+
+  it("keeps results that arrive while a message is out, and reads one saved the old way", async () => {
+    const store = await newStore();
+    store.noteResult("leader", "q-1", { kind: "answer", text: "First." });
+    const sentAt = store.resultsToLine("leader")[0]!.at;
+    now += 1000;
+    store.noteResult("leader", "q-1", { kind: "quest-complete", text: "Finished." });
+    // The message carried the answer only: the completion stays for the next one.
+    store.markResultsLined("leader", ["q-1"], sentAt);
+    expect(store.resultsToLine("leader")).toEqual([
+      { key: "q-1", at: sentAt + 1000, results: [{ kind: "quest-complete", text: "Finished.", at: sentAt + 1000 }] },
+    ]);
+    // Before Dec 14, 2026 a thread kept one result, saved as the object itself.
+    const scribes = (store as unknown as { s(): { scribes: Record<string, { resultsToLine: unknown }> } }).s().scribes;
+    scribes.leader!.resultsToLine = { "q-2": { kind: "report", text: "Old.", at: 5 } };
+    expect(store.resultsToLine("leader")).toEqual([
+      { key: "q-2", at: 5, results: [{ kind: "report", text: "Old.", at: 5 }] },
+    ]);
   });
 
   it("tells the Scribe what the user told other leaders since its last message, once", async () => {
