@@ -18,6 +18,7 @@ import {
 } from "react";
 import type { ThreadSummary } from "../../shared/library-topics.js";
 import { isTopicViewKey } from "../../shared/topic-thread-key.js";
+import { isYourMoveShown, type YourMoveMark } from "../../shared/your-move.js";
 import { threadStatusKey, type LeaderThreadStatus } from "../../shared/thread-status-marker.js";
 import type { ThreadMonitoringProjectionValue } from "../../shared/thread-monitoring.js";
 import { LONG_PRESS_TARGET_CLASS, useLongPress, type OpenContextMenu } from "../hooks/useLongPress.js";
@@ -27,7 +28,7 @@ import { timeAgo } from "../utils/quest-helpers.js";
 import { isOtherColumnClick } from "../utils/side-column.js";
 import { isWaitingThreadStatus } from "../utils/leader-thread-tabs-resolver.js";
 import { ALL_THREADS_KEY, MAIN_THREAD_KEY, normalizeThreadKey } from "../utils/thread-projection.js";
-import { BellIcon } from "./AttentionKind.js";
+import { BellIcon, YourMoveLine } from "./AttentionKind.js";
 import { NewThreadIcon } from "./library/library-icons.js";
 import { NotifyMeIcon } from "./NotifyMe.js";
 import { ClockIcon, formatSnoozeUntil } from "./RemindLaterChoices.js";
@@ -172,6 +173,15 @@ export function plainThreadChip(
 
 function isHome(tab: PrimaryThreadChip): boolean {
   return normalizeThreadKey(tab.threadKey) === MAIN_THREAD_KEY;
+}
+
+/**
+ * The thread's Your move mark while its rows show it: not snoozed, and no question waits there (a
+ * question already asks for the user's step).
+ */
+export function shownYourMove(tab: PrimaryThreadChip, now: number): YourMoveMark | null {
+  if (!tab.yourMove || tab.needsInput || !isYourMoveShown(tab.yourMove, now)) return null;
+  return tab.yourMove;
 }
 
 /** When a thread last saw activity: a chat, a question or result, or a board change. */
@@ -447,6 +457,7 @@ export function ThreadTabListRow({ tab, context }: { tab: PrimaryThreadChip; con
     .filter(Boolean)
     .join(" · ");
   const quiet = tab.completed && !tab.needsInput && !tab.blueNudge;
+  const yourMove = shownYourMove(tab, Date.now());
   const style: CSSProperties = { ...longPress.pressStyle };
   return (
     <div
@@ -464,6 +475,7 @@ export function ThreadTabListRow({ tab, context }: { tab: PrimaryThreadChip; con
       data-active-output={isActiveOutput(tab, context.activeOutputThreadKey) ? "true" : "false"}
       data-side-quest-of={tab.sideQuestOf ?? ""}
       data-remind-at={tab.remindAt ?? ""}
+      data-your-move={yourMove ? "true" : "false"}
     >
       <button
         type="button"
@@ -514,6 +526,8 @@ export function ThreadTabListRow({ tab, context }: { tab: PrimaryThreadChip; con
             </span>
             {summary && <span className="text-cc-muted"> — {summary}</span>}
           </span>
+          {/* Among a long Idle list, a thread waiting on the user's next step stands out. */}
+          {yourMove && <YourMoveLine note={yourMove.note} testId="thread-tab-list-row-your-move" />}
         </span>
       </button>
       {monitor && <NotifyMeIcon pending={Boolean(monitor.pendingResultId)} className="h-4 w-4" />}

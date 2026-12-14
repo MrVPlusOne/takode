@@ -76,6 +76,25 @@ export function YourMoveIcon({ className = "h-3.5 w-3.5" }: { className?: string
   );
 }
 
+/**
+ * A row's quiet "↩ Your move · note" line: the thread is also the user's move. The attention lists
+ * put it under the row that already stands for the thread, and a leader's thread group lists under
+ * the thread's row.
+ */
+export function YourMoveLine({ note, testId }: { note: string; testId: string }) {
+  return (
+    <span
+      className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] text-cc-fg/75"
+      title={`Your move: ${note}`}
+      data-testid={testId}
+    >
+      <YourMoveIcon className="h-3 w-3 shrink-0" />
+      <span className="shrink-0 font-medium">Your move</span>
+      <span className="min-w-0 truncate">· {note}</span>
+    </span>
+  );
+}
+
 export function BellIcon({ className = "" }: { className?: string }) {
   return (
     <svg

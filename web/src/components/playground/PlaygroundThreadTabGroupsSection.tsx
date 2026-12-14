@@ -63,6 +63,11 @@ const QUESTS: PrimaryThreadChip[] = [
   ...["Attribute a dismissed question to the leader", "Board dots contrast in light theme", "Sync unsent drafts"].map(
     (title, index) => questTab(`q-${9470 - index}`, title, null, { updatedAt: NOW - (index + 2) * 60 * MINUTE }),
   ),
+  // A finished pilot whose next step is the user's: the Idle list and Home show the Scribe's note.
+  questTab("q-9468", "Lean proof repair pilot", null, {
+    updatedAt: NOW - 90 * MINUTE,
+    yourMove: { note: "Decide whether to scale the repair pilot up", setAt: NOW - 80 * MINUTE },
+  }),
 ];
 
 /** The leader's other threads: one the leader is answering, one unread, one asking, two read. */
@@ -189,7 +194,7 @@ export function PlaygroundThreadTabGroupsSection() {
     <PlaygroundSectionGroup groupId="interactive">
       <Section
         title="Thread Tab Groups"
-        description="A leader's navigation, phones and desktop alike: the status row under the top bar lists Home, then the leader's threads (quest threads and its other threads alike) by what they need: Needs you, Unread, In progress and Idle (In progress only while work goes on: a running quest, or the thread the leader is answering in). A group of one opens its thread; a larger group opens its list. The strip names the thread on screen with its topic tag, which opens the topic's page. Home lists the same threads at full width, by when you last dealt with them, questions on top."
+        description="A leader's navigation, phones and desktop alike: the status row under the top bar lists Home, then the leader's threads (quest threads and its other threads alike) by what they need: Needs you, Unread, In progress and Idle (In progress only while work goes on: a running quest, or the thread the leader is answering in). A group of one opens its thread; a larger group opens its list. A thread the Scribe marked as the user's move shows its note under its row in the lists and on Home. The strip names the thread on screen with its topic tag, which opens the topic's page. Home lists the same threads at full width, by when you last dealt with them, questions on top."
       >
         <div className="space-y-4">
           <Card label="Phone">

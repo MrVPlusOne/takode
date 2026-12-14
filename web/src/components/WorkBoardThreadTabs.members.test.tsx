@@ -244,6 +244,51 @@ describe("ThreadTabRail members", () => {
     }
   });
 
+  it("carries the Scribe's Your move marks on the members, except where a Remind me later waits", () => {
+    // The Idle list and Home read the mark from the member. A pending reminder carries the note
+    // instead (the attention list hides the mark then too), so the member leaves it off.
+    useStore.getState().applySyncedProjectionSnapshot(
+      createLeaderThreadTabsProjectionEnvelope({
+        key: "leader",
+        generation: "your-move-marks",
+        value: {
+          ...createLeaderThreadTabsProjectionValue(),
+          yourMove: {
+            "q-1": { note: "Decide whether to scale the pilot", setAt: 1 },
+            "q-2": { note: "Pick a milestone", setAt: 2 },
+            "topic:aa11": { note: "Choose a name", setAt: 3 },
+          },
+          threadReminders: { "q-2": { remindAt: 5_000 } },
+        },
+      }),
+    );
+    threads.list = [{ id: "aa11", key: "topic:aa11", name: "Names", leaderId: "leader", createdAt: 1, activityAt: 9 }];
+    try {
+      renderRail([
+        chip("q-1", { completed: true }),
+        chip("q-2", { completed: true }),
+        chip("q-3", { completed: true }),
+      ]);
+      const notes = Object.fromEntries(
+        useLeaderThreadMembers.getState().byLeader.leader!.map((member) => [member.threadKey, member.yourMove?.note]),
+      );
+      expect(notes).toEqual({
+        "q-1": "Decide whether to scale the pilot",
+        "q-2": undefined,
+        "q-3": undefined,
+        "topic:aa11": "Choose a name",
+      });
+    } finally {
+      useStore.getState().applySyncedProjectionSnapshot(
+        createLeaderThreadTabsProjectionEnvelope({
+          key: "leader",
+          generation: "your-move-cleared",
+          value: createLeaderThreadTabsProjectionValue(),
+        }),
+      );
+    }
+  });
+
   it("uses the slim row on desktop and the taller one on phones", () => {
     // Jiayi (Nov 1): desktop is short on height; on phones the tabs are thumb targets.
     const width = window.innerWidth;

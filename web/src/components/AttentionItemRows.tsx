@@ -16,7 +16,7 @@ import {
   ATTENTION_SECTION_TITLE,
   AttentionKindIcon,
   BellIcon,
-  YourMoveIcon,
+  YourMoveLine,
   attentionKindOf,
   formatRelativeTime,
 } from "./AttentionKind.js";
@@ -174,7 +174,7 @@ export function AttentionItemRow({
           topic={topic}
         />
         {note && <AttentionNote note={note} />}
-        {item.yourMove && <YourMoveLine note={item.yourMove.note} />}
+        {item.yourMove && <YourMoveLine note={item.yourMove.note} testId="attention-your-move-line" />}
       </span>
     </AttentionRowButton>
   );
@@ -447,7 +447,7 @@ function AttentionPlaceRow({
           </span>
         </span>
         {note && <AttentionNote note={note} />}
-        {yourMove && <YourMoveLine note={yourMove.note} />}
+        {yourMove && <YourMoveLine note={yourMove.note} testId="attention-your-move-line" />}
       </span>
     </AttentionRowButton>
   );
@@ -506,25 +506,6 @@ export function NextMark() {
   return (
     <span className="shrink-0 rounded border border-cc-border/70 px-1 py-px text-[10px] font-medium text-cc-muted">
       Next
-    </span>
-  );
-}
-
-/**
- * The thread is also the user's move: a quiet line under the row that already stands for it (Dec 11
- * deep brainstorm: each thread shows and counts once). Once the row goes, the thread moves to the
- * Your move section.
- */
-function YourMoveLine({ note }: { note: string }) {
-  return (
-    <span
-      className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] text-cc-fg/75"
-      title={`Your move: ${note}`}
-      data-testid="attention-your-move-line"
-    >
-      <YourMoveIcon className="h-3 w-3 shrink-0" />
-      <span className="shrink-0 font-medium">Your move</span>
-      <span className="min-w-0 truncate">· {note}</span>
     </span>
   );
 }

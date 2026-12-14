@@ -8,6 +8,7 @@ import { createPortal } from "react-dom";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { isTopicViewKey } from "../../shared/topic-thread-key.js";
+import type { YourMoveMark } from "../../shared/your-move.js";
 import { useStore } from "../store.js";
 import {
   currentLeaderThreadStatus,
@@ -140,6 +141,11 @@ export interface PrimaryThreadChip {
   userStartedAt?: number;
   /** A thread that is not a quest's: its current status (quest tabs take theirs from the projection). */
   threadStatus?: LeaderThreadStatus;
+  /**
+   * The Scribe's open Your move mark, shown or snoozed (`shownYourMove` says whether a row shows it).
+   * Left off while a Remind me later for the thread waits: its reminder carries the note then.
+   */
+  yourMove?: YourMoveMark;
 }
 
 function displayThreadTabTitleColor(
@@ -218,6 +224,8 @@ export function useLeaderThreadChips({
   );
   const writingKey = runningRoute?.threadKey ? normalizeThreadKey(runningRoute.threadKey) : null;
   const questions = useOthersQuestions(sessionId, displayedTabs, boardQuests);
+  const yourMoves = useStore((state) => resolveLeaderThreadTabsProjection(state, sessionId).value?.yourMove);
+  const reminders = useStore((state) => resolveLeaderThreadTabsProjection(state, sessionId).value?.threadReminders);
   const threads = useMemo(() => {
     const questionOf = new Map(questions.map((question) => [question.questId, question]));
     const running = runningKey === null ? null : new Set(runningKey ? runningKey.split(",") : []);
@@ -266,7 +274,11 @@ export function useLeaderThreadChips({
         attentionOnly: true,
       });
     }
-    return members;
+    return members.map((member) => {
+      const key = normalizeThreadKey(member.threadKey);
+      const mark = yourMoves?.[key];
+      return mark && !reminders?.[key] ? { ...member, yourMove: mark } : member;
+    });
   }, [
     displayedTabs,
     plainThreads,
@@ -277,6 +289,8 @@ export function useLeaderThreadChips({
     questions,
     runningKey,
     writingKey,
+    yourMoves,
+    reminders,
   ]);
   return threads;
 }
