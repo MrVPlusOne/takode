@@ -13,11 +13,12 @@
  * if it no longer answers.
  */
 import { execFile, spawn, type ChildProcess } from "node:child_process";
-import { mkdtemp, readFile, readdir, rm, access } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { readFile, readdir, access } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { buildVisualDocument, parseVisualBlock, visualSourceHash, type VisualTheme } from "../shared/visual-block.js";
 import { readPhysFootprint } from "./process-footprint.js";
+import { createChromeProfile, removeChromeProfile } from "./visual-chrome-profiles.js";
 
 export interface VisualRenderRequest {
   source: string;
@@ -665,7 +666,7 @@ async function accountHome(): Promise<string | null> {
 
 async function launchChrome(explicit?: string): Promise<ChromeConnection> {
   const chromePath = await findChrome(explicit);
-  const profile = await mkdtemp(join(tmpdir(), "takode-visual-chrome-"));
+  const profile = await createChromeProfile();
   const child: ChildProcess = spawn(
     chromePath,
     [
@@ -694,7 +695,7 @@ async function launchChrome(explicit?: string): Promise<ChromeConnection> {
   const cleanup = () => {
     process.off("exit", killOnExit);
     killOnExit();
-    void rm(profile, { recursive: true, force: true }).catch(() => undefined);
+    void removeChromeProfile(profile).catch(() => undefined);
   };
   let port = "";
   for (let attempt = 0; attempt < 100 && !port; attempt++) {
