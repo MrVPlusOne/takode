@@ -16,11 +16,137 @@ The rest of the release is about spending less effort keeping up with your agent
 
 Under the hood, Claude sessions now run only through the Claude Agent SDK, with Claude's native Auto permission mode, a reasoning effort picker and the model list Claude Code itself reports. Teams that share a branch can turn on a landing queue that tests waiting changes together and lands them, so workers are free as soon as they submit. Switching sessions over a slow connection is much faster thanks to compressed traffic and a reused connection. The dated entries below list every notable change.
 
+## 2026-12-14
+
+### Changed
+
+- **Your move in thread lists** -- Idle threads waiting on your next step show their Your move mark and the Scribe's note in the status row's thread lists too, as on Home (not while a Remind me later waits).
+
+### Fixed
+
+- **The Scribe sees every result** -- A leader's Scribe now sees every new result, including its end, where leaders put what is left to you, so a decision left to you at the end of a long answer, or an answer followed a minute later by its quest finishing, gets marked Your move.
+
+## 2026-12-12
+
+### Fixed
+
+- **GPT-6.3 Astra in Codex sessions** -- Codex sessions on GitHub Copilot can use GPT-6.3 Astra, which Copilot serves only to the Codex CLI's own User-Agent; every turn on it used to fail with `model_not_supported`.
+
+## 2026-12-11
+
+### Added
+
+- **Changes card for each quest round** -- Each finished round of a quest gets a changes card in the quest's thread, where the round finished, with its files, commits and lines changed; it expands to each changed file, and tapping a file opens the diff there. A round without code says "No code changes".
+
+### Changed
+
+- **Your move on unread threads** -- A thread that is both unread and your move shows once, as its unread row with a quiet Your move line, and moves to the Your move section once its results are read. Remind me later on such a row keeps the mark through the snooze, and reminders now work for plain threads too.
+- **Visual-first explanations** -- Agents' long reports, answers and explanations now default to visuals wherever a picture explains better. Visuals can carry numbered marks whose notes show on hover or tap, with the key written under the drawing, and use a calmer palette with labels in ink; `takode visual preview` writes one sheet with all four renders.
+
+### Fixed
+
+- **Your move and open questions** -- A thread with an unanswered question no longer also gets a Your move mark, and results that hand you a step only you can take (try a build, pick a version) now get one.
+- **Links between currency amounts** -- Links and emphasis between two dollar amounts in a message render normally instead of the text between them showing as raw Markdown.
+
+## 2026-12-10
+
+### Added
+
+- **Your move** -- A result you asked for and still have to respond to, such as research or a brainstorm, gets a Your move mark from the leader's Scribe, with a note on what you wanted to come back for. It comes last in the attention list, counts in the pill and is visited by Next, but stays quiet: grey, no sound, no phone alert. It also shows on the thread's strip and on Home. Reading doesn't end it; replying in the thread, commenting on its messages or tapping Done does, and Remind me later hides it until a chosen time. `takode your-move` lists open marks.
+
+### Changed
+
+- **Attention rows open on tap** -- Tapping anywhere on a row in the attention list opens its item, replacing the Go to button; right-click and long-press still open the row's menu.
+- **Leaders answer with the result** -- A reply to a leader's question or a go-ahead is now answered by the result it unblocks, instead of a restatement of the decision that marked the thread unread with nothing new to read.
+
+## 2026-12-09
+
+### Changed
+
+- **Cheaper voice cleanup** -- The cleanup pass after voice transcription goes to OpenAI's flex tier, which bills the same model at half price. When flex refuses or fails, or hasn't answered within 4 seconds, the standard tier answers instead, so dictation is no slower.
+
+## 2026-12-08
+
+### Added
+
+- **Antigravity compacts before Copilot's request limit** -- Takode measures each Antigravity request and has Antigravity compact before a new message or a long turn would pass Copilot's 5 MiB request limit, then carries on. The feed shows every compaction with its summary, including those Antigravity starts itself, and a phone alert says when Antigravity skips a compaction Takode asked for.
+
+### Changed
+
+- **Unread results on top** -- The Threads view and Home share one order: questions, then unread results, each by when it came, then every other thread by when you last used it.
+- **Table buttons on touch screens** -- On phones, a table's Copy and View table buttons sit on their own line above it instead of covering its header.
+
+### Fixed
+
+- **Long Antigravity conversations with images** -- Requests no longer fail with 413 once a conversation with images grows: images get only the room the text leaves, newest first, older ones are shown smaller step by step, and re-added images are about half their former size.
+- **Landing pushes that can't log in or connect** -- A landing push that fails because Git couldn't sign in or connect waits for the next run instead of bouncing the first change of the batch.
+
+## 2026-12-07
+
+### Fixed
+
+- **iPhone voice level meter** -- On iPhone, the microphone level meter no longer shows silence for whole recordings: the alert sound's audio, which could keep iOS's shared audio output stalled, now rests between alerts.
+- **New threads start empty** -- New thread and Ask in new thread in the side column start with an empty draft instead of bringing back passages taken along days earlier and never sent.
+
+## 2026-12-06
+
+### Fixed
+
+- **Pictures redrawn in place** -- A figure regenerated at the same path shows its new version instead of the one the browser loaded first. A picture rewritten after the message showing it is labelled Redrawn, and Copy image copies the current file.
+- **Refused landing pushes** -- A change the remote or a push hook refuses (push protection, for example) now bounces with the refusal as its details while the changes ahead of it land, instead of being retried on every run and holding up the queue.
+
+## 2026-12-05
+
+### Changed
+
+- **Visuals draw the subject** -- Agents draw visuals as free-form HTML and SVG of the subject itself (time axes, states, the screen, step-throughs) instead of boxes of text, and visuals follow Takode's light or dark theme. A visual loads nothing from outside except Takode's helpers and the sites it lists. On iPhones and in Safari, a scripted visual shows as a still picture with Open, which runs it in its own tab, instead of running inside Takode.
+- **Guided review overview** -- A guided review lists what the reviewer checked and summarized right under its overview, and ends with a wrap-up for sending your answers.
+
+## 2026-12-04
+
+### Added
+
+- **Waiting on card** -- A quest tab whose quest waits on other quests shows an amber Waiting on card listing each with its title, phase and worker, each opening that quest's thread, in place of the idle owner's activity. Over a scenic background it gets a paper sheet, like the worker preview.
+- **Leaders settle finished waits** -- Threads a leader marked Waiting stayed that way for weeks once the work they waited on ended elsewhere. Takode now asks the leader to settle a Waiting thread whose quest finished, whose question was answered or that nothing backs any more, along with the leader's next news, and wakes an idle leader only when nothing else will carry the ask. Takode never changes the status itself. Landing-queue notices go to the quest's thread instead of Main, and `takode leader-context-resume` lists the leader's Waiting threads.
+
+### Changed
+
+- **Session cards** -- Leader rows in the sidebar's Threads view open the same session hover card as the other views. The card no longer shows session IDs or the created time, and a worker's quest shows by title; the session details panel has the IDs (copied whole on click) and the created time in one row at its foot.
+
+## 2026-12-03
+
+### Added
+
+- **Share a worker's report in a leader's thread** -- `takode artifact share` posts a worker's report or slide deck into a leader's thread as the same Library item; its links and pictures resolve through the session that wrote it, and the card names that session.
+
+### Changed
+
+- **Message times on phones** -- In a narrow feed (a phone, or a desktop feed squeezed by side panels), a user message's time moves into its bubble's header instead of taking width beside it, so long messages keep their width.
+- **Antigravity gets your full instructions** -- Antigravity sessions now receive your personal instructions in full along with Takode's own, instead of reading `~/.gemini/AGENTS.md`, which Antigravity cut after 24,000 bytes or left out when a repository's rules filled its budget. Takode no longer writes that file and removes the copy it wrote before (backed up); a file you made yourself is left alone.
+
+### Fixed
+
+- **Messages sent into a dropped connection** -- A message sent just as the connection dropped, or into one that had died unnoticed, is no longer lost or stuck at "Sending…". Every message keeps a pending copy until the server confirms it, is sent again after reconnecting, shows "Waiting for connection" with Cancel while offline, and offers Retry and Edit if it still isn't delivered. When the server hasn't answered a send within 15 seconds, the browser reconnects.
+- **Unread results on Home** -- A thread with an unread result, such as a daily briefing a leader's timer starts, is listed on Home at that result's time instead of sinking behind the "N older" cut.
+- **Own-thread quests and handoffs** -- Quests filed with `--own-thread` keep their own thread instead of staying side quests, and a request asked in an older quest's thread can be handed off to a new quest.
+- **Workers in another repository** -- A worker started on another machine in a different repository gets its own checkout and branch as its port target instead of its leader's, so its diff base and recorded commits are right; when that branch is not on a remote, its commits land in the checkout without a push.
+- **Pictures in reports** -- Markdown images with local paths in reports, slide decks and Markdown files show as pictures, with relative paths resolved beside the file, read from the machine of the session that wrote them.
+- **Timer checks and long commands** -- A timer's `--check` command runs with its session's Takode identity, so it can call `takode` or `quest`, and commands started with `--notify-after` count as expected background work, so the work board's stall check waits for them.
+- **Codex threads full of images** -- GitHub Copilot rejects requests with more than 50 images, which left a computer-use session stuck. Codex sessions now compact a thread once it holds 40 images, before a turn or in the middle of one, and carry on. Session Info labels these compactions "too many images".
+
 ## 2026-12-02
 
 ### Added
 
 - **Wake-up for commands that run long** -- `takode run --notify-after <duration> -- <command>` and `takode exec --notify-after` wake the agent when a command is still running past its own estimate, and again each time its run time doubles, while the command keeps going. Agents are told to set it on long commands, so a hung or overrunning command no longer goes unnoticed until its hard timeout.
+- **Antigravity setup guide** -- The [Antigravity sessions](docs/antigravity.md) guide walks through installing Antigravity and running it on a GitHub Copilot plan, written so you can hand it to an agent, with a check for every step.
+- **Antigravity in Settings** -- Settings > Sessions has Antigravity defaults for workers and leaders (model, permission mode, reasoning effort), applied when a session starts and shown in New Session, and a worker-slot limit for Antigravity leaders.
+
+### Changed
+
+- **Session defaults by backend** -- Settings shows one card per backend, with workers and leaders side by side and every control labelled; on narrow screens each role gets its own line so long model names fit.
+- **Worker chip in the worker preview** -- The preview of the worker a leader thread waits on names it with the same Worker chip as the quest's Journey card, which opens the session's details card on hover; helper tabs show that card too.
+- **Tab stays in the message box** -- A plain Tab that no completion menu takes no longer moves focus out of a message box, so a screen-wide autocomplete tool's Tab with no suggestion leaves you typing where you were.
 
 ### Fixed
 
@@ -1472,309 +1598,6 @@ Under the hood, Claude sessions now run only through the Claude Agent SDK, with 
 
 - **Answer retention** -- Routine outcome bookkeeping stays commentary so it cannot replace the substantive answer as the current result.
 
-## 2026-08-31
-
-### Changed
-
-- **Session identity projection** -- Compact navigation rows take session names, claimed-quest fields, and live-only rename animation from one synchronized authority while detail, mutation, and recovery state remain separate
-
-### Fixed
-
-- **Build mismatch actions** -- Takode distinguishes the browser-loaded frontend, server-served frontend, and backend build; Reload is offered only for a coherent server pair, while broken or identity-less pairs request a full restart and stale probes cannot restore the wrong banner
-
-## 2026-08-30
-
-### Added
-
-- **Build compatibility enforcement** -- Takode detects incompatible frontend/backend builds, shows an explicit recovery notice instead of silently keeping mixed versions, and prepares and validates replacement frontends before interrupting the current compatible pair
-
-### Changed
-
-- **Codex compaction accounting** -- Ordinary usage uses the provider's last total while prompt input, configured capacity, and compaction cause stay distinct; uncorrelated automatic compactions remain cause-unknown instead of receiving synthetic charged-context claims
-- **Scheduled quest tabs** -- In-motion work stays ahead of queued or proposed tabs, scheduled tabs can be dismissed without changing board state, and genuine activation can resurface them safely
-- **Session navigation authority** -- Compatible builds use one canonical server row across navigation surfaces, so stale REST state cannot make active sessions appear idle while first-upgrade migration and raw actions remain safe
-- **Leader thread authority** -- Current-build leader tabs use one synchronized visual authority with preserved phase colors, ordering, routing, current-run fencing, and bounded persisted-tab migration
-- **Browser conversation synchronization** -- Current-build browsers use one bounded server-authored history and thread path; routine full-history and unused sidecar delivery are removed while explicit recovery, routing, attachments, and replay remain intact
-- **Session attention authority** -- Compact unread, needs-input, and timer visuals use one fail-closed synchronized projection across browsers while notification detail, permissions, persisted read state, and mutation remain authoritative separately
-
-### Fixed
-
-- **Interrupted leader continuation** -- Interrupted Codex leader work stays visibly recoverable in its thread; one safe continuation can finish missing work without replaying completed actions, and generic errors disappear only after recovery actually queues
-- **Prolonged Codex outages** -- Eligible exact pending work continues low-frequency recovery beyond finite reconnect cycles without duplicate execution, persistent retry noise, or unbounded storage
-
-## 2026-08-29
-
-### Added
-
-- **Inline quest feed previews** -- Chat-feed quest links remain direct while compact validated status and same-color eyes open canonical full previews with accessible keyboard and touch behavior plus fail-closed thread routing
-
-### Changed
-
-- **Synchronized session attention** -- Session rows, aggregates, search and cron results, reviewer badges, and hover cards begin sharing one server-authored attention value while detailed notifications and actions remain authoritative
-- **Codex collapsed response phases** -- Official nullable Codex phases select collapsed final responses, commentary stays expanded-only, and genuinely unannotated history keeps a conservative fallback without exposing hidden routing or reasoning fields
-- **Session navigation projections** -- Lists, groups, hover cards, links, and selected-session surfaces begin sharing bounded server-authored navigation state while established backend actions remain authoritative
-- **Leader thread projections** -- Quest tabs begin using synchronized Journey and participant state with semantic phase colors while preserving existing navigation, attention, and first-upgrade migration behavior
-
-### Fixed
-
-- **Sidebar unread propagation** -- Unselected rows, hover cards, and Session Space totals share one server-authored unread summary, so fresh Ready counts reach other browsers before selection while stale or closed attention stays suppressed
-
-## 2026-08-28
-
-### Added
-
-- **Natural explanation guidance** -- Bundled cross-agent guidance favors natural, audience-aware, fresh-reader, concept-first explanations while leaving format and workflow choices to agent judgment and narrower rules
-- **Pending attachment slots** -- Explicit message images reserve ordered accessible loading tiles and become previews in place; terminal failures disappear while speculative paths remain silent
-
-### Changed
-
-- **Intent-first quest creation** -- Leaders preserve requested outcomes, confirmed or mandatory constraints, and hard-to-recover evidence without turning unconfirmed ideas or technical plans into binding scope
-- **Codex subagent workspace** -- Native child inspection uses the full chat workspace with compact responsive navigation, oldest-to-newest paging, dismissible warnings, and no empty controls for sessions without genuine children
-- **Accepted Work handoff** -- Accepted Work and its synchronized commit or explicit no-code evidence appear before mandatory Memory, while stale or missing evidence is blocked
-- **Recent and Messages search** -- Universal Search's query-free Recent view shows one latest human message per destination, while scoped Messages preserves every matching message with canonical routing and evidence-backed status
-- **Completed waiting tabs** -- Completed quest tabs stay visually active while their authoritative state is Thread Waiting and return to muted when the wait clears or becomes Ready
-
-### Fixed
-
-- **Codex turn settlement** -- Delivered stale owners drain before queued work and reconnect snapshots missing locally observed tools become actionable no-replay interruptions instead of stuck or repeated output
-- **Message route restoration** -- Deliberate manual scrolling retires superseded message-route and pending-target ownership so Browser Back no longer snaps to an obsolete search target while fresh links and automatic restoration remain intact
-- **Production frontend snapshots** -- Production serves validated app-owned frontend copies and uses application readiness separately from backend liveness, preserving the last good UI when replacement builds or cleanup fail
-- **Quest feedback links** -- Canonical feedback links keep stable zero-based targets through reload, browser history, collapsed Journey history, and deletion tombstones
-- **Native child feed isolation** -- Ordinary root chat, navigation, searches, reasoning groups, and lifecycle state exclude proven Codex child activity while canonical child audit history remains inspectable
-
-## 2026-08-27
-
-### Added
-
-- **Native Codex subagent inspector** -- A server-owned registry and read-only responsive inspector show genuine child reasoning, messages, tools, results, and errors chronologically with bounded privacy-safe history and fail-closed partial or legacy coverage
-- **Shared Markdown math** -- Safe accessible KaTeX rendering for dollar and stored backslash delimiters preserves exact source, copy, selection, malformed fallback, streaming, tables, and local overflow
-- **HTML file browser tabs** -- Resolved HTML file links open in native new tabs with scripts and supported relative assets through capability-scoped serving without granting Takode API, session, or generic filesystem authority
-
-### Changed
-
-- **Quest CLI plugin workflow** -- The Codex plugin makes the existing Quest CLI the sole public Quest interface, routes mutations through live Takode authority, preserves managed sessions, and retains focused Todo, Memory, and Lease MCP tools
-- **Expanded quest reconciliation** -- Same-quest design-to-build continuations require immediate title, description, and TLDR reconciliation before implementation resumes, with delivery claims gated by synchronized evidence
-
-### Fixed
-
-- **Leader reconnect viewport** -- Lifecycle snapshots and stale-anchor migration preserve the real selected message and offset across reconnects, reloads, and delayed hydration without weakening fresh navigation
-- **Queued Codex inputs** -- Text and image messages steer or safely restart at the earliest supported point, with one owner-scoped pending state and safe Retry, Edit, and Cancel actions that prevent replay and starvation
-
-## 2026-08-26
-
-### Added
-
-- **Takode Codex plugin** -- An opt-in plugin packages Takode integration for ordinary Codex tasks while managed Takode sessions retain their existing identity and lifecycle
-
-### Changed
-
-- **Design-to-delivery continuity** -- One intended design-and-build outcome stays in one quest through explicit checkpoint routing, preserves worker-owned closure, and requires delivery evidence before testability claims
-
-### Fixed
-
-- **Passive leader returns** -- Re-entering a leader session preserves the actual selected thread and stable viewport instead of letting stale layout continuity or late hydration switch the user elsewhere
-- **Stale Codex recovery owners** -- Automatic-input recovery shows exact-owner testing or active state, retires provider-proven completed owners, preserves held inputs exactly once, and stops stale work from replaying across reconnect or watchdog cycles
-
-## 2026-08-24
-
-### Added
-
-- **Recent asks** -- Universal Search adds a bounded global view of exact human-request bundles with canonical quest links, stable message jumps, compact expandable text, and evidence-backed response status without rendering response bodies
-
-### Changed
-
-- **Voice rerun offers** -- Append-to-edit and edit-to-append reruns share one compact status, action, and dismiss row while preserving the result and same-audio in-memory rerun behavior
-- **Evidence-based safety scope** -- Leader and worker guidance preserves access safeguards, requires explicit direction, policy, an approved contract, or payload evidence before fidelity-changing transformations, and requires existing authority or a User Checkpoint for material scope, cost, validation, or acceptance expansion
-
-### Fixed
-
-- **Attached-message chronology** -- Older requests and reasoning attached to a live quest thread retain their canonical position above newer completion, quiz, and Ready content, matching refresh without duplicate tails or viewport jumps
-- **Retained quest titles** -- Completed, cancelled, or board-removed leader tabs keep canonical Questmaster titles across tabs, headers, navigation, and hover instead of falling back to repeated IDs
-
-## 2026-08-16
-
-### Changed
-
-- **Transcription Debug loading** -- The newest 15 records load first with older archive pages on demand, and replay transcription selection covers built-in, configured, and source-record models
-- **Recurring timer history** -- Contiguous compatible firings of the same unchanged timer compact into one counted expandable row while every real timestamped firing, stable search or deep-link identity, audit detail, and work-trigger boundary remains intact
-
-### Fixed
-
-- **Leader quest tab surfacing** -- Queued or proposed quests reopen their leader tab when work becomes active and stay discoverable through completion or reload, while later manual closes remain respected
-
-## 2026-08-15
-
-### Changed
-
-- **Worker-send activity** -- Collapsed activity labels pure `takode send` invocations as `Sent a message`, while mixed or ambiguous shell commands retain truthful command labels and full expanded detail
-
-## 2026-08-13
-
-### Added
-
-- **Personal to-dos** -- A separate server-authoritative Markdown Todo/Doing/Done outline supports categories, search, active ordering, marker-first completion, date-grouped history, recoverable drafts, reversible archive, and stale-safe UI Undo, with compact CLI access, proposals and grants, and fail-closed mutation authority
-
-### Changed
-
-- **Mobile participant labels** -- Quest banners show full Leader and Worker labels with role icons through 320px while the selected-session TopBar keeps its compact `#N` identity
-- **Work recovery authorization** -- Recoverable interruptions resume the remaining approved Work envelope instead of serial micro-handoffs, while genuine approval and safety gates remain unchanged
-- **Codex reasoning selection** -- Ordinary controls show one selected effort and confirmed runtime mismatches add a compact warning, while Codex-reported effective effort remains authoritative for validation and targeted CLI or debug diagnostics
-- **Leader decision communication** -- Leader decisions and material status updates lead with the problem, impact, recommendation, choices, and requested answer while incidental technical evidence stays in durable records and approval safeguards remain intact
-- **Quest Journey colors** -- Active Alignment, Work, User Checkpoint, and Memory phases use distinct cyan, green, amber, and violet styling with accessible light and dark contrast
-- **Codex worker multi-agent mode** -- Normal leader-created Codex workers use native multi-agent V2 by default and existing idle workers migrate through a guarded fresh-thread handoff, while leaders, reviewers, manual sessions, and archived sessions remain on V1
-
-### Fixed
-
-- **Copilot request retries** -- Eligible transient stream failures retry quietly with compact progress; successful recovery hides transient errors, while side-effect uncertainty or exhausted retries still fail closed
-- **Recovery ownership** -- Leader escalations, repeated board stalls, and retry indicators stay tied to the exact owning turn or occurrence so later activity cannot consume, suppress, or resurrect stale recovery state
-- **Collapsed leader responses** -- Substantive replies remain visible when later outcome reminders add empty or low-value rows, without changing Ready collapse, routing, needs-input priority, or expanded audit history
-- **Attached thread rendering** -- Historical attached rows no longer flash phantom duplicates after remounts or thread navigation, while authoritative content and position stay unchanged
-- **Empty assistant rows** -- Fully post-processed assistant messages no longer leave blank avatar or menu shells, while status footers, raw history, side effects, and visible child UI remain intact
-- **Mobile composer focus** -- Narrow-touch session and thread navigation no longer auto-focuses the composer; drafts, explicit taps, and desktop focus behavior remain intact
-
-## 2026-08-12
-
-### Changed
-
-- **Reasoning detail groups** -- Consecutive compatible Codex reasoning summaries collapse into one newest-summary preview with a count, while expansion preserves every original detail and chronology or ownership boundaries
-
-### Fixed
-
-- **Paused-input banner contrast** -- Automatic-input pause and recovery states use theme-aware text, icon, chip, border, and card colors for readable light and dark themes without changing recovery behavior
-- **Leader thread outcomes** -- Fresh same-thread leader text, tool activity, or reasoning clears stale Ready/Waiting footers while preserving historical markers, unread state, and unrelated threads
-- **Archived session reconciliation** -- Server-confirmed archives disappear promptly and cannot be resurrected by older in-flight active-session snapshots, while later backend state and lazy archived loading remain authoritative
-
-## 2026-08-10
-
-### Added
-
-- **Role-aware session defaults** -- Settings keep separate server-backed defaults for future Leader and Worker sessions while preserving existing per-group creation choices and explicit overrides
-- **Session reconnect controls** -- Codex recovery shows up to five process attempts, offers a fresh-cycle Reconnect action, and lets leaders reconnect eligible owned workers without sending task text
-- **Codex reasoning details** -- Each official reasoning-summary part is stored and rendered as its own chronological expandable detail, converging live and completed updates without merged or duplicate rows while redundant root-level thinking rows stay hidden
-
-### Changed
-
-- **Composer model controls** -- Codex model selection uses a compact model-and-effort chip with nested Model, Effort, and capability-gated Speed controls, plus Reset to fresh role defaults
-- **Codex Goal browser surface** -- The Session Info Goal editor and browser `/goal` shortcut are removed while backend and CLI Goal state remain available for automatic continuation
-- **Alignment and herd context** -- Routine Alignment completion uses normal turn completion instead of an approval prompt, and structured preload or recovery bodies are bounded before leader-model injection while audit history remains available
-- **Long tool activity summaries** -- Large collapsed Bash or MCP groups switch to a stable `N tool calls` label while expanded audit detail and smaller descriptive summaries remain intact
-
-### Fixed
-
-- **Passive disconnected sessions** -- Post-restart viewing shows a quiet recoverable-disconnected state instead of a false startup spinner without waking the backend
-- **Provider recovery** -- Temporary Copilot authentication or network failures use bounded refresh and replay only provably side-effect-free turns, while unsupported models remain terminal and Claude interruption diagnostics stay out of conversation history
-- **Leader activity ownership** -- An idle leader no longer inherits a running worker's route or timer in its activity chip
-- **Codex stale delivery replay** -- Already-processed user and mixed herd or system payloads cannot be automatically re-delivered as fresh turns when provider or local model activity proves ownership, while genuinely undelivered user-only work still recovers
-- **Cached leader thread refresh** -- Reopening a cached leader tab revalidates its authoritative window so routed worker events and leader responses cannot remain hidden in stale almost-empty history
-
-## 2026-08-08
-
-### Added
-
-- **Direct worker errands** -- Leaders can route one-turn, context-rich, read-only follow-ups directly to an existing worker, while broader or stateful work fails closed to a normal quest
-
-### Changed
-
-- **Browsed-window reconnects** -- Capable browsers reconnect with only the bounded server-authored conversation window currently being viewed instead of passively catching up entire session histories
-
-### Fixed
-
-- **Leader viewport restoration** -- Saved message anchors and routed quest-thread positions survive cold hydration and tab changes, including off-window targets
-- **Work Board reminder freshness** -- Delayed dispatchable reminders are tied to the live board-row revision and suppressed when the underlying wait has already changed or cleared
-
-## 2026-08-07
-
-### Changed
-
-- **Selected conversation loading** -- Cold leader startup prioritizes the selected authoritative window before tree, replay, and snapshot work so mobile content appears sooner without sacrificing paging or tool-result closure
-
-## 2026-08-06
-
-### Changed
-
-- **Message timestamp menus** -- Exact message times are available from the existing message menu while rail dots and stars retain their normal navigation and starring behavior
-- **Herd event activity** -- Routine non-decision and board-stalled events collapse into compact worker activity while meaningful decisions and complete audit detail remain visible
-- **Leader turn summaries** -- Ready leader turns auto-collapse immediately while preserving status-bearing final prose, hiding model-only reminder acknowledgements, and retaining manual expansion
-
-### Fixed
-
-- **Restart continuation context** -- Ordinary restart continuation stays a concise `Continue.` instead of reinjecting the Memory catalog, while new sessions and real compaction or recycle recovery still preload it
-- **Completed quest queue banners** -- Completed Journey rows no longer retain stale queued-worker or free-worker wait status, while genuine active and needs-input waits remain visible
-
-## 2026-08-05
-
-### Added
-
-- **Alternate voice reruns** -- A completed voice result can be rerun in append or voice-edit mode using the active in-memory audio without recording again
-
-### Changed
-
-- **Worker reclamation safety** -- Leader guidance treats clean behind-only worktrees as safely replaceable while preserving dirty or genuinely ahead workers and requiring fresh target-ref checks
-
-### Fixed
-
-- **Journey participant projection** -- Active and completed rows for the same quest no longer leave stale worker or reviewer state, and unsynced tracked work remains in Work until its evidence is settled
-
-## 2026-08-04
-
-### Added
-
-- **Audited quest recovery** -- Owning leaders have a reason-required, server-authenticated fallback for exceptional stuck quest completion while normal worker completion remains the preferred path
-- **External dependency wakeups** -- Leaders receive targeted board reminders when external session or quest blockers resolve, with cleared dependencies removed from the waiting row
-
-### Changed
-
-- **Leader and worker handoffs** -- Post-Alignment Work dispatches carry only leader-owned deltas, implementation follow-ups prefer the context-rich worker or accepted evidence, and workers report at meaningful milestones
-- **Self-contained quest context** -- Refined quest records carry concise standalone background and true follow-up differences instead of depending on linked history for essential context
-
-### Fixed
-
-- **Leader quest tab titles** -- Quest tabs preserve their real Questmaster titles instead of degrading into repeated quest IDs
-- **Memory completion Git refresh** -- Final Memory refreshes worker Git state through the server-owned path so completion sees current sync state without weakening identity checks
-- **Needs-input decision panels** -- The owning thread again shows the real question, choices, custom reply field, supported voice input, and authoritative loading or retry state
-
-## 2026-08-03
-
-### Added
-
-- **Codex leader compaction mode** -- Leaders can opt into Codex built-in compaction while Takode recycling remains the default and delegation stays available in either mode
-- **Sessionless Takode inspection** -- Ordinary Codex contexts can read session and history state without a session identity while invalid authentication, mutations, and unrelated protected operations remain rejected
-- **Compact tool activity** -- A Settings option condenses consecutive passive tool calls into categorized expandable summaries while keeping notification and approval interactions visible
-
-### Changed
-
-- **Quest Journey v2** -- New work uses Alignment, Work, and final Memory with User Checkpoint as a Work pause, while legacy Journey history stays readable and completion requires clean synchronized evidence
-- **Checkpoint shortcut prompts** -- Notification shortcuts must be explained in the visible decision packet before they are offered, preserving exact-approval safety
-
-### Fixed
-
-- **Completed tool-result closure** -- Visible completed tools receive their latest matching result preview before optional support trimming so historical commands do not reappear as live during later turns
-
-## 2026-08-02
-
-### Added
-
-- **Relay supervision tooling** -- An opt-in monitor-free direct-SSH supervisor package provides transactional ownership, bounded private events, trusted retries, and stale-proof readiness evidence while activation remains separately controlled
-
-### Changed
-
-- **Browser title attention count** -- The tab-title number represents only active unresolved and unmuted needs-input prompts across non-archived sessions, independent of other in-app attention indicators
-
-## 2026-08-01
-
-### Added
-
-- **Quest reviewer identity** -- Leader quest banners show the authoritative Reviewer beside the Worker and keep that identity current through lifecycle refreshes
-
-### Changed
-
-- **Automatic recovery guidance** -- Recovery banners explain the sanitized cause, original pause time, required direct action, and eventual held-input outcome consistently across browsers
-
-### Fixed
-
-- **Historical Journey routes** -- Legitimate completed Explore-to-Implement history remains valid across later board operations while malformed phase data fails closed before provenance can be rewritten
-- **Large conversation restoration** -- Mobile and desktop sessions restore through compact authoritative projections and bounded visible windows instead of showing a false-empty Main view
-
 ## Earlier history
 
-Changes from July 2026 are in the [July 2026 changelog](docs/changelog/2026-07.md), and changes from April 10 to June 30, 2026 are in the [April to June 2026 changelog](docs/changelog/2026-04-to-06.md).
+Changes from August 2026 are in the [August 2026 changelog](docs/changelog/2026-08.md), changes from July 2026 are in the [July 2026 changelog](docs/changelog/2026-07.md), and changes from April 10 to June 30, 2026 are in the [April to June 2026 changelog](docs/changelog/2026-04-to-06.md).
