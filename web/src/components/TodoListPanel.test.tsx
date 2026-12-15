@@ -176,9 +176,13 @@ describe("TodoListPanel", () => {
     expect(screen.queryByText("Plan the offsite")).not.toBeInTheDocument();
   });
 
-  it("collapses a category, remembers it, and still shows how many of its items are overdue", async () => {
+  it("collapses a category, remembers it, and still shows how many of its items are overdue or due today", async () => {
     const state = makeState();
     state.items[3] = { ...state.items[3]!, due: "2020-01-02" };
+    // td-2 is due on the local date the test runs, so it is due today rather than overdue.
+    const today = new Date();
+    const todayDue = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    state.items[1] = { ...state.items[1]!, due: todayDue };
     mocks.getTodoState.mockResolvedValue(state);
     const { unmount } = render(<TodoListPanel />);
     await screen.findByText("Plan the offsite");
@@ -187,6 +191,7 @@ describe("TodoListPanel", () => {
     fireEvent.click(within(inbox).getByRole("button", { name: /^Inbox/ }));
     expect(screen.queryByText("Plan the offsite")).not.toBeInTheDocument();
     expect(within(inbox).getByText("1 overdue")).toBeInTheDocument();
+    expect(within(inbox).getByText("1 due today")).toBeInTheDocument();
 
     // A search still finds items in a collapsed category.
     fireEvent.change(screen.getByLabelText("Search to-dos"), { target: { value: "offsite" } });

@@ -9,7 +9,7 @@ vi.mock("../api.js", () => ({ api: mocks }));
 import type { TodoItemSummaries, TodoItemSummary } from "../../shared/todo-types.js";
 import { TODO_STATE_UPDATED_EVENT } from "../todo-events.js";
 import { formatTodoDue } from "./TodoDueControls.js";
-import { TodoOverdueBadge } from "./TodoOverdueBadge.js";
+import { TodoDueBadge } from "./TodoDueBadge.js";
 import { nextTodoDueChange } from "./todo-due-clock.js";
 
 /** Item summaries as `GET /todos/item-summaries` returns them. */
@@ -50,10 +50,10 @@ describe("nextTodoDueChange", () => {
   });
 });
 
-describe("TodoOverdueBadge", () => {
-  it("counts overdue to-dos from their due dates, turning over when a due time passes", async () => {
-    // Fake time starts just before 2 PM: one to-do is already overdue and one turns overdue at 2 PM.
-    // Done and archived to-dos are never overdue, whatever their date.
+describe("TodoDueBadge", () => {
+  it("counts overdue to-dos and to-dos due today, and drops them when the day changes", async () => {
+    // Fake time starts at 1:59 PM on Oct 15: td-1 is overdue, td-2 (due 2 PM) and td-3 (due today,
+    // no time) are due today, and td-4 is due tomorrow. Done and archived to-dos never count.
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     vi.setSystemTime(at(13, 59));
     mocks.getTodoItemSummaries.mockResolvedValue(
@@ -61,31 +61,42 @@ describe("TodoOverdueBadge", () => {
         {
           "td-1": { status: "todo", due: "2026-10-14" },
           "td-2": { status: "doing", due: "2026-10-15T14:00" },
-          "td-3": { status: "todo", due: "2026-10-20" },
-          "td-4": { status: "done", due: "2026-10-01" },
-          "td-5": { status: "todo", due: "2026-10-01", archivedAt: 1 },
-          "td-6": { status: "todo" },
+          "td-3": { status: "todo", due: "2026-10-15" },
+          "td-4": { status: "todo", due: "2026-10-16" },
+          "td-5": { status: "done", due: "2026-10-01" },
+          "td-6": { status: "todo", due: "2026-10-15", archivedAt: 1 },
+          "td-7": { status: "todo" },
         },
         1,
       ),
     );
-    render(<TodoOverdueBadge />);
+    render(<TodoDueBadge />);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(screen.getByTestId("todo-overdue-badge")).toHaveTextContent("1");
+    const badge = screen.getByTestId("todo-due-badge");
+    expect(badge).toHaveTextContent("3");
+    expect(badge).toHaveAttribute("title", "1 overdue, 2 due today");
 
+    // td-2 turning overdue at 2 PM moves it between the counts without changing the total.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(61_000);
     });
-    expect(screen.getByTestId("todo-overdue-badge")).toHaveTextContent("2");
+    expect(screen.getByTestId("todo-due-badge")).toHaveAttribute("title", "2 overdue, 1 due today");
 
-    // A list change reloads the due dates: with none overdue, the badge goes away.
-    mocks.getTodoItemSummaries.mockResolvedValue(summaries({ "td-3": { status: "todo", due: "2026-10-20" } }, 2));
+    // At midnight td-3 is overdue and tomorrow's td-4 becomes due today.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(at(0, 0, 16) - Date.now());
+    });
+    expect(screen.getByTestId("todo-due-badge")).toHaveTextContent("4");
+    expect(screen.getByTestId("todo-due-badge")).toHaveAttribute("title", "3 overdue, 1 due today");
+
+    // A list change reloads the due dates: with nothing due by today, the badge goes away.
+    mocks.getTodoItemSummaries.mockResolvedValue(summaries({ "td-4": { status: "todo", due: "2026-10-20" } }, 2));
     await act(async () => {
       window.dispatchEvent(new Event(TODO_STATE_UPDATED_EVENT));
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(screen.queryByTestId("todo-overdue-badge")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("todo-due-badge")).not.toBeInTheDocument();
   });
 });

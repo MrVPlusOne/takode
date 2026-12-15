@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { todoDueDeadline } from "../../shared/todo-due.js";
+import { todoDueDeadline, todoDueUrgency } from "../../shared/todo-due.js";
 import { SERVER_TODO_ITEM_SUMMARIES, useTodoItemSummaries } from "./todo-item-summaries.js";
 
 /** Longest delay `setTimeout` accepts; later changes are rescheduled when it fires. */
@@ -47,19 +47,36 @@ export function useTodoDueNow(dues: readonly string[]): number {
   return now;
 }
 
+/** How many current to-dos are overdue, and how many more are due later today. */
+export interface TodoDueCounts {
+  overdue: number;
+  today: number;
+}
+
 /**
- * How many current to-dos are overdue, for the To-dos button. Reads only the to-do summaries
- * (`GET /todos/item-summaries`) shared with to-do links, never the full list.
+ * How many current to-dos are overdue or due today, for the To-dos button. Reads only the to-do
+ * summaries (`GET /todos/item-summaries`) shared with to-do links, never the full list.
  */
-export function useTodoOverdueCount(): number {
+export function useTodoDueCounts(): TodoDueCounts {
   const summaries = useTodoItemSummaries(SERVER_TODO_ITEM_SUMMARIES);
-  const dues = useMemo(
+  const items = useMemo(
     () =>
-      Object.values(summaries?.items ?? {}).flatMap((item) =>
-        item.due && item.status !== "done" && !item.archivedAt ? [item.due] : [],
-      ),
+      Object.values(summaries?.items ?? {}).filter((item) => item.due && item.status !== "done" && !item.archivedAt),
     [summaries],
   );
-  const now = useTodoDueNow(dues);
-  return dues.filter((due) => now >= todoDueDeadline(due)).length;
+  const dues = useMemo(() => items.map((item) => item.due!), [items]);
+  return countTodoDueUrgency(items, useTodoDueNow(dues));
+}
+
+/** Counts overdue to-dos and to-dos due later today among `items`. */
+export function countTodoDueUrgency(
+  items: readonly Parameters<typeof todoDueUrgency>[0][],
+  now: number,
+): TodoDueCounts {
+  const counts = { overdue: 0, today: 0 };
+  for (const item of items) {
+    const urgency = todoDueUrgency(item, now);
+    if (urgency) counts[urgency] += 1;
+  }
+  return counts;
 }

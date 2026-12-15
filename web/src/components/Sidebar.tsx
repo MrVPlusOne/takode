@@ -79,7 +79,7 @@ import { getShortcutTitle } from "../shortcuts.js";
 import { formatDocumentTitle, getDocumentTitleAttentionCount } from "../utils/document-title-attention.js";
 import { showAppBadge } from "../utils/web-push.js";
 import { useArchivedSessionPaging } from "../hooks/useArchivedSessionPaging.js";
-import { TodoOverdueBadge } from "./TodoOverdueBadge.js";
+import { TodoDueBadge } from "./TodoDueBadge.js";
 
 /** Restrict drag movement to vertical axis only. */
 const restrictToVerticalAxis: Modifier = ({ transform }) => ({
@@ -1144,7 +1144,7 @@ export function Sidebar({
                 <circle cx="16" cy="15" r="3" />
                 <path d="M16 13.5V15l1 1" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
-              <TodoOverdueBadge />
+              <TodoDueBadge />
             </span>
           </button>
           <button

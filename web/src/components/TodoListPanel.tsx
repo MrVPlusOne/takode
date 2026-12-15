@@ -34,7 +34,7 @@ import { TodoItemSheet } from "./TodoInlineLink.js";
 import { TodoStatusCircle } from "./TodoItemDesktopLayout.js";
 import { activeTodoCategories, TodoManagementDrawer } from "./TodoManagementDrawer.js";
 import { TodoQuestChips } from "./TodoQuestChips.js";
-import { useTodoDueNow } from "./todo-due-clock.js";
+import { countTodoDueUrgency, useTodoDueNow } from "./todo-due-clock.js";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu.js";
 import { selectedTextWithin } from "../utils/selection-text.js";
 import { todoRowMenuItems } from "./todo-row-menu.js";
@@ -843,7 +843,7 @@ export function TodoListPanel() {
           {shownCategories.map((category) => {
             const items = activeGroupByCategory.get(category.id)?.items ?? [];
             const hidden = isCollapsed(category.id);
-            const overdueCount = hidden ? items.filter((item) => isTodoOverdue(item, now)).length : 0;
+            const due = hidden ? countTodoDueUrgency(items, now) : null;
             // Move up/down step past neighbors hidden by a search too, as the stored order has them.
             const index = categories.findIndex((candidate) => candidate.id === category.id);
             const previous = categories[index - 1];
@@ -903,7 +903,8 @@ export function TodoListPanel() {
                     setCategoryDrop(null);
                   }}
                 >
-                  {overdueCount > 0 && <span className="text-[11px] text-cc-error">{overdueCount} overdue</span>}
+                  {!!due?.overdue && <span className="text-[11px] text-cc-error">{due.overdue} overdue</span>}
+                  {!!due?.today && <span className="text-[11px] text-cc-error">{due.today} due today</span>}
                 </SectionHeader>
                 {!hidden && <div>{items.map((item) => renderRow(item, items))}</div>}
                 {dropTarget?.categoryId === category.id && !dropTarget.itemId && <TodoDropPlaceholder />}

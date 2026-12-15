@@ -24,15 +24,32 @@ export function isValidTodoDue(value: unknown): value is string {
  */
 export function todoDueDeadline(due: string): number {
   const [datePart, timePart] = due.split("T");
-  const [year, month, day] = datePart!.split("-").map(Number);
-  if (timePart) {
-    const [hour, minute] = timePart.split(":").map(Number);
-    return new Date(year!, month! - 1, day!, hour, minute).getTime();
-  }
-  return new Date(year!, month! - 1, day! + 1).getTime();
+  if (!timePart) return dueDay(datePart!, 1);
+  const [hour, minute] = timePart.split(":").map(Number);
+  return dueDay(datePart!, 0, hour, minute);
+}
+
+/**
+ * How pressing a current Todo or Doing item's due date is: `overdue` once its deadline passes, `today`
+ * from the start of its due day until then (a to-do due at 5 PM counts from the morning), otherwise
+ * null. Done and archived items have none.
+ */
+export function todoDueUrgency(
+  item: Pick<TodoItem, "due" | "status" | "archivedAt">,
+  now = Date.now(),
+): "overdue" | "today" | null {
+  if (!item.due || item.status === "done" || item.archivedAt) return null;
+  if (now >= todoDueDeadline(item.due)) return "overdue";
+  return now >= dueDay(item.due.split("T")[0]!) ? "today" : null;
 }
 
 /** Only current Todo and Doing items can be overdue; Done and archived items never are. */
 export function isTodoOverdue(item: Pick<TodoItem, "due" | "status" | "archivedAt">, now = Date.now()): boolean {
-  return !!item.due && item.status !== "done" && !item.archivedAt && now >= todoDueDeadline(item.due);
+  return todoDueUrgency(item, now) === "overdue";
+}
+
+/** A local time on a `YYYY-MM-DD` date, `addDays` later; `Date` rolls month and year ends over. */
+function dueDay(datePart: string, addDays = 0, hour = 0, minute = 0): number {
+  const [year, month, day] = datePart.split("-").map(Number);
+  return new Date(year!, month! - 1, day! + addDays, hour, minute).getTime();
 }
