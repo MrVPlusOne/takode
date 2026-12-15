@@ -697,8 +697,10 @@ async function launchChrome(explicit?: string): Promise<ChromeConnection> {
     killOnExit();
     void removeChromeProfile(profile).catch(() => undefined);
   };
+  // A busy machine can take well over 10 s to open the DevTools port; wait as long as the start budget allows.
+  const deadline = Date.now() + CHROME_START_BUDGET_MS;
   let port = "";
-  for (let attempt = 0; attempt < 100 && !port; attempt++) {
+  while (!port && Date.now() < deadline) {
     await sleep(100);
     if (child.exitCode !== null) break;
     const file = await readFile(join(profile, "DevToolsActivePort"), "utf8").catch(() => "");
