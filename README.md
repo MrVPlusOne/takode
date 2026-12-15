@@ -3,7 +3,7 @@
 </p>
 
 <h1 align="center">Takode</h1>
-<p align="center"><strong>Lead a team of Claude Code and Codex agents, not a wall of chats.</strong></p>
+<p align="center"><strong>Lead a team of Claude Code, Codex and Antigravity agents, not a wall of chats.</strong></p>
 <p align="center">
   <a href="#quick-start"><strong>Quick Start</strong></a> ·
   <a href="docs/remote-hosts.md">Other machines</a> ·
@@ -18,7 +18,7 @@
 
 In Takode you talk to a few leader sessions. They turn your requests into quests, run workers in parallel, decide what waits for what, land the changes, and come back only with decisions and results. Every quest leaves a record, and what the agents learn goes into a memory they read next time.
 
-Running several coding agents side by side is no longer rare: plenty of apps give you parallel sessions, git worktrees, a diff view and your phone. Takode has all of that, and it runs the real Claude Code and Codex CLIs, so you keep their models, tools and behavior. What it adds is what a team of agents needs to keep working on one project for weeks without you holding it together:
+Running several coding agents side by side is no longer rare: plenty of apps give you parallel sessions, git worktrees, a diff view and your phone. Takode has all of that, and it runs the real Claude Code, Codex and Antigravity CLIs, so you keep their models, tools and behavior. What it adds is what a team of agents needs to keep working on one project for weeks without you holding it together:
 
 - **Leaders run the work.** A leader files each request as a quest, picks or starts a worker, queues a batch with its dependencies, reviews what comes back, and asks you only when the call is yours.
 - **Every piece of work leaves a record.** Each quest keeps what was asked, what was decided, its commits and a final summary, so "why did we do it this way?" has an answer months later.
@@ -58,7 +58,7 @@ A leader does more than hand out tasks: it manages a team over time.
 - **A Work Board for batches.** Hand a leader a list of tasks. It queues them, holds each one until a worker is free or the quests it depends on are done, then starts it.
 - **It hears everything its workers do.** When a worker finishes a turn, asks a question or stalls, its leader is told. It checks the result, sends the worker back when something is missing, and moves the quest on.
 - **Workers keep their context.** A leader can give a follow-up to the worker that already knows the code instead of starting from scratch.
-- **Jump in any time.** Every worker is an ordinary Claude Code or Codex session you can open to inspect what it is doing and steer it directly. Or reply in the quest's thread and the leader passes it on with the context the worker needs.
+- **Jump in any time.** Every worker is an ordinary Claude Code, Codex or Antigravity session you can open to inspect what it is doing and steer it directly. Or reply in the quest's thread and the leader passes it on with the context the worker needs.
 
 <p align="center">
   <img src="docs/screenshots/readme-work-board.jpg" alt="A leader's Work Board: one quest in Memory and two in Work with their workers, and four queued quests that each wait for another quest" width="90%" />
@@ -151,7 +151,7 @@ Takode runs on your own machines and works with their local project directories.
 
 ## Quick Start
 
-**Requirements:** [Bun](https://bun.sh) and either [Claude Code](https://docs.anthropic.com/en/docs/claude-code) or [Codex](https://github.com/openai/codex) CLI installed and already authenticated.
+**Requirements:** [Bun](https://bun.sh) and either [Claude Code](https://docs.anthropic.com/en/docs/claude-code) or [Codex](https://github.com/openai/codex) CLI installed and already authenticated, or [Antigravity](docs/antigravity.md) with a GitHub Copilot plan that offers Gemini models.
 
 ```bash
 git clone https://github.com/MrVPlusOne/takode.git
