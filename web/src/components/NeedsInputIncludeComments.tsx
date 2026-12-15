@@ -5,22 +5,23 @@ import { useComposerComments, useComposerTarget } from "./composer-target.js";
 
 /**
  * The user's pending conversation comments (the composer draft's unsent comments) that a needs-input reply
- * can carry, as the composer's send does. Nothing is included until the user checks the card's box; the
- * comments are read at send time, and only the ones actually sent leave the draft, so comments added while
- * the reply is on its way stay pending.
+ * can carry, as the composer's send does. The card's box starts checked, because the user almost always wants
+ * their comments sent with the reply; unchecking it sends the answer alone. The comments are read at send
+ * time, and only the ones actually sent leave the draft, so comments added while the reply is on its way
+ * stay pending.
  */
 export function usePendingReplyComments(sessionId: string | undefined) {
   // The comments the composer of the conversation the card is in shows (a side chat's, or the main one's
   // in the thread it is on).
   const draftKey = useComposerTarget(sessionId ?? "");
   const comments = useComposerComments(sessionId);
-  const [checked, setChecked] = useState(false);
+  const [checked, setChecked] = useState(true);
   const include = checked && comments.length > 0;
 
-  /** After the reply arrived: drop the comments it carried from the draft and clear the box. */
+  /** After the reply arrived: drop the comments it carried from the draft and check the box again. */
   const retire = useCallback(
     (sent: readonly ConversationAnnotation[] | undefined) => {
-      setChecked(false);
+      setChecked(true);
       if (!sessionId || !sent?.length) return;
       const ids = new Set(sent.map((comment) => comment.id));
       const state = useStore.getState();

@@ -89,20 +89,36 @@ describe("needs-input card: include my pending comments", () => {
     expect(screen.getByRole("checkbox", { name: "Include my 2 comments" })).toBeInTheDocument();
   });
 
-  it("leaves the box clear by default: only the answer is sent and the comments stay pending", async () => {
-    // The user asked for an opt-in: answering a card must not silently consume comments drafted for later.
+  it("starts checked, so the answer carries the comments by default", async () => {
+    // The user almost always wants their comments sent with the reply, so the box starts checked.
     vi.mocked(api.sendNeedsInputResponse).mockResolvedValue({ ok: true } as never);
     setPendingComments([comment("a"), comment("b")]);
     const reply = renderCard();
 
-    expect(screen.getByRole("checkbox", { name: "Include my 2 comments" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Include my 2 comments" })).toBeChecked();
+    await act(async () => fireEvent.click(reply));
+
+    expect(vi.mocked(api.sendNeedsInputResponse).mock.calls[0][2]).toMatchObject({
+      annotations: [comment("a"), comment("b")],
+    });
+    expect(draftComments()).toEqual([]);
+  });
+
+  it("sends only the answer when the user unchecks the box, keeping the comments pending", async () => {
+    vi.mocked(api.sendNeedsInputResponse).mockResolvedValue({ ok: true } as never);
+    setPendingComments([comment("a"), comment("b")]);
+    const reply = renderCard();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Include my 2 comments" }));
     await act(async () => fireEvent.click(reply));
 
     expect(vi.mocked(api.sendNeedsInputResponse).mock.calls[0][2]).not.toHaveProperty("annotations");
     expect(draftComments()).toEqual(["a", "b"]);
+    // The box returns to its default after a send, so the next reply includes comments again.
+    expect(screen.getByRole("checkbox", { name: "Include my 2 comments" })).toBeChecked();
   });
 
-  it("sends the checked comments with the answer and retires only those it sent", async () => {
+  it("retires only the comments the answer sent", async () => {
     // Comments added while the reply is on its way were not sent, so they must stay pending; the draft's
     // typed text is untouched because only the comments went with the answer.
     let resolve!: (value: unknown) => void;
@@ -110,7 +126,6 @@ describe("needs-input card: include my pending comments", () => {
     setPendingComments([comment("a")]);
     const reply = renderCard();
 
-    fireEvent.click(screen.getByRole("checkbox", { name: "Include my 1 comment" }));
     fireEvent.click(reply);
     expect(vi.mocked(api.sendNeedsInputResponse).mock.calls[0][2]).toMatchObject({
       content: expect.stringContaining("yes"),
@@ -122,8 +137,8 @@ describe("needs-input card: include my pending comments", () => {
 
     expect(draftComments()).toEqual(["late"]);
     expect(useStore.getState().composerDrafts.get(SESSION)?.text).toBe("half-typed message");
-    // The box clears after a send, so a later comment is not included unless the user asks again.
-    expect(screen.getByRole("checkbox", { name: "Include my 1 comment" })).not.toBeChecked();
+    // The box stays checked after a send, so the late comment goes with the next reply.
+    expect(screen.getByRole("checkbox", { name: "Include my 1 comment" })).toBeChecked();
   });
 
   it("keeps the comments pending when the reply fails", async () => {
@@ -132,7 +147,6 @@ describe("needs-input card: include my pending comments", () => {
     setPendingComments([comment("a")]);
     const reply = renderCard();
 
-    fireEvent.click(screen.getByRole("checkbox", { name: "Include my 1 comment" }));
     await act(async () => fireEvent.click(reply));
 
     expect(screen.getByRole("alert")).toHaveTextContent("Reply failed.");
