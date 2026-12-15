@@ -10,7 +10,9 @@ import { SidebarLockToggle } from "../SidebarFold.js";
 import { SidebarTitleRow } from "../SidebarTitleRow.js";
 import { SidebarGlobalSearch } from "../SidebarGlobalSearch.js";
 import { Card, PlaygroundSectionGroup, Section } from "./shared.js";
-import { YourMoveChipView, YourMoveNoteHeader } from "../YourMoveRows.js";
+import { YourMoveNoteHeader } from "../YourMoveRows.js";
+import { TurnThreadStatusFooter } from "../MessageFeedThreadStatus.js";
+import type { LeaderThreadStatus } from "../../../shared/thread-status-marker.js";
 import type { YourMoveItem } from "../../utils/your-move.js";
 
 const NOW = Date.now();
@@ -129,6 +131,18 @@ const YOUR_MOVE = {
  * came due, unread answers by thread (Main and two quests), a watched quest's result, and two
  * threads that are the user's move.
  */
+function readyStatus(threadKey: string, summary: string): LeaderThreadStatus {
+  return {
+    kind: "ready",
+    label: "Thread Ready",
+    threadKey,
+    questId: threadKey,
+    summary,
+    messageId: `mock-ready-${threadKey}`,
+    timestamp: NOW,
+    updatedAt: NOW,
+  };
+}
 const QUEUE = buildNextAttentionQueue({
   needsInput: [
     prompt("playground-attention-leader", "n-1", "Make offline hosts obvious: pick a chip style", 59, "q-2428"),
@@ -274,19 +288,27 @@ export function PlaygroundNextAttentionSection() {
               <AttentionListPill count={2} topKind="your-move" />
             </div>
           </Card>
-          <Card label="Your move on a thread's strip: a quiet chip (icon only on phones) that opens the Scribe's note with Done and Remind me later">
-            <div className="max-w-md space-y-3">
-              <div className="flex min-h-8 items-center gap-1.5 rounded-md border border-cc-border/80 bg-cc-bg/95 px-2.5 py-0.5 text-xs">
-                <span className="font-mono-code text-[12px] text-cc-muted">q-3518</span>
-                <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-cc-fg">
-                  {QUEST_TITLES["q-3518"]}
-                </span>
-                <YourMoveChipView
-                  sessionId="playground-attention-leader"
-                  threadKey="q-3518"
-                  mark={YOUR_MOVE.shown[0]!}
-                />
-              </div>
+          <Card label="Your move at the bottom of a thread, in the Ready chip's place: the Scribe's note, Done on the chip, and a menu with Done and Remind me later; snoozed, it says when it comes back">
+            <div className="max-w-xl space-y-4">
+              <TurnThreadStatusFooter
+                statuses={[readyStatus("q-3518", "Roadmap drafted; pick the first milestone")]}
+                yourMove={{ sessionId: "playground-attention-leader", threadKey: "q-3518", mark: YOUR_MOVE.shown[0]! }}
+                currentThreadKey="q-3518"
+              />
+              <TurnThreadStatusFooter
+                statuses={[]}
+                yourMove={{ sessionId: "playground-attention-leader", threadKey: "q-3490", mark: YOUR_MOVE.shown[1]! }}
+                currentThreadKey="q-3490"
+              />
+              <TurnThreadStatusFooter
+                statuses={[readyStatus("q-2415", "Both guards compared")]}
+                yourMove={{
+                  sessionId: "playground-attention-leader",
+                  threadKey: "q-2415",
+                  mark: YOUR_MOVE.snoozed[0]!,
+                }}
+                currentThreadKey="q-2415"
+              />
               <div className="w-72 rounded-lg border border-cc-border bg-cc-card py-1 shadow-lg">
                 <YourMoveNoteHeader mark={YOUR_MOVE.shown[0]!} />
                 <div className="px-3 py-1.5 text-[12px] text-cc-fg">Done</div>

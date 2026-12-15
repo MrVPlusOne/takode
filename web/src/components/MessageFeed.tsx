@@ -201,6 +201,7 @@ export function MessageFeed({
     setFloatingStatusRunwayHeight,
     handleThreadStatusLayoutContributionChange,
     visibleThreadStatuses,
+    yourMove,
     workerPreviewTarget,
     threadStatusLayoutKey,
   } = useMessageFeedStatusLayout(sessionId, normalizedThreadKey);
@@ -1896,6 +1897,7 @@ export function MessageFeed({
                         }
                         pendingUploads={pendingUserUploads}
                         pendingCodexInputs={isCodexSession ? pendingCodexInputs : EMPTY_PENDING_CODEX_INPUTS}
+                        yourMove={yourMove}
                       />
                     </AnswerReferencesContext.Provider>
                   </MessageTimeLabelContext.Provider>

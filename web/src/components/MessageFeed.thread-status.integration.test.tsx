@@ -5,6 +5,9 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import type { LeaderThreadStatus } from "../../shared/thread-status-marker.js";
 import { rememberThreadNumbers, resetThreadNumbersForTest } from "../../shared/topic-thread-key.js";
 import { sendThreadWindowSync } from "../../server/bridge/browser-transport-controller.js";
+import { syncedProjectionEntryId } from "../../shared/synced-projection.js";
+import { LEADER_THREAD_TABS_PROJECTION } from "../../shared/leader-thread-tabs-projection.js";
+import type { YourMoveMark } from "../../shared/your-move.js";
 import { useStore } from "../store.js";
 import type { BrowserIncomingMessage, SessionState } from "../types.js";
 import { createWsMessageHandler } from "../ws-handlers.js";
@@ -178,5 +181,65 @@ describe("thread status delivered with the thread's window", () => {
     expect(changed.thread_status).toBeNull();
     act(() => handleMessage(SESSION_ID, changed));
     expect(screen.queryByLabelText(chipLabel)).toBeNull();
+  });
+});
+
+// While a thread is the user's move (the Scribe's mark), the mark stands in for the thread's Ready
+// chip at the bottom of the feed, with its note and Done. A thread still waiting on work keeps its
+// Waiting chip and shows no mark; All Threads, which mixes threads, shows neither.
+describe("Your move at the bottom of the thread", () => {
+  const ready: LeaderThreadStatus = { ...waiting, kind: "ready", label: "Thread Ready", summary: "numbers in" };
+  const readyLabel = "Thread Ready for thread:t-147: numbers in";
+  const mark: YourMoveMark = { note: "Pick the context cap", setAt: Date.now() - 3_600_000 };
+
+  /** The leader's tab projection carrying the thread's open mark, as the server syncs it. */
+  function setYourMove(yourMove: Record<string, YourMoveMark>) {
+    const entryId = syncedProjectionEntryId(LEADER_THREAD_TABS_PROJECTION, SESSION_ID);
+    const value = {
+      currentQuestStateVersion: 1,
+      tabState: null,
+      tabs: [],
+      mainAttention: { needsInput: false, mutedNeedsInput: false, reviewUnread: false, updatedAt: 0, changedAt: 0 },
+      threadStatuses: {},
+      activePhaseSummary: [],
+      yourMove,
+    };
+    useStore.setState((state) => ({
+      syncedProjectionKeys: new Set([...state.syncedProjectionKeys, entryId]),
+      syncedProjectionValues: new Map([...state.syncedProjectionValues, [entryId, value]]),
+    }));
+  }
+
+  it("takes the Ready chip's place, and Ready comes back when the mark ends", () => {
+    act(() => handleMessage(SESSION_ID, serverThreadWindow({ [THREAD_KEY]: ready })));
+    act(() => setYourMove({ [THREAD_KEY]: mark }));
+    render(<MessageFeed sessionId={SESSION_ID} threadKey="t-147" />);
+    expect(screen.getByTestId("your-move-status-note")).toHaveTextContent("Pick the context cap");
+    expect(screen.getByTestId("your-move-chip-done")).toBeInTheDocument();
+    expect(screen.queryByLabelText(readyLabel)).toBeNull();
+
+    act(() => setYourMove({}));
+    expect(screen.queryByTestId("your-move-status-chip")).toBeNull();
+    expect(screen.getByLabelText(readyLabel)).toBeInTheDocument();
+  });
+
+  it("shows on a thread without a status", () => {
+    act(() => handleMessage(SESSION_ID, serverThreadWindow({})));
+    act(() => setYourMove({ [THREAD_KEY]: mark }));
+    render(<MessageFeed sessionId={SESSION_ID} threadKey="t-147" />);
+    expect(screen.getByTestId("your-move-status-chip")).toBeInTheDocument();
+  });
+
+  it("stays hidden while the thread is waiting on work, and in All Threads", () => {
+    act(() => handleMessage(SESSION_ID, serverThreadWindow({ [THREAD_KEY]: waiting })));
+    act(() => setYourMove({ [THREAD_KEY]: mark }));
+    const view = render(<MessageFeed sessionId={SESSION_ID} threadKey="t-147" />);
+    expect(screen.getByLabelText(chipLabel)).toBeInTheDocument();
+    expect(screen.queryByTestId("your-move-status-chip")).toBeNull();
+    view.unmount();
+
+    act(() => handleMessage(SESSION_ID, { type: "leader_thread_status", thread_key: THREAD_KEY, status: ready }));
+    render(<MessageFeed sessionId={SESSION_ID} threadKey="all" />);
+    expect(screen.queryByTestId("your-move-status-chip")).toBeNull();
   });
 });

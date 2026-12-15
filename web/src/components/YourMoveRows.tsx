@@ -4,7 +4,7 @@ import { isTopicViewKey } from "../../shared/topic-thread-key.js";
 import { finishYourMove } from "../api/your-move.js";
 import type { AttentionThreadTitles } from "../hooks/useAttentionThreadTitles.js";
 import { LEADER_LOG_LABEL, MAIN_THREAD_KEY } from "../utils/thread-projection.js";
-import { useThreadYourMove, yourMoveMenuItems, type YourMoveItem } from "../utils/your-move.js";
+import { yourMoveMenuItems, type YourMoveItem } from "../utils/your-move.js";
 import { AttentionRowButton, NextMark } from "./AttentionItemRows.js";
 import { YourMoveIcon } from "./AttentionKind.js";
 import { ContextMenu, useMenuButton } from "./ContextMenu.js";
@@ -126,18 +126,11 @@ export function waitedText(ms: number): string {
 }
 
 /**
- * On the thread's strip while it is the user's move: a quiet chip that opens the Scribe's note with
- * Done and Remind me later, so after reading the user can drop it right where they are. Nothing
- * when the thread has no mark.
+ * At the bottom of the thread while it is the user's move, where the thread's status chip sits: the
+ * Scribe's note in full, with Done right on the chip. The rest of the chip opens the note with Done
+ * and Remind me later. A snoozed mark says when it comes back instead of offering Done.
  */
-export function YourMoveChip({ sessionId, threadKey }: { sessionId: string; threadKey: string }) {
-  const mark = useThreadYourMove(sessionId, threadKey);
-  if (!mark) return null;
-  return <YourMoveChipView sessionId={sessionId} threadKey={threadKey} mark={mark} />;
-}
-
-/** The chip itself, for the Playground. */
-export function YourMoveChipView({
+export function YourMoveStatusChip({
   sessionId,
   threadKey,
   mark,
@@ -149,19 +142,55 @@ export function YourMoveChipView({
   const { menu, toggle, close } = useMenuButton();
   const snoozed = mark.snoozedUntil !== undefined && mark.snoozedUntil > Date.now();
   return (
-    <>
+    <div
+      className="inline-flex max-w-full items-stretch rounded-full border border-cc-border/60 bg-cc-card/70 text-[11px] leading-tight shadow-[0_8px_20px_rgba(0,0,0,0.18)]"
+      data-thread-status-chip="your-move"
+      data-testid="your-move-status-chip"
+    >
       <button
         type="button"
         onClick={toggle}
-        className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-full border border-cc-border px-1.5 text-[11px] font-medium transition-colors hover:bg-cc-hover cursor-pointer max-sm:-my-1 max-sm:h-8 max-sm:min-w-8 max-sm:justify-center ${snoozed ? "text-cc-muted" : "text-cc-fg/80"}`}
+        className="flex min-w-0 cursor-pointer flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-l-full py-1 pl-2.5 pr-2 text-left hover:bg-cc-hover/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cc-primary/50 max-sm:min-h-8"
         aria-label={`Your move: ${mark.note}`}
         aria-expanded={!!menu}
-        title={`Your move: ${mark.note}`}
+        title="Done or Remind me later"
         data-testid="your-move-chip"
       >
-        <YourMoveIcon className="h-3.5 w-3.5 shrink-0" />
-        <span className="max-sm:hidden">Your move</span>
+        <YourMoveIcon className={`h-3 w-3 shrink-0 ${snoozed ? "text-cc-muted" : "text-cc-fg/75"}`} />
+        <span className={`shrink-0 font-medium ${snoozed ? "text-cc-muted" : "text-cc-fg/75"}`}>Your move</span>
+        <span
+          className="min-w-0 basis-full whitespace-normal break-words text-cc-muted/80 sm:basis-auto"
+          data-testid="your-move-status-note"
+        >
+          {mark.note}
+        </span>
       </button>
+      {snoozed ? (
+        <span className="flex shrink-0 items-center border-l border-cc-border/60 px-2.5 text-cc-muted">
+          back {formatSnoozeUntil(mark.snoozedUntil!)}
+        </span>
+      ) : (
+        <button
+          type="button"
+          onClick={() => void finishYourMove(sessionId, threadKey).catch(() => {})}
+          className="flex shrink-0 cursor-pointer items-center gap-1 rounded-r-full border-l border-cc-border/60 pl-2 pr-2.5 font-medium text-cc-fg/75 hover:bg-cc-hover/70 hover:text-cc-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cc-primary/50 max-sm:min-w-[4rem] max-sm:justify-center"
+          aria-label="Done: nothing more to do here"
+          title="Done: read it, nothing more to do here"
+          data-testid="your-move-chip-done"
+        >
+          <svg
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            className="h-3 w-3"
+            aria-hidden="true"
+          >
+            <path d="M3.5 8.5 6.5 11.5 12.5 4.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          Done
+        </button>
+      )}
       {menu && (
         <ContextMenu
           x={menu.x}
@@ -173,7 +202,7 @@ export function YourMoveChipView({
           header={<YourMoveNoteHeader mark={mark} />}
         />
       )}
-    </>
+    </div>
   );
 }
 

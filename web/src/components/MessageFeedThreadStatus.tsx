@@ -3,6 +3,15 @@ import type { LeaderThreadStatus } from "../../shared/thread-status-marker.js";
 import { threadAddress } from "../../shared/topic-thread-key.js";
 import { isAllThreadsKey, normalizeThreadKey } from "../utils/thread-projection.js";
 import { WaitingWorkerPreview, type WaitingWorkerTarget } from "./WaitingWorkerPreview.js";
+import type { YourMoveMark } from "../../shared/your-move.js";
+import { YourMoveStatusChip } from "./YourMoveRows.js";
+
+/** The thread's open Your move mark, as its feed footer shows it. */
+export interface FeedYourMove {
+  sessionId: string;
+  threadKey: string;
+  mark: YourMoveMark;
+}
 
 /** The thread's status as its feed shows it: none in All Threads, which mixes every thread. */
 export function visibleCurrentThreadStatuses(
@@ -98,12 +107,15 @@ function ThreadStatusMetadata({
 
 export function TurnThreadStatusFooter({
   statuses,
+  yourMove = null,
   workerPreviewTarget = null,
   currentThreadKey,
   onSelectThread,
   onLayoutContributionChange,
 }: {
   statuses: LeaderThreadStatus[];
+  /** Takes the Ready chip's place; never set while the thread is waiting (`useMessageFeedStatusLayout`). */
+  yourMove?: FeedYourMove | null;
   workerPreviewTarget?: WaitingWorkerTarget | null;
   currentThreadKey?: string;
   onSelectThread?: (threadKey: string) => void;
@@ -127,7 +139,10 @@ export function TurnThreadStatusFooter({
     if (root.parentElement) observer.observe(root.parentElement);
     if (root.previousElementSibling) observer.observe(root.previousElementSibling);
     return () => observer.disconnect();
-  }, [onLayoutContributionChange, statuses, workerPreviewTarget]);
+  }, [onLayoutContributionChange, statuses, yourMove, workerPreviewTarget]);
+
+  // Your move is a Ready thread's next step, so it stands in for the Ready chip until it ends.
+  const shownStatuses = yourMove ? statuses.filter((status) => status.kind !== "ready") : statuses;
 
   return (
     <div
@@ -136,7 +151,12 @@ export function TurnThreadStatusFooter({
       data-feed-thread-status-footer="true"
       data-testid="turn-thread-status-footer"
     >
-      <ThreadStatusMetadata statuses={statuses} currentThreadKey={currentThreadKey} onSelectThread={onSelectThread} />
+      <ThreadStatusMetadata
+        statuses={shownStatuses}
+        currentThreadKey={currentThreadKey}
+        onSelectThread={onSelectThread}
+      />
+      {yourMove && <YourMoveStatusChip {...yourMove} />}
       {workerPreviewTarget && <WaitingWorkerPreview target={workerPreviewTarget} />}
     </div>
   );

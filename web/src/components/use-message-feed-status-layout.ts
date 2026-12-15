@@ -2,8 +2,9 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type MutableRe
 import { useStore } from "../store.js";
 import { flushSync } from "react-dom";
 import { selectThreadStatus } from "../utils/thread-status-store.js";
-import { normalizeThreadKey } from "../utils/thread-projection.js";
-import { visibleCurrentThreadStatuses } from "./MessageFeedThreadStatus.js";
+import { isAllThreadsKey, normalizeThreadKey } from "../utils/thread-projection.js";
+import { useThreadYourMove } from "../utils/your-move.js";
+import { visibleCurrentThreadStatuses, type FeedYourMove } from "./MessageFeedThreadStatus.js";
 import type { MessageFeedEndSlackProps } from "./MessageFeedEndSlack.js";
 import { useComposerScrollSpace } from "./ComposerFeedLayout.js";
 import { useWaitingWorkerPreviewTarget } from "./WaitingWorkerPreview.js";
@@ -38,6 +39,16 @@ export function useMessageFeedStatusLayout(sessionId: string, currentThreadKey: 
     () => visibleCurrentThreadStatuses(currentThreadStatus, normalizedThreadKey),
     [currentThreadStatus, normalizedThreadKey],
   );
+  // The thread's Your move mark sits with its status, unless the thread is waiting on work: the
+  // user's step comes after the leader's result, so it shows on a Ready thread or one without status.
+  const yourMoveMark = useThreadYourMove(sessionId, normalizedThreadKey);
+  const yourMove = useMemo<FeedYourMove | null>(
+    () =>
+      yourMoveMark && !isAllThreadsKey(normalizedThreadKey) && currentThreadStatus?.kind !== "waiting"
+        ? { sessionId, threadKey: normalizedThreadKey, mark: yourMoveMark }
+        : null,
+    [yourMoveMark, normalizedThreadKey, currentThreadStatus?.kind, sessionId],
+  );
   // The waiting worker's preview lives in the same feed footer as the thread status.
   const workerPreviewTarget = useWaitingWorkerPreviewTarget(sessionId, normalizedThreadKey, visibleThreadStatuses);
   const visibleThreadStatusContentSignature = useMemo(
@@ -48,11 +59,14 @@ export function useMessageFeedStatusLayout(sessionId: string, currentThreadKey: 
             "\u0001",
           ),
         ),
+        yourMove
+          ? `your-move\u0001${yourMove.mark.messageId}\u0001${yourMove.mark.note}\u0001${yourMove.mark.snoozedUntil ?? ""}`
+          : "",
         workerPreviewTarget
           ? `worker-preview\u0001${workerPreviewTarget.sessions.map((session) => session.sessionId).join(",")}\u0001${workerPreviewTarget.waitingOnQuests.join(",")}\u0001${workerPreviewTarget.showActivity}`
           : "",
       ].join("\u0002"),
-    [visibleThreadStatuses, workerPreviewTarget],
+    [visibleThreadStatuses, yourMove, workerPreviewTarget],
   );
   const [floatingStatusHeight, setFloatingStatusHeight] = useState(0);
   const [floatingStatusRunwayHeight, setFloatingStatusRunwayHeight] = useState(0);
@@ -76,7 +90,7 @@ export function useMessageFeedStatusLayout(sessionId: string, currentThreadKey: 
   const threadStatusVisibilityRef = useRef<ReadonlyMap<string, ThreadStatusVisibility>>(new Map());
   const activeThreadStatusScopeRef = useRef<string | null>(null);
   const [, setThreadStatusMeasurementRevision] = useState(0);
-  const threadStatusVisible = visibleThreadStatuses.length > 0 || workerPreviewTarget !== null;
+  const threadStatusVisible = visibleThreadStatuses.length > 0 || yourMove !== null || workerPreviewTarget !== null;
   const previousVisibility = threadStatusVisibilityRef.current.get(statusScope);
   const appearanceEpoch =
     threadStatusVisible && (previousVisibility?.visible !== true || activeThreadStatusScopeRef.current !== statusScope)
@@ -185,6 +199,7 @@ export function useMessageFeedStatusLayout(sessionId: string, currentThreadKey: 
     workerPreviewTarget,
     visibleThreadStatusSignature,
     threadStatusLayoutKey,
+    yourMove,
   };
 }
 
