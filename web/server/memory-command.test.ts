@@ -11,7 +11,8 @@ describe("memory command routing", () => {
       ["catalog"],
       ["catalog", "show", "voice", "--seen", "mem-0123456789"],
       ["--root", "/tmp/m", "catalog", "diff"],
-      ["helpful", "voice/a.md"],
+      ["helpful", "voice/a.md", "--why", "it helped"],
+      ["verify", "voice/a.md", "--why", "still true"],
       ["mv", "a.md", "b.md"],
       ["write", "voice/a.md", "--file", "-"],
       ["rm", "voice/a.md"],
@@ -58,6 +59,12 @@ describe("runMemoryCommand", () => {
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });
   });
+
+  // A folder needs a README description before notes in it can be committed.
+  const voiceReadme = async () => {
+    await mkdir(join(root, "voice"), { recursive: true });
+    await writeFile(join(root, "voice", "README.md"), '---\ndescription: "Read for voice."\n---\n');
+  };
 
   // The command runs inside the server process, so it must report through its result
   // instead of writing to or exiting the process.
@@ -149,6 +156,7 @@ describe("runMemoryCommand", () => {
       });
     const holder = as("session-a");
     const other = as("session-b");
+    await voiceReadme();
 
     expect((await holder(["lock", "acquire", "--owner", "a"])).exitCode).toBe(0);
     // Live holder: another session can neither write, commit nor take the lock.
@@ -188,6 +196,7 @@ describe("runMemoryCommand", () => {
     const current = async () => (await a(["read", "voice/d.md"])).stdout;
 
     // Session A creates the note and commits; its next save from a draft still works.
+    await voiceReadme();
     await a(["lock", "acquire"]);
     expect((await write(a, "One.")).exitCode).toBe(0);
     expect((await commit(a)).exitCode).toBe(0);

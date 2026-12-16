@@ -30,6 +30,7 @@ import { PlaygroundPendingMessageStates } from "./PlaygroundPendingMessageStates
 import {
   PlaygroundCommandFinishedMessage,
   PlaygroundCommandOverrunMessage,
+  PlaygroundMemoryCorrectionMessage,
   PlaygroundMemoryGuardMessage,
   PlaygroundStoppedBackgroundTasksMessage,
   PlaygroundRequestCutMessage,
@@ -752,6 +753,9 @@ export function PlaygroundOverviewSections() {
           </Card>
           <Card label="Memory guard killed a runaway job">
             <PlaygroundMemoryGuardMessage />
+          </Card>
+          <Card label="Memory correction: a note this session read was corrected">
+            <PlaygroundMemoryCorrectionMessage />
           </Card>
           <Card label="Background tasks stopped with the process">
             <PlaygroundStoppedBackgroundTasksMessage />

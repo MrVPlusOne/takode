@@ -1,10 +1,12 @@
 import { createHash } from "node:crypto";
 import { access, mkdir, readdir, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { enclosingNoteFolder, localDate, sizeLabel } from "./memory-repo-layout.js";
 import {
   MEMORY_DESCRIPTION_CHAR_LIMIT,
   type MemoryCatalog,
   type MemoryCatalogEntry,
+  type MemoryFolderInfo,
 } from "./workstream-memory-types.js";
 
 /** Size of the catalog's recent list. */
@@ -14,8 +16,13 @@ const HANDLE_PATTERN = /^mem-[0-9a-f]{10}$/;
 const HANDLE_MAX_IDLE_MS = 30 * 24 * 60 * 60 * 1000;
 /** Evidence records and source digests stay reachable through their folders, not the recent list. */
 const RECENT_LIST_EXCLUDED_TYPES = new Set(["artifact", "reference"]);
+/** A `current` note stays pinned to the recent list while touched within this many days. */
+const CURRENT_PIN_DAYS = 30;
 
 export type MemoryCatalogViewRequest = { mode: "overview" } | { mode: "folder"; folder: string } | { mode: "all" };
+
+/** Per-note use over the last 30 days, shown by `catalog show --all` (see `memory-usage-log.ts`). */
+export type MemoryUsageCounts = ReadonlyMap<string, { reads: number; helpful: number }>;
 
 export interface MemoryCatalogView {
   text: string;
@@ -42,9 +49,9 @@ export interface MemoryViewLine {
 export async function renderMemoryCatalogView(
   catalog: MemoryCatalog,
   request: MemoryCatalogViewRequest,
-  options: { seen?: string; storeHandle?: boolean; machine?: string } = {},
+  options: { seen?: string; storeHandle?: boolean; machine?: string; usage?: MemoryUsageCounts } = {},
 ): Promise<MemoryCatalogView> {
-  const lines = buildViewLines(catalog, request);
+  const lines = buildViewLines(catalog, request, options.usage);
   if (options.machine && request.mode === "overview") lines.splice(1, 0, { text: options.machine });
   return applyMemoryHandle(catalog.repo.root, lines, options);
 }
@@ -78,17 +85,48 @@ export async function applyMemoryHandle(
 export function formatHandleLine(handle: string, omitted: number, unknownHandle?: string): string {
   const unknown = unknownHandle ? `unknown handle ${unknownHandle}; showing full output. ` : "";
   const omittedText = omitted ? `; ${omitted} ${omitted === 1 ? "entry" : "entries"} omitted as already shown` : "";
-  return `[${unknown}memory handle: ${handle}${omittedText}. Pass --seen ${handle} to your next memory read.]`;
+  return `[${unknown}memory handle: ${handle}${omittedText}. Pass --seen ${handle} to your next memory catalog command.]`;
 }
 
-/** Recent list: `current` notes always, then the most recently touched notes, excluding evidence and references. */
-export function selectRecentNotes(entries: MemoryCatalogEntry[], limit = RECENT_NOTE_LIMIT): MemoryCatalogEntry[] {
+/**
+ * Recent list: `current` notes touched in the last 30 days first, then the most recently touched
+ * notes, excluding evidence and references. A `current` note left untouched longer loses its pin
+ * (lint flags it) and competes by date like any other note.
+ */
+export function selectRecentNotes(
+  entries: MemoryCatalogEntry[],
+  limit = RECENT_NOTE_LIMIT,
+  today = localDate(),
+): MemoryCatalogEntry[] {
+  return rankRecentNotes(entries, today)
+    .slice(0, limit)
+    .sort((a, b) => a.path.localeCompare(b.path));
+}
+
+function rankRecentNotes(entries: MemoryCatalogEntry[], today: string): MemoryCatalogEntry[] {
   const byTouched = [...entries].sort((a, b) => b.touched.localeCompare(a.touched) || a.path.localeCompare(b.path));
-  const pinned = byTouched.filter((entry) => entry.type === "current");
+  const pinCutoff = shiftDate(today, -CURRENT_PIN_DAYS);
+  const pinned = byTouched.filter((entry) => entry.type === "current" && entry.touched >= pinCutoff);
+  const pinnedPaths = new Set(pinned.map((entry) => entry.path));
   const eligible = byTouched.filter(
-    (entry) => entry.type !== "current" && !RECENT_LIST_EXCLUDED_TYPES.has(entry.type ?? ""),
+    (entry) => !pinnedPaths.has(entry.path) && !RECENT_LIST_EXCLUDED_TYPES.has(entry.type ?? ""),
   );
-  return [...pinned, ...eligible].slice(0, limit).sort((a, b) => a.path.localeCompare(b.path));
+  return [...pinned, ...eligible];
+}
+
+/** One recent-list item: a note, or a note folder standing for its notes. */
+type RecentItem = { entry: MemoryCatalogEntry } | { folder: MemoryFolderInfo; changed: MemoryCatalogEntry };
+
+/** The recent list with each note folder collapsed to one item, named by its most recently touched note. */
+function selectRecentItems(catalog: MemoryCatalog, today = localDate()): RecentItem[] {
+  const items = new Map<string, RecentItem>();
+  for (const entry of rankRecentNotes(catalog.entries, today)) {
+    if (items.size >= RECENT_NOTE_LIMIT) break;
+    const folder = enclosingNoteFolder(entry.path, catalog.folders);
+    const key = folder ? `${folder.path}/` : entry.path;
+    if (!items.has(key)) items.set(key, folder ? { folder, changed: latestNoteIn(catalog, folder) } : { entry });
+  }
+  return [...items.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, item]) => item);
 }
 
 export function clipDescription(description: string): string {
@@ -99,16 +137,22 @@ export function clipDescription(description: string): string {
 
 /**
  * One catalog line per note: `path: description`, with a `[machines]` tag after the path when
- * the note was not written on `defaultMachine` alone (see `defaultNoteMachine`).
+ * the note was not written on `defaultMachine` alone (see `defaultNoteMachine`), and its size
+ * when `details` asks for it (folder listings, where readers choose what to open).
  */
 export function noteViewLine(
   entry: MemoryCatalogEntry,
   contentHash: string | undefined,
   defaultMachine?: string,
+  details: { size?: boolean; usage?: { reads: number; helpful: number } } = {},
 ): MemoryViewLine {
   const tag = machineTag(entry, defaultMachine);
+  const facts = [
+    details.size && entry.chars !== undefined ? sizeLabel(entry.chars) : "",
+    details.usage ? usageText(details.usage) : "",
+  ].filter(Boolean);
   return {
-    text: `${entry.path}${tag}: ${clipDescription(entry.description)}`,
+    text: `${entry.path}${tag}${facts.length ? ` (${facts.join("; ")})` : ""}: ${clipDescription(entry.description)}`,
     key: entry.path,
     // The tag depends on the repo's default machine too, so a changed tag is shown again.
     version: (contentHash ?? entry.description).slice(0, 16) + tag,
@@ -148,24 +192,42 @@ export function machineTag(entry: MemoryCatalogEntry, defaultMachine: string | u
   return machines.length ? ` [${machines.join(", ")}]` : " [unknown machine]";
 }
 
-function buildViewLines(catalog: MemoryCatalog, request: MemoryCatalogViewRequest): MemoryViewLine[] {
+function buildViewLines(
+  catalog: MemoryCatalog,
+  request: MemoryCatalogViewRequest,
+  usage?: MemoryUsageCounts,
+): MemoryViewLine[] {
   const hashes = catalog.contentHashes ?? {};
   const defaultMachine = defaultNoteMachine(catalog.entries);
   const note = (entry: MemoryCatalogEntry) => noteViewLine(entry, hashes[entry.path], defaultMachine);
   if (request.mode === "all") {
+    const counts = (path: string) => usage?.get(path) ?? { reads: 0, helpful: 0 };
     return [
-      { text: `Memory repo: ${catalog.repo.root} (${plural(catalog.entries.length, "note")})` },
+      {
+        text: `Memory repo: ${catalog.repo.root} (${plural(catalog.entries.length, "note")}${usage ? "; reads and helpful marks over the last 30 days" : ""})`,
+      },
       ...defaultMachineLine(defaultMachine),
-      ...catalog.entries.map(note),
+      ...catalog.entries.map((entry) =>
+        noteViewLine(entry, hashes[entry.path], defaultMachine, {
+          size: true,
+          ...(usage ? { usage: counts(entry.path) } : {}),
+        }),
+      ),
     ];
   }
   if (request.mode === "folder") {
-    const [folderLine, ...rest] = buildFolderLines(catalog, request.folder, note);
+    const [folderLine, ...rest] = buildFolderLines(catalog, request.folder, defaultMachine);
     return [folderLine, ...defaultMachineLine(defaultMachine), ...rest];
   }
 
-  const recent = selectRecentNotes(catalog.entries);
-  const recentPaths = new Set(recent.map((entry) => entry.path));
+  const recent = selectRecentItems(catalog);
+  const recentPaths = new Set(
+    recent.flatMap((item) =>
+      "entry" in item
+        ? [item.entry.path]
+        : catalog.entries.filter((entry) => entry.path.startsWith(`${item.folder.path}/`)).map((entry) => entry.path),
+    ),
+  );
   const topFolders = catalog.folders.filter((folder) => !folder.path.includes("/"));
   const unfiled = catalog.entries.filter((entry) => !entry.folder);
   const lines: MemoryViewLine[] = [
@@ -178,9 +240,14 @@ function buildViewLines(catalog: MemoryCatalog, request: MemoryCatalogViewReques
   lines.push(...defaultMachineLine(defaultMachine));
   if (recent.length) {
     lines.push({
-      text: `Recently updated notes (${recent.length} of ${catalog.entries.length}). Before relying on memory, also list every folder that matches your task:`,
+      text: `Recently updated notes (${recent.length} of ${catalog.entries.length}; a note folder counts once). Before relying on memory, also list every folder that matches your task:`,
     });
-    lines.push(...recent.map(note), { text: "" });
+    for (const item of recent) {
+      lines.push(
+        "entry" in item ? note(item.entry) : recentNoteFolderLine(catalog, item.folder, item.changed, defaultMachine),
+      );
+    }
+    lines.push({ text: "" });
   }
   if (topFolders.length) {
     lines.push({ text: "Folders (list one with `memory catalog show <folder>`):" });
@@ -205,27 +272,112 @@ function buildViewLines(catalog: MemoryCatalog, request: MemoryCatalogViewReques
   return lines;
 }
 
-function buildFolderLines(
-  catalog: MemoryCatalog,
-  folderPath: string,
-  note: (entry: MemoryCatalogEntry) => MemoryViewLine,
-): MemoryViewLine[] {
+/**
+ * Listing of one folder. A topic folder lists its notes and subfolders with their sizes, a note
+ * folder showing as one line. A note folder lists the tree of its notes, nested note folders
+ * expanded, generated from each note's description.
+ */
+function buildFolderLines(catalog: MemoryCatalog, folderPath: string, defaultMachine?: string): MemoryViewLine[] {
   const path = folderPath.replace(/^\/+|\/+$/g, "");
   const folder = catalog.folders.find((item) => item.path === path);
   if (!folder) {
     const known = catalog.folders.filter((item) => !item.path.includes("/")).map((item) => item.path);
     throw new Error(`No memory folder "${path}". Top-level folders: ${known.join(", ") || "(none)"}`);
   }
+  if (folder.kind === "note") return noteFolderTreeLines(catalog, folder, defaultMachine);
+  const hashes = catalog.contentHashes ?? {};
   const lines: MemoryViewLine[] = [
     {
       text: `${folder.path}/ (${plural(folder.noteCount, "note")}): ${folder.description || "(no README description)"}`,
     },
   ];
   for (const subfolder of catalog.folders.filter((item) => folder.subfolders.includes(item.path))) {
-    lines.push(folderViewLine(subfolder));
+    lines.push(subfolder.kind === "note" ? noteFolderViewLine(subfolder) : folderViewLine(subfolder));
   }
-  lines.push(...catalog.entries.filter((entry) => entry.folder === folder.path).map(note));
+  lines.push(
+    ...catalog.entries
+      .filter((entry) => entry.folder === folder.path)
+      .map((entry) => noteViewLine(entry, hashes[entry.path], defaultMachine, { size: true })),
+  );
   return lines;
+}
+
+/**
+ * A note folder's generated index: its own line, then a tree of its notes (type, size, date and
+ * description each) with nested note folders expanded under their own line.
+ */
+function noteFolderTreeLines(
+  catalog: MemoryCatalog,
+  folder: MemoryFolderInfo,
+  defaultMachine = defaultNoteMachine(catalog.entries),
+): MemoryViewLine[] {
+  const hashes = catalog.contentHashes ?? {};
+  const lines: MemoryViewLine[] = [noteFolderViewLine(folder)];
+  const walk = (current: MemoryFolderInfo, indent: string) => {
+    const children: ({ entry: MemoryCatalogEntry } | { folder: MemoryFolderInfo })[] = [
+      ...catalog.entries.filter((entry) => entry.folder === current.path).map((entry) => ({ entry })),
+      ...catalog.folders.filter((item) => current.subfolders.includes(item.path)).map((item) => ({ folder: item })),
+    ].sort((a, b) => childName(a).localeCompare(childName(b)));
+    children.forEach((child, index) => {
+      const last = index === children.length - 1;
+      const branch = `${indent}${last ? "└─ " : "├─ "}`;
+      if ("folder" in child) {
+        const line = noteFolderViewLine(child.folder);
+        lines.push({
+          ...line,
+          text: `${branch}${child.folder.path.slice(current.path.length + 1)}/${line.text.slice(child.folder.path.length + 1)}`,
+        });
+        walk(child.folder, `${indent}${last ? "   " : "│  "}`);
+        return;
+      }
+      const { entry } = child;
+      const facts = [
+        entry.type ?? "no type",
+        entry.chars !== undefined ? sizeLabel(entry.chars) : "",
+        entry.updated,
+      ].filter(Boolean);
+      lines.push({
+        text: `${branch}${entry.path.slice(current.path.length + 1)}${machineTag(entry, defaultMachine)} (${facts.join(", ")}): ${clipDescription(entry.description)}`,
+        key: entry.path,
+        version: (hashes[entry.path] ?? entry.description).slice(0, 16) + machineTag(entry, defaultMachine),
+      });
+    });
+  };
+  walk(folder, "");
+  return lines;
+}
+
+function childName(child: { entry: MemoryCatalogEntry } | { folder: MemoryFolderInfo }): string {
+  return "entry" in child ? child.entry.path : `${child.folder.path}/`;
+}
+
+/** A note folder as one line in a topic listing: `path/ (note folder, N notes, size): description`. */
+function noteFolderViewLine(folder: MemoryFolderInfo): MemoryViewLine {
+  const description = folder.description ? clipDescription(folder.description) : "(no README description)";
+  return {
+    text: `${folder.path}/ (note folder, ${plural(folder.noteCount, "note")}, ${sizeLabel(folder.chars)}): ${description}`,
+    key: `folder:${folder.path}`,
+    version: folder.version,
+  };
+}
+
+/** A note folder in the recent list, naming the note in it that changed most recently. */
+function recentNoteFolderLine(
+  catalog: MemoryCatalog,
+  folder: MemoryFolderInfo,
+  changed: MemoryCatalogEntry,
+  defaultMachine?: string,
+): MemoryViewLine {
+  const inside = catalog.entries.filter((entry) => entry.path.startsWith(`${folder.path}/`));
+  const machines = [...new Set(inside.flatMap((entry) => entry.machines ?? []))];
+  const tag = machineTag({ machines } as MemoryCatalogEntry, defaultMachine);
+  const changedName = changed.path.slice(folder.path.length + 1);
+  const description = folder.description ? clipDescription(folder.description) : "(no README description)";
+  return {
+    text: `${folder.path}/${tag} (note folder, ${plural(folder.noteCount, "note")}; just changed: ${changedName}): ${description}`,
+    key: `recent-folder:${folder.path}`,
+    version: `${folder.version}:${(catalog.contentHashes?.[changed.path] ?? changed.path).slice(0, 16)}${tag}`,
+  };
 }
 
 function folderViewLine(folder: MemoryCatalog["folders"][number], inRecent?: number): MemoryViewLine {
@@ -240,6 +392,22 @@ function folderViewLine(folder: MemoryCatalog["folders"][number], inRecent?: num
     key: `folder:${folder.path}`,
     version: folder.version,
   };
+}
+
+function usageText(usage: { reads: number; helpful: number }): string {
+  return `${plural(usage.reads, "read")}, ${usage.helpful} helpful`;
+}
+
+/** The note in a folder touched last (ties go to the first path). */
+function latestNoteIn(catalog: MemoryCatalog, folder: MemoryFolderInfo): MemoryCatalogEntry {
+  const inside = catalog.entries.filter((entry) => entry.path.startsWith(`${folder.path}/`));
+  return inside.reduce((latest, entry) => (entry.touched > latest.touched ? entry : latest));
+}
+
+function shiftDate(date: string, days: number): string {
+  const shifted = new Date(`${date}T12:00:00`);
+  shifted.setDate(shifted.getDate() + days);
+  return localDate(shifted);
 }
 
 function plural(count: number, noun: string): string {

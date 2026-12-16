@@ -5,6 +5,7 @@ import * as treeGroupStore from "../tree-group-store.js";
 import type { RouteContext } from "./context.js";
 import { getServerId, getServerSlug } from "../settings-manager.js";
 import type { MemoryServerCommandRequest } from "../../shared/memory-command-transport.js";
+import { MEMORY_CORRECTION_MESSAGE_SOURCE } from "../../shared/memory-correction.js";
 
 interface MemoryIssueCounts {
   errors: number;
@@ -176,6 +177,29 @@ export function createMemoryRoutes(ctx: RouteContext) {
         const id = ctx.resolveId(session);
         const info = id ? ctx.launcher.getSession(id) : undefined;
         return !info || info.state === "exited";
+      },
+      describeSession: (session) => {
+        const id = ctx.resolveId(session);
+        if (!id) return undefined;
+        const info = ctx.launcher.getSession(id);
+        const state = ctx.wsBridge.getSession(id)?.state;
+        const quest = state?.claimedQuestId;
+        const leader = state?.claimedQuestLeaderSessionId;
+        const phase = quest && leader ? ctx.wsBridge.getBoardRow(leader, quest)?.journey?.currentPhaseId : undefined;
+        return {
+          session: id,
+          ...(typeof info?.sessionNum === "number" ? { sessionNum: info.sessionNum } : {}),
+          ...(quest ? { quest } : {}),
+          ...(phase ? { phase } : {}),
+        };
+      },
+      // Only running sessions hear of a correction: a stopped or archived one is not acting on the note now.
+      notifySession: (session, text) => {
+        const id = ctx.resolveId(session);
+        const info = id ? ctx.launcher.getSession(id) : undefined;
+        if (!id || !info || info.archived || info.state === "exited") return false;
+        ctx.wsBridge.injectUserMessage(id, text, MEMORY_CORRECTION_MESSAGE_SOURCE);
+        return true;
       },
       readTextFile: async (path) => {
         const content = files?.[path];

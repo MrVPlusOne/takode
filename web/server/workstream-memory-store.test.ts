@@ -654,7 +654,7 @@ source: [q-1220]
     await writeMemoryFile(
       "current/held.md",
       `
-description: Captures a lock holder case.
+description: Read when checking a lock holder case.
 source:
   - q-1205
 `,
@@ -679,7 +679,7 @@ source:
     await writeMemoryFile(
       "current/takode-memory.md",
       `
-description: Captures live state for the memory implementation.
+description: Read for live state of the memory implementation.
 source:
   - q-1205
 `,

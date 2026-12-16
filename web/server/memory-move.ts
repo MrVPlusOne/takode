@@ -1,6 +1,6 @@
 import { mkdir, readdir, readFile, rename, rmdir, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, normalize, relative } from "node:path";
-import { readHelpfulMarks, setFrontmatterField, writeHelpfulMarks } from "./memory-repo-layout.js";
+import { setFrontmatterField, updateNoteMarks } from "./memory-repo-layout.js";
 import { assertMemoryLockHolder, ensureMemoryRepo, scanMemoryCatalog } from "./workstream-memory-store.js";
 import type { MemoryRepoOptions } from "./workstream-memory-types.js";
 
@@ -53,7 +53,7 @@ export async function moveMemoryNotes(options: MemoryRepoOptions, moves: MemoryM
     await mkdir(dirname(join(repo.root, to)), { recursive: true });
     await rename(join(repo.root, from), join(repo.root, to));
   }
-  await moveHelpfulMarks(repo.root, table);
+  await moveNoteMarks(repo.root, table);
   await removeEmptyFolders(
     repo.root,
     [...table.keys()].map((from) => dirname(from)),
@@ -162,16 +162,18 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-async function moveHelpfulMarks(root: string, table: ReadonlyMap<string, string>): Promise<void> {
-  const marks = await readHelpfulMarks(root);
-  let changed = false;
-  for (const [from, to] of table) {
-    if (!marks[from]) continue;
-    marks[to] = marks[from];
-    delete marks[from];
-    changed = true;
-  }
-  if (changed) await writeHelpfulMarks(root, marks);
+/** Helpful and verified marks follow their notes. */
+async function moveNoteMarks(root: string, table: ReadonlyMap<string, string>): Promise<void> {
+  await updateNoteMarks(root, (marks) => {
+    let changed = false;
+    for (const [from, to] of table) {
+      if (!marks[from]) continue;
+      marks[to] = marks[from];
+      delete marks[from];
+      changed = true;
+    }
+    return changed;
+  });
 }
 
 async function removeEmptyFolders(root: string, folders: string[]): Promise<void> {

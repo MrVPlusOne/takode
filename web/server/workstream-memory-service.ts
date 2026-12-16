@@ -19,8 +19,19 @@ import {
   type MemoryCatalogScanRuntime,
 } from "./workstream-memory-store.js";
 import { keptMemoryCatalog } from "./memory-catalog-cache.js";
-import { renderMemoryCatalogView, type MemoryCatalogViewRequest } from "./memory-catalog-view.js";
-import { localDate, readHelpfulMarks, writeHelpfulMarks } from "./memory-repo-layout.js";
+import {
+  renderMemoryCatalogView,
+  type MemoryCatalogViewRequest,
+  type MemoryUsageCounts,
+} from "./memory-catalog-view.js";
+import {
+  localDate,
+  readHelpfulMarks,
+  readVerifiedMarks,
+  writeHelpfulMarks,
+  writeVerifiedMarks,
+} from "./memory-repo-layout.js";
+import { recordMemoryUsage, type MemoryUsageReader } from "./memory-usage-log.js";
 import { moveMemoryNotes, type MemoryMove } from "./memory-move.js";
 import type { MemoryCommitInput, MemoryLockAcquireInput, MemoryRepoOptions } from "./workstream-memory-types.js";
 
@@ -47,21 +58,54 @@ export class WorkstreamMemoryService {
   }
 
   /** Render a catalog view with handle dedupe and an optional machine line (see `renderMemoryCatalogView`). */
-  async catalogView(request: MemoryCatalogViewRequest, options?: MemoryRepoOptions, seen?: string, machine?: string) {
+  async catalogView(
+    request: MemoryCatalogViewRequest,
+    options?: MemoryRepoOptions,
+    seen?: string,
+    machine?: string,
+    usage?: MemoryUsageCounts,
+  ) {
     const catalog = await scanMemoryCatalog(options);
-    return { catalog, view: await renderMemoryCatalogView(catalog, request, { seen, machine }) };
+    return { catalog, view: await renderMemoryCatalogView(catalog, request, { seen, machine, usage }) };
   }
 
-  /** Record that notes helped today. Marks refresh a note's last-touched date for the recent list. */
-  async markHelpful(paths: string[], options?: MemoryRepoOptions) {
+  /**
+   * Record that notes helped today, and why. Marks refresh a note's last-touched date for the
+   * recent list; the reason and the reader's quest go to the usage log.
+   */
+  async markHelpful(paths: string[], why: string, options?: MemoryRepoOptions, reader?: MemoryUsageReader) {
+    return this.mark("helpful", paths, why, options, reader);
+  }
+
+  /**
+   * Record that someone checked notes still hold, and what they checked, without editing them.
+   * A verified `current` note counts as fresh for lint and the recent list's pins.
+   */
+  async markVerified(paths: string[], why: string, options?: MemoryRepoOptions, reader?: MemoryUsageReader) {
+    return this.mark("verify", paths, why, options, reader);
+  }
+
+  private async mark(
+    kind: "helpful" | "verify",
+    paths: string[],
+    why: string,
+    options?: MemoryRepoOptions,
+    reader?: MemoryUsageReader,
+  ) {
     const catalog = await scanMemoryCatalog(options);
     const known = new Set(catalog.entries.map((entry) => entry.path));
     const unknown = paths.filter((path) => !known.has(path));
     if (unknown.length) throw new Error(`Not a memory note: ${unknown.join(", ")}`);
-    const marks = await readHelpfulMarks(catalog.repo.root);
+    const root = catalog.repo.root;
+    const marks = kind === "helpful" ? await readHelpfulMarks(root) : await readVerifiedMarks(root);
     const today = localDate();
     for (const path of paths) marks[path] = today;
-    await writeHelpfulMarks(catalog.repo.root, marks);
+    await (kind === "helpful" ? writeHelpfulMarks(root, marks) : writeVerifiedMarks(root, marks));
+    const at = new Date().toISOString();
+    await recordMemoryUsage(
+      root,
+      paths.map((path) => ({ at, kind, path, why, ...reader })),
+    );
     return { marked: paths, date: today };
   }
 

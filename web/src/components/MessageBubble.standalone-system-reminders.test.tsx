@@ -9,6 +9,7 @@ import { CLAUDE_REQUEST_CUT_SOURCE, claudeRequestCutNotice } from "../../shared/
 import { formatSlackUpdatesNotice, SLACK_UPDATES_SOURCE } from "../../shared/slack-updates.js";
 import { COMMAND_OVERRUN_MESSAGE_SOURCE, commandOverrunMessage } from "../../shared/command-overrun.js";
 import { formatWaitingCheck, THREAD_WAIT_CHECK_SOURCE } from "../../shared/thread-wait-check.js";
+import { formatMemoryCorrectionNotice, MEMORY_CORRECTION_MESSAGE_SOURCE } from "../../shared/memory-correction.js";
 
 const revertToMessageMock = vi.hoisted(() => vi.fn(async () => ({})));
 const markNotificationDoneMock = vi.hoisted(() => vi.fn(async () => ({})));
@@ -305,6 +306,32 @@ describe("MessageBubble standalone system reminder messages", () => {
 
     fireEvent.click(chip);
     expect(screen.getByText(/nearly out of memory/)).toBeTruthy();
+  });
+
+  it("renders a memory correction as a chip naming the corrected notes", () => {
+    // Another session corrected notes this session read. The chip names the notes so the
+    // reader knows what to re-read; what was corrected and the command stay in the detail.
+    const msg = makeMessage({
+      content: formatMemoryCorrectionNotice({
+        notes: ["port-worktrees/batched-landing-queue.md", "testing/old-gate.md"],
+        removed: ["testing/old-gate.md"],
+        subject: "Landing runs use the full-suite pool",
+        by: "#3901, q-3602",
+      }),
+      agentSource: MEMORY_CORRECTION_MESSAGE_SOURCE,
+    });
+
+    render(<MessageBubble message={msg} showTimestamp={false} />);
+
+    const chip = screen.getByTestId("standalone-system-reminder-chip");
+    expect(chip.getAttribute("data-chip-kind")).toBe("memory-correction");
+    expect(chip.getAttribute("data-chip-tone")).toBe("attention");
+    expect(chip.textContent).toContain("batched-landing-queue.md, old-gate.md");
+    expect(chip.textContent).not.toContain("[Memory correction]");
+    expect(chip.textContent).not.toContain("full-suite pool");
+
+    fireEvent.click(chip);
+    expect(screen.getByText(/full-suite pool/)).toBeTruthy();
   });
 
   it("renders a stopped-background-tasks notice as a chip counting what to resume", () => {

@@ -48,7 +48,9 @@ describe("memory repo health", () => {
     expect(messages.filter((message) => message.startsWith("decisions/:"))).toHaveLength(1);
     const duplicates = issues.filter((issue) => issue.message.startsWith("File name is not unique"));
     expect(duplicates.map((issue) => issue.path).sort()).toEqual(["codex/b.md", "voice/b.md"]);
-    expect(duplicates.every((issue) => issue.blocksCommitOfNote)).toBe(true);
+    // Duplicate names block commits of the duplicated notes; small folders are only advice.
+    expect(duplicates.every((issue) => !issue.advisory)).toBe(true);
+    expect(issues.find((issue) => issue.message.startsWith("Folder has 1 entry"))?.advisory).toBe(true);
   });
 
   it("finds references to moved notes but ignores paths that are not memory notes", () => {
@@ -144,6 +146,8 @@ describe("memory mv", () => {
 
 describe("memory commit stamping", () => {
   it("stamps updated on substantively changed notes only", async () => {
+    await mkdir(join(root, "voice"), { recursive: true });
+    await writeFile(join(root, "voice", "README.md"), '---\ndescription: "Read for voice."\n---\n');
     await note("voice/a.md", 'description: "Read when a."\ntype: decision\nupdated: 2020-01-01');
     await note("voice/b.md", 'description: "Read when b."\ntype: decision\nupdated: 2020-01-01');
     await commitAll("initial");

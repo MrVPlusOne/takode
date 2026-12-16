@@ -116,6 +116,7 @@ describe("memory write and commit stamp the session's machine", () => {
     await writeFile(join(root, "topic", "a.md"), note(["type: knowledge"]));
     await writeFile(join(root, "topic", "README.md"), '---\ndescription: "Read for topic."\n---\n');
     const commit = await run(["commit", "--message", "Add", "--source", "q-1", "--memory-id", "topic/a.md"], "remote");
+    expect(commit.stderr).toBe("");
     expect(commit.exitCode).toBe(0);
     expect(noteMachines(await read("topic/a.md"))).toEqual(["devbox"]);
 

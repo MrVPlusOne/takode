@@ -13,6 +13,12 @@ export const LEGACY_TYPE_FOLDERS = {
 } as const satisfies Record<string, MemoryNoteType>;
 export const MEMORY_COMMIT_OPERATIONS = ["add", "update", "supersede", "repair"] as const;
 export const MEMORY_DESCRIPTION_CHAR_LIMIT = 250;
+/**
+ * Largest note, in characters, including frontmatter. A bigger note must become a note folder:
+ * Claude sessions replace command output over about 30 KB with a short preview, so a note past
+ * this never reaches its reader whole.
+ */
+export const MEMORY_NOTE_CHAR_LIMIT = 24_000;
 
 export type MemoryNoteType = (typeof MEMORY_NOTE_TYPES)[number];
 export type MemoryCommitOperation = (typeof MEMORY_COMMIT_OPERATIONS)[number];
@@ -84,6 +90,10 @@ export interface MemoryCatalogEntry {
   /** Machines the note was written on, as in `MemoryFile.machines`. */
   machines: string[];
   facets: Record<string, string[]>;
+  /** Size of the file in characters, frontmatter included. */
+  chars?: number;
+  /** Latest `memory verify` date (YYYY-MM-DD): someone confirmed the note still holds. */
+  verified?: string;
 }
 
 export interface MemoryFolderInfo {
@@ -95,6 +105,13 @@ export interface MemoryFolderInfo {
   noteCount: number;
   /** Direct subfolder paths. */
   subfolders: string[];
+  /**
+   * `note` when the README says `kind: note`: the folder is one note grown into several files,
+   * shown as a single entry in catalogs. Topic folders and parent groups have no kind.
+   */
+  kind?: "note";
+  /** Characters of every note in this folder and its subfolders. */
+  chars: number;
   /** Internal version of the folder's catalog line, for handle dedupe. */
   version: string;
 }
@@ -180,8 +197,13 @@ export interface MemoryLintIssue {
   path?: string;
   id?: string;
   message: string;
-  /** A per-note rule that blocks only commits that change this note; reported as a warning otherwise. */
-  blocksCommitOfNote?: boolean;
+  /**
+   * Advice that never blocks a commit. Every other warning about a note or folder blocks commits
+   * that change that note or something inside that folder (see `lintMemory`).
+   */
+  advisory?: boolean;
+  /** Notes this issue is about besides `path`, such as the missing target of a link; changing one puts the issue in scope. */
+  relatedPaths?: string[];
 }
 
 export interface MemoryLockInfo {
@@ -219,6 +241,8 @@ export interface MemoryCommitInput extends MemoryRepoOptions {
 export interface MemoryCommitResult {
   committed: boolean;
   sha?: string;
+  /** Notes (not READMEs) the commit changed, added or removed. */
+  changedNotes?: string[];
   message: string;
   status: string;
 }

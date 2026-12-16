@@ -17,6 +17,7 @@ import {
 import { HOST_EXEC_MESSAGE_SOURCE, HOST_EXEC_MESSAGE_TAG } from "../../shared/host-exec.js";
 import { COMMAND_OVERRUN_MESSAGE_SOURCE, COMMAND_OVERRUN_MESSAGE_TAG } from "../../shared/command-overrun.js";
 import { MEMORY_GUARD_MESSAGE_SOURCE, MEMORY_GUARD_MESSAGE_TAG } from "../../shared/memory-guard.js";
+import { MEMORY_CORRECTION_MESSAGE_SOURCE, MEMORY_CORRECTION_MESSAGE_TAG } from "../../shared/memory-correction.js";
 import { stripInlineMarkdown } from "../../shared/markdown-plain-text.js";
 import { SLACK_UPDATES_SOURCE, SLACK_UPDATES_TAG } from "../../shared/slack-updates.js";
 import { CLAUDE_REQUEST_CUT_SOURCE, parseClaudeRequestCutNotice } from "../../shared/claude-request-cut.js";
@@ -33,6 +34,7 @@ export type SystemReminderKind =
   | "command-finished"
   | "command-overrun"
   | "memory-guard"
+  | "memory-correction"
   | "stopped-background-tasks"
   | "request-cut"
   | "slack-updates"
@@ -79,6 +81,7 @@ export function isStandaloneReminderMessage(message: ReminderCandidate): boolean
     sourceId === HOST_EXEC_MESSAGE_SOURCE.sessionId ||
     sourceId === COMMAND_OVERRUN_MESSAGE_SOURCE.sessionId ||
     sourceId === MEMORY_GUARD_MESSAGE_SOURCE.sessionId ||
+    sourceId === MEMORY_CORRECTION_MESSAGE_SOURCE.sessionId ||
     sourceId === STOPPED_BACKGROUND_TASKS_SOURCE.sessionId ||
     sourceId === CLAUDE_REQUEST_CUT_SOURCE.sessionId ||
     sourceId === SLACK_UPDATES_SOURCE.sessionId ||
@@ -120,6 +123,7 @@ export function buildSystemReminderViewModel(message: ReminderCandidate): System
   if (sourceId === HOST_EXEC_MESSAGE_SOURCE.sessionId) return buildCommandFinishedReminder(message.content);
   if (sourceId === COMMAND_OVERRUN_MESSAGE_SOURCE.sessionId) return buildCommandOverrunReminder(message.content);
   if (sourceId === MEMORY_GUARD_MESSAGE_SOURCE.sessionId) return buildMemoryGuardReminder(message.content);
+  if (sourceId === MEMORY_CORRECTION_MESSAGE_SOURCE.sessionId) return buildMemoryCorrectionReminder(message.content);
   if (sourceId === STOPPED_BACKGROUND_TASKS_SOURCE.sessionId)
     return buildStoppedBackgroundTasksReminder(message.content);
   if (sourceId === SLACK_UPDATES_SOURCE.sessionId) return buildSlackUpdatesReminder(message.content);
@@ -277,6 +281,28 @@ function buildMemoryGuardReminder(content: string): SystemReminderViewModel {
     summary: parsed ? parsed[2]! : firstLine,
     ...(parsed ? { meta: parsed[1] } : {}),
     badge: "killed",
+    tone: "attention",
+    detailFacts: [],
+    detailContent: body,
+  };
+}
+
+/**
+ * A memory note this session read was corrected. The first line reads
+ * "[Memory correction] `a/b.md`, `c/d.md` were corrected after you read them: "<what>" (#12, q-3).";
+ * the chip names the notes, and what changed stays in the detail.
+ */
+function buildMemoryCorrectionReminder(content: string): SystemReminderViewModel {
+  const body = content.startsWith(MEMORY_CORRECTION_MESSAGE_TAG)
+    ? content.slice(MEMORY_CORRECTION_MESSAGE_TAG.length).trimStart()
+    : content;
+  const firstLine = body.split(/\r?\n/, 1)[0] ?? "";
+  const notes = [...firstLine.split(" corrected after", 1)[0]!.matchAll(/`([^`]+)`/g)].map((match) => match[1]!);
+  return {
+    kind: "memory-correction",
+    title: "Memory corrected",
+    summary: notes.length > 0 ? notes.map((path) => path.slice(path.lastIndexOf("/") + 1)).join(", ") : firstLine,
+    badge: "re-read",
     tone: "attention",
     detailFacts: [],
     detailContent: body,

@@ -1,11 +1,15 @@
 import { readFile } from "node:fs/promises";
 import { basename, isAbsolute, join, normalize } from "node:path";
 import { renderMemoryCatalogView } from "./memory-catalog-view.js";
-import { isLegacyTypeFolder, localDate } from "./memory-repo-layout.js";
-import type { MemoryCatalog, MemoryLintIssue } from "./workstream-memory-types.js";
+import { isLegacyTypeFolder, laterDate, localDate } from "./memory-repo-layout.js";
+import { MEMORY_NOTE_CHAR_LIMIT, type MemoryCatalog, type MemoryLintIssue } from "./workstream-memory-types.js";
 
 export const FOLDER_MIN_ENTRIES = 5;
 export const FOLDER_MAX_ENTRIES = 25;
+/** A note folder holds at least two notes; one is just a note. */
+export const NOTE_FOLDER_MIN_ENTRIES = 2;
+/** A paragraph or list item longer than this is hard to read and to edit; lint suggests breaking it up. */
+export const LONG_PARAGRAPH_CHARS = 3_000;
 /** Lint warns past ~12k tokens (4 characters per token) so the catalog stays under its ~16k-token target. */
 export const CATALOG_WARN_CHARS = 48_000;
 const CURRENT_STALE_DAYS = 30;
@@ -15,14 +19,15 @@ const MARKDOWN_LINK_TARGET = /\]\(([^)\s]+)\)/g;
 
 /**
  * Repo-wide structure checks that complement per-note schema validation: duplicate names,
- * routing descriptions, folder sizes and READMEs, legacy folders, stale `current` notes,
- * broken links or stale path mentions, and catalog size. Everything is a warning except
- * duplicate names, which block commits of the duplicated notes.
+ * routing descriptions, note sizes, folder sizes, kinds and READMEs, legacy folders, stale
+ * `current` notes, broken links or stale path mentions, and catalog size. All are warnings;
+ * `lintMemory` turns the non-advisory ones about what a commit changes into errors.
  */
 export async function checkMemoryRepoHealth(catalog: MemoryCatalog): Promise<MemoryLintIssue[]> {
   const issues: MemoryLintIssue[] = [];
   const notePaths = new Set(catalog.entries.map((entry) => entry.path));
   const folderPaths = new Set(catalog.folders.map((folder) => folder.path));
+  const noteFolderPaths = new Set(catalog.folders.filter((folder) => folder.kind === "note").map((f) => f.path));
 
   const byName = new Map<string, string[]>();
   for (const entry of catalog.entries)
@@ -32,7 +37,6 @@ export async function checkMemoryRepoHealth(catalog: MemoryCatalog): Promise<Mem
     for (const path of paths) {
       issues.push({
         severity: "warning",
-        blocksCommitOfNote: true,
         path,
         message: `File name is not unique (${paths.join(", ")}); rename one so moved notes stay findable by name.`,
       });
@@ -48,41 +52,25 @@ export async function checkMemoryRepoHealth(catalog: MemoryCatalog): Promise<Mem
         message: 'Description should be a routing line starting "Read when", "Read before" or "Read for".',
       });
     }
-    if (entry.type === "current" && entry.updated && daysBetween(entry.updated, today) > CURRENT_STALE_DAYS) {
+    const confirmed = laterDate(entry.updated, entry.verified ?? "");
+    if (entry.type === "current" && confirmed && daysBetween(confirmed, today) > CURRENT_STALE_DAYS) {
+      issues.push({
+        severity: "warning",
+        advisory: true,
+        path: entry.path,
+        message: `Current note last updated ${confirmed}; refresh it, confirm it with \`memory verify\`, or remove it if the state no longer applies.`,
+      });
+    }
+    if ((entry.chars ?? 0) > MEMORY_NOTE_CHAR_LIMIT) {
       issues.push({
         severity: "warning",
         path: entry.path,
-        message: `Current note last updated ${entry.updated}; refresh it or remove it if the state no longer applies.`,
+        message: `Note has ${entry.chars!.toLocaleString()} characters, over the ${MEMORY_NOTE_CHAR_LIMIT.toLocaleString()} limit; turn it into a note folder (memory skill: "When a note grows too big").`,
       });
     }
   }
 
-  for (const folder of catalog.folders) {
-    if (isLegacyTypeFolder(folder.path)) {
-      issues.push({
-        severity: "warning",
-        path: `${folder.path}/`,
-        message:
-          "Legacy type folder; move its notes into topic folders (see the curation procedure in the memory skill).",
-      });
-      continue;
-    }
-    const entries = catalog.entries.filter((entry) => entry.folder === folder.path).length + folder.subfolders.length;
-    if (entries < FOLDER_MIN_ENTRIES || entries > FOLDER_MAX_ENTRIES) {
-      issues.push({
-        severity: "warning",
-        path: `${folder.path}/`,
-        message: `Folder has ${entries} ${entries === 1 ? "entry" : "entries"}; keep ${FOLDER_MIN_ENTRIES}-${FOLDER_MAX_ENTRIES} (${entries < FOLDER_MIN_ENTRIES ? "merge it into a related folder" : "split it by subject"}).`,
-      });
-    }
-    if (!folder.description) {
-      issues.push({
-        severity: "warning",
-        path: `${folder.path}/`,
-        message: 'Folder has no README.md description ("Read for <subject>: <main subtopics>").',
-      });
-    }
-  }
+  issues.push(...checkFolders(catalog));
 
   const root = catalog.repo.root;
   for (const entry of catalog.entries) {
@@ -92,11 +80,24 @@ export async function checkMemoryRepoHealth(catalog: MemoryCatalog): Promise<Mem
     } catch {
       continue;
     }
-    for (const target of staleMemoryReferences(content, entry.folder, root, notePaths, folderPaths)) {
+    for (const target of staleMemoryReferences(content, entry.folder, root, notePaths, folderPaths, noteFolderPaths)) {
+      const folder = target.replace(/\.md$/, "");
       issues.push({
         severity: "warning",
         path: entry.path,
-        message: `Reference to missing memory note ${target}; point it at the note's current path.`,
+        relatedPaths: [target],
+        message: noteFolderPaths.has(folder)
+          ? `Reference to ${target}, which is now the note folder ${folder}/; point it at the folder or one of its notes.`
+          : `Reference to missing memory note ${target}; point it at the note's current path.`,
+      });
+    }
+    const long = longParagraphLines(content);
+    if (long.length) {
+      issues.push({
+        severity: "warning",
+        advisory: true,
+        path: entry.path,
+        message: `${long.length === 1 ? "A paragraph or list item" : `${long.length} paragraphs or list items`} over ${LONG_PARAGRAPH_CHARS.toLocaleString()} characters (line ${long.join(", ")}); break ${long.length === 1 ? "it" : "them"} up.`,
       });
     }
   }
@@ -109,6 +110,91 @@ export async function checkMemoryRepoHealth(catalog: MemoryCatalog): Promise<Mem
     });
   }
   return issues;
+}
+
+/**
+ * Folder rules. Top-level folders are topic folders (or parent groups of them), holding 5-25
+ * entries; a folder inside a topic folder is a note folder (README `kind: note`) holding 2-25.
+ * A subfolder counts as one entry of its parent.
+ */
+function checkFolders(catalog: MemoryCatalog): MemoryLintIssue[] {
+  const issues: MemoryLintIssue[] = [];
+  const byPath = new Map(catalog.folders.map((folder) => [folder.path, folder]));
+  const directNotes = (path: string) => catalog.entries.filter((entry) => entry.folder === path).length;
+  for (const folder of catalog.folders) {
+    if (isLegacyTypeFolder(folder.path)) {
+      issues.push({
+        severity: "warning",
+        advisory: true,
+        path: `${folder.path}/`,
+        message:
+          "Legacy type folder; move its notes into topic folders (see the curation procedure in the memory skill).",
+      });
+      continue;
+    }
+    const parent = folder.path.includes("/")
+      ? byPath.get(folder.path.slice(0, folder.path.lastIndexOf("/")))
+      : undefined;
+    const isNoteFolder = folder.kind === "note";
+    if (isNoteFolder && !parent) {
+      issues.push({
+        severity: "warning",
+        path: `${folder.path}/`,
+        message:
+          "A note folder belongs inside a topic folder; move it there, or drop `kind: note` to make it a topic folder.",
+      });
+    }
+    if (!isNoteFolder && parent && (parent.kind === "note" || directNotes(parent.path) > 0)) {
+      issues.push({
+        severity: "warning",
+        path: `${folder.path}/`,
+        message: "A folder inside a topic or note folder is a note folder: add `kind: note` to its README.",
+      });
+    }
+    const entries = directNotes(folder.path) + folder.subfolders.length;
+    const min = isNoteFolder ? NOTE_FOLDER_MIN_ENTRIES : FOLDER_MIN_ENTRIES;
+    if (entries < min || entries > FOLDER_MAX_ENTRIES) {
+      const fix =
+        entries < min
+          ? isNoteFolder
+            ? "turn it back into one note"
+            : "merge it into a related folder"
+          : isNoteFolder
+            ? "group its notes into nested note folders, or make it a topic folder"
+            : "split it by subject";
+      issues.push({
+        severity: "warning",
+        // New repos and new folders start small, so only an overfull folder blocks a commit.
+        ...(entries < min ? { advisory: true } : {}),
+        path: `${folder.path}/`,
+        message: `${isNoteFolder ? "Note folder" : "Folder"} has ${entries} ${entries === 1 ? "entry" : "entries"}; keep ${min}-${FOLDER_MAX_ENTRIES} (${fix}).`,
+      });
+    }
+    if (!folder.description) {
+      issues.push({
+        severity: "warning",
+        path: `${folder.path}/`,
+        message: isNoteFolder
+          ? 'Note folder has no README.md description ("Read when/before/for ..." for the whole folder).'
+          : 'Folder has no README.md description ("Read for <subject>: <main subtopics>").',
+      });
+    }
+  }
+  return issues;
+}
+
+/** 1-based numbers of lines longer than `LONG_PARAGRAPH_CHARS`, outside frontmatter and code fences. */
+function longParagraphLines(content: string): number[] {
+  const lines = content.split("\n");
+  const long: number[] = [];
+  let inFence = false;
+  const frontmatterEnd = lines[0] === "---" ? lines.indexOf("---", 1) : -1;
+  lines.forEach((line, index) => {
+    if (index <= frontmatterEnd) return;
+    if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
+    if (!inFence && [...line].length > LONG_PARAGRAPH_CHARS) long.push(index + 1);
+  });
+  return long;
 }
 
 /** Catalog size line for `memory lint`. */
@@ -130,6 +216,7 @@ export function staleMemoryReferences(
   root: string,
   notePaths: ReadonlySet<string>,
   folderPaths: ReadonlySet<string>,
+  noteFolderPaths: ReadonlySet<string> = new Set(),
 ): string[] {
   const missing = new Set<string>();
   const exists = (path: string) => notePaths.has(path) || path === "README.md" || path.endsWith("/README.md");
@@ -160,12 +247,14 @@ export function staleMemoryReferences(
   }
 
   // A plain mention is only treated as stale when a note with that file name exists elsewhere
-  // (it was moved); other paths, such as files inside skills, are not memory references.
+  // (it was moved) or the note became a note folder; other paths, such as files inside
+  // skills, are not memory references.
   const noteNames = new Set([...notePaths].map((path) => path.slice(path.lastIndexOf("/") + 1)));
   for (const match of content.matchAll(PLAIN_PATH_MENTION)) {
     const path = match[1];
     const name = path.slice(path.lastIndexOf("/") + 1);
-    if (isMemoryPath(path) && !exists(path) && noteNames.has(name)) missing.add(path);
+    const grewIntoFolder = noteFolderPaths.has(path.slice(0, -".md".length));
+    if (isMemoryPath(path) && !exists(path) && (noteNames.has(name) || grewIntoFolder)) missing.add(path);
   }
   for (const match of content.matchAll(new RegExp(`${escapeRegExp(rootPrefix)}([\\w./-]+\\.md)`, "g"))) {
     if (!exists(match[1])) missing.add(match[1]);

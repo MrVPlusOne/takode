@@ -81,7 +81,7 @@ describe("memory catalog injection", () => {
     // Every injected catalog is complete and issues a fresh dedupe handle, which is how a new
     // or compacted context restarts dedupe without any per-session server state.
     expect(bundle.content).toMatch(
-      /\[memory handle: mem-[0-9a-f]{10}\. Pass --seen mem-[0-9a-f]{10} to your next memory read\.\]$/,
+      /\[memory handle: mem-[0-9a-f]{10}\. Pass --seen mem-[0-9a-f]{10} to your next memory catalog command\.\]$/,
     );
     expect(bundle.content).toContain("decisions/ (1 note; 1 in recent list)");
 

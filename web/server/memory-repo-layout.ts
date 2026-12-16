@@ -12,9 +12,9 @@ import {
   type MemoryNoteType,
 } from "./workstream-memory-types.js";
 
-const execFileAsync = promisify(execFile);
 const FOLDER_README = "README.md";
 const HELPFUL_MARKS_FILE = "takode-memory-helpful.json";
+const VERIFIED_MARKS_FILE = "takode-memory-verified.json";
 
 /** Markdown files of a memory repo: notes, plus the per-folder README descriptors. */
 export interface MemoryRepoFiles {
@@ -74,7 +74,8 @@ export async function readGitLastCommitDates(root: string, signal?: AbortSignal)
   const dates = new Map<string, string>();
   let stdout: string;
   try {
-    ({ stdout } = await execFileAsync(
+    // Bound on use, not at import: modules that only need the layout helpers load without child_process.
+    ({ stdout } = await promisify(execFile)(
       "git",
       ["--no-optional-locks", "-C", root, "log", "--format=@%ct", "--name-only", "--no-renames"],
       { maxBuffer: 20 * 1024 * 1024, signal },
@@ -95,24 +96,33 @@ export async function readGitLastCommitDates(root: string, signal?: AbortSignal)
 }
 
 /** Latest helpful-mark date per note path. Stored locally under `.git`; never committed. */
-export async function readHelpfulMarks(root: string): Promise<Record<string, string>> {
-  try {
-    const parsed = JSON.parse(await readFile(helpfulMarksPath(root), "utf-8")) as unknown;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-    return Object.fromEntries(
-      Object.entries(parsed as Record<string, unknown>).filter(
-        (entry): entry is [string, string] => typeof entry[1] === "string",
-      ),
-    );
-  } catch {
-    return {};
-  }
+export function readHelpfulMarks(root: string): Promise<Record<string, string>> {
+  return readDateMarks(join(root, ".git", HELPFUL_MARKS_FILE));
 }
 
-export async function writeHelpfulMarks(root: string, marks: Record<string, string>): Promise<void> {
-  const path = helpfulMarksPath(root);
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, JSON.stringify(marks, null, 2), "utf-8");
+export function writeHelpfulMarks(root: string, marks: Record<string, string>): Promise<void> {
+  return writeDateMarks(join(root, ".git", HELPFUL_MARKS_FILE), marks);
+}
+
+/** Latest `memory verify` date per note path, kept beside the helpful marks. */
+export function readVerifiedMarks(root: string): Promise<Record<string, string>> {
+  return readDateMarks(join(root, ".git", VERIFIED_MARKS_FILE));
+}
+
+export function writeVerifiedMarks(root: string, marks: Record<string, string>): Promise<void> {
+  return writeDateMarks(join(root, ".git", VERIFIED_MARKS_FILE), marks);
+}
+
+/**
+ * Apply `change` to both per-note mark files (helpful and verified), writing only the files it
+ * changed. `memory mv` uses it to follow moved notes and `memory rm` to drop removed ones.
+ */
+export async function updateNoteMarks(root: string, change: (marks: Record<string, string>) => boolean): Promise<void> {
+  for (const file of [HELPFUL_MARKS_FILE, VERIFIED_MARKS_FILE]) {
+    const path = join(root, ".git", file);
+    const marks = await readDateMarks(path);
+    if (change(marks)) await writeDateMarks(path, marks);
+  }
 }
 
 /**
@@ -141,11 +151,11 @@ export function laterDate(a: string, b: string): string {
 
 /**
  * Folder summaries for every folder that holds notes or a README. A folder's version covers
- * exactly what its catalog line shows, so a dedupe handle reprints the line when it changes.
+ * exactly what its catalog lines show, so a dedupe handle reprints a line when it changes.
  */
 export function buildMemoryFolderInfos(
   entries: MemoryCatalogEntry[],
-  readmes: Map<string, { description: string }>,
+  readmes: Map<string, { description: string; kind?: "note" }>,
 ): MemoryFolderInfo[] {
   const folders = new Set<string>();
   const addWithAncestors = (folder: string) => {
@@ -157,25 +167,63 @@ export function buildMemoryFolderInfos(
 
   return [...folders].sort().map((path) => {
     const prefix = `${path}/`;
-    const noteCount = entries.filter((entry) => entry.path.startsWith(prefix)).length;
+    const inside = entries.filter((entry) => entry.path.startsWith(prefix));
+    const noteCount = inside.length;
+    const chars = inside.reduce((sum, entry) => sum + (entry.chars ?? 0), 0);
     const subfolders = [...folders].filter(
       (other) => other.startsWith(prefix) && !other.slice(prefix.length).includes("/"),
     );
-    const description = readmes.get(path)?.description ?? "";
+    const readme = readmes.get(path);
+    const description = readme?.description ?? "";
+    const kind = readme?.kind;
     const version = createHash("sha256")
-      .update(JSON.stringify([description, noteCount, subfolders]))
+      .update(JSON.stringify([description, noteCount, subfolders, kind ?? "", kind ? sizeLabel(chars) : ""]))
       .digest("hex")
       .slice(0, 16);
-    return { path, description, noteCount, subfolders, version };
+    return { path, description, noteCount, subfolders, ...(kind ? { kind } : {}), chars, version };
   });
+}
+
+/**
+ * The outermost note folder holding `path` (a note or folder path), or undefined when none does.
+ * Notes inside a note folder belong to it, including notes in note folders nested in it.
+ */
+export function enclosingNoteFolder(path: string, folders: readonly MemoryFolderInfo[]): MemoryFolderInfo | undefined {
+  const byPath = new Map(folders.map((folder) => [folder.path, folder]));
+  const parts = path.split("/");
+  for (let index = 1; index < parts.length; index++) {
+    const folder = byPath.get(parts.slice(0, index).join("/"));
+    if (folder?.kind === "note") return folder;
+  }
+  return undefined;
+}
+
+/** A note's size for catalog lines, in thousands of characters: "12 KB", or "<1 KB". */
+export function sizeLabel(chars: number): string {
+  return chars < 500 ? "<1 KB" : `${Math.round(chars / 1000)} KB`;
 }
 
 export function repoRelativePath(root: string, path: string): string {
   return relative(root, path).split(sep).join("/");
 }
 
-function helpfulMarksPath(root: string): string {
-  return join(root, ".git", HELPFUL_MARKS_FILE);
+async function readDateMarks(path: string): Promise<Record<string, string>> {
+  try {
+    const parsed = JSON.parse(await readFile(path, "utf-8")) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    return Object.fromEntries(
+      Object.entries(parsed as Record<string, unknown>).filter(
+        (entry): entry is [string, string] => typeof entry[1] === "string",
+      ),
+    );
+  } catch {
+    return {};
+  }
+}
+
+async function writeDateMarks(path: string, marks: Record<string, string>): Promise<void> {
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, JSON.stringify(marks, null, 2), "utf-8");
 }
 
 async function collectMarkdown(root: string, dir: string, files: MemoryRepoFiles): Promise<void> {

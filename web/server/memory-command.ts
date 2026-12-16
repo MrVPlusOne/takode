@@ -5,18 +5,38 @@ import {
   defaultNoteMachine,
   machineTag,
   noteViewLine,
+  renderMemoryCatalogView,
   type MemoryViewLine,
 } from "./memory-catalog-view.js";
 import { memoryHealthSummary } from "./memory-repo-health.js";
+import { noteFolder } from "./memory-repo-layout.js";
 import { machineContextForSession, sessionMachineName } from "./remote-host/machines.js";
 import { parseMovePlan } from "./memory-move.js";
 import { forgetKeptMemoryCatalogs } from "./memory-catalog-cache.js";
-import { grepMemoryNotes, readMemoryNotes, removeMemoryNote, writeMemoryNote } from "./memory-note-files.js";
+import {
+  grepMemoryNotes,
+  noteVersion,
+  readMemoryNotes,
+  removeMemoryNote,
+  writeMemoryNote,
+} from "./memory-note-files.js";
+import { memoryCorrectionNotices } from "./memory-correction-notices.js";
+import {
+  daysAgoIso,
+  readMemoryUsage,
+  recordMemoryUsage,
+  usageCounts,
+  type MemoryUsageReader,
+} from "./memory-usage-log.js";
+import { isIssueInScope, memoryLintScope } from "./workstream-memory-store.js";
 import {
   MEMORY_COMMIT_OPERATIONS,
   MEMORY_DESCRIPTION_CHAR_LIMIT,
+  MEMORY_NOTE_CHAR_LIMIT,
   MEMORY_NOTE_TYPES,
+  type MemoryCatalog,
   type MemoryCommitOperation,
+  type MemoryLintIssue,
   type MemoryRepoOptions,
 } from "./workstream-memory-types.js";
 
@@ -41,13 +61,19 @@ export interface MemoryCommandContext {
   readOnly?: boolean;
   /** Read a file named on the command line (`mv --plan`, `write --file`); `-` is the caller's stdin. */
   readTextFile: (path: string) => Promise<string>;
+  /** Who a session is (number, claimed quest and its phase), for the usage log. */
+  describeSession?: (session: string) => MemoryUsageReader | undefined;
+  /** Tell a live session something (a memory correction); false when it is not running. */
+  notifySession?: (session: string, text: string) => boolean;
 }
 
 /** Commands that change notes or the dates the catalog shows; injected catalogs are rescanned after them. */
-const CATALOG_CHANGING_COMMANDS = new Set(["write", "rm", "mv", "commit", "helpful"]);
+const CATALOG_CHANGING_COMMANDS = new Set(["write", "rm", "mv", "commit", "helpful", "verify"]);
 const VALUE_OPTIONS = new Set(["--root", "--server-id", "--server-slug", "--session-space"]);
 /** Flags that never take a value, so the next token stays positional. */
 const BOOLEAN_FLAGS = new Set(["--json", "--all", "--no-steal-stale", "--help", "--ignore-case"]);
+/** Window for per-note use counts in `catalog show --all`. */
+const USAGE_COUNT_DAYS = 30;
 
 /**
  * Commands that change the memory repo or its bookkeeping (locks, helpful marks,
@@ -60,6 +86,7 @@ export function isMemoryServerCommand(args: readonly string[]): boolean {
   switch (parsed.command) {
     case "catalog":
     case "helpful":
+    case "verify":
     case "mv":
     case "write":
     case "rm":
@@ -207,11 +234,16 @@ Reading:
   read to leave out entries already shown (they are counted, not listed). Without --seen the output
   is complete. --json prints full machine-readable fields without dedupe.
   read <path>...
-      Print notes in full (repo-relative paths, as the catalog shows them).
+      Print notes in full (repo-relative paths, as the catalog shows them). A folder path prints
+      its listing; a note folder's listing is the index of its notes. Reads are recorded.
   grep <pattern> [<folder-or-note>...] [--ignore-case] [--limit N]
       Matching lines as path:line:text. The pattern is a JavaScript regular expression.
-  helpful <path>...
-      Record that notes helped. A mark counts as touching the note for the recent list.
+  helpful <path>... --why TEXT
+      Record that notes changed what you did, and how. A mark counts as touching the note for the
+      recent list. Don't mark a note only because you edited it.
+  verify <path>... --why TEXT
+      Record that you checked notes still hold, and against what, without editing them. Clears the
+      stale-current-note warning for 30 days.
   repo path
       Print the resolved repo root (on the Takode server's machine).
 
@@ -224,13 +256,16 @@ Writing (hold the lock):
       Delete a note.
   mv <old-path> <new-path> | mv --plan <file>
       Move notes and rewrite every reference to them. A plan has one "old new" pair per line.
-  lint
-      Health check: summary line, then errors and warnings. Commits are blocked only by errors.
+  lint [--all]
+      Health check of your uncommitted changes: problems in the notes you changed and the folders
+      holding them (memory commit refuses until they are fixed), the notes your quest read, and a
+      count of problems elsewhere. --all lists every problem in the repo.
   status | diff
       Pending Git changes.
   commit --message TEXT [--quest q-N] [--session N] [--operation update|repair|...] [--memory-id PATH] [--source REF]
       Commit with provenance trailers. Stamps \`updated:\` on changed notes unless --operation repair
-      (use repair for moves, README edits and description fixes).
+      (use repair for moves, README edits and description fixes). Use --operation supersede when
+      the commit corrects what a note said: sessions that read the old version are told.
 
 Commands run on the Takode server that owns the repo, so they work the same from any machine;
 run them from a Takode session or set COMPANION_PORT to the server's port. Without a server,
@@ -251,6 +286,8 @@ Note frontmatter:
   machines: [name, ...] (machines the note was written on; stamped by memory write and commit)
   source: [q-N]   (quest ID for quest-backed notes; session:<id> only without a quest)
 Notes live in topic folders (5-25 notes each), each with a README.md holding a one-line description.
+A note over ${MEMORY_NOTE_CHAR_LIMIT.toLocaleString("en-US")} characters becomes a note folder: a folder in its topic folder whose README.md
+has the description and \`kind: note\`, holding 2-25 notes (see the memory skill).
 
 Write flow:
   memory lock acquire --owner <session-or-role>
@@ -285,6 +322,9 @@ async function executeMemoryCommand(
       ...(context.readOnly ? { readOnly: true } : {}),
     };
   };
+
+  const reader = (): MemoryUsageReader | undefined =>
+    context.session ? { session: context.session, ...context.describeSession?.(context.session) } : undefined;
 
   if (!command || flag("help") || command === "help") {
     io.print(memoryCommandUsage());
@@ -324,11 +364,21 @@ async function executeMemoryCommand(
       : flag("all")
         ? ({ mode: "all" } as const)
         : ({ mode: "overview" } as const);
+    const usage =
+      request.mode === "all"
+        ? usageCounts(
+            await readMemoryUsage(
+              workstreamMemoryService.resolveRepo(repoOptions()).root,
+              daysAgoIso(USAGE_COUNT_DAYS),
+            ),
+          )
+        : undefined;
     const { catalog, view } = await workstreamMemoryService.catalogView(
       request,
       repoOptions(),
       option("seen"),
       machineContextForSession(context.session) ?? undefined,
+      usage,
     );
     io.print(view.text);
     if (!folder) await workstreamMemoryService.markCatalogSeen(catalog, repoOptions());
@@ -337,12 +387,25 @@ async function executeMemoryCommand(
 
   if (command === "read") {
     const paths = positionals();
-    if (!paths.length) throw new Error("read needs at least one repo-relative note path");
-    const notes = await readMemoryNotes(paths, repoOptions());
-    if (jsonOutput) out(notes);
+    if (!paths.length) throw new Error("read needs at least one repo-relative note or folder path");
+    const results = await readNotesOrFolders(paths, repoOptions());
+    const notes = results.filter((result) => "content" in result) as { path: string; content: string }[];
+    if (!context.readOnly && notes.length) {
+      const at = new Date().toISOString();
+      await recordMemoryUsage(
+        workstreamMemoryService.resolveRepo(repoOptions()).root,
+        notes.map((note) => ({ at, kind: "read", path: note.path, version: noteVersion(note.content), ...reader() })),
+      );
+    }
+    if (jsonOutput) out(results);
     else
       io.print(
-        notes.map((note) => (notes.length > 1 ? `==> ${note.path} <==\n` : "") + note.content.trimEnd()).join("\n\n"),
+        results
+          .map((result) => {
+            const text = "content" in result ? result.content.trimEnd() : result.index;
+            return (results.length > 1 ? `==> ${result.path} <==\n` : "") + text;
+          })
+          .join("\n\n"),
       );
     return 0;
   }
@@ -388,12 +451,26 @@ async function executeMemoryCommand(
     return 0;
   }
 
-  if (command === "helpful") {
+  if (command === "helpful" || command === "verify") {
     const paths = positionals();
-    if (!paths.length) throw new Error("helpful needs at least one repo-relative note path");
-    const result = await workstreamMemoryService.markHelpful(paths, repoOptions());
+    if (!paths.length) throw new Error(`${command} needs at least one repo-relative note path`);
+    const why = option("why")?.trim();
+    if (!why) {
+      throw new Error(
+        command === "helpful"
+          ? '--why is required: say what the note changed in your work, e.g. --why "its release check caught the unsigned build"'
+          : '--why is required: say what you checked, e.g. --why "ports and tmux names match the running setup"',
+      );
+    }
+    const result =
+      command === "helpful"
+        ? await workstreamMemoryService.markHelpful(paths, why, repoOptions(), reader())
+        : await workstreamMemoryService.markVerified(paths, why, repoOptions(), reader());
     if (jsonOutput) out(result);
-    else io.print(`Marked ${result.marked.length} note(s) helpful on ${result.date}.`);
+    else
+      io.print(
+        `Marked ${result.marked.length} note(s) ${command === "helpful" ? "helpful" : "verified"} on ${result.date}.`,
+      );
     return 0;
   }
 
@@ -419,11 +496,18 @@ async function executeMemoryCommand(
     const catalog = await workstreamMemoryService.lint(repoOptions());
     const errors = catalog.issues.filter((issue) => issue.severity === "error").length;
     if (jsonOutput) {
-      out({ ok: !errors, repo: catalog.repo, entries: catalog.entries, issues: catalog.issues });
+      out({
+        ok: !errors,
+        repo: catalog.repo,
+        entries: catalog.entries,
+        issues: catalog.issues,
+        changedPaths: catalog.changedPaths,
+      });
       return errors ? 1 : 0;
     }
     io.print(await memoryHealthSummary(catalog));
-    printIssues(catalog.issues, io);
+    if (flag("all")) printIssues(catalog.issues, io);
+    else await printScopedLint(catalog, reader(), io);
     const warnings = catalog.issues.filter((issue) => issue.severity === "warning").length;
     io.print(
       errors || warnings ? `Memory lint found ${errors} errors and ${warnings} warnings.` : "Memory lint passed.",
@@ -483,8 +567,15 @@ async function executeMemoryCommand(
       sources: [...options("source"), ...parseCsv(option("sources"))],
       machine: sessionMachineName(context.session),
     });
-    if (jsonOutput) out(result);
-    else io.print(result.committed ? `committed ${result.sha}` : result.message);
+    const told =
+      result.committed && parseOperation(option("operation")) === "supersede"
+        ? await sendCorrectionNotices(result, repoOptions(), reader(), context)
+        : 0;
+    if (jsonOutput) out(told ? { ...result, toldSessions: told } : result);
+    else {
+      io.print(result.committed ? `committed ${result.sha}` : result.message);
+      if (told) io.print(`Told ${told} session(s) that read the earlier version.`);
+    }
     return 0;
   }
 
@@ -525,6 +616,132 @@ async function printCatalogDiff(
   }
   const rendered = await applyMemoryHandle(diff.repo.root, lines, { seen: view.seen });
   io.print(rendered.text);
+}
+
+type ReadResult = { path: string; content: string } | { path: string; index: string };
+
+/**
+ * Notes in full; a folder path gives the folder's listing instead (a note folder's is the index
+ * of its notes), and a note that grew into a note folder gives that folder's index, so old
+ * references keep working.
+ */
+async function readNotesOrFolders(paths: string[], options: MemoryRepoOptions): Promise<ReadResult[]> {
+  let catalog: MemoryCatalog | undefined;
+  const folderIndex = async (folder: string) => {
+    catalog ??= await workstreamMemoryService.catalog(options);
+    const { text } = await renderMemoryCatalogView(catalog, { mode: "folder", folder }, { storeHandle: false });
+    // A read is not a catalog listing: no handle to pass on.
+    return text.replace(/\n\[memory handle: [^\n]*\]$/, "");
+  };
+  const results: ReadResult[] = [];
+  for (const path of paths) {
+    const cleaned = path
+      .trim()
+      .replace(/^\.\//, "")
+      .replace(/^\/+|\/+$/g, "");
+    if (!cleaned.endsWith(".md")) {
+      results.push({ path: `${cleaned}/`, index: await folderIndex(cleaned) });
+      continue;
+    }
+    try {
+      results.push(...(await readMemoryNotes([path], options)));
+    } catch (error) {
+      const stem = cleaned.slice(0, -".md".length);
+      catalog ??= await workstreamMemoryService.catalog(options);
+      if (!catalog.folders.some((folder) => folder.path === stem && folder.kind === "note")) throw error;
+      results.push({
+        path: cleaned,
+        index: `${cleaned} is now the note folder ${stem}/. Read the notes you need from its index:\n${await folderIndex(stem)}`,
+      });
+    }
+  }
+  return results;
+}
+
+/**
+ * `memory lint` for a Memory phase: errors anywhere (they block every commit), then problems in
+ * what this session changed, the notes its quest read, and a count of the rest.
+ */
+async function printScopedLint(
+  catalog: MemoryCatalog & { changedPaths: string[] },
+  reader: MemoryUsageReader | undefined,
+  io: CommandIo,
+): Promise<void> {
+  const scope = memoryLintScope(catalog.changedPaths);
+  const inScope = catalog.issues.filter((issue) => isIssueInScope(issue, scope));
+  const elsewhere = catalog.issues.filter((issue) => !isIssueInScope(issue, scope));
+  const blockingElsewhere = elsewhere.filter((issue) => issue.severity === "error");
+  if (blockingElsewhere.length) {
+    io.print("\nErrors in notes you didn't change (they block every commit):");
+    printIssueLines(blockingElsewhere, io);
+  }
+  if (!catalog.changedPaths.length) io.print("\nNo uncommitted changes.");
+  else {
+    io.print("\nWhat you changed (memory commit refuses until every error here is fixed):");
+    if (inScope.length) printIssueLines(inScope, io);
+    else io.print("  No problems.");
+    const folders = [...new Set(catalog.changedPaths.map(noteFolder).filter(Boolean))].sort();
+    if (folders.length) {
+      io.print(
+        `Before committing, look at ${folders.map((folder) => `${folder}/`).join(", ")} as a whole: merge, move or split notes where that helps (\`memory catalog show <folder>\`).`,
+      );
+    }
+  }
+  if (reader?.quest) await printQuestReads(catalog.repo.root, reader.quest, io);
+  const warningsElsewhere = elsewhere.filter((issue) => issue.severity === "warning").length;
+  if (warningsElsewhere) {
+    io.print(
+      `\nElsewhere: ${warningsElsewhere} ${warningsElsewhere === 1 ? "warning" : "warnings"} about notes and folders you didn't change (\`memory lint --all\`).`,
+    );
+  }
+}
+
+/** Which notes sessions read for `quest`, so the Memory phase can mark the ones that helped. */
+async function printQuestReads(root: string, quest: string, io: CommandIo): Promise<void> {
+  const events = (await readMemoryUsage(root)).filter((event) => event.quest?.toLowerCase() === quest.toLowerCase());
+  const reads = new Map<string, Set<string>>();
+  const helpful = new Set<string>();
+  for (const event of events) {
+    if (event.kind === "helpful") helpful.add(event.path);
+    if (event.kind !== "read") continue;
+    const who = [event.phase, event.sessionNum !== undefined ? `#${event.sessionNum}` : ""].filter(Boolean).join(" ");
+    reads.set(event.path, (reads.get(event.path) ?? new Set()).add(who));
+  }
+  if (!reads.size) return;
+  io.print(`\nNotes read for ${quest} (mark the ones that changed what you did: memory helpful <path> --why "..."):`);
+  for (const [path, who] of [...reads].sort(([a], [b]) => a.localeCompare(b))) {
+    const facts = [[...who].filter(Boolean).join(", "), helpful.has(path) ? "marked helpful" : ""].filter(Boolean);
+    io.print(`  ${path}${facts.length ? ` (${facts.join("; ")})` : ""}`);
+  }
+}
+
+/** After a correcting commit, tell the live sessions that read an earlier version of its notes. */
+async function sendCorrectionNotices(
+  result: { changedNotes?: string[]; message: string },
+  options: MemoryRepoOptions,
+  reader: MemoryUsageReader | undefined,
+  context: MemoryCommandContext,
+): Promise<number> {
+  if (!context.notifySession || !result.changedNotes?.length) return 0;
+  const notices = await memoryCorrectionNotices({
+    root: workstreamMemoryService.resolveRepo(options).root,
+    notes: result.changedNotes,
+    subject: result.message.split("\n", 1)[0] ?? "",
+    // The reader's session is the resolved ID reads were recorded under.
+    ...(reader?.session ? { committer: reader.session } : {}),
+    ...(reader?.sessionNum !== undefined ? { committerNum: reader.sessionNum } : {}),
+    ...(reader?.quest ? { quest: reader.quest } : {}),
+  });
+  let told = 0;
+  for (const [session, text] of notices) if (context.notifySession(session, text)) told++;
+  return told;
+}
+
+function printIssueLines(issues: MemoryLintIssue[], io: CommandIo): void {
+  for (const issue of issues) {
+    const label = issue.severity === "error" ? "error" : issue.advisory ? "suggestion" : "warning";
+    io.print(`  ${label}: ${issue.path ? `${issue.path}: ` : ""}${issue.message}`);
+  }
 }
 
 function printIssues(issues: { severity: string; path?: string; message: string }[], io: CommandIo): void {

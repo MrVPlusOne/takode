@@ -28,6 +28,17 @@ Every note:
 
 Every folder has a `README.md` whose frontmatter is a single `description:` line in the same format, "Read for <subject>: <the main subtopics it holds>". It describes the folder and is not a note.
 
+**A note that grows past 24,000 characters becomes a note folder.** A note folder sits inside a topic folder, usually under the old note's name without `.md`, and works like a skill folder: its `README.md` says when to read the whole folder, and each file in it is an ordinary note (with its own description, type, sources and machines) that says when to read that file. The README marks it with `kind: note`:
+
+```yaml
+---
+description: "Read before changing, building, testing or debugging Tako Tab: signing and install, ghost E2E, completion log, evaluation, model and prompt."
+kind: note
+---
+```
+
+A note folder holds 2 to 25 notes. Nobody maintains an index: catalogs show the folder as one line, and listing it (`memory catalog show <folder>` or `memory read <folder>`) prints a tree generated from its notes' descriptions. When one of its notes outgrows the limit, it becomes a note folder nested inside; when the folder passes 25 notes, it has become a subject of its own and moves to a top-level topic folder with `memory mv`.
+
 Good folder names are short subject nouns a reader would look for (`codex-recovery`, `voice`, `port-worktrees`). Do not name folders after note types (`decisions`), dates, quest IDs, or catch-alls (`misc`, `general`, `other`, `tools`).
 
 **Repos not yet curated.** Older repos still use the six legacy type folders (`current`, `knowledge`, `procedures`, `decisions`, `references`, `artifacts`). They keep working as ordinary folders: a note there without `type:` takes its type from the folder, and a note without `updated:` uses its last Git commit date. Until a curation run reorganizes such a repo, keep putting new notes in the legacy folder that matches their type; lint's "legacy type folder" warnings are expected and are cleared by the curation run, not by ordinary upkeep.
@@ -35,18 +46,21 @@ Good folder names are short subject nouns a reader would look for (`codex-recove
 ## Reading memory
 
 1. Start from the catalog injected into your context, or run `memory catalog show`. It has two parts:
-   - **Recently updated notes**: about 50 notes in full, so you notice fresh decisions without searching. A note counts as updated when it is edited or marked helpful. `current` notes are always included; evidence (`artifact`) and `reference` notes are left out of this part.
+   - **Recently updated notes**: about 50 notes in full, so you notice fresh decisions without searching. A note counts as updated when it is edited, verified or marked helpful. `current` notes touched in the last 30 days are always included; evidence (`artifact`) and `reference` notes are left out of this part. A note folder takes one line, naming the note in it that changed last.
    - **One line per top-level folder**: its note count, how many of its notes are already in the recent list, and its description. A parent folder's line also names its subfolders.
-2. You may read a relevant recent note right away. **Before relying on memory for a task, list every folder whose description matches the task** with `memory catalog show <folder>`. The listing shows every note on that topic, including older notes you did not know to look for. A task that touches several topics needs several listings.
-3. Read the notes in those listings that are relevant with `memory read <path>...`. Don't stop at the first note that answers the question if others also apply.
+2. You may read a relevant recent note right away. **Before relying on memory for a task, list every folder whose description matches the task** with `memory catalog show <folder>`. The listing shows every note on that topic, including older notes you did not know to look for, with each note's size. A task that touches several topics needs several listings.
+3. Read the notes in those listings that are relevant with `memory read <path>...`. Don't stop at the first note that answers the question if others also apply. For a line marked `note folder`, run `memory read <folder>` to see its index, then read the files in it that apply. A path that names a note which has since become a note folder prints that folder's index too.
 4. Use `memory grep <pattern> [<folder>...]` for exact terms, such as a file name or an error message, or when no folder description fits.
 5. Use `memory catalog diff` to see which notes changed since this session last looked.
 6. **Notes come from machines.** Sessions on several machines share one repo, and a note's paths, commands and environment details (home folders, installed tools, "this Mac") describe the machines in its `machines:` list, not necessarily yours. The catalog names the machine most notes come from once and tags every other note after its path, like `note.md [devbox]`. When a note is from another machine, map what it says to your own environment, or check it there, before acting on it.
-7. When a note materially helped your work, mark it: `memory helpful <path>...`. A mark counts like an update, so useful notes stay in the recent list.
+7. When a note materially changed what you did, mark it and say how: `memory helpful <path>... --why "<what it changed>"`. A mark counts like an update, so useful notes stay in the recent list. Don't mark a note only because you edited it.
+8. When you checked that a note still holds (against the code, the running system or its source) without changing it, record that: `memory verify <path>... --why "<what you checked>"`. It clears the "current note not updated in 30 days" warning for another 30 days.
 
-**Memory handles keep outputs from repeating what you have already seen.** Every `memory catalog` output, including the injected catalog, ends with a line such as `[memory handle: mem-05de9125ba; 4 entries omitted as already shown. Pass --seen mem-05de9125ba to your next memory read.]`
+Takode records every `memory read`, with your session and quest, so a Memory phase can see what its quest read and curation can see which notes nobody reads. When a note you read is corrected afterwards, you get a `[Memory correction]` message naming it; re-read it before relying on what it said.
 
-- Pass the **newest** handle you have with `--seen` on your next `memory catalog` command. That output leaves out entries already shown under that handle, counts them, and gives you a new handle.
+**Memory handles keep outputs from repeating what you have already seen.** Every `memory catalog` output, including the injected catalog, ends with a line such as `[memory handle: mem-05de9125ba; 4 entries omitted as already shown. Pass --seen mem-05de9125ba to your next memory catalog command.]`
+
+- Pass the **newest** handle you have with `--seen` on your next `memory catalog` command (other commands, such as `memory read`, take no handle). That output leaves out entries already shown under that handle, counts them, and gives you a new handle.
 - An entry whose content changed since it was shown is always shown again.
 - After a context compaction, use the handle from the catalog that arrives with the restored context, never one remembered from before the compaction.
 - If you no longer have an omitted entry in your context, or you are unsure, run the command **without** `--seen` to get the full output.
@@ -54,16 +68,17 @@ Good folder names are short subject nouns a reader would look for (`codex-recove
 
 ## Writing memory
 
-1. **Update before you create.** List the folder for the subject, find the existing note there (or with `memory grep`), and integrate the new facts into it. Create a note only for a genuinely new subject.
-2. **Choose the folder** a future reader would open first when about to use or change this subject. When a note fits two folders, choose by what the note is about, not by which backend or tool it touches. Evidence and reference notes go in the same folder as the decision or knowledge they support. Use an existing folder whenever one fits; create a new folder only when at least 5 notes belong in it, and give it a README description.
-3. **Write the description** as a "Read when/before/for…" line of at most 250 characters, using the subject words people will search for.
-4. **Write the body** starting with the current answer or dated present state, its scope, material limits and genuine open questions. Integrate updates into that account and label historical or superseded material so it cannot be read as current guidance or authorization. Give detailed evidence one authoritative home and link to it, keeping the key result and caveat beside the current claim. Keep executable instructions in their authoritative instruction surface (skills, briefs, repo docs) and store only a pointer and the lesson in memory.
-5. **Commit under the lock:**
+1. **Write only what a future quest needs and cannot get elsewhere.** Code, Git history and the quest record already keep what was built, which commits landed and what each run printed; memory keeps the decisions, reasons, pitfalls and current state those don't show. Skip facts that expire within days (the next build number, a CI rerun that passed). A rule that must be followed every time belongs in an instruction surface (a skill, an AGENTS.md or CLAUDE.md, a phase brief): propose it there with the `self-improvement` skill and keep only a pointer in memory.
+2. **Update before you create.** List the folder for the subject, find the existing note there (or with `memory grep`), and integrate the new facts into it. Create a note only for a genuinely new subject.
+3. **Choose the folder** a future reader would open first when about to use or change this subject. When a note fits two folders, choose by what the note is about, not by which backend or tool it touches. Evidence and reference notes go in the same folder as the decision or knowledge they support. Use an existing folder whenever one fits; create a new folder only when at least 5 notes belong in it, and give it a README description.
+4. **Write the description** as a "Read when/before/for…" line of at most 250 characters, using the subject words people will search for.
+5. **Write the body** starting with the current answer or dated present state, its scope, material limits and genuine open questions. Integrate updates into that account and label historical or superseded material so it cannot be read as current guidance or authorization. Give detailed evidence one authoritative home and link to it, keeping the key result and caveat beside the current claim. Keep executable instructions in their authoritative instruction surface (skills, briefs, repo docs) and store only a pointer and the lesson in memory.
+6. **Commit under the lock:**
    1. `memory lock acquire --owner <session-or-role>`
    2. for each note, write its full new text to a draft file and save it with `memory write <path> --file <draft>` (or `--file -` to read stdin); delete a note with `memory rm <path>` and move notes only with `memory mv`
    3. `memory lint`
    4. `memory diff`
-   5. `memory commit --message "..." --source q-N --memory-id <path>` (one coherent update per commit)
+   5. `memory commit --message "..." --source q-N --memory-id <path>` (one coherent update per commit). When the commit corrects what a note said (a fact was wrong, or a decision was reversed), add `--operation supersede` and make the message say what changed: sessions that read the old version in the last week are told.
    6. `memory lock release`
 
 The lock belongs to the session that acquired it: only that session can write, remove, move or commit. If `memory lock acquire` reports the repo locked by another session, wait and retry. A lock whose holder session has ended, or that expired (10 minutes), is taken over by the next `memory lock acquire`.
@@ -74,18 +89,37 @@ The lock belongs to the session that acquired it: only that session can write, r
 
 ## Keeping the repo healthy
 
-After every write, run `memory lint`. It prints a summary line (notes, folders, catalog size against its target) and then errors and warnings. Fix the warnings that concern folders or notes you touched; leave everything else alone unless you are doing a curation run.
+The agent that just changed notes has their context, so it keeps them healthy. After every write, run `memory lint`. It prints a summary line (notes, folders, catalog size against its target), then:
 
-| Lint warning | Fix |
+- **What you changed**: every problem in the notes you changed and in the folders holding them. `memory commit` refuses while any of them is an error; `suggestion:` lines are advice that never blocks. Fix them all before committing.
+- **Notes read for your quest**, so you can mark the ones that changed what you did with `memory helpful --why`.
+- A count of problems elsewhere. Leave those alone unless you are doing a curation run (`memory lint --all` lists them).
+
+Then look at the folders you changed as a whole (`memory catalog show <folder>`): if your note now overlaps another, merge them; if a note belongs in another folder, move it; if a note or folder has grown too big, split it. Reorganizing what you just touched is part of the write, not a later job.
+
+| Lint problem | Fix |
 |---|---|
-| folder has more than 25 entries | Split it into two or more top-level subject folders, for example `codex-recovery` and `codex-launch-config` instead of one `codex`. |
-| folder has fewer than 5 entries | Merge it into the closest related subject folder. Never create a catch-all just to reach 5. |
+| note over 24,000 characters | Turn it into a note folder (see "When a note grows too big"). |
+| folder has more than 25 entries | Split it into two or more top-level subject folders, for example `codex-recovery` and `codex-launch-config` instead of one `codex`; split an overfull note folder into nested note folders or make it a topic folder. |
+| folder has fewer than 5 entries (note folder: fewer than 2) | Advice: merge it into the closest related subject folder once there is one. Never create a catch-all just to reach 5. |
 | folder has no README description | Write `README.md` with a one-line `description:`. |
+| a folder inside a topic folder without `kind: note`, or a note folder at the top level | A folder inside a topic folder is always a note folder: add `kind: note`, or move it. |
 | description over 250 characters, or not a "Read when/before/for…" line | Rewrite it as a routing line and move any detail into the body. |
+| reference to a missing memory note, or to a note that is now a note folder | Point the link or mention at the note's current path (or the note folder, or the right note in it). |
+| paragraph or list item over 3,000 characters | Advice: break it into shorter paragraphs or sub-items. |
+| current note not updated in 30 days | Refresh it, confirm it with `memory verify --why`, or remove it if the state no longer applies. |
 | legacy type folder | Cleared by a curation run (below). |
-| reference to a missing memory note | Point the link or mention at the note's current path. |
-| current note not updated in 30 days | Refresh it, or remove it if the state no longer applies. |
 | catalog past its size warning | See "Grouping folders when the catalog gets large". |
+
+## When a note grows too big
+
+A note past 24,000 characters can't reach its readers whole (Claude sessions turn long command output into a short preview), so the session that changes it splits it in the same Memory phase:
+
+1. Read the whole note and group its sections by what a reader would come looking for (how to build it, how to release it, how it behaves, why it was decided), not by date. Aim for parts of 5,000 to 20,000 characters.
+2. Write `<topic>/<note-name>/README.md` with the old note's description (adjusted to cover the whole folder) and `kind: note`.
+3. Write each part as a note in that folder with `memory write`. Give each a file name unique in the repo (prefix it with the subject, such as `tako-tab-release.md`), its own routing description, the type that fits it, and the old note's `source:` and `machines:` that apply to it. Move the text over as it is; this is a reorganization, not a rewrite, so keep every fact, and mark history as history the way the note did.
+4. Remove the old note with `memory rm`, then run `memory lint` and fix what it reports, including links to the old path.
+5. Commit as a normal update (not `--operation repair`), so the new notes are checked.
 
 Move notes only with `memory mv <old> <new>`, or for many notes `memory mv --plan <file>` (one `old new` pair per line). It creates missing folders, moves the files, rewrites every reference to them in other notes (Markdown links, absolute paths and plain or inline-code mentions alike), fills in a missing `type:` and `updated:`, and keeps helpful marks.
 
@@ -97,7 +131,7 @@ Use this when lint shows structure warnings across the repo (for example legacy 
 
 1. **Back up first.** On the Takode server's machine, copy the whole repo directory, including `.git`, to a dated backup location outside the repo (for example `tar -czf <backup-dir>/memory-<space>-<date>.tgz -C "$(dirname "$(memory repo path)")" "$(basename "$(memory repo path)")"`) and record its path and checksum in your quest notes.
 2. Take the lock and run `memory lint` to see the warnings and the current catalog size.
-3. Run `memory catalog show --all` to see every note with its description. Reuse folders that already fit. On older notes, `facets: topic:` lists in the frontmatter are useful grouping hints.
+3. Run `memory catalog show --all` to see every note with its description, size, and how often it was read and marked helpful in the last 30 days (notes nobody reads are candidates to merge or retire). Reuse folders that already fit. On older notes, `facets: topic:` lists in the frontmatter are useful grouping hints.
 4. Group notes by **subject**, meaning what a future reader would be looking for, not by note type or date:
    - aim for 10-20 notes per folder; 5-25 is the hard range;
    - a subject with more than 25 notes becomes several sibling folders with a shared name prefix (`codex-recovery`, `codex-launch-config`);
@@ -106,7 +140,7 @@ Use this when lint shows structure warnings across the repo (for example legacy 
 5. Write all moves into one plan file and apply them with `memory mv --plan <file>`. Keep file names unchanged.
 6. Write a `README.md` description for every new folder.
 7. Rewrite every description in the touched folders that is not a "Read when/before/for…" routing line, or that is over 250 characters. When the old description summarizes findings, read the top of the body so the new line stays accurate.
-8. Run `memory lint` until it shows no errors and no structure warnings: no legacy type folders, every folder within 5-25 entries with a README description, no references to missing notes. Then `memory commit --operation repair` (more than one commit is fine) and release the lock.
+8. Run `memory lint --all` until it shows no errors and no structure warnings: no legacy type folders, every folder within 5-25 entries with a README description, no references to missing notes. Then `memory commit --operation repair` (more than one commit is fine) and release the lock.
 9. Check the result: `memory catalog show` should list the recent notes and one line per topic folder, and a couple of folder listings should read sensibly.
 
 A large repo may be reorganized in several runs, one group of folders at a time. Every run must leave lint clean for the folders it touched.

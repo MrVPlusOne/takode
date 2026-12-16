@@ -13,12 +13,14 @@ import {
 } from "./memory-session-space.js";
 import {
   buildMemoryFolderInfos,
+  isFolderReadme,
   laterDate,
   listMemoryRepoFiles,
   localDate,
   noteFolder,
   readGitLastCommitDates,
   readHelpfulMarks,
+  readVerifiedMarks,
   resolveNoteType,
   setFrontmatterField,
 } from "./memory-repo-layout.js";
@@ -233,19 +235,34 @@ async function scanMemoryCatalogUncoalesced(
   issues.push(...readmeFiles.issues.map((issue) => ({ ...issue, severity: "warning" as const })));
   // Notes from before topic folders have no `updated:`; their last commit date stands in.
   const needsGitDates = repo.initialized && files.some((file) => !file.updated);
-  const [gitDates, helpfulMarks] = await Promise.all([
+  const [gitDates, helpfulMarks, verifiedMarks] = await Promise.all([
     needsGitDates ? readGitLastCommitDates(repo.root, runtime.signal) : new Map<string, string>(),
     readHelpfulMarks(repo.root),
+    readVerifiedMarks(repo.root),
   ]);
   throwIfMemoryCatalogScanAborted(runtime.signal);
 
   const entries: MemoryCatalogEntry[] = [];
   for (const file of files) {
     issues.push(...validateMemoryFile(file));
-    entries.push(catalogEntryFromFile(file, gitDates.get(file.path) ?? "", helpfulMarks[file.path] ?? ""));
+    entries.push(
+      catalogEntryFromFile(file, {
+        gitDate: gitDates.get(file.path) ?? "",
+        helpfulDate: helpfulMarks[file.path] ?? "",
+        verifiedDate: verifiedMarks[file.path] ?? "",
+      }),
+    );
   }
   entries.sort((a, b) => a.path.localeCompare(b.path));
-  const readmes = new Map(readmeFiles.files.map((file) => [noteFolder(file.path), { description: file.description }]));
+  const readmes = new Map(
+    readmeFiles.files.map((file) => [
+      noteFolder(file.path),
+      {
+        description: file.description,
+        ...(optionalString(file.frontmatter.kind) === "note" ? { kind: "note" as const } : {}),
+      },
+    ]),
+  );
 
   return {
     repo,
@@ -400,14 +417,15 @@ export async function diffMemoryCatalog(options: MemoryRepoOptions = {}): Promis
 
 /**
  * Full health check: the catalog's per-note schema issues plus repo-wide structure checks.
- * Per-note rules marked `blocksCommitOfNote` are errors only for changed notes (by default the
- * uncommitted ones, i.e. what a commit would include), so repos from before topic folders keep
- * committing until curated.
+ * Warnings about what a commit changes become errors, so the agent that changed a note fixes it:
+ * a changed note's own warnings, and warnings about every folder holding a changed note, except
+ * advisory ones. Changed paths are by default the uncommitted ones, i.e. what a commit would
+ * include. Warnings elsewhere never block, so uncurated repos keep committing.
  */
 export async function lintMemory(
   options: MemoryRepoOptions = {},
   lintOptions: { changedPaths?: ReadonlySet<string> } = {},
-): Promise<MemoryCatalog> {
+): Promise<MemoryCatalog & { changedPaths: string[] }> {
   const catalog = await scanMemoryCatalog(options);
   const health = await checkMemoryRepoHealth(catalog);
   // Without Git yet (a read-only lint of a new repo), every note is part of the first commit.
@@ -418,12 +436,30 @@ export async function lintMemory(
         ? await changedMemoryPaths(catalog.repo.root)
         : catalog.entries.map((entry) => entry.path),
     );
+  const scope = memoryLintScope(changedPaths);
   const issues = [...catalog.issues, ...health].map((issue) =>
-    issue.blocksCommitOfNote && issue.path && changedPaths.has(issue.path)
+    issue.severity === "warning" && !issue.advisory && isIssueInScope(issue, scope)
       ? { ...issue, severity: "error" as const }
       : issue,
   );
-  return { ...catalog, issues };
+  return { ...catalog, issues, changedPaths: [...changedPaths].sort() };
+}
+
+/** Changed paths plus every folder holding one (as `folder/`), which lint holds to its rules. */
+export function memoryLintScope(changedPaths: Iterable<string>): Set<string> {
+  const scope = new Set<string>();
+  for (const path of changedPaths) {
+    scope.add(path);
+    const parts = path.split("/");
+    for (let index = 1; index < parts.length; index++) scope.add(`${parts.slice(0, index).join("/")}/`);
+  }
+  return scope;
+}
+
+/** Whether an issue concerns something in `scope` (see `memoryLintScope`). */
+export function isIssueInScope(issue: MemoryLintIssue, scope: ReadonlySet<string>): boolean {
+  if (issue.path && scope.has(issue.path)) return true;
+  return (issue.relatedPaths ?? []).some((path) => scope.has(path));
 }
 
 export async function listMemorySpaces(options: MemoryRepoOptions = {}): Promise<MemorySpaceInfo[]> {
@@ -762,7 +798,8 @@ export async function commitMemory(input: MemoryCommitInput): Promise<MemoryComm
     message,
   ]);
   const sha = (await runGit(repo.root, ["rev-parse", "--short", "HEAD"])).trim();
-  return { committed: true, sha, message, status };
+  const changedNotes = changedPaths.filter((path) => path.endsWith(".md") && !isFolderReadme(path));
+  return { committed: true, sha, changedNotes, message, status };
 }
 
 export function parseMemoryFile(root: string, absolutePath: string, content: string): MemoryFile {
@@ -810,19 +847,24 @@ async function inspectExistingMemoryRepo(options: MemoryRepoOptions): Promise<Me
   });
 }
 
-function catalogEntryFromFile(file: MemoryFile, gitDate: string, helpfulDate: string): MemoryCatalogEntry {
-  const updated = file.updated || gitDate;
+function catalogEntryFromFile(
+  file: MemoryFile,
+  dates: { gitDate: string; helpfulDate: string; verifiedDate: string },
+): MemoryCatalogEntry {
+  const updated = file.updated || dates.gitDate;
   return {
     id: file.id,
     ...(file.type ? { type: file.type } : {}),
     folder: file.folder,
     updated,
-    touched: laterDate(updated, helpfulDate),
+    touched: laterDate(laterDate(updated, dates.helpfulDate), dates.verifiedDate),
     description: file.description,
     path: file.path,
     source: file.source,
     machines: file.machines,
     facets: normalizeFacets(file.frontmatter.facets),
+    chars: [...file.content].length,
+    ...(dates.verifiedDate ? { verified: dates.verifiedDate } : {}),
   };
 }
 
@@ -924,6 +966,7 @@ function validateMemoryFile(file: MemoryFile): MemoryLintIssue[] {
     if (file.frontmatter[field] !== undefined) {
       issues.push({
         severity: "warning",
+        advisory: true,
         id: file.id,
         path: file.path,
         message: `Obsolete memory frontmatter field "${field}" is ignored; derive it from path or use description/source.`,
@@ -937,7 +980,6 @@ function validateMemoryFile(file: MemoryFile): MemoryLintIssue[] {
   if (descriptionLength > MEMORY_DESCRIPTION_CHAR_LIMIT) {
     issues.push({
       severity: "warning",
-      blocksCommitOfNote: true,
       id: file.id,
       path: file.path,
       message: `Memory description has ${descriptionLength} characters; maximum is ${MEMORY_DESCRIPTION_CHAR_LIMIT}. Rewrite it as a "Read when/before/for..." routing line and keep detail in the body.`,
@@ -954,7 +996,6 @@ function validateMemoryFile(file: MemoryFile): MemoryLintIssue[] {
   } else if (!file.type) {
     issues.push({
       severity: "warning",
-      blocksCommitOfNote: true,
       id: file.id,
       path: file.path,
       message: `Memory note has no type. Add \`type:\` (one of: ${MEMORY_NOTE_TYPES.join(", ")}).`,
@@ -963,7 +1004,6 @@ function validateMemoryFile(file: MemoryFile): MemoryLintIssue[] {
   if (!file.folder) {
     issues.push({
       severity: "warning",
-      blocksCommitOfNote: true,
       id: file.id,
       path: file.path,
       message: "Memory note is at the repo root; move it into a topic folder with `memory mv`.",

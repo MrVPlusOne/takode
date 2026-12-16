@@ -3,6 +3,7 @@ import { MessageBubble } from "../MessageBubble.js";
 import { HOST_EXEC_MESSAGE_SOURCE } from "../../../shared/host-exec.js";
 import { COMMAND_OVERRUN_MESSAGE_SOURCE, commandOverrunMessage } from "../../../shared/command-overrun.js";
 import { MEMORY_GUARD_MESSAGE_SOURCE } from "../../../shared/memory-guard.js";
+import { MEMORY_CORRECTION_MESSAGE_SOURCE } from "../../../shared/memory-correction.js";
 import { STOPPED_BACKGROUND_TASKS_SOURCE } from "../../../shared/injected-event-message.js";
 import { CLAUDE_REQUEST_CUT_SOURCE, claudeRequestCutNotice } from "../../../shared/claude-request-cut.js";
 import { stoppedBackgroundTasksNotice } from "../../../shared/stopped-background-tasks.js";
@@ -175,6 +176,23 @@ export function PlaygroundMemoryGuardMessage() {
     agentSource: MEMORY_GUARD_MESSAGE_SOURCE,
   };
   return <MessageBubble message={message} sessionId="playground-memory-guard" showTimestamp={false} />;
+}
+
+/** A memory note this worker read was corrected by another session, as the server words the notice. */
+export function PlaygroundMemoryCorrectionMessage() {
+  const message: ChatMessage = {
+    id: "playground-memory-correction",
+    role: "user",
+    content: [
+      '[Memory correction] `port-worktrees/batched-landing-queue.md` was corrected after you read it: "Landing runs use the full-suite pool, not their own" (#3901, q-3602).',
+      "",
+      "If your work relies on what it said before, check it against the corrected version.",
+      "Re-read: `memory read port-worktrees/batched-landing-queue.md`",
+    ].join("\n"),
+    timestamp: Date.now() - 6_000,
+    agentSource: MEMORY_CORRECTION_MESSAGE_SOURCE,
+  };
+  return <MessageBubble message={message} sessionId="playground-memory-correction" showTimestamp={false} />;
 }
 
 /** A worker's process ended with sub-agents and a command running, as the server words the notice. */

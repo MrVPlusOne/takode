@@ -35,9 +35,12 @@ async function readme(folder: string, description: string): Promise<void> {
 
 const catalog = () => scanMemoryCatalog({ root });
 
+/** A catalog line without the size folder listings add after the path, such as ` (<1 KB)`. */
+const withoutSize = (line: string) => line.replace(/ \((?:<1|\d+) KB(?:; [^)]*)?\)/, "");
+
 describe("memory catalog view", () => {
   it("lists recently touched notes and one line per top-level folder, with a handle", async () => {
-    // The recent list ranks by last touch (edit or helpful mark), always pins `current` notes and
+    // The recent list ranks by last touch (edit or helpful mark), pins fresh `current` notes and
     // leaves evidence/reference notes to their folders; folder lines count notes and recent ones.
     await readme("codex", "Read for Codex: recovery and models.");
     await note("codex/old-decision.md", { description: '"Read when old."', type: "decision", updated: "2026-01-01" });
@@ -57,7 +60,9 @@ describe("memory catalog view", () => {
     expect(view.text).toContain("codex/ (4 notes; 3 in recent list): Read for Codex: recovery and models.");
     expect(view.handle).toMatch(/^mem-[0-9a-f]{10}$/);
     expect(
-      view.text.endsWith(`[memory handle: ${view.handle}. Pass --seen ${view.handle} to your next memory read.]`),
+      view.text.endsWith(
+        `[memory handle: ${view.handle}. Pass --seen ${view.handle} to your next memory catalog command.]`,
+      ),
     ).toBe(true);
   });
 
@@ -93,7 +98,7 @@ describe("memory catalog view", () => {
       "topic/e.md [unknown machine]: Read when x.",
     ];
     for (const request of [{ mode: "overview" }, { mode: "folder", folder: "topic" }, { mode: "all" }] as const) {
-      const lines = (await renderMemoryCatalogView(await catalog(), request)).text.split("\n");
+      const lines = (await renderMemoryCatalogView(await catalog(), request)).text.split("\n").map(withoutSize);
       expect({ request, lines: lines.filter((line) => expected.includes(line)) }).toEqual({ request, lines: expected });
     }
 
@@ -107,8 +112,8 @@ describe("memory catalog view", () => {
       { seen: first.handle },
     );
     expect(second.text).toContain("Notes were written on machine `devbox`");
-    expect(second.text).toContain("topic/a.md [laptop]: Read when x.");
-    expect(second.text).toContain("topic/f.md: Read when x.");
+    expect(second.text).toContain("topic/a.md [laptop] (<1 KB): Read when x.");
+    expect(second.text).toContain("topic/f.md (<1 KB): Read when x.");
     expect(second.text).not.toContain("topic/d.md");
   });
 
@@ -151,7 +156,7 @@ describe("memory catalog view", () => {
       { seen: first.handle },
     );
     expect(listing.text).not.toContain("voice/a.md");
-    expect(listing.text).toContain("voice/b.md: Read when b.");
+    expect(listing.text).toContain("voice/b.md (<1 KB): Read when b.");
     expect(listing.omitted).toBe(1);
     expect(listing.text).toContain("1 entry omitted as already shown");
 
@@ -169,7 +174,7 @@ describe("memory catalog view", () => {
       { mode: "folder", folder: "voice" },
       { seen: listing.handle },
     );
-    expect(changed.text).toContain("voice/a.md: Read when a changed.");
+    expect(changed.text).toContain("voice/a.md (<1 KB): Read when a changed.");
     expect(changed.omitted).toBe(1);
   });
 
@@ -220,10 +225,108 @@ describe("memory catalog view", () => {
     expect(overview.text).toContain("codex/ (2 notes; 2 in recent list; subfolders: recovery): Read for Codex.");
     const listing = await renderMemoryCatalogView(await catalog(), { mode: "folder", folder: "codex" });
     expect(listing.text).toContain("codex/recovery/ (1 note): Read for Codex recovery.");
-    expect(listing.text).toContain("codex/setup.md: Read when setting up.");
+    expect(listing.text).toContain("codex/setup.md (<1 KB): Read when setting up.");
     await expect(renderMemoryCatalogView(await catalog(), { mode: "folder", folder: "nope" })).rejects.toThrow(
       'No memory folder "nope"',
     );
+  });
+
+  // A note that outgrew the size limit is a note folder: its README says when to read the whole
+  // folder (`kind: note`) and each note in it says when to read that note. Catalogs show the
+  // folder as one entry; listing the folder shows the generated index of its notes.
+  it("shows a note folder as one entry and lists it as a tree of its notes", async () => {
+    await readme("tools", "Read for tools.");
+    await note("tools/other.md", { description: '"Read when other."', type: "knowledge", updated: "2026-09-01" });
+    await mkdir(join(root, "tools", "tako"), { recursive: true });
+    await writeFile(
+      join(root, "tools", "tako", "README.md"),
+      '---\ndescription: "Read before changing Tako."\nkind: note\n---\n',
+    );
+    await note("tools/tako/tako-overview.md", {
+      description: '"Read first for Tako."',
+      type: "current",
+      updated: "2026-12-10",
+    });
+    await note(
+      "tools/tako/tako-release.md",
+      { description: '"Read before releasing."', type: "procedure", updated: "2026-12-14" },
+      "x".repeat(2400),
+    );
+    await mkdir(join(root, "tools", "tako", "tako-evals"), { recursive: true });
+    await writeFile(
+      join(root, "tools", "tako", "tako-evals", "README.md"),
+      '---\ndescription: "Read before evaluating Tako."\nkind: note\n---\n',
+    );
+    await note("tools/tako/tako-evals/tako-corpus.md", {
+      description: '"Read for the corpus."',
+      type: "knowledge",
+      updated: "2026-12-01",
+    });
+    await note("tools/tako/tako-evals/tako-replay.md", {
+      description: '"Read for replay."',
+      type: "knowledge",
+      updated: "2026-12-02",
+    });
+
+    // The recent list names the folder once, with the note in it that changed last.
+    const overview = await renderMemoryCatalogView(await catalog(), { mode: "overview" }, { storeHandle: false });
+    const recent = overview.text
+      .split("\n")
+      .filter((line) => line.startsWith("tools/") && !line.startsWith("tools/ ("));
+    expect(recent).toEqual([
+      "tools/other.md: Read when other.",
+      "tools/tako/ (note folder, 4 notes; just changed: tako-release.md): Read before changing Tako.",
+    ]);
+    // A topic listing shows the note folder as one line with its total size.
+    const topic = await renderMemoryCatalogView(
+      await catalog(),
+      { mode: "folder", folder: "tools" },
+      { storeHandle: false },
+    );
+    expect(topic.text).toContain("tools/tako/ (note folder, 4 notes, 3 KB): Read before changing Tako.");
+    expect(topic.text).not.toContain("tako-release.md");
+    // Listing the note folder prints its index, nested note folders expanded under their line.
+    const tree = await renderMemoryCatalogView(
+      await catalog(),
+      { mode: "folder", folder: "tools/tako" },
+      { storeHandle: false },
+    );
+    expect(tree.text.split("\n").slice(0, -1)).toEqual([
+      "tools/tako/ (note folder, 4 notes, 3 KB): Read before changing Tako.",
+      "├─ tako-evals/ (note folder, 2 notes, <1 KB): Read before evaluating Tako.",
+      "│  ├─ tako-corpus.md (knowledge, <1 KB, 2026-12-01): Read for the corpus.",
+      "│  └─ tako-replay.md (knowledge, <1 KB, 2026-12-02): Read for replay.",
+      "├─ tako-overview.md (current, <1 KB, 2026-12-10): Read first for Tako.",
+      "└─ tako-release.md (procedure, 3 KB, 2026-12-14): Read before releasing.",
+    ]);
+  });
+
+  // A `current` note keeps its pin only while someone updates, verifies or marks it: a stale one
+  // must not crowd fresh notes out of the recent list (MSI once pinned 28, 17 of them stale).
+  it("pins current notes only while they were touched in the last 30 days", async () => {
+    for (let index = 0; index < RECENT_NOTE_LIMIT; index++) {
+      await note(`topic/note-${String(index).padStart(2, "0")}.md`, {
+        description: `"Read for note ${index}."`,
+        type: "knowledge",
+        updated: "2026-12-01",
+      });
+    }
+    await note("topic/fresh-state.md", {
+      description: '"Read for fresh state."',
+      type: "current",
+      updated: "2026-11-30",
+    });
+    await note("topic/stale-state.md", {
+      description: '"Read for stale state."',
+      type: "current",
+      updated: "2026-10-01",
+    });
+    const { selectRecentNotes } = await import("./memory-catalog-view.js");
+    const paths = selectRecentNotes((await catalog()).entries, RECENT_NOTE_LIMIT, "2026-12-16").map(
+      (entry) => entry.path,
+    );
+    expect(paths).toContain("topic/fresh-state.md");
+    expect(paths).not.toContain("topic/stale-state.md");
   });
 
   it("issues handles for arbitrary keyed lines, as catalog diff does", async () => {

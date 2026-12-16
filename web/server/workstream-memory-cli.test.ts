@@ -242,7 +242,7 @@ source:
     const path = "decisions/description-limit.md";
     // Count Unicode code points, not UTF-16 units: exactly 250 remains valid. The note is
     // uncommitted, so lint treats it as part of the next commit and reports an error.
-    const accepted = "🦊".repeat(250);
+    const accepted = "Read for " + "🦊".repeat(241);
     const overlong = accepted + "!";
     await writeMemoryFile(path, `description: ${accepted}\nsource: [session:test]`);
     expect((await runMemory(["lint"], env)).status).toBe(0);
@@ -466,7 +466,7 @@ summary: Old summary.
 lifecycle: active
 canonicalFor:
   - old-memory-schema
-description: New schema description stays visible.
+description: Read for the new schema description, which stays visible.
 source:
   - q-1220
 `,
@@ -474,7 +474,9 @@ source:
 
     const catalog = await runMemory(["catalog"], env);
     expect(catalog.status).toBe(0);
-    expect(catalog.stdout).toContain("knowledge/dual-schema.md: New schema description stays visible.");
+    expect(catalog.stdout).toContain(
+      "knowledge/dual-schema.md: Read for the new schema description, which stays visible.",
+    );
     expect(catalog.stdout).not.toContain("[knowledge]");
     expect(catalog.stdout).not.toContain("source: q-1220");
     expect(catalog.stdout).not.toContain("Obsolete memory frontmatter field");
@@ -483,8 +485,8 @@ source:
     const lint = await runMemory(["lint"], env);
     expect(lint.status).toBe(0);
     expect(lint.stdout).toContain("Obsolete memory frontmatter field");
-    // 6 obsolete fields, plus the non-routing description and the legacy type folder.
-    expect(lint.stdout).toContain("Memory lint found 0 errors and 8 warnings.");
+    // 6 obsolete fields (advice, so they never block) and the legacy type folder.
+    expect(lint.stdout).toContain("Memory lint found 0 errors and 7 warnings.");
   });
 
   it("requires source refs as a YAML list in simplified frontmatter", async () => {
@@ -518,7 +520,7 @@ source: q-1220
     await writeMemoryFile(
       "current/memory-foundation.md",
       `
-description: Tracks the active memory implementation state.
+description: Read for the active memory implementation state.
 source:
   - q-1205
 `,
@@ -615,14 +617,19 @@ source:
     expect(overview.status).toBe(0);
     expect(overview.stdout).toContain("voice/recent.md: Read when recent.");
     const listing = await runMemory(["catalog", "show", "voice", "--seen", handleOf(overview.stdout)!], env);
-    expect(listing.stdout).toContain("voice/evidence.md: Read for evidence.");
+    // Folder listings show each note's size, so a reader knows what opening it costs.
+    expect(listing.stdout).toContain("voice/evidence.md (<1 KB): Read for evidence.");
     expect(listing.stdout).not.toContain("voice/recent.md");
     expect(listing.stdout).toContain("1 entry omitted as already shown");
     // Without --seen the listing is complete.
     expect((await runMemory(["catalog", "show", "voice"], env)).stdout).toContain("voice/recent.md");
 
-    expect((await runMemory(["helpful", "voice/evidence.md"], env)).status).toBe(0);
-    expect((await runMemory(["helpful", "voice/missing.md"], env)).status).toBe(1);
+    // A helpful mark needs its reason.
+    const noReason = await runMemory(["helpful", "voice/evidence.md"], env);
+    expect(noReason.status).toBe(1);
+    expect(noReason.stderr).toContain("--why is required");
+    expect((await runMemory(["helpful", "voice/evidence.md", "--why", "it named the right log"], env)).status).toBe(0);
+    expect((await runMemory(["helpful", "voice/missing.md", "--why", "x"], env)).status).toBe(1);
 
     const planPath = join(tempDir, "plan.txt");
     await writeFile(planPath, "voice/evidence.md audio/evidence.md\n", "utf-8");
@@ -644,7 +651,8 @@ source:
     expect(help.stdout).toContain("repo path");
     expect(help.stdout).toContain("catalog show <folder> [--seen HANDLE]");
     expect(help.stdout).toContain("catalog diff [--seen HANDLE]");
-    expect(help.stdout).toContain("helpful <path>...");
+    expect(help.stdout).toContain("helpful <path>... --why TEXT");
+    expect(help.stdout).toContain("verify <path>... --why TEXT");
     expect(help.stdout).toContain("mv <old-path> <new-path> | mv --plan <file>");
     expect(help.stdout).toContain("--operation update|repair");
     expect(help.stdout).toContain("Load the `memory` skill");

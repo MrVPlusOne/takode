@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, realpath, rmdir, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { stampNoteMachine } from "./memory-note-machines.js";
-import { setFrontmatterField } from "./memory-repo-layout.js";
+import { setFrontmatterField, updateNoteMarks } from "./memory-repo-layout.js";
 import { assertMemoryLockHolder, ensureMemoryRepo, resolveMemoryRepo } from "./workstream-memory-store.js";
 import type { MemoryRepoOptions } from "./workstream-memory-types.js";
 
@@ -107,7 +107,10 @@ export async function writeMemoryNote(
   return relativePath;
 }
 
-/** Delete one note, and its folder when that leaves it empty. Requires the repo lock. */
+/**
+ * Delete one note, and its folder when that leaves it empty, with its helpful and verified
+ * marks. Requires the repo lock.
+ */
 export async function removeMemoryNote(path: string, options: MemoryRepoOptions): Promise<string> {
   const repo = await ensureMemoryRepo(options);
   await assertMemoryLockHolder(repo.root, options.lockHolder);
@@ -117,7 +120,9 @@ export async function removeMemoryNote(path: string, options: MemoryRepoOptions)
   seenVersions.delete(seenKey(root, options, syntacticRelativePath(root, path)));
   const folder = dirname(absolute);
   if (folder !== root && (await readdir(folder)).length === 0) await rmdir(folder);
-  return relative(root, absolute).split(sep).join("/");
+  const removed = relative(root, absolute).split(sep).join("/");
+  await updateNoteMarks(root, (marks) => (removed in marks ? delete marks[removed] : false));
+  return removed;
 }
 
 /**
@@ -160,7 +165,7 @@ function assertSeenCurrentVersion(key: string, path: string, previous: string | 
  * Content hash ignoring `updated:` and `machines:`, which commits re-stamp on the notes they
  * change: a session's own commit must not make its next write of the same note look stale.
  */
-function noteVersion(content: string): string {
+export function noteVersion(content: string): string {
   const authored = setFrontmatterField(setFrontmatterField(content, "updated", ""), "machines", "");
   return createHash("sha256").update(authored).digest("hex");
 }
