@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import { api, type DirEntry } from "../api.js";
 import { getRecentDirs, addRecentDir } from "../utils/recent-dirs.js";
 import { backdropClickProps } from "../utils/backdrop-click.js";

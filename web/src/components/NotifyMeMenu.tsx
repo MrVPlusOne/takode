@@ -5,7 +5,7 @@
  * because Notify Me does not track Main.
  */
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import { cancelThreadReminder } from "../api/thread-reminders.js";
 import { useOutsidePress } from "../hooks/useOutsidePress.js";
 import { remindThreadLater } from "../utils/attention-item-menu.js";

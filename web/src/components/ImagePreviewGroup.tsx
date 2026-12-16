@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode, Ref } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import { SECONDARY_VIEWER_LAYER_CLASS, useSecondaryViewTarget } from "../utils/secondary-view.js";
 import { isLocalImagePreviewUrlRevoked, retainLocalImagePreviewUrls } from "../local-image-previews.js";
 import type { ImagePreviewItem } from "./image-preview-utils.js";
@@ -10,7 +10,6 @@ import { CopyImageButton } from "./CopyImageButton.js";
 import { SaveFileButton } from "./SaveFileButton.js";
 import type { SaveableFile } from "../api/file-link-actions.js";
 import { formatImageDownload, useImageDownload } from "../hooks/use-image-download.js";
-import { useConversationShown } from "./KeptConversationViews.js";
 import { StarIcon } from "./ArtifactInline.js";
 import { useFigureMarker } from "./artifact-card-menu.js";
 import { artifactApi } from "../api/artifacts.js";
@@ -422,7 +421,6 @@ function ImagePreviewModal({
   const canNavigate = images.length > 1;
   const download = useImageDownload(image?.fullUrl ?? "");
   const sizeLabel = formatImageDownload(download);
-  const conversationShown = useConversationShown();
   // An image the message saved to the Library as a figure can be starred here, as in the Library.
   const figure = useFigureMarker(image?.sourcePath);
 
@@ -465,8 +463,7 @@ function ImagePreviewModal({
     };
   }, [onClose, selectOffset]);
 
-  // Full-screen, the viewer sits on document.body, outside its conversation's hidden Activity.
-  if (!image || !conversationShown) return null;
+  if (!image) return null;
 
   return createPortal(
     <div

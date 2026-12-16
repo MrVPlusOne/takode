@@ -14,7 +14,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import { useOutsidePress } from "../hooks/useOutsidePress.js";
 import { useStore } from "../store.js";
 import { getVisualViewportRect } from "./quest-feed-preview-geometry.js";

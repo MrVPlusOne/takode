@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import { useLongPress } from "../hooks/useLongPress.js";
 import { useStore } from "../store.js";
+import { useResetOnConversationReturn } from "./KeptConversationViews.js";
 
 /** How long the mouse rests on a cut line before its full text shows, about a native tooltip's delay. */
 const HOVER_DELAY_MS = 350;
@@ -30,6 +31,8 @@ export function TruncatedLine({ text, className = "", testId }: { text: string; 
   };
   const longPress = useLongPress(show);
   useEffect(() => clearTimer, []);
+  // Back from a hidden kept conversation, a card open when it was hidden goes with it.
+  useResetOnConversationReturn(() => setAnchor(null));
   useEffect(() => {
     if (!anchor) return;
     const close = () => setAnchor(null);

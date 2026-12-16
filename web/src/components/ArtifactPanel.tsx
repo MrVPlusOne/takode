@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import { useTextSelection } from "../hooks/useTextSelection.js";
 import {
   SECONDARY_VIEWER_LAYER_CLASS,
@@ -9,7 +9,6 @@ import {
   type SecondaryViewSize,
 } from "../utils/secondary-view.js";
 import { SelectionContextMenu } from "./SelectionContextMenu.js";
-import { useConversationShown } from "./KeptConversationViews.js";
 
 /**
  * An artifact opened from a button in its card's header, for reading something long without the
@@ -55,9 +54,6 @@ export function ArtifactPanel({
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
-  // Portaled outside its conversation, so it must leave when a kept conversation is hidden.
-  const conversationShown = useConversationShown();
-  if (!conversationShown) return null;
   const content = <div className={docked ? "" : `mx-auto ${fullScreenColumn}`}>{children}</div>;
   return createPortal(
     <div

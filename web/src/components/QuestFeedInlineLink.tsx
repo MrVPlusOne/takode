@@ -13,7 +13,8 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
+import { useResetOnConversationReturn } from "./KeptConversationViews.js";
 import { useOutsidePress } from "../hooks/useOutsidePress.js";
 import { useLongPress } from "../hooks/useLongPress.js";
 import { getQuestOwnerSessionId } from "../utils/quest-helpers.js";
@@ -1189,6 +1190,16 @@ export function QuestFeedInlineLink({
     initialHashRef.current = hash;
     if (phaseRef.current !== "idle") closeAllRef.current(false);
   }, [hash]);
+
+  // Back from a hidden kept conversation, a preview open when it was hidden goes: it missed the
+  // pointer leaving, the Escape key and the page change meanwhile. What it knew of the pointer and
+  // focus is stale too, and a pointer it still thought on the link would keep the next card open.
+  useResetOnConversationReturn(() => {
+    hoverTargetsRef.current.clear();
+    focusTargetsRef.current.clear();
+    pointerFocusedRef.current.clear();
+    if (phaseRef.current !== "idle") closeAllRef.current(false);
+  });
 
   useEffect(() => {
     mountedRef.current = true;

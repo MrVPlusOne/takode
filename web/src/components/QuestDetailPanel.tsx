@@ -2,7 +2,7 @@ import { usePendingAction } from "../hooks/usePendingAction.js";
 import { useSdkSessionRow } from "../hooks/useSdkSessionRow.js";
 import { useDesktopShellLayout } from "../hooks/useDesktopShellLayout.js";
 import { useState, useEffect, useCallback, useRef, useMemo, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import { useStore } from "../store.js";
 import { useSendKey } from "../hooks/useSendKey.js";
 import { api } from "../api.js";

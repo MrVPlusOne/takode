@@ -1,6 +1,6 @@
 import { VoiceInputIcon } from "./VoiceInputIcon.js";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import type { ConversationAnnotation } from "../../shared/conversation-annotations.js";
 import { addTranscriptionTag } from "../../shared/transcription-tag.js";
 import { buildAnnotationVoiceReference, type AnnotationVoiceContext } from "../../shared/annotation-voice-context.js";

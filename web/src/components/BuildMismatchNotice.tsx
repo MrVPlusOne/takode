@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import {
   getBuildCompatibilitySnapshot,
   subscribeBuildCompatibility,

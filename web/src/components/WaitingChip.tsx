@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import { useOutsidePress } from "../hooks/useOutsidePress.js";
 import { usePendingAction } from "../hooks/usePendingAction.js";
 import { useStore } from "../store.js";

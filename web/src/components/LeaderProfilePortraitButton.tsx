@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import { api } from "../api.js";
 import { useStore } from "../store.js";
 import { useDesktopShellLayout } from "../hooks/useDesktopShellLayout.js";

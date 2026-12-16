@@ -1,5 +1,5 @@
 import { useEffect, useCallback } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import { ZoomableImage } from "./ZoomableImage.js";
 import { CopyImageButton } from "./CopyImageButton.js";
 import { SaveFileButton } from "./SaveFileButton.js";
@@ -7,7 +7,6 @@ import type { SaveableFile } from "../api/file-link-actions.js";
 import { SECONDARY_VIEWER_LAYER_CLASS, useSecondaryViewTarget } from "../utils/secondary-view.js";
 import { backdropClickProps } from "../utils/backdrop-click.js";
 import { formatImageDownload, useImageDownload } from "../hooks/use-image-download.js";
-import { useConversationShown } from "./KeptConversationViews.js";
 
 interface LightboxProps {
   /** The full-size image URL (e.g., data URI or http URL) */
@@ -32,7 +31,6 @@ export function Lightbox({ src, alt = "Full-size image", onClose, download: file
   const docked = dockTarget !== null;
   const download = useImageDownload(src);
   const sizeLabel = formatImageDownload(download);
-  const conversationShown = useConversationShown();
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -59,9 +57,6 @@ export function Lightbox({ src, alt = "Full-size image", onClose, download: file
       document.body.style.overflow = prev;
     };
   }, [docked]);
-
-  // Full-screen, the viewer sits on document.body, outside its conversation's hidden Activity.
-  if (!conversationShown) return null;
 
   return createPortal(
     <div

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type SyntheticEvent } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import type { ConversationAnnotation } from "../../shared/conversation-annotations.js";
 import { useStore } from "../store.js";
 import { ReportCommentTarget } from "./ReportCommentTarget.js";

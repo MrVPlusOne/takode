@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 
 /**
  * Every button's tooltip, drawn by Takode instead of the browser (Jiayi, Nov 2: every button should

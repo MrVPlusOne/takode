@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import { create } from "zustand";
 import { usePreviewSheetHistoryEntry } from "./quest-preview-sheet-history.js";
 import { backdropClickProps } from "../utils/backdrop-click.js";

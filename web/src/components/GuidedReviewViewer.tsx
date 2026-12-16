@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import { api, type QuestCommitLookup } from "../api.js";
 import { closeGuidedReview, useGuidedReviewState, type GuidedReviewTarget } from "../guided-review-state.js";
 import type { GuidedReviewMeta } from "../../shared/guided-review.js";

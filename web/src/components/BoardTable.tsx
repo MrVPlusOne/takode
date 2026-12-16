@@ -6,7 +6,7 @@
  * cards are defined once and reused.
  */
 import { useState, useRef, useMemo, useEffect, useCallback, useLayoutEffect, memo, type MouseEvent } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import { useStore } from "../store.js";
 import { useLongPress } from "../hooks/useLongPress.js";
 import { openQuestOverlayRouteAware } from "../utils/routing.js";

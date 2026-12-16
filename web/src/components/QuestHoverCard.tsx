@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import type { QuestListPreview, QuestmasterTask } from "../types.js";
 import { useStore } from "../store.js";
 import { openQuestOverlayRouteAware } from "../utils/routing.js";

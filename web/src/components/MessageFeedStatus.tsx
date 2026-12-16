@@ -1,6 +1,6 @@
 import { usePendingAction } from "../hooks/usePendingAction.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import { api } from "../api.js";
 import { useStore } from "../store.js";
 import type { ActiveTurnRoute, SdkSessionInfo, SessionState } from "../types.js";

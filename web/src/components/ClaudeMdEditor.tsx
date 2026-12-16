@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { SplitHandle, useSplitWidth } from "./SplitHandle.js";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import { api } from "../api.js";
 import { Spinner } from "./LoadingIndicators.js";
 

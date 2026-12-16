@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "../conversation-portal.js";
 import { isTitleSlide, type Slide } from "../../../shared/slides.js";
 import type { NarratedDeck } from "../../read-aloud-player.js";
 import { SelectableMessage } from "../ArtifactPanel.js";
-import { useConversationShown } from "../KeptConversationViews.js";
 import { usePreviewSheetHistoryEntry } from "../quest-preview-sheet-history.js";
 import {
   DeckToolbar,
@@ -317,9 +316,6 @@ export function SlidePresenter({
 
   const swipe = useSwipe((step) => go(index + step));
   const clicks = useSlideClicks((step) => go(index + step));
-  // Portaled outside its conversation, so it must leave when a kept conversation is hidden.
-  const conversationShown = useConversationShown();
-  if (!conversationShown) return null;
   const slide = slides[index];
   const stageWidth = Math.min(size.width, (size.height * STAGE_WIDTH) / STAGE_HEIGHT);
   const hasNotes = slides.some((candidate) => candidate.notes);

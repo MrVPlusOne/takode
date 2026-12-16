@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import { api, type CompanionEnv } from "../api.js";
 import { backdropClickProps } from "../utils/backdrop-click.js";
 

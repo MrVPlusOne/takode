@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import { api } from "../api.js";
 import type { ChatMessage } from "../types.js";
 import type { SidebarSessionItem as SessionItemType } from "../utils/sidebar-session-item.js";

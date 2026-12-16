@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type Ref } from "react";
 import type { LeaderProfilePortrait } from "../../shared/leader-profile-portraits.js";
 import { useOutsidePress } from "../hooks/useOutsidePress.js";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import { useGlobalNeedsInputEntries } from "../hooks/useGlobalNeedsInputEntries.js";
 import { useAttentionCue } from "../utils/attention-cue.js";
 import { useNextAttention, useTrackedNotifyMeEntries } from "../hooks/useNextAttention.js";

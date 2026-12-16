@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useOutsidePress } from "../hooks/useOutsidePress.js";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import { api, type CronJobInfo } from "../api.js";
 import {
   getCodexReasoningEffortOptions,

@@ -6,7 +6,7 @@
 
 import { backendLabel } from "../utils/backend-identity.js";
 import { useState, useRef, useCallback, useLayoutEffect } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import { useStore } from "../store.js";
 import { navigateToSession, navigateToSessionThread } from "../utils/routing.js";
 import { resolveSessionNavigation } from "../utils/session-navigation-resolver.js";

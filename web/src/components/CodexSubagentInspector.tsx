@@ -10,7 +10,7 @@ import {
   type RefObject,
 } from "react";
 import { SplitHandle, useSplitWidth } from "./SplitHandle.js";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import type {
   CodexNativeSubagentCoverage,
   CodexNativeSubagentSnapshot,

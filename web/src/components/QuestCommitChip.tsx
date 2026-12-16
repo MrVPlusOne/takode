@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import { api, type QuestCommitLookup } from "../api.js";
 import { commitComparisonLabel, type CommitRange, type QuestDeliveryView } from "../../shared/quest-delivery.js";
 import { buildCodeCommitEntries, QuestCommitDiffView, useQuestCommitDiffState } from "./QuestCommitDiffView.js";

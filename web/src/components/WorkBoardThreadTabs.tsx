@@ -4,7 +4,7 @@
  * the row menu (Notify Me) behind a long-press or right-click on a listed thread.
  */
 import { useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { isTopicViewKey } from "../../shared/topic-thread-key.js";

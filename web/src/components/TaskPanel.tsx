@@ -1,7 +1,7 @@
 import { usePendingAction } from "../hooks/usePendingAction.js";
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import { useStore } from "../store.js";
 import { api, type GitHubPRInfo } from "../api.js";
 import type { TaskItem, SessionTaskEntry, SdkSessionInfo } from "../types.js";

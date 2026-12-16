@@ -1,14 +1,31 @@
-import { Activity, createContext, useContext, type ReactNode } from "react";
+import { Activity, createContext, useContext, useLayoutEffect, useRef, type ReactNode } from "react";
 
 const ConversationShownContext = createContext(true);
 
 /**
  * Whether the conversation this component belongs to is on screen; true outside kept views.
- * A hidden Activity hides its own DOM but not what its components portal elsewhere, such as a
- * full-screen viewer on document.body, so those must check this to leave with their conversation.
+ * A hidden Activity hides its own DOM but not what its components portal elsewhere, which is why
+ * app code portals through `conversation-portal.tsx`, whose portals leave with their conversation.
  */
 export function useConversationShown(): boolean {
   return useContext(ConversationShownContext);
+}
+
+/**
+ * Calls `reset` whenever the kept conversation this component belongs to is shown again, before it
+ * paints. A hidden conversation runs no effects, so a hover card open when it was hidden missed the
+ * pointer leaving and every other way it closes; its owner drops it here instead of showing it again,
+ * open with nothing under the pointer.
+ */
+export function useResetOnConversationReturn(reset: () => void): void {
+  const resetRef = useRef(reset);
+  resetRef.current = reset;
+  const shownBefore = useRef(false);
+  // Layout effects run again when a hidden Activity is shown: after the first run, that is a return.
+  useLayoutEffect(() => {
+    if (shownBefore.current) resetRef.current();
+    shownBefore.current = true;
+  }, []);
 }
 
 /**

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import { api } from "../api.js";
 import type { NamerLogIndexEntry, NamerLogEntry } from "../api.js";
 import { backdropClickProps } from "../utils/backdrop-click.js";

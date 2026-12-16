@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import { api } from "../api.js";
 import type { SdkSessionInfo } from "../types.js";
 import { SectionHeader } from "./PanelSection.js";

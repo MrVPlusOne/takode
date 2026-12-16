@@ -1,6 +1,6 @@
 import { isTopicViewKey } from "../../shared/topic-thread-key.js";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import { useOutsidePress } from "../hooks/useOutsidePress.js";
 import { useAttentionThreadTitles, type AttentionThreadTitles } from "../hooks/useAttentionThreadTitles.js";
 import { api } from "../api.js";

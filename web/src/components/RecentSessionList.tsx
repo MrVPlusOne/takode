@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import type { RecentSessionNode } from "../utils/recent-sessions.js";
 import { PENDING_TREE_GROUP_ID, type TreeViewGroupData } from "../utils/tree-grouping.js";
 import type { HerdGroupBadgeTheme } from "../utils/herd-group-theme.js";

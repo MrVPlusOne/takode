@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "../conversation-portal.js";
 import { getQuestJourneyPhase, getQuestJourneyPresentation } from "../../../shared/quest-journey.js";
 import { useStore } from "../../store.js";
 import { timeAgo } from "../../utils/quest-helpers.js";

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { MouseEvent, ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import { formatExactMessageTimestamp, formatMessageTimestamp, isValidMessageTimestamp } from "./MessageTimestamp.js";
 
 type PopoverPosition = {

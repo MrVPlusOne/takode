@@ -6,7 +6,7 @@
  */
 import type { CSSProperties, InputHTMLAttributes, KeyboardEvent, ReactNode, Ref } from "react";
 import { Fragment } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import { backdropClickProps } from "../utils/backdrop-click.js";
 
 /** Rows of chips scroll sideways on narrow phones without showing a scrollbar. */

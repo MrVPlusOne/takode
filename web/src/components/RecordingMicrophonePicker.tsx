@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import { useOutsidePress } from "../hooks/useOutsidePress.js";
 import type { VoiceMicrophone, VoiceMicrophoneSelection } from "../utils/voice-microphone.js";
 import { TOUCH_MENU_ITEM_CLASS, useMenuButton } from "./ContextMenu.js";

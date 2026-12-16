@@ -2,7 +2,7 @@ import { backendLabel } from "../utils/backend-identity.js";
 import type { SidebarSessionItem as SessionItemType } from "../utils/sidebar-session-item.js";
 import type { SessionTaskEntry } from "../../server/session-types.js";
 import { useRef, useLayoutEffect, useMemo, useEffect } from "react";
-import { createPortal } from "react-dom";
+import { createPortal } from "./conversation-portal.js";
 import { useStore } from "../store.js";
 import { SessionNumChip } from "./SessionNumChip.js";
 import { SessionPathSummary } from "./SessionPathSummary.js";

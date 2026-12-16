@@ -14,6 +14,7 @@ import { useHashLocation } from "../utils/hash-location.js";
 import { hydrateQuestDetail } from "../utils/quest-detail-hydration.js";
 import { QuestFeedInlineLink } from "./QuestFeedInlineLink.js";
 import { useHoverCardsSuppressed } from "./hover-card-suppression-context.js";
+import { useResetOnConversationReturn } from "./KeptConversationViews.js";
 
 const questIndexCache = new WeakMap<QuestmasterTask[], Map<string, QuestmasterTask>>();
 function findQuestById(quests: QuestmasterTask[], questId: string): QuestmasterTask | null {
@@ -115,6 +116,8 @@ function LegacyQuestInlineLink({
       if (hideHoverTimerRef.current) clearTimeout(hideHoverTimerRef.current);
     };
   }, []);
+  // Back from a hidden kept conversation, a hover card open when it was hidden goes with it.
+  useResetOnConversationReturn(() => setHoverRect(null));
 
   const normalizedFeedbackIndex =
     Number.isSafeInteger(feedbackIndex) && feedbackIndex! >= 0 ? feedbackIndex : undefined;
