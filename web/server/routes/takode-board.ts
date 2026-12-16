@@ -720,7 +720,14 @@ export function registerTakodeBoardRoutes(api: Hono, deps: TakodeBoardRoutesDeps
             ...(target.phaseSkipReasons ? { phaseSkipReasons: target.phaseSkipReasons } : {}),
           },
           ...(landingEntry
-            ? { landing: boardRowLanding(landingEntry.entry, auth.callerId, activeWorkContext.phaseOccurrenceId) }
+            ? {
+                landing: boardRowLanding(
+                  landingEntry.entry,
+                  auth.callerId,
+                  activeWorkContext.phaseOccurrenceId,
+                  row.landing,
+                ),
+              }
             : {}),
         },
         workBoardStateDeps,

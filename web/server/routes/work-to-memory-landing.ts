@@ -43,11 +43,20 @@ export function withLandingAfterMemory(phaseIds: QuestJourneyPhaseId[], memoryIn
   return [...phaseIds.slice(0, memoryIndex + 1), "landing", ...phaseIds.slice(memoryIndex + 1)];
 }
 
+/**
+ * The board row's landing for a hand-off with `entry`. When it replaces the landing of a change
+ * that bounced, the memory commits of that earlier final Memory come along, so the quest keeps
+ * them even when the fix's Memory commits nothing new.
+ */
 export function boardRowLanding(
   entry: LandingEntry,
   workerSessionId: string,
   workPhaseOccurrenceId: string,
+  previous?: BoardRowLanding,
 ): BoardRowLanding {
+  const earlier = [
+    ...new Set([...(previous?.earlierMemoryCommitShas ?? []), ...(previous?.completion?.memoryCommitShas ?? [])]),
+  ];
   return {
     entryId: entry.id,
     workerSessionId,
@@ -55,6 +64,7 @@ export function boardRowLanding(
     ...(entry.preparationId ? { preparationId: entry.preparationId } : {}),
     branch: entry.target.branch,
     tip: entry.tip,
+    ...(earlier.length ? { earlierMemoryCommitShas: earlier } : {}),
   };
 }
 

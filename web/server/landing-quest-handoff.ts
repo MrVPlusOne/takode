@@ -138,7 +138,7 @@ export class LandingQuestHandoff {
         activePhaseIndex: landingIndex >= 0 ? landingIndex : memoryIndex + 1,
         currentPhaseId: "landing",
       },
-      landing: { ...landing, completion },
+      landing: { ...landing, completion: withEarlierMemoryCommits(completion, landing) },
     });
     if (landing.outcome === "bounced" || landing.outcome === "withdrawn") {
       void this.deps.getEntry(landing.entryId).then((entry) => entry && this.routeBounce(row.questId, entry));
@@ -343,6 +343,21 @@ export class LandingQuestHandoff {
       if (patch[key] === undefined) delete landing[key];
     this.deps.updateRow(leaderSessionId, { questId: row.questId, landing });
   }
+}
+
+/**
+ * Keep the memory commits of every final Memory of this landing: an earlier Memory before a
+ * bounce, or an earlier parked completion of the same entry (the fix's Memory may commit nothing).
+ */
+function withEarlierMemoryCommits(completion: ParkedQuestCompletion, landing: BoardRowLanding): ParkedQuestCompletion {
+  const shas = [
+    ...new Set([
+      ...(landing.earlierMemoryCommitShas ?? []),
+      ...(landing.completion?.memoryCommitShas ?? []),
+      ...(completion.memoryCommitShas ?? []),
+    ]),
+  ];
+  return shas.length ? { ...completion, memoryCommitShas: shas } : completion;
 }
 
 function isStatus(row: BoardRow, status: string): boolean {

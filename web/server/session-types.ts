@@ -897,6 +897,11 @@ export interface BoardRowLanding {
   recordError?: string;
   /** Final Memory's completion, applied once the change has landed and been recorded. */
   completion?: ParkedQuestCompletion;
+  /**
+   * Memory-repo commits of an earlier final Memory whose change bounced. They are kept with the
+   * fix's landing, so the quest still records them when the fix's Memory commits nothing new.
+   */
+  earlierMemoryCommitShas?: string[];
 }
 
 export interface ParkedQuestCompletion {

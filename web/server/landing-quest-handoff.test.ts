@@ -204,4 +204,25 @@ describe("landing quest hand-off", () => {
     expect(h.row()!.journey!.phaseIds).toEqual(["work", "memory", "landing", "work", "memory"]);
     expect(h.recordDelivery).not.toHaveBeenCalled();
   });
+
+  // After a bounce the fix runs Work and Memory again with a new landing. The first Memory's
+  // memory-repo commits must still reach the quest when the fix's Memory commits nothing.
+  it("keeps the memory commits of the Memory before a bounce in the fix's completion", async () => {
+    const h = harness();
+    const { boardRowLanding } = await import("./routes/work-to-memory-landing.js");
+    h.row()!.landing!.completion = { ...completion, memoryCommitShas: ["819d532"] };
+    const fixLanding = boardRowLanding(
+      { ...h.setEntry({}), id: "le-00000002", tip: sha(102) },
+      "worker",
+      "run:p4",
+      h.row()!.landing,
+    );
+    expect(fixLanding).toMatchObject({ entryId: "le-00000002", earlierMemoryCommitShas: ["819d532"] });
+    h.rows.set("q-1", { ...h.row()!, landing: fixLanding });
+
+    h.handoff.park("q-1", { ...completion, memoryCommitShas: ["a1b2c3d"] });
+    expect(h.row()!.landing!.completion!.memoryCommitShas).toEqual(["819d532", "a1b2c3d"]);
+    h.handoff.park("q-1", completion);
+    expect(h.row()!.landing!.completion!.memoryCommitShas).toEqual(["819d532", "a1b2c3d"]);
+  });
 });
