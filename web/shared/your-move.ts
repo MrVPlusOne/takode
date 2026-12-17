@@ -7,7 +7,7 @@ import { THREAD_STATUS_MESSAGE_ID_HASH_LENGTH, threadStatusMessageIdHash } from 
  * waits on it, so it is not a question, but reading it is not the end of it either. The leader's
  * Scribe sets the mark with a short note on what the user wanted to come back for; reading never
  * clears it. It ends when the user replies in the thread or comments on its messages, taps Done, or
- * the Scribe sees it was handled elsewhere. Remind me later hides it until a time. It never alerts
+ * tells an agent it is done (`takode your-move clear`), or the Scribe sees it was handled elsewhere. Remind me later hides it until a time. It never alerts
  * the phone and is not counted as something waiting.
  */
 export interface YourMoveMark {

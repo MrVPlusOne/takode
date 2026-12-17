@@ -859,7 +859,7 @@ Commands:
   artifact      List and read saved artifacts (drafts, reports, figures, visuals, reviews) and their versions
   topic         Library topics: file quests by subject and read topic pages
   scribe        The leader's Scribe that keeps topic pages: status, instructions, pause
-  your-move     Threads whose next step is the user's, across leaders (for briefings)
+  your-move     Threads whose next step is the user's, across leaders; clear one on the user's word
   spawn    Create and auto-herd new worker sessions
   tasks    Show a session task outline (available to all sessions)
   timers   Inspect pending timers for a session

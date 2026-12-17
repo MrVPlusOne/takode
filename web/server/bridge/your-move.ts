@@ -1,8 +1,9 @@
 /**
  * "Your move" marks on a leader's threads (see `shared/your-move.ts`): the Scribe sets one when a
  * result leaves the next step to the user, and it stays through reading until the user replies in
- * the thread or comments on its messages, taps Done, or the Scribe clears it. Kept on the leader
- * session, so it survives restarts; browsers get the open marks through the leader tab projection.
+ * the thread or comments on its messages, taps Done, or tells an agent it is done, or the Scribe
+ * clears it. Kept on the leader session, so it survives restarts; browsers get the open marks
+ * through the leader tab projection.
  * Nothing here alerts the phone, sounds or touches Notify Me.
  */
 import {
@@ -16,13 +17,18 @@ import type { BrowserIncomingMessage, SessionNotification } from "../session-typ
 import { threadConversationKey } from "../topic-views.js";
 import { isActualHumanUserMessage } from "../user-message-classification.js";
 
-/** How a mark ended: the user's reply or comment, their Done, or the Scribe seeing it handled elsewhere. */
-export type YourMoveEndReason = "reply" | "comment" | "done" | "scribe";
+/**
+ * How a mark ended: the user's reply or comment, their Done, the Scribe seeing it handled elsewhere,
+ * or an agent clearing it on the user's word (`clearYourMoveOnUsersWord`).
+ */
+export type YourMoveEndReason = "reply" | "comment" | "done" | "scribe" | "agent";
 
 /** A mark as the leader session keeps it: open, or ended and kept a while so the Scribe can't re-mark the same result. */
 export interface LeaderYourMove extends YourMoveMark {
   endedAt?: number;
   endedBy?: YourMoveEndReason;
+  /** For a mark an agent cleared: the agent's session and what the user told it. */
+  clearedBy?: { sessionId: string; why: string };
 }
 
 type SessionLike = any;
@@ -31,6 +37,9 @@ interface YourMoveDeps {
   /** Also republishes the session's projections, where browsers read the marks. */
   persistSession: (session: SessionLike) => void;
 }
+
+/** The longest statement of the user's kept with a cleared mark: a short quote. */
+export const YOUR_MOVE_WHY_MAX_LENGTH = 300;
 
 /** Ended marks are kept this long, so a late Scribe message can't bring back a result the user dealt with. */
 const ENDED_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
@@ -65,7 +74,8 @@ export function setYourMove(
   const result = newestResult(session, key);
   const previous = marks[key];
   if (previous?.endedAt && previous.endedBy !== "scribe" && result && previous.messageId === result.messageId) {
-    throw new YourMoveError("The user already dealt with this thread's newest result; leave it unmarked.");
+    const told = previous.clearedBy ? ` (they told an agent: "${previous.clearedBy.why}")` : "";
+    throw new YourMoveError(`The user already dealt with this thread's newest result${told}; leave it unmarked.`);
   }
   if (result && userRespondedSince(session.messageHistory ?? [], key, result.timestamp)) {
     throw new YourMoveError("The user already replied in this thread after its newest result; leave it unmarked.");
@@ -96,14 +106,34 @@ export function endYourMove(
   deps: YourMoveDeps,
   now = Date.now(),
 ): boolean {
+  return endMark(session, threadKey, { endedAt: now, endedBy: by }, deps) !== null;
+}
+
+/**
+ * An agent clears a thread's mark because the user told it the thread is done, or that they no
+ * longer need to read it. The mark keeps who cleared it and the user's words, and the Scribe can't
+ * mark the same result again. Returns the mark it ended, or null when none was open.
+ */
+export function clearYourMoveOnUsersWord(
+  session: SessionLike,
+  threadKey: string,
+  input: { sessionId: string; why: string; now?: number },
+  deps: YourMoveDeps,
+): LeaderYourMove | null {
+  const why = input.why.replace(/\s+/g, " ").trim();
+  if (!why) throw new YourMoveError("Say what the user told you: their words that the thread is done.");
+  if (why.length > YOUR_MOVE_WHY_MAX_LENGTH) {
+    throw new YourMoveError(`Quote the user briefly (${YOUR_MOVE_WHY_MAX_LENGTH} characters at most).`);
+  }
+  const ending = { endedAt: input.now ?? Date.now(), endedBy: "agent" as const };
+  return endMark(session, threadKey, { ...ending, clearedBy: { sessionId: input.sessionId, why } }, deps);
+}
+
+/** Whether the thread has an open mark (snoozed included). */
+export function hasOpenYourMove(session: SessionLike, threadKey: string): boolean {
   const key = yourMoveKey(threadKey);
-  const marks: Record<string, LeaderYourMove> | undefined = session.state.leaderYourMove;
-  const mark = key ? marks?.[key] : undefined;
-  if (!key || !mark || mark.endedAt) return false;
-  const { snoozedUntil: _snoozed, ...rest } = mark;
-  session.state.leaderYourMove = pruned({ ...marks, [key]: { ...rest, endedAt: now, endedBy: by } }, now);
-  deps.persistSession(session);
-  return true;
+  const mark: LeaderYourMove | undefined = key ? session.state?.leaderYourMove?.[key] : undefined;
+  return !!mark && !mark.endedAt;
 }
 
 /** Remind me later: the mark hides until `until`, then shows again by itself (no alert). */
@@ -227,6 +257,24 @@ function commentedThreads(
     }
   }
   return keys;
+}
+
+/** Ends a thread's open mark with `ending`; returns the ended mark, or null when none was open. */
+function endMark(
+  session: SessionLike,
+  threadKey: string,
+  ending: Required<Pick<LeaderYourMove, "endedAt" | "endedBy">> & Pick<LeaderYourMove, "clearedBy">,
+  deps: YourMoveDeps,
+): LeaderYourMove | null {
+  const key = yourMoveKey(threadKey);
+  const marks: Record<string, LeaderYourMove> | undefined = session.state.leaderYourMove;
+  const mark = key ? marks?.[key] : undefined;
+  if (!key || !mark || mark.endedAt) return null;
+  const { snoozedUntil: _snoozed, ...rest } = mark;
+  const ended: LeaderYourMove = { ...rest, ...ending };
+  session.state.leaderYourMove = pruned({ ...marks, [key]: ended }, ending.endedAt);
+  deps.persistSession(session);
+  return ended;
 }
 
 /** Drops ended marks older than `ENDED_KEPT_MS`. */

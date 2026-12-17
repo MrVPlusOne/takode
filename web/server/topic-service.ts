@@ -26,6 +26,7 @@ import {
   retryMessage,
   failureNotice,
   looseEndsNotice,
+  yourMoveClearedNotice,
   threadJoinedNotice,
   threadUnjoinedNotice,
   updateMessage,
@@ -490,6 +491,11 @@ export class TopicService {
       looseEndsNotice(this.deps.sessionNum(this.store.scribeSession(leaderId) ?? ""), clean),
     );
     return true;
+  }
+
+  /** Another agent cleared one of the leader's Your move marks on the user's word: the leader hears with its next delivery. */
+  noteYourMoveCleared(leaderId: string, cleared: Parameters<typeof yourMoveClearedNotice>[0]): void {
+    this.noteForLeader(leaderId, yourMoveClearedNotice(cleared));
   }
 
   /** The leader's Scribe joined a thread onto an earlier conversation: the leader hears with its next delivery. */

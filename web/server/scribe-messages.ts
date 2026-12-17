@@ -260,6 +260,21 @@ export function threadUnjoinedNotice(
   return `${who} the thread "${thread.name}" (${threadAddress(thread.key)}) onto ${from}${why}: it is a conversation of its own again.`;
 }
 
+/**
+ * For the leader: another agent cleared one of its threads' Your move marks because the user told
+ * that agent the thread is done or needs no more reading.
+ */
+export function yourMoveClearedNotice(cleared: {
+  thread: string;
+  title: string;
+  note: string;
+  by: string;
+  why: string;
+}): string {
+  const title = cleared.title ? ` "${cleared.title}"` : "";
+  return `${cleared.by} cleared the Your move mark on ${cleared.thread}${title} ("${cleared.note}") on the user's word: "${cleared.why}". Nothing to do unless the user still needs to come back to it.`;
+}
+
 /** For the leader, once, when its Scribe's turns keep failing (often its login or the model service). */
 export function failureNotice(scribeNum: number | null, failures: number, retryAt: number): string {
   const scribe = `#${scribeNum ?? "?"}`;

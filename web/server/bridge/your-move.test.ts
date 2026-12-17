@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  clearYourMoveOnUsersWord,
   endYourMove,
   endYourMoveOnUserMessage,
   openYourMoveMarks,
@@ -171,5 +172,27 @@ describe("Your move marks", () => {
     expect(() => setYourMove(session, { threadKey: "q-7", note: "  " }, d)).toThrow(YourMoveError);
     expect(() => setYourMove(session, { threadKey: "q-7", note: "x".repeat(200) }, d)).toThrow(/one short line/);
     expect(() => setYourMove(session, { threadKey: "nonsense", note: "Pick" }, d)).toThrow(/Unknown thread/);
+  });
+  it("clears a snoozed mark on the user's word, and needs their words, briefly", () => {
+    // The user told another agent the thread is done: a snoozed mark ends too, keeping who and why.
+    const session = leader();
+    const d = deps();
+    result(session, "q-7", "m-1", 1_000);
+    setYourMove(session, { threadKey: "q-7", note: "Pick one", now: 2_000 }, d);
+    snoozeYourMove(session, "q-7", 9_000, d);
+    expect(() => clearYourMoveOnUsersWord(session, "q-7", { sessionId: "s-2", why: " " }, d)).toThrow(YourMoveError);
+    expect(() => clearYourMoveOnUsersWord(session, "q-7", { sessionId: "s-2", why: "x".repeat(301) }, d)).toThrow(
+      /briefly/,
+    );
+    expect(clearYourMoveOnUsersWord(session, "q-7", { sessionId: "s-2", why: "Done with it", now: 3_000 }, d)).toEqual({
+      note: "Pick one",
+      setAt: 2_000,
+      messageId: "m-1",
+      endedAt: 3_000,
+      endedBy: "agent",
+      clearedBy: { sessionId: "s-2", why: "Done with it" },
+    });
+    expect(openYourMoveMarks(session)).toEqual({});
+    expect(clearYourMoveOnUsersWord(session, "q-7", { sessionId: "s-2", why: "Done with it" }, d)).toBeNull();
   });
 });

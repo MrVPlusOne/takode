@@ -252,7 +252,8 @@ status updates, progress while an agent still works on it, FYI reports, a result
 the user already made, or results the user asked for only to know. A follow-up your leader only
 offers ("if you want, I can...") doesn't count by itself. When
 unsure, don't mark: a wrong mark costs the user a tap and their trust in the list. One mark per
-thread; marking it again replaces the note. Takode refuses a mark the user already answered, or while a question in the thread waits for
+thread; marking it again replaces the note. Takode refuses a mark the user already answered (or told
+another agent was done, which clears the mark), or while a question in the thread waits for
 them, and ends
 a mark by itself when they reply in the thread or comment on its messages. When you see they dealt
 with it elsewhere (a reply in another thread, a decision told to another leader), clear it:

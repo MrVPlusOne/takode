@@ -6,7 +6,7 @@ import { Hono } from "hono";
 import type { RouteContext } from "./context.js";
 import { TopicStore } from "../topic-store.js";
 import { TopicService } from "../topic-service.js";
-import { createTopicRoutes } from "./topics.js";
+import { createTopicRoutes, setTopicService } from "./topics.js";
 import { registerYourMoveRoutes } from "./your-move.js";
 import { threadStatusMessageIdHash } from "../../shared/thread-status-marker.js";
 
@@ -27,11 +27,13 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  setTopicService(null);
   await Promise.all(stores.map((store) => store.flush()));
   await rm(root, { recursive: true, force: true });
 });
 
-async function setup() {
+/** `other`: a second leader whose main thread is marked too, for an ambiguous `main`. */
+async function setup(options: { other?: boolean } = {}) {
   const store = new TopicStore(root);
   stores.push(store);
   await store.load();
@@ -68,18 +70,38 @@ async function setup() {
     ],
     board: new Map([["q-12", { questId: "q-12", title: "Game dev roadmap" }]]),
   };
+  const other = {
+    id: "other",
+    state: {
+      isOrchestrator: true,
+      leaderYourMove: { main: { note: "Pick a flight", setAt: 1 } },
+    } as Record<string, any>,
+    messageHistory: [],
+    notifications: [],
+  };
+  const sessions: Record<string, any> = { leader, ...(options.other ? { other } : {}) };
+  const nums: Record<string, number> = { leader: 7, other: 9, briefer: 12 };
+  const names: Record<string, string> = { leader: "Daily Leader", other: "Fun Leader", briefer: "Briefing" };
   let caller: string | null = "scribe";
   const persisted = vi.fn();
   const ctx = {
     resolveId: (raw: string) => raw,
     authenticateCompanionCallerOptional: () => (caller ? { callerId: caller, caller: {} } : null),
+    authenticateTakodeCaller: () =>
+      caller ? { callerId: caller, caller: {} } : { response: Response.json({ error: "No session" }, { status: 401 }) },
     launcher: {
-      getSession: (id: string) => ({ memorySessionSpaceSlug: "Acme", isOrchestrator: id === "leader" }),
-      getSessionNum: () => 7,
-      listSessions: () => [{ sessionId: "leader", sessionNum: 7, name: "Daily Leader", isOrchestrator: true }],
+      getSession: (id: string) => ({ memorySessionSpaceSlug: "Acme", isOrchestrator: id in sessions, name: names[id] }),
+      getSessionNum: (id: string) => nums[id],
+      listSessions: () =>
+        Object.keys(sessions).map((id) => ({
+          sessionId: id,
+          sessionNum: nums[id],
+          name: names[id],
+          isOrchestrator: true,
+        })),
     },
     wsBridge: {
-      getSession: (id: string) => (id === "leader" ? leader : undefined),
+      getSession: (id: string) => sessions[id],
       persistSessionById: persisted,
     },
   } as unknown as RouteContext;
@@ -92,7 +114,8 @@ async function setup() {
   const send = (path: string, body: object) =>
     app.request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const list = async () => (await (await app.request("/your-move")).json()).entries;
-  return { send, list, leader, persisted, setCaller: (id: string | null) => (caller = id) };
+  setTopicService(service);
+  return { send, list, leader, other, service, persisted, setCaller: (id: string | null) => (caller = id) };
 }
 
 describe("Your move routes", () => {
@@ -175,5 +198,61 @@ describe("Your move routes", () => {
     expect((await target(threadStatusMessageIdHash("another result"))).status).toBe(404);
     leader.state.leaderYourMove["q-12"].endedAt = 2;
     expect((await target(threadStatusMessageIdHash(longId))).status).toBe(404);
+  });
+  it("lets any agent clear a mark on the user's word, keeps who and why, and tells the thread's leader", async () => {
+    // The Daily Leader's briefing (#12) heard the user say the roadmap is done. It clears the mark
+    // on another leader's thread without naming that leader, the mark keeps the user's words, and
+    // the owning leader hears of it with its next delivery.
+    const { send, list, leader, service, setCaller } = await setup();
+    await send("/scribe/your-move", { thread: "q-12", note: "Choose a first game milestone" });
+    setCaller("briefer");
+    const cleared = await send("/your-move/clear", {
+      thread: "q-12",
+      why: "  the roadmap is done,\n no need to read it",
+    });
+    expect(await cleared.json()).toEqual({ ok: true, cleared: true, thread: "q-12", leader: "#7 Daily Leader" });
+    expect(await list()).toEqual([]);
+    expect(leader.state.leaderYourMove["q-12"]).toMatchObject({
+      endedBy: "agent",
+      clearedBy: { sessionId: "briefer", why: "the roadmap is done, no need to read it" },
+    });
+    expect(service.rideAlongNotes().take("leader")).toBe(
+      '#12 Briefing cleared the Your move mark on q-12 "Game dev roadmap" ("Choose a first game milestone") on the user\'s word: "the roadmap is done, no need to read it". Nothing to do unless the user still needs to come back to it.',
+    );
+
+    // The Scribe can't bring the same result back, and learns why.
+    setCaller("scribe");
+    const remark = await send("/scribe/your-move", { thread: "q-12", note: "Choose a first game milestone" });
+    expect(remark.status).toBe(400);
+    expect((await remark.json()).error).toMatch(/told an agent: "the roadmap is done/);
+
+    // Clearing again is a no-op that says so.
+    setCaller("briefer");
+    expect(await (await send("/your-move/clear", { thread: "q-12", why: "done" })).json()).toEqual({
+      ok: true,
+      cleared: false,
+      thread: "q-12",
+    });
+  });
+
+  it("needs a session, the user's words and, for a main thread two leaders marked, the leader", async () => {
+    const { send, leader, other, service, setCaller } = await setup({ other: true });
+    leader.state.leaderYourMove = { main: { note: "Read the plan", setAt: 1 } };
+    setCaller(null);
+    expect((await send("/your-move/clear", { thread: "main", why: "done" })).status).toBe(401);
+    setCaller("briefer");
+    expect((await send("/your-move/clear", { thread: "main" })).status).toBe(400);
+    expect((await send("/your-move/clear", { thread: "main", why: "   " })).status).toBe(400);
+    const ambiguous = await send("/your-move/clear", { thread: "main", why: "done" });
+    expect(ambiguous.status).toBe(409);
+    expect((await ambiguous.json()).error).toMatch(/\(#7 Daily Leader, #9 Fun Leader\): name one with --leader/);
+
+    // A leader clearing its own mark needs no note about it.
+    setCaller("other");
+    const own = await send("/your-move/clear", { thread: "main", why: "I booked it", leader: "other" });
+    expect(await own.json()).toMatchObject({ cleared: true, leader: "#9 Fun Leader" });
+    expect(other.state.leaderYourMove.main.endedBy).toBe("agent");
+    expect(leader.state.leaderYourMove.main.endedAt).toBeUndefined();
+    expect(service.rideAlongNotes().take("other")).toBeNull();
   });
 });

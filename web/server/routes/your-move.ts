@@ -2,7 +2,16 @@ import type { Hono } from "hono";
 import { threadStatusMessageIdHash } from "../../shared/thread-status-marker.js";
 import { threadAddress } from "../../shared/topic-thread-key.js";
 import type { YourMoveListEntry } from "../../shared/your-move.js";
-import { endYourMove, openYourMoveMarks, snoozeYourMove, yourMoveKey } from "../bridge/your-move.js";
+import {
+  clearYourMoveOnUsersWord,
+  endYourMove,
+  hasOpenYourMove,
+  openYourMoveMarks,
+  snoozeYourMove,
+  YourMoveError,
+  yourMoveKey,
+  type LeaderYourMove,
+} from "../bridge/your-move.js";
 import type { RouteContext } from "./context.js";
 import { getTopicService } from "./topics.js";
 import * as sessionNames from "../session-names.js";
@@ -11,8 +20,9 @@ const MAX_SNOOZE_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
  * The user's side of "Your move" marks (`shared/your-move.ts`): Done and Remind me later from a
- * browser, and the list of open marks across leaders (`takode your-move`, read by the daily
- * briefing). The Scribe sets and clears marks through `/scribe/your-move` in the topic routes.
+ * browser, an agent clearing a mark on the user's word, and the list of open marks across leaders
+ * (`takode your-move`, read by the daily briefing). The Scribe sets and clears marks through
+ * `/scribe/your-move` in the topic routes.
  */
 export function registerYourMoveRoutes(api: Hono, ctx: RouteContext) {
   const { wsBridge, resolveId } = ctx;
@@ -21,6 +31,19 @@ export function registerYourMoveRoutes(api: Hono, ctx: RouteContext) {
     const id = resolveId(raw);
     const session = id ? wsBridge.getSession(id) : undefined;
     return session?.state.isOrchestrator ? session : null;
+  };
+  const leaders = () =>
+    ctx.launcher
+      .listSessions()
+      .filter((info) => !info.archived && info.isOrchestrator)
+      .flatMap((info) => {
+        const session = wsBridge.getSession(info.sessionId);
+        return session ? [{ info, session }] : [];
+      });
+  const sessionLabel = (sessionId: string) => {
+    const num = ctx.launcher.getSessionNum(sessionId);
+    const name = sessionNames.getName(sessionId) ?? ctx.launcher.getSession(sessionId)?.name ?? "";
+    return [num == null ? "" : `#${num}`, name].filter(Boolean).join(" ") || "An agent";
   };
 
   /**
@@ -66,23 +89,67 @@ export function registerYourMoveRoutes(api: Hono, ctx: RouteContext) {
     return snoozed ? c.json({ ok: true }) : c.json({ error: "That thread is not marked as your move" }, 404);
   });
 
+  /**
+   * An agent clears a thread's mark because the user told it the thread is done or needs no more
+   * reading (`takode your-move clear`): `{ thread, why, leader? }`, on any leader's thread. The
+   * leader is the one whose open mark the thread carries (`leader` only settles two marks on `main`).
+   * The mark keeps who cleared it and the user's words, and its leader hears of it.
+   */
+  api.post("/your-move/clear", async (c) => {
+    const auth = ctx.authenticateTakodeCaller(c);
+    if ("response" in auth) return auth.response;
+    const body = await c.req.json().catch(() => ({}));
+    const { thread, why, leader } = body as Record<string, unknown>;
+    const key = typeof thread === "string" ? yourMoveKey(thread) : null;
+    if (!key) return c.json({ error: "Name the thread: main, a quest ID or a thread (t-N)" }, 400);
+    if (typeof why !== "string" || !why.trim()) {
+      return c.json({ error: "Say what the user told you: their words that the thread is done (--why)" }, 400);
+    }
+    let owners = leaders().map(({ session }) => session);
+    if (typeof leader === "string") {
+      const named = leaderSession(leader);
+      if (!named) return c.json({ error: `No leader session "${leader}"` }, 404);
+      owners = [named];
+    }
+    owners = owners.filter((session) => hasOpenYourMove(session, key));
+    const address = threadAddress(key);
+    if (owners.length === 0) return c.json({ ok: true, cleared: false, thread: address });
+    if (owners.length > 1) {
+      const names = owners.map((session) => sessionLabel(session.id)).join(", ");
+      return c.json({ error: `More than one leader has ${address} marked (${names}): name one with --leader` }, 409);
+    }
+    const owner = owners[0]!;
+    let mark: LeaderYourMove | null;
+    try {
+      mark = clearYourMoveOnUsersWord(owner, key, { sessionId: auth.callerId, why }, deps);
+    } catch (error) {
+      if (error instanceof YourMoveError) return c.json({ error: error.message }, 400);
+      throw error;
+    }
+    if (mark && auth.callerId !== owner.id) {
+      getTopicService()?.noteYourMoveCleared(owner.id, {
+        thread: address,
+        title: threadTitle(owner, key),
+        note: mark.note,
+        by: sessionLabel(auth.callerId),
+        why: mark.clearedBy!.why,
+      });
+    }
+    return c.json({ ok: true, cleared: !!mark, thread: address, leader: sessionLabel(owner.id) });
+  });
+
   /** Every open mark across leaders, oldest first. */
   api.get("/your-move", (c) => {
     const entries: YourMoveListEntry[] = [];
-    const store = getTopicService()?.store;
-    for (const info of ctx.launcher.listSessions()) {
-      if (info.archived || !info.isOrchestrator) continue;
-      const session = wsBridge.getSession(info.sessionId);
-      if (!session) continue;
+    for (const { info, session } of leaders()) {
       for (const [key, mark] of Object.entries(openYourMoveMarks(session))) {
-        const row = session.board?.get(key) ?? session.completedBoard?.get(key);
         const index = mark.messageId ? historyIndexOf(session.messageHistory, mark.messageId) : -1;
         entries.push({
           leaderSessionId: info.sessionId,
           leaderNum: info.sessionNum ?? null,
           leaderName: sessionNames.getName(info.sessionId) ?? info.name ?? "",
           thread: threadAddress(key),
-          title: row?.title ?? store?.thread(key)?.name ?? "",
+          title: threadTitle(session, key),
           note: mark.note,
           setAt: mark.setAt,
           ...(mark.snoozedUntil ? { snoozedUntil: mark.snoozedUntil } : {}),
@@ -93,6 +160,12 @@ export function registerYourMoveRoutes(api: Hono, ctx: RouteContext) {
     entries.sort((a, b) => a.setAt - b.setAt);
     return c.json({ entries });
   });
+}
+
+/** The quest's title or the thread's name, when known. */
+function threadTitle(session: any, key: string): string {
+  const row = session.board?.get(key) ?? session.completedBoard?.get(key);
+  return row?.title ?? getTopicService()?.store?.thread(key)?.name ?? "";
 }
 
 function historyIndexOf(history: ReadonlyArray<unknown>, messageId: string): number {
