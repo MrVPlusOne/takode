@@ -191,6 +191,7 @@ export function createMemoryRoutes(ctx: RouteContext) {
           ...(typeof info?.sessionNum === "number" ? { sessionNum: info.sessionNum } : {}),
           ...(quest ? { quest } : {}),
           ...(phase ? { phase } : {}),
+          ...(leader ? { questLeader: leader } : {}),
         };
       },
       // Only running sessions hear of a correction: a stopped or archived one is not acting on the note now.

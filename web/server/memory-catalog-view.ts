@@ -204,7 +204,7 @@ function buildViewLines(
     const counts = (path: string) => usage?.get(path) ?? { reads: 0, helpful: 0 };
     return [
       {
-        text: `Memory repo: ${catalog.repo.root} (${plural(catalog.entries.length, "note")}${usage ? "; reads and helpful marks over the last 30 days" : ""})`,
+        text: `Memory repo: ${catalog.repo.root} (${plural(catalog.entries.length, "note")}${usage ? "; sessions that read each note and its helpful marks over the last 30 days" : ""})`,
       },
       ...defaultMachineLine(defaultMachine),
       ...catalog.entries.map((entry) =>
@@ -395,7 +395,7 @@ function folderViewLine(folder: MemoryCatalog["folders"][number], inRecent?: num
 }
 
 function usageText(usage: { reads: number; helpful: number }): string {
-  return `${plural(usage.reads, "read")}, ${usage.helpful} helpful`;
+  return `${plural(usage.reads, "reader")}, ${usage.helpful} helpful`;
 }
 
 /** The note in a folder touched last (ties go to the first path). */

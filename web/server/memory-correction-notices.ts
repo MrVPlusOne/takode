@@ -17,11 +17,14 @@ export interface MemoryCorrection {
   committer?: string;
   committerNum?: number;
   quest?: string;
+  /** Leader of `quest`: it hears the quest's outcome anyway. */
+  questLeader?: string;
 }
 
 /**
  * The notice for each session that read an earlier version of a corrected note within the last
- * week, keyed by session. A session that already read the corrected version gets none.
+ * week, keyed by session. A session that already read the corrected version gets none, and so
+ * does the correcting quest's own team: its leader, and sessions that read the note for that quest.
  */
 export async function memoryCorrectionNotices(correction: MemoryCorrection): Promise<Map<string, string>> {
   const corrected = new Set(correction.notes);
@@ -34,7 +37,8 @@ export async function memoryCorrectionNotices(correction: MemoryCorrection): Pro
   const latest = new Map<string, Map<string, string | undefined>>();
   for (const event of await readMemoryUsage(correction.root, daysAgoIso(NOTICE_WINDOW_DAYS))) {
     if (event.kind !== "read" || !event.session || !corrected.has(event.path)) continue;
-    if (event.session === correction.committer) continue;
+    if (event.session === correction.committer || event.session === correction.questLeader) continue;
+    if (correction.quest && event.quest === correction.quest) continue;
     const reads = latest.get(event.session) ?? new Map<string, string | undefined>();
     reads.set(event.path, event.version);
     latest.set(event.session, reads);

@@ -202,6 +202,8 @@ export interface MemoryLintIssue {
    * that change that note or something inside that folder (see `lintMemory`).
    */
   advisory?: boolean;
+  /** Which rule raised it, when callers treat that rule specially. */
+  rule?: "note-size";
   /** Notes this issue is about besides `path`, such as the missing target of a link; changing one puts the issue in scope. */
   relatedPaths?: string[];
 }

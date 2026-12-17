@@ -437,12 +437,48 @@ export async function lintMemory(
         : catalog.entries.map((entry) => entry.path),
     );
   const scope = memoryLintScope(changedPaths);
-  const issues = [...catalog.issues, ...health].map((issue) =>
-    issue.severity === "warning" && !issue.advisory && isIssueInScope(issue, scope)
-      ? { ...issue, severity: "error" as const }
-      : issue,
-  );
+  const issues: MemoryLintIssue[] = [];
+  for (const issue of [...catalog.issues, ...health]) {
+    if (issue.severity !== "warning" || issue.advisory || !isIssueInScope(issue, scope)) {
+      issues.push(issue);
+    } else if (issue.rule === "note-size" && (await onlyReferencesChanged(catalog.repo.root, issue.path!))) {
+      // Pointing a big note's links at a moved or split note must not force splitting it too.
+      issues.push({
+        ...issue,
+        advisory: true,
+        message: `${issue.message} This change only updates its references, so it does not block.`,
+      });
+    } else {
+      issues.push({ ...issue, severity: "error" as const });
+    }
+  }
   return { ...catalog, issues, changedPaths: [...changedPaths].sort() };
+}
+
+/**
+ * Whether a note differs from its committed version only in memory paths and link targets
+ * (and the stamps `memory write` adds), as when its references follow a moved or split note.
+ */
+async function onlyReferencesChanged(root: string, path: string): Promise<boolean> {
+  let committed: string;
+  try {
+    committed = await runGit(root, ["show", `HEAD:${path}`]);
+  } catch {
+    return false; // A new note: everything in it is new.
+  }
+  const current = await readFile(join(root, path), "utf-8").catch(() => undefined);
+  return current !== undefined && withoutReferences(current) === withoutReferences(committed);
+}
+
+function withoutReferences(content: string): string {
+  const unstamped = setFrontmatterField(setFrontmatterField(content, "updated", ""), "machines", "");
+  return (
+    unstamped
+      // A link to a note is a reference, its label included (labels often name the note).
+      .replace(/\[[^\]\n]*\]\([^)\s]*(?:\.md|\/)(?:[:#][^)\s]*)?\)/g, "<link>")
+      .replace(/(?:file:)?[\w.~/-]*[\w-](?:\.md(?::[\d:-]+)?|\/)(?!\w)/g, "<path>")
+      .trimEnd()
+  );
 }
 
 /** Changed paths plus every folder holding one (as `folder/`), which lint holds to its rules. */

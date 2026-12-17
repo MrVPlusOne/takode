@@ -64,6 +64,7 @@ export async function checkMemoryRepoHealth(catalog: MemoryCatalog): Promise<Mem
     if ((entry.chars ?? 0) > MEMORY_NOTE_CHAR_LIMIT) {
       issues.push({
         severity: "warning",
+        rule: "note-size",
         path: entry.path,
         message: `Note has ${entry.chars!.toLocaleString()} characters, over the ${MEMORY_NOTE_CHAR_LIMIT.toLocaleString()} limit; turn it into a note folder (memory skill: "When a note grows too big").`,
       });

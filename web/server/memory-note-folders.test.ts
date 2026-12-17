@@ -45,8 +45,8 @@ async function seedTopic(folder = "tools"): Promise<void> {
   await commitAll();
 }
 
-/** Run a memory command as a session that the server knows works on q-7 in Work. */
-function as(session: string, extra: Partial<MemoryCommandContext> = {}) {
+/** Run a memory command as a session that the server knows works on `quest` (q-7 by default) in Work. */
+function as(session: string, extra: Partial<MemoryCommandContext> = {}, quest = "q-7") {
   return (args: string[], draft = "") =>
     runMemoryCommand(args, {
       defaults: { root },
@@ -54,8 +54,9 @@ function as(session: string, extra: Partial<MemoryCommandContext> = {}) {
       describeSession: (id) => ({
         session: id,
         sessionNum: Number(id.replace(/\D/g, "")) || undefined,
-        quest: "q-7",
+        quest,
         phase: "work",
+        questLeader: "s5",
       }),
       readTextFile: async () => draft,
       ...extra,
@@ -128,6 +129,42 @@ describe("note size and note folder lint", () => {
     expect(all).toContain("tools/plain/: A folder inside a topic or note folder is a note folder");
   });
 
+  // A split once failed in use: pointing two big notes' links at the new folder pulled their size
+  // into the commit, so the agent abandoned the split. Fixing references must not require
+  // splitting the referring note; adding content to it still does.
+  it("lets a big note's references follow a split without splitting it, but not new content", async () => {
+    await seedTopic();
+    const words = (n: number) => "word ".repeat(n);
+    await file(
+      "tools/tools-huge.md",
+      note("Read when huge.", `See tools/tools-old.md and [old](tools-old.md).\n\n${words(5_000)}`),
+    );
+    await file("tools/tools-old.md", note("Read when old.", "Old."));
+    await commitAll();
+    const run = as("s1");
+    await run(["lock", "acquire"]);
+    await rm(join(root, "tools/tools-old.md"));
+    await file("tools/tools-old/README.md", readme("Read when old.", true));
+    await file("tools/tools-old/tools-old-a.md", note("Read for old a.", "A."));
+    await file("tools/tools-old/tools-old-b.md", note("Read for old b.", "B."));
+    await file(
+      "tools/tools-huge.md",
+      note("Read when huge.", `See tools/tools-old/ and [old](tools-old/tools-old-a.md).\n\n${words(5_000)}`),
+    );
+    const lint = await run(["lint"]);
+    expect(lint.stdout).toMatch(
+      /suggestion: tools\/tools-huge\.md: Note has [\d,]+ characters.*only updates its references/,
+    );
+    const commit = await run(["commit", "--message", "Split old", "--source", "q-7", "--quest", "q-7"]);
+    expect(commit.stderr).toBe("");
+
+    await file(
+      "tools/tools-huge.md",
+      note("Read when huge.", `See tools/tools-old/ and [old](tools-old/tools-old-a.md). New fact.\n\n${words(5_000)}`),
+    );
+    expect((await run(["lint"])).stdout).toMatch(/error: tools\/tools-huge\.md: Note has [\d,]+ characters, over/);
+  });
+
   it("suggests breaking up very long paragraphs without blocking the commit", async () => {
     await seedTopic();
     await file("tools/tools-a.md", note("Read when a.", `Intro.\n\n- ${"word ".repeat(700)}`));
@@ -198,9 +235,11 @@ describe("memory usage records", () => {
     expect(lint).toContain("  tools/tools-a.md (work #12; marked helpful)");
     expect(lint).toContain("  tools/tools-b.md (work #12)");
 
+    // Reading a note again (to edit it, say) still counts one reader.
+    await worker(["read", "tools/tools-a.md"]);
     const all = (await worker(["catalog", "show", "--all"])).stdout;
-    expect(all).toContain("tools/tools-a.md (<1 KB; 1 read, 1 helpful): Read when a.");
-    expect(all).toContain("tools/tools-c.md (<1 KB; 0 reads, 0 helpful): Read when c.");
+    expect(all).toContain("tools/tools-a.md (<1 KB; 1 reader, 1 helpful): Read when a.");
+    expect(all).toContain("tools/tools-c.md (<1 KB; 0 readers, 0 helpful): Read when c.");
 
     // A local read-only run (no server) records nothing.
     await runMemoryCommand(["read", "tools/tools-c.md"], {
@@ -242,7 +281,8 @@ describe("memory usage records", () => {
 describe("memory correction notices", () => {
   // A `supersede` commit corrects what notes said: live sessions that read an earlier version
   // are told which notes changed and why, and nobody else is (the committer, sessions that
-  // already read the corrected text, stopped sessions, and ordinary updates).
+  // already read the corrected text, stopped sessions, and ordinary updates). Nor is the
+  // correcting quest's own team: in use, leaders were woken about their own quest's corrections.
   it("tells sessions that read the old version, only for corrections", async () => {
     await seedTopic();
     const told: { session: string; text: string }[] = [];
@@ -251,7 +291,10 @@ describe("memory correction notices", () => {
       told.push({ session, text });
       return true;
     };
-    for (const reader of ["s2", "s3", "s4"]) await as(reader)(["read", "tools/tools-a.md"]);
+    for (const reader of ["s2", "s3", "s4"]) await as(reader, {}, "q-8")(["read", "tools/tools-a.md"]);
+    // The quest's leader and another session of the same quest read it too.
+    await as("s5", {}, "")(["read", "tools/tools-a.md"]);
+    await as("s6")(["read", "tools/tools-a.md"]);
     const writer = as("s9", { notifySession });
     await writer(["read", "tools/tools-a.md"]);
     await writer(["lock", "acquire"]);
@@ -263,7 +306,7 @@ describe("memory correction notices", () => {
     expect(told).toEqual([]);
 
     // s3 reads the updated version before the correction; it still gets told about the correction.
-    await as("s3")(["read", "tools/tools-a.md"]);
+    await as("s3", {}, "q-8")(["read", "tools/tools-a.md"]);
     await writer(["write", "tools/tools-a.md", "--file", "-"], note("Read when a.", "Corrected."));
     const commit = await writer([
       "commit",

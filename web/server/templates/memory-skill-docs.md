@@ -100,7 +100,7 @@ Then look at the folders you changed as a whole (`memory catalog show <folder>`)
 
 | Lint problem | Fix |
 |---|---|
-| note over 24,000 characters | Turn it into a note folder (see "When a note grows too big"). |
+| note over 24,000 characters | Turn it into a note folder (see "When a note grows too big"). A change that only updates its links to other notes is advice, not a block, so fixing references never forces a split. |
 | folder has more than 25 entries | Split it into two or more top-level subject folders, for example `codex-recovery` and `codex-launch-config` instead of one `codex`; split an overfull note folder into nested note folders or make it a topic folder. |
 | folder has fewer than 5 entries (note folder: fewer than 2) | Advice: merge it into the closest related subject folder once there is one. Never create a catch-all just to reach 5. |
 | folder has no README description | Write `README.md` with a one-line `description:`. |

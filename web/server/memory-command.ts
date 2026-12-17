@@ -26,6 +26,7 @@ import {
   readMemoryUsage,
   recordMemoryUsage,
   usageCounts,
+  usageEventFields,
   type MemoryUsageReader,
 } from "./memory-usage-log.js";
 import { isIssueInScope, memoryLintScope } from "./workstream-memory-store.js";
@@ -394,7 +395,13 @@ async function executeMemoryCommand(
       const at = new Date().toISOString();
       await recordMemoryUsage(
         workstreamMemoryService.resolveRepo(repoOptions()).root,
-        notes.map((note) => ({ at, kind: "read", path: note.path, version: noteVersion(note.content), ...reader() })),
+        notes.map((note) => ({
+          at,
+          kind: "read",
+          path: note.path,
+          version: noteVersion(note.content),
+          ...usageEventFields(reader()),
+        })),
       );
     }
     if (jsonOutput) out(results);
@@ -731,6 +738,7 @@ async function sendCorrectionNotices(
     ...(reader?.session ? { committer: reader.session } : {}),
     ...(reader?.sessionNum !== undefined ? { committerNum: reader.sessionNum } : {}),
     ...(reader?.quest ? { quest: reader.quest } : {}),
+    ...(reader?.questLeader ? { questLeader: reader.questLeader } : {}),
   });
   let told = 0;
   for (const [session, text] of notices) if (context.notifySession(session, text)) told++;

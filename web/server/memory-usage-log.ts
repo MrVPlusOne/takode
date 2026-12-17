@@ -34,6 +34,15 @@ export interface MemoryUsageReader {
   sessionNum?: number;
   quest?: string;
   phase?: string;
+  /** Leader of `quest`; not recorded, used to keep corrections from telling it about its own quest. */
+  questLeader?: string;
+}
+
+/** The fields of a reader that go into usage events. */
+export function usageEventFields(reader: MemoryUsageReader | undefined): Omit<MemoryUsageReader, "questLeader"> {
+  if (!reader) return {};
+  const { questLeader: _leader, ...fields } = reader;
+  return fields;
 }
 
 const USAGE_FILE = "takode-memory-usage.jsonl";
@@ -69,16 +78,25 @@ export async function readMemoryUsage(root: string, sinceIso?: string): Promise<
   return parseEvents(text).filter((event) => !sinceIso || event.at >= sinceIso);
 }
 
-/** Reads and helpful marks per note among `events`. */
+/**
+ * Per note among `events`: how many sessions read it, and how many helpful marks it got. Readers
+ * are counted once each, since an agent often reads a note again to edit it.
+ */
 export function usageCounts(events: MemoryUsageEvent[]): Map<string, { reads: number; helpful: number }> {
+  const readers = new Map<string, Set<string>>();
   const counts = new Map<string, { reads: number; helpful: number }>();
-  for (const event of events) {
-    if (event.kind === "verify") continue;
+  events.forEach((event, index) => {
+    if (event.kind === "verify") return;
     const count = counts.get(event.path) ?? { reads: 0, helpful: 0 };
-    if (event.kind === "read") count.reads++;
-    else count.helpful++;
     counts.set(event.path, count);
-  }
+    if (event.kind === "helpful") {
+      count.helpful++;
+      return;
+    }
+    const seen = readers.get(event.path) ?? new Set<string>();
+    readers.set(event.path, seen.add(event.session ?? `unknown-${index}`));
+    count.reads = seen.size;
+  });
   return counts;
 }
 

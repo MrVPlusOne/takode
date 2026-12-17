@@ -31,7 +31,7 @@ import {
   writeHelpfulMarks,
   writeVerifiedMarks,
 } from "./memory-repo-layout.js";
-import { recordMemoryUsage, type MemoryUsageReader } from "./memory-usage-log.js";
+import { recordMemoryUsage, usageEventFields, type MemoryUsageReader } from "./memory-usage-log.js";
 import { moveMemoryNotes, type MemoryMove } from "./memory-move.js";
 import type { MemoryCommitInput, MemoryLockAcquireInput, MemoryRepoOptions } from "./workstream-memory-types.js";
 
@@ -104,7 +104,7 @@ export class WorkstreamMemoryService {
     const at = new Date().toISOString();
     await recordMemoryUsage(
       root,
-      paths.map((path) => ({ at, kind, path, why, ...reader })),
+      paths.map((path) => ({ at, kind, path, why, ...usageEventFields(reader) })),
     );
     return { marked: paths, date: today };
   }
