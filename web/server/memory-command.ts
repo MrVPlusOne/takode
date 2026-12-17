@@ -8,8 +8,8 @@ import {
   renderMemoryCatalogView,
   type MemoryViewLine,
 } from "./memory-catalog-view.js";
-import { memoryHealthSummary } from "./memory-repo-health.js";
-import { noteFolder } from "./memory-repo-layout.js";
+import { memoryHealthSummary, staleCurrentSince } from "./memory-repo-health.js";
+import { noteFolder, readVerifiedMarks } from "./memory-repo-layout.js";
 import { machineContextForSession, sessionMachineName } from "./remote-host/machines.js";
 import { parseMovePlan } from "./memory-move.js";
 import { forgetKeptMemoryCatalogs } from "./memory-catalog-cache.js";
@@ -281,7 +281,7 @@ Options:
 Default repo: ~/.companion/memory/<serverSlug>/<sessionSpace>, auto-created with Git.
 
 Note frontmatter:
-  description: "Read when/before/for ..." routing line, at most ${MEMORY_DESCRIPTION_CHAR_LIMIT} characters
+  description: "Read when/before/for ..." routing line ("Read first for ..." for a folder's overview note; not linted), at most ${MEMORY_DESCRIPTION_CHAR_LIMIT} characters
   type: one of ${MEMORY_NOTE_TYPES.join(", ")}
   updated: YYYY-MM-DD (stamped by memory commit)
   machines: [name, ...] (machines the note was written on; stamped by memory write and commit)
@@ -405,15 +405,17 @@ async function executeMemoryCommand(
       );
     }
     if (jsonOutput) out(results);
-    else
+    else {
+      const verified = await readVerifiedMarks(workstreamMemoryService.resolveRepo(repoOptions()).root);
       io.print(
         results
           .map((result) => {
-            const text = "content" in result ? result.content.trimEnd() : result.index;
+            const text = "content" in result ? result.content.trimEnd() + verifyHint(result, verified) : result.index;
             return (results.length > 1 ? `==> ${result.path} <==\n` : "") + text;
           })
           .join("\n\n"),
       );
+    }
     return 0;
   }
 
@@ -626,6 +628,17 @@ async function printCatalogDiff(
 }
 
 type ReadResult = { path: string; content: string } | { path: string; index: string };
+
+/**
+ * A line after a `current` note nobody has updated or verified in 30 days, asking the reader to
+ * confirm it if they checked it (a trial: lint's stale advice alone reached no one).
+ */
+function verifyHint(note: { path: string; content: string }, verified: Record<string, string>): string {
+  const field = (key: string) => note.content.match(new RegExp(`^${key}:\\s*(\\S+)`, "m"))?.[1] ?? "";
+  const since = staleCurrentSince({ type: field("type"), updated: field("updated"), verified: verified[note.path] });
+  if (!since) return "";
+  return `\n\n[This current note was last updated or verified on ${since}. If you checked that it still holds, run \`memory verify ${note.path} --why "<what you checked>"\`; if it no longer holds, update it.]`;
+}
 
 /**
  * Notes in full; a folder path gives the folder's listing instead (a note folder's is the index

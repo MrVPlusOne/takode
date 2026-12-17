@@ -13,13 +13,16 @@ export const LONG_PARAGRAPH_CHARS = 3_000;
 /** Lint warns past ~12k tokens (4 characters per token) so the catalog stays under its ~16k-token target. */
 export const CATALOG_WARN_CHARS = 48_000;
 const CURRENT_STALE_DAYS = 30;
-const ROUTING_PREFIX = /^Read (when|before|for)\b/;
 const PLAIN_PATH_MENTION = /(?<![\w./-])((?:[\w.-]+\/)+[\w.-]+\.md)(?![\w-])/g;
 const MARKDOWN_LINK_TARGET = /\]\(([^)\s]+)\)/g;
 
 /**
+ * Lint checks only what program logic checks naturally (sizes, links, frontmatter shape, folder
+ * counts and kinds, dates). Whether a description routes well or a note says the right thing is
+ * left to the memory skill and the agent's own review (the user's rule, Dec 16, 2026).
+ *
  * Repo-wide structure checks that complement per-note schema validation: duplicate names,
- * routing descriptions, note sizes, folder sizes, kinds and READMEs, legacy folders, stale
+ * note sizes, folder sizes, kinds and READMEs, legacy folders, stale
  * `current` notes, broken links or stale path mentions, and catalog size. All are warnings;
  * `lintMemory` turns the non-advisory ones about what a commit changes into errors.
  */
@@ -45,15 +48,8 @@ export async function checkMemoryRepoHealth(catalog: MemoryCatalog): Promise<Mem
 
   const today = localDate();
   for (const entry of catalog.entries) {
-    if (entry.description && !ROUTING_PREFIX.test(entry.description)) {
-      issues.push({
-        severity: "warning",
-        path: entry.path,
-        message: 'Description should be a routing line starting "Read when", "Read before" or "Read for".',
-      });
-    }
-    const confirmed = laterDate(entry.updated, entry.verified ?? "");
-    if (entry.type === "current" && confirmed && daysBetween(confirmed, today) > CURRENT_STALE_DAYS) {
+    const confirmed = staleCurrentSince(entry, today);
+    if (confirmed) {
       issues.push({
         severity: "warning",
         advisory: true,
@@ -196,6 +192,20 @@ function longParagraphLines(content: string): number[] {
     if (!inFence && [...line].length > LONG_PARAGRAPH_CHARS) long.push(index + 1);
   });
   return long;
+}
+
+/**
+ * For a `current` note nobody has updated or verified in 30 days, the last date it was; otherwise
+ * undefined. Lint flags such notes, and `memory read` asks their readers to verify them.
+ */
+export function staleCurrentSince(
+  entry: { type?: string; updated: string; verified?: string },
+  today = localDate(),
+): string | undefined {
+  const confirmed = laterDate(entry.updated, entry.verified ?? "");
+  return entry.type === "current" && confirmed && daysBetween(confirmed, today) > CURRENT_STALE_DAYS
+    ? confirmed
+    : undefined;
 }
 
 /** Catalog size line for `memory lint`. */

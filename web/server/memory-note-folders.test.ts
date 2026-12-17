@@ -257,6 +257,11 @@ describe("memory usage records", () => {
     await file("tools/tools-state.md", note("Read for the live state.", "State.", "current", "updated: 2020-01-01\n"));
     await commitAll();
     const run = as("s1");
+    // Reading it asks the reader to verify it, since lint's advice reaches only agents that edit it.
+    const read = (await run(["read", "tools/tools-state.md"])).stdout;
+    expect(read).toContain("[This current note was last updated or verified on 2020-01-01.");
+    expect(read).toContain('memory verify tools/tools-state.md --why "<what you checked>"');
+    expect((await run(["read", "tools/tools-a.md"])).stdout).not.toContain("memory verify");
     expect((await run(["lint", "--all"])).stdout).toContain(
       "tools/tools-state.md: Current note last updated 2020-01-01",
     );
@@ -264,6 +269,7 @@ describe("memory usage records", () => {
     expect((await run(["verify", "tools/tools-state.md", "--why", "matches the running setup"])).exitCode).toBe(0);
     expect((await readVerifiedMarks(root))["tools/tools-state.md"]).toBeDefined();
     expect((await run(["lint", "--all"])).stdout).not.toContain("Current note last updated");
+    expect((await run(["read", "tools/tools-state.md"])).stdout).not.toContain("memory verify");
   });
 
   it("drops a removed note's helpful and verified marks", async () => {

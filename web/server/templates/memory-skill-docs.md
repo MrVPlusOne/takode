@@ -20,7 +20,7 @@ Every note:
 - lives in exactly one folder. Never copy a note into a second folder; link to it instead.
 - has a file name that is unique in the whole repo, so a moved note can always be found by name.
 - starts with frontmatter:
-  - `description:` one line of at most 250 characters, wrapped in double quotes, with no double quotes inside. It starts with "Read when…", "Read before…" or "Read for…" and names the concrete subjects someone would look for. It is a routing line, not a summary of findings, history or evidence.
+  - `description:` one line of at most 250 characters, wrapped in double quotes, with no double quotes inside. It starts with "Read when…", "Read before…" or "Read for…" (a note folder's overview note, the one to open first, may start "Read first for…") and names the concrete subjects someone would look for. It is a routing line, not a summary of findings, history or evidence.
   - `type:` one of `current` (live state or obligations that expire), `knowledge` (how something works), `procedure` (steps to do something), `decision` (an accepted choice or preference, and why), `reference` (a digest of or pointer to an outside source), `artifact` (a record of produced outputs or evidence).
   - `updated:` the date of the last substantive change. `memory commit` stamps it; commits made with `--operation repair` leave it alone.
   - `source:` a YAML list of quest IDs (`q-N`); use `session:<id>` only when no quest exists or the session itself is the durable source of truth.
@@ -96,6 +96,10 @@ The agent that just changed notes has their context, so it keeps them healthy. A
 - **Notes read for your quest**, so you can mark the ones that changed what you did with `memory helpful --why`.
 - A count of problems elsewhere. Leave those alone unless you are doing a curation run (`memory lint --all` lists them).
 
+Lint checks only what a program can check: sizes, links, frontmatter shape, folder counts. Before committing, review the rest yourself for every note you changed: its description is a "Read when/before/for…" routing line naming what a reader would look for; the body starts with the current answer and labels history as history; nothing in it is already kept by the code, Git or the quest record; and related notes still agree with it.
+
+Never drop, shorten or move a fact elsewhere just to get past lint. When a note you are adding to is over the size limit, split it first (see "When a note grows too big"), or put the fact in the note of the same folder where a reader would look for it.
+
 Then look at the folders you changed as a whole (`memory catalog show <folder>`): if your note now overlaps another, merge them; if a note belongs in another folder, move it; if a note or folder has grown too big, split it. Reorganizing what you just touched is part of the write, not a later job.
 
 | Lint problem | Fix |
@@ -105,7 +109,7 @@ Then look at the folders you changed as a whole (`memory catalog show <folder>`)
 | folder has fewer than 5 entries (note folder: fewer than 2) | Advice: merge it into the closest related subject folder once there is one. Never create a catch-all just to reach 5. |
 | folder has no README description | Write `README.md` with a one-line `description:`. |
 | a folder inside a topic folder without `kind: note`, or a note folder at the top level | A folder inside a topic folder is always a note folder: add `kind: note`, or move it. |
-| description over 250 characters, or not a "Read when/before/for…" line | Rewrite it as a routing line and move any detail into the body. |
+| description over 250 characters | Rewrite it as a shorter routing line and move any detail into the body. |
 | reference to a missing memory note, or to a note that is now a note folder | Point the link or mention at the note's current path (or the note folder, or the right note in it). |
 | paragraph or list item over 3,000 characters | Advice: break it into shorter paragraphs or sub-items. |
 | current note not updated in 30 days | Refresh it, confirm it with `memory verify --why`, or remove it if the state no longer applies. |
@@ -140,7 +144,7 @@ Use this when lint shows structure warnings across the repo (for example legacy 
    - put each note where a reader would look first; evidence and reference notes go with the decision or knowledge they support.
 5. Write all moves into one plan file and apply them with `memory mv --plan <file>`. Keep file names unchanged.
 6. Write a `README.md` description for every new folder.
-7. Rewrite every description in the touched folders that is not a "Read when/before/for…" routing line, or that is over 250 characters. When the old description summarizes findings, read the top of the body so the new line stays accurate.
+7. Rewrite every description in the touched folders that is not a "Read when/before/for…" routing line (lint does not check this), or that is over 250 characters. When the old description summarizes findings, read the top of the body so the new line stays accurate.
 8. Run `memory lint --all` until it shows no errors and no structure warnings: no legacy type folders, every folder within 5-25 entries with a README description, no references to missing notes. Then `memory commit --operation repair` (more than one commit is fine) and release the lock.
 9. Check the result: `memory catalog show` should list the recent notes and one line per topic folder, and a couple of folder listings should read sensibly.
 

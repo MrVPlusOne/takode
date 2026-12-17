@@ -33,7 +33,7 @@ async function commitAll(message: string): Promise<void> {
 }
 
 describe("memory repo health", () => {
-  it("flags legacy type folders, folder sizes, missing READMEs, routing lines and duplicate names", async () => {
+  it("flags legacy type folders, folder sizes, missing READMEs and duplicate names, but not description wording", async () => {
     await note("decisions/a.md", 'description: "Read when a."');
     await note("voice/b.md", 'description: "Summarizes b."\ntype: decision');
     await note("codex/b.md", 'description: "Read when other b."\ntype: decision');
@@ -43,7 +43,8 @@ describe("memory repo health", () => {
     expect(messages).toContainEqual(expect.stringMatching(/^decisions\/: Legacy type folder/));
     expect(messages).toContainEqual(expect.stringMatching(/^voice\/: Folder has 1 entry; keep 5-25/));
     expect(messages).toContainEqual(expect.stringMatching(/^voice\/: Folder has no README.md description/));
-    expect(messages).toContainEqual(expect.stringMatching(/^voice\/b.md: Description should be a routing line/));
+    // Whether a description routes well is semantic: the memory skill and the agent's review own it.
+    expect(messages.filter((message) => /Description should|routing line/.test(message))).toEqual([]);
     // Legacy folders only get the curation warning, not size/README noise.
     expect(messages.filter((message) => message.startsWith("decisions/:"))).toHaveLength(1);
     const duplicates = issues.filter((issue) => issue.message.startsWith("File name is not unique"));
