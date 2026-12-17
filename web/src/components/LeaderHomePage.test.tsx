@@ -45,7 +45,7 @@ const EMPTY_TABS_VALUE = {
   threadStatuses: {},
   activePhaseSummary: [],
 };
-import { resetLeaderTopicsForTest } from "../utils/leader-topics.js";
+import { rememberThreads, resetLeaderTopicsForTest } from "../utils/leader-topics.js";
 import { scopedSetItem } from "../utils/scoped-storage.js";
 import { useSideColumnStore } from "../utils/side-column.js";
 import { useTopicPanel } from "../utils/topic-panel.js";
@@ -419,6 +419,34 @@ describe("LeaderHomePage", () => {
     } finally {
       useStore.getState().setSessionCompletedBoard("l1", []);
       useStore.setState({ hydrateQuestTitles: original, questTitlePreviews: new Map() });
+    }
+  });
+  it("lists a thread whose quest Home leaves out under its own name", () => {
+    // A thread handed off to a quest shows as that quest, so a cancelled quest (left out of Home)
+    // took the conversation the user started with it. It comes back under its own name; one handed
+    // to a listed quest, or joined onto a thread shown already, stays folded into that one.
+    const thread = (id: string, name: string, extra: object) => ({
+      id,
+      key: `topic:${id}`,
+      name,
+      leaderId: "l1",
+      createdAt: 1,
+      activityAt: 5,
+      ...extra,
+    });
+    rememberThreads("l1", [
+      thread("aaaa0001", "Scanner choice", { quest: "q-90" }),
+      thread("aaaa0002", "Relay fix", { quest: "q-80" }),
+      thread("aaaa0003", "Scanner follow-up", { joinedInto: "topic:aaaa0001" }),
+    ]);
+    useLeaderThreadMembers.setState({ byLeader: { l1: [member("q-80", { questId: "q-80", completed: true })] } });
+    try {
+      render(<LeaderHomePage leaderId="l1" />);
+      const rows = screen.getAllByTestId("home-thread-row");
+      expect(rows.map((row) => row.dataset.threadKey)).toEqual(["topic:aaaa0001", "q-80"]);
+      expect(rows[0]!.textContent).toContain("Scanner choice");
+    } finally {
+      rememberThreads("l1", []);
     }
   });
 });

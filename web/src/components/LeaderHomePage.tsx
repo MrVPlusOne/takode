@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { SinceLastLooked, useHomeLines, useLastLooked } from "./home/HomeExtras.js";
 import { HomeThreadList } from "./home/HomeThreadList.js";
-import { useHomeThreadsWithOlderQuests } from "./home/home-older-quests.js";
+import { useHomeThreads } from "./home/home-threads.js";
 import { topicApi } from "../api/topics.js";
 import { useStore } from "../store.js";
 import { rememberThreads } from "../utils/leader-topics.js";
@@ -119,8 +119,9 @@ export function NewThreadComposer({ leaderId }: { leaderId: string }) {
 }
 
 /**
- * The leader's threads (the status row's members, then its older finished quests) in one list, each
- * with a line of news (`useHomeLines`), under a line about what changed since the user last looked.
+ * The leader's threads (`useHomeThreads`: the status row's members, then its older finished quests
+ * and threads whose conversation went where Home doesn't list) in one list, each with a line of news
+ * (`useHomeLines`), under a line about what changed since the user last looked.
  */
 function HomeThreads({
   leaderId,
@@ -131,7 +132,7 @@ function HomeThreads({
   threads: readonly PrimaryThreadChip[];
   composerBelow: boolean;
 }) {
-  const threads = useHomeThreadsWithOlderQuests(leaderId, members);
+  const threads = useHomeThreads(leaderId, members);
   const writing = useStore((state) =>
     state.sessionStatus.get(leaderId) === "running" ? (state.activeTurnRoutes.get(leaderId)?.threadKey ?? null) : null,
   );

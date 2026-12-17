@@ -2,12 +2,27 @@ import { useEffect, useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useStore } from "../../store.js";
 import type { BoardRowData } from "../BoardTable.js";
+import type { SessionNotification } from "../../types.js";
+import { useMovedThreads, type MovedThread } from "../../utils/leader-topics.js";
 import { normalizeThreadKey } from "../../utils/thread-projection.js";
+import { plainThreadChip } from "../ThreadTabGroups.js";
 import { DONE_THREAD_TITLE_COLOR, type PrimaryThreadChip } from "../WorkBoardThreadTabs.js";
 
 /**
  * A leader's threads as Home lists them: the status row's members, then every other finished quest
- * of the leader (its completed board) as a quiet done row.
+ * of the leader (`useHomeThreadsWithOlderQuests`), then the threads whose conversation went to a
+ * quest or thread Home doesn't list (`withUnlistedMovedThreads`).
+ */
+export function useHomeThreads(leaderId: string, members: readonly PrimaryThreadChip[]): readonly PrimaryThreadChip[] {
+  const listed = useHomeThreadsWithOlderQuests(leaderId, members);
+  const moved = useMovedThreads(leaderId);
+  const notifications = useStore((state) => state.sessionNotifications.get(leaderId));
+  return useMemo(() => withUnlistedMovedThreads(listed, moved, notifications), [listed, moved, notifications]);
+}
+
+/**
+ * The status row's members, then every other finished quest of the leader (its completed board) as
+ * a quiet done row.
  *
  * The status row's quest threads come from the server's list of the leader's latest quest threads,
  * which holds at most 50 (`MAX_LEADER_OPEN_THREAD_TABS`): each quest opened or answered past that
@@ -37,6 +52,26 @@ export function useHomeThreadsWithOlderQuests(
     });
     return [...members, ...rows];
   }, [members, older, previews]);
+}
+
+/**
+ * The rows, then each thread that became another conversation Home doesn't list, under its own name.
+ * A thread handed off to a quest is shown as that quest, so a quest Home leaves out (cancelled, or
+ * another leader's) took the conversation the user started with it. Opening the row still goes to
+ * the conversation it became. A thread joined onto another moved thread is shown through that one.
+ */
+export function withUnlistedMovedThreads(
+  rows: readonly PrimaryThreadChip[],
+  moved: readonly MovedThread[],
+  notifications: readonly SessionNotification[] | undefined,
+): readonly PrimaryThreadChip[] {
+  const listed = new Set(rows.flatMap((row) => [row.threadKey, row.questId ?? ""]).map(normalizeThreadKey));
+  const movedKeys = new Set(moved.map(({ thread }) => normalizeThreadKey(thread.key)));
+  const unlisted = moved.filter(({ thread, destination }) => {
+    const key = normalizeThreadKey(destination);
+    return !listed.has(normalizeThreadKey(thread.key)) && !listed.has(key) && !movedKeys.has(key);
+  });
+  return unlisted.length ? [...rows, ...unlisted.map(({ thread }) => plainThreadChip(thread, notifications))] : rows;
 }
 
 /** The completed board's quests that are not among the members, each once. */

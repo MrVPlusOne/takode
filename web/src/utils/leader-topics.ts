@@ -194,6 +194,28 @@ export function useThreadDestinations(leaderId: string): ReadonlyMap<string, str
   );
 }
 
+/**
+ * A leader's threads that became another conversation (a quest's thread, or joined onto an earlier
+ * thread), as last loaded, each with the conversation it became.
+ */
+export function useMovedThreads(leaderId: string): readonly MovedThread[] {
+  const threads = useLeaderThreadsStore((state) => state.byLeader[leaderId] ?? EMPTY_THREADS);
+  return useMemo(
+    () =>
+      threads.flatMap((thread) => {
+        const destination = threadDestination(thread);
+        return destination ? [{ thread, destination }] : [];
+      }),
+    [threads],
+  );
+}
+
+/** A thread that became another conversation, and that conversation's key. */
+export interface MovedThread {
+  thread: ThreadSummary;
+  destination: string;
+}
+
 function threadDestination(thread: ThreadSummary): string | null {
   return thread.quest ?? thread.joinedInto ?? null;
 }
