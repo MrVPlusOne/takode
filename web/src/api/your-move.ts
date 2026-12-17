@@ -11,6 +11,22 @@ async function post(path: string, body: object, failure: string): Promise<void> 
   }
 }
 
+/**
+ * The result a mark is about, when the tab projection carries only its fingerprint; null once the
+ * mark ended or moved to another result.
+ */
+export async function resolveYourMoveTarget(
+  sessionId: string,
+  threadKey: string,
+  messageIdHash: string,
+): Promise<string | null> {
+  const query = new URLSearchParams({ threadKey, messageIdHash });
+  const response = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/your-move/target?${query}`);
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`Could not find the marked result (${response.status})`);
+  return ((await response.json()) as { messageId: string }).messageId;
+}
+
 /** Done: read it, nothing more to do there. */
 export function finishYourMove(sessionId: string, threadKey: string): Promise<void> {
   return post(`/api/sessions/${encodeURIComponent(sessionId)}/your-move/done`, { threadKey }, "Could not mark it done");

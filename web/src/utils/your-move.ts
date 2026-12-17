@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { finishYourMove, snoozeYourMove } from "../api/your-move.js";
+import { finishYourMove, resolveYourMoveTarget, snoozeYourMove } from "../api/your-move.js";
 import type { ContextMenuItem } from "../components/ContextMenu.js";
 import { itemRemindPresets } from "../components/RemindLaterChoices.js";
 import { useStore } from "../store.js";
@@ -84,23 +84,34 @@ export function useThreadYourMove(sessionId: string | null | undefined, threadKe
   });
 }
 
-/** Opens the thread at the result the mark is about, else at its latest messages. */
+/**
+ * Opens the thread at the result the mark is about, else at its latest messages. A mark whose result
+ * ID was too long for the projection carries its fingerprint: the thread opens at once, then jumps to
+ * the result when the server names it, if the user is still there.
+ */
 export function openYourMove(
-  item: Pick<YourMoveItem, "sessionId" | "threadKey" | "messageId">,
+  item: Pick<YourMoveItem, "sessionId" | "threadKey" | "messageId" | "messageIdHash">,
   sdkSessions: SdkSessionInfo[],
-) {
-  const routeSessionId = routeSessionRefForId(item.sessionId, sdkSessions);
-  if (item.messageId) {
-    navigateToSessionMessageId(item.sessionId, item.messageId, {
-      routeSessionId,
-      threadKey: item.threadKey,
-      preserveMainThreadRoute: true,
-    });
+): Promise<void> | undefined {
+  const { sessionId, threadKey, messageId, messageIdHash } = item;
+  const routeSessionId = routeSessionRefForId(sessionId, sdkSessions);
+  const options = { routeSessionId, threadKey, preserveMainThreadRoute: true };
+  if (messageId) {
+    navigateToSessionMessageId(sessionId, messageId, options);
     return;
   }
-  navigateToSessionThread(item.sessionId, threadForMessagesOf(item.sessionId, item.threadKey), false, routeSessionId, {
+  navigateToSessionThread(sessionId, threadForMessagesOf(sessionId, threadKey), false, routeSessionId, {
     preserveMainThreadRoute: true,
   });
+  if (!messageIdHash) return;
+  const opened = window.location.hash;
+  return resolveYourMoveTarget(sessionId, threadKey, messageIdHash)
+    .then((target) => {
+      if (target && window.location.hash === opened) {
+        navigateToSessionMessageId(sessionId, target, { ...options, replace: true });
+      }
+    })
+    .catch(logFailure("Open result"));
 }
 
 /** Done and Remind me later, for a row's menu and the thread strip's chip. */

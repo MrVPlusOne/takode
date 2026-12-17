@@ -391,6 +391,51 @@ describe("leader thread tabs projection derivation", () => {
     expect(value.tabs[0]).toHaveProperty("neverStartedScheduled", false);
   });
 
+  it("sends a Your move mark's long result ID as its fingerprint, so browsers accept the value", () => {
+    // Codex result IDs can run to 460 characters, past the 200 browsers accept, and one such mark
+    // made browsers drop the leader's whole value: an empty Home on a colleague's Codex leaders.
+    const longId = `codex-agent-${"x".repeat(420)}`;
+    const value = buildLeaderThreadTabsProjectionValue(
+      makeSession({
+        state: {
+          isOrchestrator: true,
+          leaderYourMove: {
+            "q-1": { note: "Pick a milestone", setAt: 1, messageId: longId },
+            "q-2": { note: "Read the report", setAt: 2, messageId: "m-short" },
+          },
+        } as unknown as Session["state"],
+      }),
+    );
+
+    expect(isLeaderThreadTabsProjectionValue(value)).toBe(true);
+    expect(value.yourMove).toEqual({
+      "q-1": { note: "Pick a milestone", setAt: 1, messageIdHash: threadStatusMessageIdHash(longId) },
+      "q-2": { note: "Read the report", setAt: 2, messageId: "m-short" },
+    });
+  });
+
+  it("leaves out an optional entry browsers would refuse instead of the whole value", () => {
+    // Browsers drop a value that fails their check whole. Whatever slips past the bounds the server
+    // builds with costs only that entry, with a warning in the server log.
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const value = buildLeaderThreadTabsProjectionValue(
+      makeSession({
+        state: {
+          isOrchestrator: true,
+          leaderYourMove: {
+            "q-1": { note: "x".repeat(500), setAt: 1 },
+            "q-2": { note: "Read the report", setAt: 2 },
+          },
+        } as unknown as Session["state"],
+      }),
+    );
+
+    expect(isLeaderThreadTabsProjectionValue(value)).toBe(true);
+    expect(value.yourMove).toEqual({ "q-2": { note: "Read the report", setAt: 2 } });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("yourMove.q-1"));
+    warn.mockRestore();
+  });
+
   it("leaves the oldest finished tabs out when nothing else makes the value fit", () => {
     // A value over the limit is refused whole, which emptied the leader's status row and Home. With
     // every tab, status, Your move mark and reminder full, shedding text is not enough, so tabs leave

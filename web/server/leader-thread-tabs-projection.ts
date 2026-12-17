@@ -12,6 +12,7 @@ import {
   LEADER_THREAD_TABS_PROJECTION_MAX_TITLE_LENGTH,
   LEADER_THREAD_TABS_PROJECTION_MAX_VALUE_BYTES,
   createLeaderThreadTabsProjectionPatch,
+  isLeaderThreadTabsProjectionValue,
   type LeaderThreadTabsProjectionAttention,
   type LeaderThreadTabsProjectionJourney,
   type LeaderThreadTabsProjectionOwnership,
@@ -57,6 +58,7 @@ import { isCanonicalLeaderUserMessageId } from "../shared/leader-user-message-id
 import { isRootAgentHistoryMessage } from "./root-agent-feed-message.js";
 import { isActualHumanUserMessage } from "./user-message-classification.js";
 import { openYourMoveMarks } from "./bridge/your-move.js";
+import { projectedYourMoveMark } from "../shared/your-move.js";
 import { isReminderOnlyThreadKey } from "../shared/thread-monitoring.js";
 import { SYNCED_PROJECTION_DESCRIPTORS } from "../shared/synced-projection-registry.js";
 import { jsonUtf8ByteLength } from "../shared/synced-projection-codec.js";
@@ -981,7 +983,7 @@ export function buildLeaderThreadTabsProjectionValue(
     };
   });
 
-  return compactValueToByteLimit({
+  const value = compactValueToByteLimit({
     currentQuestStateVersion: 1,
     tabState,
     tabs,
@@ -999,9 +1001,48 @@ export function buildLeaderThreadTabsProjectionValue(
       .filter((key) => /^q-\d+:/.test(key))
       .slice(0, LEADER_THREAD_TABS_PROJECTION_MAX_TABS),
     threadReminders: projectThreadReminders(session),
-    yourMove: openYourMoveMarks(session),
+    yourMove: Object.fromEntries(
+      Object.entries(openYourMoveMarks(session)).map(([key, mark]) => [key, projectedYourMoveMark(mark)]),
+    ),
     userInteractionAt: projectUserInteractionTimes(session, tabs),
   });
+  return withoutInvalidOptionalEntries(value, session.id);
+}
+
+/** The optional per-thread maps, whose entries can be left out one by one. */
+const OPTIONAL_ENTRY_FIELDS = ["yourMove", "threadReminders", "userInteractionAt"] as const;
+
+/**
+ * The value with any optional entry the browsers' check refuses left out. Browsers drop a value that
+ * fails their check whole, which empties the leader's status row and Home; a long Codex result ID in
+ * a Your move mark once did. Building within the check's bounds is the rule, and this is the net for
+ * whatever slips past it, with a warning so it gets fixed.
+ */
+function withoutInvalidOptionalEntries(
+  value: LeaderThreadTabsProjectionValue,
+  leaderId: string,
+): LeaderThreadTabsProjectionValue {
+  // Not the type guard itself, which would narrow the failing value to `never`.
+  const isValid = (candidate: LeaderThreadTabsProjectionValue): boolean => isLeaderThreadTabsProjectionValue(candidate);
+  if (isValid(value)) return value;
+  const base: LeaderThreadTabsProjectionValue = { ...value };
+  for (const field of OPTIONAL_ENTRY_FIELDS) delete base[field];
+  // Required fields are built within bounds; the runtime refuses and logs a value still invalid.
+  if (!isValid(base)) return value;
+  const kept: LeaderThreadTabsProjectionValue = { ...base };
+  const dropped: string[] = [];
+  for (const field of OPTIONAL_ENTRY_FIELDS) {
+    const entries = Object.entries(value[field] ?? {}).filter(([key, entry]) => {
+      const valid = isValid({ ...base, [field]: { [key]: entry } });
+      if (!valid) dropped.push(`${field}.${key}`);
+      return valid;
+    });
+    if (value[field]) Object.assign(kept, { [field]: Object.fromEntries(entries) });
+  }
+  console.warn(
+    `[leader-thread-tabs] Left out entries the browsers would refuse for ${leaderId}: ${dropped.join(", ")}`,
+  );
+  return kept;
 }
 
 export function createLeaderThreadTabsProjectionDefinition<TSubscriber>(

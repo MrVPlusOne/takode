@@ -8,6 +8,7 @@ import { TopicStore } from "../topic-store.js";
 import { TopicService } from "../topic-service.js";
 import { createTopicRoutes } from "./topics.js";
 import { registerYourMoveRoutes } from "./your-move.js";
+import { threadStatusMessageIdHash } from "../../shared/thread-status-marker.js";
 
 /**
  * "Your move" over HTTP: a Scribe marks and clears its leader's threads (`/scribe/your-move`), the
@@ -151,5 +152,28 @@ describe("Your move routes", () => {
     expect((await send("/sessions/leader/your-move/snooze", { threadKey: "q-12", durationMs: 3_600_000 })).status).toBe(
       404,
     );
+  });
+
+  it("names the marked result behind the fingerprint the tab projection carries for a long ID", async () => {
+    // Codex result IDs can run to 460 characters, past what the tab projection carries, so the
+    // projection sends a fingerprint and opening the mark asks for the ID here. A fingerprint of
+    // another result, or a mark that ended, gets 404: the browser then stays at the thread's latest.
+    const { leader } = await setup();
+    const app = new Hono();
+    registerYourMoveRoutes(app, {
+      resolveId: (raw: string) => raw,
+      wsBridge: { getSession: (id: string) => (id === "leader" ? leader : undefined) },
+    } as unknown as RouteContext);
+    const longId = `codex-agent-${"x".repeat(420)}`;
+    leader.state.leaderYourMove = { "q-12": { note: "Choose a first game milestone", setAt: 1, messageId: longId } };
+    const target = (hash: string) =>
+      app.request(`/sessions/leader/your-move/target?threadKey=q-12&messageIdHash=${hash}`);
+
+    const found = await target(threadStatusMessageIdHash(longId));
+    expect(found.status).toBe(200);
+    expect(await found.json()).toEqual({ messageId: longId });
+    expect((await target(threadStatusMessageIdHash("another result"))).status).toBe(404);
+    leader.state.leaderYourMove["q-12"].endedAt = 2;
+    expect((await target(threadStatusMessageIdHash(longId))).status).toBe(404);
   });
 });

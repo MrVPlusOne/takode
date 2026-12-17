@@ -1,4 +1,5 @@
 import { isBoundedString, isNonNegativeNumber } from "./synced-projection-codec.js";
+import { THREAD_STATUS_MESSAGE_ID_HASH_LENGTH, threadStatusMessageIdHash } from "./thread-status-marker.js";
 
 /**
  * "Your move": a leader thread whose next step is the user's. A result the user asked for (research,
@@ -16,6 +17,12 @@ export interface YourMoveMark {
   setAt: number;
   /** The result it is about (the thread's newest result when set): opening it lands there. */
   messageId?: string;
+  /**
+   * Only in the leader tab projection, in place of a `messageId` too long for it (Codex result IDs
+   * can run to 460 characters): its fingerprint, which `GET /sessions/:id/your-move/target` turns
+   * back into the ID while the mark is still open.
+   */
+  messageIdHash?: string;
   /** Set by Remind me later: hidden until then. */
   snoozedUntil?: number;
 }
@@ -24,7 +31,8 @@ export interface YourMoveMark {
 export const YOUR_MOVE_NOTE_MAX_LENGTH = 120;
 /** The most marks a leader's projection carries. */
 export const YOUR_MOVE_MAX_MARKS = 50;
-const MAX_MESSAGE_ID_LENGTH = 200;
+/** The longest result ID the tab projection carries; longer ones go as `messageIdHash`. */
+export const YOUR_MOVE_MAX_MESSAGE_ID_LENGTH = 200;
 const MAX_THREAD_KEY_LENGTH = 80;
 
 /** Whether a mark shows now: it is not snoozed past `now`. */
@@ -48,7 +56,12 @@ function isMark(value: unknown): value is YourMoveMark {
   return (
     isBoundedString(mark.note, YOUR_MOVE_NOTE_MAX_LENGTH) &&
     isNonNegativeNumber(mark.setAt) &&
-    (mark.messageId === undefined || isBoundedString(mark.messageId, MAX_MESSAGE_ID_LENGTH)) &&
+    (mark.messageId === undefined || isBoundedString(mark.messageId, YOUR_MOVE_MAX_MESSAGE_ID_LENGTH)) &&
+    (mark.messageIdHash === undefined ||
+      (mark.messageId === undefined &&
+        typeof mark.messageIdHash === "string" &&
+        mark.messageIdHash.length === THREAD_STATUS_MESSAGE_ID_HASH_LENGTH &&
+        /^[0-9a-f]+$/.test(mark.messageIdHash))) &&
     (mark.snoozedUntil === undefined || isNonNegativeNumber(mark.snoozedUntil))
   );
 }
@@ -67,9 +80,20 @@ export function yourMoveMarksEqual(
       a.note === b.note &&
       a.setAt === b.setAt &&
       a.messageId === b.messageId &&
+      a.messageIdHash === b.messageIdHash &&
       a.snoozedUntil === b.snoozedUntil
     );
   });
+}
+
+/**
+ * A mark as the tab projection carries it: a result ID too long for the projection goes as its
+ * fingerprint, so one long ID can't make browsers refuse the leader's whole thread list.
+ */
+export function projectedYourMoveMark(mark: YourMoveMark): YourMoveMark {
+  if (!mark.messageId || mark.messageId.length <= YOUR_MOVE_MAX_MESSAGE_ID_LENGTH) return mark;
+  const { messageId, ...rest } = mark;
+  return { ...rest, messageIdHash: threadStatusMessageIdHash(messageId) };
 }
 
 /** One open mark as `GET /your-move` lists it, across leaders: for the daily briefing and agents. */

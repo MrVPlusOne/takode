@@ -19,6 +19,11 @@ export interface SyncedProjectionDefinition<TSource, TDependencies, TValue, TSub
   valueEqual: (left: TValue, right: TValue) => boolean;
   authorizeSubscription: (subscriber: TSubscriber, key: string, source: TSource) => boolean;
   maxValueBytes?: number;
+  /**
+   * The browsers' check of a value. A value that fails it is not published: browsers would drop it
+   * whole, silently, so it is refused here instead, where it shows in the server log.
+   */
+  isValue?: (value: unknown) => boolean;
   createPatch?: (previous: TValue, next: TValue) => unknown;
 }
 
@@ -27,6 +32,7 @@ export interface DirectSyncedProjectionDefinitionOptions<TSource, TValue, TSubsc
     projection: string;
     equal: (left: TValue, right: TValue) => boolean;
     maxValueBytes: number;
+    isValue?: (value: unknown) => boolean;
   };
   dependencies: readonly string[];
   resolveSource: (key: string) => TSource | undefined;
@@ -49,6 +55,7 @@ export function createDirectSyncedProjectionDefinition<TSource, TValue, TSubscri
     valueEqual: options.descriptor.equal,
     authorizeSubscription: options.authorizeSubscription,
     maxValueBytes: options.descriptor.maxValueBytes,
+    isValue: options.descriptor.isValue,
     createPatch: options.createPatch,
   };
 }
@@ -482,6 +489,9 @@ export class SyncedProjectionRuntime<TSubscriber> {
         throw new Error(
           `Synced projection ${projection}/${key} value is ${valueBytes} bytes; maximum is ${maxValueBytes}`,
         );
+      }
+      if (definition.isValue && !definition.isValue(value)) {
+        throw new Error(`Synced projection ${projection}/${key} value fails the browsers' validation`);
       }
 
       const entry: CacheEntry = {

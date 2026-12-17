@@ -1,4 +1,5 @@
 import type { Hono } from "hono";
+import { threadStatusMessageIdHash } from "../../shared/thread-status-marker.js";
 import { threadAddress } from "../../shared/topic-thread-key.js";
 import type { YourMoveListEntry } from "../../shared/your-move.js";
 import { endYourMove, openYourMoveMarks, snoozeYourMove, yourMoveKey } from "../bridge/your-move.js";
@@ -21,6 +22,21 @@ export function registerYourMoveRoutes(api: Hono, ctx: RouteContext) {
     const session = id ? wsBridge.getSession(id) : undefined;
     return session?.state.isOrchestrator ? session : null;
   };
+
+  /**
+   * The result an open mark is about, from the fingerprint the tab projection carries when the ID is
+   * too long for it (`projectedYourMoveMark`); 404 once the mark ended or moved to another result.
+   */
+  api.get("/sessions/:id/your-move/target", (c) => {
+    const session = leaderSession(c.req.param("id"));
+    if (!session) return c.json({ error: "Leader session not found" }, 404);
+    const key = yourMoveKey(c.req.query("threadKey") ?? "");
+    const messageId = key ? openYourMoveMarks(session)[key]?.messageId : undefined;
+    if (!messageId || threadStatusMessageIdHash(messageId) !== c.req.query("messageIdHash")) {
+      return c.json({ error: "That result is no longer marked as your move" }, 404);
+    }
+    return c.json({ messageId });
+  });
 
   /** Done: the user read it and has nothing more to do there. */
   api.post("/sessions/:id/your-move/done", async (c) => {

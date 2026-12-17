@@ -262,6 +262,25 @@ describe("SyncedProjectionRuntime", () => {
     });
   });
 
+  it("refuses a value its browsers' check would refuse, and logs it", () => {
+    // Browsers drop a value that fails their check whole, silently; refusing it here keeps the last
+    // good value and puts the mismatch in the server log.
+    const sources = new Map<string, Source>([["a", { dependency: 1, unrelated: 0 }]]);
+    const onError = vi.fn();
+    const runtime = new SyncedProjectionRuntime<Subscriber>({ generation: "generation-a", onError });
+    runtime.register({ ...definition(sources), isValue: (value) => (value as { parity: number }).parity === 0 });
+
+    expect(runtime.getSnapshot("example", "a")).toBeNull();
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining("validation") }), {
+      projection: "example",
+      key: "a",
+      phase: "derive",
+    });
+    sources.set("a", { dependency: 2, unrelated: 0 });
+    runtime.invalidate("example", "a");
+    expect(runtime.getSnapshot("example", "a")?.value).toEqual({ parity: 0 });
+  });
+
   it("publishes a dirty recomputation to existing subscribers before returning a snapshot", () => {
     const sources = new Map<string, Source>([["a", { dependency: 1, unrelated: 0 }]]);
     const runtime = new SyncedProjectionRuntime<Subscriber>({ generation: "generation-a" });
