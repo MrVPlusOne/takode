@@ -777,7 +777,7 @@ function compactValueToByteLimit(value: LeaderThreadTabsProjectionValue): Leader
 
   // Pathological long custom keys can still require nonessential phase/status
   // detail to be shed after display text and duration evidence are compacted.
-  return {
+  const identityOnly = {
     ...statusAndDurationCompacted,
     tabs: statusAndDurationCompacted.tabs.map((tab) => ({
       ...tab,
@@ -786,6 +786,24 @@ function compactValueToByteLimit(value: LeaderThreadTabsProjectionValue): Leader
       journey: null,
     })),
   };
+  return withoutTabsToByteLimit(identityOnly);
+}
+
+/**
+ * The last resort: tabs leave from the end of the list (the ones touched longest ago), finished
+ * quests first, until the value fits. A value over the limit is refused whole, which would empty
+ * the leader's status row and Home; a finished quest left out here still shows on Home, which lists
+ * the leader's completed board.
+ */
+function withoutTabsToByteLimit(value: LeaderThreadTabsProjectionValue): LeaderThreadTabsProjectionValue {
+  let tabs = value.tabs;
+  const fits = () => serializedValueBytes({ ...value, tabs }) <= LEADER_THREAD_TABS_PROJECTION_MAX_VALUE_BYTES;
+  for (const finishedFirst of [true, false]) {
+    for (let index = tabs.length - 1; index >= 0 && !fits(); index--) {
+      if (!finishedFirst || tabs[index]!.completed) tabs = tabs.filter((_, kept) => kept !== index);
+    }
+  }
+  return tabs === value.tabs ? value : { ...value, tabs };
 }
 
 /**

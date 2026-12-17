@@ -391,6 +391,54 @@ describe("leader thread tabs projection derivation", () => {
     expect(value.tabs[0]).toHaveProperty("neverStartedScheduled", false);
   });
 
+  it("leaves the oldest finished tabs out when nothing else makes the value fit", () => {
+    // A value over the limit is refused whole, which emptied the leader's status row and Home. With
+    // every tab, status, Your move mark and reminder full, shedding text is not enough, so tabs leave
+    // from the end of the list, finished quests first; Home still lists them from the completed board.
+    const keys = Array.from({ length: 50 }, (_, index) => `q-${index + 1}`);
+    const longId = "m".repeat(LEADER_THREAD_TABS_PROJECTION_MAX_MESSAGE_ID_LENGTH);
+    const statuses = Object.fromEntries(
+      keys.map((key) => [key, { ...status(key, "ready"), summary: "界".repeat(200), messageId: longId }]),
+    );
+    const marks = Object.fromEntries(
+      keys.map((key, index) => [key, { note: "界".repeat(120), setAt: index + 1, messageId: longId }]),
+    );
+    const reminders = Object.fromEntries(
+      keys.map((key, index) => [key, { remindAt: index + 1, setAt: 1, messageId: longId }]),
+    );
+    // The last two keys are running quests: they stay although they are at the end.
+    const rows = keys.map((key, index) =>
+      boardRow(key, index >= 48 ? "WORKING" : "MEMORY", {
+        title: "界".repeat(160),
+        worker: `worker-${"w".repeat(30)}-${index}`,
+        workerNum: 1000 + index,
+        ...(index >= 48 ? {} : { completedAt: index + 200 }),
+      }),
+    );
+    const value = buildLeaderThreadTabsProjectionValue(
+      makeSession({
+        state: {
+          isOrchestrator: true,
+          leaderOpenThreadTabs: { version: 1, orderedOpenThreadKeys: keys, closedThreadTombstones: [], updatedAt: 1 },
+          leaderThreadStatuses: statuses,
+          leaderYourMove: marks,
+          leaderThreadReminders: reminders,
+        } as unknown as Session["state"],
+        board: new Map(rows.slice(48).map((row) => [row.questId, row])),
+        completedBoard: new Map(rows.slice(0, 48).map((row) => [row.questId, row])),
+      }),
+    );
+
+    expect(Buffer.byteLength(JSON.stringify(value), "utf8")).toBeLessThanOrEqual(
+      LEADER_THREAD_TABS_PROJECTION_MAX_VALUE_BYTES,
+    );
+    expect(isLeaderThreadTabsProjectionValue(value)).toBe(true);
+    const kept = value.tabs.map((tab) => tab.threadKey);
+    expect(kept.length).toBeLessThan(50);
+    // The list's head is kept in order, the running quests at its end too.
+    expect(kept).toEqual([...keys.slice(0, kept.length - 2), "q-49", "q-50"]);
+  });
+
   it("projects q-2012-shaped active timing as closed duration plus current elapsed start", () => {
     const alignmentStartedAt = 1_788_298_097_792;
     const workStartedAt = 1_788_298_234_066;
