@@ -41,7 +41,7 @@ On the coordinator, list the Google models your account can use:
 
 ```bash
 printf 'Authorization: Bearer %s\n' "$(gh auth token)" |
-  curl -sS -H @- -H 'Copilot-Integration-Id: vscode-chat' \
+  curl -sS -H @- -H 'Copilot-Integration-Id: copilot-developer-cli' \
     https://api.githubcopilot.com/models |
   jq -r '.data[] | select(.vendor == "Google") | "\(.id)  \(.policy.state // "-")"'
 ```

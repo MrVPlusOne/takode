@@ -35,7 +35,10 @@ import { promisify } from "node:util";
 import { getEnrichedPath } from "./path-resolver.js";
 
 export const COPILOT_API_BASE = "https://api.githubcopilot.com";
-const COPILOT_HEADERS = { "Copilot-Integration-Id": "vscode-chat", "Editor-Version": "vscode/1.110.0" };
+// The GitHub Copilot CLI's integration id, which accepts a `gh` token. Since December 2026
+// Copilot serves only legacy GPT-4o models to `gh` tokens under VS Code's `vscode-chat` id,
+// so Gemini requests there fail with `model_not_supported`.
+const COPILOT_HEADERS = { "Copilot-Integration-Id": "copilot-developer-cli" };
 const TOKEN_TTL_MS = 10 * 60_000;
 const MODELS_TTL_MS = 10 * 60_000;
 /** The vendor whose Copilot models Antigravity sessions are offered. */
