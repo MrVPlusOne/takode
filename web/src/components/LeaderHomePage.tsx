@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { SinceLastLooked, useHomeLines, useLastLooked } from "./home/HomeExtras.js";
 import { HomeThreadList } from "./home/HomeThreadList.js";
+import { useHomeThreadsWithOlderQuests } from "./home/home-older-quests.js";
 import { topicApi } from "../api/topics.js";
 import { useStore } from "../store.js";
 import { rememberThreads } from "../utils/leader-topics.js";
@@ -118,22 +119,25 @@ export function NewThreadComposer({ leaderId }: { leaderId: string }) {
 }
 
 /**
- * The leader's threads (the status row's members) in one list, each with a line of news
- * (`useHomeLines`), under a line about what changed since the user last looked.
+ * The leader's threads (the status row's members, then its older finished quests) in one list, each
+ * with a line of news (`useHomeLines`), under a line about what changed since the user last looked.
  */
 function HomeThreads({
   leaderId,
-  threads,
+  threads: members,
   composerBelow,
 }: {
   leaderId: string;
   threads: readonly PrimaryThreadChip[];
   composerBelow: boolean;
 }) {
+  const threads = useHomeThreadsWithOlderQuests(leaderId, members);
   const writing = useStore((state) =>
     state.sessionStatus.get(leaderId) === "running" ? (state.activeTurnRoutes.get(leaderId)?.threadKey ?? null) : null,
   );
-  const questIds = useMemo(() => threads.flatMap((tab) => (tab.questId ? [tab.questId] : [])), [threads]);
+  // News lines for the status row's quests only: older finished quests show their state and commits, and
+  // asking for hundreds of them would bloat every refresh.
+  const questIds = useMemo(() => members.flatMap((tab) => (tab.questId ? [tab.questId] : [])), [members]);
   const lineOf = useHomeLines(leaderId, questIds);
   const lastLooked = useLastLooked(leaderId);
   if (threads.length === 0) {

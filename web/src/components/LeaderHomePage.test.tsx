@@ -374,6 +374,53 @@ describe("LeaderHomePage", () => {
     render(<LeaderHomePage leaderId="l1" />);
     expect(screen.getByTestId("idle-by-topic")).toBeTruthy();
   });
+
+  it("lists the leader's finished quests that fell out of its status row, without cancelled ones", () => {
+    // Threads disappeared from Home: the status row's quest threads are the server's latest 50, so
+    // every quest opened or answered past that pushed the oldest one out of Home. Home lists the
+    // rest of the leader's completed board as quiet done rows, by when they finished, once each; a
+    // cancelled quest stays out as it does from the members.
+    const hydrateQuestTitles = vi.fn(async () => {});
+    const original = useStore.getState().hydrateQuestTitles;
+    useStore.setState({
+      hydrateQuestTitles,
+      questTitlePreviews: new Map([
+        ["q-81", { questId: "q-81", title: "Relay fix", version: 1 }],
+        ["q-82", { questId: "q-82", title: "Dropped idea", version: 1, cancelled: true as const }],
+      ]),
+    });
+    const row = (questId: string, completedAt: number) => ({
+      questId,
+      title: `Row ${questId}`,
+      createdAt: 1,
+      updatedAt: 1,
+      completedAt,
+    });
+    useStore
+      .getState()
+      .setSessionCompletedBoard("l1", [row("q-80", 9), row("q-81", 5), row("q-82", 6), row("q-83", 7)]);
+    useLeaderThreadMembers.setState({
+      byLeader: {
+        l1: [
+          member("q-80", { questId: "q-80", completed: true, updatedAt: 20 }),
+          member("q-84", { questId: "q-84", updatedAt: 20 }),
+        ],
+      },
+    });
+    try {
+      render(<LeaderHomePage leaderId="l1" />);
+      const rows = screen.getAllByTestId("home-thread-row");
+      expect(rows.map((element) => element.dataset.threadKey)).toEqual(["q-80", "q-84", "q-83", "q-81"]);
+      // The preview's title where loaded, else the board row's; both read as done.
+      expect(rows[2]!.textContent).toContain("Row q-83");
+      expect(rows[3]!.textContent).toContain("Relay fix");
+      expect(rows[3]!.dataset.group).toBe("idle");
+      expect(hydrateQuestTitles).toHaveBeenCalledWith(["q-81", "q-82", "q-83"]);
+    } finally {
+      useStore.getState().setSessionCompletedBoard("l1", []);
+      useStore.setState({ hydrateQuestTitles: original, questTitlePreviews: new Map() });
+    }
+  });
 });
 
 describe("shownBeforeMore", () => {
