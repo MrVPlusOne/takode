@@ -102,6 +102,7 @@ type SdkSlotAdapter = ClaudeSdkAdapter | AntigravityAdapter;
 
 type LauncherSettingsSnapshot = {
   codexLeaderCompactionMode?: string;
+  questQuizzesEnabled?: boolean;
   sessionDefaults?: { codex?: { model?: string } };
 };
 
@@ -1514,7 +1515,7 @@ export class CliLauncher {
    * Return orchestrator identity and instructions for system prompt injection.
    */
   getOrchestratorGuardrails(backend: BackendType = "claude-sdk"): string {
-    return renderOrchestratorGuardrails(backend);
+    return renderOrchestratorGuardrails(backend, { questQuizzes: this.settingsGetter?.().questQuizzesEnabled });
   }
 
   /**

@@ -10,12 +10,13 @@ import {
   isLeaderSkillPreloadSourceId,
   LEADER_SKILL_PRELOAD_SOURCE_ID_PREFIX,
 } from "../shared/injected-event-message.js";
+import { renderQuestSkillTemplate } from "./quest-skill.js";
 
 describe("leader skill preload builder", () => {
   it("builds one manifest-backed preload bundle per mandatory leader skill", async () => {
     const readFile = vi.fn(async (path: string) => `content for ${path}`);
 
-    const bundles = await buildLeaderSkillPreloadBundles({ packageRoot: "/repo", readFile });
+    const bundles = await buildLeaderSkillPreloadBundles({ packageRoot: "/repo", readFile, questQuizzes: false });
 
     expect(bundles.map((bundle) => bundle.skillName)).toEqual([
       "takode-orchestration",
@@ -47,12 +48,14 @@ describe("leader skill preload builder", () => {
   it("loads each canonical skill source into the actual preload bundle", async () => {
     // Real-source integration catches a stale/wrong source or dropped content.
     // Editing a skill's prose does not require a second copy in this test.
-    const bundles = await buildLeaderSkillPreloadBundles();
+    // The generated quest skill arrives rendered, as the installer writes it.
+    const bundles = await buildLeaderSkillPreloadBundles({ questQuizzes: false });
     for (const bundle of bundles) {
       const entry = LEADER_SKILL_PRELOAD_MANIFEST.find((item) => item.skillName === bundle.skillName)!;
       expect(bundle.files.map((file) => file.repoPath)).toEqual(entry.files);
       for (const file of bundle.files) {
-        const canonical = await readFile(new URL(`../../${file.repoPath}`, import.meta.url), "utf-8");
+        const source = await readFile(new URL(`../../${file.repoPath}`, import.meta.url), "utf-8");
+        const canonical = entry.generated ? renderQuestSkillTemplate(source, { questQuizzes: false }) : source;
         expect(file.content).toBe(canonical);
         expect(bundle.content).toContain(canonical.trimEnd());
       }
@@ -61,7 +64,7 @@ describe("leader skill preload builder", () => {
 
   it("keeps visible preload events separate while model delivery is atomic", async () => {
     const readFile = vi.fn(async (path: string) => `content for ${path}`);
-    const bundles = await buildLeaderSkillPreloadBundles({ packageRoot: "/repo", readFile });
+    const bundles = await buildLeaderSkillPreloadBundles({ packageRoot: "/repo", readFile, questQuizzes: false });
 
     const delivery = buildLeaderPreloadDeliveryContent("Leader kickoff", bundles);
     const followUps = buildLeaderSkillPreloadHistoryFollowUps(bundles);

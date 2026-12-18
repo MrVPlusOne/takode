@@ -23,6 +23,7 @@ import { resolveBinary } from "../path-resolver.js";
 import { verifyReview } from "../port-tracking.js";
 import { verifyPublishedDeliveryTarget } from "../published-delivery-target.js";
 import { buildCodeDelivery, runPortCommand } from "../quest-code-deliveries.js";
+import { installQuestSkill } from "../quest-skill.js";
 import { readDeliveryRange, resolveDeliveryRange } from "../quest-delivery-range.js";
 import { assessWorktreeCleanupSafety, removeWorktreeCheckout } from "../routes/worktree-cleanup.js";
 import { collectUserLevelContent, summarizeUserLevelContent } from "../user-content.js";
@@ -92,6 +93,8 @@ const operations = {
   startLandingRunner: (input: Parameters<typeof startLandingRunner>[0]) =>
     startLandingRunner(input, { forRemoteCoordinator: true }),
   syncBaseCheckoutToRemote: (input: Parameters<typeof syncBaseCheckoutToRemote>[0]) => syncBaseCheckoutToRemote(input),
+  // The generated quest skill for the coordinator's Quest Quizzes setting.
+  installQuestSkill: (options: Parameters<typeof installQuestSkill>[0]) => installQuestSkill(options),
   // User content from the coordinator's store, delivered to this machine's standard Claude and Codex places.
   installUserContent: (request: Parameters<typeof installUserContent>[0]) => installUserContent(request),
   // The one-time import: this machine's user-level instructions and skills, read for the coordinator's store.

@@ -53,6 +53,7 @@ import {
   SettingsPushoverSection,
 } from "./SettingsPhoneAlertsSection.js";
 import { SettingsSessionDataSection } from "./SettingsSessionDataSection.js";
+import { SettingsQuestQuizzesToggle } from "./SettingsQuestQuizzesToggle.js";
 import { SettingsSessionNamerSection } from "./SettingsSessionNamerSection.js";
 import { SettingsWorkerSlotsSection } from "./SettingsWorkerSlotsSection.js";
 import { SettingsScribeSection } from "./SettingsScribeSection.js";
@@ -1001,6 +1002,11 @@ export function SettingsPage({
               <SettingsScribeSection
                 settings={loadedSettings}
                 hidden={settingsSearch.rowHidden("sessions", "scribe-backend")}
+              />
+
+              <SettingsQuestQuizzesToggle
+                settings={loadedSettings}
+                hidden={settingsSearch.rowHidden("sessions", "quest-quizzes")}
               />
 
               <SettingsSessionNamerSection

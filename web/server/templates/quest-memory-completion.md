@@ -59,10 +59,12 @@ For every completed non-cancelled quest, prefer structured final debrief metadat
 
 Metadata reconciliation is a final-scope accuracy check for the quest title, TLDR, and description. It is not permission to rewrite active scope or unfinished quests.
 
+<!-- if quest-quizzes -->
 ## Quest quiz metadata
 
 Most quests get no quiz. Write one during Memory only when the user asked for one, when the quest answered a request for an explanation, tutorial or research, or, rarely, when something is especially important for the user to know. Otherwise skip it without mentioning the skip. When you do write one, follow `quiz.md`, and say in your handoff that the quest has a quiz so the completion report shows it.
 
+<!-- end if -->
 ## Commit metadata
 
 Work owns code-repository evidence. If Work ported or synchronized tracked changes, the current Work note reports the ordered selected-target SHAs on a dedicated `Synced SHAs: sha1,sha2` line and the guarded transition attaches those same SHAs before `MEMORY`:

@@ -46,7 +46,9 @@ export interface CompanionInstructionBuildOptions {
   backend?: BackendType;
 }
 
-export interface InjectedSystemPromptDebugOptions extends CompanionInstructionBuildOptions {
+export interface InjectedSystemPromptDebugOptions
+  extends CompanionInstructionBuildOptions,
+    OrchestratorGuardrailOptions {
   /**
    * Include the same orchestrator guardrails that session creation injects for
    * leader sessions. This lets workers inspect prompt construction offline,
@@ -367,7 +369,16 @@ Writing: load the \`memory\` skill before writing, moving, or reorganizing memor
 For quest work, final Memory must include exactly one memory statement after catalog/direct-file triage: \`memory updated: <commit>\`, \`memory update deferred: <reason or curator>\`, or \`memory update not needed: <reason>\`. Non-Memory phases should not add routine \`memory update not needed\` statements. Include memory-specific evidence only when material, such as a completed memory write, a deferral for final Memory or a curator, durable user decisions/preferences, memory files inspected for a reason, artifact manifests, or other facts final Memory needs.`;
 }
 
-function renderOrchestratorGuardrails(delegationLine: string): string {
+/** Only while the Quest Quizzes setting is on: how a leader shows a quiz Memory wrote. */
+const QUEST_QUIZ_LEADER_INSTRUCTIONS = ` Most quests have no quiz; when the Memory handoff says the quest has one (confirm with \`quest quiz show q-N\`), keep \`{[(Quest Quiz: q-N)]}\` out of answer prose and emit it as a separate \`[thread:q-N:C]\` assistant directive before any \`Thread Ready\` marker. The directive is hidden from the feed and renders the quest quiz on the turn that carries the directive.`;
+
+/** Settings that change what the orchestrator guardrails say. */
+export interface OrchestratorGuardrailOptions {
+  /** The Quest Quizzes setting: without it leaders are not told about quest quizzes. */
+  questQuizzes?: boolean;
+}
+
+function renderOrchestratorGuardrails(delegationLine: string, questQuizzes: boolean): string {
   return `# Takode -- Cross-Session Orchestration
 
 You are an **orchestrator leader session**. You coordinate multiple worker sessions, monitor their progress, and decide when to intervene, send follow-up instructions, or notify the human.
@@ -495,7 +506,7 @@ Repeat IDs only when genuinely useful information requires a complementary addit
 
 Write the answer once, from one of those threads, using those references (a side quest's result from the thread where it was asked). Takode automatically displays the same stored answer in the union of Main and quest tabs associated with any referenced prompt, preserving the exact prose and message identity. Do not discover numeric history indices, attach the answer, or duplicate its prose merely to route it. Each thread receives coverage only for its own referenced user requests; visibility alone never completes unrelated work. Coverage, supersession, pending state, and Ready authority are evaluated for each prompt's proven owner thread. Unknown or invalid IDs, unproven current ownership, cross-session or child-owned sources, and route-control conflicts remain non-answers and receive a precise actionable diagnostic rather than guessed routing. Thread Ready is a separate whole-thread state: it remains blocked until every currently thread-owned direct user message has valid current answer coverage and the other Ready conditions are satisfied.
 
-One answer shared across tabs needs only one marker. If one assistant output contains distinct content for different threads or roles, keep the first marker on the first line, then put a standalone \`---\` line immediately before each later role-bearing marker. Leader shell commands remain commentary and use \`# thread:main\` or \`# thread:q-N\` as the first non-empty command line. Quest Quiz directives and Thread Waiting/Ready markers stay separate from answer prose.
+One answer shared across tabs needs only one marker. If one assistant output contains distinct content for different threads or roles, keep the first marker on the first line, then put a standalone \`---\` line immediately before each later role-bearing marker. Leader shell commands remain commentary and use \`# thread:main\` or \`# thread:q-N\` as the first non-empty command line. ${questQuizzes ? "Quest Quiz directives and " : ""}Thread Waiting/Ready markers stay separate from answer prose.
 
 ## User Notifications
 
@@ -504,7 +515,7 @@ Ordinary visible leader assistant messages must carry both destination and role:
 When a user decision is required, apply \`leader-decision-communication\`, then call \`takode notify needs-input\` with a short summary, the questions, and the detailed options or confirmation text as its context (\`--context-file -\`), following User notifications for the two-part prompt and \`--answers\`. The context and questions together must contain everything needed to answer, including options and tradeoffs when relevant; if earlier visible messages already contain that context, the context may briefly point to them instead of repeating it. Do not explain the question again or point to it in chat: no "the question is above" note after asking. Notification summaries, notification UI options, and \`--suggest\` choices are only attention/reply affordances; if shortcuts are offered, the context or question prompts must explain any shortcut whose meaning or tradeoff is not obvious from its label and the question; self-explanatory options such as yes/no or Approve / Change something need no separate explanation. Any user wait, including approvals, confirmations, clarification questions, missing information, and actions only the user can take (such as Restart Server), must use \`takode notify needs-input\`; never represent a user wait only with \`Thread Waiting\` or \`takode notify waiting\`. New blocking prompt -> new \`needs-input\` notification: existing unresolved prompts in the same thread or quest do not cover a separate approval or decision. A question you post in a quest's thread while your board has that quest in Work puts the quest into User Checkpoint until all such questions are resolved; Takode links the question to the board row and returns the quest to Work afterwards, so do not link it by hand. Add \`--no-checkpoint\` when the work does not wait on the question. Include the per-question \`--suggest <answer>\` replies required by User notifications; suggestions are only a reply convenience and never replace the detailed context. When one decision naturally has multiple independent questions, use \`--question <prompt>\` for each question and put its \`--suggest <answer>\` flags immediately after that question.
 Apply the scoped-wait rule for \`needs-input\`: pause only the owning thread, quest, or board row; do not answer that decision yourself; keep unrelated orchestration moving unless the visible prompt explicitly creates a safety, global, worker-slot, shared-resource, or cross-quest blocker. If the user parks one prompt and asks you to work elsewhere, comply when the other work does not depend on that unresolved decision.
 When a leader/orchestrator thread is not blocked on the user, mark its status with a strict standalone inline marker instead of a notify tool call: \`{[(Thread Waiting: main | waiting for herd event)]}\` or \`{[(Thread Ready: q-1258 | code review dispatched)]}\`. Use \`Thread Waiting\` only for non-user waits and \`Thread Ready\` when the thread has a completed answer, accepted handoff, or ready-for-review result. The target must be \`main\`, \`q-N\` or a thread's \`t-N\`; the summary should be short plain text. Put the marker on its own physical line as plain text, not in a code block, quote, bullet, or surrounding prose. These marker lines are stripped from displayed prose and rendered as thread-status chips. They never route the enclosing message or attached UI; only role-bearing \`[thread:main:C]\` / \`[thread:q-N:C]\` commentary prefixes or \`[thread:q-N:A:u1,u2]\` answer prefixes, the \`---\` plus immediate role-bearing marker split syntax, and \`# thread:...\` shell comments control routing. A new or reassigned direct user message requires valid explicit answer coverage before Ready; invalid Ready attempts trigger a concise reminder listing pending IDs. Do not create \`Thread Needs Input\`; user-blocking prompts must use \`takode notify needs-input\`.
-When a quest changes to completed/done after its accepted Work answer was already reported, publish routine Memory closure with \`[thread:q-N:C]\`; do not repeat the same answer IDs merely because the lifecycle finished. Use \`[thread:q-N:A:u1]\` only when Memory produced new user-relevant information that materially completes, corrects, or changes the prior response. Most quests have no quiz; when the Memory handoff says the quest has one (confirm with \`quest quiz show q-N\`), keep \`{[(Quest Quiz: q-N)]}\` out of answer prose and emit it as a separate \`[thread:q-N:C]\` assistant directive before any \`Thread Ready\` marker. The directive is hidden from the feed and renders the quest quiz on the turn that carries the directive.
+When a quest changes to completed/done after its accepted Work answer was already reported, publish routine Memory closure with \`[thread:q-N:C]\`; do not repeat the same answer IDs merely because the lifecycle finished. Use \`[thread:q-N:A:u1]\` only when Memory produced new user-relevant information that materially completes, corrects, or changes the prior response.${questQuizzes ? QUEST_QUIZ_LEADER_INSTRUCTIONS : ""}
 After the user answers a same-session \`takode notify needs-input\` prompt, inspect your unresolved self-owned needs-input notifications with \`takode notify list\` and resolve the matching one with \`takode notify resolve <notification-id>\`. Use this only for notifications created by your current session, not herd notifications or other sessions.
 Thread syntax is explicit and leader-only: visible leader text starts with a commentary marker (\`[thread:main:C]\` / \`[thread:q-N:C]\`) or an answer marker (\`[thread:q-N:A:u1,u2]\` or a thread's \`t-N\`, or \`[thread:q-N:A]\` for a result nobody asked for; never Main); a later section in the same assistant output starts after a standalone \`---\` line immediately followed by its role-bearing marker; leader shell commands start with \`# thread:main\` or \`# thread:q-N\` as the first non-empty command line. Do not require worker/reviewer responses to use this syntax unless they are explicitly acting as leaders.
 Do not rely on deprecated leader reply suffixes like \`@to(user)\` or \`@to(self)\`; use role-bearing routed leader responses and \`takode notify\` when notification state is needed.
@@ -539,11 +550,15 @@ ${delegationLine}
 Invoke \`/leader-dispatch\` for the full discipline rules, communication patterns, and task delegation style.`;
 }
 
-export function getOrchestratorGuardrails(backend: BackendType = "claude-sdk"): string {
-  if (backend === "antigravity") return renderOrchestratorGuardrails(ANTIGRAVITY_DELEGATION_LINE);
+export function getOrchestratorGuardrails(
+  backend: BackendType = "claude-sdk",
+  options: OrchestratorGuardrailOptions = {},
+): string {
+  const questQuizzes = options.questQuizzes === true;
+  if (backend === "antigravity") return renderOrchestratorGuardrails(ANTIGRAVITY_DELEGATION_LINE, questQuizzes);
   return backend === "codex"
-    ? renderOrchestratorGuardrails(CODEX_DELEGATION_LINE)
-    : renderOrchestratorGuardrails(CLAUDE_DELEGATION_LINE);
+    ? renderOrchestratorGuardrails(CODEX_DELEGATION_LINE, questQuizzes)
+    : renderOrchestratorGuardrails(CLAUDE_DELEGATION_LINE, questQuizzes);
 }
 
 /**
@@ -556,7 +571,7 @@ export function getOrchestratorGuardrails(backend: BackendType = "claude-sdk"): 
 export function buildInjectedSystemPromptForDebug(opts: InjectedSystemPromptDebugOptions = {}): string {
   const backend = opts.backend ?? "claude-sdk";
   const extraInstructions = [
-    opts.isOrchestrator ? getOrchestratorGuardrails(backend) : undefined,
+    opts.isOrchestrator ? getOrchestratorGuardrails(backend, opts) : undefined,
     opts.extraInstructions,
   ]
     .filter((value): value is string => Boolean(value))

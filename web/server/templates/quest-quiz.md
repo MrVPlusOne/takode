@@ -34,7 +34,7 @@ quest quiz show q-12
 
 `quest quiz set` replaces the quest's whole quiz; `quest quiz clear q-12` removes it.
 
-To show the quiz in the chat, put `{[(Quest Quiz: q-12)]}` on its own line in your message where the card should appear. The line itself is hidden; the card renders in its place. A quiz never replaces the message's own summary or answer. Leaders keep the directive out of answer prose and follow their thread rules for where it goes. During final Memory, say in your handoff that you wrote a quiz so the leader shows it with the completion report.
+To show the quiz in the chat, put `{[(Quest Quiz: q-12)]}` on its own line in your message where the card should appear. The line itself is hidden; the card renders in its place. A quiz never replaces the message's own summary or answer. Leaders write the completion summary first and keep the directive out of answer prose, following their thread rules for where it goes. During final Memory, say in your handoff that you wrote a quiz so the leader shows it with the completion report.
 
 ## Writing good items
 

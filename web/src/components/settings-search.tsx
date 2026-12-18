@@ -210,7 +210,7 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
     id: "sessions",
     title: "Sessions",
     description:
-      "Defaults for new sessions, worker slots per leader, automatic naming, environments, and moving sessions between machines.",
+      "Defaults for new sessions, worker slots per leader, automatic naming, quest quizzes, environments, and moving sessions between machines.",
     aliases: ["defaults", "leader", "worker"],
     items: [
       {
@@ -228,6 +228,10 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
       {
         id: "scribe-backend",
         text: "Topics and Scribes Library topics Scribe backend topic pages same as leader Claude Codex Antigravity context limit compact tokens cost",
+      },
+      {
+        id: "quest-quizzes",
+        text: "Quest Quizzes quiz questions agents write for quests skill instructions",
       },
       {
         id: "namer-enabled",

@@ -1,4 +1,4 @@
-import { writeFileSync, mkdirSync, existsSync, unlinkSync, chmodSync, lstatSync, rmSync } from "node:fs";
+import { writeFileSync, mkdirSync, existsSync, unlinkSync, chmodSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,55 +9,30 @@ import {
   LOCAL_BIN_DIR,
   resolveStableWrapperScriptPath,
 } from "./cli-wrapper-paths.js";
+import {
+  type GeneratedSkillFile,
+  installQuestSkill,
+  type QuestSkillOptions,
+  writeGeneratedSkill,
+} from "./quest-skill.js";
 
-const CLAUDE_SKILL_DIR = join(homedir(), ".claude", "skills", "quest");
-const AGENTS_SKILL_DIR = join(homedir(), ".agents", "skills", "quest");
 const CLAUDE_MEMORY_SKILL_DIR = join(homedir(), ".claude", "skills", "memory");
 const AGENTS_MEMORY_SKILL_DIR = join(homedir(), ".agents", "skills", "memory");
 const OLD_SLASH_COMMAND = join(homedir(), ".claude", "commands", "quest.md");
 const OLD_API_DOC = join(homedir(), ".companion", "questmaster", "API.md");
-const TEMPLATE_PATH = join(dirname(fileURLToPath(import.meta.url)), "templates", "quest-skill-docs.md");
-const MEMORY_COMPLETION_TEMPLATE_PATH = join(
-  dirname(fileURLToPath(import.meta.url)),
-  "templates",
-  "quest-memory-completion.md",
-);
-const QUIZ_TEMPLATE_PATH = join(dirname(fileURLToPath(import.meta.url)), "templates", "quest-quiz.md");
 const MEMORY_SKILL_TEMPLATE_PATH = join(dirname(fileURLToPath(import.meta.url)), "templates", "memory-skill-docs.md");
-const GENERATED_QUEST_SKILL_FILES = [
-  { relativePath: "SKILL.md", templatePath: TEMPLATE_PATH },
-  { relativePath: "memory-completion.md", templatePath: MEMORY_COMPLETION_TEMPLATE_PATH },
-  { relativePath: "quiz.md", templatePath: QUIZ_TEMPLATE_PATH },
-] as const;
 const GENERATED_MEMORY_SKILL_FILES = [{ relativePath: "SKILL.md", templatePath: MEMORY_SKILL_TEMPLATE_PATH }] as const;
 
-type GeneratedQuestSkillFile = {
-  relativePath: string;
-  content: string;
-};
+let memorySkillFiles: GeneratedSkillFile[] | null = null;
 
-let questSkillFiles: GeneratedQuestSkillFile[] | null = null;
-let memorySkillFiles: GeneratedQuestSkillFile[] | null = null;
-
-async function getQuestSkillFiles(): Promise<GeneratedQuestSkillFile[]> {
-  questSkillFiles ??= await readSkillTemplates(GENERATED_QUEST_SKILL_FILES);
-  return questSkillFiles;
-}
-
-async function getMemorySkillFiles(): Promise<GeneratedQuestSkillFile[]> {
-  memorySkillFiles ??= await readSkillTemplates(GENERATED_MEMORY_SKILL_FILES);
-  return memorySkillFiles;
-}
-
-function readSkillTemplates(
-  files: readonly { relativePath: string; templatePath: string }[],
-): Promise<GeneratedQuestSkillFile[]> {
-  return Promise.all(
-    files.map(async (file) => ({
+async function getMemorySkillFiles(): Promise<GeneratedSkillFile[]> {
+  memorySkillFiles ??= await Promise.all(
+    GENERATED_MEMORY_SKILL_FILES.map(async (file) => ({
       relativePath: file.relativePath,
       content: await readFile(file.templatePath, "utf-8"),
     })),
   );
+  return memorySkillFiles;
 }
 
 /**
@@ -66,17 +41,19 @@ function readSkillTemplates(
  * 2. Write the quest and memory agent skills for Claude and the shared non-Claude skill home
  * 3. Clean up old files (slash command, API.md)
  */
-export async function ensureQuestmasterIntegration(port: number, packageRoot: string): Promise<void> {
+export async function ensureQuestmasterIntegration(
+  port: number,
+  packageRoot: string,
+  options: QuestSkillOptions = { questQuizzes: false },
+): Promise<void> {
   void port;
   await writeWrapperScripts(packageRoot);
   writeLocalPathShim();
   writeRipgrepShim();
-  const skillFiles = await getQuestSkillFiles();
-  writeAgentSkill(CLAUDE_SKILL_DIR, skillFiles);
-  writeAgentSkill(AGENTS_SKILL_DIR, skillFiles);
+  await installQuestSkill(options);
   const memoryFiles = await getMemorySkillFiles();
-  writeAgentSkill(CLAUDE_MEMORY_SKILL_DIR, memoryFiles);
-  writeAgentSkill(AGENTS_MEMORY_SKILL_DIR, memoryFiles);
+  await writeGeneratedSkill(CLAUDE_MEMORY_SKILL_DIR, memoryFiles);
+  await writeGeneratedSkill(AGENTS_MEMORY_SKILL_DIR, memoryFiles);
   cleanupOldFiles();
   console.log("[quest-integration] CLI wrappers and quest/memory agent skills installed");
 }
@@ -228,33 +205,6 @@ exec grep "$\{grep_args[@]}" -- "$pattern" "$\{positional[@]:1}"
 
   writeFileSync(shimPath, shim, "utf-8"); // sync-ok: quest setup, not called during message handling
   chmodSync(shimPath, 0o755); // sync-ok: quest setup, not called during message handling
-}
-
-function writeAgentSkill(skillDir: string, files: GeneratedQuestSkillFile[]): void {
-  prepareGeneratedSkillDir(skillDir);
-  for (const file of files) {
-    const skillPath = join(skillDir, file.relativePath);
-    mkdirSync(dirname(skillPath), { recursive: true }); // sync-ok: quest setup, not called during message handling
-    writeFileSync(skillPath, file.content, "utf-8"); // sync-ok: quest setup, not called during message handling
-  }
-}
-
-function prepareGeneratedSkillDir(skillDir: string): void {
-  try {
-    const stat = lstatSync(skillDir); // sync-ok: quest setup, not called during message handling
-    if (stat.isSymbolicLink()) {
-      unlinkSync(skillDir); // sync-ok: quest setup, not called during message handling
-    } else if (!stat.isDirectory()) {
-      rmSync(skillDir, { recursive: true, force: true }); // sync-ok: quest setup, not called during message handling
-    }
-  } catch (error) {
-    if (!isMissingPathError(error)) throw error;
-  }
-  mkdirSync(skillDir, { recursive: true });
-}
-
-function isMissingPathError(error: unknown): boolean {
-  return typeof error === "object" && error !== null && (error as { code?: string }).code === "ENOENT";
 }
 
 function cleanupOldFiles(): void {

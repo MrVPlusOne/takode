@@ -90,6 +90,7 @@ import {
 } from "../server-checkout-policy.js";
 import * as questStore from "../quest-store.js";
 import type { QuestmasterTask } from "../quest-types.js";
+import { deliverQuestSkill } from "../quest-skill-delivery.js";
 import { canonicalTimeZone, serverDefaultTimeZone, timeZoneInEffect } from "../server-time-zone.js";
 import {
   findCodexReasoningEffortSupportIssue,
@@ -1096,6 +1097,7 @@ export function createSettingsRoutes(ctx: RouteContext) {
       heavyRepoModeEnabled: settings.heavyRepoModeEnabled,
       namerConfig: maskNamerConfig(settings.namerConfig),
       autoNamerEnabled: settings.autoNamerEnabled,
+      questQuizzesEnabled: settings.questQuizzesEnabled === true,
       transcriptionConfig: maskTranscriptionConfig(settings.transcriptionConfig),
       editorConfig: settings.editorConfig,
       sleepInhibitorDurationMinutes: settings.sleepInhibitorDurationMinutes,
@@ -1295,6 +1297,9 @@ export function createSettingsRoutes(ctx: RouteContext) {
     }
     if (body.autoNamerEnabled !== undefined && typeof body.autoNamerEnabled !== "boolean") {
       return c.json({ error: "autoNamerEnabled must be a boolean" }, 400);
+    }
+    if (body.questQuizzesEnabled !== undefined && typeof body.questQuizzesEnabled !== "boolean") {
+      return c.json({ error: "questQuizzesEnabled must be a boolean" }, 400);
     }
     if (body.editorConfig !== undefined) {
       if (typeof body.editorConfig !== "object" || body.editorConfig === null || Array.isArray(body.editorConfig)) {
@@ -1520,6 +1525,7 @@ export function createSettingsRoutes(ctx: RouteContext) {
       "heavyRepoModeEnabled",
       "namerConfig",
       "autoNamerEnabled",
+      "questQuizzesEnabled",
       "transcriptionConfig",
       "editorConfig",
       "sleepInhibitorDurationMinutes",
@@ -1566,6 +1572,7 @@ export function createSettingsRoutes(ctx: RouteContext) {
       heavyRepoModeEnabled: typeof body.heavyRepoModeEnabled === "boolean" ? body.heavyRepoModeEnabled : undefined,
       namerConfig: body.namerConfig ? parseNamerConfigFromBody(body.namerConfig) : undefined,
       autoNamerEnabled: typeof body.autoNamerEnabled === "boolean" ? body.autoNamerEnabled : undefined,
+      questQuizzesEnabled: typeof body.questQuizzesEnabled === "boolean" ? body.questQuizzesEnabled : undefined,
       transcriptionConfig: body.transcriptionConfig
         ? parseTranscriptionConfigFromBody(body.transcriptionConfig)
         : undefined,
@@ -1629,7 +1636,11 @@ export function createSettingsRoutes(ctx: RouteContext) {
       serverTimeZone: normalizedServerTimeZone,
     };
     const previousScribeLimit = normalizeScribeContextLimit(getSettings().scribeContextLimitTokens);
+    const previousQuestQuizzes = getSettings().questQuizzesEnabled;
     const settings = updateSettings(settingsPatch);
+    // Agents read the quest skill from disk, so every machine's copy is rewritten for the new setting.
+    if (!!settings.questQuizzesEnabled !== !!previousQuestQuizzes)
+      void deliverQuestSkill("Quest Quizzes setting changed");
     // Backends read the limit only at start, so running Scribes restart to use a changed one.
     if (normalizeScribeContextLimit(settings.scribeContextLimitTokens) !== previousScribeLimit) {
       getTopicService()

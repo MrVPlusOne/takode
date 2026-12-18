@@ -69,6 +69,7 @@ describe("settings-manager", () => {
       heavyRepoModeEnabled: false,
       namerConfig: { backend: "claude" },
       autoNamerEnabled: true,
+      questQuizzesEnabled: false,
       transcriptionConfig: {
         apiKey: "",
         baseUrl: "https://api.openai.com/v1",
@@ -834,6 +835,7 @@ describe("settings-manager", () => {
       heavyRepoModeEnabled: false,
       namerConfig: { backend: "claude" },
       autoNamerEnabled: true,
+      questQuizzesEnabled: false,
       transcriptionConfig: {
         apiKey: "",
         baseUrl: "https://api.openai.com/v1",

@@ -5,12 +5,19 @@ const fsMocks = vi.hoisted(() => ({
   writeFileSync: vi.fn(),
   mkdirSync: vi.fn(),
   existsSync: vi.fn(() => false),
-  lstatSync: vi.fn((_targetDir: string): any => {
+  unlinkSync: vi.fn(),
+  chmodSync: vi.fn(),
+}));
+
+// Skill files are written through fs/promises; templates are still read from the real repo.
+const fsPromiseMocks = vi.hoisted(() => ({
+  writeFile: vi.fn(async (_path: string, _content: string, _encoding?: string) => {}),
+  mkdir: vi.fn(async (_path: string, _options?: unknown) => {}),
+  lstat: vi.fn(async (_targetDir: string): Promise<any> => {
     throw missingPathError();
   }),
-  unlinkSync: vi.fn(),
-  rmSync: vi.fn(),
-  chmodSync: vi.fn(),
+  unlink: vi.fn(async (_path: string) => {}),
+  rm: vi.fn(async (_path: string, _options?: unknown) => {}),
 }));
 
 function missingPathError(): Error & { code: string } {
@@ -36,47 +43,102 @@ vi.mock("node:os", () => ({
 }));
 
 vi.mock("node:fs", () => fsMocks);
+vi.mock("node:fs/promises", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:fs/promises")>()),
+  ...fsPromiseMocks,
+}));
 vi.mock("node:child_process", () => ({
   exec: execMock,
 }));
 
 import { ensureQuestmasterIntegration } from "./quest-integration.js";
+import { installQuestSkill, renderQuestSkillTemplate } from "./quest-skill.js";
 
 function writtenFile(path: string): string {
-  const write = fsMocks.writeFileSync.mock.calls.find((call) => call[0] === path);
+  const write = [...fsMocks.writeFileSync.mock.calls, ...fsPromiseMocks.writeFile.mock.calls].find(
+    (call: unknown[]) => call[0] === path,
+  ) as unknown[] | undefined;
   expect(write).toBeDefined();
   return String(write?.[1] ?? "");
 }
+
+function writtenSkillPaths(): string[] {
+  return fsPromiseMocks.writeFile.mock.calls.map((call: unknown[]) => String(call[0]));
+}
+
+describe("renderQuestSkillTemplate", () => {
+  // The block syntax is how templates mark guidance that exists only while
+  // quizzes are on; markers never reach agents, and broken blocks fail loudly.
+  const template = ["a", "<!-- if quest-quizzes -->", "on", "<!-- else -->", "off", "<!-- end if -->", "b"].join("\n");
+
+  it("keeps the matching branch and drops the markers", () => {
+    expect(renderQuestSkillTemplate(template, { questQuizzes: true })).toBe("a\non\nb");
+    expect(renderQuestSkillTemplate(template, { questQuizzes: false })).toBe("a\noff\nb");
+  });
+
+  it("rejects unclosed or misplaced markers", () => {
+    expect(() => renderQuestSkillTemplate("<!-- if quest-quizzes -->\nx", { questQuizzes: true })).toThrow(/Unclosed/);
+    expect(() => renderQuestSkillTemplate("x\n<!-- end if -->", { questQuizzes: true })).toThrow(/Misplaced/);
+  });
+});
 
 describe("ensureQuestmasterIntegration", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     fsMocks.existsSync.mockReturnValue(false);
-    fsMocks.lstatSync.mockImplementation((_targetDir: string) => {
+    fsPromiseMocks.lstat.mockImplementation(async (_targetDir: string) => {
       throw missingPathError();
     });
   });
 
-  it.each([false, true])("writes canonical quest files to both supported homes (existing=%s)", async (existing) => {
-    // Prove missing/stale installations receive complete current templates, not
-    // just a few policy phrases. All writes and cleanup remain mocked.
-    fsMocks.existsSync.mockReturnValue(existing);
-    await ensureQuestmasterIntegration(3456, "/repo/web");
+  it.each([false, true])("writes rendered quest files to both supported homes (quizzes=%s)", async (questQuizzes) => {
+    // Prove installations receive the complete current templates rendered for
+    // the Quest Quizzes setting, not just a few policy phrases. All writes and
+    // cleanup remain mocked.
+    await ensureQuestmasterIntegration(3456, "/repo/web", { questQuizzes });
     for (const [filename, template] of [
       ["SKILL.md", "quest-skill-docs.md"],
       ["memory-completion.md", "quest-memory-completion.md"],
-      ["quiz.md", "quest-quiz.md"],
     ]) {
       const canonical = await readFile(new URL(`./templates/${template}`, import.meta.url), "utf-8");
       for (const home of [".claude", ".agents"]) {
-        expect(writtenFile(`/home/tester/${home}/skills/quest/${filename}`)).toBe(canonical);
+        expect(writtenFile(`/home/tester/${home}/skills/quest/${filename}`)).toBe(
+          renderQuestSkillTemplate(canonical, { questQuizzes }),
+        );
       }
     }
-    expect(fsMocks.writeFileSync).not.toHaveBeenCalledWith(
-      "/home/tester/.codex/skills/quest/SKILL.md",
-      expect.anything(),
-      "utf-8",
+    expect(writtenSkillPaths()).not.toContain("/home/tester/.codex/skills/quest/SKILL.md");
+  });
+
+  it("tells agents nothing about quizzes while the Quest Quizzes setting is off", async () => {
+    // The setting's contract: with quizzes off, no generated quest skill file
+    // mentions them and an earlier quiz.md is removed, so agents never write one.
+    await installQuestSkill({ questQuizzes: false });
+    const questSkillWrites = fsPromiseMocks.writeFile.mock.calls.filter((call: unknown[]) =>
+      String(call[0]).includes("/skills/quest/"),
     );
+    expect(questSkillWrites).toHaveLength(4);
+    for (const call of questSkillWrites) expect(String(call[1])).not.toMatch(/quiz/i);
+    for (const home of [".claude", ".agents"]) {
+      expect(fsPromiseMocks.rm).toHaveBeenCalledWith(`/home/tester/${home}/skills/quest/quiz.md`, { force: true });
+    }
+  });
+
+  it("installs the quiz guide and its pointers while the Quest Quizzes setting is on", async () => {
+    // Turning the setting on restores today's guidance: quiz.md, the skill's
+    // pointer and trigger, the quiz commands, and the Memory section.
+    await installQuestSkill({ questQuizzes: true });
+    const quizGuide = await readFile(new URL("./templates/quest-quiz.md", import.meta.url), "utf-8");
+    for (const home of [".claude", ".agents"]) {
+      expect(writtenFile(`/home/tester/${home}/skills/quest/quiz.md`)).toBe(quizGuide);
+      const skill = writtenFile(`/home/tester/${home}/skills/quest/SKILL.md`);
+      expect(skill).toMatch(/^---\nname: quest\ndescription: ".*asks to be quizzed on a topic\."\n---\n/);
+      expect(skill).toContain("quest quiz set <id>");
+      expect(skill).toContain("Read `quiz.md`");
+      expect(skill).not.toMatch(/<!-- (if quest-quizzes|else|end if) -->/);
+      expect(writtenFile(`/home/tester/${home}/skills/quest/memory-completion.md`)).toContain("## Quest quiz metadata");
+    }
+    expect(fsPromiseMocks.rm).not.toHaveBeenCalledWith(expect.stringContaining("quiz.md"), expect.anything());
   });
 
   it("installs the generated memory skill for Claude and the shared non-Claude skill home", async () => {
@@ -93,7 +155,7 @@ describe("ensureQuestmasterIntegration", () => {
     // Covers the legacy migration state where ~/.agents/skills/quest pointed at
     // ~/.codex/skills/quest. The generated quest skill must become a real,
     // current agents skill before legacy Codex cleanup can remove that target.
-    fsMocks.lstatSync.mockImplementation((targetDir: string) => {
+    fsPromiseMocks.lstat.mockImplementation(async (targetDir: string) => {
       if (targetDir === "/home/tester/.agents/skills/quest") {
         return { isSymbolicLink: () => true, isDirectory: () => false };
       }
@@ -102,21 +164,21 @@ describe("ensureQuestmasterIntegration", () => {
 
     await ensureQuestmasterIntegration(3456, "/repo/web");
 
-    expect(fsMocks.unlinkSync).toHaveBeenCalledWith("/home/tester/.agents/skills/quest");
-    expect(fsMocks.mkdirSync).toHaveBeenCalledWith("/home/tester/.agents/skills/quest", { recursive: true });
-    expect(fsMocks.writeFileSync).toHaveBeenCalledWith(
+    expect(fsPromiseMocks.unlink).toHaveBeenCalledWith("/home/tester/.agents/skills/quest");
+    expect(fsPromiseMocks.mkdir).toHaveBeenCalledWith("/home/tester/.agents/skills/quest", { recursive: true });
+    expect(fsPromiseMocks.writeFile).toHaveBeenCalledWith(
       "/home/tester/.agents/skills/quest/SKILL.md",
       expect.stringContaining("name: quest"),
       "utf-8",
     );
-    const unlinkCallIndex = fsMocks.unlinkSync.mock.calls.findIndex(
-      (call) => call[0] === "/home/tester/.agents/skills/quest",
+    const unlinkCallIndex = fsPromiseMocks.unlink.mock.calls.findIndex(
+      (call: unknown[]) => call[0] === "/home/tester/.agents/skills/quest",
     );
-    const writeCallIndex = fsMocks.writeFileSync.mock.calls.findIndex(
-      (call) => call[0] === "/home/tester/.agents/skills/quest/SKILL.md",
+    const writeCallIndex = fsPromiseMocks.writeFile.mock.calls.findIndex(
+      (call: unknown[]) => call[0] === "/home/tester/.agents/skills/quest/SKILL.md",
     );
-    expect(fsMocks.unlinkSync.mock.invocationCallOrder[unlinkCallIndex]).toBeLessThan(
-      fsMocks.writeFileSync.mock.invocationCallOrder[writeCallIndex]!,
+    expect(fsPromiseMocks.unlink.mock.invocationCallOrder[unlinkCallIndex]).toBeLessThan(
+      fsPromiseMocks.writeFile.mock.invocationCallOrder[writeCallIndex]!,
     );
   });
 
