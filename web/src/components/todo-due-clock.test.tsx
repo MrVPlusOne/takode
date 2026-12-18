@@ -77,6 +77,8 @@ describe("TodoDueBadge", () => {
     const badge = screen.getByTestId("todo-due-badge");
     expect(badge).toHaveTextContent("3");
     expect(badge).toHaveAttribute("title", "1 overdue, 2 due today");
+    // Any overdue to-do makes the whole pill red, even when most are only due today.
+    expect(badge).toHaveAttribute("data-urgency", "overdue");
 
     // td-2 turning overdue at 2 PM moves it between the counts without changing the total.
     await act(async () => {
@@ -91,8 +93,17 @@ describe("TodoDueBadge", () => {
     expect(screen.getByTestId("todo-due-badge")).toHaveTextContent("4");
     expect(screen.getByTestId("todo-due-badge")).toHaveAttribute("title", "3 overdue, 1 due today");
 
+    // With only to-dos due today the pill is orange rather than red.
+    mocks.getTodoItemSummaries.mockResolvedValue(summaries({ "td-4": { status: "todo", due: "2026-10-16" } }, 2));
+    await act(async () => {
+      window.dispatchEvent(new Event(TODO_STATE_UPDATED_EVENT));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByTestId("todo-due-badge")).toHaveTextContent("1");
+    expect(screen.getByTestId("todo-due-badge")).toHaveAttribute("data-urgency", "today");
+
     // A list change reloads the due dates: with nothing due by today, the badge goes away.
-    mocks.getTodoItemSummaries.mockResolvedValue(summaries({ "td-4": { status: "todo", due: "2026-10-20" } }, 2));
+    mocks.getTodoItemSummaries.mockResolvedValue(summaries({ "td-4": { status: "todo", due: "2026-10-20" } }, 3));
     await act(async () => {
       window.dispatchEvent(new Event(TODO_STATE_UPDATED_EVENT));
       await vi.advanceTimersByTimeAsync(0);

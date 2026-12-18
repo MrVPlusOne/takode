@@ -10,7 +10,7 @@ import {
 } from "react";
 import { createPortal } from "./conversation-portal.js";
 import { summarizeTodoItems, todoLinkSummary, type TodoLinkTarget } from "../../shared/todo-link.js";
-import { isTodoOverdue } from "../../shared/todo-due.js";
+import { isTodoOverdue, todoDueUrgency } from "../../shared/todo-due.js";
 import {
   type TodoCompletionUndoHandle,
   type TodoItem,
@@ -30,7 +30,7 @@ import { celebrationAnchor, playCompletionCelebration } from "./completion-celeb
 import { MarkdownContent } from "./MarkdownContent.js";
 import { usePreviewSheetHistoryEntry } from "./quest-preview-sheet-history.js";
 import { TODO_SELECT_CLASS } from "./TodoComposer.js";
-import { CalendarIcon, formatTodoDue, TodoDueQuickPicks } from "./TodoDueControls.js";
+import { CalendarIcon, formatTodoDue, TODO_DUE_URGENCY_TEXT, TodoDueQuickPicks } from "./TodoDueControls.js";
 import { useTodoDueNow } from "./todo-due-clock.js";
 import {
   applyTodoItemSummaries,
@@ -427,7 +427,7 @@ function ItemPreview({
   // and the title stays in place when it is completed or reopened.
   const done = item.status === "done";
   const now = useTodoDueNow(current && item.due ? [item.due] : []);
-  const overdue = isTodoOverdue(item, now);
+  const urgency = todoDueUrgency(item, now);
   const categories = state.categories.filter((candidate) => !candidate.archivedAt || candidate.id === item.categoryId);
   // Neighbours in the same category, in the page's order, for moving up and down.
   const siblings = state.items
@@ -623,11 +623,11 @@ function ItemPreview({
         {item.due && (
           <div className="flex items-center justify-between gap-2">
             <span
-              className={`inline-flex items-center gap-1 ${overdue ? "text-cc-error" : done ? "text-cc-muted" : "text-cc-fg"}`}
+              className={`inline-flex items-center gap-1 ${urgency ? TODO_DUE_URGENCY_TEXT[urgency] : done ? "text-cc-muted" : "text-cc-fg"}`}
               data-testid="todo-preview-due"
             >
               <CalendarIcon className="h-3.5 w-3.5" />
-              {`${overdue ? "Overdue" : "Due"} ${formatTodoDue(item.due, now)}`}
+              {`${urgency === "overdue" ? "Overdue" : "Due"} ${formatTodoDue(item.due, now)}`}
             </span>
             <button
               type="button"

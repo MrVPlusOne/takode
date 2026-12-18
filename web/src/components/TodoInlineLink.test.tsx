@@ -513,7 +513,7 @@ describe("to-do links", () => {
     await waitFor(() => expect(editItem).toHaveBeenLastCalledWith("td-1", "Reply to Alice\nSecond"));
   });
 
-  it("shows the due date, flagged once overdue, and sets or clears it from the preview", async () => {
+  it("shows the due date, orange on its day and flagged once overdue, and sets or clears it from the preview", async () => {
     const setItemDue = vi.fn(async (_itemId: string, due: string | null) => ({
       state: withItem(due ? { due } : {}, setItemDue.mock.calls.length + 5),
     }));
@@ -531,12 +531,16 @@ describe("to-do links", () => {
     await waitFor(() => expect(screen.getByTestId("todo-preview-due").textContent).toMatch(/^Due /));
     expect(setItemDue).toHaveBeenLastCalledWith("td-1", "2099-05-01");
     expect(screen.getByTestId("todo-preview-due").className).not.toContain("text-cc-error");
+    expect(screen.getByTestId("todo-preview-due").className).not.toContain("text-cc-due-today");
     expect(screen.queryByLabelText("Due date")).toBeNull();
 
-    // One tap for the common days, and Clear removes the date.
+    // One tap for the common days; a to-do due today reads orange. Clear removes the date.
+    fingerTap(screen.getByRole("button", { name: "Today" }));
+    await waitFor(() => expect(screen.getByTestId("todo-preview-due").textContent).toBe("Due Today"));
+    expect(screen.getByTestId("todo-preview-due").className).toContain("text-cc-due-today");
     fingerTap(screen.getByRole("button", { name: "Tomorrow" }));
-    await waitFor(() => expect(setItemDue).toHaveBeenCalledTimes(2));
-    expect(setItemDue.mock.calls[1]![1]).toMatch(/^\d{4}-\d\d-\d\d$/);
+    await waitFor(() => expect(setItemDue).toHaveBeenCalledTimes(3));
+    expect(setItemDue.mock.calls[2]![1]).toMatch(/^\d{4}-\d\d-\d\d$/);
     fingerTap(screen.getByRole("button", { name: "Clear" }));
     await waitFor(() => expect(screen.queryByTestId("todo-preview-due")).toBeNull());
     expect(setItemDue).toHaveBeenLastCalledWith("td-1", null);

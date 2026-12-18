@@ -191,7 +191,8 @@ describe("TodoListPanel", () => {
     fireEvent.click(within(inbox).getByRole("button", { name: /^Inbox/ }));
     expect(screen.queryByText("Plan the offsite")).not.toBeInTheDocument();
     expect(within(inbox).getByText("1 overdue")).toBeInTheDocument();
-    expect(within(inbox).getByText("1 due today")).toBeInTheDocument();
+    expect(within(inbox).getByText("1 overdue")).toHaveClass("text-cc-error");
+    expect(within(inbox).getByText("1 due today")).toHaveClass("text-cc-due-today");
 
     // A search still finds items in a collapsed category.
     fireEvent.change(screen.getByLabelText("Search to-dos"), { target: { value: "offsite" } });
@@ -418,12 +419,16 @@ describe("TodoListPanel", () => {
     expect(within(sheet).getByRole("button", { name: "Archive" })).toBeEnabled();
   });
 
-  it("marks only overdue current rows", async () => {
-    // td-1 is long overdue, td-2 is due far in the future, and the Done td-3 is past its date but never overdue.
+  it("marks only overdue current rows and colours due dates by urgency", async () => {
+    // td-1 is long overdue, td-2 is due far in the future, the Done td-3 is past its date but never
+    // overdue, and td-4 is due on the local date the test runs.
     const state = makeState();
     state.items[0] = { ...state.items[0]!, due: "2020-01-02" };
     state.items[1] = { ...state.items[1]!, due: "2999-01-02T09:30" };
     state.items[2] = { ...state.items[2]!, due: "2020-01-02" };
+    const today = new Date();
+    const todayDue = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    state.items[3] = { ...state.items[3]!, due: todayDue };
     mocks.getTodoState.mockResolvedValue(state);
     const { container } = render(<TodoListPanel />);
     await screen.findByText("Reply to **Alice**");
@@ -433,7 +438,15 @@ describe("TodoListPanel", () => {
       /Overdue, due Jan 2, 2020/,
     );
     expect(rowOf(container, "td-2")).not.toHaveAttribute("data-overdue");
+    expect(within(rowOf(container, "td-1")).getByTestId("todo-due-label")).toHaveAttribute("data-urgency", "overdue");
     expect(within(rowOf(container, "td-2")).getByTestId("todo-due-label")).toHaveTextContent(/Jan 2, 2999/);
+    expect(within(rowOf(container, "td-2")).getByTestId("todo-due-label")).not.toHaveAttribute("data-urgency");
+    // Due today: an orange "Today", without the overdue bar.
+    expect(rowOf(container, "td-4")).not.toHaveAttribute("data-overdue");
+    const todayLabel = within(rowOf(container, "td-4")).getByTestId("todo-due-label");
+    expect(todayLabel).toHaveTextContent("Today");
+    expect(todayLabel).toHaveAttribute("data-urgency", "today");
+    expect(todayLabel).toHaveClass("text-cc-due-today");
     expect(container.querySelector('[data-todo-id="td-3"] [data-testid="todo-due-label"]')).toBeNull();
   });
 

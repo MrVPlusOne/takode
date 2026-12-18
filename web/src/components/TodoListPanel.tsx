@@ -10,7 +10,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { isTodoOverdue } from "../../shared/todo-due.js";
+import { todoDueUrgency } from "../../shared/todo-due.js";
 import { deriveTodoMarkdown } from "../../shared/todo-markdown.js";
 import {
   TODO_STATUSES,
@@ -29,7 +29,7 @@ import { useRememberedFolds } from "../utils/remembered-folds.js";
 import { celebrationAnchor, playCompletionCelebration } from "./completion-celebration.js";
 import { MarkdownContent } from "./MarkdownContent.js";
 import { TodoComposer } from "./TodoComposer.js";
-import { TodoDueLabel } from "./TodoDueControls.js";
+import { TODO_DUE_URGENCY_TEXT, TodoDueLabel } from "./TodoDueControls.js";
 import { TodoItemSheet } from "./TodoInlineLink.js";
 import { TodoStatusCircle } from "./TodoItemDesktopLayout.js";
 import { activeTodoCategories, TodoManagementDrawer } from "./TodoManagementDrawer.js";
@@ -191,7 +191,8 @@ function TodoRow({
   const [busy, setBusy] = useState(false);
   const parts = useMemo(() => deriveTodoMarkdown(item.markdown), [item.markdown]);
   const active = !item.archivedAt && item.status !== "done";
-  const overdue = isTodoOverdue(item, now);
+  const urgency = todoDueUrgency(item, now);
+  const overdue = urgency === "overdue";
 
   const run = useCallback(
     (action: () => Promise<{ state: TodoState }>) => {
@@ -332,7 +333,7 @@ function TodoRow({
           stopLinkPropagation
           className={`inline [&>p]:inline ${item.status === "done" ? "text-cc-muted line-through decoration-cc-muted/50" : ""}`}
         />
-        {item.due && active && <TodoDueLabel due={item.due} overdue={overdue} now={now} />}
+        {item.due && active && <TodoDueLabel due={item.due} urgency={urgency} now={now} />}
         {parts.detailsMarkdown && (
           <span className="inline-flex align-[-0.15em] text-cc-muted" title="Has details">
             <Icon path={ICONS.details} className="h-3.5 w-3.5" />
@@ -903,8 +904,12 @@ export function TodoListPanel() {
                     setCategoryDrop(null);
                   }}
                 >
-                  {!!due?.overdue && <span className="text-[11px] text-cc-error">{due.overdue} overdue</span>}
-                  {!!due?.today && <span className="text-[11px] text-cc-error">{due.today} due today</span>}
+                  {!!due?.overdue && (
+                    <span className={`text-[11px] ${TODO_DUE_URGENCY_TEXT.overdue}`}>{due.overdue} overdue</span>
+                  )}
+                  {!!due?.today && (
+                    <span className={`text-[11px] ${TODO_DUE_URGENCY_TEXT.today}`}>{due.today} due today</span>
+                  )}
                 </SectionHeader>
                 {!hidden && <div>{items.map((item) => renderRow(item, items))}</div>}
                 {dropTarget?.categoryId === category.id && !dropTarget.itemId && <TodoDropPlaceholder />}

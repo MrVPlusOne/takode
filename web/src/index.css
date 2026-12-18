@@ -24,6 +24,8 @@ html, body {
   --color-cc-active: rgba(0,0,0,0.12);
   --color-cc-success: #2d7d46;
   --color-cc-error: #c53030;
+  /* To-dos due today: orange, between the muted date and the overdue red. */
+  --color-cc-due-today: #c2410c;
   --color-cc-warning: #8a4b00;
   --color-cc-attention: #8a4b00;
   --color-cc-attention-strong: #6f3d00;
@@ -721,6 +723,7 @@ html, body {
   --color-cc-active: rgba(255,255,255,0.07);
   --color-cc-success: #48bb78;
   --color-cc-error: #fc8181;
+  --color-cc-due-today: #fb923c;
   --color-cc-warning: #f6e05e;
   --color-cc-attention: #f6d365;
   --color-cc-attention-strong: #fde68a;

@@ -49,15 +49,19 @@ export function CalendarIcon({ className = "h-3 w-3" }: { className?: string }) 
   );
 }
 
-/** The due date beside a to-do's title; red once the to-do is overdue. */
-export function TodoDueLabel({ due, overdue, now }: { due: string; overdue: boolean; now: number }) {
+/** Text colour for a due date: red once overdue, orange on its due day, otherwise muted. */
+export const TODO_DUE_URGENCY_TEXT = { overdue: "text-cc-error", today: "text-cc-due-today" } as const;
+
+/** The due date beside a to-do's title, coloured by how pressing it is (`todoDueUrgency`). */
+export function TodoDueLabel({ due, urgency, now }: { due: string; urgency: "overdue" | "today" | null; now: number }) {
   return (
     <span
       data-testid="todo-due-label"
-      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] ${overdue ? "text-cc-error" : "text-cc-muted"}`}
+      data-urgency={urgency ?? undefined}
+      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] ${urgency ? TODO_DUE_URGENCY_TEXT[urgency] : "text-cc-muted"}`}
     >
       <CalendarIcon />
-      {overdue && <span className="sr-only">Overdue, due </span>}
+      {urgency === "overdue" && <span className="sr-only">Overdue, due </span>}
       {formatTodoDue(due, now)}
     </span>
   );
