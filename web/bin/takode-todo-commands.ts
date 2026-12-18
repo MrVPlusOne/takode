@@ -12,6 +12,7 @@ import { stripInlineMarkdown } from "../shared/markdown-plain-text.js";
 import { TODO_STATUSES } from "../shared/todo-types.js";
 import { formatTodoMarkdownLink } from "../shared/todo-link.js";
 import { isTodoOverdue, isValidTodoDue } from "../shared/todo-due.js";
+import { describeTodoStaleFix } from "../shared/todo-stale-fix.js";
 import {
   apiGet,
   apiPatch,
@@ -25,7 +26,7 @@ import {
 
 const TODO_USAGE = `Usage: takode todo <list|show|find|add|edit|status|due|move|archive|restore|link|unlink|category> ...`;
 const DUE_USAGE =
-  "Usage: takode todo due <td-id> (<YYYY-MM-DD> [HH:MM] | clear) [--authorized-by <message-index> | --standing-approval <citation>] [--json]";
+  "Usage: takode todo due <td-id> (<YYYY-MM-DD> [HH:MM] | clear) [--authorized-by <message-index> | --standing-approval <citation> | --why <what made it stale>] [--json]";
 const BOOL_FLAGS = new Set(["json", "include-archived"]);
 
 function parseArgs(args: string[]): { positionals: string[]; flags: Record<string, string | boolean> } {
@@ -95,12 +96,15 @@ async function resolveCategoryId(base: string, raw: string | undefined): Promise
 function authorizationBody(flags: Record<string, string | boolean>): {
   authorizedBy?: number;
   standingApproval?: string;
+  why?: string;
 } {
   const authorizedBy = parseIntegerFlag(flags, "authorized-by", "human message index");
   const standingApproval = resolveStringFlag(flags, "standing-approval", "standing approval citation");
+  const why = resolveStringFlag(flags, "why", "reason the to-do is stale or inaccurate");
   return {
     ...(authorizedBy === undefined ? {} : { authorizedBy }),
     ...(standingApproval === undefined ? {} : { standingApproval }),
+    ...(why === undefined ? {} : { why }),
   };
 }
 
@@ -225,6 +229,11 @@ ${item.markdown}`);
     console.log(`Authorized by: session=${message.sessionId} message=${message.historyIndex}`);
   }
   if (last.authorization.standingApproval) console.log(`Standing approval: ${last.authorization.standingApproval}`);
+  for (const fix of item.staleFixes ?? []) {
+    console.log(
+      `Stale fix (the user can undo it): ${actorText(fix.by.actor)} ${describeTodoStaleFix(fix)} at ${new Date(fix.by.at).toISOString()}, because: ${fix.by.authorization.reason ?? ""}`,
+    );
+  }
 }
 
 function actorText(actor: TodoActor): string {
@@ -336,7 +345,7 @@ async function handleAdd(
 async function handleEdit(base: string, id: string | undefined, flags: Record<string, string | boolean>) {
   if (!id)
     err(
-      "Usage: takode todo edit <td-id> (--markdown <text> | --markdown-file <path|->) [--authorized-by <message-index> | --standing-approval <citation>] [--json]",
+      "Usage: takode todo edit <td-id> (--markdown <text> | --markdown-file <path|->) [--authorized-by <message-index> | --standing-approval <citation> | --why <what made it stale>] [--json]",
     );
   assertKnownFlags(
     flags,
@@ -349,9 +358,10 @@ async function handleEdit(base: string, id: string | undefined, flags: Record<st
       "details-file",
       "authorized-by",
       "standing-approval",
+      "why",
       "json",
     ]),
-    "Usage: takode todo edit <td-id> (--markdown <text> | --markdown-file <path|->) [--authorized-by <message-index> | --standing-approval <citation>] [--json]",
+    "Usage: takode todo edit <td-id> (--markdown <text> | --markdown-file <path|->) [--authorized-by <message-index> | --standing-approval <citation> | --why <what made it stale>] [--json]",
   );
   const input = await readItemInput(flags);
   if (Object.keys(input).length === 0) err("Provide --markdown/--markdown-file or a legacy --title/--details input.");
@@ -372,13 +382,13 @@ async function simpleItemMutation(
 ) {
   if (!id)
     err(
-      `Usage: takode todo ${action} <td-id>${action === "status" ? " <todo|doing|done>" : action === "move" ? " [category] [--before <td-id>|--after <td-id>]" : ""} [--authorized-by <message-index> | --standing-approval <citation>] [--json]`,
+      `Usage: takode todo ${action} <td-id>${action === "status" ? " <todo|doing|done>" : action === "move" ? " [category] [--before <td-id>|--after <td-id>]" : ""} [--authorized-by <message-index> | --standing-approval <citation>${action === "status" || action === "archive" ? " | --why <what made it stale>" : ""}] [--json]`,
     );
   assertKnownFlags(
     flags,
     action === "move"
       ? new Set(["before", "after", "authorized-by", "standing-approval", "json"])
-      : new Set(["authorized-by", "standing-approval", "json"]),
+      : new Set(["authorized-by", "standing-approval", "why", "json"]),
     TODO_USAGE,
   );
   const path = `/todos/items/${encodeURIComponent(id)}/${action}`;
@@ -409,7 +419,7 @@ async function handleDue(
 ) {
   const [date, time] = values;
   if (!id || !date || values.length > 2) err(DUE_USAGE);
-  assertKnownFlags(flags, new Set(["authorized-by", "standing-approval", "json"]), DUE_USAGE);
+  assertKnownFlags(flags, new Set(["authorized-by", "standing-approval", "why", "json"]), DUE_USAGE);
   const clear = date === "clear" && !time;
   const response = (await apiPost(base, `/todos/items/${encodeURIComponent(id)}/due`, {
     due: clear ? null : parseDue(date, time),

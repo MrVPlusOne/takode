@@ -492,23 +492,26 @@ Mutation commands:
   add [markdown] [--markdown-file <path|->] [--source <where it came from>] [--category <id|name>]
       [--status todo|doing|done] [--due <YYYY-MM-DD[THH:MM]>] [--before <td-id>|--after <td-id>]
       [--authorized-by <human-message-index>] [--json]
-  edit <td-id> [--markdown <text> | --markdown-file <path|->] [<approval>] [--json]
-  status <td-id> <todo|doing|done> [<approval>] [--json]
-  due <td-id> (<YYYY-MM-DD> [HH:MM] | clear) [<approval>] [--json]
+  edit <td-id> [--markdown <text> | --markdown-file <path|->] [<approval> | --why <reason>] [--json]
+  status <td-id> <todo|doing|done> [<approval> | --why <reason>] [--json]
+  due <td-id> (<YYYY-MM-DD> [HH:MM] | clear) [<approval> | --why <reason>] [--json]
   move <td-id> [category] [--before <td-id>|--after <td-id>] [<approval>] [--json]
-  archive|restore <td-id> [<approval>] [--json]
+  archive <td-id> [<approval> | --why <reason>] [--json]
+  restore <td-id> [<approval>] [--json]
   link|unlink <td-id> <q-id>... [--json]
   category create|rename|archive|restore ... [<approval>] [--json]
   category move <category> (--before <category> | --after <category>) [<approval>] [--json]
 
   <approval> is --authorized-by <human-message-index> or --standing-approval "<where it is written>: <the rule>".
+  --why "<what made it stale>" marks a stale fix (see Authorization).
 
 Authorization:
   Reads are open to authenticated Takode sessions. Low-risk changes, which cannot make the user lose track of anything, need no approval: adding a to-do, edits that only add text (the title stays and every existing line is kept), giving a to-do its first due date, linking or unlinking quests, setting status to todo or doing, and restoring an archived item or category. An agent adding a to-do on its own must say where it came from with --source, mention it in its report with the printed link, and first check the list, including archived items, so it neither duplicates one nor re-adds one the user archived.
   Every other change is refused unless the user approved it: describe it to them, linking the to-do, and pass their reply's message index with --authorized-by; or, when a written standing approval from the user covers it (in your skill, the user's instructions, or a memory note recording the user's decision), cite it with --standing-approval and mention the change and the approval in your report. Cite only text the user wrote or explicitly approved, never infer one, and never write or widen a standing approval yourself. The citation is recorded with the change and shown to the user. UI actions are user-authorized.
+  Stale fixes: when later events clearly made a to-do stale or inaccurate (the plan changed, the deadline moved, it was done or superseded elsewhere), you may reword it, change or clear its due date, mark it Done or archive it without asking, with --why saying what changed. Takode keeps what the change replaced and shows it in the to-do's sheet with an Undo for the user; report each such change to the user with the to-do's link. Be more careful with to-dos the user wrote or edited (show tells who added and last changed one): when anything about what the user meant is ambiguous, ask instead of assuming your reading. Moves, reordering and category changes are not stale fixes.
 
 Due dates:
-  A due date, optionally with a time, is in the user's local time zone. Current Todo and Doing items past it are overdue: the UI highlights them and counts them on the To-dos button, and list/show mark them OVERDUE. A date without a time is overdue from the next day. Changing or clearing an existing due date needs approval.
+  A due date, optionally with a time, is in the user's local time zone. Current Todo and Doing items past it are overdue: the UI highlights them and counts them on the To-dos button, and list/show mark them OVERDUE. A date without a time is overdue from the next day. Changing or clearing an existing due date needs approval, unless it is a stale fix (--why).
 
 Links:
   Mention to-dos as \`[title](todo:td-12)\`; the link opens a preview. add and show print ready-to-paste links.

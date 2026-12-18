@@ -60,6 +60,8 @@ export interface TodoLinkSource {
   /** Move to another category or position. */
   moveItem: (itemId: string, input: TodoItemMoveInput) => Promise<TodoStateMutationResponse>;
   setItemArchived: (itemId: string, archived: boolean) => Promise<TodoStateMutationResponse>;
+  /** Undo an agent's stale fix, named by its index in `staleFixes` and when it was made. */
+  undoStaleFix: (itemId: string, index: number, at: number) => Promise<TodoStateMutationResponse>;
 }
 
 const SERVER_TODO_LINK_SOURCE: TodoLinkSource = {
@@ -71,6 +73,7 @@ const SERVER_TODO_LINK_SOURCE: TodoLinkSource = {
   undoCompletion: (itemId, token) => api.undoTodoCompletion(itemId, token),
   moveItem: (itemId, input) => api.moveTodoItem(itemId, input),
   setItemArchived: (itemId, archived) => (archived ? api.archiveTodoItem(itemId) : api.restoreTodoItem(itemId)),
+  undoStaleFix: (itemId, index, at) => api.undoTodoStaleFix(itemId, index, at),
 };
 
 export const TodoLinkSourceContext = createContext<TodoLinkSource>(SERVER_TODO_LINK_SOURCE);
@@ -664,7 +667,17 @@ function ItemPreview({
           run: () => run("archive", () => source.setItemArchived(item.id, !item.archivedAt)),
         }
       : null,
-    provenance: <TodoProvenance item={item} onNavigate={onClose} className="space-y-0.5 text-[12px] text-cc-muted" />,
+    provenance: (
+      <TodoProvenance
+        item={item}
+        onNavigate={onClose}
+        undoBusy={action.pending}
+        onUndoFix={(index) =>
+          run("undo-fix", () => source.undoStaleFix(item.id, index, item.staleFixes![index]!.by.at))
+        }
+        className="space-y-0.5 text-[12px] text-cc-muted"
+      />
+    ),
     footerStatus: canUndo ? (
       <>
         Moved to Done ·{" "}

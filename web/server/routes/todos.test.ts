@@ -189,6 +189,74 @@ describe("to-do routes", () => {
     });
   });
 
+  it("lets an agent fix a stale to-do with a reason, keeping what it replaced for the user's Undo", async () => {
+    // Later events can make a to-do stale; the agent fixes it without asking, says why, and the user
+    // can undo each fix from the to-do's sheet. Other changes keep the approval rule.
+    const item = (
+      await (
+        await jsonRequest("/todos/items", "POST", { markdown: "Send Mira the v2 numbers", due: "2026-12-18" })
+      ).json()
+    ).item;
+    optionalCaller = caller();
+    const fix = (path: string, body: Record<string, unknown>, method = "POST") =>
+      jsonRequest(`/todos/items/${item.id}${path}`, method, body);
+
+    // Without a reason the rewording still needs the user's approval, and the refusal names --why.
+    const refused = await fix("", { markdown: "Send Mira the v3 numbers" }, "PATCH");
+    expect(refused.status).toBe(403);
+    expect((await refused.json()).error).toContain("--why");
+    // A reason must say something and stay short enough to show.
+    for (const why of ["  ", "x".repeat(501)]) {
+      expect((await fix("", { markdown: "Send Mira the v3 numbers", why }, "PATCH")).status).toBe(400);
+    }
+    // --why covers only stale fixes: not moves, nor reopening (which needs no reason).
+    expect((await fix("/move", { categoryId: "cat-inbox", why: "stale" })).status).toBe(400);
+    expect((await fix("/status", { status: "doing", why: "stale" })).status).toBe(400);
+
+    const reworded = await fix("", { markdown: "Send Mira the v3 numbers", why: " The plan moved to v3 " }, "PATCH");
+    expect(reworded.status).toBe(200);
+    expect((await reworded.json()).item.lastModifiedBy).toMatchObject({
+      actor: { kind: "session", sessionId: "session-1" },
+      authorization: { kind: "stale_fix", reason: "The plan moved to v3" },
+    });
+    expect((await fix("/due", { due: "2026-12-21", why: "Readout moved to Monday" })).status).toBe(200);
+    expect((await fix("/status", { status: "done", why: "Sent in Slack" })).status).toBe(200);
+    expect((await fix("/archive", { why: "Superseded" })).status).toBe(200);
+    const fixed = await store.getItem(item.id);
+    expect(fixed).toMatchObject({ markdown: "Send Mira the v3 numbers", due: "2026-12-21", status: "done" });
+    expect(fixed.archivedAt).toBeDefined();
+    expect(fixed.staleFixes?.map((entry) => [entry.change, entry.by.authorization.reason])).toEqual([
+      [{ kind: "edit", before: "Send Mira the v2 numbers", after: "Send Mira the v3 numbers" }, "The plan moved to v3"],
+      [{ kind: "due", before: "2026-12-18", after: "2026-12-21" }, "Readout moved to Monday"],
+      [{ kind: "done", before: "todo" }, "Sent in Slack"],
+      [{ kind: "archive" }, "Superseded"],
+    ]);
+
+    // Undo is the user's action: an agent can't take it.
+    const [rewordFix, dueFix, doneFix, archiveFix] = fixed.staleFixes!;
+    expect((await fix("/stale-fix-undo", { index: 0, at: rewordFix!.by.at })).status).toBe(403);
+
+    // The user undoes the fixes from the sheet, in any order, each restoring what it replaced. A fix
+    // is named by its place in the list and its time, so a stale index is refused.
+    optionalCaller = null;
+    expect((await fix("/stale-fix-undo", { index: 1, at: rewordFix!.by.at - 1 })).status).toBe(404);
+    expect((await fix("/stale-fix-undo", { index: 0, at: rewordFix!.by.at })).status).toBe(200);
+    expect((await fix("/stale-fix-undo", { index: 2, at: archiveFix!.by.at })).status).toBe(200);
+    expect((await fix("/stale-fix-undo", { index: 1, at: doneFix!.by.at })).status).toBe(200);
+    // A due date changed again after the fix can't be undone: that would lose the later change.
+    await fix("/due", { due: "2026-12-22" });
+    const conflict = await fix("/stale-fix-undo", { index: 0, at: dueFix!.by.at });
+    expect(conflict.status).toBe(409);
+    expect(await store.getItem(item.id)).toMatchObject({
+      markdown: "Send Mira the v2 numbers",
+      status: "todo",
+      due: "2026-12-22",
+      lastModifiedBy: { authorization: { kind: "ui" } },
+    });
+    expect((await store.getItem(item.id)).archivedAt).toBeUndefined();
+    expect((await store.getItem(item.id)).staleFixes).toEqual([dueFix]);
+  });
+
   it("supports server-authoritative insertion and active cross-category ordering", async () => {
     const category = (await (await jsonRequest("/todos/categories", "POST", { name: "Reading" })).json()).category;
     const first = (await (await jsonRequest("/todos/items", "POST", { markdown: "First" })).json()).item;

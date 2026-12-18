@@ -506,4 +506,56 @@ describe("takode todo", () => {
       server.close();
     }
   });
+
+  it("sends the reason for a stale fix with --why and shows the fixes the user can undo", async () => {
+    // An agent may fix a to-do that later events made stale without asking, giving its reason; show
+    // lists each fix with what it replaced, so the agent can report it and the user can audit it.
+    const received: Array<[string, JsonObject]> = [];
+    const fix = {
+      actor: { kind: "session", label: "Daily briefing" },
+      authorization: { kind: "stale_fix", reason: "Mira moved the readout" },
+      at: Date.UTC(2026, 11, 18, 12),
+    };
+    const fixed = {
+      ...item(),
+      due: "2026-12-21",
+      lastModifiedBy: fix,
+      staleFixes: [{ change: { kind: "due", before: "2026-12-18", after: "2026-12-21" }, by: fix }],
+    };
+    const server = createServer(async (req, res) => {
+      res.setHeader("content-type", "application/json");
+      if (req.url === "/api/takode/me") {
+        return res.end(JSON.stringify({ sessionId: "worker-1", isOrchestrator: false }));
+      }
+      if (req.method === "POST" && req.url?.startsWith("/api/todos/items/td-1/")) {
+        received.push([req.url, await readJson(req)]);
+        return res.end(JSON.stringify({ state: snapshot(), item: fixed }));
+      }
+      if (req.url === "/api/todos/items/td-1") {
+        return res.end(JSON.stringify({ item: fixed, category: snapshot().categories[0], linkedQuests: [] }));
+      }
+      res.writeHead(404).end();
+    });
+    server.listen(0);
+    await once(server, "listening");
+    const port = (server.address() as AddressInfo).port;
+    try {
+      expect(
+        (await runTakode(["todo", "due", "td-1", "2026-12-21", "--why", "Mira moved the readout"], port)).status,
+      ).toBe(0);
+      expect((await runTakode(["todo", "archive", "td-1", "--why", "Superseded"], port)).status).toBe(0);
+      expect(received).toEqual([
+        ["/api/todos/items/td-1/due", { due: "2026-12-21", why: "Mira moved the readout" }],
+        ["/api/todos/items/td-1/archive", { why: "Superseded" }],
+      ]);
+
+      const show = await runTakode(["todo", "show", "td-1"], port);
+      expect(show.stdout).toContain("Last change: session (Daily briefing), stale fix");
+      expect(show.stdout).toContain(
+        "Stale fix (the user can undo it): session (Daily briefing) moved its due date from 2026-12-18 to 2026-12-21 at 2026-12-18T12:00:00.000Z, because: Mira moved the readout",
+      );
+    } finally {
+      server.close();
+    }
+  });
 });

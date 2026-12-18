@@ -57,6 +57,13 @@ export const todoApi = {
       body: { token },
     }),
 
+  /** Undo an agent's stale fix, named by its index in `staleFixes` and when it was made. */
+  undoTodoStaleFix: (id: string, index: number, at: number) =>
+    request<TodoStateMutationResponse>(`/todos/items/${encodeURIComponent(id)}/stale-fix-undo`, {
+      method: "POST",
+      body: { index, at },
+    }),
+
   moveTodoItem: (id: string, input: TodoItemMoveInput) =>
     request<TodoStateMutationResponse>(`/todos/items/${encodeURIComponent(id)}/move`, {
       method: "POST",

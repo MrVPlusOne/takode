@@ -3,7 +3,7 @@ import type { TodoActor, TodoMutationProvenance, TodoUserMessageProvenance } fro
 import type { RouteContext } from "./routes/context.js";
 import { hashTodoAuthorizationContent } from "./todo-store.js";
 
-/** Longest standing-approval citation or to-do source kept with a change. */
+/** Longest standing-approval citation, stale-fix reason or to-do source kept with a change. */
 export const MAX_CITATION_LENGTH = 500;
 
 export type TodoAuthorizationResult =
@@ -52,8 +52,10 @@ function directUserMessageProvenance(
  *
  * Browser UI requests are the user's own. An agent may make a change when the user approved it in
  * this session (`authorizedBy`, the index of their reply), when it cites a written standing approval
- * (`standingApproval`, recorded as given; Takode cannot check it), or when the change is low-risk.
- * Everything else is refused: the default is fail-closed.
+ * (`standingApproval`, recorded as given; Takode cannot check it), when it fixes a to-do that later
+ * events made stale or inaccurate (`why`, only for changes in that class: rewording, re-dating,
+ * marking Done, archiving; the store keeps what it replaced so the user can undo it), or when the
+ * change is low-risk. Everything else is refused: the default is fail-closed.
  */
 export async function authorizeTodoMutation(
   c: Context,
@@ -61,6 +63,10 @@ export async function authorizeTodoMutation(
   options: {
     authorizedBy?: unknown;
     standingApproval?: unknown;
+    /** The agent's reason for a stale fix. */
+    why?: unknown;
+    /** The change can fix a stale or inaccurate to-do, so an agent may make it with a reason (`why`). */
+    staleFix?: boolean;
     /** The change cannot make the user lose track of something, so an agent may make it on its own judgment. */
     lowRisk?: boolean;
   },
@@ -130,6 +136,37 @@ export async function authorizeTodoMutation(
     };
   }
 
+  if (options.why !== undefined) {
+    if (!options.staleFix) {
+      return {
+        ok: false,
+        response: c.json(
+          {
+            error:
+              "--why covers only fixing a to-do that later events made stale or inaccurate: rewording it, changing or clearing its due date, marking it Done or archiving it. Rerun without it: low-risk changes need nothing, others need the user's approval (--authorized-by) or a written standing approval.",
+          },
+          400,
+        ),
+      };
+    }
+    const reason = typeof options.why === "string" ? options.why.trim() : "";
+    if (!reason || reason.length > MAX_CITATION_LENGTH) {
+      return {
+        ok: false,
+        response: c.json(
+          {
+            error: `--why must say what made the to-do stale or inaccurate, in at most ${MAX_CITATION_LENGTH} characters`,
+          },
+          400,
+        ),
+      };
+    }
+    return {
+      ok: true,
+      provenance: { actor: callerActor(auth), authorization: { kind: "stale_fix", reason }, at: now },
+    };
+  }
+
   if (options.lowRisk) {
     return { ok: true, provenance: { actor: callerActor(auth), authorization: { kind: "agent_direct" }, at: now } };
   }
@@ -138,8 +175,9 @@ export async function authorizeTodoMutation(
     ok: false,
     response: c.json(
       {
-        error:
-          "This to-do change needs the user's approval. Describe it to the user, linking the to-do, and rerun with --authorized-by <their reply's message index>, or cite a written standing approval that covers it with --standing-approval.",
+        error: options.staleFix
+          ? "This to-do change needs the user's approval. If later events clearly made the to-do stale or inaccurate, rerun with --why \"<what changed>\" and report the change to the user; otherwise describe it to the user, linking the to-do, and rerun with --authorized-by <their reply's message index>, or cite a written standing approval that covers it with --standing-approval."
+          : "This to-do change needs the user's approval. Describe it to the user, linking the to-do, and rerun with --authorized-by <their reply's message index>, or cite a written standing approval that covers it with --standing-approval.",
       },
       403,
     ),

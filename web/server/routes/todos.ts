@@ -134,10 +134,21 @@ async function withMutation<T>(
   }
 }
 
-function authorize(c: Context, ctx: RouteContext, body: Record<string, any>, { lowRisk = false } = {}) {
+/**
+ * `staleFix` marks a change an agent may make without asking when later events made the to-do stale
+ * or inaccurate, giving its reason (`why`); the store keeps what it replaced for the user's Undo.
+ */
+function authorize(
+  c: Context,
+  ctx: RouteContext,
+  body: Record<string, any>,
+  { lowRisk = false, staleFix = false } = {},
+) {
   return authorizeTodoMutation(c, ctx, {
     authorizedBy: body.authorizedBy,
     standingApproval: body.standingApproval,
+    why: body.why,
+    staleFix,
     lowRisk,
   });
 }
@@ -322,7 +333,7 @@ export function createTodoRoutes(
       const body = await requestBody(c);
       const item = await store.getItem(c.req.param("id"));
       const lowRisk = isAdditiveTodoEdit(item.markdown, resolveEditMarkdown(item.markdown, body));
-      const auth = await authorize(c, ctx, body, { lowRisk });
+      const auth = await authorize(c, ctx, body, { lowRisk, staleFix: true });
       if (!auth.ok) return auth.response;
       return withMutation(c, ctx, store, async () => ({
         item: await store.editItem(
@@ -349,6 +360,7 @@ export function createTodoRoutes(
       // Marking a to-do Done drops it from the active list; starting or reopening one does not.
       const auth = await authorize(c, ctx, body, {
         lowRisk: body.status !== "done",
+        staleFix: body.status === "done",
       });
       if (!auth.ok) return auth.response;
       const result = await store.setItemStatusWithCompletionUndo(item.id, body.status, auth.provenance);
@@ -400,6 +412,30 @@ export function createTodoRoutes(
     }
   });
 
+  /**
+   * The user undoes an agent's stale fix from the to-do's sheet, naming it by its `index` in
+   * `staleFixes` and its time (`at`).
+   */
+  api.post("/todos/items/:id/stale-fix-undo", async (c) => {
+    try {
+      const body = await requestBody(c);
+      const item = await store.getItem(c.req.param("id"));
+      const auth = await authorize(c, ctx, body);
+      if (!auth.ok) return auth.response;
+      if (auth.provenance.authorization.kind !== "ui") {
+        return c.json({ error: "Undoing an agent's change is the user's action, from the to-do's sheet" }, 403);
+      }
+      if (typeof body.index !== "number" || typeof body.at !== "number") {
+        return c.json({ error: "Name the change to undo by its index and time (at)" }, 400);
+      }
+      return withMutation(c, ctx, store, async () => ({
+        item: await store.undoStaleFix(item.id, { index: body.index, at: body.at }, auth.provenance),
+      }));
+    } catch (error) {
+      return errorResponse(c, error);
+    }
+  });
+
   api.post("/todos/items/:id/move", async (c) => {
     try {
       const body = await requestBody(c);
@@ -428,7 +464,7 @@ export function createTodoRoutes(
       const item = await store.getItem(c.req.param("id"));
       // Giving a to-do its first due date only adds; changing or clearing one could lose a deadline.
       const lowRisk = !item.due && typeof body.due === "string" && !!body.due;
-      const auth = await authorize(c, ctx, body, { lowRisk });
+      const auth = await authorize(c, ctx, body, { lowRisk, staleFix: true });
       if (!auth.ok) return auth.response;
       return withMutation(c, ctx, store, async () => ({
         item: await store.setItemDue(item.id, body.due ?? null, auth.provenance),
@@ -466,7 +502,7 @@ export function createTodoRoutes(
         const body = await requestBody(c);
         const item = await store.getItem(c.req.param("id"));
         // Archiving hides a to-do; restoring brings one back.
-        const auth = await authorize(c, ctx, body, { lowRisk: !archived });
+        const auth = await authorize(c, ctx, body, { lowRisk: !archived, staleFix: archived });
         if (!auth.ok) return auth.response;
         return withMutation(c, ctx, store, async () => ({
           item: await store.setItemArchived(item.id, archived, auth.provenance),

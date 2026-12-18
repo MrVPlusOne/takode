@@ -26,6 +26,13 @@ const STANDING_APPROVAL: TodoMutationProvenance = {
   at: HOURS_AGO(1),
 };
 
+/** An agent's stale fix: no approval asked, its reason given, undoable by the user. */
+function staleFix(hours: number, reason: string): TodoMutationProvenance {
+  return { actor: BRIEFING, authorization: { kind: "stale_fix", reason }, at: HOURS_AGO(hours) };
+}
+const REWORDED = staleFix(3, "The plan moved to the v3 eval set (Mira's message, Dec 17)");
+const REDATED = staleFix(2, "Mira moved the readout to Monday");
+
 /** Created by approving a to-do proposal before proposals were retired. */
 const FROM_PROPOSAL: TodoMutationProvenance = {
   actor: BRIEFING,
@@ -45,7 +52,7 @@ function demoState(): TodoState {
     schemaVersion: 3,
     revision: 1,
     updatedAt: 1,
-    nextItemId: 35,
+    nextItemId: 36,
     nextCategoryId: 2,
     categories: [
       { id: "cat-inbox", name: "Inbox", createdAt: 1, updatedAt: 1, createdBy: SYSTEM, lastModifiedBy: SYSTEM },
@@ -117,6 +124,26 @@ function demoState(): TodoState {
         createdBy: SYSTEM,
         lastModifiedBy: SYSTEM,
       },
+      {
+        id: "td-35",
+        markdown: "Send Mira the v3 eval numbers",
+        rank: 6144,
+        categoryId: "cat-work",
+        status: "todo",
+        due: localDate(3),
+        createdAt: AGENT_ADDED.at,
+        updatedAt: REDATED.at,
+        statusChangedAt: AGENT_ADDED.at,
+        createdBy: AGENT_ADDED,
+        lastModifiedBy: REDATED,
+        staleFixes: [
+          {
+            change: { kind: "edit", before: "Send Mira the v2 eval numbers", after: "Send Mira the v3 eval numbers" },
+            by: REWORDED,
+          },
+          { change: { kind: "due", before: localDate(1), after: localDate(3) }, by: REDATED },
+        ],
+      },
     ],
   };
 }
@@ -180,6 +207,18 @@ export function PlaygroundTodoLinkDemo() {
           rank: reference ? reference.rank + (input.beforeItemId ? -0.5 : 0.5) : item.rank,
         }));
       },
+      undoStaleFix: async (itemId, index) =>
+        updateItem(itemId, (item) => {
+          const fix = item.staleFixes?.[index];
+          const staleFixes = item.staleFixes?.filter((candidate) => candidate !== fix);
+          const { staleFixes: _fixes, ...rest } = item;
+          const restored: TodoItem = { ...rest, ...(staleFixes?.length ? { staleFixes } : {}) };
+          const change = fix?.change;
+          if (change?.kind === "edit") return { ...restored, markdown: change.before };
+          if (change?.kind !== "due") return restored;
+          const { due: _due, ...undated } = restored;
+          return change.before ? { ...undated, due: change.before } : undated;
+        }),
       setItemArchived: async (itemId, archived) =>
         updateItem(itemId, (item) => {
           const { archivedAt: _archivedAt, ...rest } = item;
@@ -190,7 +229,7 @@ export function PlaygroundTodoLinkDemo() {
 
   return (
     <TodoLinkSourceContext.Provider value={source}>
-      <MarkdownContent text="To-dos: [Ship the export feature](todo:td-31) (doing, linked quest), [Reply to Alice about the offsite](todo:td-30) (overdue), [Check Mira's QA-grading PR](todo:td-32) (added by an agent, marked done under a standing approval) and [Book the team dinner](todo:td-34) (archived). Older proposal links: [PR 98888 review](todo:tp-36) (opens the to-do it created) and [file the September expense report](todo:tp-35) (never added)." />
+      <MarkdownContent text="To-dos: [Ship the export feature](todo:td-31) (doing, linked quest), [Reply to Alice about the offsite](todo:td-30) (overdue), [Check Mira's QA-grading PR](todo:td-32) (added by an agent, marked done under a standing approval) [Book the team dinner](todo:td-34) (archived) and [Send Mira the v3 eval numbers](todo:td-35) (reworded and re-dated by an agent as stale fixes, each with Undo). Older proposal links: [PR 98888 review](todo:tp-36) (opens the to-do it created) and [file the September expense report](todo:tp-35) (never added)." />
       <button
         type="button"
         onClick={() => setPageSheetOpen(true)}

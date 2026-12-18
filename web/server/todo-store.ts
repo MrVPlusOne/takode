@@ -14,11 +14,13 @@ import {
   type TodoItemListFilters,
   type TodoItemMoveInput,
   type TodoMutationProvenance,
+  type TodoStaleFixChange,
   type TodoState,
   type TodoStatus,
 } from "../shared/todo-types.js";
 import { combineLegacyTodoMarkdown, deriveTodoMarkdown, findTodoTitleBounds } from "../shared/todo-markdown.js";
 import { isValidTodoDue } from "../shared/todo-due.js";
+import { canUndoTodoStaleFix } from "../shared/todo-stale-fix.js";
 
 const DEFAULT_FILE = join(homedir(), ".companion", "todos", "todo-list.json");
 const INBOX_ID = "cat-inbox";
@@ -270,11 +272,20 @@ function touchState(state: TodoState, now: number): void {
 
 /**
  * Record a change to an item. Callers skip this for a change that leaves the item as it was, so a
- * no-op never shows up as someone's change in its provenance.
+ * no-op never shows up as someone's change in its provenance. An agent's stale fix also keeps what
+ * it replaced (`staleFix`), so the user can undo it.
  */
-function recordItemChange(state: TodoState, item: TodoItem, provenance: TodoMutationProvenance): void {
+function recordItemChange(
+  state: TodoState,
+  item: TodoItem,
+  provenance: TodoMutationProvenance,
+  staleFix?: TodoStaleFixChange,
+): void {
   item.updatedAt = provenance.at;
   item.lastModifiedBy = provenance;
+  if (staleFix && provenance.authorization.kind === "stale_fix") {
+    item.staleFixes = [...(item.staleFixes ?? []), { change: staleFix, by: provenance }];
+  }
   touchState(state, provenance.at);
 }
 
@@ -497,6 +508,7 @@ function normalizeLoadedState(value: unknown): { state: TodoState; migratedFrom?
     if (rawItem.due != null && !isValidTodoDue(rawItem.due)) {
       throw new TodoStoreError(`items[${index}].due is invalid`, "corrupt_store");
     }
+    if (rawItem.staleFixes != null) requireArray(rawItem.staleFixes, `items[${index}].staleFixes`);
     if (rawItem.questIds != null) {
       try {
         normalizeQuestIds(rawItem.questIds, `items[${index}].questIds`);
@@ -732,8 +744,9 @@ export class TodoStore {
     const item = itemById(state, itemId);
     const markdown = resolveEditMarkdown(item.markdown, input);
     if (markdown === item.markdown) return item;
+    const before = item.markdown;
     item.markdown = markdown;
-    recordItemChange(state, item, provenance);
+    recordItemChange(state, item, provenance, { kind: "edit", before, after: markdown });
     return item;
   }
 
@@ -766,15 +779,27 @@ export class TodoStore {
 
   /** Set or clear (`null`) a to-do's due date. */
   async setItemDue(itemId: string, dueValue: unknown, provenance: TodoMutationProvenance): Promise<TodoItem> {
-    return this.mutate((state) => {
-      const item = itemById(state, itemId);
-      const due = normalizeDue(dueValue);
-      if (due === item.due) return item;
-      if (due) item.due = due;
-      else delete item.due;
-      recordItemChange(state, item, provenance);
-      return item;
+    return this.mutate((state) => this.setItemDueInState(state, itemId, dueValue, provenance));
+  }
+
+  private setItemDueInState(
+    state: TodoState,
+    itemId: string,
+    dueValue: unknown,
+    provenance: TodoMutationProvenance,
+  ): TodoItem {
+    const item = itemById(state, itemId);
+    const due = normalizeDue(dueValue);
+    if (due === item.due) return item;
+    const before = item.due;
+    if (due) item.due = due;
+    else delete item.due;
+    recordItemChange(state, item, provenance, {
+      kind: "due",
+      ...(before ? { before } : {}),
+      ...(due ? { after: due } : {}),
     });
+    return item;
   }
 
   async editItem(itemId: string, input: TodoItemEditInput, provenance: TodoMutationProvenance): Promise<TodoItem> {
@@ -807,7 +832,12 @@ export class TodoStore {
       reindexSection(state, previous);
       placeItem(state, item, {});
     }
-    recordItemChange(state, item, provenance);
+    recordItemChange(
+      state,
+      item,
+      provenance,
+      status === "done" && previous.status !== "done" ? { kind: "done", before: previous.status } : undefined,
+    );
     return item;
   }
 
@@ -968,12 +998,46 @@ export class TodoStore {
       reindexSection(state, previous);
       placeItem(state, item, {});
     }
-    recordItemChange(state, item, provenance);
+    recordItemChange(state, item, provenance, archived ? { kind: "archive" } : undefined);
     return item;
   }
 
   async setItemArchived(itemId: string, archived: boolean, provenance: TodoMutationProvenance): Promise<TodoItem> {
     return this.mutate((state) => this.setItemArchivedInState(state, itemId, archived, provenance));
+  }
+
+  /**
+   * Undo an agent's stale fix, named by its place in `staleFixes` and when it was made (two fixes
+   * can share a time): restore what it replaced and drop its record. Refused once that part of the
+   * to-do changed again, so a later change is never lost.
+   */
+  async undoStaleFix(
+    itemId: string,
+    fix: { index: number; at: number },
+    provenance: TodoMutationProvenance,
+  ): Promise<TodoItem> {
+    return this.mutate((state) => {
+      const item = itemById(state, itemId);
+      const { index } = fix;
+      const record = item.staleFixes?.[index];
+      if (record?.by.at !== fix.at) {
+        throw new TodoStoreError("This agent change is no longer recorded; refresh to see the to-do", "not_found");
+      }
+      if (!canUndoTodoStaleFix(item, record)) {
+        throw new TodoStoreError(
+          "This part of the to-do changed after the agent's change, so it can't be undone",
+          "conflict",
+        );
+      }
+      const change = record.change;
+      if (change.kind === "edit") this.editItemInState(state, itemId, { markdown: change.before }, provenance);
+      else if (change.kind === "due") this.setItemDueInState(state, itemId, change.before ?? null, provenance);
+      else if (change.kind === "done") this.setItemStatusInState(state, itemId, change.before, provenance);
+      else this.setItemArchivedInState(state, itemId, false, provenance);
+      item.staleFixes!.splice(index, 1);
+      if (!item.staleFixes!.length) delete item.staleFixes;
+      return item;
+    });
   }
 
   async createCategory(input: TodoCategoryCreateInput, provenance: TodoMutationProvenance): Promise<TodoCategory> {

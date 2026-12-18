@@ -100,6 +100,7 @@ function renderLink(source: PreviewSource, text = "Ready to [reply to Alice](tod
     undoCompletion: vi.fn(),
     moveItem: vi.fn(),
     setItemArchived: vi.fn(),
+    undoStaleFix: vi.fn(),
     ...source,
   };
   return render(
@@ -243,6 +244,52 @@ describe("to-do links", () => {
       "Changed by #2978 Briefing Worker 1h ago · standing approval: daily-briefing skill, To-do hygiene",
     );
     expect(within(provenance).getAllByRole("link", { name: "#2978 Briefing Worker" })).toHaveLength(2);
+  });
+
+  it("lists an agent's stale fixes with their reasons and lets the user undo one the to-do still shows", async () => {
+    // An agent may reword, re-date, complete or archive a stale to-do without asking, so the sheet
+    // shows each such fix and its reason, with an Undo while the to-do still shows the fix's result.
+    const fix = (hours: number, reason: string): TodoMutationProvenance => ({
+      actor: BRIEFING,
+      authorization: { kind: "stale_fix", reason },
+      at: Date.now() - hours * 3_600_000,
+    });
+    const reworded = fix(3, "the plan moved to v3");
+    const redated = fix(2, "Mira moved the readout");
+    const fixedState = (revision: number, staleFixes: TodoItem["staleFixes"]) =>
+      withItem(
+        { markdown: "Reply to Alice about v3", due: "2026-12-21", lastModifiedBy: redated, staleFixes },
+        revision,
+      );
+    const undoStaleFix = vi.fn(async () => ({
+      state: fixedState(6, [
+        { change: { kind: "edit" as const, before: "Reply to Alice", after: "Reply to Alice about v3" }, by: reworded },
+      ]),
+    }));
+    renderLink({
+      loadState: async () =>
+        fixedState(5, [
+          {
+            change: { kind: "edit", before: "Reply to Alice", after: "Reply to Alice about v3" },
+            by: reworded,
+          },
+          // Someone changed the due date again after this fix, so undoing it would lose that change.
+          { change: { kind: "due", before: "2026-12-18", after: "2026-12-20" }, by: redated },
+        ]),
+      undoStaleFix,
+    });
+    fingerTap(screen.getByRole("link", { name: "reply to Alice" }));
+
+    const lines = await screen.findAllByTestId("todo-stale-fix");
+    expect(lines.map((line) => line.textContent)).toEqual([
+      "#2978 Briefing Worker moved its due date from 2026-12-18 to 2026-12-20 2h ago: Mira moved the readout",
+      '#2978 Briefing Worker reworded it (was "Reply to Alice") 3h ago: the plan moved to v3 · Undo',
+    ]);
+    // The latest change is a stale fix, already listed, so there is no separate "Changed by" line.
+    expect(screen.getByTestId("todo-provenance").textContent).not.toContain("Changed by");
+
+    fireEvent.click(within(lines[1]!).getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(undoStaleFix).toHaveBeenCalledWith("td-1", 0, reworded.at));
   });
 
   it("opens a link to a retired proposal as the to-do it created, or says it was never added", async () => {
