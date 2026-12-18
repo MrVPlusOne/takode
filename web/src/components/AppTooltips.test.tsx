@@ -6,7 +6,7 @@
  */
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AppTooltips, placeTooltip, TOOLTIP_DELAY_MS, tooltipFor } from "./AppTooltips.js";
+import { AppTooltips, placeTooltip, repeatsVisibleText, TOOLTIP_DELAY_MS, tooltipFor } from "./AppTooltips.js";
 
 afterEach(() => {
   cleanup();
@@ -70,6 +70,28 @@ describe("AppTooltips", () => {
     expect(button.getAttribute("title")).toBe("Start a new thread");
   });
 
+  it("shows nothing for a title that repeats the visible label, and still holds back the browser's", () => {
+    // The text-selection menu's items carry `title={label}` so a cut-off label can be read in full;
+    // when the label fits, a tooltip saying "Comment" over "Comment" is only noise (Jiayi, Dec 18).
+    vi.useFakeTimers();
+    render(
+      <>
+        <AppTooltips />
+        <button type="button" title="Comment">
+          Comment
+        </button>
+      </>,
+    );
+    const button = screen.getByRole("button");
+    pointer("pointerover", button);
+    act(() => {
+      vi.advanceTimersByTime(TOOLTIP_DELAY_MS);
+    });
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    // Without this the browser would draw the same repeated label a moment later.
+    expect(button.hasAttribute("title")).toBe(false);
+  });
+
   it("leaves touch alone", () => {
     vi.useFakeTimers();
     render(
@@ -104,6 +126,26 @@ describe("tooltipFor", () => {
     // Its text already says what it does.
     expect(at("text")).toBeNull();
     expect(at("row")?.text).toBe("Fold");
+    document.body.innerHTML = "";
+  });
+});
+
+describe("repeatsVisibleText", () => {
+  it("is true only for the element's own words shown in full", () => {
+    document.body.innerHTML = `
+      <button id="same">  Ask in
+        new thread </button>
+      <button id="cut"><span id="label">A long quest title that does not fit</span></button>`;
+    const same = document.getElementById("same")!;
+    expect(repeatsVisibleText(same, "Ask in new thread")).toBe(true);
+    // A title that adds something (a shortcut, an explanation) is not a repeat.
+    expect(repeatsVisibleText(same, "Ask in new thread (Ctrl+T)")).toBe(false);
+    // A label cut off by `truncate` keeps its tooltip, so it can be read in full. jsdom has no
+    // layout, so the overflow `truncate` causes in a browser is set by hand.
+    const cut = document.getElementById("cut")!;
+    expect(repeatsVisibleText(cut, "A long quest title that does not fit")).toBe(true);
+    Object.defineProperty(document.getElementById("label")!, "scrollWidth", { value: 400 });
+    expect(repeatsVisibleText(cut, "A long quest title that does not fit")).toBe(false);
     document.body.innerHTML = "";
   });
 });

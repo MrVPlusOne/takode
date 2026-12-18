@@ -13,6 +13,10 @@ import { createPortal } from "./conversation-portal.js";
  * So components keep naming buttons the usual way (`title`, `aria-label`) and get the same tooltip,
  * placed beside the element so it never covers it. Mouse only: touch keeps the accessible labels.
  * An element that shows a hover card of its own opts out with `data-tooltip="off"`.
+ *
+ * A tooltip only shows when it adds something: a `title` that repeats the element's visible words
+ * (a menu item's "Comment") is held back and not shown, unless those words are cut off. Jiayi, Dec 18:
+ * a tooltip repeating the label under the mouse is just noise.
  */
 export function AppTooltips() {
   const [tip, setTip] = useState<ShownTip | null>(null);
@@ -79,6 +83,21 @@ export function tooltipFor(target: Element | null): { element: Element; text: st
 }
 
 /**
+ * Whether `text` only repeats what `element` already shows in full: the same words as its visible
+ * text, none of it cut off by `truncate` or a line clamp. Then a tooltip would say nothing new.
+ */
+export function repeatsVisibleText(element: Element, text: string): boolean {
+  if (normalized(element.textContent ?? "") !== normalized(text)) return false;
+  return ![element, ...element.querySelectorAll("*")].some(
+    (part) => part.scrollWidth > part.clientWidth || part.scrollHeight > part.clientHeight,
+  );
+}
+
+function normalized(text: string): string {
+  return text.replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+/**
  * Where a tooltip of `size` goes for an element at `anchor`: centred under it, or above it when
  * there is no room below, kept inside the window. It never overlaps the element.
  */
@@ -130,6 +149,7 @@ function installTooltips(show: (tip: ShownTip | null) => void): () => void {
     const element = current;
     timer = setTimeout(() => {
       if (current !== element || !element.isConnected) return;
+      if (repeatsVisibleText(element, found.text)) return;
       const box = element.getBoundingClientRect();
       const anchor = { left: box.left, top: box.top, right: box.right, bottom: box.bottom };
       // Measured first at the window's corner, where its width isn't squeezed by the edge.

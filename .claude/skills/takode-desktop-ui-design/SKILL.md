@@ -1,6 +1,6 @@
 ---
 name: takode-desktop-ui-design
-description: "Use before designing, building or reviewing Takode UI for wide screens: side-by-side split views, list-and-detail panes, side panels, sidebars, several groups stacked in one panel, collapsible sections and groups (every fold is remembered), resizable dividers (every split view and stack of groups gets a draggable divider), and button tooltips (every button explains itself on hover)."
+description: "Use before designing, building or reviewing Takode UI for wide screens: side-by-side split views, list-and-detail panes, side panels, sidebars, several groups stacked in one panel, collapsible sections and groups (every fold is remembered), resizable dividers (every split view and stack of groups gets a draggable divider), and button tooltips (every button explains itself on hover, and no tooltip repeats a visible label)."
 ---
 
 # Takode Desktop UI Design
@@ -50,13 +50,14 @@ A section or group that folds (sidebar groups and the archive, Overview and topi
 
 ## Every button explains itself on hover
 
-Resting the mouse on any button shows what it does: its tooltip text, and the keyboard shortcut when it has one.
+Resting the mouse on any button whose own words don't already say what it does shows a tooltip: what it does, and the keyboard shortcut when it has one. A tooltip must add something to what is on screen; one that repeats the label under the mouse is noise.
 
-**Why:** the user asked for it across the UI (November 2, 2026): icon buttons, such as the side column's header buttons, gave no hint of what they do. Browsers show a `title` late and unevenly, and never show an `aria-label`.
+**Why:** the user asked for it across the UI (November 2, 2026): icon buttons, such as the side column's header buttons, gave no hint of what they do. Browsers show a `title` late and unevenly, and never show an `aria-label`. On December 18, 2026 the user found the text-selection menu's items popping up tooltips that only repeated their own labels ("Comment" over "Comment") and asked for every such duplicate to go.
 
 **How:**
 - Takode draws the tooltip itself (`AppTooltips` in `web/src/components/AppTooltips.tsx`), from the element's `title`, or, for a button with no text of its own (an icon), its `aria-label`. Name buttons the usual way; don't build another tooltip.
-- Give every icon-only button a `title` (or an `aria-label`). Put a shortcut in it with `getShortcutTitle` from `web/src/shortcuts.ts`. A button whose own words say what it does needs nothing more.
+- Give every icon-only button a `title` (or an `aria-label`). Put a shortcut in it with `getShortcutTitle` from `web/src/shortcuts.ts`. A button whose own words say what it does needs nothing more: don't give it a `title` that repeats them. A `title` on a text button should say something its words don't (a shortcut, what happens, why it is disabled).
+- `AppTooltips` itself drops a `title` that only repeats the element's visible text (`repeatsVisibleText`), unless that text is cut off (`truncate` or a line clamp), so a cut-off label, such as a long quest title in a menu, can still be read in full. So `title={label}` on an item that may be truncated is fine; that check is the guard against duplicates, and its tests are in `web/src/components/AppTooltips.test.tsx`.
 - Something that opens a hover card or preview of its own (session, quest and notification links) sets `data-tooltip="off"`, so the tooltip doesn't land beside its card.
 - A tooltip is only a short label for a control. A row, chip or card that stands for something (a session, quest or thread) previews it on hover with a hover card styled like the session and quest cards (`SessionHoverCard`, `QuestHoverCard`, the Threads view's `ThreadHoverCard`), never with a multi-line `title`. **Why:** the user found the Threads view's plain-text tooltip of title over update ugly (November 3, 2026) and wants plain tooltips kept for button labels.
 - `web/src/icon-button-names.test.ts` fails on an icon-only button with no `title` or `aria-label`; it can't judge one whose icon is computed in code. Details and history: the memory note `session-ui/button-tooltips.md`.
