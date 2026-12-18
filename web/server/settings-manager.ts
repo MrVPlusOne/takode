@@ -108,6 +108,12 @@ export interface CompanionSettings {
   pushoverEventFilters?: PushoverEventFilters;
   /** Follow-up phone reminders for questions left waiting. Optional for backward-compatible tests/mocks. */
   needsInputReminders?: NeedsInputReminderSettings;
+  /**
+   * The assistant order of the Needs attention list (default off): leaders' Scribes label what each
+   * question and thread needs from the user, and the lists are ordered by those labels. Off, Scribes
+   * get no labelling work and the lists keep today's order.
+   */
+  assistantOrderEnabled?: boolean;
   /** External base URL for deep links in push notifications */
   pushoverBaseUrl: string;
   /** Default limit of live CLI processes on each machine (0 = unlimited); a machine may set its own (`maxKeepAlive` in its settings) */
@@ -314,6 +320,7 @@ let settings: CompanionSettings = {
   pushoverEnabled: true,
   pushoverEventFilters: { ...DEFAULT_PUSHOVER_EVENT_FILTERS },
   needsInputReminders: { ...DEFAULT_NEEDS_INPUT_REMINDER_SETTINGS },
+  assistantOrderEnabled: false,
   pushoverBaseUrl: "",
   maxKeepAlive: 0,
   heavyRepoModeEnabled: false,
@@ -598,6 +605,7 @@ function normalize(raw: Partial<CompanionSettings> | null | undefined): Companio
     pushoverEnabled: typeof raw?.pushoverEnabled === "boolean" ? raw.pushoverEnabled : true,
     pushoverEventFilters: normalizePushoverEventFilters(raw?.pushoverEventFilters),
     needsInputReminders: normalizeNeedsInputReminderSettings(raw?.needsInputReminders),
+    assistantOrderEnabled: raw?.assistantOrderEnabled === true,
     pushoverBaseUrl: typeof raw?.pushoverBaseUrl === "string" ? raw.pushoverBaseUrl : "",
     maxKeepAlive: typeof raw?.maxKeepAlive === "number" && raw.maxKeepAlive >= 0 ? Math.floor(raw.maxKeepAlive) : 0,
     heavyRepoModeEnabled: typeof raw?.heavyRepoModeEnabled === "boolean" ? raw.heavyRepoModeEnabled : false,
@@ -767,6 +775,7 @@ export function updateSettings(
       | "pushoverEnabled"
       | "pushoverEventFilters"
       | "needsInputReminders"
+      | "assistantOrderEnabled"
       | "pushoverBaseUrl"
       | "maxKeepAlive"
       | "heavyRepoModeEnabled"

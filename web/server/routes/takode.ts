@@ -66,6 +66,7 @@ import { loadQuestJourneyPhaseCatalog } from "../quest-journey-phases.js";
 import { registerTakodeBoardRoutes } from "./takode-board.js";
 import { registerTakodeNotificationInboxRoutes } from "./takode-notification-inbox.js";
 import { registerYourMoveRoutes } from "./your-move.js";
+import { registerAttentionRoutes } from "./attention.js";
 import { registerThreadMonitoringRoutes } from "./thread-monitoring.js";
 import { registerTakodeNotificationResponseRoute } from "./takode-notification-response.js";
 import { getPauseState, isSessionPaused } from "../session-pause.js";
@@ -532,6 +533,7 @@ export function createTakodeRoutes(ctx: RouteContext) {
   registerTakodeNotificationResponseRoute(api, ctx, notificationPersistDeps);
   registerTakodeNotificationInboxRoutes(api, ctx, notificationPersistDeps);
   registerYourMoveRoutes(api, ctx);
+  registerAttentionRoutes(api, ctx);
   registerThreadMonitoringRoutes(api, ctx);
 
   api.get("/takode/me", (c) => {

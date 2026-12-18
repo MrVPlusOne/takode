@@ -1713,63 +1713,6 @@ describe("PUT /api/settings", () => {
     expect(settingsManager.updateSettings).not.toHaveBeenCalled();
   });
 
-  it("saves which backend Scribes run on and rejects unknown ones", async () => {
-    const res = await app.request("/api/settings", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ scribeBackend: "codex" }),
-    });
-    expect(res.status).toBe(200);
-    expect(settingsManager.updateSettings).toHaveBeenCalledWith(expect.objectContaining({ scribeBackend: "codex" }));
-    const bad = await app.request("/api/settings", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ scribeBackend: "gemini" }),
-    });
-    expect(bad.status).toBe(400);
-  });
-
-  it("saves the Scribe context limit, restarts running Scribes when it changes, and rejects one out of range", async () => {
-    // Scribes keep running instead of being replaced; this limit is what bounds their cost. Backends
-    // read it only at start, so a change restarts the running Scribes; the same value does not.
-    const restartScribes = vi.fn(async () => {});
-    setTopicService({ restartScribes } as unknown as TopicService);
-    const update = vi.mocked(settingsManager.updateSettings);
-    const saved = update.getMockImplementation()!;
-    update.mockImplementationOnce((patch) => ({
-      ...saved(patch),
-      scribeContextLimitTokens: patch.scribeContextLimitTokens,
-    }));
-    const res = await app.request("/api/settings", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ scribeContextLimitTokens: 128_000 }),
-    });
-    expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ scribeContextLimitTokens: 128_000 });
-    expect(restartScribes).toHaveBeenCalledTimes(1);
-
-    // The mocked saved settings hold the default, so saving the default again changes nothing.
-    update.mockImplementationOnce((patch) => ({ ...saved(patch), scribeContextLimitTokens: 256_000 }));
-    const same = await app.request("/api/settings", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ scribeContextLimitTokens: 256_000 }),
-    });
-    expect(same.status).toBe(200);
-    expect(restartScribes).toHaveBeenCalledTimes(1);
-    setTopicService(null);
-
-    for (const scribeContextLimitTokens of [50_000, 2_000_000, 256_000.5, "256K"]) {
-      const bad = await app.request("/api/settings", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scribeContextLimitTokens }),
-      });
-      expect(bad.status).toBe(400);
-    }
-  });
-
   it("changes one follow-up reminder setting and keeps the others", async () => {
     // The mocked saved settings have no reminder settings, so the rest stay at their defaults.
     const res = await app.request("/api/settings", {

@@ -10,6 +10,7 @@ import {
   jsonUtf8ByteLength,
 } from "./synced-projection-codec.js";
 import { isYourMoveMarks, yourMoveMarksEqual, type YourMoveMark } from "./your-move.js";
+import { attentionTriageMapsEqual, isAttentionTriageMap, type AttentionTriage } from "./attention-triage.js";
 import { isReminderOnlyThreadKey } from "./thread-monitoring.js";
 import {
   arraysEqual,
@@ -134,6 +135,11 @@ export interface LeaderThreadTabsProjectionValue {
   userInteractionAt?: Record<string, number>;
   /** Threads whose next step is the user's ("Your move", set by the Scribe), by thread key; snoozed ones too. */
   yourMove?: Record<string, YourMoveMark>;
+  /**
+   * The Scribe's labels and the user's Not now on what waits on the user, by ref: a question's
+   * notification ID or a thread's key (`shared/attention-triage.ts`). For the assistant order.
+   */
+  triage?: Record<string, AttentionTriage>;
 }
 
 /** The most entries `userInteractionAt` holds. */
@@ -383,6 +389,7 @@ export function isLeaderThreadTabsProjectionValue(value: unknown): value is Lead
   if (candidate.threadReminders !== undefined && !isThreadReminders(candidate.threadReminders)) return false;
   if (candidate.userInteractionAt !== undefined && !isUserInteractionTimes(candidate.userInteractionAt)) return false;
   if (candidate.yourMove !== undefined && !isYourMoveMarks(candidate.yourMove)) return false;
+  if (candidate.triage !== undefined && !isAttentionTriageMap(candidate.triage)) return false;
 
   const tabKeys = candidate.tabs.map((tab) => tab.threadKey);
   if (new Set(tabKeys).size !== tabKeys.length) return false;
@@ -413,6 +420,8 @@ export interface LeaderThreadTabsProjectionPatch {
   u?: Record<string, number>;
   /** The whole map of Your move marks when it changed (small: at most one per thread). */
   m?: Record<string, YourMoveMark>;
+  /** The whole map of labels and Not now when it changed (bounded by `ATTENTION_TRIAGE_MAX_ITEMS`). */
+  g?: Record<string, AttentionTriage>;
 }
 
 const STATUS_FIELDS = new Set([
@@ -475,6 +484,7 @@ export function createLeaderThreadTabsProjectionPatch(
   }
   if (!numberRecordsEqual(previous.userInteractionAt, next.userInteractionAt)) patch.u = next.userInteractionAt ?? {};
   if (!yourMoveMarksEqual(previous.yourMove, next.yourMove)) patch.m = next.yourMove ?? {};
+  if (!attentionTriageMapsEqual(previous.triage, next.triage)) patch.g = next.triage ?? {};
   const patchBytes = jsonUtf8ByteLength(patch);
   const valueBytes = jsonUtf8ByteLength(next);
   return Object.keys(patch).length && patchBytes !== null && valueBytes !== null && patchBytes < valueBytes
@@ -497,7 +507,7 @@ export function applyLeaderThreadTabsProjectionPatch(
   }
   const patch = input as LeaderThreadTabsProjectionPatch;
   const keys = Object.keys(patch);
-  if (!keys.length || keys.some((key) => key.length !== 1 || !"dtoasprqbum".includes(key))) return undefined;
+  if (!keys.length || keys.some((key) => key.length !== 1 || !"dtoasprqbumg".includes(key))) return undefined;
 
   const tabMap = new Map(previous.tabs.map((tab) => [tab.threadKey, tab]));
   if (patch.t !== undefined) {
@@ -538,6 +548,7 @@ export function applyLeaderThreadTabsProjectionPatch(
     ...(patch.b !== undefined ? { activePhaseDots: patch.b } : {}),
     ...(patch.u !== undefined ? { userInteractionAt: patch.u } : {}),
     ...(patch.m !== undefined ? { yourMove: patch.m } : {}),
+    ...(patch.g !== undefined ? { triage: patch.g } : {}),
     tabs,
     threadStatuses,
   };
@@ -608,6 +619,7 @@ export function reconcileLeaderThreadTabsProjectionValue(
     ? previous.userInteractionAt
     : next.userInteractionAt;
   const yourMove = yourMoveMarksEqual(previous.yourMove, next.yourMove) ? previous.yourMove : next.yourMove;
+  const triage = attentionTriageMapsEqual(previous.triage, next.triage) ? previous.triage : next.triage;
   if (
     tabState === previous.tabState &&
     tabs === previous.tabs &&
@@ -618,7 +630,8 @@ export function reconcileLeaderThreadTabsProjectionValue(
     runningQuestIds === previous.runningQuestIds &&
     activePhaseDots === previous.activePhaseDots &&
     userInteractionAt === previous.userInteractionAt &&
-    yourMove === previous.yourMove
+    yourMove === previous.yourMove &&
+    triage === previous.triage
   ) {
     return previous;
   }
@@ -634,6 +647,7 @@ export function reconcileLeaderThreadTabsProjectionValue(
     ...(threadReminders ? { threadReminders } : {}),
     ...(userInteractionAt ? { userInteractionAt } : {}),
     ...(yourMove ? { yourMove } : {}),
+    ...(triage ? { triage } : {}),
   };
 }
 

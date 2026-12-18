@@ -1,4 +1,11 @@
 import { endYourMove, setYourMove, YourMoveError } from "../bridge/your-move.js";
+import { labelAttentionItems } from "../bridge/attention-triage.js";
+import {
+  ATTENTION_EFFORTS,
+  ATTENTION_STEP_MAX_LENGTH,
+  ATTENTION_WAITS,
+  isAttentionTriageLine as isTriageLine,
+} from "../../shared/attention-triage.js";
 import { joinThread, unjoinThread } from "../thread-join.js";
 import { questHomeLine, threadHomeLines, withNewerWaiting, type HomeLine } from "../home-lines.js";
 import { normalizeTopicKey, threadAddress, topicHandle } from "../../shared/topic-thread-key.js";
@@ -10,7 +17,8 @@ import { getArtifactLibrary } from "../artifact-library.js";
 import type { QuestTopicsResponse, TopicListResponse, TopicSummary } from "../../shared/library-topics.js";
 import { TopicStoreError } from "../topic-store.js";
 import type { TopicService } from "../topic-service.js";
-import { SCRIBE_BRIEF } from "../scribe-brief.js";
+import { scribeBrief } from "../scribe-brief.js";
+import { getSettings } from "../settings-manager.js";
 import { isRootAgentHistoryMessage } from "../root-agent-feed-message.js";
 import type { RouteContext } from "./context.js";
 import { currentThreadStatusFor, type LeaderThreadStatus } from "../../shared/thread-status-marker.js";
@@ -126,7 +134,7 @@ export function createTopicRoutes(ctx: RouteContext, service: () => TopicService
 
   // ─── Scribes ──────────────────────────────────────────────────────────────
 
-  api.get("/scribe/brief", (c) => c.json({ brief: SCRIBE_BRIEF }));
+  api.get("/scribe/brief", (c) => c.json({ brief: scribeBrief(getSettings().assistantOrderEnabled === true) }));
 
   /** For a leader or its Scribe: the Scribe's activity and settings, and renames waiting for the user. */
   api.get("/scribe/status", (c) =>
@@ -718,6 +726,32 @@ export function createTopicRoutes(ctx: RouteContext, service: () => TopicService
         if (error instanceof YourMoveError) throw new TopicStoreError(error.message);
         throw error;
       }
+    }),
+  );
+
+  /**
+   * A Scribe labels what its leader's questions and threads need from the user (`takode scribe
+   * triage`): `{ lines: [{ ref, effort, waits, by?, step }] }`. Lines about an item that changed are
+   * skipped with the reason.
+   */
+  api.post("/scribe/triage", (c) =>
+    run(c, async (svc) => {
+      const leaderId = leaderFor(svc, c);
+      const leader = leaderId ? ctx.wsBridge.getSession(leaderId) : undefined;
+      if (!leader) throw new TopicStoreError("Name the leader (--leader).", 404);
+      if (getSettings().assistantOrderEnabled !== true) {
+        throw new TopicStoreError("The assistant order is off in Settings, so nothing needs labels.", 409);
+      }
+      const body = await c.req.json().catch(() => ({}));
+      const lines = Array.isArray(body.lines) ? body.lines : null;
+      if (!lines?.length || !lines.every(isTriageLine)) {
+        throw new TopicStoreError(
+          `Each line is <ref> | <${ATTENTION_EFFORTS.join("|")}> | <${ATTENTION_WAITS.join("|")}> | <by or -> | <step, ${ATTENTION_STEP_MAX_LENGTH} characters at most>.`,
+        );
+      }
+      const deps = { persistSession: () => ctx.wsBridge.persistSessionById(leader.id) };
+      const through = svc.scribeMessageSentAt(leader.id) ?? Date.now();
+      return labelAttentionItems(leader, lines, { through }, deps);
     }),
   );
 

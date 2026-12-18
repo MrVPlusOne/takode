@@ -5,11 +5,12 @@ import { fetchThreadMonitoring } from "../api/thread-monitoring.js";
 import { useNotifyMeSummary } from "../components/NotifyMe.js";
 import { useGlobalNeedsInputEntries } from "./useGlobalNeedsInputEntries.js";
 import { useStore } from "../store.js";
-import { buildNextAttentionQueue, collectUnreadAttention, type NextAttentionItem } from "../utils/next-attention.js";
+import { buildNextAttentionQueue, collectUnreadAttention } from "../utils/next-attention.js";
 import { useAttentionNavigator, type AttentionNavigator } from "./useAttentionNavigator.js";
 import { useQuestTopicsOf } from "../utils/leader-topics.js";
 import { isQuestThreadKey, isTopicThreadKey } from "../../shared/thread-routing.js";
 import { useYourMoves } from "../utils/your-move.js";
+import { useOrderedAttention, type OrderedAttention } from "./useOrderedAttention.js";
 
 export { openAttentionItem, type NextAttentionLanding } from "./useAttentionNavigator.js";
 
@@ -18,7 +19,7 @@ export { openAttentionItem, type NextAttentionLanding } from "./useAttentionNavi
  * list, plus its Next step. See `utils/next-attention.ts` for what is included
  * and in which order.
  */
-export function useNextAttention(): AttentionNavigator & { queue: NextAttentionItem[] } {
+export function useNextAttention(): AttentionNavigator & OrderedAttention {
   const { entries: needsInput } = useGlobalNeedsInputEntries();
   const { pending, signature } = useNotifyMeSummary();
   const notifyMe = usePendingNotifyMeEntries(pending, signature);
@@ -33,11 +34,12 @@ export function useNextAttention(): AttentionNavigator & { queue: NextAttentionI
   );
   const unread = useMemo(() => collectUnreadAttention(unreadSource), [unreadSource]);
   const { shown: yourMove } = useYourMoves();
-  const queue = useMemo(
+  const byType = useMemo(
     () => buildNextAttentionQueue({ needsInput, notifyMe, unread, yourMove }),
     [needsInput, notifyMe, unread, yourMove],
   );
-  return { queue, ...useAttentionNavigator("global", queue) };
+  const ordered = useOrderedAttention(byType);
+  return { ...ordered, ...useAttentionNavigator("global", ordered.queue) };
 }
 
 /** The Library topic of a leader's quest thread, as known; null when it has none (or is Main). */

@@ -1,8 +1,11 @@
 import { threadInteractionTimes } from "./topic-interaction.js";
 import { questsOfThread } from "./thread-requests.js";
 import { threadAddress, topicIdOfViewKey } from "../shared/topic-thread-key.js";
-import type { BrowserIncomingMessage } from "./session-types.js";
+import type { BrowserIncomingMessage, SessionNotification } from "./session-types.js";
 import type { LeaderYourMove } from "./bridge/your-move.js";
+import type { AttentionTriage } from "../shared/attention-triage.js";
+import { headAndTail, historyMessageText } from "./history-text.js";
+import { scribeLabelAsks } from "./scribe-attention.js";
 import type { QuestFeedbackEntry, QuestmasterTask } from "./quest-types.js";
 import { leaderMessageThreadKey } from "../shared/leader-thread-response-routing.js";
 import { isActualHumanUserMessage } from "./user-message-classification.js";
@@ -47,11 +50,13 @@ import {
 export interface TopicSessionLike {
   id: string;
   messageHistory: BrowserIncomingMessage[];
+  notifications?: SessionNotification[];
   state: {
     treeGroupId?: string | null;
     isGenerating?: boolean;
     leaderThreadStatuses?: Record<string, LeaderThreadStatus>;
     leaderYourMove?: Record<string, LeaderYourMove>;
+    leaderTriage?: Record<string, AttentionTriage>;
   };
 }
 
@@ -101,6 +106,8 @@ export interface TopicServiceDeps {
   fileModifiedAt?: (leaderId: string, path: string) => Promise<number | null>;
   /** The images in a folder on the leader's machine, with paths written the way the folder was. */
   listImages?: (leaderId: string, folder: string) => Promise<Array<{ path: string; mtimeMs: number }>>;
+  /** Whether the assistant order setting is on: Scribes then label what waits on the user. Off when absent. */
+  assistantOrder?: () => boolean;
   now?: () => number;
 }
 
@@ -231,6 +238,8 @@ export class TopicService {
   private forced = new Map<string, Set<string>>();
   /** Per leader: topics whose page the user has open, whose events go with the next message even if they only ride. */
   private viewed = new Map<string, Set<string>>();
+  /** Per leader: when each item waiting on the user was last listed for a label (`scribeLabelAsks`). */
+  private labelAsked = new Map<string, Map<string, number>>();
   /**
    * Per leader: the message its Scribe stopped on again after a reminder (shown in its status), until
    * a later finished turn leaves nothing of it or a new message goes.
@@ -498,6 +507,14 @@ export class TopicService {
     this.noteForLeader(leaderId, yourMoveClearedNotice(cleared));
   }
 
+  /**
+   * When the message the leader's Scribe is working from was sent: its labels judge the results it
+   * listed, not ones that arrived since. Undefined while it works from none.
+   */
+  scribeMessageSentAt(leaderId: string): number | undefined {
+    return this.awaiting.get(leaderId)?.sentAt;
+  }
+
   /** The leader's Scribe joined a thread onto an earlier conversation: the leader hears with its next delivery. */
   noteThreadJoined(
     leaderId: string,
@@ -619,6 +636,15 @@ export class TopicService {
       return `"${excerpt(historyMessageText(message), REQUEST_CHARS)}"${link}`;
     }
     return undefined;
+  }
+
+  /**
+   * The leader asked the user a question: its Scribe labels what answering takes, for the order of
+   * the Needs attention list, with its next message (as promptly as other news from the leader).
+   */
+  questionArrived(leaderId: string): void {
+    if (!this.deps.assistantOrder?.()) return;
+    if (this.store.loaded && this.store.isLeaderEnabled(leaderId)) this.schedule(leaderId, "leader");
   }
 
   /** The leader filed a quest under a topic: its Scribe hears about it promptly. */
@@ -863,6 +889,14 @@ export class TopicService {
     const consolidate = await this.consolidation(leaderId, leader.space, ownQuests);
     // Threads with a new result: the Scribe rewrites each one's line from it.
     const results = this.store.resultsToLine(leaderId);
+    // What else waits on the user without a current label: the Scribe labels it for the attention list.
+    const asked = this.labelAsked.get(leaderId) ?? new Map<string, number>();
+    const leaderSession = this.deps.getSession(leaderId);
+    const labelling = this.deps.assistantOrder?.() === true;
+    const labelAsks =
+      labelling && leaderSession
+        ? scribeLabelAsks(leaderSession, new Set(results.map((result) => resultRef(result.key))), asked, this.now())
+        : { keys: [] };
     // Events alone wait until they are due, and the user's own page actions only ride along.
     // A rewrite request the Scribe stopped on (its leader was told) waits for the next real update.
     const urgent =
@@ -881,7 +915,10 @@ export class TopicService {
       const news = topics.some(
         (topic) => viewed?.has(topic.id) || topic.events.some((event) => eventTiming(event.kind) !== "ride"),
       );
-      if (!news && !results.length) return this.nothingDue(leaderId);
+      // A new question, or an item the user keeps putting off, is news; threads without a label ride along.
+      const labelNews =
+        !!labelAsks.content && (labelAsks.content.questions.length > 0 || labelAsks.content.again.length > 0);
+      if (!news && !results.length && !labelNews) return this.nothingDue(leaderId);
       if ((this.dueAt.get(leaderId) ?? 0) > this.now()) return "waiting";
     }
     const text = updateMessage(
@@ -905,8 +942,9 @@ export class TopicService {
             }
           : {}),
         ...(joinChecks.length ? { joinChecks: this.joinCheckContent(leaderId, joinChecks) } : {}),
-        ...(results.length ? { results: await this.resultContent(results) } : {}),
+        ...(results.length ? { results: await this.resultContent(results), labelResults: labelling } : {}),
         ...(userSpoke(topics, elsewhere) ? { yourMove: this.openYourMoves(leaderId) } : {}),
+        ...(labelAsks.content ? { waiting: labelAsks.content } : {}),
         rewritePages,
         ...(sendInstructions && instructions ? { instructions: instructions.text } : {}),
         forced: forcedNames,
@@ -934,6 +972,8 @@ export class TopicService {
       );
     }
     this.store.setElsewhereSeen(leaderId, this.now());
+    for (const key of labelAsks.keys) asked.set(key, this.now());
+    this.labelAsked.set(leaderId, asked);
     this.store.markThreadsSortAsked(settledThreads.map((thread) => thread.id));
     this.store.markThreadsNameAsked(newThreads.map((thread) => thread.id));
     this.store.markThreadsJoinChecked(joinChecks.map((thread) => thread.id));
@@ -1548,7 +1588,7 @@ export class TopicService {
       const quest = quests.get(key);
       const wrapUp = (quest as { debriefTldr?: string } | undefined)?.debriefTldr?.trim();
       return {
-        address: /^q-\d+$/.test(key) ? key : threadAddress(key),
+        address: resultRef(key),
         name: quest?.title ?? this.store.thread(key)?.name ?? "",
         results: results.map((result) => ({
           kind: result.kind,
@@ -1617,21 +1657,7 @@ function excerpt(text: string, limit = EXCERPT_CHARS): string {
   return clean.length > limit ? `${clean.slice(0, limit - 1).trimEnd()}…` : clean;
 }
 
-/** A long text's beginning and end with "…" between; a short one whole. */
-export function headAndTail(text: string, head: number, tail: number): string {
-  const clean = text.replace(/\s+/g, " ").trim();
-  if (clean.length <= head + tail) return clean;
-  const end = clean.slice(-tail);
-  // Start the end at a word, unless it is one long word.
-  const space = end.indexOf(" ");
-  return `${clean.slice(0, head).trimEnd()} … ${space > 0 && space < 40 ? end.slice(space + 1) : end}`;
-}
-
-/** A history message's text: a user message with its comments, or an answer's text blocks. */
-export function historyMessageText(message: BrowserIncomingMessage): string {
-  if (message.type === "user_message") {
-    return formatAnnotatedMessage(typeof message.content === "string" ? message.content : "", message.annotations);
-  }
-  if (message.type !== "assistant") return "";
-  return (message.message?.content ?? []).map((block) => (block.type === "text" ? block.text : "")).join("\n");
+/** A thread's ref in labels and in the Scribe's message: its address (`q-N`, `t-N`). */
+function resultRef(key: string): string {
+  return /^q-\d+$/.test(key) ? key : threadAddress(key);
 }

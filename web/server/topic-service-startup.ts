@@ -7,8 +7,9 @@ import { listQuests } from "./quest-store.js";
 import { addSessionSaveListener } from "./artifact-library.js";
 import { archiveLibrarySession, createLibrarySession } from "./library-session-creator.js";
 import { setTopicService } from "./routes/topics.js";
-import { setLeaderUnreadResultListener } from "./bridge/session-notification-controller.js";
-import { TopicService, historyMessageText, type TopicLeaderInfo, type TopicSessionLike } from "./topic-service.js";
+import { setLeaderQuestionListener, setLeaderUnreadResultListener } from "./bridge/session-notification-controller.js";
+import { TopicService, type TopicLeaderInfo, type TopicSessionLike } from "./topic-service.js";
+import { historyMessageText } from "./history-text.js";
 import { TopicStore } from "./topic-store.js";
 import { setTopicViewSource } from "./topic-views.js";
 import { setScribeHooks } from "./scribe-registry.js";
@@ -120,6 +121,7 @@ export async function startLibraryTopics(input: {
       return message ? historyMessageText(message) : null;
     },
     broadcastChanged: () => {},
+    assistantOrder: () => getSettings().assistantOrderEnabled === true,
     // A page's images load from its leader's machine (a remote host's too), so they are checked there.
     fileModifiedAt: async (leaderId, path) => {
       const where = leaderMachine(leaderId);
@@ -170,6 +172,8 @@ export async function startLibraryTopics(input: {
   wsBridge.leaderWaits.threadPartOf = (threadKey) => service.threadPartOf(threadKey);
   // Every new unread result in a leader's thread: its Scribe rewrites that thread's news line.
   setLeaderUnreadResultListener((result) => service.resultArrived(result));
+  // Every new question a leader asks the user: its Scribe labels it for the attention list.
+  setLeaderQuestionListener((leaderId) => service.questionArrived(leaderId));
   // Topic conversations ask the store which quests a topic holds, live, so a quest moving to
   // another topic moves between their views at once.
   setTopicViewSource({

@@ -117,6 +117,15 @@ const events = [
   z
     .object({
       ...base,
+      k: z.literal("order"),
+      list: name,
+      shown: z.array(z.object({ item: id, lane: name }).strict()).max(200),
+      byType: z.array(id).max(200),
+    })
+    .strict(),
+  z
+    .object({
+      ...base,
       k: z.literal("shift"),
       what: z.enum(["reorder", "focus-moved", "layout"]),
       list: name.optional(),

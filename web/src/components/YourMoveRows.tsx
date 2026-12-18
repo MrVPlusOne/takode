@@ -5,8 +5,9 @@ import { finishYourMove } from "../api/your-move.js";
 import type { AttentionThreadTitles } from "../hooks/useAttentionThreadTitles.js";
 import { LEADER_LOG_LABEL, MAIN_THREAD_KEY } from "../utils/thread-projection.js";
 import { yourMoveMenuItems, type YourMoveItem } from "../utils/your-move.js";
-import { AttentionRowButton, NextMark } from "./AttentionItemRows.js";
-import { YourMoveIcon } from "./AttentionKind.js";
+import { AttentionRowButton, NextMark, withNotNow } from "./AttentionItemRows.js";
+import { YourMoveBadge, YourMoveIcon, waitedText } from "./AttentionKind.js";
+import { assistantRowParts, type AssistantRowInfo } from "./AttentionAssistantParts.js";
 import { ContextMenu, useMenuButton } from "./ContextMenu.js";
 import { LeaderProfilePortraitImage } from "./LeaderProfilePortraitButton.js";
 import { NewThreadIcon } from "./library/library-icons.js";
@@ -34,7 +35,13 @@ export function YourMoveRow({
   sessionTagFor,
   portraitFor,
   isNext = false,
-}: { item: YourMoveItem; isNext?: boolean } & YourMoveRowProps) {
+  assist,
+}: {
+  item: YourMoveItem;
+  isNext?: boolean;
+  /** In the assistant order: the tinted Your move badge, the Scribe's step and Not now in the menu. */
+  assist?: AssistantRowInfo;
+} & YourMoveRowProps) {
   const name = yourMoveThreadName(item, threads);
   const portrait = portraitFor?.(item);
   const snoozed = item.snoozedUntil !== undefined && item.snoozedUntil > Date.now();
@@ -42,13 +49,15 @@ export function YourMoveRow({
     sessionTagFor?.(item),
     snoozed ? `back ${formatSnoozeUntil(item.snoozedUntil!)}` : `waiting ${waitedText(Date.now() - item.setAt)}`,
   ].filter(Boolean);
+  const parts = assistantRowParts(assist);
+  if (parts.by) meta.push(parts.by);
   return (
     <div className="flex items-stretch" data-testid="your-move-row">
       <div className="min-w-0 flex-1">
         <AttentionRowButton
           name={`${name}: ${item.note}`}
           onOpen={() => onOpen(item)}
-          menuItems={() => yourMoveMenuItems(item.sessionId, item.threadKey)}
+          menuItems={() => withNotNow(yourMoveMenuItems(item.sessionId, item.threadKey), assist?.onNotNow)}
           isNext={isNext}
           testId="your-move-row-open"
           kind="your-move"
@@ -64,11 +73,12 @@ export function YourMoveRow({
                 title={item.note}
                 data-testid="your-move-note"
               >
-                {item.note}
+                {parts.step ?? item.note}
               </span>
               {isNext && <NextMark />}
             </span>
             <span className="mt-0.5 flex min-w-0 items-baseline gap-1 text-[10px] text-cc-muted">
+              {assist && <YourMoveBadge />}
               <span className="min-w-0 truncate font-medium text-cc-fg/70" title={name}>
                 {isTopicViewKey(item.threadKey) && (
                   <NewThreadIcon className="mr-1 inline h-3 w-3 align-[-1px] text-cc-primary" />
@@ -80,29 +90,34 @@ export function YourMoveRow({
           </span>
         </AttentionRowButton>
       </div>
-      {!snoozed && (
-        <button
-          type="button"
-          onClick={() => void finishYourMove(item.sessionId, item.threadKey).catch(() => {})}
-          className="mr-2 my-auto inline-flex h-8 shrink-0 items-center gap-1 rounded-md px-2 text-[11px] font-medium text-cc-muted transition-colors hover:bg-cc-hover hover:text-cc-fg cursor-pointer"
-          aria-label={`Done with ${name}`}
-          title="Done: read it, nothing more to do there"
-          data-testid="your-move-done"
-        >
-          <svg
-            viewBox="0 0 16 16"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.75"
-            className="h-3 w-3"
-            aria-hidden="true"
-          >
-            <path d="M3.5 8.5 6.5 11.5 12.5 4.5" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-          Done
-        </button>
-      )}
+      {!snoozed && <DoneButton item={item} name={name} className="mr-2 my-auto h-8" />}
     </div>
+  );
+}
+
+/** Done beside a Your move row, outside its button. */
+function DoneButton({ item, name, className }: { item: YourMoveItem; name: string; className: string }) {
+  return (
+    <button
+      type="button"
+      onClick={() => void finishYourMove(item.sessionId, item.threadKey).catch(() => {})}
+      className={`${className} inline-flex shrink-0 items-center gap-1 rounded-md px-2 text-[11px] font-medium text-cc-muted transition-colors hover:bg-cc-hover hover:text-cc-fg cursor-pointer`}
+      aria-label={`Done with ${name}`}
+      title="Done: read it, nothing more to do there"
+      data-testid="your-move-done"
+    >
+      <svg
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        className="h-3 w-3"
+        aria-hidden="true"
+      >
+        <path d="M3.5 8.5 6.5 11.5 12.5 4.5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      Done
+    </button>
   );
 }
 
@@ -116,14 +131,6 @@ export function yourMoveThreadName(
   const title = threads?.titleFor(item.sessionId, key);
   if (QUEST_THREAD.test(key)) return title || key;
   return title || "Thread";
-}
-
-/** "40m", "5h", "2d". */
-export function waitedText(ms: number): string {
-  const hours = Math.floor(ms / 3_600_000);
-  if (hours < 1) return `${Math.max(1, Math.floor(ms / 60_000))}m`;
-  if (hours < 48) return `${hours}h`;
-  return `${Math.floor(hours / 24)}d`;
 }
 
 /**

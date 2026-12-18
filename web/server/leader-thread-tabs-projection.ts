@@ -58,6 +58,8 @@ import { isCanonicalLeaderUserMessageId } from "../shared/leader-user-message-id
 import { isRootAgentHistoryMessage } from "./root-agent-feed-message.js";
 import { isActualHumanUserMessage } from "./user-message-classification.js";
 import { openYourMoveMarks } from "./bridge/your-move.js";
+import { projectedAttentionTriage } from "./bridge/attention-triage.js";
+import type { AttentionTriage } from "../shared/attention-triage.js";
 import { projectedYourMoveMark } from "../shared/your-move.js";
 import { isReminderOnlyThreadKey } from "../shared/thread-monitoring.js";
 import { SYNCED_PROJECTION_DESCRIPTORS } from "../shared/synced-projection-registry.js";
@@ -749,8 +751,25 @@ function compactStatusIdentities(value: LeaderThreadTabsProjectionValue): Leader
   };
 }
 
+function withoutSteps(triage: Record<string, AttentionTriage>): Record<string, AttentionTriage> {
+  return Object.fromEntries(
+    Object.entries(triage).map(([ref, item]) => [
+      ref,
+      item.label ? { ...item, label: { ...item.label, step: "" } } : item,
+    ]),
+  );
+}
+
 function compactValueToByteLimit(value: LeaderThreadTabsProjectionValue): LeaderThreadTabsProjectionValue {
   if (serializedValueBytes(value) <= LEADER_THREAD_TABS_PROJECTION_MAX_VALUE_BYTES) return value;
+  // Labels only order the attention list (unlabelled items keep today's order): their steps go
+  // before any tab text, then the labels themselves.
+  if (value.triage && serializedValueBytes({ ...value, triage: {} }) <= LEADER_THREAD_TABS_PROJECTION_MAX_VALUE_BYTES) {
+    const stepless = { ...value, triage: withoutSteps(value.triage) };
+    return serializedValueBytes(stepless) <= LEADER_THREAD_TABS_PROJECTION_MAX_VALUE_BYTES
+      ? stepless
+      : { ...value, triage: {} };
+  }
   const compacted = compactDisplayText(value, 80, 100);
   if (serializedValueBytes(compacted) <= LEADER_THREAD_TABS_PROJECTION_MAX_VALUE_BYTES) return compacted;
 
@@ -1005,12 +1024,13 @@ export function buildLeaderThreadTabsProjectionValue(
       Object.entries(openYourMoveMarks(session)).map(([key, mark]) => [key, projectedYourMoveMark(mark)]),
     ),
     userInteractionAt: projectUserInteractionTimes(session, tabs),
+    triage: projectedAttentionTriage(session),
   });
   return withoutInvalidOptionalEntries(value, session.id);
 }
 
 /** The optional per-thread maps, whose entries can be left out one by one. */
-const OPTIONAL_ENTRY_FIELDS = ["yourMove", "threadReminders", "userInteractionAt"] as const;
+const OPTIONAL_ENTRY_FIELDS = ["yourMove", "threadReminders", "userInteractionAt", "triage"] as const;
 
 /**
  * The value with any optional entry the browsers' check refuses left out. Browsers drop a value that

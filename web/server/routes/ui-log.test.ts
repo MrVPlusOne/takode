@@ -78,6 +78,32 @@ describe("UI log routes", () => {
     expect(stored).toContain("session-row-*");
   });
 
+  // The Needs attention lists with the assistant order on record that order beside today's, so the
+  // two can be compared with what the user picks; like every event, it names places by ID only.
+  it("accepts the assistant order of a list, and refuses one carrying text", async () => {
+    const { post, store } = await fixture();
+    settings.diagnostics.uiLog = true;
+    const now = Date.now();
+    const order = {
+      k: "order",
+      list: "attention",
+      shown: [
+        { item: "thread:leader:q-2", lane: "quick" },
+        { item: "needs-input:leader:n-1", lane: "think" },
+      ],
+      byType: ["needs-input:leader:n-1", "thread:leader:q-2"],
+    };
+    const response = await post("/ui-log/batches", {
+      client: CLIENT,
+      events: [
+        { seq: 1, t: now, ...order },
+        { seq: 2, t: now, ...order, shown: [{ item: "thread:leader:q-2", lane: "Say go on the sweep" }] },
+      ],
+    });
+    expect(await response.json()).toMatchObject({ stored: 1, rejected: 1 });
+    expect(await store.read({ since: 0, until: now + 1 })).toEqual([expect.objectContaining(order)]);
+  });
+
   it("stores steps and geometry apart, skips retried events, and joins them on read", async () => {
     const { post, app, directory } = await fixture();
     settings.diagnostics.uiLog = true;

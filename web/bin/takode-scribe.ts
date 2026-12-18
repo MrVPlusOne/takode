@@ -3,6 +3,14 @@ import { formatArtifactLink } from "../shared/artifact-library.js";
 import { parseActivityTime } from "./takode-activity.js";
 import { apiDelete, apiGet, apiPatch, apiPost, err, parseFlags, readOptionTextFile } from "./takode-core.js";
 import { need } from "./takode-topic.js";
+import {
+  ATTENTION_EFFORTS,
+  ATTENTION_STEP_MAX_LENGTH,
+  ATTENTION_WAITS,
+  type AttentionEffort,
+  type AttentionTriageLine,
+  type AttentionWaits,
+} from "../shared/attention-triage.js";
 
 export const SCRIBE_HELP = `Usage: takode scribe <command> ...
 
@@ -38,6 +46,10 @@ For the Scribe:
                                                        to the user: mark it, with a few words on what
                                                        they wanted to come back for
   takode scribe your-move <thread> --clear             The user dealt with it elsewhere: clear the mark
+  takode scribe triage --file <path>|-                 Label what waits on the user, one item per line:
+                                                       <ref> | <quick|errand|think> |
+                                                       <person|agent|next|none> | <by or -> | <step>
+                                                       (ref: a question's n-N, or q-N, t-N, main)
   takode scribe join <thread> <earlier>                A thread that continues an earlier
                                                        conversation (a thread, t-N, or a
                                                        quest's thread, q-N): join it on, so the two
@@ -105,6 +117,17 @@ export async function handleScribe(base: string, args: string[]): Promise<void> 
       const note = need(positionals[1], usage);
       await apiPost(base, `/scribe/your-move${leaderQuery}`, { thread, note });
       console.log(`Marked ${thread} as the user's move: "${note}".`);
+      return;
+    }
+    case "triage": {
+      if (typeof flags.file !== "string") err("Usage: takode scribe triage --file <path>|-");
+      const lines = parseTriageInput(await readOptionTextFile(flags.file, "--file"));
+      const { saved, skipped } = (await apiPost(base, `/scribe/triage${leaderQuery}`, { lines })) as {
+        saved: string[];
+        skipped: Array<{ ref: string; why: string }>;
+      };
+      console.log(`Labelled ${saved.length} item${saved.length === 1 ? "" : "s"}.`);
+      for (const item of skipped) console.log(`Skipped ${item.ref}: ${item.why}.`);
       return;
     }
     case "join": {
@@ -346,4 +369,45 @@ export function parseHomeLineInput(text: string): Array<{ key: string; text: str
   }
   if (lines.length === 0) err("No lines given.");
   return lines;
+}
+
+const TRIAGE_FORMAT = `<ref> | <${ATTENTION_EFFORTS.join("|")}> | <${ATTENTION_WAITS.join("|")}> | <by or -> | <step>`;
+
+/**
+ * `takode scribe triage` input, one item per line (blank lines and bullets allowed). `by` is a local
+ * date and time (`2026-12-18 17:00`); a bare date means the end of that day.
+ */
+export function parseTriageInput(text: string): AttentionTriageLine[] {
+  const lines: AttentionTriageLine[] = [];
+  for (const raw of text.split("\n")) {
+    const line = raw.trim().replace(/^[-*]\s+/, "");
+    if (!line) continue;
+    const parts = line.split("|");
+    const [ref, effort, waits, by] = parts.slice(0, 4).map((part) => part.trim());
+    // The step is the rest, as written: it may hold a bar of its own.
+    const step = parts.slice(4).join("|").trim();
+    const fail = (why: string) => err(`${why} in "${line.slice(0, 80)}". Each line is ${TRIAGE_FORMAT}.`);
+    if (!ref || !step) fail("A ref or step is missing");
+    if (!ATTENTION_EFFORTS.includes(effort as AttentionEffort)) fail(`Unknown effort "${effort}"`);
+    if (!ATTENTION_WAITS.includes(waits as AttentionWaits)) fail(`Unknown waits "${waits}"`);
+    if (step.length > ATTENTION_STEP_MAX_LENGTH) fail(`The step is over ${ATTENTION_STEP_MAX_LENGTH} characters`);
+    const at = by && by !== "-" ? parseTriageTime(by) : undefined;
+    if (at === null) fail(`Cannot read the time "${by}" (use 2026-12-18 17:00, or - for none)`);
+    lines.push({
+      ref: ref!,
+      effort: effort as AttentionEffort,
+      waits: waits as AttentionWaits,
+      step,
+      ...(at !== undefined && at !== null ? { by: at } : {}),
+    });
+  }
+  if (lines.length === 0) err(`No lines given. Each line is ${TRIAGE_FORMAT}.`);
+  return lines;
+}
+
+/** A local date and time, or a bare date as the end of that day; null when unreadable. */
+function parseTriageTime(value: string): number | null {
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
+  const parsed = new Date(dateOnly ? `${value}T23:59` : value.replace(/^(\d{4}-\d{2}-\d{2}) /, "$1T")).getTime();
+  return Number.isFinite(parsed) ? parsed : null;
 }

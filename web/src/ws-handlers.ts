@@ -1763,7 +1763,11 @@ function handleParsedMessage(
     }
 
     case "settings_updated": {
-      window.dispatchEvent(new CustomEvent(SESSION_DEFAULTS_UPDATED_EVENT, { detail: data.sessionDefaults }));
+      if (data.sessionDefaults) {
+        window.dispatchEvent(new CustomEvent(SESSION_DEFAULTS_UPDATED_EVENT, { detail: data.sessionDefaults }));
+      }
+      if (data.assistantOrderEnabled !== undefined)
+        useStore.setState({ assistantOrderEnabled: data.assistantOrderEnabled });
       break;
     }
 

@@ -34,6 +34,8 @@ export interface NextAttentionLanding {
 export interface AttentionNavigator {
   /** The item the next step opens, with its 0-based position; null when the queue is empty. */
   next: { item: NextAttentionItem; position: number } | null;
+  /** The item last opened, while it is still in the queue: what a Not now beside Next puts off. */
+  current: NextAttentionItem | null;
   /** Open the next item and say where it landed. */
   goNext: () => NextAttentionLanding | null;
   /**
@@ -79,6 +81,10 @@ export function useAttentionNavigator(
 ): AttentionNavigator {
   const cursor = useSyncExternalStore(subscribeCursors, () => cursors.get(scope) ?? null);
   const next = useMemo(() => pickAttentionAfter(queue, cursor), [cursor, queue]);
+  const current = useMemo(
+    () => (cursor ? (queue.find((item) => item.key === cursor.key) ?? null) : null),
+    [cursor, queue],
+  );
 
   const open = useCallback(
     (item: NextAttentionItem) => {
@@ -103,7 +109,7 @@ export function useAttentionNavigator(
     return landing;
   }, [open, peekNext]);
 
-  return { next, goNext, peekNext, open };
+  return { next, current, goNext, peekNext, open };
 }
 
 /**

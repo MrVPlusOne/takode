@@ -25,6 +25,8 @@ export interface ContextMenuItem {
   label: string;
   onClick: () => void;
   disabled?: boolean;
+  /** Names the item for tests and the UI log, which never records its label. */
+  testId?: string;
   /** Nested submenu items -- renders as a hover-expanded child menu. */
   children?: ContextMenuItem[];
   confirm?: {
@@ -195,6 +197,7 @@ export function ContextMenu({
                 onMouseEnter={() => setExpandedSubmenu(null)}
                 className={`${MENU_STYLES.item} ${itemClassName}`}
                 title={item.label}
+                data-testid={item.testId}
               >
                 {item.label}
               </button>

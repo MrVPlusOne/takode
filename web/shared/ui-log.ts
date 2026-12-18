@@ -154,6 +154,20 @@ export interface UiOfferEvent extends UiLogEventBase {
   total: number;
 }
 
+/**
+ * A list shown in an order other than today's (the Needs attention lists with the assistant order
+ * on): the lane of each item as shown, and the same items in today's order (by type), so the two
+ * orders can be compared against what the user then chose. Recorded with the list's offers.
+ */
+export interface UiOrderEvent extends UiLogEventBase {
+  k: "order";
+  list: string;
+  /** The items in the order shown, each with its lane. */
+  shown: Array<{ item: string; lane: string }>;
+  /** The same items in today's order. */
+  byType: string[];
+}
+
 /** A change the user did not make: a list reordered, focus taken away, content shifted. */
 export interface UiShiftEvent extends UiLogEventBase {
   k: "shift";
@@ -238,6 +252,7 @@ export type UiLogEvent =
   | UiKeyEvent
   | UiNavEvent
   | UiOfferEvent
+  | UiOrderEvent
   | UiShiftEvent
   | UiScrollEvent
   | UiPopupEvent

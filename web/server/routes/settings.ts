@@ -1091,6 +1091,7 @@ export function createSettingsRoutes(ctx: RouteContext) {
       pushoverEnabled: settings.pushoverEnabled,
       pushoverEventFilters: normalizePushoverEventFilters(settings.pushoverEventFilters),
       needsInputReminders: normalizeNeedsInputReminderSettings(settings.needsInputReminders),
+      assistantOrderEnabled: settings.assistantOrderEnabled === true,
       pushoverDelaySeconds: settings.pushoverDelaySeconds,
       pushoverBaseUrl: settings.pushoverBaseUrl,
       maxKeepAlive: settings.maxKeepAlive,
@@ -1271,6 +1272,9 @@ export function createSettingsRoutes(ctx: RouteContext) {
       (typeof body.maxKeepAlive !== "number" || body.maxKeepAlive < 0 || !Number.isInteger(body.maxKeepAlive))
     ) {
       return c.json({ error: "maxKeepAlive must be a non-negative integer" }, 400);
+    }
+    if (body.assistantOrderEnabled !== undefined && typeof body.assistantOrderEnabled !== "boolean") {
+      return c.json({ error: "assistantOrderEnabled must be a boolean" }, 400);
     }
     if (body.heavyRepoModeEnabled !== undefined && typeof body.heavyRepoModeEnabled !== "boolean") {
       return c.json({ error: "heavyRepoModeEnabled must be a boolean" }, 400);
@@ -1520,6 +1524,7 @@ export function createSettingsRoutes(ctx: RouteContext) {
       "pushoverEnabled",
       "pushoverEventFilters",
       "needsInputReminders",
+      "assistantOrderEnabled",
       "pushoverBaseUrl",
       "maxKeepAlive",
       "heavyRepoModeEnabled",
@@ -1567,6 +1572,7 @@ export function createSettingsRoutes(ctx: RouteContext) {
         ? parsePushoverEventFiltersFromBody(body.pushoverEventFilters as Record<string, unknown>)
         : undefined,
       needsInputReminders,
+      assistantOrderEnabled: typeof body.assistantOrderEnabled === "boolean" ? body.assistantOrderEnabled : undefined,
       pushoverBaseUrl: typeof body.pushoverBaseUrl === "string" ? body.pushoverBaseUrl.trim() : undefined,
       maxKeepAlive: typeof body.maxKeepAlive === "number" ? body.maxKeepAlive : undefined,
       heavyRepoModeEnabled: typeof body.heavyRepoModeEnabled === "boolean" ? body.heavyRepoModeEnabled : undefined,
@@ -1637,12 +1643,18 @@ export function createSettingsRoutes(ctx: RouteContext) {
     };
     const previousScribeLimit = normalizeScribeContextLimit(getSettings().scribeContextLimitTokens);
     const previousQuestQuizzes = getSettings().questQuizzesEnabled;
+    const previousAssistantOrder = getSettings().assistantOrderEnabled;
     const settings = updateSettings(settingsPatch);
     // Agents read the quest skill from disk, so every machine's copy is rewritten for the new setting.
     if (!!settings.questQuizzesEnabled !== !!previousQuestQuizzes)
       void deliverQuestSkill("Quest Quizzes setting changed");
-    // Backends read the limit only at start, so running Scribes restart to use a changed one.
-    if (normalizeScribeContextLimit(settings.scribeContextLimitTokens) !== previousScribeLimit) {
+    const assistantOrderChanged = settings.assistantOrderEnabled !== previousAssistantOrder;
+    // Backends read the limit and the brief only at start, so running Scribes restart to use a changed
+    // one (the assistant order adds or drops their labelling instructions).
+    if (
+      normalizeScribeContextLimit(settings.scribeContextLimitTokens) !== previousScribeLimit ||
+      assistantOrderChanged
+    ) {
       getTopicService()
         ?.restartScribes()
         .catch((error) => console.warn("[settings] Restarting Scribes for the new context limit failed:", error));
@@ -1650,10 +1662,11 @@ export function createSettingsRoutes(ctx: RouteContext) {
     if (normalizedServerSlug !== undefined && typeof launcher.setServerSlug === "function") {
       launcher.setServerSlug(settings.serverSlug);
     }
-    if (parsedSessionDefaults) {
+    if (parsedSessionDefaults || assistantOrderChanged) {
       wsBridge.broadcastGlobal({
         type: "settings_updated",
-        sessionDefaults: settings.sessionDefaults ?? DEFAULT_SESSION_DEFAULTS,
+        ...(parsedSessionDefaults ? { sessionDefaults: settings.sessionDefaults ?? DEFAULT_SESSION_DEFAULTS } : {}),
+        ...(assistantOrderChanged ? { assistantOrderEnabled: settings.assistantOrderEnabled } : {}),
       });
     }
 

@@ -1,0 +1,97 @@
+/**
+ * What a leader's Scribe is asked to label for the assistant order of the Needs attention list
+ * (`shared/attention-order.ts`): the leader's questions and threads waiting on the user that have no
+ * current label, and labelled ones to judge again. New results are labelled from the message's
+ * New results section; this covers everything else. An item is listed again at most once a day
+ * while it stays unlabelled, so a Scribe that leaves one out is not woken for it over and over.
+ */
+import { threadAddress } from "../shared/topic-thread-key.js";
+import { attentionLabelRequests } from "./bridge/attention-triage.js";
+import type { SessionNotification } from "./session-types.js";
+import { headAndTail, historyMessageText } from "./history-text.js";
+import type { UpdateContent } from "./scribe-messages.js";
+
+/** How soon an item left unlabelled is listed again. */
+const ASK_AGAIN_MS = 24 * 3_600_000;
+const CONTEXT_HEAD_CHARS = 300;
+const CONTEXT_TAIL_CHARS = 600;
+
+export interface ScribeLabelAsks {
+  /** For the message; undefined when nothing is due. */
+  content?: NonNullable<UpdateContent["waiting"]>;
+  /** Mark these asked once the message went (`asked`). */
+  keys: string[];
+}
+
+/**
+ * The leader's items due to be listed for labels. `exclude` holds the refs the message's New results
+ * already list; `asked` when each item was last listed (by `keys`).
+ */
+export function scribeLabelAsks(
+  session: { notifications?: SessionNotification[]; messageHistory?: unknown[]; state: unknown },
+  exclude: ReadonlySet<string>,
+  asked: ReadonlyMap<string, number>,
+  now = Date.now(),
+): ScribeLabelAsks {
+  const requests = attentionLabelRequests(session, exclude, now);
+  const due = (key: string) => {
+    const at = asked.get(key);
+    return at === undefined || now - at >= ASK_AGAIN_MS;
+  };
+  const keys: string[] = [];
+  const questions: NonNullable<UpdateContent["waiting"]>["questions"] = [];
+  const threads: NonNullable<UpdateContent["waiting"]>["threads"] = [];
+  for (const item of requests.unlabeled) {
+    if (!due(item.ref)) continue;
+    keys.push(item.ref);
+    const notification = (session.notifications ?? []).find((candidate) => candidate.id === item.ref);
+    if (notification) questions.push(questionFor(session, notification));
+    else threads.push({ ref: item.ref, what: item.what });
+  }
+  const again: NonNullable<UpdateContent["waiting"]>["again"] = [];
+  for (const item of requests.again) {
+    const key = `${item.ref} again: ${item.why}`;
+    if (!due(key)) continue;
+    keys.push(key);
+    const label = item.label;
+    again.push({
+      ref: item.ref,
+      why: item.why,
+      ...(label ? { label: `${label.effort} | ${label.waits} | ${label.step}` } : {}),
+    });
+  }
+  if (!questions.length && !threads.length && !again.length) return { keys };
+  return { content: { questions, threads, again }, keys };
+}
+
+function questionFor(
+  session: { messageHistory?: unknown[] },
+  notification: SessionNotification,
+): NonNullable<UpdateContent["waiting"]>["questions"][number] {
+  const thread = notification.threadKey?.trim() || notification.questId || "main";
+  const prompts = (notification.questions ?? []).map((question) => {
+    const suggested = question.suggestedAnswers?.length ? ` [replies: ${question.suggestedAnswers.join(" / ")}]` : "";
+    return `${question.prompt}${suggested}`;
+  });
+  if (!prompts.length && notification.suggestedAnswers?.length) {
+    prompts.push(`[replies: ${notification.suggestedAnswers.join(" / ")}]`);
+  }
+  const context = contextText(session, notification.contextMessageId);
+  return {
+    ref: notification.id,
+    thread: threadAddress(thread),
+    summary: notification.summary ?? "",
+    prompts,
+    ...(context ? { context: headAndTail(context, CONTEXT_HEAD_CHARS, CONTEXT_TAIL_CHARS) } : {}),
+  };
+}
+
+function contextText(session: { messageHistory?: unknown[] }, messageId: string | undefined): string {
+  if (!messageId) return "";
+  const history = (session.messageHistory ?? []) as Parameters<typeof historyMessageText>[0][];
+  for (let index = history.length - 1; index >= 0; index--) {
+    const message = history[index]!;
+    if (message.type === "assistant" && message.message?.id === messageId) return historyMessageText(message);
+  }
+  return "";
+}

@@ -57,6 +57,18 @@ export interface UpdateContent {
    * user said, so the Scribe can clear one the user dealt with in another thread.
    */
   yourMove?: Array<{ address: string; note: string; setAt: number }>;
+  /** The assistant order is on: the Scribe labels each thread with a new result too. */
+  labelResults?: boolean;
+  /**
+   * What else waits on the user without a current label (questions, threads with an unread result
+   * or a Your move mark), and labelled items to judge again: the Scribe labels each for the order of
+   * the user's Needs attention list (`takode scribe triage`).
+   */
+  waiting?: {
+    questions: Array<{ ref: string; thread: string; summary: string; prompts: string[]; context?: string }>;
+    threads: Array<{ ref: string; what: string }>;
+    again: Array<{ ref: string; why: string; label?: string }>;
+  };
   /** The user's instructions for topics and pages, when they changed since this Scribe was last told. */
   instructions?: string;
   /** Topics the user asked to update now (Update now). */
@@ -112,7 +124,8 @@ export function updateMessage(
     !newTopics.length &&
     !consolidate &&
     // A new result alone is news: its thread's line, and whether it is the user's move.
-    !content.results?.length
+    !content.results?.length &&
+    !content.waiting
   ) {
     return null;
   }
@@ -185,9 +198,15 @@ export function updateMessage(
     if (unsorted.length > MAX_UNSORTED) lines.push(`- and ${unsorted.length - MAX_UNSORTED} more`);
   }
   if (content.results?.length) {
-    lines.push("", "New results (write each thread's Home line, and mark the ones that are the user's move):");
+    lines.push(
+      "",
+      content.labelResults
+        ? "New results (write each thread's Home line, label each thread, and mark the ones that are the user's move):"
+        : "New results (write each thread's Home line, and mark the ones that are the user's move):",
+    );
     for (const thread of content.results) lines.push(...resultLines(thread));
   }
+  if (content.waiting) lines.push(...waitingLines(content.waiting));
   if (content.yourMove?.length) {
     lines.push("", "Threads marked as the user's move (clear any the user has dealt with, here or elsewhere):");
     for (const mark of content.yourMove) lines.push(`- ${mark.address} since ${shortTime(mark.setAt)}: ${mark.note}`);
@@ -209,6 +228,30 @@ function resultLines(thread: NonNullable<UpdateContent["results"]>[number]): str
     `- ${thread.address}${name}, ${thread.results.length} results, oldest first:`,
     ...thread.results.flatMap((result) => [`  - ${kind(result)}: ${result.text}`, ...request(result, "    ")]),
   ];
+}
+
+/** What waits on the user to label, by ref (see Sorting what waits on the user in the brief). */
+function waitingLines(waiting: NonNullable<UpdateContent["waiting"]>): string[] {
+  const lines: string[] = [];
+  if (waiting.questions.length) {
+    lines.push("", "Questions your leader asked the user (label each by its ref):");
+    for (const question of waiting.questions) {
+      lines.push(`- ${question.ref} in ${question.thread}: ${question.summary}`);
+      for (const prompt of question.prompts) lines.push(`  - ${prompt}`);
+      if (question.context) lines.push(`  Context: ${question.context}`);
+    }
+  }
+  if (waiting.threads.length) {
+    lines.push("", "Threads waiting on the user without a label (label each):");
+    for (const thread of waiting.threads) lines.push(`- ${thread.ref}: ${thread.what}`);
+  }
+  if (waiting.again.length) {
+    lines.push("", "Label these again:");
+    for (const item of waiting.again) {
+      lines.push(`- ${item.ref}: ${item.why}${item.label ? `; your label was ${item.label}` : ""}`);
+    }
+  }
+  return lines;
 }
 
 /** The reminder after the Scribe stopped with work of the last message left. */

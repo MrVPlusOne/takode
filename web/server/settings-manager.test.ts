@@ -70,6 +70,7 @@ describe("settings-manager", () => {
       namerConfig: { backend: "claude" },
       autoNamerEnabled: true,
       questQuizzesEnabled: false,
+      assistantOrderEnabled: false,
       transcriptionConfig: {
         apiKey: "",
         baseUrl: "https://api.openai.com/v1",
@@ -839,6 +840,7 @@ describe("settings-manager", () => {
       namerConfig: { backend: "claude" },
       autoNamerEnabled: true,
       questQuizzesEnabled: false,
+      assistantOrderEnabled: false,
       transcriptionConfig: {
         apiKey: "",
         baseUrl: "https://api.openai.com/v1",

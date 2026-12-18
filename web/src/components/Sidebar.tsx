@@ -290,6 +290,7 @@ export function Sidebar({
           diagnostics: parseDiagnosticsSettings(s.diagnostics),
           sidebarViewMode: normalizeSidebarViewMode(s.sidebarViewMode),
           scenicBackground: normalizeScenicBackground(s.scenicBackground),
+          assistantOrderEnabled: s.assistantOrderEnabled === true,
           typingEffect: normalizeTypingEffect(s.typingEffect),
           typingThrows: normalizeTypingThrows(s.typingThrows),
           leaderProfileCollapsedPools: normalizeLeaderProfileCollapsedPools(s.leaderProfileCollapsedPools),

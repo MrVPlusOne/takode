@@ -76,7 +76,7 @@ export function formatYourMoveList(entries: readonly YourMoveListEntry[], now: n
     .join("\n");
 }
 
-function waited(ms: number): string {
+export function waited(ms: number): string {
   const hours = Math.floor(ms / 3_600_000);
   if (hours < 1) return `${Math.max(1, Math.floor(ms / 60_000))}m`;
   if (hours < 48) return `${hours}h`;

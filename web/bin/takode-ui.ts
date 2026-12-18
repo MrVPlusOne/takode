@@ -242,6 +242,13 @@ function describeStep(event: UiLogEvent): string {
         : "the same items as before";
       return `list ${event.list} offers ${event.total}${where}: ${items}`;
     }
+    case "order": {
+      const lanes = new Map<string, number>();
+      for (const entry of event.shown) lanes.set(entry.lane, (lanes.get(entry.lane) ?? 0) + 1);
+      const counts = [...lanes].map(([lane, n]) => `${lane} ${n}`).join(", ");
+      const first = (items: string[]) => items.slice(0, 3).join(", ") + (items.length > 3 ? ", …" : "");
+      return `list ${event.list} in the assistant order (${counts}): ${first(event.shown.map((entry) => entry.item))}; today's order: ${first(event.byType)}`;
+    }
     case "shift":
       return `changed without the user: ${event.what}${event.list ? ` list ${event.list}` : ""}${event.control ? ` ${control(event.control)}` : ""}${event.amount !== undefined ? ` (${event.amount})` : ""}`;
     case "scroll":

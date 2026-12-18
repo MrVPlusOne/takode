@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { SessionNotification } from "../types.js";
 import { LEADER_PROFILE_PORTRAITS } from "../../shared/leader-profile-portraits.js";
 import { buildNextAttentionQueue, countAttentionPlaces } from "../utils/next-attention.js";
-import { AttentionItemSections, unreadMessageLabel } from "./AttentionItemRows.js";
+import { AttentionItemSections, attentionSectionGroups, unreadMessageLabel } from "./AttentionItemRows.js";
 
 /**
  * The attention list's sections: questions, reminders that came due, unread answers grouped by
@@ -50,8 +50,7 @@ describe("AttentionItemSections", () => {
     };
     render(
       <AttentionItemSections
-        items={queue}
-        kinds={["unread"]}
+        groups={attentionSectionGroups(queue, ["unread"])}
         onOpen={vi.fn()}
         threads={threads}
         sessionLabelFor={() => "#7 Daily Leader"}
@@ -99,8 +98,7 @@ describe("AttentionItemSections", () => {
     };
     render(
       <AttentionItemSections
-        items={queue}
-        kinds={["needs-input"]}
+        groups={attentionSectionGroups(queue, ["needs-input"])}
         onOpen={vi.fn()}
         threads={threads}
         topicFor={() => "Relay"}
@@ -124,7 +122,9 @@ describe("AttentionItemSections", () => {
       titleFor: (_sessionId: string, threadKey: string) => (threadKey === "topic:55badbba" ? "Prod memory" : undefined),
       hasThreadTabs: () => true,
     };
-    render(<AttentionItemSections items={queue} kinds={["unread"]} onOpen={vi.fn()} threads={threads} />);
+    render(
+      <AttentionItemSections groups={attentionSectionGroups(queue, ["unread"])} onOpen={vi.fn()} threads={threads} />,
+    );
     const row = screen.getByTestId("attention-place-row");
     expect(row.textContent).toMatch(/^Prod memory/);
     expect(row.textContent).not.toContain("topic:");
@@ -140,7 +140,7 @@ describe("AttentionItemSections", () => {
       notifyMe: [],
       unread: [urgent, answer("a", "q-1", 200, "Answer in q-1 | Fixed")],
     });
-    render(<AttentionItemSections items={queue} kinds={["urgent", "unread"]} onOpen={vi.fn()} />);
+    render(<AttentionItemSections groups={attentionSectionGroups(queue, ["urgent", "unread"])} onOpen={vi.fn()} />);
     const urgentSection = screen.getByRole("region", { name: "Urgent results" });
     const urgentRow = within(urgentSection).getByTestId("attention-item-row");
     expect(urgentRow.getAttribute("data-attention-kind")).toBe("urgent");
@@ -174,7 +174,11 @@ describe("AttentionItemSections", () => {
     });
     const onOpen = vi.fn();
     render(
-      <AttentionItemSections items={queue} kinds={["needs-input", "unread"]} onOpen={onOpen} nextKey={queue[0]!.key} />,
+      <AttentionItemSections
+        groups={attentionSectionGroups(queue, ["needs-input", "unread"])}
+        onOpen={onOpen}
+        nextKey={queue[0]!.key}
+      />,
     );
     expect(screen.queryByRole("button", { name: "Go to" })).toBeNull();
 

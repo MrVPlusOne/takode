@@ -315,6 +315,20 @@ describe("handleMessage: settings_updated", () => {
     });
     window.removeEventListener("takode:session-defaults-updated", listener);
   });
+
+  // The assistant order is one server setting for every browser: a change made elsewhere reaches the
+  // store the attention lists read, and leaves session defaults alone.
+  it("applies a changed assistant order setting", () => {
+    const listener = vi.fn();
+    window.addEventListener("takode:session-defaults-updated", listener);
+    wsModule.connectSession("s1");
+
+    fireMessage({ type: "settings_updated", assistantOrderEnabled: true });
+
+    expect(useStore.getState().assistantOrderEnabled).toBe(true);
+    expect(listener).not.toHaveBeenCalled();
+    window.removeEventListener("takode:session-defaults-updated", listener);
+  });
 });
 
 describe("handleMessage: todo_state_updated", () => {

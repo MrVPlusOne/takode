@@ -16,10 +16,12 @@ vi.mock("../api.js", () => ({
 }));
 
 import { useStore } from "../store.js";
+import { setUiLogSink } from "../utils/ui-log-sink.js";
 import { GlobalAttentionMenu } from "./GlobalAttentionMenu.js";
 import { syncedProjectionEntryId } from "../../shared/synced-projection.js";
 import { LEADER_THREAD_TABS_PROJECTION } from "../../shared/leader-thread-tabs-projection.js";
 import type { YourMoveMark } from "../../shared/your-move.js";
+import type { AttentionTriage } from "../../shared/attention-triage.js";
 import { ATTENTION_OPEN_EVENT } from "../utils/routing.js";
 
 const RESULT: MonitoredThreadResult = {
@@ -296,6 +298,59 @@ describe("GlobalAttentionMenu", () => {
     );
   });
 
+  // The assistant order (Dec 18 deep brainstorm; a server setting, off by default): lanes from the
+  // Scribe's labels, the Scribe's step as the row's first line, a tinted Your move badge and Not now in
+  // the row's menu; the pill keeps today's count and colour, and turning it off restores the sections.
+  it("shows lanes, steps and Not now with the assistant order on, and today's sections off", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
+    vi.stubGlobal("fetch", fetchMock);
+    useStore.setState({ assistantOrderEnabled: true });
+    const uiLog = vi.fn();
+    setUiLogSink(uiLog);
+    try {
+      publishYourMove(
+        { "q-12": { note: "Choose a first game milestone", setAt: Date.now() - 2 * 86_400_000, messageId: "m-1" } },
+        { "q-12": { label: { effort: "quick", waits: "next", step: "Say which milestone", at: Date.now() } } },
+      );
+      render(<GlobalAttentionMenu />);
+      const pill = screen.getByRole("button", { name: "Everything that needs attention (1)" });
+      expect(pill.className).toContain("text-cc-fg/80");
+      fireEvent.click(pill);
+      const list = screen.getByRole("dialog", { name: "Everything that needs attention" });
+      // Two days on a quick step something waits on is past its patience: the Waiting longest row.
+      const lane = within(list).getByRole("region", { name: "Waiting longest: waiting on you" });
+      expect(within(lane).getByTestId("your-move-badge")).toHaveTextContent("Your move");
+      // The UI log (when on) records the order shown with its lanes beside today's, by place.
+      expect(uiLog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          k: "order",
+          list: "attention",
+          shown: [{ item: "your-move:leader:q-12", lane: "longest" }],
+          byType: ["your-move:leader:q-12"],
+        }),
+      );
+      expect(within(lane).getByTestId("your-move-note")).toHaveTextContent(/^Say which milestone$/);
+      fireEvent.contextMenu(within(lane).getByTestId("your-move-row-open"));
+      const notNow = await screen.findByRole("button", { name: "Not now" });
+      // Named for the UI log, which never records labels.
+      expect(notNow).toHaveAttribute("data-testid", "attention-not-now");
+      fireEvent.click(notNow);
+      await waitFor(() =>
+        expect(fetchMock).toHaveBeenCalledWith(
+          "/api/sessions/leader/attention/not-now",
+          expect.objectContaining({ method: "POST", body: JSON.stringify({ ref: "q-12" }) }),
+        ),
+      );
+
+      act(() => useStore.setState({ assistantOrderEnabled: false }));
+      expect(within(list).getByRole("region", { name: "Threads waiting on your move" })).toBeInTheDocument();
+      expect(within(list).getByTestId("your-move-note")).toHaveTextContent("Choose a first game milestone");
+    } finally {
+      setUiLogSink(null);
+      useStore.setState({ assistantOrderEnabled: false });
+    }
+  });
+
   // Dec 11 deep brainstorm: a thread that is both unread and the user's move shows and counts once,
   // under Unread with a quiet Your move line. "Clear Your move" in its menu ends only the mark: a
   // wrong mark is fixed without marking unseen results read.
@@ -344,7 +399,7 @@ describe("GlobalAttentionMenu", () => {
 });
 
 /** Publishes the leader's Your move marks in its tab projection, as the server would. */
-function publishYourMove(marks: Record<string, YourMoveMark>) {
+function publishYourMove(marks: Record<string, YourMoveMark>, triage?: Record<string, AttentionTriage>) {
   const entryId = syncedProjectionEntryId(LEADER_THREAD_TABS_PROJECTION, "leader");
   useStore.setState((state) => ({
     sdkSessions: state.sdkSessions.map((session) => ({ ...session, isOrchestrator: true })),
@@ -360,6 +415,7 @@ function publishYourMove(marks: Record<string, YourMoveMark>) {
           threadStatuses: {},
           activePhaseSummary: [],
           yourMove: marks,
+          ...(triage ? { triage } : {}),
         },
       ],
     ]),

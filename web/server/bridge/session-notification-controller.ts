@@ -559,6 +559,7 @@ export function notifyUser(
   if (notif.category === "needs-input") {
     surfaceCreatedNeedsInputThreadTab(session, threadRoute, timestamp, deps);
     markSatisfiedThreadOutcomeReminders(session, notif, reminderAnchorIndex);
+    if (isLeaderSession && !deps.isHerdedWorkerSession?.(session)) passOnLeaderQuestion(session.id);
   } else if (notif.category === "review" && !options.suppressThreadTabPromotion) {
     deps.promoteLeaderThreadTabForAttention?.(session.id, threadRoute.threadKey, timestamp, "review");
   }
@@ -779,6 +780,24 @@ let unreadResultListener: ((result: LeaderUnreadResult) => void) | null = null;
  */
 export function setLeaderUnreadResultListener(listener: ((result: LeaderUnreadResult) => void) | null): void {
   unreadResultListener = listener;
+}
+
+let questionListener: ((leaderId: string) => void) | null = null;
+
+/**
+ * Hears every new question a leader asks the user: its Scribe labels what answering takes, for the
+ * assistant order of the Needs attention list.
+ */
+export function setLeaderQuestionListener(listener: ((leaderId: string) => void) | null): void {
+  questionListener = listener;
+}
+
+function passOnLeaderQuestion(leaderId: string): void {
+  try {
+    questionListener?.(leaderId);
+  } catch (error) {
+    console.warn("[notifications] Could not pass on a new question:", (error as Error).message);
+  }
 }
 
 function addLeaderUnreadNotification(

@@ -23,6 +23,7 @@ import { ARTIFACT_HELP } from "./takode-artifact.js";
 import { TOPIC_HELP } from "./takode-topic.js";
 import { SCRIBE_HELP } from "./takode-scribe.js";
 import { YOUR_MOVE_HELP } from "./takode-your-move.js";
+import { ATTENTION_HELP } from "./takode-attention.js";
 import { THREAD_HANDOFF_HELP } from "./takode-thread-handoff.js";
 import {
   BOARD_ADVANCE_HELP,
@@ -593,6 +594,9 @@ export function printCommandHelp(command: string, argv: string[]): boolean {
     case "your-move":
       console.log(YOUR_MOVE_HELP);
       return true;
+    case "attention":
+      console.log(ATTENTION_HELP);
+      return true;
     case "info":
       console.log(INFO_HELP);
       return true;
@@ -867,6 +871,7 @@ Commands:
   topic         Library topics: file quests by subject and read topic pages
   scribe        The leader's Scribe that keeps topic pages: status, instructions, pause
   your-move     Threads whose next step is the user's, across leaders; clear one on the user's word
+  attention     Everything waiting on the user, in the assistant order of their Needs attention list
   spawn    Create and auto-herd new worker sessions
   tasks    Show a session task outline (available to all sessions)
   timers   Inspect pending timers for a session

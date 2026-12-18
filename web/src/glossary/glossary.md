@@ -49,6 +49,8 @@ In Claude Code or the Codex app you talk to one agent and watch it work. In Tako
 - **Your move**: a thread whose next step is yours, such as research or a brainstorm you asked for that you still have to read and answer. The Scribe marks it with a note on what you wanted to come back for; while its result is still unread it shows under Unread with a Your move line, then in its own Your move section, in grey and without alerts, until you reply there, comment on the result or tap Done, or tell any agent it's done. In the thread itself, the note takes the Ready chip's place at the bottom.
 - **Status row**: the row under the top bar for the leader on screen: Home, Idle, In progress, Unread and Needs you. Tap a group to see its threads.
 - **Attention list**: the bell in the top bar collects every leader's questions, unread results and, last, the threads that are your move; Next steps through them.
+- **Assistant order**: an optional order of the attention lists, turned on in Settings > Notifications: each leader's Scribe notes what an item needs from you (a quick decision, an errand, or reading and thinking) and its next step, and the lists group them as Now, the one item waiting longest, Quick, Errands and Think. Counts, colours and alerts stay as they are.
+- **Not now**: in the assistant order, moves an item behind the rest of its group, on every device, until something new arrives in it. It stays unread and unanswered, and nothing reminds you later.
 - **Notify Me**: a quest's menu option to be told when it finishes.
 - **Remind me later**: hides a question or result from the attention list until the time you pick.
 

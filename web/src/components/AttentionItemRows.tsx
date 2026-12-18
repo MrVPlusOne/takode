@@ -5,6 +5,7 @@ import {
   attentionPlaceKey,
   attentionSection,
   countNewThings,
+  isUrgentAttentionItem,
   type AttentionSection,
   type NextAttentionItem,
 } from "../utils/next-attention.js";
@@ -16,6 +17,7 @@ import {
   ATTENTION_SECTION_TITLE,
   AttentionKindIcon,
   BellIcon,
+  YourMoveBadge,
   YourMoveLine,
   attentionKindOf,
   formatRelativeTime,
@@ -26,6 +28,7 @@ import { ClockIcon, formatSnoozeUntil } from "./RemindLaterChoices.js";
 import { NewThreadIcon, TopicIcon } from "./library/library-icons.js";
 import { LeaderProfilePortraitImage } from "./LeaderProfilePortraitButton.js";
 import { YourMoveRow } from "./YourMoveRows.js";
+import { assistantRowParts, notNowMenuItem, type AssistantRowInfo } from "./AttentionAssistantParts.js";
 import { finishYourMove } from "../api/your-move.js";
 import type { YourMoveItem } from "../utils/your-move.js";
 import type { LeaderProfilePortrait } from "../../shared/leader-profile-portraits.js";
@@ -135,6 +138,7 @@ export function AttentionItemRow({
   isNext = false,
   note,
   topic,
+  assist,
 }: {
   item: NextAttentionItem;
   onOpen: (item: NextAttentionItem) => void;
@@ -146,14 +150,20 @@ export function AttentionItemRow({
   note?: string;
   /** The Library topic its thread is filed under, named before the thread (a session's own list). */
   topic?: string | null;
+  /** In the assistant order: why it sits here, and Not now. */
+  assist?: AssistantRowInfo;
 }) {
   const label = attentionItemLabel(item);
+  const parts = assistantRowParts(assist);
+  // With the Scribe's step shown, its Your move note would say the same: a badge marks it instead.
+  const stepShown = !!parts.step;
+  const yourMoveBadge = item.yourMove && stepShown ? <YourMoveBadge /> : null;
   return (
     <AttentionRowButton
       name={label}
       onOpen={() => onOpen(item)}
       // Built when opened, so actions reflect the current state (such as which session is on screen).
-      menuItems={() => withClearYourMove(attentionItemMenuItems(item), item.yourMove)}
+      menuItems={() => withNotNow(withClearYourMove(attentionItemMenuItems(item), item.yourMove), assist?.onNotNow)}
       isNext={isNext}
       testId="attention-item-row"
       kind={attentionKindOf(item)}
@@ -164,7 +174,9 @@ export function AttentionItemRow({
       </span>
       <span className="block min-w-0 flex-1">
         <span className="flex min-w-0 items-start gap-2">
-          <span className="min-w-0 flex-1 truncate text-[12px] text-cc-fg/90">{label}</span>
+          <span className="min-w-0 flex-1 truncate text-[12px] text-cc-fg/90" title={parts.step ? label : undefined}>
+            {parts.step ?? label}
+          </span>
           {isNext && <NextMark />}
         </span>
         <AttentionItemPlace
@@ -173,9 +185,13 @@ export function AttentionItemRow({
           sessionTag={sessionTag}
           timestamp={item.timestamp}
           topic={topic}
+          badge={yourMoveBadge}
+          extra={parts.by}
         />
         {note && <AttentionNote note={note} />}
-        {item.yourMove && <YourMoveLine note={item.yourMove.note} testId="attention-your-move-line" />}
+        {item.yourMove && !stepShown && (
+          <YourMoveLine note={item.yourMove.note} testId="attention-your-move-line" prominent={!!assist} />
+        )}
       </span>
     </AttentionRowButton>
   );
@@ -192,14 +208,20 @@ export function AttentionItemPlace({
   sessionTag,
   timestamp,
   topic,
+  badge,
+  extra,
 }: {
   place: AttentionThreadPlace | null;
   sessionLabel?: string;
   sessionTag?: string;
   timestamp: number;
   topic?: string | null;
+  /** Before the line, such as a Your move badge. */
+  badge?: ReactNode;
+  /** After the age, such as a stated time. */
+  extra?: string;
 }) {
-  const tail = [place ? sessionTag : null, timestamp > 0 ? formatRelativeTime(timestamp) : null].filter(Boolean);
+  const tail = [place ? sessionTag : null, timestamp > 0 ? formatRelativeTime(timestamp) : null, extra].filter(Boolean);
   const lead = place ? null : sessionLabel;
   const topicName = topic && place && topic !== place.thread ? topic : null;
   return (
@@ -207,6 +229,7 @@ export function AttentionItemPlace({
       className="mt-0.5 flex min-w-0 items-baseline gap-1 text-[10px] text-cc-muted"
       data-testid="attention-item-place"
     >
+      {badge}
       {topicName && (
         <span
           className="inline-flex min-w-0 max-w-[45%] shrink-0 items-baseline gap-1"
@@ -235,14 +258,33 @@ export function AttentionItemPlace({
   );
 }
 
+/** One heading of an attention list and its items, in queue order. */
+export interface AttentionGroup {
+  id: string;
+  title: string;
+  ariaLabel: string;
+  items: readonly NextAttentionItem[];
+}
+
+/** Today's sections (by type), in the order Next visits them. */
+export function attentionSectionGroups(
+  items: readonly NextAttentionItem[],
+  kinds: readonly AttentionSection[],
+): AttentionGroup[] {
+  return kinds.map((kind) => ({
+    id: kind,
+    title: ATTENTION_SECTION_TITLE[kind],
+    ariaLabel: GROUP_ARIA_LABEL[kind],
+    items: items.filter((item) => attentionSection(item) === kind),
+  }));
+}
+
 /**
- * Items grouped by section, in queue order: the order the Next steps visit them. Unread answers
- * are grouped by their Library topic under a small heading. `kinds` picks which sections to show
- * (the feed inbox renders its prompts itself).
+ * Items under their group headings, in queue order: the order the Next steps visit them. A thread's
+ * unread answers show as one row (its place); a Your move thread as its own row.
  */
 export function AttentionItemSections({
-  items,
-  kinds,
+  groups,
   onOpen,
   sessionLabelFor,
   sessionTagFor,
@@ -251,9 +293,9 @@ export function AttentionItemSections({
   noteFor,
   topicFor,
   portraitFor,
+  assistFor,
 }: {
-  items: readonly NextAttentionItem[];
-  kinds: readonly AttentionSection[];
+  groups: readonly AttentionGroup[];
   onOpen: (item: NextAttentionItem) => void;
   sessionLabelFor?: (item: NextAttentionItem) => string | undefined;
   sessionTagFor?: (item: NextAttentionItem) => string | undefined;
@@ -265,70 +307,75 @@ export function AttentionItemSections({
   topicFor?: (item: NextAttentionItem) => string | null | undefined;
   /** A leader's portrait, for the rows of threads across sessions. */
   portraitFor?: (item: NextAttentionItem) => LeaderProfilePortrait | undefined;
+  /** In the assistant order: each place's reason line and Not now. */
+  assistFor?: (item: NextAttentionItem) => AssistantRowInfo | undefined;
 }) {
-  const row = (item: NextAttentionItem) => (
-    <AttentionItemRow
-      key={item.key}
-      item={item}
-      onOpen={onOpen}
-      sessionLabel={sessionLabelFor?.(item)}
-      sessionTag={sessionTagFor?.(item)}
-      threads={threads}
-      isNext={item.key === nextKey}
-      note={noteFor?.(item)}
-      topic={topicFor?.(item)}
-    />
-  );
+  const placeRow = (items: readonly NextAttentionItem[]) => {
+    const first = items[0]!;
+    const assist = assistFor?.(first);
+    if (first.kind === "your-move") {
+      return (
+        <YourMoveRow
+          key={first.key}
+          item={first.mark}
+          onOpen={() => onOpen(first)}
+          threads={threads}
+          sessionTagFor={() => sessionTagFor?.(first)}
+          portraitFor={() => portraitFor?.(first)}
+          isNext={first.key === nextKey}
+          assist={assist}
+        />
+      );
+    }
+    if (first.kind === "unread" && !isUrgentAttentionItem(first)) {
+      return (
+        <AttentionPlaceRow
+          key={attentionPlaceKey(first)}
+          items={items}
+          onOpen={onOpen}
+          sessionTag={sessionTagFor?.(first)}
+          sessionLabel={sessionLabelFor?.(first)}
+          portrait={portraitFor?.(first)}
+          topic={topicFor?.(first)}
+          threads={threads}
+          isNext={items.some((item) => item.key === nextKey)}
+          note={noteFor?.(first)}
+          assist={assist}
+        />
+      );
+    }
+    return (
+      <AttentionItemRow
+        key={first.key}
+        item={first}
+        onOpen={onOpen}
+        sessionLabel={sessionLabelFor?.(first)}
+        sessionTag={sessionTagFor?.(first)}
+        threads={threads}
+        isNext={first.key === nextKey}
+        note={noteFor?.(first)}
+        topic={topicFor?.(first)}
+        assist={assist}
+      />
+    );
+  };
   return (
     <>
-      {kinds.map((kind) => {
-        const group = items.filter((item) => attentionSection(item) === kind);
-        if (group.length === 0) return null;
+      {groups.map((group) => {
+        if (group.items.length === 0) return null;
+        const places = byPlace(group.items);
         return (
           <section
-            key={kind}
+            key={group.id}
             className="border-t border-cc-border/60 first:border-t-0"
-            aria-label={GROUP_ARIA_LABEL[kind]}
-            data-attention-section={kind}
+            aria-label={group.ariaLabel}
+            data-attention-section={group.id}
           >
             <div className="flex items-center justify-between bg-cc-hover/20 px-3 py-1.5">
-              <span className="text-[11px] font-medium text-cc-muted">{ATTENTION_SECTION_TITLE[kind]}</span>
-              <span className="text-[10px] text-cc-muted/70">
-                {kind === "unread" ? byPlace(group).length : group.length}
-              </span>
+              <span className="text-[11px] font-medium text-cc-muted">{group.title}</span>
+              <span className="text-[10px] text-cc-muted/70">{places.length}</span>
             </div>
-            <div className="divide-y divide-cc-border/20">
-              {kind === "unread"
-                ? byPlace(group).map((place) => (
-                    <AttentionPlaceRow
-                      key={place.key}
-                      items={place.items}
-                      onOpen={onOpen}
-                      sessionTag={sessionTagFor?.(place.items[0]!)}
-                      sessionLabel={sessionLabelFor?.(place.items[0]!)}
-                      portrait={portraitFor?.(place.items[0]!)}
-                      topic={topicFor?.(place.items[0]!)}
-                      threads={threads}
-                      isNext={place.items.some((item) => item.key === nextKey)}
-                      note={noteFor?.(place.items[0]!)}
-                    />
-                  ))
-                : kind === "your-move"
-                  ? group.map((item) =>
-                      item.kind === "your-move" ? (
-                        <YourMoveRow
-                          key={item.key}
-                          item={item.mark}
-                          onOpen={() => onOpen(item)}
-                          threads={threads}
-                          sessionTagFor={() => sessionTagFor?.(item)}
-                          portraitFor={() => portraitFor?.(item)}
-                          isNext={item.key === nextKey}
-                        />
-                      ) : null,
-                    )
-                  : group.map(row)}
-            </div>
+            <div className="divide-y divide-cc-border/20">{places.map((place) => placeRow(place.items))}</div>
           </section>
         );
       })}
@@ -366,6 +413,7 @@ function AttentionPlaceRow({
   threads,
   isNext,
   note,
+  assist,
 }: {
   items: readonly NextAttentionItem[];
   onOpen: (item: NextAttentionItem) => void;
@@ -378,6 +426,8 @@ function AttentionPlaceRow({
   threads?: AttentionThreadTitles;
   isNext: boolean;
   note?: string;
+  /** In the assistant order: why it sits here, and Not now. */
+  assist?: AssistantRowInfo;
 }) {
   const first = firstUnreadItem(items);
   const yourMove = items.find((item) => item.yourMove)?.yourMove;
@@ -391,15 +441,22 @@ function AttentionPlaceRow({
       : threadPlace.thread
     : (sessionLabel ?? "Latest result");
   const fullName = questId ? `${questId} ${name}` : name;
+  const parts = assistantRowParts(assist);
+  const stepShown = !!parts.step;
+  const yourMoveBadge = yourMove && stepShown ? <YourMoveBadge /> : null;
+  const tail = [sessionTag, newest.timestamp > 0 ? formatRelativeTime(newest.timestamp) : null, parts.by]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <AttentionRowButton
       name={name}
       onOpen={() => onOpen(first)}
-      menuItems={() => withClearYourMove(attentionPlaceMenuItems(items, first), yourMove)}
+      menuItems={() => withNotNow(withClearYourMove(attentionPlaceMenuItems(items, first), yourMove), assist?.onNotNow)}
       isNext={isNext}
       testId="attention-place-row"
       kind="unread"
-      place={first}
+      // The place, not its first answer: a thread's row keeps its name in the UI log as answers arrive.
+      place={{ ...first, key: attentionPlaceKey(first) }}
     >
       <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center">
         {portrait ? (
@@ -412,44 +469,63 @@ function AttentionPlaceRow({
       </span>
       <span className="block min-w-0 flex-1">
         <span className="flex min-w-0 items-start gap-2">
-          <span
-            className="flex min-w-0 flex-1 gap-1.5 text-[12px] text-cc-fg/90"
-            title={fullName}
-            data-testid="attention-place-name"
-          >
-            <span className="min-w-0 truncate">
-              {!questId && threadPlace && isTopicViewKey(first.threadKey ?? "") && (
-                <NewThreadIcon className="mr-1 inline h-3 w-3 align-[-1px] text-cc-primary" />
-              )}
-              {name}
+          {parts.step ? (
+            <span className="min-w-0 flex-1 truncate text-[12px] text-cc-fg/90" data-testid="attention-assistant-title">
+              {parts.step}
             </span>
-          </span>
-          {isNext && <NextMark />}
-        </span>
-        <span
-          className="mt-0.5 flex min-w-0 items-baseline gap-1 text-[10px] text-cc-muted"
-          data-testid="attention-place-summary"
-        >
-          {topic && topic !== name && (
+          ) : (
             <span
-              className="inline-flex min-w-0 max-w-[35%] shrink-0 items-baseline gap-1"
-              data-testid="attention-item-topic"
+              className="flex min-w-0 flex-1 gap-1.5 text-[12px] text-cc-fg/90"
+              title={fullName}
+              data-testid="attention-place-name"
             >
-              <TopicIcon className="h-3 w-3 shrink-0 self-center text-cc-primary" />
-              <span className="truncate font-medium text-cc-fg/70">{topic}</span>
-              <span aria-hidden="true">·</span>
+              <span className="min-w-0 truncate">
+                {!questId && threadPlace && isTopicViewKey(first.threadKey ?? "") && (
+                  <NewThreadIcon className="mr-1 inline h-3 w-3 align-[-1px] text-cc-primary" />
+                )}
+                {name}
+              </span>
             </span>
           )}
-          <span className="shrink-0 text-cc-info">{newThingsText(items)}</span>
-          <span className="min-w-0 truncate">· {attentionItemLabel(newest)}</span>
-          <span className="shrink-0">
-            {[sessionTag, newest.timestamp > 0 ? formatRelativeTime(newest.timestamp) : null]
-              .filter(Boolean)
-              .join(" · ")}
-          </span>
+          {isNext && <NextMark />}
         </span>
+        {parts.step ? (
+          // The step leads: the thread's name and how much is new follow, without the newest's words.
+          <span
+            className="mt-0.5 flex min-w-0 items-baseline gap-1 text-[10px] text-cc-muted"
+            data-testid="attention-place-summary"
+          >
+            {yourMoveBadge}
+            <span className="min-w-0 truncate font-medium text-cc-fg/70" title={fullName}>
+              {name}
+            </span>
+            <span className="shrink-0 text-cc-info">· {newThingsText(items)}</span>
+            {tail && <span className="shrink-0">· {tail}</span>}
+          </span>
+        ) : (
+          <span
+            className="mt-0.5 flex min-w-0 items-baseline gap-1 text-[10px] text-cc-muted"
+            data-testid="attention-place-summary"
+          >
+            {topic && topic !== name && (
+              <span
+                className="inline-flex min-w-0 max-w-[35%] shrink-0 items-baseline gap-1"
+                data-testid="attention-item-topic"
+              >
+                <TopicIcon className="h-3 w-3 shrink-0 self-center text-cc-primary" />
+                <span className="truncate font-medium text-cc-fg/70">{topic}</span>
+                <span aria-hidden="true">·</span>
+              </span>
+            )}
+            <span className="shrink-0 text-cc-info">{newThingsText(items)}</span>
+            <span className="min-w-0 truncate">· {attentionItemLabel(newest)}</span>
+            <span className="shrink-0">{tail}</span>
+          </span>
+        )}
         {note && <AttentionNote note={note} />}
-        {yourMove && <YourMoveLine note={yourMove.note} testId="attention-your-move-line" />}
+        {yourMove && !stepShown && (
+          <YourMoveLine note={yourMove.note} testId="attention-your-move-line" prominent={!!assist} />
+        )}
       </span>
     </AttentionRowButton>
   );
@@ -523,6 +599,11 @@ export function NextMark() {
  * Adds "Clear Your move" to a row that carries the mark: it ends only the mark, so a wrong one is
  * fixed without marking unseen results read.
  */
+/** In the assistant order, Not now leads a row's menu. */
+export function withNotNow(items: ContextMenuItem[], onNotNow: (() => void) | undefined): ContextMenuItem[] {
+  return onNotNow ? [notNowMenuItem(onNotNow), ...items] : items;
+}
+
 function withClearYourMove(items: ContextMenuItem[], mark: YourMoveItem | undefined): ContextMenuItem[] {
   if (!mark) return items;
   return [

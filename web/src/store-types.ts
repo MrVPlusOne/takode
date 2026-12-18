@@ -244,6 +244,11 @@ export interface AppState {
   sidebarViewMode: "spaces" | "recent" | "threads";
   /** Saves the choice on the server, which keeps one view for every browser. */
   setSidebarViewMode: (mode: "spaces" | "recent" | "threads") => void;
+  /**
+   * The assistant order of the Needs attention lists (Settings > Notifications); loaded from the
+   * server's settings and kept current by its broadcasts. Off until known.
+   */
+  assistantOrderEnabled: boolean;
   /** Painted landscape behind the conversation, or Off; loaded from the server's settings. */
   scenicBackground: import("../shared/scenic-background.js").ScenicBackground;
   /** Saves the choice on the server, which keeps one background for every browser. */

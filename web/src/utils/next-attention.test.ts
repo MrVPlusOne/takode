@@ -255,6 +255,25 @@ describe("pickAttentionAfter", () => {
     expect(visited).toEqual([...keys, keys[0]]);
   });
 
+  it("doesn't step back into the thread just read when it stays as the user's move", () => {
+    // In the assistant order a marked thread keeps its place once its result is read: its unread
+    // row becomes its Your move row right after the cursor. Next goes on to the following item.
+    const unread = buildNextAttentionQueue({
+      needsInput: [],
+      notifyMe: [],
+      unread: [{ sessionId: "a", threadKey: "q-5", label: "q-5", timestamp: 100 }],
+    });
+    const cursor = attentionCursorFor(unread[0]!);
+    const mark = { key: "your-move:a:q-5", sessionId: "a", threadKey: "q-5", note: "Pick one", setAt: 100 };
+    const after = buildNextAttentionQueue({
+      needsInput: [needsInput("a", "n9", 50)],
+      notifyMe: [],
+      unread: [],
+      yourMove: [mark],
+    });
+    expect(pickAttentionAfter(after, cursor)?.item.key).toBe("needs-input:a:n9");
+  });
+
   it("keeps its place when the opened item leaves the queue", () => {
     // Answering the opened prompt removes it; the walk continues with the item
     // after its place instead of restarting at the top.

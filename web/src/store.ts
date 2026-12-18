@@ -293,6 +293,7 @@ export const useStore = create<AppState>((set, get) => ({
       ? "activity"
       : "created",
   sidebarViewMode: "spaces",
+  assistantOrderEnabled: false,
   scenicBackground: "off",
   typingEffect: DEFAULT_TYPING_EFFECT,
   typingThrows: DEFAULT_TYPING_THROWS,

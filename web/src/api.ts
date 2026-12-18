@@ -679,6 +679,8 @@ export interface AppSettings {
   pushoverEventFilters?: PushoverEventFilters;
   /** Follow-up phone reminders for questions left waiting. */
   needsInputReminders?: NeedsInputReminderSettings;
+  /** The assistant order of Needs attention, with the Scribes' labels behind it; missing on older servers. */
+  assistantOrderEnabled?: boolean;
   pushoverDelaySeconds: number;
   pushoverBaseUrl: string;
   maxKeepAlive: number;
@@ -1344,6 +1346,7 @@ export const api = {
     pushoverEnabled?: boolean;
     pushoverEventFilters?: Partial<PushoverEventFilters>;
     needsInputReminders?: Partial<NeedsInputReminderSettings>;
+    assistantOrderEnabled?: boolean;
     pushoverBaseUrl?: string;
     maxKeepAlive?: number;
     heavyRepoModeEnabled?: boolean;

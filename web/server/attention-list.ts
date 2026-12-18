@@ -1,0 +1,161 @@
+/**
+ * The Needs attention list in the assistant order, built on the server for `takode attention list`
+ * (the Scribes, the daily briefing and any agent asked "what is waiting on me?"). It mirrors what
+ * the browsers' list holds (`web/src/utils/next-attention.ts`): open questions of sessions no leader
+ * herds, and each leader's urgent answers, unread threads, watched results and Your move threads,
+ * one place per thread, ordered by `orderAttentionPlaces`. A browser's own step through the list and
+ * its order mode are not known here.
+ */
+import {
+  attentionPlaceFacts,
+  orderAttentionPlaces,
+  type AttentionListEntry,
+  type AttentionPlaceKind,
+} from "../shared/attention-order.js";
+import type { AttentionTriage } from "../shared/attention-triage.js";
+import { threadAddress } from "../shared/topic-thread-key.js";
+import { isYourMoveShown } from "../shared/your-move.js";
+import { getUserVisibleSessionNotifications } from "./bridge/session-notification-controller.js";
+import { openYourMoveMarks, yourMoveKey } from "./bridge/your-move.js";
+import type { SessionNotification } from "./session-types.js";
+
+export interface AttentionListSession {
+  sessionId: string;
+  sessionNum: number | null;
+  name: string;
+  isLeader: boolean;
+  herded: boolean;
+  session: any;
+  /** The thread's title (quest title or thread name), when known. */
+  titleOf: (threadKey: string) => string;
+}
+
+interface Place {
+  entry: Omit<AttentionListEntry, "lane" | "label">;
+  key: string;
+  arrivedAt: number;
+  triage?: AttentionTriage;
+}
+
+/** Every place across `sessions`, in the assistant order. */
+export function buildAttentionList(sessions: readonly AttentionListSession[], now = Date.now()): AttentionListEntry[] {
+  const places = sessions.flatMap((source) => sessionPlaces(source, now));
+  const byKey = new Map(places.map((place) => [place.key, place]));
+  const ordered = orderAttentionPlaces(
+    places.map((place) =>
+      attentionPlaceFacts({
+        key: place.key,
+        kind: place.entry.kind,
+        since: place.entry.since,
+        arrivedAt: place.arrivedAt,
+        ...(place.triage ? { triage: place.triage } : {}),
+        noScribe: place.entry.ref === null,
+      }),
+    ),
+    now,
+  );
+  return ordered.map(({ key, lane, label }) => ({ ...byKey.get(key)!.entry, lane, ...(label ? { label } : {}) }));
+}
+
+function sessionPlaces(source: AttentionListSession, now: number): Place[] {
+  const { session, isLeader } = source;
+  const triage: Record<string, AttentionTriage> = (isLeader && session.state?.leaderTriage) || {};
+  const visible = getUserVisibleSessionNotifications(session).filter((notification) => !notification.done);
+  const base = { sessionId: source.sessionId, sessionNum: source.sessionNum, sessionName: source.name };
+  const places: Place[] = [];
+  const threadPlaces = new Map<string, Place>();
+  const questionThreads = new Set<string>();
+  const notNow = (item?: AttentionTriage) => (item?.notNowCount ? { notNowCount: item.notNowCount } : {});
+
+  if (!source.herded) {
+    for (const notification of visible) {
+      if (notification.category !== "needs-input" || notification.muted) continue;
+      const thread = isLeader ? ownerKey(notification) : null;
+      if (thread) questionThreads.add(thread);
+      places.push({
+        key: `question:${source.sessionId}:${notification.id}`,
+        entry: {
+          ...base,
+          kind: "question",
+          thread: thread ? threadAddress(thread) : null,
+          title: notification.summary ?? "",
+          ref: isLeader ? notification.id : null,
+          since: notification.timestamp,
+          ...notNow(triage[notification.id]),
+        },
+        arrivedAt: notification.timestamp,
+        ...(triage[notification.id] ? { triage: triage[notification.id] } : {}),
+      });
+    }
+  }
+  if (!isLeader) return places;
+
+  const threadPlace = (thread: string, kind: AttentionPlaceKind, at: number) => {
+    const existing = threadPlaces.get(thread);
+    if (existing) {
+      existing.entry.since = Math.min(existing.entry.since, at);
+      existing.arrivedAt = Math.max(existing.arrivedAt, at);
+      return;
+    }
+    const place: Place = {
+      key: `thread:${source.sessionId}:${thread}`,
+      entry: {
+        ...base,
+        kind,
+        thread: threadAddress(thread),
+        title: source.titleOf(thread),
+        ref: thread,
+        since: at,
+        ...notNow(triage[thread]),
+      },
+      arrivedAt: at,
+      ...(triage[thread] ? { triage: triage[thread] } : {}),
+    };
+    threadPlaces.set(thread, place);
+    places.push(place);
+  };
+
+  for (const notification of visible) {
+    if (notification.category !== "review") continue;
+    const thread = ownerKey(notification);
+    if (notification.urgent) {
+      places.push({
+        key: `urgent:${source.sessionId}:${notification.id}`,
+        entry: {
+          ...base,
+          kind: "urgent",
+          thread: threadAddress(thread),
+          title: notification.summary ?? source.titleOf(thread),
+          ref: thread,
+          since: notification.timestamp,
+        },
+        arrivedAt: notification.timestamp,
+      });
+      continue;
+    }
+    if (!questionThreads.has(thread)) threadPlace(thread, "unread", notification.timestamp);
+  }
+  for (const [rawKey, monitor] of Object.entries(session.state?.threadMonitoring?.threads ?? {}) as Array<
+    [string, { pending?: { timestamp: number; reminder?: boolean } | null }]
+  >) {
+    const thread = yourMoveKey(rawKey);
+    if (!monitor.pending || !thread || questionThreads.has(thread) || threadPlaces.has(thread)) continue;
+    threadPlace(thread, monitor.pending.reminder ? "reminder" : "watched", monitor.pending.timestamp);
+  }
+  const reminders: Record<string, unknown> = session.state?.leaderThreadReminders ?? {};
+  for (const [thread, mark] of Object.entries(openYourMoveMarks(session))) {
+    if (!isYourMoveShown(mark, now) || reminders[thread] || questionThreads.has(thread)) continue;
+    const existing = threadPlaces.get(thread);
+    if (existing) {
+      existing.entry.yourMove = mark.note;
+      continue;
+    }
+    threadPlace(thread, "your-move", mark.setAt);
+    threadPlaces.get(thread)!.entry.yourMove = mark.note;
+  }
+  return places;
+}
+
+function ownerKey(notification: SessionNotification): string {
+  return yourMoveKey(notification.threadKey?.trim() || notification.questId || "main") ?? "main";
+}

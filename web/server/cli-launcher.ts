@@ -26,7 +26,7 @@ import {
 } from "./cli-launcher-instructions.js";
 import { MissingCodexBinaryError, prepareCodexSpawn } from "./cli-launcher-codex.js";
 import { machineSettingsFor } from "./remote-host/machine-settings.js";
-import { scribeContextLimitFor } from "./settings-manager.js";
+import { getSettings, scribeContextLimitFor } from "./settings-manager.js";
 import { onMachine } from "./remote-host/host-operations.js";
 import { ensureQuestJourneyPhaseDataForCwd } from "./quest-journey-phases.js";
 import type { HostLinkManager, RemoteProcess, RemoteSpawnOptions } from "./remote-host/host-link-manager.js";
@@ -279,6 +279,7 @@ export class CliLauncher {
       leaderNum: leader?.sessionNum ?? null,
       leaderName: (leader && this.scribeLeaderName?.(leaderId)) || leader?.name || leaderId.slice(0, 8),
       space: leader?.memorySessionSpaceSlug ?? this.getMemorySessionSpaceSlug(),
+      assistantOrder: getSettings().assistantOrderEnabled === true,
     });
   }
 

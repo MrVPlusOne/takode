@@ -53,9 +53,9 @@ export function yourMoveKey(threadKey: string): string | null {
 }
 
 /**
- * The Scribe marks a thread as the user's move. The mark points at the thread's newest result. It is
- * refused when the user already replied or commented in the thread after that result, or ended a mark
- * on that same result: the Scribe works a few minutes behind the user.
+ * The Scribe marks a thread as the user's move. The mark points at the result it is about (see
+ * `newestResult`). It is refused when the user already replied or commented in the thread after that
+ * result, or ended a mark on that same result: the Scribe works a few minutes behind the user.
  */
 export function setYourMove(
   session: SessionLike,
@@ -208,17 +208,31 @@ function hasOpenQuestion(session: SessionLike, key: string): boolean {
   );
 }
 
-/** The thread's newest result the user was shown as unread (answer, report, finished quest). */
+/**
+ * The result a mark is about: the thread's newest result the user was shown as unread, except that
+ * a finished quest gives way to the answer or report before it that the user has not replied to
+ * yet. A quest finishing right after the leader's answer must not take the answer's place: opening
+ * the mark showed "quest complete" instead of the answer that asks for the decision.
+ */
 function newestResult(session: SessionLike, key: string): { messageId?: string; timestamp: number } | null {
-  let newest: SessionNotification | null = null;
-  for (const notification of (session.notifications ?? []) as SessionNotification[]) {
-    if (notification.category !== "review") continue;
-    const owner = notification.threadKey?.trim() || notification.questId || "main";
-    if (yourMoveKey(owner) !== key) continue;
-    if (!newest || notification.timestamp > newest.timestamp) newest = notification;
-  }
+  const isCompletion = (notification: SessionNotification) => notification.unreadReason === "quest-complete";
+  const results = ((session.notifications ?? []) as SessionNotification[])
+    .filter(
+      (notification) =>
+        notification.category === "review" &&
+        yourMoveKey(notification.threadKey?.trim() || notification.questId || "main") === key,
+    )
+    .sort((left, right) => right.timestamp - left.timestamp);
+  const newest = results[0];
   if (!newest) return null;
-  return { timestamp: newest.timestamp, ...(newest.messageId ? { messageId: newest.messageId } : {}) };
+  const history = session.messageHistory ?? [];
+  const decision = isCompletion(newest)
+    ? results.find(
+        (notification) => !isCompletion(notification) && !userRespondedSince(history, key, notification.timestamp),
+      )
+    : undefined;
+  const result = decision ?? newest;
+  return { timestamp: result.timestamp, ...(result.messageId ? { messageId: result.messageId } : {}) };
 }
 
 /** Whether the user wrote in the thread, or commented on one of its messages, after `since`. */

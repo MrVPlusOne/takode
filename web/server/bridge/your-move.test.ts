@@ -77,6 +77,27 @@ describe("Your move marks", () => {
     });
   });
 
+  it("points at the answer, not at the quest that finished a minute after it", () => {
+    // Leaders close a quest right after its final answer: the mark must open the answer that asks
+    // for the decision, not the quest-complete notice (Dec 18 deep brainstorm, bug in the old rule).
+    const session = leader();
+    const d = deps();
+    result(session, "q-7", "answer", 1_000);
+    result(session, "q-7", "completion", 1_060);
+    session.notifications.at(-1)!.unreadReason = "quest-complete";
+    setYourMove(session, { threadKey: "q-7", note: "Decide whether to scale it up", now: 2_000 }, d);
+    expect(openYourMoveMarks(session)["q-7"]).toMatchObject({ messageId: "answer" });
+
+    // An answer the user already replied to is settled: the completion after their reply stands alone.
+    const replied = leader();
+    result(replied, "q-8", "answer", 1_000);
+    replied.messageHistory.push(userMessage("q-8", 1_030));
+    result(replied, "q-8", "completion", 1_060);
+    replied.notifications.at(-1)!.unreadReason = "quest-complete";
+    setYourMove(replied, { threadKey: "q-8", note: "Try the build", now: 2_000 }, d);
+    expect(openYourMoveMarks(replied)["q-8"]).toMatchObject({ messageId: "completion" });
+  });
+
   it("refuses a mark the user already answered, and one on a result they marked Done", () => {
     // The Scribe hears of a result minutes later: a reply in the thread since then means the
     // user already took their move.

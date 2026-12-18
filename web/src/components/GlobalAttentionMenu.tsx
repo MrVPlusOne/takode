@@ -5,18 +5,29 @@ import { createPortal } from "./conversation-portal.js";
 import { useGlobalNeedsInputEntries } from "../hooks/useGlobalNeedsInputEntries.js";
 import { useAttentionCue } from "../utils/attention-cue.js";
 import { useNextAttention, useTrackedNotifyMeEntries } from "../hooks/useNextAttention.js";
+import { attentionListOrder, useRecordAssistantOrder } from "../hooks/useOrderedAttention.js";
 import { useStore } from "../store.js";
 import { useAttentionThreadTitles, type AttentionThreadTitles } from "../hooks/useAttentionThreadTitles.js";
 import { useShallow } from "zustand/react/shallow";
 import {
   attentionPlaceIndex,
+  attentionPlaceKey,
   buildAttentionBacklog,
   countAttentionPlaces,
   collectThreadReminders,
   type AttentionBacklog,
   type NextAttentionItem,
 } from "../utils/next-attention.js";
-import { AttentionItemRow, AttentionItemSections } from "./AttentionItemRows.js";
+import {
+  AttentionItemRow,
+  AttentionItemSections,
+  attentionSectionGroups,
+  type AttentionGroup,
+} from "./AttentionItemRows.js";
+import type { AssistantRowInfo } from "./AttentionAssistantParts.js";
+import { ATTENTION_LANE_TITLE, ATTENTION_LANES } from "../../shared/attention-order.js";
+import type { AssistantAttention } from "../utils/assistant-attention.js";
+import type { AttentionListOrder } from "../hooks/useOrderedAttention.js";
 import {
   AttentionKindIcon,
   BellIcon,
@@ -44,7 +55,8 @@ export const ATTENTION_NEXT_EVENT = "takode:attention-next";
  * without a count; with nothing at all it is hidden. `compact` is the phone top bar's larger form.
  */
 export function GlobalAttentionMenu({ compact = false }: { compact?: boolean }) {
-  const { queue, next, goNext, open: openItem } = useNextAttention();
+  const attention = useNextAttention();
+  const { queue, byType, next, goNext, open: openItem } = attention;
   const { mutedEntries } = useGlobalNeedsInputEntries();
   const notifyMe = useNotifyMeSummary();
   const [open, setOpen] = useState(false);
@@ -108,15 +120,16 @@ export function GlobalAttentionMenu({ compact = false }: { compact?: boolean }) 
 
   // While a question is open the pill counts only questions, so amber with a
   // large number never hides that just one needs an answer. The list still has everything.
-  const topKind = queue[0] ? attentionKindOf(queue[0]) : undefined;
+  // The pill follows today's order in both order modes: the assistant order never changes its colour.
+  const topKind = byType[0] ? attentionKindOf(byType[0]) : undefined;
   // Otherwise it counts places (a topic with three new answers is one), not messages.
-  const questions = queue.filter((item) => item.kind === "needs-input");
-  const count = topKind === "needs-input" ? questions.length : countAttentionPlaces(queue);
+  const questions = byType.filter((item) => item.kind === "needs-input");
+  const count = topKind === "needs-input" ? questions.length : countAttentionPlaces(byType);
   // Something new plays a brief cue (Jiayi, Nov 3), as in the side column: a new question rings the
   // bell; more answers pop the count. A thread becoming the user's move counts but stays quiet.
   const newestAt = (items: readonly { timestamp: number }[]) => Math.max(0, ...items.map((item) => item.timestamp));
   const questionCue = useAttentionCue(questions.length, newestAt(questions));
-  const countCue = useAttentionCue(count, newestAt(queue.filter((item) => item.kind !== "your-move")));
+  const countCue = useAttentionCue(count, newestAt(byType.filter((item) => item.kind !== "your-move")));
 
   return (
     <>
@@ -146,6 +159,7 @@ export function GlobalAttentionMenu({ compact = false }: { compact?: boolean }) 
             openItem(item);
             setOpen(false);
           }}
+          order={attentionListOrder(attention)}
         />
       )}
     </>
@@ -247,6 +261,7 @@ export function AttentionListPanel({
   sessionsOverride,
   threadsOverride,
   inline = false,
+  order,
 }: {
   items: readonly NextAttentionItem[];
   nextKey: string | null;
@@ -272,6 +287,8 @@ export function AttentionListPanel({
   }>;
   threadsOverride?: AttentionThreadTitles;
   inline?: boolean;
+  /** The order switch and, in the assistant order, its lanes and Not now. Without it, today's sections. */
+  order?: AttentionListOrder;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const sdkSessions = useStore((s) => s.sdkSessions);
@@ -331,6 +348,8 @@ export function AttentionListPanel({
     return () => document.removeEventListener("keydown", onKey);
   }, [inline, onClose]);
 
+  useRecordAssistantOrder(order, items, session ? "attention-here" : "attention");
+
   // Counts are places, as on the pill; Next still steps through every message inside a place.
   const placeCount = countAttentionPlaces(items);
   const panel = (
@@ -354,6 +373,7 @@ export function AttentionListPanel({
           {items.length > 0 && <span className="ml-1 text-[11px] font-normal text-cc-muted">({placeCount})</span>}
         </h2>
         <div className="flex items-center gap-1.5">
+          {order && <NotNowNextButton order={order} />}
           {nextPosition !== null && (
             <button
               type="button"
@@ -391,8 +411,12 @@ export function AttentionListPanel({
       <div className="flex-1 overflow-y-auto" data-ui-list={session ? "attention-here" : "attention"}>
         {items.length === 0 && <p className="px-3 py-3 text-[12px] text-cc-muted">Nothing needs attention.</p>}
         <AttentionItemSections
-          items={items}
-          kinds={ATTENTION_SECTIONS}
+          groups={
+            order?.mode === "assistant"
+              ? assistantLaneGroups(items, order.assistant)
+              : attentionSectionGroups(items, ATTENTION_SECTIONS)
+          }
+          assistFor={order?.mode === "assistant" ? (item) => assistFor(item, order) : undefined}
           onOpen={onOpen}
           nextKey={nextKey}
           sessionLabelFor={rowProps.sessionLabelFor}
@@ -429,6 +453,47 @@ export function AttentionListPanel({
 }
 
 const QUIET_TONE = { text: "text-cc-muted", border: "border-cc-border", bg: "bg-transparent" };
+
+/** The assistant order's lanes, each with its items in queue order. */
+function assistantLaneGroups(items: readonly NextAttentionItem[], assistant: AssistantAttention): AttentionGroup[] {
+  return ATTENTION_LANES.map((lane) => ({
+    id: lane,
+    title: ATTENTION_LANE_TITLE[lane],
+    ariaLabel: `${ATTENTION_LANE_TITLE[lane]}: waiting on you`,
+    items: items.filter((item) => assistant.places.get(attentionPlaceKey(item))?.lane === lane),
+  }));
+}
+
+function assistFor(item: NextAttentionItem, order: AttentionListOrder): AssistantRowInfo | undefined {
+  const place = order.assistant.places.get(attentionPlaceKey(item));
+  if (!place) return undefined;
+  return { place, ...(place.ref ? { onNotNow: () => order.onNotNow(item) } : {}) };
+}
+
+/**
+ * In the assistant order, beside Next: Not now for the item last opened, then the next step. Absent
+ * until an item that can be put off (a leader's) was opened.
+ */
+function NotNowNextButton({ order }: { order: AttentionListOrder }) {
+  const canPutOff =
+    order.mode === "assistant" &&
+    !!order.current &&
+    !!order.onNotNowAndNext &&
+    !!order.assistant.places.get(attentionPlaceKey(order.current))?.ref;
+  if (!canPutOff) return null;
+  return (
+    <button
+      type="button"
+      onClick={order.onNotNowAndNext}
+      aria-label="Not now: move the item you opened behind the rest of its group, then go to the next"
+      data-testid="attention-not-now-next"
+      className="inline-flex items-center gap-1 rounded-full border border-cc-border px-2 py-0.5 text-[11px] font-medium text-cc-fg transition-colors hover:bg-cc-hover cursor-pointer"
+    >
+      Not now
+      <NextChevron className="h-3 w-3" />
+    </button>
+  );
+}
 
 interface BacklogRowProps {
   sessionLabelFor: (item: NextAttentionItem) => string | undefined;

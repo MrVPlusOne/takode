@@ -11,6 +11,7 @@ import {
 import { THREAD_MONITORING_PROJECTION } from "../../shared/thread-monitoring.js";
 import { getSyncedProjectionValue } from "../store-synced-projections.js";
 import { useSessionAttention, type SessionAttentionPreview } from "../hooks/useSessionAttention.js";
+import { attentionListOrder, type AttentionListOrder } from "../hooks/useOrderedAttention.js";
 import { useAttentionTopicOf, useTrackedNotifyMeEntries } from "../hooks/useNextAttention.js";
 import {
   attentionPlaceIndex,
@@ -373,6 +374,7 @@ export function NotificationChip({
             close();
           }}
           onClose={close}
+          order={attentionPreview ? undefined : attentionListOrder(attention)}
         />
       )}
     </>
@@ -393,6 +395,7 @@ function SessionAttentionList({
   onNext,
   onOpen,
   onClose,
+  order,
 }: {
   sessionId: string;
   chip: HTMLElement | null;
@@ -402,6 +405,7 @@ function SessionAttentionList({
   onNext: () => void;
   onOpen: (item: NextAttentionItem) => void;
   onClose: () => void;
+  order?: AttentionListOrder;
 }) {
   const source = useStore(
     useShallow((s) => ({
@@ -447,6 +451,7 @@ function SessionAttentionList({
       onNext={onNext}
       onOpen={onOpen}
       session={{ topicFor: (item) => topicOf(item.sessionId, item.threadKey)?.name, position }}
+      order={order}
     />
   );
 }

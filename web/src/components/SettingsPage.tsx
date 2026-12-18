@@ -52,6 +52,7 @@ import {
   SettingsPhoneAlertRules,
   SettingsPushoverSection,
 } from "./SettingsPhoneAlertsSection.js";
+import { SettingsAssistantOrderSection } from "./SettingsAssistantOrderSection.js";
 import { SettingsSessionDataSection } from "./SettingsSessionDataSection.js";
 import { SettingsQuestQuizzesToggle } from "./SettingsQuestQuizzesToggle.js";
 import { SettingsSessionNamerSection } from "./SettingsSessionNamerSection.js";
@@ -944,6 +945,7 @@ export function SettingsPage({
                   />
                 )}
               </SettingsSubsection>
+              <SettingsAssistantOrderSection hidden={settingsSearch.rowHidden("notifications", "needs-attention")} />
               <SettingsPhoneAlertRules
                 settings={loadedSettings}
                 hidden={settingsSearch.rowHidden("notifications", "phone-alerts")}

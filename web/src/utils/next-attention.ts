@@ -104,6 +104,8 @@ export interface AttentionCursor {
   key: string;
   /** The item's place in queue order, compared element by element. */
   place: readonly (number | string)[];
+  /** The item's session and thread: a thread just read and now the user's move isn't the next step. */
+  thread?: string;
 }
 
 export function buildNextAttentionQueue(input: {
@@ -339,7 +341,21 @@ export function countNewThings(items: readonly NextAttentionItem[]): number {
 }
 
 export function attentionCursorFor(item: NextAttentionItem): AttentionCursor {
-  return { key: item.key, place: placeOf.get(item) ?? queuePlace(item) };
+  return {
+    key: item.key,
+    place: placeOf.get(item) ?? queuePlace(item),
+    thread: coverageKey(item.sessionId, item.threadKey),
+  };
+}
+
+/**
+ * A copy of `item` at another place, for a queue in another order (the assistant order): the
+ * navigators' cursor then walks that order. The copy keeps the item's key.
+ */
+export function placedAttentionItem(item: NextAttentionItem, place: readonly (number | string)[]): NextAttentionItem {
+  const copy = { ...item };
+  placeOf.set(copy, place);
+  return copy;
 }
 
 function compareQueuePlace(a: AttentionCursor, b: AttentionCursor): number {
@@ -376,8 +392,20 @@ export function pickAttentionAfter(
   cursor: AttentionCursor | null,
 ): { item: NextAttentionItem; position: number } | null {
   if (queue.length === 0) return null;
-  const index = cursor ? queue.findIndex((item) => compareQueuePlace(attentionCursorFor(item), cursor) > 0) : 0;
-  const position = index >= 0 ? index : 0;
+  // The thread just opened, read and now the user's move (the assistant order keeps it in place):
+  // stepping on must not open it again.
+  const justOpened = (item: NextAttentionItem) =>
+    item.kind === "your-move" && !!cursor?.thread && coverageKey(item.sessionId, item.threadKey) === cursor.thread;
+  const index = cursor
+    ? queue.findIndex((item) => compareQueuePlace(attentionCursorFor(item), cursor) > 0 && !justOpened(item))
+    : 0;
+  const position =
+    index >= 0
+      ? index
+      : Math.max(
+          0,
+          queue.findIndex((item) => !justOpened(item)),
+        );
   return { item: queue[position]!, position };
 }
 

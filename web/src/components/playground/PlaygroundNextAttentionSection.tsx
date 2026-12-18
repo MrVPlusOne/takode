@@ -14,6 +14,8 @@ import { YourMoveNoteHeader } from "../YourMoveRows.js";
 import { TurnThreadStatusFooter } from "../MessageFeedThreadStatus.js";
 import type { LeaderThreadStatus } from "../../../shared/thread-status-marker.js";
 import type { YourMoveItem } from "../../utils/your-move.js";
+import type { AttentionTriage } from "../../../shared/attention-triage.js";
+import { assistantAttentionOrder } from "../../utils/assistant-attention.js";
 
 const NOW = Date.now();
 const SESSIONS = [
@@ -249,6 +251,66 @@ function InteractiveAttentionList() {
   );
 }
 
+/**
+ * The Scribes' labels for the realistic queue, as a leader's tab projection carries them: a
+ * question that needs reading, a one-line decision (the Your move roadmap), an errand with a stated
+ * time today, and an unread thread judged before its newest answer (so it sorts as new again).
+ */
+const PLAYGROUND_TRIAGE: Record<string, AttentionTriage> = {
+  "n-1": { label: { effort: "think", waits: "agent", step: "Compare the three chip styles in the report", at: NOW } },
+  "q-3518": { label: { effort: "quick", waits: "next", step: "Say which milestone goes first", at: NOW } },
+  "q-3490": {
+    label: { effort: "think", waits: "next", step: "Read the brainstorm's summary of plans A and C", at: NOW },
+    notNowAt: NOW - 60_000,
+    notNowCount: 1,
+  },
+  "q-2415": {
+    label: { effort: "errand", waits: "person", step: "Post the drafted note", at: NOW, by: NOW + 2 * 3_600_000 },
+  },
+  main: {
+    label: { effort: "quick", waits: "none", step: "Restart when convenient", at: NOW, through: NOW - 30 * 60_000 },
+  },
+};
+
+/** The same list in the assistant order (the setting on): lanes, each row's next step and Not now. */
+function AssistantOrderList() {
+  const assistant = assistantAttentionOrder(
+    QUEUE,
+    {
+      has: (sessionId) => sessionId === "playground-attention-leader",
+      triage: (_sessionId, ref) => PLAYGROUND_TRIAGE[ref],
+    },
+    NOW,
+  );
+  const items = assistant.queue;
+  return (
+    <div className="max-w-md">
+      <AttentionListPanel
+        inline
+        items={items}
+        nextKey={items[0]?.key ?? null}
+        nextPosition={1}
+        onClose={() => {}}
+        onNext={() => {}}
+        onOpen={() => {}}
+        sessionsOverride={SESSIONS}
+        threadsOverride={{
+          titleFor: (_sessionId, threadKey) => QUEST_TITLES[threadKey],
+          hasThreadTabs: (sessionId) => sessionId === "playground-attention-leader",
+        }}
+        order={{
+          mode: "assistant",
+          assistant,
+          byType: QUEUE,
+          onNotNow: () => {},
+          current: items[0],
+          onNotNowAndNext: () => {},
+        }}
+      />
+    </div>
+  );
+}
+
 /** Phone top bar mock: ≡, two-line identity and the attention list. */
 function PhoneTopBar() {
   return (
@@ -323,6 +385,9 @@ export function PlaygroundNextAttentionSection() {
           </Card>
           <Card label="Attention list with Next (click Next to walk it)">
             <InteractiveAttentionList />
+          </Card>
+          <Card label="Assistant order (Settings > Notifications): Now (an urgent answer, a due reminder, a stated time today), then Quick, Errands and Think from the Scribes' labels, a place just arrived at the top of Quick; each row's next step, the Your move badge, Not now in the row's menu and beside Next">
+            <AssistantOrderList />
           </Card>
           <Card label="Phone width: an unread thread that is also Your move shows once, under Unread, with a Your move line (long-press for Clear Your move); a read one sits in Your move">
             <div className="w-[390px] max-w-full">

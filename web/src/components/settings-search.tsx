@@ -165,6 +165,11 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
         subsection: "browser",
       },
       {
+        id: "assistant-order",
+        text: "Assistant Order needs attention list sort Scribe labels quick errands think not now",
+        subsection: "needs-attention",
+      },
+      {
         id: "phone-event-types",
         text: "Phone alert event types needs user input ready for review notify me errors filters",
         subsection: "phone-alerts",

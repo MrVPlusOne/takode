@@ -81,16 +81,44 @@ export function YourMoveIcon({ className = "h-3.5 w-3.5" }: { className?: string
  * put it under the row that already stands for the thread, and a leader's thread group lists under
  * the thread's row.
  */
-export function YourMoveLine({ note, testId }: { note: string; testId: string }) {
+/**
+ * The quiet "Your move" line a row carries when its thread is also the user's move. `prominent` (the
+ * assistant order) shows it as a tinted badge: the user rarely noticed the quiet line.
+ */
+export function YourMoveLine({
+  note,
+  testId,
+  prominent = false,
+}: {
+  note: string;
+  testId: string;
+  prominent?: boolean;
+}) {
   return (
     <span
       className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] text-cc-fg/75"
       title={`Your move: ${note}`}
       data-testid={testId}
     >
-      <YourMoveIcon className="h-3 w-3 shrink-0" />
-      <span className="shrink-0 font-medium">Your move</span>
-      <span className="min-w-0 truncate">· {note}</span>
+      {prominent ? <YourMoveBadge /> : <YourMoveIcon className="h-3 w-3 shrink-0" />}
+      {!prominent && <span className="shrink-0 font-medium">Your move</span>}
+      <span className="min-w-0 truncate">
+        {prominent ? "" : "· "}
+        {note}
+      </span>
+    </span>
+  );
+}
+
+/** A tinted "Your move" badge, for rows in the assistant order. */
+export function YourMoveBadge() {
+  return (
+    <span
+      className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-cc-primary/15 px-1.5 py-px text-[10px] font-semibold text-cc-primary"
+      data-testid="your-move-badge"
+    >
+      <YourMoveIcon className="h-2.5 w-2.5" />
+      Your move
     </span>
   );
 }
@@ -159,4 +187,12 @@ export function formatRelativeTime(ts: number): string {
   if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
   if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`;
   return `${Math.floor(diff / 86_400_000)}d ago`;
+}
+
+/** "40m", "5h", "2d". */
+export function waitedText(ms: number): string {
+  const hours = Math.floor(ms / 3_600_000);
+  if (hours < 1) return `${Math.max(1, Math.floor(ms / 60_000))}m`;
+  if (hours < 48) return `${hours}h`;
+  return `${Math.floor(hours / 24)}d`;
 }

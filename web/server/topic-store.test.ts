@@ -6,14 +6,8 @@ import type { BrowserIncomingMessage } from "./session-types.js";
 import type { QuestmasterTask } from "./quest-types.js";
 import { questSources } from "./quest-source-index.js";
 import { CHANGE_SHOWN_MS, TopicStore, pageSummary } from "./topic-store.js";
-import {
-  PAGE_FORMAT,
-  TopicService,
-  historyMessageText,
-  pageImages,
-  type TopicLeaderInfo,
-  type TopicSessionLike,
-} from "./topic-service.js";
+import { PAGE_FORMAT, TopicService, pageImages, type TopicLeaderInfo, type TopicSessionLike } from "./topic-service.js";
+import { historyMessageText } from "./history-text.js";
 import { TOPIC_TENTATIVE_MS, type TopicRenameSuggestion } from "../shared/library-topics.js";
 
 /**
@@ -444,7 +438,7 @@ const LEADERS = {
   },
 };
 
-async function setupService() {
+async function setupService(options: { assistantOrder?: boolean } = {}) {
   vi.useFakeTimers({ now: NOW, toFake: ["setTimeout", "clearTimeout", "Date"] });
   const store = await newStore();
   const leader: TopicSessionLike = { id: "leader", messageHistory: [], state: { treeGroupId: "acme-group" } };
@@ -520,6 +514,7 @@ async function setupService() {
       [...files].flatMap(([path, mtimeMs]) =>
         path.slice(0, path.lastIndexOf("/")) === folder ? [{ path, mtimeMs }] : [],
       ),
+    assistantOrder: () => options.assistantOrder === true,
     now: () => Date.now(),
   });
   return {
@@ -1127,6 +1122,67 @@ describe("topic service", () => {
     // Asked once: they leave the store.
     expect(store.resultsToLine("leader")).toEqual([]);
   });
+  it("sends a new question to label by itself, once, and lets unlabelled marks ride along", async () => {
+    // The assistant order of the Needs attention list (on): the Scribe labels its leader's questions,
+    // which it never saw before. A new question goes like other news from the leader; a marked
+    // thread without a label only rides along with the next message.
+    const { service, injected, store, leader } = await setupService({ assistantOrder: true });
+    const scribe = await enable(service, store, "leader");
+    injected.length = 0;
+    leader.notifications = [
+      {
+        id: "n-4",
+        category: "needs-input",
+        summary: "Ship T7 tonight?",
+        timestamp: Date.now(),
+        messageId: null,
+        threadKey: "q-1",
+        questions: [{ prompt: "Ship it?", suggestedAnswers: ["Yes", "Wait"] }],
+        done: false,
+      },
+    ];
+    leader.state.leaderYourMove = { "q-2": { note: "Choose a milestone", setAt: Date.now() } };
+    service.questionArrived("leader");
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(injected).toHaveLength(1);
+    expect(injected[0]!.text).toContain(
+      "Questions your leader asked the user (label each by its ref):\n- n-4 in q-1: Ship T7 tonight?",
+    );
+    expect(injected[0]!.text).toContain(
+      "Threads waiting on the user without a label (label each):\n- q-2: Your move: Choose a milestone",
+    );
+    await service.scribeTurnEnded(scribe);
+    // Listed once: left unlabelled, they don't wake the Scribe again.
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(injected).toHaveLength(1);
+  });
+
+  it("leaves the Scribe out of labelling while the assistant order is off", async () => {
+    // Off (the default), the Scribe works as before the assistant order: a question wakes nothing,
+    // and a result's message asks for its Home line and mark only.
+    const { service, injected, store, leader } = await setupService();
+    await enable(service, store, "leader");
+    injected.length = 0;
+    leader.notifications = [
+      {
+        id: "n-4",
+        category: "needs-input",
+        summary: "Ship T7 tonight?",
+        timestamp: Date.now(),
+        messageId: null,
+        threadKey: "q-1",
+        done: false,
+      },
+    ];
+    service.questionArrived("leader");
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(injected).toHaveLength(0);
+    service.resultArrived({ leaderId: "leader", threadKey: "q-1", kind: "answer", text: "T7 is live." });
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(injected).toHaveLength(1);
+    expect(injected[0]!.text).not.toContain("label");
+  });
+
   it("sends a result on its own, with the user's request it answers, and lists open Your move marks", async () => {
     // A result was only news when other events came along, so a lone report (the game-dev roadmap,
     // Dec 8) waited for something else to happen before its Scribe saw it. Now it goes by itself,
