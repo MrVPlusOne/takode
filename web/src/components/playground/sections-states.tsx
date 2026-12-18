@@ -10,6 +10,7 @@ import { HighlightedText } from "../HighlightedText.js";
 import { VoiceLevelWaveform, VoiceRecordingStatus } from "../VoiceRecordingStatus.js";
 import { PlaygroundMicrophonePicker } from "./PlaygroundMicrophonePicker.js";
 import { AlternateVoiceRerunOffer } from "../AlternateVoiceRerunOffer.js";
+import { VoiceCleanupBanner } from "../ComposerStatusBlocks.js";
 import type { CreationProgressEvent } from "../../types.js";
 import { MOCK_SESSION_ID, MOCK_SUBAGENT_TOOL_ITEMS, MOCK_TOOL_GROUP_ITEMS } from "./fixtures.js";
 import { PlaygroundSideColumnTabs } from "./PlaygroundSideColumnTabs.js";
@@ -546,6 +547,21 @@ export function PlaygroundStateSections() {
                     </div>
                   </div>
                 </div>
+              </div>
+            </div>
+          </Card>
+          <div className="mt-4" />
+          <Card label="Cleaning up — Show raw transcript first">
+            <div className="border-t border-cc-border bg-cc-card px-4 py-3">
+              <div className="bg-cc-input-bg border border-cc-border rounded-[14px] overflow-hidden">
+                {/* The raw transcript is already in the box; the cleaned text replaces it when it arrives */}
+                <VoiceCleanupBanner />
+                <textarea
+                  readOnly
+                  value={"um so the context build was taking like five seconds after a restart\n[transcribed]"}
+                  rows={3}
+                  className="w-full px-4 pt-2 pb-2 text-sm bg-transparent resize-none text-cc-fg font-sans-ui"
+                />
               </div>
             </div>
           </Card>

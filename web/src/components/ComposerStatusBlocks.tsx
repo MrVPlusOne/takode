@@ -8,9 +8,33 @@ import { AlternateVoiceRerunOffer } from "./AlternateVoiceRerunOffer.js";
 import { useStore } from "../store.js";
 import type { AlternateVoiceRerun, VoiceLevelSample } from "./composer-voice-types.js";
 
+/**
+ * Shown while the raw transcript sits in the draft and its cleaned text is on the way (Show raw
+ * transcript first). It stands out from the small phase line: the text below is about to change, and
+ * editing it now keeps the user's version instead of the cleanup.
+ */
+export function VoiceCleanupBanner() {
+  return (
+    <div
+      role="status"
+      className="mx-3 mt-2 flex items-center gap-2.5 rounded-lg border border-cc-primary/60 bg-cc-primary/15 px-3 py-2 text-xs"
+    >
+      <span
+        aria-hidden="true"
+        className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-cc-primary border-t-transparent"
+      />
+      <span className="min-w-0">
+        <span className="font-semibold text-cc-primary">Cleaning up the transcript…</span>{" "}
+        <span className="text-cc-fg/80">The raw text below will be replaced. Editing it keeps your version.</span>
+      </span>
+    </div>
+  );
+}
+
 export function ComposerStatusBlocks({
   isRecording,
   isTranscribing,
+  cleaningEarlyText = false,
   transcriptionPhase,
   volumeLevel,
   volumeHistory = [],
@@ -40,6 +64,8 @@ export function ComposerStatusBlocks({
 }: {
   isRecording: boolean;
   isTranscribing: boolean;
+  /** The raw transcript is in the draft and its cleaned text will replace it. */
+  cleaningEarlyText?: boolean;
   transcriptionPhase: string | null;
   volumeLevel: number;
   volumeHistory?: VoiceLevelSample[];
@@ -133,7 +159,8 @@ export function ComposerStatusBlocks({
           }
         />
       )}
-      {isTranscribing && !isRecording && (
+      {isTranscribing && !isRecording && cleaningEarlyText && <VoiceCleanupBanner />}
+      {isTranscribing && !isRecording && !cleaningEarlyText && (
         <div className="flex items-center gap-2 px-4 pt-2 text-[11px] text-cc-primary">
           <span className="w-2 h-2 rounded-full bg-cc-primary animate-pulse" />
           <span>

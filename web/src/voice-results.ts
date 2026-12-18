@@ -65,6 +65,17 @@ export function receivePendingVoiceResult(sessionId: string, pending: PendingVoi
   else void claim();
 }
 
+/**
+ * The draft with the raw transcript shown while the cleanup ran (`earlyText`) replaced by the cleaned
+ * `text`, or null when the draft no longer holds that raw text because the user changed or sent it.
+ * The last occurrence is replaced, since the transcript went in after anything the draft already held.
+ */
+export function replaceEarlyText(current: string, earlyText: string, text: string): string | null {
+  const at = current.lastIndexOf(earlyText);
+  if (at < 0) return null;
+  return current.slice(0, at) + text + current.slice(at + earlyText.length);
+}
+
 /** The draft text after inserting a transcript, tagged as transcribed when anything was said. */
 export function insertVoiceText(current: string, pending: Pick<PendingVoiceResult, "target" | "text">): string {
   const merged = mergeVoiceText(current, pending.target, pending.text);
@@ -109,5 +120,10 @@ export function applyRecoveredVoiceResult(sessionId: string, pending: PendingVoi
     });
     return;
   }
-  store.setComposerDraft(sessionId, { ...draft, text: insertVoiceText(current, pending), images: draft?.images ?? [] });
+  // The recording browser may have shown the raw transcript before it stopped (reloaded, suspended);
+  // when that text reached this draft, the cleaned text takes its place instead of following it.
+  const text =
+    (pending.earlyText ? replaceEarlyText(current, pending.earlyText, pending.text) : null) ??
+    insertVoiceText(current, pending);
+  store.setComposerDraft(sessionId, { ...draft, text, images: draft?.images ?? [] });
 }

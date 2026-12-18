@@ -1115,6 +1115,49 @@ describe("POST /api/transcribe", () => {
     expect(listQuests).toHaveBeenCalledTimes(1);
   });
 
+  it("sends the raw transcript ahead of the cleanup only when the setting is on and the browser asks", async () => {
+    // Show raw transcript first: the browser shows the raw text until the cleaned text replaces it,
+    // and the kept result remembers it so another browser can replace it too.
+    ensureBridgeSession(bridge, "session-1", { messageHistory: [] });
+    const target = JSON.stringify({ kind: "composer", baseText: "", selectionStart: 0, selectionEnd: 0 });
+    const dictate = async (requestId: string, earlyText: boolean) => {
+      vi.mocked(fetch)
+        .mockResolvedValueOnce(Response.json({ text: "ship et" }))
+        .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: "Ship it." } }] }));
+      const query = `mode=dictation&sessionId=session-1&requestId=${requestId}&draftTarget=${encodeURIComponent(target)}`;
+      const res = await app.request(`/api/transcribe?${query}${earlyText ? "&earlyText=1" : ""}`, {
+        method: "POST",
+        headers: { "Content-Type": "audio/wav", "X-Companion-Audio-Filename": "recording.wav" },
+        body: new Uint8Array([0x52, 0x49, 0x46, 0x46]),
+      });
+      const events = await parseSSE(res);
+      const progress = (bridge.broadcastToSession.mock.calls as Array<[string, Record<string, unknown>]>)
+        .map((call) => call[1])
+        .filter((msg) => msg.type === "transcription_progress" && msg.requestId === requestId);
+      return {
+        sttComplete: JSON.parse(events.find((event) => event.event === "stt_complete")!.data),
+        enhancing: progress.find((msg) => msg.phase === "enhancing"),
+        kept: bridge.getSession("session-1")?.drafts?.voiceResults?.[requestId],
+      };
+    };
+
+    mockVoiceSettings({ enhancementEnabled: true, showRawTranscriptFirst: true });
+    const shown = await dictate("voice-early-1", true);
+    expect(shown.sttComplete.earlyText).toBe("ship et");
+    expect(shown.enhancing?.earlyText).toBe("ship et");
+    expect(shown.kept).toEqual(expect.objectContaining({ text: "Ship it.", earlyText: "ship et" }));
+
+    // A browser that cannot show it (comments, answers) gets the usual flow.
+    const notAsked = await dictate("voice-early-2", false);
+    expect(notAsked.sttComplete.earlyText).toBeUndefined();
+    expect(notAsked.kept?.earlyText).toBeUndefined();
+
+    mockVoiceSettings({ enhancementEnabled: true, showRawTranscriptFirst: false });
+    const settingOff = await dictate("voice-early-3", true);
+    expect(settingOff.sttComplete.earlyText).toBeUndefined();
+    expect(settingOff.enhancing?.earlyText).toBeUndefined();
+  });
+
   it("broadcasts request-scoped progress through dictation enhancement", async () => {
     mockVoiceSettings({ enhancementEnabled: true });
     ensureBridgeSession(bridge, "session-1", {

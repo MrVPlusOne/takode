@@ -997,6 +997,8 @@ export function createSettingsRoutes(ctx: RouteContext) {
       baseUrl: typeof tc.baseUrl === "string" ? tc.baseUrl.trim() : current.baseUrl,
       enhancementEnabled:
         typeof tc.enhancementEnabled === "boolean" ? tc.enhancementEnabled : current.enhancementEnabled,
+      showRawTranscriptFirst:
+        typeof tc.showRawTranscriptFirst === "boolean" ? tc.showRawTranscriptFirst : current.showRawTranscriptFirst,
       enhancementModel: typeof tc.enhancementModel === "string" ? tc.enhancementModel.trim() : current.enhancementModel,
       customVocabulary:
         typeof tc.customVocabulary === "string" ? tc.customVocabulary.trim() : current.customVocabulary || "",

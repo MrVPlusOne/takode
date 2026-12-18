@@ -81,7 +81,7 @@ import {
 } from "./composer-voice-transcription-utils.js";
 
 import type { VoiceResultTarget } from "../../shared/voice-results.js";
-import { claimOwnVoiceResult, insertVoiceText, trackOwnVoiceRequest } from "../voice-results.js";
+import { claimOwnVoiceResult, insertVoiceText, replaceEarlyText, trackOwnVoiceRequest } from "../voice-results.js";
 
 export { ReplyChip } from "./ReplyChip.js";
 
@@ -231,6 +231,8 @@ export function Composer({
   const voiceShortcutTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [voiceCaptureMode, setVoiceCaptureMode] = useState<"dictation" | "edit" | "append">("dictation");
   const [failedTranscription, setFailedTranscription] = useState<FailedTranscription | null>(null);
+  /** The raw transcript is in the draft and the cleaned text will replace it (Show raw transcript first). */
+  const [cleaningEarlyText, setCleaningEarlyText] = useState(false);
   const preRecordingTextRef = useRef({ before: "", after: "" });
   const {
     isRecording,
@@ -460,6 +462,13 @@ export function Composer({
             : { kind: "composer", baseText: composerText, selectionStart: 0, selectionEnd: 0 };
     const releaseOwnRequest = trackOwnVoiceRequest(requestId);
     const currentComposerText = () => useStore.getState().composerDrafts.get(draftKey)?.text ?? "";
+    // With Show raw transcript first, the raw transcript waits in the draft until the result replaces it;
+    // when the user has changed or sent that text by then, their version stays.
+    let earlyText: string | undefined;
+    const placeVoiceText = (current: string, voiceTarget: VoiceResultTarget, text: string) =>
+      earlyText === undefined
+        ? insertVoiceText(current, { target: voiceTarget, text })
+        : (replaceEarlyText(current, earlyText, text) ?? current);
     const startedAt = nowMs();
     const startedAtTimestamp = Date.now();
     const frontendTimingEvents: VoiceTranscriptionFrontendTimingEvent[] = [];
@@ -543,6 +552,15 @@ export function Composer({
       onClientTiming: (timing: VoiceTranscriptionClientTiming) => {
         clientTiming = timing;
       },
+      ...(target && mode !== "edit"
+        ? {
+            onEarlyText: (raw: string) => {
+              earlyText = raw;
+              setText((current) => insertVoiceText(current, { target, text: raw }));
+              setCleaningEarlyText(true);
+            },
+          }
+        : {}),
     };
     const markApiResolved = () => {
       const apiResolvedAt = Date.now();
@@ -608,7 +626,7 @@ export function Composer({
         const needsSpace = before.length > 0 && !/\s$/.test(before);
         const separator = needsSpace ? " " : "";
         applyVoiceResult(() => {
-          if (target) setText((current) => insertVoiceText(current, { target, text: appendText }));
+          if (target) setText((current) => placeVoiceText(current, target, appendText));
           else {
             const appended = before + separator + appendText + after;
             setText(appendText.trim() ? addTranscriptionTag(appended) : appended);
@@ -634,7 +652,7 @@ export function Composer({
         markApiResolved();
         if (!(await claimOwnVoiceResult(sessionId, requestId, dictationResult))) return;
         applyVoiceResult(() => {
-          if (target) setText((current) => insertVoiceText(current, { target, text: transcript }));
+          if (target) setText((current) => placeVoiceText(current, target, transcript));
           else setText(transcript.trim() ? addTranscriptionTag(transcript) : transcript);
           setVoiceEditProposal(null);
           setAlternateVoiceRerun(null);
@@ -655,17 +673,20 @@ export function Composer({
         );
       } else {
         setVoiceError(message);
-        setFailedTranscription({
-          blob,
-          mode,
-          composerText,
-          cursorContext,
-          transcriptionThreadKey: contextThreadKey,
-          transcriptionThreadTitle: contextThreadTitle,
-        });
+        // A retry would insert the speech again next to the raw transcript already in the draft.
+        if (earlyText === undefined)
+          setFailedTranscription({
+            blob,
+            mode,
+            composerText,
+            cursorContext,
+            transcriptionThreadKey: contextThreadKey,
+            transcriptionThreadTitle: contextThreadTitle,
+          });
       }
     } finally {
       releaseOwnRequest();
+      setCleaningEarlyText(false);
       const completedAt = Date.now();
       const totalElapsedMs = Math.max(0, nowMs() - startedAt);
       setIsTranscribing(false);
@@ -1781,6 +1802,7 @@ export function Composer({
               <ComposerStatusBlocks
                 isRecording={isRecording}
                 isTranscribing={isTranscribing}
+                cleaningEarlyText={cleaningEarlyText}
                 transcriptionPhase={transcriptionPhase}
                 volumeLevel={volumeLevel}
                 volumeHistory={volumeHistory}

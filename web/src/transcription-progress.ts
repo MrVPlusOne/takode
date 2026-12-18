@@ -124,6 +124,8 @@ export interface VoiceTranscriptionProgressEvent {
   source: "client" | "sse" | "websocket";
   timing?: VoiceTranscriptionTiming;
   result?: VoiceTranscriptionResultPayload;
+  /** The raw transcript to show while the cleanup runs, for a request that asked for it. */
+  earlyText?: string;
   error?: string;
 }
 

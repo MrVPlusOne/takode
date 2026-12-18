@@ -562,6 +562,7 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
     mode,
     timing,
     result,
+    earlyText,
     error,
   }: {
     sessionId: string | undefined;
@@ -570,6 +571,8 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
     mode?: TranscriptionMode;
     timing?: TranscriptionProgressTiming;
     result?: TranscriptionProgressResult;
+    /** The raw transcript the browser shows while the cleanup runs (see showRawTranscriptFirst). */
+    earlyText?: string;
     error?: string;
   }): void {
     if (!sessionId || !requestId) return;
@@ -581,6 +584,7 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
       timestamp: Date.now(),
       ...(timing ? { timing } : {}),
       ...(result ? { result } : {}),
+      ...(earlyText ? { earlyText } : {}),
       ...(error ? { error } : {}),
     });
   }
@@ -993,6 +997,7 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
     let rawFocusedContext: string | undefined;
     let transcriptionRequestId: string | undefined;
     let rawVoiceTarget: unknown;
+    let canShowEarlyText = false;
 
     if (contentType.toLowerCase().startsWith("multipart/form-data")) {
       const body = await c.req.parseBody();
@@ -1018,6 +1023,7 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
       rawFocusedContext = typeof body["focusedContext"] === "string" ? body["focusedContext"] : undefined;
       transcriptionRequestId = typeof body["requestId"] === "string" ? body["requestId"] : undefined;
       rawVoiceTarget = body["draftTarget"];
+      canShowEarlyText = body["earlyText"] === "1";
     } else {
       buf = Buffer.from(await c.req.arrayBuffer());
       if (buf.length === 0) {
@@ -1033,6 +1039,7 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
       rawFocusedContext = c.req.query("focusedContext") || undefined;
       transcriptionRequestId = c.req.query("requestId") || undefined;
       rawVoiceTarget = c.req.query("draftTarget");
+      canShowEarlyText = c.req.query("earlyText") === "1";
     }
     let voiceTarget: VoiceResultTarget | undefined;
     try {
@@ -1184,6 +1191,8 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
         serverTiming.ssePhaseWriteDurationMs = Date.now() - ssePhaseWriteStart;
 
         let rawText = "";
+        // The raw transcript shown in the draft until the cleaned text replaces it, when there is one.
+        let earlyText: string | undefined;
         const usedBackend = backend;
         let sttModel = debugSttModel;
         const writeResultSSE = async (payload: Record<string, unknown>) => {
@@ -1208,6 +1217,7 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
               mode,
               text: payload.text,
               ...(mode === "edit" && payload.instructionText ? { instructionText: payload.instructionText } : {}),
+              ...(earlyText ? { earlyText } : {}),
               createdAt: Date.now(),
             },
             {
@@ -1349,6 +1359,14 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
             : willEnhanceDictation
               ? "enhancing"
               : "finalizing";
+        // Only a browser that can show it asks for it: it puts the text into its draft and swaps in the cleanup.
+        if (
+          canShowEarlyText &&
+          settings.transcriptionConfig.showRawTranscriptFirst &&
+          (willRunVoiceAppend || willEnhanceDictation) &&
+          rawText.trim()
+        )
+          earlyText = rawText;
         const sttCompleteWriteStart = Date.now();
         await stream.writeSSE({
           event: "stt_complete",
@@ -1358,6 +1376,7 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
             willEnhance: willEnhanceDictation,
             nextPhase,
             mode,
+            ...(earlyText ? { earlyText } : {}),
             timing: { ...uploadTiming, sttDurationMs, serverTiming },
           }),
         });
@@ -1455,6 +1474,7 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
             requestId: transcriptionRequestId,
             phase: "appending",
             mode,
+            earlyText,
             timing: { ...uploadTiming, sttDurationMs, serverTiming },
           });
           const result = await applyVoiceAppend(
@@ -1539,6 +1559,7 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
             requestId: transcriptionRequestId,
             phase: "enhancing",
             mode,
+            earlyText,
             timing: { ...uploadTiming, sttDurationMs, serverTiming },
           });
           const result = await enhanceTranscript(

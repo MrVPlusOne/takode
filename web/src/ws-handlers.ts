@@ -1332,6 +1332,7 @@ function handleParsedMessage(
         timestamp: data.timestamp,
         timing: data.timing,
         result: data.result,
+        earlyText: data.earlyText,
         error: data.error,
       });
       break;

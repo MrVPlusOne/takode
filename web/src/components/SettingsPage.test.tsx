@@ -1010,9 +1010,10 @@ describe("SettingsPage", () => {
     });
   });
 
-  it("loads and saves custom enhancer instructions", async () => {
+  it("loads and saves custom enhancer instructions and Show Raw Transcript First", async () => {
     // The instructions are free-form text for the enhancement model; they round-trip through
-    // the Voice section's Save like the other transcription settings.
+    // the Voice section's Save like the other transcription settings. Show Raw Transcript First
+    // is off unless the user turns it on.
     mockApi.getSettings.mockResolvedValue({
       serverName: "",
       serverId: "test-id",
@@ -1046,6 +1047,9 @@ describe("SettingsPage", () => {
     fireEvent.change(within(voiceSection).getByLabelText("Custom Instructions"), {
       target: { value: "Always translate the result into English." },
     });
+    const rawFirst = within(voiceSection).getByRole("switch", { name: "Show Raw Transcript First" });
+    expect(rawFirst).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(rawFirst);
     fireEvent.click(within(voiceSection).getByRole("button", { name: "Save" }));
 
     await waitFor(() => {
@@ -1053,6 +1057,7 @@ describe("SettingsPage", () => {
         expect.objectContaining({
           transcriptionConfig: expect.objectContaining({
             enhancementInstructions: "Always translate the result into English.",
+            showRawTranscriptFirst: true,
           }),
         }),
       );

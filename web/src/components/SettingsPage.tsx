@@ -255,6 +255,7 @@ export function SettingsPage({
   const [customSttModel, setCustomSttModel] = useState("");
   const [sttLanguageHints, setSttLanguageHints] = useState<string[]>([]);
   const [transcriptionEnhancement, setTranscriptionEnhancement] = useState(false);
+  const [showRawTranscriptFirst, setShowRawTranscriptFirst] = useState(false);
   const [enhancementMode, setEnhancementMode] = useState<"default" | "bullet">("default");
   const [transcriptionVocabulary, setTranscriptionVocabulary] = useState("");
   const [enhancementInstructions, setEnhancementInstructions] = useState("");
@@ -299,6 +300,7 @@ export function SettingsPage({
             setCustomSttModel(configuredSttModel);
           }
           setTranscriptionEnhancement(s.transcriptionConfig.enhancementEnabled ?? false);
+          setShowRawTranscriptFirst(s.transcriptionConfig.showRawTranscriptFirst ?? false);
           setEnhancementMode(s.transcriptionConfig.enhancementMode ?? "default");
           setTranscriptionVocabulary(s.transcriptionConfig.customVocabulary || "");
           setEnhancementInstructions(s.transcriptionConfig.enhancementInstructions || "");
@@ -898,6 +900,8 @@ export function SettingsPage({
                 setSttLanguageHints={setSttLanguageHints}
                 transcriptionEnhancement={transcriptionEnhancement}
                 setTranscriptionEnhancement={setTranscriptionEnhancement}
+                showRawTranscriptFirst={showRawTranscriptFirst}
+                setShowRawTranscriptFirst={setShowRawTranscriptFirst}
                 enhancementMode={enhancementMode}
                 setEnhancementMode={setEnhancementMode}
                 transcriptionVocabulary={transcriptionVocabulary}

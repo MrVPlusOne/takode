@@ -786,6 +786,8 @@ export interface TranscriptionConfig {
   testApiKey?: string;
   baseUrl: string;
   enhancementEnabled: boolean;
+  /** Show the raw transcript until the cleaned text replaces it; off by default. */
+  showRawTranscriptFirst?: boolean;
   enhancementModel: string;
   customVocabulary?: string;
   enhancementMode?: "default" | "bullet";

@@ -31,7 +31,12 @@ vi.mock("./api/session-drafts.js", async (importOriginal) => {
 import { useStore } from "./store.js";
 import { useGuidedReviewState } from "./guided-review-state.js";
 import { resetDraftSyncForTests } from "./draft-sync.js";
-import { claimOwnVoiceResult, receivePendingVoiceResult, trackOwnVoiceRequest } from "./voice-results.js";
+import {
+  claimOwnVoiceResult,
+  receivePendingVoiceResult,
+  replaceEarlyText,
+  trackOwnVoiceRequest,
+} from "./voice-results.js";
 
 const composerTarget = (baseText = ""): VoiceResultTarget => ({
   kind: "composer",
@@ -82,6 +87,23 @@ describe("voice result delivery", () => {
     receivePendingVoiceResult("s1", keep({ requestId: "voice-1" }), 0);
     await vi.runAllTimersAsync();
     expect(composerText()).toBe("Typed while waiting Ship it\n[transcribed]");
+  });
+
+  it("replaces the raw transcript a stopped recording tab showed with the cleaned text", async () => {
+    // Show raw transcript first: the recording tab put the raw text in the draft and was then
+    // suspended; another browser claims the cleaned result and must not add it after the raw text.
+    useStore.getState().setComposerDraft("s1", { text: "Note: ship et\n[transcribed]", images: [] });
+    receivePendingVoiceResult("s1", keep({ requestId: "voice-1", earlyText: "ship et", text: "Ship it." }), 0);
+    await vi.runAllTimersAsync();
+    expect(composerText()).toBe("Note: Ship it.\n[transcribed]");
+  });
+
+  it("inserts the cleaned text normally when the raw transcript never reached this draft", async () => {
+    // The recording tab may have stopped before its draft with the raw text was synced.
+    useStore.getState().setComposerDraft("s1", { text: "Note:", images: [] });
+    receivePendingVoiceResult("s1", keep({ requestId: "voice-1", earlyText: "ship et", text: "Ship it." }), 0);
+    await vi.runAllTimersAsync();
+    expect(composerText()).toBe("Note: Ship it.\n[transcribed]");
   });
 
   it("applies a result once, however many browsers or messages offer it", async () => {
@@ -169,5 +191,17 @@ describe("voice result delivery", () => {
     await vi.runAllTimersAsync();
     expect(useStore.getState().recoveredVoiceEdits.get("s1")).toBeUndefined();
     expect(composerText()).toBe("draft, then more");
+  });
+});
+
+describe("replaceEarlyText", () => {
+  it("swaps the last copy of the raw transcript for the cleaned text", () => {
+    // The transcript went in after anything the draft held, so an earlier identical phrase stays.
+    expect(replaceEarlyText("ok so ok so\n[transcribed]", "ok so", "OK, so")).toBe("ok so OK, so\n[transcribed]");
+  });
+
+  it("returns null once the user changed or sent the raw text", () => {
+    expect(replaceEarlyText("ship it now", "ship et", "Ship it.")).toBeNull();
+    expect(replaceEarlyText("", "ship et", "Ship it.")).toBeNull();
   });
 });

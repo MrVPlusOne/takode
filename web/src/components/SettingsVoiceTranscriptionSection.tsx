@@ -44,6 +44,8 @@ interface SettingsVoiceTranscriptionSectionProps {
   setSttLanguageHints: Dispatch<SetStateAction<string[]>>;
   transcriptionEnhancement: boolean;
   setTranscriptionEnhancement: Dispatch<SetStateAction<boolean>>;
+  showRawTranscriptFirst: boolean;
+  setShowRawTranscriptFirst: Dispatch<SetStateAction<boolean>>;
   enhancementMode: "default" | "bullet";
   setEnhancementMode: Dispatch<SetStateAction<"default" | "bullet">>;
   enhancementInstructions: string;
@@ -76,6 +78,8 @@ export function SettingsVoiceTranscriptionSection({
   setSttLanguageHints,
   transcriptionEnhancement,
   setTranscriptionEnhancement,
+  showRawTranscriptFirst,
+  setShowRawTranscriptFirst,
   enhancementMode,
   setEnhancementMode,
   enhancementInstructions,
@@ -182,6 +186,7 @@ export function SettingsVoiceTranscriptionSection({
         testApiKey: openAITestApiKey,
         baseUrl: transcriptionBaseUrl,
         enhancementEnabled: transcriptionEnhancement,
+        showRawTranscriptFirst,
         enhancementModel: transcriptionModel,
         customVocabulary: transcriptionVocabulary,
         enhancementMode,
@@ -422,6 +427,14 @@ export function SettingsVoiceTranscriptionSection({
           checked={transcriptionEnhancement}
           onChange={setTranscriptionEnhancement}
         />
+        {transcriptionEnhancement && (
+          <SettingsToggle
+            label="Show Raw Transcript First"
+            description="Put the raw transcript into the message box as soon as speech-to-text finishes, then replace it with the cleaned-up text, about two seconds sooner. Editing the raw text before then keeps your version."
+            checked={showRawTranscriptFirst}
+            onChange={setShowRawTranscriptFirst}
+          />
+        )}
         {transcriptionEnhancement && (
           <div>
             <label className="block text-xs font-medium text-cc-muted mb-1.5">Enhancement Style</label>

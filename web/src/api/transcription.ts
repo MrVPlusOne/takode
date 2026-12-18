@@ -31,6 +31,11 @@ export interface VoiceTranscriptionOptions {
   requestId?: string;
   onProgress?: (event: VoiceTranscriptionProgressEvent) => void;
   onClientTiming?: (timing: VoiceTranscriptionClientTiming) => void;
+  /**
+   * Called once with the raw transcript when the user has Show raw transcript first on and a cleanup
+   * follows, so the caller can show it until the result replaces it. Passing it asks the server for it.
+   */
+  onEarlyText?: (text: string) => void;
 }
 
 /**
@@ -108,8 +113,16 @@ export async function transcribe(audio: Blob, options?: VoiceTranscriptionOption
   const webSocketTerminal = new Promise<WebSocketTerminalTranscription>((resolve) => {
     resolveWebSocketTerminal = resolve;
   });
+  // The raw transcript comes on the WebSocket and in the SSE stream; whichever arrives first is shown.
+  let earlyTextShown = false;
+  const showEarlyText = (text: unknown) => {
+    if (earlyTextShown || typeof text !== "string" || !text) return;
+    earlyTextShown = true;
+    options?.onEarlyText?.(text);
+  };
   const applyProgressPhase = (event: VoiceTranscriptionProgressEvent) => {
     options?.onProgress?.(event);
+    showEarlyText(event.earlyText);
     if (event.phase === "complete") {
       if (event.result) {
         resolveWebSocketTerminal?.({ type: "result", receivedAt: Date.now(), result: event.result });
@@ -137,6 +150,7 @@ export async function transcribe(audio: Blob, options?: VoiceTranscriptionOption
   if (options?.threadTitle) query.set("threadTitle", options.threadTitle);
   if (options?.requestId) query.set("requestId", requestId);
   if (options?.target) query.set("draftTarget", JSON.stringify(options.target));
+  if (options?.onEarlyText) query.set("earlyText", "1");
   const path = `${BASE}/transcribe${query.size > 0 ? `?${query.toString()}` : ""}`;
   const headers = new Headers();
   let body: BodyInit;
@@ -156,6 +170,7 @@ export async function transcribe(audio: Blob, options?: VoiceTranscriptionOption
     if (options?.composerText !== undefined) form.append("composerText", options.composerText);
     if (options?.requestId) form.append("requestId", requestId);
     if (options?.target) form.append("draftTarget", JSON.stringify(options.target));
+    if (options?.onEarlyText) form.append("earlyText", "1");
     body = form;
   }
 
@@ -263,6 +278,7 @@ export async function transcribe(audio: Blob, options?: VoiceTranscriptionOption
               phaseAcked = true;
             }
           } else if (eventType === "stt_complete") {
+            showEarlyText(parsed.earlyText);
             const nextPhase = parsed.nextPhase as VoiceTranscriptionPhase | null | undefined;
             if (nextPhase) {
               options?.onPhase?.(nextPhase);

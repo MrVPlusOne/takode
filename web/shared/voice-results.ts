@@ -34,6 +34,11 @@ export interface PendingVoiceResult {
   text: string;
   /** For a voice edit: the spoken instruction. */
   instructionText?: string;
+  /**
+   * The raw transcript the recording browser put into the draft while the cleanup ran
+   * (showRawTranscriptFirst); `text` replaces it there.
+   */
+  earlyText?: string;
   createdAt: number;
 }
 

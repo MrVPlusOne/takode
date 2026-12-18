@@ -1129,6 +1129,64 @@ describe("transcribe", () => {
     expect(headers.get("X-Companion-Audio-Filename")).toBe("recording.mp4");
   });
 
+  it("asks for the raw transcript and hands it over once, from the WebSocket or the SSE stream", async () => {
+    // Show raw transcript first: mobile Safari can hold back the SSE stream, so the WebSocket copy
+    // shows the raw text as early as it can; the later SSE copy must not insert it a second time.
+    const encoder = new TextEncoder();
+    let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const body = new ReadableStream({
+      start(controller) {
+        streamController = controller;
+      },
+    });
+    mockFetch.mockResolvedValueOnce(
+      new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } }),
+    );
+    const onEarlyText = vi.fn();
+    const pending = api.transcribe(new Blob([new Uint8Array([1, 2, 3, 4])], { type: "audio/mp4" }), {
+      mode: "dictation",
+      sessionId: "session-1",
+      requestId: "voice-early-1",
+      onEarlyText,
+    });
+    await Promise.resolve();
+    expect(mockFetch.mock.calls[0][0]).toContain("earlyText=1");
+
+    handleTranscriptionProgressMessage({
+      requestId: "voice-early-1",
+      phase: "enhancing",
+      mode: "dictation",
+      timestamp: 1,
+      earlyText: "ship et",
+    });
+    expect(onEarlyText.mock.calls).toEqual([["ship et"]]);
+
+    if (!streamController) throw new Error("stream controller was not initialized");
+    streamController.enqueue(
+      encoder.encode(
+        'event: stt_complete\ndata: {"rawText":"ship et","earlyText":"ship et","nextPhase":"enhancing"}\n\n',
+      ),
+    );
+    streamController.enqueue(
+      encoder.encode(
+        `event: result\ndata: ${JSON.stringify({ text: "Ship it.", backend: "openai", enhanced: true })}\n\n`,
+      ),
+    );
+    await expect(pending).resolves.toEqual(expect.objectContaining({ text: "Ship it." }));
+    expect(onEarlyText).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not ask for the raw transcript when the caller cannot show it", async () => {
+    mockFetch.mockResolvedValueOnce(
+      new Response('event: result\ndata: {"text":"hi","backend":"openai","enhanced":false}\n\n', {
+        status: 200,
+        headers: { "Content-Type": "text/event-stream" },
+      }),
+    );
+    await api.transcribe(new Blob([new Uint8Array([1])], { type: "audio/mp4" }), { mode: "dictation" });
+    expect(mockFetch.mock.calls[0][0]).not.toContain("earlyText");
+  });
+
   it("resolves as soon as the terminal SSE result arrives instead of waiting for stream close", async () => {
     const encoder = new TextEncoder();
     let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;

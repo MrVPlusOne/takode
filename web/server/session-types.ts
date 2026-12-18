@@ -1067,6 +1067,8 @@ export type BrowserIncomingMessageBase =
       phase: "transcribing" | "finalizing" | "enhancing" | "editing" | "appending" | "complete" | "error";
       mode?: "dictation" | "edit" | "append";
       timestamp: number;
+      /** The raw transcript to show while the cleanup runs, for a browser that asked for it. */
+      earlyText?: string;
       timing?: {
         uploadDurationMs?: number;
         sttDurationMs?: number;

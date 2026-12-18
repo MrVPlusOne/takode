@@ -486,6 +486,20 @@ describe("settings-manager", () => {
     });
   });
 
+  it("keeps Show raw transcript first off unless the user turned it on", async () => {
+    // An older settings file has no such field; only an explicit true turns the raw-first display on.
+    const base = { apiKey: "", baseUrl: "https://api.openai.com/v1", enhancementEnabled: true, enhancementModel: "m" };
+    updateSettings({ transcriptionConfig: base });
+    await _flushForTest();
+    _resetForTest(settingsPath);
+    expect(getSettings().transcriptionConfig.showRawTranscriptFirst).toBeUndefined();
+
+    updateSettings({ transcriptionConfig: { ...base, showRawTranscriptFirst: true } });
+    await _flushForTest();
+    _resetForTest(settingsPath);
+    expect(getSettings().transcriptionConfig.showRawTranscriptFirst).toBe(true);
+  });
+
   it("persists custom STT models across reloads", async () => {
     // Custom OpenAI-compatible transcription providers can expose model names outside the built-in list.
     updateSettings({
