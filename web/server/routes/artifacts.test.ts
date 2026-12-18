@@ -96,7 +96,10 @@ async function setup() {
     localImageVariantStore: variants,
     resolveId: (raw: string) => raw,
     authenticateCompanionCallerOptional: () => (caller ? { callerId: caller, caller: {} } : null),
-    launcher: { listSessions: () => [{ sessionId: "acme-worker", herdedBy: "acme-leader" }] },
+    launcher: {
+      listSessions: () => [{ sessionId: "acme-worker", herdedBy: "acme-leader" }],
+      getSession: (id: string) => (id === "acme-worker" ? { sessionId: id, herdedBy: "acme-leader" } : undefined),
+    },
     wsBridge: { getSession: (id: string) => sessions.find((session) => session.id === id) },
   } as unknown as RouteContext;
   const thumbnails = {

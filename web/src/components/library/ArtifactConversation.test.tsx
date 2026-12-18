@@ -51,6 +51,7 @@ import type { ArtifactDetail } from "../../../shared/artifact-library.js";
 import { sideComposerDraftKey } from "../../draft-sync-bridge.js";
 import { useStore } from "../../store.js";
 import type { SdkSessionInfo } from "../../types.js";
+import { resetChosenChatSessionsForTest } from "./artifact-chat-target.js";
 import { ArtifactViewer } from "./ArtifactViewer.js";
 
 /**
@@ -86,17 +87,20 @@ function listSource(fields: Partial<SdkSessionInfo>) {
 
 let threads: unknown[];
 let started: Array<Record<string, unknown>>;
+let detail: ArtifactDetail;
 
 beforeEach(() => {
   listSource({ isOrchestrator: true });
   selected.text = "";
   threads = [];
   started = [];
+  detail = DETAIL;
   localStorage.clear();
+  resetChosenChatSessionsForTest();
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
-      if (url === "/api/artifacts/a1") return new Response(JSON.stringify(DETAIL));
+      if (url === "/api/artifacts/a1") return new Response(JSON.stringify(detail));
       if (url.startsWith("/api/artifacts/a1/versions/")) {
         return new Response(JSON.stringify({ kind: "report", markdown: "The model must prove those in Rocq." }));
       }
@@ -116,6 +120,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
   useStore.getState().setAnnotationEditor(null);
   useStore.getState().setSdkSessions([]);
+  useStore.getState().clearComposerDraft("worker-1");
+  useStore.getState().clearComposerDraft(sideComposerDraftKey("leader-1", "artifact:a1"));
 });
 
 describe("an artifact's side chat", () => {
@@ -226,5 +232,123 @@ describe("an artifact's side chat", () => {
     render(<ArtifactViewer id="a1" />);
     await screen.findByText("The model must prove those in Rocq.");
     expect(screen.queryByTestId("artifact-comments-off")).toBeNull();
+  });
+
+  // Jiayi (Dec 17): a worker's report opened in its own window chats with the worker, but some
+  // comments are for the leader that shared it. The title bar picks who the chat is with, among
+  // the sessions the server ties to the report; the choice is remembered for that report, and the
+  // unsent comments on the report go along to the chosen session.
+  describe("choosing who the chat is with", () => {
+    const WORKER_SOURCE = { sessionId: "worker-1", messageId: "m1", threadKey: "main", at: NOW };
+    const WORKER_REPORT: ArtifactDetail = {
+      ...DETAIL,
+      sessionId: "worker-1",
+      threadKey: "main",
+      latest: { ...DETAIL.latest, source: WORKER_SOURCE },
+      versions: [{ ...DETAIL.versions[0]!, source: WORKER_SOURCE }],
+      sessions: [
+        { sessionId: "worker-1", relation: "wrote", threadKey: "main" },
+        { sessionId: "leader-1", relation: "shared", threadKey: "q-3592" },
+      ],
+    };
+    const comment = (id: string, artifactId: string) => ({
+      id,
+      selectedText: "must prove those",
+      comment: `comment ${id}`,
+      threadKey: "main",
+      artifact: { id: artifactId, version: 1, title: "x" },
+    });
+
+    beforeEach(() => {
+      detail = WORKER_REPORT;
+      // The passages of unsent comments are marked on the text, which watches its size.
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          observe() {}
+          disconnect() {}
+        },
+      );
+      useStore
+        .getState()
+        .setSdkSessions([
+          { sessionId: "worker-1", sessionNum: 3911, name: "Game reproduction" } as SdkSessionInfo,
+          { sessionId: "leader-1", sessionNum: 2957, name: "DevBox takode", isOrchestrator: true } as SdkSessionInfo,
+        ]);
+    });
+
+    it("starts with the writer and switches to the leader that shared it, taking the comments along", async () => {
+      // The worker's message box holds a typed line of its own and comments on two artifacts.
+      useStore.getState().setComposerDraft("worker-1", {
+        text: "unrelated note to the worker",
+        images: [],
+        annotations: [comment("c1", "a1"), comment("c2", "other")],
+      });
+      const view = render(<ArtifactViewer id="a1" />);
+      fireEvent.click(await screen.findByRole("button", { name: "Ask about this report" }));
+      expect(await screen.findByTestId("side-session")).toHaveAttribute("data-session-id", "worker-1");
+
+      const picker = screen.getByTestId("artifact-chat-with");
+      expect(picker).toHaveTextContent("Chat with #3911 Game reproduction");
+      fireEvent.click(picker);
+      expect(screen.getByRole("button", { name: "#3911 Game reproduction · wrote it ✓" })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "#2957 DevBox takode · shared it" }));
+
+      // A new thread with the leader about the report, started from the quest it was shared in.
+      const composer = await screen.findByTestId("composer");
+      expect(composer).toHaveAttribute("data-draft-key", sideComposerDraftKey("leader-1", "artifact:a1"));
+      expect(composer).toHaveAttribute("data-thread-key", "q-3592");
+      expect(screen.getByTestId("artifact-chat-with")).toHaveTextContent("Chat with #2957 DevBox takode");
+
+      // Only the comment on this report moved, untagged from the worker's thread; the rest stayed.
+      await waitFor(() =>
+        expect(
+          useStore.getState().composerDrafts.get(sideComposerDraftKey("leader-1", "artifact:a1"))?.annotations,
+        ).toEqual([
+          { id: "c1", selectedText: "must prove those", comment: "comment c1", artifact: comment("c1", "a1").artifact },
+        ]),
+      );
+      expect(useStore.getState().composerDrafts.get("worker-1")).toMatchObject({
+        text: "unrelated note to the worker",
+        annotations: [comment("c2", "other")],
+      });
+
+      // Switching back takes it back to the worker's message box.
+      fireEvent.click(screen.getByTestId("artifact-chat-with"));
+      fireEvent.click(screen.getByRole("button", { name: "#3911 Game reproduction · wrote it" }));
+      expect(await screen.findByTestId("side-session")).toHaveAttribute("data-session-id", "worker-1");
+      await waitFor(() =>
+        expect(
+          useStore
+            .getState()
+            .composerDrafts.get("worker-1")
+            ?.annotations?.map((entry) => entry.id),
+        ).toEqual(["c2", "c1"]),
+      );
+      fireEvent.click(screen.getByTestId("artifact-chat-with"));
+      fireEvent.click(screen.getByRole("button", { name: "#2957 DevBox takode · shared it" }));
+      await screen.findByTestId("composer");
+
+      // Opened again, the report's chat is still with the leader.
+      view.unmount();
+      render(<ArtifactViewer id="a1" />);
+      expect(await screen.findByTestId("artifact-chat-with")).toHaveTextContent("Chat with #2957 DevBox takode");
+    });
+
+    it("chats with the leader when the worker that wrote the report is archived", async () => {
+      useStore
+        .getState()
+        .setSdkSessions([
+          { sessionId: "worker-1", sessionNum: 3911, name: "Game reproduction", archived: true } as SdkSessionInfo,
+          { sessionId: "leader-1", sessionNum: 2957, name: "DevBox takode", isOrchestrator: true } as SdkSessionInfo,
+        ]);
+      render(<ArtifactViewer id="a1" />);
+      fireEvent.click(await screen.findByRole("button", { name: "Ask about this report" }));
+      expect(await screen.findByTestId("composer")).toHaveAttribute("data-thread-key", "q-3592");
+      // The only choice left needs no menu.
+      expect(screen.queryByTestId("artifact-chat-with")).toBeNull();
+      expect(screen.getByText("Chat with #2957 DevBox takode")).toBeInTheDocument();
+      expect(screen.queryByTestId("artifact-comments-off")).toBeNull();
+    });
   });
 });

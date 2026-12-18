@@ -570,11 +570,18 @@ export class ArtifactLibraryStore {
 
   /** Sessions with a message showing some version of the artifact. */
   sessionsShowingArtifact(artifactId: string): Set<string> {
-    const sessions = new Set<string>();
+    return new Set(this.messagesShowingArtifact(artifactId).map((message) => message.sessionId));
+  }
+
+  /** The messages showing some version of the artifact, in the order they were linked to it. */
+  messagesShowingArtifact(artifactId: string): Array<{ sessionId: string; messageId: string }> {
+    const messages = [];
     for (const [key, entries] of Object.entries(this.state().messages)) {
-      if (entries.some((entry) => entry.artifactId === artifactId)) sessions.add(key.slice(0, key.indexOf("\n")));
+      if (!entries.some((entry) => entry.artifactId === artifactId)) continue;
+      const at = key.indexOf("\n");
+      messages.push({ sessionId: key.slice(0, at), messageId: key.slice(at + 1) });
     }
-    return sessions;
+    return messages;
   }
 
   /** What a message shows: each version it holds, and whether a newer version replaced it. */

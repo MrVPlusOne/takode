@@ -8,6 +8,7 @@ import { ArtifactLibraryStore } from "../artifact-library-store.js";
 import { ArtifactLibrary } from "../artifact-library.js";
 import type { BrowserIncomingMessage } from "../session-types.js";
 import type { RouteContext } from "./context.js";
+import { createArtifactRoutes } from "./artifacts.js";
 import { createSharedDraftRoutes } from "./shared-drafts.js";
 
 const roots: string[] = [];
@@ -55,7 +56,7 @@ async function harness() {
       { id, messageHistory: [] as BrowserIncomingMessage[], state: {}, notifications: [] as unknown[] },
     ]),
   );
-  const info: Record<string, { isOrchestrator: boolean; sessionNum: number; herdedBy?: string }> = {
+  const info: Record<string, { isOrchestrator: boolean; sessionNum: number; herdedBy?: string; archived?: boolean }> = {
     leader: { isOrchestrator: true, sessionNum: 1 },
     worker: { isOrchestrator: false, sessionNum: 7, herdedBy: "leader" },
     stranger: { isOrchestrator: false, sessionNum: 9, herdedBy: "other-leader" },
@@ -113,7 +114,7 @@ async function harness() {
     library.sessionSaved(sessionId);
   };
   const leaderHistory = sessions.get("leader")!.messageHistory;
-  return { share, write, publishReport, library, store, sessions, leaderHistory };
+  return { share, write, publishReport, library, store, sessions, leaderHistory, ctx, info };
 }
 
 type Report = Extract<BrowserIncomingMessage, { type: "markdown_report" }>;
@@ -255,5 +256,32 @@ describe("sharing a worker's report into a thread", () => {
     expect(byId.status).toBe(201);
     publishReport("stranger", "# Not yours", "/work/other.md");
     expect((await share({ from: "stranger", threadKey: "q-42" })).status).toBe(403);
+  });
+});
+
+describe("the sessions tied to a shared report", () => {
+  // A report opened in its own window has a side chat, with the worker that wrote it by default.
+  // The artifact names every live session it could be with instead: the writer, the leader that
+  // shared it (from the quest thread it shared it in), and the writer's own leader.
+  it("names the writer, then the leader that shared it, from the thread it shared it in", async () => {
+    const { share, publishReport, library, ctx, info } = await harness();
+    publishReport("worker", "# Print results\n\nFirst pass.", "/work/prints/report.md");
+    const receipt = await (await share({ from: "worker", threadKey: "q-42" })).json();
+    const id = receipt.artifacts[0].artifactId;
+    const artifacts = createArtifactRoutes(
+      ctx,
+      () => library,
+      () => null,
+    );
+    const sessionsOf = async () => (await (await artifacts.request(`/artifacts/${id}`)).json()).sessions;
+
+    expect(await sessionsOf()).toEqual([
+      { sessionId: "worker", relation: "wrote", threadKey: "main" },
+      { sessionId: "leader", relation: "shared", threadKey: "q-42" },
+    ]);
+
+    // An archived writer can no longer take the chat; the leader still can.
+    info.worker!.archived = true;
+    expect(await sessionsOf()).toEqual([{ sessionId: "leader", relation: "shared", threadKey: "q-42" }]);
   });
 });

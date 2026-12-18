@@ -2,12 +2,14 @@ import { Hono } from "hono";
 import { readFile } from "node:fs/promises";
 import {
   ARTIFACT_KINDS,
+  type ArtifactDetail,
   type ArtifactGuidedReview,
   type ArtifactKind,
   type ArtifactListQuery,
 } from "../../shared/artifact-library.js";
 import { normalizeThreadTarget } from "../../shared/thread-routing.js";
 import { getArtifactLibrary, type ArtifactLibrary } from "../artifact-library.js";
+import { artifactSessions } from "../artifact-sessions.js";
 import { readPptxSlides } from "../pptx-slides.js";
 import { getArtifactThumbnails, type ArtifactThumbnails } from "../artifact-thumbnails.js";
 import { sharedLocalImageVariantStore } from "../local-image-variant-store.js";
@@ -83,13 +85,26 @@ export function createArtifactRoutes(
     return auth && "callerId" in auth && lib ? lib.spaceFor(auth.callerId) : undefined;
   };
 
+  /** An artifact with the live sessions tied to it, which the viewer's side chat can be with. */
+  const detailOf = (lib: ArtifactLibrary, id: string): ArtifactDetail | null => {
+    const detail = lib.store.get(id);
+    if (!detail) return null;
+    const sessions = artifactSessions(detail, {
+      session: (sessionId) => ctx.launcher.getSession(sessionId),
+      shownIn: lib.store.messagesShowingArtifact(id),
+      messageThread: (sessionId, messageId) => lib.messageThread(sessionId, messageId),
+      claimedQuest: (sessionId) => ctx.wsBridge.getSession(sessionId)?.state.claimedQuestId,
+    });
+    return { ...detail, sessions };
+  };
+
   /** The artifact the `:id` parameter names, by ID or unique prefix. */
   const resolve = (lib: ArtifactLibrary | null, ref: string) => (lib ? lib.store.resolveId(ref) : null);
 
   api.get("/artifacts/:id", (c) => {
     const lib = library();
     const id = resolve(lib, c.req.param("id"));
-    const detail = id ? lib!.store.get(id) : null;
+    const detail = id ? detailOf(lib!, id) : null;
     return detail ? c.json(detail) : c.json({ error: "Artifact not found" }, 404);
   });
 
@@ -284,7 +299,7 @@ export function createArtifactRoutes(
     if (body.starred !== undefined) lib.store.setStarred(id, body.starred);
     await lib.store.flush();
     for (const sessionId of lib.store.sessionsShowingArtifact(id)) lib.refreshConversation(sessionId);
-    return c.json(lib.store.get(id));
+    return c.json(detailOf(lib, id));
   });
 
   /**
@@ -303,7 +318,7 @@ export function createArtifactRoutes(
     if (!lib.store.markCopied(id, n, body.parts)) return c.json({ error: "Version not found" }, 404);
     await lib.store.flush();
     for (const sessionId of lib.store.sessionsShowingArtifact(id)) lib.refreshConversation(sessionId);
-    return c.json(lib.store.get(id));
+    return c.json(detailOf(lib, id));
   });
 
   api.post("/artifacts/:id/merge", async (c) => {

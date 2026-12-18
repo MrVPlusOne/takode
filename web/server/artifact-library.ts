@@ -13,6 +13,7 @@ import {
   extractFromTextBlocks,
   extractMessageArtifacts,
   messageImageReferences,
+  messageThreadKey,
   type TextSpan,
 } from "./artifact-extract.js";
 import type { LocalImageReference } from "../shared/local-image-references.js";
@@ -150,6 +151,17 @@ export class ArtifactLibrary {
 
   refreshConversation(sessionId: string): void {
     this.deps.refreshConversation(sessionId);
+  }
+
+  /** The thread of a session's message, or undefined when the session has no such message. */
+  messageThread(sessionId: string, messageId: string): string | undefined {
+    const history = this.deps.getSession(sessionId)?.messageHistory ?? [];
+    // Newest first: shared artifacts are usually recent.
+    for (let index = history.length - 1; index >= 0; index -= 1) {
+      const message = history[index];
+      if (historyMessageId(message) === messageId) return messageThreadKey(message!);
+    }
+    return undefined;
   }
 
   /**

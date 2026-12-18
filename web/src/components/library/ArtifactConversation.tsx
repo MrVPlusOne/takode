@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ARTIFACT_KIND_LABELS, type ArtifactDetail } from "../../../shared/artifact-library.js";
+import { useShallow } from "zustand/react/shallow";
+import { ARTIFACT_KIND_LABELS, type ArtifactDetail, type ArtifactSession } from "../../../shared/artifact-library.js";
 import type { AnnotationArtifact } from "../../../shared/conversation-annotations.js";
 import { topicApi } from "../../api/topics.js";
 import { sideComposerDraftKey } from "../../draft-sync-bridge.js";
@@ -13,6 +14,7 @@ import { AnnotationSourceMarkers } from "../AnnotationSourceMarkers.js";
 import { resolveAnnotationRange } from "../annotation-passages.js";
 import { artifactElement } from "../use-annotation-source-navigation.js";
 import { Composer } from "../Composer.js";
+import { ContextMenu, useMenuButton } from "../ContextMenu.js";
 import { ComposerFeedLayout } from "../ComposerFeedLayout.js";
 import { ComposerTargetContext } from "../composer-target.js";
 import { SelectionContextMenu } from "../SelectionContextMenu.js";
@@ -22,6 +24,7 @@ import { SideSession } from "../side-column/SideSession.js";
 import { LeaderName } from "../side-column/SideChatLeaders.js";
 import { ThreadOriginName } from "../side-column/thread-names.js";
 import { NewThreadIcon } from "./library-icons.js";
+import { chooseChatSession, moveArtifactComments, useChosenChatSession } from "./artifact-chat-target.js";
 
 /**
  * The narrowest the artifact gets beside its side chat: a slide deck still shows its 16:9 stage
@@ -43,26 +46,53 @@ const PLACEMENT_CLASSES: Record<ChatPlacement, string> = {
 
 /**
  * An artifact's side chat, opened from the artifact's view (its button, or the first comment on its
- * text), with the session the shown version came from, so comments reach the session that wrote it,
- * as they do in that session's own conversation. With a leader it is a thread about the artifact;
- * with any other session (a worker's report, say) it is that session's own conversation. A session
- * that is archived, or not listed, takes no comments.
+ * text). It is with one of the sessions tied to the artifact (`ArtifactDetail.sessions`): by default
+ * the session the shown version came from, so comments reach the session that wrote it, as they do in
+ * that session's own conversation; the title bar's picker switches to another (a leader that shared
+ * it, say), remembered per artifact. With a leader it is a thread about the artifact; with any other
+ * session it is that session's own conversation. When none of them is live (archived, or not
+ * listed), the artifact takes no comments.
  */
 export function useArtifactSideChat(detail: ArtifactDetail, version: number) {
   const source = detail.versions.find((entry) => entry.n === version)?.source ?? detail.latest.source;
-  const sessionId = source.sessionId;
-  const role = useStore((state) => sourceSessionRole(state.sdkSessions, sessionId));
-  const available = role === "leader" || role === "session";
+  const related = useMemo<ArtifactSession[]>(
+    () => detail.sessions ?? [{ sessionId: source.sessionId, relation: "wrote", threadKey: source.threadKey }],
+    [detail.sessions, source.sessionId, source.threadKey],
+  );
+  const roles = useStore(
+    useShallow((state) => related.map((entry) => sessionRole(state.sdkSessions, entry.sessionId))),
+  );
+  const choices = useMemo(
+    () => related.flatMap((entry, index) => (roles[index] === "leader" || roles[index] === "session" ? [entry] : [])),
+    [related, roles],
+  );
+  const chosen = useChosenChatSession(detail.id);
+  const target =
+    choices.find((entry) => entry.sessionId === chosen) ??
+    choices.find((entry) => entry.sessionId === source.sessionId) ??
+    choices[0];
+  const loading = roles.includes("loading");
+  const role = target ? (roles[related.indexOf(target)] as "leader" | "session") : loading ? "loading" : "gone";
+  const available = !!target;
   // Closed until asked for, then remembered per artifact, so reopening it shows the chat again.
   const [closed, toggle] = useRememberedFold(sideChatFoldId(detail.id), true);
-  return { sessionId, role, startedFrom: source.threadKey, available, open: available && !closed, toggle };
+  return {
+    sessionId: target?.sessionId ?? source.sessionId,
+    role,
+    startedFrom: target?.threadKey ?? source.threadKey,
+    choices,
+    choose: (sessionId: string) => chooseChatSession(detail.id, sessionId),
+    available,
+    open: available && !closed,
+    toggle,
+  };
 }
 
 /**
- * Who the side chat is with: a live leader, another live session, or one that is gone (archived, or
- * not among the listed sessions). Nothing is decided before the session list has loaded.
+ * Whether a session is a live leader, another live session, or gone (archived, or not among the
+ * listed sessions). Nothing is decided before the session list has loaded.
  */
-function sourceSessionRole(sessions: SdkSessionInfo[], sessionId: string): "leader" | "session" | "gone" | "loading" {
+function sessionRole(sessions: SdkSessionInfo[], sessionId: string): "leader" | "session" | "gone" | "loading" {
   const session = sessions.find((candidate) => candidate.sessionId === sessionId);
   if (session && !session.archived) return session.isOrchestrator ? "leader" : "session";
   return sessions.length > 0 ? "gone" : "loading";
@@ -115,13 +145,36 @@ export function ArtifactConversation({
   onChatWidth?: (width: number) => void;
   children: ReactNode;
 }) {
-  const { sessionId, role, startedFrom, available, open, toggle } = useArtifactSideChat(detail, version);
+  const { sessionId, role, startedFrom, choices, choose, available, open, toggle } = useArtifactSideChat(
+    detail,
+    version,
+  );
   const leader = role === "leader";
   const threadKey = useArtifactThread(sessionId, detail.id, leader);
-  // The chat reads and sends over its session's connection, whatever the main view (if any) shows.
-  useEffect(() => (available ? holdSessionConnection(sessionId) : undefined), [available, sessionId]);
+  // The chat reads and sends over its session's connection, whatever the main view (if any) shows. The
+  // other sessions it can switch to stay connected too, so their drafts are here when comments move.
+  const choiceIds = choices.map((entry) => entry.sessionId).join(",");
+  useEffect(() => {
+    const releases = choiceIds ? choiceIds.split(",").map((id) => holdSessionConnection(id)) : [];
+    return () => releases.forEach((release) => release());
+  }, [choiceIds]);
   // Another session's comments go to its own message box, as in its conversation.
   const draftKey = leader ? sideComposerDraftKey(sessionId, threadKey ?? `artifact:${detail.id}`) : sessionId;
+  // Switching to another session takes the unsent comments on this artifact along, once the new
+  // chat's message box is known (a leader's thread about the artifact, once its threads are loaded).
+  const [movingFrom, setMovingFrom] = useState<string | null>(null);
+  const settled = role === "session" || (leader && threadKey !== undefined);
+  useEffect(() => {
+    if (!movingFrom || !settled) return;
+    moveArtifactComments(detail.id, movingFrom, draftKey);
+    setMovingFrom(null);
+  }, [movingFrom, settled, draftKey, detail.id]);
+  const chatChoices = useChatChoices(choices);
+  const switchTo = (next: string) => {
+    if (next === sessionId) return;
+    setMovingFrom((pending) => pending ?? draftKey);
+    choose(next);
+  };
   // A comment started on the text opens the chat, where it is sent from. Its editor belongs to the
   // chat's message box, so it opens once that box is on screen.
   const [pendingEditor, setPendingEditor] = useState<AnnotationEditorState | null>(null);
@@ -178,21 +231,7 @@ export function ArtifactConversation({
   );
   const chat = open ? (
     <>
-      <div className="flex min-h-9 shrink-0 items-center gap-2 border-b border-cc-border pl-4 pr-1 text-[13px] text-cc-muted">
-        <NewThreadIcon className="h-3.5 w-3.5" />
-        <span className="flex-1 truncate">
-          {leader ? `Side chat about this ${kind}` : <SessionChatName sessionId={sessionId} />}
-        </span>
-        <button
-          type="button"
-          onClick={toggle}
-          aria-label="Close the side chat"
-          title="Close the side chat"
-          className="flex h-7 w-7 items-center justify-center rounded-md text-base hover:bg-cc-hover hover:text-cc-fg"
-        >
-          ×
-        </button>
-      </div>
+      <SideChatTitleBar choices={chatChoices} current={sessionId} onChoose={switchTo} onClose={toggle} />
       <div className="min-h-0 flex-1">
         {pendingEditor && <OpenCommentEditor editor={pendingEditor} onOpened={() => setPendingEditor(null)} />}
         {!leader ? (
@@ -259,10 +298,104 @@ function OpenCommentEditor({ editor, onOpened }: { editor: AnnotationEditorState
   return null;
 }
 
-/** "Chat with #3483 Model-checker scale-up": the session a non-leader's side chat is. */
-function SessionChatName({ sessionId }: { sessionId: string }) {
-  const session = useStore((state) => state.sdkSessions.find((candidate) => candidate.sessionId === sessionId));
-  return <>Chat with {`#${session?.sessionNum ?? ""} ${session?.name ?? ""}`.trim()}</>;
+const RELATION_LABELS: Record<ArtifactSession["relation"], string> = {
+  wrote: "wrote it",
+  shared: "shared it",
+  leads: "leader",
+};
+
+/** A session the side chat can be with, named for the picker. */
+export interface ChatChoice {
+  sessionId: string;
+  /** "#3911 Game reproduction RL task design". */
+  name: string;
+  relation: ArtifactSession["relation"];
+}
+
+function useChatChoices(choices: ArtifactSession[]): ChatChoice[] {
+  const names = useStore(
+    useShallow((state) =>
+      choices.map((entry) => {
+        const session = state.sdkSessions.find((candidate) => candidate.sessionId === entry.sessionId);
+        return `#${session?.sessionNum ?? ""} ${session?.name ?? ""}`.trim();
+      }),
+    ),
+  );
+  return useMemo(
+    () =>
+      choices.map((entry, index) => ({ sessionId: entry.sessionId, name: names[index]!, relation: entry.relation })),
+    [choices, names],
+  );
+}
+
+/**
+ * The side chat's title bar: "Chat with #3483 Model-checker scale-up", the session it is with, and
+ * Close. With other sessions to choose from, the title opens a menu of them, each with how it is
+ * tied to the artifact.
+ */
+export function SideChatTitleBar({
+  choices,
+  current,
+  onChoose,
+  onClose,
+}: {
+  choices: ChatChoice[];
+  current: string;
+  onChoose: (sessionId: string) => void;
+  onClose: () => void;
+}) {
+  const { menu, toggle, close } = useMenuButton();
+  const label = `Chat with ${choices.find((choice) => choice.sessionId === current)?.name ?? ""}`;
+  return (
+    <div className="flex min-h-9 shrink-0 items-center gap-2 border-b border-cc-border pl-4 pr-1 text-[13px] text-cc-muted">
+      <NewThreadIcon className="h-3.5 w-3.5 shrink-0" />
+      {choices.length < 2 ? (
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+      ) : (
+        <button
+          type="button"
+          onClick={toggle}
+          aria-haspopup="menu"
+          aria-expanded={!!menu}
+          title="Choose who this side chat is with"
+          className="-ml-1 flex min-w-0 flex-1 items-center gap-1 rounded-md px-1 py-0.5 text-left hover:bg-cc-hover hover:text-cc-fg"
+          data-testid="artifact-chat-with"
+        >
+          <span className="min-w-0 truncate">{label}</span>
+          <ChevronIcon />
+        </button>
+      )}
+      {menu && (
+        <ContextMenu
+          {...menu}
+          onClose={close}
+          widthClassName="w-fit min-w-[220px]"
+          itemClassName="sm:max-w-96 text-[12px]"
+          items={choices.map((choice) => ({
+            label: `${choice.name} · ${RELATION_LABELS[choice.relation]}${choice.sessionId === current ? " ✓" : ""}`,
+            onClick: () => onChoose(choice.sessionId),
+          }))}
+        />
+      )}
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="Close the side chat"
+        title="Close the side chat"
+        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-base hover:bg-cc-hover hover:text-cc-fg"
+      >
+        ×
+      </button>
+    </div>
+  );
+}
+
+function ChevronIcon() {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-3 w-3 shrink-0">
+      <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
 }
 
 function kindName(detail: ArtifactDetail): string {

@@ -13,6 +13,7 @@ import { AlternateVoiceRerunOffer } from "../AlternateVoiceRerunOffer.js";
 import type { CreationProgressEvent } from "../../types.js";
 import { MOCK_SESSION_ID, MOCK_SUBAGENT_TOOL_ITEMS, MOCK_TOOL_GROUP_ITEMS } from "./fixtures.js";
 import { PlaygroundSideColumnTabs } from "./PlaygroundSideColumnTabs.js";
+import { PlaygroundArtifactSideChatTitle } from "./PlaygroundArtifactSideChatTitle.js";
 import { PlaygroundSidebarOverflowStates, PlaygroundUniversalSearchStates } from "./search-sidebar-states.js";
 import { PlaygroundUserMessageNavigatorSection } from "./PlaygroundUserMessageNavigatorSection.js";
 import { PlaygroundHerdEventStates } from "./HerdEventPlaygroundStates.js";
@@ -48,6 +49,7 @@ export function PlaygroundStateSections() {
   return (
     <PlaygroundSectionGroup groupId="states">
       <PlaygroundSideColumnTabs />
+      <PlaygroundArtifactSideChatTitle />
       <PlaygroundCodexSubagentStates />
 
       {/* ─── Composer — Voice Recording ──────────────────────────────── */}

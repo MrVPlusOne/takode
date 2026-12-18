@@ -102,10 +102,16 @@ export function extractMessageArtifacts(message: BrowserIncomingMessage): Extrac
   if (captures.length === 0) return null;
   return {
     messageId,
-    threadKey: leaderMessageThreadKey(message as Parameters<typeof leaderMessageThreadKey>[0]),
+    threadKey: messageThreadKey(message),
     at: typeof message.timestamp === "number" ? message.timestamp : 0,
     captures,
   };
+}
+
+/** The thread a root conversation message belongs to: a report's own, an answer's routed thread. */
+export function messageThreadKey(message: BrowserIncomingMessage): string {
+  if (message.type === "markdown_report") return message.threadKey || "main";
+  return leaderMessageThreadKey(message as Parameters<typeof leaderMessageThreadKey>[0]);
 }
 
 /** The local images a root agent answer shows or links, found as the chat feed finds them. */
@@ -129,7 +135,7 @@ function extractReport(message: Extract<BrowserIncomingMessage, { type: "markdow
   const review = message.guidedReview;
   return {
     messageId: message.id,
-    threadKey: message.threadKey || "main",
+    threadKey: messageThreadKey(message),
     at: message.timestamp,
     captures: [
       {

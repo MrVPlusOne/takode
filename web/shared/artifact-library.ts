@@ -113,6 +113,24 @@ export interface ArtifactSummary {
 
 export interface ArtifactDetail extends ArtifactSummary {
   versions: ArtifactVersionSummary[];
+  /**
+   * The live sessions tied to the artifact, which its side chat can be with: those that wrote a
+   * version (newest first), those that shared it into one of their threads, and the leaders of
+   * those that wrote it. Each appears once, under its first reason.
+   */
+  sessions?: ArtifactSession[];
+}
+
+/** A session tied to an artifact, and the thread where the artifact came up in it. */
+export interface ArtifactSession {
+  sessionId: string;
+  relation: "wrote" | "shared" | "leads";
+  /**
+   * Where the artifact came up in the session: the thread a version was written or shared in, or
+   * for a leader of the writer, the quest that writer is on ("main" when none). A leader's side
+   * thread about the artifact starts from there.
+   */
+  threadKey: string;
 }
 
 /**

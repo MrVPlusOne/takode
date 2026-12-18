@@ -87,12 +87,14 @@ export function rememberThreads(leaderId: string, threads: readonly ThreadSummar
     threads.flatMap((thread) => (thread.number === undefined ? [] : [[thread.number, thread.id] as const])),
   );
   useLeaderThreadsStore.setState((state) => {
-    const previous = state.byLeader[leaderId] ?? [];
+    const loaded = state.byLeader[leaderId];
+    const previous = loaded ?? [];
     const next = whole
       ? [...threads]
       : [...threads, ...previous.filter((known) => !threads.some((thread) => thread.id === known.id))];
     next.sort((a, b) => b.activityAt - a.activityAt);
-    if (JSON.stringify(next) === JSON.stringify(previous)) return state;
+    // A leader with no threads is still recorded, so its threads read as loaded.
+    if (loaded && JSON.stringify(next) === JSON.stringify(previous)) return state;
     return { byLeader: { ...state.byLeader, [leaderId]: next } };
   });
 }
@@ -223,11 +225,12 @@ function threadDestination(thread: ThreadSummary): string | null {
 /**
  * The conversation of the thread about a Library artifact, started from its view with a leader: its
  * key, or the conversation it became (a quest's thread, or an earlier thread it was joined onto);
- * null while there is none. Loads the leader's threads while `enabled`.
+ * null while there is none, undefined until the leader's threads have loaded. Loads them while `enabled`.
  */
-export function useArtifactThread(leaderId: string, artifactId: string, enabled: boolean): string | null {
+export function useArtifactThread(leaderId: string, artifactId: string, enabled: boolean): string | null | undefined {
   useLeaderThreads(leaderId, enabled);
-  const threads = useLeaderThreadsStore((state) => state.byLeader[leaderId] ?? EMPTY_THREADS);
+  const threads = useLeaderThreadsStore((state) => state.byLeader[leaderId]);
+  if (!threads) return undefined;
   // The newest, should there be several (two devices starting one at once).
   const thread = threads.find((candidate) => candidate.artifact?.id === artifactId);
   return thread ? (threadDestination(thread) ?? thread.key) : null;
@@ -423,5 +426,6 @@ export function seedLeaderTopics(leaderId: string, map: QuestTopicMap): void {
 /** For tests: forget everything. */
 export function resetLeaderTopicsForTest(): void {
   useLeaderTopicsStore.setState({ byLeader: {} });
+  useLeaderThreadsStore.setState({ byLeader: {} });
   namesAsked.clear();
 }
