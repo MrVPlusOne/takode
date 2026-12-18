@@ -114,6 +114,26 @@ describe("conversation annotations", () => {
     expect(() => readConversationAnnotations([{ ...entries[0], slide: { number: 0, title: "" } }])).toThrow("slide");
   });
 
+  it("names a marked UI moment with the command that reads it, and quotes nothing", () => {
+    // A moment's chip label ("UI moment 13:24, 2 pointed") is not something the agent can open;
+    // the header gives the moment's ID and how to read it instead.
+    const entries = [
+      {
+        id: "a",
+        selectedText: "UI moment 13:24, 2 pointed",
+        comment: "This row jumped",
+        uiMoment: { id: "um-0a1b2c3d", pointed: 2 },
+      },
+    ];
+    expect(readConversationAnnotations(JSON.parse(JSON.stringify(entries)))).toEqual(entries);
+    expect(formatAnnotatedMessage("Look at this", entries)).toBe(
+      "On UI moment um-0a1b2c3d, 2 elements pointed at (read it with `takode ui moment um-0a1b2c3d`):\n[comment 1] This row jumped\n\n---\nLook at this",
+    );
+    expect(() => readConversationAnnotations([{ ...entries[0], uiMoment: { id: "x; rm -rf", pointed: 0 } }])).toThrow(
+      "UI moment",
+    );
+  });
+
   it("preserves source strings and repeated quotes through structured JSON round trips", () => {
     // Markers and apparent control text are data; metadata is never reconstructed by parsing the formatted message.
     const text = '  中文\n```json\n[comment 2] </tag> "quote"\n\n';

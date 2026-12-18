@@ -1,3 +1,6 @@
+import { UI_LOG_ID_PATTERN } from "../../shared/ui-log.js";
+import { recordUiLogEvent } from "./ui-log-sink.js";
+
 const MAX_FRONTEND_PERF_ENTRIES = 1_000;
 
 export type FrontendPerfEntry =
@@ -504,6 +507,16 @@ export function clearFrontendPerfSessionCorrelations(sessionId: string): void {
 }
 
 export function recordFrontendPerfEntry(entry: FrontendPerfEntry): void {
+  // Every thread switch's time goes to the UI log too (all of them, so slow ones have a denominator).
+  if (entry.kind === "thread_navigation") {
+    recordUiLogEvent({
+      k: "slow",
+      t: Date.now(),
+      what: "thread",
+      ms: Math.round(entry.totalDurationMs),
+      ...(UI_LOG_ID_PATTERN.test(entry.toThreadKey) ? { thread: entry.toThreadKey } : {}),
+    });
+  }
   entries.push(entry);
   if (entries.length > MAX_FRONTEND_PERF_ENTRIES) {
     entries.splice(0, entries.length - MAX_FRONTEND_PERF_ENTRIES);

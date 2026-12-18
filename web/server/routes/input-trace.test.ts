@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-const settings = vi.hoisted(() => ({ diagnostics: { inputTrace: false } }));
+const settings = vi.hoisted(() => ({ diagnostics: { inputTrace: false, uiLog: false } }));
 vi.mock("../settings-manager.js", () => ({ getSettings: () => settings }));
 import { createLogsRoutes } from "./logs.js";
 import { InputTraceStore } from "../input-trace-store.js";

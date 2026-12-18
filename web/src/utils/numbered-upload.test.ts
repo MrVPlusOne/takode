@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { InputTraceUpload } from "./input-trace-upload.js";
+import { NumberedUpload } from "./numbered-upload.js";
 import type { InputTraceBatch } from "../../shared/input-trace.js";
 
 afterEach(() => {
@@ -9,7 +9,7 @@ afterEach(() => {
 function fixture() {
   const events = [{ seq: 1, t: 1, type: "paste" }];
   const status = vi.fn();
-  const upload = new InputTraceUpload(
+  const upload = new NumberedUpload(
     (after) => ({
       traceId: "page",
       recordingSince: 1,

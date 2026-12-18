@@ -126,6 +126,9 @@ import {
 import { ensureVsCodeEditorPreference } from "./utils/vscode-bridge.js";
 import { startAlertWindowPresence } from "./utils/alert-window-presence.js";
 import { reportInputGlitch, useInputTraceRecorder } from "./utils/input-trace.js";
+import { useUiLogRecorder } from "./utils/ui-log-recorder.js";
+import { markUiMoment } from "./utils/ui-moment.js";
+import { UiLogControls } from "./components/UiLogControls.js";
 import { AppTooltips } from "./components/AppTooltips.js";
 import { ScenicBackdrop, ScenicPanels } from "./scenic/ScenicBackdrop.js";
 import { applyScenicClass } from "./scenic/scenic-styles.js";
@@ -804,6 +807,7 @@ export default function App() {
           window.dispatchEvent(new CustomEvent(ATTENTION_NEXT_IN_SESSION_EVENT, { detail: { sessionId } })),
         goToNextAttentionGlobal: () => window.dispatchEvent(new Event(ATTENTION_NEXT_EVENT)),
         reportInputGlitch,
+        markUiMoment: () => markUiMoment(),
       });
       if (!handled) return false;
       if (actionId !== "search_session") {
@@ -890,6 +894,7 @@ export default function App() {
     return installAppViewportSizing(window);
   }, []);
   useInputTraceRecorder();
+  useUiLogRecorder();
 
   // Capture the localStorage-restored session ID during render (before any effects run)
   // so the mount logic can use it even if the hash-sync branch would clear it.
@@ -1141,6 +1146,7 @@ export default function App() {
     >
       <ActiveBuildMismatchNotice />
       <AppTooltips />
+      <UiLogControls />
       <ScenicPanels />
 
       {/* Mobile overlay backdrop */}

@@ -5,6 +5,9 @@ import {
   useInputTraceSaveStatus,
   useLastInputGlitchReport,
 } from "../utils/input-trace.js";
+import { useState } from "react";
+import { useUiLogStatus } from "../utils/ui-log-recorder.js";
+import { getShortcutHint } from "../shortcuts.js";
 import { SettingsToggle } from "./settings-controls.js";
 
 /**
@@ -13,12 +16,20 @@ import { SettingsToggle } from "./settings-controls.js";
  * `shared/diagnostics-settings.ts`.
  */
 export function SettingsDiagnosticsSection({ isRowHidden }: { isRowHidden: (itemId: string) => boolean }) {
+  return (
+    <>
+      <InputTraceSetting hidden={isRowHidden("input-trace")} />
+      <UiLogSetting hidden={isRowHidden("ui-log")} />
+    </>
+  );
+}
+
+function InputTraceSetting({ hidden }: { hidden: boolean }) {
   const diagnostics = useStore((s) => s.diagnostics);
   const setDiagnostics = useStore((s) => s.setDiagnostics);
   const recording = useInputTraceRecording();
   const lastReport = useLastInputGlitchReport();
   const lastSave = useInputTraceSaveStatus();
-  const hidden = isRowHidden("input-trace");
   return (
     <div className="space-y-2" hidden={hidden}>
       <SettingsToggle
@@ -60,6 +71,69 @@ export function SettingsDiagnosticsSection({ isRowHidden }: { isRowHidden: (item
           </span>
         </div>
       )}
+    </div>
+  );
+}
+
+/** The UI log (see `shared/ui-log.ts`): its switch, what it records, and Clear. */
+function UiLogSetting({ hidden }: { hidden: boolean }) {
+  const diagnostics = useStore((s) => s.diagnostics);
+  const setDiagnostics = useStore((s) => s.setDiagnostics);
+  const shortcuts = useStore((s) => s.shortcutSettings);
+  const { paused, lastSave } = useUiLogStatus();
+  const [cleared, setCleared] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const shortcut = getShortcutHint(shortcuts, "mark_ui_moment");
+  return (
+    <div className="space-y-2" hidden={hidden}>
+      <SettingsToggle
+        label="UI log"
+        description={
+          <>
+            While on, every browser you use records how you use Takode so agents can study it: which controls you press
+            and what happened, where you go and how, scrolling, menus and tooltips, what lists offered, changes you
+            didn&apos;t make and slowness. It records no text: controls are named by their test IDs and the threads or
+            messages they belong to. Steps are kept 30 days, their exact positions 3 days. To show an agent something,
+            mark the moment{" "}
+            {shortcut ? `(${shortcut}, or the red dot at the right edge)` : "(the red dot at the right edge)"}: it keeps
+            the last two minutes and the screen including its text, and attaches it to your next message.
+          </>
+        }
+        checked={diagnostics.uiLog}
+        onChange={(uiLog) => setDiagnostics({ ...diagnostics, uiLog })}
+      />
+      <div className="flex flex-wrap items-center gap-3 px-3 py-2 text-xs text-cc-muted">
+        {diagnostics.uiLog && (
+          <span role="status">
+            {paused ??
+              (lastSave?.error
+                ? `Saving failed; retrying: ${lastSave.error}`
+                : lastSave
+                  ? `Saved at ${new Date(lastSave.at).toLocaleTimeString()}.`
+                  : "Recording; saves every 20 seconds.")}
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={() => {
+            // A second press confirms: everything recorded so far is deleted.
+            if (!confirming) {
+              setConfirming(true);
+              setCleared(null);
+              return;
+            }
+            setConfirming(false);
+            fetch("/api/ui-log", { method: "DELETE" })
+              .then((response) => setCleared(response.ok ? "Cleared." : `Could not clear (${response.status}).`))
+              .catch((error: unknown) => setCleared(`Could not clear: ${String(error)}`));
+          }}
+          className="rounded-lg bg-cc-hover px-3 py-1.5 text-sm text-cc-fg transition-colors hover:bg-cc-active cursor-pointer"
+        >
+          {confirming ? "Delete everything recorded?" : "Clear UI log"}
+        </button>
+        {cleared && <span>{cleared}</span>}
+        <span>Agents read it with takode ui log, takode ui stats and takode ui moment.</span>
+      </div>
     </div>
   );
 }

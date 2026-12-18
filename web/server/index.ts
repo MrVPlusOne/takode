@@ -210,6 +210,7 @@ import { planSessionMemorySpaceBackfill } from "./session-memory-space.js";
 import { refreshCodexModelCatalogOnStartup } from "./codex-model-catalog.js";
 import { VisualRenderer } from "./visual-renderer.js";
 import { createVisualRoutes } from "./routes/visuals.js";
+import { createUiLogRoutes } from "./routes/ui-log.js";
 import { createExportRoutes } from "./routes/exports.js";
 
 const defaultPort = process.env.NODE_ENV === "production" ? DEFAULT_PORT_PROD : DEFAULT_PORT_DEV;
@@ -1483,6 +1484,7 @@ const visualRenderHost = ((host) =>
 const visualRenderer = new VisualRenderer({ assetBase: `http://${visualRenderHost}:${port}` });
 app.route("/", createVisualRoutes({ renderer: visualRenderer }));
 app.route("/api", createExportRoutes({ renderer: visualRenderer }));
+app.route("/api", createUiLogRoutes({ renderer: visualRenderer }));
 setArtifactThumbnails(
   new ArtifactThumbnails(artifactLibrary.store, {
     renderVisual: async (source, theme, width) => {

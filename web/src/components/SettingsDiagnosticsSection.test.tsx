@@ -22,7 +22,7 @@ function Harness() {
 
 afterEach(() => {
   cleanup();
-  useStore.setState({ diagnostics: { inputTrace: false } });
+  useStore.setState({ diagnostics: { inputTrace: false, uiLog: false } });
   updateSettings.mockClear();
   reportInputTrace.mockClear();
 });
@@ -36,7 +36,7 @@ describe("SettingsDiagnosticsSection", () => {
 
     fireEvent.click(toggle);
 
-    expect(updateSettings).toHaveBeenCalledWith({ diagnostics: { inputTrace: true } });
+    expect(updateSettings).toHaveBeenCalledWith({ diagnostics: { inputTrace: true, uiLog: false } });
     // The report button appears once the trace records; the sidebar has none (the user's call).
     fireEvent.click(await screen.findByRole("button", { name: "Report input glitch" }));
     expect(reportInputTrace).toHaveBeenCalledTimes(1);

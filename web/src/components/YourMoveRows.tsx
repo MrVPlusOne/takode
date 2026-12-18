@@ -52,6 +52,7 @@ export function YourMoveRow({
           isNext={isNext}
           testId="your-move-row-open"
           kind="your-move"
+          place={item}
         >
           <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center text-cc-fg/70">
             {portrait ? <LeaderProfilePortraitImage portrait={portrait} size="sm" /> : <YourMoveIcon />}

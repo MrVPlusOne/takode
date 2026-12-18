@@ -44,7 +44,7 @@ describe("settings-manager", () => {
       serverSlug: "local",
       serverTimeZone: "",
       restartUpdatesCheckout: true,
-      diagnostics: { inputTrace: false },
+      diagnostics: { inputTrace: false, uiLog: false },
       backupRepoUrl: "",
       backupHost: null,
       pushoverUserKey: "",
@@ -145,14 +145,17 @@ describe("settings-manager", () => {
 
   it("keeps every diagnostic off unless the user turned it on", async () => {
     // Diagnostics record developer data, so a missing or malformed value must never turn one on.
-    expect(getSettings().diagnostics).toEqual({ inputTrace: false });
-    expect(updateSettings({ diagnostics: { inputTrace: true } }).diagnostics).toEqual({ inputTrace: true });
+    expect(getSettings().diagnostics).toEqual({ inputTrace: false, uiLog: false });
+    expect(updateSettings({ diagnostics: { inputTrace: true, uiLog: false } }).diagnostics).toEqual({
+      inputTrace: true,
+      uiLog: false,
+    });
     await _flushForTest();
-    expect(JSON.parse(readFileSync(settingsPath, "utf-8")).diagnostics).toEqual({ inputTrace: true });
+    expect(JSON.parse(readFileSync(settingsPath, "utf-8")).diagnostics).toEqual({ inputTrace: true, uiLog: false });
 
     writeFileSync(settingsPath, JSON.stringify({ diagnostics: { inputTrace: "yes" } }), "utf-8");
     _resetForTest(settingsPath);
-    expect(getSettings().diagnostics).toEqual({ inputTrace: false });
+    expect(getSettings().diagnostics).toEqual({ inputTrace: false, uiLog: false });
   });
 
   it("rejects invalid direct serverSlug updates", () => {
@@ -810,7 +813,7 @@ describe("settings-manager", () => {
       serverSlug: "local",
       serverTimeZone: "",
       restartUpdatesCheckout: true,
-      diagnostics: { inputTrace: false },
+      diagnostics: { inputTrace: false, uiLog: false },
       backupRepoUrl: "",
       backupHost: null,
       pushoverUserKey: "",

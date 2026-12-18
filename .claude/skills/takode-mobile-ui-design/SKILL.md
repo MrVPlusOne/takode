@@ -1,6 +1,6 @@
 ---
 name: takode-mobile-ui-design
-description: "Use before designing, redesigning or reviewing Takode UI for phones: layout and placement of bars, tabs, strips and buttons, thumb reach, information density, chip rows versus dropdowns, touch gestures, long-press menus, sheets and popovers, mobile animation, and presenting UI design options for the user to choose."
+description: "Use before designing, redesigning or reviewing Takode UI for phones: layout and placement of bars, tabs, strips and buttons, thumb reach, information density, chip rows versus dropdowns, touch gestures, long-press menus, sheets and popovers, mobile animation, presenting UI design options for the user to choose, and reading how the user really uses an area (the UI log: takode ui stats, log and moments) before changing it."
 ---
 
 # Takode Mobile UI Design
@@ -90,6 +90,16 @@ The user runs Takode on a large iPhone (about 430 pt wide), mostly as the Home S
 - Never drive animation from scrolling, and never replay it for history.
 - Avoid opacity-start entrance animations on scroll-critical surfaces such as the feed and tabs: on phones they can leave content blank or looking duplicated. See `mobile/mobile-scroll-critical-animation-stability.md`.
 - Respect reduced motion.
+
+## Start from how the user really uses it
+
+When the UI log is on (Settings > Diagnostics, `shared/ui-log.ts`), Takode records how the user uses the UI on every device, without text. Before designing or changing an area:
+- Run `takode ui stats --since 14d --area <test-id or list name>` (add `--device phone`) to see how often its controls are on screen and pressed, presses with no response, how the user reaches each destination, which list positions they pick, menus closed without a choice and back-and-forth scrolling. Every count comes with its denominator.
+- Read a few real stretches with `takode ui log --since 2h --device phone` (and desktop): the order of presses, what each led to, and what moved under the finger.
+- Read the moments the user marked (`takode ui moment`, then `takode ui moment <id> --picture`): what they pointed at, the screen with its text and the two minutes before. Their note is in the message that attached it.
+- After shipping, compare the same counts before and after.
+
+**Why:** the user did nearly all UI feedback by hand (screenshots, then describing what felt awkward), and agents designing UI lacked the user's real interaction patterns as a reference (Dec 18, 2026). Treat the numbers as hints, not verdicts: being on screen is not being noticed, and a quick return can be reading or impatience. When a list or menu that matters doesn't describe what it offers yet, add `data-ui-list` to it and `data-ui-item` (with an ID, never text) to its items.
 
 ## Presenting design options
 

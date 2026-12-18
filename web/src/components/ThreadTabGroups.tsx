@@ -375,6 +375,7 @@ export function ThreadGroupBar({ home, threads, slim = false, ...rows }: ThreadG
               role="menu"
               data-testid="thread-tab-group-list"
               data-group={openGroup}
+              data-ui-list="thread-group-list"
             >
               <GroupHeading id={openGroup} count={groups[openGroup].length} />
               {groups[openGroup].map((tab) => (
@@ -466,6 +467,7 @@ export function ThreadTabListRow({ tab, context }: { tab: PrimaryThreadChip; con
       {...longPress.handlers}
       data-testid="thread-tab-list-row"
       data-thread-key={threadKey}
+      data-ui-item={threadKey}
       data-selected={selected ? "true" : "false"}
       data-title-color={tab.titleColor ?? ""}
       data-ownership-note={tab.ownershipNote ?? ""}

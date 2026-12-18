@@ -18,6 +18,7 @@ export const SHORTCUT_ACTION_IDS = [
   "voice_start",
   "voice_stop",
   "report_input_glitch",
+  "mark_ui_moment",
 ] as const;
 
 export type ShortcutActionId = (typeof SHORTCUT_ACTION_IDS)[number];

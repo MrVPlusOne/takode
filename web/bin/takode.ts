@@ -7,6 +7,7 @@
 // Must stay the first import: it restores the caller's working directory.
 import "./caller-cwd.js";
 import { handleInputTrace } from "./takode-input-trace.js";
+import { handleUi } from "./takode-ui.js";
 import { handleUserContent } from "./takode-user-content-commands.js";
 import { handleBackup } from "./takode-backup-commands.js";
 import { handlePort } from "./takode-port.js";
@@ -130,6 +131,7 @@ try {
     ["grep", { allowSessionlessRead: true }],
     ["logs", {}],
     ["input-trace", {}],
+    ["ui", { allowSessionlessRead: true }],
     ["export", { allowSessionlessRead: true }],
     ["send", { requireOrchestrator: true }],
     ["reconnect", { requireOrchestrator: true }],
@@ -199,6 +201,9 @@ try {
   switch (command) {
     case "input-trace":
       await handleInputTrace(base, args);
+      break;
+    case "ui":
+      await handleUi(base, args);
       break;
     case "list":
       await handleList(base, args);

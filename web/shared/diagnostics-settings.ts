@@ -10,12 +10,18 @@ export interface DiagnosticsSettings {
    * "Report input glitch" also saves a manual snapshot in the server log.
    */
   inputTrace: boolean;
+  /**
+   * The UI log (`shared/ui-log.ts`): every browser records, without text, which controls the user
+   * presses, where they go and what the screen offered, so agents can study real use; marking a
+   * moment also keeps that screen with its text.
+   */
+  uiLog: boolean;
 }
 
-export const DEFAULT_DIAGNOSTICS_SETTINGS: DiagnosticsSettings = { inputTrace: false };
+export const DEFAULT_DIAGNOSTICS_SETTINGS: DiagnosticsSettings = { inputTrace: false, uiLog: false };
 
 /** Reads saved or submitted diagnostics settings; anything missing or malformed is off. */
 export function parseDiagnosticsSettings(raw: unknown): DiagnosticsSettings {
   const candidate = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
-  return { inputTrace: candidate.inputTrace === true };
+  return { inputTrace: candidate.inputTrace === true, uiLog: candidate.uiLog === true };
 }

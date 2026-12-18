@@ -156,6 +156,11 @@ export function useAnnotationSourceNavigation(sessionId: string, threadKey: stri
         });
         return;
       }
+      // A UI moment has no source in a feed: opening it edits its note.
+      if (annotation.uiMoment) {
+        store.setAnnotationEditor({ sessionId, draftKey, threadKey, annotation });
+        return;
+      }
       try {
         const target = sourceId ? await resolveSessionMessageTarget(sessionId, sourceId, controller.signal) : null;
         if (controller.signal.aborted) return;

@@ -14,6 +14,8 @@ export interface ConversationAnnotation {
   slide?: AnnotationSlide;
   /** The Library artifact the comment is on, when made in its artifact view rather than a message. */
   artifact?: AnnotationArtifact;
+  /** A marked UI moment (see `shared/ui-log.ts`) the comment is about; `selectedText` just names it. */
+  uiMoment?: AnnotationUiMoment;
   /** Rendered-text offsets within one source Markdown scope; text verifies the anchor after remounts. */
   sourceAnchor?: { scopeIndex: number; start: number; end: number; text: string };
   /**
@@ -36,6 +38,12 @@ export interface AnnotationArtifact {
   id: string;
   version: number;
   title: string;
+}
+
+/** A marked UI moment: its ID (read with `takode ui moment <id>`) and how many elements the user pointed at. */
+export interface AnnotationUiMoment {
+  id: string;
+  pointed: number;
 }
 
 /** The original composer payload when annotations accompany a question answer. */
@@ -110,6 +118,17 @@ export function readConversationAnnotations(value: unknown): ConversationAnnotat
     ) {
       throw new Error("Invalid annotation artifact.");
     }
+    const moment = entry.uiMoment;
+    if (
+      moment !== undefined &&
+      (!moment ||
+        typeof moment.id !== "string" ||
+        !/^um-[0-9a-f]{8}$/.test(moment.id) ||
+        !Number.isSafeInteger(moment.pointed) ||
+        moment.pointed < 0)
+    ) {
+      throw new Error("Invalid UI moment.");
+    }
     if (
       anchor !== undefined &&
       (!anchor ||
@@ -142,6 +161,7 @@ export function readConversationAnnotations(value: unknown): ConversationAnnotat
         ? { slide: { number: slide.number, title: slide.title, ...(slide.whole ? { whole: true } : {}) } }
         : {}),
       ...(artifact ? { artifact: { id: artifact.id, version: artifact.version, title: artifact.title } } : {}),
+      ...(moment ? { uiMoment: { id: moment.id, pointed: moment.pointed } } : {}),
       ...(entry.sourceMessageId !== undefined ? { sourceMessageId: entry.sourceMessageId } : {}),
       ...(anchor
         ? { sourceAnchor: { scopeIndex: anchor.scopeIndex, start: anchor.start, end: anchor.end, text: anchor.text } }
@@ -164,12 +184,14 @@ export function formatAnnotatedMessage(content: string, annotations?: readonly C
       const target = annotationTarget(annotation);
       const header =
         target && target.key !== annotationTarget(annotations[index - 1])?.key ? `On ${target.text}:\n` : "";
-      const quote = annotation.slide?.whole
-        ? ""
-        : annotation.selectedText
-            .split("\n")
-            .map((line) => `> ${line}`)
-            .join("\n") + "\n";
+      // A slide or UI moment as a whole is named by the header; there is no passage to quote.
+      const quote =
+        annotation.slide?.whole || annotation.uiMoment
+          ? ""
+          : annotation.selectedText
+              .split("\n")
+              .map((line) => `> ${line}`)
+              .join("\n") + "\n";
       // A passage taken along without a comment is just quoted; the message says what to do with it.
       return annotation.comment.trim()
         ? `${header}${quote}[comment ${index + 1}] ${annotation.comment}`
@@ -180,10 +202,19 @@ export function formatAnnotatedMessage(content: string, annotations?: readonly C
 }
 
 /**
- * What a comment is on, as the agent reads it (a report, one slide of a deck, or a Library artifact
- * by its title and link), and a key telling targets apart.
+ * What a comment is on, as the agent reads it (a report, one slide of a deck, a Library artifact
+ * by its title and link, or a marked UI moment with the command that reads it), and a key telling
+ * targets apart.
  */
 function annotationTarget(annotation: ConversationAnnotation | undefined): { text: string; key: string } | null {
+  const moment = annotation?.uiMoment;
+  if (moment) {
+    const pointed = moment.pointed ? `, ${moment.pointed} element${moment.pointed === 1 ? "" : "s"} pointed at` : "";
+    return {
+      text: `UI moment ${moment.id}${pointed} (read it with \`takode ui moment ${moment.id}\`)`,
+      key: JSON.stringify(["ui-moment", moment.id]),
+    };
+  }
   const artifact = annotation?.artifact;
   if (artifact) {
     return {

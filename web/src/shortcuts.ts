@@ -76,6 +76,8 @@ export interface ShortcutRuntime {
   goToNextAttentionGlobal?: () => void;
   /** Sends the input trace to the server log; false while the trace is off. */
   reportInputGlitch?: () => boolean;
+  /** Freezes a UI log moment to point at; false while the UI log is off. */
+  markUiMoment?: () => boolean;
 }
 
 type ShortcutBindingMap = Record<ShortcutActionId, ShortcutBinding | null>;
@@ -95,6 +97,7 @@ const APP_GLOBAL_SHORTCUT_ACTIONS = new Set<ShortcutActionId>([
   "next_attention",
   "next_attention_global",
   "report_input_glitch",
+  "mark_ui_moment",
 ]);
 const TAP_BINDING_PREFIX = "Tap:";
 const DOUBLE_TAP_BINDING_PREFIX = "DoubleTap:";
@@ -165,6 +168,12 @@ export const SHORTCUT_ACTIONS: ShortcutActionDefinition[] = [
     description:
       "Send the last hour of input activity to the server log right after a key press or paste went wrong. Works only while the input trace is on in Settings > Diagnostics.",
   },
+  {
+    id: "mark_ui_moment",
+    label: "Mark UI Moment",
+    description:
+      "Keep the last two minutes of the UI log and the screen as it is, point at what felt wrong, and attach it to your next message. Works only while the UI log is on in Settings > Diagnostics.",
+  },
 ];
 
 export const SHORTCUT_PRESET_OPTIONS: ShortcutPresetOption[] = [
@@ -198,6 +207,7 @@ const PRESET_BINDINGS: Record<ShortcutPresetId, ShortcutBindingMap> = {
     voice_start: "DoubleTap:Shift",
     voice_stop: "Tap:Shift",
     report_input_glitch: null,
+    mark_ui_moment: "Mod+Shift+K",
   },
   "vscode-light": {
     search_session: "Mod+F",
@@ -211,6 +221,7 @@ const PRESET_BINDINGS: Record<ShortcutPresetId, ShortcutBindingMap> = {
     voice_start: "DoubleTap:Shift",
     voice_stop: "Tap:Shift",
     report_input_glitch: null,
+    mark_ui_moment: "Mod+Shift+K",
   },
   "vim-light": {
     search_session: "Alt+/",
@@ -224,6 +235,7 @@ const PRESET_BINDINGS: Record<ShortcutPresetId, ShortcutBindingMap> = {
     voice_start: "DoubleTap:Shift",
     voice_stop: "Tap:Shift",
     report_input_glitch: null,
+    mark_ui_moment: "Alt+Shift+M",
   },
 };
 
@@ -813,6 +825,8 @@ export function performShortcutAction(actionId: ShortcutActionId, runtime: Short
       return true;
     case "report_input_glitch":
       return runtime.reportInputGlitch?.() ?? false;
+    case "mark_ui_moment":
+      return runtime.markUiMoment?.() ?? false;
     case "new_session":
       runtime.openNewSessionModal(
         resolveShortcutNewSessionContext(

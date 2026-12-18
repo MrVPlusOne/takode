@@ -27,7 +27,7 @@ export interface MockStoreState {
   typingEffect: "off" | "scenic" | "always";
   typingThrows: { light: "sparks" | "glints" | "leaf"; dark: "sparks" | "glints" | "leaf" };
   sendKeyScheme: "enter" | "mod-enter";
-  diagnostics: { inputTrace: boolean };
+  diagnostics: { inputTrace: boolean; uiLog: boolean };
   shortcutSettings: {
     enabled: boolean;
     preset: "standard" | "vscode-light" | "vim-light";
@@ -80,7 +80,7 @@ function createMockState(overrides: Partial<MockStoreState> = {}): MockStoreStat
     typingEffect: "scenic",
     typingThrows: { light: "sparks", dark: "sparks" },
     sendKeyScheme: "enter",
-    diagnostics: { inputTrace: false },
+    diagnostics: { inputTrace: false, uiLog: false },
     shortcutSettings: {
       enabled: false,
       preset: "standard",

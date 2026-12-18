@@ -987,7 +987,7 @@ describe("PUT /api/settings", () => {
     // Diagnostics are opt-in developer recordings: only an explicit true turns one on.
     vi.mocked(settingsManager.updateSettings).mockReturnValue({
       ...settingsManager.getSettings(),
-      diagnostics: { inputTrace: true },
+      diagnostics: { inputTrace: true, uiLog: false },
     });
     const res = await app.request("/api/settings", {
       method: "PUT",
@@ -996,9 +996,9 @@ describe("PUT /api/settings", () => {
     });
     expect(res.status).toBe(200);
     expect(settingsManager.updateSettings).toHaveBeenCalledWith(
-      expect.objectContaining({ diagnostics: { inputTrace: true } }),
+      expect.objectContaining({ diagnostics: { inputTrace: true, uiLog: false } }),
     );
-    expect((await res.json()).diagnostics).toEqual({ inputTrace: true });
+    expect((await res.json()).diagnostics).toEqual({ inputTrace: true, uiLog: false });
 
     vi.mocked(settingsManager.updateSettings).mockClear();
     const invalid = await app.request("/api/settings", {

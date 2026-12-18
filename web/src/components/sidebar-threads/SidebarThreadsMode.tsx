@@ -486,7 +486,7 @@ export function SidebarThreadsMode({
             title: "Threads",
             defaultWeight: 3,
             children: (
-              <div className="space-y-0.5" data-testid="threads-mode-threads">
+              <div className="space-y-0.5" data-testid="threads-mode-threads" data-ui-list="sidebar-threads">
                 {shown.map((row, index) => (
                   <ThreadRowButton
                     key={row.key}
@@ -600,6 +600,8 @@ function ThreadRowButton({
       data-testid="threads-mode-row"
       data-thread-key={row.threadKey}
       data-group={row.group}
+      data-ui-item={row.threadKey}
+      data-ui-kind={row.group}
     >
       <div className="flex min-w-0 items-center gap-2">
         <ThreadStatusPortrait row={row} />

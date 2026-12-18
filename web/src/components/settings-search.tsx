@@ -369,6 +369,11 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
         text: "Input trace record key presses paste focus composer message box glitch report input glitch lost keystroke Cmd+V",
         aliases: ["keyboard", "paste"],
       },
+      {
+        id: "ui-log",
+        text: "UI log record presses navigation scrolling menus how I use the UI mark moment point at what felt wrong agents usage data",
+        aliases: ["usage", "interaction", "analytics", "mark"],
+      },
     ],
   },
 ];

@@ -388,7 +388,7 @@ export function AttentionListPanel({
           </button>
         </div>
       </div>
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto" data-ui-list={session ? "attention-here" : "attention"}>
         {items.length === 0 && <p className="px-3 py-3 text-[12px] text-cc-muted">Nothing needs attention.</p>}
         <AttentionItemSections
           items={items}

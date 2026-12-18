@@ -1,11 +1,13 @@
 ---
 name: takode-desktop-ui-design
-description: "Use before designing, building or reviewing Takode UI for wide screens: side-by-side split views, list-and-detail panes, side panels, sidebars, several groups stacked in one panel, collapsible sections and groups (every fold is remembered), resizable dividers (every split view and stack of groups gets a draggable divider), and button tooltips (every button explains itself on hover, and no tooltip repeats a visible label)."
+description: "Use before designing, building or reviewing Takode UI for wide screens: side-by-side split views, list-and-detail panes, side panels, sidebars, several groups stacked in one panel, collapsible sections and groups (every fold is remembered), resizable dividers (every split view and stack of groups gets a draggable divider), button tooltips (every button explains itself on hover, and no tooltip repeats a visible label), and checking how the user really uses an area (takode ui stats, log and moments) before changing it."
 ---
 
 # Takode Desktop UI Design
 
 The user's preferences for Takode on wide screens, with the reasons behind them. Apply them when designing or reviewing any surface that shows two or more panes side by side. For phones, read the `takode-mobile-ui-design` skill.
+
+Before designing or changing an area, look at how the user really uses it, on desktop and phone: `takode ui stats --area <name>`, `takode ui log` and the moments they marked (`takode ui moment`), then compare again after shipping. The mobile skill's "Start from how the user really uses it" explains what these show and how to read them.
 
 ## Every split view has a draggable divider
 

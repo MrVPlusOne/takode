@@ -7,7 +7,7 @@ import {
   type InputTraceReport,
   type SavedInputTraceEvent,
 } from "../../shared/input-trace.js";
-import { InputTraceUpload } from "./input-trace-upload.js";
+import { NumberedUpload } from "./numbered-upload.js";
 import { api } from "../api.js";
 import { useStore } from "../store.js";
 
@@ -22,7 +22,7 @@ interface Recorder {
   since: number;
   events: SavedInputTraceEvent[];
   sequence: number;
-  upload: InputTraceUpload;
+  upload: NumberedUpload;
   /** Settles the outcome of events whose dispatch has finished; a report wants them all. */
   settle: () => void;
   stop: () => void;
@@ -70,7 +70,7 @@ export function startInputTrace(win: Window = window): () => void {
       (Number(c) ^ ((Math.random() * 16) >> (Number(c) / 4))).toString(16),
     );
   const since = Date.now();
-  const upload = new InputTraceUpload(
+  const upload = new NumberedUpload(
     (after) => {
       return {
         traceId,

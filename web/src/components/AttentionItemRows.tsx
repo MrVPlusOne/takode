@@ -157,6 +157,7 @@ export function AttentionItemRow({
       isNext={isNext}
       testId="attention-item-row"
       kind={attentionKindOf(item)}
+      place={item}
     >
       <span className="mt-0.5">
         <ItemIcon item={item} />
@@ -398,6 +399,7 @@ function AttentionPlaceRow({
       isNext={isNext}
       testId="attention-place-row"
       kind="unread"
+      place={first}
     >
       <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center">
         {portrait ? (
@@ -465,6 +467,7 @@ export function AttentionRowButton({
   isNext,
   testId,
   kind,
+  place,
   children,
 }: {
   name: string;
@@ -473,6 +476,8 @@ export function AttentionRowButton({
   isNext: boolean;
   testId: string;
   kind: string;
+  /** What the row opens, for the UI log (an item of the list it is in, and its thread). */
+  place?: { key: string; sessionId: string; threadKey: string | null };
   children: ReactNode;
 }) {
   const [menu, setMenu] = useState<{ x: number; y: number; items: ContextMenuItem[] } | null>(null);
@@ -491,6 +496,10 @@ export function AttentionRowButton({
         className={`flex w-full items-start gap-2 px-3 py-2 text-left transition-colors cursor-pointer hover:bg-cc-hover/40 focus-visible:outline-none focus-visible:bg-cc-hover/40 ${LONG_PRESS_TARGET_CLASS} ${isNext ? "bg-cc-hover/30" : ""}`}
         data-testid={testId}
         data-attention-kind={kind}
+        data-ui-item={place?.key}
+        data-ui-kind={kind}
+        data-session-id={place?.sessionId}
+        data-thread-key={place?.threadKey ?? undefined}
         data-attention-next={isNext ? "true" : undefined}
       >
         {children}

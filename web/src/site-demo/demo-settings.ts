@@ -9,6 +9,7 @@ export const DEMO_SETTINGS = {
   restartUpdatesCheckout: true,
   diagnostics: {
     inputTrace: false,
+    uiLog: false,
   },
   pushoverConfigured: false,
   pushoverEnabled: true,

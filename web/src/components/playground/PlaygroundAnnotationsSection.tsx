@@ -44,6 +44,13 @@ export function PlaygroundAnnotationsSection() {
           comment: "What happens when the refresh fails?\n[transcribed]",
           sourceMessageId: "annotation-example",
         },
+        {
+          // A marked UI moment rides along like a comment; its chip opens its note.
+          id: "ui-moment-comment",
+          selectedText: "UI moment 13:24, 2 pointed",
+          comment: "This row jumped while I was tapping it",
+          uiMoment: { id: "um-0a1b2c3d", pointed: 2 },
+        },
       ],
     });
     return () => {

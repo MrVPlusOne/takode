@@ -1,4 +1,5 @@
 import { INPUT_TRACE_HELP } from "./takode-input-trace.js";
+import { UI_HELP } from "./takode-ui.js";
 import {
   LEASE_ACQUIRE_HELP,
   LEASE_CONFIGURE_HELP,
@@ -637,6 +638,9 @@ export function printCommandHelp(command: string, argv: string[]): boolean {
     case "input-trace":
       console.log(INPUT_TRACE_HELP);
       return true;
+    case "ui":
+      console.log(UI_HELP);
+      return true;
     case "latency":
       console.log(LATENCY_HELP);
       return true;
@@ -872,6 +876,7 @@ Commands:
   grep     Search within a session's messages (JS regex, case-insensitive)
   logs     Query and tail structured server logs
   input-trace  Read automatically saved input diagnostics
+  ui       How the user uses the UI: steps, counts and marked moments from the UI log
   latency  Audit CLI command and server action latency (startup, work, transport)
   export   Export full session history to a text file
   send     Send a message to a herded session
