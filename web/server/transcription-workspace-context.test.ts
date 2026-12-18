@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ActivityThread } from "./activity-stream.js";
 import {
   buildWorkspaceVocabulary,
@@ -8,6 +8,8 @@ import {
   sttVocabulary,
   workspaceEnhancerBlocks,
   workspaceSttLines,
+  WorkspaceVocabularyCache,
+  type WorkspaceVocabulary,
 } from "./transcription-workspace-context.js";
 
 const HOUR = 3600_000;
@@ -245,5 +247,85 @@ describe("term ranking for one request", () => {
     expect(sttVocabulary("Takode", { terms: ["Cobalt", "Tianle"], misheard })).toBe(
       "Takode, tool call, Cobalt, Tianle",
     );
+  });
+});
+
+describe("WorkspaceVocabularyCache", () => {
+  const MAX_AGE = 10 * 60_000;
+  const vocabulary = (term: string): WorkspaceVocabulary => ({ questTitles: [], terms: [term] });
+  /** A build the test finishes by hand, to tell whether a caller waited for it. */
+  function deferredBuild(term: string) {
+    let finish!: () => void;
+    let fail!: (error: Error) => void;
+    const build = vi.fn(
+      () =>
+        new Promise<WorkspaceVocabulary>((resolve, reject) => {
+          finish = () => resolve(vocabulary(term));
+          fail = reject;
+        }),
+    );
+    return { build, finish: () => finish(), fail: (error: Error) => fail(error) };
+  }
+
+  it("waits for a space's first build and reuses it while fresh", async () => {
+    const cache = new WorkspaceVocabularyCache(MAX_AGE);
+    const first = deferredBuild("Cobalt");
+    const pending = cache.get("Takode", "", first.build, NOW);
+    first.finish();
+    expect(await pending).toEqual(vocabulary("Cobalt"));
+
+    const unused = vi.fn(async () => vocabulary("Other"));
+    expect(await cache.get("Takode", "", unused, NOW + MAX_AGE)).toEqual(vocabulary("Cobalt"));
+    expect(unused).not.toHaveBeenCalled();
+  });
+
+  it("answers with the old terms past the age limit and swaps in the rebuilt ones when ready", async () => {
+    // The rebuild once took 5-21 s, which dictation waited for; now it happens behind the answer.
+    const cache = new WorkspaceVocabularyCache(MAX_AGE);
+    await cache.get("Takode", "", async () => vocabulary("Cobalt"), NOW);
+
+    const rebuild = deferredBuild("Tianle");
+    expect(await cache.get("Takode", "", rebuild.build, NOW + MAX_AGE + 1)).toEqual(vocabulary("Cobalt"));
+    // A second request during the rebuild neither waits nor starts another build.
+    expect(await cache.get("Takode", "", rebuild.build, NOW + MAX_AGE + 2)).toEqual(vocabulary("Cobalt"));
+    expect(rebuild.build).toHaveBeenCalledTimes(1);
+
+    rebuild.finish();
+    await vi.waitFor(async () =>
+      expect(await cache.get("Takode", "", rebuild.build, NOW + MAX_AGE + 3)).toEqual(vocabulary("Tianle")),
+    );
+    expect(rebuild.build).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the old terms when a rebuild fails and tries again on the next request", async () => {
+    const cache = new WorkspaceVocabularyCache(MAX_AGE);
+    await cache.get("Takode", "", async () => vocabulary("Cobalt"), NOW);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const failing = deferredBuild("never");
+    await cache.get("Takode", "", failing.build, NOW + MAX_AGE + 1);
+    failing.fail(new Error("quest store unavailable"));
+    await vi.waitFor(() => expect(warn).toHaveBeenCalled());
+    warn.mockRestore();
+
+    const retry = vi.fn(async () => vocabulary("Tianle"));
+    expect(await cache.get("Takode", "", retry, NOW + MAX_AGE + 2)).toEqual(vocabulary("Cobalt"));
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for a rebuild when the user's vocabulary changed, since the terms leave it out", async () => {
+    const cache = new WorkspaceVocabularyCache(MAX_AGE);
+    await cache.get("Takode", "Cobalt", async () => vocabulary("Tianle"), NOW);
+    const rebuild = deferredBuild("Ruoxi");
+    const pending = cache.get("Takode", "Cobalt, Tianle", rebuild.build, NOW + 1);
+    rebuild.finish();
+    expect(await pending).toEqual(vocabulary("Ruoxi"));
+  });
+
+  it("forgets a failed first build so the next request builds again", async () => {
+    const cache = new WorkspaceVocabularyCache(MAX_AGE);
+    await expect(
+      cache.get("Takode", "", async () => Promise.reject(new Error("quest store unavailable")), NOW),
+    ).rejects.toThrow("quest store unavailable");
+    expect(await cache.get("Takode", "", async () => vocabulary("Cobalt"), NOW + 1)).toEqual(vocabulary("Cobalt"));
   });
 });

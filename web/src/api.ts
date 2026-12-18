@@ -1524,6 +1524,10 @@ export const api = {
 
   getTranscriptionStatus: () =>
     get<{ available: boolean; enhancementEnabled: boolean; backend: string | null }>("/transcribe/status"),
+  /** Best effort: the transcription is only faster when this arrives, never wrong without it. */
+  prepareTranscription: (sessionId: string) => {
+    post<{ ok: boolean }>("/transcribe/prepare", { sessionId }).catch(() => {});
+  },
   reportTranscriptionFrontendTiming: (report: VoiceTranscriptionFrontendTimingReport) =>
     post<{ ok: boolean; attached: boolean; logId?: number }>("/transcribe/frontend-timing", report),
 

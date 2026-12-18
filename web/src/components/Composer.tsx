@@ -265,6 +265,7 @@ export function Composer({
         recordingTiming,
       );
     },
+    onRecordingStart: () => api.prepareTranscription(sessionId),
   });
   const [voiceUnsupportedInfoOpen, setVoiceUnsupportedInfoOpen] = useState(false);
   const isRecordingRef = useRef(isRecording);

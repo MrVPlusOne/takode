@@ -1,5 +1,6 @@
 import { DEFAULT_TRANSCRIPTION_ENHANCEMENT_MODEL } from "../shared/transcription-models.js";
 import type { TranscriptionConfig } from "./settings-manager.js";
+import { logProviderTime } from "./transcription.js";
 const ENHANCEMENT_TIMEOUT_MS = 30_000;
 
 /** Result from callEnhancementLLM — either the enhanced text or an error message. */
@@ -37,6 +38,7 @@ export async function callEnhancementLLM(
   const flexStop = new AbortController();
   const standardStop = new AbortController();
   const send = async (flex: boolean) => {
+    const startedAt = Date.now();
     const res = await fetch(`${baseUrl}/chat/completions`, {
       method: "POST",
       headers: {
@@ -55,6 +57,7 @@ export async function callEnhancementLLM(
       }),
       signal: AbortSignal.any([controller.signal, (flex ? flexStop : standardStop).signal]),
     });
+    logProviderTime(`cleanup ${flex ? "flex" : "default"}`, res, startedAt);
     return { ok: res.ok, status: res.status, statusText: res.statusText, body: await res.text() };
   };
   const flex = send(true).then((reply) => {

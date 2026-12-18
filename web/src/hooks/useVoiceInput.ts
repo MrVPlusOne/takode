@@ -27,6 +27,8 @@ const MAX_METER_RESTARTS = 5;
 export interface UseVoiceInputOptions {
   /** Called with the recorded audio blob when recording stops */
   onAudioReady?: (blob: Blob, timing?: VoiceRecordingTiming) => void;
+  /** Called when the user starts a recording, to prepare what its transcription will need while they speak */
+  onRecordingStart?: () => void;
 }
 
 export type TranscriptionPhase =
@@ -667,6 +669,7 @@ export function useVoiceInput(options: UseVoiceInputOptions = {}): UseVoiceInput
     cancelledRef.current = false;
     resetVolumeHistory();
     setIsPreparing(true);
+    optionsRef.current.onRecordingStart?.();
     // Saved with the recording, so a slow mic start (such as AirPods switching to call mode) shows up in the logs.
     const micRequestedAt = Date.now();
     const micRequest = getVoiceCaptureSource();

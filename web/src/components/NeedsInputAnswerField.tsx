@@ -234,6 +234,7 @@ export function VoiceAnswerField({
     onAudioReady: (blob) => {
       void transcribeAnswer(blob);
     },
+    onRecordingStart: () => api.prepareTranscription(sessionId),
   });
 
   useLayoutEffect(() => {

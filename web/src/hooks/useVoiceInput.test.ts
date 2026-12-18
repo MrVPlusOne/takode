@@ -782,6 +782,26 @@ describe("useVoiceInput — stale stream fallback", () => {
 // ── Hook tests: onAudioReady callback ──────────────────────────────────────
 
 describe("useVoiceInput — onAudioReady", () => {
+  it("calls onRecordingStart once when the user starts recording, before the audio is ready", async () => {
+    // Callers use it to have the server build the transcription context while the user speaks.
+    const onRecordingStart = vi.fn();
+    const onAudioReady = vi.fn();
+    const { result } = renderHook(() => useVoiceInput({ onAudioReady, onRecordingStart }));
+
+    await act(async () => {
+      result.current.startRecording();
+    });
+    expect(onRecordingStart).toHaveBeenCalledTimes(1);
+    expect(onAudioReady).not.toHaveBeenCalled();
+
+    await act(async () => {
+      result.current.stopRecording();
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    expect(onRecordingStart).toHaveBeenCalledTimes(1);
+    expect(onAudioReady).toHaveBeenCalledTimes(1);
+  });
+
   it("fires onAudioReady with recorded blob when recording stops normally", async () => {
     const onAudioReady = vi.fn();
     const { result } = renderHook(() => useVoiceInput({ onAudioReady }));

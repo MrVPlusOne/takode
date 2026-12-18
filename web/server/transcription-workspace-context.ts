@@ -103,6 +103,54 @@ export function buildWorkspaceVocabulary(input: {
 }
 
 /**
+ * Workspace vocabularies by session space, rebuilt when older than `maxAgeMs`. Building one reads every
+ * quest, three days of activity and two months of saved dictations, which took 5-21 s on the first
+ * dictation after a server start and up to 5 s on a busy server, while the terms change by about a word
+ * an hour. So a dictation never waits for a rebuild: an old vocabulary is returned while its replacement
+ * is built. Only a space's first build, and one after the user's vocabulary changes (the terms leave it
+ * out), is waited for; a failed build is dropped, so the next call tries again.
+ */
+export class WorkspaceVocabularyCache {
+  private readonly entries = new Map<
+    string,
+    { builtAt: number; customVocabulary: string; vocabulary: Promise<WorkspaceVocabulary>; refreshing?: boolean }
+  >();
+
+  constructor(private readonly maxAgeMs: number) {}
+
+  get(
+    space: string,
+    customVocabulary: string,
+    build: () => Promise<WorkspaceVocabulary>,
+    now = Date.now(),
+  ): Promise<WorkspaceVocabulary> {
+    const cached = this.entries.get(space);
+    if (!cached || cached.customVocabulary !== customVocabulary) {
+      const entry = { builtAt: now, customVocabulary, vocabulary: build() };
+      this.entries.set(space, entry);
+      entry.vocabulary.catch(() => {
+        if (this.entries.get(space) === entry) this.entries.delete(space);
+      });
+      return entry.vocabulary;
+    }
+    if (now - cached.builtAt > this.maxAgeMs && !cached.refreshing) {
+      cached.refreshing = true;
+      const vocabulary = build();
+      vocabulary
+        .then(() => {
+          if (this.entries.get(space) === cached)
+            this.entries.set(space, { builtAt: now, customVocabulary, vocabulary });
+        })
+        .catch((error: unknown) => console.warn("[transcription] Workspace terms could not be rebuilt:", error))
+        .finally(() => {
+          cached.refreshing = false;
+        });
+    }
+    return cached.vocabulary;
+  }
+}
+
+/**
  * The activity lines, newest first, from an activity stream over the last ACTIVITY_HOURS, with links as
  * written: their text carries names. Each prompt cuts the lines to its own length.
  * `exclude` drops the thread being dictated into, whose conversation the prompts already carry.

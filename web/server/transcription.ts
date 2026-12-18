@@ -169,11 +169,13 @@ export async function transcribeWithOpenai(
     form.append("languages[]", languageHint);
   }
 
+  const startedAt = Date.now();
   const response = await fetch(buildOpenaiTranscriptionUrl(options.baseUrl), {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}` },
     body: form,
   });
+  logProviderTime("stt", response, startedAt);
 
   if (!response.ok) {
     const errorBody = await response.text().catch(() => "");
@@ -186,6 +188,15 @@ export async function transcribeWithOpenai(
   }
 
   return data.text.trim();
+}
+
+/**
+ * Logs how long OpenAI says it worked on a request next to how long the request took here, which tells
+ * provider time from upload, network and server overhead when voice input is slow.
+ */
+export function logProviderTime(step: string, response: Response, startedAt: number): void {
+  const provider = response.headers.get("openai-processing-ms");
+  console.log(`[transcription] ${step} timing: openai=${provider ?? "?"}ms headers=${Date.now() - startedAt}ms`);
 }
 
 export function sanitizeTranscriptionKeywords(

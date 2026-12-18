@@ -84,6 +84,7 @@ export function AnnotationEditor({
     onAudioReady: (blob) => {
       if (capture.current) void transcribe({ ...capture.current, blob });
     },
+    onRecordingStart: () => api.prepareTranscription(sessionId),
   });
   const busy = voice.isRecording || voice.isPreparing || voice.isTranscribing;
   const canSave = !!text.trim() && !busy && !proposal;

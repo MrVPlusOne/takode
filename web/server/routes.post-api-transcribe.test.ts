@@ -1086,6 +1086,35 @@ describe("POST /api/transcribe", () => {
     expect(progressMessages[1]).not.toHaveProperty("result");
   });
 
+  it("prepares the session space's terms when recording starts, so the dictation reuses them", async () => {
+    // Building the terms took 5-21 s on the first dictation after a server start, all of it shown as
+    // "Transcribing". The browser now asks for them when recording starts, while the user speaks.
+    mockVoiceSettings({ enhancementEnabled: false });
+    Object.assign(launcher, { getMemorySessionSpaceSlug: vi.fn(() => "takode") });
+    const listQuests = vi.spyOn(questStore, "listQuests").mockResolvedValue([]);
+    const prepared = await app.request("/api/transcribe/prepare", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId: "session-1" }),
+    });
+    expect(await prepared.json()).toEqual({ ok: true });
+    await vi.waitFor(() => expect(listQuests).toHaveBeenCalledTimes(1));
+
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response(JSON.stringify({ text: "prepared transcript" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const res = await app.request("/api/transcribe?mode=dictation&sessionId=session-1&requestId=voice-prepared-1", {
+      method: "POST",
+      headers: { "Content-Type": "audio/wav", "X-Companion-Audio-Filename": "recording.wav" },
+      body: new Uint8Array([0x52, 0x49, 0x46, 0x46]),
+    });
+    expect(await res.text()).toContain("prepared transcript");
+    expect(listQuests).toHaveBeenCalledTimes(1);
+  });
+
   it("broadcasts request-scoped progress through dictation enhancement", async () => {
     mockVoiceSettings({ enhancementEnabled: true });
     ensureBridgeSession(bridge, "session-1", {

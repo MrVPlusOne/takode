@@ -47,8 +47,8 @@ import {
   sttVocabulary,
   ACTIVITY_HOURS,
   TERM_HOURS,
+  WorkspaceVocabularyCache,
   type TranscriptionWorkspaceContext,
-  type WorkspaceVocabulary,
 } from "../transcription-workspace-context.js";
 import { learnMisheardPhrases } from "../transcription-misheard-phrases.js";
 
@@ -498,10 +498,7 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
   }
 
   /** Quest titles and key terms per session space, reused for a while: they change slowly and take the longest to build. */
-  const vocabularyCache = new Map<
-    string,
-    { builtAt: number; customVocabulary: string; vocabulary: Promise<WorkspaceVocabulary> }
-  >();
+  const vocabularyCache = new WorkspaceVocabularyCache(VOCABULARY_CACHE_MS);
 
   /**
    * Recent quests, activity and terms from the session's space. The activity is read fresh for every
@@ -513,6 +510,17 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
     excludeThreadKey: string | undefined,
   ): Promise<TranscriptionWorkspaceContext | undefined> {
     if (!sessionId) return undefined;
+    const workspace = await loadWorkspaceVocabulary(sessionId);
+    const [vocabulary, activity] = await Promise.all([workspace.vocabulary, workspace.activitySince(ACTIVITY_HOURS)]);
+    const exclude = excludeThreadKey ? { sessionId, threadKey: excludeThreadKey } : undefined;
+    return { ...vocabulary, activity: recentActivityLines(activity, exclude) };
+  }
+
+  /**
+   * The session space's quest titles and key terms (built when missing, see WorkspaceVocabularyCache), and
+   * a reader of the space's activity.
+   */
+  async function loadWorkspaceVocabulary(sessionId: string) {
     const { spaceOf } = await loadSessionSpaces(ctx);
     const space = spaceOf(sessionId);
     const resolveSessionSpaceSlug = (id: string) => launcher.getSession(id)?.memorySessionSpaceSlug;
@@ -532,29 +540,19 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
       return buildActivityStream({ documents, since, until: now, textLimit: 2000 });
     };
 
-    const key = `${space}\n${questSpace ?? ""}`;
     // The terms leave out the user's vocabulary, so a Settings edit rebuilds them right away.
     const customVocabulary = getSettings().transcriptionConfig.customVocabulary ?? "";
-    let cached = vocabularyCache.get(key);
-    if (!cached || now - cached.builtAt > VOCABULARY_CACHE_MS || cached.customVocabulary !== customVocabulary) {
-      const build = async () => {
-        const quests = (await listQuests()).filter(
-          (quest) =>
-            getQuestSessionSpaceSlug(quest, { resolveSessionSpaceSlug, defaultSessionSpaceSlug }) === questSpace,
-        );
-        const [activity, misheard] = await Promise.all([
-          activitySince(TERM_HOURS),
-          learnMisheardPhrases({ now, inSpace: (id) => spaceOf(id) === space }),
-        ]);
-        return { ...buildWorkspaceVocabulary({ quests, activity, now, customVocabulary }), misheard };
-      };
-      cached = { builtAt: now, customVocabulary, vocabulary: build() };
-      vocabularyCache.set(key, cached);
-      cached.vocabulary.catch(() => vocabularyCache.delete(key));
-    }
-    const [vocabulary, activity] = await Promise.all([cached.vocabulary, activitySince(ACTIVITY_HOURS)]);
-    const exclude = excludeThreadKey ? { sessionId, threadKey: excludeThreadKey } : undefined;
-    return { ...vocabulary, activity: recentActivityLines(activity, exclude) };
+    const vocabulary = vocabularyCache.get(`${space}\n${questSpace ?? ""}`, customVocabulary, async () => {
+      const quests = (await listQuests()).filter(
+        (quest) => getQuestSessionSpaceSlug(quest, { resolveSessionSpaceSlug, defaultSessionSpaceSlug }) === questSpace,
+      );
+      const [activity, misheard] = await Promise.all([
+        activitySince(TERM_HOURS),
+        learnMisheardPhrases({ now, inSpace: (id) => spaceOf(id) === space }),
+      ]);
+      return { ...buildWorkspaceVocabulary({ quests, activity, now, customVocabulary }), misheard };
+    });
+    return { vocabulary, activitySince };
   }
 
   function emitTranscriptionProgress({
@@ -739,6 +737,19 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
 
   api.get("/transcribe/status", (c) => {
     return c.json(getTranscriptionStatus());
+  });
+
+  // Sent when recording starts, so the session space's terms are built while the user speaks rather
+  // than after the recording ends.
+  api.post("/transcribe/prepare", async (c) => {
+    const body = await c.req.json().catch(() => ({}));
+    const sessionId = typeof body.sessionId === "string" ? body.sessionId : undefined;
+    if (sessionId) {
+      loadWorkspaceVocabulary(sessionId)
+        .then((workspace) => workspace.vocabulary)
+        .catch((error: unknown) => console.warn("[transcription] Workspace terms could not be prepared:", error));
+    }
+    return c.json({ ok: true });
   });
 
   api.post("/transcribe/frontend-timing", async (c) => {
