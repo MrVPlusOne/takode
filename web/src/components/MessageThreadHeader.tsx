@@ -4,6 +4,7 @@ import { leaderMessageThreadKey } from "../../shared/leader-thread-response-rout
 import { navigateToSessionMessageId } from "../utils/routing.js";
 import { isAllThreadsKey, normalizeThreadKey, threadViewShows } from "../utils/thread-projection.js";
 import { isTopicViewKey } from "../../shared/topic-thread-key.js";
+import { useThreadDestination } from "../utils/leader-topics.js";
 import { TopicThreadLabel } from "./MessageTopicLabel.js";
 
 /**
@@ -31,12 +32,32 @@ export function getMessageThreadKey(message: ChatMessage): string | null {
  * The thread a message's header should link to while `currentThreadKey` is
  * viewed: the message's own thread, unless that is the viewed thread. Without
  * a single selected thread (All Threads), always the message's own thread.
+ * `movedTo` is the conversation the message's thread became, if it became one.
  */
-export function getMessageThreadLinkKey(message: ChatMessage, currentThreadKey?: string): string | null {
-  const threadKey = getMessageThreadKey(message);
+export function getMessageThreadLinkKey(
+  message: ChatMessage,
+  currentThreadKey?: string,
+  movedTo?: string | null,
+): string | null {
+  const threadKey = movedTo ?? getMessageThreadKey(message);
   if (!threadKey || !currentThreadKey || isAllThreadsKey(currentThreadKey)) return threadKey;
   // In a topic conversation the quest strip in the feed already names each message's quest.
   return threadViewShows(currentThreadKey, threadKey) ? null : threadKey;
+}
+
+/**
+ * `getMessageThreadLinkKey` in a leader's feed: a message written in a thread that was handed off to
+ * a quest, or joined onto another thread, belongs to that conversation now. In it the message needs
+ * no link; elsewhere the link names that conversation, never the old thread's name.
+ */
+export function useMessageThreadLinkKey(
+  message: ChatMessage | undefined,
+  sessionId: string | undefined,
+  currentThreadKey?: string,
+): string | null {
+  const own = message ? getMessageThreadKey(message) : null;
+  const movedTo = useThreadDestination(sessionId ?? "", own ?? "");
+  return message ? getMessageThreadLinkKey(message, currentThreadKey, movedTo) : null;
 }
 
 /**

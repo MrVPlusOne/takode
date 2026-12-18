@@ -22,7 +22,7 @@ import { isTouchDevice } from "../utils/mobile.js";
 import { navigateToSessionMessageId } from "../utils/routing.js";
 import type { ChatMessage } from "../types.js";
 import {
-  getMessageThreadLinkKey,
+  useMessageThreadLinkKey,
   MessageThreadHeader,
   getMessageThreadKey,
   MessageThreadHeaderOwnedContext,
@@ -646,6 +646,7 @@ export function AnsweredMessage({
   const outerHeaderOwned = useContext(MessageThreadHeaderOwnedContext);
   const outerHidePaw = useContext(HidePawContext);
   const outerTimeOwner = useContext(MessageTimeShownByWrapperContext);
+  const answerThreadKey = useMessageThreadLinkKey(answer?.message, sessionId, currentThreadKey);
   // A one-line reference carries the answer's time at its start, in place of the message's own.
   const time =
     answer && !quotesAnsweredMessages(answer) && isValidMessageTimestamp(answer.message.timestamp) ? (
@@ -661,7 +662,7 @@ export function AnsweredMessage({
     <>
       {answer && (
         <MessageThreadHeader
-          threadKey={getMessageThreadLinkKey(answer.message, currentThreadKey)}
+          threadKey={answerThreadKey}
           onSelectThread={onSelectThread}
           // A topic thread's label names the topic, which needs the leader to look it up.
           message={

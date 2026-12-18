@@ -40,7 +40,7 @@ import { navigateToSession } from "../utils/routing.js";
 import { PawTrailAvatar, HidePawContext } from "./PawTrail.js";
 import { UrgentAnswerLabel } from "./AttentionKind.js";
 import {
-  getMessageThreadLinkKey,
+  useMessageThreadLinkKey,
   MessageThreadHeader,
   MessageThreadHeaderOwnedContext,
 } from "./MessageThreadHeader.js";
@@ -906,7 +906,8 @@ function UserMessage({
     setLightboxSelection(null);
   }, [message.id]);
   const threadHeaderOwned = useContext(MessageThreadHeaderOwnedContext);
-  const threadKey = threadHeaderOwned ? null : getMessageThreadLinkKey(message, currentThreadKey);
+  const linkKey = useMessageThreadLinkKey(message, sessionId, currentThreadKey);
+  const threadKey = threadHeaderOwned ? null : linkKey;
   // In a leader's Main, the strip above the request names the quest it continued in (`MainQuestStrip`).
   const continued = useContinuedQuest(message, currentThreadKey);
   const mainStrips = useContext(MainQuestStripsContext);
@@ -1187,7 +1188,8 @@ function AssistantMessageContent({
   const resolvedNotification = notificationStateLoaded ? inboxAnchoredNotification : message.notification;
   const compactToolActivity = useStore((state) => state.compactToolActivity);
   const threadHeaderOwned = useContext(MessageThreadHeaderOwnedContext);
-  const threadKey = threadHeaderOwned ? null : getMessageThreadLinkKey(message, currentThreadKey);
+  const linkKey = useMessageThreadLinkKey(message, sessionId, currentThreadKey);
+  const threadKey = threadHeaderOwned ? null : linkKey;
   const starred = useFeedStarredMessage(sessionId, message);
   const starAction = useMessageStarActions(sessionId, message);
   const assistantImagePreviewItems = useMemo(

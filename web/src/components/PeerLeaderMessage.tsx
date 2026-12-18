@@ -15,7 +15,7 @@ import { LeaderProfilePortraitImage } from "./LeaderProfilePortraitButton.js";
 import { MarkdownContent } from "./MarkdownContent.js";
 import { UserMessageMenu } from "./MessageActionMenus.js";
 import {
-  getMessageThreadLinkKey,
+  useMessageThreadLinkKey,
   MessageThreadHeader,
   MessageThreadHeaderOwnedContext,
 } from "./MessageThreadHeader.js";
@@ -101,7 +101,8 @@ export function PeerLeaderMessage({
   const preview = useMemo(() => firstLine(markdownToPlainText(displayContent)), [displayContent]);
 
   const threadHeaderOwned = useContext(MessageThreadHeaderOwnedContext);
-  const threadKey = threadHeaderOwned ? null : getMessageThreadLinkKey(message, currentThreadKey);
+  const linkKey = useMessageThreadLinkKey(message, sessionId, currentThreadKey);
+  const threadKey = threadHeaderOwned ? null : linkKey;
 
   return (
     <div

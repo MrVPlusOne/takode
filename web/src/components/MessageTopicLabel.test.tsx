@@ -5,9 +5,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("../api.js", () => ({ api: {} }));
 
 import { useStore } from "../store.js";
-import { rememberThreads, rememberTopicList, resetLeaderTopicsForTest } from "../utils/leader-topics.js";
+import {
+  rememberThreads,
+  rememberTopicList,
+  resetLeaderTopicsForTest,
+  threadDestinationOf,
+} from "../utils/leader-topics.js";
 import { useSideColumnStore } from "../utils/side-column.js";
-import { MessageThreadHeader } from "./MessageThreadHeader.js";
+import { MessageThreadHeader, useMessageThreadLinkKey } from "./MessageThreadHeader.js";
 import { MessageTopicLabel } from "./MessageTopicLabel.js";
 import { StartedQuestsContext } from "./QuestForkLinks.js";
 
@@ -104,5 +109,59 @@ describe("a message written in a topic's own thread", () => {
     expect(label.textContent).toBe("Prod memory");
     fireEvent.click(label.querySelector("button")!);
     await waitFor(() => expect(window.location.hash).toBe("#/session/l1/msg/m-3?thread=topic%3Abbbbbbbb"));
+  });
+});
+
+describe("a message written in a thread that became another conversation", () => {
+  // Jiayi (Dec 18): after a thread was handed off to q-3627, its messages in q-3627's own thread
+  // still carried the thread's old name as if it were a separate place. The thread is the quest's
+  // conversation now, so they need no tag there, and elsewhere their tag names the quest.
+  const WRITTEN_IN_THREAD = {
+    id: "m-5",
+    role: "user" as const,
+    content: "x",
+    timestamp: 1,
+    metadata: { threadKey: "topic:cccccccc" },
+  };
+
+  /** Renders a message's thread header the way feed rows do. */
+  function Header({ view }: { view: string }) {
+    const threadKey = useMessageThreadLinkKey(WRITTEN_IN_THREAD, "l1", view);
+    return (
+      <MessageThreadHeader threadKey={threadKey} message={{ sessionId: "l1", id: "m-5" }} onSelectThread={() => {}} />
+    );
+  }
+
+  function thread(handle: string, name: string, moved: { quest?: string; joinedInto?: string } = {}) {
+    return { id: `${handle}-1`, key: `topic:${handle}`, name, leaderId: "l1", createdAt: 1, activityAt: 1, ...moved };
+  }
+
+  it("carries no tag in the quest's thread it was handed off to, and names the quest elsewhere", () => {
+    rememberThreads("l1", [thread("cccccccc", "Deep Brainstorm", { quest: "q-7" })]);
+    const { rerender } = render(<Header view="q-7" />);
+    expect(screen.queryByTestId("message-topic-label")).toBeNull();
+    expect(screen.queryByTestId("thread-source-badge")).toBeNull();
+    rerender(<Header view="all" />);
+    expect(screen.getByTestId("thread-source-badge").textContent).toBe("thread:q-7");
+    expect(screen.queryByText("Deep Brainstorm")).toBeNull();
+  });
+
+  it("follows a join onto a thread that later became a quest's thread", () => {
+    rememberThreads("l1", [
+      thread("cccccccc", "Follow-up", { joinedInto: "topic:dddddddd" }),
+      thread("dddddddd", "Earlier thread", { quest: "q-9" }),
+    ]);
+    const { rerender } = render(<Header view="q-9" />);
+    expect(screen.queryByTestId("thread-source-badge")).toBeNull();
+    expect(screen.queryByTestId("message-topic-label")).toBeNull();
+    rerender(<Header view="main" />);
+    expect(screen.getByTestId("thread-source-badge").textContent).toBe("thread:q-9");
+    expect(threadDestinationOf("l1", "topic:cccccccc")).toBe("q-9");
+  });
+
+  it("keeps the thread's own name while it is still a conversation of its own", () => {
+    rememberThreads("l1", [thread("cccccccc", "Prod memory")]);
+    render(<Header view="q-7" />);
+    expect(screen.getByTestId("message-topic-label").textContent).toBe("Prod memory");
   });
 });

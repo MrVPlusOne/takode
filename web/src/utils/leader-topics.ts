@@ -172,13 +172,33 @@ export function withoutQuestThreads(threads: readonly ThreadSummary[]): ThreadSu
 
 /**
  * The conversation a thread became, as last known: the quest whose thread it is (its whole request
- * was handed off there) or the earlier thread it was joined onto.
+ * was handed off there) or the earlier thread it was joined onto, followed to where that one went.
  */
 export function threadDestinationOf(leaderId: string, threadKey: string): string | null {
-  if (!isTopicViewKey(threadKey)) return null;
-  const key = threadKey.toLowerCase();
-  const thread = useLeaderThreadsStore.getState().byLeader[leaderId]?.find((candidate) => candidate.key === key);
-  return thread ? threadDestination(thread) : null;
+  return conversationOf(useLeaderThreadsStore.getState().byLeader[leaderId], threadKey);
+}
+
+/**
+ * The conversation a thread became, as `threadDestinationOf`, and kept current: a message written in
+ * a thread handed off to a quest reads as the quest's now.
+ */
+export function useThreadDestination(leaderId: string, threadKey: string): string | null {
+  return useLeaderThreadsStore((state) => conversationOf(state.byLeader[leaderId], threadKey));
+}
+
+/** Follows a thread through handoffs and joins: one joined onto a thread that later became a quest's is the quest's. */
+function conversationOf(threads: readonly ThreadSummary[] | undefined, threadKey: string): string | null {
+  let destination: string | null = null;
+  const seen = new Set<string>();
+  for (let key = normalizeThreadKey(threadKey); isTopicViewKey(key) && !seen.has(key); ) {
+    seen.add(key);
+    const thread = threads?.find((candidate) => candidate.key === key);
+    const next = thread ? threadDestination(thread) : null;
+    if (!next) break;
+    destination = next;
+    key = normalizeThreadKey(next);
+  }
+  return destination;
 }
 
 /** Each of a leader's threads that became another conversation: its key, and that conversation's. */
