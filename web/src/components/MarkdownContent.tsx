@@ -718,7 +718,8 @@ export const MarkdownContent = memo(function MarkdownContent({
   );
   const imagePathLinks = useContext(ImagePathLinkContext);
   const inlineLocalImages = useContext(InlineLocalImagesContext);
-  // Kept here, not in the image: the components below are recreated on every render.
+  // Kept here, not in the image: the components below are rebuilt when a search highlight or the
+  // line height changes, which would close a viewer kept in the image.
   const [viewedImage, setViewedImage] = useState<ViewedImage | null>(null);
   const imagePathLinksPlugin = useMemo<NonNullable<MarkdownOptions["remarkPlugins"]>>(
     () =>
@@ -755,28 +756,363 @@ export const MarkdownContent = memo(function MarkdownContent({
     [hl],
   );
 
-  const renderFileLink = (href: string, children: ReactNode): ReactNode | null => {
-    let fileTarget = parseFileLinkFromHref(href);
-    if (!fileTarget && fileBasePath) {
-      const besideFile = pathBesideFile(href, fileBasePath);
-      fileTarget = besideFile ? parseFileLinkFromHref(`file:${besideFile}`) : null;
-    }
-    fileTarget ??= parseStandardFileLinkFromHref(href);
-    if (!fileTarget) return null;
-    if (fileLinkMode === "text-only") {
-      return <TextOnlyFileMarkdownLink wrapLongContent={wrapLongContent}>{children}</TextOnlyFileMarkdownLink>;
-    }
-    return (
-      <FileMarkdownLink
-        target={fileTarget}
-        sessionId={sessionId}
-        wrapLongContent={wrapLongContent}
-        stopPropagation={stopLinkPropagation}
-      >
-        {children}
-      </FileMarkdownLink>
-    );
-  };
+  const renderFileLink = useCallback(
+    (href: string, children: ReactNode): ReactNode | null => {
+      let fileTarget = parseFileLinkFromHref(href);
+      if (!fileTarget && fileBasePath) {
+        const besideFile = pathBesideFile(href, fileBasePath);
+        fileTarget = besideFile ? parseFileLinkFromHref(`file:${besideFile}`) : null;
+      }
+      fileTarget ??= parseStandardFileLinkFromHref(href);
+      if (!fileTarget) return null;
+      if (fileLinkMode === "text-only") {
+        return <TextOnlyFileMarkdownLink wrapLongContent={wrapLongContent}>{children}</TextOnlyFileMarkdownLink>;
+      }
+      return (
+        <FileMarkdownLink
+          target={fileTarget}
+          sessionId={sessionId}
+          wrapLongContent={wrapLongContent}
+          stopPropagation={stopLinkPropagation}
+        >
+          {children}
+        </FileMarkdownLink>
+      );
+    },
+    [fileBasePath, fileLinkMode, wrapLongContent, sessionId, stopLinkPropagation],
+  );
+
+  // Stable between renders: a new component type for a tag makes React rebuild every element
+  // rendered with it, so opening the image viewer would reload the document's images and
+  // collapse a long report around the reader.
+  const components = useMemo<NonNullable<MarkdownOptions["components"]>>(
+    () => ({
+      span: ({ children, className, node: _node, ...props }) => {
+        const rawMathSource = (props as unknown as Record<string, unknown>)["data-math-source"];
+        const mathSource = typeof rawMathSource === "string" ? rawMathSource : undefined;
+        const highlightClass = mathHighlightClass(mathSource);
+        return (
+          <span
+            {...props}
+            className={`${className ?? ""} ${highlightClass}`.trim() || undefined}
+            data-math-highlighted={highlightClass ? "true" : undefined}
+          >
+            {children}
+          </span>
+        );
+      },
+      p: ({ children }) => <p className="mb-2.5 last:mb-0">{highlightChildren(children)}</p>,
+      strong: ({ children }) => <strong className="font-semibold text-cc-fg">{highlightChildren(children)}</strong>,
+      em: ({ children }) => <em className="italic">{highlightChildren(children)}</em>,
+      u: ({ children }) => <u>{highlightChildren(children)}</u>,
+      details: ({ children, open }) => (
+        <details
+          open={open}
+          className="group/details mb-2.5 rounded-lg border border-cc-border px-3 py-1.5 last:mb-0 open:pb-2.5"
+        >
+          {children}
+        </details>
+      ),
+      summary: ({ children }) => (
+        <summary className="-mx-3 -my-1.5 cursor-pointer select-none px-3 py-1.5 font-medium text-cc-fg marker:text-cc-muted group-open/details:mb-2">
+          {highlightChildren(children)}
+        </summary>
+      ),
+      h1: ({ children }) => <h1 className="text-xl font-bold text-cc-fg mt-4 mb-2">{highlightChildren(children)}</h1>,
+      h2: ({ children }) => (
+        <h2 className="text-lg font-bold text-cc-fg mt-3 mb-2 scroll-mt-4">{highlightChildren(children)}</h2>
+      ),
+      h3: ({ children }) => (
+        <h3 className="text-base font-semibold text-cc-fg mt-3 mb-1">{highlightChildren(children)}</h3>
+      ),
+      ul: ({ children }) => <ul className="list-disc pl-5 mb-2.5 space-y-0.5">{children}</ul>,
+      ol: ({ children, start }) => (
+        <ol start={start} className="list-decimal pl-5 mb-2.5 space-y-0.5">
+          {children}
+        </ol>
+      ),
+      li: ({ children }) => (
+        <li className="text-cc-fg" style={{ lineHeight: chatMessageLineHeight }}>
+          {highlightChildren(children)}
+        </li>
+      ),
+      a: ({ href, children: content }) => {
+        // An image inside a link follows the link instead of opening the image viewer.
+        const children =
+          content == null ? content : <MarkdownLinkContext.Provider value>{content}</MarkdownLinkContext.Provider>;
+        const questTarget = parseQuestLinkTarget(href);
+        if (questTarget?.delivery) {
+          return (
+            <QuestCommitChip
+              questId={questTarget.questId}
+              deliveryId={questTarget.delivery.id}
+              sha={questTarget.delivery.sha}
+              range={questTarget.delivery.range}
+            >
+              {children}
+            </QuestCommitChip>
+          );
+        }
+        if (questTarget) {
+          return (
+            <QuestMarkdownLink
+              target={questTarget}
+              wrapLongContent={wrapLongContent}
+              stopPropagation={stopLinkPropagation}
+              surface={questLinkSurface}
+              onSessionNavigate={onSessionNavigate}
+            >
+              {children}
+            </QuestMarkdownLink>
+          );
+        }
+        if (!href) {
+          return <span>{children}</span>;
+        }
+        const notificationLink = parseNotificationLinkHref(href);
+        if (notificationLink) {
+          return (
+            <NotificationInlineLink
+              sessionNum={notificationLink.sessionNum}
+              notificationId={notificationLink.notificationId}
+              className={`text-cc-primary hover:underline ${wrapLongContent ? "break-words [overflow-wrap:anywhere]" : ""}`}
+              onNavigate={onSessionNavigate}
+              stopPropagation={stopLinkPropagation}
+            >
+              {children}
+            </NotificationInlineLink>
+          );
+        }
+        const todoTarget = parseTodoLinkHref(href);
+        if (todoTarget) {
+          return (
+            <TodoInlineLink
+              target={todoTarget}
+              className={`text-cc-primary hover:underline ${wrapLongContent ? "break-words [overflow-wrap:anywhere]" : ""}`}
+              stopPropagation={stopLinkPropagation}
+            >
+              {children}
+            </TodoInlineLink>
+          );
+        }
+        const artifactTarget = parseArtifactLinkHref(href);
+        if (artifactTarget) {
+          return (
+            <ArtifactInlineLink
+              target={artifactTarget}
+              className={`text-cc-primary hover:underline ${wrapLongContent ? "break-words [overflow-wrap:anywhere]" : ""}`}
+              stopPropagation={stopLinkPropagation}
+            >
+              {children}
+            </ArtifactInlineLink>
+          );
+        }
+        const sessionLink = parseSessionLinkFromHref(href);
+        if (sessionLink != null) {
+          return (
+            <SessionMarkdownLink
+              sessionNum={sessionLink.sessionNum}
+              messageIndex={sessionLink.messageIndex}
+              wrapLongContent={wrapLongContent}
+              onNavigate={onSessionNavigate}
+              stopPropagation={stopLinkPropagation}
+            >
+              {children}
+            </SessionMarkdownLink>
+          );
+        }
+        const fileLink = renderFileLink(href, children);
+        if (fileLink) return fileLink;
+        return (
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={stopLinkPropagation ? (e) => e.stopPropagation() : undefined}
+            className={`inline-block max-w-full align-baseline text-cc-primary hover:underline ${
+              wrapLongContent ? "break-words [overflow-wrap:anywhere]" : ""
+            }`}
+          >
+            {children}
+          </a>
+        );
+      },
+      img: ({ node: _node, src, alt, title }) => {
+        // A browser cannot load a local path as <img src>. In chat it stays a file link, as feed
+        // surfaces show local image paths as thumbnails below the text; a Markdown file (a report)
+        // and surfaces that ask for it show the picture, read through the session whose file it is.
+        const source = typeof src === "string" ? src : "";
+        const fileLink = source ? renderFileLink(source, alt || getPathBasename(source) || source) : null;
+        const localImage = source && (inlineLocalImages || fileBasePath) ? localImageOf(source) : null;
+        const besideFile = !localImage && source && fileBasePath ? pathBesideFile(source, fileBasePath) : null;
+        const shownImage =
+          localImage ??
+          (besideFile && isSupportedLocalImagePath(besideFile) ? { path: besideFile, isRelative: false } : null);
+        if (shownImage) {
+          return (
+            <InlineLocalImage
+              path={shownImage.path}
+              isRelative={shownImage.isRelative}
+              // A report's pictures are part of the document, so they show at full size.
+              variant={shownImage.variant ?? (inlineLocalImages ? undefined : "full")}
+              alt={alt ?? ""}
+              sessionId={shownImage.sessionId ?? inlineLocalImages?.sessionId ?? sessionId}
+              refreshKey={inlineLocalImages?.refreshKey ?? ""}
+              modifiedAt={inlineLocalImages?.modifiedAt?.[source]}
+              fallback={fileLink ?? alt}
+              onOpen={setViewedImage}
+            />
+          );
+        }
+        if (fileLink) return fileLink;
+        return source ? (
+          <ViewableImage src={source} alt={alt ?? ""} title={title} onOpen={setViewedImage} />
+        ) : (
+          <img alt={alt} />
+        );
+      },
+      blockquote: ({ children }) => (
+        <blockquote className="border-l-2 border-cc-primary/30 pl-3 my-2 text-cc-muted italic">{children}</blockquote>
+      ),
+      hr: () => <hr className="border-cc-border my-4" />,
+      code: (props: ComponentProps<"code">) => {
+        const { children, className } = props;
+        const match = /language-(\w+)/.exec(className || "");
+        const isBlock = match || (typeof children === "string" && children.includes("\n"));
+
+        // A post's draft blocks, gathered into one fence: one card with the message and its replies.
+        const postFence = className?.split(/\s+/).includes(`language-${DRAFT_POST_LANGUAGE}`);
+        if (postFence || match?.[1] === "draft") {
+          const post = postFence
+            ? parseGroupedDraftPost(String(children).trim())
+            : (() => {
+                const block = parseDraftBlock(String(children).replace(/\n$/, ""));
+                return { ...(block.title ? { title: block.title } : {}), blocks: [block] };
+              })();
+          if (post) {
+            return (
+              <FeedDraftPost
+                post={post}
+                renderMarkdown={(markdown) => (
+                  <MarkdownContent
+                    text={markdown}
+                    size={size}
+                    sessionId={sessionId}
+                    fileBasePath={fileBasePath}
+                    enableChatSelectionMenu={enableChatSelectionMenu}
+                    wrapLongContent={wrapLongContent}
+                    onSessionNavigate={onSessionNavigate}
+                    stopLinkPropagation={stopLinkPropagation}
+                    fileLinkMode={fileLinkMode}
+                    questLinkSurface={questLinkSurface}
+                  />
+                )}
+                attachments={{
+                  render: (attachment) =>
+                    isSupportedLocalImagePath(attachment.path) ? (
+                      <InlineLocalImage
+                        path={attachment.path}
+                        isRelative={false}
+                        alt=""
+                        sessionId={inlineLocalImages?.sessionId ?? sessionId}
+                        refreshKey={inlineLocalImages?.refreshKey ?? ""}
+                        fallback={renderFileLink(`file:${attachment.path}`, getPathBasename(attachment.path))}
+                        onOpen={setViewedImage}
+                      />
+                    ) : (
+                      renderFileLink(`file:${attachment.path}`, getPathBasename(attachment.path) || attachment.path)
+                    ),
+                  copySource: (attachment) =>
+                    isSupportedLocalImagePath(attachment.path)
+                      ? localImageFileUrl(attachment.path, inlineLocalImages?.sessionId ?? sessionId)
+                      : null,
+                }}
+              />
+            );
+          }
+        }
+
+        // A library version a newer one replaced: one collapsed line; its content was not sent.
+        if (className?.split(/\s+/).includes(`language-${ARTIFACT_PLACEHOLDER_LANGUAGE}`)) {
+          const marker = parseArtifactPlaceholder(String(children).trim());
+          if (marker) {
+            return (
+              <CollapsedArtifact
+                marker={marker}
+                renderMarkdown={(markdown, options) => (
+                  <MarkdownContent
+                    text={markdown}
+                    size={size}
+                    sessionId={sessionId}
+                    fileBasePath={fileBasePath}
+                    markdownFile={options?.markdownFile}
+                    wrapLongContent={wrapLongContent}
+                    onSessionNavigate={onSessionNavigate}
+                    stopLinkPropagation={stopLinkPropagation}
+                    fileLinkMode={fileLinkMode}
+                    questLinkSurface={questLinkSurface}
+                  />
+                )}
+              />
+            );
+          }
+        }
+
+        if (match?.[1] === "visual") {
+          return <VisualBlock source={String(children).replace(/\n$/, "")} />;
+        }
+
+        if (isBlock) {
+          return (
+            <CodeBlock lang={match?.[1] || ""} wrapLongContent={wrapLongContent}>
+              {children}
+            </CodeBlock>
+          );
+        }
+
+        return (
+          <code
+            className={`px-1 py-0.5 rounded bg-cc-code-bg/30 text-[13px] font-mono-code text-cc-primary ${
+              wrapLongContent ? "whitespace-normal break-all" : ""
+            }`}
+          >
+            {highlightChildren(children)}
+          </code>
+        );
+      },
+      pre: ({ children }) => <>{children}</>,
+      nav: ({ node: _node, ...props }) => {
+        const sections = jumpListSections((props as Record<string, unknown>)["data-sections"]);
+        return sections ? <SectionJumpList sections={sections} /> : <nav {...props} />;
+      },
+      table: ({ children }) => <MarkdownTableWithViewer>{children}</MarkdownTableWithViewer>,
+      thead: ({ children }) => <thead className="bg-cc-code-bg/50">{children}</thead>,
+      th: ({ children }) => (
+        <th className="px-3 py-1.5 text-left text-xs font-semibold text-cc-fg border-b border-cc-border">
+          {highlightChildren(children)}
+        </th>
+      ),
+      td: ({ children }) => (
+        <td className="px-3 py-1.5 text-xs text-cc-fg border-b border-cc-border">{highlightChildren(children)}</td>
+      ),
+    }),
+    [
+      chatMessageLineHeight,
+      enableChatSelectionMenu,
+      fileBasePath,
+      fileLinkMode,
+      highlightChildren,
+      inlineLocalImages,
+      mathHighlightClass,
+      onSessionNavigate,
+      questLinkSurface,
+      renderFileLink,
+      sessionId,
+      size,
+      stopLinkPropagation,
+      wrapLongContent,
+    ],
+  );
 
   return (
     <div
@@ -809,320 +1145,7 @@ export const MarkdownContent = memo(function MarkdownContent({
           rehypeRestoreMathErrors,
         ]}
         urlTransform={transformMarkdownUrl}
-        components={{
-          span: ({ children, className, node: _node, ...props }) => {
-            const rawMathSource = (props as unknown as Record<string, unknown>)["data-math-source"];
-            const mathSource = typeof rawMathSource === "string" ? rawMathSource : undefined;
-            const highlightClass = mathHighlightClass(mathSource);
-            return (
-              <span
-                {...props}
-                className={`${className ?? ""} ${highlightClass}`.trim() || undefined}
-                data-math-highlighted={highlightClass ? "true" : undefined}
-              >
-                {children}
-              </span>
-            );
-          },
-          p: ({ children }) => <p className="mb-2.5 last:mb-0">{highlightChildren(children)}</p>,
-          strong: ({ children }) => <strong className="font-semibold text-cc-fg">{highlightChildren(children)}</strong>,
-          em: ({ children }) => <em className="italic">{highlightChildren(children)}</em>,
-          u: ({ children }) => <u>{highlightChildren(children)}</u>,
-          details: ({ children, open }) => (
-            <details
-              open={open}
-              className="group/details mb-2.5 rounded-lg border border-cc-border px-3 py-1.5 last:mb-0 open:pb-2.5"
-            >
-              {children}
-            </details>
-          ),
-          summary: ({ children }) => (
-            <summary className="-mx-3 -my-1.5 cursor-pointer select-none px-3 py-1.5 font-medium text-cc-fg marker:text-cc-muted group-open/details:mb-2">
-              {highlightChildren(children)}
-            </summary>
-          ),
-          h1: ({ children }) => (
-            <h1 className="text-xl font-bold text-cc-fg mt-4 mb-2">{highlightChildren(children)}</h1>
-          ),
-          h2: ({ children }) => (
-            <h2 className="text-lg font-bold text-cc-fg mt-3 mb-2 scroll-mt-4">{highlightChildren(children)}</h2>
-          ),
-          h3: ({ children }) => (
-            <h3 className="text-base font-semibold text-cc-fg mt-3 mb-1">{highlightChildren(children)}</h3>
-          ),
-          ul: ({ children }) => <ul className="list-disc pl-5 mb-2.5 space-y-0.5">{children}</ul>,
-          ol: ({ children, start }) => (
-            <ol start={start} className="list-decimal pl-5 mb-2.5 space-y-0.5">
-              {children}
-            </ol>
-          ),
-          li: ({ children }) => (
-            <li className="text-cc-fg" style={{ lineHeight: chatMessageLineHeight }}>
-              {highlightChildren(children)}
-            </li>
-          ),
-          a: ({ href, children: content }) => {
-            // An image inside a link follows the link instead of opening the image viewer.
-            const children =
-              content == null ? content : <MarkdownLinkContext.Provider value>{content}</MarkdownLinkContext.Provider>;
-            const questTarget = parseQuestLinkTarget(href);
-            if (questTarget?.delivery) {
-              return (
-                <QuestCommitChip
-                  questId={questTarget.questId}
-                  deliveryId={questTarget.delivery.id}
-                  sha={questTarget.delivery.sha}
-                  range={questTarget.delivery.range}
-                >
-                  {children}
-                </QuestCommitChip>
-              );
-            }
-            if (questTarget) {
-              return (
-                <QuestMarkdownLink
-                  target={questTarget}
-                  wrapLongContent={wrapLongContent}
-                  stopPropagation={stopLinkPropagation}
-                  surface={questLinkSurface}
-                  onSessionNavigate={onSessionNavigate}
-                >
-                  {children}
-                </QuestMarkdownLink>
-              );
-            }
-            if (!href) {
-              return <span>{children}</span>;
-            }
-            const notificationLink = parseNotificationLinkHref(href);
-            if (notificationLink) {
-              return (
-                <NotificationInlineLink
-                  sessionNum={notificationLink.sessionNum}
-                  notificationId={notificationLink.notificationId}
-                  className={`text-cc-primary hover:underline ${wrapLongContent ? "break-words [overflow-wrap:anywhere]" : ""}`}
-                  onNavigate={onSessionNavigate}
-                  stopPropagation={stopLinkPropagation}
-                >
-                  {children}
-                </NotificationInlineLink>
-              );
-            }
-            const todoTarget = parseTodoLinkHref(href);
-            if (todoTarget) {
-              return (
-                <TodoInlineLink
-                  target={todoTarget}
-                  className={`text-cc-primary hover:underline ${wrapLongContent ? "break-words [overflow-wrap:anywhere]" : ""}`}
-                  stopPropagation={stopLinkPropagation}
-                >
-                  {children}
-                </TodoInlineLink>
-              );
-            }
-            const artifactTarget = parseArtifactLinkHref(href);
-            if (artifactTarget) {
-              return (
-                <ArtifactInlineLink
-                  target={artifactTarget}
-                  className={`text-cc-primary hover:underline ${wrapLongContent ? "break-words [overflow-wrap:anywhere]" : ""}`}
-                  stopPropagation={stopLinkPropagation}
-                >
-                  {children}
-                </ArtifactInlineLink>
-              );
-            }
-            const sessionLink = parseSessionLinkFromHref(href);
-            if (sessionLink != null) {
-              return (
-                <SessionMarkdownLink
-                  sessionNum={sessionLink.sessionNum}
-                  messageIndex={sessionLink.messageIndex}
-                  wrapLongContent={wrapLongContent}
-                  onNavigate={onSessionNavigate}
-                  stopPropagation={stopLinkPropagation}
-                >
-                  {children}
-                </SessionMarkdownLink>
-              );
-            }
-            const fileLink = renderFileLink(href, children);
-            if (fileLink) return fileLink;
-            return (
-              <a
-                href={href}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={stopLinkPropagation ? (e) => e.stopPropagation() : undefined}
-                className={`inline-block max-w-full align-baseline text-cc-primary hover:underline ${
-                  wrapLongContent ? "break-words [overflow-wrap:anywhere]" : ""
-                }`}
-              >
-                {children}
-              </a>
-            );
-          },
-          img: ({ node: _node, src, alt, title }) => {
-            // A browser cannot load a local path as <img src>. In chat it stays a file link, as feed
-            // surfaces show local image paths as thumbnails below the text; a Markdown file (a report)
-            // and surfaces that ask for it show the picture, read through the session whose file it is.
-            const source = typeof src === "string" ? src : "";
-            const fileLink = source ? renderFileLink(source, alt || getPathBasename(source) || source) : null;
-            const localImage = source && (inlineLocalImages || fileBasePath) ? localImageOf(source) : null;
-            const besideFile = !localImage && source && fileBasePath ? pathBesideFile(source, fileBasePath) : null;
-            const shownImage =
-              localImage ??
-              (besideFile && isSupportedLocalImagePath(besideFile) ? { path: besideFile, isRelative: false } : null);
-            if (shownImage) {
-              return (
-                <InlineLocalImage
-                  path={shownImage.path}
-                  isRelative={shownImage.isRelative}
-                  // A report's pictures are part of the document, so they show at full size.
-                  variant={shownImage.variant ?? (inlineLocalImages ? undefined : "full")}
-                  alt={alt ?? ""}
-                  sessionId={shownImage.sessionId ?? inlineLocalImages?.sessionId ?? sessionId}
-                  refreshKey={inlineLocalImages?.refreshKey ?? ""}
-                  modifiedAt={inlineLocalImages?.modifiedAt?.[source]}
-                  fallback={fileLink ?? alt}
-                  onOpen={setViewedImage}
-                />
-              );
-            }
-            if (fileLink) return fileLink;
-            return source ? (
-              <ViewableImage src={source} alt={alt ?? ""} title={title} onOpen={setViewedImage} />
-            ) : (
-              <img alt={alt} />
-            );
-          },
-          blockquote: ({ children }) => (
-            <blockquote className="border-l-2 border-cc-primary/30 pl-3 my-2 text-cc-muted italic">
-              {children}
-            </blockquote>
-          ),
-          hr: () => <hr className="border-cc-border my-4" />,
-          code: (props: ComponentProps<"code">) => {
-            const { children, className } = props;
-            const match = /language-(\w+)/.exec(className || "");
-            const isBlock = match || (typeof children === "string" && children.includes("\n"));
-
-            // A post's draft blocks, gathered into one fence: one card with the message and its replies.
-            const postFence = className?.split(/\s+/).includes(`language-${DRAFT_POST_LANGUAGE}`);
-            if (postFence || match?.[1] === "draft") {
-              const post = postFence
-                ? parseGroupedDraftPost(String(children).trim())
-                : (() => {
-                    const block = parseDraftBlock(String(children).replace(/\n$/, ""));
-                    return { ...(block.title ? { title: block.title } : {}), blocks: [block] };
-                  })();
-              if (post) {
-                return (
-                  <FeedDraftPost
-                    post={post}
-                    renderMarkdown={(markdown) => (
-                      <MarkdownContent
-                        text={markdown}
-                        size={size}
-                        sessionId={sessionId}
-                        fileBasePath={fileBasePath}
-                        enableChatSelectionMenu={enableChatSelectionMenu}
-                        wrapLongContent={wrapLongContent}
-                        onSessionNavigate={onSessionNavigate}
-                        stopLinkPropagation={stopLinkPropagation}
-                        fileLinkMode={fileLinkMode}
-                        questLinkSurface={questLinkSurface}
-                      />
-                    )}
-                    attachments={{
-                      render: (attachment) =>
-                        isSupportedLocalImagePath(attachment.path) ? (
-                          <InlineLocalImage
-                            path={attachment.path}
-                            isRelative={false}
-                            alt=""
-                            sessionId={inlineLocalImages?.sessionId ?? sessionId}
-                            refreshKey={inlineLocalImages?.refreshKey ?? ""}
-                            fallback={renderFileLink(`file:${attachment.path}`, getPathBasename(attachment.path))}
-                            onOpen={setViewedImage}
-                          />
-                        ) : (
-                          renderFileLink(`file:${attachment.path}`, getPathBasename(attachment.path) || attachment.path)
-                        ),
-                      copySource: (attachment) =>
-                        isSupportedLocalImagePath(attachment.path)
-                          ? localImageFileUrl(attachment.path, inlineLocalImages?.sessionId ?? sessionId)
-                          : null,
-                    }}
-                  />
-                );
-              }
-            }
-
-            // A library version a newer one replaced: one collapsed line; its content was not sent.
-            if (className?.split(/\s+/).includes(`language-${ARTIFACT_PLACEHOLDER_LANGUAGE}`)) {
-              const marker = parseArtifactPlaceholder(String(children).trim());
-              if (marker) {
-                return (
-                  <CollapsedArtifact
-                    marker={marker}
-                    renderMarkdown={(markdown, options) => (
-                      <MarkdownContent
-                        text={markdown}
-                        size={size}
-                        sessionId={sessionId}
-                        fileBasePath={fileBasePath}
-                        markdownFile={options?.markdownFile}
-                        wrapLongContent={wrapLongContent}
-                        onSessionNavigate={onSessionNavigate}
-                        stopLinkPropagation={stopLinkPropagation}
-                        fileLinkMode={fileLinkMode}
-                        questLinkSurface={questLinkSurface}
-                      />
-                    )}
-                  />
-                );
-              }
-            }
-
-            if (match?.[1] === "visual") {
-              return <VisualBlock source={String(children).replace(/\n$/, "")} />;
-            }
-
-            if (isBlock) {
-              return (
-                <CodeBlock lang={match?.[1] || ""} wrapLongContent={wrapLongContent}>
-                  {children}
-                </CodeBlock>
-              );
-            }
-
-            return (
-              <code
-                className={`px-1 py-0.5 rounded bg-cc-code-bg/30 text-[13px] font-mono-code text-cc-primary ${
-                  wrapLongContent ? "whitespace-normal break-all" : ""
-                }`}
-              >
-                {highlightChildren(children)}
-              </code>
-            );
-          },
-          pre: ({ children }) => <>{children}</>,
-          nav: ({ node: _node, ...props }) => {
-            const sections = jumpListSections((props as Record<string, unknown>)["data-sections"]);
-            return sections ? <SectionJumpList sections={sections} /> : <nav {...props} />;
-          },
-          table: ({ children }) => <MarkdownTableWithViewer>{children}</MarkdownTableWithViewer>,
-          thead: ({ children }) => <thead className="bg-cc-code-bg/50">{children}</thead>,
-          th: ({ children }) => (
-            <th className="px-3 py-1.5 text-left text-xs font-semibold text-cc-fg border-b border-cc-border">
-              {highlightChildren(children)}
-            </th>
-          ),
-          td: ({ children }) => (
-            <td className="px-3 py-1.5 text-xs text-cc-fg border-b border-cc-border">{highlightChildren(children)}</td>
-          ),
-        }}
+        components={components}
       >
         {preparedMath.renderText}
       </Markdown>

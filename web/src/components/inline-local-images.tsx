@@ -74,7 +74,7 @@ export interface ViewedImage {
 /**
  * An image embedded in Markdown that opens in the image viewer on click or tap, unless it sits
  * inside a link, which it then follows. The Markdown renderer owns the viewer: its components are
- * recreated on every render, which would close a viewer kept here.
+ * rebuilt when their inputs change, which would close a viewer kept here.
  */
 export function ViewableImage({
   src,

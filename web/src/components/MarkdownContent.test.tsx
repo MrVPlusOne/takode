@@ -1001,6 +1001,30 @@ describe("MarkdownContent quest links", () => {
     expect(images[0]?.getAttribute("src")).toBe("https://example.com/c.png");
   });
 
+  it("keeps the rendered document in place while an image is opened and closed in the viewer", () => {
+    // Regression: the viewer's state lives in MarkdownContent, and its Markdown components were
+    // recreated on every render, so opening or closing an image gave every paragraph and image a
+    // new component type. React then rebuilt the whole document: images reloaded at zero height
+    // and a long report in the feed collapsed, throwing the reader back to its top.
+    const { container } = render(
+      <MarkdownContent text={"Intro paragraph\n\n![Shot](https://example.com/shot.png)\n\nAfter the shot"} />,
+    );
+    const paragraph = screen.getByText("Intro paragraph");
+    const image = container.querySelector("img");
+    expect(image).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("viewable-image"));
+    expect(screen.getByTestId("lightbox-image")).toBeTruthy();
+    expect(paragraph.isConnected).toBe(true);
+    expect(image?.isConnected).toBe(true);
+
+    fireEvent.click(screen.getByTestId("lightbox-close"));
+    expect(screen.queryByTestId("lightbox-image")).toBeNull();
+    expect(paragraph.isConnected).toBe(true);
+    expect(image?.isConnected).toBe(true);
+    expect(container.querySelector("img")).toBe(image);
+  });
+
   it("opens image file links in Takode preview on left click instead of the editor", async () => {
     // Left-click should now use the same file-link preview behavior that was
     // previously only reachable from the context menu for supported images.
