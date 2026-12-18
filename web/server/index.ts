@@ -29,12 +29,7 @@ import { compressApiJson } from "./browser-response-compression.js";
 import { blockOpaqueOriginApplicationRequest } from "./opaque-origin-guard.js";
 import { createRoutes } from "./routes.js";
 import { CodexSidecarRegistry } from "./codex-sidecar-auth.js";
-import {
-  COMPANION_AUTH_TOKEN_HEADER,
-  COMPANION_CLIENT_IP_HEADER,
-  COMPANION_SESSION_ID_HEADER,
-  hasValidSessionToken,
-} from "./routes/auth.js";
+import { COMPANION_AUTH_TOKEN_HEADER, COMPANION_SESSION_ID_HEADER, hasValidSessionToken } from "./routes/auth.js";
 import { BrowserLogin, loginGate } from "./browser-login.js";
 import { createBrowserLoginRoutes } from "./routes/browser-login.js";
 import { HOST_LINK_PATH } from "../shared/host-protocol.js";
@@ -98,7 +93,7 @@ import { FULL_SUITE_POOL_PREFIX, LANDING_QUEUE_MESSAGE_SOURCE } from "../shared/
 import { HostRegistry, LOCAL_HOST_ID, processHostOf } from "./remote-host/host-registry.js";
 import { configureHostExec, HostExec } from "./remote-host/host-exec.js";
 import { HOST_EXEC_MESSAGE_SOURCE } from "../shared/host-exec.js";
-import { HTTP_IDLE_TIMEOUT_SECONDS } from "./http-idle-timeout.js";
+import { HTTP_IDLE_TIMEOUT_SECONDS, requestForApp } from "./http-idle-timeout.js";
 import { MEMORY_GUARD_MESSAGE_SOURCE } from "../shared/memory-guard.js";
 import { memoryKillNotice } from "./remote-host/memory-guard.js";
 import { LocalNode, localCoordinatorUrl } from "./remote-host/local-node.js";
@@ -1636,17 +1631,9 @@ function handleRequest(listener: "main" | "hosts") {
       return new Response("WebSocket upgrade failed", { status: 400 });
     }
 
-    // Hono handles the rest. Tag requests with the resolved client IP so
-    // routes can distinguish loopback browser access from network clients.
-    const requestIp = typeof server.requestIP === "function" ? server.requestIP(req) : null;
-    const headers = new Headers(req.headers);
-    headers.delete(COMPANION_CLIENT_IP_HEADER);
-    if (requestIp?.address) {
-      headers.set(COMPANION_CLIENT_IP_HEADER, requestIp.address);
-    }
-    const decoratedRequest = new Request(req, { headers });
+    // Hono handles the rest.
     return serverWorkAdmission.track(
-      Promise.resolve(app.fetch(decoratedRequest, server)),
+      Promise.resolve(app.fetch(requestForApp(req, server), server)),
       `${req.method} ${url.pathname}`,
     );
   };

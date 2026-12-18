@@ -72,13 +72,18 @@ export class MessageDeliveryTracker {
 
   constructor(private readonly deps: MessageDeliveryTrackerDeps) {}
 
-  /** Start tracking a message that was queued rather than handed to a running backend. */
+  /**
+   * Start tracking a message that was queued rather than handed to a running
+   * backend. A sender that is no longer waiting for the answer (`senderWaits:
+   * false`) skips the wait window, so a follow-up reports either outcome.
+   */
   track(input: {
     targetSessionId: string;
     senderSessionId: string;
     content: string;
     questId?: string;
     followUp: boolean;
+    senderWaits?: boolean;
   }): MessageDeliveryRecord {
     const preview = input.content.replace(/\s+/g, " ").trim();
     const record: MessageDeliveryRecord = {
@@ -88,7 +93,7 @@ export class MessageDeliveryTracker {
       preview: preview.length > PREVIEW_CHARS ? `${preview.slice(0, PREVIEW_CHARS - 3)}...` : preview,
       ...(input.questId ? { questId: input.questId } : {}),
       queuedAt: this.now(),
-      status: "pending",
+      status: input.senderWaits === false ? "queued" : "pending",
       reason: "the session is starting",
       followUp: input.followUp,
     };

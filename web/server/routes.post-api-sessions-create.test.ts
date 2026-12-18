@@ -583,6 +583,65 @@ describe("POST /api/sessions/create", () => {
     );
   });
 
+  it("delivers a leader's initial message once a slow creation finishes, even after the leader stopped waiting", async () => {
+    // A worktree checkout can outlast the spawn command's connection. The first
+    // message rides in the create request, so the server delivers it when the
+    // session exists instead of relying on the command to send it afterwards.
+    launcher.getSession.mockImplementation((id: string) =>
+      id === "leader-1" ? { sessionId: id, isOrchestrator: true } : undefined,
+    );
+    let finishLaunch!: () => void;
+    launcher.launch.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishLaunch = () => resolve({ sessionId: "session-1", state: "starting", cwd: "/test", createdAt: 1 });
+        }),
+    );
+    bridge.injectUserMessage = vi.fn(() => "queued");
+    const caller = new AbortController();
+
+    const pending = app.request("/api/sessions/create", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-companion-session-id": "leader-1",
+        "x-companion-auth-token": "token",
+      },
+      body: JSON.stringify({
+        cwd: "/test",
+        createdBy: "leader-1",
+        initialMessage: { content: "Work on the slow checkout", senderLabel: "#1 Leader" },
+      }),
+      signal: caller.signal,
+    });
+    await vi.waitFor(() => expect(launcher.launch).toHaveBeenCalled());
+    caller.abort();
+    expect(bridge.injectUserMessage).not.toHaveBeenCalled();
+
+    finishLaunch();
+    const res = await pending;
+    expect(bridge.injectUserMessage).toHaveBeenCalledWith(
+      "session-1",
+      "Work on the slow checkout",
+      { sessionId: "leader-1", sessionLabel: "#1 Leader" },
+      undefined,
+      undefined,
+      { autoPauseSourceKind: "manual" },
+    );
+    expect(await res.json()).toMatchObject({ sessionId: "session-1", initialMessage: { delivery: "queued" } });
+  });
+
+  it("refuses an initial message from an unauthenticated caller before creating anything", async () => {
+    const res = await app.request("/api/sessions/create", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ cwd: "/test", initialMessage: { content: "hello" } }),
+    });
+
+    expect(res.status).toBe(403);
+    expect(launcher.launch).not.toHaveBeenCalled();
+  });
+
   it("applies centralized Codex session defaults when create fields are omitted", async () => {
     const restoreSettings = overrideSettingsForTest({
       ...DEFAULT_SESSION_DEFAULTS,

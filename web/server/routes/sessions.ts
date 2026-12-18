@@ -44,6 +44,8 @@ import {
 } from "./sessions-helpers.js";
 import { registerSessionsArchiveRoutes } from "./sessions-archive-routes.js";
 import { withProgressHeartbeat } from "./progress-heartbeat.js";
+import { deliverInitialMessage, parseInitialMessage } from "./session-initial-message.js";
+import { keepConnectionOpen } from "../http-idle-timeout.js";
 import { createArchivedWorktreeCleanupQueue } from "./worktree-cleanup.js";
 import { buildEnrichedSessionsSnapshot } from "./session-list-snapshot.js";
 import { registerArchivedSessionPageRoute } from "./session-archived-page-route.js";
@@ -880,6 +882,11 @@ export function createSessionsRoutes(ctx: RouteContext) {
 
   api.post("/sessions/create", async (c) => {
     const body = await c.req.json().catch(() => ({}));
+    const parsed = parseInitialMessage(c, body, { authenticateTakodeCaller, resolveId });
+    if ("response" in parsed) return parsed.response;
+    delete body.initialMessage;
+    // A worktree checkout can take minutes; the caller waits for the new session's number.
+    keepConnectionOpen(c.req.raw);
     try {
       // Enforce one-reviewer-per-parent at the server level (prevents TOCTOU races
       // where two concurrent CLI spawn commands both pass the client-side check).
@@ -896,7 +903,15 @@ export function createSessionsRoutes(ctx: RouteContext) {
         }
       }
 
-      return c.json(await createSessionFromBody(body));
+      const session = await createSessionFromBody(body);
+      if (!parsed.initialMessage) return c.json(session);
+      const initialMessage = deliverInitialMessage(
+        { wsBridge, messageDeliveries: ctx.options?.messageDeliveries },
+        session.sessionId,
+        parsed.initialMessage,
+        c.req.raw.signal,
+      );
+      return c.json({ ...session, initialMessage });
     } catch (e: unknown) {
       if (e instanceof SessionPreparationError) {
         return c.json({ error: e.message }, e.status);
@@ -922,6 +937,7 @@ export function createSessionsRoutes(ctx: RouteContext) {
     worktreeTracker,
     prPoller,
     timerManager: ctx.timerManager,
+    messageDeliveries: ctx.options?.messageDeliveries,
     createSessionFromBody,
   });
   // ─── SSE Session Creation (with progress streaming) ─────────────────────

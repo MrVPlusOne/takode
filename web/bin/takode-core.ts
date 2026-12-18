@@ -281,11 +281,23 @@ export async function apiGet(base: string, path: string, options: { auth?: ApiAu
   return res.json();
 }
 
-export async function apiPost(base: string, path: string, body?: unknown): Promise<unknown> {
+/**
+ * POST and return the JSON answer. `longRunning` is for requests whose answer
+ * can take more than a few minutes, such as creating a session with a slow
+ * worktree checkout: it lifts Bun's fetch timeout, so the command waits for
+ * the server's answer instead of giving up while the work continues there.
+ */
+export async function apiPost(
+  base: string,
+  path: string,
+  body?: unknown,
+  options: { longRunning?: boolean } = {},
+): Promise<unknown> {
   const res = await fetch(`${base}${path}`, {
     method: "POST",
     headers: takodeAuthHeaders({ "Content-Type": "application/json" }),
     body: body ? JSON.stringify(body) : undefined,
+    ...(options.longRunning ? { timeout: false } : {}),
   });
   if (!res.ok) {
     const data = await res.json().catch(() => ({ error: res.statusText }));

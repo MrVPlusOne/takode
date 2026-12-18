@@ -7,6 +7,9 @@ import { expandTilde } from "../path-resolver.js";
 import { cleanupWorktree } from "./worktree-cleanup.js";
 import { canonicalWorktreePath, pathsOverlap } from "../auxiliary-worktrees.js";
 import type { RouteContext } from "./context.js";
+import { keepConnectionOpen } from "../http-idle-timeout.js";
+import type { MessageDeliveryTracker } from "../message-delivery-tracker.js";
+import { deliverInitialMessage, parseInitialMessage } from "./session-initial-message.js";
 
 type ReplacementCreateBody = Record<string, unknown>;
 
@@ -58,6 +61,7 @@ interface SessionReplacementRoutesDeps {
   sessionStore: RouteContext["sessionStore"];
   timerManager?: RouteContext["timerManager"];
   worktreeTracker: RouteContext["worktreeTracker"];
+  messageDeliveries?: MessageDeliveryTracker;
   wsBridge: RouteContext["wsBridge"];
 }
 
@@ -311,6 +315,11 @@ export function registerSessionReplacementRoutes(api: Hono, deps: SessionReplace
 
     const body = await c.req.json().catch(() => ({}));
     const createBody = getCreateBody(body);
+    const parsed = parseInitialMessage(c, createBody, deps);
+    if ("response" in parsed) return parsed.response;
+    delete createBody.initialMessage;
+    // Relaunching can be slow; the caller waits for the new session's number.
+    keepConnectionOpen(c.req.raw);
     const validation = await validateReplacementTarget(deps, oldSessionId, auth.callerId, createBody);
     if (validation instanceof Response) return validation;
 
@@ -342,6 +351,10 @@ export function registerSessionReplacementRoutes(api: Hono, deps: SessionReplace
         portTarget: requestedTrackPortTarget(createBody) ?? worker.worktreePortTarget,
       });
 
+      const initialMessage = parsed.initialMessage
+        ? deliverInitialMessage(deps, newSession.sessionId, parsed.initialMessage, c.req.raw.signal)
+        : undefined;
+
       // Retirement is committed only after replacement succeeds. Never route
       // the reused primary checkout through archive removal.
       deps.queueAuxiliaryCleanup?.(worker.sessionId);
@@ -363,6 +376,7 @@ export function registerSessionReplacementRoutes(api: Hono, deps: SessionReplace
         baseBranch,
         baseSha,
         reset: { ok: true, output: resetOutput || null },
+        ...(initialMessage ? { initialMessage } : {}),
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

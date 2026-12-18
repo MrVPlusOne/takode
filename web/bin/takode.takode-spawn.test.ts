@@ -537,8 +537,10 @@ describe("takode spawn", () => {
 
   it("inherits bypass permission mode and sends initial message to each spawned session", async () => {
     const createBodies: JsonObject[] = [];
-    const messageCalls: Array<{ id: string; body: JsonObject }> = [];
-    const created = [{ sessionId: "worker-a" }, { sessionId: "worker-b" }];
+    const created = [
+      { sessionId: "worker-a", initialMessage: { delivery: "sent" } },
+      { sessionId: "worker-b", initialMessage: { delivery: "sent" } },
+    ];
     const sessionInfoById: Record<string, JsonObject> = {
       "worker-a": {
         sessionId: "worker-a",
@@ -608,15 +610,6 @@ describe("takode spawn", () => {
         res.end(JSON.stringify(sessionInfoById["worker-b"]));
         return;
       }
-      if (method === "POST" && url.startsWith("/api/sessions/") && url.endsWith("/message")) {
-        const parts = url.split("/");
-        const id = parts[3] || "";
-        messageCalls.push({ id, body: await readJson(req) });
-        res.writeHead(200, { "content-type": "application/json" });
-        res.end(JSON.stringify({ ok: true }));
-        return;
-      }
-
       res.writeHead(404, { "content-type": "application/json" });
       res.end(JSON.stringify({ error: "not found" }));
     });
@@ -650,51 +643,33 @@ describe("takode spawn", () => {
     server.close();
 
     expect(result.status).toBe(0);
-    // Validates bypass inheritance and per-session create payload.
-    expect(createBodies).toEqual([
-      {
-        backend: "claude",
-        cwd: "/tmp/spawn-test",
-        useWorktree: true,
-        createdBy: "leader-2",
-        askPermission: false,
-      },
-      {
-        backend: "claude",
-        cwd: "/tmp/spawn-test",
-        useWorktree: true,
-        createdBy: "leader-2",
-        askPermission: false,
-      },
-    ]);
-    // Validates --message fanout to all created sessions.
-    expect(messageCalls).toEqual([
-      {
-        id: "worker-a",
-        body: {
-          content: "run smoke tests",
-          agentSource: { sessionId: "leader-2", sessionLabel: "#12 Spawn Boss" },
-        },
-      },
-      {
-        id: "worker-b",
-        body: {
-          content: "run smoke tests",
-          agentSource: { sessionId: "leader-2", sessionLabel: "#12 Spawn Boss" },
-        },
-      },
-    ]);
+    // Validates bypass inheritance and per-session create payload. The
+    // --message goes to every created session inside its create request, so
+    // the server delivers it even if this command is gone by then.
+    const expectedCreateBody = {
+      backend: "claude",
+      cwd: "/tmp/spawn-test",
+      useWorktree: true,
+      createdBy: "leader-2",
+      askPermission: false,
+      initialMessage: { content: "run smoke tests", senderLabel: "#12 Spawn Boss" },
+    };
+    expect(createBodies).toEqual([expectedCreateBody, expectedCreateBody]);
 
     const parsed = JSON.parse(result.stdout) as {
       count: number;
       leaderPermissionMode: string | null;
       inheritedAskPermission: boolean | null;
-      sessions: Array<{ sessionNum?: number }>;
+      sessions: Array<{ sessionNum?: number; initialMessage?: unknown }>;
     };
     expect(parsed.count).toBe(2);
     expect(parsed.leaderPermissionMode).toBe("bypassPermissions");
     expect(parsed.inheritedAskPermission).toBe(false);
     expect(parsed.sessions.map((s) => s.sessionNum)).toEqual([31, 32]);
+    expect(parsed.sessions.map((s) => s.initialMessage)).toEqual([
+      { delivery: "sent", messageDelivery: null },
+      { delivery: "sent", messageDelivery: null },
+    ]);
   });
 
   it("lets Codex leaders override the spawned worker permission profile", async () => {
@@ -847,7 +822,6 @@ describe("takode spawn", () => {
     const tmp = mkdtempSync(join(tmpdir(), "takode-spawn-message-file-"));
     const messagePath = join(tmp, "dispatch.txt");
     const createBodies: JsonObject[] = [];
-    const messageCalls: Array<{ id: string; body: JsonObject }> = [];
     const shellSensitiveMessage =
       "First line with $HOME\nSecond line with `code` and $(danger)\nThird line with {json: true}\n";
     writeFileSync(messagePath, shellSensitiveMessage, "utf-8");
@@ -898,13 +872,6 @@ describe("takode spawn", () => {
         return;
       }
 
-      if (method === "POST" && url === "/api/sessions/worker-file/message") {
-        messageCalls.push({ id: "worker-file", body: await readJson(req) });
-        res.writeHead(200, { "content-type": "application/json" });
-        res.end(JSON.stringify({ ok: true }));
-        return;
-      }
-
       if (method === "GET" && url === "/api/takode/sessions") {
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify([]));
@@ -932,15 +899,10 @@ describe("takode spawn", () => {
 
       expect(result.status).toBe(0);
       expect(createBodies).toHaveLength(1);
-      expect(messageCalls).toEqual([
-        {
-          id: "worker-file",
-          body: {
-            content: shellSensitiveMessage,
-            agentSource: { sessionId: "leader-file", sessionLabel: "#13 File Leader" },
-          },
-        },
-      ]);
+      expect(createBodies[0]?.initialMessage).toEqual({
+        content: shellSensitiveMessage,
+        senderLabel: "#13 File Leader",
+      });
       expect(JSON.parse(result.stdout)).toMatchObject({
         count: 1,
         message: shellSensitiveMessage,
@@ -953,7 +915,6 @@ describe("takode spawn", () => {
 
   it("reads multiline shell-sensitive initial messages from stdin via --message-file -", async () => {
     const createBodies: JsonObject[] = [];
-    const messageCalls: Array<{ id: string; body: JsonObject }> = [];
     const stdinMessage =
       "First line from stdin with $HOME\nSecond line with `code` and $(danger)\nThird line with {json: true}\n";
 
@@ -1008,13 +969,6 @@ describe("takode spawn", () => {
         return;
       }
 
-      if (method === "POST" && url === "/api/sessions/worker-stdin-file/message") {
-        messageCalls.push({ id: "worker-stdin-file", body: await readJson(req) });
-        res.writeHead(200, { "content-type": "application/json" });
-        res.end(JSON.stringify({ ok: true }));
-        return;
-      }
-
       if (method === "GET" && url === "/api/takode/sessions") {
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify([]));
@@ -1043,15 +997,7 @@ describe("takode spawn", () => {
 
       expect(result.status).toBe(0);
       expect(createBodies).toHaveLength(1);
-      expect(messageCalls).toEqual([
-        {
-          id: "worker-stdin-file",
-          body: {
-            content: stdinMessage,
-            agentSource: { sessionId: "leader-stdin-file", sessionLabel: "#14 Stdin File Leader" },
-          },
-        },
-      ]);
+      expect(createBodies[0]?.initialMessage).toEqual({ content: stdinMessage, senderLabel: "#14 Stdin File Leader" });
       expect(JSON.parse(result.stdout)).toMatchObject({
         count: 1,
         message: stdinMessage,
@@ -1631,7 +1577,6 @@ describe("takode spawn", () => {
 
   it("replaces an owned worktree worker while passing normal spawn options and initial message", async () => {
     const replacementBodies: JsonObject[] = [];
-    const messages: JsonObject[] = [];
     const sessionInfoById: Record<string, JsonObject> = {
       "new-worker": {
         sessionId: "new-worker",
@@ -1698,12 +1643,6 @@ describe("takode spawn", () => {
         );
         return;
       }
-      if (method === "POST" && url === "/api/sessions/new-worker/message") {
-        messages.push(await readJson(req));
-        res.writeHead(200, { "content-type": "application/json" });
-        res.end(JSON.stringify({ ok: true }));
-        return;
-      }
       if (method === "GET" && url === "/api/sessions/new-worker/info") {
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify(sessionInfoById["new-worker"]));
@@ -1761,14 +1700,9 @@ describe("takode spawn", () => {
         permissionMode: "codex-auto-review",
         codexReasoningEffort: "medium",
         codexInternetAccess: true,
+        initialMessage: { content: "replace dispatch", senderLabel: "#7 Leader Replace" },
       },
     });
-    expect(messages).toEqual([
-      {
-        content: "replace dispatch",
-        agentSource: { sessionId: "leader-replace", sessionLabel: "#7 Leader Replace" },
-      },
-    ]);
     const stdout = JSON.parse(result.stdout) as JsonObject;
     expect(stdout.replacement).toMatchObject({
       oldSessionId: "old-worker",

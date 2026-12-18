@@ -64,7 +64,9 @@ function makeApp(workerOverrides: Record<string, unknown> = {}) {
     createSessionFromBody,
     launcher,
     prPoller: { unwatch: vi.fn() },
-    resolveId: vi.fn((raw: string) => (raw === "worker-1" || raw === "12" ? "worker-1" : null)),
+    resolveId: vi.fn((raw: string) =>
+      raw === "worker-1" || raw === "12" ? "worker-1" : raw === "leader-1" ? "leader-1" : null,
+    ),
     sessionStore: { setArchived: vi.fn(async () => {}) },
     timerManager: { cancelAllTimers: vi.fn(async () => {}) },
     worktreeTracker: {
@@ -72,7 +74,7 @@ function makeApp(workerOverrides: Record<string, unknown> = {}) {
       isWorktreeInUse: vi.fn(() => false),
       removeBySession: vi.fn(),
     },
-    wsBridge: { emitTakodeEvent: vi.fn() },
+    wsBridge: { emitTakodeEvent: vi.fn(), injectUserMessage: vi.fn(() => "queued") },
   };
   const app = new Hono();
   registerSessionReplacementRoutes(app, deps as any);
@@ -160,6 +162,41 @@ describe("session replacement routes", () => {
         disposableBranch,
         worktreePath: "/wt/main-wt-1111",
       }),
+    );
+  });
+
+  it("delivers the spawn's first message to the replacement from the server", async () => {
+    // Like a normal spawn, the first message rides in the request so it reaches
+    // the replacement even if the spawn command stops waiting for the answer.
+    const { app, deps } = makeApp();
+
+    const res = await app.request("/sessions/worker-1/replace-worktree-worker", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        create: {
+          backend: "claude",
+          cwd: "/repo",
+          useWorktree: true,
+          createdBy: "leader-1",
+          initialMessage: { content: "Pick up q-7", senderLabel: "#3 Leader" },
+        },
+      }),
+    });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ newSessionId: "new-worker", initialMessage: { delivery: "queued" } });
+    expect(deps.createSessionFromBody).toHaveBeenCalledWith(
+      expect.not.objectContaining({ initialMessage: expect.anything() }),
+      expect.any(Object),
+    );
+    expect(deps.wsBridge.injectUserMessage).toHaveBeenCalledWith(
+      "new-worker",
+      "Pick up q-7",
+      { sessionId: "leader-1", sessionLabel: "#3 Leader" },
+      undefined,
+      expect.objectContaining({ threadKey: "q-7" }),
+      { autoPauseSourceKind: "manual" },
     );
   });
 

@@ -776,7 +776,17 @@ export function startApiProxy(options: {
         response = await forwardWhenReachable(
           `${base}${url.pathname}${url.search}`,
           // Bun's fetch would decode the body but keep its Content-Encoding and Content-Length.
-          { method: request.method, headers, body, redirect: "manual", decompress: false } as RequestInit,
+          // The agent CLI decides how long to wait (`apiPost`'s `longRunning` waits for a slow
+          // session create), so the proxy follows it instead of Bun's 5-minute fetch timeout.
+          {
+            method: request.method,
+            headers,
+            body,
+            redirect: "manual",
+            decompress: false,
+            timeout: false,
+            signal: request.signal,
+          } as RequestInit,
           {
             connected: options.coordinatorConnected ?? (() => true),
             deadline: Date.now() + (options.waitMs ?? COORDINATOR_WAIT_MS),
@@ -785,12 +795,10 @@ export function startApiProxy(options: {
         );
       } catch (error) {
         // JSON like the coordinator's own errors, so agent CLIs show the reason instead of "Bad Gateway".
-        // Bun's fetch gives up on an answer after 5 minutes; the coordinator was reached but did not answer.
-        const problem =
-          (error as { name?: string }).name === "TimeoutError"
-            ? "did not answer in time"
-            : `is unreachable: ${errorMessage(error)}`;
-        return Response.json({ error: `The Takode coordinator at ${base} ${problem}` }, { status: 502 });
+        return Response.json(
+          { error: `The Takode coordinator at ${base} is unreachable: ${errorMessage(error)}` },
+          { status: 502 },
+        );
       }
       // Report the hop, including any wait for the coordinator, so the CLI
       // latency log can separate it from local overhead.

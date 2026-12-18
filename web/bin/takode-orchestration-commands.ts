@@ -404,6 +404,7 @@ type ReplacementResponse = {
   baseBranch: string;
   baseSha: string;
   reset: { ok: boolean; output?: string | null };
+  initialMessage?: InitialMessageDelivery;
 };
 
 type ReplacementBoardRow = {
@@ -754,23 +755,21 @@ export async function handleSpawn(base: string, args: string[]): Promise<void> {
     return createPayload;
   };
 
+  // The server delivers the first message as soon as the session exists, so it
+  // still arrives when this command does not live to see the session created.
+  const initialMessage = message
+    ? { content: message, ...(leaderSessionLabel ? { senderLabel: leaderSessionLabel } : {}) }
+    : undefined;
+
   if (replaceWorktreeWorkerRef) {
-    const createPayload = buildCreatePayload();
+    const createPayload = { ...buildCreatePayload(), ...(initialMessage ? { initialMessage } : {}) };
     const replacement = (await apiPost(
       base,
       `/sessions/${encodeURIComponent(replaceWorktreeWorkerRef)}/replace-worktree-worker`,
       { create: createPayload },
+      { longRunning: true },
     )) as ReplacementResponse;
-
-    if (message) {
-      await apiPost(base, `/sessions/${encodeURIComponent(replacement.newSessionId)}/message`, {
-        content: message,
-        agentSource: {
-          sessionId: leaderSessionId,
-          ...(leaderSessionLabel ? { sessionLabel: leaderSessionLabel } : {}),
-        },
-      });
-    }
+    const firstMessage = await settleInitialMessage(base, replacement.initialMessage);
 
     const newSession = await fetchSessionInfo(base, replacement.newSessionId);
     const boardWorkerUpdate = await updateReplacementBoardWorker(base, leaderSessionId, replacement, newSession);
@@ -786,7 +785,7 @@ export async function handleSpawn(base: string, args: string[]): Promise<void> {
             replacement,
             boardWorkerUpdate,
             message: message || null,
-            sessions: [buildSessionInfoJson(newSession, jsonOptions)],
+            sessions: [{ ...buildSessionInfoJson(newSession, jsonOptions), ...initialMessageJson(firstMessage) }],
           },
           null,
           2,
@@ -798,28 +797,21 @@ export async function handleSpawn(base: string, args: string[]): Promise<void> {
     printReplacementSummary(replacement, newSession);
     printReplacementBoardWorkerUpdate(boardWorkerUpdate, newSession);
     printSpawnedSession(newSession);
+    printInitialMessage(newSession, firstMessage);
     const replacementNote = await spawnTrackNote(base, trackSpawn, newSession.repoRoot ?? undefined);
     if (replacementNote) console.log(replacementNote);
     return;
   }
 
-  const spawned: TakodeSessionInfo[] = [];
+  const spawned: Array<{ session: TakodeSessionInfo; firstMessage?: InitialMessageDelivery }> = [];
   for (let i = 0; i < count; i++) {
-    const createPayload = buildCreatePayload();
-
-    const created = (await apiPost(base, "/sessions/create", createPayload)) as { sessionId: string };
-
-    if (message) {
-      await apiPost(base, `/sessions/${encodeURIComponent(created.sessionId)}/message`, {
-        content: message,
-        agentSource: {
-          sessionId: leaderSessionId,
-          ...(leaderSessionLabel ? { sessionLabel: leaderSessionLabel } : {}),
-        },
-      });
-    }
-
-    spawned.push(await fetchSessionInfo(base, created.sessionId));
+    const createPayload = { ...buildCreatePayload(), ...(initialMessage ? { initialMessage } : {}) };
+    const created = (await apiPost(base, "/sessions/create", createPayload, { longRunning: true })) as {
+      sessionId: string;
+      initialMessage?: InitialMessageDelivery;
+    };
+    const firstMessage = await settleInitialMessage(base, created.initialMessage);
+    spawned.push({ session: await fetchSessionInfo(base, created.sessionId), firstMessage });
   }
 
   // Check worker-slot usage and warn if over the limit.
@@ -863,7 +855,10 @@ export async function handleSpawn(base: string, args: string[]): Promise<void> {
           inheritedAskPermission: askOverride === undefined && inheritBypass ? false : null,
           defaultModel: backendRaw === "codex" && !model ? getCliDefaultModelForBackend("codex") : null,
           message: message || null,
-          sessions: spawned.map((session) => buildSessionInfoJson(session, jsonOptions)),
+          sessions: spawned.map(({ session, firstMessage }) => ({
+            ...buildSessionInfoJson(session, jsonOptions),
+            ...initialMessageJson(firstMessage),
+          })),
           ...(herdWarning ? { herdWarning } : {}),
         },
         null,
@@ -873,16 +868,50 @@ export async function handleSpawn(base: string, args: string[]): Promise<void> {
     return;
   }
 
-  for (const session of spawned) {
+  for (const { session, firstMessage } of spawned) {
     printSpawnedSession(session);
+    printInitialMessage(session, firstMessage);
   }
-  const trackNote = asLeader ? null : await spawnTrackNote(base, trackSpawn, spawned[0]?.repoRoot ?? undefined);
+  const trackNote = asLeader ? null : await spawnTrackNote(base, trackSpawn, spawned[0]?.session.repoRoot ?? undefined);
   if (trackNote) console.log(trackNote);
   if (herdWarning) {
     console.log(
       `\n\u26a0 Worker slots used: ${herdWarning.workerSlotsUsed}/${herdWarning.limit}. Please archive ${herdWarning.excessWorkers} worker session${herdWarning.excessWorkers === 1 ? "" : "s"} least likely to be reused. Reviewers and Scribes do not use worker slots, and archiving them will not free worker-slot capacity; a Scribe is never reused for quest work. Archived sessions' history remains readable via takode peek/read.`,
     );
   }
+}
+
+/** What the server did with a spawn's first message (see `server/routes/session-initial-message.ts`). */
+interface InitialMessageDelivery {
+  delivery: string;
+  messageDelivery?: MessageDelivery;
+}
+
+/** Wait, as `takode send` does, for a first message that is waiting for its new session to start. */
+async function settleInitialMessage(
+  base: string,
+  initial: InitialMessageDelivery | undefined,
+): Promise<InitialMessageDelivery | undefined> {
+  if (!initial?.messageDelivery) return initial;
+  return { ...initial, messageDelivery: await awaitDelivery(base, initial.messageDelivery) };
+}
+
+function initialMessageJson(initial: InitialMessageDelivery | undefined): Record<string, unknown> {
+  if (!initial) return {};
+  return { initialMessage: { delivery: initial.delivery, messageDelivery: initial.messageDelivery ?? null } };
+}
+
+function printInitialMessage(session: TakodeSessionInfo, initial: InitialMessageDelivery | undefined): void {
+  if (!initial) return;
+  const label = session.sessionNum != null ? `#${session.sessionNum}` : session.sessionId.slice(0, 8);
+  if (initial.delivery === "dropped" || initial.delivery === "no_session") {
+    console.log(
+      `[${formatTime(Date.now())}] ✗ First message to ${label} NOT delivered: the session did not accept it.`,
+    );
+    process.exitCode = 1;
+    return;
+  }
+  printDelivery(`First message to ${label}`, initial.delivery, initial.messageDelivery);
 }
 
 // ─── Rename handler ─────────────────────────────────────────────────────────

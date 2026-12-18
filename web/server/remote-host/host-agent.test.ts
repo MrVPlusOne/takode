@@ -84,28 +84,34 @@ describe("startApiProxy", () => {
     }
   });
 
-  // A coordinator that takes a request but never answers: Bun's fetch gives
-  // up after 5 minutes with a TimeoutError (stood in for here). The proxy says
-  // the coordinator did not answer rather than that it was unreachable, as a
-  // session create that hung on its host did in the cross-machine spawn incident.
-  it("says the coordinator did not answer when the request times out", async () => {
-    const coordinatorUrl = `http://127.0.0.1:${freePort()}`;
-    const realFetch = globalThis.fetch;
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockImplementation(((input: RequestInfo | URL, init?: RequestInit) =>
-        String(input).startsWith(coordinatorUrl)
-          ? Promise.reject(new DOMException("The operation timed out.", "TimeoutError"))
-          : realFetch(input, init)) as typeof fetch);
-    const proxy = startApiProxy({ coordinatorUrl, port: 0, coordinatorConnected: () => true });
+  // The agent CLI decides how long to wait: a spawn waits for a create whose
+  // worktree checkout takes minutes, so the proxy has no timeout of its own
+  // (Bun's fetch would give up after 5 minutes) and stops forwarding only when
+  // the CLI gives up.
+  it("waits as long as the agent CLI does and stops when it gives up", async () => {
+    let forwarded!: Request;
+    const coordinator = Bun.serve({
+      port: 0,
+      fetch(request) {
+        forwarded = request;
+        return new Promise<Response>(() => {});
+      },
+    });
+    const proxy = startApiProxy({ coordinatorUrl: `http://127.0.0.1:${coordinator.port}`, port: 0 });
+    const cli = new AbortController();
     try {
-      const response = await realFetch(`http://127.0.0.1:${proxy.port}/api/sessions/create`, { method: "POST" });
-      expect(response.status).toBe(502);
-      expect(((await response.json()) as { error: string }).error).toBe(
-        `The Takode coordinator at ${coordinatorUrl} did not answer in time`,
-      );
+      const answer = fetch(`http://127.0.0.1:${proxy.port}/api/sessions/create`, {
+        method: "POST",
+        signal: cli.signal,
+      }).catch((error: Error) => error);
+      await vi.waitFor(() => expect(forwarded).toBeDefined());
+      expect(forwarded.signal.aborted).toBe(false);
+
+      cli.abort();
+      await answer;
+      await vi.waitFor(() => expect(forwarded.signal.aborted).toBe(true));
     } finally {
-      fetchSpy.mockRestore();
+      coordinator.stop(true);
       proxy.stop();
     }
   });
