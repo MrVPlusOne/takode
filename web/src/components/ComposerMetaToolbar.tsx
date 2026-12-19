@@ -57,7 +57,10 @@ export function ComposerMetaToolbar({
   sendBlocked: boolean;
   /** Why the last press did not send, shown until the draft or its blocker changes. */
   sendNotice: string | null;
-  /** Send was pressed and waits for uploads: a ring circles the button until the message goes out. */
+  /**
+   * Send was pressed and waits (for uploads, or for a new thread to start): a ring circles the button
+   * until the message goes out.
+   */
   sendQueued?: boolean;
   isRunning: boolean;
   handleInterrupt: () => void;

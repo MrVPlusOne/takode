@@ -195,6 +195,11 @@ export function Composer({
   const [sendNotice, setSendNotice] = useState<string | null>(null);
   // A send pressed while images are still uploading waits for them instead of being refused.
   const [sendQueued, setSendQueued] = useState(false);
+  // A new thread's first send waits for the server to start the thread, and the draft stays in the
+  // box until then, so a second press or a held Enter's repeat would start another thread with the
+  // same message. The ref refuses those presses at once; the state shows the send waiting.
+  const startingThreadRef = useRef(false);
+  const [startingThread, setStartingThread] = useState(false);
   const [alternateVoiceRerun, setAlternateVoiceRerun] = useState<AlternateVoiceRerun | null>(null);
   const mountedRef = useRef(true);
   useEffect(() => {
@@ -1006,7 +1011,7 @@ export function Composer({
   async function handleSend() {
     const store = useStore.getState();
     const msg = text.trim();
-    if (!hasDraftContent) return;
+    if (!hasDraftContent || startingThreadRef.current) return;
     // A press that cannot send must say why; a silent no-op reads as a broken button.
     if (sendBlockReason) {
       setSendNotice(sendBlockReason);
@@ -1113,10 +1118,18 @@ export function Composer({
       questId,
     };
     if (newThread) {
-      const started = await newThread.start(msg).catch((error: Error) => {
-        console.error("[composer] could not start the thread:", error);
-        return null;
-      });
+      startingThreadRef.current = true;
+      setStartingThread(true);
+      const started = await newThread
+        .start(msg)
+        .catch((error: Error) => {
+          console.error("[composer] could not start the thread:", error);
+          return null;
+        })
+        .finally(() => {
+          startingThreadRef.current = false;
+          if (mountedRef.current) setStartingThread(false);
+        });
       if (!started) {
         setSendNotice("The new thread could not be started, so nothing was sent. Your draft is kept.");
         return;
@@ -1653,7 +1666,7 @@ export function Composer({
   // Active voice/comment editors remain usable even after the textarea loses focus.
   // The send squish plays on the expanded composer's button, so the composer stays open until it ends.
   const keepComposerOpen =
-    isVoiceInteractionActive || annotationEditorOpen || !!lightboxSrc || sendPressing || sendQueued;
+    isVoiceInteractionActive || annotationEditorOpen || !!lightboxSrc || sendPressing || sendQueued || startingThread;
   const isCollapsed = !composerExpanded && !keepComposerOpen;
 
   useEffect(() => {
@@ -1930,7 +1943,7 @@ export function Composer({
                 canSend={canSend}
                 sendBlocked={!!sendBlockReason}
                 sendNotice={sendNotice ?? queuedSendNotice}
-                sendQueued={sendQueued}
+                sendQueued={sendQueued || startingThread}
                 isRunning={isRunning}
                 handleInterrupt={handleInterrupt}
                 handleSend={handleSend}

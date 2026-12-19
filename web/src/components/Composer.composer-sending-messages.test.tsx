@@ -682,6 +682,28 @@ describe("Composer sending messages", () => {
     expect(mockSendToSession.mock.calls.at(-1)?.[1]).not.toHaveProperty("questId", "q-941");
   });
 
+  // Starting a new thread waits on the server while the draft is still in the box. Presses in that
+  // wait (a second press, a held Enter's repeat, the send button) used to start one more thread each
+  // and send the same message into every one of them, so a leader got it two or three times.
+  it("starts one thread and sends once when send is pressed again while the thread starts", async () => {
+    let finish!: (key: string) => void;
+    const start = vi.fn(() => new Promise<string | null>((resolve) => (finish = resolve)));
+    const started = vi.fn();
+    const { container } = render(<Composer sessionId="s1" newThread={{ start, started }} />);
+    const textarea = container.querySelector("textarea")!;
+    fireEvent.change(textarea, { target: { value: "study this" } });
+    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
+    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false, repeat: true });
+    fireEvent.click(screen.getByTestId("composer-send-button"));
+
+    expect(start).toHaveBeenCalledTimes(1);
+    finish("topic:55badbba");
+    await waitFor(() => expect(started).toHaveBeenCalledWith("topic:55badbba"));
+    const userMessages = mockSendToSession.mock.calls.filter(([, message]) => message.type === "user_message");
+    expect(userMessages).toHaveLength(1);
+    expect(started).toHaveBeenCalledTimes(1);
+  });
+
   it("sends nothing and keeps the draft when a new thread cannot be started", async () => {
     const start = vi.fn().mockResolvedValue(null);
     const started = vi.fn();
