@@ -1,6 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { scrollMover } from "../shared/ui-log.js";
 import type { UiLogStats } from "../server/ui-log-stats.js";
 import type {
   StoredUiLogEvent,
@@ -8,6 +9,7 @@ import type {
   UiLogEvent,
   UiMoment,
   UiMomentSummary,
+  UiScrollEvent,
   UiSnapshotNode,
 } from "../shared/ui-log.js";
 import { apiGet, assertKnownFlags, err, parseFlags, takodeOptionalAuthHeaders } from "./takode-core.js";
@@ -135,6 +137,9 @@ async function uiStats(base: string, args: string[]): Promise<void> {
   const shifts = Object.entries(stats.shifts);
   if (shifts.length)
     console.log(`\nChanges the user did not make: ${shifts.map(([what, count]) => `${what} ${count}`).join(", ")}`);
+  const appScrolls = Object.entries(stats.appScrolls ?? {}).sort((a, b) => b[1] - a[1]);
+  if (appScrolls.length)
+    console.log(`Takode's own scroll moves: ${appScrolls.map(([reason, count]) => `${reason} ${count}`).join(", ")}`);
   const slow = stats.slow;
   console.log(
     `\nThread switches: ${slow.threadSwitches}${slow.threadSwitches ? ` (median ${slow.threadMedianMs} ms, 90% ${slow.threadP90Ms} ms, max ${slow.threadMaxMs} ms)` : ""}; long tasks: ${slow.longTasks}`,
@@ -260,9 +265,9 @@ function describeStep(event: UiLogEvent): string {
       return `list ${event.list} in the assistant order (${counts}): ${first(event.shown.map((entry) => entry.item))}; today's order: ${first(event.byType)}`;
     }
     case "shift":
-      return `changed without the user: ${event.what}${event.list ? ` list ${event.list}` : ""}${event.control ? ` ${control(event.control)}` : ""}${event.amount !== undefined ? ` (${event.amount})` : ""}`;
+      return `changed without the user: ${event.what}${event.list ? ` list ${event.list}` : ""}${event.control ? ` ${control(event.control)}` : ""}${event.amount !== undefined ? ` (${event.amount})` : ""}${event.dy ? ` moved ${event.dy > 0 ? "down" : "up"} ${Math.abs(event.dy)} px` : ""}${event.sources && event.sources > 1 ? ` (${event.sources} elements)` : ""}`;
     case "scroll":
-      return `${event.auto ? (event.cause ? `page scrolled after ${control(event.cause)}:` : "page scrolled itself:") : "scroll"} ${control(event.container)} ${event.dir} ${event.screens} screens in ${event.ms} ms${event.reversals ? `, ${event.reversals} reversals` : ""}${event.first ? `; top ${control(event.first)}` : ""}${event.last ? `; bottom ${control(event.last)}` : ""}`;
+      return describeScroll(event);
     case "popup":
       return event.open
         ? `${event.kind} ${event.name} opened`
@@ -280,6 +285,38 @@ function describeStep(event: UiLogEvent): string {
   }
 }
 
+/**
+ * A scroll stretch: who moved it (the user, Takode and why, or the page by itself), from where to
+ * where, and for the user's, how far their wheel or trackpad input went.
+ */
+function describeScroll(event: UiScrollEvent): string {
+  const mover = scrollMover(event);
+  const who =
+    mover === "user"
+      ? "scroll"
+      : mover === "app"
+        ? `Takode scrolled (${event.reason ?? "no reason"})${event.cause ? ` after ${control(event.cause)}` : ""}:`
+        : event.cause
+          ? `page scrolled after ${control(event.cause)}:`
+          : "page scrolled itself:";
+  const net = event.from !== undefined && event.to !== undefined ? event.to - event.from : undefined;
+  const where =
+    net !== undefined
+      ? ` ${event.from}→${event.to}${event.height ? ` of ${event.height}` : ""} px (net ${net > 0 ? "+" : ""}${net})`
+      : "";
+  const wheel =
+    mover === "user" && event.wheel !== undefined ? `, wheel ${event.wheel > 0 ? "+" : ""}${event.wheel} px` : "";
+  // A user stretch that moved much further than its wheel input had help from the page or Takode.
+  const unexplained =
+    mover === "user" &&
+    net !== undefined &&
+    event.wheel !== undefined &&
+    Math.abs(net - event.wheel) > Math.max(200, Math.abs(event.wheel))
+      ? " (moved far more than the wheel input: something else moved it too)"
+      : "";
+  return `${who} ${control(event.container)} ${event.dir} ${event.screens} screens in ${event.ms} ms${where}${wheel}${unexplained}${event.reversals ? `, ${event.reversals} reversals` : ""}${event.first ? `; top ${control(event.first)}` : ""}${event.last ? `; bottom ${control(event.last)}` : ""}`;
+}
+
 function control(entry: UiControl): string {
   const refs = [
     entry.list && `${entry.list}${entry.index !== undefined ? ` #${entry.index + 1}` : ""}`,
@@ -290,6 +327,7 @@ function control(entry: UiControl): string {
     entry.notification && `notification ${entry.notification}`,
     entry.todo && `todo ${entry.todo}`,
     entry.session && `session ${entry.session.slice(0, 8)}`,
+    entry.feed === "side" && "side column",
   ].filter(Boolean);
   return refs.length ? `${entry.id}{${refs.join(", ")}}` : entry.id;
 }

@@ -51,6 +51,13 @@ export function describeReferences(element: Element): Omit<UiControl, "id"> {
     const value = element.closest(`[${attribute}]`)?.getAttribute(attribute);
     if (value && UI_LOG_ID_PATTERN.test(value)) refs[key] = value;
   }
+  // Inside a conversation's feed: which one (the main view or the side column), and its thread.
+  const feed = element.closest("[data-feed-session-id]");
+  if (feed) {
+    refs.feed = feed.hasAttribute("data-feed-key") ? "side" : "main";
+    const thread = feed.getAttribute("data-feed-thread-key");
+    if (!refs.thread && thread && UI_LOG_ID_PATTERN.test(thread)) refs.thread = thread;
+  }
   const item = element.closest(`[${UI_ITEM_ATTRIBUTE}]`);
   const list = (item ?? element).closest(`[${UI_LIST_ATTRIBUTE}]`);
   const listName = list?.getAttribute(UI_LIST_ATTRIBUTE);

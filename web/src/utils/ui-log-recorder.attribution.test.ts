@@ -7,9 +7,8 @@ import { startUiLog } from "./ui-log-recorder.js";
 /**
  * What the UI log attributes to whom, from the first real recording's findings: a control without a
  * test id of its own is never logged as the named element around it; a list moving because of what
- * the user opened is not "changed without you"; the page scrolling in answer to a click is not the
- * user scrolling, and a scroll's anchors are the scrolled content, not a menu over it; a list's
- * later offers carry only what changed.
+ * the user opened is not "changed without you"; a list's later offers carry only what changed.
+ * Scroll attribution is tested in `ui-log-scroll.test.ts`.
  */
 
 let stop: (() => void) | null = null;
@@ -126,39 +125,5 @@ describe("UI log attribution", () => {
     const final = resolved[resolved.length - 1];
     expect(final.k === "offer" && final.items?.[4]).toEqual({ item: "q-4", kind: "new-results" });
     expect(final.k === "offer" && final.items).toHaveLength(10);
-  });
-
-  it("tells the page scrolling after a click from the user scrolling, and anchors to the scrolled content", async () => {
-    document.body.innerHTML = `
-      <div data-testid="message-feed-scroll-container" id="feed">
-        <div data-message-id="m-1" data-testid="message">message</div>
-      </div>
-      <div role="menu" data-testid="thread-tab-group-list">
-        <button data-testid="thread-tab-list-row" data-thread-key="q-9" id="menu-row">row</button>
-      </div>
-      <button data-testid="thread-tab-group-chip" id="chip">group</button>`;
-    const feed = document.getElementById("feed")!;
-    let top = 0;
-    Object.defineProperty(feed, "scrollTop", { get: () => top });
-    Object.defineProperty(feed, "clientHeight", { value: 500 });
-    // The menu sits above the feed at the anchor points; the feed's message is under it.
-    document.elementsFromPoint = () => [document.getElementById("menu-row")!, feed.firstElementChild!, feed];
-    stop = startUiLog();
-    await vi.advanceTimersByTimeAsync(1500);
-    const scroll = async (by: number, wheel: boolean) => {
-      if (wheel) window.dispatchEvent(new Event("wheel"));
-      top += by;
-      feed.dispatchEvent(new Event("scroll"));
-      await vi.advanceTimersByTimeAsync(600);
-    };
-    // The feed's position becomes known at its first scroll event (a tiny one, below the minimum burst).
-    await scroll(0, true);
-    await press(document.getElementById("chip")!);
-    await scroll(3000, false);
-    await scroll(400, true);
-    const scrolls = (await uploaded()).filter((event) => event.k === "scroll");
-    expect(scrolls[0]).toMatchObject({ auto: true, cause: { id: "thread-tab-group-chip" } });
-    expect(scrolls[0]).toMatchObject({ first: { id: "message", message: "m-1" } });
-    expect(scrolls[1]).not.toHaveProperty("auto");
   });
 });

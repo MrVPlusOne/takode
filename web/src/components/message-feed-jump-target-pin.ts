@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, type RefObject } from "react";
 import { escapeSelectorValue } from "./message-feed-utils.js";
 import { getFeedViewportScale } from "./message-feed-viewport-anchor.js";
+import { noteUiScroll } from "../utils/ui-log-sink.js";
 
 /** Long enough for late feed content (quest cards fetching their record, images) on a phone. */
 export const JUMP_TARGET_PIN_MS = 5000;
@@ -67,6 +68,7 @@ export function useJumpTargetPin({
         if (Math.abs(drift) < 1) return;
         const nextTop = container.scrollTop + drift / getFeedViewportScale(container);
         programmaticScrollTargetRef.current = nextTop;
+        noteUiScroll(container, "keep-jump-target");
         container.scrollTop = nextTop;
         lastScrollTopRef.current = container.scrollTop;
       };

@@ -13,6 +13,7 @@ import {
   type UiDestination,
   type UiKeyEvent,
   type UiOfferEvent,
+  type UiShiftEvent,
   type UiLogBatch,
   type UiLogEvent,
   type UiPopupEvent,
@@ -39,6 +40,7 @@ import {
   sameControl,
 } from "./ui-log-describe.js";
 import { setUiLogSink } from "./ui-log-sink.js";
+import { trackScrolls } from "./ui-log-scroll.js";
 
 /**
  * The UI log recorder (Settings > Diagnostics, see `shared/ui-log.ts`). While on, this page records
@@ -53,14 +55,14 @@ import { setUiLogSink } from "./ui-log-sink.js";
 
 /** How long after a press or key its result is judged. */
 const SETTLE_MS = 400;
-/** A scroll burst ends after this much stillness. */
-const SCROLL_IDLE_MS = 400;
 const MEMORY_MS = 10 * 60 * 1000;
 const MEMORY_EVENTS = 5000;
 const UPLOAD_DELAY_MS = 20_000;
 const COST_REPORT_MS = 60_000;
 /** Main-thread time the recorder may take per minute before it stops itself. */
 const BUDGET_MS_PER_MINUTE = 1000;
+/** A thread switch whose conversation hasn't shown by then isn't timed. */
+const SWITCH_GIVE_UP_MS = 15_000;
 /** A navigation or popup change this soon after an input is attributed to it. */
 const CAUSE_WINDOW_MS = 1500;
 const POPUP_SCAN_MS = 500;
@@ -86,7 +88,6 @@ const NAMED_KEYS = new Set([
 /** Keys recorded while typing in a field: the ones that act rather than type. */
 const FIELD_KEYS = new Set(["Escape", "Enter", "Tab"]);
 /** Keys that scroll the page when no text field has focus. */
-const SCROLL_KEYS = new Set(["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "]);
 const MODIFIER_KEYS = new Set(["Meta", "Control", "Alt", "Shift", "CapsLock", "Fn"]);
 
 interface Recorder {
@@ -223,15 +224,14 @@ export function startUiLog(win: Window = window): () => void {
   };
 
   // What the user did last, to attribute navigation, popups closing and focus moves to it.
-  let lastInput: { kind: "press" | "key" | "scroll" | "blur"; t: number; control?: UiControl; key?: string } | null =
-    null;
+  let lastInput: {
+    kind: "press" | "key" | "scroll" | "blur" | "history";
+    t: number;
+    control?: UiControl;
+    key?: string;
+  } | null = null;
   let pointerType: "touch" | "mouse" | undefined;
   let mutations = 0;
-  /** When a wheel, touch move or scrolling key last moved something. */
-  let scrollInputAt = 0;
-  let pointerHeld: Element | null = null;
-  /** Where each scrolled element last stood. */
-  const positions = new WeakMap<Element, number>();
 
   // ---- Context ----
   let contextSignature = "";
@@ -270,7 +270,9 @@ export function startUiLog(win: Window = window): () => void {
       openPopups.delete(element);
       popupCloses += 1;
       listsChanged = true;
-      const cause = lastInput && now - lastInput.t < CAUSE_WINDOW_MS + POPUP_SCAN_MS ? lastInput.kind : "self";
+      const recentKind = lastInput && now - lastInput.t < CAUSE_WINDOW_MS + POPUP_SCAN_MS ? lastInput.kind : "self";
+      // A mouse's back button is a press too.
+      const cause = recentKind === "history" ? "press" : recentKind;
       record({
         k: "popup",
         t: now,
@@ -287,6 +289,7 @@ export function startUiLog(win: Window = window): () => void {
   const observer = new MutationObserver(
     timed((records: MutationRecord[]) => {
       mutations += records.length;
+      checkSwitch();
       popupTimer ??= later(POPUP_SCAN_MS, scanPopups);
     }),
   );
@@ -381,10 +384,42 @@ export function startUiLog(win: Window = window): () => void {
 
   // ---- Navigation ----
   let lastDestination = "";
+  // ---- Thread switches: from the press (or the navigation) until the new conversation shows ----
+  let pendingSwitch: { session: string; thread: string; start: number } | null = null;
+  const startSwitch = (to: UiDestination, start: number) => {
+    pendingSwitch =
+      to.page === "session" && to.session ? { session: to.session, thread: to.thread ?? "main", start } : null;
+    checkSwitch();
+  };
+  /** Ends a pending switch once the conversation's feed shows a message, a frame after it rendered. */
+  const checkSwitch = () => {
+    const pending = pendingSwitch;
+    if (!pending) return;
+    if (Date.now() - pending.start > SWITCH_GIVE_UP_MS) {
+      pendingSwitch = null;
+      return;
+    }
+    const feed = doc.querySelector(
+      // JSON quoting is a valid CSS string for these IDs.
+      `[data-feed-session-id=${JSON.stringify(pending.session)}][data-feed-thread-key=${JSON.stringify(pending.thread)}]`,
+    );
+    if (!feed?.querySelector("[data-message-id]")) return;
+    pendingSwitch = null;
+    win.requestAnimationFrame(
+      timed(() => {
+        record({
+          k: "slow",
+          t: Date.now(),
+          what: "thread",
+          ms: Date.now() - pending.start,
+          ...(UI_LOG_ID_PATTERN.test(pending.thread) ? { thread: pending.thread } : {}),
+        });
+      }),
+    );
+  };
   /** The thread on screen: what a press or key there (sending a message) can move up a list. */
   const currentThread = () => (lastDestination ? (JSON.parse(lastDestination) as UiDestination).thread : undefined);
   let backAt = 0;
-  let traversed = false;
   const checkNavigation = () => {
     const hash = getHashLocationSnapshot();
     const to = describeDestination(hash);
@@ -395,17 +430,18 @@ export function startUiLog(win: Window = window): () => void {
     if (first) return;
     const now = Date.now();
     const recent = lastInput && now - lastInput.t < CAUSE_WINDOW_MS ? lastInput : null;
-    // Setting the hash fires popstate too, so popstate means back or forward only when nothing the
-    // user pressed explains it (or the Navigation API says it was a history step).
+    // A press or key just before is what moved the page, even when Takode carried it out as a
+    // history step (going back to a view it had shown). Only a history step with no press or key
+    // in the page (the browser's Back, a mouse's back button, a swipe) is the user going back.
     const via =
-      now - backAt < 300 && (traversed || !(recent?.kind === "press" || recent?.kind === "key"))
-        ? "back"
-        : recent?.kind === "press"
-          ? "press"
-          : recent?.kind === "key"
-            ? "key"
+      recent?.kind === "press"
+        ? "press"
+        : recent?.kind === "key"
+          ? "key"
+          : recent?.kind === "history" || now - backAt < 300
+            ? "back"
             : "other";
-    traversed = false;
+    startSwitch(to, recent?.kind === "press" || recent?.kind === "key" ? recent.t : now);
     touch(to.thread, to.quest);
     record({
       k: "nav",
@@ -483,8 +519,11 @@ export function startUiLog(win: Window = window): () => void {
 
   listen(win, "pointerdown", (raw) => {
     const event = raw as PointerEvent;
-    // A scroll while the pointer is held inside the scrolled element (a scrollbar or selection drag) is the user's.
-    pointerHeld = elementOf(event.target);
+    // The mouse's back and forward buttons step through history; the page has nothing to log.
+    if (event.button === 3 || event.button === 4) {
+      lastInput = { kind: "history", t: Date.now() };
+      return;
+    }
     const down = describeControl(event.target);
     if (!down) return;
     const type = event.pointerType === "touch" ? "touch" : "mouse";
@@ -518,7 +557,6 @@ export function startUiLog(win: Window = window): () => void {
   });
   listen(win, "pointerup", (raw) => {
     const event = raw as PointerEvent;
-    pointerHeld = null;
     if (!pending || pending.event.k !== "press") return;
     const press = pending.event as Omit<UiPressEvent, "result">;
     press.hold = Date.now() - press.t;
@@ -529,7 +567,6 @@ export function startUiLog(win: Window = window): () => void {
     pending.timer = later(SETTLE_MS, settle);
   });
   listen(win, "pointercancel", () => {
-    pointerHeld = null;
     if (!pending) return;
     cancel(pending.timer);
     pending.timer = later(SETTLE_MS, settle);
@@ -543,7 +580,6 @@ export function startUiLog(win: Window = window): () => void {
   });
   listen(win, "keydown", (raw) => {
     const event = raw as KeyboardEvent;
-    if (SCROLL_KEYS.has(event.key) && !isTextField(event.target)) scrollInputAt = Date.now();
     const key = describeKey(event);
     if (!key) return;
     const target = describeControl(event.target) ?? { id: "page" };
@@ -563,14 +599,6 @@ export function startUiLog(win: Window = window): () => void {
   listen(win, "popstate", () => {
     backAt = Date.now();
   });
-  const navigation = (win as Window & { navigation?: EventTarget }).navigation;
-  if (navigation)
-    listen(navigation, "navigate", (event) => {
-      if ((event as Event & { navigationType?: string }).navigationType === "traverse") {
-        traversed = true;
-        backAt = Date.now();
-      }
-    });
 
   // Focus moved without the user doing anything (something took it).
   listen(doc, "focusin", (event) => {
@@ -579,102 +607,21 @@ export function startUiLog(win: Window = window): () => void {
     if (control) record({ k: "shift", t: Date.now(), what: "focus-moved", control });
   });
 
-  // ---- Scrolling ----
-  const bursts = new Map<
-    Element,
-    {
-      start: number;
-      top: number;
-      distance: number;
-      dir: number;
-      reversals: number;
-      ups: boolean;
-      downs: boolean;
-      /** A wheel, touch, scrolling key or held pointer drove it; otherwise the page scrolled itself. */
-      user: boolean;
-      /** The press or key the page's own scroll answered. */
-      cause?: UiControl;
-      timer: ReturnType<typeof setTimeout> | null;
-    }
-  >();
-  const onScrollInput = () => {
-    scrollInputAt = Date.now();
-  };
-  listen(win, "wheel", onScrollInput);
-  listen(win, "touchmove", onScrollInput);
-  const endBurst = (element: Element) => {
-    const burst = bursts.get(element);
-    bursts.delete(element);
-    if (!burst || burst.distance < 24) return;
-    const page = element === doc.scrollingElement || element === doc.documentElement;
-    const height = page ? win.innerHeight : element.clientHeight || 1;
-    const rect = page
-      ? { left: 0, top: 0, width: win.innerWidth, bottom: win.innerHeight }
-      : element.getBoundingClientRect();
-    const x = rect.left + rect.width / 2;
-    const first = describeAnchor(contentAt(doc, element, page, x, Math.max(0, rect.top) + 12));
-    const last = describeAnchor(contentAt(doc, element, page, x, Math.min(win.innerHeight, rect.bottom) - 12));
-    const container = page ? { id: "page" } : (describeControl(element) ?? { id: "element" });
-    const now = Date.now();
-    record({
-      k: "scroll",
-      t: burst.start,
-      container,
-      screens: Math.round((burst.distance / height) * 10) / 10,
-      reversals: burst.reversals,
-      dir: burst.ups && burst.downs ? "both" : burst.ups ? "up" : "down",
-      ms: now - burst.start,
-      ...(first ? { first } : {}),
-      ...(last ? { last } : {}),
-      ...(burst.user ? {} : { auto: true }),
-      // The page scrolled itself in answer to a press or key (a jump to a message, a thread opening).
-      ...(!burst.user && burst.cause ? { cause: burst.cause } : {}),
-    });
-    if (burst.user) lastInput = { kind: "scroll", t: now };
-    sampleOffers();
-    sampleView();
-  };
-  listen(doc, "scroll", (event) => {
-    const element = event.target === doc ? (doc.scrollingElement ?? doc.documentElement) : elementOf(event.target);
-    if (!element) return;
-    const top = element.scrollTop;
-    let burst = bursts.get(element);
-    if (!burst) {
-      burst = {
-        start: Date.now(),
-        // A scroll event comes after the move, so a burst starts where the element last stood.
-        top: positions.get(element) ?? top,
-        distance: 0,
-        dir: 0,
-        reversals: 0,
-        ups: false,
-        downs: false,
-        user: false,
-        timer: null,
-      };
-      bursts.set(element, burst);
-    }
-    const now = Date.now();
-    // Only a wheel, a touch, a scrolling key or a held pointer in the element scrolls by hand; a
-    // scroll right after a click is the page answering it (a thread opening, a jump to a message).
-    if (now - scrollInputAt < 500 || (pointerHeld && (element.contains(pointerHeld) || element === pointerHeld)))
-      burst.user = true;
-    else if (!burst.cause && lastInput?.control && (lastInput.kind === "press" || lastInput.kind === "key"))
-      if (now - lastInput.t < CAUSE_WINDOW_MS) burst.cause = lastInput.control;
-    const delta = top - burst.top;
-    if (delta !== 0) {
-      const dir = Math.sign(delta);
-      if (burst.dir && dir !== burst.dir) burst.reversals += 1;
-      burst.dir = dir;
-      if (dir < 0) burst.ups = true;
-      else burst.downs = true;
-      burst.distance += Math.abs(delta);
-      burst.top = top;
-    }
-    positions.set(element, top);
-    cancel(burst.timer);
-    burst.timer = later(SCROLL_IDLE_MS, () => endBurst(element));
+  // ---- Scrolling (who moved what: `ui-log-scroll.ts`) ----
+  const scrolls = trackScrolls({
+    win,
+    record,
+    timed,
+    lastInput: () => lastInput,
+    onUserScroll: (t) => {
+      lastInput = { kind: "scroll", t };
+    },
+    onSettled: () => {
+      sampleOffers();
+      sampleView();
+    },
   });
+  cleanups.push(scrolls.stop);
 
   // ---- Layout and window ----
   let resizeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -706,20 +653,8 @@ export function startUiLog(win: Window = window): () => void {
     [
       "layout-shift",
       (entry: PerformanceEntry) => {
-        const shift = entry as PerformanceEntry & {
-          value?: number;
-          hadRecentInput?: boolean;
-          sources?: Array<{ node?: Node }>;
-        };
-        if (shift.hadRecentInput || (shift.value ?? 0) < 0.05) return;
-        const control = describeControl(shift.sources?.[0]?.node ?? null);
-        record({
-          k: "shift",
-          t: Date.now(),
-          what: "layout",
-          amount: Math.round((shift.value ?? 0) * 1000),
-          ...(control ? { control } : {}),
-        });
+        const shift = layoutShiftEvent(entry as LayoutShiftEntry, Date.now());
+        if (shift) record(shift);
       },
     ],
   ] as const) {
@@ -767,7 +702,7 @@ export function startUiLog(win: Window = window): () => void {
   };
   recorder = current;
   lastSave = null;
-  setUiLogSink((event) => recorder === current && record(event));
+  setUiLogSink((event) => recorder === current && record(event), scrolls.noteReason);
   observer.observe(doc.body, { childList: true, subtree: true });
   lastDestination = JSON.stringify(describeDestination(getHashLocationSnapshot()));
   timed(() => {
@@ -777,6 +712,34 @@ export function startUiLog(win: Window = window): () => void {
   later(1000, settleScreen);
   notify();
   return current.stop;
+}
+
+/** A layout-shift performance entry (not in TypeScript's DOM types). */
+export interface LayoutShiftEntry {
+  value?: number;
+  hadRecentInput?: boolean;
+  sources?: Array<{ node?: Node | null; previousRect: DOMRectReadOnly; currentRect: DOMRectReadOnly }>;
+}
+
+/**
+ * A layout shift the user didn't cause, as a UI log event: its score, what moved (a source inside a
+ * message when there is one, so the log names the message), how far and how many elements moved.
+ * Null for shifts right after input and tiny ones.
+ */
+export function layoutShiftEvent(shift: LayoutShiftEntry, t: number): UiShiftEvent | null {
+  if (shift.hadRecentInput || (shift.value ?? 0) < 0.05) return null;
+  const sources = shift.sources ?? [];
+  const named = sources.map((source) => ({ source, control: describeControl(source.node ?? null) }));
+  const best = named.find((entry) => entry.control?.message) ?? named.find((entry) => entry.control);
+  return {
+    k: "shift",
+    t,
+    what: "layout",
+    amount: Math.round((shift.value ?? 0) * 1000),
+    ...(best?.control ? { control: best.control } : {}),
+    ...(best ? { dy: Math.round(best.source.currentRect.y - best.source.previousRect.y) } : {}),
+    ...(sources.length ? { sources: sources.length } : {}),
+  };
 }
 
 /** The device, window and layout now. */
@@ -927,22 +890,6 @@ function offerChanges(
     if (!was || was.item !== entry.item || was.kind !== entry.kind) changes.push({ at, ...entry });
   });
   return changes;
-}
-
-/**
- * What is shown at a point of a scrolled element: the topmost thing there that belongs to it, so a
- * menu or popover open above the feed is not taken for the feed's content.
- */
-function contentAt(doc: Document, scrolled: Element, page: boolean, x: number, y: number): Element | null {
-  const stack = doc.elementsFromPoint?.(x, y) ?? [doc.elementFromPoint(x, y)].filter((entry) => entry !== null);
-  return stack.find((entry) => page || scrolled.contains(entry)) ?? null;
-}
-
-/** What sits at a scroll container's edge: kept only when it is a message or list item, not a bare element. */
-function describeAnchor(element: Element | null): UiControl | null {
-  const control = describeControl(element);
-  if (!control) return null;
-  return control.message || control.item || control.quest || control.notification ? control : null;
 }
 
 function popupKind(element: Element): UiPopupEvent["kind"] {

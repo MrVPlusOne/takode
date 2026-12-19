@@ -111,6 +111,7 @@ import { cancelLatestLanding, useLatestLandingAboveStatus } from "./message-feed
 import { MessageFeedEndSlack } from "./MessageFeedEndSlack.js";
 import { useMessageFeedViewportPersistence } from "./use-message-feed-viewport-persistence.js";
 import { noteViewportDeliberateActivity } from "../utils/viewport-handoff-client.js";
+import { noteUiScroll } from "../utils/ui-log-sink.js";
 import {
   isUserBoundaryEntry,
   type FeedEntry,
@@ -460,15 +461,17 @@ export function MessageFeed({
   const findVisibleTurnAnchor = useCallback(viewportAnchor.findVisibleTurnAnchorInContainer, []);
   const findVisibleFeedAnchor = useCallback(viewportAnchor.findVisibleFeedAnchorInContainer, []);
 
-  const markProgrammaticScroll = useCallback((top: number) => {
+  // `reason` names the move in the UI log (`noteUiScroll`).
+  const markProgrammaticScroll = useCallback((top: number, reason = "feed-scroll") => {
     programmaticScrollTargetRef.current = top;
+    noteUiScroll(containerRef.current, reason);
   }, []);
 
   const setContainerScrollTop = useCallback(
-    (top: number) => {
+    (top: number, reason: string) => {
       const container = containerRef.current;
       if (!container) return;
-      markProgrammaticScroll(top);
+      markProgrammaticScroll(top, reason);
       container.scrollTop = top;
       lastScrollTopRef.current = top;
     },
@@ -476,10 +479,10 @@ export function MessageFeed({
   );
 
   const scrollContainerTo = useCallback(
-    (top: number, behavior: ScrollBehavior) => {
+    (top: number, behavior: ScrollBehavior, reason: string) => {
       const container = containerRef.current;
       if (!container) return;
-      markProgrammaticScroll(top);
+      markProgrammaticScroll(top, reason);
       container.scrollTo({ top, behavior });
       if (behavior !== "smooth") {
         lastScrollTopRef.current = top;
@@ -759,7 +762,7 @@ export function MessageFeed({
             ? pos.scrollTop * (el.scrollHeight / pos.scrollHeight)
             : null;
       if (nextTop == null || !Number.isFinite(nextTop)) return false;
-      markProgrammaticScroll(nextTop);
+      markProgrammaticScroll(nextTop, "restore-saved-position");
       el.scrollTop = nextTop;
       lastScrollTopRef.current = el.scrollTop;
       return true;
@@ -768,7 +771,7 @@ export function MessageFeed({
   );
 
   const restoreFeedAnchor = useCallback(
-    (anchor: viewportAnchor.FeedViewportAnchor) => {
+    (anchor: viewportAnchor.FeedViewportAnchor, reason = "restore-saved-position") => {
       const container = containerRef.current;
       if (!container) return false;
 
@@ -779,7 +782,7 @@ export function MessageFeed({
         const targetRect = target.getBoundingClientRect();
         const scale = viewportAnchor.getFeedViewportScale(container, containerRect);
         const nextTop = container.scrollTop + (targetRect.top - containerRect.top - anchor.offsetTop) / scale;
-        markProgrammaticScroll(nextTop);
+        markProgrammaticScroll(nextTop, reason);
         container.scrollTop = nextTop;
         lastScrollTopRef.current = container.scrollTop;
         return true;
@@ -870,6 +873,7 @@ export function MessageFeed({
             `[data-feed-block-id="${escapeSelectorValue(blockId)}"]`,
           );
           if (target) {
+            noteUiScroll(containerRef.current, "jump-to-block");
             target.scrollIntoView({ behavior: "smooth", block: "start" });
             flashMessageFeedTarget(target);
           }
@@ -951,7 +955,7 @@ export function MessageFeed({
         const container = containerRef.current;
         if (!container) return;
         const realContentBottom = getRealContentBottom() ?? container.scrollHeight;
-        scrollContainerTo(bottomAlignedTop(container, realContentBottom), behavior);
+        scrollContainerTo(bottomAlignedTop(container, realContentBottom), behavior, "scroll-to-bottom");
         isNearBottom.current = true;
         lastSeenContentBottomRef.current = realContentBottom;
         lastObservedContentBottomRef.current = lastSeenContentBottomRef.current;
@@ -1022,7 +1026,7 @@ export function MessageFeed({
         const container = containerRef.current;
         if (!container) return;
         const realContentBottom = getRealContentBottom() ?? container.scrollHeight;
-        scrollContainerTo(bottomAlignedTop(container, realContentBottom), behavior);
+        scrollContainerTo(bottomAlignedTop(container, realContentBottom), behavior, "show-latest");
       });
     },
     [
@@ -1080,7 +1084,7 @@ export function MessageFeed({
     const currentTop = Math.max(0, Math.min(maxScrollTop, container.scrollTop));
     const nextTargetTop = Math.max(currentTop, targetTop);
     if (Math.abs(container.scrollTop - nextTargetTop) > 1) {
-      setContainerScrollTop(nextTargetTop);
+      setContainerScrollTop(nextTargetTop, "follow-latest");
     }
     const realContentBottom = getRealContentBottom() ?? container.scrollHeight;
     isNearBottom.current = realContentBottom - nextTargetTop - container.clientHeight < 120;
@@ -1380,7 +1384,7 @@ export function MessageFeed({
       const targetTop = bottomAlignedTop(container, messageBottom);
       setAutoFollowEnabled(true);
       isNearBottom.current = true;
-      setContainerScrollTop(targetTop);
+      setContainerScrollTop(targetTop, "align-sent-message");
       // A local Send replaces the older-reading intent before continuity runs.
       snapshotViewportAnchor(container);
       lastSeenContentBottomRef.current = getRealContentBottom();
@@ -1491,13 +1495,13 @@ export function MessageFeed({
     if (previous && previous.viewportKey === viewportKey && previous.signature !== viewportLayoutSignature) {
       if (previous.wasAutoFollowing) {
         const realContentBottom = getRealContentBottom() ?? container.scrollHeight;
-        setContainerScrollTop(bottomAlignedTop(container, realContentBottom));
+        setContainerScrollTop(bottomAlignedTop(container, realContentBottom), "keep-at-bottom");
         isNearBottom.current = true;
         lastSeenContentBottomRef.current = realContentBottom;
         lastObservedContentBottomRef.current = lastSeenContentBottomRef.current;
         setShowScrollButton(false);
         setShowLatestPill(false);
-      } else if (previous.anchor && restoreFeedAnchor(previous.anchor)) {
+      } else if (previous.anchor && restoreFeedAnchor(previous.anchor, "keep-reading-position")) {
         setAutoFollowEnabled(false);
         isNearBottom.current = false;
         setShowScrollButton(true);
@@ -1531,6 +1535,7 @@ export function MessageFeed({
         if (!el) return;
         const target = el.querySelector(`[data-turn-id="${escapeSelectorValue(scrollToTurnId)}"]`);
         if (target) {
+          noteUiScroll(el, "jump-to-turn");
           target.scrollIntoView({ behavior: "smooth", block: "start" });
         }
       });
@@ -1578,6 +1583,7 @@ export function MessageFeed({
           useStore.getState().focusTurn(sessionId, lastState?.overrideKey ?? lastTurn.id);
         ensureSectionForTurnVisible(lastTurn.id);
         requestAnimationFrame(() => {
+          noteUiScroll(containerRef.current, "show-ready-result");
           containerRef.current?.lastElementChild?.scrollIntoView({ behavior: "smooth", block: "end" });
           clearExpandAllInTurn(sessionId);
         });

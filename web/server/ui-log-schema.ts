@@ -30,6 +30,7 @@ const control = z
     list: name.optional(),
     item: id.optional(),
     index: count.optional(),
+    feed: z.enum(["main", "side"]).optional(),
   })
   .strict();
 
@@ -135,6 +136,8 @@ const events = [
       list: name.optional(),
       amount: count.optional(),
       control: control.optional(),
+      dy: pixels.optional(),
+      sources: count.max(100).optional(),
     })
     .strict(),
   z
@@ -149,7 +152,13 @@ const events = [
       first: control.optional(),
       last: control.optional(),
       auto: z.boolean().optional(),
+      by: z.enum(["user", "app", "page"]).optional(),
+      reason: name.optional(),
       cause: control.optional(),
+      from: z.number().int().min(0).max(10_000_000).optional(),
+      to: z.number().int().min(0).max(10_000_000).optional(),
+      height: z.number().int().min(0).max(10_000_000).optional(),
+      wheel: z.number().int().min(-10_000_000).max(10_000_000).optional(),
     })
     .strict(),
   z

@@ -54,6 +54,8 @@ export interface UiControl {
   list?: string;
   item?: string;
   index?: number;
+  /** Inside a conversation: the main one on screen or one in the side column, so two show apart. */
+  feed?: "main" | "side";
 }
 
 /** Boxes in CSS pixels, rounded: [x, y, width, height]. */
@@ -184,14 +186,40 @@ export interface UiShiftEvent extends UiLogEventBase {
   list?: string;
   /** Reorder: how many items changed place. Layout: the browser's shift score times 1000. */
   amount?: number;
+  /** Layout: what moved (the message it belongs to, when it is one), and by how many pixels down (negative: up). */
   control?: UiControl;
+  dy?: number;
+  /** Layout: how many elements moved in this shift. */
+  sources?: number;
 }
 
-/** One burst of scrolling in one container. */
+/**
+ * Who moved a scroll container: the user (a wheel or trackpad, a touch, a scrolling key or a
+ * pointer held in it), Takode's own code (`reason` says what for), or the page by itself (the
+ * browser keeping content in place as heights change, focus, content arriving).
+ */
+export type UiScrollBy = "user" | "app" | "page";
+
+/**
+ * One stretch of scrolling in one container by one mover. A burst whose mover changes (the page
+ * moves the feed while the user's trackpad is still coasting) is recorded as consecutive stretches.
+ */
 export interface UiScrollEvent extends UiLogEventBase {
   k: "scroll";
   container: UiControl;
-  /** Distance in screens (container heights), to one decimal. */
+  /** Who moved it. Older recordings have only `auto` (true: not the user). */
+  by?: UiScrollBy;
+  /** `by: "app"`: what Takode moved it for, such as `restore-position` or `jump-to-message`. */
+  reason?: string;
+  /** Not the user's: the press or key it followed, when one came just before (opening a thread, a jump button). */
+  cause?: UiControl;
+  /** Where it started and ended (`scrollTop`), and the content height (`scrollHeight`) at the end, in CSS px. */
+  from?: number;
+  to?: number;
+  height?: number;
+  /** `by: "user"`: the wheel or trackpad input in this stretch, in px down (negative: up), momentum included. */
+  wheel?: number;
+  /** Distance travelled in screens (container heights), to one decimal. */
   screens: number;
   /** How often the direction changed: going back and forth is searching. */
   reversals: number;
@@ -200,10 +228,13 @@ export interface UiScrollEvent extends UiLogEventBase {
   /** What was at the top and bottom of the container when it stopped. */
   first?: UiControl;
   last?: UiControl;
-  /** No wheel, touch, scrolling key or held pointer drove it: the page scrolled itself (a jump to a message, content arriving). */
+  /** Older recordings: not the user's. */
   auto?: boolean;
-  /** With `auto`: the press or key it answered, when one came just before (opening a thread, a jump button). */
-  cause?: UiControl;
+}
+
+/** Who moved a scroll, for recordings old and new. */
+export function scrollMover(event: UiScrollEvent): UiScrollBy {
+  return event.by ?? (event.auto ? "page" : "user");
 }
 
 /** A menu, dialog, listbox or tooltip opened or closed. */

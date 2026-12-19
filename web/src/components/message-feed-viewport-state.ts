@@ -11,6 +11,7 @@ import { useFeedKey } from "./secondary-feed.js";
 import { noteViewportDeliberateActivity } from "../utils/viewport-handoff-client.js";
 import { retireSessionMessageRoute } from "../utils/routing.js";
 import { isRecentFeedPlace, noteFeedPlaceShown } from "../utils/recent-feed-places.js";
+import { noteUiScroll } from "../utils/ui-log-sink.js";
 
 export interface PendingExactViewportRestore {
   restoreKey: string;
@@ -74,6 +75,7 @@ export function useViewportBoundaryNavigation({
   }, [cancelPendingRestore, scrollToBottom]);
   const handleScrollToTopClick = useCallback(() => {
     cancelPendingRestore();
+    noteUiScroll(containerRef.current, "go-to-top");
     containerRef.current?.scrollTo({ top: 0, behavior: "smooth" });
   }, [cancelPendingRestore, containerRef]);
   return [handleScrollToBottomClick, handleScrollToTopClick] as const;

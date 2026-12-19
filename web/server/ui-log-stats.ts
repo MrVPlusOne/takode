@@ -1,6 +1,7 @@
 import {
   controlKind,
   resolveUiLogEvents,
+  scrollMover,
   type StoredUiLogEvent,
   type UiControl,
   type UiContextEvent,
@@ -27,6 +28,8 @@ export interface UiLogStats {
   scrolling: Array<{ container: string; bursts: number; screens: number; backAndForth: number }>;
   /** Changes the user did not make. */
   shifts: Record<string, number>;
+  /** Takode's own scroll moves, by the reason it gave (`noteUiScroll`). */
+  appScrolls: Record<string, number>;
   slow: {
     threadSwitches: number;
     threadMedianMs?: number;
@@ -61,6 +64,7 @@ export function computeUiLogStats(
   const popups = new Map<string, { kind: string; opens: number; closedWithoutChoice: number; closedOnOwn: number }>();
   const scrolling = new Map<string, { bursts: number; screens: number; backAndForth: number }>();
   const shifts: Record<string, number> = {};
+  const appScrolls: Record<string, number> = {};
   const threadTimes: number[] = [];
   let screens = 0;
   let longTasks = 0;
@@ -133,9 +137,15 @@ export function computeUiLogStats(
         break;
       }
       case "scroll": {
-        // The page scrolling itself is not the user's scrolling; it is a change they didn't make
-        // unless it answered their press (opening a thread lands on its latest message).
-        if (event.auto) {
+        // Only the user's own scrolling counts as scrolling. Takode's moves are counted by reason;
+        // the page moving by itself is a change the user didn't make, unless it answered their press.
+        const mover = scrollMover(event);
+        if (mover === "app") {
+          const reason = event.reason ?? "unknown";
+          appScrolls[reason] = (appScrolls[reason] ?? 0) + 1;
+          break;
+        }
+        if (mover === "page") {
           if (!event.cause) shifts["self-scroll"] = (shifts["self-scroll"] ?? 0) + 1;
           break;
         }
@@ -186,6 +196,7 @@ export function computeUiLogStats(
       .map(([container, stats]) => ({ container, ...stats, screens: Math.round(stats.screens * 10) / 10 }))
       .sort((a, b) => b.bursts - a.bursts),
     shifts,
+    appScrolls,
     slow: {
       threadSwitches: threadTimes.length,
       ...(threadTimes.length

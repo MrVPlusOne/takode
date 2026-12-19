@@ -31,7 +31,7 @@ export function useLatestLandingAboveStatus({
   /** Changes when the feed's rows or its thread status rows change. */
   layoutKey: string;
   getRealContentBottom: () => number | null;
-  setScrollTop: (top: number) => void;
+  setScrollTop: (top: number, reason: string) => void;
   setAutoFollowEnabled: (enabled: boolean) => void;
   isNearBottomRef: { current: boolean };
   setShowScrollButton: (show: boolean) => void;
@@ -66,7 +66,7 @@ export function useLatestLandingAboveStatus({
     setAutoFollowEnabled(false);
     isNearBottomRef.current = false;
     setShowScrollButton(true);
-    setScrollTop(top);
+    setScrollTop(top, "land-on-latest");
     onLanded();
     const lastMessage = lastMessageBefore(container, footer);
     if (lastMessage) pin(lastMessage);

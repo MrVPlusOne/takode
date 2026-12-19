@@ -56,7 +56,7 @@ export function scrollMessageFeedTargetIntoView({
   isLeaderSession: boolean;
   lastSeenContentBottom: number | null;
   getRealContentBottom: () => number | null;
-  markProgrammaticScroll: (top: number) => void;
+  markProgrammaticScroll: (top: number, reason?: string) => void;
   setShowScrollButton: (show: boolean) => void;
   setAutoFollowEnabled: (enabled: boolean) => void;
   setFeedScrollPosition: (viewportKey: string, position: FeedViewportPosition) => void;
@@ -92,7 +92,7 @@ export function scrollMessageFeedTargetIntoView({
       : container.scrollHeight;
     reserveTargetScrollSpace?.(Math.max(0, nextTop + container.clientHeight - contentEnd), container.clientHeight);
   }
-  markProgrammaticScroll(nextTop);
+  markProgrammaticScroll(nextTop, "jump-to-message");
   container.scrollTop = nextTop;
   refs.lastScrollTop.current = container.scrollTop;
   setAutoFollowEnabled(false);
