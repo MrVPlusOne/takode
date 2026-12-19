@@ -22,6 +22,7 @@ import type { ThreadRow } from "./SidebarThreadsMode.js";
 export function ThreadHoverCard({
   row,
   line,
+  step,
   anchorRect,
   onMouseEnter,
   onMouseLeave,
@@ -29,6 +30,8 @@ export function ThreadHoverCard({
   row: ThreadRow;
   /** The thread's news line, as on its leader's Home, when there is one. */
   line?: ThreadNews;
+  /** In the assistant order, the Scribe's next step for the user, in full. */
+  step?: string;
   anchorRect: DOMRect;
   onMouseEnter: () => void;
   onMouseLeave: () => void;
@@ -100,6 +103,13 @@ export function ThreadHoverCard({
           <div className="border-t border-cc-border/50 px-4 py-2" data-testid="thread-hover-question">
             <span className="text-[10px] uppercase tracking-wider text-cc-attention/80">Asks</span>
             <p className="mt-0.5 line-clamp-4 break-words text-[12px] leading-relaxed text-cc-fg">{row.question}</p>
+          </div>
+        )}
+
+        {step && (
+          <div className="border-t border-cc-border/50 px-4 py-2" data-testid="thread-hover-step">
+            <span className="text-[10px] uppercase tracking-wider text-cc-muted/70">Next step</span>
+            <p className="mt-0.5 break-words text-[12px] leading-relaxed text-cc-fg">{step}</p>
           </div>
         )}
 

@@ -1,10 +1,14 @@
-import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { UpdateMarker, type ThreadNews } from "../ThreadUpdate.js";
 import { useShallow } from "zustand/react/shallow";
 import type { ThreadSummary } from "../../../shared/library-topics.js";
 import type { LeaderThreadTabsProjectionTab } from "../../../shared/leader-thread-tabs-projection.js";
 import { isTopicViewKey } from "../../../shared/topic-thread-key.js";
 import { useNextAttention } from "../../hooks/useNextAttention.js";
+import { useDesktopShellLayout } from "../../hooks/useDesktopShellLayout.js";
+import { putOffAttentionItem } from "../../api/attention.js";
+import { ATTENTION_LANE_TITLE, type AttentionLane } from "../../../shared/attention-order.js";
+import type { AssistantPlace } from "../../utils/assistant-attention.js";
 import { useStore } from "../../store.js";
 import { homeComposerDraftKey } from "../../draft-sync-bridge.js";
 import { useLeadersThreads } from "../../utils/leader-topics.js";
@@ -31,19 +35,28 @@ import { ContextMenu, TOUCH_MENU_ITEM_CLASS, type ContextMenuItem } from "../Con
 import { SessionArchiveConfirmation } from "../SessionArchiveConfirmation.js";
 import { LeaderProfilePortraitImage } from "../LeaderProfilePortraitButton.js";
 import { NewThreadIcon } from "../library/library-icons.js";
-import { questOf } from "../library/topic-questions.js";
 import { listedSpaces, useAnchoredPopover } from "../RecentSessionList.js";
 import { StatusCountDots } from "../SessionItem.js";
 import { StackedPanes } from "../StackedPanes.js";
 import type { ThreadGroupId } from "../ThreadTabGroups.js";
 import { ThreadHoverCard, useThreadHoverCard } from "./ThreadHoverCard.js";
 import { isThreadKeptOnTop, orderThreads } from "../../utils/thread-list-order.js";
+import {
+  assistantThreadEntries,
+  threadOfAttention,
+  threadRowKey,
+  useHeldThreadEntries,
+  type ThreadListEntry,
+} from "./assistant-thread-order.js";
 
 /**
  * The sessions panel's Threads view: every leader's threads (quest threads and its other threads, as
  * its status row holds them) in one list, the one the user last dealt with first, like a chat app
  * (Jiayi, Nov 1: finding the thread just used matters most here; the bell and each leader's Home
- * are for going over what needs attention). Threads with a question for the user stay on top. Then
+ * are for going over what needs attention). Threads with a question for the user stay on top. With
+ * the Assistant Order setting on, every thread that waits on the user comes first instead, in the
+ * attention list's lanes and order, each lane named and each row with the Scribe's next step (Jiayi
+ * picked this of three real builds, Dec 19: labels and step, step only, order only). Then
  * the leaders themselves and every other session, as groups that fold and share the panel's height
  * (VS Code's side bar).
  */
@@ -114,8 +127,13 @@ export interface LeaderThreadsInput {
  * questions and results are read in the leader log, which is a row while they wait, as in the
  * status row.
  */
-export function threadRows(leaders: readonly LeaderThreadsInput[], queue: readonly NextAttentionItem[]): ThreadRow[] {
-  const rows = leaders.flatMap((input) => leaderThreadRows(input, queue));
+export function threadRows(
+  leaders: readonly LeaderThreadsInput[],
+  queue: readonly NextAttentionItem[],
+  /** The assistant order: the leader log is a row while anything of the list waits in Main, as in that list. */
+  assistant = false,
+): ThreadRow[] {
+  const rows = leaders.flatMap((input) => leaderThreadRows(input, queue, assistant));
   return orderThreads(withoutRepeatedQuests(rows, leaders), (row) => ({
     group: row.group,
     at: row.at,
@@ -137,6 +155,7 @@ function leaderThreadRows(
     liveThreadStatuses,
   }: LeaderThreadsInput,
   queue: readonly NextAttentionItem[],
+  assistant = false,
 ): ThreadRow[] {
   const rows: ThreadRow[] = [];
   const leaderId = node.leader.id;
@@ -153,7 +172,7 @@ function leaderThreadRows(
     const question = attention.get(input.threadKey === ALL_THREADS_KEY ? MAIN_THREAD_KEY : input.threadKey)?.question;
     return {
       ...input,
-      key: `${leaderId}:${input.threadKey}`,
+      key: threadRowKey(leaderId, input.threadKey),
       leader: node,
       group: groupOf(input.counts),
       ...(question ? { question } : {}),
@@ -198,7 +217,7 @@ function leaderThreadRows(
     );
   }
   const main = counts(MAIN_THREAD_KEY);
-  if (main.permission || main.unread) {
+  if (main.permission || main.unread || (assistant && attention.get(MAIN_THREAD_KEY)?.waiting)) {
     rows.push(
       row({
         threadKey: ALL_THREADS_KEY,
@@ -268,28 +287,24 @@ function attentionByThread(
   ownThreads: ReadonlySet<string>,
 ): Map<string, ThreadAttention> {
   const byThread = new Map<string, ThreadAttention>();
-  const add = (threadKey: string, kind: "permission" | "unread", at: number, question?: string) => {
-    const entry = byThread.get(threadKey) ?? { permission: 0, unread: 0, permissionAt: 0, unreadAt: 0 };
-    entry[kind]++;
-    if (question && at >= entry.permissionAt) entry.question = question;
-    entry[`${kind}At`] = Math.max(entry[`${kind}At`], at);
-    byThread.set(threadKey, entry);
-  };
   for (const item of queue) {
+    const threadKey = threadOfAttention(item, leaderId, ownThreads);
+    if (!threadKey) continue;
+    const entry = byThread.get(threadKey) ?? { permission: 0, unread: 0, permissionAt: 0, unreadAt: 0, waiting: false };
+    byThread.set(threadKey, entry);
+    entry.waiting = true;
     if (item.kind === "needs-input") {
-      const quest = questOf(item.entry);
       const { notification } = item.entry;
-      const question = notification.questions?.[0]?.prompt ?? notification.summary;
-      if (item.sessionId === leaderId)
-        add(normalizeThreadKey(quest ?? item.threadKey ?? MAIN_THREAD_KEY), "permission", item.timestamp, question);
-      else if (quest && ownThreads.has(normalizeThreadKey(quest)))
-        add(normalizeThreadKey(quest), "permission", item.timestamp, question);
-      continue;
+      if (item.timestamp >= entry.permissionAt)
+        entry.question = notification.questions?.[0]?.prompt ?? notification.summary;
+      entry.permission++;
+      entry.permissionAt = Math.max(entry.permissionAt, item.timestamp);
+    } else if (item.kind === "unread") {
+      // A Notify Me result is not unread: the status row doesn't count it under Unread (it has its own
+      // mark), so neither do these counts (Jiayi, Nov 3: two tracked results showed as 2 blue).
+      entry.unread++;
+      entry.unreadAt = Math.max(entry.unreadAt, item.timestamp);
     }
-    // A Notify Me result is not unread: the status row doesn't count it under Unread (it has its own
-    // mark), so neither do these counts (Jiayi, Nov 3: two tracked results showed as 2 blue).
-    if (item.kind === "unread" && item.sessionId === leaderId)
-      add(normalizeThreadKey(item.threadKey ?? MAIN_THREAD_KEY), "unread", item.timestamp);
   }
   return byThread;
 }
@@ -301,6 +316,8 @@ interface ThreadAttention {
   unreadAt: number;
   /** The newest question's prompt. */
   question?: string;
+  /** Anything of the list waits there (a Your move or a tracked result too). */
+  waiting: boolean;
 }
 
 export interface ThreadsModeData {
@@ -413,7 +430,8 @@ export function SidebarThreadsMode({
    */
   sessionRowProps?: CommonSessionItemProps;
 }) {
-  const { queue } = useNextAttention();
+  const { queue, byType, mode, assistant } = useNextAttention();
+  const assistantOrder = mode === "assistant";
   const questKeys = useMemo(
     () =>
       leaders.flatMap(({ node, tabs }) =>
@@ -432,10 +450,27 @@ export function SidebarThreadsMode({
     [leaders, questKeys],
   );
   const lineOf = useLeadersHomeLines(linesFor);
-  const rows = useMemo(() => threadRows(leaders, queue), [leaders, queue]);
+  const rows = useMemo(() => threadRows(leaders, byType, assistantOrder), [leaders, byType, assistantOrder]);
+  const entries = useMemo(
+    () =>
+      assistantOrder
+        ? assistantThreadEntries(rows, assistant, attentionRowOf(leaders, rows))
+        : rows.map((row): ThreadListEntry<ThreadRow> => ({ row })),
+    [assistantOrder, rows, assistant, leaders],
+  );
+  // A thread row's menu (right-click, or long-press on touch).
+  const [menu, setMenu] = useState<{ row: ThreadRow; place?: AssistantPlace; x: number; y: number } | null>(null);
+  // In the assistant order a Scribe's label can move a row at any time, so rows hold still while the
+  // list is in use: the mouse over it or its menu open, or on a phone while the panel is open.
+  const [pointerInside, setPointerInside] = useState(false);
+  const desktop = useDesktopShellLayout();
+  const panelOpen = useStore((state) => state.sidebarOpen);
+  const held = useHeldThreadEntries(entries, assistantOrder && (pointerInside || !!menu || (!desktop && panelOpen)));
   const [allIdle, setAllIdle] = useState(false);
-  const idle = rows.filter((row) => row.group === "idle");
-  const shown = allIdle ? rows : rows.filter((row) => row.group !== "idle" || idle.indexOf(row) < IDLE_SHOWN);
+  const idle = held.filter((entry) => !entry.lane && entry.row.group === "idle");
+  const shown = allIdle
+    ? held
+    : held.filter((entry) => entry.lane || entry.row.group !== "idle" || idle.indexOf(entry) < IDLE_SHOWN);
   const routeThread = useRouteThread();
   const open = (leaderId: string, threadKey: string, event: MouseEvent) => {
     // Main named outright: a bare leader address restores the thread viewed last, not Home.
@@ -445,17 +480,18 @@ export function SidebarThreadsMode({
       plain();
     onOpened();
   };
-  // A thread row's menu (right-click, or long-press on touch).
-  const [menu, setMenu] = useState<{ row: ThreadRow; x: number; y: number } | null>(null);
   const hoverCard = useThreadHoverCard();
   // Found among the rows again on every render, so an open card follows the row's news.
-  const hoveredRow = hoverCard.hovered && !menu ? shown.find((row) => row.key === hoverCard.hovered!.key) : undefined;
+  const hoveredEntry =
+    hoverCard.hovered && !menu ? shown.find((entry) => entry.row.key === hoverCard.hovered!.key) : undefined;
+  const hoveredRow = hoveredEntry?.row;
   return (
     <>
       {hoveredRow && (
         <ThreadHoverCard
           row={hoveredRow}
           line={lineOf(hoveredRow.leader.leader.id, hoveredRow.threadKey)}
+          step={hoveredEntry?.place?.label?.step}
           anchorRect={hoverCard.hovered!.rect}
           onMouseEnter={hoverCard.keep}
           onMouseLeave={hoverCard.close}
@@ -466,6 +502,7 @@ export function SidebarThreadsMode({
           x={menu.x}
           y={menu.y}
           items={threadListRowMenuItems({
+            ...(menu.place?.ref ? { onNotNow: () => putOffPlace(menu.place!) } : {}),
             leaderId: menu.row.leader.leader.id,
             threadKey: menu.row.threadKey,
             ...(menu.row.questId ? { questId: menu.row.questId } : {}),
@@ -486,36 +523,52 @@ export function SidebarThreadsMode({
             title: "Threads",
             defaultWeight: 3,
             children: (
-              <div className="space-y-0.5" data-testid="threads-mode-threads" data-ui-list="sidebar-threads">
-                {shown.map((row, index) => (
-                  <ThreadRowButton
-                    key={row.key}
-                    // A line under the questions and unread results kept on top, where the order by recency starts.
-                    lastPinned={
-                      isThreadKeptOnTop(row.group) &&
-                      index + 1 < shown.length &&
-                      !isThreadKeptOnTop(shown[index + 1]!.group)
-                    }
-                    row={row}
-                    line={lineOf(row.leader.leader.id, row.threadKey)}
-                    current={row.leader.leader.id === currentSessionId && routeThread === row.threadKey}
-                    onOpen={(event) => {
-                      hoverCard.close();
-                      open(row.leader.leader.id, row.threadKey, event);
-                    }}
-                    onOpenMenu={(x, y) => setMenu({ row, x, y })}
-                    onHoverStart={(rect) => hoverCard.start(row.key, rect)}
-                    onHoverEnd={hoverCard.end}
-                  />
-                ))}
-                {shown.length < rows.length && (
+              <div
+                className="space-y-0.5"
+                data-testid="threads-mode-threads"
+                data-ui-list="sidebar-threads"
+                onPointerEnter={(event) => event.pointerType === "mouse" && setPointerInside(true)}
+                onPointerLeave={(event) => event.pointerType === "mouse" && setPointerInside(false)}
+              >
+                {shown.map((entry, index) => {
+                  const { row, lane } = entry;
+                  const next = shown[index + 1];
+                  const previous = shown[index - 1];
+                  return (
+                    <Fragment key={row.key}>
+                      {lane && lane !== previous?.lane && <LaneLabel lane={lane} />}
+                      <ThreadRowButton
+                        // A line under the threads kept on top, where the order by recency starts.
+                        lastPinned={
+                          !!next &&
+                          (assistantOrder
+                            ? !!lane && !next.lane
+                            : isThreadKeptOnTop(row.group) && !isThreadKeptOnTop(next.row.group))
+                        }
+                        row={row}
+                        {...(lane ? { lane } : {})}
+                        line={lineOf(row.leader.leader.id, row.threadKey)}
+                        step={entry.place?.label?.step}
+                        current={row.leader.leader.id === currentSessionId && routeThread === row.threadKey}
+                        onOpen={(event) => {
+                          hoverCard.close();
+                          open(row.leader.leader.id, row.threadKey, event);
+                        }}
+                        onOpenMenu={(x, y) => setMenu({ row, ...(entry.place ? { place: entry.place } : {}), x, y })}
+                        onHoverStart={(rect) => hoverCard.start(row.key, rect)}
+                        onHoverEnd={hoverCard.end}
+                      />
+                    </Fragment>
+                  );
+                })}
+                {shown.length < held.length && (
                   <button
                     type="button"
                     onClick={() => setAllIdle(true)}
                     className="w-full rounded-lg px-2 py-1.5 text-left text-[11px] text-cc-muted hover:bg-cc-hover"
                     data-testid="threads-mode-more"
                   >
-                    {rows.length - shown.length} older idle
+                    {held.length - shown.length} older idle
                   </button>
                 )}
               </div>
@@ -532,7 +585,7 @@ export function SidebarThreadsMode({
                     key={input.node.leader.id}
                     node={input.node}
                     current={input.node.leader.id === currentSessionId && routeThread === MAIN_THREAD_KEY}
-                    counts={leaderCounts(input, queue)}
+                    counts={leaderCounts(input, byType)}
                     onOpen={(event) => open(input.node.leader.id, MAIN_THREAD_KEY, event)}
                     sessionRowProps={sessionRowProps}
                   />
@@ -553,6 +606,51 @@ export function SidebarThreadsMode({
 }
 
 /**
+ * Which row an attention item counts in: the first leader's row for its thread (a quest in two
+ * leaders' tabs is one row, under one of them).
+ */
+function attentionRowOf(
+  leaders: readonly LeaderThreadsInput[],
+  rows: readonly ThreadRow[],
+): (item: NextAttentionItem) => string | null {
+  const rowKeys = new Set(rows.map((row) => row.key));
+  const owners = leaders.map(({ node, tabs }) => ({
+    leaderId: node.leader.id,
+    ownThreads: new Set(tabs.map((tab) => normalizeThreadKey(tab.threadKey))),
+  }));
+  return (item) => {
+    for (const { leaderId, ownThreads } of owners) {
+      const threadKey = threadOfAttention(item, leaderId, ownThreads);
+      const key = threadKey && threadRowKey(leaderId, threadKey);
+      if (key && rowKeys.has(key)) return key;
+    }
+    return null;
+  };
+}
+
+/** Not now on a thread's first place in the attention list: it goes behind the rest of its lane. */
+function putOffPlace(place: AssistantPlace): void {
+  if (!place.ref) return;
+  putOffAttentionItem(place.ref.sessionId, place.ref.ref).catch((error) =>
+    console.warn("[attention] Not now failed:", error),
+  );
+}
+
+/** A lane's name over its first thread, small and quiet, with a hairline to the row's end. */
+function LaneLabel({ lane }: { lane: AttentionLane }) {
+  return (
+    <div
+      className="flex items-center gap-2 px-2 pt-1.5 text-[10px] font-medium text-cc-muted/80"
+      data-testid="threads-mode-lane"
+      data-lane={lane}
+    >
+      <span className="shrink-0">{ATTENTION_LANE_TITLE[lane]}</span>
+      <span className="h-px flex-1 bg-cc-border/50" aria-hidden="true" />
+    </div>
+  );
+}
+
+/**
  * One thread: its leader's portrait, ringed in the thread's status colour as Sessions mode rings a
  * leader's (Jiayi, Nov 3: it took the status dot's place), its name and counts; then its update,
  * the most informative recent news (Jiayi, Oct 31), from the row's left edge so the words get the
@@ -562,8 +660,10 @@ export function SidebarThreadsMode({
  */
 function ThreadRowButton({
   row,
+  lane,
   lastPinned,
   line,
+  step,
   current,
   onOpen,
   onOpenMenu,
@@ -571,9 +671,13 @@ function ThreadRowButton({
   onHoverEnd,
 }: {
   row: ThreadRow;
+  /** In the assistant order, the lane of a thread that waits on the user. */
+  lane?: AttentionLane;
   lastPinned?: boolean;
   /** The thread's news line, as on its leader's Home, when there is one. */
   line?: ThreadNews;
+  /** In the assistant order, the Scribe's next step for the user: the second line, in the news line's place. */
+  step?: string;
   current: boolean;
   onOpen: (event: MouseEvent) => void;
   onOpenMenu: (x: number, y: number) => void;
@@ -581,7 +685,8 @@ function ThreadRowButton({
   onHoverStart: (rect: DOMRect) => void;
   onHoverEnd: () => void;
 }) {
-  const quiet = row.group === "idle";
+  // A thread waiting on the user (a Your move too) reads as such though nothing is unread there.
+  const quiet = row.group === "idle" && !lane;
   const longPress = useLongPress(onOpenMenu);
   const button = (
     <button
@@ -601,7 +706,7 @@ function ThreadRowButton({
       data-thread-key={row.threadKey}
       data-group={row.group}
       data-ui-item={row.threadKey}
-      data-ui-kind={row.group}
+      data-ui-kind={lane ? `${lane}:${row.group}` : row.group}
     >
       <div className="flex min-w-0 items-center gap-2">
         <ThreadStatusPortrait row={row} />
@@ -614,9 +719,11 @@ function ThreadRowButton({
       {/* The update starts at the row's left edge, its mark centred under the portrait, so the
           words get the row's width (Jiayi, Nov 3). */}
       <div className="mt-0.5 flex min-w-0 items-center gap-2 text-[11px] text-cc-muted">
-        <span className="flex w-5 shrink-0 justify-center">{line && <UpdateMarker waiting={line.waiting} />}</span>
-        <span className="min-w-0 truncate" data-testid="threads-mode-line">
-          {line?.text ?? row.label ?? (row.activityAt ? `Updated ${timeAgo(row.activityAt)}` : "")}
+        <span className="flex w-5 shrink-0 justify-center">
+          {step ? <StepMarker /> : line && <UpdateMarker waiting={line.waiting} />}
+        </span>
+        <span className={`min-w-0 truncate ${step ? "text-cc-fg/80" : ""}`} data-testid="threads-mode-line">
+          {step ?? line?.text ?? row.label ?? (row.activityAt ? `Updated ${timeAgo(row.activityAt)}` : "")}
         </span>
       </div>
     </button>
@@ -627,6 +734,28 @@ function ThreadRowButton({
       {button}
       <div className="mx-2 my-1 border-t border-cc-border/60" data-testid="threads-mode-pinned-end" />
     </>
+  );
+}
+
+/** The mark before the Scribe's next step: a small arrow, where the news line has its lines. */
+function StepMarker() {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      className="h-3 w-3 shrink-0 self-center text-cc-muted"
+      role="img"
+      aria-label="Next step"
+      data-testid="threads-mode-step-mark"
+    >
+      <path
+        d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }
 

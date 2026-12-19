@@ -10,8 +10,19 @@
 import { useHomeLinesCache } from "../home/HomeExtras.js";
 import { cleanup, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-const queue = vi.hoisted(() => ({ items: [] as unknown[] }));
-vi.mock("../../hooks/useNextAttention.js", () => ({ useNextAttention: () => ({ queue: queue.items }) }));
+// Today's attention queue, and with the Assistant Order setting on, its assistant order.
+const queue = vi.hoisted(() => ({
+  items: [] as unknown[],
+  assistant: null as null | { queue: unknown[]; places: Map<string, unknown> },
+}));
+vi.mock("../../hooks/useNextAttention.js", () => ({
+  useNextAttention: () => ({
+    queue: queue.assistant?.queue ?? queue.items,
+    byType: queue.items,
+    mode: queue.assistant ? "assistant" : "by-type",
+    assistant: queue.assistant ?? { queue: [], places: new Map() },
+  }),
+}));
 vi.mock("../library/topic-questions.js", () => ({ questOf: (entry: { questId?: string }) => entry.questId ?? null }));
 // Home's news lines (`GET /topics/home-lines`), per leader: q-1 has the Scribe's line, q-4 none.
 type HomeLineResponse = { text: string; at: number; source: string };
@@ -27,6 +38,8 @@ vi.mock("../../api/topics.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/topics.js")>();
   return { ...actual, topicApi: { ...actual.topicApi, homeLines } };
 });
+const putOffAttentionItem = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock("../../api/attention.js", () => ({ putOffAttentionItem }));
 const navigateToSessionThread = vi.hoisted(() => vi.fn());
 vi.mock("../../utils/routing.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../utils/routing.js")>()),
@@ -40,6 +53,8 @@ import {
   createLeaderThreadTabsProjectionTab,
   createLeaderThreadTabsProjectionValue,
 } from "../../test-fixtures/leader-thread-tabs-projection.js";
+import { attentionPlaceKey, type NextAttentionItem } from "../../utils/next-attention.js";
+import type { AssistantPlace } from "../../utils/assistant-attention.js";
 import {
   SidebarThreadsMode,
   ThreadsModeNewButton,
@@ -53,7 +68,9 @@ afterEach(() => {
   useHomeLinesCache.setState({ byLeader: {} });
   cleanup();
   queue.items = [];
+  queue.assistant = null;
   navigateToSessionThread.mockReset();
+  putOffAttentionItem.mockClear();
 });
 
 function node(id: string, name: string): RecentSessionNode {
@@ -315,6 +332,85 @@ describe("threadRows across leaders", () => {
       [],
     );
     expect(rows.map((row) => [row.threadKey, row.leader.leader.id])).toEqual([["q-7", "acme"]]);
+  });
+});
+
+// The Assistant Order setting (q-3627's lanes in the bell's list): the threads that wait on the user
+// come first, in that list's order and lanes, the Scribe's next step as their second line; the rest
+// follow in today's order.
+describe("SidebarThreadsMode in the assistant order", () => {
+  const yourMove = (key: string, threadKey: string): NextAttentionItem =>
+    ({ kind: "your-move", key, sessionId: "takode", threadKey, label: key, timestamp: 50, mark: {} }) as never;
+  const ref = { sessionId: "takode", ref: "q-2" };
+
+  function setUpAssistantOrder() {
+    const moveInQ2 = yourMove("ym-2", "q-2");
+    const unreadInQ4 = { kind: "unread", key: "u-4", sessionId: "takode", threadKey: "q-4", label: "", timestamp: 60 };
+    const moveInMain = yourMove("ym-main", "main");
+    queue.items = [unreadInQ4, moveInQ2, moveInMain];
+    const places = new Map<string, AssistantPlace>([
+      [
+        attentionPlaceKey(moveInQ2),
+        { lane: "now", since: 50, label: { effort: "quick", waits: "person", step: "Reply to Feng", at: 51 }, ref },
+      ],
+      // Not labelled yet: at the top of Quick, with its news line.
+      [attentionPlaceKey(unreadInQ4 as never), { lane: "quick", since: 60 }],
+      [attentionPlaceKey(moveInMain), { lane: "unsorted", since: 50 }],
+    ]);
+    queue.assistant = { queue: [moveInQ2, unreadInQ4, moveInMain], places };
+  }
+
+  it("lists waiting threads in the attention list's lanes and order, then the rest in today's order", () => {
+    setUpAssistantOrder();
+    render(
+      <SidebarThreadsMode
+        data={{ leaders: LEADERS, others: [] }}
+        currentSessionId={null}
+        onOpened={() => {}}
+        otherSessions={() => null}
+      />,
+    );
+    const list = screen.getByTestId("threads-mode-threads");
+    const rows = within(list).getAllByTestId("threads-mode-row");
+    expect(rows.map((row) => row.dataset.threadKey)).toEqual([
+      "q-2",
+      "q-4",
+      // Main's Your move puts the leader log in the list, as in the attention list.
+      "all",
+      // Nothing waits in these: by the user's last dealing, as today.
+      "topic:aa",
+      "q-3",
+      "q-1",
+      "topic:bb",
+    ]);
+    expect(
+      within(list)
+        .getAllByTestId("threads-mode-lane")
+        .map((label) => label.textContent),
+    ).toEqual(["Now", "Quick", "Not sorted"]);
+    // The Scribe's step is q-2's second line; a done quest that is the user's move doesn't look idle.
+    expect(within(rows[0]!).getByTestId("threads-mode-line").textContent).toBe("Reply to Feng");
+    expect(within(rows[0]!).getByTestId("threads-mode-step-mark")).toBeTruthy();
+    expect(rows[0]!.dataset.uiKind).toBe("now:idle");
+    expect(rows[0]!.textContent).toContain("Quest q-2");
+    // One line under the waiting threads, where today's order starts.
+    expect(within(list).getAllByTestId("threads-mode-pinned-end")).toHaveLength(1);
+  });
+
+  it("offers Not now first in a waiting thread's menu", () => {
+    setUpAssistantOrder();
+    render(
+      <SidebarThreadsMode
+        data={{ leaders: LEADERS, others: [] }}
+        currentSessionId={null}
+        onOpened={() => {}}
+        otherSessions={() => null}
+      />,
+    );
+    const row = screen.getAllByTestId("threads-mode-row").find((item) => item.dataset.threadKey === "q-2")!;
+    fireEvent.contextMenu(row, { clientX: 20, clientY: 30 });
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(putOffAttentionItem).toHaveBeenCalledWith("takode", "q-2");
   });
 });
 
