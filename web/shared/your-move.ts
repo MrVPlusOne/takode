@@ -6,9 +6,10 @@ import { THREAD_STATUS_MESSAGE_ID_HASH_LENGTH, threadStatusMessageIdHash } from 
  * a brainstorm, an investigation they wanted in order to decide or continue) has arrived and nothing
  * waits on it, so it is not a question, but reading it is not the end of it either. The leader's
  * Scribe sets the mark with a short note on what the user wanted to come back for; reading never
- * clears it. It ends when the user replies in the thread or comments on its messages, taps Done, or
- * tells an agent it is done (`takode your-move clear`), or the Scribe sees it was handled elsewhere. Remind me later hides it until a time. It never alerts
- * the phone and is not counted as something waiting.
+ * clears it. It ends when the user replies in the thread or comments on its messages, taps Dismiss, or
+ * an agent clears it (`takode your-move clear`) on the user's word or clear evidence the step was
+ * taken elsewhere, such as in Slack. Remind me later hides it until a time. It never alerts the phone
+ * and is not counted as something waiting.
  */
 export interface YourMoveMark {
   /** The Scribe's few words on what the user wanted to come back for ("Choose a first game milestone"). */
@@ -25,10 +26,17 @@ export interface YourMoveMark {
   messageIdHash?: string;
   /** Set by Remind me later: hidden until then. */
   snoozedUntil?: number;
+  /**
+   * Evidence an agent saw that the user may already have taken the step, quoted with its source
+   * (`takode your-move looks-done`): shown beside Dismiss, so settling it is one tap.
+   */
+  looksDone?: string;
 }
 
 /** The longest note kept: one short line. */
 export const YOUR_MOVE_NOTE_MAX_LENGTH = 120;
+/** The longest reason an agent gives for clearing a mark, or evidence that it looks done: a short quote. */
+export const YOUR_MOVE_EVIDENCE_MAX_LENGTH = 300;
 /** The most marks a leader's projection carries. */
 export const YOUR_MOVE_MAX_MARKS = 50;
 /** The longest result ID the tab projection carries; longer ones go as `messageIdHash`. */
@@ -62,7 +70,8 @@ function isMark(value: unknown): value is YourMoveMark {
         typeof mark.messageIdHash === "string" &&
         mark.messageIdHash.length === THREAD_STATUS_MESSAGE_ID_HASH_LENGTH &&
         /^[0-9a-f]+$/.test(mark.messageIdHash))) &&
-    (mark.snoozedUntil === undefined || isNonNegativeNumber(mark.snoozedUntil))
+    (mark.snoozedUntil === undefined || isNonNegativeNumber(mark.snoozedUntil)) &&
+    (mark.looksDone === undefined || isBoundedString(mark.looksDone, YOUR_MOVE_EVIDENCE_MAX_LENGTH))
   );
 }
 
@@ -81,7 +90,8 @@ export function yourMoveMarksEqual(
       a.setAt === b.setAt &&
       a.messageId === b.messageId &&
       a.messageIdHash === b.messageIdHash &&
-      a.snoozedUntil === b.snoozedUntil
+      a.snoozedUntil === b.snoozedUntil &&
+      a.looksDone === b.looksDone
     );
   });
 }
@@ -108,6 +118,8 @@ export interface YourMoveListEntry {
   note: string;
   setAt: number;
   snoozedUntil?: number;
+  /** Evidence an agent saw that it may already be done. */
+  looksDone?: string;
   /** The result's place in the leader's history, for a `session:N:index` link. */
   messageIndex?: number;
 }

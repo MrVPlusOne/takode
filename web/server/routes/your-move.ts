@@ -1,12 +1,15 @@
-import type { Hono } from "hono";
+import type { Context, Hono } from "hono";
 import { threadStatusMessageIdHash } from "../../shared/thread-status-marker.js";
 import { threadAddress } from "../../shared/topic-thread-key.js";
 import type { YourMoveListEntry } from "../../shared/your-move.js";
 import {
-  clearYourMoveOnUsersWord,
+  clearYourMoveByAgent,
   endYourMove,
+  hasEndedYourMove,
   hasOpenYourMove,
+  noteYourMoveLooksDone,
   openYourMoveMarks,
+  restoreYourMove,
   snoozeYourMove,
   YourMoveError,
   yourMoveKey,
@@ -19,9 +22,10 @@ import * as sessionNames from "../session-names.js";
 const MAX_SNOOZE_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
- * The user's side of "Your move" marks (`shared/your-move.ts`): Done and Remind me later from a
- * browser, an agent clearing a mark on the user's word, and the list of open marks across leaders
- * (`takode your-move`, read by the daily briefing). The Scribe sets and clears marks through
+ * The user's side of "Your move" marks (`shared/your-move.ts`): Dismiss and Remind me later from a
+ * browser; agents clearing a mark (on the user's word or clear evidence), noting that one looks done,
+ * or restoring one; and the list of open marks across leaders (`takode your-move`, read by the daily
+ * briefing). The Scribe sets and clears marks through
  * `/scribe/your-move` in the topic routes.
  */
 export function registerYourMoveRoutes(api: Hono, ctx: RouteContext) {
@@ -61,7 +65,7 @@ export function registerYourMoveRoutes(api: Hono, ctx: RouteContext) {
     return c.json({ messageId });
   });
 
-  /** Done: the user read it and has nothing more to do there. */
+  /** Dismiss: the user is done with it, or decided not to take the step. */
   api.post("/sessions/:id/your-move/done", async (c) => {
     const session = leaderSession(c.req.param("id"));
     if (!session) return c.json({ error: "Leader session not found" }, 404);
@@ -90,38 +94,55 @@ export function registerYourMoveRoutes(api: Hono, ctx: RouteContext) {
   });
 
   /**
-   * An agent clears a thread's mark because the user told it the thread is done or needs no more
-   * reading (`takode your-move clear`): `{ thread, why, leader? }`, on any leader's thread. The
-   * leader is the one whose open mark the thread carries (`leader` only settles two marks on `main`).
-   * The mark keeps who cleared it and the user's words, and its leader hears of it.
+   * The leader whose mark on `thread` an agent acts on, on any leader's thread: the one whose mark
+   * `has` picks (`leader` only settles two leaders' `main`). A Response when the thread is unknown
+   * or two leaders match; null when none does.
+   */
+  const markOwner = (c: Context, body: Record<string, unknown>, has: (session: any, key: string) => boolean) => {
+    const { thread, leader } = body;
+    const key = typeof thread === "string" ? yourMoveKey(thread) : null;
+    if (!key) return { response: c.json({ error: "Name the thread: main, a quest ID or a thread (t-N)" }, 400) };
+    let owners = leaders().map(({ session }) => session);
+    if (typeof leader === "string") {
+      const named = leaderSession(leader);
+      if (!named) return { response: c.json({ error: `No leader session "${leader}"` }, 404) };
+      owners = [named];
+    }
+    owners = owners.filter((session) => has(session, key));
+    const address = threadAddress(key);
+    if (owners.length > 1) {
+      const names = owners.map((session) => sessionLabel(session.id)).join(", ");
+      return {
+        response: c.json(
+          { error: `More than one leader has ${address} marked (${names}): name one with --leader` },
+          409,
+        ),
+      };
+    }
+    return { key, address, owner: owners[0] ?? null };
+  };
+  const whyOf = (body: Record<string, unknown>) => (typeof body.why === "string" ? body.why : "");
+  const missingWhy = (c: Context) =>
+    c.json({ error: "Say why (--why): the user's words, or the evidence and where you saw it" }, 400);
+
+  /**
+   * An agent clears a thread's mark (`takode your-move clear`): `{ thread, why, leader? }`, on any
+   * leader's thread, because the user told it the thread is done or needs no more reading, or it saw
+   * clear evidence outside Takode that the step was taken. The mark keeps who cleared it and why, and
+   * its leader hears of it.
    */
   api.post("/your-move/clear", async (c) => {
     const auth = ctx.authenticateTakodeCaller(c);
     if ("response" in auth) return auth.response;
     const body = await c.req.json().catch(() => ({}));
-    const { thread, why, leader } = body as Record<string, unknown>;
-    const key = typeof thread === "string" ? yourMoveKey(thread) : null;
-    if (!key) return c.json({ error: "Name the thread: main, a quest ID or a thread (t-N)" }, 400);
-    if (typeof why !== "string" || !why.trim()) {
-      return c.json({ error: "Say what the user told you: their words that the thread is done (--why)" }, 400);
-    }
-    let owners = leaders().map(({ session }) => session);
-    if (typeof leader === "string") {
-      const named = leaderSession(leader);
-      if (!named) return c.json({ error: `No leader session "${leader}"` }, 404);
-      owners = [named];
-    }
-    owners = owners.filter((session) => hasOpenYourMove(session, key));
-    const address = threadAddress(key);
-    if (owners.length === 0) return c.json({ ok: true, cleared: false, thread: address });
-    if (owners.length > 1) {
-      const names = owners.map((session) => sessionLabel(session.id)).join(", ");
-      return c.json({ error: `More than one leader has ${address} marked (${names}): name one with --leader` }, 409);
-    }
-    const owner = owners[0]!;
+    if (!whyOf(body).trim()) return missingWhy(c);
+    const found = markOwner(c, body, hasOpenYourMove);
+    if ("response" in found) return found.response;
+    const { key, address, owner } = found;
+    if (!owner) return c.json({ ok: true, cleared: false, thread: address });
     let mark: LeaderYourMove | null;
     try {
-      mark = clearYourMoveOnUsersWord(owner, key, { sessionId: auth.callerId, why }, deps);
+      mark = clearYourMoveByAgent(owner, key, { sessionId: auth.callerId, why: whyOf(body) }, deps);
     } catch (error) {
       if (error instanceof YourMoveError) return c.json({ error: error.message }, 400);
       throw error;
@@ -136,6 +157,40 @@ export function registerYourMoveRoutes(api: Hono, ctx: RouteContext) {
       });
     }
     return c.json({ ok: true, cleared: !!mark, thread: address, leader: sessionLabel(owner.id) });
+  });
+
+  /**
+   * An agent saw evidence that suggests the user may already have taken the step
+   * (`takode your-move looks-done`): `{ thread, why, leader? }`. It shows on the open mark beside Dismiss.
+   */
+  api.post("/your-move/looks-done", async (c) => {
+    const auth = ctx.authenticateTakodeCaller(c);
+    if ("response" in auth) return auth.response;
+    const body = await c.req.json().catch(() => ({}));
+    if (!whyOf(body).trim()) return missingWhy(c);
+    const found = markOwner(c, body, hasOpenYourMove);
+    if ("response" in found) return found.response;
+    const { key, address, owner } = found;
+    if (!owner) return c.json({ ok: true, noted: false, thread: address });
+    try {
+      noteYourMoveLooksDone(owner, key, { sessionId: auth.callerId, why: whyOf(body) }, deps);
+    } catch (error) {
+      if (error instanceof YourMoveError) return c.json({ error: error.message }, 400);
+      throw error;
+    }
+    return c.json({ ok: true, noted: true, thread: address, leader: sessionLabel(owner.id) });
+  });
+
+  /** Undo (`takode your-move restore`): `{ thread, leader? }` reopens the thread's ended mark. */
+  api.post("/your-move/restore", async (c) => {
+    const auth = ctx.authenticateTakodeCaller(c);
+    if ("response" in auth) return auth.response;
+    const body = await c.req.json().catch(() => ({}));
+    const found = markOwner(c, body, hasEndedYourMove);
+    if ("response" in found) return found.response;
+    const { key, address, owner } = found;
+    const mark = owner ? restoreYourMove(owner, key, deps) : null;
+    return c.json({ ok: true, restored: !!mark, thread: address, ...(mark ? { note: mark.note } : {}) });
   });
 
   /** Every open mark across leaders, oldest first. */
@@ -153,6 +208,7 @@ export function registerYourMoveRoutes(api: Hono, ctx: RouteContext) {
           note: mark.note,
           setAt: mark.setAt,
           ...(mark.snoozedUntil ? { snoozedUntil: mark.snoozedUntil } : {}),
+          ...(mark.looksDone ? { looksDone: mark.looksDone } : {}),
           ...(index >= 0 ? { messageIndex: index } : {}),
         });
       }

@@ -60,7 +60,7 @@ export function useMessageFeedStatusLayout(sessionId: string, currentThreadKey: 
           ),
         ),
         yourMove
-          ? `your-move\u0001${yourMove.mark.messageId ?? yourMove.mark.messageIdHash}\u0001${yourMove.mark.note}\u0001${yourMove.mark.snoozedUntil ?? ""}`
+          ? `your-move\u0001${yourMove.mark.messageId ?? yourMove.mark.messageIdHash}\u0001${yourMove.mark.note}\u0001${yourMove.mark.snoozedUntil ?? ""}\u0001${yourMove.mark.looksDone ?? ""}`
           : "",
         workerPreviewTarget
           ? `worker-preview\u0001${workerPreviewTarget.sessions.map((session) => session.sessionId).join(",")}\u0001${workerPreviewTarget.waitingOnQuests.join(",")}\u0001${workerPreviewTarget.showActivity}`

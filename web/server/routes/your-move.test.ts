@@ -217,14 +217,14 @@ describe("Your move routes", () => {
       clearedBy: { sessionId: "briefer", why: "the roadmap is done, no need to read it" },
     });
     expect(service.rideAlongNotes().take("leader")).toBe(
-      '#12 Briefing cleared the Your move mark on q-12 "Game dev roadmap" ("Choose a first game milestone") on the user\'s word: "the roadmap is done, no need to read it". Nothing to do unless the user still needs to come back to it.',
+      '#12 Briefing cleared the Your move mark on q-12 "Game dev roadmap" ("Choose a first game milestone"): "the roadmap is done, no need to read it". Nothing to do unless the user still needs to come back to it.',
     );
 
     // The Scribe can't bring the same result back, and learns why.
     setCaller("scribe");
     const remark = await send("/scribe/your-move", { thread: "q-12", note: "Choose a first game milestone" });
     expect(remark.status).toBe(400);
-    expect((await remark.json()).error).toMatch(/told an agent: "the roadmap is done/);
+    expect((await remark.json()).error).toMatch(/an agent cleared it: "the roadmap is done/);
 
     // Clearing again is a no-op that says so.
     setCaller("briefer");
@@ -232,6 +232,43 @@ describe("Your move routes", () => {
       ok: true,
       cleared: false,
       thread: "q-12",
+    });
+  });
+
+  it("notes evidence that a mark looks done for the user to settle, and restores a cleared mark", async () => {
+    // The briefing saw a colleague's Slack update implying the user decided: it notes it on the mark,
+    // and the list (and the user's Needs attention row) shows it beside Done. Later a clear on clear
+    // evidence turns out wrong, and the user asks for it back: restore reopens it.
+    const { send, list, setCaller } = await setup();
+    await send("/scribe/your-move", { thread: "q-12", note: "Choose a first game milestone" });
+    setCaller("briefer");
+    expect((await send("/your-move/looks-done", { thread: "q-12" })).status).toBe(400);
+    expect(
+      await (await send("/your-move/looks-done", { thread: "q-12", why: "Sam in #games: milestone two it is" })).json(),
+    ).toEqual({ ok: true, noted: true, thread: "q-12", leader: "#7 Daily Leader" });
+    expect((await list())[0]).toMatchObject({ thread: "q-12", looksDone: "Sam in #games: milestone two it is" });
+
+    expect(await (await send("/your-move/restore", { thread: "q-12" })).json()).toEqual({
+      ok: true,
+      restored: false,
+      thread: "q-12",
+    });
+    await send("/your-move/clear", { thread: "q-12", why: "Sam in #games: decided with the user, milestone two" });
+    expect(await list()).toEqual([]);
+    expect(await (await send("/your-move/restore", { thread: "q-12" })).json()).toEqual({
+      ok: true,
+      restored: true,
+      thread: "q-12",
+      note: "Choose a first game milestone",
+    });
+    expect(await list()).toEqual([expect.objectContaining({ thread: "q-12", note: "Choose a first game milestone" })]);
+    expect((await list())[0].looksDone).toBeUndefined();
+
+    // No mark at all: nothing noted.
+    expect(await (await send("/your-move/looks-done", { thread: "q-99", why: "done" })).json()).toEqual({
+      ok: true,
+      noted: false,
+      thread: "q-99",
     });
   });
 

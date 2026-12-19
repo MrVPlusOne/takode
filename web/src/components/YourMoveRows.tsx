@@ -1,7 +1,7 @@
 import type { LeaderProfilePortrait } from "../../shared/leader-profile-portraits.js";
 import type { YourMoveMark } from "../../shared/your-move.js";
 import { isTopicViewKey } from "../../shared/topic-thread-key.js";
-import { finishYourMove } from "../api/your-move.js";
+import { dismissYourMove } from "../api/your-move.js";
 import type { AttentionThreadTitles } from "../hooks/useAttentionThreadTitles.js";
 import { LEADER_LOG_LABEL, MAIN_THREAD_KEY } from "../utils/thread-projection.js";
 import { yourMoveMenuItems, type YourMoveItem } from "../utils/your-move.js";
@@ -25,8 +25,9 @@ export interface YourMoveRowProps {
 
 /**
  * One thread waiting on the user's move: the Scribe's note first (what to come back for), then the
- * thread and how long it has waited. Tapping opens the result; Done sits beside the row, outside its
- * button; right-click or long-press adds Remind me later. A snoozed one says when it comes back.
+ * thread and how long it has waited, and evidence an agent saw that it looks done. Tapping opens the
+ * result; Dismiss sits beside the row, outside its button; right-click or long-press adds Remind me
+ * later. A snoozed one says when it comes back.
  */
 export function YourMoveRow({
   item,
@@ -87,24 +88,43 @@ export function YourMoveRow({
               </span>
               <span className="shrink-0">· {meta.join(" · ")}</span>
             </span>
+            {item.looksDone && <LooksDoneLine evidence={item.looksDone} className="mt-0.5 line-clamp-2" />}
           </span>
         </AttentionRowButton>
       </div>
-      {!snoozed && <DoneButton item={item} name={name} className="mr-2 my-auto h-8" />}
+      {!snoozed && <DismissButton item={item} name={name} className="mr-2 my-auto h-8" />}
     </div>
   );
 }
 
-/** Done beside a Your move row, outside its button. */
-function DoneButton({ item, name, className }: { item: YourMoveItem; name: string; className: string }) {
+/**
+ * Evidence an agent saw outside Takode that the user may already have taken the step
+ * (`takode your-move looks-done`), shown with the mark so Dismiss beside it settles it in one tap.
+ */
+function LooksDoneLine({ evidence, className }: { evidence: string; className: string }) {
+  return (
+    <span
+      className={`block min-w-0 text-[10px] text-cc-muted ${className}`}
+      title={`Looks done: ${evidence}`}
+      data-testid="your-move-looks-done"
+    >
+      <span className="font-medium text-cc-fg/70">Looks done:</span> {evidence}
+    </span>
+  );
+}
+
+/**
+ * Dismiss beside a Your move row, outside its button: done with it, or decided not to take the step.
+ */
+function DismissButton({ item, name, className }: { item: YourMoveItem; name: string; className: string }) {
   return (
     <button
       type="button"
-      onClick={() => void finishYourMove(item.sessionId, item.threadKey).catch(() => {})}
+      onClick={() => void dismissYourMove(item.sessionId, item.threadKey).catch(() => {})}
       className={`${className} inline-flex shrink-0 items-center gap-1 rounded-md px-2 text-[11px] font-medium text-cc-muted transition-colors hover:bg-cc-hover hover:text-cc-fg cursor-pointer`}
-      aria-label={`Done with ${name}`}
-      title="Done: read it, nothing more to do there"
-      data-testid="your-move-done"
+      aria-label={`Dismiss ${name}`}
+      title="Dismiss: done with it, or not doing it"
+      data-testid="your-move-dismiss"
     >
       <svg
         viewBox="0 0 16 16"
@@ -116,7 +136,7 @@ function DoneButton({ item, name, className }: { item: YourMoveItem; name: strin
       >
         <path d="M3.5 8.5 6.5 11.5 12.5 4.5" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
-      Done
+      Dismiss
     </button>
   );
 }
@@ -135,8 +155,8 @@ export function yourMoveThreadName(
 
 /**
  * At the bottom of the thread while it is the user's move, where the thread's status chip sits: the
- * Scribe's note in full, with Done right on the chip. The rest of the chip opens the note with Done
- * and Remind me later. A snoozed mark says when it comes back instead of offering Done.
+ * Scribe's note in full, with Dismiss right on the chip. The rest of the chip opens the note with
+ * Dismiss and Remind me later. A snoozed mark says when it comes back instead of offering Dismiss.
  */
 export function YourMoveStatusChip({
   sessionId,
@@ -161,7 +181,7 @@ export function YourMoveStatusChip({
         className="flex min-w-0 cursor-pointer flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-l-full py-1 pl-2.5 pr-2 text-left hover:bg-cc-hover/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cc-primary/50 max-sm:min-h-8"
         aria-label={`Your move: ${mark.note}`}
         aria-expanded={!!menu}
-        title="Done or Remind me later"
+        title="Dismiss or Remind me later"
         data-testid="your-move-chip"
       >
         <YourMoveIcon className={`h-3 w-3 shrink-0 ${snoozed ? "text-cc-muted" : "text-cc-fg/75"}`} />
@@ -172,6 +192,9 @@ export function YourMoveStatusChip({
         >
           {mark.note}
         </span>
+        {mark.looksDone && (
+          <LooksDoneLine evidence={mark.looksDone} className="basis-full whitespace-normal break-words" />
+        )}
       </button>
       {snoozed ? (
         <span className="flex shrink-0 items-center border-l border-cc-border/60 px-2.5 text-cc-muted">
@@ -180,11 +203,11 @@ export function YourMoveStatusChip({
       ) : (
         <button
           type="button"
-          onClick={() => void finishYourMove(sessionId, threadKey).catch(() => {})}
+          onClick={() => void dismissYourMove(sessionId, threadKey).catch(() => {})}
           className="flex shrink-0 cursor-pointer items-center gap-1 rounded-r-full border-l border-cc-border/60 pl-2 pr-2.5 font-medium text-cc-fg/75 hover:bg-cc-hover/70 hover:text-cc-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cc-primary/50 max-sm:min-w-[4rem] max-sm:justify-center"
-          aria-label="Done: nothing more to do here"
-          title="Done: read it, nothing more to do here"
-          data-testid="your-move-chip-done"
+          aria-label="Dismiss: nothing more to do here"
+          title="Dismiss: done with it, or not doing it"
+          data-testid="your-move-chip-dismiss"
         >
           <svg
             viewBox="0 0 16 16"
@@ -196,7 +219,7 @@ export function YourMoveStatusChip({
           >
             <path d="M3.5 8.5 6.5 11.5 12.5 4.5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          Done
+          Dismiss
         </button>
       )}
       {menu && (
@@ -227,6 +250,7 @@ export function YourMoveNoteHeader({ mark }: { mark: YourMoveMark }) {
         Your move · {state}
       </div>
       <div className="mt-0.5 text-[12px] text-cc-fg">{mark.note}</div>
+      {mark.looksDone && <LooksDoneLine evidence={mark.looksDone} className="mt-1 whitespace-normal break-words" />}
     </div>
   );
 }

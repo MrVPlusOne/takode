@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const resolveYourMoveTarget = vi.hoisted(() => vi.fn());
 vi.mock("../api/your-move.js", () => ({
   resolveYourMoveTarget,
-  finishYourMove: vi.fn(),
+  dismissYourMove: vi.fn(),
   snoozeYourMove: vi.fn(),
 }));
 const navigateToSessionMessageId = vi.hoisted(() => vi.fn());

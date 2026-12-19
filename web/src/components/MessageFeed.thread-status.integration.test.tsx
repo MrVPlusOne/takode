@@ -215,7 +215,7 @@ describe("Your move at the bottom of the thread", () => {
     act(() => setYourMove({ [THREAD_KEY]: mark }));
     render(<MessageFeed sessionId={SESSION_ID} threadKey="t-147" />);
     expect(screen.getByTestId("your-move-status-note")).toHaveTextContent("Pick the context cap");
-    expect(screen.getByTestId("your-move-chip-done")).toBeInTheDocument();
+    expect(screen.getByTestId("your-move-chip-dismiss")).toBeInTheDocument();
     expect(screen.queryByLabelText(readyLabel)).toBeNull();
 
     act(() => setYourMove({}));

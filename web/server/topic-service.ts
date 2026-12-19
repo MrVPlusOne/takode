@@ -589,7 +589,10 @@ export class TopicService {
     return true;
   }
 
-  /** Another agent cleared one of the leader's Your move marks on the user's word: the leader hears with its next delivery. */
+  /**
+   * Another agent cleared one of the leader's Your move marks (on the user's word or clear evidence):
+   * the leader hears with its next delivery.
+   */
   noteYourMoveCleared(leaderId: string, cleared: Parameters<typeof yourMoveClearedNotice>[0]): void {
     this.noteForLeader(leaderId, yourMoveClearedNotice(cleared));
   }

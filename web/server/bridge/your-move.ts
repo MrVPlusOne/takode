@@ -1,9 +1,11 @@
 /**
  * "Your move" marks on a leader's threads (see `shared/your-move.ts`): the Scribe sets one when a
  * result leaves the next step to the user, and it stays through reading until the user replies in
- * the thread or comments on its messages, taps Done, or tells an agent it is done, or the Scribe
- * clears it. Kept on the leader session, so it survives restarts; browsers get the open marks
- * through the leader tab projection.
+ * the thread or comments on its messages, taps Dismiss, or the Scribe or another agent clears it on
+ * the user's word or clear evidence that the step was taken elsewhere (Slack, offline). Agents with
+ * only suggestive evidence attach it to the mark instead ("looks done"), so Dismiss is one tap beside
+ * it. Kept on the leader session, so it survives restarts; browsers get the open marks through the
+ * leader tab projection.
  * Nothing here alerts the phone, sounds or touches Notify Me.
  */
 import {
@@ -12,14 +14,19 @@ import {
 } from "../../shared/leader-thread-response-routing.js";
 import { normalizeThreadKey } from "../../shared/leader-projection.js";
 import { normalizeThreadTarget } from "../../shared/thread-routing.js";
-import { YOUR_MOVE_MAX_MARKS, YOUR_MOVE_NOTE_MAX_LENGTH, type YourMoveMark } from "../../shared/your-move.js";
+import {
+  YOUR_MOVE_EVIDENCE_MAX_LENGTH,
+  YOUR_MOVE_MAX_MARKS,
+  YOUR_MOVE_NOTE_MAX_LENGTH,
+  type YourMoveMark,
+} from "../../shared/your-move.js";
 import type { BrowserIncomingMessage, SessionNotification } from "../session-types.js";
 import { threadConversationKey } from "../topic-views.js";
 import { isActualHumanUserMessage } from "../user-message-classification.js";
 
 /**
- * How a mark ended: the user's reply or comment, their Done, the Scribe seeing it handled elsewhere,
- * or an agent clearing it on the user's word (`clearYourMoveOnUsersWord`).
+ * How a mark ended: the user's reply or comment, their Dismiss, the Scribe seeing it handled elsewhere,
+ * or an agent clearing it on the user's word or clear evidence (`clearYourMoveByAgent`).
  */
 export type YourMoveEndReason = "reply" | "comment" | "done" | "scribe" | "agent";
 
@@ -27,8 +34,10 @@ export type YourMoveEndReason = "reply" | "comment" | "done" | "scribe" | "agent
 export interface LeaderYourMove extends YourMoveMark {
   endedAt?: number;
   endedBy?: YourMoveEndReason;
-  /** For a mark an agent cleared: the agent's session and what the user told it. */
+  /** For a mark an agent cleared: the agent's session and its reason (the user's words or the evidence, quoted). */
   clearedBy?: { sessionId: string; why: string };
+  /** The agent that noted `looksDone`. */
+  looksDoneBy?: string;
 }
 
 type SessionLike = any;
@@ -37,9 +46,6 @@ interface YourMoveDeps {
   /** Also republishes the session's projections, where browsers read the marks. */
   persistSession: (session: SessionLike) => void;
 }
-
-/** The longest statement of the user's kept with a cleared mark: a short quote. */
-export const YOUR_MOVE_WHY_MAX_LENGTH = 300;
 
 /** Ended marks are kept this long, so a late Scribe message can't bring back a result the user dealt with. */
 const ENDED_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
@@ -74,7 +80,7 @@ export function setYourMove(
   const result = newestResult(session, key);
   const previous = marks[key];
   if (previous?.endedAt && previous.endedBy !== "scribe" && result && previous.messageId === result.messageId) {
-    const told = previous.clearedBy ? ` (they told an agent: "${previous.clearedBy.why}")` : "";
+    const told = previous.clearedBy ? ` (an agent cleared it: "${previous.clearedBy.why}")` : "";
     throw new YourMoveError(`The user already dealt with this thread's newest result${told}; leave it unmarked.`);
   }
   if (result && userRespondedSince(session.messageHistory ?? [], key, result.timestamp)) {
@@ -86,12 +92,15 @@ export function setYourMove(
   if (hasOpenQuestion(session, key)) {
     throw new YourMoveError("A question in this thread already waits for the user's answer; leave it unmarked.");
   }
+  // Only the note changes: keep the original time (the row says how long it has waited), the snooze
+  // and evidence that it looks done, all about the same result.
+  const same = previous && !previous.endedAt && previous.messageId === result?.messageId ? previous : undefined;
   const mark: LeaderYourMove = {
     note,
-    // Keep the original time when only the note changes, so the row says how long it has waited.
-    setAt: previous && !previous.endedAt && previous.messageId === result?.messageId ? previous.setAt : now,
+    setAt: same ? same.setAt : now,
     ...(result?.messageId ? { messageId: result.messageId } : {}),
     ...(previous && !previous.endedAt && previous.snoozedUntil ? { snoozedUntil: previous.snoozedUntil } : {}),
+    ...(same?.looksDone ? { looksDone: same.looksDone, looksDoneBy: same.looksDoneBy } : {}),
   };
   session.state.leaderYourMove = pruned({ ...marks, [key]: mark }, now);
   deps.persistSession(session);
@@ -110,23 +119,70 @@ export function endYourMove(
 }
 
 /**
- * An agent clears a thread's mark because the user told it the thread is done, or that they no
- * longer need to read it. The mark keeps who cleared it and the user's words, and the Scribe can't
- * mark the same result again. Returns the mark it ended, or null when none was open.
+ * An agent clears a thread's mark: the user told it the thread is done or needs no more reading, or
+ * it saw clear evidence outside Takode that the step was taken (the user's own Slack message, a
+ * colleague stating what the user decided). The mark keeps who cleared it and why, so it can be
+ * restored, and the Scribe can't mark the same result again. Returns the mark it ended, or null when
+ * none was open.
  */
-export function clearYourMoveOnUsersWord(
+export function clearYourMoveByAgent(
   session: SessionLike,
   threadKey: string,
   input: { sessionId: string; why: string; now?: number },
   deps: YourMoveDeps,
 ): LeaderYourMove | null {
-  const why = input.why.replace(/\s+/g, " ").trim();
-  if (!why) throw new YourMoveError("Say what the user told you: their words that the thread is done.");
-  if (why.length > YOUR_MOVE_WHY_MAX_LENGTH) {
-    throw new YourMoveError(`Quote the user briefly (${YOUR_MOVE_WHY_MAX_LENGTH} characters at most).`);
-  }
+  const why = reason(input.why);
   const ending = { endedAt: input.now ?? Date.now(), endedBy: "agent" as const };
   return endMark(session, threadKey, { ...ending, clearedBy: { sessionId: input.sessionId, why } }, deps);
+}
+
+/**
+ * An agent saw evidence that suggests, without settling it, that the user already took the step
+ * (a colleague's update that implies a decision): it rides on the open mark, so the user sees it
+ * beside Dismiss and settles it with one tap. Returns the mark, or null when none is open.
+ */
+export function noteYourMoveLooksDone(
+  session: SessionLike,
+  threadKey: string,
+  input: { sessionId: string; why: string },
+  deps: YourMoveDeps,
+): LeaderYourMove | null {
+  const why = reason(input.why);
+  const key = yourMoveKey(threadKey);
+  const mark: LeaderYourMove | undefined = key ? session.state.leaderYourMove?.[key] : undefined;
+  if (!key || !mark || mark.endedAt) return null;
+  const noted: LeaderYourMove = { ...mark, looksDone: why, looksDoneBy: input.sessionId };
+  session.state.leaderYourMove = { ...session.state.leaderYourMove, [key]: noted };
+  deps.persistSession(session);
+  return noted;
+}
+
+/**
+ * Undo: reopens a thread's ended mark (when the user says it was cleared wrongly), as it was before
+ * it ended, without its snooze or evidence that it looked done. Returns it, or null when the thread
+ * has no ended mark (it is open, or none was kept).
+ */
+export function restoreYourMove(session: SessionLike, threadKey: string, deps: YourMoveDeps): LeaderYourMove | null {
+  const key = yourMoveKey(threadKey);
+  const mark: LeaderYourMove | undefined = key ? session.state.leaderYourMove?.[key] : undefined;
+  if (!key || !mark?.endedAt) return null;
+  const {
+    endedAt: _endedAt,
+    endedBy: _endedBy,
+    clearedBy: _clearedBy,
+    looksDone: _looksDone,
+    looksDoneBy: _looksDoneBy,
+    ...restored
+  } = mark;
+  session.state.leaderYourMove = { ...session.state.leaderYourMove, [key]: restored };
+  deps.persistSession(session);
+  return restored;
+}
+
+/** Whether the thread has an ended mark that `restoreYourMove` can reopen. */
+export function hasEndedYourMove(session: SessionLike, threadKey: string): boolean {
+  const key = yourMoveKey(threadKey);
+  return !!(key && session.state?.leaderYourMove?.[key]?.endedAt);
 }
 
 /** Whether the thread has an open mark (snoozed included). */
@@ -192,9 +248,20 @@ export function openYourMoveMarks(session: SessionLike): Record<string, YourMove
           setAt: mark.setAt,
           ...(mark.messageId ? { messageId: mark.messageId } : {}),
           ...(mark.snoozedUntil ? { snoozedUntil: mark.snoozedUntil } : {}),
+          ...(mark.looksDone ? { looksDone: mark.looksDone } : {}),
         },
       ]),
   );
+}
+
+/** An agent's reason, one line: the user's words or the evidence, quoted briefly with its source. */
+function reason(raw: string): string {
+  const why = raw.replace(/\s+/g, " ").trim();
+  if (!why) throw new YourMoveError("Say why: the user's words, or the evidence and where you saw it.");
+  if (why.length > YOUR_MOVE_EVIDENCE_MAX_LENGTH) {
+    throw new YourMoveError(`Quote it briefly (${YOUR_MOVE_EVIDENCE_MAX_LENGTH} characters at most).`);
+  }
+  return why;
 }
 
 /** Whether an unanswered, unmuted needs-input question belongs to the thread. */

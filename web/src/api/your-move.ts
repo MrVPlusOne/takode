@@ -1,4 +1,4 @@
-/** "Your move" (see `shared/your-move.ts`): the user's Done and Remind me later; the server keeps the marks. */
+/** "Your move" (see `shared/your-move.ts`): the user's Dismiss and Remind me later; the server keeps the marks. */
 async function post(path: string, body: object, failure: string): Promise<void> {
   const response = await fetch(path, {
     method: "POST",
@@ -27,9 +27,9 @@ export async function resolveYourMoveTarget(
   return ((await response.json()) as { messageId: string }).messageId;
 }
 
-/** Done: read it, nothing more to do there. */
-export function finishYourMove(sessionId: string, threadKey: string): Promise<void> {
-  return post(`/api/sessions/${encodeURIComponent(sessionId)}/your-move/done`, { threadKey }, "Could not mark it done");
+/** Dismiss: done with it, or decided not to take the step. */
+export function dismissYourMove(sessionId: string, threadKey: string): Promise<void> {
+  return post(`/api/sessions/${encodeURIComponent(sessionId)}/your-move/done`, { threadKey }, "Could not dismiss it");
 }
 
 /** Remind me later: hidden until then, then it shows again by itself. */

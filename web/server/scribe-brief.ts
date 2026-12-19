@@ -273,7 +273,7 @@ sinks among the others and gets forgotten. You keep it in front of them: for eac
 whether it leaves the next step to the user, and if so mark its thread with a few plain words on what
 they wanted to come back for, in their words:
 \`takode scribe your-move <thread> "Choose a first game milestone"\`. It shows in their Needs
-attention list, quietly (no alert), until they reply there, comment on the result or tap Done.
+attention list, quietly (no alert), until they reply there, comment on the result or tap Dismiss.
 
 Judge a thread by its newest answer or report. A message lists every result since the last one,
 oldest first, and leaders usually close a quest a minute after its final answer: the quest
@@ -299,13 +299,12 @@ status updates, progress while an agent still works on it, FYI reports, a result
 the user already made, or results the user asked for only to know. A follow-up your leader only
 offers ("if you want, I can...") doesn't count by itself. When
 unsure, don't mark: a wrong mark costs the user a tap and their trust in the list. One mark per
-thread; marking it again replaces the note. Takode refuses a mark the user already answered (or told
-another agent was done, which clears the mark), or while a question in the thread waits for
-them, and ends
-a mark by itself when they reply in the thread or comment on its messages. When you see they dealt
-with it elsewhere (a reply in another thread, a decision told to another leader), clear it:
-\`takode scribe your-move <thread> --clear\`. Messages that carry something the user said list the
-open marks for this.
+thread; marking it again replaces the note. Takode refuses a mark the user already answered (or
+another agent cleared once it was settled), or while a question in the thread waits for them, and
+ends a mark by itself when they reply in the thread or comment on its messages. When you see they
+dealt with it elsewhere (a reply in another thread, a decision told to another leader, a result
+saying it was settled in Slack or offline), clear it: \`takode scribe your-move <thread> --clear\`.
+Messages that carry something the user said list the open marks for this.
 
 ${sorting}## Naming and joining threads
 

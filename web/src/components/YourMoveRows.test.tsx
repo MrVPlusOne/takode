@@ -4,11 +4,11 @@ import "@testing-library/jest-dom";
 import { syncedProjectionEntryId } from "../../shared/synced-projection.js";
 import { LEADER_THREAD_TABS_PROJECTION } from "../../shared/leader-thread-tabs-projection.js";
 import { useStore } from "../store.js";
-import { YourMoveStatusChip } from "./YourMoveRows.js";
+import { YourMoveRow, YourMoveStatusChip } from "./YourMoveRows.js";
 
 /**
  * A thread that is the user's move shows a chip at its bottom, beside its status: the Scribe's note,
- * Done on the chip, and the note's menu with Done and Remind me later.
+ * Dismiss on the chip, and the note's menu with Dismiss and Remind me later.
  */
 describe("YourMoveStatusChip", () => {
   beforeEach(() => {
@@ -49,29 +49,65 @@ describe("YourMoveStatusChip", () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
-  it("shows the Scribe's note in full, with Done right on the chip", async () => {
+  it("shows the Scribe's note in full, with Dismiss right on the chip", async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
     vi.stubGlobal("fetch", fetchMock);
     render(<YourMoveStatusChip sessionId="leader" threadKey="topic:8df94bcb" mark={mark} />);
     expect(screen.getByTestId("your-move-status-note")).toHaveTextContent("Decide whether to buy the scanner");
-    fireEvent.click(screen.getByTestId("your-move-chip-done"));
+    fireEvent.click(screen.getByTestId("your-move-chip-dismiss"));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(...doneRequest));
   });
 
-  it("opens the note with Done, which ends the mark on the server", async () => {
+  it("opens the note with Dismiss, which ends the mark on the server", async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
     vi.stubGlobal("fetch", fetchMock);
     render(<YourMoveStatusChip sessionId="leader" threadKey="topic:8df94bcb" mark={mark} />);
     fireEvent.click(screen.getByRole("button", { name: "Your move: Decide whether to buy the scanner" }));
     expect(screen.getByTestId("your-move-chip-note")).toHaveTextContent("Your move · waiting 1h");
-    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(...doneRequest));
   });
 
-  it("says when a snoozed mark comes back instead of offering Done on the chip", () => {
+  it("says when a snoozed mark comes back instead of offering Dismiss on the chip", () => {
     const snoozed = { ...mark, snoozedUntil: Date.now() + 3_600_000 };
     render(<YourMoveStatusChip sessionId="leader" threadKey="topic:8df94bcb" mark={snoozed} />);
-    expect(screen.queryByTestId("your-move-chip-done")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("your-move-chip-dismiss")).not.toBeInTheDocument();
     expect(screen.getByTestId("your-move-status-chip")).toHaveTextContent(/back /);
+  });
+
+  it("shows evidence an agent saw that it looks done, so Dismiss beside it settles it in one tap", async () => {
+    // A colleague's Slack update implied the user decided; the briefing noted it on the mark.
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
+    vi.stubGlobal("fetch", fetchMock);
+    const evidence = "Sam in #evals: after talking it over with you, the scanner is ordered";
+    render(
+      <YourMoveStatusChip sessionId="leader" threadKey="topic:8df94bcb" mark={{ ...mark, looksDone: evidence }} />,
+    );
+    expect(screen.getByTestId("your-move-looks-done")).toHaveTextContent(`Looks done: ${evidence}`);
+    fireEvent.click(screen.getByTestId("your-move-chip-dismiss"));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(...doneRequest));
+  });
+});
+
+describe("YourMoveRow", () => {
+  it("shows the evidence that it looks done under the thread, with Dismiss beside the row", () => {
+    // The Needs attention row is where the user sees the mark, so the evidence sits there too.
+    render(
+      <YourMoveRow
+        item={{
+          key: "your-move:leader:q-12",
+          sessionId: "leader",
+          threadKey: "q-12",
+          note: "Choose a first game milestone",
+          setAt: Date.now() - 3_600_000,
+          looksDone: "Sam in #games: milestone two it is",
+        }}
+        onOpen={() => {}}
+      />,
+    );
+    expect(screen.getByTestId("your-move-looks-done")).toHaveTextContent(
+      "Looks done: Sam in #games: milestone two it is",
+    );
+    expect(screen.getByTestId("your-move-dismiss")).toBeInTheDocument();
   });
 });

@@ -263,7 +263,7 @@ describe("GlobalAttentionMenu", () => {
   // "Your move" (Jiayi, Dec 10): a thread whose next step is the user's counts in the pill and Next
   // visits it (she chose "count it" at the design checkpoint), but it waits on no one, so it comes
   // last, in a quiet grey rather than amber or blue, and stays, with Done beside each row, until the user acts.
-  it("counts threads that are the user's move in a quiet pill and lists them last, with Done", async () => {
+  it("counts threads that are the user's move in a quiet pill and lists them last, with Dismiss", async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
     vi.stubGlobal("fetch", fetchMock);
     publishYourMove({
@@ -289,7 +289,7 @@ describe("GlobalAttentionMenu", () => {
     fireEvent.click(within(list).getByRole("button", { name: /Snoozed/ }));
     expect(within(list).getByRole("region", { name: "Snoozed" })).toHaveTextContent("Pick a restart guard");
 
-    fireEvent.click(within(section).getByRole("button", { name: /Done with/ }));
+    fireEvent.click(within(section).getByRole("button", { name: /Dismiss / }));
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith(
         "/api/sessions/leader/your-move/done",
@@ -394,7 +394,7 @@ describe("GlobalAttentionMenu", () => {
   });
 
   // Dec 11 deep brainstorm: a thread that is both unread and the user's move shows and counts once,
-  // under Unread with a quiet Your move line. "Clear Your move" in its menu ends only the mark: a
+  // under Unread with a quiet Your move line. "Dismiss Your move" in its menu ends only the mark: a
   // wrong mark is fixed without marking unseen results read.
   it("puts the mark on the thread's unread row and clears it without reading the results", async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
@@ -431,7 +431,7 @@ describe("GlobalAttentionMenu", () => {
       /Your move\s*· Choose a first game milestone/,
     );
     fireEvent.contextMenu(row);
-    fireEvent.click(screen.getByRole("button", { name: "Clear Your move" }));
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss Your move" }));
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith("/api/sessions/leader/your-move/done", expect.anything()),
     );

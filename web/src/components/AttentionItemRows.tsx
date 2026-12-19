@@ -29,7 +29,7 @@ import { NewThreadIcon, TopicIcon } from "./library/library-icons.js";
 import { LeaderProfilePortraitImage } from "./LeaderProfilePortraitButton.js";
 import { YourMoveRow } from "./YourMoveRows.js";
 import { assistantRowParts, notNowMenuItem, type AssistantRowInfo } from "./AttentionAssistantParts.js";
-import { finishYourMove } from "../api/your-move.js";
+import { dismissYourMove } from "../api/your-move.js";
 import type { YourMoveItem } from "../utils/your-move.js";
 import type { LeaderProfilePortrait } from "../../shared/leader-profile-portraits.js";
 
@@ -596,7 +596,7 @@ export function NextMark() {
 }
 
 /**
- * Adds "Clear Your move" to a row that carries the mark: it ends only the mark, so a wrong one is
+ * Adds "Dismiss Your move" to a row that carries the mark: it ends only the mark, so a wrong one is
  * fixed without marking unseen results read.
  */
 /** In the assistant order, Not now leads a row's menu. */
@@ -609,10 +609,10 @@ function withClearYourMove(items: ContextMenuItem[], mark: YourMoveItem | undefi
   return [
     ...items,
     {
-      label: "Clear Your move",
+      label: "Dismiss Your move",
       onClick: () =>
-        void finishYourMove(mark.sessionId, mark.threadKey).catch((error) =>
-          console.warn("[your-move] Clear Your move failed:", error),
+        void dismissYourMove(mark.sessionId, mark.threadKey).catch((error) =>
+          console.warn("[your-move] Dismiss Your move failed:", error),
         ),
     },
   ];

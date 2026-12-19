@@ -304,8 +304,8 @@ export function threadUnjoinedNotice(
 }
 
 /**
- * For the leader: another agent cleared one of its threads' Your move marks because the user told
- * that agent the thread is done or needs no more reading.
+ * For the leader: another agent cleared one of its threads' Your move marks, on the user's word or
+ * clear evidence that the step was taken elsewhere.
  */
 export function yourMoveClearedNotice(cleared: {
   thread: string;
@@ -315,7 +315,7 @@ export function yourMoveClearedNotice(cleared: {
   why: string;
 }): string {
   const title = cleared.title ? ` "${cleared.title}"` : "";
-  return `${cleared.by} cleared the Your move mark on ${cleared.thread}${title} ("${cleared.note}") on the user's word: "${cleared.why}". Nothing to do unless the user still needs to come back to it.`;
+  return `${cleared.by} cleared the Your move mark on ${cleared.thread}${title} ("${cleared.note}"): "${cleared.why}". Nothing to do unless the user still needs to come back to it.`;
 }
 
 /** For the leader, once, when its Scribe's turns keep failing (often its login or the model service). */

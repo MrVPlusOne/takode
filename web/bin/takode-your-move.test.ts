@@ -35,5 +35,25 @@ describe("takode your-move", () => {
       expect.stringMatching(/^- #3730 · t-88 · waiting 30h \(snoozed until .+\): Decide whether to buy the scanner$/),
     ]);
     expect(formatYourMoveList([], now)).toBe("No threads are waiting on the user's move.");
+
+    // Evidence an agent noted that it looks done rides along, so the briefing doesn't note it twice.
+    const noted = formatYourMoveList(
+      [
+        {
+          leaderSessionId: "daily",
+          leaderNum: 2957,
+          leaderName: "",
+          thread: "t-90",
+          title: "",
+          note: "Decide on the grader",
+          setAt: now - 3_600_000,
+          looksDone: "Sam in #evals: it goes into Monday's run",
+        },
+      ],
+      now,
+    );
+    expect(noted).toBe(
+      "- #2957 · t-90 · waiting 1h: Decide on the grader (looks done: Sam in #evals: it goes into Monday's run)",
+    );
   });
 });

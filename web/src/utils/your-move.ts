@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { finishYourMove, resolveYourMoveTarget, snoozeYourMove } from "../api/your-move.js";
+import { dismissYourMove, resolveYourMoveTarget, snoozeYourMove } from "../api/your-move.js";
 import type { ContextMenuItem } from "../components/ContextMenu.js";
 import { itemRemindPresets } from "../components/RemindLaterChoices.js";
 import { useStore } from "../store.js";
@@ -114,10 +114,10 @@ export function openYourMove(
     .catch(logFailure("Open result"));
 }
 
-/** Done and Remind me later, for a row's menu and the thread strip's chip. */
+/** Dismiss and Remind me later, for a row's menu and the thread strip's chip. */
 export function yourMoveMenuItems(sessionId: string, threadKey: string): ContextMenuItem[] {
   return [
-    { label: "Done", onClick: () => void finishYourMove(sessionId, threadKey).catch(logFailure("Done")) },
+    { label: "Dismiss", onClick: () => void dismissYourMove(sessionId, threadKey).catch(logFailure("Dismiss")) },
     {
       label: "Remind me later",
       onClick: () => {},
