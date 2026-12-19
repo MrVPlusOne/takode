@@ -72,6 +72,16 @@ describe("threadUserInteractionTimes", () => {
     });
   });
 
+  it("counts the user's request a quest was filed from, the later dealing winning", () => {
+    // Asking for a quest in another thread is dealing with the quest, as starting a thread is.
+    const history = [user("q-1", 100), user("q-2", 900)];
+    expect(Object.fromEntries(threadUserInteractionTimes(history, [], {}, { "q-2": 300, "q-3": 700 }))).toEqual({
+      "q-1": 100,
+      "q-2": 900,
+      "q-3": 700,
+    });
+  });
+
   it("records the user reading a result only when the user marks it done", () => {
     const session = {
       id: "leader",

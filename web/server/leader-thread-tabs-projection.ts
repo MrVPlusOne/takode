@@ -894,14 +894,34 @@ function projectThreadReminders(session: Session): Record<string, LeaderThreadRe
 function projectUserInteractionTimes(
   session: Session,
   tabs: readonly LeaderThreadTabsProjectionTab[],
+  getQuestSource: (questId: string) => QuestStartedFrom | undefined = (questId) => questSources.get(questId),
 ): Record<string, number> {
   const kept = new Set(["main", ...tabs.map((tab) => tab.threadKey)]);
-  const times = threadUserInteractionTimes(session.messageHistory, session.notifications, session.state.threadViewedAt);
+  const times = threadUserInteractionTimes(
+    session.messageHistory,
+    session.notifications,
+    session.state.threadViewedAt,
+    questRequestTimes(session.id, tabs, getQuestSource),
+  );
   const entries = [...times]
     .filter(([key]) => key.length <= LEADER_THREAD_TABS_PROJECTION_MAX_THREAD_KEY_LENGTH)
     .sort((left, right) => Number(kept.has(right[0])) - Number(kept.has(left[0])) || right[1] - left[1])
     .slice(0, LEADER_THREAD_TABS_PROJECTION_MAX_INTERACTIONS);
   return Object.fromEntries(entries);
+}
+
+/** When the user asked this leader for each listed quest: the time of the message it was filed from. */
+function questRequestTimes(
+  leaderId: string,
+  tabs: readonly LeaderThreadTabsProjectionTab[],
+  getQuestSource: (questId: string) => QuestStartedFrom | undefined,
+): Record<string, number> {
+  return Object.fromEntries(
+    tabs.flatMap(({ threadKey }) => {
+      const source = /^q-\d+$/.test(threadKey) ? getQuestSource(threadKey) : undefined;
+      return source?.sessionId === leaderId ? [[threadKey, source.timestamp]] : [];
+    }),
+  );
 }
 
 export function buildLeaderThreadTabsProjectionValue(
@@ -1023,7 +1043,7 @@ export function buildLeaderThreadTabsProjectionValue(
     yourMove: Object.fromEntries(
       Object.entries(openYourMoveMarks(session)).map(([key, mark]) => [key, projectedYourMoveMark(mark)]),
     ),
-    userInteractionAt: projectUserInteractionTimes(session, tabs),
+    userInteractionAt: projectUserInteractionTimes(session, tabs, options.getQuestSource),
     triage: projectedAttentionTriage(session),
   });
   return withoutInvalidOptionalEntries(value, session.id);

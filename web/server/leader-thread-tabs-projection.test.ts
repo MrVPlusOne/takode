@@ -1819,4 +1819,35 @@ describe("side quests in leader tabs", () => {
     });
     expect(buildLeaderThreadTabsProjectionValue(session).userInteractionAt).toMatchObject({ "q-7": 900 });
   });
+
+  it("dates a quest filed from the user's message at that message, when the user did nothing in it since", () => {
+    // Jiayi, Dec 19: a quest asked for in another thread (here a side quest of q-1) had no
+    // interaction of its own, so Home listed it below days-old threads although it was 25 minutes
+    // old and in progress. Asking for it counts; a later view still wins, and another leader's
+    // request or a quest with no source adds nothing.
+    const session = makeSession({
+      board: new Map([
+        ["q-11", boardRow("q-11", "WORKING")],
+        ["q-12", boardRow("q-12", "WORKING")],
+        ["q-13", boardRow("q-13", "WORKING")],
+        ["q-14", boardRow("q-14", "WORKING")],
+      ]),
+      state: { isOrchestrator: true, threadViewedAt: { "q-12": 900 } } as unknown as Session["state"],
+    });
+    const source = (sessionId: string, timestamp: number) => ({
+      sessionId,
+      messageId: "ask",
+      threadKey: "q-1",
+      timestamp,
+    });
+    const sources: Record<string, ReturnType<typeof source>> = {
+      "q-11": source("leader", 500),
+      "q-12": source("leader", 400),
+      "q-13": source("other-leader", 600),
+    };
+
+    const value = buildLeaderThreadTabsProjectionValue(session, { getQuestSource: (questId) => sources[questId] });
+
+    expect(value.userInteractionAt).toEqual({ "q-11": 500, "q-12": 900 });
+  });
 });

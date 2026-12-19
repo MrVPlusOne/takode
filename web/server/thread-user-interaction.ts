@@ -14,7 +14,11 @@ import { isActualHumanUserMessage } from "./user-message-classification.js";
  * - the user marking one of its results or questions done in a browser: reading it (on screen or
  *   with Mark as read), or dismissing a question;
  * - the user viewing it: the chat showing it stayed focused for a moment (`viewedAt`, kept in
- *   `SessionState.threadViewedAt`; Jiayi, Nov 10: a thread just looked at must be easy to find again).
+ *   `SessionState.threadViewedAt`; Jiayi, Nov 10: a thread just looked at must be easy to find again);
+ * - for a quest filed from the user's message, that message (`questRequestedAt`): asking for the
+ *   quest is dealing with it, as starting a thread is. Without it a quest asked for in another
+ *   thread, such as a side quest, counted as never dealt with and sank below days-old threads
+ *   (Jiayi, Dec 19: a quest in progress, asked for 25 minutes before, at the bottom of Home).
  * Takode's and agents' activity (a new answer, a quest moving on) doesn't count, so an unread
  * result doesn't move a thread. A thread joined onto another, or handed to a quest, counts as that
  * conversation.
@@ -23,6 +27,7 @@ export function threadUserInteractionTimes(
   history: ReadonlyArray<BrowserIncomingMessage>,
   notifications: ReadonlyArray<SessionNotification>,
   viewedAt: Readonly<Record<string, number>> = {},
+  questRequestedAt: Readonly<Record<string, number>> = {},
 ): Map<string, number> {
   const times = new Map<string, number>();
   const record = (threadKey: string, at: unknown) => {
@@ -40,5 +45,6 @@ export function threadUserInteractionTimes(
     record(normalizeThreadTarget(owner)?.threadKey ?? "main", notification.userDoneAt);
   }
   for (const [threadKey, at] of Object.entries(viewedAt)) record(threadKey, at);
+  for (const [questId, at] of Object.entries(questRequestedAt)) record(questId, at);
   return times;
 }
