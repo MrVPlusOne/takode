@@ -350,7 +350,7 @@ const THREAD_ROWS: { row: ThreadRow; step?: string; second?: boolean }[] = [
       threadKey: "q-2416",
       questId: "q-2416",
       title: QUEST_TITLES["q-2416"]!,
-      label: "Tracked, no result yet",
+      label: "Notify Me: no result yet",
       counts: { permission: 0, unread: 0, running: 0 },
       group: "idle",
       at: 0,

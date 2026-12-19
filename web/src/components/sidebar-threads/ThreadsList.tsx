@@ -149,7 +149,7 @@ export function ThreadsList({
     // A row something waits in opens at it (the question, the first unread result). Main named
     // outright: a bare leader address restores the thread viewed last, not Home.
     const go = () =>
-      item
+      item && opensAtItem(row, item)
         ? openAttentionItem(item)
         : navigateToSessionThread(leaderId, row.threadKey, false, leaderId, { preserveMainThreadRoute: true });
     const plain = () => leave(go);
@@ -263,8 +263,23 @@ export function ThreadsList({
 
 /** Opens a row from its menu: at what waits there, else the thread. */
 function openListed(entry: ThreadListEntry<ThreadRow>, openAttentionItem: (item: NextAttentionItem) => void): void {
-  if (entry.item) return openAttentionItem(entry.item);
+  if (entry.item && opensAtItem(entry.row, entry.item)) return openAttentionItem(entry.item);
   navigateToSessionThread(entry.row.leader.leader.id, entry.row.threadKey);
+}
+
+/**
+ * Whether opening a waiting row goes to what waits there (the question, the first unread result):
+ * only while the user hasn't been in the thread since it arrived. Once they have (viewing a thread
+ * for 2 s counts, `userInteractionAt`), the row opens where they left the thread, as any thread
+ * switch does. Jiayi (Dec 19): a thread with an open question jumped back to it on every visit and
+ * undid their scrolling to the bottom. A session that is no leader's has no such record and always
+ * opens at its item.
+ */
+export function opensAtItem(
+  row: Pick<ThreadRow, "at" | "session">,
+  item: Pick<NextAttentionItem, "timestamp">,
+): boolean {
+  return row.session || row.at < item.timestamp;
 }
 
 /**

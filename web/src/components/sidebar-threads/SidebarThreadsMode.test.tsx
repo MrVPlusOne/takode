@@ -453,6 +453,8 @@ describe("SidebarThreadsMode", () => {
         sessionId: "takode",
         entry: { questId: "q-1", notification: {} },
         threadKey: "q-1",
+        // Asked after the user was last in q-1 (at 10), so the row opens at it.
+        timestamp: 50,
       },
     ];
     const onOpened = vi.fn();
@@ -809,6 +811,26 @@ describe("SidebarThreadsMode as the one attention list", () => {
     // A Your move thread with nothing unread still reads as waiting, not as an idle thread.
     expect(within(rows[2]!).getByText("Quest q-3").className).toContain("text-cc-fg");
     expect(within(list).getAllByTestId("threads-mode-pinned-end")).toHaveLength(1);
+  });
+
+  // Jiayi (Dec 19): a thread with an open question jumped back to it on every visit, undoing their
+  // scrolling to the bottom. It opens at the question only until they have been in the thread since.
+  it("opens a waiting thread at its question only until the user has been in it since", () => {
+    // q-1: the user was last in it at 10 (LEADERS); this question came at 5, before that visit.
+    queue.items = [question("n-old", "takode", "q-1", 5)];
+    const { unmount } = renderList();
+    fireEvent.click(screen.getAllByTestId("threads-mode-row").find((row) => row.dataset.threadKey === "q-1")!);
+    expect(queue.open).not.toHaveBeenCalled();
+    expect(navigateToSessionThread).toHaveBeenCalledWith("takode", "q-1", false, "takode", {
+      preserveMainThreadRoute: true,
+    });
+    unmount();
+
+    // A question that came after the last visit still opens at itself.
+    queue.items = [question("n-new", "takode", "q-1", 50)];
+    renderList();
+    fireEvent.click(screen.getAllByTestId("threads-mode-row").find((row) => row.dataset.threadKey === "q-1")!);
+    expect(queue.open).toHaveBeenCalledWith(queue.items[0]);
   });
 
   it("opens the second question from the row's count when a thread has two", () => {

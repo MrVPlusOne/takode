@@ -25,7 +25,7 @@ export interface ThreadsBacklogCounts {
 
 /**
  * The muted, snoozed and tracked part of the attention list, as one quiet line under what waits
- * ("Muted 2 · Snoozed 1 · Tracked 10"), only while it holds something; it unfolds in place into
+ * (`backlogLabel`), only while it holds something; it unfolds in place into
  * thread rows. Kept from the old top-bar list (Dec 19): a muted question still holds up its agent
  * and must stay findable across sessions, and a session's own Next chip hides when it has only
  * tracked or snoozed items. None of it counts or comes up with Next until it is active again.
@@ -101,11 +101,7 @@ export function ThreadsBacklog({
 
   const total = counts.muted + counts.snoozed + counts.tracked;
   if (total === 0) return null;
-  const parts = [
-    counts.muted > 0 && `Muted ${counts.muted}`,
-    counts.snoozed > 0 && `Snoozed ${counts.snoozed}`,
-    counts.tracked > 0 && `Tracked ${counts.tracked}`,
-  ].filter(Boolean);
+  const label = backlogLabel(counts);
   return (
     <div data-testid="threads-backlog">
       {menu && <ContextMenu x={menu.x} y={menu.y} items={backlogMenuItems(menu.item)} onClose={() => setMenu(null)} />}
@@ -115,10 +111,10 @@ export function ThreadsBacklog({
         aria-expanded={!folded}
         className="flex w-full items-center gap-1 rounded-lg px-2 py-1 text-left text-[11px] text-cc-muted transition-colors hover:bg-cc-hover cursor-pointer"
         data-testid="threads-backlog-toggle"
-        title={folded ? "Show muted, snoozed and tracked threads" : "Hide muted, snoozed and tracked threads"}
+        title={`${folded ? "Show" : "Hide"} ${BACKLOG_EXPLAINED}`}
       >
         <NextChevron className={`h-3 w-3 shrink-0 transition-transform ${folded ? "" : "rotate-90"}`} />
-        <span className="min-w-0 truncate">{parts.join(" · ")}</span>
+        <span className="min-w-0 truncate">{label}</span>
       </button>
       {!folded && (
         <div className="space-y-0.5" data-ui-list="threads-backlog">
@@ -141,6 +137,26 @@ export function ThreadsBacklog({
   );
 }
 
+/** The line's hover text: what it holds and why none of it counts. */
+const BACKLOG_EXPLAINED =
+  "what is set aside: questions you muted or snoozed, and threads Notify Me watches that have no result yet. None of it counts or comes up with Next until it is back.";
+
+/**
+ * The line's words, saying what it holds (Jiayi, Dec 19: "Tracked 10" didn't say what it was): with
+ * only watched threads "Notify Me · 10 waiting for a result", else each part short, as
+ * "2 muted · 1 snoozed · 10 Notify Me waiting".
+ */
+export function backlogLabel({ muted, snoozed, tracked }: ThreadsBacklogCounts): string {
+  if (muted === 0 && snoozed === 0) return `Notify Me · ${tracked} waiting for a result`;
+  return [
+    muted > 0 && `${muted} muted`,
+    snoozed > 0 && `${snoozed} snoozed`,
+    tracked > 0 && `${tracked} Notify Me waiting`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 /** The second line of a backlog row: why it is here and, when snoozed, when it comes back. */
 function backlogNote(item: NextAttentionItem): string {
   if (item.kind === "needs-input") {
@@ -152,7 +168,7 @@ function backlogNote(item: NextAttentionItem): string {
     return item.mark.snoozedUntil !== undefined
       ? `Your move, back ${formatSnoozeUntil(item.mark.snoozedUntil)}`
       : `Your move: ${item.mark.note}`;
-  return "Tracked, no result yet";
+  return "Notify Me: no result yet";
 }
 
 /** A backlog row's actions: Unmute or Cancel snooze, Change or Cancel reminder, Stop tracking, Dismiss. */

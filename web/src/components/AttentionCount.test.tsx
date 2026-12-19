@@ -162,7 +162,7 @@ describe("SidebarMenuGroup", () => {
     const card = screen.getByTestId("threads-dropdown");
     expect(within(card).getByTestId("threads-caught-up")).toBeInTheDocument();
     fireEvent.click(within(card).getByTestId("threads-backlog-toggle"));
-    expect(within(card).getByTestId("threads-backlog-toggle")).toHaveTextContent("Muted 1");
+    expect(within(card).getByTestId("threads-backlog-toggle")).toHaveTextContent("1 muted");
     expect(within(card).getByText("Muted: Confirm rollback plan")).toBeInTheDocument();
   });
 });

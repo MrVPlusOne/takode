@@ -540,7 +540,7 @@ export function AttentionShortcuts() {
       setRememberedFolded(THREADS_GROUP_FOLD, false);
       requestAnimationFrame(() =>
         document
-          .querySelector("[data-testid='threads-mode-threads'] [data-waiting='true']")
+          .querySelector("[data-testid='threads-mode-threads'] [data-testid='threads-mode-row'][data-waiting='true']")
           ?.scrollIntoView({ block: "nearest" }),
       );
     };
