@@ -587,6 +587,11 @@ function installActivityViewportGeometry(messages: ChatMessage[], clientHeight: 
     growLastMessage(delta: number) {
       lastMessageHeight += delta;
     },
+    /** An earlier message grows: every message after it moves down by `delta`. */
+    growMessage(messageId: string, delta: number) {
+      const top = positions.get(messageId)!;
+      for (const [id, position] of positions) if (position > top) positions.set(id, position + delta);
+    },
     setScrollTop(value: number) {
       scrollTop = clamp(value);
     },
@@ -804,6 +809,44 @@ describe("MessageFeed activity viewport stability", () => {
       geometry.setScrollTop(geometry.scrollTop - 300);
       fireEvent.scroll(container);
       await waitFor(() => expect(container.style.overflowAnchor).toBe(""));
+    } finally {
+      geometry.restore();
+      resize.restore();
+    }
+  });
+
+  it("keeps a following feed at its newest content when an earlier message renders late", async () => {
+    // Scroll anchoring is off while the feed follows, so the follow flush alone keeps the newest
+    // content in view. Content that renders late above the view (a report or quest card filling
+    // in after its fetch) changes an earlier block; the flush used to align that block's bottom,
+    // which sits above the view, so it never moved and the newest messages were pushed out of
+    // view: a thread opened at its latest crept up to an older message by itself.
+    const sid = "follow-late-render-above";
+    const selected = setProducerWindow(sid, "main");
+    setConnectedLeaderSession(sid);
+    const resize = installControlledResizeObserver();
+    const geometry = installActivityViewportGeometry(selected.messages, 400, 0);
+
+    try {
+      render(<MessageFeed sessionId={sid} threadKey="main" />);
+      const container = screen.getByTestId("message-feed-scroll-container");
+      const endSlack = document.querySelector<HTMLElement>("[data-feed-end-slack]")!;
+      geometry.setRealContentBottom();
+      fireEvent.scroll(container);
+      await waitFor(() => expect(container.style.overflowAnchor).toBe("none"));
+      const gapBefore = geometry.contentBottom - geometry.scrollTop;
+
+      const earlier = document.querySelector<HTMLElement>(`[data-message-id="${selected.messages[1]!.id}"]`)!;
+      expect(earlier.closest("[data-feed-block-id]")).toBeTruthy();
+      geometry.growMessage(selected.messages[1]!.id, 300);
+      await act(async () => {
+        earlier.appendChild(document.createElement("div"));
+        // Let the MutationObserver record the change before the content root's resize arrives.
+        await Promise.resolve();
+        expect(resize.triggerElement(endSlack.parentElement!)).toBeGreaterThan(0);
+      });
+
+      expect(geometry.contentBottom - geometry.scrollTop).toBe(gapBefore);
     } finally {
       geometry.restore();
       resize.restore();

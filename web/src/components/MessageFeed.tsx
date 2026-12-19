@@ -31,7 +31,6 @@ import {
 } from "./message-feed-sections.js";
 import {
   EMPTY_MESSAGES,
-  collectFeedBlockIdsFromNode,
   escapeSelectorValue,
   EMPTY_PENDING_CODEX_INPUTS,
   formatElapsed,
@@ -284,8 +283,6 @@ export function MessageFeed({
   const lastScrollTopRef = useRef(savedScrollPos?.scrollTop ?? 0);
   const programmaticScrollTargetRef = useRef<number | null>(null);
   const bottomAlignMessageIdRef = useRef<string | null>(null);
-  const pendingChangedFeedBlockIdsRef = useRef<Set<string>>(new Set());
-  const pendingAutoFollowFallbackRef = useRef(false);
   const autoFollowRafRef = useRef<number | null>(null);
   const didTrackContentRef = useRef(false);
   const lastSeenContentBottomRef = useRef<number | null>(null);
@@ -501,33 +498,6 @@ export function MessageFeed({
     () =>
       viewportAnchor.getRealContentBottom(containerRef.current, contentRootRef.current, feedEndScrollSlackRef.current),
     [],
-  );
-
-  const getLowestFeedBlockBottom = useCallback(
-    (blockIds: Iterable<string>, fallbackToLatestBlock = false) => {
-      const container = containerRef.current;
-      const contentRoot = contentRootRef.current;
-      if (!container || !contentRoot) return null;
-
-      const scale = viewportAnchor.getFeedViewportScale(container);
-      let maxBottom: number | null = null;
-      for (const blockId of blockIds) {
-        const element = contentRoot.querySelector<HTMLElement>(
-          `[data-feed-block-id="${escapeSelectorValue(blockId)}"]`,
-        );
-        if (!element) continue;
-        const bottom = getFeedBlockBottom(container, element, scale);
-        maxBottom = maxBottom == null ? bottom : Math.max(maxBottom, bottom);
-      }
-
-      if (maxBottom != null || !fallbackToLatestBlock) {
-        return maxBottom;
-      }
-      // The whole content's end: the last block in document order can be a message nested in a
-      // turn, above that turn's thread status rows.
-      return getRealContentBottom();
-    },
-    [getFeedBlockBottom, getRealContentBottom],
   );
 
   useMessageFeedViewportPersistence({
@@ -1045,17 +1015,9 @@ export function MessageFeed({
   const flushAutoFollow = useCallback(() => {
     const container = containerRef.current;
     if (!container) return;
-
-    const changedBlockIds = new Set(pendingChangedFeedBlockIdsRef.current);
-    pendingChangedFeedBlockIdsRef.current.clear();
-    const useFallback = pendingAutoFollowFallbackRef.current;
-    pendingAutoFollowFallbackRef.current = false;
-
     if (!autoFollowEnabledRef.current) return;
 
     if (sectionWindowStart != null && totalSections > DEFAULT_VISIBLE_SECTION_COUNT) {
-      changedBlockIds.forEach((blockId) => pendingChangedFeedBlockIdsRef.current.add(blockId));
-      pendingAutoFollowFallbackRef.current = true;
       setSectionWindowStart(null);
       requestAnimationFrame(() => {
         if (autoFollowEnabledRef.current) {
@@ -1069,15 +1031,17 @@ export function MessageFeed({
       return;
     }
 
-    const lowestBottom = getLowestFeedBlockBottom(changedBlockIds, useFallback);
-    if (lowestBottom == null) return;
+    // A following reader stays at the content's end, whichever block changed. Scroll anchoring is
+    // off while following, so content that renders late above the view (a report or quest card
+    // filling in, an earlier turn folding) would otherwise push the newest messages out of view.
+    const realContentBottom = getRealContentBottom() ?? container.scrollHeight;
     const bottomAlignMessageId = bottomAlignMessageIdRef.current;
     const bottomAlignTarget = bottomAlignMessageId
       ? contentRootRef.current?.querySelector<HTMLElement>(
           `[data-message-id="${escapeSelectorValue(bottomAlignMessageId)}"]`,
         )
       : null;
-    const targetBottom = bottomAlignTarget ? getFeedBlockBottom(container, bottomAlignTarget) : lowestBottom;
+    const targetBottom = bottomAlignTarget ? getFeedBlockBottom(container, bottomAlignTarget) : realContentBottom;
 
     const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight);
     const targetTop = bottomAlignedTop(container, targetBottom);
@@ -1086,7 +1050,6 @@ export function MessageFeed({
     if (Math.abs(container.scrollTop - nextTargetTop) > 1) {
       setContainerScrollTop(nextTargetTop, "follow-latest");
     }
-    const realContentBottom = getRealContentBottom() ?? container.scrollHeight;
     isNearBottom.current = realContentBottom - nextTargetTop - container.clientHeight < 120;
     lastSeenContentBottomRef.current = realContentBottom;
     lastObservedContentBottomRef.current = lastSeenContentBottomRef.current;
@@ -1095,28 +1058,15 @@ export function MessageFeed({
     if (bottomAlignMessageId) {
       bottomAlignMessageIdRef.current = null;
     }
-  }, [
-    getFeedBlockBottom,
-    getLowestFeedBlockBottom,
-    getRealContentBottom,
-    sectionWindowStart,
-    setContainerScrollTop,
-    totalSections,
-  ]);
+  }, [getFeedBlockBottom, getRealContentBottom, sectionWindowStart, setContainerScrollTop, totalSections]);
 
-  const scheduleAutoFollowFlush = useCallback(
-    (useFallback = false) => {
-      if (useFallback) {
-        pendingAutoFollowFallbackRef.current = true;
-      }
-      if (autoFollowRafRef.current != null) return;
-      autoFollowRafRef.current = requestAnimationFrame(() => {
-        autoFollowRafRef.current = null;
-        flushAutoFollow();
-      });
-    },
-    [flushAutoFollow],
-  );
+  const scheduleAutoFollowFlush = useCallback(() => {
+    if (autoFollowRafRef.current != null) return;
+    autoFollowRafRef.current = requestAnimationFrame(() => {
+      autoFollowRafRef.current = null;
+      flushAutoFollow();
+    });
+  }, [flushAutoFollow]);
 
   const updateLatestPillForContentBottom = useCallback(
     (realContentBottom: number | null) => {
@@ -1418,7 +1368,7 @@ export function MessageFeed({
   useEffect(() => {
     if (showConversationLoading) return;
     if (!toolProgress || toolProgress.size === 0) return;
-    scheduleAutoFollowFlush(true);
+    scheduleAutoFollowFlush();
   }, [scheduleAutoFollowFlush, showConversationLoading, toolProgress]);
 
   useEffect(() => {
@@ -1430,21 +1380,7 @@ export function MessageFeed({
     lastObservedContentBottomRef.current = getRealContentBottom();
 
     const mutationObserver =
-      typeof MutationObserver === "undefined"
-        ? null
-        : new MutationObserver((mutations) => {
-            let sawMutation = false;
-            for (const mutation of mutations) {
-              sawMutation = true;
-              collectFeedBlockIdsFromNode(mutation.target, pendingChangedFeedBlockIdsRef.current);
-              mutation.addedNodes.forEach((node) =>
-                collectFeedBlockIdsFromNode(node, pendingChangedFeedBlockIdsRef.current),
-              );
-            }
-            if (sawMutation) {
-              scheduleAutoFollowFlush();
-            }
-          });
+      typeof MutationObserver === "undefined" ? null : new MutationObserver(() => scheduleAutoFollowFlush());
 
     mutationObserver?.observe(contentRoot, {
       childList: true,
@@ -1462,7 +1398,7 @@ export function MessageFeed({
             if (!autoFollowEnabledRef.current) {
               updateLatestPillForContentBottom(realContentBottom);
             }
-            scheduleAutoFollowFlush(true);
+            scheduleAutoFollowFlush();
           });
 
     resizeObserver?.observe(contentRoot);
@@ -1474,8 +1410,6 @@ export function MessageFeed({
         cancelAnimationFrame(autoFollowRafRef.current);
         autoFollowRafRef.current = null;
       }
-      pendingChangedFeedBlockIdsRef.current.clear();
-      pendingAutoFollowFallbackRef.current = false;
     };
   }, [getRealContentBottom, scheduleAutoFollowFlush, showConversationLoading, updateLatestPillForContentBottom]);
 
@@ -1484,7 +1418,7 @@ export function MessageFeed({
   useEffect(() => {
     if (followedBottomRoomRef.current === floatingStatusBottomRoom) return;
     followedBottomRoomRef.current = floatingStatusBottomRoom;
-    if (!showConversationLoading && autoFollowEnabledRef.current) scheduleAutoFollowFlush(true);
+    if (!showConversationLoading && autoFollowEnabledRef.current) scheduleAutoFollowFlush();
   }, [autoFollowEnabledRef, floatingStatusBottomRoom, scheduleAutoFollowFlush, showConversationLoading]);
 
   useLayoutEffect(() => {

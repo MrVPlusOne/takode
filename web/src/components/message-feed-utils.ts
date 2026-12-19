@@ -62,23 +62,6 @@ export function getPendingCodexFeedBlockId(inputId: string): string {
   return `pending-codex:${inputId}`;
 }
 
-function getFeedBlockIdFromNode(node: Node | null): string | null {
-  const element = node instanceof Element ? node : node?.parentElement;
-  return (element?.closest("[data-feed-block-id]") as HTMLElement | null)?.dataset.feedBlockId ?? null;
-}
-
-export function collectFeedBlockIdsFromNode(node: Node | null, blockIds: Set<string>) {
-  const ownId = getFeedBlockIdFromNode(node);
-  if (ownId) blockIds.add(ownId);
-  if (!(node instanceof Element)) return;
-  const element = node as HTMLElement;
-  if (element.dataset.feedBlockId) blockIds.add(element.dataset.feedBlockId);
-  const descendants = element.querySelectorAll<HTMLElement>("[data-feed-block-id]");
-  for (const descendant of descendants) {
-    if (descendant.dataset.feedBlockId) blockIds.add(descendant.dataset.feedBlockId);
-  }
-}
-
 function dateBucket(timestamp: number): string | null {
   const d = new Date(timestamp);
   if (Number.isNaN(d.getTime())) return null;

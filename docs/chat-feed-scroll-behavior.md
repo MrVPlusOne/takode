@@ -97,6 +97,12 @@ column), anchoring scrolled it, and that scroll read as the reader leaving the
 bottom, which ended following some way above it. A reader scrolled up keeps
 anchoring, which holds their place through such reflows.
 
+Keeping itself at the bottom covers changes anywhere in the feed, not only in the
+newest messages: whatever changed, a following feed goes back to the real bottom.
+Content that renders late above the view, such as a report or quest card filling
+in after a thread opens, otherwise pushed the newest messages out of view, and the
+thread seemed to creep up to an older message by itself.
+
 On desktop, the expanded composer overlays a fixed compact dock. Its measured
 overlap adds manual scroll range so the last passage can be read above it;
 expanding or collapsing never requests a feed scroll. Retain the greatest measured

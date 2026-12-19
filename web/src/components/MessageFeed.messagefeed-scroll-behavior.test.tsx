@@ -792,7 +792,7 @@ describe("MessageFeed - scroll behavior", () => {
     rerender(<MessageFeed sessionId={sid} />);
     await flushFeedObservers();
 
-    expect(scrollTopValue).toBe(1160);
+    expect(scrollTopValue).toBe(1148);
     expect(mockScrollTo).not.toHaveBeenCalled();
   });
 
@@ -922,7 +922,7 @@ describe("MessageFeed - scroll behavior", () => {
     rerender(<MessageFeed sessionId={sid} />);
     await flushFeedObservers();
 
-    expect(scrollTopValue).toBe(1160);
+    expect(scrollTopValue).toBe(1148);
     expect(mockScrollTo).not.toHaveBeenCalled();
   });
 
@@ -968,7 +968,7 @@ describe("MessageFeed - scroll behavior", () => {
     rerender(<MessageFeed sessionId={sid} />);
     await flushFeedObservers();
 
-    expect(scrollTopValue).toBe(1160);
+    expect(scrollTopValue).toBe(1148);
   });
 
   it("keeps grouped tool containers visible when in-place tool results expand them", async () => {
@@ -1027,7 +1027,7 @@ describe("MessageFeed - scroll behavior", () => {
     rerender(<MessageFeed sessionId={sid} />);
     await flushFeedObservers();
 
-    expect(scrollTopValue).toBe(1160);
+    expect(scrollTopValue).toBe(1148);
   });
 
   it("follows footer tool progress updates even when the message list is unchanged", async () => {
@@ -1312,7 +1312,7 @@ describe("MessageFeed - scroll behavior", () => {
     rerender(<MessageFeed sessionId={sid} />);
     await flushFeedObservers();
 
-    expect(scrollTopValue).toBe(1320);
+    expect(scrollTopValue).toBe(1308);
   });
 
   it("keeps following when the browser moves the view up because content below shrank", async () => {
@@ -1368,7 +1368,7 @@ describe("MessageFeed - scroll behavior", () => {
     rerender(<MessageFeed sessionId={sid} />);
     await flushFeedObservers();
 
-    expect(scrollTopValue).toBe(1100);
+    expect(scrollTopValue).toBe(1088);
   });
 
   // Lays out a feed whose real content bottom is 1788 (1800 minus the 12 px end slack) in a
