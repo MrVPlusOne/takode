@@ -250,8 +250,10 @@ export interface TranscriptionConfig {
   /** Whether context-aware LLM enhancement is enabled */
   enhancementEnabled: boolean;
   /**
-   * Put the raw transcript into the composer as soon as speech-to-text finishes and replace it with the
-   * cleaned text when the enhancement returns, instead of waiting for both. Off unless the user turns it on.
+   * Put the raw transcript into the text box as soon as speech-to-text finishes and change it into the
+   * cleaned text when the enhancement returns, instead of waiting for both. On unless the user turned it
+   * off: unset means on (the default since Dec 19, 2026). An explicit off is saved as false; before then
+   * unset meant off and an off was not kept.
    */
   showRawTranscriptFirst?: boolean;
   /** Model to use for enhancement (e.g. "gpt-5.4", "gpt-4o") */
@@ -331,6 +333,7 @@ let settings: CompanionSettings = {
     apiKey: "",
     baseUrl: "https://api.openai.com/v1",
     enhancementEnabled: true,
+    showRawTranscriptFirst: true,
     enhancementModel: DEFAULT_TRANSCRIPTION_ENHANCEMENT_MODEL,
     customVocabulary: "",
     enhancementMode: "default",
@@ -490,7 +493,7 @@ function normalizeTranscriptionConfig(raw: Record<string, unknown> | null | unde
       ...(typeof c.testApiKey === "string" && c.testApiKey ? { testApiKey: c.testApiKey } : {}),
       baseUrl: typeof c.baseUrl === "string" ? c.baseUrl : "https://api.openai.com/v1",
       enhancementEnabled: typeof c.enhancementEnabled === "boolean" ? c.enhancementEnabled : true,
-      ...(c.showRawTranscriptFirst === true ? { showRawTranscriptFirst: true } : {}),
+      showRawTranscriptFirst: typeof c.showRawTranscriptFirst === "boolean" ? c.showRawTranscriptFirst : true,
       enhancementModel:
         typeof c.enhancementModel === "string" ? c.enhancementModel : DEFAULT_TRANSCRIPTION_ENHANCEMENT_MODEL,
       customVocabulary: typeof c.customVocabulary === "string" ? c.customVocabulary : "",

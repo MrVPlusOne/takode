@@ -257,7 +257,7 @@ export function SettingsPage({
   const [customSttModel, setCustomSttModel] = useState("");
   const [sttLanguageHints, setSttLanguageHints] = useState<string[]>([]);
   const [transcriptionEnhancement, setTranscriptionEnhancement] = useState(false);
-  const [showRawTranscriptFirst, setShowRawTranscriptFirst] = useState(false);
+  const [showRawTranscriptFirst, setShowRawTranscriptFirst] = useState(true);
   const [enhancementMode, setEnhancementMode] = useState<"default" | "bullet">("default");
   const [transcriptionVocabulary, setTranscriptionVocabulary] = useState("");
   const [enhancementInstructions, setEnhancementInstructions] = useState("");
@@ -302,7 +302,7 @@ export function SettingsPage({
             setCustomSttModel(configuredSttModel);
           }
           setTranscriptionEnhancement(s.transcriptionConfig.enhancementEnabled ?? false);
-          setShowRawTranscriptFirst(s.transcriptionConfig.showRawTranscriptFirst ?? false);
+          setShowRawTranscriptFirst(s.transcriptionConfig.showRawTranscriptFirst ?? true);
           setEnhancementMode(s.transcriptionConfig.enhancementMode ?? "default");
           setTranscriptionVocabulary(s.transcriptionConfig.customVocabulary || "");
           setEnhancementInstructions(s.transcriptionConfig.enhancementInstructions || "");

@@ -1362,7 +1362,7 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
         // Only a browser that can show it asks for it: it puts the text into its draft and swaps in the cleanup.
         if (
           canShowEarlyText &&
-          settings.transcriptionConfig.showRawTranscriptFirst &&
+          settings.transcriptionConfig.showRawTranscriptFirst !== false &&
           (willRunVoiceAppend || willEnhanceDictation) &&
           rawText.trim()
         )

@@ -482,6 +482,7 @@ describe("settings-manager", () => {
       apiKey: "",
       baseUrl: "https://api.openai.com/v1",
       enhancementEnabled: true,
+      showRawTranscriptFirst: true,
       enhancementMode: "default",
       enhancementInstructions: "Always translate into English.",
       enhancementModel: "gpt-5-mini",
@@ -491,13 +492,19 @@ describe("settings-manager", () => {
     });
   });
 
-  it("keeps Show raw transcript first off unless the user turned it on", async () => {
-    // An older settings file has no such field; only an explicit true turns the raw-first display on.
+  it("keeps Show raw transcript first on unless the user turned it off", async () => {
+    // On by default since Dec 19, 2026: a settings file without the field (every file saved before
+    // then by a user who never turned it on) gets it on, and an explicit off survives a reload.
     const base = { apiKey: "", baseUrl: "https://api.openai.com/v1", enhancementEnabled: true, enhancementModel: "m" };
     updateSettings({ transcriptionConfig: base });
     await _flushForTest();
     _resetForTest(settingsPath);
-    expect(getSettings().transcriptionConfig.showRawTranscriptFirst).toBeUndefined();
+    expect(getSettings().transcriptionConfig.showRawTranscriptFirst).toBe(true);
+
+    updateSettings({ transcriptionConfig: { ...base, showRawTranscriptFirst: false } });
+    await _flushForTest();
+    _resetForTest(settingsPath);
+    expect(getSettings().transcriptionConfig.showRawTranscriptFirst).toBe(false);
 
     updateSettings({ transcriptionConfig: { ...base, showRawTranscriptFirst: true } });
     await _flushForTest();
@@ -776,6 +783,7 @@ describe("settings-manager", () => {
       baseUrl: "https://example.invalid/v1",
       customVocabulary: "",
       enhancementEnabled: false,
+      showRawTranscriptFirst: true,
       enhancementMode: "default",
       enhancementInstructions: "",
       enhancementModel: "gpt-4o-mini",

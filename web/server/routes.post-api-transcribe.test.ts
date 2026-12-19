@@ -1156,6 +1156,11 @@ describe("POST /api/transcribe", () => {
     const settingOff = await dictate("voice-early-3", true);
     expect(settingOff.sttComplete.earlyText).toBeUndefined();
     expect(settingOff.enhancing?.earlyText).toBeUndefined();
+
+    // Unset means on: the default since Dec 19, 2026.
+    mockVoiceSettings({ enhancementEnabled: true });
+    const settingUnset = await dictate("voice-early-4", true);
+    expect(settingUnset.sttComplete.earlyText).toBe("ship et");
   });
 
   it("broadcasts request-scoped progress through dictation enhancement", async () => {
