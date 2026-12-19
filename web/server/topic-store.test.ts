@@ -1157,6 +1157,48 @@ describe("topic service", () => {
     expect(injected).toHaveLength(1);
   });
 
+  it("wakes the Scribe once for the unlabelled backlog when the assistant order starts", async () => {
+    // Turned on (Dec 18), everything already waiting sat in Not sorted: unlabelled threads only ride
+    // along with a Scribe's next message, and a quiet leader sends none. Turning it on, or starting
+    // the server with it on, wakes each Scribe once with that backlog, threads included.
+    const { service, injected, store, leader } = await setupService({ assistantOrder: true });
+    const scribe = await enable(service, store, "leader");
+    injected.length = 0;
+    leader.state.leaderYourMove = { "q-2": { note: "Choose a milestone", setAt: Date.now() - DAY } };
+    // On its own, an unlabelled thread wakes nothing.
+    service.changed("leader");
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(injected).toHaveLength(0);
+    service.labelBacklog();
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(injected).toHaveLength(1);
+    expect(injected[0]!.text).toContain(
+      "Threads waiting on the user without a label (label each):\n- q-2: Your move: Choose a milestone",
+    );
+    // Once: still unlabelled after the Scribe's turn, it rides along again rather than waking it.
+    await service.scribeTurnEnded(scribe);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(injected).toHaveLength(1);
+  });
+
+  it("sends nothing for the backlog when nothing waits unlabelled or the assistant order is off", async () => {
+    const on = await setupService({ assistantOrder: true });
+    await enable(on.service, on.store, "leader");
+    on.injected.length = 0;
+    on.service.labelBacklog();
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(on.injected).toHaveLength(0);
+    vi.useRealTimers();
+
+    const off = await setupService();
+    await enable(off.service, off.store, "leader");
+    off.injected.length = 0;
+    off.leader.state.leaderYourMove = { "q-2": { note: "Choose a milestone", setAt: Date.now() - DAY } };
+    off.service.labelBacklog();
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(off.injected).toHaveLength(0);
+  });
+
   it("leaves the Scribe out of labelling while the assistant order is off", async () => {
     // Off (the default), the Scribe works as before the assistant order: a question wakes nothing,
     // and a result's message asks for its Home line and mark only.

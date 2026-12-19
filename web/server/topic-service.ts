@@ -240,6 +240,8 @@ export class TopicService {
   private viewed = new Map<string, Set<string>>();
   /** Per leader: when each item waiting on the user was last listed for a label (`scribeLabelAsks`). */
   private labelAsked = new Map<string, Map<string, number>>();
+  /** Leaders whose waiting items wake their Scribe once, unlabelled threads too (`labelBacklog`). */
+  private backlog = new Set<string>();
   /**
    * Per leader: the message its Scribe stopped on again after a reminder (shown in its status), until
    * a later finished turn leaves nothing of it or a new message goes.
@@ -647,6 +649,22 @@ export class TopicService {
     if (this.store.loaded && this.store.isLeaderEnabled(leaderId)) this.schedule(leaderId, "leader");
   }
 
+  /**
+   * The assistant order was turned on, or the server started with it on: every leader's Scribe is
+   * woken once with everything of its leader that waits on the user without a label. Otherwise only
+   * new questions wake a Scribe and unlabelled threads ride along with its next message, so a quiet
+   * leader's backlog would stay unsorted until that leader has news. Paced like other leader news,
+   * which also leaves Scribes restarting for the new brief time to come back.
+   */
+  labelBacklog(): void {
+    if (!this.deps.assistantOrder?.() || !this.store.loaded) return;
+    for (const leader of this.deps.listLeaders()) {
+      if (leader.archived || !this.store.isLeaderEnabled(leader.sessionId)) continue;
+      this.backlog.add(leader.sessionId);
+      this.schedule(leader.sessionId, "leader");
+    }
+  }
+
   /** The leader filed a quest under a topic: its Scribe hears about it promptly. */
   leaderActivity(leaderId: string): void {
     this.schedule(leaderId, "leader");
@@ -915,10 +933,15 @@ export class TopicService {
       const news = topics.some(
         (topic) => viewed?.has(topic.id) || topic.events.some((event) => eventTiming(event.kind) !== "ride"),
       );
-      // A new question, or an item the user keeps putting off, is news; threads without a label ride along.
+      // A new question, or an item the user keeps putting off, is news; threads without a label ride
+      // along, except in the backlog the assistant order starts with.
       const labelNews =
-        !!labelAsks.content && (labelAsks.content.questions.length > 0 || labelAsks.content.again.length > 0);
-      if (!news && !results.length && !labelNews) return this.nothingDue(leaderId);
+        !!labelAsks.content &&
+        (this.backlog.has(leaderId) || labelAsks.content.questions.length > 0 || labelAsks.content.again.length > 0);
+      if (!news && !results.length && !labelNews) {
+        this.backlog.delete(leaderId);
+        return this.nothingDue(leaderId);
+      }
       if ((this.dueAt.get(leaderId) ?? 0) > this.now()) return "waiting";
     }
     const text = updateMessage(
@@ -974,6 +997,7 @@ export class TopicService {
     this.store.setElsewhereSeen(leaderId, this.now());
     for (const key of labelAsks.keys) asked.set(key, this.now());
     this.labelAsked.set(leaderId, asked);
+    this.backlog.delete(leaderId);
     this.store.markThreadsSortAsked(settledThreads.map((thread) => thread.id));
     this.store.markThreadsNameAsked(newThreads.map((thread) => thread.id));
     this.store.markThreadsJoinChecked(joinChecks.map((thread) => thread.id));

@@ -1659,6 +1659,8 @@ export function createSettingsRoutes(ctx: RouteContext) {
         ?.restartScribes()
         .catch((error) => console.warn("[settings] Restarting Scribes for the new context limit failed:", error));
     }
+    // What already waits on the user gets its labels now rather than with each leader's next news.
+    if (assistantOrderChanged && settings.assistantOrderEnabled) getTopicService()?.labelBacklog();
     if (normalizedServerSlug !== undefined && typeof launcher.setServerSlug === "function") {
       launcher.setServerSlug(settings.serverSlug);
     }

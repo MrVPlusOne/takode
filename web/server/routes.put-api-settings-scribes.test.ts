@@ -542,9 +542,11 @@ describe("PUT /api/settings: Scribes and the assistant order", () => {
 
   it("turns the assistant order on for every browser and restarts Scribes to add their labelling", async () => {
     // One setting turns on both the Scribes' labelling (part of their brief, read at start) and the
-    // lists' order: running Scribes restart, and every browser hears the change.
+    // lists' order: running Scribes restart, are woken to label what already waits, and every
+    // browser hears the change.
     const restartScribes = vi.fn(async () => {});
-    setTopicService({ restartScribes } as unknown as TopicService);
+    const labelBacklog = vi.fn();
+    setTopicService({ restartScribes, labelBacklog } as unknown as TopicService);
     const update = vi.mocked(settingsManager.updateSettings);
     const saved = update.getMockImplementation()!;
     update.mockImplementationOnce((patch) => ({ ...saved(patch), assistantOrderEnabled: true }));
@@ -557,6 +559,7 @@ describe("PUT /api/settings: Scribes and the assistant order", () => {
     expect(await res.json()).toMatchObject({ assistantOrderEnabled: true });
     expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ assistantOrderEnabled: true }));
     expect(restartScribes).toHaveBeenCalledTimes(1);
+    expect(labelBacklog).toHaveBeenCalledTimes(1);
     expect(bridge.broadcastGlobal).toHaveBeenCalledWith({ type: "settings_updated", assistantOrderEnabled: true });
     setTopicService(null);
 

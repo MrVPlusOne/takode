@@ -1692,11 +1692,13 @@ const websocketHandlers: WebSocketHandler<SocketData> = {
 
 // Archive the page writers of the retired one-per-space design and Scribes of archived leaders, now
 // that sessions can be archived, ask Scribes whose pages predate the current page format to rewrite
-// them, and give topics to leaders that have none.
+// them, give topics to leaders that have none, and (with the assistant order on) have Scribes label
+// what waits on the user, since which items they were asked about is not kept across restarts.
 void archiveScribesOfArchivedLeaders(launcher)
   .then(() => topicService.retireLegacyWriters())
   .then(() => topicService.askOutdatedScribes())
   .then(() => topicService.startLeaderTopics())
+  .then(() => topicService.labelBacklog())
   .catch((error) => console.error("[library-topics] Startup work failed:", error));
 void archiveRetiredSideChats(launcher);
 
