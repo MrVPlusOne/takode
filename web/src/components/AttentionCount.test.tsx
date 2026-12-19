@@ -29,6 +29,8 @@ vi.mock("../api/topics.js", async (importOriginal) => {
   };
 });
 
+import { buildThreadMonitoringProjection } from "../../server/thread-monitoring-projection.js";
+import { THREAD_MONITORING_PROJECTION } from "../../shared/thread-monitoring.js";
 import { useStore } from "../store.js";
 import type { SessionNotification } from "../types.js";
 import { resetRememberedFoldsForTest } from "../utils/remembered-folds.js";
@@ -162,8 +164,41 @@ describe("SidebarMenuGroup", () => {
     const card = screen.getByTestId("threads-dropdown");
     expect(within(card).getByTestId("threads-caught-up")).toBeInTheDocument();
     fireEvent.click(within(card).getByTestId("threads-backlog-toggle"));
-    expect(within(card).getByTestId("threads-backlog-toggle")).toHaveTextContent("1 muted");
+    expect(within(card).getByTestId("threads-backlog-toggle")).toHaveTextContent("Set aside: 1 muted");
     expect(within(card).getByText("Muted: Confirm rollback plan")).toBeInTheDocument();
+  });
+});
+
+describe("Notify Me threads without a result", () => {
+  // Jiayi (Dec 19): tracking lasts until Stop tracking, so these never cleared from the Threads list;
+  // a new result shows as an ordinary waiting thread, so nothing of them needs the count or the line.
+  it("are neither counted nor listed: with only those, there is no bell", () => {
+    useStore.setState({
+      sdkSessions: [{ sessionId: "leader", state: "connected", cwd: "/repo", createdAt: 1, name: "Leader" }] as never,
+    });
+    useStore.getState().applySyncedProjectionSnapshot({
+      projection: THREAD_MONITORING_PROJECTION,
+      key: "leader",
+      generation: "attention-count-test",
+      revision: 1,
+      value: buildThreadMonitoringProjection({
+        state: {
+          leaderOpenThreadTabs: {
+            version: 1,
+            orderedOpenThreadKeys: ["q-1"],
+            closedThreadTombstones: [],
+            updatedAt: 0,
+          },
+          threadMonitoring: {
+            revision: 1,
+            alertVersion: 1,
+            threads: { "q-1": { trackedAt: 10, afterHistoryIndex: 0, pending: null } },
+          },
+        },
+      }),
+    });
+    renderTopBarCount();
+    expect(screen.queryByTestId("attention-list-button")).not.toBeInTheDocument();
   });
 });
 

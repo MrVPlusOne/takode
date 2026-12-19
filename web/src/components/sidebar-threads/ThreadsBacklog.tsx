@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useGlobalNeedsInputEntries } from "../../hooks/useGlobalNeedsInputEntries.js";
-import { openAttentionItem, useTrackedNotifyMeEntries } from "../../hooks/useNextAttention.js";
+import { openAttentionItem } from "../../hooks/useNextAttention.js";
 import { useAttentionThreadTitles } from "../../hooks/useAttentionThreadTitles.js";
 import { useStore } from "../../store.js";
 import { attentionItemMenuItems } from "../../utils/attention-item-menu.js";
@@ -11,24 +11,24 @@ import { useRememberedFold } from "../../utils/remembered-folds.js";
 import { useYourMoves, yourMoveMenuItems } from "../../utils/your-move.js";
 import { ContextMenu, type ContextMenuItem } from "../ContextMenu.js";
 import { NextChevron } from "../AttentionKind.js";
-import { useNotifyMeSummary } from "../NotifyMe.js";
 import { formatSnoozeUntil } from "../RemindLaterChoices.js";
 import { WaitingEndLine, ThreadRowButton, waitingThreadRow } from "./ThreadsList.js";
 import type { LeaderThreadsInput, ThreadRow } from "./SidebarThreadsMode.js";
 
-/** What the line counts: muted questions, snoozed ones and reminders, and tracked threads without a result. */
+/** What the line counts: muted questions, and snoozed questions, reminders and Your moves. */
 export interface ThreadsBacklogCounts {
   muted: number;
   snoozed: number;
-  tracked: number;
 }
 
 /**
- * The muted, snoozed and tracked part of the attention list, as one quiet line under what waits
- * (`backlogLabel`), only while it holds something; it unfolds in place into
- * thread rows. Kept from the old top-bar list (Dec 19): a muted question still holds up its agent
- * and must stay findable across sessions, and a session's own Next chip hides when it has only
- * tracked or snoozed items. None of it counts or comes up with Next until it is active again.
+ * The muted and snoozed part of the attention list, as one quiet line under what waits
+ * (`backlogLabel`), only while it holds something; it unfolds in place into thread rows. Kept from
+ * the old top-bar list (Dec 19): a muted question still holds up its agent and must stay findable
+ * across sessions, and a session's own Next chip hides when it has only snoozed items. None of it
+ * counts or comes up with Next until it is active again. Threads Notify Me watches without a result
+ * are not listed (Jiayi, Dec 19: tracking costs nothing and lasts until Stop tracking, so they never
+ * cleared; a new result shows as an ordinary waiting thread anyway).
  */
 export function ThreadsBacklog({
   owners,
@@ -44,11 +44,7 @@ export function ThreadsBacklog({
   endLine: boolean;
 }) {
   const { mutedEntries } = useGlobalNeedsInputEntries();
-  const notifyMe = useNotifyMeSummary();
   const [folded, toggle] = useRememberedFold("threads:backlog", true);
-  // Pending results are a subset of tracked threads, and already in the list above.
-  const waitingTracked = notifyMe.tracked - notifyMe.pending;
-  const trackedEntries = useTrackedNotifyMeEntries(!folded && waitingTracked > 0, notifyMe.signature);
   const reminderSource = useStore(
     useShallow((s) => ({
       sdkSessions: s.sdkSessions,
@@ -64,10 +60,9 @@ export function ThreadsBacklog({
       mutedEntries.filter((entry) => entry.notification.snoozedUntil !== undefined).length +
       reminders.length +
       yourMoveSnoozed.length,
-    tracked: Math.max(0, waitingTracked),
   };
   const items = useMemo(() => {
-    const backlog = buildAttentionBacklog({ muted: mutedEntries, tracked: trackedEntries, reminders });
+    const backlog = buildAttentionBacklog({ muted: mutedEntries, tracked: [], reminders });
     const marks: NextAttentionItem[] = yourMoveSnoozed.map((mark) => ({
       kind: "your-move",
       mark,
@@ -77,8 +72,8 @@ export function ThreadsBacklog({
       label: mark.note,
       timestamp: mark.setAt,
     }));
-    return [...backlog.muted, ...backlog.reminders, ...marks, ...backlog.tracked];
-  }, [mutedEntries, trackedEntries, reminders, yourMoveSnoozed]);
+    return [...backlog.muted, ...backlog.reminders, ...marks];
+  }, [mutedEntries, reminders, yourMoveSnoozed]);
   const titles = useAttentionThreadTitles(items);
   const sdkSessions = useStore((s) => s.sdkSessions);
   const [menu, setMenu] = useState<{ item: NextAttentionItem; x: number; y: number } | null>(null);
@@ -99,7 +94,7 @@ export function ThreadsBacklog({
     });
   }, [folded, items, owners, leaders, titles]);
 
-  const total = counts.muted + counts.snoozed + counts.tracked;
+  const total = counts.muted + counts.snoozed;
   if (total === 0) return null;
   const label = backlogLabel(counts);
   return (
@@ -139,22 +134,15 @@ export function ThreadsBacklog({
 
 /** The line's hover text: what it holds and why none of it counts. */
 const BACKLOG_EXPLAINED =
-  "what is set aside: questions you muted or snoozed, and threads Notify Me watches that have no result yet. None of it counts or comes up with Next until it is back.";
+  "what you set aside: questions you muted or snoozed, and threads and Your moves you asked to be reminded of later. None of it counts or comes up with Next until it is back.";
 
 /**
- * The line's words, saying what it holds (Jiayi, Dec 19: "Tracked 10" didn't say what it was): with
- * only watched threads "Notify Me · 10 waiting for a result", else each part short, as
- * "2 muted · 1 snoozed · 10 Notify Me waiting".
+ * The line's words, saying what it holds (Jiayi, Dec 19: "Tracked 10" didn't say what it was), as
+ * "Set aside: 2 muted · 1 snoozed".
  */
-export function backlogLabel({ muted, snoozed, tracked }: ThreadsBacklogCounts): string {
-  if (muted === 0 && snoozed === 0) return `Notify Me · ${tracked} waiting for a result`;
-  return [
-    muted > 0 && `${muted} muted`,
-    snoozed > 0 && `${snoozed} snoozed`,
-    tracked > 0 && `${tracked} Notify Me waiting`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+export function backlogLabel({ muted, snoozed }: ThreadsBacklogCounts): string {
+  const parts = [muted > 0 && `${muted} muted`, snoozed > 0 && `${snoozed} snoozed`].filter(Boolean);
+  return `Set aside: ${parts.join(" · ")}`;
 }
 
 /** The second line of a backlog row: why it is here and, when snoozed, when it comes back. */
@@ -168,10 +156,10 @@ function backlogNote(item: NextAttentionItem): string {
     return item.mark.snoozedUntil !== undefined
       ? `Your move, back ${formatSnoozeUntil(item.mark.snoozedUntil)}`
       : `Your move: ${item.mark.note}`;
-  return "Notify Me: no result yet";
+  return item.label;
 }
 
-/** A backlog row's actions: Unmute or Cancel snooze, Change or Cancel reminder, Stop tracking, Dismiss. */
+/** A backlog row's actions: Unmute or Cancel snooze, Change or Cancel reminder, Dismiss. */
 function backlogMenuItems(item: NextAttentionItem): ContextMenuItem[] {
   if (item.kind === "your-move") return yourMoveMenuItems(item.sessionId, item.mark.threadKey);
   return attentionItemMenuItems(item);

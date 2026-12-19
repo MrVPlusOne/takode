@@ -311,7 +311,7 @@ const SESSION_NODE = {
   leader: { id: "playground-attention-other", name: "Codex login refresh", sessionNum: 2855 },
 } as unknown as RecentSessionNode;
 
-/** Rows of the Threads list: a thread with two questions, a session that is no leader's, a quiet tracked one. */
+/** Rows of the Threads list: a thread with two questions, a session that is no leader's, a quiet muted one. */
 const THREAD_ROWS: { row: ThreadRow; step?: string; second?: boolean }[] = [
   {
     row: {
@@ -350,7 +350,7 @@ const THREAD_ROWS: { row: ThreadRow; step?: string; second?: boolean }[] = [
       threadKey: "q-2416",
       questId: "q-2416",
       title: QUEST_TITLES["q-2416"]!,
-      label: "Notify Me: no result yet",
+      label: "Muted: Restart now or after the landing?",
       counts: { permission: 0, unread: 0, running: 0 },
       group: "idle",
       at: 0,
@@ -481,17 +481,17 @@ export function PlaygroundNextAttentionSection() {
     <PlaygroundSectionGroup groupId="overview">
       <Section
         title="Attention List, Phone Top Bar and Desktop Navigation"
-        description="What needs the user across sessions is one list, the sessions panel's Threads view: every thread something waits on the user in first (one row per thread, in the attention order and, with the Assistant Order setting, its lanes), a quiet folded line for muted, snoozed and tracked threads, then a line and every other thread. A count opens that same list as a card under it, alone: beside ≡ while the desktop panel is closed or folded, in the panel's view row while it shows Spaces or Recent, at the top bar's right on phones, and nowhere while the docked panel already shows Threads. The count is the bell and one number in one colour: while a question waits it counts the threads with a question (amber), otherwise every waiting thread (red when an urgent answer leads, blue for results, plain for Your move only); with only muted, snoozed or tracked things it is a quiet bell. A row opens its thread at what waits there; with two questions in one thread its count opens the second. Right-click or long-press a row for the actions of what waits there (Mute, Cancel snooze, Acknowledge, Stop tracking, Dismiss a Your move), then Not now and Bring to top, then the thread's own. The Next Item Across Sessions shortcut walks the same order. Each session's Next chip keeps its own list of that session (below). On desktop the sidebar header carries Back and Forward, which walk browser history and fade when there is no step, and Recently viewed, which lists the sessions and leader tabs viewed in this browser, newest first."
+        description="What needs the user across sessions is one list, the sessions panel's Threads view: every thread something waits on the user in first (one row per thread, in the attention order and, with the Assistant Order setting, its lanes), a quiet folded Set aside line for muted and snoozed threads, then a line and every other thread. A count opens that same list as a card under it, alone: beside ≡ while the desktop panel is closed or folded, in the panel's view row while it shows Spaces or Recent, at the top bar's right on phones, and nowhere while the docked panel already shows Threads. The count is the bell and one number in one colour: while a question waits it counts the threads with a question (amber), otherwise every waiting thread (red when an urgent answer leads, blue for results, plain for Your move only); with only muted or snoozed things it is a quiet bell. A row opens its thread at what waits there; with two questions in one thread its count opens the second. Right-click or long-press a row for the actions of what waits there (Mute, Cancel snooze, Acknowledge, Stop tracking, Dismiss a Your move), then Not now and Bring to top, then the thread's own. The Next Item Across Sessions shortcut walks the same order. Each session's Next chip keeps its own list of that session (below). On desktop the sidebar header carries Back and Forward, which walk browser history and fade when there is no step, and Recently viewed, which lists the sessions and leader tabs viewed in this browser, newest first."
       >
         <div className="grid gap-4" data-testid="playground-next-attention">
-          <Card label="Attention count (the bell and one number in one colour: amber counts threads with a question, red leads with an urgent answer, blue counts every waiting thread, plain for Your move only; the bell alone when only muted, snoozed or tracked things remain). Joined to ≡ on desktop, on its own in the panel's view row, and the phone's larger square">
+          <Card label="Attention count (the bell and one number in one colour: amber counts threads with a question, red leads with an urgent answer, blue counts every waiting thread, plain for Your move only; the bell alone when only muted or snoozed things remain). Joined to ≡ on desktop, on its own in the panel's view row, and the phone's larger square">
             <div className="space-y-2">
               <CountStates cell />
               <CountStates />
               <CountStates compact />
             </div>
           </Card>
-          <Card label="Threads list rows: two questions in one thread (the count opens the second), a session that is no leader's, and a tracked thread in the folded backlog">
+          <Card label="Threads list rows: two questions in one thread (the count opens the second), a session that is no leader's, and a muted one in the folded Set aside line">
             <div className="w-[300px] space-y-0.5 rounded-xl border border-cc-border bg-cc-sidebar p-1.5">
               {THREAD_ROWS.map(({ row, step, second }) => (
                 <ThreadRowButton

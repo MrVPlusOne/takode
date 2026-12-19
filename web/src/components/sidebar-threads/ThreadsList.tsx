@@ -57,7 +57,7 @@ export function useRouteThread(): string {
 /**
  * The one attention list: every leader's threads, those something waits on the user in first (one
  * row per thread, in the attention queue's order and, with the Assistant Order setting, its lanes),
- * a quiet line for what is muted, snoozed or tracked, then a line and every other thread, the one
+ * a quiet line for what is muted or snoozed, then a line and every other thread, the one
  * the user last dealt with first. The sessions panel's Threads view shows it docked (`panel`); the
  * attention count drops it down as a card on its own (`card`, Jiayi, Dec 19: like a dropdown menu,
  * without the panel's search and other buttons), where its rows hold still while it is open and it
@@ -166,7 +166,7 @@ export function ThreadsList({
   const hoveredEntry =
     hoverCard.hovered && !menu ? shown.find((entry) => entry.row.key === hoverCard.hovered!.key) : undefined;
   const hoveredRow = hoveredEntry?.row;
-  // What is muted, snoozed or tracked, folded into one quiet line under what waits.
+  // What is muted or snoozed, folded into one quiet line under what waits.
   const backlog = (endLine: boolean) => (
     <ThreadsBacklog owners={owners} leaders={leaders} onOpen={leave} endLine={endLine} />
   );

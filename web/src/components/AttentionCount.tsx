@@ -26,7 +26,6 @@ import { buildSidebarVisibleSessions } from "../utils/sidebar-visible-sessions.j
 import { useYourMoves } from "../utils/your-move.js";
 import { BellIcon, attentionTone } from "./AttentionKind.js";
 import { createPortal } from "./conversation-portal.js";
-import { useNotifyMeSummary } from "./NotifyMe.js";
 import { useSplitWidth } from "./SplitHandle.js";
 import { useThreadsModeData } from "./sidebar-threads/SidebarThreadsMode.js";
 import { ThreadsList } from "./sidebar-threads/ThreadsList.js";
@@ -115,7 +114,7 @@ function useStoreThreadOwners() {
 /** What the count shows, and the cues a new question or result plays. */
 export interface ThreadsCountState {
   count: AttentionThreadCount | null;
-  /** Something is muted, snoozed or tracked: with nothing else, a quiet bell without a number. */
+  /** Something is muted or snoozed: with nothing else, a quiet bell without a number. */
   backlog: boolean;
   questionCue: number;
   countCue: number;
@@ -126,10 +125,9 @@ export function useThreadsCount(): ThreadsCountState {
   const owners = useStoreThreadOwners();
   const count = useMemo(() => attentionThreadCount(byType, owners), [byType, owners]);
   const { mutedEntries } = useGlobalNeedsInputEntries();
-  const notifyMe = useNotifyMeSummary();
   const reminders = useStore((s) => collectThreadReminders(s).length);
   const { snoozed } = useYourMoves();
-  const backlog = mutedEntries.length > 0 || notifyMe.tracked > notifyMe.pending || reminders > 0 || snoozed.length > 0;
+  const backlog = mutedEntries.length > 0 || reminders > 0 || snoozed.length > 0;
   // Something new plays a brief cue (Jiayi, Nov 3): a new question rings the bell; more results pop
   // the number. A thread becoming the user's move counts but stays quiet.
   const newestAt = (items: readonly { timestamp: number }[]) => Math.max(0, ...items.map((item) => item.timestamp));
@@ -270,8 +268,8 @@ function ThreadsCountControl({
 /**
  * The count's look, separate so the Playground can show its states: the attention bell and one
  * number, both in one colour (amber while a question waits, red for an urgent answer, blue for
- * results, the plain text colour for a Your move), or the bell alone, quiet, when only muted, snoozed
- * or tracked things remain. The bell keeps it recognisable as the attention bell it replaced (Jiayi,
+ * results, the plain text colour for a Your move), or the bell alone, quiet, when only muted or
+ * snoozed things remain. The bell keeps it recognisable as the attention bell it replaced (Jiayi,
  * Dec 19: a bare number says nothing, least of all to someone who knew the old bell). `cell`: the
  * half of the control joined to ≡; otherwise a square of its own, as the phone's top bar buttons.
  */
