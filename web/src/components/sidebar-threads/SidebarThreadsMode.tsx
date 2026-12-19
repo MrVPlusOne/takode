@@ -6,7 +6,6 @@ import type { LeaderThreadTabsProjectionTab } from "../../../shared/leader-threa
 import { isTopicViewKey } from "../../../shared/topic-thread-key.js";
 import { useNextAttention } from "../../hooks/useNextAttention.js";
 import { useDesktopShellLayout } from "../../hooks/useDesktopShellLayout.js";
-import { putOffAttentionItem } from "../../api/attention.js";
 import { ATTENTION_LANE_TITLE, type AttentionLane } from "../../../shared/attention-order.js";
 import type { AssistantPlace } from "../../utils/assistant-attention.js";
 import { useStore } from "../../store.js";
@@ -46,6 +45,7 @@ import {
   threadOfAttention,
   threadRowKey,
   useHeldThreadEntries,
+  useOpenRowHeld,
   type ThreadListEntry,
 } from "./assistant-thread-order.js";
 
@@ -430,7 +430,7 @@ export function SidebarThreadsMode({
    */
   sessionRowProps?: CommonSessionItemProps;
 }) {
-  const { queue, byType, mode, assistant } = useNextAttention();
+  const { queue, byType, mode, assistant, open: openAttentionItem } = useNextAttention();
   const assistantOrder = mode === "assistant";
   const questKeys = useMemo(
     () =>
@@ -465,17 +465,25 @@ export function SidebarThreadsMode({
   const [pointerInside, setPointerInside] = useState(false);
   const desktop = useDesktopShellLayout();
   const panelOpen = useStore((state) => state.sidebarOpen);
-  const held = useHeldThreadEntries(entries, assistantOrder && (pointerInside || !!menu || (!desktop && panelOpen)));
+  const routeThread = useRouteThread();
+  const used = useHeldThreadEntries(entries, assistantOrder && (pointerInside || !!menu || (!desktop && panelOpen)));
+  // The open thread's row stays put until the user leaves it.
+  const held = useOpenRowHeld(
+    used,
+    assistantOrder && currentSessionId && routeThread ? threadRowKey(currentSessionId, routeThread) : null,
+  );
   const [allIdle, setAllIdle] = useState(false);
   const idle = held.filter((entry) => !entry.lane && entry.row.group === "idle");
   const shown = allIdle
     ? held
     : held.filter((entry) => entry.lane || entry.row.group !== "idle" || idle.indexOf(entry) < IDLE_SHOWN);
-  const routeThread = useRouteThread();
-  const open = (leaderId: string, threadKey: string, event: MouseEvent) => {
-    // Main named outright: a bare leader address restores the thread viewed last, not Home.
+  const open = (leaderId: string, threadKey: string, event: MouseEvent, item?: NextAttentionItem) => {
+    // A row something waits in opens at it (the question, the first unread result), as the attention
+    // list does. Main named outright: a bare leader address restores the thread viewed last, not Home.
     const plain = () =>
-      navigateToSessionThread(leaderId, threadKey, false, leaderId, { preserveMainThreadRoute: true });
+      item
+        ? openAttentionItem(item)
+        : navigateToSessionThread(leaderId, threadKey, false, leaderId, { preserveMainThreadRoute: true });
     handleOpenInSideClick(event, () => openInSideOnScreen({ kind: "conversation", threadKey, leaderId }), plain) ||
       plain();
     onOpened();
@@ -502,7 +510,7 @@ export function SidebarThreadsMode({
           x={menu.x}
           y={menu.y}
           items={threadListRowMenuItems({
-            ...(menu.place?.ref ? { onNotNow: () => putOffPlace(menu.place!) } : {}),
+            ...(menu.place ? { place: menu.place } : {}),
             leaderId: menu.row.leader.leader.id,
             threadKey: menu.row.threadKey,
             ...(menu.row.questId ? { questId: menu.row.questId } : {}),
@@ -552,7 +560,7 @@ export function SidebarThreadsMode({
                         current={row.leader.leader.id === currentSessionId && routeThread === row.threadKey}
                         onOpen={(event) => {
                           hoverCard.close();
-                          open(row.leader.leader.id, row.threadKey, event);
+                          open(row.leader.leader.id, row.threadKey, event, entry.item);
                         }}
                         onOpenMenu={(x, y) => setMenu({ row, ...(entry.place ? { place: entry.place } : {}), x, y })}
                         onHoverStart={(rect) => hoverCard.start(row.key, rect)}
@@ -629,13 +637,6 @@ function attentionRowOf(
 }
 
 /** Not now on a thread's first place in the attention list: it goes behind the rest of its lane. */
-function putOffPlace(place: AssistantPlace): void {
-  if (!place.ref) return;
-  putOffAttentionItem(place.ref.sessionId, place.ref.ref).catch((error) =>
-    console.warn("[attention] Not now failed:", error),
-  );
-}
-
 /** A lane's name over its first thread, small and quiet, with a hairline to the row's end. */
 function LaneLabel({ lane }: { lane: AttentionLane }) {
   return (

@@ -65,7 +65,15 @@ export interface UpdateContent {
    * the user's Needs attention list (`takode scribe triage`).
    */
   waiting?: {
-    questions: Array<{ ref: string; thread: string; summary: string; prompts: string[]; context?: string }>;
+    questions: Array<{
+      ref: string;
+      thread: string;
+      summary: string;
+      prompts: string[];
+      context?: string;
+      /** What the leader's board says: "pauses q-N" (the quest waits on the answer) or "open in q-N". */
+      board?: string;
+    }>;
     threads: Array<{ ref: string; what: string }>;
     again: Array<{ ref: string; why: string; label?: string }>;
   };
@@ -234,6 +242,12 @@ function resultLines(thread: NonNullable<UpdateContent["results"]>[number]): str
 }
 
 /** What waits on the user to label, by ref (see Sorting what waits on the user in the brief). */
+/** The board's fact about a question, for its `waits`: pausing a quest means an agent waits on it. */
+function boardLine(board: string): string {
+  if (board.startsWith("pauses ")) return `${board.slice(7)} is paused until the user answers (waits: agent)`;
+  return `${board.slice(8)} goes on while it is open`;
+}
+
 function waitingLines(waiting: NonNullable<UpdateContent["waiting"]>): string[] {
   const lines: string[] = [];
   if (waiting.questions.length) {
@@ -241,6 +255,7 @@ function waitingLines(waiting: NonNullable<UpdateContent["waiting"]>): string[] 
     for (const question of waiting.questions) {
       lines.push(`- ${question.ref} in ${question.thread}: ${question.summary}`);
       for (const prompt of question.prompts) lines.push(`  - ${prompt}`);
+      if (question.board) lines.push(`  Board: ${boardLine(question.board)}`);
       if (question.context) lines.push(`  Context: ${question.context}`);
     }
   }

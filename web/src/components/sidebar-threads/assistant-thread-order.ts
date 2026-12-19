@@ -19,6 +19,8 @@ export interface ThreadListEntry<Row> {
   lane?: AttentionLane;
   /** Its first place in the attention list: the Scribe's label and where a Not now goes. */
   place?: AssistantPlace;
+  /** That place's first item: opening the row opens it, at the ask, as the attention list does. */
+  item?: NextAttentionItem;
 }
 
 /**
@@ -56,7 +58,7 @@ export function assistantThreadEntries<Row extends { key: string }>(
     const row = key ? byKey.get(key) : undefined;
     if (!row || waiting.has(row.key)) continue;
     const place = assistant.places.get(attentionPlaceKey(item));
-    waiting.set(row.key, { row, ...(place ? { lane: place.lane, place } : {}) });
+    waiting.set(row.key, { row, item, ...(place ? { lane: place.lane, place } : {}) });
   }
   return [...waiting.values(), ...rows.filter((row) => !waiting.has(row.key)).map((row) => ({ row }))];
 }
@@ -107,4 +109,30 @@ export function useHeldThreadEntries<Row extends { key: string }>(
   }
   held.current ??= entries;
   return holdThreadEntries(entries, held.current);
+}
+
+/**
+ * `entries` with the row of the thread the user has open (`openKey`) kept where it stood when they
+ * opened it, lane included, until they leave it: reading its results or putting it off never moves
+ * the row under them while they are in it.
+ */
+export function useOpenRowHeld<Row extends { key: string }>(
+  entries: ThreadListEntry<Row>[],
+  openKey: string | null,
+): ThreadListEntry<Row>[] {
+  const pinned = useRef<{ key: string; index: number; lane: AttentionLane } | null>(null);
+  if (pinned.current?.key !== openKey) {
+    // Where it stands as the user opens it; the row they leave goes back to its own place.
+    const index = openKey ? entries.findIndex((entry) => entry.row.key === openKey) : -1;
+    const lane = index >= 0 ? entries[index]!.lane : undefined;
+    // Only a row something waits in can move under the user; until the list knows it (still loading), none is held.
+    pinned.current = openKey && lane ? { key: openKey, index, lane } : null;
+  }
+  const pin = pinned.current;
+  const at = pin ? entries.findIndex((entry) => entry.row.key === pin.key) : -1;
+  if (!pin || at < 0) return entries;
+  const { lane: _lane, ...live } = entries[at]!;
+  const result = entries.filter((_, index) => index !== at);
+  result.splice(Math.min(pin.index, result.length), 0, { ...live, lane: pin.lane });
+  return result;
 }

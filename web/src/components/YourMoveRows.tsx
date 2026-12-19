@@ -1,11 +1,13 @@
+import { useRef } from "react";
 import type { LeaderProfilePortrait } from "../../shared/leader-profile-portraits.js";
 import type { YourMoveMark } from "../../shared/your-move.js";
 import { isTopicViewKey } from "../../shared/topic-thread-key.js";
 import { dismissYourMove } from "../api/your-move.js";
 import type { AttentionThreadTitles } from "../hooks/useAttentionThreadTitles.js";
-import { LEADER_LOG_LABEL, MAIN_THREAD_KEY } from "../utils/thread-projection.js";
+import { LEADER_LOG_LABEL, MAIN_THREAD_KEY, normalizeThreadKey } from "../utils/thread-projection.js";
+import { AttentionLaterControl, useAskLook } from "./AttentionLaterControl.js";
 import { yourMoveMenuItems, type YourMoveItem } from "../utils/your-move.js";
-import { AttentionRowButton, NextMark, withNotNow } from "./AttentionItemRows.js";
+import { AttentionRowButton, NextMark, withPlaceActions } from "./AttentionItemRows.js";
 import { YourMoveBadge, YourMoveIcon, waitedText } from "./AttentionKind.js";
 import { assistantRowParts, type AssistantRowInfo } from "./AttentionAssistantParts.js";
 import { ContextMenu, useMenuButton } from "./ContextMenu.js";
@@ -51,14 +53,14 @@ export function YourMoveRow({
     snoozed ? `back ${formatSnoozeUntil(item.snoozedUntil!)}` : `waiting ${waitedText(Date.now() - item.setAt)}`,
   ].filter(Boolean);
   const parts = assistantRowParts(assist);
-  if (parts.by) meta.push(parts.by);
+  if (parts.extra) meta.push(parts.extra);
   return (
     <div className="flex items-stretch" data-testid="your-move-row">
       <div className="min-w-0 flex-1">
         <AttentionRowButton
           name={`${name}: ${item.note}`}
           onOpen={() => onOpen(item)}
-          menuItems={() => withNotNow(yourMoveMenuItems(item.sessionId, item.threadKey), assist?.onNotNow)}
+          menuItems={() => withPlaceActions(yourMoveMenuItems(item.sessionId, item.threadKey), assist)}
           isNext={isNext}
           testId="your-move-row-open"
           kind="your-move"
@@ -169,8 +171,13 @@ export function YourMoveStatusChip({
 }) {
   const { menu, toggle, close } = useMenuButton();
   const snoozed = mark.snoozedUntil !== undefined && mark.snoozedUntil > Date.now();
+  const chipRef = useRef<HTMLDivElement>(null);
+  const askRef = normalizeThreadKey(threadKey);
+  // In the assistant order: the chip's look (after Bring to top) and Not now beside Dismiss.
+  useAskLook(chipRef, { leaderId: sessionId, askRef, active: !snoozed });
   return (
     <div
+      ref={chipRef}
       className="inline-flex max-w-full items-stretch rounded-full border border-cc-border/60 bg-cc-card/70 text-[11px] leading-tight shadow-[0_8px_20px_rgba(0,0,0,0.18)]"
       data-thread-status-chip="your-move"
       data-testid="your-move-status-chip"
@@ -196,6 +203,9 @@ export function YourMoveStatusChip({
           <LooksDoneLine evidence={mark.looksDone} className="basis-full whitespace-normal break-words" />
         )}
       </button>
+      {!snoozed && (
+        <AttentionLaterControl leaderId={sessionId} askRef={askRef} arrivedAt={mark.setAt} mark variant="chip" />
+      )}
       {snoozed ? (
         <span className="flex shrink-0 items-center border-l border-cc-border/60 px-2.5 text-cc-muted">
           back {formatSnoozeUntil(mark.snoozedUntil!)}

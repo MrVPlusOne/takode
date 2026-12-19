@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { AttentionLane } from "../../shared/attention-order.js";
 import { useShallow } from "zustand/react/shallow";
 import { UI_LOG_ID_PATTERN } from "../../shared/ui-log.js";
@@ -37,12 +37,32 @@ export function useOrderedAttention(byType: NextAttentionItem[]): OrderedAttenti
       syncedProjectionKeys: s.syncedProjectionKeys,
     })),
   );
+  // A stated time coming close is the one thing the clock moves: judged again every minute and when
+  // the window comes back, not only when the queue or a label changes.
+  const tick = useMinuteTick(mode === "assistant");
   // Off, nothing is ordered: the lists show today's order and nothing else reads the assistant one.
   const assistant = useMemo(
     () => (mode === "assistant" ? assistantAttentionOrder(byType, attentionLeaders(source), Date.now()) : NO_ORDER),
-    [mode, byType, source],
+    // `tick` only marks time passing.
+    [mode, byType, source, tick],
   );
   return { mode, queue: mode === "assistant" ? assistant.queue : byType, byType, assistant };
+}
+
+/** A number that changes every minute and when the window takes focus, while `enabled`. */
+function useMinuteTick(enabled: boolean): number {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!enabled) return;
+    const bump = () => setTick((value) => value + 1);
+    const timer = setInterval(bump, 60_000);
+    window.addEventListener("focus", bump);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", bump);
+    };
+  }, [enabled]);
+  return tick;
 }
 
 /** What a list needs for its order and, in the assistant order, its lanes and Not now. */
@@ -106,7 +126,7 @@ export function useHeldAttentionOrder(
         // On opening, in order; later, just after the place it follows now, ahead of anything later.
         place = {
           rank: opening ? previous + 1 : previous + 1e-3,
-          lane: order.assistant.places.get(key)?.lane ?? "unsorted",
+          lane: order.assistant.places.get(key)?.lane ?? "new",
         };
         seen.set(key, place);
       }
@@ -155,7 +175,7 @@ function orderRecord(order: AttentionListOrder, shown: readonly NextAttentionIte
   const places = (items: readonly NextAttentionItem[]) =>
     [...new Set(items.map(attentionPlaceKey))].filter((key) => UI_LOG_ID_PATTERN.test(key)).slice(0, ORDER_RECORD_MAX);
   return {
-    shown: places(shown).map((item) => ({ item, lane: order.assistant.places.get(item)?.lane ?? "unsorted" })),
+    shown: places(shown).map((item) => ({ item, lane: order.assistant.places.get(item)?.lane ?? "new" })),
     byType: places(order.byType),
   };
 }

@@ -116,11 +116,11 @@ async function setup() {
 describe("attention routes", () => {
   it("lets the Scribe label its leader's items, which reorders the list agents read", async () => {
     const { app, send } = await setup();
-    // Before any label, both just arrived: among Quick's recent arrivals, newest first, until labelled.
+    // Before any label, both just arrived: New, newest first.
     const before = (await (await app.request("/attention")).json()).entries;
     expect(before.map((entry: { lane: string; ref: string }) => `${entry.lane}:${entry.ref}`)).toEqual([
-      "quick:n-1",
-      "quick:q-8",
+      "new:n-1",
+      "new:q-8",
     ]);
 
     const labelled = await send("/scribe/triage", {
@@ -134,11 +134,11 @@ describe("attention routes", () => {
       saved: ["n-1", "q-8"],
       skipped: [{ ref: "n-9", why: "that question was answered or is gone" }],
     });
-    // The one-line decision now comes before the question that needs reading.
+    // Inside New the one-line decision now comes before the question that needs reading.
     const after = (await (await app.request("/attention?leader=7")).json()).entries;
     expect(after.map((entry: { lane: string; ref: string }) => `${entry.lane}:${entry.ref}`)).toEqual([
-      "quick:q-8",
-      "think:n-1",
+      "new:q-8",
+      "new:n-1",
     ]);
     expect(after[0]).toMatchObject({ kind: "unread", thread: "q-8", title: "Eval sweep", sessionNum: 7 });
     // Each saved label is logged with when its item arrived, for measuring label delays later; no
@@ -172,6 +172,37 @@ describe("attention routes", () => {
     expect(activity).toHaveBeenCalledWith("leader");
     expect(leader.state.leaderTriage["q-8"]).toMatchObject({ notNowCount: 2 });
     expect((await send("/sessions/leader/attention/not-now", { ref: "n-404" })).status).toBe(404);
+  });
+
+  // What the user does in a thread: a look drops the question from New into its effort group (sent
+  // when they leave, with when the look began); Not now moves it to Later and Undo takes that back;
+  // Bring to top puts it back in New, and a look that began before it doesn't undo that.
+  it("moves an ask by the user's look, Not now, Undo and Bring to top", async () => {
+    const { app, send, leader } = await setup();
+    await send("/scribe/triage", {
+      lines: [{ ref: "n-1", effort: "think", waits: "agent", step: "Read the report, then decide" }],
+    });
+    const laneOf = async (ref: string) =>
+      ((await (await app.request("/attention")).json()).entries as Array<{ lane: string; ref: string }>).find(
+        (entry) => entry.ref === ref,
+      )?.lane;
+    expect(await laneOf("n-1")).toBe("new");
+    const lookBegan = Date.now();
+    expect(await (await send("/sessions/leader/attention/seen", { refs: ["n-1"], since: lookBegan })).json()).toEqual({
+      seen: ["n-1"],
+    });
+    expect(await laneOf("n-1")).toBe("think");
+    await send("/sessions/leader/attention/not-now", { ref: "n-1" });
+    expect(await laneOf("n-1")).toBe("later");
+    await send("/sessions/leader/attention/not-now", { ref: "n-1", undo: true });
+    expect(await laneOf("n-1")).toBe("think");
+    expect(leader.state.leaderTriage["n-1"].notNowCount).toBeUndefined();
+    await send("/sessions/leader/attention/bring-to-top", { ref: "n-1" });
+    expect(await laneOf("n-1")).toBe("new");
+    // A look that was already under way when Bring to top was pressed doesn't count.
+    await send("/sessions/leader/attention/seen", { refs: ["n-1"], since: lookBegan });
+    expect(await laneOf("n-1")).toBe("new");
+    expect((await send("/sessions/leader/attention/seen", { refs: [] })).status).toBe(400);
   });
 
   // Off (the default), Scribes get no labelling work: labels, Not now and the ordered list are refused.

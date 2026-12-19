@@ -317,23 +317,27 @@ describe("GlobalAttentionMenu", () => {
       expect(pill.className).toContain("text-cc-fg/80");
       fireEvent.click(pill);
       const list = screen.getByRole("dialog", { name: "Everything that needs attention" });
-      // Two days on a quick step something waits on is past its patience: the Waiting longest row.
-      const lane = within(list).getByRole("region", { name: "Waiting longest: waiting on you" });
+      // A mark stands alone once its result was read, so it counts as looked at: Quick, not New.
+      const lane = within(list).getByRole("region", { name: "Quick: waiting on you" });
       expect(within(lane).getByTestId("your-move-badge")).toHaveTextContent("Your move");
       // The UI log (when on) records the order shown with its lanes beside today's, by place.
       expect(uiLog).toHaveBeenCalledWith(
         expect.objectContaining({
           k: "order",
           list: "attention",
-          shown: [{ item: "your-move:leader:q-12", lane: "longest" }],
+          shown: [{ item: "your-move:leader:q-12", lane: "quick" }],
           byType: ["your-move:leader:q-12"],
         }),
       );
       expect(within(lane).getByTestId("your-move-note")).toHaveTextContent(/^Say which milestone$/);
       fireEvent.contextMenu(within(lane).getByTestId("your-move-row-open"));
       const notNow = await screen.findByRole("button", { name: "Not now" });
-      // Named for the UI log, which never records labels.
+      // Named for the UI log, which never records labels; a looked-at item also offers Bring to top.
       expect(notNow).toHaveAttribute("data-testid", "attention-not-now");
+      expect(screen.getByRole("button", { name: "Bring to top" })).toHaveAttribute(
+        "data-testid",
+        "attention-bring-to-top",
+      );
       fireEvent.click(notNow);
       await waitFor(() =>
         expect(fetchMock).toHaveBeenCalledWith(

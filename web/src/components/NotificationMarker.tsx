@@ -1,5 +1,5 @@
 import { useComposerTarget } from "./composer-target.js";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent, SyntheticEvent } from "react";
 import { api } from "../api.js";
 import { requestSlackRefresh } from "../api/session-drafts.js";
@@ -39,6 +39,7 @@ import {
 import { usePendingReplyComments } from "./NeedsInputIncludeComments.js";
 import { NeedsInputResponseHistory } from "./NeedsInputResponseHistory.js";
 import { NeedsInputSnoozeControl } from "./NeedsInputSnoozeControl.js";
+import { AttentionLaterControl, useAskLook } from "./AttentionLaterControl.js";
 
 const EMPTY_MESSAGES: ChatMessage[] = [];
 
@@ -268,8 +269,19 @@ export function NotificationMarker({
       pendingComments={pendingComments}
     />
   );
+  const openQuestion = isAction && !!sessionId && !!notif && !isDone;
+  // In the assistant order: Not now beside Remind me later, and the card's look (see AttentionLaterControl).
   const snoozeControl =
-    isAction && sessionId && notif ? <NeedsInputSnoozeControl sessionId={sessionId} notification={notif} /> : null;
+    isAction && sessionId && notif ? (
+      <>
+        <NeedsInputSnoozeControl sessionId={sessionId} notification={notif} />
+        {openQuestion && notif.snoozedUntil === undefined && (
+          <AttentionLaterControl leaderId={sessionId} askRef={notif.id} arrivedAt={notif.timestamp} variant="card" />
+        )}
+      </>
+    ) : null;
+  const cardRef = useRef<HTMLDivElement>(null);
+  useAskLook(cardRef, { leaderId: sessionId, askRef: notif?.id, active: openQuestion, skip: hasDraft });
   const voiceThreadKey = notif ? resolveNotificationOwnerThreadKey(notif) : MAIN_THREAD_KEY;
   const voiceThreadTitle = voiceThreadKey === MAIN_THREAD_KEY ? "Main Thread" : (notif?.questId ?? voiceThreadKey);
   const additionalField =
@@ -302,6 +314,7 @@ export function NotificationMarker({
               ? "border border-emerald-500/20 bg-emerald-500/5 text-cc-muted"
               : "border border-cc-border/60 bg-cc-hover/20 text-cc-muted"
       }`}
+      ref={cardRef}
       data-notification-id={notif?.id ?? notificationId ?? ""}
       data-notification-category={category}
       onFocusCapture={refreshSlack}

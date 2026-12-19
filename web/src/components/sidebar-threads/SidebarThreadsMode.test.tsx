@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const queue = vi.hoisted(() => ({
   items: [] as unknown[],
   assistant: null as null | { queue: unknown[]; places: Map<string, unknown> },
+  open: vi.fn(),
 }));
 vi.mock("../../hooks/useNextAttention.js", () => ({
   useNextAttention: () => ({
@@ -21,6 +22,7 @@ vi.mock("../../hooks/useNextAttention.js", () => ({
     byType: queue.items,
     mode: queue.assistant ? "assistant" : "by-type",
     assistant: queue.assistant ?? { queue: [], places: new Map() },
+    open: queue.open,
   }),
 }));
 vi.mock("../library/topic-questions.js", () => ({ questOf: (entry: { questId?: string }) => entry.questId ?? null }));
@@ -353,9 +355,9 @@ describe("SidebarThreadsMode in the assistant order", () => {
         attentionPlaceKey(moveInQ2),
         { lane: "now", since: 50, label: { effort: "quick", waits: "person", step: "Reply to Feng", at: 51 }, ref },
       ],
-      // Not labelled yet: at the top of Quick, with its news line.
-      [attentionPlaceKey(unreadInQ4 as never), { lane: "quick", since: 60 }],
-      [attentionPlaceKey(moveInMain), { lane: "unsorted", since: 50 }],
+      // Not labelled yet: New, with its news line.
+      [attentionPlaceKey(unreadInQ4 as never), { lane: "new", since: 60 }],
+      [attentionPlaceKey(moveInMain), { lane: "fyi", since: 50 }],
     ]);
     queue.assistant = { queue: [moveInQ2, unreadInQ4, moveInMain], places };
   }
@@ -387,7 +389,7 @@ describe("SidebarThreadsMode in the assistant order", () => {
       within(list)
         .getAllByTestId("threads-mode-lane")
         .map((label) => label.textContent),
-    ).toEqual(["Now", "Quick", "Not sorted"]);
+    ).toEqual(["Now", "New", "FYI · 有空再看"]);
     // The Scribe's step is q-2's second line; a done quest that is the user's move doesn't look idle.
     expect(within(rows[0]!).getByTestId("threads-mode-line").textContent).toBe("Reply to Feng");
     expect(within(rows[0]!).getByTestId("threads-mode-step-mark")).toBeTruthy();
@@ -411,6 +413,24 @@ describe("SidebarThreadsMode in the assistant order", () => {
     fireEvent.contextMenu(row, { clientX: 20, clientY: 30 });
     fireEvent.click(screen.getByRole("button", { name: "Not now" }));
     expect(putOffAttentionItem).toHaveBeenCalledWith("takode", "q-2");
+  });
+
+  // A waiting row opens at what waits there (its question, its first unread result), as the bell's
+  // list does, rather than wherever the thread was left (attention order v2).
+  it("opens a waiting thread at its first item", () => {
+    setUpAssistantOrder();
+    queue.open.mockClear();
+    render(
+      <SidebarThreadsMode
+        data={{ leaders: LEADERS, others: [] }}
+        currentSessionId={null}
+        onOpened={() => {}}
+        otherSessions={() => null}
+      />,
+    );
+    const row = screen.getAllByTestId("threads-mode-row").find((item) => item.dataset.threadKey === "q-2")!;
+    fireEvent.click(row);
+    expect(queue.open).toHaveBeenCalledWith(expect.objectContaining({ key: "ym-2" }));
   });
 });
 

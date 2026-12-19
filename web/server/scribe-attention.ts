@@ -6,7 +6,7 @@
  * while it stays unlabelled, so a Scribe that leaves one out is not woken for it over and over.
  */
 import { threadAddress } from "../shared/topic-thread-key.js";
-import { attentionLabelRequests } from "./bridge/attention-triage.js";
+import { attentionLabelRequests, boardFacts } from "./bridge/attention-triage.js";
 import type { SessionNotification } from "./session-types.js";
 import { headAndTail, historyMessageText } from "./history-text.js";
 import type { UpdateContent } from "./scribe-messages.js";
@@ -77,12 +77,14 @@ function questionFor(
     prompts.push(`[replies: ${notification.suggestedAnswers.join(" / ")}]`);
   }
   const context = contextText(session, notification.contextMessageId);
+  const board = boardFacts(session, notification.id);
   return {
     ref: notification.id,
     thread: threadAddress(thread),
     summary: notification.summary ?? "",
     prompts,
     ...(context ? { context: headAndTail(context, CONTEXT_HEAD_CHARS, CONTEXT_TAIL_CHARS) } : {}),
+    ...(board ? { board } : {}),
   };
 }
 

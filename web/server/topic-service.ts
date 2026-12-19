@@ -273,7 +273,7 @@ export class TopicService {
   /** Per leader: when its waiting events are due to go, and when the first of them came. */
   private dueAt = new Map<string, number>();
   private firstPendingAt = new Map<string, number>();
-  /** Per leader, with the assistant order on: its board's links as last seen (`boardChanged`). */
+  /** Per leader, with the assistant order on: its work as last seen (`workChanged`). */
   private boardLinks = new Map<string, string>();
   /** Per leader, with the assistant order on: when the first result waiting came (`RESULT_WINDOW_MS`). */
   private firstResultAt = new Map<string, number>();
@@ -328,8 +328,8 @@ export class TopicService {
     const start = Math.min(this.store.cursorFor(sessionId) ?? history.length, history.length);
     let recorded = false;
     // With the assistant order on, the user's message may change an open question's next step, and
-    // a changed board what a question holds up: either has the Scribe look again with its next message.
-    let relabel = this.boardChanged(sessionId, session);
+    // changed work what a label depends on: either has the Scribe look again with its next message.
+    let relabel = this.workChanged(sessionId, session);
     for (let index = start; index < history.length; index += 1) {
       const message = history[index];
       if (!message || !isRootAgentHistoryMessage(message)) continue;
@@ -364,20 +364,29 @@ export class TopicService {
   }
 
   /**
-   * Whether the leader's board links changed since its last save seen here (what each row waits for,
-   * its questions to the user), with the assistant order on. The first look only records them.
+   * Whether the leader's work changed since its last save seen here, with the assistant order on:
+   * its board's links (what each row waits for, its questions to the user, its phase) or which
+   * threads it marked Waiting. A label can depend on them (a paused quest, a not-yet that waits on
+   * work). The first look only records them.
    */
-  private boardChanged(leaderId: string, session: TopicSessionLike): boolean {
+  private workChanged(leaderId: string, session: TopicSessionLike): boolean {
     if (!this.deps.assistantOrder?.()) return false;
     const rows = session.board;
-    const links = rows?.values
-      ? [...rows.values()]
-          .map((row) =>
-            [row.questId, row.waitFor?.join(","), row.waitForInput?.join(","), row.openQuestions?.join(",")].join("|"),
-          )
-          .sort()
-          .join("\n")
-      : "";
+    const board = rows?.values
+      ? [...rows.values()].map((row) =>
+          [
+            row.questId,
+            row.status,
+            row.waitFor?.join(","),
+            row.waitForInput?.join(","),
+            row.openQuestions?.join(","),
+          ].join("|"),
+        )
+      : [];
+    const waiting = Object.entries(session.state.leaderThreadStatuses ?? {})
+      .filter(([, status]) => status.kind === "waiting")
+      .map(([key]) => `waiting ${key}`);
+    const links = [...board, ...waiting].sort().join("\n");
     const before = this.boardLinks.get(leaderId);
     this.boardLinks.set(leaderId, links);
     return before !== undefined && before !== links;

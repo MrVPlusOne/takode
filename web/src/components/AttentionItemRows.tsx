@@ -28,7 +28,7 @@ import { ClockIcon, formatSnoozeUntil } from "./RemindLaterChoices.js";
 import { NewThreadIcon, TopicIcon } from "./library/library-icons.js";
 import { LeaderProfilePortraitImage } from "./LeaderProfilePortraitButton.js";
 import { YourMoveRow } from "./YourMoveRows.js";
-import { assistantRowParts, notNowMenuItem, type AssistantRowInfo } from "./AttentionAssistantParts.js";
+import { assistantRowParts, placeMenuItems, type AssistantRowInfo } from "./AttentionAssistantParts.js";
 import { dismissYourMove } from "../api/your-move.js";
 import type { YourMoveItem } from "../utils/your-move.js";
 import type { LeaderProfilePortrait } from "../../shared/leader-profile-portraits.js";
@@ -163,7 +163,7 @@ export function AttentionItemRow({
       name={label}
       onOpen={() => onOpen(item)}
       // Built when opened, so actions reflect the current state (such as which session is on screen).
-      menuItems={() => withNotNow(withClearYourMove(attentionItemMenuItems(item), item.yourMove), assist?.onNotNow)}
+      menuItems={() => withPlaceActions(withClearYourMove(attentionItemMenuItems(item), item.yourMove), assist)}
       isNext={isNext}
       testId="attention-item-row"
       kind={attentionKindOf(item)}
@@ -186,7 +186,7 @@ export function AttentionItemRow({
           timestamp={item.timestamp}
           topic={topic}
           badge={yourMoveBadge}
-          extra={parts.by}
+          extra={parts.extra}
         />
         {note && <AttentionNote note={note} />}
         {item.yourMove && !stepShown && (
@@ -444,14 +444,14 @@ function AttentionPlaceRow({
   const parts = assistantRowParts(assist);
   const stepShown = !!parts.step;
   const yourMoveBadge = yourMove && stepShown ? <YourMoveBadge /> : null;
-  const tail = [sessionTag, newest.timestamp > 0 ? formatRelativeTime(newest.timestamp) : null, parts.by]
+  const tail = [sessionTag, newest.timestamp > 0 ? formatRelativeTime(newest.timestamp) : null, parts.extra]
     .filter(Boolean)
     .join(" · ");
   return (
     <AttentionRowButton
       name={name}
       onOpen={() => onOpen(first)}
-      menuItems={() => withNotNow(withClearYourMove(attentionPlaceMenuItems(items, first), yourMove), assist?.onNotNow)}
+      menuItems={() => withPlaceActions(withClearYourMove(attentionPlaceMenuItems(items, first), yourMove), assist)}
       isNext={isNext}
       testId="attention-place-row"
       kind="unread"
@@ -600,8 +600,8 @@ export function NextMark() {
  * fixed without marking unseen results read.
  */
 /** In the assistant order, Not now leads a row's menu. */
-export function withNotNow(items: ContextMenuItem[], onNotNow: (() => void) | undefined): ContextMenuItem[] {
-  return onNotNow ? [notNowMenuItem(onNotNow), ...items] : items;
+export function withPlaceActions(items: ContextMenuItem[], assist: AssistantRowInfo | undefined): ContextMenuItem[] {
+  return [...placeMenuItems(assist?.place), ...items];
 }
 
 function withClearYourMove(items: ContextMenuItem[], mark: YourMoveItem | undefined): ContextMenuItem[] {

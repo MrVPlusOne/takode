@@ -470,7 +470,7 @@ function assistantLaneGroups(items: readonly NextAttentionItem[], assistant: Ass
 function assistFor(item: NextAttentionItem, order: AttentionListOrder): AssistantRowInfo | undefined {
   const place = order.assistant.places.get(attentionPlaceKey(item));
   if (!place) return undefined;
-  return { place, ...(place.ref ? { onNotNow: () => order.onNotNow(item) } : {}) };
+  return { place };
 }
 
 /**

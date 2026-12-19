@@ -2,133 +2,162 @@ import { describe, expect, it } from "vitest";
 import { attentionPlaceFacts, orderAttentionPlaces, type AttentionPlaceFacts } from "./attention-order.js";
 import type { AttentionLabel } from "./attention-triage.js";
 
-const NOW = Date.parse("2026-12-18T13:00:00-08:00");
+const NOW = Date.parse("2026-12-19T02:00:00-08:00");
 const HOUR = 3_600_000;
 
 function label(overrides: Partial<AttentionLabel> = {}): AttentionLabel {
-  return { effort: "quick", waits: "none", step: "Say go", at: NOW - HOUR, ...overrides };
+  return { effort: "quick", waits: "next", step: "Say go", at: NOW - HOUR, ...overrides };
 }
 
-function place(key: string, overrides: Partial<AttentionPlaceFacts> = {}): AttentionPlaceFacts {
+/** An ask (a question or a mark) that arrived two hours ago. */
+function ask(key: string, overrides: Partial<AttentionPlaceFacts> = {}): AttentionPlaceFacts {
   return { key, since: NOW - 2 * HOUR, arrivedAt: NOW - 2 * HOUR, ...overrides };
 }
+
+/** A thread's unread result that arrived two hours ago, labelled after it unless overridden. */
+function result(key: string, overrides: Partial<AttentionPlaceFacts> = {}): AttentionPlaceFacts {
+  return { ...ask(key), result: true, needsLabelThrough: NOW - 2 * HOUR, ...overrides };
+}
+
+/** Looked at an hour ago, after it arrived. */
+const seen = { seenAt: NOW - HOUR };
 
 const order = (places: AttentionPlaceFacts[]) =>
   orderAttentionPlaces(places, NOW).map((entry) => `${entry.lane}:${entry.key}`);
 
-describe("orderAttentionPlaces", () => {
-  // The lanes in order: Now, the one longest-waiting place, Quick, Errands and Think (the Dec 17
-  // peak: one-line decisions above long reads), then Not sorted, the fallback for labels overdue.
-  it("sorts places into lanes by their labels", () => {
+describe("orderAttentionPlaces (v2)", () => {
+  // The groups top to bottom (Dec 19 deep brainstorm, the user's asks): new things on top, what the
+  // user looked at and left under what it takes, then Later, Waiting on agents and FYI at the bottom.
+  // No "Waiting longest" row any more: only events move a place.
+  it("puts new asks first, looked-at ones by effort, then Later, Waiting on agents and FYI", () => {
     expect(
       order([
-        place("think", { label: label({ effort: "think", waits: "next" }) }),
-        place("errand", { label: label({ effort: "errand" }) }),
-        place("overdue"),
-        place("quick", { label: label() }),
-        place("deadline", { label: label({ effort: "think", by: NOW + 2 * HOUR }) }),
-        place("urgent", { pressing: true }),
+        ask("think-seen", { label: label({ effort: "think" }), ...seen }),
+        ask("errand-seen", { label: label({ effort: "errand" }), ...seen }),
+        ask("quick-seen", { label: label(), ...seen }),
+        ask("new-question", { label: label({ effort: "think" }) }),
+        ask("put-off", { label: label(), ...seen, notNowAt: NOW - 30 * 60_000 }),
+        ask("gated", { label: label({ effort: "errand", waits: "not-yet" }), working: true }),
+        result("fyi", { label: label({ effort: "fyi", waits: "none", at: NOW }) }),
+        ask("deadline", { label: label({ effort: "think", by: NOW + 2 * HOUR }) }),
       ]),
-    ).toEqual(["now:deadline", "now:urgent", "quick:quick", "errand:errand", "think:think", "unsorted:overdue"]);
-  });
-
-  // A Scribe labels a new place within minutes (Dec 18: 3 minutes typically, 93% within 10), so a
-  // place just arrived waits among Quick's recent arrivals rather than in a section of its own; one
-  // no Scribe labelled in 15 minutes, or that none ever will (outside leaders), falls to Not sorted.
-  it("keeps a place just arrived at the top of Quick until it is labelled", () => {
-    const fresh = place("fresh", { since: NOW - 5 * 60_000, arrivedAt: NOW - 5 * 60_000 });
-    const labelled = place("labelled", { label: label(), since: NOW - 20 * 60_000, arrivedAt: NOW - 20 * 60_000 });
-    const elsewhere = place("elsewhere", { noScribe: true, since: NOW - 60_000, arrivedAt: NOW - 60_000 });
-    const late = place("late", { since: NOW - 16 * 60_000, arrivedAt: NOW - 16 * 60_000 });
-    expect(order([labelled, late, elsewhere, fresh])).toEqual([
-      "quick:fresh",
-      "quick:labelled",
-      "unsorted:elsewhere",
-      "unsorted:late",
+    ).toEqual([
+      "now:deadline",
+      "new:new-question",
+      "quick:quick-seen",
+      "errand:errand-seen",
+      "think:think-seen",
+      "later:put-off",
+      "waiting:gated",
+      "fyi:fyi",
     ]);
   });
 
-  // Not sorted keeps today's order (questions, then unread newest first...). A thread read just now
-  // and marked as the user's move stays among the unread by its time, where today's order would drop
-  // it to the end, unseen.
-  it("keeps today's order inside Not sorted, a just-read marked thread among the unread", () => {
-    const facts = (key: string, kind: "question" | "unread" | "your-move", hoursAgo: number) =>
-      attentionPlaceFacts({ key, kind, since: NOW - hoursAgo * HOUR, arrivedAt: NOW - hoursAgo * HOUR });
+  // Inside New: work paused on it first, then one-minute items, then newest first. A paused question
+  // the user hasn't seen must never sit under looked-at items (two paused workers were rows 6 and 7).
+  it("orders New by paused work, then quick, then newest", () => {
     expect(
       order([
-        facts("old-unread", "unread", 5),
-        facts("marked", "your-move", 3),
-        facts("question", "question", 9),
-        facts("new-unread", "unread", 1),
+        ask("old-think", { label: label({ effort: "think" }), arrivedAt: NOW - 3 * HOUR }),
+        ask("new-think", { label: label({ effort: "think" }), arrivedAt: NOW - HOUR }),
+        ask("quick", { label: label(), arrivedAt: NOW - 3 * HOUR }),
+        ask("paused", { label: label({ effort: "think" }), paused: true, arrivedAt: NOW - 4 * HOUR }),
+        ask("seen-quick", { label: label(), ...seen }),
       ]),
-    ).toEqual(["unsorted:question", "unsorted:new-unread", "unsorted:marked", "unsorted:old-unread"]);
+    ).toEqual(["new:paused", "new:quick", "new:new-think", "new:old-think", "quick:seen-quick"]);
   });
 
-  // Inside a lane: someone waiting first, then arrivals of the last half hour newest first, then the
-  // longest waiting first.
-  it("orders a lane by who waits, then recent arrivals, then the longest waiting", () => {
+  // Looked at and left: paused first, optional last, otherwise the one looked at longest ago first,
+  // so each look sends a place to the back (the sudo check opened three times sat on top all night).
+  it("rotates looked-at asks: the one looked at longest ago first, paused first, optional last", () => {
     expect(
       order([
-        place("old", { label: label(), since: NOW - 10 * HOUR, arrivedAt: NOW - 10 * HOUR }),
-        place("older", { label: label(), since: NOW - 20 * HOUR, arrivedAt: NOW - 20 * HOUR }),
-        place("fresh", { label: label(), since: NOW - 60_000, arrivedAt: NOW - 60_000 }),
-        place("fresher", { label: label(), since: NOW - 30_000, arrivedAt: NOW - 30_000 }),
-        place("agent", { label: label({ waits: "agent" }), since: NOW - HOUR, arrivedAt: NOW - HOUR }),
+        ask("recent-look", { label: label(), seenAt: NOW - 10 * 60_000 }),
+        ask("old-look", { label: label(), seenAt: NOW - HOUR }),
+        ask("optional", { label: label({ waits: "none" }), seenAt: NOW - 3 * 60 * 60_000 + HOUR }),
+        ask("paused", { label: label(), paused: true, seenAt: NOW - 5 * 60_000 }),
       ]),
-    ).toEqual(["quick:agent", "quick:fresher", "quick:fresh", "quick:older", "quick:old"]);
+    ).toEqual(["quick:paused", "quick:old-look", "quick:recent-look", "quick:optional"]);
   });
 
-  // Not now puts a place behind the rest of its lane until something new arrives in it.
-  it("puts a place off behind its lane until something new arrives", () => {
-    const putOff = place("put-off", { label: label({ waits: "agent" }), notNowAt: NOW - 60_000 });
-    expect(order([putOff, place("other", { label: label() })])).toEqual(["quick:other", "quick:put-off"]);
-    const newerResult = { ...putOff, arrivedAt: NOW - 30_000 };
-    expect(order([newerResult, place("other", { label: label() })])).toEqual(["quick:put-off", "quick:other"]);
+  // A new ask in a thread the user looked at earlier is new: the look was before it arrived. Bring to
+  // top puts a looked-at or put-off ask back in New until the next look.
+  it("counts a look only after the ask arrived and since the last Bring to top", () => {
+    expect(
+      order([
+        ask("arrived-after-look", { label: label(), seenAt: NOW - 3 * HOUR }),
+        ask("brought-back", { label: label(), ...seen, bringAt: NOW - 30 * 60_000 }),
+        ask("brought-from-later", { label: label(), notNowAt: NOW - HOUR, bringAt: NOW - 10 * 60_000 }),
+        ask("looked-after-bring", { label: label(), bringAt: NOW - HOUR, seenAt: NOW - 30 * 60_000 }),
+      ]),
+    ).toEqual(["new:brought-from-later", "new:brought-back", "new:arrived-after-look", "quick:looked-after-bring"]);
   });
 
-  // One place past its patience (a day for quick and errands, three for think) shows on top; a Not
-  // now on it restarts its wait, so the next one takes the row.
-  it("lifts the one place furthest past its patience, and rotates on Not now", () => {
-    const stale = place("stale", { label: label({ effort: "think", waits: "next" }), since: NOW - 5 * 24 * HOUR });
-    const staler = place("staler", { label: label({ waits: "agent" }), since: NOW - 4 * 24 * HOUR });
-    const quiet = place("quiet", { label: label({ waits: "none" }), since: NOW - 9 * 24 * HOUR });
-    expect(order([stale, staler, quiet])[0]).toBe("longest:staler");
-    expect(order([stale, { ...staler, notNowAt: NOW - 60_000 }, quiet])[0]).toBe("longest:stale");
+  // Not now holds until something new arrives in the place; a stated time coming close still lifts
+  // it to Now; an urgent answer gets one turn in Now and goes to Later when put off.
+  it("keeps a put-off place in Later until something new arrives, except for a close time", () => {
+    expect(
+      order([
+        ask("put-off", { label: label(), notNowAt: NOW - HOUR }),
+        ask("news-since", { label: label(), notNowAt: NOW - 3 * HOUR }),
+        ask("due", { label: label({ by: NOW + HOUR }), notNowAt: NOW - HOUR }),
+        ask("urgent-put-off", { pressing: true, notNowAt: NOW - HOUR }),
+      ]),
+    ).toEqual(["now:due", "new:news-since", "later:put-off", "later:urgent-put-off"]);
   });
 
-  // A thread label given before its newest result doesn't judge that result: until the Scribe
-  // labels it again, the thread stays in its last label's lane without showing the old step.
-  it("keeps a thread whose label predates its newest result in that label's lane, unlabelled", () => {
-    const facts = attentionPlaceFacts({
-      key: "thread",
+  // The user's Restart Server case (t-623): a step that waits on agent work in progress sits in
+  // Waiting on agents, but only while that work runs and no quest is paused on the question; when
+  // the work finishes it is new again until the Scribe relabels it.
+  it("honours not-yet only while work runs and nothing is paused on it", () => {
+    const gated = label({ effort: "errand", waits: "not-yet" });
+    expect(
+      order([
+        ask("running", { label: gated, working: true, ...seen }),
+        ask("finished", { label: gated, ...seen }),
+        ask("board-paused", { label: gated, working: true, paused: true, ...seen }),
+      ]),
+    ).toEqual(["new:board-paused", "new:finished", "waiting:running"]);
+  });
+
+  // FYI: a result the Scribe judged asks nothing; an unlabelled one while its thread still has work
+  // running ("forwarded, will report back") never flashes in New. Other unread results stay New until
+  // read, even with nothing to do: they are what the user picks most.
+  it("files results by fyi, keeps other unread results in New", () => {
+    expect(
+      order([
+        result("fyi", { label: label({ effort: "fyi", waits: "none", at: NOW }) }),
+        result("running-unlabelled", { working: true }),
+        result("idle-unlabelled"),
+        result("asked-for", { label: label({ effort: "think", waits: "none", at: NOW }) }),
+      ]),
+    ).toEqual(["new:asked-for", "new:idle-unlabelled", "fyi:fyi", "fyi:running-unlabelled"]);
+  });
+});
+
+describe("attentionPlaceFacts", () => {
+  // A Your move mark stands alone once its result was read, so it counts as looked at when set; a
+  // question another session asks (no Scribe) holds that session up, so it counts as paused.
+  it("treats a mark as looked at and a question outside leaders as paused", () => {
+    const mark = attentionPlaceFacts({ key: "m", kind: "your-move", since: NOW - HOUR, arrivedAt: NOW - HOUR });
+    expect(orderAttentionPlaces([mark], NOW)[0]!.lane).toBe("think");
+    const question = attentionPlaceFacts({
+      key: "q",
+      kind: "question",
+      since: NOW - HOUR,
+      arrivedAt: NOW - HOUR,
+      noScribe: true,
+    });
+    expect(question).toMatchObject({ paused: true });
+    // A finished quest's notice after the answer doesn't make the answer's label stale.
+    const thread = attentionPlaceFacts({
+      key: "t",
       kind: "unread",
       since: NOW - HOUR,
       arrivedAt: NOW - 10 * 60_000,
-      triage: { label: label({ effort: "think", through: NOW - 20 * 60_000 }) },
+      resultAt: NOW - HOUR,
+      triage: { label: label({ effort: "think", at: NOW - 30 * 60_000, through: NOW - 30 * 60_000 }) },
     });
-    const [stale] = orderAttentionPlaces([facts], NOW);
-    expect(stale!.lane).toBe("think");
-    expect(stale!.label).toBeUndefined();
-    const judged = attentionPlaceFacts({
-      key: "thread",
-      kind: "unread",
-      since: NOW - HOUR,
-      arrivedAt: NOW - 10 * 60_000,
-      triage: { label: label({ through: NOW - 5 * 60_000 }) },
-    });
-    expect(orderAttentionPlaces([judged], NOW)[0]!.lane).toBe("quick");
-  });
-
-  // A reminder that came due, or an urgent answer, gets one turn in Now: once put off it sorts like
-  // the rest (here unlabelled for two hours, so Not sorted).
-  it("lets a pressing place leave Now once it is put off", () => {
-    expect(order([place("reminder", { pressing: true, notNowAt: NOW - 60_000 })])).toEqual(["unsorted:reminder"]);
-  });
-
-  // A stated time far off, or long past, is no reason for Now.
-  it("puts only a near stated time in Now", () => {
-    expect(order([place("far", { label: label({ by: NOW + 5 * HOUR }) })])).toEqual(["quick:far"]);
-    expect(order([place("past", { label: label({ effort: "think", by: NOW - 3 * HOUR }) })])).toEqual(["think:past"]);
-    expect(order([place("soon", { label: label({ effort: "errand", by: NOW + 20 * HOUR }) })])).toEqual(["now:soon"]);
+    expect(orderAttentionPlaces([thread], NOW)[0]).toMatchObject({ lane: "new", label: { effort: "think" } });
   });
 });

@@ -14,6 +14,7 @@ import {
   threadOfAttention,
   threadRowKey,
   useHeldThreadEntries,
+  useOpenRowHeld,
   type ThreadListEntry,
 } from "./assistant-thread-order.js";
 
@@ -133,5 +134,31 @@ describe("useHeldThreadEntries", () => {
     expect(result.current.map((item) => item.row.key)).toEqual(["q-1", "q-2"]);
     rerender({ entries: swapped, holding: false });
     expect(result.current.map((item) => item.row.key)).toEqual(["q-2", "q-1"]);
+  });
+});
+
+describe("useOpenRowHeld", () => {
+  // Reading the open thread's results (or putting it off) can move its row; it stays where it stood
+  // when the user opened it, lane included, until they leave the thread.
+  it("keeps the open thread's row where it was until the user leaves it", () => {
+    const entry = (key: string, lane?: AssistantPlace["lane"]): ThreadListEntry<Row> => ({
+      row: row(key),
+      ...(lane ? { lane } : {}),
+    });
+    const before = [entry("q-1", "new"), entry("q-2", "new"), entry("q-3", "quick")];
+    const { result, rerender } = renderHook(({ entries, open }) => useOpenRowHeld(entries, open), {
+      initialProps: { entries: before, open: null as string | null },
+    });
+    rerender({ entries: before, open: "q-1" });
+    // Read: q-1 drops into Quick in the live order.
+    const after = [entry("q-2", "new"), entry("q-3", "quick"), entry("q-1", "quick")];
+    rerender({ entries: after, open: "q-1" });
+    expect(result.current.map((item) => [item.row.key, item.lane])).toEqual([
+      ["q-1", "new"],
+      ["q-2", "new"],
+      ["q-3", "quick"],
+    ]);
+    rerender({ entries: after, open: "q-2" });
+    expect(result.current.map((item) => item.row.key)).toEqual(["q-2", "q-3", "q-1"]);
   });
 });

@@ -40,9 +40,10 @@ const quick = (at: number): AttentionTriage => ({
 });
 
 describe("assistantAttentionOrder", () => {
-  // The same items as today's queue, moved by the Scribes' labels: a one-line decision comes before
-  // a question that needs reading, and a thread's unread answers stay together in reading order.
-  it("moves labelled places into their lanes and keeps a thread's answers together", () => {
+  // The same items as today's queue, moved by the Scribes' labels and the user's looks: a question
+  // the user looked at and left drops into its effort group below what is new, an FYI result goes to
+  // the bottom, and a thread's unread answers stay together in reading order.
+  it("moves places into their groups and keeps a thread's answers together", () => {
     const byType = buildNextAttentionQueue({
       needsInput: [question("n-1", "q-1", NOW - HOUR)],
       notifyMe: [],
@@ -55,8 +56,12 @@ describe("assistantAttentionOrder", () => {
     const assistant = assistantAttentionOrder(
       byType,
       leaders({
-        "n-1": { label: { effort: "think", waits: "agent", step: "Read the report first", at: NOW } },
+        "n-1": {
+          label: { effort: "think", waits: "agent", step: "Read the report first", at: NOW },
+          seenAt: NOW - 30 * 60_000,
+        },
         "q-2": quick(NOW - 30 * 60_000),
+        "q-3": { label: { effort: "fyi", waits: "none", step: "Plan posted", at: NOW, through: NOW } },
       }),
       NOW,
     );
@@ -64,13 +69,11 @@ describe("assistantAttentionOrder", () => {
       "unread:leader:n-3",
       "unread:leader:n-2",
       "needs-input:leader:n-1",
-      // q-3 has waited an hour without a label: Not sorted, after the lanes.
       "unread:leader:n-4",
     ]);
-    const lanes = [...assistant.places.values()].map((place) => place.lane);
-    expect(lanes.sort()).toEqual(["quick", "think", "unsorted"]);
+    expect([...assistant.places.values()].map((place) => place.lane)).toEqual(["new", "think", "fyi"]);
     expect(assistant.places.get("thread:leader:q-2")).toMatchObject({
-      lane: "quick",
+      lane: "new",
       ref: { sessionId: "leader", ref: "q-2" },
       since: NOW - 3 * HOUR,
     });
@@ -94,7 +97,8 @@ describe("assistantAttentionOrder", () => {
     expect(pickAttentionAfter(assistant.queue, attentionCursorFor(first))!.item.key).toBe("needs-input:leader:n-1");
   });
 
-  // Outside leaders (an ordinary session's question) nothing is labelled or put off: Not sorted at once.
+  // Outside leaders (an ordinary session's question) nothing is labelled or put off: it holds that
+  // session up, so it is new and paused.
   it("gives no ref to items outside leaders", () => {
     const entry = { ...question("n-9", "main", NOW), sessionId: "worker" };
     const assistant = assistantAttentionOrder(
@@ -102,7 +106,7 @@ describe("assistantAttentionOrder", () => {
       leaders({}),
       NOW,
     );
-    expect([...assistant.places.values()]).toEqual([{ lane: "unsorted", since: NOW }]);
+    expect([...assistant.places.values()]).toEqual([{ lane: "new", since: NOW, paused: true }]);
   });
 
   // A finished quest's notice comes a minute or two after the answer holding the decision: the
@@ -120,7 +124,7 @@ describe("assistantAttentionOrder", () => {
       NOW,
     );
     expect(assistant.places.get("thread:leader:q-2")).toMatchObject({
-      lane: "think",
+      lane: "new",
       label: { step: "Read the report" },
     });
   });

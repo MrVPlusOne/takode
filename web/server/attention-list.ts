@@ -15,6 +15,7 @@ import {
 import type { AttentionTriage } from "../shared/attention-triage.js";
 import { threadAddress } from "../shared/topic-thread-key.js";
 import { isYourMoveShown } from "../shared/your-move.js";
+import { projectedAttentionTriage } from "./bridge/attention-triage.js";
 import { getUserVisibleSessionNotifications } from "./bridge/session-notification-controller.js";
 import { openYourMoveMarks, yourMoveKey } from "./bridge/your-move.js";
 import type { SessionNotification } from "./session-types.js";
@@ -57,12 +58,17 @@ export function buildAttentionList(sessions: readonly AttentionListSession[], no
     ),
     now,
   );
-  return ordered.map(({ key, lane, label }) => ({ ...byKey.get(key)!.entry, lane, ...(label ? { label } : {}) }));
+  return ordered.map(({ key, lane, label }) => {
+    const place = byKey.get(key)!;
+    const paused = place.triage?.paused || (place.entry.kind === "question" && place.entry.ref === null);
+    return { ...place.entry, lane, ...(label ? { label } : {}), ...(paused ? { paused: true } : {}) };
+  });
 }
 
 function sessionPlaces(source: AttentionListSession, now: number): Place[] {
   const { session, isLeader } = source;
-  const triage: Record<string, AttentionTriage> = (isLeader && session.state?.leaderTriage) || {};
+  // As browsers see it: with what the board and thread statuses say of each item's work.
+  const triage: Record<string, AttentionTriage> = isLeader ? projectedAttentionTriage(session) : {};
   const visible = getUserVisibleSessionNotifications(session).filter((notification) => !notification.done);
   const base = { sessionId: source.sessionId, sessionNum: source.sessionNum, sessionName: source.name };
   const places: Place[] = [];

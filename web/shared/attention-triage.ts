@@ -28,25 +28,42 @@ export interface AttentionLabel {
 
 /**
  * `quick`: settled in under a minute from the step alone. `errand`: needs their hands, a device,
- * another app or another person. `think`: needs reading or weighing first.
+ * another app or another person. `think`: needs reading or weighing first. `fyi`: a thread's new
+ * results ask nothing of the user (an acknowledgement, a progress note); never for a question or a
+ * thread that is the user's move.
  */
-export type AttentionEffort = "quick" | "errand" | "think";
+export type AttentionEffort = "quick" | "errand" | "think" | "fyi";
 /**
  * What is held up: a person the user owes, an agent paused on it, follow-on work that won't start,
- * or nothing (optional, or for their information).
+ * or nothing (optional, or for their information). `not-yet` is the reverse: the user's step waits on
+ * agent work still running, so nothing waits on the user yet.
  */
-export type AttentionWaits = "person" | "agent" | "next" | "none";
+export type AttentionWaits = "person" | "agent" | "next" | "none" | "not-yet";
 
-export const ATTENTION_EFFORTS: readonly AttentionEffort[] = ["quick", "errand", "think"];
-export const ATTENTION_WAITS: readonly AttentionWaits[] = ["person", "agent", "next", "none"];
+export const ATTENTION_EFFORTS: readonly AttentionEffort[] = ["quick", "errand", "think", "fyi"];
+export const ATTENTION_WAITS: readonly AttentionWaits[] = ["person", "agent", "next", "none", "not-yet"];
 
-/** What a leader keeps per item: its label, and the user's Not now (back of its lane, nothing else). */
+/**
+ * What a leader keeps per item: its label, when the user last looked at it, Not now and Bring to
+ * top. The leader's tab projection adds what the server knows of its work: `paused` (the board says
+ * a quest waits on this question) and `working` (agent work is running in its thread).
+ */
 export interface AttentionTriage {
   label?: AttentionLabel;
-  /** The last Not now: the item sorts behind the rest of its lane until something new arrives in it. */
+  /** When the user last looked at it and left it unanswered: it drops from New into its effort group. */
+  seenAt?: number;
+  /** The last Not now: the item is in Later until something new arrives in it or it is brought back. */
   notNowAt?: number;
   /** How often the user put it off: twice tells the Scribe its label may be wrong. */
   notNowCount?: number;
+  /** The Not now before the last one, which Undo restores. */
+  notNowBeforeAt?: number;
+  /** Bring to top: back in New until the user's next look. */
+  bringAt?: number;
+  /** Projected: a quest on the leader's board waits on this question. */
+  paused?: boolean;
+  /** Projected: agent work is running in the item's thread (Thread Waiting, or its quest on the board). */
+  working?: boolean;
 }
 
 export const ATTENTION_STEP_MAX_LENGTH = 120;
@@ -74,8 +91,13 @@ function isAttentionTriage(value: unknown): value is AttentionTriage {
   const triage = value as AttentionTriage;
   return (
     (triage.label === undefined || isAttentionLabel(triage.label)) &&
+    (triage.seenAt === undefined || isNonNegativeNumber(triage.seenAt)) &&
     (triage.notNowAt === undefined || isNonNegativeNumber(triage.notNowAt)) &&
-    (triage.notNowCount === undefined || isNonNegativeNumber(triage.notNowCount))
+    (triage.notNowCount === undefined || isNonNegativeNumber(triage.notNowCount)) &&
+    (triage.notNowBeforeAt === undefined || isNonNegativeNumber(triage.notNowBeforeAt)) &&
+    (triage.bringAt === undefined || isNonNegativeNumber(triage.bringAt)) &&
+    (triage.paused === undefined || typeof triage.paused === "boolean") &&
+    (triage.working === undefined || typeof triage.working === "boolean")
   );
 }
 

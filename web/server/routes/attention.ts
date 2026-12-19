@@ -1,5 +1,11 @@
-import type { Hono } from "hono";
-import { putOffAttentionItem, RELABEL_AFTER_NOT_NOW } from "../bridge/attention-triage.js";
+import type { Context, Hono } from "hono";
+import {
+  bringAttentionItemToTop,
+  markAttentionItemsSeen,
+  putOffAttentionItem,
+  RELABEL_AFTER_NOT_NOW,
+  undoPutOff,
+} from "../bridge/attention-triage.js";
 import { buildAttentionList, type AttentionListSession } from "../attention-list.js";
 import type { RouteContext } from "./context.js";
 import { getTopicService } from "./topics.js";
@@ -12,26 +18,62 @@ const ORDER_OFF = "The assistant order is off (Settings > Notifications > Assist
 
 /**
  * The Needs attention list's assistant order (`shared/attention-order.ts`) beyond the Scribes'
- * labels: Not now from a browser, and the list in that order for agents (`takode attention list`).
- * How the user moves through the list goes to the UI log (`shared/ui-log.ts`).
+ * labels: what the user does in a browser (Not now and its Undo, Bring to top, looking at an ask and
+ * leaving it), and the list in that order for agents (`takode attention list`). How the user moves
+ * through the list goes to the UI log (`shared/ui-log.ts`).
  */
 export function registerAttentionRoutes(api: Hono, ctx: RouteContext) {
   const { wsBridge, resolveId } = ctx;
 
-  /** Not now: `{ ref }`, a question's notification ID or a thread of this leader. */
-  api.post("/sessions/:id/attention/not-now", async (c) => {
-    const id = resolveId(c.req.param("id"));
+  /** The leader session and the body of a request on its items, or the response refusing it. */
+  const leaderRequest = async (c: Context) => {
+    const id = resolveId(c.req.param("id") ?? "");
     const session = id ? wsBridge.getSession(id) : undefined;
-    if (!session?.state.isOrchestrator) return c.json({ error: "Leader session not found" }, 404);
-    if (getSettings().assistantOrderEnabled !== true) return c.json({ error: ORDER_OFF }, 409);
+    if (!session?.state.isOrchestrator) return { refused: c.json({ error: "Leader session not found" }, 404) };
+    if (getSettings().assistantOrderEnabled !== true) return { refused: c.json({ error: ORDER_OFF }, 409) };
     const body = await c.req.json().catch(() => ({}));
-    if (typeof body.ref !== "string") return c.json({ error: "ref must name a question or a thread" }, 400);
     const deps = { persistSession: () => wsBridge.persistSessionById(session.id) };
+    return { session, body, deps };
+  };
+
+  /** Not now: `{ ref }`, a question's notification ID or a thread of this leader; `{ ref, undo: true }` takes it back. */
+  api.post("/sessions/:id/attention/not-now", async (c) => {
+    const request = await leaderRequest(c);
+    if (request.refused) return request.refused;
+    const { session, body, deps } = request;
+    if (typeof body.ref !== "string") return c.json({ error: "ref must name a question or a thread" }, 400);
+    if (body.undo === true) {
+      return undoPutOff(session, body.ref, deps) ? c.json({ ok: true }) : c.json({ error: "Nothing waits there" }, 404);
+    }
     const triage = putOffAttentionItem(session, body.ref, deps);
     if (!triage) return c.json({ error: "Nothing waits there" }, 404);
     // Put off again and again: the Scribe hears it, since its label may be wrong.
     if ((triage.notNowCount ?? 0) >= RELABEL_AFTER_NOT_NOW) getTopicService()?.labelNow(session.id);
     return c.json({ ok: true, notNowCount: triage.notNowCount ?? 1 });
+  });
+
+  /** Bring to top: `{ ref }` goes back to New for one more look, out of Later. */
+  api.post("/sessions/:id/attention/bring-to-top", async (c) => {
+    const request = await leaderRequest(c);
+    if (request.refused) return request.refused;
+    const { session, body, deps } = request;
+    if (typeof body.ref !== "string") return c.json({ error: "ref must name a question or a thread" }, 400);
+    return bringAttentionItemToTop(session, body.ref, deps)
+      ? c.json({ ok: true })
+      : c.json({ error: "Nothing waits there" }, 404);
+  });
+
+  /**
+   * The user looked at asks and left them: `{ refs, since }`, sent when they leave the thread, with
+   * when the look began. Each drops from New into its effort group.
+   */
+  api.post("/sessions/:id/attention/seen", async (c) => {
+    const request = await leaderRequest(c);
+    if (request.refused) return request.refused;
+    const { session, body, deps } = request;
+    const refs = Array.isArray(body.refs) ? body.refs.filter((ref: unknown) => typeof ref === "string") : [];
+    if (!refs.length || typeof body.since !== "number") return c.json({ error: "refs and since are required" }, 400);
+    return c.json({ seen: markAttentionItemsSeen(session, refs, body.since, deps) });
   });
 
   /**

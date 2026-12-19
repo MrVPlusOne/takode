@@ -5,12 +5,13 @@ import { waited } from "./takode-your-move.js";
 export const ATTENTION_HELP = `Usage: takode attention list [--leader <session>] [--stale] [--json]
 
 Everything waiting on the user, in the assistant order of their Needs attention
-list: Now (a stated time close, an urgent answer, a reminder that came due), the
-one place waiting longest past its patience, then Quick, Errands and Think, and
-last Not sorted (places no Scribe labelled in time). One line per place: what it
-is, where, the Scribe's label and next step, how long it has waited, and how
-often the user put it off (Not now). Only while the assistant order is on
-(Settings > Notifications).
+list: Now (a stated time close, an urgent answer, a reminder that came due), New
+(not looked at yet, paused work first), then what they looked at and left under
+Quick, Errands and Think, Later (put off with Not now), Waiting on agents (the
+next step waits on work still running) and FYI (results that ask nothing). One
+line per place: what it is, where, the Scribe's label and next step, how long it
+has waited, whether work is paused on it, and how often the user put it off.
+Only while the assistant order is on (Settings > Notifications).
 
   --leader <session>   Only one leader's places
   --stale              Only places waiting a day or more
@@ -61,6 +62,7 @@ function entryLine(entry: AttentionListEntry, now: number): string {
     : "";
   const extras = [
     `waiting ${waited(now - entry.since)}`,
+    entry.paused ? "work paused on it" : null,
     entry.notNowCount ? `put off ${entry.notNowCount}x` : null,
     entry.yourMove ? `Your move: ${entry.yourMove}` : null,
     entry.ref ? `ref ${entry.ref}` : null,

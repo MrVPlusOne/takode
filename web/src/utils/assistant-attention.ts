@@ -37,6 +37,8 @@ export interface AssistantPlace {
   /** When it began waiting on the user. */
   since: number;
   notNowCount?: number;
+  /** A quest or session waits on it. */
+  paused?: boolean;
   /** The leader and ref a Not now goes to; absent where Not now can't apply (outside leaders). */
   ref?: { sessionId: string; ref: string };
 }
@@ -100,10 +102,10 @@ export function assistantAttentionOrder(
       ...(triage ? { triage } : {}),
     });
   }
-  const ordered = orderAttentionPlaces(
-    [...placeInfo].map(([key, info]) => attentionPlaceFacts({ key, ...info, noScribe: !info.ref })),
-    now,
+  const facts = new Map(
+    [...placeInfo].map(([key, info]) => [key, attentionPlaceFacts({ key, ...info, noScribe: !info.ref })]),
   );
+  const ordered = orderAttentionPlaces([...facts.values()], now);
   const places = new Map<string, AssistantPlace>();
   const items: NextAttentionItem[] = [];
   for (const entry of ordered) {
@@ -113,6 +115,7 @@ export function assistantAttentionOrder(
       since: info.since,
       ...(entry.label ? { label: entry.label } : {}),
       ...(info.triage?.notNowCount ? { notNowCount: info.triage.notNowCount } : {}),
+      ...(facts.get(entry.key)?.paused ? { paused: true } : {}),
       ...(info.ref ? { ref: info.ref } : {}),
     });
     groups.get(entry.key)!.forEach((item, index) => items.push(placedAttentionItem(item, [...entry.place, index])));

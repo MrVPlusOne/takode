@@ -279,15 +279,24 @@ function InteractiveAttentionList() {
  * time today, and an unread thread judged before its newest answer (so it sorts as new again).
  */
 const PLAYGROUND_TRIAGE: Record<string, AttentionTriage> = {
-  "n-1": { label: { effort: "think", waits: "agent", step: "Compare the three chip styles in the report", at: NOW } },
+  // Not looked at yet, a quest paused on it: top of New.
+  "n-1": {
+    label: { effort: "think", waits: "agent", step: "Compare the three chip styles in the report", at: NOW },
+    paused: true,
+  },
+  // Looked at and left: Quick.
   "q-3518": { label: { effort: "quick", waits: "next", step: "Say which milestone goes first", at: NOW } },
+  // Its step waits on a quest round still running: Waiting on agents.
   "q-3490": {
-    label: { effort: "think", waits: "next", step: "Read the brainstorm's summary of plans A and C", at: NOW },
-    notNowAt: NOW - 60_000,
-    notNowCount: 1,
+    label: { effort: "errand", waits: "not-yet", step: "After round 2 lands, restart once", at: NOW },
+    working: true,
   },
   "q-2415": {
     label: { effort: "errand", waits: "person", step: "Post the drafted note", at: NOW, by: NOW + 2 * 3_600_000 },
+  },
+  // A progress note: FYI.
+  "q-2416": {
+    label: { effort: "fyi", waits: "none", step: "Restart now updates the checkout first", at: NOW, through: NOW },
   },
   main: {
     label: { effort: "quick", waits: "none", step: "Restart when convenient", at: NOW, through: NOW - 30 * 60_000 },
@@ -408,7 +417,7 @@ export function PlaygroundNextAttentionSection() {
           <Card label="Attention list with Next (click Next to walk it)">
             <InteractiveAttentionList />
           </Card>
-          <Card label="Assistant order (Settings > Notifications): Now (an urgent answer, a due reminder, a stated time today), then Quick, Errands and Think from the Scribes' labels, a place just arrived at the top of Quick; each row's next step, the Your move badge, Not now in the row's menu and beside Next">
+          <Card label="Assistant order (Settings > Notifications): Now, New (not looked at yet, paused work first), what was looked at under Quick, Errands and Think, then Waiting on agents and FYI; each row's next step, paused, the Your move badge, Not now and Bring to top in the row's menu and Not now beside Next">
             <AssistantOrderList />
           </Card>
           <Card label="Phone width: an unread thread that is also Your move shows once, under Unread, with a Your move line (long-press for Dismiss Your move); a read one sits in Your move">

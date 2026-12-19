@@ -2,7 +2,8 @@ import { updateThreadMonitoring } from "../api/thread-monitoring.js";
 import { cancelThreadReminder, setThreadReminder } from "../api/thread-reminders.js";
 import { api } from "../api.js";
 import type { ContextMenuItem } from "../components/ContextMenu.js";
-import { notNowMenuItem } from "../components/AttentionAssistantParts.js";
+import { placeMenuItems } from "../components/AttentionAssistantParts.js";
+import type { AssistantPlace } from "./assistant-attention.js";
 import { NEEDS_INPUT_SNOOZE_PRESETS } from "../components/NeedsInputSnoozeControl.js";
 import { itemRemindPresets } from "../components/RemindLaterChoices.js";
 import { applyServerNotification } from "../notification-status.js";
@@ -350,11 +351,11 @@ export function threadListRowMenuItems(input: {
   questId?: string;
   unread: boolean;
   open: () => void;
-  /** In the assistant order: Not now on the thread's place in the attention list, first as in that list. */
-  onNotNow?: () => void;
+  /** In the assistant order: the thread's place in the attention list, whose Not now and Bring to top come first. */
+  place?: AssistantPlace;
 }): ContextMenuItem[] {
-  const { leaderId, threadKey, questId, unread, open, onNotNow } = input;
-  const items: ContextMenuItem[] = [...(onNotNow ? [notNowMenuItem(onNotNow)] : []), { label: "Open", onClick: open }];
+  const { leaderId, threadKey, questId, unread, open, place } = input;
+  const items: ContextMenuItem[] = [...placeMenuItems(place), { label: "Open", onClick: open }];
   if (normalizeThreadKey(threadKey) === ALL_THREADS_KEY) {
     if (unread) {
       items.push({

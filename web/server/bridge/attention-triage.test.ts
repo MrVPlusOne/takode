@@ -180,4 +180,44 @@ describe("attention triage", () => {
     expect(labelArrivedAt(session, "q-3")).toBe(1_500);
     expect(labelArrivedAt(session, "q-404")).toBeUndefined();
   });
+
+  // Attention order v2: the projection tells browsers what the server knows of each item's work. A
+  // question a quest on the board waits on is paused; agent work runs in a thread its leader marked
+  // Waiting or whose quest is in a working phase. FYI is refused for anything the user owes, and a
+  // not-yet whose work finished asks the Scribe again.
+  it("projects paused and working, refuses fyi on asks, and relabels a finished not-yet", () => {
+    const session = leader();
+    question(session, "n-1", "q-1");
+    question(session, "n-2", "q-2");
+    unread(session, "n-3", "q-3", 2_000);
+    session.board.set("q-1", { questId: "q-1", createdAt: 0, status: "USER_CHECKPOINTING", waitForInput: ["n-1"] });
+    session.board.set("q-3", { questId: "q-3", createdAt: 0, status: "WORKING" });
+    session.state.leaderThreadStatuses = { "q-2": { kind: "waiting" } };
+    session.state.leaderYourMove = { "q-4": { note: "Pick one", setAt: 1_000 } };
+    expect(projectedAttentionTriage(session)).toEqual({
+      "n-1": { paused: true },
+      "n-2": { working: true },
+      "q-3": { working: true },
+    });
+
+    const result = labelAttentionItems(
+      session,
+      [
+        { ...line("n-2"), effort: "fyi", waits: "none" },
+        { ...line("q-4"), effort: "fyi", waits: "none" },
+        { ...line("q-3"), effort: "fyi", waits: "none" },
+        { ...line("n-2"), effort: "errand", waits: "not-yet", step: "After the fix lands, restart once" },
+      ],
+      { through: 3_000, now: 3_000 },
+      deps(),
+    );
+    expect(result.saved).toEqual(["q-3", "n-2"]);
+    expect(result.skipped.map((item) => item.ref)).toEqual(["n-2", "q-4"]);
+    expect(attentionLabelRequests(session, new Set(), 4_000).again).toEqual([]);
+    // The work it waited on finished: the Scribe is asked for the user's step.
+    session.state.leaderThreadStatuses = {};
+    expect(attentionLabelRequests(session, new Set(), 5_000).again).toEqual([
+      expect.objectContaining({ ref: "n-2", why: "the work it waited on finished" }),
+    ]);
+  });
 });

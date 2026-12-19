@@ -1,0 +1,188 @@
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { isLookedAt, isPutOff } from "../../shared/attention-order.js";
+import type { AttentionTriage } from "../../shared/attention-triage.js";
+import {
+  bringAttentionItemToTop,
+  markAttentionItemsSeen,
+  putOffAttentionItem,
+  undoPutOffAttentionItem,
+} from "../api/attention.js";
+import { THREAD_READ_DWELL_MS } from "../hooks/use-thread-read-on-screen.js";
+import { useStore } from "../store.js";
+import { resolveLeaderThreadTabsProjection } from "../utils/leader-thread-tabs-resolver.js";
+import { SECONDARY_BUTTON_CLASS } from "./RemindLaterChoices.js";
+
+/**
+ * Where the user stands with one of a leader's asks (a question, a Your move mark) in the assistant
+ * order: null while the order is off or the session isn't a leader. `arrivedAt` is when the ask
+ * came (a mark: when it was set, which counts as looked at, as in the order).
+ */
+export function useAskStanding(
+  leaderId: string | undefined,
+  ref: string | undefined,
+  arrivedAt: number,
+  { mark = false }: { mark?: boolean } = {},
+): { triage: AttentionTriage | undefined; inLater: boolean; lookedAt: boolean } | null {
+  const enabled = useStore(
+    (s) =>
+      s.assistantOrderEnabled &&
+      !!leaderId &&
+      s.sdkSessions.some((session) => session.sessionId === leaderId && session.isOrchestrator),
+  );
+  const triage = useStore((s) =>
+    enabled && leaderId && ref ? resolveLeaderThreadTabsProjection(s, leaderId).value?.triage?.[ref] : undefined,
+  );
+  if (!enabled || !leaderId || !ref) return null;
+  const seenAt = mark ? Math.max(triage?.seenAt ?? 0, arrivedAt) : triage?.seenAt;
+  return {
+    triage,
+    inLater: isPutOff({ notNowAt: triage?.notNowAt, bringAt: triage?.bringAt, arrivedAt }),
+    lookedAt: isLookedAt({ seenAt, bringAt: triage?.bringAt, arrivedAt }),
+  };
+}
+
+/**
+ * Not now and Bring to top where the user decides about an ask: on its question card beside Remind
+ * me later, and on its Your move chip beside Dismiss. Not now confirms in place ("Moved to Later ·
+ * Undo"); an ask already in Later offers Bring to top, as does one the user looked at and left.
+ */
+export function AttentionLaterControl({
+  leaderId,
+  askRef,
+  arrivedAt,
+  mark = false,
+  variant,
+}: {
+  leaderId: string | undefined;
+  askRef: string | undefined;
+  arrivedAt: number;
+  mark?: boolean;
+  variant: "card" | "chip";
+}) {
+  const standing = useAskStanding(leaderId, askRef, arrivedAt, { mark });
+  const [justPutOff, setJustPutOff] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!standing || !leaderId || !askRef) return null;
+  const run = (request: Promise<void>, after?: () => void) => {
+    setError(null);
+    request.then(after, (err: unknown) => setError(err instanceof Error ? err.message : String(err)));
+  };
+  const buttonClass =
+    variant === "card"
+      ? SECONDARY_BUTTON_CLASS
+      : "flex shrink-0 cursor-pointer items-center border-l border-cc-border/60 px-2.5 font-medium text-cc-fg/75 hover:bg-cc-hover/70 hover:text-cc-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cc-primary/50";
+  const textClass =
+    variant === "card"
+      ? "inline-flex items-center text-[11px] font-normal text-cc-muted"
+      : "flex shrink-0 items-center border-l border-cc-border/60 pl-2.5 text-cc-muted";
+  const button = (label: string, testId: string, title: string, onClick: () => void) => (
+    <button
+      key={testId}
+      type="button"
+      className={buttonClass}
+      title={title}
+      data-testid={testId}
+      onClick={(event) => {
+        event.stopPropagation();
+        onClick();
+      }}
+    >
+      {label}
+    </button>
+  );
+  const bringToTop = button(
+    "Bring to top",
+    "attention-bring-to-top-here",
+    "Back to the top of Needs attention for one more look",
+    () => run(bringAttentionItemToTop(leaderId, askRef)),
+  );
+  let content: ReactNode;
+  if (justPutOff) {
+    content = (
+      <>
+        <span className={textClass} data-testid="attention-moved-to-later">
+          Moved to Later
+        </span>
+        {button("Undo", "attention-not-now-undo", "Back where it was", () =>
+          run(undoPutOffAttentionItem(leaderId, askRef), () => setJustPutOff(false)),
+        )}
+      </>
+    );
+  } else if (standing.inLater) {
+    content = (
+      <>
+        <span className={textClass}>In Later</span>
+        {bringToTop}
+      </>
+    );
+  } else {
+    content = (
+      <>
+        {button("Not now", "attention-not-now-here", "Move it to Later in Needs attention; it stays unanswered", () =>
+          run(putOffAttentionItem(leaderId, askRef), () => setJustPutOff(true)),
+        )}
+        {standing.lookedAt && bringToTop}
+      </>
+    );
+  }
+  return (
+    <>
+      {content}
+      {error && <span className="order-last basis-full text-[10px] leading-snug text-cc-error">{error}</span>}
+    </>
+  );
+}
+
+/**
+ * Records that the user looked at an ask: `element` (its question card or Your move chip) stayed on
+ * screen, with the page visible, for THREAD_READ_DWELL_MS. The look is sent when the element leaves
+ * (the user leaves the thread), so the order never moves the ask while they are still reading it;
+ * not while `skip` (a card holding an unsent answer: they started answering) or once it is answered.
+ */
+export function useAskLook(
+  element: RefObject<HTMLElement | null>,
+  { leaderId, askRef, active, skip = false }: { leaderId?: string; askRef?: string; active: boolean; skip?: boolean },
+): void {
+  const enabled = useStore((s) => s.assistantOrderEnabled);
+  const skipRef = useRef(skip);
+  skipRef.current = skip;
+  useEffect(() => {
+    const node = element.current;
+    if (!enabled || !active || !leaderId || !askRef || !node || typeof IntersectionObserver === "undefined") return;
+    let visibleSince: number | null = null;
+    let lookedSince: number | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const update = (onScreen: boolean) => {
+      const showing = onScreen && document.visibilityState === "visible";
+      if (!showing) {
+        visibleSince = null;
+        if (timer) clearTimeout(timer);
+        timer = null;
+        return;
+      }
+      if (visibleSince !== null) return;
+      visibleSince = Date.now();
+      const began = visibleSince;
+      timer = setTimeout(() => {
+        lookedSince ??= began;
+      }, THREAD_READ_DWELL_MS);
+    };
+    let onScreen = false;
+    const observer = new IntersectionObserver(([entry]) => {
+      onScreen = !!entry?.isIntersecting;
+      update(onScreen);
+    });
+    observer.observe(node);
+    const onVisibility = () => update(onScreen);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", onVisibility);
+      if (timer) clearTimeout(timer);
+      if (lookedSince === null || skipRef.current) return;
+      markAttentionItemsSeen(leaderId, [askRef], lookedSince).catch((error: unknown) =>
+        console.warn("[attention] Could not record the look:", error),
+      );
+    };
+  }, [active, askRef, element, enabled, leaderId]);
+}

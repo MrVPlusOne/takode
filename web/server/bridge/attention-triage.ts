@@ -69,6 +69,14 @@ export function labelAttentionItems(
       skipped.push({ ref: line.ref, why: "that question was answered or is gone" });
       continue;
     }
+    // FYI drops an item to the bottom: never for something the user owes an answer or a step.
+    if (line.effort === "fyi" && (question || openYourMoveMarks(session)[key] || line.by !== undefined)) {
+      skipped.push({
+        ref: line.ref,
+        why: "fyi is only for results that ask nothing (not a question, a Your move or a stated time)",
+      });
+      continue;
+    }
     const label: AttentionLabel = {
       effort: line.effort,
       waits: line.waits,
@@ -88,9 +96,9 @@ export function labelAttentionItems(
 }
 
 /**
- * Not now: the item goes behind the rest of its lane until something new arrives in it. It stays
- * unread, unanswered and counted, and nothing alerts later. Returns the item's triage, or null for
- * a ref that names nothing.
+ * Not now: the item goes to Later until something new arrives in it or the user brings it back. It
+ * stays unread, unanswered and counted, and nothing alerts later. Returns the item's triage, or null
+ * for a ref that names nothing.
  */
 export function putOffAttentionItem(
   session: SessionLike,
@@ -98,21 +106,92 @@ export function putOffAttentionItem(
   deps: TriageDeps,
   now = Date.now(),
 ): AttentionTriage | null {
+  return updateTriage(session, ref, deps, now, (previous) => ({
+    ...previous,
+    notNowAt: now,
+    notNowCount: (previous.notNowCount ?? 0) + 1,
+    ...(previous.notNowAt !== undefined ? { notNowBeforeAt: previous.notNowAt } : {}),
+  }));
+}
+
+/** Undo of the last Not now ("Moved to Later · Undo"): the item goes back where it was. */
+export function undoPutOff(session: SessionLike, ref: string, deps: TriageDeps, now = Date.now()) {
+  return updateTriage(session, ref, deps, now, ({ notNowAt: _at, notNowBeforeAt, notNowCount, ...rest }) => ({
+    ...rest,
+    ...(notNowBeforeAt !== undefined ? { notNowAt: notNowBeforeAt } : {}),
+    ...(notNowCount && notNowCount > 1 ? { notNowCount: notNowCount - 1 } : {}),
+  }));
+}
+
+/** Bring to top: back in New, out of Later, for one more look. */
+export function bringAttentionItemToTop(session: SessionLike, ref: string, deps: TriageDeps, now = Date.now()) {
+  return updateTriage(session, ref, deps, now, (previous) => ({ ...previous, bringAt: now }));
+}
+
+/**
+ * The user looked at these asks (a question's card, a Your move chip) and left them unanswered: each
+ * drops from New into its effort group. A look that began (`since`) before the item was brought to
+ * the top doesn't count, so Bring to top pressed while looking keeps it on top.
+ */
+export function markAttentionItemsSeen(
+  session: SessionLike,
+  refs: readonly string[],
+  since: number,
+  deps: TriageDeps,
+  now = Date.now(),
+): string[] {
+  const seen: string[] = [];
+  const items: Record<string, StoredTriage> = { ...session.state.leaderTriage };
+  for (const ref of refs) {
+    const key = triageKey(ref);
+    if (!key || (isQuestionTriageRef(key) && !openQuestion(session, key))) continue;
+    if ((items[key]?.bringAt ?? 0) > since) continue;
+    items[key] = { ...items[key], seenAt: now };
+    seen.push(ref);
+  }
+  if (seen.length) {
+    session.state.leaderTriage = pruned(session, items, now);
+    deps.persistSession(session);
+  }
+  return seen;
+}
+
+function updateTriage(
+  session: SessionLike,
+  ref: string,
+  deps: TriageDeps,
+  now: number,
+  change: (previous: StoredTriage) => StoredTriage,
+): AttentionTriage | null {
   const key = triageKey(ref);
   if (!key || (isQuestionTriageRef(key) && !openQuestion(session, key))) return null;
-  const previous: AttentionTriage = session.state.leaderTriage?.[key] ?? {};
-  const triage: AttentionTriage = { ...previous, notNowAt: now, notNowCount: (previous.notNowCount ?? 0) + 1 };
+  const triage = change(session.state.leaderTriage?.[key] ?? {});
   session.state.leaderTriage = pruned(session, { ...session.state.leaderTriage, [key]: triage }, now);
   deps.persistSession(session);
   return triage;
 }
 
 /**
- * The items for the leader tab projection: open questions and recent threads, newest first, bounded.
- * What the board said when each was labelled stays on the server.
+ * The items for the leader tab projection: open questions and recent threads, newest first, bounded,
+ * with what the server knows of their work: `paused` for a question a quest on the board waits on,
+ * `working` where agent work runs in the item's thread. What the board said when each was labelled
+ * stays on the server.
  */
 export function projectedAttentionTriage(session: SessionLike): Record<string, AttentionTriage> {
-  const items: Record<string, AttentionTriage & { board?: string }> = session.state?.leaderTriage ?? {};
+  const items: Record<string, StoredTriage> = { ...session.state?.leaderTriage };
+  const work = (key: string, thread: string | null) => {
+    const paused = isQuestionTriageRef(key) && boardFacts(session, key).startsWith("pauses ");
+    const working = !!thread && threadWorking(session, thread);
+    if (paused || working) {
+      items[key] = { ...items[key], ...(paused ? { paused: true } : {}), ...(working ? { working: true } : {}) };
+    }
+  };
+  for (const question of openQuestions(session)) work(question.id, workThread(session, question.id));
+  for (const result of openResults(session)) {
+    const key = yourMoveKey(ownerThread(result));
+    if (key) work(key, key);
+  }
+  for (const key of Object.keys(openYourMoveMarks(session))) work(key, key);
   return Object.fromEntries(
     Object.entries(items)
       .filter(([key]) => !isQuestionTriageRef(key) || openQuestion(session, key))
@@ -120,6 +199,24 @@ export function projectedAttentionTriage(session: SessionLike): Record<string, A
       .slice(0, ATTENTION_TRIAGE_MAX_ITEMS)
       .map(([key, { board: _board, ...triage }]) => [key, triage]),
   );
+}
+
+/**
+ * Whether agent work runs in a thread: its leader marked it Thread Waiting, or its quest is on the
+ * board in a phase that isn't waiting on the user (or not started).
+ */
+/** The thread an item's work runs in: a question's own thread, or the thread itself. */
+function workThread(session: SessionLike, key: string): string {
+  if (!isQuestionTriageRef(key)) return key;
+  const question = openQuestions(session).find((candidate) => candidate.id === key);
+  return (question && yourMoveKey(ownerThread(question))) ?? "";
+}
+
+function threadWorking(session: SessionLike, key: string): boolean {
+  if (session.state?.leaderThreadStatuses?.[key]?.kind === "waiting") return true;
+  const row: BoardRow | undefined = session.board?.get?.(key);
+  const status = (row?.status ?? "").trim().toUpperCase();
+  return !!row && !!status && !["QUEUED", "PROPOSED", "USER_CHECKPOINTING"].includes(status);
 }
 
 /** What a Scribe should label besides its message's new questions and results. */
@@ -229,6 +326,10 @@ function againReason(
   }
   if (label.by !== undefined && label.by < now - PASSED_MS && label.at < label.by)
     return { why: "its time has passed" };
+  // The work a not-yet waited on finished: the step is the user's now, and may have changed.
+  if (label.waits === "not-yet" && !threadWorking(session, workThread(session, key))) {
+    return { why: "the work it waited on finished" };
+  }
   // An open question's step can change without the question changing: a new overview arrives, or
   // the user says something in its thread without answering it there.
   if (news && news.resultAt > label.at) return { why: "a new result arrived in its thread", since: news.resultAt };
@@ -280,7 +381,7 @@ function questionThreadNews(
  * What the leader's board says an item holds up, to notice when that changes: for a question, the
  * quest it pauses or is open about; for a quest's thread, the quests its row waits for.
  */
-function boardFacts(session: SessionLike, key: string): string {
+export function boardFacts(session: SessionLike, key: string): string {
   const rows: BoardRow[] = session.board?.values ? [...(session.board.values() as Iterable<BoardRow>)] : [];
   if (isQuestionTriageRef(key)) {
     const blocking = rows.find((row) => row.waitForInput?.includes(key));
@@ -346,7 +447,7 @@ function ownerThread(notification: SessionNotification): string {
 }
 
 function touchedAt(triage: AttentionTriage): number {
-  return Math.max(triage.label?.at ?? 0, triage.notNowAt ?? 0);
+  return Math.max(triage.label?.at ?? 0, triage.notNowAt ?? 0, triage.seenAt ?? 0, triage.bringAt ?? 0);
 }
 
 /** Drops answered questions and threads nothing touched for `KEPT_MS`. */

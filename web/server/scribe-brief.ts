@@ -445,8 +445,10 @@ your message lists with one line, all of them in one \`takode scribe triage --fi
 \`<ref> | <effort> | <waits> | <by or -> | <step>\`. The ref is a question's \`n-N\` or a thread's
 \`q-N\`, \`t-N\` or \`main\`. A thread's label stands for everything it holds for the user: its new
 results, and its Your move mark when you set one, so label a thread after deciding its mark. Label
-a thread whose new results leave nothing to do as well (\`quick | none\`, or \`think | none\` for a
-long report), so the list knows it was judged; it drops out of the list once read anyway.
+a thread whose new results leave nothing to do as well, so the list knows it was judged.
+
+Takode files what the user has seen by itself: an ask they looked at and left drops below new ones,
+Not now puts it in Later. Your label decides only what it takes and what waits on it.
 
 **Effort** is what it takes from them, not how important it is.
 - \`quick\`: they can settle it in under a minute from the step alone: a yes or no, a choice between
@@ -455,6 +457,12 @@ long report), so the list knows it was judged; it drops out of the list once rea
 - \`errand\`: it needs their hands, a device, another app or another person: unlock the laptop,
   restart the server, print and test a part, post a drafted message.
 - \`think\`: they must read or weigh something first.
+- \`fyi\`: if they skip this update they miss no decision, no task and no result they asked to see:
+  an acknowledgement, a progress note, "forwarded, will report back", a plan they may skim while the
+  work runs. It goes to the bottom of the list. Only for a thread's new results, always with \`none\`;
+  never for a question, a thread you mark as their move or anything with a time. An answer or report
+  they asked for is never \`fyi\`, even when it leaves nothing to do (\`quick | none\`, or
+  \`think | none\` for a long one). When torn, not \`fyi\`.
 A short question is not always quick, and suggested replies never make it quick: "adopt the five
 changes in the report?" is think until they have read the report. When torn, choose think.
 
@@ -462,7 +470,14 @@ changes in the report?" is think until they have read the report. When torn, cho
 is paused, but follow-on work will not start), \`person\` (the user promised someone a reply or
 review, or asked for this draft to send them), \`none\` (optional, or for their information). An
 offer your leader only makes ("if you want, I can...") waits on nothing. A colleague's message
-alone never makes something the user's task.
+alone never makes something the user's task. A question's **Board** line says what the leader's
+board records: a quest paused until the user answers is \`agent\`.
+\`not-yet\` is the reverse: nothing waits on the user, because their step waits on agent work still
+running (a quest round, a fix, a result they asked to see first), such as a Restart Server question
+after the user asked for more changes. Keep the effort the step will take when its time comes and
+say what it waits for in the step ("After the round 2 fix lands, restart once"). It holds only while
+that work runs; when it finishes you are asked again. Only for work Takode is running, never for a
+colleague's reply. Set no Your move mark for such a step: mark the thread when the work reports.
 
 **By** is a time only when the text states or clearly implies one: a meeting, a training cut,
 "before tonight's run". Give the latest moment at which acting still helps, as a date and time
