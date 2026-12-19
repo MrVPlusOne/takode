@@ -367,6 +367,28 @@ describe("composer annotation attachments", () => {
     expect(useStore.getState().composerDrafts.get("session")?.annotations).toEqual([first]);
   });
 
+  it("shows the raw transcript first and changes it into the cleaned comment", async () => {
+    // With Show raw transcript first, a comment shows the raw transcript while the cleanup runs, as
+    // the composer does, and the cleaned text then replaces it.
+    let resolve!: (value: { text: string }) => void;
+    mocks.transcribe.mockImplementation((_blob: Blob, options: { onEarlyText?: (raw: string) => void }) => {
+      options.onEarlyText?.("new spoken coment");
+      return new Promise((done) => (resolve = done));
+    });
+    openNewComment();
+    fireEvent.click(screen.getByLabelText("Voice comment"));
+    await act(async () => mocks.audioReady?.(new Blob(["audio"])));
+    const comment = screen.getByLabelText("Comment") as HTMLTextAreaElement;
+    expect(comment.value).toBe("new spoken coment\n[transcribed]");
+    expect(screen.getByText("Cleaning up comment…")).toBeTruthy();
+    expect(comment.hasAttribute("data-voice-raw")).toBe(true);
+
+    await act(async () => resolve({ text: "New spoken comment." }));
+    expect(comment.value).toBe("New spoken comment.\n[transcribed]");
+    expect(screen.queryByText("Cleaning up comment…")).toBeNull();
+    expect(comment.hasAttribute("data-voice-raw")).toBe(false);
+  });
+
   it("moves a dictated comment's tag to the end when appending after it", async () => {
     // Appending at the end of an already-dictated comment must leave one tag, at the end.
     useStore.getState().setAnnotationEditor({

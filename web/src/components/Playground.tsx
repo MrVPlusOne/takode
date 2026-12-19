@@ -25,6 +25,7 @@ import { PlaygroundThreadTabGroupsSection } from "./playground/PlaygroundThreadT
 import { PlaygroundCelebrationsSection } from "./playground/PlaygroundCelebrationsSection.js";
 import { PlaygroundScenicSection } from "./playground/PlaygroundScenicSection.js";
 import { PlaygroundTypingFeelSection } from "./playground/PlaygroundTypingFeelSection.js";
+import { PlaygroundVoiceTextChangeSection } from "./playground/PlaygroundVoiceTextChangeSection.js";
 import { PlaygroundMessageBoxSection } from "./playground/PlaygroundMessageBoxSection.js";
 
 function scrollToPlaygroundSection(sectionId: string) {
@@ -129,6 +130,7 @@ export function Playground() {
             <PlaygroundCelebrationsSection />
             <PlaygroundScenicSection />
             <PlaygroundTypingFeelSection />
+            <PlaygroundVoiceTextChangeSection />
             <PlaygroundMessageBoxSection />
             <PlaygroundDiffAccessSection />
             <PlaygroundStateSections />

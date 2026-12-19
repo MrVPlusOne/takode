@@ -277,6 +277,53 @@ describe("NeedsInputAnswerField", () => {
     await waitFor(() => expect(textarea).toHaveValue("manual editTakode\n[transcribed]"));
   });
 
+  it("shows the raw transcript first and changes it into the cleaned answer, unless the user edited it", async () => {
+    // With Show raw transcript first, an answer shows the raw transcript while the cleanup runs, as
+    // the composer does; an edit of the raw text before the result arrives keeps the user's version.
+    function ControlledAnswerField() {
+      const [value, setValue] = useState("");
+      return (
+        <NeedsInputAnswerField
+          sessionId="s1"
+          notification={notification}
+          question={question}
+          questionCount={1}
+          value={value}
+          onChange={setValue}
+          placeholder="Your answer"
+        />
+      );
+    }
+    const dictate = (cleaned: string) => {
+      let resolve!: (value: unknown) => void;
+      mockTranscribe.mockImplementationOnce((_audio, options) => {
+        (options as { onEarlyText: (raw: string) => void }).onEarlyText("ship et");
+        return new Promise((done) => (resolve = done)) as never;
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Voice answer" }));
+      act(() => voiceOptions.current?.onAudioReady?.(new Blob(["voice"], { type: "audio/webm" })));
+      return () => act(async () => resolve({ mode: "dictation", text: cleaned, backend: "openai", enhanced: true }));
+    };
+
+    const { unmount } = render(<ControlledAnswerField />);
+    let textarea = screen.getByLabelText("Answer for Approve deployment?") as HTMLTextAreaElement;
+    let finish = dictate("Ship it.");
+    expect(textarea).toHaveValue("ship et\n[transcribed]");
+    expect(textarea).toHaveAttribute("data-voice-raw");
+    await finish();
+    expect(textarea).toHaveValue("Ship it.\n[transcribed]");
+    expect(textarea).not.toHaveAttribute("data-voice-raw");
+    unmount();
+
+    render(<ControlledAnswerField />);
+    textarea = screen.getByLabelText("Answer for Approve deployment?") as HTMLTextAreaElement;
+    finish = dictate("Ship it.");
+    fireEvent.change(textarea, { target: { value: "ship it now\n[transcribed]" } });
+    expect(textarea).not.toHaveAttribute("data-voice-raw");
+    await finish();
+    expect(textarea).toHaveValue("ship it now\n[transcribed]");
+  });
+
   it("keeps failed voice audio retryable and retries with the original needs-input context", async () => {
     const voiceBlob = new Blob(["voice"], { type: "audio/webm" });
     const onChange = vi.fn();

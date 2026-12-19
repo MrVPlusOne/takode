@@ -1022,10 +1022,12 @@ const TEXT_STYLE = [
  * too); the copy has none, so it takes that width as extra padding on the right. A content-box
  * width already leaves the scroll bar out.
  */
-function copyTextStyle(area: HTMLTextAreaElement, copy: HTMLElement): void {
+export function copyTextStyle(area: HTMLElement, copy: HTMLElement): void {
   const style = getComputedStyle(area);
   for (const property of TEXT_STYLE) copy.style[property] = style[property];
-  copy.style.whiteSpace = area.wrap === "off" ? "pre" : "pre-wrap";
+  // A textarea wraps by its `wrap` attribute; other boxes, such as the rich-text box, by their CSS.
+  copy.style.whiteSpace =
+    area instanceof HTMLTextAreaElement ? (area.wrap === "off" ? "pre" : "pre-wrap") : style.whiteSpace;
   if (style.boxSizing !== "border-box") return;
   const borders = Number.parseFloat(style.borderLeftWidth) + Number.parseFloat(style.borderRightWidth);
   const scrollBar = Math.max(0, area.offsetWidth - area.clientWidth - Math.round(borders));
@@ -1037,7 +1039,7 @@ function copyTextStyle(area: HTMLTextAreaElement, copy: HTMLElement): void {
  * app's zoom setting scales the whole page with a transform, so screen distances are divided by
  * that scale.
  */
-function offsetIn(element: HTMLElement, host: HTMLElement): { x: number; y: number } {
+export function offsetIn(element: HTMLElement, host: HTMLElement): { x: number; y: number } {
   const box = element.getBoundingClientRect();
   const hostBox = host.getBoundingClientRect();
   const scale = host.offsetWidth ? hostBox.width / host.offsetWidth : 1;

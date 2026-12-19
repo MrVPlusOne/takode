@@ -1784,6 +1784,22 @@ html.dark [data-rich-text-box][data-chat-input][data-composing] {
 }
 
 /*
+ * A raw transcript waiting for its cleanup is dimmed by colour, never opacity: an opacity fade on
+ * the text box was followed by an iPhone losing backgrounds until reload (voice-text-swap.ts).
+ */
+[data-voice-raw] {
+  color: color-mix(in srgb, var(--color-cc-fg) 70%, transparent) !important;
+}
+
+/* While voice text changes (voice-text-swap.ts), a copy behind the box draws its text. */
+[data-voice-swap],
+[data-voice-swap] * {
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+  transition: none !important;
+}
+
+/*
  * Basic Markdown drawn as you type: the marks stay in the text, dimmed. Every style keeps each
  * character exactly as wide as plain text (text never moves as a style starts or ends while you
  * type): bold is a thicker stroke rather than a heavier font, headings keep the text size, code

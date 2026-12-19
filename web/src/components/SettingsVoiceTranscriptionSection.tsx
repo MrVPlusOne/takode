@@ -430,7 +430,7 @@ export function SettingsVoiceTranscriptionSection({
         {transcriptionEnhancement && (
           <SettingsToggle
             label="Show Raw Transcript First"
-            description="Put the raw transcript into the message box as soon as speech-to-text finishes, then replace it with the cleaned-up text, about two seconds sooner. Editing the raw text before then keeps your version."
+            description="Put the raw transcript into the message box, comment or answer as soon as speech-to-text finishes, about two seconds sooner, then change it into the cleaned-up text. Editing the raw text before then keeps your version."
             checked={showRawTranscriptFirst}
             onChange={setShowRawTranscriptFirst}
           />

@@ -9,7 +9,8 @@ import type { NeedsInputQuestionView } from "../utils/notification-questions.js"
 import { VoiceRecordingStatus } from "./VoiceRecordingStatus.js";
 import { buildNeedsInputVoiceFocusedContext, type TextSelectionRange } from "../utils/needs-input-voice-context.js";
 import type { VoiceResultDestination, VoiceResultTarget } from "../../shared/voice-results.js";
-import { claimOwnVoiceResult, insertVoiceText, trackOwnVoiceRequest } from "../voice-results.js";
+import { claimOwnVoiceResult, insertVoiceText, replaceEarlyText, trackOwnVoiceRequest } from "../voice-results.js";
+import { showVoiceTextChange } from "./voice-text-swap.js";
 import { createVoiceTranscriptionRequestId } from "./composer-voice-transcription-utils.js";
 import { ChatTextBox } from "./ChatTextBox.js";
 
@@ -213,6 +214,8 @@ export function VoiceAnswerField({
   const valueRef = useRef(value);
   const selectionRef = useRef<TextSelectionRange | null>(null);
   const [failedTranscription, setFailedTranscription] = useState<FailedNeedsInputTranscription | null>(null);
+  /** The raw transcript put into the answer while its cleaned text is on the way (Show raw transcript first). */
+  const [rawShown, setRawShown] = useState<string | null>(null);
 
   valueRef.current = value;
 
@@ -296,6 +299,15 @@ export function VoiceAnswerField({
     };
     const requestId = createVoiceTranscriptionRequestId();
     const releaseOwnRequest = trackOwnVoiceRequest(requestId);
+    // Voice text lands as a change: only what differs from the text already there moves.
+    const setVoiceText = (next: string, raw = false) => {
+      showVoiceTextChange(textareaRef.current, valueRef.current, next, raw);
+      valueRef.current = next;
+      onChange(next);
+    };
+    // With Show raw transcript first, the raw transcript waits in the answer until the result
+    // replaces it; when the user has changed it by then, their version stays.
+    let earlyText: string | undefined;
     try {
       const result = await api.transcribe(blob, {
         mode: "dictation",
@@ -306,15 +318,27 @@ export function VoiceAnswerField({
         threadTitle: transcriptionState.threadTitle,
         focusedContext: transcriptionState.focusedContext,
         onPhase: (phase: VoiceTranscriptionPhase) => setTranscriptionPhase(phase),
+        onEarlyText: (raw: string) => {
+          earlyText = raw;
+          setRawShown(raw);
+          setVoiceText(insertVoiceText(valueRef.current, { target, text: raw }), true);
+        },
       });
       if (await claimOwnVoiceResult(sessionId, requestId, result)) {
-        onChange(insertVoiceText(valueRef.current, { target, text: result.text }));
+        const current = valueRef.current;
+        setVoiceText(
+          earlyText === undefined
+            ? insertVoiceText(current, { target, text: result.text })
+            : (replaceEarlyText(current, earlyText, result.text) ?? current),
+        );
       }
     } catch (err) {
       setError(err instanceof Error && err.message ? err.message : "Transcription failed");
-      setFailedTranscription(transcriptionState);
+      // A retry would insert the speech again next to the raw transcript already in the answer.
+      if (earlyText === undefined) setFailedTranscription(transcriptionState);
     } finally {
       releaseOwnRequest();
+      setRawShown(null);
       setIsTranscribing(false);
       setTranscriptionPhase(null);
     }
@@ -403,6 +427,8 @@ export function VoiceAnswerField({
             onSubmit(event);
           }}
           aria-label={ariaLabel}
+          // Dimmed while it is the raw transcript; once the user changes it, the cleanup leaves it alone.
+          data-voice-raw={rawShown !== null && value.includes(rawShown) ? "" : undefined}
           className={textareaClassName}
           style={{ maxHeight: NEEDS_INPUT_ANSWER_MAX_HEIGHT_PX }}
           placeholder={placeholder}

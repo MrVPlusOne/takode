@@ -48,6 +48,10 @@ const mockReportTranscriptionFrontendTiming = vi.fn().mockResolvedValue({ ok: tr
 let mockStoreState: Record<string, unknown> = {};
 
 const mockClaimVoiceResult = vi.fn();
+const mockShowVoiceTextChange = vi.fn();
+vi.mock("./voice-text-swap.js", () => ({
+  showVoiceTextChange: (...args: unknown[]) => mockShowVoiceTextChange(...args),
+}));
 vi.mock("../api/session-drafts.js", () => ({
   claimVoiceResult: (...args: unknown[]) => mockClaimVoiceResult(...args),
   writeSessionDraft: vi.fn(),
@@ -802,8 +806,9 @@ describe("Composer transcription retry", () => {
 
   describe("raw transcript shown first", () => {
     // With Show raw transcript first on, the server hands over the raw transcript after
-    // speech-to-text; the composer shows it dimmed under a short "Cleaning up…" label on the box's
-    // edge, then fades it out and swaps in the result.
+    // speech-to-text; the composer puts it in under a short "Cleaning up…" label, then changes it
+    // into the result. Each change goes through the shared voice text change, which animates only
+    // what differs (voice-text-swap.test.ts covers the animation itself).
     function dictateWithEarlyText() {
       let resolve!: (value: VoiceTranscriptionResult) => void;
       mockTranscribe.mockReturnValueOnce(new Promise((done) => (resolve = done)));
@@ -816,51 +821,25 @@ describe("Composer transcription retry", () => {
     }
     const textarea = () => document.querySelector("textarea") as HTMLTextAreaElement;
 
-    it("shows the raw text dimmed with the cleanup label, then fades in the cleaned text", async () => {
+    it("puts the raw text in under the cleanup label, then changes it into the cleaned text", async () => {
       const finish = dictateWithEarlyText();
       await waitFor(() => expect(textarea().value).toBe("ship et\n[transcribed]"));
       expect(screen.getByRole("status").textContent).toBe("Cleaning up…");
-      // The raw text fades in from hidden to dimmed.
-      await waitFor(() => expect(textarea().className).toContain("text-cc-fg/70"));
+      // The raw text waits dimmed, by colour, until the cleanup replaces it.
+      expect(mockShowVoiceTextChange).toHaveBeenLastCalledWith(textarea(), "", "ship et\n[transcribed]", true);
+      expect(textarea().hasAttribute("data-voice-raw")).toBe(true);
 
       await finish("Ship it.");
-      // The raw text fades out first, so the swap waits a moment.
-      await waitFor(() => expect(textarea().className).toContain("text-transparent"));
-      expect(textarea().value).toBe("ship et\n[transcribed]");
-      // Then the cleaned text replaces it and fades in to full strength.
+      // The cleaned text replaces the raw text at once; the change only draws it.
       await waitFor(() => expect(textarea().value).toBe("Ship it.\n[transcribed]"));
-      expect(textarea().className).toMatch(/text-cc-fg(?!\/)/);
-      expect(textarea().className).not.toContain("text-transparent");
+      expect(mockShowVoiceTextChange).toHaveBeenLastCalledWith(
+        textarea(),
+        "ship et\n[transcribed]",
+        "Ship it.\n[transcribed]",
+        false,
+      );
+      expect(textarea().hasAttribute("data-voice-raw")).toBe(false);
       expect(screen.queryByText("Cleaning up…")).toBeNull();
-    });
-
-    it("fades only the text's colour, never the box's opacity", async () => {
-      // On an iPhone (Dec 19, 2026), fading the scrolling text box's opacity during this swap was
-      // followed by the message box, and later the sessions panel, losing their backgrounds until
-      // the page was reopened. Opacity and its animations give elements compositing layers of their
-      // own; a colour change only repaints, so the swap must stay colour-only in every phase.
-      const boxClasses = new Set<string>();
-      const labels = new Set<string>();
-      const observer = new MutationObserver(() => {
-        boxClasses.add(textarea().className);
-        const label = screen.queryByRole("status");
-        if (label) labels.add(label.outerHTML);
-      });
-      const finish = dictateWithEarlyText();
-      observer.observe(document.body, { subtree: true, attributes: true, childList: true });
-      await waitFor(() => expect(textarea().value).toBe("ship et\n[transcribed]"));
-      labels.add(screen.getByRole("status").outerHTML);
-      // Let the raw text settle into its dimmed look before the result arrives.
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      await finish("Ship it.");
-      await waitFor(() => expect(textarea().value).toBe("Ship it.\n[transcribed]"));
-      await new Promise((resolve) => setTimeout(resolve, 400));
-      observer.disconnect();
-
-      // The box went through several looks (dimmed, fading out, full strength), so the phases were seen.
-      expect(boxClasses.size).toBeGreaterThanOrEqual(3);
-      expect(labels.size).toBeGreaterThanOrEqual(1);
-      expect([...boxClasses, ...labels].join("\n")).not.toMatch(/(?<![\w:-])opacity-\d|transition-opacity|animate-/);
     });
 
     it("keeps the user's edit of the raw text instead of the cleanup", async () => {
@@ -869,7 +848,7 @@ describe("Composer transcription retry", () => {
       fireEvent.change(textarea(), { target: { value: "ship it now\n[transcribed]" } });
       // The user's text no longer looks provisional, since the cleanup will leave it alone.
       expect(screen.queryByText("Cleaning up…")).toBeNull();
-      expect(textarea().className).not.toContain("text-cc-fg/70");
+      expect(textarea().hasAttribute("data-voice-raw")).toBe(false);
 
       await finish("Ship it.");
       expect(textarea().value).toBe("ship it now\n[transcribed]");

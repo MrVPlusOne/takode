@@ -15,6 +15,7 @@ import { getVisualViewportRect } from "./quest-feed-preview-geometry.js";
 import { backdropClickProps } from "../utils/backdrop-click.js";
 import { VoiceEditPreview } from "./VoiceEditPreview.js";
 import { ChatTextBox } from "./ChatTextBox.js";
+import { showVoiceTextChange } from "./voice-text-swap.js";
 
 type VoiceMode = "dictation" | "append" | "edit";
 interface Capture {
@@ -71,6 +72,8 @@ export function AnnotationEditor({
   const [failed, setFailed] = useState<Capture | null>(null);
   const [alternate, setAlternate] = useState<Capture | null>(null);
   const [hideAlternate, setHideAlternate] = useState(false);
+  /** The raw transcript is in the box while its cleaned text is on the way (Show raw transcript first). */
+  const [cleaning, setCleaning] = useState(false);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const dialog = useRef<HTMLElement>(null);
   const viewport = useVisibleViewport();
@@ -131,6 +134,17 @@ export function AnnotationEditor({
     voice.setTranscriptionPhase("preparing");
     voice.setError(null);
     setFailed(null);
+    // Dictated or appended speech goes where the recording started; only what changes moves.
+    const place = (spoken: string, raw = false) => {
+      const before = snapshot.base.slice(0, snapshot.start);
+      const after = snapshot.base.slice(snapshot.end);
+      const separator = before && !/\s$/.test(before) && spoken ? " " : "";
+      const dictated = snapshot.mode === "dictation" ? spoken : before + separator + spoken + after;
+      const next = spoken.trim() ? addTranscriptionTag(dictated) : dictated;
+      showVoiceTextChange(textarea.current, currentText.current, next, raw);
+      setText(next);
+      currentText.current = next;
+    };
     try {
       const result = await api.transcribe(snapshot.blob, {
         sessionId,
@@ -141,6 +155,16 @@ export function AnnotationEditor({
         composerText: snapshot.base,
         annotationContext: snapshot.context,
         onPhase: voice.setTranscriptionPhase,
+        // The box is disabled until the result arrives, so the cleaned text always replaces the raw one.
+        ...(snapshot.mode === "edit"
+          ? {}
+          : {
+              onEarlyText: (raw: string) => {
+                if (requestGeneration !== generation.current) return;
+                setCleaning(true);
+                place(raw, true);
+              },
+            }),
       });
       if (requestGeneration !== generation.current) return;
       if (snapshot.mode === "edit") {
@@ -151,12 +175,8 @@ export function AnnotationEditor({
           instruction: result.instructionText || result.rawText || "",
         });
       } else {
-        const before = snapshot.base.slice(0, snapshot.start);
-        const after = snapshot.base.slice(snapshot.end);
-        const separator = before && !/\s$/.test(before) && result.text ? " " : "";
         // Edit mode shows a proposal the user reviews, so only dictated or appended text is tagged.
-        const dictated = snapshot.mode === "dictation" ? result.text : before + separator + result.text + after;
-        setText(result.text.trim() ? addTranscriptionTag(dictated) : dictated);
+        place(result.text);
         setProposal(null);
       }
       setAlternate(snapshot.mode === "dictation" ? null : snapshot);
@@ -169,6 +189,7 @@ export function AnnotationEditor({
       if (requestGeneration === generation.current) {
         voice.setIsTranscribing(false);
         voice.setTranscriptionPhase(null);
+        setCleaning(false);
       }
     }
   }
@@ -288,6 +309,7 @@ export function AnnotationEditor({
           data-testid="annotation-editor-text-box"
           ref={textarea}
           aria-label="Comment"
+          data-voice-raw={cleaning ? "" : undefined}
           value={text}
           disabled={busy || !!proposal}
           onChange={(event) => changeText(event.target.value)}
@@ -318,7 +340,11 @@ export function AnnotationEditor({
         )}
         {voice.isTranscribing && (
           <p role="status" className="py-2 text-xs text-cc-muted">
-            {voice.transcriptionPhase === "editing" ? "Editing comment…" : "Transcribing comment…"}
+            {voice.transcriptionPhase === "editing"
+              ? "Editing comment…"
+              : cleaning
+                ? "Cleaning up comment…"
+                : "Transcribing comment…"}
           </p>
         )}
         {voice.error && (
