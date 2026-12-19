@@ -9,6 +9,7 @@ import { formatAnnotatedMessage } from "../../shared/conversation-annotations.js
 import { commentsShownIn } from "./composer-target.js";
 import { addTranscriptionTag } from "../../shared/transcription-tag.js";
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { flushSync } from "react-dom";
 import { useShallow } from "zustand/react/shallow";
 import { useStore } from "../store.js";
 import { sendToSession } from "../ws.js";
@@ -88,6 +89,8 @@ export { ReplyChip } from "./ReplyChip.js";
 const EMPTY_COMPOSER_IMAGES: ComposerDraftImage[] = [];
 // How long the send button plays its "sent" squish (cc-squish in index.css).
 const SEND_ANIMATION_MS = 560;
+/** How long the raw transcript takes to fade out before the cleaned text replaces it. */
+const EARLY_TEXT_FADE_OUT_MS = 150;
 const VOICE_SHORTCUT_ACTIONS: readonly ShortcutActionId[] = ["voice_start", "voice_stop"];
 
 function eventKeyIsOnlyPressedModifier(
@@ -231,8 +234,10 @@ export function Composer({
   const voiceShortcutTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [voiceCaptureMode, setVoiceCaptureMode] = useState<"dictation" | "edit" | "append">("dictation");
   const [failedTranscription, setFailedTranscription] = useState<FailedTranscription | null>(null);
-  /** The raw transcript is in the draft and the cleaned text will replace it (Show raw transcript first). */
-  const [cleaningEarlyText, setCleaningEarlyText] = useState(false);
+  /** The raw transcript put into the draft while its cleaned text is on the way (Show raw transcript first). */
+  const [earlyTextShown, setEarlyTextShown] = useState<string | null>(null);
+  /** How the raw transcript shows: arriving hidden, dimmed while it is cleaned, or fading out for the result. */
+  const [earlyTextPhase, setEarlyTextPhase] = useState<"appearing" | "cleaning" | "fading">("cleaning");
   const preRecordingTextRef = useRef({ before: "", after: "" });
   const {
     isRecording,
@@ -469,6 +474,12 @@ export function Composer({
       earlyText === undefined
         ? insertVoiceText(current, { target: voiceTarget, text })
         : (replaceEarlyText(current, earlyText, text) ?? current);
+    // The raw text fades out before the cleaned text takes its place, then the new text fades in.
+    const fadeOutEarlyText = async () => {
+      if (earlyText === undefined || !currentComposerText().includes(earlyText)) return;
+      setEarlyTextPhase("fading");
+      await new Promise((resolve) => setTimeout(resolve, EARLY_TEXT_FADE_OUT_MS));
+    };
     const startedAt = nowMs();
     const startedAtTimestamp = Date.now();
     const frontendTimingEvents: VoiceTranscriptionFrontendTimingEvent[] = [];
@@ -556,8 +567,14 @@ export function Composer({
         ? {
             onEarlyText: (raw: string) => {
               earlyText = raw;
+              // The raw text fades in, dimmed, rather than popping in at full strength. The draft store
+              // re-renders at once, so the hidden state must be in place before the text arrives.
+              flushSync(() => {
+                setEarlyTextPhase("appearing");
+                setEarlyTextShown(raw);
+              });
               setText((current) => insertVoiceText(current, { target, text: raw }));
-              setCleaningEarlyText(true);
+              requestAnimationFrame(() => requestAnimationFrame(() => setEarlyTextPhase("cleaning")));
             },
           }
         : {}),
@@ -622,6 +639,7 @@ export function Composer({
         const appendText = appendResult.text;
         markApiResolved();
         if (!(await claimOwnVoiceResult(sessionId, requestId, appendResult))) return;
+        await fadeOutEarlyText();
         const { before, after } = cursorContext;
         const needsSpace = before.length > 0 && !/\s$/.test(before);
         const separator = needsSpace ? " " : "";
@@ -651,6 +669,7 @@ export function Composer({
         const transcript = dictationResult.text;
         markApiResolved();
         if (!(await claimOwnVoiceResult(sessionId, requestId, dictationResult))) return;
+        await fadeOutEarlyText();
         applyVoiceResult(() => {
           if (target) setText((current) => placeVoiceText(current, target, transcript));
           else setText(transcript.trim() ? addTranscriptionTag(transcript) : transcript);
@@ -686,7 +705,8 @@ export function Composer({
       }
     } finally {
       releaseOwnRequest();
-      setCleaningEarlyText(false);
+      setEarlyTextShown(null);
+      setEarlyTextPhase("cleaning");
       const completedAt = Date.now();
       const totalElapsedMs = Math.max(0, nowMs() - startedAt);
       setIsTranscribing(false);
@@ -1607,6 +1627,8 @@ export function Composer({
     : null;
   const isVoiceInteractionActive = isPreparing || isRecording || isTranscribing;
   const hasActiveReplyContext = !!replyContext;
+  // Once the user changes the raw text, the cleanup will leave it alone, so it stops looking provisional.
+  const voiceRewrite = earlyTextShown !== null && text.includes(earlyTextShown) ? earlyTextPhase : null;
   const placeholder =
     placeholderProp ??
     buildComposerPlaceholder({
@@ -1770,6 +1792,7 @@ export function Composer({
           isRecording={isRecording}
           recordingCursorBefore={preRecordingTextRef.current.before}
           recordingCursorAfter={preRecordingTextRef.current.after}
+          voiceRewrite={voiceRewrite}
           topChildren={
             <>
               <ComposerMenus
@@ -1802,7 +1825,7 @@ export function Composer({
               <ComposerStatusBlocks
                 isRecording={isRecording}
                 isTranscribing={isTranscribing}
-                cleaningEarlyText={cleaningEarlyText}
+                cleaningEarlyText={voiceRewrite !== null}
                 transcriptionPhase={transcriptionPhase}
                 volumeLevel={volumeLevel}
                 volumeHistory={volumeHistory}

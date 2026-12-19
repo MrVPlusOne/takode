@@ -144,7 +144,7 @@ export async function enhanceTranscriptFromReplayContext(
 
   const enhanced = llmResult.text;
   return {
-    text: enhanced,
+    text: withoutBlankLines(enhanced),
     rawText,
     enhanced: true,
     _debug: { model, systemPrompt, userMessage: prompt, enhancedText: enhanced, durationMs },
@@ -210,6 +210,16 @@ export async function applyVoiceEdit(
   };
 }
 
+/**
+ * Spoken text with each blank line between its lines removed. The prompts ask for paragraph breaks at
+ * topic shifts, which the model writes as blank lines in about 40% of cleanups; in the small composer a
+ * blank line hides the next sentence, so dictation keeps line breaks but not blank lines (Dec 18, 2026). A voice
+ * edit returns the whole draft, whose own blank lines are the user's, so it keeps them.
+ */
+export function withoutBlankLines(text: string): string {
+  return text.replace(/\r?\n(?:[ \t]*\r?\n)+/g, "\n");
+}
+
 /** Voice append result shares the same shape as voice edit. */
 export type VoiceAppendResult = VoiceEditResult;
 
@@ -253,7 +263,7 @@ export async function applyVoiceAppend(
   }
 
   return {
-    text: llmResult.text,
+    text: withoutBlankLines(llmResult.text),
     _debug: {
       model,
       systemPrompt,

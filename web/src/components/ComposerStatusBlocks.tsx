@@ -9,24 +9,19 @@ import { useStore } from "../store.js";
 import type { AlternateVoiceRerun, VoiceLevelSample } from "./composer-voice-types.js";
 
 /**
- * Shown while the raw transcript sits in the draft and its cleaned text is on the way (Show raw
- * transcript first). It stands out from the small phase line: the text below is about to change, and
- * editing it now keeps the user's version instead of the cleanup.
+ * Shown while the raw transcript sits in the message box and its cleaned text is on the way (Show raw
+ * transcript first). A short pill on the box's top edge: it takes no room, so nothing moves when it
+ * comes and goes within a second or two (Dec 18, 2026: a longer banner could not be read in that
+ * time and pushed the box around).
  */
-export function VoiceCleanupBanner() {
+export function VoiceCleanupLabel() {
   return (
     <div
       role="status"
-      className="mx-3 mt-2 flex items-center gap-2.5 rounded-lg border border-cc-primary/60 bg-cc-primary/15 px-3 py-2 text-xs"
+      className="pointer-events-none absolute -top-2.5 right-4 z-10 flex items-center gap-1.5 rounded-full border border-cc-primary/40 bg-cc-input-bg px-2 py-px text-[11px] font-medium text-cc-primary animate-[fadeIn_200ms_ease-out]"
     >
-      <span
-        aria-hidden="true"
-        className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-cc-primary border-t-transparent"
-      />
-      <span className="min-w-0">
-        <span className="font-semibold text-cc-primary">Cleaning up the transcript…</span>{" "}
-        <span className="text-cc-fg/80">The raw text below will be replaced. Editing it keeps your version.</span>
-      </span>
+      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-cc-primary animate-pulse" />
+      Cleaning up…
     </div>
   );
 }
@@ -64,7 +59,7 @@ export function ComposerStatusBlocks({
 }: {
   isRecording: boolean;
   isTranscribing: boolean;
-  /** The raw transcript is in the draft and its cleaned text will replace it. */
+  /** The raw transcript is in the draft and its cleaned text will replace it; the box shows its own label. */
   cleaningEarlyText?: boolean;
   transcriptionPhase: string | null;
   volumeLevel: number;
@@ -159,7 +154,6 @@ export function ComposerStatusBlocks({
           }
         />
       )}
-      {isTranscribing && !isRecording && cleaningEarlyText && <VoiceCleanupBanner />}
       {isTranscribing && !isRecording && !cleaningEarlyText && (
         <div className="flex items-center gap-2 px-4 pt-2 text-[11px] text-cc-primary">
           <span className="w-2 h-2 rounded-full bg-cc-primary animate-pulse" />

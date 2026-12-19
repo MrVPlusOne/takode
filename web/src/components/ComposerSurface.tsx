@@ -1,3 +1,4 @@
+import { VoiceCleanupLabel } from "./ComposerStatusBlocks.js";
 import { useComposerTextareaSize } from "./use-composer-textarea-size.js";
 import { useContext, useId } from "react";
 import { ComposerCompactPreview } from "./ComposerCompactPreview.js";
@@ -31,6 +32,7 @@ export function ComposerInputSurface({
   isRecording,
   recordingCursorBefore,
   recordingCursorAfter,
+  voiceRewrite = null,
   topChildren,
   bottomChildren,
   onUndo,
@@ -67,6 +69,11 @@ export function ComposerInputSurface({
   isRecording: boolean;
   recordingCursorBefore: string;
   recordingCursorAfter: string;
+  /**
+   * The raw transcript arrives hidden ("appearing") and fades in dimmed while its cleaned text is on
+   * the way ("cleaning"), then fades out just before the cleaned text replaces it ("fading").
+   */
+  voiceRewrite?: "appearing" | "cleaning" | "fading" | null;
   topChildren?: ReactNode;
   bottomChildren?: ReactNode;
   onUndo: () => void;
@@ -176,6 +183,7 @@ export function ComposerInputSurface({
           </div>
         )}
 
+        {expanded && voiceRewrite && <VoiceCleanupLabel />}
         <div hidden={!expanded}>{topChildren}</div>
 
         <div
@@ -201,7 +209,7 @@ export function ComposerInputSurface({
             wrap={expanded ? "soft" : "off"}
             aria-expanded={expanded}
             aria-describedby={!expanded ? previewDescriptionId : undefined}
-            className={`block w-full text-base sm:text-sm bg-transparent resize-none focus:outline-none font-sans-ui placeholder:text-cc-muted disabled:opacity-50 ${expanded ? "px-4 pt-3 pb-1 overflow-y-auto" : "p-0 leading-6 overflow-hidden opacity-0"} ${
+            className={`block w-full text-base sm:text-sm bg-transparent resize-none focus:outline-none font-sans-ui placeholder:text-cc-muted disabled:opacity-50 ${expanded ? `px-4 pt-3 pb-1 overflow-y-auto ${voiceRewriteTextClass(voiceRewrite)}` : "p-0 leading-6 overflow-hidden opacity-0"} ${
               isRecording && recordingCursorAfter ? "text-transparent caret-transparent" : "text-cc-fg"
             }`}
             style={{ minHeight: expanded ? "36px" : "24px", maxHeight: expanded ? "200px" : "24px" }}
@@ -230,4 +238,14 @@ export function ComposerInputSurface({
       </div>
     </div>
   );
+}
+
+/** The raw transcript reads as provisional while it is cleaned, fades out quickly, and the cleaned text fades in. */
+function voiceRewriteTextClass(voiceRewrite: "appearing" | "cleaning" | "fading" | null): string {
+  // Arriving text starts hidden at once, so it fades in rather than flashing at full strength.
+  if (voiceRewrite === "appearing") return "opacity-0";
+  const fade = "transition-opacity ease-out motion-reduce:transition-none";
+  if (voiceRewrite === "cleaning") return `${fade} duration-300 opacity-70`;
+  if (voiceRewrite === "fading") return `${fade} duration-150 opacity-0`;
+  return `${fade} duration-300`;
 }

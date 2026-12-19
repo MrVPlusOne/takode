@@ -740,6 +740,27 @@ describe("enhanceTranscript", () => {
       fetchSpy.mockRestore();
     }
   });
+
+  it("puts the cleaned sentences on separate lines without blank lines between them", async () => {
+    // The prompts ask for paragraph breaks, which the model writes as blank lines in about 40% of
+    // cleanups; in the small composer a blank line hides the next sentence.
+    // Dictation and append drop them; a voice edit keeps the draft's own blank lines.
+    const content = "First thought.\n\nSecond thought.\n \n\nThird.";
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => Response.json({ choices: [{ message: { content }, finish_reason: "stop" }] }));
+    try {
+      const dictation = await enhanceTranscript("first thought second thought third", null, defaultConfig, "key");
+      expect(dictation.text).toBe("First thought.\nSecond thought.\nThird.");
+      expect(dictation._debug?.enhancedText).toBe(content);
+      const append = await applyVoiceAppend("first thought", "A draft.", null, defaultConfig, "key");
+      expect(append.text).toBe("First thought.\nSecond thought.\nThird.");
+      const edit = await applyVoiceEdit("split it", "First thought. Second thought.", null, defaultConfig, "key");
+      expect(edit.text).toBe(content);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
 });
 
 // ─── Custom enhancer instructions ───────────────────────────────────────────

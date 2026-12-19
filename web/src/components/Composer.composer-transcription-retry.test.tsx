@@ -802,7 +802,8 @@ describe("Composer transcription retry", () => {
 
   describe("raw transcript shown first", () => {
     // With Show raw transcript first on, the server hands over the raw transcript after
-    // speech-to-text; the composer shows it with a clear cleanup banner and swaps in the result.
+    // speech-to-text; the composer shows it dimmed under a short "Cleaning up…" label on the box's
+    // edge, then fades it out and swaps in the result.
     function dictateWithEarlyText() {
       let resolve!: (value: VoiceTranscriptionResult) => void;
       mockTranscribe.mockReturnValueOnce(new Promise((done) => (resolve = done)));
@@ -815,23 +816,31 @@ describe("Composer transcription retry", () => {
     }
     const textarea = () => document.querySelector("textarea") as HTMLTextAreaElement;
 
-    it("shows the raw text with the cleanup banner, then replaces it with the cleaned text", async () => {
+    it("shows the raw text dimmed with the cleanup label, then fades in the cleaned text", async () => {
       const finish = dictateWithEarlyText();
       await waitFor(() => expect(textarea().value).toBe("ship et\n[transcribed]"));
-      expect(screen.getByRole("status").textContent).toContain("Cleaning up the transcript");
+      expect(screen.getByRole("status").textContent).toBe("Cleaning up…");
+      // The raw text fades in from hidden to dimmed.
+      await waitFor(() => expect(textarea().className).toContain("opacity-70"));
 
       await finish("Ship it.");
+      // The raw text fades out first, so the swap waits a moment.
+      await waitFor(() => expect(textarea().className).toContain("opacity-0"));
+      expect(textarea().value).toBe("ship et\n[transcribed]");
       await waitFor(() => expect(textarea().value).toBe("Ship it.\n[transcribed]"));
-      expect(screen.queryByText(/Cleaning up the transcript/)).toBeNull();
+      expect(textarea().className).not.toMatch(/opacity-(0|70)\b/);
+      expect(screen.queryByText("Cleaning up…")).toBeNull();
     });
 
     it("keeps the user's edit of the raw text instead of the cleanup", async () => {
       const finish = dictateWithEarlyText();
       await waitFor(() => expect(textarea().value).toBe("ship et\n[transcribed]"));
       fireEvent.change(textarea(), { target: { value: "ship it now\n[transcribed]" } });
+      // The user's text no longer looks provisional, since the cleanup will leave it alone.
+      expect(screen.queryByText("Cleaning up…")).toBeNull();
+      expect(textarea().className).not.toContain("opacity-70");
 
       await finish("Ship it.");
-      await waitFor(() => expect(screen.queryByText(/Cleaning up the transcript/)).toBeNull());
       expect(textarea().value).toBe("ship it now\n[transcribed]");
     });
   });
