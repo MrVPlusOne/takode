@@ -64,7 +64,7 @@ function QuestJourneyHoverTarget({
   children,
 }: {
   row: QuestThreadBannerRow;
-  /** The quest's Worker, commits and Notify, shown under its Journey in the card. */
+  /** The quest's workers, commits and Notify, shown under its Journey in the card. */
   details?: ReactNode;
   /** The card has an × and closes on a press outside it, as a drop-down opened by a tap. */
   closable?: boolean;
@@ -368,6 +368,34 @@ function boardWorkerParticipantForRow(row?: QuestThreadBannerRow): BoardRowSessi
   return undefined;
 }
 
+/**
+ * The quest's worker, then the helper sessions its row waits on: the same sessions, in the same
+ * order, as the waiting preview at the bottom of its feed, so the card names every worker on it.
+ */
+function QuestWorkerChips({ row }: { row?: QuestThreadBannerRow }) {
+  return (
+    <>
+      <QuestBannerParticipantChip
+        role="Worker"
+        variant="thread"
+        participant={boardWorkerParticipantForRow(row)}
+        fallbackSessionId={row?.boardRow?.worker}
+        fallbackSessionNum={row?.boardRow?.workerNum}
+        showDisplayName={false}
+      />
+      {row?.rowStatus?.helpers?.map((helper) => (
+        <QuestBannerParticipantChip
+          key={helper.sessionId}
+          role="Worker"
+          variant="thread"
+          participant={helper}
+          showDisplayName={false}
+        />
+      ))}
+    </>
+  );
+}
+
 // The header chip shares a row with the quest title, so it uses the shorter
 // finished label and drops the phase total on phones to leave the title room.
 const QUEST_HEADER_JOURNEY_OPTIONS = {
@@ -628,14 +656,7 @@ export function QuestThreadBanner({
     <>
       {hasParticipantContext && (
         <>
-          <QuestBannerParticipantChip
-            role="Worker"
-            variant="thread"
-            participant={boardWorkerParticipantForRow(row)}
-            fallbackSessionId={row?.boardRow?.worker}
-            fallbackSessionNum={row?.boardRow?.workerNum}
-            showDisplayName={false}
-          />
+          <QuestWorkerChips row={row} />
           <QuestBannerParticipantChip
             role="Reviewer"
             participant={row?.rowStatus?.reviewer}
@@ -912,16 +933,7 @@ export function QuestThreadFeedChips({
         />
       )}
       {openQuestionCount > 0 && <QuestBannerOpenQuestionsPill count={openQuestionCount} />}
-      {working && (
-        <QuestBannerParticipantChip
-          role="Worker"
-          variant="thread"
-          participant={boardWorkerParticipantForRow(row)}
-          fallbackSessionId={row.boardRow?.worker}
-          fallbackSessionNum={row.boardRow?.workerNum}
-          showDisplayName={false}
-        />
-      )}
+      {working && <QuestWorkerChips row={row} />}
       {!done && (
         <QuestBannerParticipantChip
           role="Reviewer"

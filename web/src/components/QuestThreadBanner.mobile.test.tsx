@@ -270,6 +270,54 @@ describe("the quest's chips in the feed", () => {
     const card = screen.getByTestId("quest-thread-journey-hover-card");
     expect(within(card).getByRole("link", { name: "Worker #10" })).toBeInTheDocument();
   });
+
+  it("lists every worker on the quest in the drop-down: the board worker, then the helpers it waits on", () => {
+    // Jiayi (Dec 19): the waiting preview at the feed's bottom showed four workers for a quest whose
+    // brainstorm helpers its row waits on, while this card listed only the board worker. The card
+    // now names the same sessions, in the preview's order, from the producer's helper list.
+    const row = buildLeaderThreadRowsFromSummaries({
+      activeBoard: [
+        {
+          questId: "q-9001",
+          title: "Brainstorm the launch posts",
+          status: "WORKING",
+          worker: "worker",
+          workerNum: 10,
+          waitFor: ["#11", "#12"],
+          createdAt: 1,
+          updatedAt: 2,
+          journey: { mode: "active", phaseIds: ["work", "memory"], currentPhaseId: "work", activePhaseIndex: 0 },
+        },
+      ],
+      completedBoard: [],
+      threadSummaries: [],
+      quests: [],
+      rowSessionStatuses: {
+        "q-9001": {
+          worker: { sessionId: "worker", sessionNum: 10, status: "idle" },
+          reviewer: null,
+          helpers: [
+            { sessionId: "helper-a", sessionNum: 11, status: "running" },
+            { sessionId: "helper-b", sessionNum: 12, status: "idle" },
+          ],
+        },
+      },
+    })[0];
+    useStore.getState().setSdkSessions([
+      { sessionId: "worker", sessionNum: 10, state: "connected", cwd: "/fixture", createdAt: 1 },
+      { sessionId: "helper-a", sessionNum: 11, state: "running", cwd: "/fixture", createdAt: 1 },
+      { sessionId: "helper-b", sessionNum: 12, state: "connected", cwd: "/fixture", createdAt: 1 },
+    ]);
+    render(<QuestThreadFeedChips row={row} threadKey="q-9001" />);
+    fireEvent.click(screen.getByTestId("quest-thread-journey-hover-target"));
+    const details = within(screen.getByTestId("quest-thread-pill-details"));
+    expect(details.getAllByTestId("quest-thread-participant").map((chip) => chip.getAttribute("aria-label"))).toEqual([
+      "Worker #10",
+      "Worker #11",
+      "Worker #12",
+    ]);
+    expect(details.getByRole("link", { name: "Worker #11" })).toHaveAttribute("href", "#/session/11");
+  });
 });
 
 describe("breadcrumb band on phones", () => {

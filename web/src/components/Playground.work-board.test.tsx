@@ -262,5 +262,14 @@ describe("Playground", { timeout: 60_000 }, () => {
         .getAllByTestId("quest-journey-phase-duration")
         .map((node) => node.textContent),
     ).toEqual(["1m", "2m"]);
+
+    // A working quest's feed chip lists every worker on it in its card: the board worker, then the
+    // helpers its row waits on, as the waiting preview at the feed's bottom does.
+    const helpersSpecimen = screen.getByTestId("playground-quest-feed-chips-helpers");
+    fireEvent.click(within(helpersSpecimen).getByTestId("quest-thread-journey-hover-target"));
+    const helpersCard = within(screen.getAllByTestId("quest-thread-pill-details").at(-1)!);
+    expect(
+      helpersCard.getAllByTestId("quest-thread-participant").map((chip) => chip.getAttribute("aria-label")),
+    ).toEqual(["Worker #1321 Clear Mesa", "Worker #1401", "Worker #1402"]);
   });
 });

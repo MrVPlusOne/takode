@@ -271,6 +271,19 @@ export function PlaygroundQuestBannerExamples() {
       reviewer: { sessionId: "playground-older-reviewer", sessionNum: 1450, status: "disconnected" },
     },
   };
+  // A working quest whose row also waits on two helper sessions: its card lists all three workers.
+  const workRow = compactQuestThreadBannerRows[0].row;
+  const helpersRow: QuestThreadBannerRow = {
+    ...workRow,
+    rowStatus: {
+      ...workRow.rowStatus,
+      helpers: [
+        { sessionId: "playground-thread-helper-a", sessionNum: 1401, status: "running" },
+        { sessionId: "playground-thread-helper-b", sessionNum: 1402, status: "idle" },
+      ],
+    },
+    boardRow: { ...workRow.boardRow!, waitFor: ["#1401", "#1402"] },
+  };
   return (
     <>
       <div className="grid max-w-5xl gap-3 lg:grid-cols-2">
@@ -368,6 +381,24 @@ export function PlaygroundQuestBannerExamples() {
             <QuestThreadFeedChips
               row={compactQuestThreadBannerRows[8].row}
               threadKey={compactQuestThreadBannerRows[8].threadKey}
+              diffSessionId={PLAYGROUND_HANDOFF_LEADER_SESSION_ID}
+            />
+          </div>
+        </div>
+      </div>
+
+      <div
+        data-testid="playground-quest-feed-chips-helpers"
+        className="w-full overflow-hidden rounded-lg border border-cc-border bg-cc-card"
+      >
+        <div className="border-b border-cc-border/70 px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.08em] text-cc-muted/70">
+          A working quest's chip in the feed: its card lists the board worker and the helpers its row waits on
+        </div>
+        <div className="relative h-20 bg-cc-bg">
+          <div className="absolute inset-x-3 top-2 flex justify-end">
+            <QuestThreadFeedChips
+              row={helpersRow}
+              threadKey={helpersRow.threadKey}
               diffSessionId={PLAYGROUND_HANDOFF_LEADER_SESSION_ID}
             />
           </div>
