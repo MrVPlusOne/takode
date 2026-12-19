@@ -69,7 +69,8 @@ import { SideColumnDock } from "./components/library/TopicSidePanel.js";
 import { CodexSubagentInspector } from "./components/CodexSubagentInspector.js";
 import { TopBar } from "./components/TopBar.js";
 import { SERVER_TODO_ITEM_SUMMARIES, watchTodoItemSummaries } from "./components/todo-item-summaries.js";
-import { ATTENTION_NEXT_EVENT } from "./components/GlobalAttentionMenu.js";
+import { ATTENTION_NEXT_EVENT, AttentionShortcuts } from "./components/AttentionCount.js";
+import { useDocumentTitleAttention } from "./utils/document-title-attention.js";
 import { ATTENTION_NEXT_IN_SESSION_EVENT } from "./components/NotificationChip.js";
 import { EmptyState } from "./components/EmptyState.js";
 import {
@@ -395,6 +396,7 @@ function renderSecondaryPage(page: SecondaryPage) {
 export default function App() {
   useLayoutEffect(() => browserLoadDiagnostics.markAppCommitted(), []);
   useEffect(() => startAlertWindowPresence(), []);
+  useDocumentTitleAttention();
   const scenicBackground = useStore((s) => s.scenicBackground);
   const {
     darkMode,
@@ -1147,6 +1149,7 @@ export default function App() {
       <ActiveBuildMismatchNotice />
       <AppTooltips />
       <UiLogControls />
+      <AttentionShortcuts />
       <ScenicPanels />
 
       {/* Mobile overlay backdrop */}

@@ -16,7 +16,8 @@ const queue = vi.hoisted(() => ({
   assistant: null as null | { queue: unknown[]; places: Map<string, unknown> },
   open: vi.fn(),
 }));
-vi.mock("../../hooks/useNextAttention.js", () => ({
+vi.mock("../../hooks/useNextAttention.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../hooks/useNextAttention.js")>()),
   useNextAttention: () => ({
     queue: queue.assistant?.queue ?? queue.items,
     byType: queue.items,
@@ -73,6 +74,7 @@ afterEach(() => {
   queue.assistant = null;
   navigateToSessionThread.mockReset();
   putOffAttentionItem.mockClear();
+  queue.open.mockClear();
 });
 
 function node(id: string, name: string): RecentSessionNode {
@@ -263,7 +265,11 @@ describe("leaderCounts", () => {
       { kind: "notify-me", key: "t1", sessionId: "takode", entry: {}, threadKey: "q-4", timestamp: 8 },
     ];
     // Running: q-4 and the thread being answered in.
-    expect(leaderCounts(LEADERS[0]!, queue.items as never)).toEqual({ permission: 1, unread: 2, running: 2 });
+    expect(leaderCounts("takode", threadRows(LEADERS, queue.items as never))).toEqual({
+      permission: 1,
+      unread: 2,
+      running: 2,
+    });
     // As in the status row, a running quest with an unread answer is under Unread and In progress,
     // and a thread with a question and an answer only under Needs you.
     queue.items = [
@@ -278,7 +284,11 @@ describe("leaderCounts", () => {
         timestamp: 3,
       },
     ];
-    expect(leaderCounts(LEADERS[0]!, queue.items as never)).toEqual({ permission: 1, unread: 1, running: 2 });
+    expect(leaderCounts("takode", threadRows(LEADERS, queue.items as never))).toEqual({
+      permission: 1,
+      unread: 1,
+      running: 2,
+    });
   });
 });
 
@@ -470,11 +480,15 @@ describe("SidebarThreadsMode", () => {
     const status = within(rows[0]!).getByTestId("threads-mode-row-status");
     expect(status.className).toContain("ring-amber-400/80");
     expect(status.dataset.status).toBe("needs-input");
+    // A thread something waits in opens at it (its question), in either order (Dec 19: the Threads
+    // list is the one attention list); one nothing waits in opens as it is.
     fireEvent.click(rows[0]!);
-    expect(navigateToSessionThread).toHaveBeenCalledWith("takode", "q-1", false, "takode", {
+    expect(queue.open).toHaveBeenCalledWith(queue.items[0]);
+    expect(onOpened).toHaveBeenCalled();
+    fireEvent.click(rows.find((row) => row.dataset.threadKey === "q-4")!);
+    expect(navigateToSessionThread).toHaveBeenCalledWith("takode", "q-4", false, "takode", {
       preserveMainThreadRoute: true,
     });
-    expect(onOpened).toHaveBeenCalled();
     expect(screen.getAllByTestId("threads-mode-leader").map((row) => row.textContent)).toEqual([
       expect.stringContaining("DevBox takode"),
       expect.stringContaining("Daily Leader"),
@@ -744,5 +758,86 @@ describe("SidebarThreadsMode", () => {
     vi.advanceTimersByTime(150);
     await vi.waitFor(() => expect(screen.queryByTestId("thread-hover-card")).toBeNull());
     vi.useRealTimers();
+  });
+});
+
+// Dec 19: the Threads list became the one attention list (the top bar's list turned into a count that
+// drops it). Every waiting item has a row first, in today's order too, and what only the old list
+// offered moved into the rows.
+describe("SidebarThreadsMode as the one attention list", () => {
+  const question = (key: string, sessionId: string, questId: string | undefined, timestamp: number) =>
+    ({
+      kind: "needs-input",
+      key,
+      sessionId,
+      threadKey: questId ?? "main",
+      label: key,
+      timestamp,
+      entry: {
+        sessionId,
+        sessionName: "",
+        sessionNum: null,
+        ...(questId ? { questId } : {}),
+        notification: { id: key, category: "needs-input", summary: `Ask ${key}`, timestamp, done: false },
+      },
+    }) as unknown as NextAttentionItem;
+  const renderList = () =>
+    render(
+      <SidebarThreadsMode
+        data={{ leaders: LEADERS, others: [] }}
+        currentSessionId={null}
+        onOpened={() => {}}
+        otherSessions={() => null}
+      />,
+    );
+
+  it("lists every waiting item first in today's order, a session that is no leader's included", () => {
+    queue.items = [
+      question("n-solo", "solo", undefined, 9),
+      { kind: "notify-me", key: "t-4", sessionId: "takode", entry: {}, threadKey: "q-4", label: "", timestamp: 8 },
+      { kind: "your-move", key: "ym-3", sessionId: "acme", threadKey: "q-3", label: "", timestamp: 7, mark: {} },
+    ] as never;
+    renderList();
+    const list = screen.getByTestId("threads-mode-threads");
+    const rows = within(list).getAllByTestId("threads-mode-row");
+    expect(rows.slice(0, 3).map((row) => [row.dataset.uiItem, row.dataset.waiting])).toEqual([
+      ["session:solo", "true"],
+      ["q-4", "true"],
+      ["q-3", "true"],
+    ]);
+    expect(rows[3]!.dataset.waiting).toBeUndefined();
+    // A Your move thread with nothing unread still reads as waiting, not as an idle thread.
+    expect(within(rows[2]!).getByText("Quest q-3").className).toContain("text-cc-fg");
+    expect(within(list).getAllByTestId("threads-mode-pinned-end")).toHaveLength(1);
+  });
+
+  it("opens the second question from the row's count when a thread has two", () => {
+    queue.items = [question("n-1", "takode", "q-1", 5), question("n-2", "takode", "q-1", 4)];
+    renderList();
+    const row = screen.getAllByTestId("threads-mode-row").find((item) => item.dataset.threadKey === "q-1")!;
+    fireEvent.click(within(row).getByTestId("threads-mode-row-next"));
+    expect(queue.open).toHaveBeenCalledTimes(1);
+    expect(queue.open).toHaveBeenCalledWith(queue.items[1]);
+  });
+
+  it("starts a waiting row's menu with the actions of what waits there, each item's own when there are two", () => {
+    queue.items = [question("n-1", "takode", "q-1", 5)];
+    const { unmount } = renderList();
+    let row = screen.getAllByTestId("threads-mode-row").find((item) => item.dataset.threadKey === "q-1")!;
+    fireEvent.contextMenu(row, { clientX: 20, clientY: 30 });
+    const labels = () =>
+      within(document.querySelector("[data-context-menu]") as HTMLElement)
+        .getAllByRole("button")
+        .map((button) => button.textContent);
+    expect(labels().slice(0, 3)).toEqual(["Mute", "Remind me later", "Open"]);
+    // The question's own Remind me later takes the thread's place.
+    expect(labels().filter((label) => label === "Remind me later")).toHaveLength(1);
+    unmount();
+
+    queue.items = [question("n-1", "takode", "q-1", 5), question("n-2", "takode", "q-1", 4)];
+    renderList();
+    row = screen.getAllByTestId("threads-mode-row").find((item) => item.dataset.threadKey === "q-1")!;
+    fireEvent.contextMenu(row, { clientX: 20, clientY: 30 });
+    expect(labels().slice(0, 2)).toEqual(["Question: Ask n-1", "Question: Ask n-2"]);
   });
 });

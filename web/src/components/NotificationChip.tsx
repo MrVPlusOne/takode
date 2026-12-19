@@ -27,7 +27,7 @@ import {
   attentionKindOf,
   attentionTone,
 } from "./AttentionKind.js";
-import { AttentionListPanel } from "./GlobalAttentionMenu.js";
+import { AttentionListPanel } from "./AttentionListPanel.js";
 import { useYourMoves } from "../utils/your-move.js";
 import { LONG_PRESS_TARGET_CLASS, useLongPress } from "../hooks/useLongPress.js";
 

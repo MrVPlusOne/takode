@@ -26,9 +26,9 @@ export type Route =
   | { page: "artifact"; artifactId: string; version?: number };
 
 const SESSION_PREFIX = "#/session/";
-/** Opens the top bar's attention list over whatever is on screen; follow-up phone reminders link here. */
+/** Opens the attention list (the Threads list) over whatever is on screen; follow-up phone reminders link here. */
 export const ATTENTION_LIST_HASH = "#/attention";
-/** Asks the top bar to open its attention list. */
+/** Asks the app to open the attention list (the Threads card, or the docked Threads view). */
 export const ATTENTION_OPEN_EVENT = "takode:attention-open";
 const QUEST_ID_PATTERN = /^q-\d+$/i;
 const THREAD_QUERY_PARAM = "thread";

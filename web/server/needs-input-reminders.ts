@@ -56,7 +56,7 @@ export interface NeedsInputRemindersDeps<Q extends WaitingQuestion> {
   now?: () => number;
 }
 
-/** Opens the top bar's attention list (see `ATTENTION_LIST_HASH` in the frontend routing). */
+/** Opens the attention list, the Threads list (see `ATTENTION_LIST_HASH` in the frontend routing). */
 export const ATTENTION_LIST_PATH = "/#/attention";
 /** Opens the To-dos & Timers page. */
 export const TODOS_PAGE_PATH = "/#/scheduled";

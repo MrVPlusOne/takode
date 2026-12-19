@@ -1,0 +1,162 @@
+import { useMemo, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
+import { useGlobalNeedsInputEntries } from "../../hooks/useGlobalNeedsInputEntries.js";
+import { openAttentionItem, useTrackedNotifyMeEntries } from "../../hooks/useNextAttention.js";
+import { useAttentionThreadTitles } from "../../hooks/useAttentionThreadTitles.js";
+import { useStore } from "../../store.js";
+import { attentionItemMenuItems } from "../../utils/attention-item-menu.js";
+import { waitingThreads, type AttentionThreadOwners } from "../../utils/attention-threads.js";
+import { buildAttentionBacklog, collectThreadReminders, type NextAttentionItem } from "../../utils/next-attention.js";
+import { useRememberedFold } from "../../utils/remembered-folds.js";
+import { useYourMoves, yourMoveMenuItems } from "../../utils/your-move.js";
+import { ContextMenu, type ContextMenuItem } from "../ContextMenu.js";
+import { NextChevron } from "../AttentionKind.js";
+import { useNotifyMeSummary } from "../NotifyMe.js";
+import { formatSnoozeUntil } from "../RemindLaterChoices.js";
+import { WaitingEndLine, ThreadRowButton, waitingThreadRow } from "./ThreadsList.js";
+import type { LeaderThreadsInput, ThreadRow } from "./SidebarThreadsMode.js";
+
+/** What the line counts: muted questions, snoozed ones and reminders, and tracked threads without a result. */
+export interface ThreadsBacklogCounts {
+  muted: number;
+  snoozed: number;
+  tracked: number;
+}
+
+/**
+ * The muted, snoozed and tracked part of the attention list, as one quiet line under what waits
+ * ("Muted 2 · Snoozed 1 · Tracked 10"), only while it holds something; it unfolds in place into
+ * thread rows. Kept from the old top-bar list (Dec 19): a muted question still holds up its agent
+ * and must stay findable across sessions, and a session's own Next chip hides when it has only
+ * tracked or snoozed items. None of it counts or comes up with Next until it is active again.
+ */
+export function ThreadsBacklog({
+  owners,
+  leaders,
+  onOpen,
+  endLine,
+}: {
+  owners: AttentionThreadOwners;
+  leaders: readonly LeaderThreadsInput[];
+  /** Opens what a row points to (`go`), closing the card first when the list is one. */
+  onOpen: (go: () => void) => void;
+  /** Draws the line where the other threads start after it (when nothing waits above it). */
+  endLine: boolean;
+}) {
+  const { mutedEntries } = useGlobalNeedsInputEntries();
+  const notifyMe = useNotifyMeSummary();
+  const [folded, toggle] = useRememberedFold("threads:backlog", true);
+  // Pending results are a subset of tracked threads, and already in the list above.
+  const waitingTracked = notifyMe.tracked - notifyMe.pending;
+  const trackedEntries = useTrackedNotifyMeEntries(!folded && waitingTracked > 0, notifyMe.signature);
+  const reminderSource = useStore(
+    useShallow((s) => ({
+      sdkSessions: s.sdkSessions,
+      syncedProjectionValues: s.syncedProjectionValues,
+      syncedProjectionKeys: s.syncedProjectionKeys,
+    })),
+  );
+  const reminders = useMemo(() => collectThreadReminders(reminderSource), [reminderSource]);
+  const { snoozed: yourMoveSnoozed } = useYourMoves();
+  const counts: ThreadsBacklogCounts = {
+    muted: mutedEntries.filter((entry) => entry.notification.snoozedUntil === undefined).length,
+    snoozed:
+      mutedEntries.filter((entry) => entry.notification.snoozedUntil !== undefined).length +
+      reminders.length +
+      yourMoveSnoozed.length,
+    tracked: Math.max(0, waitingTracked),
+  };
+  const items = useMemo(() => {
+    const backlog = buildAttentionBacklog({ muted: mutedEntries, tracked: trackedEntries, reminders });
+    const marks: NextAttentionItem[] = yourMoveSnoozed.map((mark) => ({
+      kind: "your-move",
+      mark,
+      key: mark.key,
+      sessionId: mark.sessionId,
+      threadKey: mark.threadKey,
+      label: mark.note,
+      timestamp: mark.setAt,
+    }));
+    return [...backlog.muted, ...backlog.reminders, ...marks, ...backlog.tracked];
+  }, [mutedEntries, trackedEntries, reminders, yourMoveSnoozed]);
+  const titles = useAttentionThreadTitles(items);
+  const sdkSessions = useStore((s) => s.sdkSessions);
+  const [menu, setMenu] = useState<{ item: NextAttentionItem; x: number; y: number } | null>(null);
+  const rows = useMemo(() => {
+    if (folded) return [];
+    const nodes = new Map(leaders.map(({ node }) => [node.leader.id, node]));
+    return waitingThreads(items, owners).map((thread) => {
+      const first = thread.items[0]!;
+      const row = waitingThreadRow(thread, (sessionId) => nodes.get(sessionId), titles);
+      // Quiet: nothing here counts until it is active again.
+      const quiet: ThreadRow = {
+        ...row,
+        counts: { permission: 0, unread: 0, running: 0 },
+        group: "idle",
+        label: backlogNote(first),
+      };
+      return { row: quiet, item: first };
+    });
+  }, [folded, items, owners, leaders, titles]);
+
+  const total = counts.muted + counts.snoozed + counts.tracked;
+  if (total === 0) return null;
+  const parts = [
+    counts.muted > 0 && `Muted ${counts.muted}`,
+    counts.snoozed > 0 && `Snoozed ${counts.snoozed}`,
+    counts.tracked > 0 && `Tracked ${counts.tracked}`,
+  ].filter(Boolean);
+  return (
+    <div data-testid="threads-backlog">
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={backlogMenuItems(menu.item)} onClose={() => setMenu(null)} />}
+      <button
+        type="button"
+        onClick={toggle}
+        aria-expanded={!folded}
+        className="flex w-full items-center gap-1 rounded-lg px-2 py-1 text-left text-[11px] text-cc-muted transition-colors hover:bg-cc-hover cursor-pointer"
+        data-testid="threads-backlog-toggle"
+        title={folded ? "Show muted, snoozed and tracked threads" : "Hide muted, snoozed and tracked threads"}
+      >
+        <NextChevron className={`h-3 w-3 shrink-0 transition-transform ${folded ? "" : "rotate-90"}`} />
+        <span className="min-w-0 truncate">{parts.join(" · ")}</span>
+      </button>
+      {!folded && (
+        <div className="space-y-0.5" data-ui-list="threads-backlog">
+          {rows.length === 0 && <p className="px-2 py-1 text-[11px] text-cc-muted">Loading…</p>}
+          {rows.map(({ row, item }) => (
+            <ThreadRowButton
+              key={row.key}
+              row={row}
+              current={false}
+              onOpen={() => onOpen(() => openAttentionItem(item, sdkSessions))}
+              onOpenMenu={(x, y) => setMenu({ item, x, y })}
+              onHoverStart={() => {}}
+              onHoverEnd={() => {}}
+            />
+          ))}
+        </div>
+      )}
+      {endLine && <WaitingEndLine />}
+    </div>
+  );
+}
+
+/** The second line of a backlog row: why it is here and, when snoozed, when it comes back. */
+function backlogNote(item: NextAttentionItem): string {
+  if (item.kind === "needs-input") {
+    const { snoozedUntil, summary } = item.entry.notification;
+    return snoozedUntil !== undefined ? `Snoozed until ${formatSnoozeUntil(snoozedUntil)}` : `Muted: ${summary}`;
+  }
+  if (item.kind === "unread" && item.remindAt !== undefined) return `Reminder ${formatSnoozeUntil(item.remindAt)}`;
+  if (item.kind === "your-move")
+    return item.mark.snoozedUntil !== undefined
+      ? `Your move, back ${formatSnoozeUntil(item.mark.snoozedUntil)}`
+      : `Your move: ${item.mark.note}`;
+  return "Tracked, no result yet";
+}
+
+/** A backlog row's actions: Unmute or Cancel snooze, Change or Cancel reminder, Stop tracking, Dismiss. */
+function backlogMenuItems(item: NextAttentionItem): ContextMenuItem[] {
+  if (item.kind === "your-move") return yourMoveMenuItems(item.sessionId, item.mark.threadKey);
+  return attentionItemMenuItems(item);
+}

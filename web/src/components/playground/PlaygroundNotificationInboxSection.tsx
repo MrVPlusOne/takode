@@ -1,6 +1,5 @@
 import { NotificationChip } from "../NotificationChip.js";
 import { PlaygroundNotifyMe } from "./PlaygroundNotifyMe.js";
-import { GlobalAttentionMenu } from "../GlobalAttentionMenu.js";
 import { MessageFeed } from "../MessageFeed.js";
 import { WaitingChip } from "../WaitingChip.js";
 import { useStore } from "../../store.js";
@@ -177,122 +176,6 @@ function seedSummaryOnlyNeedsInput() {
       activeReviewNotificationCount: 0,
       notificationStatusVersion: 2,
       notificationStatusUpdatedAt: now,
-    },
-  ]);
-}
-
-function seedGlobalNeedsInputData() {
-  const now = Date.now();
-  useStore.setState({
-    sessionNotifications: new Map([
-      [
-        "global-needs-input-leader",
-        [
-          {
-            id: "n-1",
-            category: "needs-input" as const,
-            summary: "Choose the worker handoff path",
-            suggestedAnswers: ["dispatch now", "wait for review"],
-            timestamp: now - 90_000,
-            messageId: "global-msg-1",
-            done: false,
-          },
-        ],
-      ],
-      [
-        "global-needs-input-worker",
-        [
-          {
-            id: "n-2",
-            category: "needs-input" as const,
-            summary: "Confirm validation coverage",
-            questions: [
-              { prompt: "Run browser validation?", suggestedAnswers: ["yes", "no"] },
-              { prompt: "Include mobile viewport?", suggestedAnswers: ["yes", "desktop only"] },
-            ],
-            timestamp: now - 30_000,
-            messageId: "global-msg-2",
-            done: false,
-          },
-          {
-            id: "n-3",
-            category: "needs-input" as const,
-            summary: "Deferred rollout approval",
-            timestamp: now - 3_600_000,
-            messageId: "global-msg-muted",
-            done: false,
-            muted: true,
-          },
-          {
-            id: "n-5",
-            category: "needs-input" as const,
-            summary: "Phone test after the meeting",
-            questionOnly: true,
-            questions: [{ prompt: "How did the phone test go?", suggestedAnswers: ["no prompt", "still prompted"] }],
-            timestamp: now - 600_000,
-            messageId: "global-msg-snoozed",
-            done: false,
-            muted: true,
-            snoozedUntil: now + 45 * 60_000,
-          },
-          {
-            id: "n-4",
-            category: "review" as const,
-            summary: "Review-only item excluded from global needs-input",
-            timestamp: now - 15_000,
-            messageId: "global-msg-review",
-            done: false,
-          },
-        ],
-      ],
-    ]),
-    messages: new Map([
-      [
-        "global-needs-input-leader",
-        [
-          {
-            id: "global-msg-1",
-            role: "assistant" as const,
-            content:
-              "**Worker handoff options**\n\n- Dispatch now if the reviewer only needs a scope pass.\n- Wait for review if the implementation direction could still change.\n- Keep the needs-input answer short enough to route cleanly.",
-            timestamp: now - 100_000,
-          },
-        ],
-      ],
-      [
-        "global-needs-input-worker",
-        [
-          {
-            id: "global-msg-2",
-            role: "assistant" as const,
-            content:
-              "**Validation coverage**\n\nInclude the desktop operator view plus the mobile approval path, because the notification panel sits close to feed controls on narrow screens.\n\n[q-1276](quest:q-1276) already covered source-message navigation.",
-            timestamp: now - 45_000,
-          },
-        ],
-      ],
-    ]),
-  });
-  useStore.getState().setSdkSessions([
-    {
-      sessionId: "global-needs-input-leader",
-      state: "connected",
-      cwd: "/playground",
-      createdAt: now,
-      sessionNum: 401,
-      name: "Leader",
-    },
-    {
-      sessionId: "global-needs-input-worker",
-      state: "connected",
-      cwd: "/playground",
-      createdAt: now,
-      sessionNum: 402,
-      name: "Worker",
-      notificationUrgency: "needs-input",
-      activeNotificationCount: 1,
-      activeNeedsInputNotificationCount: 1,
-      mutedNeedsInputNotificationCount: 1,
     },
   ]);
 }
@@ -601,25 +484,6 @@ export function PlaygroundNotificationInboxSection() {
                 </div>
               </div>
             </div>
-          </div>
-        </Card>
-
-        <Card label="Top-bar attention list with muted prompts">
-          <div className="p-3 space-y-2">
-            <button
-              type="button"
-              onClick={seedGlobalNeedsInputData}
-              className="text-xs font-medium px-3 py-1.5 rounded-md border border-cc-attention-border bg-cc-attention-bg hover:bg-cc-attention-bg/80 text-cc-attention transition-colors cursor-pointer"
-            >
-              Seed global needs-input data
-            </button>
-            <div className="flex h-16 items-start justify-end rounded-lg border border-cc-border bg-cc-bg p-3">
-              <GlobalAttentionMenu />
-            </div>
-            <p className="text-[10px] text-cc-muted">
-              Shows the top-bar attention list for seeded prompts across sessions. The muted prompt sits in the
-              collapsed Muted questions section, which Next skips.
-            </p>
           </div>
         </Card>
 

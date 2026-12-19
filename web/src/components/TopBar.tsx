@@ -22,7 +22,7 @@ import { SessionArchiveConfirmation } from "./SessionArchiveConfirmation.js";
 import { ContextMenu } from "./ContextMenu.js";
 import { useSessionActions } from "../hooks/useSessionActions.js";
 import { SessionHostBadge } from "./HostBadge.js";
-import { GlobalAttentionMenu } from "./GlobalAttentionMenu.js";
+import { SidebarMenuGroup, ThreadsCountButton } from "./AttentionCount.js";
 import { useDesktopShellLayout } from "../hooks/useDesktopShellLayout.js";
 import { LeaderPortraitPicture } from "./LeaderPortraitPicture.js";
 
@@ -274,24 +274,11 @@ export function TopBar({
     return (
       <header className="shrink-0 flex items-center justify-between px-2 sm:px-4 py-2 bg-cc-card border-b border-cc-border">
         <div className="flex min-w-0 items-center gap-3">
-          <button
-            data-testid="topbar-sidebar-toggle"
-            onClick={() => setSidebarOpen(!sidebarOpen)}
-            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-cc-muted transition-colors hover:bg-cc-hover hover:text-cc-fg"
-            title={getShortcutTitle("Toggle sidebar", shortcutSettings, "toggle_sidebar", shortcutPlatform)}
-          >
-            <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4">
-              <path
-                fillRule="evenodd"
-                d="M3 5a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zM3 10a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zM3 15a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1z"
-                clipRule="evenodd"
-              />
-            </svg>
-          </button>
+          <SidebarMenuGroup />
           <span className="truncate text-[12px] font-semibold text-cc-fg">{fullPageLabel}</span>
         </div>
         <div className="flex shrink-0 items-center gap-2 text-[12px] text-cc-muted sm:gap-3">
-          <GlobalAttentionMenu compact={compact} />
+          {compact && <ThreadsCountButton place="top-bar" compact />}
           <SearchToggleButton
             isOpen={universalSearchOpen}
             onOpen={onOpenUniversalSearch}
@@ -349,23 +336,8 @@ export function TopBar({
       }`}
     >
       <div className={`flex items-center min-w-0 ${compact ? "flex-1 gap-2" : "gap-3"}`} data-testid="topbar-identity">
-        {/* Sidebar toggle */}
-        <button
-          data-testid="topbar-sidebar-toggle"
-          onClick={() => setSidebarOpen(!sidebarOpen)}
-          className={`flex items-center justify-center rounded-lg text-cc-muted hover:text-cc-fg hover:bg-cc-hover transition-colors cursor-pointer ${
-            compact ? "w-9 h-9 shrink-0" : "w-7 h-7"
-          }`}
-          title={getShortcutTitle("Toggle sidebar", shortcutSettings, "toggle_sidebar", shortcutPlatform)}
-        >
-          <svg viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4">
-            <path
-              fillRule="evenodd"
-              d="M3 5a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zM3 10a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zM3 15a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1z"
-              clipRule="evenodd"
-            />
-          </svg>
-        </button>
+        {/* Sidebar toggle, with the attention count joined to it while the desktop panel is closed or folded */}
+        <SidebarMenuGroup compact={compact} />
 
         {/* Current session status + title — clickable to open session info */}
         {currentSessionId && (
@@ -516,7 +488,8 @@ export function TopBar({
           <LeaderTopicsTopBarButton open={topicSheetOpen} onToggle={() => setTopicSheetOpen(!topicSheetOpen)} />
         )}
         {/* Search and Quests live in the sessions panel; needs input and Notify Me in the attention list. */}
-        <GlobalAttentionMenu compact={compact} />
+        {/* What needs the user on a phone: a count that drops the Threads list down under the top bar. */}
+        {compact && <ThreadsCountButton place="top-bar" compact />}
         {currentSessionId && isSessionView && (
           <>
             {status === "compacting" && (

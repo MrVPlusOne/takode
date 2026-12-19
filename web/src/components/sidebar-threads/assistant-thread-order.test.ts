@@ -1,19 +1,18 @@
 // @vitest-environment jsdom
 /**
- * The Threads view in the assistant order (the Assistant Order setting): threads something waits on
- * the user in come first, in the attention list's order and lanes, the rest after them in today's
+ * The Threads view's order: threads something waits on the user in come first, in the attention
+ * queue's order (and, with the Assistant Order setting, its lanes), the rest after them in today's
  * order; and while the list is in use, rows hold their place and lane so none moves under the pointer.
  */
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import type { AssistantAttention, AssistantPlace } from "../../utils/assistant-attention.js";
+import type { AssistantPlace } from "../../utils/assistant-attention.js";
+import type { WaitingThread } from "../../utils/attention-threads.js";
 import { attentionPlaceKey, type NextAttentionItem } from "../../utils/next-attention.js";
 import {
-  assistantThreadEntries,
   holdThreadEntries,
-  threadOfAttention,
-  threadRowKey,
   useHeldThreadEntries,
+  waitingThreadEntries,
   useOpenRowHeld,
   type ThreadListEntry,
 } from "./assistant-thread-order.js";
@@ -34,35 +33,18 @@ function place(lane: AssistantPlace["lane"], step?: string): AssistantPlace {
   };
 }
 
-describe("threadOfAttention", () => {
-  const own = new Set(["q-1"]);
-  it("puts a leader's items in their thread, Main when none, and a worker's question in the leader's quest", () => {
-    expect(threadOfAttention(unread("u", "lead", "q-2"), "lead", own)).toBe("q-2");
-    expect(threadOfAttention(unread("u", "lead", null), "lead", own)).toBe("main");
-    const workerQuestion = {
-      kind: "needs-input",
-      key: "n",
-      sessionId: "worker",
-      threadKey: null,
-      label: "n",
-      timestamp: 1,
-      entry: { notification: { id: "n-1", questId: "q-1" } },
-    } as unknown as NextAttentionItem;
-    expect(threadOfAttention(workerQuestion, "lead", own)).toBe("q-1");
-    // Another leader's or session's items aren't this leader's.
-    expect(threadOfAttention(unread("u", "other", "q-1"), "lead", own)).toBeNull();
-    expect(threadOfAttention(workerQuestion, "lead", new Set())).toBeNull();
+describe("waitingThreadEntries", () => {
+  // The waiting threads as `waitingThreads` gives them: in the queue's order, each with its items.
+  const waiting = (key: string, ...items: NextAttentionItem[]): WaitingThread => ({
+    key,
+    sessionId: "lead",
+    threadKey: key,
+    leader: true,
+    items,
   });
 
-  it("reads Main's items in the leader log row", () => {
-    expect(threadRowKey("lead", "main")).toBe("lead:all");
-    expect(threadRowKey("lead", "q-1")).toBe("lead:q-1");
-  });
-});
-
-describe("assistantThreadEntries", () => {
-  it("lists rows by their first place in the assistant queue, in its lane, then the rest in today's order", () => {
-    // Today's order: q-1, q-2, q-3, q-4. The assistant order puts q-3 first (Now), then q-1 twice.
+  it("lists waiting threads first in the queue's order and lane, then the rest in today's order", () => {
+    // Today's order: q-1, q-2, q-3, q-4. The assistant order puts q-3 first (Now), then q-1's two results.
     const rows = ["q-1", "q-2", "q-3", "q-4"].map((key) => row(key));
     const items = [unread("a", "lead", "q-3"), unread("b", "lead", "q-1"), unread("c", "lead", "q-1")];
     const places = new Map<string, AssistantPlace>([
@@ -70,25 +52,32 @@ describe("assistantThreadEntries", () => {
       // q-1's two results are one place.
       [attentionPlaceKey(items[1]!), place("think")],
     ]);
-    const assistant: AssistantAttention = { queue: items, places };
-    const entries = assistantThreadEntries(rows, assistant, (item) => item.threadKey);
-    expect(entries.map((entry) => [entry.row.key, entry.lane ?? null])).toEqual([
-      ["q-3", "now"],
-      // Its two results are one row, where its place is.
-      ["q-1", "think"],
-      ["q-2", null],
-      ["q-4", null],
+    const entries = waitingThreadEntries(
+      rows,
+      [waiting("q-3", items[0]!), waiting("q-1", items[1]!, items[2]!)],
+      (item) => places.get(attentionPlaceKey(item)),
+      (thread) => row(thread.key),
+    );
+    expect(entries.map((entry) => [entry.row.key, entry.lane ?? null, entry.item?.key ?? null])).toEqual([
+      ["q-3", "now", "a"],
+      // Its two results are one row, opened at its first.
+      ["q-1", "think", "b"],
+      ["q-2", null, null],
+      ["q-4", null, null],
     ]);
     expect(entries[0]!.place?.label?.step).toBe("Answer today");
+    expect(entries[1]!.thread?.items.map((item) => item.key)).toEqual(["b", "c"]);
   });
 
-  it("leaves out items of threads the list doesn't show", () => {
-    const entries = assistantThreadEntries(
+  it("gives a waiting thread the list has no row for a row of its own, so nothing that waits is left out", () => {
+    // q-9's thread list hasn't loaded (or it is a session that is no leader's): it still gets a row.
+    const entries = waitingThreadEntries(
       [row("q-1")],
-      { queue: [unread("x", "lead", "q-9")], places: new Map() },
-      (item) => item.threadKey,
+      [waiting("q-9", unread("x", "lead", "q-9"))],
+      () => undefined,
+      (thread) => row(`made:${thread.key}`),
     );
-    expect(entries.map((entry) => entry.row.key)).toEqual(["q-1"]);
+    expect(entries.map((entry) => entry.row.key)).toEqual(["made:q-9", "q-1"]);
   });
 });
 

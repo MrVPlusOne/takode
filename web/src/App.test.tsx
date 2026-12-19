@@ -31,6 +31,8 @@ interface MockStoreState {
     overrides: Record<string, string | null>;
   };
   diagnostics: { inputTrace: boolean; uiLog: boolean };
+  /** For the tab title's question count. */
+  sessionNotifications: Map<string, unknown[]>;
   sdkSessions: Array<{
     sessionId: string;
     createdAt: number;
@@ -122,6 +124,7 @@ function resetStore(overrides: Partial<MockStoreState> = {}) {
     diffFileStats: new Map(),
     shortcutSettings: { enabled: false, preset: "standard", overrides: {} },
     diagnostics: { inputTrace: false, uiLog: false },
+    sessionNotifications: new Map(),
     sdkSessions: [{ sessionId: "s1", createdAt: 1, archived: false, cwd: "/repo/s1", backendType: "claude" }],
     treeGroups: [{ id: "default", name: "Default" }],
     treeAssignments: new Map(),
@@ -253,6 +256,12 @@ vi.mock("./components/Sidebar.js", () => ({
   Sidebar: ({ titleRow = true }: { titleRow?: boolean }) => (
     <div data-testid="sidebar" data-title-row={titleRow ? "true" : "false"} />
   ),
+}));
+
+// The attention shortcuts read every session's notifications; the shell tests don't need them.
+vi.mock("./components/AttentionCount.js", () => ({
+  ATTENTION_NEXT_EVENT: "takode:attention-next",
+  AttentionShortcuts: () => null,
 }));
 
 vi.mock("./components/SidebarTitleRow.js", () => ({

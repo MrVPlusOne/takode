@@ -32,6 +32,7 @@ import { getTreeGroupNewSessionDefaultsKey } from "../utils/new-session-defaults
 import { bootstrapServerId, scopedGetItem } from "../utils/scoped-storage.js";
 import { useRememberedFold } from "../utils/remembered-folds.js";
 import { SidebarViewSwitch, useCompactWhenCrowded } from "./SidebarViewSwitch.js";
+import { ThreadsCountButton } from "./AttentionCount.js";
 import { TreeViewGroup } from "./TreeViewGroup.js";
 import { SortableTreeGroup } from "./SortableTreeGroup.js";
 import { SessionItem } from "./SessionItem.js";
@@ -76,8 +77,6 @@ import {
   writeSidebarGroupVisibleLimits,
 } from "../utils/sidebar-group-overflow.js";
 import { getShortcutTitle } from "../shortcuts.js";
-import { formatDocumentTitle, getDocumentTitleAttentionCount } from "../utils/document-title-attention.js";
-import { showAppBadge } from "../utils/web-push.js";
 import { useArchivedSessionPaging } from "../hooks/useArchivedSessionPaging.js";
 import { TodoDueBadge } from "./TodoDueBadge.js";
 
@@ -299,18 +298,6 @@ export function Sidebar({
       })
       .catch(() => {});
   }, []);
-
-  // Keep the browser-tab prefix and the app-icon badge aligned with the active global needs-input bell.
-  useEffect(() => {
-    const needsInputCount = getDocumentTitleAttentionCount({
-      sdkSessions,
-      sessionNotifications,
-    });
-    const suffix = import.meta.env.DEV ? "[DEV] Takode" : "Takode";
-    const base = serverName ? `${serverName} — ${suffix}` : suffix;
-    document.title = formatDocumentTitle(base, needsInputCount);
-    showAppBadge(needsInputCount);
-  }, [serverName, sessionNotifications, sdkSessions]);
 
   useEffect(() => {
     const onHashChange = () => setHash(window.location.hash);
@@ -864,6 +851,8 @@ export function Sidebar({
         {allSessionList.length > 0 && (
           <div ref={viewRowRef} className="px-2 pt-2 pb-1.5 flex shrink-0 items-center gap-1">
             <SidebarViewSwitch mode={sidebarViewMode} compact={viewSwitchCompact} onSwitch={switchSidebarView} />
+            {/* What waits on the user, whose Threads list drops over this panel's list. */}
+            <ThreadsCountButton place="view-row" />
             {recentView && <RecentSpacesStatus spaces={treeViewGroups} hideUnread={threadsView} />}
             {recentView && !threadsView && (
               <RecentNewSessionMenuButton spaces={treeViewGroups} onCreateSession={handleCreateSessionInTreeGroup} />

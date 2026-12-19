@@ -3,7 +3,12 @@ import { LEADER_PROFILE_PORTRAITS } from "../../../shared/leader-profile-portrai
 import { useAttentionNavigator } from "../../hooks/useAttentionNavigator.js";
 import type { ChatMessage, SessionNotification } from "../../types.js";
 import { attentionPlaceIndex, buildAttentionBacklog, buildNextAttentionQueue } from "../../utils/next-attention.js";
-import { AttentionListPill, AttentionListPanel } from "../GlobalAttentionMenu.js";
+import { AttentionListPanel } from "../AttentionListPanel.js";
+import { AttentionCountButton } from "../AttentionCount.js";
+import type { AttentionThreadCount } from "../../utils/attention-threads.js";
+import { ThreadRowButton } from "../sidebar-threads/ThreadsList.js";
+import type { ThreadRow } from "../sidebar-threads/SidebarThreadsMode.js";
+import type { RecentSessionNode } from "../../utils/recent-sessions.js";
 import { MessageBubble } from "../MessageBubble.js";
 import { NavigationButtons, NavigationHistoryPanel } from "../NavigationButtons.js";
 import { SidebarLockToggle } from "../SidebarFold.js";
@@ -249,6 +254,111 @@ const MIXED_QUEUE = buildNextAttentionQueue({
   ],
 });
 
+/** One session's list (the feed's Next chip), shown in place. */
+const SESSION_SCOPE = { topicFor: () => null, position: { className: "", style: {} } };
+
+/** The count's states: one number in one colour, or a quiet bell with nothing but muted or tracked things. */
+const COUNT_STATES: { label: string; count: AttentionThreadCount | null }[] = [
+  { label: "questions", count: { count: 2, kind: "needs-input", questionThreads: 2, threads: 5 } },
+  { label: "urgent", count: { count: 3, kind: "urgent", questionThreads: 0, threads: 3 } },
+  { label: "results", count: { count: 4, kind: "unread", questionThreads: 0, threads: 4 } },
+  { label: "your move", count: { count: 1, kind: "your-move", questionThreads: 0, threads: 1 } },
+  { label: "only muted", count: null },
+];
+
+function CountStates({ cell = false, compact = false }: { cell?: boolean; compact?: boolean }) {
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      {COUNT_STATES.map(({ label, count }) => (
+        <span key={label} className="flex items-center gap-1.5 text-[10px] text-cc-muted">
+          <span
+            className={
+              cell
+                ? "flex items-center divide-x divide-cc-border/60 rounded-lg border border-cc-border/70 bg-cc-card/60"
+                : ""
+            }
+          >
+            {cell && <span className="flex h-7 w-8 items-center justify-center text-cc-muted">≡</span>}
+            <AttentionCountButton
+              state={{ count, questionCue: 0, countCue: 0 }}
+              open={false}
+              cell={cell}
+              compact={compact}
+            />
+          </span>
+          {label}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+const LEADER_NODE = {
+  leader: {
+    id: "playground-attention-leader",
+    name: "DevBox takode",
+    sessionNum: 2851,
+    leaderProfilePortrait: LEADER_PROFILE_PORTRAITS[0],
+  },
+  workers: [],
+  reviewers: [],
+  spaceId: "playground",
+  spaceName: "Takode",
+  recentAt: NOW,
+} as unknown as RecentSessionNode;
+const SESSION_NODE = {
+  ...LEADER_NODE,
+  leader: { id: "playground-attention-other", name: "Codex login refresh", sessionNum: 2855 },
+} as unknown as RecentSessionNode;
+
+/** Rows of the Threads list: a thread with two questions, a session that is no leader's, a quiet tracked one. */
+const THREAD_ROWS: { row: ThreadRow; step?: string; second?: boolean }[] = [
+  {
+    row: {
+      key: "a",
+      leader: LEADER_NODE,
+      threadKey: "q-3518",
+      questId: "q-3518",
+      title: QUEST_TITLES["q-3518"]!,
+      counts: { permission: 2, unread: 0, running: 1 },
+      group: "needs-input",
+      at: NOW,
+      activityAt: NOW,
+    },
+    step: "Pick the first milestone, then the second question",
+    second: true,
+  },
+  {
+    row: {
+      key: "b",
+      leader: SESSION_NODE,
+      threadKey: "main",
+      questId: null,
+      title: "Codex login refresh",
+      label: "Session #2855",
+      counts: { permission: 1, unread: 0, running: 0 },
+      group: "needs-input",
+      at: 0,
+      activityAt: NOW,
+      session: true,
+    },
+  },
+  {
+    row: {
+      key: "c",
+      leader: LEADER_NODE,
+      threadKey: "q-2416",
+      questId: "q-2416",
+      title: QUEST_TITLES["q-2416"]!,
+      label: "Tracked, no result yet",
+      counts: { permission: 0, unread: 0, running: 0 },
+      group: "idle",
+      at: 0,
+      activityAt: NOW,
+    },
+  },
+];
+
 /** The list with a working Next: the "Next" marker and position move through the whole list. */
 function InteractiveAttentionList() {
   const { next, goNext, open } = useAttentionNavigator("playground:global-attention", QUEUE, { navigate: false });
@@ -263,7 +373,7 @@ function InteractiveAttentionList() {
         onNext={() => goNext()}
         onOpen={open}
         backlog={BACKLOG}
-        sessionsOverride={SESSIONS}
+        session={SESSION_SCOPE}
         threadsOverride={{
           titleFor: (_sessionId, threadKey) => QUEST_TITLES[threadKey],
           hasThreadTabs: (sessionId) => sessionId === "playground-attention-leader",
@@ -324,7 +434,7 @@ function AssistantOrderList() {
         onClose={() => {}}
         onNext={() => {}}
         onOpen={() => {}}
-        sessionsOverride={SESSIONS}
+        session={SESSION_SCOPE}
         threadsOverride={{
           titleFor: (_sessionId, threadKey) => QUEST_TITLES[threadKey],
           hasThreadTabs: (sessionId) => sessionId === "playground-attention-leader",
@@ -357,7 +467,11 @@ function PhoneTopBar() {
         </span>
         <span className="text-[11px] leading-tight text-cc-muted">#2851</span>
       </span>
-      <AttentionListPill count={2} topKind="needs-input" compact />
+      <AttentionCountButton
+        state={{ count: COUNT_STATES[0]!.count, questionCue: 0, countCue: 0 }}
+        open={false}
+        compact
+      />
     </div>
   );
 }
@@ -367,18 +481,32 @@ export function PlaygroundNextAttentionSection() {
     <PlaygroundSectionGroup groupId="overview">
       <Section
         title="Attention List, Phone Top Bar and Desktop Navigation"
-        description="The top-bar count opens everything across sessions that needs the user, grouped as needs-input prompts, then Notify Me results, then unread results (newest first in each group); tapping a row opens it. A row's second line names the thread tab it belongs to (quest ID and tab title, or Main, then the session number and age) and otherwise its session; Notify Me rows lead with the result, unread rows with the unread result itself (the answer, report or finished quest), never a later Thread Ready summary. Rows have no buttons of their own; right-click or long-press a row for the actions that fit its kind (Mute and Remind me later for prompts, Acknowledge and Stop tracking for Notify Me, and Mark as read). Next in the list (and the Next Item Across Sessions shortcut) walks the whole list into the lower groups and wraps; the row it opens next is marked. No banner says where a step went: the session and tab it opens show that. Answers a leader marks urgent ([thread:q-N:A!]) get their own Urgent section right after the questions, one row each with a red exclamation mark, and turn the pill red when they lead the list. The pill takes the color of the most urgent kind waiting; while a prompt is open it counts only the open prompts, otherwise everything in the list. Last in the list comes Your move: threads whose next step is the user's, each with its Scribe's note and a Dismiss button; they count and Next visits them, but they never sound or alert, and with nothing else waiting the pill shows them in a quiet grey. Below that, collapsed and skipped by Next, sit Muted questions, tracked Notify Me threads with no result yet and Snoozed; with only those, the pill is a quiet bell without a count. The top bar keeps only ≡, the title and this list (leaders also get the Board button); diffs open from the quest banner chip. On desktop the sidebar header carries Back and Forward, which walk browser history and fade when there is no step, and Recently viewed, which lists the sessions and leader tabs viewed in this browser, newest first."
+        description="What needs the user across sessions is one list, the sessions panel's Threads view: every thread something waits on the user in first (one row per thread, in the attention order and, with the Assistant Order setting, its lanes), a quiet folded line for muted, snoozed and tracked threads, then a line and every other thread. A count opens that same list as a card under it, alone: beside ≡ while the desktop panel is closed or folded, in the panel's view row while it shows Spaces or Recent, at the top bar's right on phones, and nowhere while the docked panel already shows Threads. The count is the bell and one number in one colour: while a question waits it counts the threads with a question (amber), otherwise every waiting thread (red when an urgent answer leads, blue for results, plain for Your move only); with only muted, snoozed or tracked things it is a quiet bell. A row opens its thread at what waits there; with two questions in one thread its count opens the second. Right-click or long-press a row for the actions of what waits there (Mute, Cancel snooze, Acknowledge, Stop tracking, Dismiss a Your move), then Not now and Bring to top, then the thread's own. The Next Item Across Sessions shortcut walks the same order. Each session's Next chip keeps its own list of that session (below). On desktop the sidebar header carries Back and Forward, which walk browser history and fade when there is no step, and Recently viewed, which lists the sessions and leader tabs viewed in this browser, newest first."
       >
         <div className="grid gap-4" data-testid="playground-next-attention">
-          <Card label="Attention list pill (desktop and phone; amber counts only open questions, red leads with an urgent answer, blue counts everything waiting, grey with the Your move arrow when only threads that are the user's move remain, quiet bell when only muted or tracked items remain)">
-            <div className="flex items-center gap-3">
-              <AttentionListPill count={1} topKind="needs-input" />
-              <AttentionListPill count={2} topKind="unread" />
-              <AttentionListPill count={3} topKind="urgent" />
-              <AttentionListPill count={2} topKind="needs-input" compact open />
-              <AttentionListPill count={1} topKind="notify-me" compact />
-              <AttentionListPill count={0} topKind={undefined} />
-              <AttentionListPill count={2} topKind="your-move" />
+          <Card label="Attention count (the bell and one number in one colour: amber counts threads with a question, red leads with an urgent answer, blue counts every waiting thread, plain for Your move only; the bell alone when only muted, snoozed or tracked things remain). Joined to ≡ on desktop, on its own in the panel's view row, and the phone's larger square">
+            <div className="space-y-2">
+              <CountStates cell />
+              <CountStates />
+              <CountStates compact />
+            </div>
+          </Card>
+          <Card label="Threads list rows: two questions in one thread (the count opens the second), a session that is no leader's, and a tracked thread in the folded backlog">
+            <div className="w-[300px] space-y-0.5 rounded-xl border border-cc-border bg-cc-sidebar p-1.5">
+              {THREAD_ROWS.map(({ row, step, second }) => (
+                <ThreadRowButton
+                  key={row.key}
+                  row={row}
+                  waiting={row.group !== "idle"}
+                  {...(step ? { step } : {})}
+                  current={false}
+                  onOpen={() => {}}
+                  {...(second ? { onOpenSecond: () => {} } : {})}
+                  onOpenMenu={() => {}}
+                  onHoverStart={() => {}}
+                  onHoverEnd={() => {}}
+                />
+              ))}
             </div>
           </Card>
           <Card label="Your move at the bottom of a thread, in the Ready chip's place: the Scribe's note, evidence an agent saw that it looks done, Dismiss on the chip, and a menu with Dismiss and Remind me later; snoozed, it says when it comes back">
@@ -414,10 +542,10 @@ export function PlaygroundNextAttentionSection() {
               <MessageBubble message={URGENT_ANSWER} />
             </div>
           </Card>
-          <Card label="Attention list with Next (click Next to walk it)">
+          <Card label="A session's Next chip list with Next (click Next to walk it)">
             <InteractiveAttentionList />
           </Card>
-          <Card label="Assistant order (Settings > Notifications): Now, New (not looked at yet, paused work first), what was looked at under Quick, Errands and Think, then Waiting on agents and FYI; each row's next step, paused, the Your move badge, Not now and Bring to top in the row's menu and Not now beside Next">
+          <Card label="A session's list in the assistant order (Settings > Notifications): Now, New (not looked at yet, paused work first), what was looked at under Quick, Errands and Think, then Waiting on agents and FYI; each row's next step, paused, the Your move badge, Not now and Bring to top in the row's menu and Not now beside Next">
             <AssistantOrderList />
           </Card>
           <Card label="Phone width: an unread thread that is also Your move shows once, under Unread, with a Your move line (long-press for Dismiss Your move); a read one sits in Your move">
@@ -430,7 +558,7 @@ export function PlaygroundNextAttentionSection() {
                 onClose={() => {}}
                 onNext={() => {}}
                 onOpen={() => {}}
-                sessionsOverride={SESSIONS}
+                session={SESSION_SCOPE}
                 threadsOverride={{
                   titleFor: (_sessionId, threadKey) => QUEST_TITLES[threadKey],
                   hasThreadTabs: (sessionId) => sessionId === "playground-attention-leader",

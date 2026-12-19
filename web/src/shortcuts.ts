@@ -72,7 +72,7 @@ export interface ShortcutRuntime {
   closeSecondaryPage: () => void;
   /** Open the next item needing attention in `sessionId`, as its feed chip's Next does. */
   goToNextAttentionInSession?: (sessionId: string) => void;
-  /** Open the next item in the top bar's attention list, across all sessions. */
+  /** Open the next item in the attention list (the Threads view's waiting threads), across all sessions. */
   goToNextAttentionGlobal?: () => void;
   /** Sends the input trace to the server log; false while the trace is off. */
   reportInputGlitch?: () => boolean;
@@ -144,8 +144,7 @@ export const SHORTCUT_ACTIONS: ShortcutActionDefinition[] = [
   {
     id: "next_attention_global",
     label: "Next Item Across Sessions",
-    description:
-      "Open the next item in the top bar's attention list, across all sessions: needs-input prompts, then Notify Me results, then unread results.",
+    description: "Open the next item that needs you across sessions, in the order the Threads view lists them.",
   },
   {
     id: "new_session",

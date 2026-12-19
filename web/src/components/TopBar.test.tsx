@@ -289,7 +289,7 @@ import { WorkBoardBar } from "./WorkBoardBar.js";
 import { getGlobalNeedsInputEntries } from "../utils/global-needs-input.js";
 import { api } from "../api.js";
 import { resetAttentionCursorsForTest } from "../hooks/useAttentionNavigator.js";
-import { ATTENTION_NEXT_EVENT } from "./GlobalAttentionMenu.js";
+import { ATTENTION_NEXT_EVENT, AttentionShortcuts } from "./AttentionCount.js";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -516,17 +516,20 @@ describe("TopBar", () => {
     expect(entries.map((entry) => entry.sessionNum)).toEqual([12, 11]);
   });
 
-  it("gives full-page headers the attention list instead of separate needs-input and Notify Me counts", () => {
-    // The attention list already holds prompts and Notify Me results, so the two
-    // count buttons were removed from full-page headers as well as the sessions panel.
+  it("gives full-page headers the attention count, joined to ≡ while the panel is closed", () => {
+    // The count opens the Threads list (Dec 19): with the desktop panel closed it sits in one
+    // control with ≡, as the bell and one number; no separate needs-input or Notify Me counts.
     resetStore({
+      sidebarOpen: false,
       sdkSessions: [{ sessionId: "s-unread", createdAt: 20, cliConnected: true, state: "idle" }],
       sessionAttention: new Map([["s-unread", "review"]]),
     });
 
     render(<TopBar fullPageLabel="Quests" />);
 
-    expect(screen.getByTestId("attention-list-button")).toHaveTextContent("1");
+    const group = screen.getByTestId("threads-count-group");
+    expect(within(group).getByTestId("topbar-sidebar-toggle")).toBeInTheDocument();
+    expect(within(group).getByTestId("attention-list-button")).toHaveTextContent("1");
     expect(
       screen.queryByRole("button", { name: /needs-input notifications? across sessions/ }),
     ).not.toBeInTheDocument();
@@ -767,42 +770,6 @@ describe("TopBar", () => {
 
     expect(screen.getByText("Archived Leader")).toBeInTheDocument();
     expect(screen.queryByText("Reconnect")).not.toBeInTheDocument();
-  });
-
-  it("lists muted prompts once, in a collapsed section below the open questions", () => {
-    // Muted prompts moved here from the removed needs-input menu. They stay out of
-    // the Needs input group and Next, so nothing shows twice.
-    resetStore({
-      sessionNotifications: new Map([
-        [
-          "s1",
-          [
-            { id: "n-1", category: "needs-input", summary: "Pick deployment window", timestamp: 1, messageId: "m1" },
-            {
-              id: "n-2",
-              category: "needs-input",
-              summary: "Confirm rollback plan",
-              timestamp: 2,
-              messageId: "m2",
-              muted: true,
-            },
-          ],
-        ],
-      ]),
-      sdkSessions: [{ sessionId: "s1", createdAt: 10, sessionNum: 101, name: "Worker One" }],
-    });
-
-    render(<TopBar fullPageLabel="Quests" />);
-    fireEvent.click(screen.getByTestId("attention-list-button"));
-
-    const list = screen.getByRole("dialog", { name: "Everything that needs attention" });
-    expect(within(list).getByRole("region", { name: "Questions for you" })).toHaveTextContent("Pick deployment window");
-    expect(within(list).queryByText("Confirm rollback plan")).not.toBeInTheDocument();
-
-    fireEvent.click(within(list).getByRole("button", { name: /Muted questions/ }));
-    const muted = within(list).getByRole("region", { name: "Muted questions" });
-    expect(muted).toHaveTextContent("Confirm rollback plan");
-    expect(within(list).getAllByText("Confirm rollback plan")).toHaveLength(1);
   });
 
   it("stops quest badge polling while the tab is hidden", async () => {
@@ -1243,10 +1210,11 @@ describe("TopBar phone layout and Next", () => {
     };
   }
 
-  it("keeps only the sidebar toggle, title and the attention list on a phone", () => {
-    // The phone bar was too crowded to show the title. Search and Quests live in the
-    // sessions panel, and the attention list covers needs input and Notify Me, so ≡
-    // carries no waiting dot. Diffs open from the quest banner chip, so no Diff button either.
+  it("keeps only the sidebar toggle, title and the attention count on a phone", () => {
+    // The phone bar was too crowded to show the title. Search and Quests live in the sessions
+    // panel, and the attention count covers needs input and Notify Me, so ≡ carries no waiting dot.
+    // Diffs open from the quest banner chip, so no Diff button either. The count sits at the right,
+    // apart from ≡, where the right thumb reaches it.
     window.innerWidth = 430;
     resetStore({ ...twoPromptsState(), sidebarOpen: false });
     render(<TopBar />);
@@ -1254,140 +1222,28 @@ describe("TopBar phone layout and Next", () => {
     expect(screen.getByText("Worker One")).toBeInTheDocument();
     expect(screen.getByText("#101")).toBeInTheDocument();
     expect(screen.getByTestId("attention-list-button")).toHaveTextContent("2");
+    expect(screen.queryByTestId("threads-count-group")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /diff/i })).not.toBeInTheDocument();
     expect(screen.queryByTestId("topbar-universal-search")).not.toBeInTheDocument();
     expect(screen.queryByTitle("Quests")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /needs-input notifications across sessions/ })).not.toBeInTheDocument();
-  });
-
-  it("opens a list of everything needing attention, whose Next walks it from the newest prompt", () => {
-    // The top-right control is a list toggle now: it shows every item with its
-    // session, and Next inside it steps through the list instead of jumping blind.
-    resetStore(twoPromptsState());
-    render(<TopBar />);
-
-    // Desktop matches the phone: the attention list stands in for the needs-input and Notify Me counts.
-    const pill = screen.getByTestId("attention-list-button");
-    expect(pill).toHaveTextContent("2");
-    expect(screen.queryByRole("button", { name: /needs-input notifications across sessions/ })).not.toBeInTheDocument();
-    expect(screen.queryByTestId("topbar-universal-search")).not.toBeInTheDocument();
-    expect(screen.queryByTitle("Quests")).not.toBeInTheDocument();
-
-    fireEvent.click(pill);
-    expect(window.location.hash).not.toContain("m2");
-    const panel = screen.getByRole("dialog", { name: "Everything that needs attention" });
-    const rows = within(panel).getAllByTestId("attention-item-row");
-    expect(rows.map((row) => row.textContent)).toEqual([
-      expect.stringContaining("Confirm rollback plan"),
-      expect.stringContaining("Pick deployment window"),
-    ]);
-    expect(rows[0]).toHaveTextContent("#102 Worker Two");
-
-    fireEvent.click(within(panel).getByTestId("attention-list-next"));
-    expect(window.location.hash).toContain("m2");
-    expect(within(panel).getByTestId("attention-list-next")).toHaveTextContent("2/2");
-
-    fireEvent.click(within(panel).getByTestId("attention-list-next"));
-    expect(window.location.hash).toContain("m1");
-  });
-
-  it("names a prompt's quest on its second line and falls back to the session name", () => {
-    // The user asked for the quest a question belongs to instead of the session
-    // name, keeping the session number and age; prompts outside a quest thread
-    // still show the session.
-    resetStore({
-      ...twoPromptsState(),
-      quests: [{ questId: "q-12", title: "Make offline hosts obvious", status: "in_progress" } as never],
-      sessionNotifications: new Map([
-        [
-          "s1",
-          [
-            {
-              id: "n-1",
-              category: "needs-input",
-              summary: "Pick a chip style",
-              timestamp: 1,
-              messageId: "m1",
-              threadKey: "q-12",
-              questId: "q-12",
-            },
-          ],
-        ],
-        [
-          "s2",
-          [{ id: "n-2", category: "needs-input", summary: "Confirm rollback plan", timestamp: 2, messageId: "m2" }],
-        ],
-      ]),
-    });
-    render(<TopBar />);
-    fireEvent.click(screen.getByTestId("attention-list-button"));
-
-    const places = within(screen.getByRole("dialog", { name: "Everything that needs attention" }))
-      .getAllByTestId("attention-item-place")
-      .map((place) => place.textContent);
-    expect(places[0]).toMatch(/^#102 Worker Two· /);
-    expect(places[1]).toMatch(/^q-12 Make offline hosts obvious· #101 · /);
-    expect(places[1]).not.toContain("Worker One");
-  });
-
-  it("makes each row the button that opens it and offers the prompt actions in a row menu that leaves the list open", () => {
-    resetStore(twoPromptsState());
-    render(<TopBar />);
-    fireEvent.click(screen.getByTestId("attention-list-button"));
-    const panel = screen.getByRole("dialog", { name: "Everything that needs attention" });
-    const row = within(panel).getAllByTestId("attention-item-row")[0]!;
-    // The row itself is the only inline control (no separate Go to); its actions are in the menu.
-    expect(row.tagName).toBe("BUTTON");
-    expect(within(row).queryAllByRole("button")).toEqual([]);
-
-    fireEvent.contextMenu(row);
-    const mute = screen.getByRole("button", { name: "Mute" });
-    expect(screen.getByRole("button", { name: "Remind me later" })).toBeInTheDocument();
-    // The menu is portaled outside the list; pressing it must not count as clicking outside the list.
-    fireEvent.pointerDown(mute);
-    expect(screen.getByRole("dialog", { name: "Everything that needs attention" })).toBeInTheDocument();
-  });
-
-  it("names the leader log as the place of a leader's Main prompt, keeping the session number", () => {
-    // Leaders have thread tabs, so their Main prompts name where Main's messages are read, the
-    // leader log; sessions without tabs keep the session name (covered above).
-    resetStore({
-      ...twoPromptsState(),
-      sdkSessions: [
-        { sessionId: "s1", createdAt: 10, sessionNum: 101, name: "Worker One" },
-        { sessionId: "s2", createdAt: 20, sessionNum: 102, name: "Leader Two", isOrchestrator: true },
-      ],
-    });
-    render(<TopBar />);
-    fireEvent.click(screen.getByTestId("attention-list-button"));
-    const places = within(screen.getByRole("dialog", { name: "Everything that needs attention" }))
-      .getAllByTestId("attention-item-place")
-      .map((place) => place.textContent);
-    expect(places[0]).toMatch(/^Leader log· #102 · /);
-    expect(places[1]).toMatch(/^#101 Worker One· /);
-  });
-
-  it("opens one item from the list by tapping its row and closes the list", () => {
-    resetStore(twoPromptsState());
-    render(<TopBar />);
-
-    fireEvent.click(screen.getByTestId("attention-list-button"));
-    fireEvent.click(screen.getByRole("button", { name: "Go to Pick deployment window" }));
-    expect(window.location.hash).toContain("m1");
-    expect(screen.queryByRole("dialog", { name: "Everything that needs attention" })).not.toBeInTheDocument();
   });
 
   it("steps to the next item from the keyboard shortcut without opening the list or a banner", () => {
-    // The user found the banner saying where a step went distracting: the
-    // session and tab it opens already show that.
+    // The user found the banner saying where a step went distracting: the session and tab it opens
+    // already show that. The shortcut works with the count hidden, so it lives in AttentionShortcuts.
     resetStore(twoPromptsState());
-    render(<TopBar />);
+    render(
+      <>
+        <TopBar />
+        <AttentionShortcuts />
+      </>,
+    );
 
     act(() => {
       window.dispatchEvent(new Event(ATTENTION_NEXT_EVENT));
     });
     expect(window.location.hash).toContain("m2");
-    expect(screen.queryByRole("dialog", { name: "Everything that needs attention" })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("threads-dropdown")).not.toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
 
     act(() => {
@@ -1396,10 +1252,11 @@ describe("TopBar phone layout and Next", () => {
     expect(window.location.hash).toContain("m1");
   });
 
-  it("leaves a herded worker's question to its leader out of the list", () => {
+  it("leaves a herded worker's question to its leader out of the count", () => {
     // A worker asking its leader is not the user's to answer; only s1's prompt counts.
     resetStore({
       ...twoPromptsState(),
+      sidebarOpen: false,
       sdkSessions: [
         { sessionId: "s1", createdAt: 10, sessionNum: 101, name: "Worker One" },
         { sessionId: "s2", createdAt: 20, sessionNum: 102, name: "Worker Two", herdedBy: "leader-1" },
@@ -1408,16 +1265,15 @@ describe("TopBar phone layout and Next", () => {
     render(<TopBar />);
 
     expect(screen.getByTestId("attention-list-button")).toHaveTextContent("1");
-    fireEvent.click(screen.getByTestId("attention-list-button"));
-    fireEvent.click(screen.getByTestId("attention-list-next"));
-    expect(window.location.hash).toContain("m1");
   });
 
-  it("counts only the open questions while one waits, and everything once none do", () => {
-    // Amber with the total of prompts and unreads looked like many questions when
-    // only one needed an answer. The list it opens still holds every item.
+  it("counts the threads with a question while one waits, and every waiting thread once none do", () => {
+    // Amber with the total of prompts and unreads looked like many questions when only one needed
+    // an answer. It counts threads, as the Threads list has rows: two sessions with a question, then
+    // two sessions with a result once the questions are answered.
     const withUnread: Partial<MockStoreState> = {
       ...twoPromptsState(),
+      sidebarOpen: false,
       sdkSessions: [
         ...twoPromptsState().sdkSessions!,
         { sessionId: "s3", createdAt: 30, sessionNum: 103, name: "Done One" },
@@ -1431,26 +1287,23 @@ describe("TopBar phone layout and Next", () => {
     resetStore(withUnread);
     const { unmount } = render(<TopBar />);
 
-    const pill = screen.getByTestId("attention-list-button");
-    expect(pill).toHaveTextContent(/^2$/);
-    expect(pill).toHaveAccessibleName("Everything that needs attention (2 questions open)");
-    fireEvent.click(pill);
-    expect(
-      within(screen.getByRole("dialog", { name: "Everything that needs attention" })).getAllByTestId(
-        /^attention-(item|place)-row$/,
-      ),
-    ).toHaveLength(4);
+    const count = screen.getByTestId("attention-list-button");
+    expect(count).toHaveTextContent(/^2$/);
+    expect(count).toHaveAccessibleName("Threads: 2 threads with a question, 2 more waiting");
+    expect(count.className).toContain("text-cc-attention");
     unmount();
 
-    // With the prompts answered, the pill counts the unread results as before.
     resetStore({ ...withUnread, sessionNotifications: new Map() });
     render(<TopBar />);
     expect(screen.getByTestId("attention-list-button")).toHaveTextContent(/^2$/);
-    expect(screen.getByTestId("attention-list-button")).toHaveAccessibleName("Everything that needs attention (2)");
+    expect(screen.getByTestId("attention-list-button")).toHaveAccessibleName("Threads: 2 threads waiting on you");
+    expect(screen.getByTestId("attention-list-button").className).toContain("text-cc-info");
   });
 
-  it("hides Next while nothing needs attention", () => {
+  it("shows only ≡ while nothing needs attention", () => {
+    resetStore({ sidebarOpen: false });
     render(<TopBar />);
+    expect(screen.getByTestId("topbar-sidebar-toggle")).toBeInTheDocument();
     expect(screen.queryByTestId("attention-list-button")).not.toBeInTheDocument();
   });
 });

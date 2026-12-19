@@ -1,15 +1,16 @@
 import { useRef } from "react";
 import type { AttentionLane } from "../../../shared/attention-order.js";
-import type { AssistantAttention, AssistantPlace } from "../../utils/assistant-attention.js";
-import { attentionPlaceKey, type NextAttentionItem } from "../../utils/next-attention.js";
-import { ALL_THREADS_KEY, MAIN_THREAD_KEY, normalizeThreadKey } from "../../utils/thread-projection.js";
-import { questOf } from "../library/topic-questions.js";
+import type { AssistantPlace } from "../../utils/assistant-attention.js";
+import type { WaitingThread } from "../../utils/attention-threads.js";
+import type { NextAttentionItem } from "../../utils/next-attention.js";
+
+export { threadRowKey } from "../../utils/attention-threads.js";
 
 /**
- * The Threads view in the assistant order (the Assistant Order setting): the threads something waits
- * on the user in come first, in the order of the attention list (`utils/assistant-attention.ts`, the
- * same lanes and the same order), each in the lane of its first place there; then every other thread
- * in today's order.
+ * The Threads view's order: the threads something waits on the user in come first, in the attention
+ * queue's order (with the Assistant Order setting, `utils/assistant-attention.ts`: the same lanes and
+ * the same order), each in the lane of its first place there; then every other thread in today's
+ * order.
  */
 
 /** A row of the list as the assistant order places it. */
@@ -21,51 +22,38 @@ export interface ThreadListEntry<Row> {
   place?: AssistantPlace;
   /** That place's first item: opening the row opens it, at the ask, as the attention list does. */
   item?: NextAttentionItem;
+  /** Everything that waits in the thread, for its menu's actions and a second question. */
+  thread?: WaitingThread;
 }
 
 /**
- * The thread of a leader's attention item, as its rows count them: a question the leader asks in
- * its quest's thread, else in its own thread (Main when none); a question another session (its
- * worker) asks about one of the leader's quests, in that quest; any other item of the leader's in its
- * thread. Null for items that aren't the leader's.
+ * `rows` (in today's order) with the threads something waits in first, in `waiting`'s order (the
+ * queue's: the assistant order's lanes, or today's sections), each at its first item and, in the
+ * assistant order, in that item's lane (`placeOf`); then the rest in today's order. A thread no row
+ * stands for yet (its thread list still loading, a session that is no leader's) gets one from
+ * `rowFor`, so every waiting item has a row.
  */
-export function threadOfAttention(
-  item: NextAttentionItem,
-  leaderId: string,
-  ownThreads: ReadonlySet<string>,
-): string | null {
-  if (item.kind === "needs-input") {
-    const quest = questOf(item.entry);
-    if (item.sessionId === leaderId) return normalizeThreadKey(quest ?? item.threadKey ?? MAIN_THREAD_KEY);
-    return quest && ownThreads.has(normalizeThreadKey(quest)) ? normalizeThreadKey(quest) : null;
-  }
-  return item.sessionId === leaderId ? normalizeThreadKey(item.threadKey ?? MAIN_THREAD_KEY) : null;
-}
-
-/**
- * `rows` (in today's order) in the assistant order: each row an item of `assistant`'s queue falls in
- * (`rowOf`) at that item's place, in its lane; the rest after them, in today's order.
- */
-export function assistantThreadEntries<Row extends { key: string }>(
+export function waitingThreadEntries<Row extends { key: string }>(
   rows: readonly Row[],
-  assistant: AssistantAttention,
-  rowOf: (item: NextAttentionItem) => string | null,
+  waiting: readonly WaitingThread[],
+  placeOf: (item: NextAttentionItem) => AssistantPlace | undefined,
+  rowFor: (thread: WaitingThread) => Row,
 ): ThreadListEntry<Row>[] {
   const byKey = new Map(rows.map((row) => [row.key, row]));
-  const waiting = new Map<string, ThreadListEntry<Row>>();
-  for (const item of assistant.queue) {
-    const key = rowOf(item);
-    const row = key ? byKey.get(key) : undefined;
-    if (!row || waiting.has(row.key)) continue;
-    const place = assistant.places.get(attentionPlaceKey(item));
-    waiting.set(row.key, { row, item, ...(place ? { lane: place.lane, place } : {}) });
-  }
-  return [...waiting.values(), ...rows.filter((row) => !waiting.has(row.key)).map((row) => ({ row }))];
-}
-
-/** A leader's row key for a thread (Main's items are read in the leader log). */
-export function threadRowKey(leaderId: string, threadKey: string): string {
-  return `${leaderId}:${threadKey === MAIN_THREAD_KEY ? ALL_THREADS_KEY : threadKey}`;
+  const listed = new Set(waiting.map((thread) => thread.key));
+  return [
+    ...waiting.map((thread): ThreadListEntry<Row> => {
+      const item = thread.items[0]!;
+      const place = placeOf(item);
+      return {
+        row: byKey.get(thread.key) ?? rowFor(thread),
+        item,
+        thread,
+        ...(place ? { lane: place.lane, place } : {}),
+      };
+    }),
+    ...rows.filter((row) => !listed.has(row.key)).map((row) => ({ row })),
+  ];
 }
 
 /**
