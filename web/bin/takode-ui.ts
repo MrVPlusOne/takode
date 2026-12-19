@@ -16,7 +16,8 @@ export const UI_HELP = `Usage: takode ui <log|stats|moment> [options]
 
 How the user really uses Takode's UI, from the UI log they turn on in Settings > Diagnostics.
 Steps hold no text: controls are named by data-testid plus the thread, message, quest or
-list item they sit in, so a name leads straight to the component (grep the test ID).
+list item they sit in, so a name leads straight to the component (grep the test ID). A control
+without a test id of its own shows as "<named element around it>>button".
 Read it before changing an area of the UI, and again after shipping to compare.
 
   takode ui log [--since 2h] [--until time] [--device phone|tablet|desktop] [--kinds press,nav] [--limit 200] [--geometry] [--json]
@@ -88,8 +89,15 @@ async function uiStats(base: string, args: string[]): Promise<void> {
     `Controls (on screen = in N of ${stats.screens} screen changes)`,
     stats.controls.slice(0, 40),
     (entry) =>
-      `${entry.control}: pressed ${entry.presses}${entry.keys ? `, keys ${entry.keys}` : ""}, on screen ${entry.onScreen}${entry.noResponse ? `, no response ${entry.noResponse}` : ""}`,
+      `${entry.control}${entry.control.includes(">") ? " (no test id of its own)" : ""}: pressed ${entry.presses}${entry.keys ? `, keys ${entry.keys}` : ""}, on screen ${entry.onScreen}${entry.noResponse ? `, no response ${entry.noResponse}` : ""}`,
   );
+  const unnamed = stats.controls.filter((entry) => entry.control.includes(">"));
+  if (unnamed.length) {
+    const presses = unnamed.reduce((sum, entry) => sum + entry.presses, 0);
+    console.log(
+      `  ${presses} presses were on controls without a test id of their own (named "around>tag"); give them one to tell them apart.`,
+    );
+  }
   section(
     "Destinations (how the user got there)",
     stats.destinations,
@@ -239,7 +247,9 @@ function describeStep(event: UiLogEvent): string {
             .slice(0, 12)
             .map((item) => [item.kind, item.item].filter(Boolean).join(" ") || "?")
             .join(", ") + (event.items.length > 12 ? ", …" : "")
-        : "the same items as before";
+        : event.changes
+          ? `${event.changes.length} entries changed (the earlier list is outside this time range)`
+          : "the same items as before";
       return `list ${event.list} offers ${event.total}${where}: ${items}`;
     }
     case "order": {
@@ -252,7 +262,7 @@ function describeStep(event: UiLogEvent): string {
     case "shift":
       return `changed without the user: ${event.what}${event.list ? ` list ${event.list}` : ""}${event.control ? ` ${control(event.control)}` : ""}${event.amount !== undefined ? ` (${event.amount})` : ""}`;
     case "scroll":
-      return `${event.auto ? "page scrolled itself:" : "scroll"} ${control(event.container)} ${event.dir} ${event.screens} screens in ${event.ms} ms${event.reversals ? `, ${event.reversals} reversals` : ""}${event.first ? `; top ${control(event.first)}` : ""}${event.last ? `; bottom ${control(event.last)}` : ""}`;
+      return `${event.auto ? (event.cause ? `page scrolled after ${control(event.cause)}:` : "page scrolled itself:") : "scroll"} ${control(event.container)} ${event.dir} ${event.screens} screens in ${event.ms} ms${event.reversals ? `, ${event.reversals} reversals` : ""}${event.first ? `; top ${control(event.first)}` : ""}${event.last ? `; bottom ${control(event.last)}` : ""}`;
     case "popup":
       return event.open
         ? `${event.kind} ${event.name} opened`

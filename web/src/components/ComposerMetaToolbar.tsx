@@ -84,6 +84,7 @@ export function ComposerMetaToolbar({
       <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-1">
         {isRunning && (
           <button
+            data-testid="composer-stop-button"
             onClick={handleInterrupt}
             aria-label="Stop generation"
             className="flex items-center justify-center w-11 h-11 sm:w-8 sm:h-8 rounded-full transition-colors bg-cc-error/10 hover:bg-cc-error/20 text-cc-error cursor-pointer"
@@ -96,6 +97,7 @@ export function ComposerMetaToolbar({
         )}
 
         <button
+          data-testid="composer-attach-image"
           onClick={onOpenFilePicker}
           disabled={imageUploadDisabled}
           className={`flex items-center justify-center w-11 h-11 sm:w-8 sm:h-8 rounded-lg transition-colors ${
@@ -119,6 +121,7 @@ export function ComposerMetaToolbar({
         </button>
 
         <button
+          data-testid="composer-mic-button"
           // Warm up only on mouse hover. A touch's pointerenter is not a user gesture, and on
           // iPhone a microphone request without one can bring the permission prompt back.
           onPointerEnter={(e) => {
@@ -144,6 +147,7 @@ export function ComposerMetaToolbar({
 
         <div className="relative group">
           <button
+            data-testid="composer-send-button"
             onClick={handleSend}
             disabled={!canSend && !sendBlocked}
             aria-disabled={!canSend || undefined}

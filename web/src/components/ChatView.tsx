@@ -192,6 +192,7 @@ function LiveConnectionStatusBanner({
         </span>
         {(status === "broken" || status === "recovery-suppressed" || status === "cli-disconnected") && onRelaunch && (
           <button
+            data-testid="chat-relaunch-button"
             type="button"
             onClick={() => void relaunch.run(onRelaunch)}
             aria-busy={relaunch.pending || undefined}
@@ -1073,6 +1074,7 @@ export function ChatView({
                   This session is archived. History is read-only.
                 </span>
                 <button
+                  data-testid="chat-unarchive-button"
                   onClick={() => void unarchive.run(() => api.unarchiveSession(sessionId))}
                   aria-busy={unarchive.pending || undefined}
                   title={unarchive.error ?? undefined}
@@ -1216,6 +1218,7 @@ export function ChatView({
               ) : (
                 <div className="shrink-0 max-h-[60dvh] overflow-y-auto border-t border-cc-border bg-cc-card">
                   <div
+                    data-testid="chat-minimize-approvals"
                     onClick={() => setPermsCollapsed(true)}
                     className="sticky top-0 z-10 flex items-center gap-2 px-3 py-1.5 bg-cc-card border-b border-cc-border/50 cursor-pointer hover:bg-cc-hover/50 transition-colors"
                     role="button"

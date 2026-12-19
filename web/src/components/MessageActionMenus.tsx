@@ -348,6 +348,7 @@ export function AssistantMessageMenu({
         </MessageTimestampMenuTrigger>
         {readError && (
           <button
+            data-testid="read-aloud-stop"
             type="button"
             role="alert"
             onClick={stopReadAloud}

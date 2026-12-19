@@ -13,6 +13,20 @@ export const UI_ITEM_ATTRIBUTE = "data-ui-item";
 export const UI_KIND_ATTRIBUTE = "data-ui-kind";
 /** Elements the UI log leaves out of snapshots (its own indicator and overlay). */
 export const UI_LOG_IGNORE_ATTRIBUTE = "data-ui-log-ignore";
+/** Roles that make an element something a person presses. */
+export const PRESSABLE_ROLES = [
+  "button",
+  "link",
+  "tab",
+  "menuitem",
+  "menuitemcheckbox",
+  "menuitemradio",
+  "option",
+  "switch",
+  "checkbox",
+  "radio",
+  "textbox",
+] as const;
 
 const REFERENCES = [
   ["session", "data-session-id"],
@@ -59,21 +73,62 @@ export function listItems(list: Element): Element[] {
   );
 }
 
-/** The nearest valid `data-testid`, else the tag of the nearest button, link or the element itself. */
+/**
+ * What a person presses: buttons, links, form fields and elements with a pressable role. The guard
+ * test (`ui-log-control-names.test.ts`) uses the same list for source code.
+ */
+export const PRESSABLE_SELECTOR = [
+  "button",
+  "a",
+  "input",
+  "textarea",
+  "select",
+  "summary",
+  ...PRESSABLE_ROLES.map((role) => `[role="${role}"]`),
+].join(",");
+
+/**
+ * A control's name. A pressable element is named by its own `data-testid`; one without its own is
+ * named after the nearest named element around it and its tag, `composer-footer-toolbar>button`,
+ * so it is never counted as that element (`isUnnamedControl`). A press outside any pressable
+ * element (on a card, a pane) is named by the nearest `data-testid` around it.
+ */
 export function controlName(element: Element): string {
-  for (let node = element.closest("[data-testid]"); node; node = node.parentElement?.closest("[data-testid]") ?? null) {
+  const pressable = element.closest(PRESSABLE_SELECTOR);
+  const own = pressable?.getAttribute("data-testid");
+  if (own && UI_LOG_CONTROL_PATTERN.test(own)) return own;
+  const around = nearestTestId(pressable?.parentElement ?? element);
+  if (!pressable) return around ?? tagOf(element);
+  const tag = tagOf(pressable);
+  return around ? `${around}>${tag}`.slice(0, 80) : tag;
+}
+
+/** Whether a control name stands for a pressable element without a test id of its own. */
+export function isUnnamedControl(name: string): boolean {
+  return name.includes(">");
+}
+
+/** The element a control is named after, for its box: the pressable element, else the named one around it. */
+export function namedElement(target: EventTarget | null): Element | null {
+  const element = elementOf(target);
+  return element?.closest(PRESSABLE_SELECTOR) ?? element?.closest("[data-testid]") ?? element;
+}
+
+function nearestTestId(element: Element | null): string | null {
+  for (
+    let node = element?.closest("[data-testid]") ?? null;
+    node;
+    node = node.parentElement?.closest("[data-testid]") ?? null
+  ) {
     const testId = node.getAttribute("data-testid");
     if (testId && UI_LOG_CONTROL_PATTERN.test(testId)) return testId;
   }
-  const control = element.closest("button, a, input, textarea, select, [role]") ?? element;
-  const tag = control.tagName.toLowerCase();
-  return UI_LOG_CONTROL_PATTERN.test(tag) ? tag : "element";
+  return null;
 }
 
-/** The element a control is named after, for its box. */
-export function namedElement(target: EventTarget | null): Element | null {
-  const element = elementOf(target);
-  return element?.closest("[data-testid]") ?? element;
+function tagOf(element: Element): string {
+  const tag = element.tagName.toLowerCase();
+  return UI_LOG_CONTROL_PATTERN.test(tag) ? tag : "element";
 }
 
 export function boxOf(element: Element): UiBox {

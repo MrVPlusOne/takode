@@ -12,6 +12,7 @@ import {
   type UiControl,
   type UiDestination,
   type UiKeyEvent,
+  type UiOfferEvent,
   type UiLogBatch,
   type UiLogEvent,
   type UiPopupEvent,
@@ -27,7 +28,10 @@ import {
   UI_KIND_ATTRIBUTE,
   UI_ITEM_ATTRIBUTE,
   UI_LIST_ATTRIBUTE,
+  UI_LOG_IGNORE_ATTRIBUTE,
+  PRESSABLE_SELECTOR,
   boxOf,
+  controlName,
   describeControl,
   elementOf,
   listItems,
@@ -63,21 +67,6 @@ const POPUP_SCAN_MS = 500;
 const LONG_TASK_MS = 200;
 const POPUP_SELECTOR =
   '[role="menu"],[role="dialog"],[role="alertdialog"],[role="listbox"],[role="tooltip"],[data-ui-popup]';
-const VIEW_SELECTOR = [
-  "button",
-  "a",
-  "input",
-  "textarea",
-  "select",
-  '[role="button"]',
-  '[role="tab"]',
-  '[role="menuitem"]',
-  '[role="link"]',
-  '[role="option"]',
-  '[role="switch"]',
-]
-  .map((selector) => `${selector}[data-testid]`)
-  .join(",");
 const PANES = ["sidebar", "side-column", "secondary-view-pane", "task-panel"];
 const NAMED_KEYS = new Set([
   "Escape",
@@ -96,6 +85,8 @@ const NAMED_KEYS = new Set([
 ]);
 /** Keys recorded while typing in a field: the ones that act rather than type. */
 const FIELD_KEYS = new Set(["Escape", "Enter", "Tab"]);
+/** Keys that scroll the page when no text field has focus. */
+const SCROLL_KEYS = new Set(["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "]);
 const MODIFIER_KEYS = new Set(["Meta", "Control", "Alt", "Shift", "CapsLock", "Fn"]);
 
 interface Recorder {
@@ -236,6 +227,11 @@ export function startUiLog(win: Window = window): () => void {
     null;
   let pointerType: "touch" | "mouse" | undefined;
   let mutations = 0;
+  /** When a wheel, touch move or scrolling key last moved something. */
+  let scrollInputAt = 0;
+  let pointerHeld: Element | null = null;
+  /** Where each scrolled element last stood. */
+  const positions = new WeakMap<Element, number>();
 
   // ---- Context ----
   let contextSignature = "";
@@ -286,7 +282,7 @@ export function startUiLog(win: Window = window): () => void {
         ms: now - popup.since,
       });
     }
-    if (listsChanged) sampleOffers(false);
+    if (listsChanged) sampleOffers();
   };
   const observer = new MutationObserver(
     timed((records: MutationRecord[]) => {
@@ -296,58 +292,60 @@ export function startUiLog(win: Window = window): () => void {
   );
 
   // ---- Offers: what self-describing lists showed ----
-  const offers = new Map<string, { ids: string[]; t: number }>();
-  const fullOffers = new Map<string, { signature: string; t: number }>();
-  const listPresses = new Map<string, number>();
-  const sampleOffers = (beforePress: boolean) => {
+  /** Each list's items as last recorded, the time of that record, and when its whole list was last sent. */
+  const offers = new Map<string, { items: OfferItem[]; threads: Array<string | null>; t: number; fullAt: number }>();
+  const shownLists = new Set<string>();
+  /** Things the user opened or acted in (threads, items, quests), with when: a list moving them up is their doing. */
+  const touched = new Map<string, number>();
+  const touch = (...ids: Array<string | null | undefined>) => {
+    const now = Date.now();
+    for (const id of ids) if (id) touched.set(id, now);
+  };
+  const sampleOffers = () => {
     const now = Date.now();
     const shown = new Set<string>();
     for (const list of doc.querySelectorAll(`[${UI_LIST_ATTRIBUTE}]`)) {
       const name = list.getAttribute(UI_LIST_ATTRIBUTE) ?? "";
       if (!UI_LOG_CONTROL_PATTERN.test(name) || list.getClientRects().length === 0) continue;
       shown.add(name);
-      const items = listItems(list);
-      const described = items.slice(0, 200).map((item) => {
-        const id = item.getAttribute(UI_ITEM_ATTRIBUTE) ?? "";
-        const kind = item.getAttribute(UI_KIND_ATTRIBUTE) ?? "";
-        return {
-          ...(UI_LOG_ID_PATTERN.test(id) ? { item: id } : {}),
-          ...(UI_LOG_CONTROL_PATTERN.test(kind) ? { kind } : {}),
-        };
-      });
-      const ids = described.map((entry) => entry.item ?? "?");
+      const elements = listItems(list);
+      const items = elements.slice(0, 200).map(describeOfferItem);
+      const threads = elements.slice(0, 200).map(threadOf);
       const previous = offers.get(name);
-      if (previous && previous.ids.join(",") === ids.join(",")) continue;
-      // The same items in another order, with no press in the list since it was last seen: the
-      // list moved under the user.
-      const reordered =
-        previous &&
-        previous.ids.length === ids.length &&
-        [...previous.ids].sort().join(",") === [...ids].sort().join(",") &&
-        (listPresses.get(name) ?? 0) < previous.t;
-      if (reordered) {
-        const moved = ids.filter((id, index) => previous.ids[index] !== id).length;
-        record({ k: "shift", t: now, what: "reorder", list: name, amount: moved });
+      const unchanged = previous && sameItems(previous.items, items);
+      // A list that shows what it showed when last recorded is recorded again only when it reappears.
+      if (unchanged && shownLists.has(name)) continue;
+      const moved = previous && !unchanged ? movedUp(previous, items) : null;
+      // The same items in another order, none of them moved up by something the user did since the
+      // list was last recorded (opening a thread moves it up the recency order): it moved under them.
+      if (
+        moved &&
+        moved.up.length &&
+        !moved.up.some((index) => wasTouched(items[index], threads[index], previous!.t))
+      ) {
+        record({ k: "shift", t: now, what: "reorder", list: name, amount: moved.changed });
       }
-      offers.set(name, { ids, t: now });
-      const visible = visibleRange(list, items, win);
-      // Reopening a list that shows what it showed last time records only that it did.
-      const signature = ids.join(",");
-      const full = fullOffers.get(name);
-      const same = full?.signature === signature && now - full.t < UI_LOG_FULL_EVERY_MS;
-      if (!same) fullOffers.set(name, { signature, t: now });
+      const visible = visibleRange(list, elements, win);
+      const full = !previous || now - previous.fullAt >= UI_LOG_FULL_EVERY_MS;
+      const changes = !full && !unchanged ? offerChanges(previous.items, items) : [];
+      // Only what changed since this page last recorded the list, unless that is most of it.
+      const whole = full || changes.length > items.length / 2;
       record({
         k: "offer",
         t: now,
         list: name,
-        ...(same ? { same: true } : { items: described }),
+        ...(unchanged && !full ? { same: true } : whole ? { items } : { changes }),
         ...(visible ? { visible } : {}),
-        total: items.length,
+        total: elements.length,
         g: { box: boxOf(list) },
       });
+      offers.set(name, { items, threads, t: now, fullAt: whole ? now : previous!.fullAt });
     }
-    if (!beforePress) for (const name of offers.keys()) if (!shown.has(name)) offers.delete(name);
+    shownLists.clear();
+    for (const name of shown) shownLists.add(name);
   };
+  const wasTouched = (item: OfferItem, thread: string | null, since: number) =>
+    [item.item, thread].some((id) => id !== undefined && id !== null && (touched.get(id) ?? 0) >= since);
 
   // ---- View: which named controls are on screen ----
   let view: string[] = [];
@@ -356,15 +354,14 @@ export function startUiLog(win: Window = window): () => void {
     const names = new Set<string>();
     const width = win.innerWidth;
     const height = win.innerHeight;
-    for (const element of doc.querySelectorAll(VIEW_SELECTOR)) {
-      const testId = element.getAttribute("data-testid") ?? "";
-      if (!UI_LOG_CONTROL_PATTERN.test(testId)) continue;
-      const kind = controlKind(testId);
-      if (names.has(kind)) continue;
+    // Every pressable element on screen, named as a press on it would be, so "on screen" and
+    // "pressed" always count the same names.
+    for (const element of doc.querySelectorAll(PRESSABLE_SELECTOR)) {
       const rect = element.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0 || rect.bottom <= 0 || rect.right <= 0) continue;
       if (rect.top >= height || rect.left >= width) continue;
-      names.add(kind);
+      if (element.closest(`[${UI_LOG_IGNORE_ATTRIBUTE}]`)) continue;
+      names.add(controlKind(controlName(element)));
       if (names.size >= 400) break;
     }
     const controls = [...names].sort();
@@ -384,6 +381,8 @@ export function startUiLog(win: Window = window): () => void {
 
   // ---- Navigation ----
   let lastDestination = "";
+  /** The thread on screen: what a press or key there (sending a message) can move up a list. */
+  const currentThread = () => (lastDestination ? (JSON.parse(lastDestination) as UiDestination).thread : undefined);
   let backAt = 0;
   let traversed = false;
   const checkNavigation = () => {
@@ -407,6 +406,7 @@ export function startUiLog(win: Window = window): () => void {
             ? "key"
             : "other";
     traversed = false;
+    touch(to.thread, to.quest);
     record({
       k: "nav",
       t: now,
@@ -422,7 +422,7 @@ export function startUiLog(win: Window = window): () => void {
   const settleScreen = () => {
     scanPopups();
     sampleContext();
-    sampleOffers(false);
+    sampleOffers();
     sampleView();
   };
 
@@ -462,7 +462,7 @@ export function startUiLog(win: Window = window): () => void {
     if (event.k === "press" && !done.clicked) event.noClick = true;
     record(event);
     sampleContext();
-    sampleOffers(false);
+    sampleOffers();
     sampleView();
   };
   /** Starts judging an input; a press settles once released, a key after `settleMs`. */
@@ -483,6 +483,8 @@ export function startUiLog(win: Window = window): () => void {
 
   listen(win, "pointerdown", (raw) => {
     const event = raw as PointerEvent;
+    // A scroll while the pointer is held inside the scrolled element (a scrollbar or selection drag) is the user's.
+    pointerHeld = elementOf(event.target);
     const down = describeControl(event.target);
     if (!down) return;
     const type = event.pointerType === "touch" ? "touch" : "mouse";
@@ -491,8 +493,8 @@ export function startUiLog(win: Window = window): () => void {
       sampleContext();
     }
     // Before the press acts: did a list change while the user was only looking?
-    sampleOffers(true);
-    if (down.list) listPresses.set(down.list, Date.now());
+    sampleOffers();
+    touch(down.thread, down.item, down.quest, currentThread());
     for (const [element, popup] of openPopups) if (element.contains(event.target as Node)) popup.chose = true;
     const named = namedElement(event.target);
     const box = named ? boxOf(named) : undefined;
@@ -516,6 +518,7 @@ export function startUiLog(win: Window = window): () => void {
   });
   listen(win, "pointerup", (raw) => {
     const event = raw as PointerEvent;
+    pointerHeld = null;
     if (!pending || pending.event.k !== "press") return;
     const press = pending.event as Omit<UiPressEvent, "result">;
     press.hold = Date.now() - press.t;
@@ -526,6 +529,7 @@ export function startUiLog(win: Window = window): () => void {
     pending.timer = later(SETTLE_MS, settle);
   });
   listen(win, "pointercancel", () => {
+    pointerHeld = null;
     if (!pending) return;
     cancel(pending.timer);
     pending.timer = later(SETTLE_MS, settle);
@@ -539,11 +543,13 @@ export function startUiLog(win: Window = window): () => void {
   });
   listen(win, "keydown", (raw) => {
     const event = raw as KeyboardEvent;
+    if (SCROLL_KEYS.has(event.key) && !isTextField(event.target)) scrollInputAt = Date.now();
     const key = describeKey(event);
     if (!key) return;
     const target = describeControl(event.target) ?? { id: "page" };
     const now = Date.now();
     lastInput = { kind: "key", t: now, control: target, key };
+    touch(target.thread, target.item, currentThread());
     begin({ k: "key", t: now, key, target }, SETTLE_MS);
   });
   listen(
@@ -584,12 +590,13 @@ export function startUiLog(win: Window = window): () => void {
       reversals: number;
       ups: boolean;
       downs: boolean;
-      /** A wheel, touch, key or press drove it; otherwise the page scrolled itself. */
+      /** A wheel, touch, scrolling key or held pointer drove it; otherwise the page scrolled itself. */
       user: boolean;
+      /** The press or key the page's own scroll answered. */
+      cause?: UiControl;
       timer: ReturnType<typeof setTimeout> | null;
     }
   >();
-  let scrollInputAt = 0;
   const onScrollInput = () => {
     scrollInputAt = Date.now();
   };
@@ -605,8 +612,8 @@ export function startUiLog(win: Window = window): () => void {
       ? { left: 0, top: 0, width: win.innerWidth, bottom: win.innerHeight }
       : element.getBoundingClientRect();
     const x = rect.left + rect.width / 2;
-    const first = describeAnchor(doc.elementFromPoint(x, Math.max(0, rect.top) + 12));
-    const last = describeAnchor(doc.elementFromPoint(x, Math.min(win.innerHeight, rect.bottom) - 12));
+    const first = describeAnchor(contentAt(doc, element, page, x, Math.max(0, rect.top) + 12));
+    const last = describeAnchor(contentAt(doc, element, page, x, Math.min(win.innerHeight, rect.bottom) - 12));
     const container = page ? { id: "page" } : (describeControl(element) ?? { id: "element" });
     const now = Date.now();
     record({
@@ -620,9 +627,11 @@ export function startUiLog(win: Window = window): () => void {
       ...(first ? { first } : {}),
       ...(last ? { last } : {}),
       ...(burst.user ? {} : { auto: true }),
+      // The page scrolled itself in answer to a press or key (a jump to a message, a thread opening).
+      ...(!burst.user && burst.cause ? { cause: burst.cause } : {}),
     });
     if (burst.user) lastInput = { kind: "scroll", t: now };
-    sampleOffers(false);
+    sampleOffers();
     sampleView();
   };
   listen(doc, "scroll", (event) => {
@@ -633,7 +642,8 @@ export function startUiLog(win: Window = window): () => void {
     if (!burst) {
       burst = {
         start: Date.now(),
-        top,
+        // A scroll event comes after the move, so a burst starts where the element last stood.
+        top: positions.get(element) ?? top,
         distance: 0,
         dir: 0,
         reversals: 0,
@@ -645,11 +655,12 @@ export function startUiLog(win: Window = window): () => void {
       bursts.set(element, burst);
     }
     const now = Date.now();
-    if (
-      now - scrollInputAt < 500 ||
-      (lastInput && (lastInput.kind === "press" || lastInput.kind === "key") && now - lastInput.t < 500)
-    )
+    // Only a wheel, a touch, a scrolling key or a held pointer in the element scrolls by hand; a
+    // scroll right after a click is the page answering it (a thread opening, a jump to a message).
+    if (now - scrollInputAt < 500 || (pointerHeld && (element.contains(pointerHeld) || element === pointerHeld)))
       burst.user = true;
+    else if (!burst.cause && lastInput?.control && (lastInput.kind === "press" || lastInput.kind === "key"))
+      if (now - lastInput.t < CAUSE_WINDOW_MS) burst.cause = lastInput.control;
     const delta = top - burst.top;
     if (delta !== 0) {
       const dir = Math.sign(delta);
@@ -660,6 +671,7 @@ export function startUiLog(win: Window = window): () => void {
       burst.distance += Math.abs(delta);
       burst.top = top;
     }
+    positions.set(element, top);
     cancel(burst.timer);
     burst.timer = later(SCROLL_IDLE_MS, () => endBurst(element));
   });
@@ -857,6 +869,73 @@ function isTextField(target: EventTarget | null): boolean {
   if (element instanceof HTMLInputElement)
     return !["button", "checkbox", "radio", "submit", "reset"].includes(element.type);
   return element instanceof HTMLElement && element.isContentEditable;
+}
+
+type OfferItem = NonNullable<UiOfferEvent["items"]>[number];
+
+function describeOfferItem(element: Element): OfferItem {
+  const id = element.getAttribute(UI_ITEM_ATTRIBUTE) ?? "";
+  const kind = element.getAttribute(UI_KIND_ATTRIBUTE) ?? "";
+  return {
+    ...(UI_LOG_ID_PATTERN.test(id) ? { item: id } : {}),
+    ...(UI_LOG_CONTROL_PATTERN.test(kind) ? { kind } : {}),
+  };
+}
+
+/** The thread a list item stands for, when it names one (on itself or inside). */
+function threadOf(element: Element): string | null {
+  return (
+    element.getAttribute("data-thread-key") ??
+    element.querySelector("[data-thread-key]")?.getAttribute("data-thread-key") ??
+    null
+  );
+}
+
+function sameItems(a: readonly OfferItem[], b: readonly OfferItem[]): boolean {
+  return (
+    a.length === b.length && a.every((entry, index) => entry.item === b[index].item && entry.kind === b[index].kind)
+  );
+}
+
+/** For the same items in a new order: the indexes (in `items`) of those that moved up, and how many changed place. */
+function movedUp(
+  previous: { items: readonly OfferItem[] },
+  items: readonly OfferItem[],
+): { up: number[]; changed: number } | null {
+  const before = previous.items.map((entry) => entry.item ?? "?");
+  const after = items.map((entry) => entry.item ?? "?");
+  if (before.length !== after.length || [...before].sort().join(",") !== [...after].sort().join(",")) return null;
+  const oldIndex = new Map(before.map((id, index) => [id, index]));
+  const up: number[] = [];
+  let changed = 0;
+  after.forEach((id, index) => {
+    const was = oldIndex.get(id) ?? index;
+    if (was !== index) changed += 1;
+    if (was > index) up.push(index);
+  });
+  return changed ? { up, changed } : null;
+}
+
+/** The entries that differ from the list as last recorded (`UiOfferEvent.changes`). */
+function offerChanges(
+  previous: readonly OfferItem[],
+  items: readonly OfferItem[],
+): NonNullable<UiOfferEvent["changes"]> {
+  const changes: NonNullable<UiOfferEvent["changes"]> = [];
+  items.forEach((entry, at) => {
+    const was = previous[at];
+    if (!was || was.item !== entry.item || was.kind !== entry.kind) changes.push({ at, ...entry });
+  });
+  return changes;
+}
+
+/**
+ * What is shown at a point of a scrolled element: the topmost thing there that belongs to it, so a
+ * menu or popover open above the feed is not taken for the feed's content.
+ */
+function contentAt(doc: Document, scrolled: Element, page: boolean, x: number, y: number): Element | null {
+  const stack = doc.elementsFromPoint?.(x, y) ?? [doc.elementFromPoint(x, y)].filter((entry) => entry !== null);
+  return stack.find((entry) => page || scrolled.contains(entry)) ?? null;
 }
 
 /** What sits at a scroll container's edge: kept only when it is a message or list item, not a bare element. */

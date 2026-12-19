@@ -252,6 +252,7 @@ export function SessionInfoPopover({
       <div className="shrink-0 flex items-center justify-between px-4 py-2.5 border-b border-cc-border">
         <span className="text-[12px] font-semibold text-cc-fg">Session Info</span>
         <button
+          data-testid="session-info-close"
           title="Close Session Info"
           onClick={onClose}
           className="flex items-center justify-center w-5 h-5 rounded-md text-cc-muted hover:text-cc-fg hover:bg-cc-hover transition-colors cursor-pointer"
@@ -310,6 +311,7 @@ export function SessionInfoPopover({
                 {recoverableConnectionPresentation.detail}
               </div>
               <button
+                data-testid="session-info-relaunch"
                 type="button"
                 className="mt-2 inline-flex items-center rounded-md border border-cc-border px-2 py-1 text-[11px] font-medium text-cc-fg transition-colors hover:border-cc-primary/40 hover:bg-cc-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cc-primary/70"
                 onClick={() => void relaunch.run(() => api.relaunchSession(sessionId))}

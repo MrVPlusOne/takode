@@ -692,6 +692,7 @@ export function CodexTerminalInspector({
             {statusLabel}
           </span>
           <button
+            data-testid="codex-terminal-inspector-close"
             type="button"
             onClick={onClose}
             className="rounded-md px-2 py-1 text-[11px] text-cc-muted hover:bg-cc-hover hover:text-cc-fg cursor-pointer"

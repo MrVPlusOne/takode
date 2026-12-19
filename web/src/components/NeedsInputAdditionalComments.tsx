@@ -98,6 +98,7 @@ export function NeedsInputReplyOptions({
     >
       {showAdditionalToggle && (
         <button
+          data-testid="needs-input-add-comments"
           type="button"
           onClick={(event) => {
             event.stopPropagation();

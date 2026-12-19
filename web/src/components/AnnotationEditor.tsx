@@ -285,6 +285,7 @@ export function AnnotationEditor({
           </p>
         )}
         <ChatTextBox
+          data-testid="annotation-editor-text-box"
           ref={textarea}
           aria-label="Comment"
           value={text}

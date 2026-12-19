@@ -33,8 +33,12 @@ export const UI_MOMENT_MAX_TEXT = 500;
 
 /** Thread, message and similar IDs: no spaces, bounded. */
 export const UI_LOG_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,99}$/;
-/** Control names are `data-testid` values (lowercase, dashed) or a bare tag name; `*` replaces an instance's ID in names counted by kind (`controlKind`). */
-export const UI_LOG_CONTROL_PATTERN = /^[a-z0-9*][a-z0-9_.:*-]{0,79}$/;
+/**
+ * Control names are `data-testid` values (lowercase, dashed) or a bare tag name; `*` replaces an
+ * instance's ID in names counted by kind (`controlKind`), and `>` joins the named element around a
+ * control that has no test id of its own to that control's tag (`composer-footer-toolbar>button`).
+ */
+export const UI_LOG_CONTROL_PATTERN = /^[a-z0-9*][a-z0-9_.:*>-]{0,79}$/;
 
 /** Where a control sits: the IDs of the things around it that the page names in `data-*` attributes. */
 export interface UiControl {
@@ -144,10 +148,15 @@ export interface UiNavEvent extends UiLogEventBase {
 export interface UiOfferEvent extends UiLogEventBase {
   k: "offer";
   list: string;
-  /** The items in order; left out when `same`. */
+  /** The items in order; left out when `same` or `changes`. */
   items?: Array<{ item?: string; kind?: string }>;
-  /** The same items in the same order as this page's last full offer of the list. */
+  /** The same items in the same order as this page last recorded for the list. */
   same?: boolean;
+  /**
+   * The entries that differ from what this page last recorded for the list, by position; the list
+   * then has `total` entries. A whole list is sent at least every few minutes.
+   */
+  changes?: Array<{ at: number; item?: string; kind?: string }>;
   /** First and last item index in view; absent when none were. */
   visible?: [number, number];
   /** More items than recorded. */
@@ -191,8 +200,10 @@ export interface UiScrollEvent extends UiLogEventBase {
   /** What was at the top and bottom of the container when it stopped. */
   first?: UiControl;
   last?: UiControl;
-  /** No wheel, touch, key or press drove it: the page scrolled itself (a jump to a message, content arriving). */
+  /** No wheel, touch, scrolling key or held pointer drove it: the page scrolled itself (a jump to a message, content arriving). */
   auto?: boolean;
+  /** With `auto`: the press or key it answered, when one came just before (opening a thread, a jump button). */
+  cause?: UiControl;
 }
 
 /** A menu, dialog, listbox or tooltip opened or closed. */
@@ -324,7 +335,7 @@ export const UI_LOG_FULL_EVERY_MS = 5 * 60 * 1000;
 
 /**
  * Whole view sets and offer items for each event, from a page's events in order: deltas become
- * full sets and `same` offers get their items back. Events before the first whole set stay as they are.
+ * full sets, and `same` and `changes` offers get their items back. Events before the first whole set stay as they are.
  */
 export function resolveUiLogEvents<T extends UiLogEvent>(events: readonly T[]): T[] {
   let view: Set<string> | null = null;
@@ -339,9 +350,16 @@ export function resolveUiLogEvents<T extends UiLogEvent>(events: readonly T[]): 
       return view ? ({ ...event, controls: [...view].sort(), add: undefined, drop: undefined } as T) : event;
     }
     if (event.k === "offer") {
-      if (event.items) offers.set(event.list, event.items);
-      const items = offers.get(event.list);
-      return event.same && items ? ({ ...event, items, same: undefined } as T) : event;
+      const known = offers.get(event.list);
+      let items = event.items;
+      if (!items && event.same) items = known;
+      if (!items && event.changes && known) {
+        items = known.slice(0, Math.min(event.total, 200));
+        for (const { at, ...entry } of event.changes) items[at] = entry;
+      }
+      if (!items) return event;
+      offers.set(event.list, items);
+      return { ...event, items, same: undefined, changes: undefined } as T;
     }
     return event;
   });

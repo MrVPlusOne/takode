@@ -116,6 +116,7 @@ export function ComposerInputSurface({
                 </div>
                 {status === "failed" && (
                   <button
+                    data-testid="composer-image-retry"
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
@@ -127,6 +128,7 @@ export function ComposerInputSurface({
                   </button>
                 )}
                 <button
+                  data-testid="composer-image-remove"
                   onClick={(e) => {
                     e.stopPropagation();
                     removeImage(i);
@@ -193,6 +195,7 @@ export function ComposerInputSurface({
           }}
         >
           <ChatTextBox
+            data-testid="composer-text-box"
             ref={textareaRef}
             value={text}
             onChange={handleInput}

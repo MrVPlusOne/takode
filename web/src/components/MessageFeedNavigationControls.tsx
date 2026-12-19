@@ -86,7 +86,13 @@ export function MessageFeedNavigationControls({
       className={`absolute ${DESKTOP_NAV_STACK_BOTTOM_CLASS} right-3 z-10 flex flex-col items-center transition-opacity duration-300 ${navFabStackClassName} ${visibilityClassName}`}
       style={isTouch ? { ...composerOverlayLift, bottom: `${mobileNavBottomOffsetPx}px` } : composerOverlayLift}
     >
-      <button onClick={onScrollToTop} className={navFabButtonClassName} title="Go to top" aria-label="Go to top">
+      <button
+        data-testid="feed-go-to-top"
+        onClick={onScrollToTop}
+        className={navFabButtonClassName}
+        title="Go to top"
+        aria-label="Go to top"
+      >
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="w-4 h-4">
           <path d="M4 8l4-4 4 4" strokeLinecap="round" strokeLinejoin="round" />
           <path d="M4 12h8" strokeLinecap="round" />
@@ -110,6 +116,7 @@ export function MessageFeedNavigationControls({
         onSelectTarget={onSelectUserNavigationTarget}
       />
       <button
+        data-testid="feed-go-to-bottom"
         onClick={onScrollToBottom}
         className={navFabButtonClassName}
         title="Go to bottom"
@@ -175,6 +182,7 @@ export function LatestContentPill({
       className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center px-3 sm:px-4"
     >
       <button
+        data-testid="feed-jump-to-latest"
         type="button"
         onClick={onClick}
         className="pointer-events-auto inline-flex max-w-full items-center gap-2 rounded-full border border-cc-primary/25 bg-cc-card/95 px-4 py-2 text-sm font-medium text-cc-fg shadow-lg backdrop-blur-sm transition-colors hover:bg-cc-hover cursor-pointer"
@@ -212,6 +220,7 @@ export function SectionBoundaryControl({
         </div>
       ) : (
         <button
+          data-testid="feed-load-section"
           type="button"
           onClick={onLoad}
           className={`${SECTION_BOUNDARY_CONTROL_CLASS} transition-colors hover:border-cc-primary/30 hover:bg-cc-hover hover:text-cc-fg focus:outline-none focus:ring-2 focus:ring-cc-primary/40`}

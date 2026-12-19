@@ -275,6 +275,7 @@ export function TopBar({
       <header className="shrink-0 flex items-center justify-between px-2 sm:px-4 py-2 bg-cc-card border-b border-cc-border">
         <div className="flex min-w-0 items-center gap-3">
           <button
+            data-testid="topbar-sidebar-toggle"
             onClick={() => setSidebarOpen(!sidebarOpen)}
             className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-cc-muted transition-colors hover:bg-cc-hover hover:text-cc-fg"
             title={getShortcutTitle("Toggle sidebar", shortcutSettings, "toggle_sidebar", shortcutPlatform)}
@@ -297,6 +298,7 @@ export function TopBar({
             onClose={onCloseUniversalSearch}
           />
           <button
+            data-testid="topbar-quests-toggle"
             onClick={handleQuestToggle}
             className={`relative flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg transition-colors ${
               isQuestmasterPage ? "bg-cc-active text-cc-primary" : "text-cc-muted hover:bg-cc-hover hover:text-cc-fg"
@@ -349,6 +351,7 @@ export function TopBar({
       <div className={`flex items-center min-w-0 ${compact ? "flex-1 gap-2" : "gap-3"}`} data-testid="topbar-identity">
         {/* Sidebar toggle */}
         <button
+          data-testid="topbar-sidebar-toggle"
           onClick={() => setSidebarOpen(!sidebarOpen)}
           className={`flex items-center justify-center rounded-lg text-cc-muted hover:text-cc-fg hover:bg-cc-hover transition-colors cursor-pointer ${
             compact ? "w-9 h-9 shrink-0" : "w-7 h-7"
@@ -369,6 +372,7 @@ export function TopBar({
           <div ref={sessionInfoAnchorRef} className={`flex items-center gap-1.5 min-w-0 ${compact ? "flex-1" : ""}`}>
             {renamingSession ? (
               <input
+                data-testid="topbar-session-name-input"
                 ref={renameInputRef}
                 aria-label="Session name"
                 value={renamingSession.name}
@@ -491,6 +495,7 @@ export function TopBar({
             )}
             {!isConnected && !isPaused && !isArchived && (
               <button
+                data-testid="topbar-reconnect"
                 onClick={() => currentSessionId && void reconnect.run(() => api.relaunchSession(currentSessionId))}
                 aria-busy={reconnect.pending || undefined}
                 className="text-[11px] text-cc-warning hover:text-cc-warning/80 font-medium cursor-pointer hidden sm:inline"

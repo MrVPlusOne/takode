@@ -44,6 +44,7 @@ export function NeedsInputSendButton({
 }) {
   return (
     <button
+      data-testid="needs-input-send"
       type="button"
       onClick={onClick}
       disabled={disabled && !pending}
@@ -77,6 +78,7 @@ export function NeedsInputSuggestedAnswers({
     <div className="space-y-1">
       {answers.map((answer) => (
         <button
+          data-testid="needs-input-suggested-answer"
           key={answer}
           type="button"
           onClick={(event) => onSelect(answer, event)}
@@ -384,6 +386,7 @@ export function VoiceAnswerField({
     <div className={`min-w-0 ${className}`}>
       <div className="flex min-w-0 items-end gap-1">
         <ChatTextBox
+          data-testid="needs-input-answer-text-box"
           ref={textareaRef}
           value={value}
           rows={1}
@@ -405,6 +408,7 @@ export function VoiceAnswerField({
           placeholder={placeholder}
         />
         <button
+          data-testid="needs-input-voice"
           type="button"
           onClick={handleVoiceClick}
           disabled={isTranscribing || isPreparing}
@@ -473,6 +477,7 @@ export function NeedsInputTranscriptionFailureStatus({
         {message}
       </span>
       <button
+        data-testid="needs-input-transcription-retry"
         type="button"
         onClick={onRetry}
         className="shrink-0 rounded-md bg-cc-primary px-2 py-0.5 text-[10px] font-medium text-white transition-colors hover:bg-cc-primary-hover cursor-pointer"
@@ -480,6 +485,7 @@ export function NeedsInputTranscriptionFailureStatus({
         Try again
       </button>
       <button
+        data-testid="needs-input-transcription-dismiss"
         type="button"
         onClick={onDismiss}
         className="shrink-0 text-cc-warning/70 transition-colors hover:text-cc-warning cursor-pointer"

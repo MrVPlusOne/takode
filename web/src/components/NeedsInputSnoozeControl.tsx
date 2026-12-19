@@ -53,6 +53,7 @@ export function NeedsInputSnoozeControl({
           Snoozed until {formatSnoozeUntil(notification.snoozedUntil)}
         </span>
         <button
+          data-testid="needs-input-snooze-cancel"
           type="button"
           disabled={busy}
           onClick={(event) => {
@@ -72,6 +73,7 @@ export function NeedsInputSnoozeControl({
   return (
     <>
       <button
+        data-testid="needs-input-remind-later"
         type="button"
         aria-expanded={open}
         onClick={(event) => {

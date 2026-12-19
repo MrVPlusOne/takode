@@ -34,7 +34,12 @@ export function NeedsInputResponseHistory({
     return (
       <div role="status">
         Responses could not be loaded.{" "}
-        <button type="button" className="cursor-pointer underline" onClick={() => setAttempt((value) => value + 1)}>
+        <button
+          data-testid="needs-input-history-retry"
+          type="button"
+          className="cursor-pointer underline"
+          onClick={() => setAttempt((value) => value + 1)}
+        >
           Retry
         </button>
       </div>

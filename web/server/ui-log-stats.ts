@@ -133,9 +133,10 @@ export function computeUiLogStats(
         break;
       }
       case "scroll": {
-        // The page scrolling itself is a change the user did not make, not their scrolling.
+        // The page scrolling itself is not the user's scrolling; it is a change they didn't make
+        // unless it answered their press (opening a thread lands on its latest message).
         if (event.auto) {
-          shifts["self-scroll"] = (shifts["self-scroll"] ?? 0) + 1;
+          if (!event.cause) shifts["self-scroll"] = (shifts["self-scroll"] ?? 0) + 1;
           break;
         }
         stats.minutes.add(Math.floor(event.t / 60_000));

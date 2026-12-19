@@ -66,6 +66,7 @@ export function IncludeCommentsCheckbox({
       onClick={(event) => event.stopPropagation()}
     >
       <input
+        data-testid="needs-input-include-comments"
         type="checkbox"
         checked={checked}
         onChange={(event) => onChange(event.target.checked)}

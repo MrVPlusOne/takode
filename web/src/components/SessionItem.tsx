@@ -681,6 +681,7 @@ function SessionItemComponent({
             )}
             {isEditing ? (
               <input
+                data-testid="session-rename-input"
                 ref={editInputRef}
                 value={editingName}
                 onChange={(e) => setEditingName(e.target.value)}
@@ -952,6 +953,7 @@ function SessionItemComponent({
         </div>
       ) : (
         <button
+          data-testid="sidebar-session-card"
           ref={(element) => {
             rowRef.current = element;
           }}
@@ -1025,6 +1027,7 @@ function SessionItemComponent({
         <>
           {canRetryWorktreeCleanup && (
             <button
+              data-testid="session-retry-worktree-cleanup"
               onClick={(e) => onRetryWorktreeCleanup(e, s.id)}
               className="absolute right-14 top-1/2 -translate-y-1/2 p-1 rounded-md opacity-100 sm:opacity-0 sm:group-hover:opacity-100 hover:bg-cc-border text-cc-muted hover:text-cc-attention transition-all cursor-pointer"
               title="Retry worktree cleanup"
@@ -1036,6 +1039,7 @@ function SessionItemComponent({
             </button>
           )}
           <button
+            data-testid="session-unarchive"
             onClick={(e) => onUnarchive(e, s.id)}
             className="absolute right-8 top-1/2 -translate-y-1/2 p-1 rounded-md opacity-100 sm:opacity-0 sm:group-hover:opacity-100 hover:bg-cc-border text-cc-muted hover:text-cc-fg transition-all cursor-pointer"
             title="Restore session"
@@ -1046,6 +1050,7 @@ function SessionItemComponent({
             </svg>
           </button>
           <button
+            data-testid="session-delete-permanently"
             onClick={(e) => onDelete(e, s.id)}
             className="hidden sm:block absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-md sm:opacity-0 sm:group-hover:opacity-100 hover:bg-cc-border text-cc-muted hover:text-red-400 transition-all cursor-pointer"
             title="Delete permanently"

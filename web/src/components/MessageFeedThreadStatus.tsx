@@ -79,6 +79,7 @@ function ThreadStatusMetadata({
           "inline-flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-full border border-cc-border/60 bg-cc-card/70 px-2.5 py-1 text-[11px] leading-tight shadow-[0_8px_20px_rgba(0,0,0,0.18)]";
         return selectable ? (
           <button
+            data-testid="feed-thread-status-chip"
             key={`${status.threadKey}:${status.messageId}:${status.kind}:${status.updatedAt ?? status.timestamp}`}
             type="button"
             className={`${className} cursor-pointer hover:bg-cc-hover/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cc-primary/50`}

@@ -390,6 +390,7 @@ export function AttentionListPanel({
             </button>
           )}
           <button
+            data-testid="attention-list-close"
             type="button"
             onClick={onClose}
             className="-mr-1 p-1 text-cc-muted transition-colors hover:text-cc-fg cursor-pointer"
@@ -527,6 +528,7 @@ function BacklogSection({
   return (
     <section className="border-t border-cc-border/60" aria-label={title}>
       <button
+        data-testid="attention-backlog-toggle"
         type="button"
         onClick={() => setExpanded((value) => !value)}
         aria-expanded={expanded}

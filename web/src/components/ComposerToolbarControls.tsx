@@ -41,6 +41,7 @@ export function ComposerRecordingBar({
   return (
     <div data-testid="composer-recording-bar" className="flex min-w-0 items-center gap-2 text-[13px]">
       <button
+        data-testid="voice-cancel-recording"
         type="button"
         onClick={onCancel}
         aria-label="Cancel recording"
@@ -169,6 +170,7 @@ export function ComposerUndoRedoButtons({
   return (
     <div data-testid="composer-undo-redo" className="hidden items-center pointer-coarse:flex">
       <button
+        data-testid="composer-undo"
         type="button"
         // Keep the keyboard open: a button press must not take focus from the textarea.
         onMouseDown={(event) => event.preventDefault()}
@@ -184,6 +186,7 @@ export function ComposerUndoRedoButtons({
         </svg>
       </button>
       <button
+        data-testid="composer-redo"
         type="button"
         onMouseDown={(event) => event.preventDefault()}
         onClick={onRedo}

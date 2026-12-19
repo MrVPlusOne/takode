@@ -158,6 +158,7 @@ function ApprovalBatchGroup({ messages, sessionId }: { messages: ChatMessage[]; 
       data-feed-block-id={getApprovalBatchFeedBlockId(messages[0]?.id ?? `count:${count}`)}
     >
       <button
+        data-testid="approval-batch-toggle"
         onClick={() => setExpanded((v) => !v)}
         className="flex items-start gap-1.5 px-3 py-1.5 rounded-[14px] rounded-br-[4px] bg-green-500/10 text-xs text-green-400/80 font-mono-code max-w-[85%] text-left cursor-pointer hover:bg-green-500/15 transition-colors"
       >
@@ -271,7 +272,11 @@ function HerdEventBatchGroup({ messages, sessionId }: { messages: ChatMessage[];
       data-feed-block-id={getHerdBatchFeedBlockId(messages[0]?.id ?? `count:${count}`)}
     >
       <div className="pl-9">
-        <button onClick={() => setExpanded((v) => !v)} className={`${HERD_CHIP_BASE} ${HERD_CHIP_INTERACTIVE}`}>
+        <button
+          data-testid="herd-event-batch-toggle"
+          onClick={() => setExpanded((v) => !v)}
+          className={`${HERD_CHIP_BASE} ${HERD_CHIP_INTERACTIVE}`}
+        >
           <span className="text-amber-500/50 shrink-0 text-[10px]">◇</span>
           <span>
             {eventCount} herd update{eventCount !== 1 ? "s" : ""} · {timeRange}
@@ -365,6 +370,7 @@ function ThreadMarkerClusterRow({
 function DetailsToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   return (
     <button
+      data-testid="message-details-toggle"
       type="button"
       onClick={onToggle}
       className="text-cc-primary hover:text-cc-primary/80 underline-offset-2 hover:underline"
@@ -439,6 +445,7 @@ function ThreadMarkerDestinationButton({
 }) {
   return (
     <button
+      data-testid="feed-thread-destination"
       type="button"
       onClick={() => onSelectThread?.(destination.threadKey)}
       className="text-cc-primary hover:text-cc-primary/80 underline-offset-2 hover:underline disabled:cursor-default disabled:no-underline disabled:text-cc-muted/60"
@@ -1065,6 +1072,7 @@ function SubagentContainer({
       data-feed-block-id={getSubagentFeedBlockId(group.taskToolUseId)}
     >
       <button
+        data-testid="subagent-container-toggle"
         ref={headerRef}
         onClick={() => setOpen(!open)}
         className="w-full flex items-center gap-2.5 px-3 py-2 text-left hover:bg-cc-hover transition-colors cursor-pointer"
@@ -1175,6 +1183,7 @@ function SubagentContainer({
                 <div className="text-[11px] text-cc-muted">{bgNotif.summary}</div>
                 {bgNotif.outputFile && !bgOutput && (
                   <button
+                    data-testid="subagent-view-full-output"
                     onClick={async () => {
                       const resp = await fetch(
                         `/api/sessions/${sessionId}/agent-output?path=${encodeURIComponent(bgNotif.outputFile!)}`,

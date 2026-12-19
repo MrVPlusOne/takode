@@ -767,6 +767,7 @@ export function Sidebar({
   const cronSection = cronSessions.length > 0 && (
     <div className="mt-2 pt-2 border-t border-cc-border">
       <button
+        data-testid="sidebar-cron-fold"
         onClick={toggleCronFold}
         className="w-full px-3 py-1.5 text-[11px] font-medium text-violet-400 uppercase tracking-wider flex items-center gap-1.5 hover:text-violet-300 transition-colors cursor-pointer"
       >
@@ -879,6 +880,7 @@ export function Sidebar({
             )}
             {!recentView && bulkSourceGroups.length > 0 && (
               <button
+                data-testid="sidebar-bulk-source-menu"
                 type="button"
                 onClick={() => setBulkSourceMenuOpen((open) => !open)}
                 title={
@@ -898,6 +900,7 @@ export function Sidebar({
             )}
             {!recentView && showSortControls && sessionSortMode !== "activity" && (
               <button
+                data-testid="sidebar-reorder-toggle"
                 onClick={() => setReorderMode(!reorderMode)}
                 className={`sm:hidden text-[10px] font-medium px-2.5 py-1 rounded-md transition-colors cursor-pointer shrink-0 ${
                   reorderMode ? "bg-cc-primary/10 text-cc-primary" : "text-cc-muted hover:text-cc-fg hover:bg-cc-hover"
@@ -908,6 +911,7 @@ export function Sidebar({
             )}
             {!recentView && showSortControls && (
               <button
+                data-testid="sidebar-sort-toggle"
                 onClick={() => setSessionSortMode(sessionSortMode === "created" ? "activity" : "created")}
                 title={sessionSortMode === "activity" ? "Sorted by recent interaction" : "Sorted by creation time"}
                 className={`text-[10px] font-medium px-1.5 py-1 rounded-md transition-colors cursor-pointer shrink-0 ${
@@ -940,6 +944,7 @@ export function Sidebar({
                 const sessionCount = rootSessionIds.length;
                 return (
                   <button
+                    data-testid="sidebar-bulk-organize"
                     key={group.id}
                     type="button"
                     onClick={() => startBulkSelection(group.id, rootSessionIds)}
@@ -1068,6 +1073,7 @@ export function Sidebar({
                   </SortableContext>
                 </DndContext>
                 <button
+                  data-testid="sidebar-new-tree-group"
                   onClick={handleCreateTreeGroup}
                   className="w-full mt-1 px-2 py-1.5 flex items-center gap-1.5 rounded-md text-[10px] text-cc-muted hover:text-cc-fg hover:bg-cc-hover transition-colors cursor-pointer"
                 >
@@ -1088,6 +1094,7 @@ export function Sidebar({
         <SidebarUsageBar />
         <div className="flex items-center justify-around">
           <button
+            data-testid="sidebar-terminal-button"
             title={getShortcutTitle("Terminal", shortcutSettings, "open_terminal", shortcutPlatform)}
             onClick={() => {
               if (!isTerminalPage) {
@@ -1118,6 +1125,7 @@ export function Sidebar({
             </svg>
           </button>
           <button
+            data-testid="sidebar-todos-button"
             title="To-dos & Timers"
             aria-label="To-dos & Timers"
             onClick={() => {
@@ -1149,6 +1157,7 @@ export function Sidebar({
             </span>
           </button>
           <button
+            data-testid="sidebar-memory-button"
             title="Memory"
             onClick={() => {
               toggleSecondaryPage("memory");
@@ -1176,6 +1185,7 @@ export function Sidebar({
             </svg>
           </button>
           <button
+            data-testid="sidebar-quests-button"
             title="Quests"
             onClick={() => {
               toggleSecondaryPage("questmaster");
@@ -1192,6 +1202,7 @@ export function Sidebar({
             </svg>
           </button>
           <button
+            data-testid="sidebar-settings-button"
             title="Settings"
             onClick={() => {
               toggleSecondaryPage("settings");
@@ -1317,6 +1328,7 @@ function PendingSessionItem({
 
       {/* Cancel/delete button (visible on hover) */}
       <button
+        data-testid="sidebar-pending-cancel"
         onClick={(e) => {
           e.stopPropagation();
           onCancel();

@@ -181,6 +181,7 @@ export function ElapsedTimer({
       </span>
       {isStuck && (
         <button
+          data-testid="feed-status-relaunch"
           onClick={handleRelaunch}
           aria-busy={relaunch.pending || undefined}
           className="relative ml-1 text-cc-attention hover:text-cc-attention-strong underline cursor-pointer"
@@ -197,6 +198,7 @@ export function ElapsedTimer({
       return (
         <div ref={rootRef} className="pointer-events-auto relative" data-feed-activity-row="true">
           <button
+            data-testid="feed-active-thread-jump"
             type="button"
             onClick={() => onSelectThread(targetThreadKey)}
             className={`${FLOATING_FEED_CHIP_CLASS} cursor-pointer text-left transition-colors hover:border-white/14 hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cc-primary/70`}
@@ -237,6 +239,7 @@ export function ElapsedTimer({
       <span className="text-cc-muted/60">)</span>
       {isStuck && (
         <button
+          data-testid="feed-status-relaunch"
           onClick={handleRelaunch}
           aria-busy={relaunch.pending || undefined}
           className="ml-1 text-cc-attention hover:text-cc-attention-strong underline cursor-pointer"
@@ -246,6 +249,7 @@ export function ElapsedTimer({
       )}
       {latestIndicatorVisible && onJumpToLatest && (
         <button
+          data-testid="feed-status-jump-to-latest"
           type="button"
           onClick={onJumpToLatest}
           className="ml-auto inline-flex min-w-0 items-center gap-1.5 rounded-full border border-cc-primary/25 bg-cc-card/70 px-2.5 py-0.5 text-[11px] font-medium text-cc-fg transition-colors hover:bg-cc-hover cursor-pointer"
@@ -396,6 +400,7 @@ export function CodexTurnRecoveryChip({
             {canNavigate && onSelectThread && (
               <div className="mt-2 flex flex-wrap gap-2">
                 <button
+                  data-testid="codex-recovery-thread-link"
                   type="button"
                   className="rounded-full border border-cc-primary/30 px-2.5 py-1 text-[11px] text-cc-primary transition-colors hover:bg-cc-hover"
                   onClick={() => onSelectThread(destination)}
@@ -569,6 +574,7 @@ export function RecoverableConnectionChip({ sessionId }: { sessionId: string }) 
           <div className="text-[11px] font-medium text-cc-fg">{presentation.label}</div>
           <div className="mt-1 text-[11px] leading-snug text-cc-muted">{presentation.detail}</div>
           <button
+            data-testid="recoverable-connection-resume"
             type="button"
             className="mt-2 inline-flex items-center rounded-md border border-cc-border px-2 py-1 text-[11px] font-medium text-cc-fg transition-colors hover:border-cc-primary/40 hover:bg-cc-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cc-primary/70"
             onClick={handleResume}

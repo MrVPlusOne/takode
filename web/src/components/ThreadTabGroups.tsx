@@ -301,7 +301,7 @@ export function ThreadGroupBar({ home, threads, slim = false, ...rows }: ThreadG
         data-testid="thread-group-bar"
         data-slim={slim ? "true" : "false"}
       >
-        <div className="flex items-end gap-1 pt-0.5" role="tablist">
+        <div className="flex items-end gap-1 pt-0.5" role="tablist" data-ui-list="thread-groups">
           <BarItem
             label="Home"
             selected={onHome}
@@ -614,6 +614,8 @@ function BarItem({
       aria-haspopup={group && !single ? "menu" : undefined}
       data-testid={testId}
       data-group={group}
+      // The bar is a list for the UI log, so a press records which group (or Home) it opened.
+      data-ui-item={group ?? "home"}
       data-count={count}
       data-selected={selected ? "true" : "false"}
       data-active-output={activeOutput ? "true" : "false"}

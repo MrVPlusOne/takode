@@ -273,6 +273,7 @@ export function SideColumn({
           </button>
         )}
         <button
+          data-testid="side-column-close"
           type="button"
           onClick={close}
           aria-label={variant === "sheet" ? "Close the side column" : "Collapse the side column"}
@@ -451,6 +452,7 @@ function SideItemRow({
       >
         {/* Not a <button>: the title holds a quest link, and a link may not sit inside a button. */}
         <div
+          data-testid="side-item-open"
           role="button"
           tabIndex={0}
           onClick={onOpen}
@@ -521,6 +523,7 @@ function PageItemRow({ item, open, onOpen }: { item: SideItem; open: boolean; on
         style={longPress.pressStyle}
       >
         <div
+          data-testid="side-page-open"
           role="button"
           tabIndex={0}
           onClick={onOpen}
@@ -665,6 +668,7 @@ function ItemActions({ item }: { item: SideItem | null }) {
     <span className="flex shrink-0 items-center">
       {moveOut && (
         <button
+          data-testid="side-item-move-out"
           type="button"
           onClick={(event) => moveOut.go(isOtherColumnClick(event))}
           className="flex h-7 w-7 items-center justify-center rounded-md text-cc-muted hover:bg-cc-hover hover:text-cc-fg"

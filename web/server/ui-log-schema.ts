@@ -110,6 +110,10 @@ const events = [
         .max(200)
         .optional(),
       same: z.boolean().optional(),
+      changes: z
+        .array(z.object({ at: count.max(199), item: id.optional(), kind: name.optional() }).strict())
+        .max(200)
+        .optional(),
       visible: z.tuple([count, count]).optional(),
       total: count,
     })
@@ -145,6 +149,7 @@ const events = [
       first: control.optional(),
       last: control.optional(),
       auto: z.boolean().optional(),
+      cause: control.optional(),
     })
     .strict(),
   z

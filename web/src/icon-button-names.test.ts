@@ -11,29 +11,13 @@
  * (`{icon}`) can't be judged statically and rely on review.
  */
 
-import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { readFileSync } from "node:fs";
+import { relative } from "node:path";
 import ts from "typescript";
+import { collectComponentSources } from "./test-support/component-sources.js";
 
 const SRC_DIR = __dirname;
 const NAMES = new Set(["title", "aria-label", "aria-labelledby", "aria-hidden"]);
-
-/** Tests and their helpers, fixtures and harnesses, and the Playground's mocks. */
-function isTestCode(name: string): boolean {
-  return name === "__tests__" || /\.test[.-]|^test-|-test-|^playground$|^Playground/i.test(name);
-}
-
-function collectComponents(dir: string, result: string[] = []): string[] {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      if (!isTestCode(entry.name)) collectComponents(full, result);
-    } else if (entry.name.endsWith(".tsx") && !isTestCode(entry.name)) {
-      result.push(full);
-    }
-  }
-  return result;
-}
 
 /** `file:line` of each icon-only button in `source` with no name. */
 function unnamedIconButtons(source: string, file = "x.tsx"): string[] {
@@ -76,7 +60,7 @@ function unnamedIconButtons(source: string, file = "x.tsx"): string[] {
 
 describe("icon buttons", () => {
   it("each have a title or an aria-label, which their tooltip shows", () => {
-    const violations = collectComponents(SRC_DIR).flatMap((file) =>
+    const violations = collectComponentSources(SRC_DIR).flatMap((file) =>
       unnamedIconButtons(readFileSync(file, "utf8"), relative(SRC_DIR, file)),
     );
     expect(violations, "Give these icon buttons a title (or an aria-label): it is their tooltip").toEqual([]);
