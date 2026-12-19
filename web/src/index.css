@@ -1784,11 +1784,58 @@ html.dark [data-rich-text-box][data-chat-input][data-composing] {
 }
 
 /*
- * A raw transcript waiting for its cleanup is dimmed by colour, never opacity: an opacity fade on
- * the text box was followed by an iPhone losing backgrounds until reload (voice-text-swap.ts).
+ * A raw transcript waiting for its cleanup is drawn dim with a bright band sweeping left to right
+ * across the whole box, the same position on every line at once, so the box visibly pulses while
+ * the text stays readable (Dec 19, 2026: a plain dim was too close to the final colour to notice).
+ * The band is the box's own background clipped to its text, moved by animating
+ * background-position: a repaint, never opacity or a transform, which give the text box layers of
+ * its own (an opacity fade there was followed by an iPhone losing backgrounds until reload). The
+ * second background layer keeps the box's own background colour; `color` stays the dim colour,
+ * which the caret and voice-text-swap.ts read.
  */
 [data-voice-raw] {
-  color: color-mix(in srgb, var(--color-cc-fg) 70%, transparent) !important;
+  --voice-raw-dim: color-mix(in srgb, var(--color-cc-fg) 50%, transparent);
+  color: var(--voice-raw-dim) !important;
+  caret-color: var(--color-cc-fg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-voice-raw] {
+    -webkit-text-fill-color: transparent;
+    background-image:
+      linear-gradient(
+        90deg,
+        var(--voice-raw-dim) 44%,
+        var(--color-cc-fg) 50%,
+        var(--voice-raw-dim) 56%
+      ),
+      none;
+    background-size:
+      300% 100%,
+      auto;
+    background-repeat: no-repeat;
+    -webkit-background-clip: text, padding-box;
+    background-clip: text, padding-box;
+    animation: cc-voice-raw-sweep 1.8s linear infinite;
+  }
+
+  /* Text drawn in its own colour (the Markdown box's muted marks and tag) shows the band too. */
+  [data-voice-raw] * {
+    -webkit-text-fill-color: transparent;
+  }
+}
+
+@keyframes cc-voice-raw-sweep {
+  from {
+    background-position:
+      100% 0,
+      0 0;
+  }
+  to {
+    background-position:
+      0% 0,
+      0 0;
+  }
 }
 
 /* While voice text changes (voice-text-swap.ts), a copy behind the box draws its text. */
@@ -1797,6 +1844,12 @@ html.dark [data-rich-text-box][data-chat-input][data-composing] {
   color: transparent !important;
   -webkit-text-fill-color: transparent !important;
   transition: none !important;
+}
+
+/* The raw transcript's sweeping band ends as the change starts; the copy draws the text. */
+[data-voice-swap] {
+  background-image: none !important;
+  animation: none !important;
 }
 
 /*

@@ -73,7 +73,7 @@ export function PlaygroundVoiceTextChangeSection() {
   const [sample, setSample] = useState(0);
   const [withDraft, setWithDraft] = useState(false);
   const [texts, setTexts] = useState<Record<string, string>>({});
-  /** The raw transcript is in the boxes, dimmed, waiting for its cleanup. */
+  /** The raw transcript is in the boxes, dimmed under its sweeping band, waiting for its cleanup. */
   const [raw, setRaw] = useState(false);
   const boxes = useRef<Record<string, HTMLTextAreaElement | null>>({});
   const { raw: rawText, cleaned } = SAMPLES[sample]!;
@@ -98,7 +98,7 @@ export function PlaygroundVoiceTextChangeSection() {
     <PlaygroundSectionGroup groupId="interactive">
       <Section
         title="Voice Text Change"
-        description="How voice input text lands in every box that takes it: with Show Raw Transcript First the raw transcript arrives, dimmed, then changes into the cleaned text in half a second. Only what changed moves: removed text fades out, the text around it slides once to its new place, and new text fades in. Text the cleanup kept stays where it is and only brightens. Colours and font sizes animate, never opacity, so the text box gets no layer of its own."
+        description="How voice input text lands in every box that takes it: with Show Raw Transcript First the raw transcript arrives dimmed, with a bright band sweeping left to right across the whole box while the cleanup runs, then changes into the cleaned text in half a second. Only what changed moves: removed text fades out, the text around it slides once to its new place, and new text fades in. Text the cleanup kept stays where it is and only brightens. Colours and font sizes animate, never opacity, so the text box gets no layer of its own."
       >
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <select

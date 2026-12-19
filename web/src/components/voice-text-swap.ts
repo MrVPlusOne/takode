@@ -7,9 +7,10 @@
  * (Dec 19, 2026: replacing the whole text made it all blink even when almost nothing changed).
  * Text grows only while it is invisible, so nothing visibly zooms.
  *
- * While a raw transcript waits for its cleanup, the box's text is dimmed (`data-voice-raw`, a
- * colour in index.css). Unchanged text brightens or dims during a change by colour alone, which
- * the user found fine: the old flash made text vanish and reappear.
+ * While a raw transcript waits for its cleanup, the box's text is dimmed with a bright band
+ * sweeping across it (`data-voice-raw` in index.css, a repainted background clipped to the text).
+ * The band stops as a change starts. Unchanged text brightens or dims during a change by colour
+ * alone, which the user found fine: the old flash made text vanish and reappear.
  *
  * A text box draws its text as one piece, so for the half second of the change the text is drawn
  * by a copy laid behind the box, with the box's own text transparent; its caret and selection still

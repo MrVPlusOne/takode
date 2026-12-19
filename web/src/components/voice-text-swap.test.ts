@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { showVoiceTextChange, voiceTextChanges } from "./voice-text-swap.js";
 
@@ -35,6 +38,24 @@ describe("voiceTextChanges", () => {
     expect(voiceTextChanges("same", "same")).toEqual([{ kind: "same", text: "same" }]);
     const long = "词".repeat(5000);
     expect(voiceTextChanges(long, `${long}了`)).toBeNull();
+  });
+});
+
+describe("the raw transcript's look while it waits", () => {
+  it("sweeps its band by repainting, never by opacity, transforms or filters", () => {
+    // index.css draws the waiting raw transcript dim with a bright band sweeping across the box.
+    // On an iPhone (Dec 19, 2026) an opacity fade on this text box was followed by backgrounds
+    // vanishing until reload, so the band may only move its background (a repaint, no layer).
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "index.css"), "utf8").replace(
+      /\/\*[\s\S]*?\*\//g,
+      "",
+    );
+    const rules = [...css.matchAll(/[^{}]*(?:data-voice-raw|cc-voice-raw-sweep)[^{]*\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/g)]
+      .map((match) => match[0])
+      .join("\n");
+    expect(rules).toContain("background-position");
+    expect(rules).toContain("background-clip: text");
+    expect(rules).not.toMatch(/\b(opacity|transform|filter|will-change)\s*:/);
   });
 });
 
