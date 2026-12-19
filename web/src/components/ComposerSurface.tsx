@@ -71,9 +71,10 @@ export function ComposerInputSurface({
   recordingCursorAfter: string;
   /**
    * The raw transcript arrives hidden ("appearing") and fades in dimmed while its cleaned text is on
-   * the way ("cleaning"), then fades out just before the cleaned text replaces it ("fading").
+   * the way ("cleaning"), then fades out just before the cleaned text replaces it ("fading"), and the
+   * cleaned text fades in ("arriving").
    */
-  voiceRewrite?: "appearing" | "cleaning" | "fading" | null;
+  voiceRewrite?: VoiceRewrite | null;
   topChildren?: ReactNode;
   bottomChildren?: ReactNode;
   onUndo: () => void;
@@ -185,7 +186,7 @@ export function ComposerInputSurface({
           </div>
         )}
 
-        {expanded && voiceRewrite && <VoiceCleanupLabel />}
+        {expanded && voiceRewrite && voiceRewrite !== "arriving" && <VoiceCleanupLabel />}
         <div hidden={!expanded}>{topChildren}</div>
 
         <div
@@ -212,8 +213,12 @@ export function ComposerInputSurface({
             wrap={expanded ? "soft" : "off"}
             aria-expanded={expanded}
             aria-describedby={!expanded ? previewDescriptionId : undefined}
-            className={`block w-full text-base sm:text-sm bg-transparent resize-none focus:outline-none font-sans-ui placeholder:text-cc-muted disabled:opacity-50 ${expanded ? `px-4 pt-3 pb-1 overflow-y-auto ${voiceRewriteTextClass(voiceRewrite)}` : "p-0 leading-6 overflow-hidden opacity-0"} ${
-              isRecording && recordingCursorAfter ? "text-transparent caret-transparent" : "text-cc-fg"
+            className={`block w-full text-base sm:text-sm bg-transparent resize-none focus:outline-none font-sans-ui placeholder:text-cc-muted disabled:opacity-50 ${expanded ? "px-4 pt-3 pb-1 overflow-y-auto" : "p-0 leading-6 overflow-hidden opacity-0"} ${
+              isRecording && recordingCursorAfter
+                ? "text-transparent caret-transparent"
+                : expanded
+                  ? voiceRewriteTextClass(voiceRewrite)
+                  : "text-cc-fg"
             }`}
             style={{ minHeight: expanded ? "36px" : "24px", maxHeight: expanded ? "200px" : "24px" }}
           />
@@ -243,12 +248,21 @@ export function ComposerInputSurface({
   );
 }
 
-/** The raw transcript reads as provisional while it is cleaned, fades out quickly, and the cleaned text fades in. */
-function voiceRewriteTextClass(voiceRewrite: "appearing" | "cleaning" | "fading" | null): string {
+/** Where the raw transcript of Show raw transcript first is in its swap for the cleaned text. */
+export type VoiceRewrite = "appearing" | "cleaning" | "fading" | "arriving";
+
+/**
+ * The raw transcript reads as provisional while it is cleaned, fades out quickly, and the cleaned
+ * text fades in. Only the text's colour changes: opacity on the text box, a scrolling element, gave
+ * it compositing layers of its own, and on an iPhone (Dec 19, 2026) the message box and then the
+ * sessions panel lost their backgrounds until the page was reopened.
+ */
+function voiceRewriteTextClass(voiceRewrite: VoiceRewrite | null): string {
   // Arriving text starts hidden at once, so it fades in rather than flashing at full strength.
-  if (voiceRewrite === "appearing") return "opacity-0";
-  const fade = "transition-opacity ease-out motion-reduce:transition-none";
-  if (voiceRewrite === "cleaning") return `${fade} duration-300 opacity-70`;
-  if (voiceRewrite === "fading") return `${fade} duration-150 opacity-0`;
-  return `${fade} duration-300`;
+  if (voiceRewrite === "appearing") return "text-transparent";
+  const fade = "transition-[color] ease-out motion-reduce:transition-none";
+  if (voiceRewrite === "cleaning") return `${fade} duration-300 text-cc-fg/70`;
+  if (voiceRewrite === "fading") return `${fade} duration-150 text-transparent`;
+  if (voiceRewrite === "arriving") return `${fade} duration-300 text-cc-fg`;
+  return "text-cc-fg";
 }

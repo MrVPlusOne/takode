@@ -821,15 +821,46 @@ describe("Composer transcription retry", () => {
       await waitFor(() => expect(textarea().value).toBe("ship et\n[transcribed]"));
       expect(screen.getByRole("status").textContent).toBe("Cleaning up…");
       // The raw text fades in from hidden to dimmed.
-      await waitFor(() => expect(textarea().className).toContain("opacity-70"));
+      await waitFor(() => expect(textarea().className).toContain("text-cc-fg/70"));
 
       await finish("Ship it.");
       // The raw text fades out first, so the swap waits a moment.
-      await waitFor(() => expect(textarea().className).toContain("opacity-0"));
+      await waitFor(() => expect(textarea().className).toContain("text-transparent"));
       expect(textarea().value).toBe("ship et\n[transcribed]");
+      // Then the cleaned text replaces it and fades in to full strength.
       await waitFor(() => expect(textarea().value).toBe("Ship it.\n[transcribed]"));
-      expect(textarea().className).not.toMatch(/opacity-(0|70)\b/);
+      expect(textarea().className).toMatch(/text-cc-fg(?!\/)/);
+      expect(textarea().className).not.toContain("text-transparent");
       expect(screen.queryByText("Cleaning up…")).toBeNull();
+    });
+
+    it("fades only the text's colour, never the box's opacity", async () => {
+      // On an iPhone (Dec 19, 2026), fading the scrolling text box's opacity during this swap was
+      // followed by the message box, and later the sessions panel, losing their backgrounds until
+      // the page was reopened. Opacity and its animations give elements compositing layers of their
+      // own; a colour change only repaints, so the swap must stay colour-only in every phase.
+      const boxClasses = new Set<string>();
+      const labels = new Set<string>();
+      const observer = new MutationObserver(() => {
+        boxClasses.add(textarea().className);
+        const label = screen.queryByRole("status");
+        if (label) labels.add(label.outerHTML);
+      });
+      const finish = dictateWithEarlyText();
+      observer.observe(document.body, { subtree: true, attributes: true, childList: true });
+      await waitFor(() => expect(textarea().value).toBe("ship et\n[transcribed]"));
+      labels.add(screen.getByRole("status").outerHTML);
+      // Let the raw text settle into its dimmed look before the result arrives.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      await finish("Ship it.");
+      await waitFor(() => expect(textarea().value).toBe("Ship it.\n[transcribed]"));
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      observer.disconnect();
+
+      // The box went through several looks (dimmed, fading out, full strength), so the phases were seen.
+      expect(boxClasses.size).toBeGreaterThanOrEqual(3);
+      expect(labels.size).toBeGreaterThanOrEqual(1);
+      expect([...boxClasses, ...labels].join("\n")).not.toMatch(/(?<![\w:-])opacity-\d|transition-opacity|animate-/);
     });
 
     it("keeps the user's edit of the raw text instead of the cleanup", async () => {
@@ -838,7 +869,7 @@ describe("Composer transcription retry", () => {
       fireEvent.change(textarea(), { target: { value: "ship it now\n[transcribed]" } });
       // The user's text no longer looks provisional, since the cleanup will leave it alone.
       expect(screen.queryByText("Cleaning up…")).toBeNull();
-      expect(textarea().className).not.toContain("opacity-70");
+      expect(textarea().className).not.toContain("text-cc-fg/70");
 
       await finish("Ship it.");
       expect(textarea().value).toBe("ship it now\n[transcribed]");

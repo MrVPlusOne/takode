@@ -91,6 +91,8 @@ const EMPTY_COMPOSER_IMAGES: ComposerDraftImage[] = [];
 const SEND_ANIMATION_MS = 560;
 /** How long the raw transcript takes to fade out before the cleaned text replaces it. */
 const EARLY_TEXT_FADE_OUT_MS = 150;
+/** How long the cleaned text takes to fade in once it has replaced the raw transcript. */
+const CLEANED_TEXT_FADE_IN_MS = 300;
 const VOICE_SHORTCUT_ACTIONS: readonly ShortcutActionId[] = ["voice_start", "voice_stop"];
 
 function eventKeyIsOnlyPressedModifier(
@@ -238,6 +240,8 @@ export function Composer({
   const [earlyTextShown, setEarlyTextShown] = useState<string | null>(null);
   /** How the raw transcript shows: arriving hidden, dimmed while it is cleaned, or fading out for the result. */
   const [earlyTextPhase, setEarlyTextPhase] = useState<"appearing" | "cleaning" | "fading">("cleaning");
+  /** The cleaned text has just replaced the raw transcript and is fading in. */
+  const [cleanedTextArriving, setCleanedTextArriving] = useState(false);
   const preRecordingTextRef = useRef({ before: "", after: "" });
   const {
     isRecording,
@@ -479,6 +483,8 @@ export function Composer({
       if (earlyText === undefined || !currentComposerText().includes(earlyText)) return;
       setEarlyTextPhase("fading");
       await new Promise((resolve) => setTimeout(resolve, EARLY_TEXT_FADE_OUT_MS));
+      setCleanedTextArriving(true);
+      setTimeout(() => setCleanedTextArriving(false), CLEANED_TEXT_FADE_IN_MS);
     };
     const startedAt = nowMs();
     const startedAtTimestamp = Date.now();
@@ -1628,7 +1634,8 @@ export function Composer({
   const isVoiceInteractionActive = isPreparing || isRecording || isTranscribing;
   const hasActiveReplyContext = !!replyContext;
   // Once the user changes the raw text, the cleanup will leave it alone, so it stops looking provisional.
-  const voiceRewrite = earlyTextShown !== null && text.includes(earlyTextShown) ? earlyTextPhase : null;
+  const rawTextShown = earlyTextShown !== null && text.includes(earlyTextShown);
+  const voiceRewrite = rawTextShown ? earlyTextPhase : cleanedTextArriving ? "arriving" : null;
   const placeholder =
     placeholderProp ??
     buildComposerPlaceholder({
@@ -1825,7 +1832,7 @@ export function Composer({
               <ComposerStatusBlocks
                 isRecording={isRecording}
                 isTranscribing={isTranscribing}
-                cleaningEarlyText={voiceRewrite !== null}
+                cleaningEarlyText={rawTextShown}
                 transcriptionPhase={transcriptionPhase}
                 volumeLevel={volumeLevel}
                 volumeHistory={volumeHistory}

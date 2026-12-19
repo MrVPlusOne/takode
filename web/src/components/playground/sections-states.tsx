@@ -560,7 +560,7 @@ export function PlaygroundStateSections() {
                   readOnly
                   value={"um so the context build was taking like five seconds after a restart\n[transcribed]"}
                   rows={3}
-                  className="w-full px-4 pt-3 pb-2 text-sm bg-transparent resize-none text-cc-fg font-sans-ui opacity-70"
+                  className="w-full px-4 pt-3 pb-2 text-sm bg-transparent resize-none text-cc-fg/70 font-sans-ui"
                 />
               </div>
             </div>

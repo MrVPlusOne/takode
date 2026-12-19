@@ -12,15 +12,16 @@ import type { AlternateVoiceRerun, VoiceLevelSample } from "./composer-voice-typ
  * Shown while the raw transcript sits in the message box and its cleaned text is on the way (Show raw
  * transcript first). A short pill on the box's top edge: it takes no room, so nothing moves when it
  * comes and goes within a second or two (Dec 18, 2026: a longer banner could not be read in that
- * time and pushed the box around).
+ * time and pushed the box around). It does not fade or pulse: an opacity animation gives it a
+ * compositing layer, and the iPhone's compositor lost the message box's background beside this one.
  */
 export function VoiceCleanupLabel() {
   return (
     <div
       role="status"
-      className="pointer-events-none absolute -top-2.5 right-4 z-10 flex items-center gap-1.5 rounded-full border border-cc-primary/40 bg-cc-input-bg px-2 py-px text-[11px] font-medium text-cc-primary animate-[fadeIn_200ms_ease-out]"
+      className="pointer-events-none absolute -top-2.5 right-4 z-10 flex items-center gap-1.5 rounded-full border border-cc-primary/40 bg-cc-input-bg px-2 py-px text-[11px] font-medium text-cc-primary"
     >
-      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-cc-primary animate-pulse" />
+      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-cc-primary" />
       Cleaning up…
     </div>
   );
