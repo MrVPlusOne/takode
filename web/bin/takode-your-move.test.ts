@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatYourMoveList } from "./takode-your-move.js";
+import { formatClearedList, formatYourMoveList } from "./takode-your-move.js";
 
 describe("takode your-move", () => {
   it("lists each open mark on one line: leader, thread, how long it waited, the note and the result's link", () => {
@@ -55,5 +55,29 @@ describe("takode your-move", () => {
     expect(noted).toBe(
       "- #2957 · t-90 · waiting 1h: Decide on the grader (looks done: Sam in #evals: it goes into Monday's run)",
     );
+  });
+
+  it("lists cleared marks with when, the thread, who cleared each and why, for the briefing to report", () => {
+    const now = Date.UTC(2026, 11, 19, 18);
+    expect(
+      formatClearedList(
+        [
+          {
+            leaderNum: 2957,
+            leaderName: "Daily Leader",
+            thread: "t-590",
+            title: "Grader for coding QA",
+            note: "Decide on the grader",
+            clearedAt: now - 3 * 3_600_000,
+            clearedBy: "#3012 Scribe",
+            why: "Sam in #evals: the grader goes into Monday's run",
+          },
+        ],
+        now,
+      ),
+    ).toBe(
+      '- 3h ago · #2957 Daily Leader · t-590 "Grader for coding QA" (Decide on the grader): #3012 Scribe: Sam in #evals: the grader goes into Monday\'s run',
+    );
+    expect(formatClearedList([], now)).toBe("No Your move marks were cleared by agents.");
   });
 });

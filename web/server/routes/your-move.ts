@@ -1,7 +1,7 @@
 import type { Context, Hono } from "hono";
 import { threadStatusMessageIdHash } from "../../shared/thread-status-marker.js";
 import { threadAddress } from "../../shared/topic-thread-key.js";
-import type { YourMoveListEntry } from "../../shared/your-move.js";
+import type { YourMoveClearedEntry, YourMoveListEntry } from "../../shared/your-move.js";
 import {
   clearYourMoveByAgent,
   endYourMove,
@@ -147,7 +147,9 @@ export function registerYourMoveRoutes(api: Hono, ctx: RouteContext) {
       if (error instanceof YourMoveError) return c.json({ error: error.message }, 400);
       throw error;
     }
-    if (mark && auth.callerId !== owner.id) {
+    // The leader hears of another agent's clear; its own Scribe's clears are routine and cost it nothing.
+    const ownScribe = getTopicService()?.store.scribeSession(owner.id);
+    if (mark && auth.callerId !== owner.id && auth.callerId !== ownScribe) {
       getTopicService()?.noteYourMoveCleared(owner.id, {
         thread: address,
         title: threadTitle(owner, key),
@@ -191,6 +193,33 @@ export function registerYourMoveRoutes(api: Hono, ctx: RouteContext) {
     const { key, address, owner } = found;
     const mark = owner ? restoreYourMove(owner, key, deps) : null;
     return c.json({ ok: true, restored: !!mark, thread: address, ...(mark ? { note: mark.note } : {}) });
+  });
+
+  /**
+   * Marks agents cleared since `since` (ms), oldest first, with who cleared each and why: the daily
+   * briefing reports them so the user can have one restored (`takode your-move cleared`).
+   */
+  api.get("/your-move/cleared", (c) => {
+    const since = Number(c.req.query("since") ?? 0);
+    const entries: YourMoveClearedEntry[] = [];
+    for (const { info, session } of leaders()) {
+      const marks: Record<string, LeaderYourMove> = session.state.leaderYourMove ?? {};
+      for (const [key, mark] of Object.entries(marks)) {
+        if (mark.endedBy !== "agent" || !mark.clearedBy || !mark.endedAt || mark.endedAt < since) continue;
+        entries.push({
+          leaderNum: info.sessionNum ?? null,
+          leaderName: sessionNames.getName(info.sessionId) ?? info.name ?? "",
+          thread: threadAddress(key),
+          title: threadTitle(session, key),
+          note: mark.note,
+          clearedAt: mark.endedAt,
+          clearedBy: sessionLabel(mark.clearedBy.sessionId),
+          why: mark.clearedBy.why,
+        });
+      }
+    }
+    entries.sort((a, b) => a.clearedAt - b.clearedAt);
+    return c.json({ entries });
   });
 
   /** Every open mark across leaders, oldest first. */

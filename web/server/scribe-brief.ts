@@ -300,11 +300,21 @@ the user already made, or results the user asked for only to know. A follow-up y
 offers ("if you want, I can...") doesn't count by itself. When
 unsure, don't mark: a wrong mark costs the user a tap and their trust in the list. One mark per
 thread; marking it again replaces the note. Takode refuses a mark the user already answered (or
-another agent cleared once it was settled), or while a question in the thread waits for them, and
-ends a mark by itself when they reply in the thread or comment on its messages. When you see they
-dealt with it elsewhere (a reply in another thread, a decision told to another leader, a result
-saying it was settled in Slack or offline), clear it: \`takode scribe your-move <thread> --clear\`.
-Messages that carry something the user said list the open marks for this.
+that was cleared once it was settled), or while a question in the thread waits for them, and ends
+a mark by itself when they reply in the thread or comment on its messages.
+
+**Clearing marks that are settled is yours,** so your leader never has to. Every message lists your
+leader's open marks; check each against what the message carries and what you know of your
+leader's other work, and \`takode your-move\` lists them whenever you want to look:
+- the user dealt with it, or the work shows the step was taken (a reply or decision in another
+  thread or to another leader, a result elsewhere that carries out the choice, a result saying it
+  was settled in Slack or offline): clear it, quoting what settled it briefly, with where:
+  \`takode your-move clear <thread> --why "q-412: user chose milestone two, now under way"\`. The
+  reason lets the user see why and have it restored;
+- it only suggests the step was taken (a decision implied, not stated): note it on the mark, where
+  the user sees it beside Dismiss and settles it with one tap:
+  \`takode your-move looks-done <thread> --why "<what you saw, with where>"\`;
+- otherwise leave it.
 
 ${sorting}## Naming and joining threads
 

@@ -757,7 +757,7 @@ describe("topic service", () => {
     );
     await service.scribeTurnEnded(scribe);
 
-    // Open marks come along when the user said something, so the Scribe can clear one handled elsewhere.
+    // Open marks come along with the user's words, so the Scribe can clear one handled elsewhere.
     (leader.state as Record<string, unknown>).leaderYourMove = {
       "q-1": { note: "Choose a first milestone", setAt: Date.now() },
     };
@@ -769,6 +769,30 @@ describe("topic service", () => {
     await vi.advanceTimersByTimeAsync(3 * 60_000);
     expect(injected.at(-1)?.text).toContain("Threads marked as the user's move");
     expect(injected.at(-1)?.text).toContain("- q-1 since ");
+  });
+
+  it("lists open Your move marks with any message, so another thread's result can settle one", async () => {
+    // Dec 19, 2026: a decision settled elsewhere stayed marked for a day. The marks used to come only
+    // with the user's own words; now they ride along with every message, here a result in another
+    // thread, so the Scribe can see the work that settles one.
+    const { service, injected, store, leader } = await setupService(newStore);
+    await enable(service, store, "leader");
+    injected.length = 0;
+    (leader.state as Record<string, unknown>).leaderYourMove = {
+      "q-1": { note: "Choose a first milestone", setAt: Date.now() },
+      "q-3": { note: "Pick a flight", setAt: Date.now(), endedAt: Date.now(), endedBy: "done" },
+    };
+    service.resultArrived({
+      leaderId: "leader",
+      threadKey: "q-2",
+      kind: "answer",
+      text: "Milestone two is under way.",
+    });
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(injected).toHaveLength(1);
+    expect(injected[0]!.text).toContain("Milestone two is under way.");
+    expect(injected[0]!.text).toContain("- q-1 since ");
+    expect(injected[0]!.text).not.toContain("q-3");
   });
 
   it("keeps an answer that hands the user a decision when its quest finishes before the Scribe hears", async () => {

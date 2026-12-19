@@ -1,9 +1,9 @@
 /**
  * "Your move" marks on a leader's threads (see `shared/your-move.ts`): the Scribe sets one when a
  * result leaves the next step to the user, and it stays through reading until the user replies in
- * the thread or comments on its messages, taps Dismiss, or the Scribe or another agent clears it on
- * the user's word or clear evidence that the step was taken elsewhere (Slack, offline). Agents with
- * only suggestive evidence attach it to the mark instead ("looks done"), so Dismiss is one tap beside
+ * the thread or comments on its messages, taps Dismiss, or an agent clears it on the user's word, or
+ * the Scribe or a checking agent on clear evidence that the step was taken elsewhere (another thread,
+ * Slack, offline). On only suggestive evidence it attaches it to the mark instead ("looks done"), so Dismiss is one tap beside
  * it. Kept on the leader session, so it survives restarts; browsers get the open marks through the
  * leader tab projection.
  * Nothing here alerts the phone, sounds or touches Notify Me.

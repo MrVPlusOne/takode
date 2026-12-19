@@ -80,8 +80,13 @@ async function setup(options: { other?: boolean } = {}) {
     notifications: [],
   };
   const sessions: Record<string, any> = { leader, ...(options.other ? { other } : {}) };
-  const nums: Record<string, number> = { leader: 7, other: 9, briefer: 12 };
-  const names: Record<string, string> = { leader: "Daily Leader", other: "Fun Leader", briefer: "Briefing" };
+  const nums: Record<string, number> = { leader: 7, other: 9, briefer: 12, scribe: 13 };
+  const names: Record<string, string> = {
+    leader: "Daily Leader",
+    other: "Fun Leader",
+    briefer: "Briefing",
+    scribe: "Scribe",
+  };
   let caller: string | null = "scribe";
   const persisted = vi.fn();
   const ctx = {
@@ -114,8 +119,9 @@ async function setup(options: { other?: boolean } = {}) {
   const send = (path: string, body: object) =>
     app.request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const list = async () => (await (await app.request("/your-move")).json()).entries;
+  const cleared = async (since = 0) => (await (await app.request(`/your-move/cleared?since=${since}`)).json()).entries;
   setTopicService(service);
-  return { send, list, leader, other, service, persisted, setCaller: (id: string | null) => (caller = id) };
+  return { send, list, cleared, leader, other, service, persisted, setCaller: (id: string | null) => (caller = id) };
 }
 
 describe("Your move routes", () => {
@@ -270,6 +276,37 @@ describe("Your move routes", () => {
       noted: false,
       thread: "q-99",
     });
+  });
+
+  it("lets the leader's own Scribe clear a settled mark quietly, and lists cleared marks for the briefing", async () => {
+    // The Scribe owns clearing marks that other work settles, so its leader hears nothing of it (no
+    // extra workload). The briefing lists what agents cleared, with who and why, to offer restore;
+    // marks the user dismissed themselves are not listed.
+    const { send, list, cleared, leader, service } = await setup();
+    await send("/scribe/your-move", { thread: "q-12", note: "Choose a first game milestone" });
+    const before = Date.now();
+    const done = await send("/your-move/clear", {
+      thread: "q-12",
+      why: "q-14: user chose milestone two, now under way",
+    });
+    expect(await done.json()).toMatchObject({ cleared: true });
+    expect(await list()).toEqual([]);
+    expect(service.rideAlongNotes().take("leader")).toBeNull();
+    leader.state.leaderYourMove.main = { note: "Read the plan", setAt: 1, endedAt: before, endedBy: "done" };
+
+    expect(await cleared()).toEqual([
+      {
+        leaderNum: 7,
+        leaderName: "Daily Leader",
+        thread: "q-12",
+        title: "Game dev roadmap",
+        note: "Choose a first game milestone",
+        clearedAt: expect.any(Number),
+        clearedBy: "#13 Scribe",
+        why: "q-14: user chose milestone two, now under way",
+      },
+    ]);
+    expect(await cleared(Date.now() + 60_000)).toEqual([]);
   });
 
   it("needs a session, the user's words and, for a main thread two leaders marked, the leader", async () => {

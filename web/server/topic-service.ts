@@ -1015,6 +1015,8 @@ export class TopicService {
     const consolidate = await this.consolidation(leaderId, leader.space, ownQuests);
     // Threads with a new result: the Scribe rewrites each one's line from it.
     const results = this.store.resultsToLine(leaderId);
+    // The open Your move marks ride along with every message: what it carries may settle one.
+    const openMarks = this.openYourMoves(leaderId);
     // What else waits on the user without a current label: the Scribe labels it for the attention list.
     const asked = this.labelAsked.get(leaderId) ?? new Map<string, number>();
     const leaderSession = this.deps.getSession(leaderId);
@@ -1083,7 +1085,7 @@ export class TopicService {
           : {}),
         ...(joinChecks.length ? { joinChecks: this.joinCheckContent(leaderId, joinChecks) } : {}),
         ...(results.length ? { results: await this.resultContent(results), labelResults: labelling } : {}),
-        ...(userSpoke(topics, elsewhere) ? { yourMove: this.openYourMoves(leaderId) } : {}),
+        ...(openMarks.length ? { yourMove: openMarks } : {}),
         ...(labelAsks.content ? { waiting: labelAsks.content } : {}),
         rewritePages,
         ...(sendInstructions && instructions ? { instructions: instructions.text } : {}),
@@ -1757,8 +1759,8 @@ export class TopicService {
   }
 
   /**
-   * The leader's threads marked as the user's move, when the message also carries something the user
-   * said: they may have dealt with one in another thread, and the Scribe clears it then.
+   * The leader's threads marked as the user's move, with every message: its results, the user's words
+   * or other work may show the user settled one, and the Scribe clears it then.
    */
   private openYourMoves(leaderId: string): NonNullable<UpdateContent["yourMove"]> {
     const marks = this.deps.getSession(leaderId)?.state.leaderYourMove ?? {};
@@ -1787,11 +1789,6 @@ export class TopicService {
   private enabledLeadersIn(space: string): string[] {
     return this.store.enabledLeaderIds().filter((leaderId) => this.deps.getLeaderInfo(leaderId)?.space === space);
   }
-}
-
-/** Whether a message carries something the user said: their messages in its topics, or to other leaders. */
-function userSpoke(topics: ReadonlyArray<{ events: ReadonlyArray<{ kind: string }> }>, elsewhere: readonly unknown[]) {
-  return elsewhere.length > 0 || topics.some((topic) => topic.events.some((event) => event.kind === "message"));
 }
 
 /** Text compared for the quote check: no markdown, quotes or dashes of different shapes, or spacing. */

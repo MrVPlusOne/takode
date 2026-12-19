@@ -1,4 +1,4 @@
-import type { YourMoveListEntry } from "../shared/your-move.js";
+import type { YourMoveClearedEntry, YourMoveListEntry } from "../shared/your-move.js";
 import { parseActivityTime } from "./takode-activity.js";
 import { apiGet, apiPost, err, parseFlags } from "./takode-core.js";
 
@@ -6,49 +6,49 @@ export const YOUR_MOVE_HELP = `Usage: takode your-move [--older-than <duration>]
        takode your-move clear <q-N|t-N|main> --why "<the user's words, or the evidence>" [--leader <session>]
        takode your-move looks-done <q-N|t-N|main> --why "<the evidence>" [--leader <session>]
        takode your-move restore <q-N|t-N|main> [--leader <session>]
+       takode your-move cleared [--since <duration>] [--json]
 
 Threads whose next step is the user's ("Your move"), across every leader: a result
 the user asked for arrived (research, a brainstorm, an investigation they wanted in
 order to decide or continue), and they still have to read it and respond. Each
 leader's Scribe sets these marks; they end when the user replies there, comments on
-the result or taps Dismiss, or an agent clears one (see clear). Oldest first, one line
+the result or taps Dismiss, or when a mark is cleared (below). Oldest first, one line
 each with the Scribe's note and a link to the result.
 
   --older-than 1d   Only marks set at least this long ago (m, h or d)
   --json            Machine-readable entries
 
-clear: the user's step is settled, so clear its mark, on any leader's thread, without
-asking. Do it when the user told you the thread is done or needs no more reading, or
-when you see clear evidence outside Takode that the user took the step: their own
-Slack message, a colleague stating what the user decided, the decided work under way.
---why quotes the user's words or the evidence briefly, with its source ("Sam in #evals:
-after talking it over with the user, the grader goes into Monday's run"). Tell the
-user you cleared it and why. The mark keeps who cleared it and why, its leader hears
-of it, and its Scribe won't mark that result again.
+clear: the step is settled, so clear its mark, on any leader's thread. Any agent may
+when the user told it the thread is done or needs no more reading (--why quotes their
+words). Scribes, and agents whose job is checking (a daily briefing, a Slack checker),
+also clear on clear evidence the user took the step: other work that settles it, their
+own Slack message, a colleague stating what the user decided. --why quotes it briefly
+with who and where ("Sam in #evals: after talking it over with the user, the grader
+goes into Monday's run"). The mark keeps who cleared it and why, its leader hears of
+it (unless its own Scribe cleared it), and its Scribe won't mark that result again.
 
-looks-done: the evidence only suggests the step was taken (a colleague's update that
-implies a decision without stating it). It shows on the mark beside Dismiss, so the user
-settles it with one tap. Use it instead of leaving the evidence only in a report.
+looks-done: the evidence only suggests the step was taken (a decision implied, not
+stated). It shows on the mark beside Dismiss, so the user settles it with one tap.
 
 restore: undo, when the user says a mark was cleared wrongly; reopens it as it was.
 
+cleared: marks agents cleared, with who and why (--since 1d: in that window), so a
+briefing can tell the user and offer restore.
+
 Colleagues' messages only ever end or annotate a mark the user already had; they never
 create work. --leader is needed only when two leaders have the same thread (main)
-marked. Scribes set and clear marks with \`takode scribe your-move\`; setting one stays
-theirs.`;
+marked. Scribes set marks with \`takode scribe your-move\`; setting one stays theirs.`;
 
-/** `takode your-move`: the open marks across leaders, or `clear`, `looks-done` or `restore` one. */
+type YourMoveAction = "clear" | "looks-done" | "restore";
+const ACTIONS: readonly string[] = ["clear", "looks-done", "restore"];
+
+/** `takode your-move`: the open marks across leaders, the ones agents cleared, or an action on one. */
 export async function handleYourMove(base: string, args: string[]): Promise<void> {
-  if (args[0] === "clear" || args[0] === "looks-done" || args[0] === "restore") {
-    return actOnYourMove(base, args[0], args.slice(1));
-  }
+  if (ACTIONS.includes(args[0] ?? "")) return actOnYourMove(base, args[0] as YourMoveAction, args.slice(1));
+  if (args[0] === "cleared") return listCleared(base, args.slice(1));
   const flags = parseFlags(args);
   const now = Date.now();
-  const olderThan = flags["older-than"];
-  if (olderThan !== undefined && (typeof olderThan !== "string" || !/^\d+(\.\d+)?[mhd]$/.test(olderThan.trim()))) {
-    err("--older-than takes a duration such as 12h or 1d.");
-  }
-  const setBefore = typeof olderThan === "string" ? parseActivityTime(olderThan, now) : Infinity;
+  const setBefore = durationAgo(flags["older-than"], "--older-than", now);
   const { entries } = (await apiGet(base, "/your-move", { auth: "optional" })) as { entries: YourMoveListEntry[] };
   const shown = entries.filter((entry) => entry.setAt <= setBefore);
   if (flags.json === true) {
@@ -58,8 +58,31 @@ export async function handleYourMove(base: string, args: string[]): Promise<void
   console.log(formatYourMoveList(shown, now));
 }
 
-async function actOnYourMove(base: string, action: "clear" | "looks-done" | "restore", args: string[]): Promise<void> {
-  const why = action === "restore" ? "" : ' --why "<the user\'s words, or the evidence>"';
+async function listCleared(base: string, args: string[]): Promise<void> {
+  const flags = parseFlags(args);
+  const now = Date.now();
+  const since = flags.since === undefined ? 0 : durationAgo(flags.since, "--since", now);
+  const { entries } = (await apiGet(base, `/your-move/cleared?since=${since}`, { auth: "optional" })) as {
+    entries: YourMoveClearedEntry[];
+  };
+  if (flags.json === true) {
+    console.log(JSON.stringify(entries, null, 2));
+    return;
+  }
+  console.log(formatClearedList(entries, now));
+}
+
+/** The time `value` (a duration such as 12h or 1d) before `now`; Infinity when absent. */
+function durationAgo(value: unknown, flag: string, now: number): number {
+  if (value === undefined) return Infinity;
+  if (typeof value !== "string" || !/^\d+(\.\d+)?[mhd]$/.test(value.trim())) {
+    err(`${flag} takes a duration such as 12h or 1d.`);
+  }
+  return parseActivityTime(value as string, now);
+}
+
+async function actOnYourMove(base: string, action: YourMoveAction, args: string[]): Promise<void> {
+  const why = action === "restore" ? "" : ' --why "..."';
   const usage = `Usage: takode your-move ${action} <q-N|t-N|main>${why} [--leader <session>]`;
   const flags = parseFlags(args);
   const thread = args.find((arg, index) => !arg.startsWith("--") && !args[index - 1]?.startsWith("--"));
@@ -69,26 +92,24 @@ async function actOnYourMove(base: string, action: "clear" | "looks-done" | "res
     thread,
     ...(action !== "restore" ? { why: flags.why } : {}),
     ...(typeof flags.leader === "string" ? { leader: flags.leader } : {}),
-  })) as { cleared?: boolean; noted?: boolean; restored?: boolean; leader?: string; note?: string };
-  if (action === "clear") {
-    console.log(
-      result.cleared
-        ? `Cleared ${thread}'s Your move (${result.leader}'s thread).`
-        : `${thread} had no open Your move.`,
-    );
-  } else if (action === "looks-done") {
-    console.log(
-      result.noted
-        ? `Noted on ${thread}'s Your move (${result.leader}'s thread): the user sees it beside Dismiss.`
-        : `${thread} had no open Your move.`,
-    );
-  } else {
-    console.log(
-      result.restored
-        ? `Restored ${thread}'s Your move: ${result.note}`
-        : `${thread} has no cleared Your move to restore.`,
-    );
-  }
+  })) as {
+    cleared?: boolean;
+    noted?: boolean;
+    restored?: boolean;
+    leader?: string;
+    note?: string;
+  };
+  const none = `${thread} had no open Your move.`;
+  const outcome: Record<YourMoveAction, string> = {
+    clear: result.cleared ? `Cleared ${thread}'s Your move (${result.leader}'s thread).` : none,
+    "looks-done": result.noted
+      ? `Noted on ${thread}'s Your move (${result.leader}'s thread): the user sees it beside Dismiss.`
+      : none,
+    restore: result.restored
+      ? `Restored ${thread}'s Your move: ${result.note}`
+      : `${thread} has no cleared Your move to restore.`,
+  };
+  console.log(outcome[action]);
 }
 
 /** One line per mark: leader, thread and title, the note, how long it has waited, the link. */
@@ -117,4 +138,16 @@ export function waited(ms: number): string {
   if (hours < 1) return `${Math.max(1, Math.floor(ms / 60_000))}m`;
   if (hours < 48) return `${hours}h`;
   return `${Math.floor(hours / 24)}d`;
+}
+
+/** One line per cleared mark: when, leader, thread and title, the note, who cleared it and why. */
+export function formatClearedList(entries: readonly YourMoveClearedEntry[], now: number): string {
+  if (entries.length === 0) return "No Your move marks were cleared by agents.";
+  return entries
+    .map((entry) => {
+      const leader = `#${entry.leaderNum ?? "?"}${entry.leaderName ? ` ${entry.leaderName}` : ""}`;
+      const title = entry.title ? ` "${entry.title}"` : "";
+      return `- ${waited(now - entry.clearedAt)} ago · ${leader} · ${entry.thread}${title} (${entry.note}): ${entry.clearedBy}: ${entry.why}`;
+    })
+    .join("\n");
 }

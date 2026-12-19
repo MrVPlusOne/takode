@@ -53,8 +53,8 @@ export interface UpdateContent {
    */
   results?: Array<{ address: string; name: string; results: Array<{ kind: string; text: string; request?: string }> }>;
   /**
-   * The leader's threads marked as the user's move, listed when the message carries something the
-   * user said, so the Scribe can clear one the user dealt with in another thread.
+   * The leader's open Your move marks, with every message: the Scribe clears one when what the message
+   * carries (the user's words, another thread's result) shows the user settled it.
    */
   yourMove?: Array<{ address: string; note: string; setAt: number }>;
   /** The assistant order is on: the Scribe labels each thread with a new result too. */
@@ -208,7 +208,10 @@ export function updateMessage(
   }
   if (content.waiting) lines.push(...waitingLines(content.waiting));
   if (content.yourMove?.length) {
-    lines.push("", "Threads marked as the user's move (clear any the user has dealt with, here or elsewhere):");
+    lines.push(
+      "",
+      "Threads marked as the user's move (clear any that this message or other work shows the user settled):",
+    );
     for (const mark of content.yourMove) lines.push(`- ${mark.address} since ${shortTime(mark.setAt)}: ${mark.note}`);
   }
   return lines.join("\n");

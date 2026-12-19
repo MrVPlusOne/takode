@@ -73,7 +73,7 @@ describe("Scribe messages", () => {
     expect(text).toContain(
       '  In answer to the user\'s request: "Launch T7, then we pick the eval set together" ([message](session:7:2))',
     );
-    expect(text).toContain("clear any the user has dealt with, here or elsewhere):\n- t-8 since ");
+    expect(text).toContain("clear any that this message or other work shows the user settled):\n- t-8 since ");
     // Each part's heading is one line, not a paragraph of instructions.
     for (const line of text.split("\n")) expect(line.length).toBeLessThan(160);
   });

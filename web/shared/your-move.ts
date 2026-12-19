@@ -7,8 +7,8 @@ import { THREAD_STATUS_MESSAGE_ID_HASH_LENGTH, threadStatusMessageIdHash } from 
  * waits on it, so it is not a question, but reading it is not the end of it either. The leader's
  * Scribe sets the mark with a short note on what the user wanted to come back for; reading never
  * clears it. It ends when the user replies in the thread or comments on its messages, taps Dismiss, or
- * an agent clears it (`takode your-move clear`) on the user's word or clear evidence the step was
- * taken elsewhere, such as in Slack. Remind me later hides it until a time. It never alerts the phone
+ * an agent clears it on the user's word (`takode your-move clear`), or the Scribe (or a checking
+ * agent such as a daily briefing) on clear evidence the step was taken elsewhere. Remind me later hides it until a time. It never alerts the phone
  * and is not counted as something waiting.
  */
 export interface YourMoveMark {
@@ -27,7 +27,7 @@ export interface YourMoveMark {
   /** Set by Remind me later: hidden until then. */
   snoozedUntil?: number;
   /**
-   * Evidence an agent saw that the user may already have taken the step, quoted with its source
+   * Evidence the Scribe or a checking agent saw that the user may already have taken the step, quoted with its source
    * (`takode your-move looks-done`): shown beside Dismiss, so settling it is one tap.
    */
   looksDone?: string;
@@ -122,4 +122,19 @@ export interface YourMoveListEntry {
   looksDone?: string;
   /** The result's place in the leader's history, for a `session:N:index` link. */
   messageIndex?: number;
+}
+
+/** A mark an agent cleared, as `GET /your-move/cleared` lists it: for the briefing to report, so it can be restored. */
+export interface YourMoveClearedEntry {
+  leaderNum: number | null;
+  leaderName: string;
+  /** How the thread is written: `q-N`, `t-N` or `main`. */
+  thread: string;
+  title: string;
+  note: string;
+  clearedAt: number;
+  /** The agent that cleared it ("#3012 Scribe"). */
+  clearedBy: string;
+  /** Its reason: the user's words or the evidence, quoted. */
+  why: string;
 }
