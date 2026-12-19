@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
+import type { AttentionLane } from "../../shared/attention-order.js";
 import { useShallow } from "zustand/react/shallow";
 import { UI_LOG_ID_PATTERN } from "../../shared/ui-log.js";
 import { putOffAttentionItem } from "../api/attention.js";
@@ -76,6 +77,54 @@ export function attentionListOrder(attention: OrderedAttention & AttentionNaviga
       attention.goNext();
     },
   };
+}
+
+/**
+ * The assistant order as a list shows it while it stays open: each place keeps the lane and position
+ * it had when the list opened (or when it first appeared), so a label arriving meanwhile never moves
+ * a row under the user's finger; the next opening shows the current order. Its label still shows.
+ * Places that leave are dropped; new ones go after the place they follow in the current order.
+ */
+export function useHeldAttentionOrder(
+  order: AttentionListOrder | undefined,
+  items: readonly NextAttentionItem[],
+): { order: AttentionListOrder | undefined; items: readonly NextAttentionItem[] } {
+  const held = useRef<Map<string, { rank: number; lane: AttentionLane }> | null>(null);
+  return useMemo(() => {
+    if (order?.mode !== "assistant") {
+      held.current = null;
+      return { order, items };
+    }
+    const opening = !held.current;
+    const seen = held.current ?? new Map<string, { rank: number; lane: AttentionLane }>();
+    held.current = seen;
+    const ranks = new Map<string, number>();
+    let previous = -1;
+    for (const key of new Set(items.map(attentionPlaceKey))) {
+      let place = seen.get(key);
+      if (!place) {
+        // On opening, in order; later, just after the place it follows now, ahead of anything later.
+        place = {
+          rank: opening ? previous + 1 : previous + 1e-3,
+          lane: order.assistant.places.get(key)?.lane ?? "unsorted",
+        };
+        seen.set(key, place);
+      }
+      previous = place.rank;
+      ranks.set(key, place.rank);
+    }
+    const places = new Map(order.assistant.places);
+    for (const [key, place] of places) {
+      const lane = seen.get(key)?.lane;
+      if (lane) places.set(key, { ...place, lane });
+    }
+    const rank = (item: NextAttentionItem) => ranks.get(attentionPlaceKey(item)) ?? 0;
+    const sorted = items
+      .map((item, index) => ({ item, index }))
+      .sort((a, b) => rank(a.item) - rank(b.item) || a.index - b.index)
+      .map(({ item }) => item);
+    return { order: { ...order, assistant: { ...order.assistant, places } }, items: sorted };
+  }, [order, items]);
 }
 
 /**

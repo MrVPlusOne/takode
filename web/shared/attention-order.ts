@@ -13,10 +13,9 @@ import type { AttentionEffort, AttentionLabel, AttentionTriage, AttentionWaits }
  * 4. **Not sorted:** a fallback for places no Scribe labelled in time (or ever will: outside leaders),
  *    in today's order (by type).
  *
- * A Scribe labels a new place within a few minutes (its messages go 3 minutes after a burst of its
- * leader's activity, 10 at most), so until then a place sits where it most likely goes: a thread with
- * a new result in the lane of its last label, anything else among the recent arrivals at the top of
- * Quick. A Not now puts a place behind the rest of its lane until something new arrives in it.
+ * A Scribe labels a new place within seconds (a new question goes to it at once, new results within
+ * half a minute), so until then a place sits where it most likely goes: a thread with a new result in
+ * the lane of its last label, anything else among the recent arrivals at the top of Quick. A Not now puts a place behind the rest of its lane until something new arrives in it.
  * Reading never moves anything: a place's lane comes from its label and its age.
  */
 export type AttentionLane = "now" | "longest" | "quick" | "errand" | "think" | "unsorted";
@@ -79,6 +78,12 @@ export function attentionPlaceFacts(place: {
   kind: AttentionPlaceKind;
   since: number;
   arrivedAt: number;
+  /**
+   * When the newest result a label must cover arrived, when it differs from `arrivedAt`: a finished
+   * quest's notice comes a minute or two after the answer that holds the decision and changes nothing
+   * about it, so it only counts when nothing else is new.
+   */
+  resultAt?: number;
   triage?: AttentionTriage;
   noScribe?: boolean;
 }): AttentionPlaceFacts {
@@ -89,7 +94,7 @@ export function attentionPlaceFacts(place: {
     arrivedAt,
     ...(place.noScribe ? { noScribe: true } : {}),
     ...(triage?.label ? { label: triage.label } : {}),
-    ...(kind === "unread" || kind === "watched" ? { needsLabelThrough: arrivedAt } : {}),
+    ...(kind === "unread" || kind === "watched" ? { needsLabelThrough: place.resultAt ?? arrivedAt } : {}),
     ...(triage?.notNowAt !== undefined ? { notNowAt: triage.notNowAt } : {}),
     ...(kind === "urgent" || kind === "reminder" ? { pressing: true } : {}),
     section: TODAY_SECTION[kind],
@@ -147,8 +152,8 @@ const PASSED_GRACE_MS = 3_600_000;
 /** Arrivals this recent sort first in their lane, newest first. */
 const RECENT_MS = 30 * 60_000;
 /**
- * A place no Scribe labelled this long after it arrived goes to Not sorted. Labels come 3 to 5
- * minutes after an arrival, nearly all within 10 (the Scribe's messages wait at most 10 minutes).
+ * A place no Scribe labelled this long after it arrived goes to Not sorted: a Scribe that is busy,
+ * failing or paused. Labels normally come within a minute of an arrival.
  */
 export const LABEL_OVERDUE_MS = 15 * 60_000;
 

@@ -50,7 +50,7 @@ export function scribeLabelAsks(
   }
   const again: NonNullable<UpdateContent["waiting"]>["again"] = [];
   for (const item of requests.again) {
-    const key = `${item.ref} again: ${item.why}`;
+    const key = `${item.ref} again: ${item.why}${item.since !== undefined ? ` (${item.since})` : ""}`;
     if (!due(key)) continue;
     keys.push(key);
     const label = item.label;

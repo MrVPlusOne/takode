@@ -19,8 +19,15 @@ function question(id: string, threadKey: string, timestamp: number): GlobalNeeds
   return { sessionId: "leader", sessionName: "Leader", sessionNum: 7, notification };
 }
 
-function answer(id: string, threadKey: string, timestamp: number) {
-  const notification = { id, category: "review", timestamp, threadKey, done: false } as SessionNotification;
+function answer(id: string, threadKey: string, timestamp: number, unreadReason?: "quest-complete") {
+  const notification = {
+    id,
+    category: "review",
+    timestamp,
+    threadKey,
+    done: false,
+    ...(unreadReason ? { unreadReason } : {}),
+  } as SessionNotification;
   return { sessionId: "leader", threadKey, label: threadKey, timestamp, notification };
 }
 
@@ -96,5 +103,25 @@ describe("assistantAttentionOrder", () => {
       NOW,
     );
     expect([...assistant.places.values()]).toEqual([{ lane: "unsorted", since: NOW }]);
+  });
+
+  // A finished quest's notice comes a minute or two after the answer holding the decision: the
+  // answer's fresh label keeps its lane and step instead of the thread sorting as new again.
+  it("keeps a thread's label through a finished quest's notice after its answer", () => {
+    const byType = buildNextAttentionQueue({
+      needsInput: [],
+      notifyMe: [],
+      unread: [answer("n-2", "q-2", NOW - 3 * 60_000), answer("n-3", "q-2", NOW - 60_000, "quest-complete")],
+    });
+    const label = { effort: "think" as const, waits: "next" as const, step: "Read the report", at: NOW - 2 * 60_000 };
+    const assistant = assistantAttentionOrder(
+      byType,
+      leaders({ "q-2": { label: { ...label, through: NOW - 2 * 60_000 } } }),
+      NOW,
+    );
+    expect(assistant.places.get("thread:leader:q-2")).toMatchObject({
+      lane: "think",
+      label: { step: "Read the report" },
+    });
   });
 });

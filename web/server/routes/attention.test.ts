@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Hono } from "hono";
@@ -9,6 +9,7 @@ import { TopicService } from "../topic-service.js";
 import { createTopicRoutes, setTopicService } from "./topics.js";
 import { registerAttentionRoutes } from "./attention.js";
 import { _flushForTest, _resetForTest, updateSettings } from "../settings-manager.js";
+import { SCRIBE_LABEL_LOG_PATH, recordLabelLatency } from "../scribe-label-latency.js";
 
 /**
  * The assistant order over HTTP: a Scribe labels its leader's question and threads
@@ -140,6 +141,17 @@ describe("attention routes", () => {
       "think:n-1",
     ]);
     expect(after[0]).toMatchObject({ kind: "unread", thread: "q-8", title: "Eval sweep", sessionNum: 7 });
+    // Each saved label is logged with when its item arrived, for measuring label delays later; no
+    // Scribe message was out, so there is no send time.
+    await recordLabelLatency([]);
+    const logged = (await readFile(SCRIBE_LABEL_LOG_PATH, "utf-8"))
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(logged.slice(-2)).toEqual([
+      expect.objectContaining({ ref: "n-1", arrivedAt: expect.any(Number), sentAt: null }),
+      expect.objectContaining({ ref: "q-8", arrivedAt: expect.any(Number), sentAt: null }),
+    ]);
   });
 
   it("refuses malformed labels", async () => {
@@ -150,9 +162,9 @@ describe("attention routes", () => {
     expect(response.status).toBe(400);
   });
 
-  it("puts an item off from the browser and tells the Scribe after the second time", async () => {
+  it("puts an item off from the browser and tells the Scribe at once after the second time", async () => {
     const { send, leader, service } = await setup();
-    const activity = vi.spyOn(service, "leaderActivity");
+    const activity = vi.spyOn(service, "labelNow");
     const first = await send("/sessions/leader/attention/not-now", { ref: "q-8" });
     expect(await first.json()).toEqual({ ok: true, notNowCount: 1 });
     expect(activity).not.toHaveBeenCalled();

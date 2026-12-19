@@ -351,6 +351,48 @@ describe("GlobalAttentionMenu", () => {
     }
   });
 
+  // Labels now arrive within seconds, often while the list is open: rows keep their lanes and order
+  // until the list closes, so nothing moves under the user's finger; reopening shows the new order.
+  it("holds the assistant order while the list is open", () => {
+    useStore.setState({ assistantOrderEnabled: true });
+    const at = Date.now() - 60_000;
+    const marks = {
+      "q-12": { note: "Pick a milestone", setAt: at, messageId: "m-1" },
+      "q-13": { note: "Read the roadmap", setAt: at, messageId: "m-2" },
+    };
+    const label = (effort: "quick" | "think", step: string) => ({
+      label: { effort, waits: "next" as const, step, at },
+    });
+    const lanes = (list: HTMLElement) =>
+      ["Quick", "Think"].map((name) => {
+        const lane = within(list).queryByRole("region", { name: `${name}: waiting on you` });
+        return lane
+          ? within(lane)
+              .queryAllByTestId("your-move-note")
+              .map((note) => note.textContent)
+          : [];
+      });
+    try {
+      publishYourMove(marks, { "q-12": label("quick", "Say which"), "q-13": label("think", "Read it") });
+      render(<GlobalAttentionMenu />);
+      const pill = screen.getByRole("button", { name: "Everything that needs attention (2)" });
+      fireEvent.click(pill);
+      const list = screen.getByRole("dialog", { name: "Everything that needs attention" });
+      expect(lanes(list)).toEqual([["Say which"], ["Read it"]]);
+      // The Scribe relabels q-12 as think while the list is open: it stays put, its new step shows.
+      act(() => publishYourMove(marks, { "q-12": label("think", "Read first"), "q-13": label("think", "Read it") }));
+      expect(lanes(list)).toEqual([["Read first"], ["Read it"]]);
+      fireEvent.click(within(list).getByTestId("attention-list-close"));
+      fireEvent.click(pill);
+      expect(lanes(screen.getByRole("dialog", { name: "Everything that needs attention" }))).toEqual([
+        [],
+        expect.arrayContaining(["Read first", "Read it"]),
+      ]);
+    } finally {
+      useStore.setState({ assistantOrderEnabled: false });
+    }
+  });
+
   // Dec 11 deep brainstorm: a thread that is both unread and the user's move shows and counts once,
   // under Unread with a quiet Your move line. "Clear Your move" in its menu ends only the mark: a
   // wrong mark is fixed without marking unseen results read.

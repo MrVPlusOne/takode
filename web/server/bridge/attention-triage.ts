@@ -11,8 +11,11 @@ import {
   type AttentionTriage,
   type AttentionTriageLine,
 } from "../../shared/attention-triage.js";
+import { leaderMessageThreadKey } from "../../shared/leader-thread-response-routing.js";
 import { threadAddress } from "../../shared/topic-thread-key.js";
-import type { SessionNotification } from "../session-types.js";
+import { isRootAgentHistoryMessage } from "../root-agent-feed-message.js";
+import type { BoardRow, SessionNotification } from "../session-types.js";
+import { isActualHumanUserMessage } from "../user-message-classification.js";
 import { getUserVisibleSessionNotifications } from "./session-notification-controller.js";
 import { openYourMoveMarks, yourMoveKey } from "./your-move.js";
 
@@ -54,7 +57,7 @@ export function labelAttentionItems(
   const now = input.now ?? Date.now();
   const saved: string[] = [];
   const skipped: Array<{ ref: string; why: string }> = [];
-  const items: Record<string, AttentionTriage> = { ...session.state.leaderTriage };
+  const items: Record<string, StoredTriage> = { ...session.state.leaderTriage };
   for (const line of lines) {
     const key = triageKey(line.ref);
     if (!key) {
@@ -74,7 +77,7 @@ export function labelAttentionItems(
       ...(line.by !== undefined ? { by: line.by } : {}),
       ...(question ? {} : { through: Math.min(input.through, now) }),
     };
-    items[key] = { ...items[key], label };
+    items[key] = { ...items[key], label, board: boardFacts(session, key) };
     saved.push(line.ref);
   }
   if (saved.length) {
@@ -104,14 +107,18 @@ export function putOffAttentionItem(
   return triage;
 }
 
-/** The items for the leader tab projection: open questions and recent threads, newest first, bounded. */
+/**
+ * The items for the leader tab projection: open questions and recent threads, newest first, bounded.
+ * What the board said when each was labelled stays on the server.
+ */
 export function projectedAttentionTriage(session: SessionLike): Record<string, AttentionTriage> {
-  const items: Record<string, AttentionTriage> = session.state?.leaderTriage ?? {};
+  const items: Record<string, AttentionTriage & { board?: string }> = session.state?.leaderTriage ?? {};
   return Object.fromEntries(
     Object.entries(items)
       .filter(([key]) => !isQuestionTriageRef(key) || openQuestion(session, key))
       .sort(([, left], [, right]) => touchedAt(right) - touchedAt(left))
-      .slice(0, ATTENTION_TRIAGE_MAX_ITEMS),
+      .slice(0, ATTENTION_TRIAGE_MAX_ITEMS)
+      .map(([key, { board: _board, ...triage }]) => [key, triage]),
   );
 }
 
@@ -119,8 +126,12 @@ export function projectedAttentionTriage(session: SessionLike): Record<string, A
 export interface AttentionLabelRequests {
   /** Open questions, threads with an unread result and marked threads, none of them judged since. */
   unlabeled: Array<{ ref: string; what: string }>;
-  /** Items to label again: put off twice since their label, or past their stated time. */
-  again: Array<{ ref: string; why: string; label?: AttentionLabel }>;
+  /**
+   * Items to label again: put off twice since their label, past their stated time, a question whose
+   * thread got a new result or a message of the user's since, or one whose board links changed.
+   * `since` tells this occasion of a reason from an earlier one (a second result after the first).
+   */
+  again: Array<{ ref: string; why: string; label?: AttentionLabel; since?: number }>;
 }
 
 /**
@@ -133,25 +144,28 @@ export function attentionLabelRequests(
   exclude: ReadonlySet<string>,
   now = Date.now(),
 ): AttentionLabelRequests {
-  const items: Record<string, AttentionTriage> = session.state?.leaderTriage ?? {};
+  const items: Record<string, StoredTriage> = session.state?.leaderTriage ?? {};
   const unlabeled: AttentionLabelRequests["unlabeled"] = [];
   const again: AttentionLabelRequests["again"] = [];
   const seen = new Set<string>();
-  const consider = (key: string, ref: string, what: string, newestAt: number) => {
+  const consider = (key: string, ref: string, what: string, newestAt: number, news?: ThreadNews) => {
     if (seen.has(key) || exclude.has(ref)) return;
     seen.add(key);
     const triage = items[key];
     const label = triage?.label;
     if (!label || (label.through ?? label.at) < newestAt) return void unlabeled.push({ ref, what });
-    const why = againReason(triage, now);
-    if (why) again.push({ ref, why, label });
+    const reason = againReason(session, key, triage, now, news);
+    if (reason) again.push({ ref, ...reason, label });
   };
-  for (const notification of openQuestions(session)) {
+  const questions = openQuestions(session);
+  const threadNews = questionThreadNews(session, questions, items);
+  for (const notification of questions) {
     consider(
       notification.id,
       notification.id,
       `question in ${threadAddress(ownerThread(notification))}: ${notification.summary ?? ""}`,
       0,
+      threadNews.get(yourMoveKey(ownerThread(notification)) ?? ""),
     );
   }
   for (const notification of openResults(session)) {
@@ -166,13 +180,123 @@ export function attentionLabelRequests(
   return { unlabeled, again };
 }
 
-function againReason(triage: AttentionTriage, now: number): string | null {
+/** A triage entry as the server keeps it: with what the board said of the item when it was labelled. */
+type StoredTriage = AttentionTriage & { board?: string };
+
+/** What arrived in a question's thread: its newest result, and the user's newest message there. */
+interface ThreadNews {
+  resultAt: number;
+  userAt: number;
+}
+
+/**
+ * Of the refs a Scribe's message asked it to label, the ones it hasn't labelled since `since` that
+ * still need one: answered, read or relabelled items drop out, and a newer result goes with the
+ * next message instead.
+ */
+export function labelsLeft(session: SessionLike, refs: readonly string[], since: number): string[] {
+  const requests = attentionLabelRequests(session, new Set());
+  const needed = new Set([...requests.unlabeled, ...requests.again].map((item) => triageKey(item.ref)));
+  const items: Record<string, StoredTriage> = session.state?.leaderTriage ?? {};
+  return refs.filter((ref) => {
+    const key = triageKey(ref);
+    return !!key && needed.has(key) && (items[key]?.label?.at ?? 0) < since;
+  });
+}
+
+/**
+ * When the item a label judges arrived: a question when it was asked, a thread its newest unread
+ * result (the decision, not a finished quest's notice after it), else its Your move mark. Undefined
+ * when neither is open.
+ */
+export function labelArrivedAt(session: SessionLike, ref: string): number | undefined {
+  const key = triageKey(ref);
+  if (!key) return undefined;
+  if (isQuestionTriageRef(key)) return openQuestions(session).find((question) => question.id === key)?.timestamp;
+  return newestResultAt(session, key) || openYourMoveMarks(session)[key]?.setAt || undefined;
+}
+
+function againReason(
+  session: SessionLike,
+  key: string,
+  triage: StoredTriage,
+  now: number,
+  news: ThreadNews | undefined,
+): { why: string; since?: number } | null {
   const label = triage.label!;
   if ((triage.notNowCount ?? 0) >= RELABEL_AFTER_NOT_NOW && (triage.notNowAt ?? 0) > label.at) {
-    return `the user put it off ${triage.notNowCount} times`;
+    return { why: `the user put it off ${triage.notNowCount} times` };
   }
-  if (label.by !== undefined && label.by < now - PASSED_MS && label.at < label.by) return "its time has passed";
+  if (label.by !== undefined && label.by < now - PASSED_MS && label.at < label.by)
+    return { why: "its time has passed" };
+  // An open question's step can change without the question changing: a new overview arrives, or
+  // the user says something in its thread without answering it there.
+  if (news && news.resultAt > label.at) return { why: "a new result arrived in its thread", since: news.resultAt };
+  if (news && news.userAt > label.at) {
+    return { why: "the user wrote in its thread without answering it", since: news.userAt };
+  }
+  // Labels kept before the board was recorded with them are not compared.
+  const board = boardFacts(session, key);
+  if (triage.board !== undefined && triage.board !== board) {
+    return { why: "the board changed what it holds up", since: hashOf(board) };
+  }
   return null;
+}
+
+/**
+ * Per thread holding a labelled open question, what arrived there after the oldest of those labels:
+ * the newest result (a finished quest's notice only when nothing else came) and the user's newest
+ * message. Reads the history back only to that label.
+ */
+function questionThreadNews(
+  session: SessionLike,
+  questions: readonly SessionNotification[],
+  items: Readonly<Record<string, StoredTriage>>,
+): Map<string, ThreadNews> {
+  const news = new Map<string, ThreadNews>();
+  let oldest = Number.POSITIVE_INFINITY;
+  for (const question of questions) {
+    const labelAt = items[question.id]?.label?.at;
+    const key = yourMoveKey(ownerThread(question));
+    if (labelAt === undefined || !key) continue;
+    oldest = Math.min(oldest, labelAt);
+    news.set(key, { resultAt: newestResultAt(session, key, { read: true }), userAt: 0 });
+  }
+  if (!news.size) return news;
+  const history: unknown[] = session.messageHistory ?? [];
+  for (let index = history.length - 1; index >= 0; index -= 1) {
+    const message = history[index] as { timestamp?: unknown } | undefined;
+    if (typeof message?.timestamp === "number" && message.timestamp < oldest) break;
+    if (!message || !isRootAgentHistoryMessage(message as never) || !isActualHumanUserMessage(message as never))
+      continue;
+    const key = yourMoveKey(leaderMessageThreadKey(message as Parameters<typeof leaderMessageThreadKey>[0]));
+    const thread = key ? news.get(key) : undefined;
+    if (thread && typeof message.timestamp === "number") thread.userAt = Math.max(thread.userAt, message.timestamp);
+  }
+  return news;
+}
+
+/**
+ * What the leader's board says an item holds up, to notice when that changes: for a question, the
+ * quest it pauses or is open about; for a quest's thread, the quests its row waits for.
+ */
+function boardFacts(session: SessionLike, key: string): string {
+  const rows: BoardRow[] = session.board?.values ? [...(session.board.values() as Iterable<BoardRow>)] : [];
+  if (isQuestionTriageRef(key)) {
+    const blocking = rows.find((row) => row.waitForInput?.includes(key));
+    if (blocking) return `pauses ${blocking.questId}`;
+    const open = rows.find((row) => row.openQuestions?.includes(key));
+    return open ? `open in ${open.questId}` : "";
+  }
+  const row = rows.find((candidate) => candidate.questId === key);
+  return row?.waitFor?.length ? `waits for ${[...row.waitFor].sort().join(", ")}` : "";
+}
+
+/** A number for a text, to tell one board state from another in the once-a-day ask guard. */
+function hashOf(text: string): number {
+  let hash = 0;
+  for (let index = 0; index < text.length; index += 1) hash = (hash * 31 + text.charCodeAt(index)) | 0;
+  return hash;
 }
 
 function openQuestions(session: SessionLike): SessionNotification[] {
@@ -194,12 +318,27 @@ function openResults(session: SessionLike): SessionNotification[] {
   );
 }
 
-function newestResultAt(session: SessionLike, key: string): number {
+/**
+ * When the thread's newest unread result arrived (read ones too with `read`: a glance at a new
+ * overview doesn't settle the question it bears on), for whether a label covers it. A finished
+ * quest's notice counts only when nothing else is unread: it follows the answer that holds the
+ * decision a minute or two later and changes nothing about it (`shared/attention-order.ts`).
+ */
+function newestResultAt(session: SessionLike, key: string, options: { read?: boolean } = {}): number {
   let newest = 0;
-  for (const notification of openResults(session)) {
-    if (yourMoveKey(ownerThread(notification)) === key) newest = Math.max(newest, notification.timestamp);
+  let newestCompletion = 0;
+  const results = options.read
+    ? ((session.notifications ?? []) as SessionNotification[]).filter(
+        (notification) => notification.category === "review",
+      )
+    : openResults(session);
+  for (const notification of results) {
+    if (yourMoveKey(ownerThread(notification)) !== key) continue;
+    if (notification.unreadReason === "quest-complete")
+      newestCompletion = Math.max(newestCompletion, notification.timestamp);
+    else newest = Math.max(newest, notification.timestamp);
   }
-  return newest;
+  return newest || newestCompletion;
 }
 
 function ownerThread(notification: SessionNotification): string {

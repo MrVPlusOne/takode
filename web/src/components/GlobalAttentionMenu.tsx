@@ -5,7 +5,7 @@ import { createPortal } from "./conversation-portal.js";
 import { useGlobalNeedsInputEntries } from "../hooks/useGlobalNeedsInputEntries.js";
 import { useAttentionCue } from "../utils/attention-cue.js";
 import { useNextAttention, useTrackedNotifyMeEntries } from "../hooks/useNextAttention.js";
-import { attentionListOrder, useRecordAssistantOrder } from "../hooks/useOrderedAttention.js";
+import { attentionListOrder, useHeldAttentionOrder, useRecordAssistantOrder } from "../hooks/useOrderedAttention.js";
 import { useStore } from "../store.js";
 import { useAttentionThreadTitles, type AttentionThreadTitles } from "../hooks/useAttentionThreadTitles.js";
 import { useShallow } from "zustand/react/shallow";
@@ -248,7 +248,7 @@ export function AttentionListPill({
  * renders in place for the Playground.
  */
 export function AttentionListPanel({
-  items,
+  items: liveItems,
   nextKey,
   nextPosition,
   trigger,
@@ -261,7 +261,7 @@ export function AttentionListPanel({
   sessionsOverride,
   threadsOverride,
   inline = false,
-  order,
+  order: liveOrder,
 }: {
   items: readonly NextAttentionItem[];
   nextKey: string | null;
@@ -290,6 +290,8 @@ export function AttentionListPanel({
   /** The order switch and, in the assistant order, its lanes and Not now. Without it, today's sections. */
   order?: AttentionListOrder;
 }) {
+  // Rows keep their places while the list is open; labels that arrive meanwhile apply next time.
+  const { items, order } = useHeldAttentionOrder(liveOrder, liveItems);
   const panelRef = useRef<HTMLDivElement>(null);
   const sdkSessions = useStore((s) => s.sdkSessions);
   const titledItems = useMemo(

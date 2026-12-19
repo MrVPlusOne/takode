@@ -1,18 +1,21 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   attentionLabelRequests,
+  labelArrivedAt,
   labelAttentionItems,
+  labelsLeft,
   projectedAttentionTriage,
   putOffAttentionItem,
 } from "./attention-triage.js";
 
-// A leader session as the triage code reads it: its state, questions, unread results and marks.
+// A leader session as the triage code reads it: its state, questions, unread results, marks and board.
 function leader() {
   return {
     id: "leader",
     state: { isOrchestrator: true } as Record<string, any>,
     notifications: [] as any[],
     messageHistory: [] as any[],
+    board: new Map<string, any>(),
   };
 }
 
@@ -28,7 +31,13 @@ function question(session: ReturnType<typeof leader>, id: string, threadKey: str
   });
 }
 
-function unread(session: ReturnType<typeof leader>, id: string, threadKey: string, timestamp: number) {
+function unread(
+  session: ReturnType<typeof leader>,
+  id: string,
+  threadKey: string,
+  timestamp: number,
+  unreadReason: "answer" | "quest-complete" = "answer",
+) {
   session.notifications.push({
     id,
     category: "review",
@@ -37,7 +46,7 @@ function unread(session: ReturnType<typeof leader>, id: string, threadKey: strin
     messageId: `m-${id}`,
     threadKey,
     questId: threadKey,
-    unreadReason: "answer",
+    unreadReason,
     done: false,
   });
 }
@@ -104,5 +113,71 @@ describe("attention triage", () => {
     const again = attentionLabelRequests(session, new Set(["q-2"]), 10_000);
     expect(again.unlabeled.map((item) => item.ref)).toEqual(["n-1", "q-4"]);
     expect(again.again).toEqual([expect.objectContaining({ ref: "q-3", why: "the user put it off 2 times" })]);
+  });
+
+  // A finished quest's notice follows the answer holding the decision by a minute or two: it must
+  // not make that answer's fresh label stale (its step would vanish right after arriving). Alone, it
+  // is still news to label.
+  it("lets a finished quest's notice leave the answer's label current", () => {
+    const session = leader();
+    unread(session, "n-2", "q-2", 3_000);
+    labelAttentionItems(session, [line("q-2")], { through: 3_500, now: 3_600 }, deps());
+    unread(session, "n-3", "q-2", 4_000, "quest-complete");
+    expect(attentionLabelRequests(session, new Set(), 10_000).unlabeled).toEqual([]);
+    unread(session, "n-4", "q-9", 4_000, "quest-complete");
+    expect(attentionLabelRequests(session, new Set(), 10_000).unlabeled.map((item) => item.ref)).toEqual(["q-9"]);
+  });
+
+  // An open question's step can change while the question stays open: a new overview arrives (read
+  // or not), the user says something in its thread without answering it, or the board stops (or
+  // starts) pausing work on it. Each asks once per occasion.
+  it("asks to label an open question again when its thread or the board moves on", () => {
+    const session = leader();
+    question(session, "n-1", "q-1");
+    session.board.set("q-1", { questId: "q-1", createdAt: 0, waitForInput: ["n-1"] });
+    labelAttentionItems(session, [line("n-1")], { through: 2_000, now: 2_000 }, deps());
+    expect(attentionLabelRequests(session, new Set(), 2_500).again).toEqual([]);
+
+    unread(session, "n-2", "q-1", 3_000);
+    session.notifications[1].done = true;
+    expect(attentionLabelRequests(session, new Set(), 3_500).again).toEqual([
+      expect.objectContaining({ ref: "n-1", why: "a new result arrived in its thread", since: 3_000 }),
+    ]);
+    labelAttentionItems(session, [line("n-1")], { through: 4_000, now: 4_000 }, deps());
+
+    session.messageHistory.push({
+      type: "user_message",
+      content: "I haven't read the reports yet",
+      timestamp: 5_000,
+      threadRefs: [{ threadKey: "q-1", questId: "q-1", source: "explicit", attachedAt: 5_000 }],
+    });
+    expect(attentionLabelRequests(session, new Set(), 5_500).again).toEqual([
+      expect.objectContaining({ ref: "n-1", why: "the user wrote in its thread without answering it" }),
+    ]);
+    labelAttentionItems(session, [line("n-1")], { through: 6_000, now: 6_000 }, deps());
+
+    // The leader ends the checkpoint by hand: the question stays open but no longer pauses work.
+    session.board.set("q-1", { questId: "q-1", createdAt: 0, openQuestions: ["n-1"] });
+    expect(attentionLabelRequests(session, new Set(), 7_000).again).toEqual([
+      expect.objectContaining({ ref: "n-1", why: "the board changed what it holds up" }),
+    ]);
+    // What the board said stays on the server.
+    expect(projectedAttentionTriage(session)["n-1"]).not.toHaveProperty("board");
+  });
+
+  // After a Scribe's turn: which items its message asked it to label still have no label from it.
+  it("tells which asked labels are still missing, and when each item arrived", () => {
+    const session = leader();
+    question(session, "n-1", "q-1", 1_000);
+    unread(session, "n-2", "q-2", 1_500);
+    unread(session, "n-3", "q-3", 1_500);
+    labelAttentionItems(session, [line("q-3")], { through: 2_000, now: 2_500 }, deps());
+    expect(labelsLeft(session, ["n-1", "q-2", "q-3"], 2_000)).toEqual(["n-1", "q-2"]);
+    // Read meanwhile: it no longer needs one.
+    session.notifications[1].done = true;
+    expect(labelsLeft(session, ["n-1", "q-2", "q-3"], 2_000)).toEqual(["n-1"]);
+    expect(labelArrivedAt(session, "n-1")).toBe(1_000);
+    expect(labelArrivedAt(session, "q-3")).toBe(1_500);
+    expect(labelArrivedAt(session, "q-404")).toBeUndefined();
   });
 });

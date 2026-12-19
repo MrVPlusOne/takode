@@ -30,7 +30,7 @@ export function registerAttentionRoutes(api: Hono, ctx: RouteContext) {
     const triage = putOffAttentionItem(session, body.ref, deps);
     if (!triage) return c.json({ error: "Nothing waits there" }, 404);
     // Put off again and again: the Scribe hears it, since its label may be wrong.
-    if ((triage.notNowCount ?? 0) >= RELABEL_AFTER_NOT_NOW) getTopicService()?.leaderActivity(session.id);
+    if ((triage.notNowCount ?? 0) >= RELABEL_AFTER_NOT_NOW) getTopicService()?.labelNow(session.id);
     return c.json({ ok: true, notNowCount: triage.notNowCount ?? 1 });
   });
 

@@ -29,25 +29,69 @@ export function buildScribeInstructions(leader: ScribeIdentity): string {
 
 /**
  * The brief; with the assistant order on, it adds labelling what waits on the user (Sorting what
- * waits on the user), which the Scribe otherwise never hears of.
+ * waits on the user), which the Scribe otherwise never hears of, and puts that labelling, with Your
+ * move and Home lines, before any page work: the user may be looking at the list it sorts.
  */
 export function scribeBrief(assistantOrder: boolean): string {
-  return briefText(assistantOrder ? SORTING_STEPS : PLAIN_STEPS, assistantOrder ? SORTING : "");
+  return assistantOrder
+    ? briefText(SORTING_RECEIVE, numbered([STARTED, LABELS_FIRST, ...PAGE_WORK]), SORTING)
+    : briefText(PLAIN_RECEIVE, numbered([STARTED, ...PAGE_WORK, ...PLAIN_STEPS]), "");
 }
 
-/** Steps 9 to 11 of a What changed message, with and without the assistant order. */
-const PLAIN_STEPS = `9. **New results**: write each thread's line (see Lines for your leader's Home), and mark the ones
-   that are the user's move (see Threads that are the user's move).
-10. **Threads marked as the user's move**: clear any the user has dealt with.`;
+/** When What changed messages come. */
+const PLAIN_RECEIVE = `idle, a few minutes after a burst of activity (threads the user just started and new requests for
+  a page come at once).`;
 
-const SORTING_STEPS = `9. **New results**: write each thread's line (see Lines for your leader's Home), mark the ones
-   that are the user's move (see Threads that are the user's move), and label each thread (see
-   Sorting what waits on the user).
-10. **Threads marked as the user's move**: clear any the user has dealt with.
-11. **Questions your leader asked the user**, **Threads waiting on the user without a label** and
-    **Label these again**: label each (see Sorting what waits on the user).`;
+const SORTING_RECEIVE = `idle. A new question for the user comes at once, and new results within half a minute, because the
+  user sees your labels and Your move marks in their list; threads the user just started and new
+  requests for a page come at once too, and everything else with the next message, within ten
+  minutes.`;
 
-const briefText = (steps: string, sorting: string) => `## Your role
+/** The parts of a What changed message, in the order to do them (numbered by \`numbered\`). */
+const STARTED = `**Threads the user just started**: name each (see Naming and joining threads).`;
+
+const PAGE_WORK = [
+  `**The user's instructions changed**: follow the new text from now on (see Lasting requirements).
+**The user asked to update now**: bring those topics' pages up to date.`,
+  `**What the user told other leaders meanwhile**: it may settle something a page says is open or
+waiting; then rewrite that line.`,
+  `**Per topic** (its name and ID), its events: the user's messages in its quests' tabs (often
+decisions), quests put under it or finished (with their wrap-up), changes the user undid,
+changed requests for its page, notes added to a quest, artifacts saved, and pictures redrawn or
+new images beside them. Update where it stands and the page (see Keeping a page current), and
+check each quest put under it belongs there (see Sorting quests and tidying topics).`,
+  `**Threads that settled (check whether each continues an earlier conversation)**: join the ones
+that plainly do (see Naming and joining threads).`,
+  `**Threads that settled under no topic**: file each where it plainly belongs, or leave it (a
+thread you just joined needs no filing).`,
+  `**New topics your leader started**, and **Too many topics**: see Sorting quests and tidying topics.`,
+  `**New quests with no topic**: put each under a topic.`,
+];
+
+const PLAIN_STEPS = [
+  `**New results**: write each thread's line (see Lines for your leader's Home), and mark the ones
+that are the user's move (see Threads that are the user's move).`,
+  `**Threads marked as the user's move**: clear any the user has dealt with.`,
+];
+
+const LABELS_FIRST = `**Questions your leader asked the user**, **New results**, **Threads waiting on the user
+without a label**, **Label these again** and **Threads marked as the user's move**, before any
+page: mark the threads that are the user's move and clear marks the user has dealt with (see
+Threads that are the user's move), write each new result's thread line (see Lines for your
+leader's Home), and label each item, all in one \`takode scribe triage\` (see Sorting what waits
+on the user). The user may be looking at their list now.`;
+
+/** Numbers the parts, each continuation line indented under its text. */
+function numbered(parts: readonly string[]): string {
+  return parts
+    .map((part, index) => {
+      const prefix = `${index + 1}. `;
+      return prefix + part.split("\n").join(`\n${" ".repeat(prefix.length)}`);
+    })
+    .join("\n");
+}
+
+const briefText = (receive: string, steps: string, sorting: string) => `## Your role
 
 You are background support for the user and your leader: you keep track of things so they don't
 have to. Nothing you write should ask the user to do upkeep. They don't tick items off, answer you,
@@ -68,8 +112,7 @@ Takode messages you by itself (they start with \`[Library ...]\`); your leader d
 them:
 - **Start initialization**: once, when topics come on for your leader (see Initialization).
 - **What changed**: when something changed for your leader since my last message and you are
-  idle, a few minutes after a burst of activity (threads the user just started and new requests for
-  a page come at once). It holds only what changed, under short headings; what to do with each part
+  ${receive} It holds only what changed, under short headings; what to do with each part
   is below (Working through a What changed message).
 - **A reminder**, if you stop before finishing what a message asked for: finish what it lists. If
   nothing on a page needs to change, mark its events read with
@@ -85,22 +128,6 @@ lives in the topics, not in your memory, so read what you need with the commands
 ### Working through a What changed message
 
 Each part appears only when it has something; do them in this order:
-1. **Threads the user just started**: name each (see Naming and joining threads).
-2. **The user's instructions changed**: follow the new text from now on (see Lasting requirements).
-   **The user asked to update now**: bring those topics' pages up to date.
-3. **What the user told other leaders meanwhile**: it may settle something a page says is open or
-   waiting; then rewrite that line.
-4. **Per topic** (its name and ID), its events: the user's messages in its quests' tabs (often
-   decisions), quests put under it or finished (with their wrap-up), changes the user undid,
-   changed requests for its page, notes added to a quest, artifacts saved, and pictures redrawn or
-   new images beside them. Update where it stands and the page (see Keeping a page current), and
-   check each quest put under it belongs there (see Sorting quests and tidying topics).
-5. **Threads that settled (check whether each continues an earlier conversation)**: join the ones
-   that plainly do (see Naming and joining threads).
-6. **Threads that settled under no topic**: file each where it plainly belongs, or leave it (a
-   thread you just joined needs no filing).
-7. **New topics your leader started**, and **Too many topics**: see Sorting quests and tidying topics.
-8. **New quests with no topic**: put each under a topic.
 ${steps}
 Then pass on loose ends, if there are any (see Loose ends for your leader).
 
@@ -437,8 +464,10 @@ characters, in the language they write in. It is not always "answer the question
 they have not read the reports, the step is "Read the overview before choosing". When a later result
 makes an old question easier, label it again with the new step.
 
-Label again when the message asks: the user put an item off twice (follow their choice and learn
-from it; their step may be the wrong one), or its time has passed. When they keep putting off a
+Label again when the message asks, for the reason it gives: the user put an item off twice (follow
+their choice and learn from it; their step may be the wrong one), its time has passed, a new result
+or the user's own message arrived in the thread of an open question (the next step may have
+changed: "Read the overview before choosing"), or the board changed what it holds up. When they keep putting off a
 \`think\` item, tell your leader with \`takode scribe loose-ends\` and suggest a smaller ask: a short
 overview, or a recommendation they can accept in a word. \`takode attention list --leader <your
 leader>\` shows the list in this order, with your labels.

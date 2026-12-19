@@ -1,11 +1,12 @@
 import { threadInteractionTimes } from "./topic-interaction.js";
 import { questsOfThread } from "./thread-requests.js";
 import { threadAddress, topicIdOfViewKey } from "../shared/topic-thread-key.js";
-import type { BrowserIncomingMessage, SessionNotification } from "./session-types.js";
+import type { BoardRow, BrowserIncomingMessage, SessionNotification } from "./session-types.js";
 import type { LeaderYourMove } from "./bridge/your-move.js";
 import type { AttentionTriage } from "../shared/attention-triage.js";
 import { headAndTail, historyMessageText } from "./history-text.js";
 import { scribeLabelAsks } from "./scribe-attention.js";
+import { labelsLeft } from "./bridge/attention-triage.js";
 import type { QuestFeedbackEntry, QuestmasterTask } from "./quest-types.js";
 import { leaderMessageThreadKey } from "../shared/leader-thread-response-routing.js";
 import { isActualHumanUserMessage } from "./user-message-classification.js";
@@ -58,6 +59,8 @@ export interface TopicSessionLike {
     leaderYourMove?: Record<string, LeaderYourMove>;
     leaderTriage?: Record<string, AttentionTriage>;
   };
+  /** The leader's work board, by quest. */
+  board?: Map<string, BoardRow>;
 }
 
 export interface TopicLeaderInfo {
@@ -129,8 +132,12 @@ export const PAGE_FORMAT = 9;
 
 export type DeliveryResult = "sent" | "nothing" | "waiting" | "paused" | "busy" | "off";
 
-/** How urgent an event kind is for its Scribe (see `TopicService.schedule`). */
-type EventTiming = "ride" | "user" | "leader" | "now";
+/**
+ * How urgent an event kind is for its Scribe (see `TopicService.schedule`): "label" (a new question
+ * or a second Not now) and "result" (a new answer, report or finished quest) differ from "leader"
+ * only while the assistant order is on.
+ */
+type EventTiming = "ride" | "user" | "leader" | "result" | "label" | "now";
 
 /** The user's own page actions ride along; their other actions and the leader's activity are scheduled. */
 /**
@@ -184,6 +191,11 @@ const RESULT_HEAD_CHARS = 400;
 const RESULT_TAIL_CHARS = 1000;
 /** No waiting event waits longer than this. */
 const MAX_WAIT_MS = 10 * 60_000;
+/**
+ * With the assistant order on, a new result goes this long after the first result waiting, so a
+ * report and the answer that points at it are judged together; later ones never push it back.
+ */
+const RESULT_WINDOW_MS = 30_000;
 /** The user's messages to other leaders go to a Scribe from this far back, the first time. */
 const ELSEWHERE_FIRST_MS = 24 * 60 * 60_000;
 /** At most this many of them go with one message, newest kept. */
@@ -222,6 +234,8 @@ interface Delivery {
   reminded: boolean;
   /** New threads it asked the Scribe to name. */
   unnamed?: string[];
+  /** What it asked the Scribe to label (refs), with the assistant order on. */
+  labels?: string[];
 }
 
 /** How a Scribe's turn ended: an interrupted or failed turn did not do what it was asked. */
@@ -259,6 +273,10 @@ export class TopicService {
   /** Per leader: when its waiting events are due to go, and when the first of them came. */
   private dueAt = new Map<string, number>();
   private firstPendingAt = new Map<string, number>();
+  /** Per leader, with the assistant order on: its board's links as last seen (`boardChanged`). */
+  private boardLinks = new Map<string, string>();
+  /** Per leader, with the assistant order on: when the first result waiting came (`RESULT_WINDOW_MS`). */
+  private firstResultAt = new Map<string, number>();
   private dueTimers = new Map<string, ReturnType<typeof setTimeout>>();
   /** Per leader: deliveries run one at a time, so two events never send two messages. */
   private chains = new Map<string, Promise<unknown>>();
@@ -309,6 +327,9 @@ export class TopicService {
     const history = session.messageHistory;
     const start = Math.min(this.store.cursorFor(sessionId) ?? history.length, history.length);
     let recorded = false;
+    // With the assistant order on, the user's message may change an open question's next step, and
+    // a changed board what a question holds up: either has the Scribe look again with its next message.
+    let relabel = this.boardChanged(sessionId, session);
     for (let index = start; index < history.length; index += 1) {
       const message = history[index];
       if (!message || !isRootAgentHistoryMessage(message)) continue;
@@ -317,6 +338,7 @@ export class TopicService {
         if (message.type === "assistant") this.noteLeaderWroteInThread(message, sessionId);
         continue;
       }
+      relabel = true;
       const threadKey = leaderMessageThreadKey(message as Parameters<typeof leaderMessageThreadKey>[0]);
       const handle = topicIdOfViewKey(threadKey);
       const topic = threadKey.startsWith("q-")
@@ -324,30 +346,92 @@ export class TopicService {
         : handle
           ? this.store.resolveHandle(handle)
           : undefined;
+      // A quest's thread under no topic yet: its messages become events when it is filed (`questFiled`).
       if (!topic) continue;
-      // A comment-only message has its words in its comments.
-      const text = formatAnnotatedMessage(
-        typeof message.content === "string" ? message.content : "",
-        "annotations" in message ? message.annotations : undefined,
-      );
-      this.store.addEvent(topic.id, {
-        at: typeof message.timestamp === "number" ? message.timestamp : this.now(),
-        kind: "message",
-        leaderId: sessionId,
-        ...(handle ? {} : { questId: threadKey }),
-        sessionId,
-        messageIndex: index,
-        text: excerpt(text),
-      });
+      this.store.addEvent(topic.id, this.messageEvent(message, index, sessionId, handle ? null : threadKey));
       recorded = true;
     }
     this.store.setCursor(sessionId, history.length);
     void this.store.flush();
-    if (!recorded) return;
+    if (!recorded) {
+      if (relabel && this.deps.assistantOrder?.()) this.schedule(sessionId, "user");
+      return;
+    }
     // A thread the user just started goes to the Scribe at once, to be named while the leader
     // answers (Jiayi, Nov 1), instead of waiting out the usual pause; other news waits for it.
     if (this.store.threadsToName(sessionId).length) this.changed(sessionId);
     else this.schedule(sessionId, "user");
+  }
+
+  /**
+   * Whether the leader's board links changed since its last save seen here (what each row waits for,
+   * its questions to the user), with the assistant order on. The first look only records them.
+   */
+  private boardChanged(leaderId: string, session: TopicSessionLike): boolean {
+    if (!this.deps.assistantOrder?.()) return false;
+    const rows = session.board;
+    const links = rows?.values
+      ? [...rows.values()]
+          .map((row) =>
+            [row.questId, row.waitFor?.join(","), row.waitForInput?.join(","), row.openQuestions?.join(",")].join("|"),
+          )
+          .sort()
+          .join("\n")
+      : "";
+    const before = this.boardLinks.get(leaderId);
+    this.boardLinks.set(leaderId, links);
+    return before !== undefined && before !== links;
+  }
+
+  /** The user's message in a thread as an event of its topic (`questId` for a quest's thread). */
+  private messageEvent(message: BrowserIncomingMessage, index: number, sessionId: string, questId: string | null) {
+    // A comment-only message has its words in its comments.
+    const text = formatAnnotatedMessage(
+      "content" in message && typeof message.content === "string" ? message.content : "",
+      "annotations" in message ? message.annotations : undefined,
+    );
+    const at = (message as { timestamp?: unknown }).timestamp;
+    return {
+      at: typeof at === "number" ? at : this.now(),
+      kind: "message" as const,
+      leaderId: sessionId,
+      ...(questId ? { questId } : {}),
+      sessionId,
+      messageIndex: index,
+      text: excerpt(text),
+    };
+  }
+
+  /**
+   * A quest was put under a topic: the user's messages in its thread since it was created, which
+   * were no topic's events while it had none, become events of its topic now. Filing can wait for
+   * the Scribe's next message, so without this a decision made meanwhile would never reach the page.
+   */
+  questFiled(quest: { questId: string; createdAt?: number }, leaderId: string | undefined): void {
+    if (!leaderId || !this.store.loaded || !this.store.isLeaderEnabled(leaderId)) return;
+    const topic = this.store.topicOfQuest(quest.questId);
+    const history = this.deps.getSession(leaderId)?.messageHistory;
+    if (!topic || !history) return;
+    const recorded = new Set(
+      this.store
+        .detail(topic.id)
+        .events.filter((event) => event.kind === "message" && event.sessionId === leaderId)
+        .map((event) => event.messageIndex),
+    );
+    // Later messages are read as they come (`sessionSaved`), now that the quest has a topic.
+    const end = Math.min(this.store.cursorFor(leaderId) ?? history.length, history.length);
+    const found: Array<ReturnType<TopicService["messageEvent"]>> = [];
+    for (let index = end - 1; index >= 0; index -= 1) {
+      const message = history[index];
+      const at = (message as { timestamp?: unknown } | undefined)?.timestamp;
+      if (typeof at === "number" && at < (quest.createdAt ?? 0)) break;
+      if (!message || recorded.has(index) || !isRootAgentHistoryMessage(message) || !isActualHumanUserMessage(message))
+        continue;
+      if (leaderMessageThreadKey(message as Parameters<typeof leaderMessageThreadKey>[0]) !== quest.questId) continue;
+      found.push(this.messageEvent(message, index, leaderId, quest.questId));
+    }
+    for (const event of found.reverse()) this.store.addEvent(topic.id, event);
+    if (found.length) void this.store.flush();
   }
 
   private noteLeaderWroteInThread(message: unknown, sessionId: string): void {
@@ -365,7 +449,8 @@ export class TopicService {
     if (!leaderId || !this.store.isLeaderEnabled(leaderId)) return;
     const topic = this.store.topicOfQuest(quest.questId);
     if (!topic) {
-      if (quest.status !== "done") this.changed(leaderId);
+      // Finished or not, a quest under no topic is filed with the Scribe's next message.
+      this.changed(leaderId);
       return;
     }
     this.noteResolutions(topic.id, leaderId, quest);
@@ -510,11 +595,12 @@ export class TopicService {
   }
 
   /**
-   * When the message the leader's Scribe is working from was sent: its labels judge the results it
-   * listed, not ones that arrived since. Undefined while it works from none.
+   * When the message the leader's Scribe is working from was first sent: its labels judge the results
+   * it listed, not ones that arrived since, also when a reminder or the same message again follows.
+   * Undefined while it works from none.
    */
   scribeMessageSentAt(leaderId: string): number | undefined {
-    return this.awaiting.get(leaderId)?.sentAt;
+    return this.awaiting.get(leaderId)?.askedAt;
   }
 
   /** The leader's Scribe joined a thread onto an earlier conversation: the leader hears with its next delivery. */
@@ -618,7 +704,7 @@ export class TopicService {
       ...(request ? { request } : {}),
     });
     void this.store.flush();
-    this.schedule(result.leaderId, "leader");
+    this.schedule(result.leaderId, "result");
   }
 
   /**
@@ -641,27 +727,28 @@ export class TopicService {
   }
 
   /**
-   * The leader asked the user a question: its Scribe labels what answering takes, for the order of
-   * the Needs attention list, with its next message (as promptly as other news from the leader).
+   * The leader asked the user a question, or the user put an item off a second time: its Scribe
+   * labels what answering takes, or whether the step can be made smaller, at once, for the order of
+   * the Needs attention list.
    */
-  questionArrived(leaderId: string): void {
+  labelNow(leaderId: string): void {
     if (!this.deps.assistantOrder?.()) return;
-    if (this.store.loaded && this.store.isLeaderEnabled(leaderId)) this.schedule(leaderId, "leader");
+    if (this.store.loaded && this.store.isLeaderEnabled(leaderId)) this.schedule(leaderId, "label");
   }
 
   /**
    * The assistant order was turned on, or the server started with it on: every leader's Scribe is
    * woken once with everything of its leader that waits on the user without a label. Otherwise only
    * new questions wake a Scribe and unlabelled threads ride along with its next message, so a quiet
-   * leader's backlog would stay unsorted until that leader has news. Paced like other leader news,
-   * which also leaves Scribes restarting for the new brief time to come back.
+   * leader's backlog would stay unsorted until that leader has news. Paced like a new result, which
+   * also leaves Scribes restarting for the new brief time to come back.
    */
   labelBacklog(): void {
     if (!this.deps.assistantOrder?.() || !this.store.loaded) return;
     for (const leader of this.deps.listLeaders()) {
       if (leader.archived || !this.store.isLeaderEnabled(leader.sessionId)) continue;
       this.backlog.add(leader.sessionId);
-      this.schedule(leader.sessionId, "leader");
+      this.schedule(leader.sessionId, "result");
     }
   }
 
@@ -753,14 +840,33 @@ export class TopicService {
    * When new events go to the Scribe. Events that rarely change a page ("ride") wait for the next
    * message, and new requests for a page go at once. The others, the user's and the leader's alike,
    * wait for a pause of DEBOUNCE_MS, so a burst becomes one message; none waits longer than MAX_WAIT_MS.
+   *
+   * With the assistant order on, the user may be looking at the list the labels sort, so each kind
+   * has its own deadline and the earliest wins; a later event never pushes it back: a new question or
+   * a second Not now goes at once, a new result RESULT_WINDOW_MS after the first result waiting, and
+   * everything else with the next message, MAX_WAIT_MS after the first of it at most. A Scribe's turn
+   * takes seconds; the wait was what made labels slow.
    */
   private schedule(leaderId: string, timing: EventTiming): void {
     if (timing === "ride" || !this.store.isLeaderEnabled(leaderId)) return;
     const now = this.now();
     if (timing === "now") return this.setDue(leaderId, now, false);
+    if (this.deps.assistantOrder?.()) return this.scheduleByDeadline(leaderId, timing, now);
     const first = this.firstPendingAt.get(leaderId) ?? now;
     this.firstPendingAt.set(leaderId, first);
     this.setDue(leaderId, Math.min(now + DEBOUNCE_MS, first + MAX_WAIT_MS), true);
+  }
+
+  private scheduleByDeadline(leaderId: string, timing: Exclude<EventTiming, "ride" | "now">, now: number): void {
+    if (timing === "label") return this.setDue(leaderId, now, false);
+    if (timing === "result") {
+      const first = this.firstResultAt.get(leaderId) ?? now;
+      this.firstResultAt.set(leaderId, first);
+      return this.setDue(leaderId, first + RESULT_WINDOW_MS, false);
+    }
+    const first = this.firstPendingAt.get(leaderId) ?? now;
+    this.firstPendingAt.set(leaderId, first);
+    this.setDue(leaderId, first + MAX_WAIT_MS, false);
   }
 
   /**
@@ -890,9 +996,8 @@ export class TopicService {
       return topic ? [topic.name] : [];
     });
     const told = this.store.questsTold(leaderId);
-    const unsorted = recent.filter(
-      (quest) => quest.status !== "done" && !this.store.topicOfQuest(quest.questId) && !told.has(quest.questId),
-    );
+    // A quest that finished before the Scribe heard of it is filed too, or its page would never list it.
+    const unsorted = recent.filter((quest) => !this.store.topicOfQuest(quest.questId) && !told.has(quest.questId));
     // Threads that settled under no topic: the Scribe files them where they belong, now.
     const settledThreads = this.store.settledUnfiledThreads(leaderId);
     // Threads the user just started: the Scribe names them at once.
@@ -917,16 +1022,20 @@ export class TopicService {
         : { keys: [] };
     // Events alone wait until they are due, and the user's own page actions only ride along.
     // A rewrite request the Scribe stopped on (its leader was told) waits for the next real update.
-    const urgent =
-      forcedNames.length > 0 ||
+    // With the assistant order on, filing and tidying wait for the next message like other events,
+    // so the Scribe's turns go to what the user may be looking at (`schedule`).
+    const tidying =
       unsorted.length > 0 ||
       settledThreads.length > 0 ||
-      newThreads.length > 0 ||
       joinChecks.length > 0 ||
-      (rewritePages && !this.stalled.has(leaderId)) ||
-      (sendInstructions && !!instructions) ||
       newTopics.length > 0 ||
       !!consolidate;
+    const urgent =
+      forcedNames.length > 0 ||
+      newThreads.length > 0 ||
+      (rewritePages && !this.stalled.has(leaderId)) ||
+      (sendInstructions && !!instructions) ||
+      (tidying && !labelling);
     if (!urgent) {
       // Events that only ride along go too when the user has their page open (`pageViewed`).
       const viewed = this.viewed.get(leaderId);
@@ -938,9 +1047,14 @@ export class TopicService {
       const labelNews =
         !!labelAsks.content &&
         (this.backlog.has(leaderId) || labelAsks.content.questions.length > 0 || labelAsks.content.again.length > 0);
-      if (!news && !results.length && !labelNews) {
+      if (!news && !results.length && !labelNews && !tidying) {
         this.backlog.delete(leaderId);
         return this.nothingDue(leaderId);
+      }
+      // Tidying found here (a quest without a topic, a thread that settled) has no deadline yet.
+      if (tidying && !this.dueAt.has(leaderId)) {
+        this.schedule(leaderId, "leader");
+        return "waiting";
       }
       if ((this.dueAt.get(leaderId) ?? 0) > this.now()) return "waiting";
     }
@@ -1021,6 +1135,7 @@ export class TopicService {
       topics: names,
       reminded: false,
       unnamed: newThreads.map((thread) => thread.key),
+      ...(labelling ? { labels: labelRefs(labelAsks.content, results) } : {}),
     });
     return this.sent();
   }
@@ -1086,6 +1201,7 @@ export class TopicService {
   private clearDue(leaderId: string): void {
     this.dueAt.delete(leaderId);
     this.firstPendingAt.delete(leaderId);
+    this.firstResultAt.delete(leaderId);
     clearTimeout(this.dueTimers.get(leaderId));
     this.dueTimers.delete(leaderId);
   }
@@ -1130,8 +1246,11 @@ export class TopicService {
     this.retryTimers.delete(leaderId);
     if (delivery) {
       const left = await this.workLeft(leaderId, delivery);
-      const retry = reminderMessage(left);
-      if (left.length && !delivery.reminded && this.deps.inject(sessionId, retry)) {
+      // Labels it skipped get one reminder with the rest; after that they are no reason to tell its
+      // leader: the list keeps such an item at the top of Quick, then under Not sorted.
+      const labels = delivery.reminded ? [] : this.labelsLeft(leaderId, delivery);
+      const retry = reminderMessage([...labels, ...left]);
+      if ((labels.length || left.length) && !delivery.reminded && this.deps.inject(sessionId, retry)) {
         this.awaiting.set(leaderId, { ...delivery, sentAt: this.now(), reminded: true });
         this.deps.broadcastChanged();
         return;
@@ -1253,6 +1372,14 @@ export class TopicService {
         : [];
     });
     return unnamed.concat(this.pageWorkLeft(leader.space, leaderId, delivery));
+  }
+
+  /** Items the message asked the Scribe to label that still have no label from it. */
+  private labelsLeft(leaderId: string, delivery: Delivery): string[] {
+    const session = this.deps.getSession(leaderId);
+    if (!delivery.labels?.length || !session || !this.deps.assistantOrder?.()) return [];
+    const left = labelsLeft(session, delivery.labels, delivery.askedAt);
+    return left.length ? [`no label yet (\`takode scribe triage\`): ${left.join(", ")}`] : [];
   }
 
   private pageWorkLeft(space: string, leaderId: string, delivery: Delivery): string[] {
@@ -1682,6 +1809,12 @@ function excerpt(text: string, limit = EXCERPT_CHARS): string {
 }
 
 /** A thread's ref in labels and in the Scribe's message: its address (`q-N`, `t-N`). */
+/** Everything a message asks its Scribe to label: its new results' threads and what it lists to label. */
+function labelRefs(waiting: UpdateContent["waiting"], results: ReadonlyArray<{ key: string }>): string[] {
+  const listed = waiting ? [...waiting.questions, ...waiting.threads, ...waiting.again].map((item) => item.ref) : [];
+  return [...new Set([...results.map((result) => resultRef(result.key)), ...listed])];
+}
+
 function resultRef(key: string): string {
   return /^q-\d+$/.test(key) ? key : threadAddress(key);
 }

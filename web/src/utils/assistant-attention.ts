@@ -76,6 +76,7 @@ export function assistantAttentionOrder(
     {
       since: number;
       arrivedAt: number;
+      resultAt?: number;
       kind: AttentionPlaceKind;
       ref?: AssistantPlace["ref"];
       triage?: AttentionTriage;
@@ -84,11 +85,16 @@ export function assistantAttentionOrder(
   for (const [key, items] of groups) {
     const first = items[0]!;
     const times = items.map(itemTime);
+    // A finished quest's notice doesn't make the answer before it new again (`attentionPlaceFacts`).
+    const results = items
+      .filter((item) => !("notification" in item) || item.notification?.unreadReason !== "quest-complete")
+      .map(itemTime);
     const ref = leaders.has(first.sessionId) ? triageRef(first) : undefined;
     const triage = ref ? leaders.triage(first.sessionId, ref) : undefined;
     placeInfo.set(key, {
       since: Math.min(...times, ...(first.yourMove ? [first.yourMove.setAt] : [])),
       arrivedAt: Math.max(...times),
+      ...(results.length && results.length < times.length ? { resultAt: Math.max(...results) } : {}),
       kind: placeKind(first),
       ...(ref ? { ref: { sessionId: first.sessionId, ref } } : {}),
       ...(triage ? { triage } : {}),

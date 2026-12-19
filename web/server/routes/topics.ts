@@ -1,5 +1,6 @@
 import { endYourMove, setYourMove, YourMoveError } from "../bridge/your-move.js";
-import { labelAttentionItems } from "../bridge/attention-triage.js";
+import { labelArrivedAt, labelAttentionItems } from "../bridge/attention-triage.js";
+import { recordLabelLatency } from "../scribe-label-latency.js";
 import {
   ATTENTION_EFFORTS,
   ATTENTION_STEP_MAX_LENGTH,
@@ -251,6 +252,7 @@ export function createTopicRoutes(ctx: RouteContext, service: () => TopicService
       });
       // A thread the quest was started from, under no topic yet, follows it there.
       svc.store.threadFollowsQuest(startedFromThread(quest), result.topic.id);
+      svc.questFiled(quest, questLeader);
       if (questLeader) svc.leaderActivity(questLeader);
       // A leader (or its worker) starting a topic: the leader's Scribe checks it is distinct enough.
       if (result.created && callerId && !scribeLeader(svc, callerId) && questLeader) {
@@ -401,7 +403,10 @@ export function createTopicRoutes(ctx: RouteContext, service: () => TopicService
               space,
               byAgent,
             );
-      for (const quest of found) svc.store.threadFollowsQuest(startedFromThread(quest), moved.id);
+      for (const quest of found) {
+        svc.store.threadFollowsQuest(startedFromThread(quest), moved.id);
+        svc.questFiled(quest, (quest as { leaderSessionId?: string }).leaderSessionId);
+      }
       return moved;
     }),
   );
@@ -750,8 +755,20 @@ export function createTopicRoutes(ctx: RouteContext, service: () => TopicService
         );
       }
       const deps = { persistSession: () => ctx.wsBridge.persistSessionById(leader.id) };
-      const through = svc.scribeMessageSentAt(leader.id) ?? Date.now();
-      return labelAttentionItems(leader, lines, { through }, deps);
+      const sentAt = svc.scribeMessageSentAt(leader.id);
+      const now = Date.now();
+      const arrivals = new Map<string, number | undefined>(
+        lines.map((line: { ref: string }) => [line.ref, labelArrivedAt(leader, line.ref)]),
+      );
+      const result = labelAttentionItems(leader, lines, { through: sentAt ?? now, now }, deps);
+      void recordLabelLatency(
+        result.saved.map((ref) => {
+          const arrivedAt = arrivals.get(ref) ?? null;
+          const asked = sentAt !== undefined && (arrivedAt === null || arrivedAt <= sentAt);
+          return { leaderId: leader.id, ref, arrivedAt, sentAt: asked ? sentAt : null, savedAt: now };
+        }),
+      );
+      return result;
     }),
   );
 

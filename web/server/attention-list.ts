@@ -34,6 +34,8 @@ interface Place {
   entry: Omit<AttentionListEntry, "lane" | "label">;
   key: string;
   arrivedAt: number;
+  /** Its newest result other than a finished quest's notice (`attentionPlaceFacts`). */
+  resultAt?: number;
   triage?: AttentionTriage;
 }
 
@@ -48,6 +50,7 @@ export function buildAttentionList(sessions: readonly AttentionListSession[], no
         kind: place.entry.kind,
         since: place.entry.since,
         arrivedAt: place.arrivedAt,
+        ...(place.resultAt !== undefined ? { resultAt: place.resultAt } : {}),
         ...(place.triage ? { triage: place.triage } : {}),
         noScribe: place.entry.ref === null,
       }),
@@ -90,11 +93,12 @@ function sessionPlaces(source: AttentionListSession, now: number): Place[] {
   }
   if (!isLeader) return places;
 
-  const threadPlace = (thread: string, kind: AttentionPlaceKind, at: number) => {
+  const threadPlace = (thread: string, kind: AttentionPlaceKind, at: number, completion = false) => {
     const existing = threadPlaces.get(thread);
     if (existing) {
       existing.entry.since = Math.min(existing.entry.since, at);
       existing.arrivedAt = Math.max(existing.arrivedAt, at);
+      if (!completion) existing.resultAt = Math.max(existing.resultAt ?? 0, at);
       return;
     }
     const place: Place = {
@@ -109,6 +113,7 @@ function sessionPlaces(source: AttentionListSession, now: number): Place[] {
         ...notNow(triage[thread]),
       },
       arrivedAt: at,
+      ...(completion ? {} : { resultAt: at }),
       ...(triage[thread] ? { triage: triage[thread] } : {}),
     };
     threadPlaces.set(thread, place);
@@ -133,7 +138,9 @@ function sessionPlaces(source: AttentionListSession, now: number): Place[] {
       });
       continue;
     }
-    if (!questionThreads.has(thread)) threadPlace(thread, "unread", notification.timestamp);
+    if (!questionThreads.has(thread)) {
+      threadPlace(thread, "unread", notification.timestamp, notification.unreadReason === "quest-complete");
+    }
   }
   for (const [rawKey, monitor] of Object.entries(session.state?.threadMonitoring?.threads ?? {}) as Array<
     [string, { pending?: { timestamp: number; reminder?: boolean } | null }]

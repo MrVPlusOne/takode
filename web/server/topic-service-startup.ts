@@ -173,7 +173,7 @@ export async function startLibraryTopics(input: {
   // Every new unread result in a leader's thread: its Scribe rewrites that thread's news line.
   setLeaderUnreadResultListener((result) => service.resultArrived(result));
   // Every new question a leader asks the user: its Scribe labels it for the attention list.
-  setLeaderQuestionListener((leaderId) => service.questionArrived(leaderId));
+  setLeaderQuestionListener((leaderId) => service.labelNow(leaderId));
   // Topic conversations ask the store which quests a topic holds, live, so a quest moving to
   // another topic moves between their views at once.
   setTopicViewSource({
