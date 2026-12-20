@@ -399,7 +399,7 @@ describe("SidebarThreadsMode in the assistant order", () => {
       within(list)
         .getAllByTestId("threads-mode-lane")
         .map((label) => label.textContent),
-    ).toEqual(["Now", "New", "FYI · 有空再看"]);
+    ).toEqual(["Now", "New", "FYI"]);
     // The Scribe's step is q-2's second line; a done quest that is the user's move doesn't look idle.
     expect(within(rows[0]!).getByTestId("threads-mode-line").textContent).toBe("Reply to Feng");
     expect(within(rows[0]!).getByTestId("threads-mode-step-mark")).toBeTruthy();

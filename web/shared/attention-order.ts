@@ -42,7 +42,7 @@ export const ATTENTION_LANE_TITLE: Record<AttentionLane, string> = {
   think: "Think",
   later: "Later",
   waiting: "Waiting on agents",
-  fyi: "FYI · 有空再看",
+  fyi: "FYI",
 };
 
 /** One place of the list (a question, a thread, a watched result) as the assistant order needs it. */

@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import type { AttentionLane } from "../../../shared/attention-order.js";
+import { ATTENTION_LANES, type AttentionLane } from "../../../shared/attention-order.js";
 import type { AssistantPlace } from "../../utils/assistant-attention.js";
 import type { WaitingThread } from "../../utils/attention-threads.js";
 import type { NextAttentionItem } from "../../utils/next-attention.js";
@@ -100,27 +100,58 @@ export function useHeldThreadEntries<Row extends { key: string }>(
 }
 
 /**
- * `entries` with the row of the thread the user has open (`openKey`) kept where it stood when they
- * opened it, lane included, until they leave it: reading its results or putting it off never moves
- * the row under them while they are in it.
+ * `entries` with the row of the thread the user has open (`openKey`) kept in the lane it had when they
+ * opened it, at the same place within that lane, until they leave it: reading its results or putting
+ * it off never moves the row under them while they are in it. It stays inside its lane's run, so the
+ * lane's name shows once: pinning it at its old index in the whole list put it among another lane's
+ * rows once the rows above it changed, and the list showed its lane's name a second time there (Jiayi,
+ * Dec 20: two "FYI" groups). Other rows coming and going can still shift it.
  */
 export function useOpenRowHeld<Row extends { key: string }>(
   entries: ThreadListEntry<Row>[],
   openKey: string | null,
 ): ThreadListEntry<Row>[] {
-  const pinned = useRef<{ key: string; index: number; lane: AttentionLane } | null>(null);
+  const pinned = useRef<{ key: string; rank: number; lane: AttentionLane } | null>(null);
   if (pinned.current?.key !== openKey) {
     // Where it stands as the user opens it; the row they leave goes back to its own place.
     const index = openKey ? entries.findIndex((entry) => entry.row.key === openKey) : -1;
     const lane = index >= 0 ? entries[index]!.lane : undefined;
+    const rank = lane ? entries.slice(0, index).filter((entry) => entry.lane === lane).length : 0;
     // Only a row something waits in can move under the user; until the list knows it (still loading), none is held.
-    pinned.current = openKey && lane ? { key: openKey, index, lane } : null;
+    pinned.current = openKey && lane ? { key: openKey, rank, lane } : null;
   }
   const pin = pinned.current;
   const at = pin ? entries.findIndex((entry) => entry.row.key === pin.key) : -1;
   if (!pin || at < 0) return entries;
   const { lane: _lane, ...live } = entries[at]!;
-  const result = entries.filter((_, index) => index !== at);
-  result.splice(Math.min(pin.index, result.length), 0, { ...live, lane: pin.lane });
+  return placeInLane(
+    entries.filter((_, index) => index !== at),
+    { ...live, lane: pin.lane },
+    pin.rank,
+  );
+}
+
+/**
+ * `entries` with `entry` put into its lane's run at `rank` (or the run's end); with no run of that
+ * lane left, where the lane comes in the lane order, before the rows nothing waits in.
+ */
+function placeInLane<Row>(
+  entries: ThreadListEntry<Row>[],
+  entry: ThreadListEntry<Row> & { lane: AttentionLane },
+  rank: number,
+): ThreadListEntry<Row>[] {
+  const order = (lane: AttentionLane | undefined) => (lane ? ATTENTION_LANES.indexOf(lane) : ATTENTION_LANES.length);
+  const run = entries.flatMap((candidate, index) => (candidate.lane === entry.lane ? [index] : []));
+  const at =
+    run.length > 0
+      ? rank < run.length
+        ? run[rank]!
+        : run[run.length - 1]! + 1
+      : (() => {
+          const after = entries.findIndex((candidate) => order(candidate.lane) > order(entry.lane));
+          return after < 0 ? entries.length : after;
+        })();
+  const result = [...entries];
+  result.splice(at, 0, entry);
   return result;
 }

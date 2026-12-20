@@ -150,4 +150,34 @@ describe("useOpenRowHeld", () => {
     rerender({ entries: after, open: "q-2" });
     expect(result.current.map((item) => item.row.key)).toEqual(["q-2", "q-3", "q-1"]);
   });
+
+  // Jiayi (Dec 20): the open thread's row, held at its old index in the whole list, ended up among
+  // Think's rows once a row above it left, and the list named its FYI group a second time there.
+  it("keeps the open row inside its own lane's run, so each lane is named once", () => {
+    const entry = (key: string, lane?: AssistantPlace["lane"]): ThreadListEntry<Row> => ({
+      row: row(key),
+      ...(lane ? { lane } : {}),
+    });
+    const before = [entry("q-1", "new"), entry("q-2", "errand"), entry("q-3", "fyi"), entry("q-4", "think")];
+    const { result, rerender } = renderHook(({ entries, open }) => useOpenRowHeld(entries, open), {
+      initialProps: { entries: before, open: "q-3" as string | null },
+    });
+    // q-1 is answered and q-4 moves up into Think; q-5 arrives in FYI.
+    const after = [entry("q-2", "errand"), entry("q-4", "think"), entry("q-5", "fyi"), entry("q-3", "fyi")];
+    rerender({ entries: after, open: "q-3" });
+    expect(result.current.map((item) => [item.row.key, item.lane])).toEqual([
+      ["q-2", "errand"],
+      ["q-4", "think"],
+      // First in FYI, as when opened, not at index 2 between Errands and Think.
+      ["q-3", "fyi"],
+      ["q-5", "fyi"],
+    ]);
+    // Its lane emptied of other rows: it goes where FYI comes in the lane order, before rows nothing waits in.
+    rerender({ entries: [entry("q-2", "errand"), entry("q-3", "quick"), entry("q-9")], open: "q-3" });
+    expect(result.current.map((item) => [item.row.key, item.lane ?? null])).toEqual([
+      ["q-2", "errand"],
+      ["q-3", "fyi"],
+      ["q-9", null],
+    ]);
+  });
 });
