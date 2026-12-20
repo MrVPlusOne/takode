@@ -509,11 +509,17 @@ export function PlaygroundNextAttentionSection() {
               ))}
             </div>
           </Card>
-          <Card label="Your move at the bottom of a thread, in the Ready chip's place: the Scribe's note, evidence an agent saw that it looks done, Dismiss on the chip, and a menu with Dismiss and Remind me later; snoozed, it says when it comes back">
+          <Card label="Your move at the bottom of a thread, in the Ready chip's place: the Scribe's note, then its actions together at the end (with the Assistant Order setting, Not now and Bring to top beside Dismiss; on a phone they wrap under the note), evidence an agent saw that it looks done, and a menu with Dismiss and Remind me later; snoozed, it says when it comes back">
             <div className="max-w-xl space-y-4">
               <TurnThreadStatusFooter
                 statuses={[readyStatus("q-3518", "Roadmap drafted; pick the first milestone")]}
-                yourMove={{ sessionId: "playground-attention-leader", threadKey: "q-3518", mark: YOUR_MOVE.shown[0]! }}
+                yourMove={{
+                  sessionId: "playground-attention-leader",
+                  threadKey: "q-3518",
+                  mark: YOUR_MOVE.shown[0]!,
+                  // As with the Assistant Order setting on: Not now and Bring to top beside Dismiss.
+                  standingPreview: { inLater: false, lookedAt: true },
+                }}
                 currentThreadKey="q-3518"
               />
               <TurnThreadStatusFooter

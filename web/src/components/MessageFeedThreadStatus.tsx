@@ -5,12 +5,15 @@ import { isAllThreadsKey, normalizeThreadKey } from "../utils/thread-projection.
 import { WaitingWorkerPreview, type WaitingWorkerTarget } from "./WaitingWorkerPreview.js";
 import type { YourMoveMark } from "../../shared/your-move.js";
 import { YourMoveStatusChip } from "./YourMoveRows.js";
+import type { AskStanding } from "./AttentionLaterControl.js";
 
 /** The thread's open Your move mark, as its feed footer shows it. */
 export interface FeedYourMove {
   sessionId: string;
   threadKey: string;
   mark: YourMoveMark;
+  /** The Playground's stand-in for the assistant order, which shows Not now and Bring to top. */
+  standingPreview?: AskStanding;
 }
 
 /** The thread's status as its feed shows it: none in All Threads, which mixes every thread. */

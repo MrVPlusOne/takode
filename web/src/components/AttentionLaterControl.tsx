@@ -12,6 +12,13 @@ import { useStore } from "../store.js";
 import { resolveLeaderThreadTabsProjection } from "../utils/leader-thread-tabs-resolver.js";
 import { SECONDARY_BUTTON_CLASS } from "./RemindLaterChoices.js";
 
+/** Where the user stands with an ask: put off to Later, or looked at and left. */
+export interface AskStanding {
+  triage?: AttentionTriage | undefined;
+  inLater: boolean;
+  lookedAt: boolean;
+}
+
 /**
  * Where the user stands with one of a leader's asks (a question, a Your move mark) in the assistant
  * order: null while the order is off or the session isn't a leader. `arrivedAt` is when the ask
@@ -22,7 +29,7 @@ export function useAskStanding(
   ref: string | undefined,
   arrivedAt: number,
   { mark = false }: { mark?: boolean } = {},
-): { triage: AttentionTriage | undefined; inLater: boolean; lookedAt: boolean } | null {
+): AskStanding | null {
   const enabled = useStore(
     (s) =>
       s.assistantOrderEnabled &&
@@ -52,14 +59,18 @@ export function AttentionLaterControl({
   arrivedAt,
   mark = false,
   variant,
+  standingOverride,
 }: {
   leaderId: string | undefined;
   askRef: string | undefined;
   arrivedAt: number;
   mark?: boolean;
   variant: "card" | "chip";
+  /** For the Playground, which has no leader in the assistant order. */
+  standingOverride?: AskStanding;
 }) {
-  const standing = useAskStanding(leaderId, askRef, arrivedAt, { mark });
+  const live = useAskStanding(leaderId, askRef, arrivedAt, { mark });
+  const standing = standingOverride ?? live;
   const [justPutOff, setJustPutOff] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (!standing || !leaderId || !askRef) return null;
@@ -70,11 +81,11 @@ export function AttentionLaterControl({
   const buttonClass =
     variant === "card"
       ? SECONDARY_BUTTON_CLASS
-      : "flex shrink-0 cursor-pointer items-center border-l border-cc-border/60 px-2.5 font-medium text-cc-fg/75 hover:bg-cc-hover/70 hover:text-cc-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cc-primary/50";
+      : "flex shrink-0 cursor-pointer items-center px-2.5 py-1 font-medium text-cc-fg/75 hover:bg-cc-hover/70 hover:text-cc-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cc-primary/50 max-sm:min-h-8";
   const textClass =
     variant === "card"
       ? "inline-flex items-center text-[11px] font-normal text-cc-muted"
-      : "flex shrink-0 items-center border-l border-cc-border/60 pl-2.5 text-cc-muted";
+      : "flex shrink-0 items-center px-2.5 py-1 text-cc-muted";
   const button = (label: string, testId: string, title: string, onClick: () => void) => (
     <button
       key={testId}

@@ -5,7 +5,7 @@ import { isTopicViewKey } from "../../shared/topic-thread-key.js";
 import { dismissYourMove } from "../api/your-move.js";
 import type { AttentionThreadTitles } from "../hooks/useAttentionThreadTitles.js";
 import { LEADER_LOG_LABEL, MAIN_THREAD_KEY, normalizeThreadKey } from "../utils/thread-projection.js";
-import { AttentionLaterControl, useAskLook } from "./AttentionLaterControl.js";
+import { AttentionLaterControl, useAskLook, type AskStanding } from "./AttentionLaterControl.js";
 import { yourMoveMenuItems, type YourMoveItem } from "../utils/your-move.js";
 import { AttentionRowButton, NextMark, withPlaceActions } from "./AttentionItemRows.js";
 import { YourMoveBadge, YourMoveIcon, waitedText } from "./AttentionKind.js";
@@ -164,10 +164,13 @@ export function YourMoveStatusChip({
   sessionId,
   threadKey,
   mark,
+  standingPreview,
 }: {
   sessionId: string;
   threadKey: string;
   mark: YourMoveMark;
+  /** The Playground's stand-in for the assistant order's standing, which shows Not now and Bring to top. */
+  standingPreview?: AskStanding;
 }) {
   const { menu, toggle, close } = useMenuButton();
   const snoozed = mark.snoozedUntil !== undefined && mark.snoozedUntil > Date.now();
@@ -178,60 +181,76 @@ export function YourMoveStatusChip({
   return (
     <div
       ref={chipRef}
-      className="inline-flex max-w-full items-stretch rounded-full border border-cc-border/60 bg-cc-card/70 text-[11px] leading-tight shadow-[0_8px_20px_rgba(0,0,0,0.18)]"
+      // Its own font and size: the thread status footer it sits in is monospace and tiny. The Scribe's
+      // note takes the room and the actions sit together at the end; on a phone they wrap under the
+      // note to the right, within thumb reach (Jiayi, Dec 20: on the iPhone the note was squeezed
+      // into a narrow column beside four equal-looking cells).
+      className="flex max-w-full flex-wrap items-center gap-1 rounded-2xl border border-cc-border/60 bg-cc-card/80 p-1 font-sans-ui text-[12px] leading-snug shadow-[0_8px_20px_rgba(0,0,0,0.18)]"
       data-thread-status-chip="your-move"
       data-testid="your-move-status-chip"
     >
       <button
         type="button"
         onClick={toggle}
-        className="flex min-w-0 cursor-pointer flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-l-full py-1 pl-2.5 pr-2 text-left hover:bg-cc-hover/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cc-primary/50 max-sm:min-h-8"
+        className="flex min-w-0 flex-1 basis-[15rem] cursor-pointer items-start gap-1.5 rounded-xl px-2 py-1 text-left hover:bg-cc-hover/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cc-primary/50"
         aria-label={`Your move: ${mark.note}`}
         aria-expanded={!!menu}
         title="Dismiss or Remind me later"
         data-testid="your-move-chip"
       >
-        <YourMoveIcon className={`h-3 w-3 shrink-0 ${snoozed ? "text-cc-muted" : "text-cc-fg/75"}`} />
-        <span className={`shrink-0 font-medium ${snoozed ? "text-cc-muted" : "text-cc-fg/75"}`}>Your move</span>
-        <span
-          className="min-w-0 basis-full whitespace-normal break-words text-cc-muted/80 sm:basis-auto"
-          data-testid="your-move-status-note"
-        >
-          {mark.note}
+        <YourMoveIcon className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${snoozed ? "text-cc-muted" : "text-cc-fg/75"}`} />
+        <span className="min-w-0 whitespace-normal break-words">
+          <span className={`font-medium ${snoozed ? "text-cc-muted" : "text-cc-fg/85"}`}>Your move</span>
+          <span className="text-cc-muted"> · </span>
+          <span className="text-cc-muted" data-testid="your-move-status-note">
+            {mark.note}
+          </span>
+          {mark.looksDone && (
+            <LooksDoneLine evidence={mark.looksDone} className="mt-0.5 whitespace-normal break-words" />
+          )}
         </span>
-        {mark.looksDone && (
-          <LooksDoneLine evidence={mark.looksDone} className="basis-full whitespace-normal break-words" />
-        )}
       </button>
-      {!snoozed && (
-        <AttentionLaterControl leaderId={sessionId} askRef={askRef} arrivedAt={mark.setAt} mark variant="chip" />
-      )}
-      {snoozed ? (
-        <span className="flex shrink-0 items-center border-l border-cc-border/60 px-2.5 text-cc-muted">
-          back {formatSnoozeUntil(mark.snoozedUntil!)}
-        </span>
-      ) : (
-        <button
-          type="button"
-          onClick={() => void dismissYourMove(sessionId, threadKey).catch(() => {})}
-          className="flex shrink-0 cursor-pointer items-center gap-1 rounded-r-full border-l border-cc-border/60 pl-2 pr-2.5 font-medium text-cc-fg/75 hover:bg-cc-hover/70 hover:text-cc-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cc-primary/50 max-sm:min-w-[4rem] max-sm:justify-center"
-          aria-label="Dismiss: nothing more to do here"
-          title="Dismiss: done with it, or not doing it"
-          data-testid="your-move-chip-dismiss"
-        >
-          <svg
-            viewBox="0 0 16 16"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.75"
-            className="h-3 w-3"
-            aria-hidden="true"
+      <div
+        className="ml-auto flex shrink-0 flex-wrap items-stretch justify-end divide-x divide-cc-border/60 overflow-hidden rounded-full border border-cc-border/60 text-[11px]"
+        data-testid="your-move-chip-actions"
+      >
+        {!snoozed && (
+          <AttentionLaterControl
+            leaderId={sessionId}
+            askRef={askRef}
+            arrivedAt={mark.setAt}
+            mark
+            variant="chip"
+            {...(standingPreview ? { standingOverride: standingPreview } : {})}
+          />
+        )}
+        {snoozed ? (
+          <span className="flex shrink-0 items-center px-2.5 py-1 text-cc-muted">
+            back {formatSnoozeUntil(mark.snoozedUntil!)}
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={() => void dismissYourMove(sessionId, threadKey).catch(() => {})}
+            className="flex shrink-0 cursor-pointer items-center gap-1 px-2.5 py-1 font-medium text-cc-fg/75 hover:bg-cc-hover/70 hover:text-cc-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cc-primary/50 max-sm:min-h-8"
+            aria-label="Dismiss: nothing more to do here"
+            title="Dismiss: done with it, or not doing it"
+            data-testid="your-move-chip-dismiss"
           >
-            <path d="M3.5 8.5 6.5 11.5 12.5 4.5" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-          Dismiss
-        </button>
-      )}
+            <svg
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.75"
+              className="h-3 w-3"
+              aria-hidden="true"
+            >
+              <path d="M3.5 8.5 6.5 11.5 12.5 4.5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            Dismiss
+          </button>
+        )}
+      </div>
       {menu && (
         <ContextMenu
           x={menu.x}
