@@ -70,7 +70,7 @@ quest show   <id> [--sections <list>] [--round <n>] [--full] [--json]  Show comp
 quest status <id> [--json]                                    Show compact action-oriented status and next action
 quest history <id> [--json]                                   Show quest history (legacy backup after cutover)
 quest tags   [--json]                                         List all existing tags with counts
-quest create [<title> | --title "..." | --title-file <path>|-] [--desc "..." | --desc-file <path>|-] [--tldr "..." | --tldr-file <path>|-] [--status idea|refined] [--tags "t1,t2"] [--session-space <slug>] [--follow-up-of "q-1,q-2"] [--source-message <uN> [--handoff | --own-thread]] [--topic "<topic>"] [--image <path>] [--images "p1,p2"] [--json] Create a quest (auto-assigns ID)
+quest create [<title> | --title "..." | --title-file <path>|-] [--desc "..." | --desc-file <path>|-] [--tldr "..." | --tldr-file <path>|-] [--status idea|refined] [--tags "t1,t2"] [--session-space <slug>] [--follow-up-of "q-1,q-2"] [--source-message <uN>] [--handoff [uN,...] | --own-thread] [--topic "<topic>"] [--image <path>] [--images "p1,p2"] [--json] Create a quest (auto-assigns ID)
 quest claim  <id> [--session <sid>] [--force --reason <text>] [--json]  Claim for your session; force is explicit, audited, and server-auth only
 quest reassign <id> --session <worker> --reason <text> [--json]         Leader-only audited quest ownership reassignment
 quest complete <id> [--items "c1,c2" | --items-file <path>|-] [--no-code] [--session <sid>] [--commit <sha>] [--commits "c1,c2"] [--memory-commit <sha>] [--memory-commits "c1,c2"] [--debrief "..." | --debrief-file <path>|-] [--debrief-tldr "..." | --debrief-tldr-file <path>|-] [--force --reason <text>] [--json]  Mark done and submit optional User review checks
@@ -217,9 +217,9 @@ Reviewers should check documentation quality, not just whether a comment exists.
 | `--tags "t1,t2"` | Comma-separated tags |
 | `--session-space <slug>` | Override the quest's session-space metadata. Defaults from the creator session when available. |
 | `--follow-up-of "q-1,q-2"` | Persist that the new quest is a true follow-up of earlier quest(s) |
-| `--source-message <uN>` | Leader sessions: the user's message (its `id:uN`) this quest was filed from; the quest thread links back to it |
-| `--handoff` | With `--source-message`, when the quest takes over the user's whole request: hands that message off to the quest when `takode board set` puts it on the board (see `takode thread handoff`) |
-| `--own-thread` | With `--source-message`, when the quest should be its own conversation but cannot take over the request (one of several quests from it, or long work): its results go in its own thread instead of where the request was asked. Without either flag, a quest filed from a message asked in another thread is a side quest. |
+| `--source-message <uN>` | Leader sessions: the user's message (its `id:uN`) this quest was filed from; the quest thread links back to it. Give it for every quest filed for a user's request, also in a later turn (after a worker event or a timer) or from a shell helper that files several quests; a quest nobody asked for here (own initiative, a timer, another leader's message) takes none. Without it, the quest is its own conversation and its completion makes its thread unread, and the output says so, naming the request it probably helps answer |
+| `--handoff [uN,...]` | When the quest takes over the user's whole request: hands the `--source-message` message, or the messages it names (such as the user's go-ahead after the request), off to the quest when `takode board set` puts it on the board (see `takode thread handoff`) |
+| `--own-thread` | With `--source-message`, only when you will follow the quest up and discuss it with the user in its own thread, without taking over the request: post a real answer with its results there. Without `--handoff` or `--own-thread`, a quest filed from a message asked in another thread is a side quest, including each of several quests split from one request whose results are answered together where the user asked: they complete quietly. |
 | `--topic "<topic>"` | Leaders: usually leave it out, and your Scribe files the quest under a topic. Use it only when the user names the topic |
 | `--image <path>` | Attach an image (can repeat: --image a.png --image b.png) |
 | `--images "a.png,b.png"` | Attach multiple images (comma-separated) |
@@ -238,8 +238,8 @@ Reviewers should check documentation quality, not just whether a comment exists.
 | `--session-space <slug>` | Set or change the quest's session-space metadata. |
 | `--follow-up-of "q-1,q-2"` | Persist that this quest is a true follow-up of earlier quest(s) |
 | `--clear-follow-up-of` | Clear explicit follow-up relationships from this quest |
-| `--source-message <uN>` | Record the user's message (its `id:uN`) this quest was filed from |
-| `--own-thread` | Make a quest filed from a message its own conversation instead of a side quest of the thread where the message was asked |
+| `--source-message <uN>` | Record the user's message (its `id:uN`) this quest was filed from. For a finished quest that becomes a side quest, its unread completion is withdrawn |
+| `--own-thread` | Make a quest filed from a message its own conversation instead of a side quest of the thread where the message was asked, for one you will follow up with the user in its own thread |
 | `--json` | Output JSON |
 
 ### quest list [flags]

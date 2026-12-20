@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   classifyQuestCommand,
   isQuestMutationCommand,
+  questCommandPositionals,
   questCommandReadsStdin,
 } from "./quest-command-classification.js";
 
@@ -66,5 +67,14 @@ describe("Quest command classification", () => {
     expect(classifyQuestCommand(["outcome", "use", "q-12", "--session", "7"])).toEqual({ kind: "unknown" });
     expect(classifyQuestCommand(["outcome", "future-mutation", "q-12"])).toEqual({ kind: "unknown" });
     expect(isQuestMutationCommand(["future-mutation", "q-12"])).toBe(true);
+  });
+
+  it("keeps source-message, topic and handoff request IDs out of a quest title", () => {
+    // `quest create --source-message u12 "Title"` once took "u12" as the title. `--handoff` is a
+    // flag on create, so only request IDs after it are its value; a title after it stays the title.
+    expect(questCommandPositionals(["create", "--source-message", "u12", "Fix relay"])).toEqual(["Fix relay"]);
+    expect(questCommandPositionals(["create", "--topic", "Relay", "Fix relay"])).toEqual(["Fix relay"]);
+    expect(questCommandPositionals(["create", "--handoff", "u3,u4", "Fix relay"])).toEqual(["Fix relay"]);
+    expect(questCommandPositionals(["create", "--handoff", "Fix relay"])).toEqual(["Fix relay"]);
   });
 });

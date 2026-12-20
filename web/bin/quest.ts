@@ -87,11 +87,13 @@ import { runHistoryCommand } from "./quest-history-command.js";
 import { parseRelationshipFlags } from "./quest-relationship-flags.js";
 import {
   handOffWhenOnBoard,
+  parseCreateHandoff,
   parseSourceMessageFlags,
   reportStartedQuest,
   type SourceMessageCli,
   type SourceMessageFlags,
 } from "./quest-source-message.js";
+import { QUEST_SOURCE_NOTE_HEADER } from "../server/quest-source-index.js";
 import { collectSessionIds, fetchSessionMetadataMap, type SessionMetadata } from "./quest-session-metadata.js";
 import { runCommitLinksCommand } from "./quest-commit-links.js";
 import { readDeliveryRange } from "../server/quest-delivery-range.js";
@@ -835,7 +837,7 @@ async function cmdCreate(): Promise<void> {
       'Usage: quest create [<title> | --title "..." | --title-file <path>|-] ' +
         '[--desc "..." | --desc-file <path>|-] [--tldr "..." | --tldr-file <path>|-] ' +
         '[--status idea|refined] [--tags "t1,t2"] [--session-space <slug>] [--follow-up-of "q-1,q-2"] ' +
-        '[--source-message <uN> [--handoff | --own-thread]] [--image <path>] [--images "p1,p2"]',
+        '[--source-message <uN>] [--handoff [uN,...] | --own-thread] [--image <path>] [--images "p1,p2"]',
     );
   }
 
@@ -862,11 +864,10 @@ async function cmdCreate(): Promise<void> {
   ].filter(Boolean);
   const relationships = parseRelationshipFlags({ option });
   const sourceMessage = sourceMessageOption();
-  // `--handoff`: the request this quest is filed from moves to it, with its thread (see handOffWhenOnBoard).
-  const handoff = flag("handoff") ? sourceMessage.startedFromUserMessageId : undefined;
-  if (flag("handoff") && !handoff)
-    die("--handoff hands off the --source-message request: give --source-message uN too.");
-  if (flag("handoff") && directCodex) die("--handoff needs a Takode leader session.");
+  // `--handoff [uN]`: the request moves to the quest, with its thread (see handOffWhenOnBoard).
+  const handoff = parseCreateHandoff(args, sourceMessage.startedFromUserMessageId);
+  if (handoff && "error" in handoff) die(handoff.error);
+  if (handoff && directCodex) die("--handoff needs a Takode leader session.");
   if (sourceMessage.ownThread && !sourceMessage.startedFromUserMessageId)
     die("--own-thread marks a quest filed from a message: give --source-message uN too.");
 
@@ -903,8 +904,10 @@ async function cmdCreate(): Promise<void> {
       const topic = option("topic");
       if (topic) await fileQuestUnderTopic(questServer, quest.questId, topic);
       else if (!jsonOutput) await noteScribeFiles(questServer);
-      if (handoff) await handOffWhenOnBoard(sourceMessageCli, quest.questId, [handoff]);
-      else if (sourceMessage.startedFromUserMessageId) await reportStartedQuest(sourceMessageCli, quest.questId, true);
+      // A quest that took the request needs no note; any other says what it is (side quest or own).
+      const tookRequest =
+        handoff && (await handOffWhenOnBoard(sourceMessageCli, quest.questId, handoff.userMessageIds));
+      if (!tookRequest) await reportStartedQuest(sourceMessageCli, quest.questId, true);
     }
     warnAll(tldrWarningsForWrite("description", description, normalizedTldr));
   } catch (e) {
@@ -1391,17 +1394,18 @@ async function cmdEdit(): Promise<void> {
       ...(sessionSpaceSlug !== undefined ? { sessionSpaceSlug } : {}),
       ...(relationships !== undefined ? { relationships } : {}),
     };
+    const response = directCodex
+      ? null
+      : await questServer.request<QuestmasterTask>("PATCH", `/quests/${encodeURIComponent(id)}`, {
+          ...patch,
+          ...sourceMessage,
+        });
     const quest = directCodex
       ? await patchQuestForOwner(id, codexQuestOwner(directCodex), {
           ...patch,
           lastModifiedBy: codexQuestProvenance(directCodex),
         })
-      : (
-          await questServer.request<QuestmasterTask>("PATCH", `/quests/${encodeURIComponent(id)}`, {
-            ...patch,
-            ...sourceMessage,
-          })
-        ).value;
+      : response!.value;
     if (!quest) die(`Quest ${id} not found`);
     if (jsonOutput) {
       out(quest);
@@ -1409,6 +1413,9 @@ async function cmdEdit(): Promise<void> {
       console.log(`Updated ${quest.questId} "${quest.title}"`);
     }
     if (Object.keys(sourceMessage).length > 0) await reportStartedQuest(sourceMessageCli, quest.questId, false);
+    // Recording the source of a finished quest may withdraw its unread completion: say what happened.
+    const sourceNote = response?.headers.get(QUEST_SOURCE_NOTE_HEADER);
+    if (sourceNote && !jsonOutput) console.log(sourceNote);
     const topic = option("topic");
     if (topic && !directCodex) await fileQuestUnderTopic(questServer, quest.questId, topic);
     warnAll(tldrWarningsForWrite("description", description, normalizedTldr));

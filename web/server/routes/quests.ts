@@ -36,6 +36,11 @@ import {
 import { broadcastQuestUpdate, buildQuestTitlePreview, recordQuestSource } from "./quest-helpers.js";
 import { unfinishedRoundMessage } from "./quest-reopen-guard.js";
 import { registerStartedQuestsRoute, requestedQuestStartedFrom, type QuestSourceInput } from "./quest-started-from.js";
+import {
+  QUEST_SOURCE_NOTE_HEADER,
+  recordLeaderFiling,
+  withdrawSideQuestCompletionUnread,
+} from "./quest-source-routes.js";
 import type { OptionalAuthResult, RouteContext } from "./context.js";
 import { sessionMachineName } from "../remote-host/machines.js";
 import { isSharpUnavailableError, SHARP_UNAVAILABLE_MESSAGE } from "../image-store.js";
@@ -1188,6 +1193,7 @@ export function createQuestRoutes(ctx: RouteContext) {
             };
       const quest = await questStore.createQuest(createInput);
       if (source) recordQuestSource(wsBridge, quest);
+      recordLeaderFiling(wsBridge, auth, quest, startedFromUserMessageId);
       broadcastQuestUpdate(wsBridge);
       setDescriptionTldrWarningHeaderForAgentWrite(c, auth, body.description, body.tldr);
       return c.json(quest, 201);
@@ -1210,6 +1216,8 @@ export function createQuestRoutes(ctx: RouteContext) {
       const quest = await questStore.patchQuest(c.req.param("questId"), withoutInternalQuestPatchFields(body));
       if (!quest) return c.json({ error: "Quest not found" }, 404);
       if (source) recordQuestSource(wsBridge, quest);
+      const withdrawal = source ? withdrawSideQuestCompletionUnread(wsBridge, quest) : null;
+      if (withdrawal) c.header(QUEST_SOURCE_NOTE_HEADER, withdrawal);
       const ownerSessionId = getTakodeQuestOwnerSessionId(quest);
       if (
         typeof body.title === "string" &&

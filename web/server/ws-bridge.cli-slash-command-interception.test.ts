@@ -778,4 +778,45 @@ describe("CLI slash command interception", () => {
       threadRefs: [expect.objectContaining({ threadKey: "q-77", questId: "q-77", source: "explicit" })],
     });
   });
+
+  it("gives a skill a leader's user runs as a command an ID, and the backend its source tag after the command", () => {
+    // Jiayi (Dec 20): a `/deep-brainstorm …` the user sent had no uN, so no quest could name it as
+    // its source and no answer could name it. It is the user's request like any other message: it
+    // gets an ID, the leader reads it in the source tag after the command's own text (a tag in front
+    // would stop it being a command), and built-in commands that answer by themselves stay without.
+    bridge.setLauncher({
+      touchActivity: vi.fn(),
+      touchUserMessage: vi.fn(),
+      getSession: vi.fn(() => ({ cliSessionId: "cli-sess-slash", isOrchestrator: true })),
+    } as any);
+    const sid = "s-slash-leader-skill";
+    const adapter = makeClaudeSdkAdapterMock();
+    bridge.attachClaudeSdkAdapter(sid, adapter as any);
+    const session = bridge.getSession(sid)!;
+    session.state.slash_commands = ["deep-brainstorm", "context"];
+    (session.state as { skills?: string[] }).skills = ["deep-brainstorm"];
+    const browser = makeBrowserSocket(sid);
+    bridge.handleBrowserOpen(browser, sid);
+    adapter.sendBrowserMessage.mockClear();
+
+    bridge.handleBrowserMessage(
+      browser,
+      JSON.stringify({
+        type: "user_message",
+        content: "/deep-brainstorm quest sources",
+        threadKey: "q-7",
+        questId: "q-7",
+      }),
+    );
+    bridge.handleBrowserMessage(browser, JSON.stringify({ type: "user_message", content: "/context" }));
+
+    const [skill, builtIn] = adapter.sendBrowserMessage.mock.calls.map(
+      (call: unknown[]) => (call[0] as { content: string }).content,
+    );
+    expect(skill).toMatch(/^\/deep-brainstorm quest sources\n\n\[User .* id:u1\] \[thread:q-7\]$/);
+    expect(builtIn).toBe("/context");
+    const rows = session.messageHistory.filter((m) => m.type === "user_message") as any[];
+    expect(rows.map((row) => row.leaderUserMessageId)).toEqual(["u1", undefined]);
+    expect(rows[0]).toMatchObject({ leaderResponseCoverageVersion: 1, threadKey: "q-7" });
+  });
 });

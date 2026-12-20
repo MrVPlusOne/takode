@@ -97,10 +97,10 @@ describe("quest CLI relationships", () => {
     expect(sessionless.stderr).toContain("--source-message needs a Takode session");
     expect(JSON.parse((await runQuest(["list", "--json"], home)).stdout)).toEqual([]);
 
-    // --handoff moves the --source-message request, so it needs one.
+    // --handoff moves the --source-message request unless it names the requests itself.
     const handoffAlone = await runQuest(["create", "Forked", "--handoff"], home);
     expect(handoffAlone.status).not.toBe(0);
-    expect(handoffAlone.stderr).toContain("give --source-message uN too");
+    expect(handoffAlone.stderr).toContain("--handoff hands off the --source-message request");
 
     // --own-thread marks a quest filed from a message, so a new quest needs one too.
     const ownThreadAlone = await runQuest(["create", "Forked", "--own-thread"], home);

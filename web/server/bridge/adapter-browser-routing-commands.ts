@@ -8,6 +8,8 @@ import type {
 } from "./adapter-browser-routing-controller.js";
 import { emitStoredUserMessageTakodeEvent } from "./user-message-takode-event.js";
 import { normalizeThreadRoute } from "../thread-routing-metadata.js";
+import { buildAdapterUserMessageSourcePrefix } from "./adapter-browser-routing-source-prefix.js";
+import { markLeaderUserRequest } from "./leader-user-request.js";
 
 type BrowserUserMessage = Extract<BrowserOutgoingMessage, { type: "user_message" }>;
 
@@ -72,31 +74,51 @@ export function handleCliSlashCommand(
   // The command goes to the backend as typed (a prefix would stop it being a command), but its
   // history row keeps where it was sent and the composer's message ID, like any message: the
   // thread it was sent in shows it, and its pending bubble gives way to it.
-  appendLocalSlashCommandHistory(session, command, deps, {
+  const entry = appendLocalSlashCommandHistory(session, command, deps, {
     ...(msg.client_msg_id ? { client_msg_id: msg.client_msg_id } : {}),
     ...(msg.threadKey ? { threadKey: msg.threadKey } : {}),
     ...(msg.questId ? { questId: msg.questId } : {}),
+    ...(asksLeader(session, command, deps) ? { leaderRequest: true } : {}),
   });
+  // A request's source tag (its `uN` and thread) follows the command's own text, so the leader can
+  // answer it and file quests from it; the skill reads it as the end of its arguments.
+  const content = entry.leaderUserMessageId
+    ? `${command}\n\n${buildAdapterUserMessageSourcePrefix(session, entry.timestamp, deps.getLauncherSessionInfo, undefined, command, entry.threadKey, entry.leaderUserMessageId).trim()}`
+    : command;
   const accepted = session.claudeSdkAdapter?.sendBrowserMessage({
     type: "user_message",
-    content: command,
+    content,
   } satisfies BrowserUserMessage);
   if (!accepted) {
-    session.pendingMessages.push(JSON.stringify({ type: "user_message", content: command }));
+    session.pendingMessages.push(JSON.stringify({ type: "user_message", content }));
   }
   deps.setGenerating(session, true, "cli_slash_command");
   deps.broadcastStatusChange(session, "running");
   deps.persistSession(session);
 }
 
+/**
+ * Whether a slash command the user sends a leader asks it for something, so it is a request with an
+ * ID like any message of theirs: a skill (`/deep-brainstorm …`) runs a model turn the leader answers.
+ * Built-in commands (`/context`, `/cost`) answer by themselves and stay without one.
+ */
+function asksLeader(
+  session: AdapterBrowserRoutingSessionLike,
+  command: string,
+  deps: Pick<AdapterBrowserRoutingDeps, "getLauncherSessionInfo">,
+): boolean {
+  if (deps.getLauncherSessionInfo(session.id)?.isOrchestrator !== true) return false;
+  const word = command.slice(1).split(/\s/)[0]?.toLowerCase();
+  const skills = (session.state as { skills?: string[] }).skills ?? [];
+  return !!word && skills.some((skill) => skill.toLowerCase() === word);
+}
+
 export function appendLocalSlashCommandHistory(
   session: AdapterBrowserRoutingSessionLike,
   command: string,
-  deps: Pick<
-    AdapterBrowserRoutingDeps,
-    "broadcastToBrowsers" | "nextUserMessageId" | "touchUserMessage" | "emitTakodeEvent"
-  >,
-  origin: Pick<BrowserUserMessage, "client_msg_id" | "threadKey" | "questId"> = {},
+  deps: AdapterBrowserRoutingDeps,
+  /** `leaderRequest`: the command is the user's request to a leader (see asksLeader). */
+  origin: Pick<BrowserUserMessage, "client_msg_id" | "threadKey" | "questId"> & { leaderRequest?: boolean } = {},
 ): Extract<BrowserIncomingMessage, { type: "user_message" }> {
   const ts = Date.now();
   const wasGenerating = session.isGenerating;
@@ -127,12 +149,15 @@ export function appendLocalSlashCommandHistory(
         }
       : {}),
   };
+  if (origin.leaderRequest) {
+    markLeaderUserRequest(session, userHistoryEntry, route?.threadKey ?? "main", deps);
+  }
   session.messageHistory.push(userHistoryEntry);
   session.lastUserMessage = command;
   session.lastMessagePreviewAt = ts;
   deps.touchUserMessage(session.id, ts);
   deps.broadcastToBrowsers(session, userHistoryEntry);
-  emitStoredUserMessageTakodeEvent(deps as AdapterBrowserRoutingDeps, session.id, userHistoryEntry, {
+  emitStoredUserMessageTakodeEvent(deps, session.id, userHistoryEntry, {
     historyIndex: session.messageHistory.length - 1,
     turnTarget: wasGenerating ? "queued" : "current",
   });

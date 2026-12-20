@@ -8,11 +8,15 @@ export interface ThreadHandoffResult {
   userMessageIds?: string[];
   handedOffUserMessageIds?: string[];
   alreadyHandedOffUserMessageIds?: string[];
+  /** Requests the user wrote in the destination's own thread: nothing to move. */
+  alreadyInThreadUserMessageIds?: string[];
   notificationIds?: string[];
   alreadyHandedOffNotificationIds?: string[];
   /** The side chat that became the quest's thread with this handoff. */
   chatBecameQuestThread?: string;
   error?: string;
+  /** Why a handoff was refused, when the CLI words it differently: the request was already answered. */
+  reason?: "answered";
 }
 
 /** One line saying what a handoff did, or what it will do once the quest is on the board. */
@@ -26,7 +30,13 @@ export function formatHandoffResult(result: ThreadHandoffResult): string {
     result.alreadyHandedOffUserMessageIds ?? [],
     result.alreadyHandedOffNotificationIds ?? [],
   );
-  const summary = changed ? `Handed off to ${result.questId}: ${changed}.` : `No changes for ${result.questId}.`;
+  const inThread = result.alreadyInThreadUserMessageIds ?? [];
+  const already = inThread.length
+    ? `${inThread.join(", ")} ${inThread.length === 1 ? "is" : "are"} already in ${result.questId}'s thread.`
+    : "";
+  const summary = changed
+    ? `Handed off to ${result.questId}: ${changed}.${already ? ` ${already}` : ""}`
+    : already || `No changes for ${result.questId}.`;
   const chat = result.chatBecameQuestThread
     ? ` The side chat ${result.chatBecameQuestThread} is now ${result.questId}'s thread: answer in ${result.questId}.`
     : "";

@@ -884,7 +884,7 @@ function buildOwedSideQuestLines(session: LeaderThreadOutcomeSession, thread: To
       : `When a result exists, post it in ${asked} as an answer to its request (${owed.map((entry) => `${entry.questId}: ${entry.source.userMessageId}`).join("; ")})`;
   return [
     `${asked} cannot be Ready yet: its side quest${owed.length === 1 ? "" : "s"} ${quests} ${owed.length === 1 ? "has" : "have"} not had ${owed.length === 1 ? "its result" : "their results"} posted there. Mark it \`{[(Thread Waiting: ${asked} | waiting for ${quests})]}\` until then.`,
-    `${post}, even if you already answered part of that request. A side quest that is long work and should be its own conversation instead: \`quest edit <q-N> --own-thread\`, and ${asked} stops waiting for it.`,
+    `${post}, even if you already answered part of that request. A side quest you will follow up with the user in its own thread instead: \`quest edit <q-N> --own-thread\`, and ${asked} stops waiting for it.`,
   ];
 }
 

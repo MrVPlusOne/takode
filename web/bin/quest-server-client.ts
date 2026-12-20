@@ -15,9 +15,28 @@ export type QuestServerResponse<T> = { value: T; headers: Headers };
  */
 export const QUEST_SERVER_READ_TIMEOUT_MS = 5_000;
 
+/** The server refused a request (`request` with `throwRefusals`): its error and why, when it says. */
+export class QuestServerRefusal extends Error {
+  constructor(
+    message: string,
+    readonly reason?: string,
+  ) {
+    super(message);
+  }
+}
+
 export interface QuestServerClient {
-  /** Send one request to `/api<path>` and return the parsed JSON body, or exit with a clear error. */
-  request<T>(method: string, path: string, body?: unknown): Promise<QuestServerResponse<T>>;
+  /**
+   * Send one request to `/api<path>` and return the parsed JSON body, or exit with a clear error.
+   * With `throwRefusals`, an error the server answers with is thrown as a QuestServerRefusal
+   * instead, for a step whose failure leaves the command's main change in place.
+   */
+  request<T>(
+    method: string,
+    path: string,
+    body?: unknown,
+    options?: { throwRefusals?: boolean },
+  ): Promise<QuestServerResponse<T>>;
   /**
    * GET `/api<path>` from the server's cached store. A server that answers is
    * authoritative: this returns its data, `null` for a 404 when `allowNotFound`
@@ -42,7 +61,12 @@ export function createQuestServerClient(deps: {
   remoteHost?: boolean;
 }): QuestServerClient {
   return {
-    async request<T>(method: string, path: string, body?: unknown): Promise<QuestServerResponse<T>> {
+    async request<T>(
+      method: string,
+      path: string,
+      body?: unknown,
+      options: { throwRefusals?: boolean } = {},
+    ): Promise<QuestServerResponse<T>> {
       const port = deps.port;
       if (!port) {
         deps.die(
@@ -62,6 +86,10 @@ export function createQuestServerClient(deps: {
         });
       } catch (error) {
         deps.die(describeRequestFailure(error, port));
+      }
+      if (!response.ok && options.throwRefusals) {
+        const { message, reason } = await responseRefusal(response);
+        throw new QuestServerRefusal(message, reason);
       }
       if (!response.ok) deps.die(await responseError(response));
       return { value: (await response.json()) as T, headers: response.headers };
@@ -110,14 +138,19 @@ export function createQuestServerClient(deps: {
 }
 
 async function responseError(response: Response): Promise<string> {
+  return (await responseRefusal(response)).message;
+}
+
+async function responseRefusal(response: Response): Promise<{ message: string; reason?: string }> {
   const text = await response.text().catch(() => "");
   try {
-    const parsed = JSON.parse(text) as { error?: unknown };
-    if (typeof parsed.error === "string" && parsed.error) return parsed.error;
+    const parsed = JSON.parse(text) as { error?: unknown; reason?: unknown };
+    const reason = typeof parsed.reason === "string" ? parsed.reason : undefined;
+    if (typeof parsed.error === "string" && parsed.error) return { message: parsed.error, reason };
   } catch {
     // Not JSON, e.g. the node's proxy reporting an unreachable coordinator.
   }
-  return text.trim() || response.statusText || `HTTP ${response.status}`;
+  return { message: text.trim() || response.statusText || `HTTP ${response.status}` };
 }
 
 function remoteHostNeedsServer(problem: string): string {

@@ -1,4 +1,4 @@
-import { isTopicViewKey } from "../shared/topic-thread-key.js";
+import { isTopicViewKey, threadAddress } from "../shared/topic-thread-key.js";
 import {
   leaderResponseAnswerOwnerThreadKeys,
   leaderResponseProvenCurrentOwnerThreadKey,
@@ -15,7 +15,7 @@ import {
  * Select exact committed, pending requests of one thread (Main, a topic's own thread or another
  * quest's thread) for a handoff to a quest, or of Main for a handoff to a topic's thread, without changing history or
  * answer coverage. Proven same-leader handoff retries are returned separately, including after the
- * destination has answered them.
+ * destination has answered them, and so are requests the user wrote in the destination's own thread.
  */
 export function prepareLeaderThreadHandoff(
   session: LeaderThreadResponseSession,
@@ -26,10 +26,12 @@ export function prepareLeaderThreadHandoff(
       ok: true;
       requests: LeaderUserMessageIdentity[];
       alreadyHandedOffUserMessageIds: string[];
+      /** Requests the user wrote in the destination's own thread: nothing to move. */
+      alreadyInThreadUserMessageIds: string[];
       /** The thread the requests are handed off from. */
       sourceThreadKey: string;
     }
-  | { ok: false; error: string } {
+  | { ok: false; error: string; reason?: "answered" } {
   const toQuest = /^q-\d+$/.test(destination);
   if (!toQuest && !isTopicViewKey(destination)) {
     return { ok: false, error: "The destination must be a quest (q-N) or a thread (t-N)" };
@@ -59,6 +61,7 @@ export function prepareLeaderThreadHandoff(
   };
   const requests: LeaderUserMessageIdentity[] = [];
   const alreadyHandedOffUserMessageIds: string[] = [];
+  const alreadyInThreadUserMessageIds: string[] = [];
   let sourceThreadKey: string | null = null;
   for (const userMessageId of userMessageIds) {
     const request = identities.get(userMessageId);
@@ -66,8 +69,9 @@ export function prepareLeaderThreadHandoff(
       return { ok: false, error: `${userMessageId} is not a committed direct user request` };
     }
     const owner = leaderResponseProvenCurrentOwnerThreadKey(request.message);
-    if (owner === destination && isSameLeaderHandoff(request, session.id, destination)) {
-      alreadyHandedOffUserMessageIds.push(userMessageId);
+    if (owner === destination) {
+      const handedOff = isSameLeaderHandoff(request, session.id, destination);
+      (handedOff ? alreadyHandedOffUserMessageIds : alreadyInThreadUserMessageIds).push(userMessageId);
       continue;
     }
     // A quest takes requests from Main, a topic's thread or another quest's thread (new work asked
@@ -75,12 +79,19 @@ export function prepareLeaderThreadHandoff(
     const fromAllowed =
       owner === "main" ||
       (toQuest && !!owner && owner !== destination && (isTopicViewKey(owner) || /^q-\d+$/.test(owner)));
-    if (!owner || !fromAllowed || !pendingIn(owner).has(userMessageId)) {
+    if (owner && fromAllowed && !pendingIn(owner).has(userMessageId)) {
+      return {
+        ok: false,
+        error: `${userMessageId} was already answered and stays in ${threadAddress(owner)}`,
+        reason: "answered",
+      };
+    }
+    if (!owner || !fromAllowed) {
       return {
         ok: false,
         error: toQuest
-          ? `${userMessageId} must be an unanswered request currently owned by Main, a topic thread or another quest`
-          : `${userMessageId} must be an unanswered request currently owned by Main`,
+          ? `${userMessageId} must be a request currently owned by Main, a topic thread or another quest`
+          : `${userMessageId} must be a request currently owned by Main`,
       };
     }
     if (sourceThreadKey && sourceThreadKey !== owner) {
@@ -89,7 +100,13 @@ export function prepareLeaderThreadHandoff(
     sourceThreadKey = owner;
     requests.push(request);
   }
-  return { ok: true, requests, alreadyHandedOffUserMessageIds, sourceThreadKey: sourceThreadKey ?? "main" };
+  return {
+    ok: true,
+    requests,
+    alreadyHandedOffUserMessageIds,
+    alreadyInThreadUserMessageIds,
+    sourceThreadKey: sourceThreadKey ?? "main",
+  };
 }
 
 /** The ownership ref a handoff appends to each transferred request. */

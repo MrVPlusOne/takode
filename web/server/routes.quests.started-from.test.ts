@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import * as questStore from "./quest-store.js";
 import type { QuestmasterTask } from "./quest-types.js";
 import { createQuestRoutes } from "./routes/quests.js";
-import { questSources } from "./quest-source-index.js";
+import { QUEST_SOURCE_NOTE_HEADER, questSources } from "./quest-source-index.js";
 
 // The leader's conversation: the user wrote u1 in Main and u2 in q-7's thread.
 const HISTORY = [
@@ -31,20 +31,27 @@ const QUEST = { id: "q-9", questId: "q-9", version: 1, title: "Relay fix", statu
 
 const invalidateLeaderThreadTabsForQuestIds = vi.fn();
 
-function makeApp() {
+/** The app over one leader session; `leader` makes the caller that leader, `session` adds to its state. */
+function makeApp(options: { leader?: boolean; session?: Record<string, unknown> } = {}) {
   const app = new Hono();
+  const session = { id: "leader-1", state: {}, messageHistory: HISTORY, ...options.session };
   app.route(
     "/api",
     createQuestRoutes({
       launcher: { getSession: vi.fn(), listSessions: vi.fn(() => []) },
       wsBridge: {
         _sessions: {},
-        getSession: vi.fn((id: string) => (id === "leader-1" ? { id, state: {}, messageHistory: HISTORY } : null)),
+        getSession: vi.fn((id: string) => (id === "leader-1" ? session : null)),
         broadcastGlobal: vi.fn(),
+        broadcastToSession: vi.fn(),
+        persistSessionById: vi.fn(),
         invalidateLeaderThreadTabsForQuestIds,
       },
       imageStore: undefined,
-      authenticateCompanionCallerOptional: vi.fn(() => ({ callerId: "leader-1", caller: {} })),
+      authenticateCompanionCallerOptional: vi.fn(() => ({
+        callerId: "leader-1",
+        caller: options.leader ? { isOrchestrator: true } : {},
+      })),
       execCaptureStdoutAsync: vi.fn(),
       resolveId: (sessionId: string) => sessionId,
     } as any),
@@ -145,7 +152,7 @@ describe("quests filed from a user's message", () => {
   });
 
   it("files a quest as its own conversation, at filing or later, and says so", async () => {
-    // `--own-thread`: long work or one of several quests from a message. It is never a side quest.
+    // `--own-thread`: a quest the leader follows up with the user in its own thread. It is never a side quest.
     const create = vi.spyOn(questStore, "createQuest").mockResolvedValue(QUEST as QuestmasterTask);
     await send(makeApp(), "POST", "/api/quests", { title: "Batch", startedFromUserMessageId: "u2", ownThread: true });
     expect(create.mock.calls[0]![0].relationships).toEqual({
@@ -187,5 +194,38 @@ describe("quests filed from a user's message", () => {
       sideQuest: false,
       note: "q-92 is its own conversation: answer and post its results in its thread.",
     });
+  });
+
+  it("tells a leader that a quest it filed without a source is its own conversation, naming the likely request", async () => {
+    // The leader is answering u1 (the turn's input) and files a quest without --source-message:
+    // `quest create` prints this line last, with the command that records the request.
+    vi.spyOn(questStore, "createQuest").mockResolvedValue({ ...QUEST, questId: "q-94" } as QuestmasterTask);
+    vi.spyOn(questStore, "getQuest").mockResolvedValue({ ...QUEST, questId: "q-94" } as never);
+    const app = makeApp({ leader: true, session: { userMessageIdsThisTurn: [0] } });
+    expect((await send(app, "POST", "/api/quests", { title: "Relay fix" })).status).toBe(201);
+    const kind = await (await app.request("/api/sessions/leader-1/started-quests/q-94/kind")).json();
+    expect(kind).toEqual({
+      sideQuest: false,
+      note: 'q-94 is its own conversation (no --source-message): its completion makes its thread unread. If it helps answer u1 ("File the relay fix" in main), record that request: `quest edit q-94 --source-message u1`.',
+    });
+  });
+
+  it("withdraws a finished quest's unread completion when its source makes it a side quest", async () => {
+    // Fix quests filed without a source completed into unread threads holding only a Quest complete
+    // card; recording the request they answered (u2, still open in q-7) takes those unreads back.
+    const startedFrom = { sessionId: "leader-1", messageId: "msg-b", threadKey: "q-7", timestamp: 200 };
+    const done = { ...QUEST, questId: "q-95", status: "done", relationships: { startedFrom } } as QuestmasterTask;
+    vi.spyOn(questStore, "patchQuest").mockResolvedValue(done);
+    const unread = { id: "n-1", category: "review", unreadReason: "quest-complete", done: false, threadKey: "q-95" };
+    const session = { notifications: [unread], pendingPermissions: new Map() };
+    const response = await send(makeApp({ leader: true, session }), "PATCH", "/api/quests/q-95", {
+      startedFromUserMessageId: "u2",
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get(QUEST_SOURCE_NOTE_HEADER)).toBe(
+      "q-95's unread completion was withdrawn: its result belongs in the answer to u2 in q-7.",
+    );
+    expect(unread.done).toBe(true);
   });
 });

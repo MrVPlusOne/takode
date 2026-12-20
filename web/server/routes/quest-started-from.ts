@@ -15,6 +15,7 @@ import {
   type LeaderRequestIndex,
 } from "../side-quest.js";
 import type { OptionalAuthResult } from "./context.js";
+import { ownConversationLine } from "../quest-source-hints.js";
 
 /**
  * Resolve the `uN` ID a leader names when filing a quest from a conversation
@@ -108,14 +109,16 @@ export function registerStartedQuestsRoute(
     return c.json({ quests });
   });
 
-  // What a quest filed from this leader's messages is now, said the way the leader reads it
-  // (`quest create --source-message` prints it): a side quest, or its own conversation.
+  // What a quest this leader filed is now, said the way the leader reads it (`quest create` and
+  // `quest edit --source-message` print it): a side quest, or its own conversation.
   api.get("/sessions/:id/started-quests/:questId/kind", async (c) => {
     const sessionId = deps.resolveId(c.req.param("id"));
     if (!sessionId) return c.json({ error: "Session not found" }, 404);
     const questId = c.req.param("questId").toLowerCase();
     const startedFrom = (await deps.getQuest(questId))?.relationships?.startedFrom;
-    if (startedFrom?.sessionId !== sessionId) return c.json({ sideQuest: false, note: null });
+    // Filed without a source: its own conversation, and maybe the request it helps answer.
+    if (!startedFrom) return c.json({ sideQuest: false, note: ownConversationLine(sessionId, questId) });
+    if (startedFrom.sessionId !== sessionId) return c.json({ sideQuest: false, note: null });
     if (startedFrom.ownThread) {
       const note = `${questId} is its own conversation: answer and post its results in its thread.`;
       return c.json({ sideQuest: false, note });

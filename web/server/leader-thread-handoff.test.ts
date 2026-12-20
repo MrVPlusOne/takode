@@ -127,14 +127,12 @@ describe("Main-to-quest request handoff preparation", () => {
 
   it.each([
     "covered",
-    "own-quest",
     "route-less",
     "conflicting",
     "malformed-ref",
   ] as const)("rejects a %s request without granting fallback Main ownership", (shape) => {
-    // Compatibility presentation fallbacks cannot authorize a durable transfer, and a quest's own
-    // request is already where the handoff would move it.
-    const second = human("u2", shape === "own-quest" ? "q-42" : "main");
+    // Compatibility presentation fallbacks cannot authorize a durable transfer.
+    const second = human("u2");
     if (shape === "route-less") delete second.threadKey;
     if (shape === "conflicting") second.questId = "q-9";
     if (shape === "malformed-ref") {
@@ -202,6 +200,7 @@ describe("Main-to-quest request handoff preparation", () => {
       ok: true,
       requests: [],
       alreadyHandedOffUserMessageIds: ["u1"],
+      alreadyInThreadUserMessageIds: [],
       sourceThreadKey: "main",
     });
     expect(restored).toEqual(before);
@@ -213,8 +212,9 @@ describe("Main-to-quest request handoff preparation", () => {
     "other-leader",
     "inferred",
     "missing-time",
-  ] as const)("rejects %s ownership as retry proof", (shape) => {
-    // Merely being quest-owned is insufficient proof of this leader's Main handoff.
+  ] as const)("does not take %s ownership as retry proof", (shape) => {
+    // Merely being quest-owned is no proof of this leader's Main handoff: the request is reported
+    // as already in the quest's thread, a no-op, not as handed off.
     const request = human("u1", shape === "quest-origin" ? "q-42" : "main");
     request.threadRefs = [
       {
@@ -226,7 +226,38 @@ describe("Main-to-quest request handoff preparation", () => {
       },
     ];
     const target = session(request);
-    expect(prepareLeaderThreadHandoff(target, "q-42", ["u1"])).toMatchObject({ ok: false });
+    expect(prepareLeaderThreadHandoff(target, "q-42", ["u1"])).toEqual({
+      ok: true,
+      requests: [],
+      alreadyHandedOffUserMessageIds: [],
+      alreadyInThreadUserMessageIds: ["u1"],
+      sourceThreadKey: "main",
+    });
+  });
+
+  it("treats a request the user wrote in the destination quest's own thread as already there", () => {
+    // Leaders reopened quests with `--handoff uN` for a request asked in that quest's thread: there
+    // is nothing to move, so the handoff succeeds without changing anything instead of failing.
+    const target = session(human("u1", "q-42"), human("u2"));
+    const before = structuredClone(target);
+    expect(prepareLeaderThreadHandoff(target, "q-42", ["u1", "u2"])).toMatchObject({
+      ok: true,
+      requests: [{ userMessageId: "u2" }],
+      alreadyHandedOffUserMessageIds: [],
+      alreadyInThreadUserMessageIds: ["u1"],
+    });
+    expect(target).toEqual(before);
+  });
+
+  it("says a request already answered stays where it was answered", () => {
+    // The CLI words this refusal on its own: no retry fixes it, and a quest filed from it stays a side quest.
+    const target = session(human("u1"));
+    appendAnswer(target, ["u1"]);
+    expect(prepareLeaderThreadHandoff(target, "q-42", ["u1"])).toEqual({
+      ok: false,
+      error: "u1 was already answered and stays in main",
+      reason: "answered",
+    });
   });
 
   it("moves a request handed off to one quest on to another as a new transfer, not a retry", () => {

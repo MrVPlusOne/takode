@@ -58,7 +58,12 @@ export function registerTakodeThreadHandoffRoute(api: Hono, ctx: RouteContext): 
     // request is checked now and handed off when `takode board set` puts the quest there.
     if (body.whenOnBoard === true && destination.questId && !activeOnBoard(session, questId)) {
       const plan = prepareLeaderThreadHandoff(session, questId, userMessageIds);
-      if (!plan.ok) return c.json({ error: plan.error }, 409);
+      if (!plan.ok) return c.json({ error: plan.error, ...(plan.reason ? { reason: plan.reason } : {}) }, 409);
+      // Nothing to move (every request is already the quest's): done now, nothing waits for the board.
+      if (plan.requests.length === 0) {
+        const nothing = { notifications: [], alreadyHandedOffNotificationIds: [] };
+        return c.json({ ...handoffResult(id, questId, plan, nothing), questId: threadAddress(questId) });
+      }
       pendingHandoffs.set(pendingKey(id, questId), userMessageIds);
       return c.json({ ok: true, pending: true, sessionId: id, questId, userMessageIds });
     }
@@ -120,7 +125,12 @@ function performThreadHandoff(
   }
   // All preconditions precede mutation, with no await between the snapshot and commit.
   const requestPlan = prepareLeaderThreadHandoff(session, questId, userMessageIds);
-  if (!requestPlan.ok) return { status: 409, body: { error: requestPlan.error } };
+  if (!requestPlan.ok) {
+    return {
+      status: 409,
+      body: { error: requestPlan.error, ...(requestPlan.reason ? { reason: requestPlan.reason } : {}) },
+    };
+  }
   const notificationPlan = prepareThreadHandoffNotifications(session, questId, notificationIds);
   if (!notificationPlan.ok) return { status: 409, body: { error: notificationPlan.error } };
   const changedEntries = new Map<number, BrowserIncomingMessage>();
@@ -146,15 +156,7 @@ function performThreadHandoff(
     pendingChangedCount: pendingThreadAttachmentChangedCount(id),
   });
   if (boundError) return { status: 400, body: boundError };
-  const result = {
-    ok: true,
-    sessionId: id,
-    questId,
-    handedOffUserMessageIds: requestPlan.requests.map((request) => request.userMessageId),
-    alreadyHandedOffUserMessageIds: requestPlan.alreadyHandedOffUserMessageIds,
-    notificationIds: notificationPlan.notifications.map((notification) => notification.id),
-    alreadyHandedOffNotificationIds: notificationPlan.alreadyHandedOffNotificationIds,
-  };
+  const result = handoffResult(id, questId, requestPlan, notificationPlan);
   if (changedIndices.length === 0) return { status: 200, body: { ...result, questId: threadAddress(questId) } };
 
   const routeSources = [
@@ -257,6 +259,25 @@ function performThreadHandoff(
     return { status: 200, body: { ...addressed, chatBecameQuestThread: threadAddress(chatKey) } };
   }
   return { status: 200, body: addressed };
+}
+
+/** What a handoff reports, before the destination is addressed the way the leader reads it. */
+function handoffResult(
+  sessionId: string,
+  questId: string,
+  requestPlan: Extract<ReturnType<typeof prepareLeaderThreadHandoff>, { ok: true }>,
+  notificationPlan: { notifications: ReadonlyArray<{ id: string }>; alreadyHandedOffNotificationIds: string[] },
+) {
+  return {
+    ok: true,
+    sessionId,
+    questId,
+    handedOffUserMessageIds: requestPlan.requests.map((request) => request.userMessageId),
+    alreadyHandedOffUserMessageIds: requestPlan.alreadyHandedOffUserMessageIds,
+    alreadyInThreadUserMessageIds: requestPlan.alreadyInThreadUserMessageIds,
+    notificationIds: notificationPlan.notifications.map((notification) => notification.id),
+    alreadyHandedOffNotificationIds: notificationPlan.alreadyHandedOffNotificationIds,
+  };
 }
 
 /** The source thread when it is a side chat (a thread the user started) not yet any quest's thread. */

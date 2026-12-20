@@ -76,8 +76,8 @@ export interface QuestStartedFrom {
   /** When the user sent the message. */
   timestamp: number;
   /**
-   * Filed as its own conversation (`--own-thread`): one of several quests started from the
-   * message, or long work that needs its own discussion. Never a side quest.
+   * Filed as its own conversation (`--own-thread`): the leader follows its result up with the
+   * user in its own thread instead of answering the request where it was asked. Never a side quest.
    */
   ownThread?: boolean;
 }

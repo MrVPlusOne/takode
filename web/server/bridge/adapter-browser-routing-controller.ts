@@ -64,9 +64,8 @@ import {
   type ThreadRouteMetadata,
 } from "../thread-routing-metadata.js";
 import { isActualHumanUserMessage } from "../user-message-classification.js";
-import { nextLeaderUserMessageId } from "../leader-user-message-id.js";
 import { isTimerReminderFiring } from "./adapter-browser-routing-timer.js";
-import { clearLeaderThreadStatusForCoveredUserMessage } from "./thread-routing-reminder.js";
+import { markLeaderUserRequest } from "./leader-user-request.js";
 import { consumeRecentAskVisibleResponseBoundary } from "../recent-ask-bundles.js";
 import { determineUserMessageSourceKind } from "../codex-result-error-auto-pause.js";
 import { markAcceptedCodexAutoPauseRecoveryDispatch } from "./codex-auto-pause-recovery-testing.js";
@@ -123,8 +122,6 @@ import {
   setAttention as setAttentionSessionRegistryController,
 } from "./session-registry-controller.js";
 import { getApprovalSummary, getDenialSummary, NOTABLE_APPROVALS } from "./permission-summaries.js";
-import { readThreadOnReply } from "./session-notification-controller.js";
-import { endYourMoveOnUserMessage } from "./your-move.js";
 function findPendingExitPlanPermission(
   session: AdapterBrowserRoutingSessionLike,
   route: ThreadRouteMetadata | null,
@@ -773,18 +770,7 @@ export function ingestUserMessage(
       ...(takodeHerdEvents?.length ? { takodeHerdEvents } : {}),
     };
     if (isLeaderSession && isActualHumanUserMessage(userHistoryEntry)) {
-      userHistoryEntry.leaderResponseCoverageVersion = 1;
-      userHistoryEntry.leaderUserMessageId = nextLeaderUserMessageId(
-        session.messageHistory,
-        session.pendingCodexInputs.map((input) => input.leaderUserMessageId),
-      );
-      if (clearLeaderThreadStatusForCoveredUserMessage(session, userHistoryEntry)) {
-        deps.invalidateLeaderThreadTabsForSession?.(session.id);
-      }
-      // Replying in a thread (a message, or an answer to a question there) reads its earlier results.
-      readThreadOnReply(session, explicitTarget?.threadKey ?? "main", ts, deps);
-      // Replying there, or commenting on one of its messages from anywhere, ends a thread's Your move.
-      endYourMoveOnUserMessage(session, userHistoryEntry, deps);
+      markLeaderUserRequest(session, userHistoryEntry, explicitTarget?.threadKey ?? "main", deps);
     }
     let userMsgHistoryIdx = -1;
     if (commit) {

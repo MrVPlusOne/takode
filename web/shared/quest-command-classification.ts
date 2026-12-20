@@ -45,6 +45,7 @@ const VALUE_FLAGS = new Set([
   "--sections",
   "--session",
   "--session-space",
+  "--source-message",
   "--status",
   "--summary",
   "--summary-file",
@@ -64,6 +65,7 @@ const VALUE_FLAGS = new Set([
   "--title-file",
   "--tldr",
   "--tldr-file",
+  "--topic",
   "--verification",
 ]);
 
@@ -140,6 +142,8 @@ export function questCommandPositionals(args: readonly string[]): string[] {
       continue;
     }
     if (VALUE_FLAGS.has(arg) && args[index + 1] !== undefined && !args[index + 1]!.startsWith("--")) index += 1;
+    // `--handoff` is a flag on `quest create` and takes request IDs there and on `quest reopen`.
+    else if (arg === "--handoff" && /^u\d+(,u\d+)*$/.test(args[index + 1] ?? "")) index += 1;
   }
   return positionals;
 }

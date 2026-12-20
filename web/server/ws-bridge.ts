@@ -1,6 +1,6 @@
 import { BrowserSocketSessionSwitches } from "./bridge/browser-socket-session-switches.js";
 import type { QuestStartedFrom } from "./quest-types.js";
-import { sideQuestNoteFor } from "./side-quest.js";
+import { questThreadNote } from "./quest-source-hints.js";
 import * as questStore from "./quest-store.js";
 import { LeaderWaitChecks } from "./bridge/leader-wait-check.js";
 import { serverWorkAdmission } from "./server-work-admission.js";
@@ -1615,11 +1615,11 @@ export class WsBridge {
       return "no_session";
     }
     // News a leader gets (worker events, notices, timers; not a person's message or Takode's own
-    // reminders) says where a side quest's result goes, and carries the ask to settle Waiting
+    // reminders) says where a quest's result goes (questThreadNote), and carries the ask to settle Waiting
     // threads that are due, so the leader handles both in one turn.
     const news = !!agentSource && !isSystemSourceTag(agentSource);
-    const sideQuestNote = news && threadRoute ? this.sideQuestNote(sessionId, threadRoute.threadKey) : null;
-    if (sideQuestNote) content = `${content}\n\n${sideQuestNote}`;
+    const questNote = news && threadRoute ? this.questThreadNote(sessionId, threadRoute.threadKey) : null;
+    if (questNote) content = `${content}\n\n${questNote}`;
     const leader = news && this.launcher?.getSession(sessionId)?.isOrchestrator === true;
     const waitCheck = leader ? this.leaderWaits.rideAlong(session, Date.now()) : null;
     if (waitCheck) content = `${content}\n\n${waitCheck.text}`;
@@ -1646,13 +1646,13 @@ export class WsBridge {
     return delivery;
   }
 
-  /** For a leader's side quest: where its result goes and whether it was posted (formatSideQuestNote). */
-  sideQuestNote(sessionId: string, questId: string): string | null {
+  /**
+   * For news about a leader's quest: where a side quest's result goes, or a reminder to record the
+   * request a quest filed without a source answers (questThreadNote).
+   */
+  questThreadNote(sessionId: string, threadKey: string): string | null {
     const session = this.sessions.get(sessionId);
-    if (!session) return null;
-    const key = questId.toLowerCase();
-    const row = session.board.get(key) ?? session.completedBoard.get(key);
-    return sideQuestNoteFor(session.messageHistory, session.id, key, row?.createdAt);
+    return session ? questThreadNote(session, threadKey) : null;
   }
 
   private isLiveBoardStalledEvent(session: Session, event: TakodeEvent): boolean {

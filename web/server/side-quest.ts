@@ -155,12 +155,25 @@ export function sideQuestEndedBy(
   return source ? { questId, source } : null;
 }
 
-/** What a leader reads about a side quest: where its result goes and whether it went there yet. */
-export function formatSideQuestNote(questId: string, source: SideQuestSource, resultPosted: boolean): string {
+/**
+ * What a leader reads about a side quest: where its result goes and whether it went there yet.
+ * When other quests share its request, an answer to that request may hold only their results, so
+ * the leader is asked to check rather than told this one's result went out.
+ */
+export function formatSideQuestNote(
+  questId: string,
+  source: SideQuestSource,
+  resultPosted: boolean,
+  sharedRequest = false,
+): string {
   const asked = threadAddress(source.threadKey);
+  const id = source.userMessageId;
+  if (resultPosted && sharedRequest) {
+    return `${questId} is a side quest of ${asked}; other quests share its request ${id}, which already has an answer there: make sure this quest's result is in it, or post it in ${asked} as an answer to ${id}.`;
+  }
   return resultPosted
-    ? `${questId} is a side quest of ${asked}; you posted its result there (answer to ${source.userMessageId}). Post anything new about it there too.`
-    : `${questId} is a side quest of ${asked}: when its result is ready, post it in ${asked} as an answer to ${source.userMessageId}. ${asked} waits for it until then.`;
+    ? `${questId} is a side quest of ${asked}; you posted its result there (answer to ${id}). Post anything new about it there too.`
+    : `${questId} is a side quest of ${asked}: when its result is ready, post it in ${asked} as an answer to ${id}. ${asked} waits for it until then.`;
 }
 
 /** The note for a side quest, with whether its result went out yet; null for any other thread. */
@@ -174,7 +187,16 @@ export function sideQuestNoteFor(
   if (!source) return null;
   // Off the board, the request's own time stands in, so a "filed it" answer still doesn't count.
   const posted = !!findSideQuestAnswer(history, source, threadKey, boardCreatedAt ?? source.timestamp);
-  return formatSideQuestNote(threadKey.toLowerCase(), source, posted);
+  return formatSideQuestNote(threadKey.toLowerCase(), source, posted, sharesRequest(leaderSessionId, threadKey));
+}
+
+/** Whether another quest of this leader was filed from the same request as a side quest. */
+function sharesRequest(leaderSessionId: string, questId: string): boolean {
+  const own = mineFiledFrom(leaderSessionId, questId);
+  if (!own) return false;
+  return questSources
+    .filedFrom(leaderSessionId, own.messageId)
+    .some((other) => other !== questId.toLowerCase() && mineFiledFrom(leaderSessionId, other));
 }
 
 /**

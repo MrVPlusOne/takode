@@ -138,6 +138,7 @@ describe("Main-to-quest responsibility handoff", () => {
     expect(Object.keys(first).sort()).toEqual([
       "alreadyHandedOffNotificationIds",
       "alreadyHandedOffUserMessageIds",
+      "alreadyInThreadUserMessageIds",
       "handedOffUserMessageIds",
       "notificationIds",
       "ok",
@@ -410,6 +411,38 @@ describe("handoff when the quest gets on the board", () => {
     expect(
       buildLeaderThreadResponseState(session, "q-42").projection.pendingMessages.map((row) => row.userMessageId),
     ).toEqual(["u1"]);
+  });
+});
+
+describe("handoffs with nothing to move", () => {
+  it("succeeds at once for a request written in the quest's own thread, even before the quest is on the board", async () => {
+    // `quest reopen q-43 --handoff u1` for a request the user asked in q-43's thread used to fail with
+    // an error; it is already the quest's, so the handoff is a no-op that nothing waits for.
+    const own = { ...human("u1"), threadKey: "q-43", questId: "q-43" };
+    const { session, handoff } = fixture([own, human("u2")]);
+    const before = structuredClone(session.messageHistory);
+    const response = await handoff({ questId: "q-43", userMessageIds: ["u1"], whenOnBoard: true });
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body).toMatchObject({ ok: true, handedOffUserMessageIds: [], alreadyInThreadUserMessageIds: ["u1"] });
+    expect(body).not.toHaveProperty("pending");
+    expect(session.messageHistory).toEqual(before);
+  });
+
+  it("says why when the request was already answered", async () => {
+    // The CLI then tells the leader no retry helps instead of suggesting the command that just failed.
+    const { session, handoff } = fixture([human("u1")]);
+    const answer = prompt("answer-1", "Done.");
+    Object.assign(answer, {
+      leaderThreadRole: "answer",
+      leaderAnswerUserMessageIds: ["u1"],
+      leaderAnswerObservedHistoryLength: 1,
+    });
+    session.messageHistory.push(answer);
+    expect(finalizeRoutedLeaderResponseMessage(session, answer).finalized).toBe(true);
+    const response = await handoff({ questId: "q-43", userMessageIds: ["u1"], whenOnBoard: true });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "u1 was already answered and stays in main", reason: "answered" });
   });
 });
 

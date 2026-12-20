@@ -142,7 +142,7 @@ describe("findSideQuestSource", () => {
   });
 
   it("does not treat a quest filed as its own conversation as a side quest", () => {
-    // `--own-thread`: one of several quests from a message, or long work. Its results go in its thread.
+    // `--own-thread`: a quest the leader follows up with the user in its own thread. Its results go there.
     const history = [request("ask", "u7", 1000, "q-10")];
     expect(
       findSideQuestSource(indexLeaderRequests(history), "leader", "q-11", { ...startedFrom, ownThread: true }),
@@ -295,5 +295,25 @@ describe("side quests seen from the leader's threads", () => {
     // Off the board the request's time stands in, so the filing turn's answer still doesn't count.
     expect(sideQuestNoteFor(filed, "leader", "q-11", undefined)).toContain("post it in q-10");
     expect(sideQuestNoteFor(filed, "leader", "q-12", 1500)).toBeNull();
+  });
+
+  it("asks the leader to check, not that it posted, when other side quests share the request", () => {
+    // One request split into two side quests: the first quest's answer to u20 says nothing about
+    // whether the second quest's result is in it (Dec 9: half of u1947 was answered).
+    const split = { sessionId: "leader", messageId: "split-ask", threadKey: "q-30", timestamp: 1000 };
+    questSources.record([
+      { questId: "q-31", relationships: { startedFrom: split } },
+      { questId: "q-32", relationships: { startedFrom: split } },
+    ]);
+    const history = [
+      request("split-ask", "u20", 1000, "q-30"),
+      herdEvent(5000, "q-31"),
+      answer("first", 5100, "q-30", ["u20"]),
+    ];
+    expect(sideQuestNoteFor(history, "leader", "q-32", 1500)).toBe(
+      "q-32 is a side quest of q-30; other quests share its request u20, which already has an answer there: make sure this quest's result is in it, or post it in q-30 as an answer to u20.",
+    );
+    // Before any answer the note is the usual one.
+    expect(sideQuestNoteFor(history.slice(0, 1), "leader", "q-32", 1500)).toContain("when its result is ready");
   });
 });

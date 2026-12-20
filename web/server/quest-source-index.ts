@@ -1,5 +1,8 @@
 import type { QuestStartedFrom, QuestmasterTask } from "./quest-types.js";
 
+/** What recording a quest's source did beyond that, for `quest edit --source-message` to print. */
+export const QUEST_SOURCE_NOTE_HEADER = "X-Takode-Quest-Source-Note";
+
 /**
  * The user message each quest was filed from (`relationships.startedFrom`), kept in
  * memory so the leader tab projection, which is built synchronously, can tell side
@@ -29,6 +32,13 @@ export class QuestSourceIndex {
 
   get(questId: string): QuestStartedFrom | undefined {
     return this.sources.get(questId.toLowerCase());
+  }
+
+  /** The quests filed from one message of a leader's (its history message ID). */
+  filedFrom(leaderId: string, messageId: string): string[] {
+    return [...this.sources].flatMap(([questId, source]) =>
+      source.sessionId === leaderId && source.messageId === messageId ? [questId] : [],
+    );
   }
 
   /**
