@@ -8,7 +8,7 @@
  * Text grows only while it is invisible, so nothing visibly zooms.
  *
  * While a raw transcript waits for its cleanup, the box's text is dimmed with a bright band
- * sweeping across it (`data-voice-raw` in index.css, a repainted background clipped to the text).
+ * sweeping across it (`data-voice-raw` in voice-text.css, a repainted background clipped to the text).
  * The band stops as a change starts. Unchanged text brightens or dims during a change by colour
  * alone, which the user found fine: the old flash made text vanish and reappear.
  *
@@ -20,6 +20,7 @@
  * the box so it never overlaps a scrolling box from above, which would give it a layer too.
  */
 import * as Diff from "diff";
+import "./voice-text.css";
 import { copyTextStyle, offsetIn } from "../scenic/typing-feel.js";
 import { TRANSCRIPTION_TAG } from "../../shared/transcription-tag.js";
 
@@ -95,9 +96,9 @@ export function voiceTextChanges(before: string, after: string): VoiceTextChange
 /** Unchanged text short and plain enough to belong to the changes on both sides of it. */
 const SEPARATOR = /^[\s\p{P}]{1,2}$/u;
 
-/** Marks a box whose text a copy behind it draws; index.css makes the box's own text transparent. */
+/** Marks a box whose text a copy behind it draws; voice-text.css makes the box's own text transparent. */
 export const VOICE_SWAP_ATTRIBUTE = "data-voice-swap";
-/** Marks a box holding a raw transcript that its cleanup will replace; index.css dims its text. */
+/** Marks a box holding a raw transcript that its cleanup will replace; voice-text.css dims its text. */
 export const VOICE_RAW_ATTRIBUTE = "data-voice-raw";
 const running = new WeakMap<HTMLElement, () => void>();
 

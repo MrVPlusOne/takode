@@ -1,0 +1,119 @@
+/*
+ * How voice input text looks in a text box: the raw transcript waiting for its cleanup
+ * (data-voice-raw, set by the message box, comments and answers) and a voice text change in
+ * progress (data-voice-swap, set by voice-text-swap.ts). The swap rules come last so they win.
+ */
+
+/*
+ * A raw transcript waiting for its cleanup is drawn dim with a bright band sweeping left to right
+ * across the whole box, the same position on every line at once, so the box visibly pulses while
+ * the text stays readable (Dec 19, 2026: a plain dim was too close to the final colour to notice).
+ * The band is a background clipped to the text, moved by animating its position: a repaint, never
+ * opacity or a transform, which give the text box layers of its own (an opacity fade there was
+ * followed by an iPhone losing backgrounds until reload). `color` stays the dim colour, which the
+ * caret and voice-text-swap.ts read.
+ *
+ * In the Markdown box the band is painted on each line, not on the box: once a long transcript
+ * makes the box scroll, an iPhone draws its lines in a scrolling layer apart from the box's own
+ * background, and a background clipped to text across those layers made all the text flicker
+ * several times a second (Dec 20, 2026). Each line holds its own text, so its clip never crosses
+ * layers. Lines are blocks as wide as the box, so the band stands at the same place on each, and
+ * one clock on the box (--voice-raw-sweep) keeps them in step, lines added later included.
+ */
+@property --voice-raw-sweep {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 100%;
+}
+
+[data-voice-raw] {
+  --voice-raw-dim: color-mix(in srgb, var(--color-cc-fg) 50%, transparent);
+  color: var(--voice-raw-dim) !important;
+  caret-color: var(--color-cc-fg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-voice-raw] {
+    --voice-raw-band: linear-gradient(
+      90deg,
+      var(--voice-raw-dim) 44%,
+      var(--color-cc-fg) 50%,
+      var(--voice-raw-dim) 56%
+    );
+    animation: cc-voice-raw-sweep 1.8s linear infinite;
+  }
+
+  /* The Markdown box: each line paints the band through its own text. */
+  .rt-box[data-voice-raw] > .rt-line {
+    background-image: var(--voice-raw-band);
+    background-size: 300% 100%;
+    background-repeat: no-repeat;
+    background-position: var(--voice-raw-sweep) 0;
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+
+  /*
+   * A plain textarea has no lines to paint on, so it paints the band itself; its second background
+   * layer keeps the box's own background colour. On an iPhone a long textarea scrolls in a layer of
+   * its own too, so there it stays plainly dim.
+   */
+  textarea[data-voice-raw] {
+    background-image: var(--voice-raw-band), none;
+    background-size:
+      300% 100%,
+      auto;
+    background-repeat: no-repeat;
+    background-position:
+      var(--voice-raw-sweep) 0,
+      0 0;
+    -webkit-background-clip: text, padding-box;
+    background-clip: text, padding-box;
+  }
+
+  .rt-box[data-voice-raw],
+  .rt-box[data-voice-raw] *,
+  textarea[data-voice-raw] {
+    -webkit-text-fill-color: transparent;
+  }
+
+  /*
+   * A list bullet is drawn by a positioned mark, whose text WebKit leaves out of the band, so it
+   * keeps its own colour rather than going invisible. Nothing else in the box may be positioned.
+   */
+  [data-voice-raw] .md-bullet::before {
+    -webkit-text-fill-color: var(--color-cc-muted);
+  }
+
+  /* iPhone Safari (the only browser with this property): the textarea stays plainly dim. */
+  @supports (-webkit-touch-callout: none) {
+    textarea[data-voice-raw] {
+      background-image: none;
+      -webkit-text-fill-color: currentColor;
+    }
+  }
+}
+
+@keyframes cc-voice-raw-sweep {
+  from {
+    --voice-raw-sweep: 100%;
+  }
+  to {
+    --voice-raw-sweep: 0%;
+  }
+}
+
+/* While voice text changes (voice-text-swap.ts), a copy behind the box draws its text. */
+[data-voice-swap],
+[data-voice-swap] * {
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+  transition: none !important;
+}
+
+/* The raw transcript's sweeping band ends as the change starts; the copy draws the text. */
+[data-voice-swap],
+[data-voice-swap] > .rt-line {
+  background-image: none !important;
+  animation: none !important;
+}

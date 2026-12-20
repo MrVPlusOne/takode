@@ -43,10 +43,10 @@ describe("voiceTextChanges", () => {
 
 describe("the raw transcript's look while it waits", () => {
   it("sweeps its band by repainting, never by opacity, transforms or filters", () => {
-    // index.css draws the waiting raw transcript dim with a bright band sweeping across the box.
+    // voice-text.css draws the waiting raw transcript dim with a bright band sweeping across the box.
     // On an iPhone (Dec 19, 2026) an opacity fade on this text box was followed by backgrounds
     // vanishing until reload, so the band may only move its background (a repaint, no layer).
-    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "index.css"), "utf8").replace(
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "voice-text.css"), "utf8").replace(
       /\/\*[\s\S]*?\*\//g,
       "",
     );
@@ -60,6 +60,21 @@ describe("the raw transcript's look while it waits", () => {
 });
 
 describe("the Markdown box under the raw transcript's band", () => {
+  it("paints the band on each line, never on the scrolling box itself", () => {
+    // Once a long transcript made the box scroll, an iPhone drew its lines in a scrolling layer apart
+    // from the box's background, and a band clipped to text across those layers made all the text
+    // flicker (Dec 20, 2026). Each line clips the band to its own text; the box only keeps the clock.
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "voice-text.css"), "utf8").replace(
+      /\/\*[\s\S]*?\*\//g,
+      "",
+    );
+    const clipped = [...css.matchAll(/([^{}]*)\{([^{}]*background-clip:\s*text[^{}]*)\}/g)].map(([, selector]) =>
+      selector!.trim(),
+    );
+    expect(clipped).toContain(".rt-box[data-voice-raw] > .rt-line");
+    expect(clipped.filter((selector) => selector.includes(".rt-box") && !selector.includes(".rt-line"))).toEqual([]);
+  });
+
   it("keeps its lines unpositioned, so WebKit includes their text in the band", () => {
     // WebKit leaves the text of positioned descendants out of a background clipped to text, so with
     // every line positioned the waiting raw transcript drew no text at all on iPhone (Dec 20, 2026).
