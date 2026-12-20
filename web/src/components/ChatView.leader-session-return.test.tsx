@@ -177,8 +177,14 @@ vi.mock("./MessageFeed.js", () => ({
 // A topic leader's Main is its Home, drawn instead of a feed; it stands in for the Main view here,
 // since these tests are about which place is selected, not what the place shows.
 vi.mock("./LeaderHomePage.js", () => ({
-  LeaderHomePage: ({ leaderId }: { leaderId: string }) => (
-    <div data-testid="message-feed" data-session-id={leaderId} data-thread-key="main" data-home="true" />
+  LeaderHomePage: ({ leaderId, onMoveToSide }: { leaderId: string; onMoveToSide?: (keepHere: boolean) => void }) => (
+    <div data-testid="message-feed" data-session-id={leaderId} data-thread-key="main" data-home="true">
+      {onMoveToSide && (
+        <button type="button" data-testid="home-move-to-side" onClick={(event) => onMoveToSide(event.shiftKey)}>
+          Move Home
+        </button>
+      )}
+    </div>
   ),
   NewThreadComposer: () => <div data-testid="new-thread-composer" />,
 }));
@@ -188,20 +194,13 @@ vi.mock("./WorkBoardBar.js", () => ({
     onSelectThread,
     openThreadKeys = [],
     threadRows = [],
-    onMoveHomeToSide,
   }: {
     currentThreadKey?: string;
     onSelectThread?: (threadKey: string) => void;
     openThreadKeys?: string[];
     threadRows?: Array<{ threadKey: string; title: string }>;
-    onMoveHomeToSide?: (keepHere: boolean) => void;
   }) => (
     <div data-testid="work-board-bar" data-current-thread-key={currentThreadKey}>
-      {onMoveHomeToSide && (
-        <button type="button" data-testid="home-move-to-side" onClick={(event) => onMoveHomeToSide(event.shiftKey)}>
-          Move Home
-        </button>
-      )}
       <button type="button" onClick={() => onSelectThread?.("main")}>
         Main
       </button>

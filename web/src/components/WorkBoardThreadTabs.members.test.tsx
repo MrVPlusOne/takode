@@ -23,15 +23,22 @@ import {
   createLeaderThreadTabsProjectionEnvelope,
   createLeaderThreadTabsProjectionValue,
 } from "../test-fixtures/leader-thread-tabs-projection.js";
-import { ThreadTabRail, useLeaderThreadMembers, type PrimaryThreadChip } from "./WorkBoardThreadTabs.js";
+import { ThreadTabRail, useLeaderThreadChips, type PrimaryThreadChip } from "./WorkBoardThreadTabs.js";
 
 afterEach(() => {
   cleanup();
   needsInput.entries = [];
   threads.list = [];
   openAttentionItem.mockReset();
-  useLeaderThreadMembers.setState({ byLeader: {} });
+  latestMembers = [];
 });
+
+/** The row's members as the rail computes them (`useLeaderThreadChips`), from the last render. */
+let latestMembers: PrimaryThreadChip[] = [];
+function MembersProbe(props: Parameters<typeof useLeaderThreadChips>[0]) {
+  latestMembers = useLeaderThreadChips(props);
+  return null;
+}
 
 function chip(threadKey: string, overrides: Partial<PrimaryThreadChip> = {}): PrimaryThreadChip {
   return {
@@ -70,15 +77,24 @@ function renderRail(
 ) {
   const onSelectThread = vi.fn();
   render(
-    <ThreadTabRail
-      tabs={tabs}
-      mainState={mainState}
-      threadStatuses={threadStatuses}
-      sessionId="leader"
-      currentThreadKey="main"
-      onSelectThread={onSelectThread}
-      board={{ helpers: null, open: false, dots: [], onToggle: () => {} }}
-    />,
+    <>
+      <ThreadTabRail
+        tabs={tabs}
+        mainState={mainState}
+        threadStatuses={threadStatuses}
+        sessionId="leader"
+        currentThreadKey="main"
+        onSelectThread={onSelectThread}
+        board={{ helpers: null, open: false, dots: [], onToggle: () => {} }}
+      />
+      <MembersProbe
+        sessionId="leader"
+        tabs={tabs}
+        {...(mainState ? { mainState } : {})}
+        currentThreadKey="main"
+        {...(threadStatuses ? { threadStatuses } : {})}
+      />
+    </>,
   );
   return onSelectThread;
 }
@@ -87,14 +103,14 @@ const groupTab = (group: string) =>
   screen.getAllByTestId("thread-tab-group-chip").find((chip) => chip.dataset.group === group);
 
 describe("ThreadTabRail members", () => {
-  it("leaves cancelled quests out of the row and the members Home lists", () => {
+  it("leaves cancelled quests out of the row and its members", () => {
     // Jiayi (Nov 1): a cancelled quest showed as "Not on board" in Idle. It leaves every thread
     // list; search, Questmaster, links and its own thread still reach it.
     useStore.getState().upsertQuestTitlePreview({ questId: "q-7", title: "Dropped", version: 2, cancelled: true });
     try {
       renderRail([chip("q-7", { completed: true }), chip("q-8", { completed: true })]);
       expect(groupTab("idle")!.dataset.count).toBe("1");
-      expect(useLeaderThreadMembers.getState().byLeader.leader!.map((member) => member.threadKey)).toEqual(["q-8"]);
+      expect(latestMembers.map((member) => member.threadKey)).toEqual(["q-8"]);
     } finally {
       useStore.setState({ questTitlePreviews: new Map() });
     }
@@ -122,7 +138,7 @@ describe("ThreadTabRail members", () => {
     );
   });
 
-  it("holds the leader's other threads and the leader log while Main has a question, for Home too", () => {
+  it("holds the leader's other threads and the leader log while Main has a question", () => {
     threads.list = [
       {
         id: "aa11",
@@ -144,7 +160,7 @@ describe("ThreadTabRail members", () => {
       },
     ];
     const onSelect = renderRail([chip("q-4")], chip("main", { questId: undefined, title: "Main", needsInput: true }));
-    const keys = useLeaderThreadMembers.getState().byLeader.leader!.map((member) => member.threadKey);
+    const keys = latestMembers.map((member) => member.threadKey);
     expect(keys).toEqual(["q-4", "topic:aa11", "all"]);
     // Main's question is read in the leader log.
     fireEvent.click(groupTab("needs-input")!);
@@ -164,9 +180,7 @@ describe("ThreadTabRail members", () => {
     } as never);
     try {
       renderRail([]);
-      const members = Object.fromEntries(
-        useLeaderThreadMembers.getState().byLeader.leader!.map((member) => [member.threadKey, member.running]),
-      );
+      const members = Object.fromEntries(latestMembers.map((member) => [member.threadKey, member.running]));
       expect(members).toEqual({ "topic:aa11": true, "topic:cc33": false });
       expect(screen.getAllByTestId("thread-tab-group-chip").map((chip) => chip.dataset.group)).toEqual([
         "idle",
@@ -222,10 +236,7 @@ describe("ThreadTabRail members", () => {
         undefined,
         { "q-1": status("q-1", "waiting"), "q-2": status("q-2", "ready") },
       );
-      const running = () =>
-        Object.fromEntries(
-          useLeaderThreadMembers.getState().byLeader.leader!.map((member) => [member.threadKey, member.running]),
-        );
+      const running = () => Object.fromEntries(latestMembers.map((member) => [member.threadKey, member.running]));
       expect(running()).toEqual({
         "q-1": true,
         "q-2": false,
@@ -269,9 +280,7 @@ describe("ThreadTabRail members", () => {
         chip("q-2", { completed: true }),
         chip("q-3", { completed: true }),
       ]);
-      const notes = Object.fromEntries(
-        useLeaderThreadMembers.getState().byLeader.leader!.map((member) => [member.threadKey, member.yourMove?.note]),
-      );
+      const notes = Object.fromEntries(latestMembers.map((member) => [member.threadKey, member.yourMove?.note]));
       expect(notes).toEqual({
         "q-1": "Decide whether to scale the pilot",
         "q-2": undefined,

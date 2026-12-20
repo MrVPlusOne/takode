@@ -171,7 +171,7 @@ const STATUS: Record<ThreadRow["group"], { text: string; label: (row: ThreadRow)
 };
 
 /** A quest's place in its Journey (in the phase's colour), its board state, or Done. */
-function questStage(row: ThreadRow): { label: string; color?: string } | null {
+export function questStage(row: ThreadRow): { label: string; color?: string } | null {
   const tab = row.tab;
   if (!tab) return null;
   const phase = tab.journey?.currentPhaseId ? getQuestJourneyPhase(tab.journey.currentPhaseId) : null;

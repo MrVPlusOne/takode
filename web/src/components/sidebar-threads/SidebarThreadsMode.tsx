@@ -310,12 +310,19 @@ export interface ThreadsModeData {
  * The leaders among the panel's cards with their threads: quest threads from each leader's tab
  * projection (synced for every leader), other threads loaded per leader and again when the user and
  * the leader deal with each other. Nothing loads while `active` is false (another view is shown).
+ * With `only` (a leader's Home), only that leader's other threads and quest titles load: the other
+ * leaders' quest threads are still there, to say which leader each waiting item belongs to.
  */
-export function useThreadsModeData(nodes: readonly RecentSessionNode[], active: boolean): ThreadsModeData {
+export function useThreadsModeData(
+  nodes: readonly RecentSessionNode[],
+  active: boolean,
+  only?: string,
+): ThreadsModeData {
   const leaderNodes = useMemo(() => nodes.filter((node) => node.leader.isOrchestrator), [nodes]);
-  const interactions = leaderNodes.map((node) => sessionInteractionAt(node.leader)).join(",");
+  const loaded = only ? leaderNodes.filter((node) => node.leader.id === only) : leaderNodes;
+  const interactions = loaded.map((node) => sessionInteractionAt(node.leader)).join(",");
   const threads = useLeadersThreads(
-    leaderNodes.map((node) => node.leader.id),
+    loaded.map((node) => node.leader.id),
     active,
     interactions,
   );
@@ -348,10 +355,15 @@ export function useThreadsModeData(nodes: readonly RecentSessionNode[], active: 
   const tabQuestIds = values.flatMap((value) => (value?.tabs ?? []).map((tab) => tab.questId));
   const cancelled = useCancelledQuestIds(tabQuestIds);
   // Their title previews (cancelled marks, a reopened quest's round title) load here for every
-  // leader; a leader's own view loads only its own.
+  // leader listed; a leader's own view loads only its own.
+  const listedQuestIds = only
+    ? values.flatMap((value, index) =>
+        leaderNodes[index]?.leader.id === only ? (value?.tabs ?? []).map((tab) => tab.questId) : [],
+      )
+    : tabQuestIds;
   const unloaded = useStore(
     useShallow((state) =>
-      tabQuestIds.flatMap((questId) => {
+      listedQuestIds.flatMap((questId) => {
         const key = questId ? normalizeThreadKey(questId) : null;
         return key && !state.questTitlePreviews.has(key) ? [key] : [];
       }),

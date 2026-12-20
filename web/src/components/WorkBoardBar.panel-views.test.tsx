@@ -157,48 +157,46 @@ describe("WorkBoardBar panel views", () => {
     { questId: "q-2", status: "QUEUED", title: "Add feature", updatedAt: 2 },
   ];
 
-  it("opens the active workboard from the banner active-count button", () => {
+  // Home and the leader log have no board strip since Dec 20 (Jiayi: the Board button already opens
+  // the board), so a board opened there carries its own view switch and Close, as everywhere.
+  it("opens the board under the status row on Home, with its own view switch and Close", () => {
     resetStore({
       sdkSessions: [{ sessionId: "s1", isOrchestrator: true }],
       sessionBoards: new Map([["s1", BOARD_DATA]]),
     });
+    mockState.leaderWorkboardViews.set("s1", "active");
     const view = render(<WorkBoardBar sessionId="s1" />);
-    fireEvent.click(view.getByTestId("workboard-active-button"));
-    view.rerender(<WorkBoardBar sessionId="s1" />);
     const { getByTestId } = view;
 
+    expect(view.queryByTestId("workboard-main-banner")).not.toBeInTheDocument();
     expect(getByTestId("workboard-panel")).toHaveAttribute("data-view", "active");
-    expect(getByTestId("board-table")).toBeInTheDocument();
     expect(
-      getByTestId("workboard-active-button").compareDocumentPosition(getByTestId("board-table")) &
+      getByTestId("thread-tab-rail").compareDocumentPosition(getByTestId("workboard-panel-header")) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
-      getByTestId("thread-tab-rail").compareDocumentPosition(getByTestId("workboard-main-banner")) &
+      getByTestId("workboard-panel-header").compareDocumentPosition(getByTestId("board-table")) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(
-      getByTestId("workboard-main-banner").compareDocumentPosition(getByTestId("board-table")) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    fireEvent.click(getByTestId("workboard-panel-close"));
+    view.rerender(<WorkBoardBar sessionId="s1" />);
+    expect(view.queryByTestId("workboard-panel")).not.toBeInTheDocument();
   });
 
-  it("toggles the active workboard closed on repeated active-button clicks", () => {
+  it("shows no board strip on Home or the leader log while the board is closed", () => {
     resetStore({
       sdkSessions: [{ sessionId: "s1", isOrchestrator: true }],
       sessionBoards: new Map([["s1", BOARD_DATA]]),
     });
     const view = render(<WorkBoardBar sessionId="s1" />);
-    const button = view.getByTestId("workboard-active-button");
-    fireEvent.click(button);
-    view.rerender(<WorkBoardBar sessionId="s1" />);
-    fireEvent.click(view.getByTestId("workboard-active-button"));
-    view.rerender(<WorkBoardBar sessionId="s1" />);
-    expect(view.queryByTestId("workboard-panel")).not.toBeInTheDocument();
-    expect(view.queryByTestId("board-table")).not.toBeInTheDocument();
+    expect(view.getByTestId("thread-tab-rail")).toBeInTheDocument();
+    expect(view.queryByTestId("workboard-main-banner")).not.toBeInTheDocument();
+    expect(view.queryByTestId("workboard-panel-header")).not.toBeInTheDocument();
+    view.rerender(<WorkBoardBar sessionId="s1" currentThreadKey="all" />);
+    expect(view.queryByTestId("workboard-main-banner")).not.toBeInTheDocument();
   });
 
-  it("closes the selected banner view on Escape", () => {
+  it("closes the selected board view on Escape", () => {
     resetStore({
       sdkSessions: [{ sessionId: "s1", isOrchestrator: true }],
       sessionBoards: new Map([["s1", BOARD_DATA]]),
@@ -209,48 +207,6 @@ describe("WorkBoardBar panel views", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     view.rerender(<WorkBoardBar sessionId="s1" />);
     expect(view.queryByTestId("board-table")).not.toBeInTheDocument();
-  });
-
-  it("summarizes a single board row by phase without an item count", () => {
-    // The Main strip used to end with "N items"; the user found it meaningless, so the
-    // phase summary alone describes the board.
-    const singleRow: BoardRowData[] = [{ questId: "q-1", status: "QUEUED", updatedAt: 1 }];
-    resetStore({
-      sdkSessions: [{ sessionId: "s1", isOrchestrator: true }],
-      sessionBoards: new Map([["s1", singleRow]]),
-    });
-    const { getByTestId, queryByText } = render(<WorkBoardBar sessionId="s1" />);
-    expect(getByTestId("workboard-phase-summary")).toHaveTextContent("1 Queued");
-    expect(queryByText(/^\d+ items?$/)).toBeNull();
-  });
-
-  it("hides Main's strip while the phone topic panel covers the thread, and shows it again after", () => {
-    // The phone topic panel starts right under the tabs, so the thread's strip steps aside.
-    resetStore({
-      sdkSessions: [{ sessionId: "s1", isOrchestrator: true }],
-      sessionBoards: new Map([["s1", BOARD_DATA]]),
-    });
-    const { queryByTestId, rerender } = render(<WorkBoardBar sessionId="s1" hideThreadStrip />);
-    expect(queryByTestId("workboard-main-banner")).not.toBeInTheDocument();
-    expect(queryByTestId("thread-tab-rail")).toBeInTheDocument();
-    rerender(<WorkBoardBar sessionId="s1" />);
-    expect(queryByTestId("workboard-main-banner")).toBeInTheDocument();
-  });
-
-  it("offers to move Home to the side column from its strip, but not the leader log", () => {
-    // Jiayi (Nov 1): a leader's Home moves between the main view and the column, like a chat.
-    resetStore({
-      sdkSessions: [{ sessionId: "s1", isOrchestrator: true }],
-      sessionBoards: new Map([["s1", BOARD_DATA]]),
-    });
-    const onMoveHomeToSide = vi.fn();
-    const { getByTestId, queryByTestId, rerender } = render(
-      <WorkBoardBar sessionId="s1" onMoveHomeToSide={onMoveHomeToSide} />,
-    );
-    fireEvent.click(getByTestId("thread-move-to-side"));
-    expect(onMoveHomeToSide).toHaveBeenCalledTimes(1);
-    rerender(<WorkBoardBar sessionId="s1" currentThreadKey="all" onMoveHomeToSide={onMoveHomeToSide} />);
-    expect(queryByTestId("thread-move-to-side")).not.toBeInTheDocument();
   });
 
   it("keeps selected workboard view visible in place while visiting a quest thread", () => {
@@ -264,17 +220,14 @@ describe("WorkBoardBar panel views", () => {
         ["s2", BOARD_DATA],
       ]),
     });
+    mockState.leaderWorkboardViews.set("s1", "active");
     const { getByTestId, queryByTestId, rerender } = render(<WorkBoardBar sessionId="s1" />);
-
-    fireEvent.click(getByTestId("workboard-active-button"));
-    rerender(<WorkBoardBar sessionId="s1" />);
     expect(getByTestId("board-table")).toBeInTheDocument();
 
     rerender(<WorkBoardBar sessionId="s2" />);
     expect(queryByTestId("board-table")).not.toBeInTheDocument();
 
     rerender(<WorkBoardBar sessionId="s1" currentThreadKey="q-1" />);
-    expect(queryByTestId("workboard-main-banner")).not.toBeInTheDocument();
     expect(getByTestId("workboard-panel")).toHaveAttribute("data-view", "active");
     expect(getByTestId("board-table")).toBeInTheDocument();
 
@@ -305,14 +258,14 @@ describe("WorkBoardBar panel views", () => {
         ["s1", [{ questId: "q-3", status: "DONE", title: "Finished", updatedAt: 3, completedAt: 3 }]],
       ]),
     });
+    mockState.leaderWorkboardViews.set("s1", "active");
 
     const view = render(<WorkBoardBar sessionId="s1" onSelectThread={onSelectThread} />);
-    fireEvent.click(view.getByTestId("workboard-active-button"));
-    view.rerender(<WorkBoardBar sessionId="s1" onSelectThread={onSelectThread} />);
     fireEvent.click(view.getAllByTestId("board-thread-action")[0]);
 
-    fireEvent.click(view.getByTestId("workboard-completed-button"));
+    fireEvent.click(view.getByTestId("workboard-panel-completed-button"));
     view.rerender(<WorkBoardBar sessionId="s1" onSelectThread={onSelectThread} />);
+    expect(view.getByTestId("board-table")).toHaveAttribute("data-mode", "completed");
     fireEvent.click(view.getAllByTestId("board-thread-action").find((button) => button.textContent?.includes("q-3"))!);
 
     expect(onSelectThread).toHaveBeenNthCalledWith(1, "q-1");
@@ -325,83 +278,19 @@ describe("WorkBoardBar panel views", () => {
       sdkSessions: [{ sessionId: "s1", isOrchestrator: true }],
       sessionBoards: new Map([["s1", BOARD_DATA]]),
     });
+    mockState.leaderWorkboardViews.set("s1", "active");
+    const threadRows = [{ threadKey: "q-99", questId: "q-99", title: "Off-board thread", messageCount: 2 }];
 
-    const view = render(
-      <WorkBoardBar
-        sessionId="s1"
-        onSelectThread={onSelectThread}
-        threadRows={[{ threadKey: "q-99", questId: "q-99", title: "Off-board thread", messageCount: 2 }]}
-      />,
-    );
+    const view = render(<WorkBoardBar sessionId="s1" onSelectThread={onSelectThread} threadRows={threadRows} />);
     const { getByTestId } = view;
 
-    expect(getByTestId("workboard-other-button")).toHaveTextContent("1 other");
-    expect(getByTestId("workboard-phase-summary")).toHaveTextContent("1 Work · 1 Queued");
-    expect(view.queryByTestId("workboard-off-board-threads")).not.toBeInTheDocument();
-    fireEvent.click(getByTestId("workboard-other-button"));
-    view.rerender(
-      <WorkBoardBar
-        sessionId="s1"
-        onSelectThread={onSelectThread}
-        threadRows={[{ threadKey: "q-99", questId: "q-99", title: "Off-board thread", messageCount: 2 }]}
-      />,
-    );
+    expect(getByTestId("workboard-panel-other-button")).toHaveTextContent("Other1");
+    fireEvent.click(getByTestId("workboard-panel-other-button"));
+    view.rerender(<WorkBoardBar sessionId="s1" onSelectThread={onSelectThread} threadRows={threadRows} />);
     expect(getByTestId("workboard-panel")).toHaveAttribute("data-view", "other");
     expect(getByTestId("workboard-other-threads-content")).toHaveTextContent("Off-board thread");
-    fireEvent.click(getByTestId("workboard-other-button"));
-    view.rerender(
-      <WorkBoardBar
-        sessionId="s1"
-        onSelectThread={onSelectThread}
-        threadRows={[{ threadKey: "q-99", questId: "q-99", title: "Off-board thread", messageCount: 2 }]}
-      />,
-    );
-    expect(view.queryByTestId("workboard-panel")).not.toBeInTheDocument();
-
-    fireEvent.click(getByTestId("workboard-other-button"));
-    view.rerender(
-      <WorkBoardBar
-        sessionId="s1"
-        onSelectThread={onSelectThread}
-        threadRows={[{ threadKey: "q-99", questId: "q-99", title: "Off-board thread", messageCount: 2 }]}
-      />,
-    );
     fireEvent.click(getByTestId("workboard-off-board-thread"));
     expect(onSelectThread).toHaveBeenCalledWith("q-99");
-  });
-
-  it("opens a separate completed-quests view from the completed button", () => {
-    resetStore({
-      sdkSessions: [{ sessionId: "s1", isOrchestrator: true }],
-      sessionBoards: new Map([["s1", BOARD_DATA]]),
-      sessionCompletedBoards: new Map([
-        ["s1", [{ questId: "q-3", status: "DONE", title: "Finished", updatedAt: 3, completedAt: 3 }]],
-      ]),
-    });
-
-    const view = render(<WorkBoardBar sessionId="s1" onSelectThread={vi.fn()} />);
-    fireEvent.click(view.getByTestId("workboard-completed-button"));
-    view.rerender(<WorkBoardBar sessionId="s1" onSelectThread={vi.fn()} />);
-
-    expect(view.getByTestId("workboard-panel")).toHaveAttribute("data-view", "completed");
-    expect(view.getByTestId("board-table")).toHaveAttribute("data-mode", "completed");
-
-    fireEvent.click(view.getByTestId("workboard-completed-button"));
-    view.rerender(<WorkBoardBar sessionId="s1" onSelectThread={vi.fn()} />);
-    expect(view.queryByTestId("workboard-panel")).not.toBeInTheDocument();
-  });
-
-  it("hides the active work button when there are no active phase counts", () => {
-    resetStore({
-      sdkSessions: [{ sessionId: "s1", isOrchestrator: true }],
-      sessionBoards: new Map([["s1", []]]),
-      sessionCompletedBoards: new Map([
-        ["s1", [{ questId: "q-3", status: "DONE", title: "Finished", updatedAt: 3, completedAt: 3 }]],
-      ]),
-    });
-    const { queryByTestId, getByTestId } = render(<WorkBoardBar sessionId="s1" />);
-    expect(queryByTestId("workboard-active-button")).not.toBeInTheDocument();
-    expect(getByTestId("workboard-completed-button")).toHaveTextContent("1 done");
   });
 
   it("does not render the removed workboard search control", () => {
@@ -409,6 +298,7 @@ describe("WorkBoardBar panel views", () => {
       sdkSessions: [{ sessionId: "s1", isOrchestrator: true }],
       sessionBoards: new Map([["s1", BOARD_DATA]]),
     });
+    mockState.leaderWorkboardViews.set("s1", "active");
 
     const { getByTestId, queryByLabelText, queryByText } = render(
       <WorkBoardBar
@@ -420,11 +310,11 @@ describe("WorkBoardBar panel views", () => {
 
     expect(queryByText("Search threads, board, and history")).not.toBeInTheDocument();
     expect(queryByLabelText("Search threads, board, and history")).not.toBeInTheDocument();
-    expect(getByTestId("workboard-main-banner")).toBeInTheDocument();
+    expect(getByTestId("workboard-panel-header")).toBeInTheDocument();
   });
-  // A board opened from the top-bar Board button on a quest thread has no Main banner above it,
-  // so the panel carries its own view switch and close button.
-  it("adds a view switch and close button to a board opened outside Main", () => {
+
+  // A board opened from the top-bar Board button carries its own view switch and close button.
+  it("adds a view switch and close button to a board opened on a quest thread", () => {
     resetStore({
       sdkSessions: [{ sessionId: "s1", isOrchestrator: true }],
       sessionBoards: new Map([["s1", BOARD_DATA]]),
@@ -435,7 +325,6 @@ describe("WorkBoardBar panel views", () => {
     mockState.leaderWorkboardViews.set("s1", "active");
     const view = render(<WorkBoardBar sessionId="s1" currentThreadKey="q-1" />);
 
-    expect(view.queryByTestId("workboard-main-banner")).not.toBeInTheDocument();
     expect(view.getByTestId("workboard-panel-header")).toBeInTheDocument();
     expect(view.getByTestId("workboard-panel-active-button")).toHaveAttribute("aria-pressed", "true");
     expect(view.getByTestId("workboard-panel-completed-button")).toHaveTextContent("Completed1");
@@ -454,19 +343,6 @@ describe("WorkBoardBar panel views", () => {
     fireEvent.click(view.getByTestId("workboard-panel-close"));
     view.rerender(<WorkBoardBar sessionId="s1" currentThreadKey="q-1" />);
     expect(view.queryByTestId("workboard-panel")).not.toBeInTheDocument();
-  });
-
-  it("does not repeat the view switch under the Main banner", () => {
-    resetStore({
-      sdkSessions: [{ sessionId: "s1", isOrchestrator: true }],
-      sessionBoards: new Map([["s1", BOARD_DATA]]),
-    });
-    mockState.leaderWorkboardViews.set("s1", "active");
-    const view = render(<WorkBoardBar sessionId="s1" />);
-
-    expect(view.getByTestId("workboard-main-banner")).toBeInTheDocument();
-    expect(view.getByTestId("workboard-panel")).toBeInTheDocument();
-    expect(view.queryByTestId("workboard-panel-header")).not.toBeInTheDocument();
   });
 
   it("opens an empty active board instead of showing nothing", () => {

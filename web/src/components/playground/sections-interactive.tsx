@@ -1567,7 +1567,7 @@ export function PlaygroundInteractiveSections() {
                       : "border-cc-border/70 bg-cc-hover/30 text-cc-muted hover:bg-cc-hover/60 hover:text-cc-fg"
                   }`}
                 >
-                  Main banner
+                  Show Home
                 </button>
                 <button
                   type="button"

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { closeAllThreadTabs, listedThreadTab, listedThreadTabs } from "../test-fixtures/thread-tab-rows.js";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { onTestFinished } from "vitest";
 
@@ -20,6 +20,7 @@ vi.mock("remark-gfm", () => ({
 }));
 
 import { Playground } from "./Playground.js";
+import { useStore } from "../store.js";
 import { getPlaygroundSection, installPlaygroundTestEnvironment } from "./Playground.test-helpers.js";
 
 // Playground tests are split across Playground*.test.tsx files so the heavy full-catalog
@@ -66,14 +67,9 @@ describe("Playground", { timeout: 60_000 }, () => {
     fireEvent.click(workBoardBar.getByText("Seed board data"));
 
     const rail = workBoardBar.getByTestId("thread-tab-rail");
-    expect(workBoardBar.getByTestId("workboard-main-banner")).toBeTruthy();
-    expect(
-      rail.compareDocumentPosition(workBoardBar.getByTestId("workboard-main-banner")) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(workBoardBar.getByTestId("workboard-active-button")).toBeInTheDocument();
+    // Home has no board strip: the Board button opens the board (Jiayi, Dec 20).
+    expect(workBoardBar.queryByTestId("workboard-main-banner")).toBeNull();
     expect(workBoardBar.queryByTestId("workboard-current-thread")).toBeNull();
-    expect(workBoardBar.getByTestId("workboard-phase-summary")).toHaveTextContent("1 Work");
 
     // Every seeded tab is listed in the place picker, with canonical titles.
     const container = rail;
@@ -106,10 +102,13 @@ describe("Playground", { timeout: 60_000 }, () => {
     expect(workBoardBar.queryByTestId("workboard-main-banner")).toBeNull();
     expect(workBoardBar.getByTestId("thread-tab-rail")).toBeTruthy();
 
-    fireEvent.click(workBoardBar.getByText("Main banner"));
-    expect(workBoardBar.getByTestId("workboard-other-button")).toHaveTextContent("3 other");
-    expect(workBoardBar.queryByTestId("workboard-off-board-threads")).toBeNull();
-    fireEvent.click(workBoardBar.getByTestId("workboard-other-button"));
+    fireEvent.click(workBoardBar.getByText("Show Home"));
+    expect(workBoardBar.queryByTestId("workboard-main-banner")).toBeNull();
+    // The open board's own header offers Other, the threads off the board.
+    act(() => useStore.getState().setLeaderWorkboardView("playground-board-bar", "active"));
+    onTestFinished(() => useStore.getState().setLeaderWorkboardView("playground-board-bar", null));
+    expect(workBoardBar.getByTestId("workboard-panel-other-button")).toHaveTextContent("Other3");
+    fireEvent.click(workBoardBar.getByTestId("workboard-panel-other-button"));
     expect(workBoardBar.getByTestId("workboard-other-threads-content")).toHaveTextContent(
       "Off-board routed discussion",
     );

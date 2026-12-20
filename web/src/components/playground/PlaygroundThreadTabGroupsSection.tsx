@@ -1,7 +1,7 @@
 /**
  * A leader's thread navigation, phones and desktop alike: the status row under the top bar (Home,
  * then the leader's threads by what they need), the Board button in the top bar, the strip naming
- * the thread on screen with its topic tag, Home's full-width groups, and a joined thread's marker.
+ * the thread on screen with its topic tag, Home's list, and a joined thread's marker.
  */
 import { useState } from "react";
 import { getQuestJourneyPhase } from "../../../shared/quest-journey.js";
@@ -13,9 +13,8 @@ import { MessageBubble } from "../MessageBubble.js";
 import { QuestThreadBanner } from "../QuestThreadBanner.js";
 import { ThreadJoinMarker } from "../ThreadJoinMarker.js";
 import { ThreadStrip } from "../ThreadStrip.js";
-import type { ThreadNews } from "../ThreadUpdate.js";
 import { plainThreadChip, ThreadGroupBar } from "../ThreadTabGroups.js";
-import { HomeThreadList } from "../home/HomeThreadList.js";
+import { LeaderHomeRowsPreview } from "./PlaygroundLeaderHomeRows.js";
 import type { PrimaryThreadChip } from "../WorkBoardThreadTabs.js";
 import { Card, PlaygroundSectionGroup, Section } from "./shared.js";
 
@@ -88,16 +87,6 @@ const NOTIFICATIONS = [
   notification("n-2", "needs-input", "topic:4e5f6a7b"),
 ] as SessionNotification[];
 const WRITING_THREAD = "topic:0a1b2c3d";
-/**
- * Home's line of news under a row: what is newest in the thread (the Scribe's, in the app), or the
- * leader's newer Waiting words, marked as in progress.
- */
-const HOME_LINES: Record<string, ThreadNews> = {
-  "q-9482": { text: "Worker is moving the status row under the top bar", waiting: true },
-  "q-9481": { text: "Waiting on your pick: bottom bar or top bar on phones." },
-  "topic:1b2c3d4e": { text: "Lean has the larger library; Rocq the older proofs." },
-};
-
 const MEMBERS: PrimaryThreadChip[] = [
   ...QUESTS,
   ...THREADS.map((thread) => plainThreadChip(thread, NOTIFICATIONS, thread.key === WRITING_THREAD)),
@@ -194,7 +183,7 @@ export function PlaygroundThreadTabGroupsSection() {
     <PlaygroundSectionGroup groupId="interactive">
       <Section
         title="Thread Tab Groups"
-        description="A leader's navigation, phones and desktop alike: the status row under the top bar lists Home, then the leader's threads (quest threads and its other threads alike) by what they need: Needs you, Unread, In progress and Idle (In progress only while work goes on: a running quest, or the thread the leader is answering in). A group of one opens its thread; a larger group opens its list. A thread the Scribe marked as the user's move shows its note under its row in the lists and on Home. The strip names the thread on screen with its topic tag, which opens the topic's page. Home lists the same threads at full width, by when you last dealt with them, questions on top."
+        description="A leader's navigation, phones and desktop alike: the status row under the top bar lists Home, then the leader's threads (quest threads and its other threads alike) by what they need: Needs you, Unread, In progress and Idle (In progress only while work goes on: a running quest, or the thread the leader is answering in). A group of one opens its thread; a larger group opens its list. A thread the Scribe marked as the user's move shows its note under its row in the lists and on Home. The strip names the thread on screen with its topic tag, which opens the topic's page. Home lists the same threads as the Threads list, for this leader alone."
       >
         <div className="space-y-4">
           <Card label="Phone">
@@ -203,15 +192,11 @@ export function PlaygroundThreadTabGroupsSection() {
           <Card label="Desktop">
             <LeaderFrame width={1000} />
           </Card>
-          <Card label="Home: the same threads in one list, questions on top, each row with its line of news">
-            <div className="w-[44rem] max-w-full">
-              <HomeThreadList
-                leaderId="playground-leader"
-                threads={MEMBERS}
-                lineOf={(key) => HOME_LINES[key]}
-                writingThreadKey={WRITING_THREAD}
-              />
-            </div>
+          <Card label="Home: the Threads list for this leader alone, same order (here the assistant order's lanes), rows and menus; a status ring instead of the portrait, the quest number before the title, the first lane's name sharing its line with Recent | By topic. Phone">
+            <LeaderHomeRowsPreview width={430} />
+          </Card>
+          <Card label="Home on a wide screen: two-line rows as a card, with a running quest's phase and worker and the time at the right">
+            <LeaderHomeRowsPreview width={760} />
           </Card>
           <Card label="A thread joined onto the conversation it continues">
             <div

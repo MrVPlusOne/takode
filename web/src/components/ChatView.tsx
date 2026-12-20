@@ -1103,8 +1103,6 @@ export function ChatView({
                 onSelectThread={isLeaderSession ? handleSelectThread : undefined}
                 openThreadKeys={isLeaderSession ? openThreadTabKeys : undefined}
                 threadRows={isLeaderSession ? workBoardThreadRows : undefined}
-                hideThreadStrip={phoneTopicsOpen}
-                onMoveHomeToSide={homePage ? moveSelectedToSide : undefined}
               />
             )}
 
@@ -1152,7 +1150,7 @@ export function ChatView({
                     {/* Where the phone topic panel starts: just under the thread strip. */}
                     <div ref={phoneTopicTopRef} aria-hidden="true" />
                     {homePage ? (
-                      <LeaderHomePage leaderId={sessionId} />
+                      <LeaderHomePage leaderId={sessionId} onMoveToSide={moveSelectedToSide} />
                     ) : (
                       <div className="contents">
                         <ViewportHandoffThreadEntryGate

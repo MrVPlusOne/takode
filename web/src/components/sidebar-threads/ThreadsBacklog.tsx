@@ -5,7 +5,7 @@ import { openAttentionItem } from "../../hooks/useNextAttention.js";
 import { useAttentionThreadTitles } from "../../hooks/useAttentionThreadTitles.js";
 import { useStore } from "../../store.js";
 import { attentionItemMenuItems } from "../../utils/attention-item-menu.js";
-import { waitingThreads, type AttentionThreadOwners } from "../../utils/attention-threads.js";
+import { attentionThreadOf, waitingThreads, type AttentionThreadOwners } from "../../utils/attention-threads.js";
 import { buildAttentionBacklog, collectThreadReminders, type NextAttentionItem } from "../../utils/next-attention.js";
 import { useRememberedFold } from "../../utils/remembered-folds.js";
 import { useYourMoves, yourMoveMenuItems } from "../../utils/your-move.js";
@@ -33,11 +33,14 @@ export interface ThreadsBacklogCounts {
 export function ThreadsBacklog({
   owners,
   leaders,
+  leaderId,
   onOpen,
   endLine,
 }: {
   owners: AttentionThreadOwners;
   leaders: readonly LeaderThreadsInput[];
+  /** Only this leader's (its Home): items whose thread `owners` place under it. */
+  leaderId?: string;
   /** Opens what a row points to (`go`), closing the card first when the list is one. */
   onOpen: (go: () => void) => void;
   /** Draws the line where the other threads start after it (when nothing waits above it). */
@@ -54,13 +57,6 @@ export function ThreadsBacklog({
   );
   const reminders = useMemo(() => collectThreadReminders(reminderSource), [reminderSource]);
   const { snoozed: yourMoveSnoozed } = useYourMoves();
-  const counts: ThreadsBacklogCounts = {
-    muted: mutedEntries.filter((entry) => entry.notification.snoozedUntil === undefined).length,
-    snoozed:
-      mutedEntries.filter((entry) => entry.notification.snoozedUntil !== undefined).length +
-      reminders.length +
-      yourMoveSnoozed.length,
-  };
   const items = useMemo(() => {
     const backlog = buildAttentionBacklog({ muted: mutedEntries, tracked: [], reminders });
     const marks: NextAttentionItem[] = yourMoveSnoozed.map((mark) => ({
@@ -72,8 +68,14 @@ export function ThreadsBacklog({
       label: mark.note,
       timestamp: mark.setAt,
     }));
-    return [...backlog.muted, ...backlog.reminders, ...marks];
-  }, [mutedEntries, reminders, yourMoveSnoozed]);
+    const all = [...backlog.muted, ...backlog.reminders, ...marks];
+    if (!leaderId) return all;
+    return all.filter((item) => {
+      const thread = attentionThreadOf(item, owners);
+      return thread.leader && thread.sessionId === leaderId;
+    });
+  }, [mutedEntries, reminders, yourMoveSnoozed, leaderId, owners]);
+  const counts = backlogCounts(items);
   const titles = useAttentionThreadTitles(items);
   const sdkSessions = useStore((s) => s.sdkSessions);
   const [menu, setMenu] = useState<{ item: NextAttentionItem; x: number; y: number } | null>(null);
@@ -130,6 +132,14 @@ export function ThreadsBacklog({
       {endLine && <WaitingEndLine />}
     </div>
   );
+}
+
+/** What the line counts: muted questions, and every snoozed question, reminder and Your move. */
+function backlogCounts(items: readonly NextAttentionItem[]): ThreadsBacklogCounts {
+  const muted = items.filter(
+    (item) => item.kind === "needs-input" && item.entry.notification.snoozedUntil === undefined,
+  ).length;
+  return { muted, snoozed: items.length - muted };
 }
 
 /** The line's hover text: what it holds and why none of it counts. */

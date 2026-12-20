@@ -6,10 +6,10 @@
 import { useEffect } from "react";
 import { useStore } from "../../store.js";
 import type { BoardRowData } from "../BoardTable.js";
-import { DiffChipButton, SessionDiffBanner } from "../DiffChip.js";
+import { DiffChipButton, SessionChangesChip, SessionDiffBanner } from "../DiffChip.js";
 import { DiffTabView } from "../DiffTabView.js";
 import { QuestThreadBanner, type QuestThreadBannerRow } from "../QuestThreadBanner.js";
-import { WorkBoardBar } from "../WorkBoardBar.js";
+import { HomeViewSwitch } from "../home/HomeExtras.js";
 import type { SdkSessionInfo } from "../../types.js";
 import { Card, PlaygroundSectionGroup, Section } from "./shared.js";
 
@@ -141,7 +141,7 @@ function useDiffAccessSeed(): boolean {
     });
     state.setSessionBoard(LEADER_ID, BOARD_ROWS);
     state.setSessionBoardRowStatuses(LEADER_ID, {});
-    // The leader's own checkout has two edited files, so its Main banner shows a chip.
+    // The leader's own checkout has two edited files, so its Home shows a chip.
     state.addChangedFile(LEADER_ID, "/playground/leader/src/App.tsx");
     state.addChangedFile(LEADER_ID, "/playground/leader/src/store.ts");
     for (const [questId, commitShas] of [
@@ -180,7 +180,7 @@ export function PlaygroundDiffAccessSection() {
     <PlaygroundSectionGroup groupId="interactive">
       <Section
         title="Diff Access from the Quest Banner"
-        description="The top bar has no Diff button. The quest banner chip is the one place to open a quest's code: its recorded commits plus the worker's changes, with a short plain-text label that says whether there are commits, changes, both or nothing. A session without a quest shows a slim banner with the chip only while it has changes, and the leader's Main banner shows a chip only while the leader's own checkout has changes. The diff view has its own back button and, for quests with a worker, a Commits / Worker changes switch."
+        description="The top bar has no Diff button. The quest banner chip is the one place to open a quest's code: its recorded commits plus the worker's changes, with a short plain-text label that says whether there are commits, changes, both or nothing. A session without a quest shows a slim banner with the chip only while it has changes, and a leader's Home shows a chip on its list's first line only while the leader's own checkout has changes. The diff view has its own back button and, for quests with a worker, a Commits / Worker changes switch."
       >
         <div className="space-y-4" data-testid="playground-diff-access">
           <Card label="Chip labels">
@@ -243,9 +243,18 @@ export function PlaygroundDiffAccessSection() {
                   </Framed>
                 </div>
               </Card>
-              <Card label="Leader Main banner while the leader's checkout has changes">
-                <div className="overflow-hidden rounded-lg border border-cc-border" data-testid="playground-diff-main">
-                  <WorkBoardBar sessionId={LEADER_ID} currentThreadKey="main" onSelectThread={noop} />
+              <Card label="A leader's Home while the leader's checkout has changes: the chip on its list's first line">
+                <div
+                  className="flex items-center justify-end gap-1.5 rounded-lg border border-cc-border px-2 py-1.5"
+                  data-testid="playground-diff-main"
+                >
+                  <HomeViewSwitch value="recent" onChange={noop} />
+                  <SessionChangesChip
+                    sessionId={LEADER_ID}
+                    threadKey="main"
+                    title="Show leader changes"
+                    testId="leader-home-diff-chip"
+                  />
                 </div>
               </Card>
               <Card label="Worker session quest banner, and a session without a quest">

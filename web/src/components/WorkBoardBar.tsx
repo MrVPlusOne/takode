@@ -15,9 +15,8 @@ import {
   getQuestJourneyPresentation,
 } from "../../shared/quest-journey.js";
 import { BoardTable } from "./BoardTable.js";
-import { SessionChangesChip } from "./DiffChip.js";
 import type { BoardRowData } from "./BoardTable.js";
-import { ALL_THREADS_KEY, MAIN_THREAD_KEY, normalizeThreadKey } from "../utils/thread-projection.js";
+import { MAIN_THREAD_KEY, normalizeThreadKey } from "../utils/thread-projection.js";
 import { getQuestPhaseAccentValue, getQuestPhaseThreadTabTitleColorValue } from "../utils/quest-phase-theme.js";
 import {
   activeBoardSummarySegments,
@@ -26,8 +25,6 @@ import {
   type BoardSummarySegment,
 } from "./leader-board-summary.js";
 import { LeaderWorkboardControlButton, toggleLeaderWorkboard, WorkBoardIcon } from "./leader-workboard-controls.js";
-import { MainStripSummary } from "./WorkBoardMainStrip.js";
-import { MoveToSideButton, type MoveToSide } from "./ThreadStrip.js";
 import type { LeaderWorkboardView } from "../store-types.js";
 import { selectCanonicalQuestTitle } from "../utils/quest-title-index.js";
 import {
@@ -46,7 +43,6 @@ import {
   QUEUED_THREAD_TITLE_COLOR,
   ThreadNavButton,
   ThreadTabRail,
-  useLeaderThreadChips,
   isSelectedThread,
   type PrimaryThreadChip,
 } from "./WorkBoardThreadTabs.js";
@@ -346,7 +342,7 @@ function DetailedWorkBoardPanel({
   );
 }
 
-/** Header of a board opened outside Main, where the banner's view buttons are not shown. */
+/** An open board's header: Active, Completed and Other, and Close. */
 function PanelViewSwitch({
   view,
   activeCount,
@@ -463,42 +459,18 @@ export function useLeaderThreadTabs(
   return { projection, tabs: displayedThreadTabs, mainState: mainThreadState };
 }
 
-/**
- * A leader's threads as its Home lists them, for a Home shown without the leader's status row (in
- * the side column).
- */
-export function useLeaderHomeThreads(leaderId: string): PrimaryThreadChip[] {
-  const { projection, tabs, mainState } = useLeaderThreadTabs(leaderId, NO_KEYS, NO_ROWS);
-  return useLeaderThreadChips({
-    sessionId: leaderId,
-    tabs,
-    mainState,
-    currentThreadKey: MAIN_THREAD_KEY,
-    threadStatuses: projection?.threadStatuses,
-  });
-}
-
-const NO_KEYS: readonly string[] = [];
-const NO_ROWS: readonly WorkBoardThreadNavigationRow[] = [];
-
 function WorkBoardBarComponent({
   sessionId,
   currentThreadKey = MAIN_THREAD_KEY,
   onSelectThread,
   openThreadKeys = [],
   threadRows = [],
-  hideThreadStrip = false,
-  onMoveHomeToSide,
 }: {
   sessionId: string;
   currentThreadKey?: string;
   onSelectThread?: (threadKey: string) => void;
   openThreadKeys?: string[];
   threadRows?: WorkBoardThreadNavigationRow[];
-  /** Hides Main's strip under the tabs (the phone topic panel covers the thread). */
-  hideThreadStrip?: boolean;
-  /** Moves the leader's Home, on screen, into the side column (desktop). */
-  onMoveHomeToSide?: MoveToSide;
 }) {
   const isOrchestrator = useStore((state) => resolveWorkBoardIsOrchestrator(state, sessionId));
   // The Board button goes in the top bar (each conversation in its own box there, which the top bar
@@ -537,8 +509,6 @@ function WorkBoardBarComponent({
   }, [activeView, sessionId, setLeaderWorkboardView]);
 
   const threadStatuses = projection?.threadStatuses ?? {};
-  const showMainBanner =
-    isSelectedThread(currentThreadKey, MAIN_THREAD_KEY) || isSelectedThread(currentThreadKey, ALL_THREADS_KEY);
   // An empty active board still opens, so the top-bar Board button always shows something.
   const panelView =
     activeView === "completed" && completedCount === 0
@@ -572,36 +542,9 @@ function WorkBoardBarComponent({
     <div className="shrink-0 flex flex-col min-h-0">
       {rail}
 
-      {showMainBanner && !hideThreadStrip && (
-        <div
-          className="relative flex min-h-8 min-w-0 flex-nowrap items-center gap-1.5 border-b border-cc-border bg-cc-card px-3 py-0.5 sm:px-4"
-          data-testid="workboard-main-banner"
-          data-active-view={panelView ?? ""}
-        >
-          <WorkBoardIcon className="h-4 w-4 text-cc-info" />
-          <MainStripSummary
-            summary={projection?.activePhaseSummary ?? []}
-            completedCount={completedCount}
-            otherThreadCount={otherThreadCount}
-            activeView={panelView}
-            onSelectView={handleSelectView}
-          />
-          <span className="ml-auto inline-flex shrink-0 items-center gap-1.5">
-            {/* The leader's own changes; nothing shows while its checkout is clean. */}
-            <SessionChangesChip
-              sessionId={sessionId}
-              threadKey={currentThreadKey}
-              title="Show leader changes"
-              testId="workboard-main-diff-chip"
-            />
-            {onMoveHomeToSide && isSelectedThread(currentThreadKey, MAIN_THREAD_KEY) && (
-              <MoveToSideButton onMove={onMoveHomeToSide} />
-            )}
-          </span>
-        </div>
-      )}
-
-      {panelView && !showMainBanner && (
+      {/* Home and the leader log have no board strip (Jiayi, Dec 20: the Board button already opens
+          the board), so every open board has its own view switch and Close. */}
+      {panelView && (
         <PanelViewSwitch
           view={panelView}
           activeCount={activeCount}

@@ -3,9 +3,8 @@
  * status row (every thread of the leader by what it needs), with the Board button in the top bar and
  * the row menu (Notify Me) behind a long-press or right-click on a listed thread.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { createPortal } from "./conversation-portal.js";
-import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { isTopicViewKey } from "../../shared/topic-thread-key.js";
 import type { YourMoveMark } from "../../shared/your-move.js";
@@ -367,10 +366,6 @@ export function ThreadTabRail({
     return items;
   };
   const threads = useLeaderThreadChips({ sessionId, tabs, mainState, currentThreadKey, threadStatuses });
-  // Home lists the same threads at full width.
-  useEffect(() => {
-    useLeaderThreadMembers.setState((state) => ({ byLeader: { ...state.byLeader, [sessionId]: threads } }));
-  }, [sessionId, threads]);
   const menuTab = tabMenu ? threads.find((tab) => normalizeThreadKey(tab.threadKey) === tabMenu.threadKey) : undefined;
   const menuItems = menuTab ? tabMenuItems(menuTab) : [];
 
@@ -410,11 +405,6 @@ export function ThreadTabRail({
     </div>
   );
 }
-
-/** Each leader's threads as its status row last built them, for its Home. */
-export const useLeaderThreadMembers = create<{ byLeader: Record<string, readonly PrimaryThreadChip[]> }>(() => ({
-  byLeader: {},
-}));
 
 /** The leader's quests on its boards (active and completed), as one string for a stable selector. */
 function leaderQuestIds(state: ReturnType<typeof useStore.getState>, sessionId: string): string[] {

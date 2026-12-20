@@ -14,6 +14,7 @@ import { useDesktopShellLayout } from "../hooks/useDesktopShellLayout.js";
 import { useGlobalNeedsInputEntries } from "../hooks/useGlobalNeedsInputEntries.js";
 import { useNextAttention } from "../hooks/useNextAttention.js";
 import { useOutsidePress } from "../hooks/useOutsidePress.js";
+import { useRecentSessionNodes } from "../hooks/useRecentSessionNodes.js";
 import { getShortcutTitle } from "../shortcuts.js";
 import { useStore } from "../store.js";
 import { useAttentionCue } from "../utils/attention-cue.js";
@@ -22,7 +23,6 @@ import { resolveLeaderThreadTabsProjection } from "../utils/leader-thread-tabs-r
 import { collectThreadReminders } from "../utils/next-attention.js";
 import { setRememberedFolded } from "../utils/remembered-folds.js";
 import { ATTENTION_LIST_HASH, ATTENTION_OPEN_EVENT } from "../utils/routing.js";
-import { buildSidebarVisibleSessions } from "../utils/sidebar-visible-sessions.js";
 import { useYourMoves } from "../utils/your-move.js";
 import { BellIcon, attentionTone } from "./AttentionKind.js";
 import { createPortal } from "./conversation-portal.js";
@@ -429,23 +429,6 @@ function dropdownPosition(
   const width = Math.min(Math.max(300, panelWidth), window.innerWidth - 16);
   const left = Math.max(8, Math.min(box.left, window.innerWidth - width - 8));
   return { top, left, width, maxHeight: window.innerHeight - top - 8 };
-}
-
-/** Every session card, newest interaction first, as the sessions panel's Recent and Threads views list them. */
-function useRecentSessionNodes() {
-  const source = useStore(
-    useShallow((s) => ({
-      sdkSessions: s.sdkSessions,
-      treeGroups: s.treeGroups,
-      treeAssignments: s.treeAssignments,
-      treeNodeOrder: s.treeNodeOrder,
-      collapsedTreeGroups: s.collapsedTreeGroups,
-      expandedHerdNodes: s.expandedHerdNodes,
-      sessionAttention: s.sessionAttention,
-      sessionSortMode: s.sessionSortMode,
-    })),
-  );
-  return useMemo(() => buildSidebarVisibleSessions({ ...source, sidebarViewMode: "threads" }).recentNodes, [source]);
 }
 
 const BACK_STEP_KEY = "takodeThreadsDropdown";

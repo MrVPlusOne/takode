@@ -1,7 +1,7 @@
 /**
- * What a leader's Home adds to its thread list: a line of news under each row (the Scribe's, or a
- * stand-in from what agents wrote), the list by topic (with each topic's "where it stands") as an
- * alternative to its plain order, and what changed since the user last looked.
+ * What a leader's Home and the Threads list add to their rows: a line of news under each row (the
+ * Scribe's, or a stand-in from what agents wrote), and Home's list by topic (with each topic's "where
+ * it stands") as an alternative to its plain order.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { create } from "zustand";
@@ -11,22 +11,9 @@ import type { LeaderThreadStatus } from "../../../shared/thread-status-marker.js
 import { topicApi } from "../../api/topics.js";
 import { useStore } from "../../store.js";
 import { useLeaderTopicBriefs, loadLeaderNamesOnce } from "../../utils/leader-topics.js";
-import { scopedGetItem, scopedSetItem } from "../../utils/scoped-storage.js";
 import { normalizeThreadKey } from "../../utils/thread-projection.js";
 import { TopicIcon } from "../library/library-icons.js";
 import type { ThreadNews } from "../ThreadUpdate.js";
-import type { PrimaryThreadChip } from "../WorkBoardThreadTabs.js";
-import type { HomeThread } from "./HomeThreadList.js";
-import { isRunning } from "../ThreadTabGroups.js";
-
-/** A line of news per thread (`GET /topics/home-lines`), loaded again every minute. */
-export function useHomeLines(
-  leaderId: string,
-  questIds: readonly string[],
-): (threadKey: string) => ThreadNews | undefined {
-  const lineOf = useLeadersHomeLines([{ leaderId, questIds }]);
-  return (threadKey) => lineOf(leaderId, threadKey);
-}
 
 /**
  * The lines last loaded, by leader and thread key. Kept outside any view, so Home shows its lines at
@@ -154,11 +141,11 @@ export function HomeViewSwitch({ value, onChange }: { value: HomeView; onChange:
   );
 }
 
-interface TopicGroup {
+interface TopicGroup<Item> {
   id: string | null;
   name: string;
   summary?: string;
-  threads: HomeThread[];
+  items: Item[];
 }
 
 /** The topic a thread is filed under, from the leader's topic list. */
@@ -178,67 +165,71 @@ function topicOfKey(
 /**
  * Home's list by topic: each topic with where it stands and its threads in the list's order;
  * topics in the order of their first thread, threads under no topic last. A topic shows every
- * thread with something going on (a question, an unread result, work running) and quiet ones up to
- * `perTopic`, the rest behind "N more" (Jiayi, Nov 2: a topic showed its first three threads only,
- * so running quests hid behind a finished one).
+ * thread with something going on (`isActive`: something waits on the user, or work runs) and quiet
+ * ones up to `perTopic`, the rest behind "N more" (Jiayi, Nov 2: a topic showed its first three
+ * threads only, so running quests hid behind a finished one).
  */
-export function ThreadsByTopic({
+export function ThreadsByTopic<Item>({
   leaderId,
-  threads,
+  items,
+  threadKeyOf,
+  isActive,
   renderRow,
   perTopic = 3,
 }: {
   leaderId: string;
-  /** In Home's order. */
-  threads: readonly HomeThread[];
-  renderRow: (thread: HomeThread) => ReactNode;
+  /** In the list's order. */
+  items: readonly Item[];
+  threadKeyOf: (item: Item) => string;
+  isActive: (item: Item) => boolean;
+  renderRow: (item: Item) => ReactNode;
   perTopic?: number;
 }) {
   useEffect(() => loadLeaderNamesOnce(leaderId), [leaderId]);
   const briefs = useLeaderTopicBriefs(leaderId);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const groups = useMemo(() => {
-    const byTopic = new Map<string | null, TopicGroup>();
-    for (const thread of threads) {
-      const topic = topicOfKey(briefs, thread.tab.threadKey);
+    const byTopic = new Map<string | null, TopicGroup<Item>>();
+    for (const item of items) {
+      const topic = topicOfKey(briefs, threadKeyOf(item));
       const id = topic?.id ?? null;
       const group = byTopic.get(id) ?? {
         id,
         name: topic?.name ?? "No topic",
         ...(topic?.summary ? { summary: topic.summary } : {}),
-        threads: [],
+        items: [],
       };
-      group.threads.push(thread);
+      group.items.push(item);
       byTopic.set(id, group);
     }
     // Map order is first-seen order, which is the list's order.
     return [...byTopic.values()].sort((a, b) => (a.id === null ? 1 : b.id === null ? -1 : 0));
-  }, [threads, briefs]);
+  }, [items, briefs, threadKeyOf]);
   return (
     <div className="pb-1" data-testid="idle-by-topic">
       {groups.map((group) => {
         const key = group.id ?? "none";
-        const shown = open[key] ? group.threads : shownBeforeMore(group.threads, perTopic);
+        const shown = open[key] ? group.items : shownBeforeMore(group.items, perTopic, isActive);
         return (
           <div key={key} className="mt-1 first:mt-0" data-testid="idle-topic">
-            <div className="flex min-w-0 items-baseline gap-2 px-4 pt-2">
+            <div className="flex min-w-0 items-baseline gap-2 px-2 pt-2">
               {group.id && <TopicIcon className="h-3.5 w-3.5 shrink-0 self-center text-cc-primary" />}
               <span className="shrink-0 text-[13px] font-medium text-cc-fg">{group.name}</span>
-              <span className="text-[11px] tabular-nums text-cc-muted">{group.threads.length}</span>
+              <span className="text-[11px] tabular-nums text-cc-muted">{group.items.length}</span>
             </div>
             {group.summary && (
-              <p className="truncate px-4 pl-[2.375rem] text-[12px] text-cc-muted" data-testid="idle-topic-summary">
+              <p className="truncate px-2 pl-[1.875rem] text-[12px] text-cc-muted" data-testid="idle-topic-summary">
                 {group.summary}
               </p>
             )}
-            {shown.map((thread) => renderRow(thread))}
-            {shown.length < group.threads.length && (
+            {shown.map((item) => renderRow(item))}
+            {shown.length < group.items.length && (
               <button
                 type="button"
                 onClick={() => setOpen((previous) => ({ ...previous, [key]: true }))}
-                className="w-full px-4 py-1 text-left text-[12px] text-cc-muted hover:bg-cc-hover/40"
+                className="w-full rounded-lg px-2 py-1 text-left text-[12px] text-cc-muted hover:bg-cc-hover"
               >
-                {group.threads.length - shown.length} more
+                {group.items.length - shown.length} more
               </button>
             )}
           </div>
@@ -249,89 +240,14 @@ export function ThreadsByTopic({
 }
 
 /**
- * Threads shown before "N more" (a topic of By topic) or "N older" (Recent): every one with something
- * going on, quiet ones up to `quiet`.
+ * Items shown before "N more" (a topic of By topic): every one with something going on
+ * (`isActive`), quiet ones up to `quiet`.
  */
-export function shownBeforeMore(threads: readonly HomeThread[], quiet: number): HomeThread[] {
+export function shownBeforeMore<Item>(
+  items: readonly Item[],
+  quiet: number,
+  isActive: (item: Item) => boolean,
+): Item[] {
   let quietLeft = quiet;
-  return threads.filter(({ tab }) => {
-    if (tab.needsInput || tab.blueNudge || (!tab.attentionOnly && isRunning(tab))) return true;
-    return quietLeft-- > 0;
-  });
-}
-
-/** How a leader's Home lists its threads, remembered in this browser. */
-export function useHomeView(): [HomeView, (view: HomeView) => void] {
-  const [view, setView] = useState<HomeView>(() => (scopedGetItem(HOME_VIEW_KEY) === "topic" ? "topic" : "recent"));
-  return [
-    view,
-    (next) => {
-      setView(next);
-      scopedSetItem(HOME_VIEW_KEY, next);
-    },
-  ];
-}
-
-// The key from when the choice was Idle's only; kept so the choice carries over.
-const HOME_VIEW_KEY = "cc-home-idle-view";
-
-/**
- * When this browser last showed a leader's Home: read when Home opens, and written when it closes,
- * so the line about what changed stays put while the user reads.
- */
-export function useLastLooked(leaderId: string): number | null {
-  const key = `cc-home-seen:${leaderId}`;
-  const [seen] = useState(() => {
-    const stored = Number(scopedGetItem(key));
-    return Number.isFinite(stored) && stored > 0 ? stored : null;
-  });
-  useEffect(() => {
-    const save = () => scopedSetItem(key, String(Date.now()));
-    window.addEventListener("pagehide", save);
-    return () => {
-      window.removeEventListener("pagehide", save);
-      save();
-    };
-  }, [key]);
-  return seen;
-}
-
-/**
- * What changed in a leader's threads since `since`: quests that finished, new answers and new
- * questions; null when nothing did or the user never looked before.
- */
-export function changesSince(
-  threads: readonly PrimaryThreadChip[],
-  since: number | null,
-): { finished: number; answers: number; questions: number } | null {
-  if (since === null) return null;
-  const changed = threads.filter((tab) => (tab.groupChangedAt ?? tab.updatedAt) > since);
-  const counts = {
-    finished: changed.filter((tab) => tab.completed && !tab.needsInput && !tab.blueNudge).length,
-    answers: changed.filter((tab) => tab.blueNudge && !tab.needsInput).length,
-    questions: changed.filter((tab) => tab.needsInput).length,
-  };
-  return counts.finished + counts.answers + counts.questions > 0 ? counts : null;
-}
-
-/** "Since you last looked (3:05 PM): 2 finished · 1 new answer · 1 question". */
-export function SinceLastLooked({ threads, since }: { threads: readonly PrimaryThreadChip[]; since: number | null }) {
-  const changes = changesSince(threads, since);
-  if (!changes || since === null) return null;
-  const parts = [
-    changes.questions ? `${changes.questions} ${changes.questions === 1 ? "question" : "questions"}` : null,
-    changes.answers ? `${changes.answers} new ${changes.answers === 1 ? "answer" : "answers"}` : null,
-    changes.finished ? `${changes.finished} finished` : null,
-  ].filter(Boolean);
-  const sameDay = new Date(since).toDateString() === new Date().toDateString();
-  const when = new Date(since).toLocaleString([], {
-    ...(sameDay ? {} : { month: "short", day: "numeric" }),
-    hour: "numeric",
-    minute: "2-digit",
-  });
-  return (
-    <p className="px-1 pb-2 text-[12.5px] text-cc-muted" data-testid="home-since-last-looked">
-      Since you last looked ({when}): <span className="text-cc-fg">{parts.join(" · ")}</span>
-    </p>
-  );
+  return items.filter((item) => isActive(item) || quietLeft-- > 0);
 }

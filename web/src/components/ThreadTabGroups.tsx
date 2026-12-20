@@ -3,7 +3,7 @@
  * In progress and Idle for whether work goes on, so a thread can be in two groups. Every thread is a
  * member: a quest's, and the leader's other threads alike. The status row
  * under the top bar (`ThreadGroupBar`) is the leader's navigation; its Home lists the same threads
- * in one list instead (`home/HomeThreadList.tsx`). Topics are tags on a thread, not places.
+ * in one list instead (the Threads list for that leader, `LeaderHomePage`). Topics are tags on a thread, not places.
  */
 import {
   createContext,
@@ -290,9 +290,6 @@ export function ThreadGroupBar({ home, threads, slim = false, ...rows }: ThreadG
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [openGroup]);
 
-  // The selected tab takes the color of the strip it labels: Home's strip is a card, a thread's
-  // strip sits on the page background.
-  const selectedSurface = onHome ? "bg-cc-card" : "bg-cc-bg";
   return (
     <SlimContext.Provider value={slim}>
       <div
@@ -305,7 +302,6 @@ export function ThreadGroupBar({ home, threads, slim = false, ...rows }: ThreadG
           <BarItem
             label="Home"
             selected={onHome}
-            selectedSurface={selectedSurface}
             activeOutput={spinningTab === "home"}
             testId="thread-group-home"
             onClick={() => select(MAIN_THREAD_KEY)}
@@ -319,7 +315,6 @@ export function ThreadGroupBar({ home, threads, slim = false, ...rows }: ThreadG
                 key={id}
                 label={`${GROUP_LABEL[id]}: ${tabsOf(id).length}`}
                 selected={currentGroup === id && !move}
-                selectedSurface={selectedSurface}
                 open={openGroup === id}
                 group={id}
                 count={tabsOf(id).length}
@@ -350,7 +345,7 @@ export function ThreadGroupBar({ home, threads, slim = false, ...rows }: ThreadG
           <span
             ref={ghostRef}
             aria-hidden="true"
-            className={`pointer-events-none absolute z-20 inline-flex items-center justify-center gap-1.5 border border-cc-primary/45 px-1.5 tabular-nums text-cc-fg @2xl:px-3 -bottom-px rounded-t-md border-b-0 ${slim ? "h-6 text-[11px]" : "h-8 text-[12px]"} ${selectedSurface}`}
+            className={`pointer-events-none absolute z-20 inline-flex items-center justify-center gap-1.5 border border-cc-primary/45 px-1.5 tabular-nums text-cc-fg @2xl:px-3 -bottom-px rounded-t-md border-b-0 ${slim ? "h-6 text-[11px]" : "h-8 text-[12px]"} bg-cc-bg`}
             data-testid="thread-tab-group-glide"
             data-group={move.to}
           >
@@ -557,7 +552,6 @@ function InProgressDot() {
 interface BarItemProps {
   label: string;
   selected: boolean;
-  selectedSurface: string;
   open?: boolean;
   group?: ThreadGroupId;
   /** How many threads the group holds. */
@@ -576,7 +570,6 @@ interface BarItemProps {
 function BarItem({
   label,
   selected,
-  selectedSurface,
   open = false,
   group,
   count,
@@ -590,7 +583,7 @@ function BarItem({
   const longPress = useLongPress(onOpenList ? () => onOpenList() : undefined);
   const slim = useContext(SlimContext);
   const tone = selected
-    ? `-mb-px border-cc-primary/45 ${selectedSurface} text-cc-fg`
+    ? "-mb-px border-cc-primary/45 bg-cc-bg text-cc-fg"
     : open
       ? "border-cc-border bg-cc-hover/70 text-cc-fg"
       : "border-cc-border/70 bg-cc-hover/30 text-cc-muted";

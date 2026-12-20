@@ -47,7 +47,6 @@ html.dark.scenic-ink {
     header:has([data-testid="topbar-identity"]),
     [data-testid="thread-group-bar"],
     [data-testid="quest-thread-banner"],
-    [data-testid="workboard-main-banner"],
     :is(.bg-cc-card, .bg-cc-bg):is(.shadow-lg, .shadow-xl, .shadow-2xl)
   ),
 :root.dark.scenic.scenic-ink body :where(
@@ -58,7 +57,6 @@ html.dark.scenic-ink {
     header:has([data-testid="topbar-identity"]),
     [data-testid="thread-group-bar"],
     [data-testid="quest-thread-banner"],
-    [data-testid="workboard-main-banner"],
     :is(.bg-cc-card, .bg-cc-bg):is(.shadow-lg, .shadow-xl, .shadow-2xl)
   ) {
   --tex-veil: color-mix(in srgb, var(--tex-surface) calc(100% - var(--tex-k)), transparent);
@@ -110,8 +108,7 @@ html.dark.scenic-ink :is(
 html.scenic-ink :is(
     header:has([data-testid="topbar-identity"]),
     [data-testid="thread-group-bar"],
-    [data-testid="quest-thread-banner"],
-    [data-testid="workboard-main-banner"]
+    [data-testid="quest-thread-banner"]
   ) {
   --tex-surface: var(--ink-bar);
   --tex: var(--tex-ling);

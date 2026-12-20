@@ -213,55 +213,18 @@ describe("WorkBoardBar", () => {
     expect(queryByTestId("workboard-main-banner")).toBeNull();
   });
 
-  it("keeps the primary workboard navigator visible when board is empty", () => {
+  it("keeps the status row when the board is empty", () => {
     resetStore({
       sdkSessions: [{ sessionId: "s1", isOrchestrator: true }],
       sessionBoards: new Map([["s1", []]]),
     });
-    const { getByText, getByTestId, queryByTestId } = render(<WorkBoardBar sessionId="s1" />);
-    expect(getByText("Empty")).toBeInTheDocument();
-    expect(getByTestId("workboard-main-banner")).toBeInTheDocument();
-    expect(getByTestId("workboard-empty-summary")).toHaveTextContent("Empty");
-    expect(queryByTestId("workboard-active-button")).not.toBeInTheDocument();
-    expect(queryByTestId("workboard-completed-button")).not.toBeInTheDocument();
-    expect(queryByTestId("workboard-other-button")).not.toBeInTheDocument();
+    const { getByTestId, queryByTestId } = render(<WorkBoardBar sessionId="s1" />);
+    // Home has no board strip (Jiayi, Dec 20: the Board button opens the board).
+    expect(queryByTestId("workboard-main-banner")).not.toBeInTheDocument();
     expect(getByTestId("thread-tab-rail")).toHaveAttribute("data-open-tab-count", "1");
     // Only Home remains when the leader has no threads.
     expect(getByTestId("thread-group-home")).toHaveTextContent("Home");
     expect(queryByTestId("thread-tab-group-chip")).toBeNull();
-  });
-
-  it("keeps the primary workboard navigator visible when no board data exists for session", () => {
-    resetStore({
-      sdkSessions: [{ sessionId: "s1", isOrchestrator: true }],
-      sessionBoards: new Map(),
-    });
-    const { getByText } = render(<WorkBoardBar sessionId="s1" />);
-    expect(getByText("Empty")).toBeInTheDocument();
-  });
-
-  it("renders the compact Main-thread Work Board banner for orchestrators with board data", () => {
-    resetStore({
-      sdkSessions: [{ sessionId: "s1", isOrchestrator: true }],
-      sessionBoards: new Map([["s1", BOARD_DATA]]),
-    });
-    const { getByText, getByTestId, queryByTestId, queryByText } = render(<WorkBoardBar sessionId="s1" />);
-    expect(getByTestId("workboard-main-banner")).toBeInTheDocument();
-    expect(queryByTestId("workboard-current-thread")).not.toBeInTheDocument();
-    expect(getByTestId("workboard-active-button")).toBeInTheDocument();
-    expect(
-      getByTestId("workboard-active-button").compareDocumentPosition(getByTestId("workboard-phase-summary")) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    // Each status segment renders separately with its color class
-    expect(getByText("1 Work")).toBeInTheDocument();
-    expect(getByText("1 Queued")).toBeInTheDocument();
-    // The strip no longer ends with an "N items" count; the phase words say it all.
-    expect(queryByText(/^\d+ items?$/)).toBeNull();
-    expect(
-      getByTestId("thread-tab-rail").compareDocumentPosition(getByTestId("workboard-main-banner")) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
   });
 
   it("hides the Work Board banner and table on quest threads while keeping the tab rail", () => {
@@ -279,7 +242,7 @@ describe("WorkBoardBar", () => {
     expect(queryByTestId("workboard-return-main")).not.toBeInTheDocument();
   });
 
-  it("does not show BoardTable until an explicit banner view is selected", () => {
+  it("does not show BoardTable until a board view is selected", () => {
     resetStore({
       sdkSessions: [{ sessionId: "s1", isOrchestrator: true }],
       sessionBoards: new Map([["s1", BOARD_DATA]]),
@@ -818,22 +781,6 @@ describe("WorkBoardBar", () => {
       "data-title-color",
       "var(--color-cc-muted)",
     );
-  });
-
-  it("keeps the all-quests board summary as the active phase color legend", () => {
-    resetStore({
-      sdkSessions: [{ sessionId: "s1", isOrchestrator: true }],
-      sessionBoards: new Map([["s1", BOARD_DATA]]),
-    });
-
-    const { getByTestId } = render(<WorkBoardBar sessionId="s1" />);
-
-    const summary = getByTestId("workboard-phase-summary");
-    expect(summary).toHaveTextContent("1 Work");
-    expect(summary).toHaveTextContent("1 Queued");
-    expect(within(summary).getByText("1 Work")).toHaveStyle({
-      color: getPhaseColor("WORKING"),
-    });
   });
 
   it("marks the thread being written in while keeping its needs-input bell and phase color", () => {
