@@ -1490,3 +1490,67 @@ describe("handleMessage: thread_window_sync", () => {
     expect("threadFeedWindowSyncs" in state).toBe(false);
   });
 });
+
+describe("handleMessage: a jump's partial thread window", () => {
+  // Producer-shaped: the server answers each targeted request with a 3-item partial window (marked
+  // `partial`) and then the full window. Opening a stale thread at a question sent two such
+  // requests (the thread's refresh and the jump's lookup), so the second partial window arrived
+  // after the first full one. Jiayi (Dec 20) landed at the top of the thread: the feed shrank to
+  // the partial window and grew back between two frames, which reset the scroll position.
+  const target = "needs-input-context-n-371";
+  const entry = (index: number, id: string) => ({
+    history_index: index,
+    message: {
+      type: "assistant",
+      message: { id, role: "assistant", content: [{ type: "text", text: id }] },
+      timestamp: index,
+    },
+  });
+  const window = (fromItem: number, itemCount: number, partial: boolean) => ({
+    thread_key: "q-3606",
+    from_item: fromItem,
+    item_count: itemCount,
+    total_items: 229,
+    has_older_items: true,
+    has_newer_items: false,
+    source_history_length: 400,
+    section_item_count: 10,
+    visible_item_count: 3,
+    target_message_id: target,
+    ...(partial ? { partial: true } : {}),
+  });
+  const partialWindow = () =>
+    fireMessage({
+      type: "thread_window_sync",
+      thread_key: "q-3606",
+      entries: [entry(300, "before"), entry(301, target)],
+      window: window(226, 3, true),
+    });
+  const fullWindow = () =>
+    fireMessage({
+      type: "thread_window_sync",
+      thread_key: "q-3606",
+      entries: [
+        ...Array.from({ length: 28 }, (_, index) => entry(200 + index, `older-${index}`)),
+        entry(300, "before"),
+        entry(301, target),
+      ],
+      window: window(199, 30, false),
+    });
+  const shown = () => useStore.getState().threadWindows.get("s1")?.get("q-3606");
+
+  it("leaves the full window shown when it already holds the partial window's target", () => {
+    wsModule.connectSession("s1");
+    fireMessage({ type: "session_init", session: makeSession("s1") });
+
+    partialWindow();
+    expect(shown()?.partial).toBe(true);
+    fullWindow();
+    expect(shown()?.item_count).toBe(30);
+
+    partialWindow();
+    expect(shown()?.item_count).toBe(30);
+    expect(shown()?.partial).toBeUndefined();
+    expect(useStore.getState().threadWindowMessages.get("s1")?.get("q-3606")).toHaveLength(30);
+  });
+});

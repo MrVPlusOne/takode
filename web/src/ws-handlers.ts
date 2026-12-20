@@ -819,6 +819,34 @@ function applyThreadWindowDelta(
   );
 }
 
+/**
+ * A jump's partial window (its target and what surrounds it, sent ahead of the full window) when
+ * the thread's full window shown already holds that target. Two requests for one jump (the
+ * opened thread's refresh and the jump's lookup, or a lookup sent again) each get a partial
+ * window ahead of their full one, so the second partial would replace the first full window: the
+ * feed shrinks to a few messages and grows back between two frames, the browser clamps the scroll
+ * to the top meanwhile, and the jump's pin sees no size change to correct. Jiayi (Dec 20) opened a
+ * question from the Threads list and landed at the top of the thread, a long way above it.
+ */
+function partialWindowAddsNothing(
+  sessionId: string,
+  data: Extract<BrowserIncomingMessage, { type: "thread_window_sync" }>,
+): boolean {
+  const target = data.window.target_message_id;
+  if (!data.window.partial || !target) return false;
+  const state = useStore.getState();
+  // Keyed as `setThreadWindow` keys it.
+  const threadKey = data.thread_key.trim().toLowerCase() || "main";
+  const shown = state.threadWindows.get(sessionId)?.get(threadKey);
+  if (!shown || shown.partial) return false;
+  return (
+    state.threadWindowMessages
+      .get(sessionId)
+      ?.get(threadKey)
+      ?.some((message) => message.id === target) ?? false
+  );
+}
+
 function requestUncachedThreadWindow(
   sessionId: string,
   data: Extract<BrowserIncomingMessage, { type: "thread_window_sync" }>,
@@ -1876,6 +1904,7 @@ function handleParsedMessage(
     case "thread_window_sync": {
       // A topic conversation's quests, as the server says, for the views' membership checks.
       if (data.window.topic_members) rememberTopicViewMembers(data.window.thread_key, data.window.topic_members);
+      if (partialWindowAddsNothing(sessionId, data)) break;
       const cached = data.cache_hit === true ? resolveCachedThreadWindow(sessionId, data.window) : null;
       const sourceEntries =
         data.cache_hit === true
