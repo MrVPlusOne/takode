@@ -298,6 +298,8 @@ export interface Session {
   leaderThreadOutcomeDeferredUserMessageIndexes?: number[];
   /** Thread outcome reminders held until Claude is idle, oldest first (not persisted). */
   heldLeaderThreadOutcomeReminders?: import("../leader-thread-response-types.js").LeaderThreadOutcomeReminderGuard[];
+  /** A reminder to write in the user's language, waiting for the next input (not persisted). */
+  pendingReplyLanguageReminder?: import("../reply-language-reminder.js").PendingReplyLanguageReminder | null;
   /** Recovered Ready rejections awaiting the next normal outcome-validation boundary. */
   pendingLeaderRejectedReadyThreadKeys: string[];
   /** Server-authoritative attention records for Main ledger rows and top chips. */

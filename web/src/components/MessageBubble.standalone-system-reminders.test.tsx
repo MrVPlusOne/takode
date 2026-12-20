@@ -10,6 +10,7 @@ import { formatSlackUpdatesNotice, SLACK_UPDATES_SOURCE } from "../../shared/sla
 import { COMMAND_OVERRUN_MESSAGE_SOURCE, commandOverrunMessage } from "../../shared/command-overrun.js";
 import { formatWaitingCheck, THREAD_WAIT_CHECK_SOURCE } from "../../shared/thread-wait-check.js";
 import { formatMemoryCorrectionNotice, MEMORY_CORRECTION_MESSAGE_SOURCE } from "../../shared/memory-correction.js";
+import { formatReplyLanguageReminder, REPLY_LANGUAGE_REMINDER_SOURCE } from "../../shared/reply-language-reminder.js";
 
 const revertToMessageMock = vi.hoisted(() => vi.fn(async () => ({})));
 const markNotificationDoneMock = vi.hoisted(() => vi.fn(async () => ({})));
@@ -583,6 +584,25 @@ describe("MessageBubble standalone system reminder messages", () => {
     const chip = screen.getByTestId("standalone-system-reminder-chip");
     expect(chip.getAttribute("data-chip-kind")).toBe("instructions-changed");
     expect(chip.textContent).toBe("Instructions changed · 1 line added, 1 removedinstructions");
+  });
+
+  it("renders a reply language reminder as a chip naming both languages", () => {
+    // Takode reminds a session that wrote English to a user who writes Chinese. The chip
+    // names the two languages; the quoted drift and the instruction stay in the detail.
+    const msg = makeMessage({
+      content: formatReplyLanguageReminder("Chinese", "English", "I've asked the worker to look into this."),
+      agentSource: REPLY_LANGUAGE_REMINDER_SOURCE,
+    });
+
+    render(<MessageBubble message={msg} showTimestamp={false} />);
+
+    const chip = screen.getByTestId("standalone-system-reminder-chip");
+    expect(chip.getAttribute("data-chip-kind")).toBe("reply-language");
+    expect(chip.textContent).toContain("Language · English → Chinese");
+    expect(chip.textContent).not.toContain("[Reply language reminder]");
+
+    fireEvent.click(chip);
+    expect(screen.getByText(/asked the worker to look into this/)).toBeTruthy();
   });
 
   it("renders a Slack updates notice as a chip naming who wrote", () => {

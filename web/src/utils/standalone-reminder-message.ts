@@ -22,6 +22,11 @@ import { stripInlineMarkdown } from "../../shared/markdown-plain-text.js";
 import { SLACK_UPDATES_SOURCE, SLACK_UPDATES_TAG } from "../../shared/slack-updates.js";
 import { CLAUDE_REQUEST_CUT_SOURCE, parseClaudeRequestCutNotice } from "../../shared/claude-request-cut.js";
 import { THREAD_WAIT_CHECK_SOURCE, THREAD_WAIT_CHECK_TAG } from "../../shared/thread-wait-check.js";
+import {
+  parseReplyLanguageReminder,
+  REPLY_LANGUAGE_REMINDER_SOURCE,
+  REPLY_LANGUAGE_REMINDER_TAG,
+} from "../../shared/reply-language-reminder.js";
 
 export type SystemReminderKind =
   | "resource-lease"
@@ -38,7 +43,8 @@ export type SystemReminderKind =
   | "stopped-background-tasks"
   | "request-cut"
   | "slack-updates"
-  | "waiting-check";
+  | "waiting-check"
+  | "reply-language";
 
 /** Color of a chip: good news, something that needs a look, or neutral system info. */
 export type SystemReminderTone = "success" | "attention" | "info";
@@ -85,7 +91,8 @@ export function isStandaloneReminderMessage(message: ReminderCandidate): boolean
     sourceId === STOPPED_BACKGROUND_TASKS_SOURCE.sessionId ||
     sourceId === CLAUDE_REQUEST_CUT_SOURCE.sessionId ||
     sourceId === SLACK_UPDATES_SOURCE.sessionId ||
-    sourceId === THREAD_WAIT_CHECK_SOURCE.sessionId
+    sourceId === THREAD_WAIT_CHECK_SOURCE.sessionId ||
+    sourceId === REPLY_LANGUAGE_REMINDER_SOURCE.sessionId
   );
 }
 
@@ -129,6 +136,7 @@ export function buildSystemReminderViewModel(message: ReminderCandidate): System
   if (sourceId === SLACK_UPDATES_SOURCE.sessionId) return buildSlackUpdatesReminder(message.content);
   if (sourceId === CLAUDE_REQUEST_CUT_SOURCE.sessionId) return buildRequestCutReminder(message.content);
   if (sourceId === THREAD_WAIT_CHECK_SOURCE.sessionId) return buildWaitingCheckReminder(message.content);
+  if (sourceId === REPLY_LANGUAGE_REMINDER_SOURCE.sessionId) return buildReplyLanguageReminder(message.content);
   return null;
 }
 
@@ -383,6 +391,23 @@ function buildWaitingCheckReminder(content: string): SystemReminderViewModel {
     title: "Waiting check",
     summary: threads.length > 0 ? threads.join(", ") : (body.split(/\r?\n/, 1)[0] ?? ""),
     badge: "settle",
+    tone: "attention",
+    detailFacts: [],
+    detailContent: body,
+  };
+}
+
+/** The session wrote to the user in another language than theirs; the chip names both, short enough for a phone. */
+function buildReplyLanguageReminder(content: string): SystemReminderViewModel {
+  const body = content.startsWith(REPLY_LANGUAGE_REMINDER_TAG)
+    ? content.slice(REPLY_LANGUAGE_REMINDER_TAG.length).trimStart()
+    : content;
+  const languages = parseReplyLanguageReminder(body);
+  return {
+    kind: "reply-language",
+    title: "Language",
+    summary: languages ? `${languages.replyLanguage} → ${languages.userLanguage}` : (body.split(/\r?\n/, 1)[0] ?? ""),
+    badge: "remind",
     tone: "attention",
     detailFacts: [],
     detailContent: body,

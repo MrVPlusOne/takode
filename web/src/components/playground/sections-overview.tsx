@@ -35,6 +35,7 @@ import {
   PlaygroundStoppedBackgroundTasksMessage,
   PlaygroundRequestCutMessage,
   PlaygroundWaitingCheckMessage,
+  PlaygroundReplyLanguageMessage,
   PlaygroundLandingQueueMessage,
   PlaygroundSessionRecoveryMessage,
   PlaygroundSkillChangeMessage,
@@ -765,6 +766,9 @@ export function PlaygroundOverviewSections() {
           </Card>
           <Card label="Waiting check: threads a leader should settle">
             <PlaygroundWaitingCheckMessage />
+          </Card>
+          <Card label="Reply language: the session wrote in another language than the user's">
+            <PlaygroundReplyLanguageMessage />
           </Card>
           <Card label="Slack updates: a session's first notice">
             <PlaygroundSlackUpdatesMessage repeat={false} />

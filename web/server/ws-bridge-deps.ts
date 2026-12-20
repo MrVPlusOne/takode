@@ -177,6 +177,7 @@ import {
 } from "./bridge/session-registry-controller.js";
 import { createClaudeMessageHandlers as createClaudeMessageHandlersController } from "./bridge/claude-message-controller.js";
 import { validateLeaderThreadOutcomes as validateLeaderThreadOutcomesController } from "./bridge/leader-thread-outcome-validator.js";
+import { checkReplyLanguage } from "./reply-language-reminder.js";
 import type { LeaderThreadOutcomeReminderGuard } from "./leader-thread-response-types.js";
 import {
   handleCodexPermissionRequest as handleCodexPermissionRequestController,
@@ -934,6 +935,11 @@ export function getClaudeMessageHandlers(host: any) {
         },
         options,
       );
+    },
+    checkReplyLanguage: (targetSession: unknown, turnTriggerSource: unknown) => {
+      const concreteSession = targetSession as Session;
+      const isLeader = readLauncherSession(host, concreteSession.id)?.isOrchestrator === true;
+      checkReplyLanguage(concreteSession, { checkTurn: isLeader || turnTriggerSource === "user" });
     },
     onTurnCompleted: (targetSession: unknown) => {
       const concreteSession = targetSession as Session;

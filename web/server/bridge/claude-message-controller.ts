@@ -230,6 +230,7 @@ function queueQuestThreadRemindersFromLeaderAssistant(
 
 export interface ResultMessageSessionLike {
   id: string;
+  pendingReplyLanguageReminder?: import("../reply-language-reminder.js").PendingReplyLanguageReminder | null;
   backendType: BackendType;
   cliResuming: boolean;
   dropReplayHistoryAfterRevert?: boolean;
@@ -368,6 +369,11 @@ interface ResultMessageDeps {
     session: ResultMessageSessionLike,
     turnTriggerSource: "user" | "leader" | "system" | "unknown",
     options: { rejectedReadyThreadKeys: string[]; awaitingUserMessageIndexes: number[] },
+  ) => void;
+  /** Compare the turn's visible text with the user's language (see `reply-language-reminder.ts`). */
+  checkReplyLanguage?: (
+    session: ResultMessageSessionLike,
+    turnTriggerSource: "user" | "leader" | "system" | "unknown",
   ) => void;
   onTurnCompleted: (session: ResultMessageSessionLike) => void;
   injectUserMessage: (
@@ -1067,6 +1073,7 @@ export function handleResultMessage(
       awaitingUserMessageIndexes,
     });
     deps.onResultAttentionAndNotifications(session, msg, turnTriggerSource);
+    deps.checkReplyLanguage?.(session, turnTriggerSource);
   }
   deps.onTurnCompleted(session);
   for (const reminder of deliverQuestThreadReminders) {
@@ -1287,6 +1294,7 @@ export function createClaudeMessageHandlers(
     onSessionActivityStateChanged: deps.onSessionActivityStateChanged,
     onResultAttentionAndNotifications: deps.onResultAttentionAndNotifications,
     validateLeaderThreadOutcomes: deps.validateLeaderThreadOutcomes,
+    checkReplyLanguage: deps.checkReplyLanguage,
     onTurnCompleted: deps.onTurnCompleted,
     injectUserMessage: deps.injectUserMessage,
     refreshSessionConversation: deps.refreshSessionConversation,

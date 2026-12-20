@@ -92,6 +92,7 @@ import { SESSION_RECOVERY_SOURCE } from "../session-recovery-notice.js";
 import { checkSkillChanges, markSkillChangesChecked } from "../skill-change-notice.js";
 import { checkInstructionChange } from "../instruction-change-notice.js";
 import { attachSlackUpdates, recordSlackLinks } from "../slack-conversation-watch.js";
+import { attachReplyLanguageReminder } from "../reply-language-reminder.js";
 import {
   refreshLeaderThreadOutcomeReminder,
   THREAD_RESPONSE_REMINDER_SOURCE_ID,
@@ -577,6 +578,8 @@ export async function routeBrowserMessage(
   if (instructionChange) msg = instructionChange.message;
   const slackUpdates = msg.type === "user_message" ? attachSlackUpdates(session, msg) : null;
   if (slackUpdates) msg = slackUpdates.message;
+  const replyLanguage = msg.type === "user_message" ? attachReplyLanguageReminder(session, msg) : null;
+  if (replyLanguage) msg = replyLanguage.message;
   let routedMsg = msg;
   const trustedCodexRecoveryRoute = getTrustedCodexRecoveryRoute(session, msg);
   let catalogAttachment: MemoryCatalogAttachment | undefined;
@@ -609,6 +612,7 @@ export async function routeBrowserMessage(
   if (skillChangeCheck) markSkillChangesChecked(session);
   instructionChange?.accept();
   slackUpdates?.accept();
+  replyLanguage?.accept();
   if (msg.type === "user_message") recordSlackLinks(session, msg);
   if (catalogAttachment) {
     acceptMemoryCatalogPrelude(session, catalogAttachment);

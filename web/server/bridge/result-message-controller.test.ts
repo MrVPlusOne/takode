@@ -189,6 +189,7 @@ function makeDeps() {
     onSessionActivityStateChanged: vi.fn(),
     onResultAttentionAndNotifications: vi.fn(),
     validateLeaderThreadOutcomes: vi.fn(),
+    checkReplyLanguage: vi.fn(),
     onTurnCompleted: vi.fn(),
     injectUserMessage: vi.fn(),
     refreshSessionConversation: vi.fn(),
@@ -259,6 +260,8 @@ describe("result-message-controller", () => {
       awaitingUserMessageIndexes: [],
     });
     expect(deps.onResultAttentionAndNotifications).toHaveBeenCalled();
+    // A completed turn's visible text is checked against the user's language.
+    expect(deps.checkReplyLanguage).toHaveBeenCalledWith(session, "user");
     expect(deps.onTurnCompleted).toHaveBeenCalledWith(session);
   });
 
@@ -842,6 +845,8 @@ describe("result-message-controller", () => {
     expect(response.deferredThreadStatusMarkers).toBeUndefined();
     expect(buildLeaderThreadResponseState(session, "main").projection.pendingMessageCount).toBe(1);
     expect(deps.validateLeaderThreadOutcomes).not.toHaveBeenCalled();
+    // An interrupted turn's partial text gets no reply-language reminder.
+    expect(deps.checkReplyLanguage).not.toHaveBeenCalled();
   });
 
   it("keeps transient provider retries out of durable history and terminal hooks", () => {

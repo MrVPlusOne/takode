@@ -9,6 +9,10 @@ import { CLAUDE_REQUEST_CUT_SOURCE, claudeRequestCutNotice } from "../../../shar
 import { stoppedBackgroundTasksNotice } from "../../../shared/stopped-background-tasks.js";
 import { formatSlackUpdatesNotice, SLACK_UPDATES_SOURCE } from "../../../shared/slack-updates.js";
 import { formatWaitingCheck, THREAD_WAIT_CHECK_SOURCE } from "../../../shared/thread-wait-check.js";
+import {
+  formatReplyLanguageReminder,
+  REPLY_LANGUAGE_REMINDER_SOURCE,
+} from "../../../shared/reply-language-reminder.js";
 
 const LANDING_QUEUE_SOURCE = { sessionId: "landing-queue", sessionLabel: "Landing Queue" };
 
@@ -253,6 +257,22 @@ export function PlaygroundWaitingCheckMessage() {
     agentSource: THREAD_WAIT_CHECK_SOURCE,
   };
   return <MessageBubble message={message} sessionId="playground-waiting-check" showTimestamp={false} />;
+}
+
+/** A leader that drifted into English with a user who writes Chinese, reminded with its next input. */
+export function PlaygroundReplyLanguageMessage() {
+  const message: ChatMessage = {
+    id: "playground-reply-language",
+    role: "user",
+    content: formatReplyLanguageReminder(
+      "Chinese",
+      "English",
+      "I've asked the Takode leader to look into this, including whether Takode's instructions need changing. I sent it the evidence: my replies before 12:30 are stored in Chinese.",
+    ),
+    timestamp: Date.now() - 4_000,
+    agentSource: REPLY_LANGUAGE_REMINDER_SOURCE,
+  };
+  return <MessageBubble message={message} sessionId="playground-reply-language" showTimestamp={false} />;
 }
 
 /**
