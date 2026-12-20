@@ -59,6 +59,24 @@ describe("the raw transcript's look while it waits", () => {
   });
 });
 
+describe("the Markdown box under the raw transcript's band", () => {
+  it("keeps its lines unpositioned, so WebKit includes their text in the band", () => {
+    // WebKit leaves the text of positioned descendants out of a background clipped to text, so with
+    // every line positioned the waiting raw transcript drew no text at all on iPhone (Dec 20, 2026).
+    // Only an empty box's first line may be positioned, for its placeholder.
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "index.css"), "utf8").replace(
+      /\/\*[\s\S]*?\*\//g,
+      "",
+    );
+    const positionedLines = [...css.matchAll(/([^{}]*\.rt-line[^{}]*)\{([^{}]*)\}/g)]
+      .filter(([, , body]) => /(^|;|\s)position\s*:/.test(body!))
+      .map(([, selector]) => selector!.trim());
+    // Pseudo-elements (the placeholder itself) may be positioned; the lines themselves only when empty.
+    const lines = positionedLines.filter((selector) => !/::(before|after)/.test(selector));
+    expect(lines).toEqual([".rt-box[data-empty] > .rt-line:first-child"]);
+  });
+});
+
 describe("showVoiceTextChange", () => {
   // jsdom has no Web Animations, so each animation is a stub whose `finished` the test settles.
   let animations: Array<{

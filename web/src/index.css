@@ -1768,7 +1768,13 @@ html.dark [data-rich-text-box][data-chat-input][data-composing] {
 .rt-box.whitespace-pre {
   white-space: pre;
 }
-.rt-box .rt-line {
+/*
+ * Only an empty box's first line is positioned, to hold the placeholder. Positioned lines would
+ * paint in layers of their own, and WebKit leaves the text of such layers out of a background
+ * clipped to text, so the waiting raw transcript's sweep (data-voice-raw) drew no text at all on
+ * iPhone (Dec 20, 2026).
+ */
+.rt-box[data-empty] > .rt-line:first-child {
   position: relative;
 }
 .rt-box[data-empty] > .rt-line:first-child::before {
@@ -1822,6 +1828,14 @@ html.dark [data-rich-text-box][data-chat-input][data-composing] {
   /* Text drawn in its own colour (the Markdown box's muted marks and tag) shows the band too. */
   [data-voice-raw] * {
     -webkit-text-fill-color: transparent;
+  }
+
+  /*
+   * A list bullet is drawn by a positioned mark, whose text WebKit leaves out of the band, so it
+   * keeps its own colour rather than going invisible. Nothing else in the box may be positioned.
+   */
+  [data-voice-raw] .md-bullet::before {
+    -webkit-text-fill-color: var(--color-cc-muted);
   }
 }
 
