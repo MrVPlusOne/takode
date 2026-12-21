@@ -1218,3 +1218,49 @@ describe("host outage events", () => {
     dispatcher.destroy();
   });
 });
+
+describe("turn stall events", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("delivers a worker's stalled turn to its leader, in the quest's thread", () => {
+    // turn-stall-alerts.ts emits turn_stalled for a herded worker whose running
+    // turn has made no progress for 15 minutes. It must wake the leader (it is
+    // actionable), say how long the turn has been quiet and what still runs,
+    // and land in the quest's thread when the turn works on one.
+    const { bridge, launcher } = createMocks();
+    vi.mocked(bridge.isSessionIdle).mockReturnValue(true);
+    const dispatcher = new HerdEventDispatcher(bridge, launcher);
+    dispatcher.setupForOrchestrator("orch-1");
+
+    const now = Date.now();
+    triggerEvent(
+      makeEvent({
+        event: "turn_stalled",
+        sessionNum: 4094,
+        ts: now,
+        data: {
+          lastProgressAt: now - 16 * 60_000,
+          turnStartedAt: now - 70 * 60_000,
+          runningTools: ["Bash (16m)"],
+          questId: "q-12",
+        },
+      }),
+    );
+    vi.advanceTimersByTime(600);
+
+    const calls = vi.mocked(bridge.injectUserMessage).mock.calls;
+    expect(calls).toHaveLength(1);
+    expect(calls[0]![1]).toContain(
+      "#4094 | turn_stalled | q-12 | no progress for 16m 0s in a turn running 1h 10m (no model message, finished tool call or command output); still running: Bash (16m) | next: takode peek 4094",
+    );
+    expect(calls[0]![4]).toMatchObject({ threadKey: "q-12" });
+
+    dispatcher.destroy();
+  });
+});

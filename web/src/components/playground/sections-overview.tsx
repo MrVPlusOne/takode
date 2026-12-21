@@ -30,6 +30,7 @@ import { PlaygroundPendingMessageStates } from "./PlaygroundPendingMessageStates
 import {
   PlaygroundCommandFinishedMessage,
   PlaygroundCommandOverrunMessage,
+  PlaygroundCommandStoppedMessage,
   PlaygroundMemoryCorrectionMessage,
   PlaygroundMemoryGuardMessage,
   PlaygroundStoppedBackgroundTasksMessage,
@@ -752,6 +753,9 @@ export function PlaygroundOverviewSections() {
           </Card>
           <Card label="Command running past its notify-after limit (takode run)">
             <PlaygroundCommandOverrunMessage where="here" />
+          </Card>
+          <Card label="Commands stopped after their caller went away, with watching timers cancelled">
+            <PlaygroundCommandStoppedMessage />
           </Card>
           <Card label="Memory guard killed a runaway job">
             <PlaygroundMemoryGuardMessage />

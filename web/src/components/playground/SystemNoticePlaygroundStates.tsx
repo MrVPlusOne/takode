@@ -2,6 +2,7 @@ import type { ChatMessage } from "../../types.js";
 import { MessageBubble } from "../MessageBubble.js";
 import { HOST_EXEC_MESSAGE_SOURCE } from "../../../shared/host-exec.js";
 import { COMMAND_OVERRUN_MESSAGE_SOURCE, commandOverrunMessage } from "../../../shared/command-overrun.js";
+import { COMMAND_STOPPED_MESSAGE_SOURCE, commandStoppedMessage } from "../../../shared/command-stopped.js";
 import { MEMORY_GUARD_MESSAGE_SOURCE } from "../../../shared/memory-guard.js";
 import { MEMORY_CORRECTION_MESSAGE_SOURCE } from "../../../shared/memory-correction.js";
 import { STOPPED_BACKGROUND_TASKS_SOURCE } from "../../../shared/injected-event-message.js";
@@ -168,6 +169,38 @@ export function PlaygroundCommandOverrunMessage({ where }: { where: "exec" | "he
     agentSource: COMMAND_OVERRUN_MESSAGE_SOURCE,
   };
   return <MessageBubble message={message} sessionId="playground-command-overrun" showTimestamp={false} />;
+}
+
+/** Takode stopped two commands whose waiting shells ended in a restart, and cancelled the timers watching them. */
+export function PlaygroundCommandStoppedMessage() {
+  const message: ChatMessage = {
+    id: "playground-command-stopped",
+    role: "user",
+    content: commandStoppedMessage({
+      commands: [
+        {
+          id: "x-676941",
+          host: "build-host",
+          command: "cd ~/data/sources && bash run.sh > run.log 2>&1; tail -20 run.log",
+          ranMs: 16 * 60_000,
+        },
+        {
+          id: "x-677474",
+          host: "build-host",
+          command: "bash ~/pkg/build.sh v6 package > ~/pkg/logs-build-v6.txt 2>&1",
+          ranMs: 11 * 60_000,
+        },
+      ],
+      cancelledTimers: [
+        { id: "t28", title: "v6 package build done" },
+        { id: "t29", title: "sources rerun done" },
+      ],
+      keptTimers: [],
+    }),
+    timestamp: Date.now() - 8_000,
+    agentSource: COMMAND_STOPPED_MESSAGE_SOURCE,
+  };
+  return <MessageBubble message={message} sessionId="playground-command-stopped" showTimestamp={false} />;
 }
 
 /** The memory guard killed a session's runaway build, as the server words it. */

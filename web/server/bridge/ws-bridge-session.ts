@@ -260,6 +260,10 @@ export interface Session {
   optimisticRunningTimer: ReturnType<typeof setTimeout> | null;
   /** When stuck notification was sent (epoch ms), to avoid repeated notifications */
   stuckNotifiedAt: number | null;
+  /** Last real progress of a turn: a model message or a finished tool call (see turn-stall-alerts.ts). */
+  lastTurnProgressAt?: number;
+  /** Progress time of the stall the session's leader was last told about. */
+  turnStallAlertedFor?: number;
   /** Server-side activity preview (mirrors browser's sessionTaskPreview) */
   lastActivityPreview?: string;
   /** Cached truncated content of the last user message (avoids scanning messageHistory) */

@@ -11,6 +11,7 @@ import { HostLinkManager } from "./host-link-manager.js";
 import { buildInstalledCliWrapper } from "../cli-wrapper-paths.js";
 import { FakeHostLink } from "../test-fixtures/fake-host-link.js";
 import { describeExecOutcome, HOST_EXEC_MESSAGE_TAG } from "../../shared/host-exec.js";
+import type { SessionTimer } from "../timer-types.js";
 
 const HOST_ID = "host-1";
 
@@ -24,6 +25,23 @@ async function passwdShell(): Promise<string> {
     'u=$(id -un); getent passwd "$u" 2>/dev/null | cut -d: -f7; dscl . -read "/Users/$u" UserShell 2>/dev/null | sed "s/^UserShell: *//"';
   const { stdout } = await promisify(execFile)("/bin/sh", ["-c", lookup]);
   return stdout.split("\n").find(Boolean) ?? process.env.SHELL ?? "/bin/sh";
+}
+
+/** A check timer of session-a on `host`, created at `createdAt`. */
+function timerOn(host: string, id: string, createdAt: number): SessionTimer {
+  return {
+    id,
+    sessionId: "session-a",
+    title: `watch ${host}`,
+    description: "",
+    type: "recurring",
+    originalSpec: "every 5m",
+    nextFireAt: createdAt + 300_000,
+    intervalMs: 300_000,
+    createdAt,
+    fireCount: 0,
+    check: { command: "test -f done", host, wakeEvery: 10, checksSinceWake: 0 },
+  };
 }
 
 async function waitFor(condition: () => boolean | Promise<boolean>, timeoutMs = 8_000): Promise<void> {
@@ -330,11 +348,20 @@ describe("HostExec", () => {
   // A command dies with its caller, like a local one. A caller killed outright
   // (SIGKILL, a crashed agent) cannot stop it, so a command nobody asks about
   // for the caller-gone window is stopped and its outcome says why; one whose
-  // caller keeps waiting runs on.
-  it("stops a command whose caller stopped asking about it", async () => {
+  // caller keeps waiting runs on. Nobody is left to see that outcome, so the
+  // session is told once (which timers go with it is covered in exec-caller-gone.test.ts).
+  it("stops a command whose caller stopped asking about it and tells its session", async () => {
     connectHost();
     await waitFor(() => manager.status(HOST_ID).online);
-    const exec = createExec({ callerGoneMs: 300, callerCheckMs: 50 });
+    const cancelled: string[] = [];
+    const timers = {
+      listTimers: () => [timerOn("cobalt", "t1", Date.now()), timerOn("devbox", "t2", Date.now())],
+      cancelTimer: async (_sessionId: string, timerId: string) => {
+        cancelled.push(timerId);
+        return true;
+      },
+    };
+    const exec = createExec({ callerGoneMs: 300, callerCheckMs: 50, timers });
     const abandoned = await run(exec, "sleep 30");
     const waitedFor = await run(exec, "sleep 1.5; echo done");
     let waited = exec.get(waitedFor.id)!;
@@ -347,7 +374,13 @@ describe("HostExec", () => {
     const stopped = exec.get(abandoned.id)!;
     expect(stopped.callerGone).toBe(true);
     expect(describeExecOutcome(stopped)).toBe("stopped: its caller went away");
-    expect(notices).toEqual([]);
+    await waitFor(() => notices.length === 1);
+    expect(notices[0]).toMatchObject({ sessionId: "session-a" });
+    expect(notices[0]!.text).toMatch(/^\[Command stopped\] x-1 on cobalt was stopped: nothing was waiting for it/);
+    // The other command was still running on that machine when this one was
+    // stopped, so the timer there may watch it: kept, and named in the notice.
+    expect(notices[0]!.text).toContain('Kept t1 "watch cobalt"');
+    expect(cancelled).toEqual([]);
   });
 
   // Killing a command stops everything it started, not just its shell.

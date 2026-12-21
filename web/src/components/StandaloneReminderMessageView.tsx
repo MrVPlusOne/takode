@@ -170,7 +170,7 @@ function SystemReminderIcon({ kind }: { kind: SystemReminderViewModel["kind"] })
   if (kind === "long-sleep-guard" || kind === "session-recovery" || kind === "memory-guard" || kind === "request-cut")
     return <WarningIcon />;
   if (kind === "skills-changed" || kind === "instructions-changed") return <BookIcon />;
-  if (kind === "command-finished" || kind === "command-overrun") return <TerminalIcon />;
+  if (kind === "command-finished" || kind === "command-overrun" || kind === "command-stopped") return <TerminalIcon />;
   if (kind === "slack-updates" || kind === "reply-language") return <ChatIcon />;
   if (kind === "waiting-check") return <ClockIcon />;
   return <RestartIcon />;

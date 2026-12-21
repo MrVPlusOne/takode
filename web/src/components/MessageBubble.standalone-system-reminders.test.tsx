@@ -12,6 +12,7 @@ import {
 } from "../../shared/claude-request-cut.js";
 import { formatSlackUpdatesNotice, SLACK_UPDATES_SOURCE } from "../../shared/slack-updates.js";
 import { COMMAND_OVERRUN_MESSAGE_SOURCE, commandOverrunMessage } from "../../shared/command-overrun.js";
+import { COMMAND_STOPPED_MESSAGE_SOURCE, commandStoppedMessage } from "../../shared/command-stopped.js";
 import { formatWaitingCheck, THREAD_WAIT_CHECK_SOURCE } from "../../shared/thread-wait-check.js";
 import { formatMemoryCorrectionNotice, MEMORY_CORRECTION_MESSAGE_SOURCE } from "../../shared/memory-correction.js";
 import { formatReplyLanguageReminder, REPLY_LANGUAGE_REMINDER_SOURCE } from "../../shared/reply-language-reminder.js";
@@ -284,6 +285,44 @@ describe("MessageBubble standalone system reminder messages", () => {
     chip = screen.getByTestId("standalone-system-reminder-chip");
     expect(chip.textContent).toContain("make bench");
     expect(chip.textContent).not.toContain("Your command");
+  });
+
+  it("renders commands Takode stopped as a chip naming the command or the count", () => {
+    // Takode stopped commands whose waiting process ended (a restart). The chip
+    // names the one command and its machine, or how many; the explanation and
+    // the cancelled timers stay in the detail.
+    const one = makeMessage({
+      content: commandStoppedMessage({
+        commands: [{ id: "x-12", host: "laptop", command: "make build", ranMs: 600_000 }],
+        cancelledTimers: [{ id: "t3", title: "build done" }],
+        keptTimers: [],
+      }),
+      agentSource: COMMAND_STOPPED_MESSAGE_SOURCE,
+    });
+    const { unmount } = render(<MessageBubble message={one} showTimestamp={false} />);
+    let chip = screen.getByTestId("standalone-system-reminder-chip");
+    expect(chip.getAttribute("data-chip-kind")).toBe("command-stopped");
+    expect(chip.getAttribute("data-chip-tone")).toBe("attention");
+    expect(chip.textContent).toContain("x-12 on laptop");
+    expect(chip.textContent).not.toContain("t3");
+    fireEvent.click(chip);
+    expect(screen.getByText(/t3 "build done"/)).toBeTruthy();
+    unmount();
+
+    const two = makeMessage({
+      content: commandStoppedMessage({
+        commands: [
+          { id: "x-1", host: "a", command: "one", ranMs: 1 },
+          { id: "x-2", host: "a", command: "two", ranMs: 1 },
+        ],
+        cancelledTimers: [],
+        keptTimers: [],
+      }),
+      agentSource: COMMAND_STOPPED_MESSAGE_SOURCE,
+    });
+    render(<MessageBubble message={two} showTimestamp={false} />);
+    chip = screen.getByTestId("standalone-system-reminder-chip");
+    expect(chip.textContent).toContain("2 of your commands");
   });
 
   it("renders a memory guard kill as a chip naming what was killed", () => {

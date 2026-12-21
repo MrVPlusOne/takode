@@ -38,6 +38,8 @@ export function stoppedBackgroundTasksNotice(tasks: readonly LiveBackgroundTask[
       [
         "These background commands stopped and cannot be resumed; rerun the ones you still need:",
         ...others.map(line),
+        "",
+        "A `takode exec` command one of them was waiting for keeps running on its machine for about 5 more minutes, until Takode stops it and tells you: finding it still running now does not mean it survived.",
       ].join("\n"),
     );
   }

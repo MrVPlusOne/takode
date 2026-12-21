@@ -8,13 +8,20 @@ import { TAKODE_EXEC_JOB_ENV } from "../cli-wrapper-paths.js";
 import { getEnrichedPath } from "../path-resolver.js";
 import { replaceFileWithChunks } from "../chunked-file-write.js";
 import { LOCAL_HOST_ID, type HostProcessEvent } from "../../shared/host-protocol.js";
-import { describeExecOutcome, HOST_EXEC_MESSAGE_TAG, middleTruncate, type ExecJob } from "../../shared/host-exec.js";
+import {
+  describeExecOutcome,
+  HOST_EXEC_MESSAGE_SOURCE,
+  HOST_EXEC_MESSAGE_TAG,
+  middleTruncate,
+  type ExecJob,
+} from "../../shared/host-exec.js";
 import { formatLeaseWaitDuration as formatDuration } from "../../shared/resource-lease-message.js";
 import type { BackgroundTaskInfo, BackgroundTaskSnapshot } from "../bridge/adapter-interface.js";
 import { backgroundJobWaitEndsAt } from "../bridge/board-stall-participants.js";
 import type { ResourceLeaseManager } from "../resource-lease-manager.js";
 import type { ResourceLease } from "../resource-lease-types.js";
 import type { HostLinkManager, RemoteProcess } from "./host-link-manager.js";
+import { reportCallerGoneStops, type CallerGoneReportDeps } from "./exec-caller-gone.js";
 
 /** A request `takode exec` cannot carry out, with the HTTP status to answer with. */
 export class HostExecError extends Error {
@@ -36,10 +43,13 @@ export interface HostExecDeps {
   /** Whether the user turned commands off for a machine in Settings. */
   execDisabled: (hostId: string) => boolean;
   /**
-   * Tell a session that a command it started with the retired `--background`
-   * flag finished. Only commands a previous coordinator left running use it.
+   * Tell a session about its commands: one it started with the retired
+   * `--background` flag finished (only commands a previous coordinator left
+   * running), or Takode stopped some because their caller went away.
    */
-  notify: (sessionId: string, text: string) => void;
+  notify: (sessionId: string, text: string, source: { sessionId: string; sessionLabel: string }) => void;
+  /** The session timers, so those watching a command Takode stopped are cancelled with it. */
+  timers?: NonNullable<CallerGoneReportDeps["timers"]>;
   /** A session's running commands changed, which its waits and the board's stall check read. */
   onSessionChange?: (sessionId: string) => void;
   /**
@@ -920,12 +930,18 @@ export class HostExec {
     for (const done of [...running.waiters]) done();
     this.deps.onSessionChange?.(job.sessionId);
     console.log(`[host-exec] ${job.id} on ${job.host}: ${describeExecOutcome(job)}`);
-    if (job.legacyBackground) this.deps.notify(job.sessionId, await this.finishedMessage(job));
+    if (job.legacyBackground)
+      this.deps.notify(job.sessionId, await this.finishedMessage(job), HOST_EXEC_MESSAGE_SOURCE);
   }
 
-  /** Stop commands nobody has asked about for CALLER_GONE_MS: their caller died without stopping them. */
+  /**
+   * Stop commands nobody has asked about for CALLER_GONE_MS: their caller died
+   * without stopping them. Their sessions are told, since nobody is left to see
+   * the outcome, and lose the timers that watched them.
+   */
   private stopAbandoned(): void {
     const cutoff = this.now() - (this.deps.callerGoneMs ?? CALLER_GONE_MS);
+    const stopped: ExecJob[] = [];
     for (const [id, running] of this.running) {
       const job = this.jobs.get(id);
       if (!job || job.legacyBackground || job.callerGone) continue;
@@ -933,13 +949,23 @@ export class HostExec {
       job.callerGone = true;
       console.log(`[host-exec] Stopping ${id} on ${job.host}: its caller stopped asking about it`);
       running.proc.kill("SIGTERM");
+      stopped.push(publicJob(job));
     }
     for (const [id, queued] of this.queued) {
       const job = this.jobs.get(id);
       if (!job || queued.waiters.size > 0 || queued.callerSeenAt > cutoff) continue;
       job.callerGone = true;
       this.stopQueued(job, "its caller went away while it waited for a slot");
+      stopped.push(publicJob(job));
     }
+    if (stopped.length === 0) return;
+    void reportCallerGoneStops(stopped, {
+      timers: this.deps.timers ?? null,
+      liveCommands: (sessionId) =>
+        this.list({ sessionId }).filter((job) => job.status === "running" || job.status === "queued"),
+      inject: this.deps.notify,
+      now: this.now,
+    }).catch((error) => console.error("[host-exec] Could not report stopped commands:", error));
   }
 
   private async finishedMessage(job: StoredJob): Promise<string> {

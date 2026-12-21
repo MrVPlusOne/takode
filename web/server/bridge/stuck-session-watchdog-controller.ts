@@ -4,6 +4,9 @@ import { backendConnected as backendConnectedController } from "./session-regist
 import type { Session } from "./ws-bridge-session.js";
 import { hostIsOnline } from "../remote-host/session-machine.js";
 import { getCodexTurnInRecovery } from "./codex-turn-queue.js";
+import { sweepTurnStallAlerts } from "./turn-stall-alerts.js";
+import { execBackgroundTasks } from "../remote-host/host-exec.js";
+import type { TakodeTurnStalledEventData } from "../takode-event-types.js";
 import {
   markCodexTurnRecoveryActionRequired,
   markCodexTurnRecoveryOnDisconnect,
@@ -16,6 +19,7 @@ interface LauncherSessionInfo {
   archived?: boolean;
   killedByIdleManager?: boolean;
   isOrchestrator?: boolean;
+  herdedBy?: string;
 }
 
 export interface StuckSessionWatchdogBridgeDeps {
@@ -34,6 +38,8 @@ export interface StuckSessionWatchdogBridgeDeps {
   herdEventDispatcher?: { forceFlushPendingEvents?: (sessionId: string) => number } | null;
   requestCodexAutoRecovery: (session: Session, reason: string) => boolean;
   broadcastToBrowsers: (session: Session, message: BrowserIncomingMessage) => void;
+  /** Tell a worker's leader its running turn has made no progress for a while. */
+  emitTurnStalled?: (sessionId: string, data: TakodeTurnStalledEventData) => void;
   persistSession: (session: Session) => void;
   setAttentionError: (session: Session) => void;
   markTurnInterrupted: (session: Session, source: InterruptSource) => void;
@@ -48,6 +54,17 @@ export function runWsBridgeStuckSessionWatchdogSweep(deps: StuckSessionWatchdogB
   const sessions = [...deps.sessions].filter(
     (session) => !session.state.host_id || hostIsOnline(session.state.host_id),
   );
+  const emitTurnStalled = deps.emitTurnStalled;
+  if (emitTurnStalled) {
+    sweepTurnStallAlerts(sessions, deps.now, {
+      herdedBy: (sessionId) => {
+        const info = deps.launcher?.getSession(sessionId);
+        return info?.archived ? undefined : info?.herdedBy;
+      },
+      commands: (sessionId) => execBackgroundTasks(sessionId)?.tasks ?? [],
+      emit: emitTurnStalled,
+    });
+  }
   runStuckSessionWatchdogSweep(sessions, deps.now, {
     stuckPendingDeliveryMs: STUCK_PENDING_DELIVERY_MS,
     stuckThresholdMs: STUCK_GENERATION_THRESHOLD_MS,

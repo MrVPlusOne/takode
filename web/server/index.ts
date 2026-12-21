@@ -92,7 +92,6 @@ import { LandingGateStore } from "./landing-gate-store.js";
 import { FULL_SUITE_POOL_PREFIX, LANDING_QUEUE_MESSAGE_SOURCE } from "../shared/landing-queue.js";
 import { HostRegistry, LOCAL_HOST_ID, processHostOf } from "./remote-host/host-registry.js";
 import { configureHostExec, HostExec } from "./remote-host/host-exec.js";
-import { HOST_EXEC_MESSAGE_SOURCE } from "../shared/host-exec.js";
 import { HTTP_IDLE_TIMEOUT_SECONDS, requestForApp } from "./http-idle-timeout.js";
 import { MEMORY_GUARD_MESSAGE_SOURCE } from "../shared/memory-guard.js";
 import { memoryKillNotice } from "./remote-host/memory-guard.js";
@@ -396,7 +395,7 @@ const isLandingRunnerRequest = (request: Request): boolean =>
 // Machine names belong to the machines, so they survive the coordinator role moving elsewhere.
 const thisMachine = await ThisMachine.load();
 // Commands sessions run on any machine with a node; restored before hosts connect, so running ones are taken over.
-const hostExec = new HostExec({
+const hostExec: HostExec = new HostExec({
   links: hostLinks,
   resolveHost: async (nameOrId) => {
     if (nameOrId === thisMachine.name || nameOrId === LOCAL_HOST_ID)
@@ -408,9 +407,8 @@ const hostExec = new HostExec({
   },
   machineNames: async () => [thisMachine.name, ...(await hostRegistry.list()).map((host) => host.name)],
   execDisabled: (hostId) => hostRegistry.machineSettings(hostId).execDisabled === true,
-  notify: (sessionId, text) => {
-    wsBridge.injectUserMessage(sessionId, text, HOST_EXEC_MESSAGE_SOURCE);
-  },
+  notify: (sessionId, text, source) => wsBridge.injectUserMessage(sessionId, text, source),
+  timers: timerManager,
   onSessionChange: (sessionId) => wsBridge.invalidateSessionNavigation(sessionId),
   leases: resourceLeaseManager,
   dir: join(homedir(), ".companion", "exec", serverId),

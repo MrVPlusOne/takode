@@ -164,8 +164,9 @@ export class TimerManager {
   }
 
   /** Cancel (delete) a timer. Returns true if found and removed.
-   *  Injects a message into the session so the agent knows the user cancelled it. */
-  async cancelTimer(sessionId: string, timerId: string): Promise<boolean> {
+   *  Injects a message into the session so the agent knows the user cancelled it,
+   *  unless `notify` is false because the caller tells the session itself. */
+  async cancelTimer(sessionId: string, timerId: string, options: { notify?: boolean } = {}): Promise<boolean> {
     const file = this.sessions.get(sessionId);
     if (!file) return false;
 
@@ -177,6 +178,8 @@ export class TimerManager {
     await this.persistAndEvictIfEmptyNow(sessionId);
     this.broadcastTimers(sessionId);
 
+    console.log(`${LOG_TAG} Cancelled timer ${timerId} for session ${sessionId.slice(0, 8)}`);
+    if (options.notify === false) return true;
     // Notify the agent that the user manually cancelled this timer
     const content = `[⏰ Timer ${timerId} cancelled] ${timer.title}`;
     this.wsBridge.injectUserMessage(
@@ -186,8 +189,6 @@ export class TimerManager {
       undefined,
       normalizeThreadRoute(timer.threadKey) ?? undefined,
     );
-
-    console.log(`${LOG_TAG} Cancelled timer ${timerId} for session ${sessionId.slice(0, 8)}`);
     return true;
   }
 

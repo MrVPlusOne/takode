@@ -22,7 +22,8 @@ export type TakodeEventType =
   | "notification_dismissed"
   | "message_delivery"
   | "host_offline"
-  | "host_online";
+  | "host_online"
+  | "turn_stalled";
 
 export interface TakodeTurnEndMsgRange {
   from: number;
@@ -266,6 +267,16 @@ export interface TakodeHostOnlineEventData {
   quiet?: boolean;
 }
 
+/** A worker's running turn has made no progress for a while (see `turn-stall-alerts.ts`). */
+export interface TakodeTurnStalledEventData {
+  /** Its last model message, finished tool call or command output, or the turn's start. */
+  lastProgressAt: number;
+  turnStartedAt: number;
+  /** Tool calls still running, oldest first, such as "Bash (16m)". */
+  runningTools?: string[];
+  questId?: string;
+}
+
 export interface TakodeHerdBatchSnapshot {
   events: TakodeEvent[];
   renderedLines: string[];
@@ -302,6 +313,7 @@ export interface TakodeEventDataByType {
   message_delivery: TakodeMessageDeliveryEventData;
   host_offline: TakodeHostOfflineEventData;
   host_online: TakodeHostOnlineEventData;
+  turn_stalled: TakodeTurnStalledEventData;
 }
 
 interface TakodeEventBase {

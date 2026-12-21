@@ -16,6 +16,7 @@ import {
 } from "../../shared/injected-event-message.js";
 import { HOST_EXEC_MESSAGE_SOURCE, HOST_EXEC_MESSAGE_TAG } from "../../shared/host-exec.js";
 import { COMMAND_OVERRUN_MESSAGE_SOURCE, COMMAND_OVERRUN_MESSAGE_TAG } from "../../shared/command-overrun.js";
+import { COMMAND_STOPPED_MESSAGE_SOURCE, COMMAND_STOPPED_MESSAGE_TAG } from "../../shared/command-stopped.js";
 import { MEMORY_GUARD_MESSAGE_SOURCE, MEMORY_GUARD_MESSAGE_TAG } from "../../shared/memory-guard.js";
 import { MEMORY_CORRECTION_MESSAGE_SOURCE, MEMORY_CORRECTION_MESSAGE_TAG } from "../../shared/memory-correction.js";
 import { stripInlineMarkdown } from "../../shared/markdown-plain-text.js";
@@ -38,6 +39,7 @@ export type SystemReminderKind =
   | "instructions-changed"
   | "command-finished"
   | "command-overrun"
+  | "command-stopped"
   | "memory-guard"
   | "memory-correction"
   | "stopped-background-tasks"
@@ -86,6 +88,7 @@ export function isStandaloneReminderMessage(message: ReminderCandidate): boolean
     sourceId === INSTRUCTION_CHANGE_NOTICE_SOURCE_ID ||
     sourceId === HOST_EXEC_MESSAGE_SOURCE.sessionId ||
     sourceId === COMMAND_OVERRUN_MESSAGE_SOURCE.sessionId ||
+    sourceId === COMMAND_STOPPED_MESSAGE_SOURCE.sessionId ||
     sourceId === MEMORY_GUARD_MESSAGE_SOURCE.sessionId ||
     sourceId === MEMORY_CORRECTION_MESSAGE_SOURCE.sessionId ||
     sourceId === STOPPED_BACKGROUND_TASKS_SOURCE.sessionId ||
@@ -129,6 +132,7 @@ export function buildSystemReminderViewModel(message: ReminderCandidate): System
   if (sourceId === INSTRUCTION_CHANGE_NOTICE_SOURCE_ID) return buildInstructionChangeReminder(message.content);
   if (sourceId === HOST_EXEC_MESSAGE_SOURCE.sessionId) return buildCommandFinishedReminder(message.content);
   if (sourceId === COMMAND_OVERRUN_MESSAGE_SOURCE.sessionId) return buildCommandOverrunReminder(message.content);
+  if (sourceId === COMMAND_STOPPED_MESSAGE_SOURCE.sessionId) return buildCommandStoppedReminder(message.content);
   if (sourceId === MEMORY_GUARD_MESSAGE_SOURCE.sessionId) return buildMemoryGuardReminder(message.content);
   if (sourceId === MEMORY_CORRECTION_MESSAGE_SOURCE.sessionId) return buildMemoryCorrectionReminder(message.content);
   if (sourceId === STOPPED_BACKGROUND_TASKS_SOURCE.sessionId)
@@ -265,6 +269,29 @@ function buildCommandOverrunReminder(content: string): SystemReminderViewModel {
     summary: subject,
     ...(parsed ? { meta: parsed[2] } : {}),
     badge: "running",
+    tone: "attention",
+    detailFacts: [],
+    detailContent: body,
+  };
+}
+
+/**
+ * Takode stopped commands nobody waited for any more. The first line reads
+ * "x-12 on laptop was stopped: nothing was waiting for it any more." or
+ * "2 of your commands were stopped: ..."; the chip names the command and
+ * machine, or the count, and the explanation and cancelled timers stay in the detail.
+ */
+function buildCommandStoppedReminder(content: string): SystemReminderViewModel {
+  const body = content.startsWith(COMMAND_STOPPED_MESSAGE_TAG)
+    ? content.slice(COMMAND_STOPPED_MESSAGE_TAG.length).trimStart()
+    : content;
+  const firstLine = body.split(/\r?\n/, 1)[0] ?? "";
+  const parsed = firstLine.match(/^(.+?) (?:was|were) stopped: /);
+  return {
+    kind: "command-stopped",
+    title: "Command stopped",
+    summary: parsed?.[1] ?? firstLine,
+    badge: "stopped",
     tone: "attention",
     detailFacts: [],
     detailContent: body,

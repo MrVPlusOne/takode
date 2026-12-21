@@ -128,7 +128,6 @@ import {
   getBoardForSession as getBoardForSessionController,
   getBoardDispatchableSignature as getBoardDispatchableSignatureController,
   getBoardDispatchableSignatureForSession as getBoardDispatchableSignatureForSessionController,
-  getBoardStallSignature as getBoardStallSignatureController,
   getBoardStallSignatureForSession as getBoardStallSignatureForSessionController,
   getCompletedBoardForSession as getCompletedBoardForSessionController,
   pruneStaleBoardStalledHerdBatch as pruneStaleBoardStalledHerdBatchController,
@@ -281,6 +280,7 @@ import {
   trackUserMessageForTurn as trackUserMessageForTurnLifecycle,
 } from "./bridge/generation-lifecycle.js";
 import { runWsBridgeStuckSessionWatchdogSweep } from "./bridge/stuck-session-watchdog-controller.js";
+import { noteTurnProgress } from "./bridge/turn-stall-alerts.js";
 import { buildTurnToolSummary as buildTurnToolSummaryController } from "./bridge/turn-tool-summary.js";
 import {
   computeDiffStatsAsync as computeDiffStatsAsyncController,
@@ -634,6 +634,7 @@ export class WsBridge {
         herdEventDispatcher: this.herdEventDispatcher,
         requestCodexAutoRecovery: (session, reason) => this.requestCodexAutoRecovery(session, reason),
         broadcastToBrowsers: (session, message) => this.broadcastToBrowsers(session, message),
+        emitTurnStalled: (sessionId, data) => this.emitTakodeEvent(sessionId, "turn_stalled", data),
         persistSession: (session) => this.persistSession(session),
         setAttentionError: (session) => setAttentionController(session, "error", this.getSessionRegistryDeps()),
         markTurnInterrupted: (session, source) => this.markTurnInterrupted(session, source),
@@ -1653,15 +1654,6 @@ export class WsBridge {
     return session ? questThreadNote(session, threadKey) : null;
   }
 
-  private isLiveBoardStalledEvent(session: Session, event: TakodeEvent): boolean {
-    if (event.event !== "board_stalled") return true;
-    const row = session.board.get(event.data.questId);
-    if (!row) return false;
-    if (event.data.stage && row.status !== event.data.stage) return false;
-    if (!event.data.signature) return true;
-    return getBoardStallSignatureController(session, row.questId, this.getBoardWatchdogDeps()) === event.data.signature;
-  }
-
   private pruneStaleBoardStalledHerdBatch(
     session: Session,
     batch: TakodeHerdBatchSnapshot | undefined,
@@ -1983,6 +1975,7 @@ export class WsBridge {
       return;
     }
     this.captureSessionNavigationSourceMessage(session, msg);
+    noteTurnProgress(session, msg);
     if (!options?.skipGlobalActivity) maybeBroadcastGlobalSessionActivityUpdate(this, session, msg);
     broadcastToBrowsersController(session, msg, this.getBrowserTransportDeps(), options);
   }

@@ -54,6 +54,7 @@ import {
 import { sessionTag } from "./session-tag.js";
 import { getStableHerdEventKey } from "./herd-event-keys.js";
 import { formatCompactAgentLabel } from "../shared/takode-constants.js";
+import { emitBufferedTakodeEvent, subscribeBufferedTakodeEvents } from "./takode-event-buffer.js";
 import {
   formatHeldQuietTurn,
   isHeldQuietEvent,
@@ -62,77 +63,6 @@ import {
   overrideQuietForBoardChange,
   withRideAlongQuietEntries,
 } from "./herd-quiet-turns.js";
-
-export interface BufferedTakodeEventState {
-  takodeSubscribers: Set<TakodeEventSubscriber>;
-  takodeEventLog: TakodeEvent[];
-  takodeEventNextId: number;
-  takodeEventLogLimit: number;
-}
-
-export function emitBufferedTakodeEvent<E extends TakodeEventType>(
-  state: BufferedTakodeEventState,
-  deps: {
-    getSessionNum?: (sessionId: string) => number | undefined;
-    getSessionName?: (sessionId: string) => string | undefined;
-  },
-  sessionId: string,
-  event: E,
-  data: TakodeEventDataByType[E],
-  actorSessionId?: string,
-): number {
-  const takodeEvent = {
-    id: state.takodeEventNextId++,
-    event,
-    sessionId,
-    sessionNum: deps.getSessionNum?.(sessionId) ?? -1,
-    sessionName: deps.getSessionName?.(sessionId) ?? sessionId.slice(0, 8),
-    ts: Date.now(),
-    data,
-    ...(actorSessionId ? { actorSessionId } : {}),
-  } as TakodeEventFor<E>;
-
-  state.takodeEventLog.push(takodeEvent);
-  if (state.takodeEventLog.length > state.takodeEventLogLimit) {
-    state.takodeEventLog.shift();
-  }
-
-  for (const sub of state.takodeSubscribers) {
-    if (!sub.sessions.has(sessionId)) continue;
-    try {
-      sub.callback(takodeEvent);
-    } catch {
-      state.takodeSubscribers.delete(sub);
-    }
-  }
-  return state.takodeEventNextId;
-}
-
-export function subscribeBufferedTakodeEvents(
-  state: BufferedTakodeEventState,
-  sessions: Set<string>,
-  callback: (event: TakodeEvent) => void,
-  sinceEventId?: number,
-): () => void {
-  const sub: TakodeEventSubscriber = { sessions, callback };
-  state.takodeSubscribers.add(sub);
-
-  if (sinceEventId !== undefined) {
-    for (const evt of state.takodeEventLog) {
-      if (evt.id <= sinceEventId || !sessions.has(evt.sessionId)) continue;
-      try {
-        callback(evt);
-      } catch {
-        state.takodeSubscribers.delete(sub);
-        return () => {};
-      }
-    }
-  }
-
-  return () => {
-    state.takodeSubscribers.delete(sub);
-  };
-}
 
 // ─── Interfaces (for testability — avoids importing full WsBridge/CliLauncher) ──
 
@@ -261,6 +191,7 @@ const ACTIONABLE_EVENTS = new Set<TakodeEventType>([
   "message_delivery",
   "host_offline",
   "host_online",
+  "turn_stalled",
 ]);
 
 /** Events that must survive inbox overflow — dropping these leaves workers stuck. */
@@ -1712,6 +1643,13 @@ function formatSingleEvent(evt: TakodeEvent, nowTs: number, options?: FormatBatc
       if (evt.data.quiet) return `${back}; quiet: nothing was left to resume for ${sessions}${ageSuffix}`;
       return `${back}; ${sessions} can continue${ageSuffix}`;
     }
+    case "turn_stalled": {
+      const quiet = formatLeaseWaitDuration(evt.ts - evt.data.lastProgressAt);
+      const running = formatLeaseWaitDuration(evt.ts - evt.data.turnStartedAt);
+      const tools = evt.data.runningTools?.length ? `; still running: ${evt.data.runningTools.join(", ")}` : "";
+      const quest = evt.data.questId ? ` | ${evt.data.questId}` : "";
+      return `${label} | turn_stalled${quest} | no progress for ${quiet} in a turn running ${running} (no model message, finished tool call or command output)${tools} | next: takode peek ${evt.sessionNum}; interrupt and resend, or replace it, if it is stuck${ageSuffix}`;
+    }
     default:
       return `${label} | ${evt.event}${ageSuffix}`;
   }
@@ -1788,6 +1726,7 @@ function questIdFromEvent(event: TakodeEvent): string | undefined {
     case "message_delivery":
     case "host_offline":
     case "host_online":
+    case "turn_stalled":
       return event.data.questId;
     default:
       return undefined;

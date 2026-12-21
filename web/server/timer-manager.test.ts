@@ -181,6 +181,18 @@ describe("TimerManager", () => {
       );
     });
 
+    it("cancels without a message when the caller tells the session itself", async () => {
+      // Takode cancels the timers watching a command it stopped and names them in
+      // its own notice about the stop, so each timer's cancel message would repeat it.
+      await manager.createTimer("session-1", { title: "build done", in: "5m" });
+      bridge.injectUserMessage.mockClear();
+
+      expect(await manager.cancelTimer("session-1", "t1", { notify: false })).toBe(true);
+
+      expect(manager.listTimers("session-1")).toHaveLength(0);
+      expect(bridge.injectUserMessage).not.toHaveBeenCalled();
+    });
+
     it("routes cancellation to the recorded destination without firing authority", async () => {
       // A cancellation shares the timer source label but is not an occurrence
       // that an explicit answer may cover.

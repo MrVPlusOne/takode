@@ -1126,4 +1126,52 @@ describe("stuck session watchdog", () => {
     vi.clearAllTimers();
     vi.useRealTimers();
   });
+
+  it("tells a herded worker's leader once when its running turn makes no progress for 15 minutes", () => {
+    // The stuck watchdog treats any backend message (keep-alives included) as
+    // life, so a model request that hangs or keeps being retried looks healthy
+    // to it. The same sweep alerts the worker's leader with turn_stalled after
+    // 15 minutes without a model message or finished tool call, once per stall.
+    vi.useFakeTimers();
+    const sid = "s-stalled-worker";
+    const cli = makeCliSocket(sid);
+    const browser = makeBrowserSocket(sid);
+    bridge.handleBrowserOpen(browser, sid);
+    cli.attach(bridge);
+    cli.message(makeInitMsg());
+    bridge.setLauncher({
+      touchActivity: vi.fn(),
+      touchUserMessage: vi.fn(),
+      getSession: vi.fn(() => ({ herdedBy: "leader-1" })),
+    } as any);
+    const emitted = vi.spyOn(bridge, "emitTakodeEvent");
+
+    const session = bridge.getSession(sid)!;
+    session.isGenerating = true;
+    session.generationStartedAt = Date.now() - 16 * 60_000;
+    session.lastCliMessageAt = Date.now();
+    bridge.startStuckSessionWatchdog();
+    vi.advanceTimersByTime(31_000);
+    session.lastCliMessageAt = Date.now();
+    vi.advanceTimersByTime(30_000);
+
+    const stalled = emitted.mock.calls.filter(([, event]) => event === "turn_stalled");
+    expect(stalled).toHaveLength(1);
+    expect(stalled[0]![0]).toBe(sid);
+    expect(stalled[0]![2]).toMatchObject({ lastProgressAt: session.generationStartedAt });
+    // Not reported as stuck: backend messages kept arriving.
+    const sentMessages = browser.send.mock.calls.map((c: any) => JSON.parse(c[0]));
+    expect(sentMessages.filter((m: any) => m.type === "session_stuck")).toHaveLength(0);
+
+    // A model message is progress: the clock restarts from it, so no new alert for 15 more minutes.
+    bridge.broadcastToBrowsers(session, {
+      type: "assistant",
+      message: { id: "m1", type: "message", role: "assistant", model: "m", content: [], stop_reason: null },
+      parent_tool_use_id: null,
+    } as any);
+    expect(session.lastTurnProgressAt).toBe(Date.now());
+
+    vi.clearAllTimers();
+    vi.useRealTimers();
+  });
 });
