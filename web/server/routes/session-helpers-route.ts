@@ -2,7 +2,6 @@ import type { Hono } from "hono";
 import type { AgentHelperProcess, SessionHelpers } from "../../shared/session-helpers.js";
 import { findAgentHelperProcesses } from "../agent-helper-processes.js";
 import type { CliLauncher } from "../cli-launcher.js";
-import { HostUnavailableError } from "../remote-host/host-link-manager.js";
 import { processHostOf } from "../remote-host/host-registry.js";
 import { execBackgroundTasks } from "../remote-host/host-exec.js";
 import { requestOnHost } from "../remote-host/session-machine.js";
@@ -63,8 +62,9 @@ async function agentProcesses(sessionId: string, info: SdkSessionInfo): Promise<
     // A process this server started itself, on this machine (not in a container).
     return info.pid && !info.containerId ? await findAgentHelperProcesses(info.pid) : [];
   } catch (error) {
-    // An offline host has nothing to show; the card shows the session's other helpers.
-    if (error instanceof HostUnavailableError) return [];
+    // An offline host has nothing to show; the card shows the session's other helpers. Matched by
+    // name: importing the link manager here would load host update code into every route.
+    if (error instanceof Error && error.name === "HostUnavailableError") return [];
     console.warn(
       `[session-helpers] Could not list agent processes of session ${sessionTag(sessionId)}:`,
       error instanceof Error ? error.message : error,

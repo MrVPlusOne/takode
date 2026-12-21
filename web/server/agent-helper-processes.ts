@@ -3,8 +3,6 @@ import { open, readFile, readlink } from "node:fs/promises";
 import { promisify } from "node:util";
 import type { AgentHelperProcess } from "../shared/session-helpers.js";
 
-const execFileAsync = promisify(execFile);
-
 const MAX_TASK_LENGTH = 200;
 const MAX_DOING_LENGTH = 160;
 /** How much of a `codex exec` output file's end is read for its latest message. */
@@ -217,7 +215,8 @@ function descendantsOf(rootPid: number, processes: readonly ScannedProcess[]): S
 }
 
 async function listProcesses(): Promise<ScannedProcess[]> {
-  const { stdout } = await execFileAsync(
+  // Promisified when called, so importing this module (every route does) never touches `execFile`.
+  const { stdout } = await promisify(execFile)(
     "ps",
     ["-A", "-ww", "-o", "pid=", "-o", "ppid=", "-o", "etime=", "-o", "args="],
     {
