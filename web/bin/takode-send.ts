@@ -33,7 +33,7 @@ interface SentThread {
   movedFrom?: string;
 }
 
-const SEND_FLAGS = ["--json", "--correction", "--stdin", "--thread", "--forward"];
+const SEND_FLAGS = ["--json", "--correction", "--stdin", "--thread", "--forward", "--no-reply"];
 /** Flags that take a value, which is not part of the message. */
 const VALUE_FLAGS = ["--thread", "--forward"];
 const THREAD_REQUIRED =
@@ -48,17 +48,19 @@ const MAX_WAIT_MS = 40_000;
 export async function handleSend(base: string, args: string[]): Promise<void> {
   const sessionRef = args[0];
   const usage =
-    "Usage: takode send <session> <message> [--forward <uN,...>] [--thread <main|q-N>] [--correction] [--json]\n" +
-    "       takode send <session> --stdin [--forward <uN,...>] [--thread <main|q-N>] [--correction] [--json]\n" +
-    "       takode send <session> --forward <uN,...> [--thread <main|q-N>] [--correction] [--json]";
+    "Usage: takode send <session> <message> [--forward <uN,...>] [--thread <main|q-N>] [--correction] [--no-reply] [--json]\n" +
+    "       takode send <session> --stdin [--forward <uN,...>] [--thread <main|q-N>] [--correction] [--no-reply] [--json]\n" +
+    "       takode send <session> --forward <uN,...> [--thread <main|q-N>] [--correction] [--no-reply] [--json]";
   const flags = parseFlags(args.slice(1));
-  assertKnownFlags(flags, new Set(["json", "correction", "stdin", "thread", "forward"]), usage);
+  assertKnownFlags(flags, new Set(["json", "correction", "stdin", "thread", "forward", "no-reply"]), usage);
 
   const jsonMode = flags.json === true;
   const isCorrection = flags.correction === true;
   const useStdin = flags.stdin === true;
   const thread = flags.thread === undefined ? undefined : parseThreadFlag(flags.thread);
   const forward = flags.forward === undefined ? [] : parseForwardFlag(flags.forward);
+  // A boolean flag: the word after it, if any, is still part of the message.
+  const noReply = flags["no-reply"] !== undefined;
 
   const messageParts = args
     .slice(1)
@@ -104,6 +106,7 @@ export async function handleSend(base: string, args: string[]): Promise<void> {
       // knows which one the message belongs to, so messages to leaders must name it.
       if (targetSession.isOrchestrator === true && !thread) err(THREAD_REQUIRED);
       if (targetSession.isOrchestrator !== true && thread) err("--thread applies only to messages to a leader.");
+      if (targetSession.isOrchestrator === true && noReply) err("--no-reply applies only to messages to your workers.");
 
       // A Scribe is woken for every change in its leader's work, so it is usually mid-turn, and a
       // message just joins its page updates; the guard is for a worker's task, which it would cut into.
@@ -137,7 +140,8 @@ export async function handleSend(base: string, args: string[]): Promise<void> {
         msg.includes("not in your herd") ||
         msg.includes("currently working") ||
         msg.includes("archived session") ||
-        msg.includes("--thread")
+        msg.includes("--thread") ||
+        msg.includes("--no-reply")
       ) {
         throw e;
       }
@@ -172,6 +176,7 @@ export async function handleSend(base: string, args: string[]): Promise<void> {
     ...(agentSource ? { agentSource } : {}),
     ...(thread ? { threadKey: thread } : {}),
     ...(forward.length ? { forwardUserMessageIds: forward } : {}),
+    ...(noReply ? { noReply: true } : {}),
     trackDelivery: true,
   })) as {
     delivery?: string;

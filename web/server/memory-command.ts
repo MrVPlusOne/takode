@@ -20,7 +20,7 @@ import {
   removeMemoryNote,
   writeMemoryNote,
 } from "./memory-note-files.js";
-import { memoryCorrectionNotices } from "./memory-correction-notices.js";
+import { memoryCorrectionNotices, type MemoryCorrectionNotice } from "./memory-correction-notices.js";
 import {
   daysAgoIso,
   readMemoryUsage,
@@ -64,8 +64,8 @@ export interface MemoryCommandContext {
   readTextFile: (path: string) => Promise<string>;
   /** Who a session is (number, claimed quest and its phase), for the usage log. */
   describeSession?: (session: string) => MemoryUsageReader | undefined;
-  /** Tell a live session something (a memory correction); false when it is not running. */
-  notifySession?: (session: string, text: string) => boolean;
+  /** Tell a session of a memory correction (now, or with its next input); false when it is archived or unknown. */
+  notifySession?: (session: string, notice: MemoryCorrectionNotice) => boolean;
 }
 
 /** Commands that change notes or the dates the catalog shows; injected catalogs are rescanned after them. */
@@ -583,7 +583,11 @@ async function executeMemoryCommand(
     if (jsonOutput) out(told ? { ...result, toldSessions: told } : result);
     else {
       io.print(result.committed ? `committed ${result.sha}` : result.message);
-      if (told) io.print(`Told ${told} session(s) that read the earlier version.`);
+      if (told) {
+        io.print(
+          `Told ${told} session(s) that read the earlier version: running ones now, idle ones with their next message.`,
+        );
+      }
     }
     return 0;
   }
@@ -754,7 +758,7 @@ async function sendCorrectionNotices(
     ...(reader?.questLeader ? { questLeader: reader.questLeader } : {}),
   });
   let told = 0;
-  for (const [session, text] of notices) if (context.notifySession(session, text)) told++;
+  for (const [session, notice] of notices) if (context.notifySession(session, notice)) told++;
   return told;
 }
 

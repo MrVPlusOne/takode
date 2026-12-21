@@ -1,8 +1,11 @@
 /**
- * Decides whether a worker's quiet-marked turn may be held instead of waking its
- * leader. The worker's `{[(Quiet: ...)]}` marker is only a request: any turn that
- * failed, asked something, changed its quest, answered a leader or user message,
- * or leaves nothing to resume the worker still reaches the leader.
+ * Decides at a worker's turn end whether its leader may be spared a wake.
+ *
+ * The worker's `{[(Quiet: ...)]}` marker is only a request: any turn that failed, asked
+ * something, changed its quest, answered a leader or user message, or leaves nothing to
+ * resume the worker still reaches the leader. A leader note that needs no reply asks for
+ * no answer, and the leader knows where the worker stands, so a turn that only took one
+ * in may be quiet even with nothing left to resume the worker.
  *
  * A Scribe (the agent that keeps a leader's topic pages) is quiet by default: its turns need no marker,
  * Takode resumes it with its next request, and a routine turn is dropped rather than
@@ -14,6 +17,7 @@ import { COMMAND_OVERRUN_MESSAGE_SOURCE } from "../../shared/command-overrun.js"
 import { COMMAND_STOPPED_MESSAGE_SOURCE } from "../../shared/command-stopped.js";
 import { LANDING_QUEUE_MESSAGE_SOURCE } from "../../shared/landing-queue.js";
 import { LIBRARY_MESSAGE_SOURCE } from "../../shared/library-topics.js";
+import { MEMORY_CORRECTION_MESSAGE_SOURCE } from "../../shared/memory-correction.js";
 import type { ContentBlock, TakodeTurnEndEventData } from "../session-types.js";
 import { isSystemSourceTag, isTimerSourceTag } from "./adapter-browser-routing-source-tags.js";
 
@@ -28,6 +32,11 @@ export interface QuietTurnSession {
 
 export type QuietTurnOutcome = Pick<TakodeTurnEndEventData, "quiet" | "quiet_ignored">;
 
+interface QuietTurnDeps {
+  /** Whether something will start the worker's next turn: a timer, a background job, a lease queue, ... */
+  hasResumeSource: (sessionId: string) => boolean;
+}
+
 /**
  * Resolve the quiet outcome of a turn that is ending.
  * Returns nothing when the turn has no marker, `quiet` when it may be held, and
@@ -37,37 +46,58 @@ export function resolveQuietTurn(
   session: QuietTurnSession,
   turn: TakodeTurnEndEventData,
   turnStartedAt: number | null,
-  deps: {
-    /** Whether something will start the worker's next turn: a timer, a background job, a lease queue, ... */
-    hasResumeSource: (sessionId: string) => boolean;
+  deps: QuietTurnDeps & {
     /** Whether the session is a leader's Scribe. */
     isScribe?: (sessionId: string) => boolean;
   },
 ): QuietTurnOutcome {
+  const inputs = classifyTurnInputs(session);
   if (deps.isScribe?.(session.id)) {
-    const ignoredReason = quietIgnoredReason(session, turn, turnStartedAt, { hasResumeSource: () => true });
+    const ignoredReason = quietIgnoredReason(session, turn, turnStartedAt, inputs, { hasResumeSource: () => true });
     if (ignoredReason) return { quiet_ignored: ignoredReason };
     return { quiet: { summary: findTurnQuietSummary(session) ?? "Scribe update", silent: true } };
   }
   const summary = findTurnQuietSummary(session);
   if (summary === null) return {};
-  const ignoredReason = quietIgnoredReason(session, turn, turnStartedAt, deps);
+  const ignoredReason = quietIgnoredReason(session, turn, turnStartedAt, inputs, deps);
   return ignoredReason ? { quiet_ignored: ignoredReason } : { quiet: { summary } };
+}
+
+/** What the turn's inputs asked of the worker. */
+interface TurnInputs {
+  /** A direct user message, or another session's message that wants a reply. */
+  answered: boolean;
+  /** A leader note that needs no reply is among them: the leader knows where the worker stands. */
+  leaderNote: boolean;
+}
+
+function classifyTurnInputs(session: QuietTurnSession): TurnInputs {
+  const inputs: TurnInputs = { answered: false, leaderNote: false };
+  for (const historyIndex of session.userMessageIdsThisTurn) {
+    const entry = session.messageHistory[historyIndex] as
+      | { type?: string; agentSource?: { sessionId: string }; noReply?: boolean }
+      | undefined;
+    if (entry?.type !== "user_message" || isTakodeNoticeSource(entry.agentSource)) continue;
+    if (entry.noReply && entry.agentSource) inputs.leaderNote = true;
+    else inputs.answered = true;
+  }
+  return inputs;
 }
 
 function quietIgnoredReason(
   session: QuietTurnSession,
   turn: TakodeTurnEndEventData,
   turnStartedAt: number | null,
-  deps: { hasResumeSource: (sessionId: string) => boolean },
+  inputs: TurnInputs,
+  deps: QuietTurnDeps,
 ): string | null {
   if (turn.interrupted || turn.reason !== "result") return "the turn was interrupted";
   if (turn.is_error) return "the turn failed";
   if (turn.awaiting_decision || askedQuestion(session, turnStartedAt)) return "the turn asked a question";
   if ((session.pendingPermissions?.size ?? 0) > 0) return "a permission request is open";
   if (turn.questChange) return "the quest status changed";
-  if (answeredSomeone(session)) return "the turn answered a leader or user message";
-  if (!deps.hasResumeSource(session.id)) return "nothing will resume the worker";
+  if (inputs.answered) return "the turn answered a leader or user message";
+  if (!inputs.leaderNote && !deps.hasResumeSource(session.id)) return "nothing will resume the worker";
   return null;
 }
 
@@ -94,20 +124,10 @@ function askedQuestion(session: QuietTurnSession, turnStartedAt: number | null):
   );
 }
 
-/** A direct user message or another session's message (a leader's) started or joined this turn. */
-function answeredSomeone(session: QuietTurnSession): boolean {
-  return session.userMessageIdsThisTurn.some((historyIndex) => {
-    const entry = session.messageHistory[historyIndex] as
-      | { type?: string; agentSource?: { sessionId: string } }
-      | undefined;
-    if (entry?.type !== "user_message") return false;
-    return !isTakodeNoticeSource(entry.agentSource);
-  });
-}
-
 /**
  * Messages Takode itself sends: system notices, timer firings, `takode exec` command
- * completions and stops, commands running past their notify-after limit, landing-queue and lease outcomes, Scribe requests.
+ * completions and stops, commands running past their notify-after limit, landing-queue and lease
+ * outcomes, Scribe requests and memory corrections.
  */
 function isTakodeNoticeSource(agentSource: { sessionId: string } | undefined): boolean {
   if (!agentSource) return false;
@@ -119,6 +139,7 @@ function isTakodeNoticeSource(agentSource: { sessionId: string } | undefined): b
     agentSource.sessionId === COMMAND_STOPPED_MESSAGE_SOURCE.sessionId ||
     agentSource.sessionId === LANDING_QUEUE_MESSAGE_SOURCE.sessionId ||
     agentSource.sessionId === LIBRARY_MESSAGE_SOURCE.sessionId ||
+    agentSource.sessionId === MEMORY_CORRECTION_MESSAGE_SOURCE.sessionId ||
     agentSource.sessionId.startsWith("resource-lease:")
   );
 }

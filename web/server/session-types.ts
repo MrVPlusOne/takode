@@ -565,6 +565,8 @@ export type BrowserOutgoingMessage =
       historyFollowUps?: ProgrammaticHistoryFollowUp[];
       /** Server-only firing provenance; removed from untrusted browser ingress. */
       timerFiring?: import("./timer-types.js").TimerFiring;
+      /** Server-only: another session's note that asks for no reply; removed from untrusted browser ingress. */
+      noReply?: boolean;
       annotations?: ConversationAnnotation[];
       replyContext?: ReplyContext;
       threadMonitorResultId?: string;
@@ -1148,6 +1150,8 @@ export type BrowserIncomingMessageBase =
       annotations?: ConversationAnnotation[];
       replyContext?: ReplyContext;
       agentSource?: { sessionId: string; sessionLabel?: string };
+      /** A leader's note that asks for no reply, so the worker's turn may end quietly. */
+      noReply?: true;
       vscodeSelection?: VsCodeSelectionMetadata;
       threadKey?: string;
       questId?: string;

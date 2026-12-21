@@ -163,6 +163,7 @@ type SessionRuntimeOptions = {
   codexLeaderRecycleContinuation?: CodexLeaderRecycleContinuation | null;
   pendingStartupMemoryCatalogInjection?: boolean;
   compactionMemoryCatalog?: import("./memory-catalog-prelude.js").CompactionMemoryCatalogState;
+  pendingMemoryCorrections?: import("../memory-correction-notices.js").MemoryCorrectionNotice[];
   codexFreshTurnRequiredUntilTurnId?: string | null;
   codexModelSwitchCompactionGuard?: import("../session-types.js").CodexModelSwitchCompactionGuard | null;
   codexPendingDeliveryProofSignals?: import("../session-types.js").CodexPendingDeliveryProofSignal[];
@@ -229,6 +230,7 @@ function createSessionRuntime(
     codexLeaderRecycleContinuation: options.codexLeaderRecycleContinuation ?? null,
     pendingStartupMemoryCatalogInjection: options.pendingStartupMemoryCatalogInjection === true,
     compactionMemoryCatalog: options.compactionMemoryCatalog,
+    pendingMemoryCorrections: options.pendingMemoryCorrections ?? [],
     codexFreshTurnRequiredUntilTurnId: options.codexFreshTurnRequiredUntilTurnId ?? null,
     codexModelSwitchCompactionGuard: options.codexModelSwitchCompactionGuard ?? null,
     codexSuppressRecoveryForCurrentCompaction: false,
@@ -712,6 +714,7 @@ export async function restorePersistedSessions(
       ),
       pendingStartupMemoryCatalogInjection: p.pendingStartupMemoryCatalogInjection === true,
       compactionMemoryCatalog: normalizeCompactionMemoryCatalog(p.compactionMemoryCatalog),
+      pendingMemoryCorrections: Array.isArray(p.pendingMemoryCorrections) ? p.pendingMemoryCorrections : [],
       codexFreshTurnRequiredUntilTurnId:
         typeof p.codexFreshTurnRequiredUntilTurnId === "string" ? p.codexFreshTurnRequiredUntilTurnId : null,
       codexModelSwitchCompactionGuard: normalizePersistedCodexModelSwitchCompactionGuard(
@@ -889,6 +892,7 @@ export function buildPersistedSessionPayload(session: SessionLike): PersistedSes
     pendingCodexRollbackError: session.pendingCodexRollbackError,
     codexLeaderRecycleContinuation: session.codexLeaderRecycleContinuation,
     compactionMemoryCatalog: session.compactionMemoryCatalog,
+    pendingMemoryCorrections: session.pendingMemoryCorrections,
     codexFreshTurnRequiredUntilTurnId: session.codexFreshTurnRequiredUntilTurnId,
     codexModelSwitchCompactionGuard: session.codexModelSwitchCompactionGuard,
     codexPendingDeliveryProofSignals: session.codexPendingDeliveryProofSignals,

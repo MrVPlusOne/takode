@@ -1,16 +1,26 @@
 /**
- * Held quiet turns in a leader's herd inbox. A worker turn that ended with an
- * accepted quiet marker never wakes the leader by itself: it waits in the inbox,
- * merged into one entry per worker, and rides along when a real event for the
- * same thread is delivered. A `host_online` with nothing to resume is held the
- * same way (not merged). Held entries carry nothing to act on, so a server
- * restart may drop them.
+ * Events held in a leader's herd inbox instead of waking it. They ride along when a
+ * real event for the same thread is delivered, because each thread's batch is its
+ * own leader turn.
+ *
+ * - A worker turn that ended with an accepted quiet marker is held until such an
+ *   event, merged into one entry per worker. So is a `host_online` with nothing to
+ *   resume (not merged). These carry nothing to act on, so a restart may drop them.
+ * - A worker's question is held while the turn that asked it is still running, for at
+ *   most `QUESTION_FOLD_MS`, so the question and that turn's end reach the leader
+ *   together instead of as two wakes.
  */
 import type { BoardRow, TakodeEvent } from "./session-types.js";
 import type { ThreadRouteMetadata } from "./thread-routing-metadata.js";
 import { routeKey } from "./thread-routing-metadata.js";
 
 type TurnEndEvent = Extract<TakodeEvent, { event: "turn_end" }>;
+
+/**
+ * The longest a worker's question waits for the end of the turn that asked it. In replayed leader
+ * histories most turns ended within 20 seconds of their question; waiting longer folded few more.
+ */
+export const QUESTION_FOLD_MS = 30_000;
 
 export function isHeldQuietTurn(event: TakodeEvent): boolean {
   return event.event === "turn_end" && !!event.data.quiet;
@@ -19,6 +29,21 @@ export function isHeldQuietTurn(event: TakodeEvent): boolean {
 /** Any event held instead of waking the leader: a quiet turn, or a host back with nothing to resume. */
 export function isHeldQuietEvent(event: TakodeEvent): boolean {
   return isHeldQuietTurn(event) || (event.event === "host_online" && !!event.data.quiet);
+}
+
+/** An inbox entry that does not wake the leader now: held quiet, or held until a time. */
+export function isHeldEntry(entry: { event: TakodeEvent; holdUntil?: number }): boolean {
+  return entry.holdUntil !== undefined || isHeldQuietEvent(entry.event);
+}
+
+/**
+ * Until when a new event waits before it may wake the leader by itself, or undefined
+ * when it wakes it now: a worker's question asked while `askerIsGenerating`, that is,
+ * while the worker is still in the turn that asked it.
+ */
+export function initialHoldUntil(event: TakodeEvent, askerIsGenerating: boolean): number | undefined {
+  if (event.event === "notification_needs_input" && askerIsGenerating) return event.ts + QUESTION_FOLD_MS;
+  return undefined;
 }
 
 /**
@@ -45,16 +70,16 @@ export function mergeHeldQuietTurn(previous: TakodeEvent, next: TakodeEvent): Ta
 }
 
 /**
- * Keep held quiet entries only where a waking entry shares their thread, so they
+ * Keep held entries only where a waking entry shares their thread, so they
  * never start a delivery (and a leader turn) of their own.
  */
-export function withRideAlongQuietEntries<T extends { event: TakodeEvent; threadRoute: ThreadRouteMetadata }>(
-  entries: T[],
-): T[] {
+export function withRideAlongQuietEntries<
+  T extends { event: TakodeEvent; threadRoute: ThreadRouteMetadata; holdUntil?: number },
+>(entries: T[]): T[] {
   const wakingRoutes = new Set(
-    entries.filter((entry) => !isHeldQuietEvent(entry.event)).map((entry) => routeKey(entry.threadRoute)),
+    entries.filter((entry) => !isHeldEntry(entry)).map((entry) => routeKey(entry.threadRoute)),
   );
-  return entries.filter((entry) => !isHeldQuietEvent(entry.event) || wakingRoutes.has(routeKey(entry.threadRoute)));
+  return entries.filter((entry) => !isHeldEntry(entry) || wakingRoutes.has(routeKey(entry.threadRoute)));
 }
 
 /** One line per worker; the turn's activity is left out because the worker said it holds nothing for the leader. */

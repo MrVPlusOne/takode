@@ -28,6 +28,7 @@ export function buildAdapterUserMessageSourcePrefix(
   content?: string,
   sourceThreadKey?: string,
   leaderUserMessageId?: string,
+  noReply?: boolean,
 ): string {
   const date = new Date(ts);
   const time = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -61,7 +62,7 @@ export function buildAdapterUserMessageSourcePrefix(
   if (agentSource?.sessionId === LIBRARY_MESSAGE_SOURCE.sessionId) return `[Library ${timeWithDate}] `;
   if (sessionInfo?.herdedBy && agentSource) {
     const label = sourceSessionLabel(agentSource);
-    return `[Leader ${label} ${timeWithDate}] `;
+    return `[Leader ${label} ${timeWithDate}${noReply ? ", no reply needed" : ""}] `;
   }
   return `[User ${timeWithDate}] `;
 }
@@ -85,6 +86,7 @@ export function buildUserMessageDeliveryPrefix(
     contentPreview,
     ingested.historyEntry.threadKey,
     ingested.historyEntry.leaderUserMessageId,
+    ingested.historyEntry.noReply,
   );
   return msg.agentSource ? prefix : prefix + sideQuestEndedTag(session, ingested.historyEntry);
 }

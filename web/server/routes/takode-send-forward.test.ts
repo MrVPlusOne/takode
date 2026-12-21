@@ -86,7 +86,9 @@ async function createTestApp(leaderHistory: BrowserIncomingMessage[]) {
       status: res.status,
       body: (await res.json()) as Record<string, unknown>,
       content: call?.[1] as string | undefined,
-      options: call?.[5] as { deliveryContent?: string; imageRefs?: Array<{ imageId: string }> } | undefined,
+      options: call?.[5] as
+        | { deliveryContent?: string; imageRefs?: Array<{ imageId: string }>; noReply?: boolean }
+        | undefined,
       injected: injectUserMessage.mock.calls.length,
     };
   };
@@ -183,5 +185,15 @@ describe("takode send --forward", () => {
     const { send } = await createTestApp([]);
     const result = await send({ content: "  " });
     expect(result.status).toBe(400);
+  });
+});
+
+describe("takode send --no-reply", () => {
+  // A leader's note that needs no answer reaches its worker marked as such, so the worker's
+  // acknowledging turn may stay quiet; without the flag a message is an ordinary request.
+  it("marks the leader's note to its worker as needing no reply", async () => {
+    const { send } = await createTestApp([]);
+    expect((await send({ content: "No need to report each item", noReply: true })).options?.noReply).toBe(true);
+    expect((await send({ content: "Report when done" })).options?.noReply).toBeUndefined();
   });
 });

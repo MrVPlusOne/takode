@@ -9,6 +9,7 @@ import { WsBridge, type SocketData } from "./ws-bridge.js";
 import { subscribeCurrentBrowser } from "./ws-bridge-current-browser-test-helpers.js";
 import { createClaudeSdkTestBackend } from "./claude-sdk-test-helpers.js";
 import { SessionStore } from "./session-store.js";
+import type { TakodeEvent } from "./session-types.js";
 import { HerdEventDispatcher, isSessionIdleRuntime, renderHerdEventBatch } from "./herd-event-dispatcher.js";
 import {
   advanceBoardRow as advanceBoardRowController,
@@ -665,6 +666,51 @@ describe("Claude SDK generation lifecycle on result", () => {
     expect(session.queuedTurnStarts).toBe(0);
     // isGenerating should be FALSE — no phantom promoted turn
     expect(session.isGenerating).toBe(false);
+  });
+
+  it("counts a message Claude folded into the running turn as an input of that turn", () => {
+    // A leader's --correction sent mid-turn is folded in by Claude. The turn that ends must
+    // list it, or the turn looks like it answered nobody (and a timer-started turn could be
+    // held from the leader as if it only woke for the timer).
+    const sid = "sdk-gen-folded-input";
+    const cli = makeCliSocket(sid);
+    bridge.handleBrowserOpen(makeBrowserSocket(sid), sid);
+    cli.attach(bridge);
+    cli.message(makeInitMsg());
+    const session = bridge.getSession(sid)!;
+    session.backendType = "claude-sdk";
+    const adapter = makeClaudeSdkAdapterMock();
+    bridge.attachClaudeSdkAdapter(sid, adapter as any);
+    session.isGenerating = true;
+    session.generationStartedAt = Date.now() - 10000;
+    session.userMessageIdsThisTurn = [0];
+    session.queuedTurnStarts = 1;
+    session.queuedTurnReasons = ["user_message"];
+    session.queuedTurnUserMessageIds = [[1]];
+    session.queuedTurnInterruptSources = [null];
+    const turnEnds: TakodeEvent[] = [];
+    bridge.subscribeTakodeEvents(new Set([sid]), (event) => {
+      if (event.event === "turn_end") turnEnds.push(event);
+    });
+
+    adapter.emitBrowserMessage({
+      type: "result",
+      subtype: "success",
+      is_error: false,
+      result: "Done, with the correction applied",
+      duration_ms: 10000,
+      duration_api_ms: 9000,
+      num_turns: 1,
+      total_cost_usd: 0.01,
+      stop_reason: "end_turn",
+      usage: { input_tokens: 100, output_tokens: 50, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 },
+      uuid: "sdk-result-folded",
+      session_id: sid,
+      prompts_waiting: 0,
+    } as any);
+
+    expect(turnEnds).toHaveLength(1);
+    expect(turnEnds[0]!.event === "turn_end" && turnEnds[0]!.data.userMsgs?.ids).toEqual([0, 1]);
   });
 
   it("keeps a queued turn Claude still runs on its own, so the next result ends it", async () => {

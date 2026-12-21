@@ -43,6 +43,7 @@ type SessionNotificationDeps = {
 export interface AdapterBrowserRoutingSessionLike {
   id: string;
   pendingReplyLanguageReminder?: import("../reply-language-reminder.js").PendingReplyLanguageReminder | null;
+  pendingMemoryCorrections?: import("../memory-correction-notices.js").MemoryCorrectionNotice[];
   backendType: "claude" | "codex" | "claude-sdk" | "antigravity";
   state: Pick<
     SessionState,

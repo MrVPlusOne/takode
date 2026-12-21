@@ -56,7 +56,7 @@ Good folder names are short subject nouns a reader would look for (`codex-recove
 7. When a note materially changed what you did, mark it and say how: `memory helpful <path>... --why "<what it changed>"`. A mark counts like an update, so useful notes stay in the recent list. Don't mark a note only because you edited it.
 8. When you checked that a note still holds (against the code, the running system or its source) without changing it, record that: `memory verify <path>... --why "<what you checked>"`. It clears the "current note not updated in 30 days" warning for another 30 days.
 
-Takode records every `memory read`, with your session and quest, so a Memory phase can see what its quest read and curation can see which notes nobody reads. When a note you read is corrected afterwards, you get a `[Memory correction]` message naming it; re-read it before relying on what it said.
+Takode records every `memory read`, with your session and quest, so a Memory phase can see what its quest read and curation can see which notes nobody reads. When a note you read is corrected afterwards, you get a `[Memory correction]` message naming it (at once while you work, otherwise with your next message); re-read it before relying on what it said.
 
 **Memory handles keep outputs from repeating what you have already seen.** Every `memory catalog` output, including the injected catalog, ends with a line such as `[memory handle: mem-05de9125ba; 4 entries omitted as already shown. Pass --seen mem-05de9125ba to your next memory catalog command.]`
 
@@ -79,7 +79,7 @@ Takode records every `memory read`, with your session and quest, so a Memory pha
    2. for each note, write its full new text to a draft file and save it with `memory write <path> --file <draft>` (or `--file -` to read stdin); delete a note with `memory rm <path>` and move notes only with `memory mv`
    3. `memory lint`
    4. `memory diff`
-   5. `memory commit --message "..." --source q-N --memory-id <path>` (one coherent update per commit). When the commit corrects what a note said (a fact was wrong, or a decision was reversed), add `--operation supersede` and make the message say what changed: sessions that read the old version in the last week are told.
+   5. `memory commit --message "..." --source q-N --memory-id <path>` (one coherent update per commit). When the commit corrects what a note said (a fact was wrong, or a decision was reversed), add `--operation supersede` and make the message say what changed: sessions that read the old version in the last week are told, idle ones only with their next message, so a correction never wakes a session.
    6. `memory lock release`
 
 The lock belongs to the session that acquired it: only that session can write, remove, move or commit. If `memory lock acquire` reports the repo locked by another session, wait and retry. A lock whose holder session has ended, or that expired (10 minutes), is taken over by the next `memory lock acquire`.

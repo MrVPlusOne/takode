@@ -306,6 +306,8 @@ export interface Session {
   heldLeaderThreadOutcomeReminders?: import("../leader-thread-response-types.js").LeaderThreadOutcomeReminderGuard[];
   /** A reminder to write in the user's language, waiting for the next input (not persisted). */
   pendingReplyLanguageReminder?: import("../reply-language-reminder.js").PendingReplyLanguageReminder | null;
+  /** Memory corrections waiting for the next ordinary input (see `memory-correction-delivery.ts`). */
+  pendingMemoryCorrections?: import("../memory-correction-notices.js").MemoryCorrectionNotice[];
   /** Recovered Ready rejections awaiting the next normal outcome-validation boundary. */
   pendingLeaderRejectedReadyThreadKeys: string[];
   /** Server-authoritative attention records for Main ledger rows and top chips. */

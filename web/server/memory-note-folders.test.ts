@@ -285,16 +285,16 @@ describe("memory usage records", () => {
 });
 
 describe("memory correction notices", () => {
-  // A `supersede` commit corrects what notes said: live sessions that read an earlier version
+  // A `supersede` commit corrects what notes said: sessions that read an earlier version
   // are told which notes changed and why, and nobody else is (the committer, sessions that
-  // already read the corrected text, stopped sessions, and ordinary updates). Nor is the
+  // already read the corrected text, archived sessions, and ordinary updates). Nor is the
   // correcting quest's own team: in use, leaders were woken about their own quest's corrections.
   it("tells sessions that read the old version, only for corrections", async () => {
     await seedTopic();
-    const told: { session: string; text: string }[] = [];
-    const notifySession = (session: string, text: string) => {
-      if (session === "s4") return false; // Not running.
-      told.push({ session, text });
+    const told: { session: string; text: string; notes: string[] }[] = [];
+    const notifySession = (session: string, notice: { text: string; notes: string[] }) => {
+      if (session === "s4") return false; // Archived.
+      told.push({ session, ...notice });
       return true;
     };
     for (const reader of ["s2", "s3", "s4"]) await as(reader, {}, "q-8")(["read", "tools/tools-a.md"]);
@@ -325,8 +325,10 @@ describe("memory correction notices", () => {
       "--operation",
       "supersede",
     ]);
-    expect(commit.stdout).toContain("Told 2 session(s) that read the earlier version.");
+    expect(commit.stdout).toContain("Told 2 session(s) that read the earlier version");
     expect(told.map((entry) => entry.session).sort()).toEqual(["s2", "s3"]);
+    // The notes travel with the text, so a later correction of the same note can replace a waiting notice.
+    expect(told[0]!.notes).toEqual(["tools/tools-a.md"]);
     expect(told[0]!.text).toBe(
       [
         '[Memory correction] `tools/tools-a.md` was corrected after you read it: "The flag is --fast, not --quick" (#9, q-7).',

@@ -52,6 +52,8 @@ import { sessionTag } from "./session-tag.js";
 import { getStableHerdEventKey } from "./herd-event-keys.js";
 import { emitBufferedTakodeEvent, subscribeBufferedTakodeEvents } from "./takode-event-buffer.js";
 import {
+  initialHoldUntil,
+  isHeldEntry,
   isHeldQuietEvent,
   isHeldQuietTurn,
   mergeHeldQuietTurn,
@@ -227,6 +229,8 @@ interface InboxEntry {
   seq: number;
   threadRoute: ThreadRouteMetadata;
   heldByRestartPrepOperationId?: string;
+  /** Held until then unless a waking event for its thread is delivered first (see `herd-quiet-turns.ts`). */
+  holdUntil?: number;
   /** `undefined` means pending; `null` means delivered without a stable owner id. */
   deliveryOwnerId?: string | null;
 }
@@ -251,6 +255,8 @@ interface HerdInbox {
   /** Event subscription handle */
   unsubscribe: (() => void) | null;
   debounceTimer: ReturnType<typeof setTimeout> | null;
+  /** Fires when the earliest held entry may wake the leader by itself. */
+  holdTimer: { timer: ReturnType<typeof setTimeout>; at: number } | null;
   workerIds: Set<string>;
   /** Persistent delivery history for diagnostics (last N entries) */
   deliveryHistory: DeliveryRecord[];
@@ -459,6 +465,7 @@ export class HerdEventDispatcher {
         inFlightUpTo: null,
         unsubscribe: null,
         debounceTimer: null,
+        holdTimer: null,
         workerIds,
         deliveryHistory: [],
         recentEventKeys: new Map(),
@@ -493,6 +500,7 @@ export class HerdEventDispatcher {
           ? this.wsBridge.subscribeTakodeEvents(workerIds, (evt) => this.onWorkerEvent(orchId, evt))
           : null,
       debounceTimer: null,
+      holdTimer: null,
       workerIds,
       deliveryHistory: [],
       recentEventKeys: new Map(),
@@ -508,6 +516,7 @@ export class HerdEventDispatcher {
     if (!inbox) return;
     inbox.unsubscribe?.();
     if (inbox.debounceTimer) clearTimeout(inbox.debounceTimer);
+    if (inbox.holdTimer) clearTimeout(inbox.holdTimer.timer);
     this.inboxes.delete(orchId);
   }
 
@@ -561,14 +570,22 @@ export class HerdEventDispatcher {
       return;
     }
 
-    // A quiet turn waits for the next real event instead of waking the leader.
+    // A quiet turn waits for the next real event instead of waking the leader; some others wait a while.
     event = overrideQuietForBoardChange(event, this.wsBridge.getSession(orchId)?.board);
     const quiet = isHeldQuietEvent(event);
     if (quiet) event = this.mergeEarlierHeldQuietTurn(inbox, event);
+    const holdUntil = initialHoldUntil(event, this.wsBridge.getSession(event.sessionId)?.isGenerating === true);
+    // The end of a worker's turn (or anything else waking from it) brings its held question along.
+    if (event.event === "turn_end" || (!quiet && holdUntil === undefined)) this.releaseHeldQuestions(inbox, event);
 
     // Append to inbox (pure in-memory, never fails)
     const seq = inbox.nextSeq++;
-    const entry: InboxEntry = { event, seq, threadRoute: this.resolveEventThreadRoute(event) };
+    const entry: InboxEntry = {
+      event,
+      seq,
+      threadRoute: this.resolveEventThreadRoute(event),
+      ...(holdUntil !== undefined ? { holdUntil } : {}),
+    };
     if (policy.kind === "hold") {
       entry.heldByRestartPrepOperationId = policy.operation.operationId;
       policy.operation.heldHerdEvents += 1;
@@ -578,6 +595,7 @@ export class HerdEventDispatcher {
       seq,
       pending: this.pendingCount(inbox),
       quiet: quiet || undefined,
+      holdUntil,
     });
 
     // Track in delivery history
@@ -623,29 +641,68 @@ export class HerdEventDispatcher {
       this.recomputeInboxWatermarks(inbox);
     }
 
-    if (policy.kind === "hold" || quiet || serverWorkAdmission.isStopping() || this.isHostOffline(orchId)) return;
+    if (holdUntil !== undefined) this.scheduleHoldRelease(orchId, inbox);
+    if (policy.kind === "hold" || serverWorkAdmission.isStopping() || this.isHostOffline(orchId)) return;
+    if (this.pendingCount(inbox) > 0) this.requestDelivery(orchId, "pending_herd_event_dead_backend");
+  }
 
-    // If orchestrator is idle, schedule delivery
+  /**
+   * Deliver now if the leader is idle; otherwise wake it if it was stopped or its backend
+   * is gone, or keep rechecking while it is busy. If generating, events accumulate and are
+   * delivered on the next onOrchestratorTurnEnd.
+   */
+  private requestDelivery(orchId: string, unavailableReason: string): void {
+    const inbox = this.inboxes.get(orchId);
+    const pending = inbox ? this.pendingCount(inbox) : 0;
     if (this.isSessionIdle(orchId)) {
       this.scheduleDelivery(orchId);
     } else if (this.wakeIdleKilledSession(orchId)) {
-      // Leader was stopped by idle-manager — wake it up.
-      // Events stay pending in the inbox; they'll be flushed once the CLI
-      // reconnects and goes idle (via onOrchestratorTurnEnd or the normal
-      // isSessionIdle check in scheduleDelivery).
+      // Events stay pending in the inbox; they are flushed once the CLI reconnects and goes idle.
+      console.log(`[herd-dispatcher] Woke idle-killed leader ${orchId} to deliver ${pending} pending herd event(s)`);
+    } else if (this.wakeUnavailableOrchestratorForPendingEvents(orchId, unavailableReason)) {
       console.log(
-        `[herd-dispatcher] Woke idle-killed leader ${orchId} to deliver ${this.pendingCount(inbox)} pending herd event(s)`,
-      );
-    } else if (this.wakeUnavailableOrchestratorForPendingEvents(orchId, "pending_herd_event_dead_backend")) {
-      console.log(
-        `[herd-dispatcher] Requested unavailable leader recovery for ${orchId} to deliver ${this.pendingCount(inbox)} pending herd event(s)`,
+        `[herd-dispatcher] Requested unavailable leader recovery for ${orchId} to deliver ${pending} pending herd event(s)`,
       );
     } else {
       // If recovery is already in flight or the leader is merely busy, keep
       // rechecking so a later cleared recovery guard cannot strand this event.
       this.scheduleRetry(orchId);
     }
-    // If generating, events accumulate — delivered on next onOrchestratorTurnEnd
+  }
+
+  /** A worker's question held for the end of its turn no longer waits once something else from the worker wakes the leader. */
+  private releaseHeldQuestions(inbox: HerdInbox, event: TakodeEvent): void {
+    for (const entry of inbox.entries) {
+      if (entry.event.sessionId !== event.sessionId || entry.event.event !== "notification_needs_input") continue;
+      if (entry.deliveryOwnerId === undefined) entry.holdUntil = undefined;
+    }
+  }
+
+  /** Arm the timer for the earliest held entry that may wake the leader by itself. */
+  private scheduleHoldRelease(orchId: string, inbox: HerdInbox): void {
+    let next = Infinity;
+    for (const entry of inbox.entries) {
+      if (entry.holdUntil !== undefined && entry.deliveryOwnerId === undefined) next = Math.min(next, entry.holdUntil);
+    }
+    if (inbox.holdTimer && inbox.holdTimer.at <= next) return;
+    if (inbox.holdTimer) clearTimeout(inbox.holdTimer.timer);
+    inbox.holdTimer = null;
+    if (next === Infinity) return;
+    const timer = setTimeout(() => this.releaseExpiredHolds(orchId), Math.max(0, next - Date.now()));
+    inbox.holdTimer = { timer, at: next };
+  }
+
+  private releaseExpiredHolds(orchId: string): void {
+    const inbox = this.inboxes.get(orchId);
+    if (!inbox) return;
+    inbox.holdTimer = null;
+    const now = Date.now();
+    for (const entry of inbox.entries) {
+      if (entry.holdUntil !== undefined && entry.holdUntil <= now) entry.holdUntil = undefined;
+    }
+    this.scheduleHoldRelease(orchId, inbox);
+    if (serverWorkAdmission.isStopping() || this.isHostOffline(orchId) || this.pendingCount(inbox) === 0) return;
+    this.requestDelivery(orchId, "pending_herd_event_hold_expired");
   }
 
   // ─── Event Delivery (step 2: inject when CLI is ready) ────────────────────
@@ -971,6 +1028,8 @@ export class HerdEventDispatcher {
     const now = Date.now();
     for (const { entry, status, ownerId } of entries) {
       entry.deliveryOwnerId = ownerId;
+      // Once sent, a held entry is due: a failed delivery sends it again with the next one.
+      entry.holdUntil = undefined;
       const record = this.findDeliveryHistoryRecord(inbox, entry);
       if (!record) continue;
       if (record.status !== "pending" && record.status !== "redelivered" && record.status !== "held") continue;
@@ -979,9 +1038,9 @@ export class HerdEventDispatcher {
     }
   }
 
-  /** Count of events waiting to be delivered that wake the leader; held quiet events only ride along. */
+  /** Count of events waiting to be delivered that wake the leader; held events only ride along. */
   private pendingCount(inbox: HerdInbox): number {
-    return this.getPendingEntries(inbox).filter((entry) => !isHeldQuietEvent(entry.event)).length;
+    return this.getPendingEntries(inbox).filter((entry) => !isHeldEntry(entry)).length;
   }
 
   /** Keep one held quiet entry per worker: fold its pending one into the new turn. */
@@ -1117,19 +1176,7 @@ export class HerdEventDispatcher {
         this.markDeliveryHistoryStatus(inbox, entry, "pending");
       }
       if (this.pendingCount(inbox) === 0) continue;
-      if (this.isSessionIdle(leaderId)) {
-        this.scheduleDelivery(leaderId);
-      } else if (this.wakeIdleKilledSession(leaderId)) {
-        console.log(`[herd-dispatcher] Woke idle-killed leader ${leaderId} after restart-prep hold expired`);
-      } else if (
-        this.wakeUnavailableOrchestratorForPendingEvents(leaderId, "pending_herd_event_restart_prep_release")
-      ) {
-        console.log(
-          `[herd-dispatcher] Requested unavailable leader recovery for ${leaderId} after restart-prep hold expired`,
-        );
-      } else {
-        this.scheduleRetry(leaderId);
-      }
+      this.requestDelivery(leaderId, "pending_herd_event_restart_prep_release");
     }
   }
 
@@ -1279,7 +1326,7 @@ export class HerdEventDispatcher {
     if (inbox.workerIds.size > 0) return;
     if (this.pendingCount(inbox) > 0) return;
     if (inbox.inFlightUpTo !== null) return;
-    if (inbox.debounceTimer !== null) return;
+    if (inbox.debounceTimer !== null || inbox.holdTimer !== null) return;
     this.teardownForOrchestrator(orchId);
   }
 
@@ -1291,6 +1338,9 @@ export class HerdEventDispatcher {
       for (const [orchId, inbox] of this.inboxes) {
         if (inbox.debounceTimer) clearTimeout(inbox.debounceTimer);
         inbox.debounceTimer = null;
+        // Entries held until a time carry news, so they are kept rather than dropped like quiet ones.
+        for (const entry of inbox.entries) entry.holdUntil = undefined;
+        this.scheduleHoldRelease(orchId, inbox);
         this.pruneStaleBoardStallEntries(orchId, inbox);
         const pending = withRideAlongQuietEntries(this.getPendingEntries(inbox));
         if (pending.length && this.deliverPendingEntries(orchId, inbox, pending).status !== "sent") {

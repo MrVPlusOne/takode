@@ -1041,9 +1041,12 @@ export function createTakodeRoutes(ctx: RouteContext) {
       : null;
     if (forward && "error" in forward) return c.json({ error: forward.error }, 400);
     const content = forward?.content ?? note;
+    // `takode send --no-reply`: a leader's note to its worker that needs no answer, so the worker's turn may stay quiet.
+    const noReply = body.noReply === true && session.herdedBy === auth.callerId;
     const manualAutoPauseOptions = {
       autoPauseSourceKind: "manual" as const,
       ...(forward ? { deliveryContent: forward.deliveryContent, imageRefs: forward.imageRefs } : {}),
+      ...(noReply ? { noReply } : {}),
     };
     if (isSessionPaused(wsBridge.getSession(id))) {
       const delivery = wsBridge.injectUserMessage(

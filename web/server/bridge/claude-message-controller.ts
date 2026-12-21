@@ -750,7 +750,8 @@ function isFirstRoutableChunkForUnroutedRow(session: AssistantMessageSessionLike
  * that turn (between tool calls) or runs them as their own turns after it. A result says how many
  * prompts are still waiting (`prompts_waiting`, from the adapter): those queued turns stay, so
  * each is started when the result before it arrives and ended by its own result. The rest, or all
- * of them when the count is unknown, were folded in and are dropped.
+ * of them when the count is unknown, were folded in and are dropped; their messages count as
+ * inputs of the turn that is ending, so it is known to have answered them.
  */
 function drainQueuedTurnsTheResultConsumed(session: ClaudeSdkBrowserMessageSessionLike, promptsWaiting: unknown): void {
   if (session.queuedTurnStarts <= 0) return;
@@ -760,6 +761,7 @@ function drainQueuedTurnsTheResultConsumed(session: ClaudeSdkBrowserMessageSessi
     console.log(
       `[ws-bridge] Draining ${queued - waiting} queued turn(s) for SDK session ${sessionTag(session.id)} — CLI already processed them inline`,
     );
+    session.userMessageIdsThisTurn.push(...session.queuedTurnUserMessageIds.slice(0, queued - waiting).flat());
   }
   // The turns still waiting are the newest ones: Claude takes prompts in the order they were sent.
   const keep = <T>(list: T[] | undefined) => (waiting > 0 ? (list ?? []).slice(-waiting) : []);

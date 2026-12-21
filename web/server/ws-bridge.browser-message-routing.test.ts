@@ -689,6 +689,52 @@ describe("Browser message routing", () => {
     expect(sent).toMatch(/^\[Leader #17 (?:\w{3}, \w{3} \d{1,2} )?\d{1,2}:\d{2}\s*[AP]M\] do the task$/);
   });
 
+  it("user_message: a leader's no-reply note is tagged for the worker and kept on its history entry", () => {
+    // `takode send --no-reply`: the worker learns from the tag that the note needs no answer,
+    // and the quiet decision at its turn end reads the flag from history.
+    bridge.setLauncher({
+      touchActivity: vi.fn(),
+      touchUserMessage: vi.fn(),
+      getSession: vi.fn(() => ({ herdedBy: "leader-session-1" })),
+    } as any);
+
+    bridge.injectUserMessage(
+      "s1",
+      "no need to report each item",
+      { sessionId: "leader-session-1", sessionLabel: "#17 Orchestrator" },
+      undefined,
+      undefined,
+      { noReply: true },
+    );
+
+    expect(cli.promptTexts()[0]).toMatch(/^\[Leader #17 [^\]]*, no reply needed\] no need to report each item$/);
+    const entry = bridge.getSession("s1")!.messageHistory.findLast((m) => m.type === "user_message");
+    expect(entry).toMatchObject({ noReply: true });
+  });
+
+  it("user_message: a browser cannot mark its own message as needing no reply", () => {
+    bridge.setLauncher({
+      touchActivity: vi.fn(),
+      touchUserMessage: vi.fn(),
+      getSession: vi.fn(() => ({ herdedBy: "leader-session-1" })),
+    } as any);
+
+    bridge.handleBrowserMessage(
+      browser,
+      JSON.stringify({
+        type: "user_message",
+        content: "do the task",
+        noReply: true,
+        agentSource: { sessionId: "leader-session-1", sessionLabel: "#17 Orchestrator" },
+      }),
+    );
+
+    expect(cli.promptTexts()[0]).not.toContain("no reply needed");
+    expect(bridge.getSession("s1")!.messageHistory.findLast((m) => m.type === "user_message")).not.toHaveProperty(
+      "noReply",
+    );
+  });
+
   it("user_message: herded worker falls back to leader session id when label is absent", () => {
     bridge.setLauncher({
       touchActivity: vi.fn(),

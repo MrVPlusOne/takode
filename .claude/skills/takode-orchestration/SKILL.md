@@ -54,6 +54,7 @@ Events from herded sessions are delivered automatically as `[Herd]` user message
 | `turn_end (✗)` | Worker hit an error | Diagnose the issue, send recovery instructions |
 | `turn_end (⊘)` | Worker was interrupted by a user, leader, or system | Check whether it is terminal; system interruptions may still recover |
 | `turn_end \| quiet` | Turns the worker marked quiet, mostly periodic timer runs or repeated checks that found nothing for you; they never wake you and arrive only alongside a real event, one line per worker with a count and the latest summary | No reply and no relay to the user needed |
+| `notification_needs_input` | A worker asked a question. When it asked during a turn, the question waits for that turn's end (up to 30 seconds) so both arrive together | Answer with `takode answer`, or ask the user |
 | `permission_request` | Worker needs approval | For `AskUserQuestion`/`ExitPlanMode`, answer with `takode answer`. **Tool permissions are human-only.** If `(user-initiated)`, don't answer -- the user is handling it |
 | `permission_resolved` | Worker was unblocked | No action needed |
 | `session_error` | Session-level error | Investigate, decide whether to retry |
@@ -378,7 +379,7 @@ Show leader-answerable prompts for a session: `AskUserQuestion`, `ExitPlanMode`,
 
 These commands require `TAKODE_ROLE=orchestrator`. Non-orchestrator sessions will get a permission error.
 
-### `takode send <session> <message> [--forward <uN,...>] [--thread <main|q-N>] [--correction]`
+### `takode send <session> <message> [--forward <uN,...>] [--thread <main|q-N>] [--correction] [--no-reply]`
 
 Send a message to a **herded** worker session (injected as a user message). Requires herding first.
 
@@ -394,6 +395,8 @@ Messages to a leader require `--thread`, the receiving leader's thread the messa
 
 Use `--correction` to send a steering message to a worker that is currently running (without it, sends to running workers are blocked). Messages to leaders and to your Scribe go through whether they are busy or not.
 
+Use `--no-reply` for a note to a worker that needs no answer, such as "you don't need to report each item" or an FYI. The worker sees it tagged `no reply needed`, and a turn that only takes it in may end quietly instead of waking you with an acknowledgment. Leave it off whenever you want the worker to act and report back.
+
 Delivery is reported, not assumed. A message to a running session prints `delivered`. If the target is not running, `takode send` waits up to 20 seconds for it to start, then prints `delivered`, `NOT delivered: <reason>` (exit code 1), or `queued, NOT delivered yet: <reason>`. Only that last case is followed up later, by one `message_delivery` herd event. `takode info <session>` lists messages not yet delivered and the last launch error. `takode answer` reports the same way for needs-input answers.
 
 ```bash
@@ -401,6 +404,7 @@ takode herd 2
 takode send 2 "Please also add tests for the edge cases"
 takode send 2 "Actually, skip the auth tests" --correction
 takode send 2 "The user's review answers; address them" --forward u12
+takode send 2 "No need to report each library; one summary at the end is enough" --no-reply
 takode send 7 "FYI for your q-12: the fix it needs landed" --thread q-12
 ```
 

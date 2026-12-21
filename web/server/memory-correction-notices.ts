@@ -21,12 +21,20 @@ export interface MemoryCorrection {
   questLeader?: string;
 }
 
+/** What one session is told: the notice, and the notes it covers (a later correction of all of them replaces it). */
+export interface MemoryCorrectionNotice {
+  text: string;
+  notes: string[];
+}
+
 /**
  * The notice for each session that read an earlier version of a corrected note within the last
  * week, keyed by session. A session that already read the corrected version gets none, and so
  * does the correcting quest's own team: its leader, and sessions that read the note for that quest.
  */
-export async function memoryCorrectionNotices(correction: MemoryCorrection): Promise<Map<string, string>> {
+export async function memoryCorrectionNotices(
+  correction: MemoryCorrection,
+): Promise<Map<string, MemoryCorrectionNotice>> {
   const corrected = new Set(correction.notes);
   const current = new Map<string, string | undefined>();
   for (const path of corrected) {
@@ -43,10 +51,10 @@ export async function memoryCorrectionNotices(correction: MemoryCorrection): Pro
     reads.set(event.path, event.version);
     latest.set(event.session, reads);
   }
-  const notices = new Map<string, string>();
+  const notices = new Map<string, MemoryCorrectionNotice>();
   for (const [session, reads] of latest) {
     const stale = [...reads].filter(([path, version]) => version !== current.get(path)).map(([path]) => path);
-    if (stale.length) notices.set(session, formatNotice(correction, stale.sort(), current));
+    if (stale.length) notices.set(session, { text: formatNotice(correction, stale.sort(), current), notes: stale });
   }
   return notices;
 }

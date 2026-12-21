@@ -151,6 +151,8 @@ export interface PersistedSession {
   codexLeaderRecycleContinuation?: import("./session-types.js").CodexLeaderRecycleContinuation | null;
   pendingStartupMemoryCatalogInjection?: boolean;
   compactionMemoryCatalog?: import("./bridge/memory-catalog-prelude.js").CompactionMemoryCatalogState;
+  /** Memory corrections waiting for the session's next ordinary input. */
+  pendingMemoryCorrections?: import("./memory-correction-notices.js").MemoryCorrectionNotice[];
   /** Codex-only: active turn id that must finish before follow-up input may start a fresh turn. */
   codexFreshTurnRequiredUntilTurnId?: string | null;
   /** One-shot guard for suppressing expected low/normal-usage Codex model-switch migration recovery. */

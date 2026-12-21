@@ -92,6 +92,7 @@ import { checkSkillChanges, markSkillChangesChecked } from "../skill-change-noti
 import { checkInstructionChange } from "../instruction-change-notice.js";
 import { attachSlackUpdates, recordSlackLinks } from "../slack-conversation-watch.js";
 import { attachReplyLanguageReminder } from "../reply-language-reminder.js";
+import { attachMemoryCorrections } from "../memory-correction-delivery.js";
 import {
   refreshLeaderThreadOutcomeReminder,
   THREAD_RESPONSE_REMINDER_SOURCE_ID,
@@ -577,6 +578,8 @@ export async function routeBrowserMessage(
   if (slackUpdates) msg = slackUpdates.message;
   const replyLanguage = msg.type === "user_message" ? attachReplyLanguageReminder(session, msg) : null;
   if (replyLanguage) msg = replyLanguage.message;
+  const memoryCorrections = msg.type === "user_message" ? attachMemoryCorrections(session, msg) : null;
+  if (memoryCorrections) msg = memoryCorrections.message;
   let routedMsg = msg;
   const trustedCodexRecoveryRoute = getTrustedCodexRecoveryRoute(session, msg);
   let catalogAttachment: MemoryCatalogAttachment | undefined;
@@ -610,6 +613,10 @@ export async function routeBrowserMessage(
   instructionChange?.accept();
   slackUpdates?.accept();
   replyLanguage?.accept();
+  if (memoryCorrections) {
+    memoryCorrections.accept();
+    deps.persistSession(session);
+  }
   if (msg.type === "user_message") recordSlackLinks(session, msg);
   if (catalogAttachment) {
     acceptMemoryCatalogPrelude(session, catalogAttachment);
@@ -762,6 +769,7 @@ export function ingestUserMessage(
       ...(msg.client_msg_id ? { client_msg_id: msg.client_msg_id } : {}),
       ...(msg.vscodeSelection ? { vscodeSelection: msg.vscodeSelection } : {}),
       ...(msg.agentSource ? { agentSource: msg.agentSource } : {}),
+      ...(msg.noReply && msg.agentSource ? { noReply: true as const } : {}),
       ...(explicitTarget ? { threadKey: explicitTarget.threadKey } : {}),
       ...(explicitTarget?.questId ? { questId: explicitTarget.questId } : {}),
       ...(explicitThreadRef ? { threadRefs: [explicitThreadRef] } : {}),

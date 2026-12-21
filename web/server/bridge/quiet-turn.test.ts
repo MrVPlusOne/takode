@@ -6,6 +6,7 @@ import { describe, it, expect } from "vitest";
 import { resolveQuietTurn, type QuietTurnSession } from "./quiet-turn.js";
 import type { TakodeTurnEndEventData } from "../session-types.js";
 import { HOST_EXEC_MESSAGE_SOURCE } from "../../shared/host-exec.js";
+import { MEMORY_CORRECTION_MESSAGE_SOURCE } from "../../shared/memory-correction.js";
 
 const MARKED_TEXT = "No alert (2 PM check).\n\n{[(Quiet: 2 PM check, nothing new)]}";
 
@@ -168,5 +169,48 @@ describe("resolveQuietTurn", () => {
     expect(resolveQuietTurn(leaderAsked, RESULT, 0, scribe)).toEqual({
       quiet_ignored: "the turn answered a leader or user message",
     });
+  });
+
+  describe("leader notes that need no reply", () => {
+    const note = {
+      type: "user_message",
+      content: "No need to report each one",
+      agentSource: { sessionId: "leader-1" },
+    };
+
+    it("accepts the marker on a turn that only took in a no-reply note, even with nothing to resume the worker", () => {
+      // The leader sent the note and expects no answer, so a quiet acknowledgment hides nothing.
+      const session = timerTurn("Understood.\n\n{[(Quiet: noted)]}", {
+        messageHistory: [
+          assistant("earlier turn"),
+          { ...note, noReply: true },
+          assistant("Understood.\n\n{[(Quiet: noted)]}"),
+        ],
+      });
+      expect(resolveQuietTurn(session, RESULT, 0, { hasResumeSource: () => false })).toEqual({
+        quiet: { summary: "noted" },
+      });
+    });
+
+    it("still delivers a turn that answered the same note sent as an ordinary message", () => {
+      const session = timerTurn("Understood.\n\n{[(Quiet: noted)]}", {
+        messageHistory: [assistant("earlier turn"), note, assistant("Understood.\n\n{[(Quiet: noted)]}")],
+      });
+      expect(resolveQuietTurn(session, RESULT, 0, WITH_TIMER)).toEqual({
+        quiet_ignored: "the turn answered a leader or user message",
+      });
+    });
+  });
+
+  it("accepts the marker on a turn started by a memory correction", () => {
+    // Rereading a corrected note and finding nothing changed is not answering anyone.
+    const session = timerTurn(MARKED_TEXT, {
+      messageHistory: [
+        assistant("earlier turn"),
+        { type: "user_message", content: "[Memory correction] ...", agentSource: MEMORY_CORRECTION_MESSAGE_SOURCE },
+        assistant(MARKED_TEXT),
+      ],
+    });
+    expect(resolveQuietTurn(session, RESULT, 0, WITH_TIMER)).toEqual({ quiet: { summary: "2 PM check, nothing new" } });
   });
 });

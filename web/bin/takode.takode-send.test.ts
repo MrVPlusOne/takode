@@ -408,6 +408,59 @@ describe("takode send", () => {
     }
   });
 
+  it("sends --no-reply notes to workers, wherever the flag sits, and rejects it for leaders", async () => {
+    // The flag takes no value: the word after it stays part of the message.
+    const messageCalls: JsonObject[] = [];
+    const server = createServer(async (req, res) => {
+      const url = req.url || "";
+      const json = (body: unknown) => {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify(body));
+      };
+      if (url === "/api/takode/me") return json({ sessionId: "leader-a", isOrchestrator: true });
+      if (url === "/api/sessions/leader-b") {
+        return json({ sessionId: "leader-b", sessionNum: 22, isOrchestrator: true });
+      }
+      if (url === "/api/sessions/worker-c") return json({ sessionId: "worker-c", sessionNum: 23 });
+      if (url === "/api/sessions/leader-a/herd") return json([{ sessionId: "worker-c" }]);
+      if (url === "/api/takode/sessions") return json([]);
+      if (req.method === "POST") {
+        messageCalls.push(await readJson(req));
+        return json({ ok: true, delivery: "sent" });
+      }
+      res.writeHead(404, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: "not found" }));
+    });
+    server.listen(0);
+    await once(server, "listening");
+    const port = (server.address() as AddressInfo).port;
+    const env = { ...process.env, COMPANION_SESSION_ID: "leader-a", COMPANION_AUTH_TOKEN: "auth-leader-a" };
+
+    try {
+      const before = await runTakode(
+        ["send", "worker-c", "--no-reply", "no need to report", "--port", String(port)],
+        env,
+      );
+      expect(before.status).toBe(0);
+      const after = await runTakode(["send", "worker-c", "FYI", "--no-reply", "--port", String(port)], env);
+      expect(after.status).toBe(0);
+      expect(messageCalls.map((call) => [call.content, call.noReply])).toEqual([
+        ["no need to report", true],
+        ["FYI", true],
+      ]);
+
+      const toLeader = await runTakode(
+        ["send", "leader-b", "hello", "--thread", "main", "--no-reply", "--port", String(port)],
+        env,
+      );
+      expect(toLeader.status).toBe(1);
+      expect(toLeader.stderr).toContain("--no-reply applies only to messages to your workers");
+      expect(messageCalls).toHaveLength(2);
+    } finally {
+      server.close();
+    }
+  });
+
   it("reports the thread the leader filed the message under, including a Main fallback", async () => {
     // The server answers with the thread it used; the sender must see when a named quest
     // did not exist (Main fallback) or is not on the receiver's board.
