@@ -172,6 +172,37 @@ describe("HostExec with lease pools", () => {
     expect((await exec.readOutput(killed.id))?.output).toBe("");
   });
 
+  // A command stopped just as its slot came, while the slot's machine was still being looked up,
+  // must stay stopped: it gave the slot back, and its record says so. Before, it started anyway,
+  // and since a finished record is written from saved bytes, the file kept saying it had failed
+  // while it ran, so a restart would not have taken it over.
+  it("does not start a command stopped while its slot's machine is looked up", async () => {
+    await leases.configure("checks@cobalt", 1);
+    let lookup: Promise<void> | null = null;
+    let finishLookup = () => {};
+    const exec = createExec({
+      resolveHost: async (name) => {
+        await lookup;
+        return name === "cobalt" ? { id: HOST_ID, name: "cobalt" } : null;
+      },
+    });
+    const marker = join(dir, "go");
+    const holder = await run(exec, `while [ ! -e ${marker} ]; do sleep 0.05; done`, "checks", "cobalt");
+    const stopped = await run(exec, "echo never", "checks", "cobalt");
+    lookup = new Promise<void>((resolve) => (finishLookup = resolve));
+    await writeFile(marker, "");
+    await finished(exec, holder.id);
+    exec.kill(stopped.id);
+    finishLookup();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(exec.get(stopped.id)).toMatchObject({
+      status: "failed",
+      error: "stopped while it waited for a slot of checks",
+    });
+    expect((await exec.readOutput(stopped.id))?.output).toBe("");
+    await waitFor(async () => (await leases.getStatus("checks@cobalt")).leases.length === 0);
+  });
+
   // A coordinator restart keeps a waiting command in line, and it starts once
   // a slot frees; the restarted coordinator takes the running one over.
   it("keeps a waiting command in line across a coordinator restart", async () => {

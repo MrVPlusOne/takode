@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { Readable } from "node:stream";
 import { text } from "node:stream/consumers";
@@ -173,6 +173,15 @@ describe("HostExec", () => {
     const restored = createExec();
     await restored.restore();
     expect(restored.list()).toEqual(exec.list());
+  });
+
+  // A coordinator that stopped mid-save leaves its temporary file behind (each save writes its own,
+  // up to the size of the records file); the next coordinator removes them and nothing else.
+  it("removes unfinished saves a previous coordinator left behind", async () => {
+    const leftovers = ["jobs.json.4242.0d2c.tmp", "jobs.json.tmp"];
+    for (const name of [...leftovers, "jobs.json.notes"]) await writeFile(join(dir, name), "{");
+    await createExec().restore();
+    expect((await readdir(dir)).sort()).toEqual(["jobs.json.notes", "logs"]);
   });
 
   // An exec'd command carries no session identity, so Takode's session-aware

@@ -1,5 +1,5 @@
 import { createReadStream, mkdirSync } from "node:fs";
-import { appendFile, open, readFile, stat, unlink } from "node:fs/promises";
+import { appendFile, open, readdir, readFile, stat, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
@@ -238,6 +238,7 @@ export class HostExec {
 
   /** Load the records and take over the commands a previous coordinator left running. Call before hosts connect. */
   async restore(): Promise<void> {
+    await this.removeLeftoverSaves();
     const file = await readStoredFile(this.recordsPath);
     this.nextId = file.nextId;
     for (const stored of file.jobs) {
@@ -256,6 +257,17 @@ export class HostExec {
       this.attach(job, this.deps.links.adopt(job.hostId, job.procId), logged);
     }
     await this.restorePoolSlots();
+  }
+
+  /** Temporary files of saves a previous coordinator did not finish: it stopped mid-write. */
+  private async removeLeftoverSaves(): Promise<void> {
+    const names = await readdir(this.deps.dir).catch(() => [] as string[]);
+    for (const name of names) {
+      if (!name.startsWith("jobs.json.") || !name.endsWith(".tmp")) continue;
+      await unlink(join(this.deps.dir, name)).catch((error) =>
+        console.warn(`[host-exec] Could not remove the unfinished save ${name}:`, error),
+      );
+    }
   }
 
   /** A machine by name or id (`LOCAL_HOST_ID` for the coordinator's own), or null when none has it. */
@@ -712,6 +724,7 @@ export class HostExec {
     job.hostId = machine.id;
     job.host = machine.name;
     job.status = "running";
+    this.finishedRecords.delete(job);
     this.attach(job, proc, 0);
     console.log(`[host-exec] ${job.id} started on ${job.host} for session ${job.sessionNum ?? job.sessionId}`);
   }
@@ -754,6 +767,7 @@ export class HostExec {
     job.slot = { resourceKey: lease.resourceKey, slot: lease.slot };
     job.poolKeys = undefined;
     const machine = await this.machineForPoolKey(lease.resourceKey);
+    if (job.status !== "queued") return; // stopped meanwhile, which gave the slot back
     let unusable = machine ? this.unusable(machine, job.memoryLimitBytes ?? null) : null;
     // A machine that is reconnecting (after a coordinator restart) or updating its node is waited for.
     const deadline = this.now() + (this.deps.slotStartWaitMs ?? SLOT_START_WAIT_MS);
