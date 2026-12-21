@@ -1,13 +1,12 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import type { IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { getSessionAuthDir, getSessionAuthPath } from "../shared/session-auth.js";
 import { QUEST_LEADER_RECOVERY_WARNING_HEADER } from "./quest-recovery.js";
 import { startCliWriteServer } from "./test-fixtures/cli-write-server-harness.js";
 
@@ -26,10 +25,6 @@ function snapshotQuestStore(home: string): Record<string, string> {
     }
   }
   return snapshot;
-}
-
-function centralAuthPath(cwd: string, home?: string, serverId = "test-server-id"): string {
-  return getSessionAuthPath(cwd, serverId, home);
 }
 
 function readJson(req: IncomingMessage): Promise<JsonObject> {
@@ -186,9 +181,6 @@ describe("quest CLI status safety", () => {
 
   it("sends transition force reasons to the status endpoint", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "quest-transition-force-http-"));
-    const authDir = getSessionAuthDir(tmp);
-    mkdirSync(authDir, { recursive: true });
-    const authPath = centralAuthPath(tmp, tmp);
     const seenBodies: JsonObject[] = [];
     const server = createServer(async (req, res) => {
       if (req.method === "POST" && req.url === "/api/quests/q-1/transition") {
@@ -203,12 +195,6 @@ describe("quest CLI status safety", () => {
     server.listen(0);
     await once(server, "listening");
     const port = (server.address() as AddressInfo).port;
-
-    writeFileSync(
-      authPath,
-      JSON.stringify({ sessionId: "session-file", authToken: "file-token", port, serverId: "test-server-id" }),
-      "utf-8",
-    );
 
     try {
       const result = await runQuest(
@@ -226,9 +212,9 @@ describe("quest CLI status safety", () => {
         ],
         {
           ...process.env,
-          COMPANION_SESSION_ID: undefined,
-          COMPANION_AUTH_TOKEN: undefined,
-          COMPANION_PORT: undefined,
+          COMPANION_SESSION_ID: "session-env",
+          COMPANION_AUTH_TOKEN: "env-token",
+          COMPANION_PORT: String(port),
           HOME: tmp,
         },
         tmp,
@@ -238,7 +224,7 @@ describe("quest CLI status safety", () => {
       expect(seenBodies[0]).toMatchObject({
         status: "done",
         description: "Ready",
-        sessionId: "session-file",
+        sessionId: "session-env",
         force: true,
         reason: "leader approved recovery",
       });
@@ -250,9 +236,6 @@ describe("quest CLI status safety", () => {
 
   it("prints compact server leader-recovery warnings for forced completion", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "quest-complete-force-warning-http-"));
-    const authDir = getSessionAuthDir(tmp);
-    mkdirSync(authDir, { recursive: true });
-    const authPath = centralAuthPath(tmp, tmp);
     const server = createServer(async (req, res) => {
       if (req.method === "GET" && req.url === "/api/quests/q-1") {
         res.writeHead(200, { "content-type": "application/json" });
@@ -275,20 +258,14 @@ describe("quest CLI status safety", () => {
     await once(server, "listening");
     const port = (server.address() as AddressInfo).port;
 
-    writeFileSync(
-      authPath,
-      JSON.stringify({ sessionId: "leader-1", authToken: "file-token", port, serverId: "test-server-id" }),
-      "utf-8",
-    );
-
     try {
       const result = await runQuest(
         ["complete", "q-1", "--force", "--reason", "worker unavailable"],
         {
           ...process.env,
-          COMPANION_SESSION_ID: undefined,
-          COMPANION_AUTH_TOKEN: undefined,
-          COMPANION_PORT: undefined,
+          COMPANION_SESSION_ID: "leader-1",
+          COMPANION_AUTH_TOKEN: "env-token",
+          COMPANION_PORT: String(port),
           HOME: tmp,
         },
         tmp,

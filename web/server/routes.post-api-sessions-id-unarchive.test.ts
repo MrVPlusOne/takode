@@ -190,6 +190,7 @@ function createMockLauncher() {
     listSessions: vi.fn(() => []),
     getSession: vi.fn(),
     setArchived: vi.fn(),
+    issueNewSessionAuthToken: vi.fn(),
     setWorktreeCleanupState: vi.fn(),
     updateWorktree: vi.fn(),
     noteRecovery: vi.fn(),
@@ -537,6 +538,12 @@ describe("POST /api/sessions/:id/unarchive", () => {
     expect(sessionStore.setArchived).toHaveBeenCalledWith("s1", false);
     expect(bridge.invalidateLeaderThreadTabsForSessionQuestState).toHaveBeenCalledWith("s1");
     expect(launcher.relaunch).toHaveBeenCalledWith("s1");
+    // The session comes back with a new token, issued before its relaunch puts it in the env,
+    // so whatever kept the archived session's token stays locked out.
+    expect(launcher.issueNewSessionAuthToken).toHaveBeenCalledWith("s1");
+    expect(launcher.issueNewSessionAuthToken.mock.invocationCallOrder[0]).toBeLessThan(
+      launcher.relaunch.mock.invocationCallOrder[0],
+    );
   });
 
   it("loads the history of a session restored with search data only before relaunching it", async () => {

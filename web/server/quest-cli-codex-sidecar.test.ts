@@ -7,7 +7,6 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterEach, describe, expect, it } from "vitest";
-import { getSessionAuthDir, getSessionAuthPath } from "../shared/session-auth.js";
 
 const questPath = fileURLToPath(new URL("../bin/quest.ts", import.meta.url));
 const tempRoots: string[] = [];
@@ -146,30 +145,6 @@ describe("Quest CLI Codex sidecar execution", () => {
     );
     expect(scoped.status).toBe(1);
     expect(scoped.stderr).toContain("Direct Codex quest feedback is flat");
-  });
-
-  it("keeps reads local without resolving ambiguous Companion auth files", async () => {
-    // Codex reads need no write provenance and should not fail merely because
-    // the cwd has stale auth files for more than one Takode server.
-    const root = await temporaryRoot("quest-codex-read-");
-    const authDir = getSessionAuthDir(root);
-    await mkdir(authDir, { recursive: true });
-    for (const [serverId, sessionId] of [
-      ["server-a", "worker-a"],
-      ["server-b", "worker-b"],
-    ]) {
-      await writeFile(
-        getSessionAuthPath(root, serverId, root),
-        JSON.stringify({ sessionId, authToken: `token-${sessionId}`, port: 3456, serverId }),
-      );
-    }
-
-    const result = await runQuest(["list"], {
-      HOME: root,
-      TAKODE_CODEX_SESSION_ID: "codex-task",
-      TAKODE_CODEX_CWD: root,
-    });
-    expect(result).toEqual({ status: 0, stdout: "No quests found.\n", stderr: "" });
   });
 
   it("requires claim instead of a direct in-progress transition", async () => {

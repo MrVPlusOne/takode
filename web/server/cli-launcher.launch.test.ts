@@ -604,36 +604,18 @@ describe("launch", () => {
     expect(mockSpawn.mock.calls[0]?.[0]).toEqual(expect.arrayContaining(["model=gpt-5.6-sol"]));
   });
 
-  it("writes session-auth to centralized ~/.companion/session-auth/ directory", async () => {
+  it("does not save the session token to a file", async () => {
+    // Saved token files let any process under the session's folder act as it,
+    // even after archiving. The token reaches the session only through its env.
     mockResolveBinary.mockReturnValue("/opt/fake/codex");
     mockSpawn.mockReturnValueOnce(createMockCodexProc());
-    await launchCodex({ codexSandbox: undefined });
+    const info = await launchCodex({ codexSandbox: undefined });
 
-    // The auth file is written to ~/.companion/session-auth/<hash>-<serverId>.json
-    const { getSessionAuthPath } = await import("../shared/session-auth.js");
-    const expectedPath = getSessionAuthPath("/tmp/project", "test-server-id");
-    const deadline = Date.now() + 1000;
-    while (!mockWriteFile.mock.calls.some((call) => call[0] === expectedPath)) {
-      if (Date.now() > deadline) throw new Error("Timed out waiting for session-auth write");
-      await new Promise<void>((r) => setTimeout(r, 10));
-    }
-
-    const writeCall = mockWriteFile.mock.calls.find((call) => call[0] === expectedPath);
-    expect(writeCall).toBeDefined();
-    // Should create the ~/.companion/session-auth/ directory, not {cwd}/.companion/
-    expect(mockMkdir).toHaveBeenCalledWith(join(homedir(), ".companion", "session-auth"), { recursive: true });
-    expect(writeCall?.[2]).toEqual({ mode: 0o600 });
-
-    const payload = JSON.parse(String(writeCall?.[1])) as {
-      sessionId: string;
-      authToken: string;
-      port: number;
-      serverId: string;
-    };
-    expect(payload.sessionId).toBe("test-session-id");
-    expect(payload.authToken.length).toBeGreaterThan(0);
-    expect(payload.port).toBe(3456);
-    expect(payload.serverId).toBe("test-server-id");
+    await new Promise<void>((r) => setTimeout(r, 50));
+    const token = launcher.getSessionAuthToken(info.sessionId);
+    expect(token).toBeTruthy();
+    const writesWithToken = mockWriteFile.mock.calls.filter((call) => String(call[1]).includes(token!));
+    expect(writesWithToken).toEqual([]);
   });
 
   it("passes the model to Claude when provided", async () => {

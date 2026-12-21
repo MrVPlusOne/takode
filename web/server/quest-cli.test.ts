@@ -4,23 +4,16 @@ import { createServer } from "node:http";
 import type { IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
-import { mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { formatQuestDetail, type SessionMetadata } from "../bin/quest-format.js";
 import { collectSessionIds, fetchSessionMetadataMap } from "../bin/quest-session-metadata.js";
 import type { QuestmasterTask } from "./quest-types.js";
-import { getSessionAuthDir, getSessionAuthPath } from "../shared/session-auth.js";
 import { startCliWriteServer } from "./test-fixtures/cli-write-server-harness.js";
 import { questStoreDir, seedQuestFixture } from "./test-fixtures/quest-store-fixture.js";
 
 type JsonObject = Record<string, unknown>;
-
-/** Compute centralized auth path — must match getSessionAuthPath() in cli-launcher.ts.
- * Uses explicit home parameter since tests override HOME for the child process. */
-function centralAuthPath(cwd: string, home?: string, serverId = "test-server-id"): string {
-  return getSessionAuthPath(cwd, serverId, home);
-}
 
 function readJson(req: IncomingMessage): Promise<JsonObject> {
   return new Promise((resolve) => {
@@ -121,147 +114,6 @@ describe("quest CLI help", () => {
     expect(lines).toContain(
       `  printf '%s\\n' 'Superseded by q-2 with copied \`$(note)\` text' | quest cancel q-1 --notes-file -`,
     );
-  });
-});
-
-describe("quest CLI auth fallback", () => {
-  it("uses centralized ~/.companion/session-auth/ for claim when env vars are missing", async () => {
-    const tmp = mkdtempSync(join(tmpdir(), "quest-auth-claim-"));
-    // With HOME=tmp, centralAuthPath(tmp, tmp) resolves to the server-scoped auth file.
-    const authDir = getSessionAuthDir(tmp);
-    mkdirSync(authDir, { recursive: true });
-    const authPath = centralAuthPath(tmp, tmp);
-
-    const seenHeaders: Record<string, string | string[] | undefined>[] = [];
-    const seenBodies: JsonObject[] = [];
-    const server = createServer(async (req, res) => {
-      seenHeaders.push(req.headers);
-      if (req.method === "POST" && req.url === "/api/quests/q-1/claim") {
-        seenBodies.push(await readJson(req));
-        res.writeHead(200, { "content-type": "application/json" });
-        res.end(
-          JSON.stringify({
-            questId: "q-1",
-            title: "Quest",
-            status: "in_progress",
-            sessionId: "session-file",
-          }),
-        );
-        return;
-      }
-      res.writeHead(404, { "content-type": "application/json" });
-      res.end(JSON.stringify({ error: "not found" }));
-    });
-    server.listen(0);
-    await once(server, "listening");
-    const port = (server.address() as AddressInfo).port;
-
-    writeFileSync(
-      authPath,
-      JSON.stringify({
-        sessionId: "session-file",
-        authToken: "file-token",
-        port,
-        serverId: "test-server-id",
-      }),
-      "utf-8",
-    );
-
-    try {
-      const result = await runQuest(
-        ["claim", "q-1", "--json"],
-        {
-          ...process.env,
-          COMPANION_SESSION_ID: undefined,
-          COMPANION_AUTH_TOKEN: undefined,
-          COMPANION_PORT: undefined,
-          TAKODE_ROLE: undefined,
-          HOME: tmp,
-        },
-        tmp,
-      );
-
-      expect(result.status).toBe(0);
-      expect(JSON.parse(result.stdout)).toMatchObject({
-        questId: "q-1",
-        sessionId: "session-file",
-      });
-      expect(seenHeaders.some((h) => h["x-companion-session-id"] === "session-file")).toBe(true);
-      expect(seenHeaders.some((h) => h["x-companion-auth-token"] === "file-token")).toBe(true);
-      expect(seenBodies[0]).toMatchObject({ sessionId: "session-file" });
-    } finally {
-      server.close();
-      rmSync(tmp, { recursive: true, force: true });
-    }
-  });
-
-  it("uses centralized ~/.companion/session-auth/ for agent feedback when env vars are missing", async () => {
-    const tmp = mkdtempSync(join(tmpdir(), "quest-auth-feedback-"));
-    const authDir = getSessionAuthDir(tmp);
-    mkdirSync(authDir, { recursive: true });
-    const authPath = centralAuthPath(tmp, tmp);
-
-    const seenHeaders: Record<string, string | string[] | undefined>[] = [];
-    const seenBodies: JsonObject[] = [];
-    const server = createServer(async (req, res) => {
-      seenHeaders.push(req.headers);
-      if (req.method === "POST" && req.url === "/api/quests/q-1/feedback") {
-        seenBodies.push(await readJson(req));
-        res.writeHead(200, { "content-type": "application/json" });
-        res.end(
-          JSON.stringify({
-            questId: "q-1",
-            title: "Quest",
-            status: "done",
-            feedback: [{ author: "agent", text: "Addressed" }],
-          }),
-        );
-        return;
-      }
-      res.writeHead(404, { "content-type": "application/json" });
-      res.end(JSON.stringify({ error: "not found" }));
-    });
-    server.listen(0);
-    await once(server, "listening");
-    const port = (server.address() as AddressInfo).port;
-
-    writeFileSync(
-      authPath,
-      JSON.stringify({
-        sessionId: "session-file",
-        authToken: "file-token",
-        port,
-        serverId: "test-server-id",
-      }),
-      "utf-8",
-    );
-
-    try {
-      const result = await runQuest(
-        ["feedback", "q-1", "--text", "Addressed", "--json"],
-        {
-          ...process.env,
-          COMPANION_SESSION_ID: undefined,
-          COMPANION_AUTH_TOKEN: undefined,
-          COMPANION_PORT: undefined,
-          HOME: tmp,
-        },
-        tmp,
-      );
-
-      expect(result.status).toBe(0);
-      expect(JSON.parse(result.stdout)).toMatchObject({ questId: "q-1" });
-      expect(seenHeaders.some((h) => h["x-companion-session-id"] === "session-file")).toBe(true);
-      expect(seenHeaders.some((h) => h["x-companion-auth-token"] === "file-token")).toBe(true);
-      expect(seenBodies[0]).toMatchObject({
-        author: "agent",
-        text: "Addressed",
-        sessionId: "session-file",
-      });
-    } finally {
-      server.close();
-      rmSync(tmp, { recursive: true, force: true });
-    }
   });
 });
 
@@ -574,9 +426,6 @@ describe("quest CLI grep", () => {
 describe("quest CLI verification inbox commands", () => {
   it("uses verification/read endpoint for quest later", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "quest-verification-read-"));
-    const authDir = getSessionAuthDir(tmp);
-    mkdirSync(authDir, { recursive: true });
-    const authPath = centralAuthPath(tmp, tmp);
 
     const seenHeaders: Record<string, string | string[] | undefined>[] = [];
     const seenPaths: string[] = [];
@@ -603,25 +452,14 @@ describe("quest CLI verification inbox commands", () => {
     await once(server, "listening");
     const port = (server.address() as AddressInfo).port;
 
-    writeFileSync(
-      authPath,
-      JSON.stringify({
-        sessionId: "session-file",
-        authToken: "file-token",
-        port,
-        serverId: "test-server-id",
-      }),
-      "utf-8",
-    );
-
     try {
       const result = await runQuest(
         ["later", "q-1", "--json"],
         {
           ...process.env,
-          COMPANION_SESSION_ID: undefined,
-          COMPANION_AUTH_TOKEN: undefined,
-          COMPANION_PORT: undefined,
+          COMPANION_SESSION_ID: "session-env",
+          COMPANION_AUTH_TOKEN: "env-token",
+          COMPANION_PORT: String(port),
           HOME: tmp,
         },
         tmp,
@@ -633,8 +471,8 @@ describe("quest CLI verification inbox commands", () => {
         verificationInboxUnread: false,
       });
       expect(seenPaths).toContain("/api/quests/q-1/verification/read");
-      expect(seenHeaders.some((h) => h["x-companion-session-id"] === "session-file")).toBe(true);
-      expect(seenHeaders.some((h) => h["x-companion-auth-token"] === "file-token")).toBe(true);
+      expect(seenHeaders.some((h) => h["x-companion-session-id"] === "session-env")).toBe(true);
+      expect(seenHeaders.some((h) => h["x-companion-auth-token"] === "env-token")).toBe(true);
     } finally {
       server.close();
       rmSync(tmp, { recursive: true, force: true });
@@ -643,9 +481,6 @@ describe("quest CLI verification inbox commands", () => {
 
   it("uses verification/inbox endpoint for quest inbox", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "quest-verification-inbox-"));
-    const authDir = getSessionAuthDir(tmp);
-    mkdirSync(authDir, { recursive: true });
-    const authPath = centralAuthPath(tmp, tmp);
 
     const seenHeaders: Record<string, string | string[] | undefined>[] = [];
     const seenPaths: string[] = [];
@@ -672,25 +507,14 @@ describe("quest CLI verification inbox commands", () => {
     await once(server, "listening");
     const port = (server.address() as AddressInfo).port;
 
-    writeFileSync(
-      authPath,
-      JSON.stringify({
-        sessionId: "session-file",
-        authToken: "file-token",
-        port,
-        serverId: "test-server-id",
-      }),
-      "utf-8",
-    );
-
     try {
       const result = await runQuest(
         ["inbox", "q-1", "--json"],
         {
           ...process.env,
-          COMPANION_SESSION_ID: undefined,
-          COMPANION_AUTH_TOKEN: undefined,
-          COMPANION_PORT: undefined,
+          COMPANION_SESSION_ID: "session-env",
+          COMPANION_AUTH_TOKEN: "env-token",
+          COMPANION_PORT: String(port),
           HOME: tmp,
         },
         tmp,
@@ -702,8 +526,8 @@ describe("quest CLI verification inbox commands", () => {
         verificationInboxUnread: true,
       });
       expect(seenPaths).toContain("/api/quests/q-1/verification/inbox");
-      expect(seenHeaders.some((h) => h["x-companion-session-id"] === "session-file")).toBe(true);
-      expect(seenHeaders.some((h) => h["x-companion-auth-token"] === "file-token")).toBe(true);
+      expect(seenHeaders.some((h) => h["x-companion-session-id"] === "session-env")).toBe(true);
+      expect(seenHeaders.some((h) => h["x-companion-auth-token"] === "env-token")).toBe(true);
     } finally {
       server.close();
       rmSync(tmp, { recursive: true, force: true });
@@ -714,9 +538,6 @@ describe("quest CLI verification inbox commands", () => {
 describe("quest CLI completion reminder", () => {
   it("prints a summary-comment reminder after successful HTTP completion", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "quest-complete-reminder-http-"));
-    const authDir = getSessionAuthDir(tmp);
-    mkdirSync(authDir, { recursive: true });
-    const authPath = centralAuthPath(tmp, tmp);
 
     const server = createServer(async (req, res) => {
       if (req.method === "POST" && req.url === "/api/quests/q-1/complete") {
@@ -744,22 +565,13 @@ describe("quest CLI completion reminder", () => {
     await once(server, "listening");
     const port = (server.address() as AddressInfo).port;
 
-    writeFileSync(
-      authPath,
-      JSON.stringify({
-        sessionId: "session-file",
-        authToken: "file-token",
-        port,
-        serverId: "test-server-id",
-      }),
-      "utf-8",
-    );
-
     try {
       const result = await runQuest(
         ["complete", "q-1", "--items", "Visual check"],
         {
           ...process.env,
+          COMPANION_AUTH_TOKEN: "env-token",
+          COMPANION_SESSION_ID: "session-env",
           COMPANION_PORT: String(port),
           HOME: tmp,
         },
@@ -788,9 +600,6 @@ describe("quest CLI completion reminder", () => {
 
   it("treats completion without User review checks as normal", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "quest-complete-no-review-checks-http-"));
-    const authDir = getSessionAuthDir(tmp);
-    mkdirSync(authDir, { recursive: true });
-    const authPath = centralAuthPath(tmp, tmp);
     const seenBodies: JsonObject[] = [];
 
     const server = createServer(async (req, res) => {
@@ -819,22 +628,13 @@ describe("quest CLI completion reminder", () => {
     await once(server, "listening");
     const port = (server.address() as AddressInfo).port;
 
-    writeFileSync(
-      authPath,
-      JSON.stringify({
-        sessionId: "session-file",
-        authToken: "file-token",
-        port,
-        serverId: "test-server-id",
-      }),
-      "utf-8",
-    );
-
     try {
       const result = await runQuest(
         ["complete", "q-1"],
         {
           ...process.env,
+          COMPANION_AUTH_TOKEN: "env-token",
+          COMPANION_SESSION_ID: "session-env",
           COMPANION_PORT: String(port),
           HOME: tmp,
         },
@@ -856,9 +656,6 @@ describe("quest CLI completion reminder", () => {
 
   it("prints the no-code completion reminder only when --no-code is set", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "quest-complete-no-code-http-"));
-    const authDir = getSessionAuthDir(tmp);
-    mkdirSync(authDir, { recursive: true });
-    const authPath = centralAuthPath(tmp, tmp);
     const seenBodies: JsonObject[] = [];
 
     const server = createServer(async (req, res) => {
@@ -887,22 +684,13 @@ describe("quest CLI completion reminder", () => {
     await once(server, "listening");
     const port = (server.address() as AddressInfo).port;
 
-    writeFileSync(
-      authPath,
-      JSON.stringify({
-        sessionId: "session-file",
-        authToken: "file-token",
-        port,
-        serverId: "test-server-id",
-      }),
-      "utf-8",
-    );
-
     try {
       const result = await runQuest(
         ["complete", "q-1", "--items", "Review artifact", "--no-code"],
         {
           ...process.env,
+          COMPANION_AUTH_TOKEN: "env-token",
+          COMPANION_SESSION_ID: "session-env",
           COMPANION_PORT: String(port),
           HOME: tmp,
         },
@@ -936,9 +724,6 @@ describe("quest CLI completion reminder", () => {
 
   it("forwards explicit commit SHAs during HTTP completion", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "quest-complete-commits-http-"));
-    const authDir = getSessionAuthDir(tmp);
-    mkdirSync(authDir, { recursive: true });
-    const authPath = centralAuthPath(tmp, tmp);
     const seenBodies: JsonObject[] = [];
 
     const server = createServer(async (req, res) => {
@@ -968,22 +753,13 @@ describe("quest CLI completion reminder", () => {
     await once(server, "listening");
     const port = (server.address() as AddressInfo).port;
 
-    writeFileSync(
-      authPath,
-      JSON.stringify({
-        sessionId: "session-file",
-        authToken: "file-token",
-        port,
-        serverId: "test-server-id",
-      }),
-      "utf-8",
-    );
-
     try {
       const result = await runQuest(
         ["complete", "q-1", "--items", "Visual check", "--commit", "ABC1234", "--commits", "deadbeef,abc1234"],
         {
           ...process.env,
+          COMPANION_AUTH_TOKEN: "env-token",
+          COMPANION_SESSION_ID: "session-env",
           COMPANION_PORT: String(port),
           HOME: tmp,
         },
@@ -1005,9 +781,6 @@ describe("quest CLI completion reminder", () => {
     // Leader sessions use this payload to complete a worker-owned quest without
     // losing the worker session context required by the quest store.
     const tmp = mkdtempSync(join(tmpdir(), "quest-complete-session-http-"));
-    const authDir = getSessionAuthDir(tmp);
-    mkdirSync(authDir, { recursive: true });
-    const authPath = centralAuthPath(tmp, tmp);
     const seenBodies: JsonObject[] = [];
 
     const server = createServer(async (req, res) => {
@@ -1037,22 +810,13 @@ describe("quest CLI completion reminder", () => {
     await once(server, "listening");
     const port = (server.address() as AddressInfo).port;
 
-    writeFileSync(
-      authPath,
-      JSON.stringify({
-        sessionId: "leader-1",
-        authToken: "leader-token",
-        port,
-        serverId: "test-server-id",
-      }),
-      "utf-8",
-    );
-
     try {
       const result = await runQuest(
         ["complete", "q-1", "--items", "Visual check", "--session", "worker-1", "--json"],
         {
           ...process.env,
+          COMPANION_AUTH_TOKEN: "leader-token",
+          COMPANION_SESSION_ID: "leader-1",
           COMPANION_PORT: String(port),
           HOME: tmp,
         },

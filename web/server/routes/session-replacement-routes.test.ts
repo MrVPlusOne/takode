@@ -55,6 +55,7 @@ function makeApp(workerOverrides: Record<string, unknown> = {}) {
     listSessions: vi.fn(() => [worker]),
     relaunch: vi.fn(async () => ({ ok: true })),
     setArchived: vi.fn(),
+    issueNewSessionAuthToken: vi.fn(),
   };
   const deps = {
     authenticateTakodeCaller: vi.fn(() => ({
@@ -446,6 +447,8 @@ describe("session replacement routes", () => {
       }),
     );
     expect(deps.launcher.relaunch).toHaveBeenCalledWith("worker-1");
+    // The restored worker's old process was killed; it comes back with a new token.
+    expect(deps.launcher.issueNewSessionAuthToken).toHaveBeenCalledWith("worker-1");
     expect(deps.createSessionFromBody).not.toHaveBeenCalled();
   });
 });

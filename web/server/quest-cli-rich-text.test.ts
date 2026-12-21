@@ -4,19 +4,12 @@ import { createServer } from "node:http";
 import type { IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { getSessionAuthDir, getSessionAuthPath } from "../shared/session-auth.js";
 import { startCliWriteServer } from "./test-fixtures/cli-write-server-harness.js";
 
 type JsonObject = Record<string, unknown>;
-
-/** Compute centralized auth path — must match getSessionAuthPath() in cli-launcher.ts.
- * Uses explicit home parameter since tests override HOME for the child process. */
-function centralAuthPath(cwd: string, home?: string, serverId = "test-server-id"): string {
-  return getSessionAuthPath(cwd, serverId, home);
-}
 
 function readJson(req: IncomingMessage): Promise<JsonObject> {
   return new Promise((resolve) => {
@@ -77,9 +70,6 @@ async function runQuest(
 describe("quest CLI safer rich-text inputs", () => {
   it("reads feedback text from --text-file and preserves shell-like payloads literally", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "quest-feedback-text-file-"));
-    const authDir = getSessionAuthDir(tmp);
-    mkdirSync(authDir, { recursive: true });
-    const authPath = centralAuthPath(tmp, tmp);
     const textPath = join(tmp, "feedback.txt");
     const payload = [
       "Refreshed summary: literal backticks `!#tag` should survive.",
@@ -103,20 +93,14 @@ describe("quest CLI safer rich-text inputs", () => {
     await once(server, "listening");
     const port = (server.address() as AddressInfo).port;
 
-    writeFileSync(
-      authPath,
-      JSON.stringify({ sessionId: "session-file", authToken: "file-token", port, serverId: "test-server-id" }),
-      "utf-8",
-    );
-
     try {
       const result = await runQuest(
         ["feedback", "q-1", "--text-file", textPath, "--json"],
         {
           ...process.env,
-          COMPANION_SESSION_ID: undefined,
-          COMPANION_AUTH_TOKEN: undefined,
-          COMPANION_PORT: undefined,
+          COMPANION_SESSION_ID: "session-env",
+          COMPANION_AUTH_TOKEN: "env-token",
+          COMPANION_PORT: String(port),
           HOME: tmp,
         },
         tmp,
@@ -126,7 +110,7 @@ describe("quest CLI safer rich-text inputs", () => {
       expect(seenBodies[0]).toMatchObject({
         text: payload,
         author: "agent",
-        sessionId: "session-file",
+        sessionId: "session-env",
       });
     } finally {
       server.close();
@@ -136,9 +120,6 @@ describe("quest CLI safer rich-text inputs", () => {
 
   it("passes phase documentation flags through the feedback endpoint", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "quest-feedback-phase-flags-"));
-    const authDir = getSessionAuthDir(tmp);
-    mkdirSync(authDir, { recursive: true });
-    const authPath = centralAuthPath(tmp, tmp);
     const seenBodies: JsonObject[] = [];
     const server = createServer(async (req, res) => {
       if (req.method === "POST" && req.url === "/api/quests/q-1/feedback") {
@@ -153,12 +134,6 @@ describe("quest CLI safer rich-text inputs", () => {
     server.listen(0);
     await once(server, "listening");
     const port = (server.address() as AddressInfo).port;
-
-    writeFileSync(
-      authPath,
-      JSON.stringify({ sessionId: "session-file", authToken: "file-token", port, serverId: "test-server-id" }),
-      "utf-8",
-    );
 
     try {
       const result = await runQuest(
@@ -184,9 +159,9 @@ describe("quest CLI safer rich-text inputs", () => {
         ],
         {
           ...process.env,
-          COMPANION_SESSION_ID: undefined,
-          COMPANION_AUTH_TOKEN: undefined,
-          COMPANION_PORT: undefined,
+          COMPANION_SESSION_ID: "session-env",
+          COMPANION_AUTH_TOKEN: "env-token",
+          COMPANION_PORT: String(port),
           HOME: tmp,
         },
         tmp,
@@ -197,7 +172,7 @@ describe("quest CLI safer rich-text inputs", () => {
         text: "Summary: implement docs",
         tldr: "Docs summary",
         author: "agent",
-        sessionId: "session-file",
+        sessionId: "session-env",
         phase: "implement",
         phasePosition: "3",
         phaseOccurrence: "1",
@@ -212,9 +187,6 @@ describe("quest CLI safer rich-text inputs", () => {
 
   it("reads feedback text from stdin via --text-file -", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "quest-feedback-stdin-"));
-    const authDir = getSessionAuthDir(tmp);
-    mkdirSync(authDir, { recursive: true });
-    const authPath = centralAuthPath(tmp, tmp);
     const payload = [
       "Addressed: copied shell transcript stays literal.",
       "Treat `foo` and $(bar) as text, not shell.",
@@ -236,20 +208,14 @@ describe("quest CLI safer rich-text inputs", () => {
     await once(server, "listening");
     const port = (server.address() as AddressInfo).port;
 
-    writeFileSync(
-      authPath,
-      JSON.stringify({ sessionId: "session-file", authToken: "file-token", port, serverId: "test-server-id" }),
-      "utf-8",
-    );
-
     try {
       const result = await runQuest(
         ["feedback", "q-1", "--text-file", "-", "--json"],
         {
           ...process.env,
-          COMPANION_SESSION_ID: undefined,
-          COMPANION_AUTH_TOKEN: undefined,
-          COMPANION_PORT: undefined,
+          COMPANION_SESSION_ID: "session-env",
+          COMPANION_AUTH_TOKEN: "env-token",
+          COMPANION_PORT: String(port),
           HOME: tmp,
         },
         tmp,
@@ -260,7 +226,7 @@ describe("quest CLI safer rich-text inputs", () => {
       expect(seenBodies[0]).toMatchObject({
         text: payload,
         author: "agent",
-        sessionId: "session-file",
+        sessionId: "session-env",
       });
     } finally {
       server.close();
@@ -774,9 +740,6 @@ describe("quest CLI safer rich-text inputs", () => {
 
   it("reads User review checks from --items-file line input with shell-fragile characters", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "quest-complete-items-file-"));
-    const authDir = getSessionAuthDir(tmp);
-    mkdirSync(authDir, { recursive: true });
-    const authPath = centralAuthPath(tmp, tmp);
     const itemsPath = join(tmp, "items.txt");
     const items = [
       "Confirm copied log line `excluding:` stays literal and readable",
@@ -805,20 +768,14 @@ describe("quest CLI safer rich-text inputs", () => {
     await once(server, "listening");
     const port = (server.address() as AddressInfo).port;
 
-    writeFileSync(
-      authPath,
-      JSON.stringify({ sessionId: "session-file", authToken: "file-token", port, serverId: "test-server-id" }),
-      "utf-8",
-    );
-
     try {
       const result = await runQuest(
         ["complete", "q-1", "--items-file", itemsPath, "--json"],
         {
           ...process.env,
-          COMPANION_SESSION_ID: undefined,
-          COMPANION_AUTH_TOKEN: undefined,
-          COMPANION_PORT: undefined,
+          COMPANION_SESSION_ID: "session-env",
+          COMPANION_AUTH_TOKEN: "env-token",
+          COMPANION_PORT: String(port),
           HOME: tmp,
         },
         tmp,
@@ -836,9 +793,6 @@ describe("quest CLI safer rich-text inputs", () => {
 
   it("reads User review checks from stdin via --items-file - using JSON array input", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "quest-complete-items-stdin-"));
-    const authDir = getSessionAuthDir(tmp);
-    mkdirSync(authDir, { recursive: true });
-    const authPath = centralAuthPath(tmp, tmp);
     const items = [
       "Confirm JSON array input keeps `backticks` literal",
       'Confirm "$(echo nope)" and braces {"safe":true} stay in one item',
@@ -865,20 +819,14 @@ describe("quest CLI safer rich-text inputs", () => {
     await once(server, "listening");
     const port = (server.address() as AddressInfo).port;
 
-    writeFileSync(
-      authPath,
-      JSON.stringify({ sessionId: "session-file", authToken: "file-token", port, serverId: "test-server-id" }),
-      "utf-8",
-    );
-
     try {
       const result = await runQuest(
         ["complete", "q-1", "--items-file", "-", "--json"],
         {
           ...process.env,
-          COMPANION_SESSION_ID: undefined,
-          COMPANION_AUTH_TOKEN: undefined,
-          COMPANION_PORT: undefined,
+          COMPANION_SESSION_ID: "session-env",
+          COMPANION_AUTH_TOKEN: "env-token",
+          COMPANION_PORT: String(port),
           HOME: tmp,
         },
         tmp,
@@ -897,9 +845,6 @@ describe("quest CLI safer rich-text inputs", () => {
 
   it("reads User review checks from --items-file JSON object arrays", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "quest-complete-items-object-json-"));
-    const authDir = getSessionAuthDir(tmp);
-    mkdirSync(authDir, { recursive: true });
-    const authPath = centralAuthPath(tmp, tmp);
     const itemsPath = join(tmp, "items.json");
     writeFileSync(
       itemsPath,
@@ -930,20 +875,14 @@ describe("quest CLI safer rich-text inputs", () => {
     await once(server, "listening");
     const port = (server.address() as AddressInfo).port;
 
-    writeFileSync(
-      authPath,
-      JSON.stringify({ sessionId: "session-file", authToken: "file-token", port, serverId: "test-server-id" }),
-      "utf-8",
-    );
-
     try {
       const result = await runQuest(
         ["complete", "q-1", "--items-file", itemsPath, "--json"],
         {
           ...process.env,
-          COMPANION_SESSION_ID: undefined,
-          COMPANION_AUTH_TOKEN: undefined,
-          COMPANION_PORT: undefined,
+          COMPANION_SESSION_ID: "session-env",
+          COMPANION_AUTH_TOKEN: "env-token",
+          COMPANION_PORT: String(port),
           HOME: tmp,
         },
         tmp,

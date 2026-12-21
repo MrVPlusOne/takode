@@ -1,19 +1,14 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import type { IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { getSessionAuthDir, getSessionAuthPath } from "../shared/session-auth.js";
 
 type JsonObject = Record<string, unknown>;
-
-function centralAuthPath(cwd: string, home?: string, serverId = "test-server-id"): string {
-  return getSessionAuthPath(cwd, serverId, home);
-}
 
 function readJson(req: IncomingMessage): Promise<JsonObject> {
   return new Promise((resolve) => {
@@ -66,9 +61,6 @@ async function runQuest(
 describe("quest CLI completion reminder debrief policy", () => {
   it("reminds normal completion handoffs that final debrief metadata is required", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "quest-complete-debrief-reminder-"));
-    const authDir = getSessionAuthDir(tmp);
-    mkdirSync(authDir, { recursive: true });
-    const authPath = centralAuthPath(tmp, tmp);
 
     const server = createServer(async (req, res) => {
       if (req.method === "POST" && req.url === "/api/quests/q-1/complete") {
@@ -96,17 +88,13 @@ describe("quest CLI completion reminder debrief policy", () => {
     await once(server, "listening");
     const port = (server.address() as AddressInfo).port;
 
-    writeFileSync(
-      authPath,
-      JSON.stringify({ sessionId: "session-file", authToken: "file-token", port, serverId: "test-server-id" }),
-      "utf-8",
-    );
-
     try {
       const result = await runQuest(
         ["complete", "q-1", "--items", "Visual check"],
         {
           ...process.env,
+          COMPANION_AUTH_TOKEN: "env-token",
+          COMPANION_SESSION_ID: "session-env",
           COMPANION_PORT: String(port),
           HOME: tmp,
         },
@@ -125,9 +113,6 @@ describe("quest CLI completion reminder debrief policy", () => {
 
   it("reminds no-code handoffs that zero tracked changes do not relax debrief metadata", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "quest-complete-no-code-debrief-reminder-"));
-    const authDir = getSessionAuthDir(tmp);
-    mkdirSync(authDir, { recursive: true });
-    const authPath = centralAuthPath(tmp, tmp);
     const seenBodies: JsonObject[] = [];
 
     const server = createServer(async (req, res) => {
@@ -156,17 +141,13 @@ describe("quest CLI completion reminder debrief policy", () => {
     await once(server, "listening");
     const port = (server.address() as AddressInfo).port;
 
-    writeFileSync(
-      authPath,
-      JSON.stringify({ sessionId: "session-file", authToken: "file-token", port, serverId: "test-server-id" }),
-      "utf-8",
-    );
-
     try {
       const result = await runQuest(
         ["complete", "q-1", "--items", "Review artifact", "--no-code"],
         {
           ...process.env,
+          COMPANION_AUTH_TOKEN: "env-token",
+          COMPANION_SESSION_ID: "session-env",
           COMPANION_PORT: String(port),
           HOME: tmp,
         },

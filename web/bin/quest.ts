@@ -223,13 +223,9 @@ const jsonOutput = flag("json");
 
 // ─── Companion auth discovery ──────────────────────────────────────────────
 
-/** Discover session credentials from env vars or session-auth file fallback. */
+/** The session's credentials from its environment, or null outside a Takode session. */
 function getCredentials(): CompanionCredentials | null {
-  return discoverQuestCompanionCredentials({
-    cwd: process.cwd(),
-    skipFileDiscovery: !!codexInvocation,
-    fail: die,
-  });
+  return discoverQuestCompanionCredentials();
 }
 
 function getCurrentSessionId(): string | undefined {

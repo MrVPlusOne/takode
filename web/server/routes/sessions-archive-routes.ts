@@ -256,6 +256,7 @@ export function registerSessionsArchiveRoutes(api: Hono, deps: SessionsArchiveRo
     // The session gets a backend again: its history must be in memory, or its new turns could not be saved.
     await loadFullHistory(wsBridge, id);
     launcher.setArchived(id, false);
+    launcher.issueNewSessionAuthToken(id);
     await sessionStore.setArchived(id, false);
     wsBridge.invalidateLeaderThreadTabsForSessionQuestState?.(id);
 

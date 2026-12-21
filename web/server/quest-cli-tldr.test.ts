@@ -8,14 +8,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { getSessionAuthDir, getSessionAuthPath } from "../shared/session-auth.js";
 import { startCliWriteServer } from "./test-fixtures/cli-write-server-harness.js";
 
 type JsonObject = Record<string, unknown>;
-
-function centralAuthPath(cwd: string, home?: string, serverId = "test-server-id"): string {
-  return getSessionAuthPath(cwd, serverId, home);
-}
 
 function readJson(req: IncomingMessage): Promise<JsonObject> {
   return new Promise((resolve) => {
@@ -289,9 +284,6 @@ describe("quest CLI TLDR metadata", () => {
 
   it("sends feedback TLDR metadata and warns when long agent feedback omits it", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "quest-feedback-tldr-"));
-    const authDir = getSessionAuthDir(tmp);
-    mkdirSync(authDir, { recursive: true });
-    const authPath = centralAuthPath(tmp, tmp);
     const payload = "Long agent update. ".repeat(80);
 
     const seenBodies: JsonObject[] = [];
@@ -316,20 +308,14 @@ describe("quest CLI TLDR metadata", () => {
     await once(server, "listening");
     const port = (server.address() as AddressInfo).port;
 
-    writeFileSync(
-      authPath,
-      JSON.stringify({ sessionId: "session-file", authToken: "file-token", port, serverId: "test-server-id" }),
-      "utf-8",
-    );
-
     try {
       const missing = await runQuest(
         ["feedback", "q-1", "--text", payload, "--json"],
         {
           ...process.env,
-          COMPANION_SESSION_ID: undefined,
-          COMPANION_AUTH_TOKEN: undefined,
-          COMPANION_PORT: undefined,
+          COMPANION_SESSION_ID: "session-env",
+          COMPANION_AUTH_TOKEN: "env-token",
+          COMPANION_PORT: String(port),
           HOME: tmp,
         },
         tmp,
@@ -341,9 +327,9 @@ describe("quest CLI TLDR metadata", () => {
         ["feedback", "q-1", "--text", payload, "--tldr", "Short agent update", "--json"],
         {
           ...process.env,
-          COMPANION_SESSION_ID: undefined,
-          COMPANION_AUTH_TOKEN: undefined,
-          COMPANION_PORT: undefined,
+          COMPANION_SESSION_ID: "session-env",
+          COMPANION_AUTH_TOKEN: "env-token",
+          COMPANION_PORT: String(port),
           HOME: tmp,
         },
         tmp,
@@ -359,9 +345,6 @@ describe("quest CLI TLDR metadata", () => {
 
   it("warns when agent feedback TLDR includes likely raw commit bookkeeping", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "quest-feedback-hash-tldr-"));
-    const authDir = getSessionAuthDir(tmp);
-    mkdirSync(authDir, { recursive: true });
-    const authPath = centralAuthPath(tmp, tmp);
     const seenBodies: JsonObject[] = [];
     const server = createServer(async (req, res) => {
       if (req.method === "POST" && req.url === "/api/quests/q-1/feedback") {
@@ -384,20 +367,14 @@ describe("quest CLI TLDR metadata", () => {
     await once(server, "listening");
     const port = (server.address() as AddressInfo).port;
 
-    writeFileSync(
-      authPath,
-      JSON.stringify({ sessionId: "session-file", authToken: "file-token", port, serverId: "test-server-id" }),
-      "utf-8",
-    );
-
     try {
       const result = await runQuest(
         ["feedback", "q-1", "--text", "Port completed.", "--tldr", "Synced commit 5f72a9c to the main repo.", "--json"],
         {
           ...process.env,
-          COMPANION_SESSION_ID: undefined,
-          COMPANION_AUTH_TOKEN: undefined,
-          COMPANION_PORT: undefined,
+          COMPANION_SESSION_ID: "session-env",
+          COMPANION_AUTH_TOKEN: "env-token",
+          COMPANION_PORT: String(port),
           HOME: tmp,
         },
         tmp,

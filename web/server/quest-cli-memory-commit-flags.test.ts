@@ -1,13 +1,12 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { getSessionAuthDir, getSessionAuthPath } from "../shared/session-auth.js";
 
 type JsonObject = Record<string, unknown>;
 
@@ -75,9 +74,6 @@ describe("quest CLI memory commit metadata flags", () => {
 
   it("forwards memory commit SHAs separately from code commit SHAs during HTTP completion", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "quest-complete-memory-commits-http-"));
-    const authDir = getSessionAuthDir(tmp);
-    mkdirSync(authDir, { recursive: true });
-    const authPath = getSessionAuthPath(tmp, "test-server-id", tmp);
     const seenBodies: JsonObject[] = [];
 
     const server = createServer(async (req, res) => {
@@ -108,12 +104,6 @@ describe("quest CLI memory commit metadata flags", () => {
     await once(server, "listening");
     const port = (server.address() as AddressInfo).port;
 
-    writeFileSync(
-      authPath,
-      JSON.stringify({ sessionId: "session-file", authToken: "file-token", port, serverId: "test-server-id" }),
-      "utf-8",
-    );
-
     try {
       const result = await runQuest(
         [
@@ -132,6 +122,8 @@ describe("quest CLI memory commit metadata flags", () => {
         ],
         {
           ...process.env,
+          COMPANION_AUTH_TOKEN: "env-token",
+          COMPANION_SESSION_ID: "session-env",
           COMPANION_PORT: String(port),
           HOME: tmp,
         },

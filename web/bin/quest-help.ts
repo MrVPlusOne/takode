@@ -62,9 +62,6 @@ Environment:
   COMPANION_AUTH_TOKEN  Session auth token (auto-set by Companion)
   COMPANION_PORT        Port of the Takode server, which makes every quest change
 
-Auth fallback:
-  .companion/session-auth.json (or legacy .codex/.claude paths)
-
 Review scopes:
   --verification inbox      done quests in Review Inbox
   --verification reviewed   done quests acknowledged and still under review

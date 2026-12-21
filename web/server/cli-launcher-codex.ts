@@ -1346,6 +1346,9 @@ async function ensureCodexSessionConfig(
     ...providerEnvKeys,
     ...envVars,
   ]);
+  // Codex drops variables named like *KEY*, *SECRET* or *TOKEN* before applying include_only
+  // unless this is on (its default today); the session's own COMPANION_AUTH_TOKEN must reach its shells.
+  next = upsertBooleanSettingInSection(next, "[shell_environment_policy]", "ignore_default_excludes", true);
   const modelId = options?.model || readTopLevelStringSetting(next, "model");
   const leaderLaunch = options?.leaderLaunch ?? !options?.nonLeaderAutoCompactThresholdPercent;
   const desiredContextCapacity = coercePositiveNumber(options?.codexContextCapacityTokens);

@@ -187,6 +187,7 @@ function createMockLauncher() {
     listSessions: vi.fn(() => []),
     getSession: vi.fn(),
     setArchived: vi.fn(),
+    issueNewSessionAuthToken: vi.fn(),
     setWorktreeCleanupState: vi.fn(),
     updateWorktree: vi.fn(),
     removeSession: vi.fn(),
@@ -798,6 +799,8 @@ describe("POST /api/sessions/:id/archive", () => {
     expect(launcher.setArchived.mock.invocationCallOrder[reviewerArchiveFalseCall]).toBeGreaterThan(
       launcher.kill.mock.invocationCallOrder[reviewerKillCall],
     );
+    // A rolled-back archive leaves the reviewer's process running; it keeps its token.
+    expect(launcher.issueNewSessionAuthToken).not.toHaveBeenCalled();
     expect(sessionStore.setArchived).not.toHaveBeenCalledWith("reviewer-1", true);
     expect(bridge.broadcastGlobal).not.toHaveBeenCalledWith(
       expect.objectContaining({ type: "session_archived", session_id: "reviewer-1" }),

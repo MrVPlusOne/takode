@@ -44,7 +44,6 @@ const LOCAL_READ_FALLBACK =
 const CODEX_QUEST_WORKER =
   "The server's own Codex Quest command worker writes the store directly; other quest reads fall back here only " +
   "when no server answers on the server's own machine, never on a remote host";
-const SESSION_CREDENTIALS = "Session credentials the server wrote on this machine: identity, not configuration";
 const SERVER_LAUNCHER = "Starts and manages the Takode server on this machine; it is not run for another coordinator";
 const LATENCY_LOGS = "Latency logs of commands run on this machine (diagnostics)";
 const LANDING_RUNNERS =
@@ -71,9 +70,6 @@ const INVENTORY: Record<string, string> = {
   "bin/quest-ownership-command.ts -> server/quest-store.ts": CODEX_QUEST_WORKER,
   "bin/quest-ownership-command.ts -> server/session-names.ts": CODEX_QUEST_WORKER,
   "bin/quest-status-mutation.ts -> server/quest-store.ts": CODEX_QUEST_WORKER,
-  "bin/quest-companion-credentials.ts: session-auth.json": SESSION_CREDENTIALS,
-  "bin/quest-help.ts: session-auth.json": SESSION_CREDENTIALS,
-  "bin/takode-core.ts: session-auth.json": SESSION_CREDENTIALS,
   "bin/quest-codex-rpc.ts -> server/codex-sidecar-auth.ts":
     "Credentials for the Takode server on this machine, used by a standalone Codex task",
   "bin/takode-sidecar-client.ts: integrations":

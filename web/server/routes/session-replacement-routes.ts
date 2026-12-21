@@ -298,6 +298,7 @@ async function restoreReplacedWorker(
     });
     await loadFullHistory(deps.wsBridge, worker.sessionId);
     deps.launcher.setArchived(worker.sessionId, false);
+    deps.launcher.issueNewSessionAuthToken(worker.sessionId);
     await deps.sessionStore.setArchived(worker.sessionId, false);
     const relaunch = await deps.launcher.relaunch(worker.sessionId);
     return { oldSessionRestored: relaunch.ok, relaunch };

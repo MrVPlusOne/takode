@@ -1,14 +1,7 @@
-import { readFileSync, readdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { resolve } from "node:path";
 import type { CodexMultiAgentVersion } from "../shared/codex-multi-agent-version.ts";
 import type { CodexContextWindowDiagnostics } from "../server/codex-context-types.ts";
-import {
-  getSessionAuthDir,
-  getSessionAuthFilePrefixes,
-  parseSessionAuthFileData,
-  type SessionAuthFileData,
-} from "../shared/session-auth.ts";
 
 const DEFAULT_PORT = 3456;
 export const DEFAULT_CODEX_MODEL = "gpt-5.4";
@@ -30,141 +23,6 @@ export function getRequestedPort(argv: string[]): number | undefined {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 }
 
-function readSessionAuthFile(path: string): SessionAuthFileData | null {
-  try {
-    return parseSessionAuthFileData(JSON.parse(readFileSync(path, "utf-8")));
-  } catch {
-    return null;
-  }
-}
-
-function dedupeSessionAuthCandidates(candidates: SessionAuthFileData[]): SessionAuthFileData[] {
-  const seen = new Set<string>();
-  const deduped: SessionAuthFileData[] = [];
-  for (const candidate of candidates) {
-    const key = [candidate.serverId || "", candidate.sessionId, candidate.authToken, candidate.port ?? ""].join("\0");
-    if (seen.has(key)) continue;
-    seen.add(key);
-    deduped.push(candidate);
-  }
-  return deduped;
-}
-
-function getScopedSessionAuthFileData(argv: string[]): SessionAuthFileData | null {
-  const authDir = getSessionAuthDir();
-  const cwdCandidates = (() => {
-    const candidates: string[] = [];
-    let current = resolve(process.cwd());
-    while (true) {
-      candidates.push(current);
-      const parent = dirname(current);
-      if (parent === current) break;
-      current = parent;
-    }
-    return candidates;
-  })();
-
-  let fileNames: string[];
-  try {
-    fileNames = readdirSync(authDir);
-  } catch {
-    return null;
-  }
-
-  const candidates = (() => {
-    for (const cwd of cwdCandidates) {
-      const prefixes = getSessionAuthFilePrefixes(cwd).map((prefix) => `${prefix}-`);
-      const matches = fileNames
-        .filter((name) => name.endsWith(".json") && prefixes.some((prefix) => name.startsWith(prefix)))
-        .map((name) => readSessionAuthFile(`${authDir}/${name}`))
-        .filter((value): value is SessionAuthFileData => value !== null);
-      if (matches.length > 0) return matches;
-    }
-    return [];
-  })();
-  const uniqueCandidates = dedupeSessionAuthCandidates(candidates);
-
-  if (uniqueCandidates.length === 0) return null;
-
-  const envServerId = process.env.COMPANION_SERVER_ID?.trim();
-  if (envServerId) {
-    const serverMatches = uniqueCandidates.filter((candidate) => candidate.serverId === envServerId);
-    if (serverMatches.length === 1) return serverMatches[0];
-    if (serverMatches.length > 1) {
-      err(
-        `Multiple Companion auth contexts matched server ${envServerId} for ${process.cwd()}. Refusing to guess which server to use.`,
-      );
-    }
-  }
-
-  const envSessionId = process.env.COMPANION_SESSION_ID?.trim();
-  if (envSessionId) {
-    const sessionMatches = uniqueCandidates.filter((candidate) => candidate.sessionId === envSessionId);
-    if (sessionMatches.length === 1) return sessionMatches[0];
-    if (sessionMatches.length > 1) {
-      err(
-        `Multiple Companion auth contexts matched session ${envSessionId} for ${process.cwd()}. Refusing to guess which server to use.`,
-      );
-    }
-  }
-
-  const envPreferredPort = [process.env.TAKODE_API_PORT, process.env.COMPANION_PORT]
-    .map((value) => Number(value))
-    .find((value) => Number.isFinite(value) && value > 0);
-  if (envPreferredPort) {
-    const portMatches = uniqueCandidates.filter((candidate) => candidate.port === envPreferredPort);
-    if (portMatches.length === 1) return portMatches[0];
-    if (portMatches.length > 1) {
-      err(
-        `Multiple Companion auth contexts matched port ${envPreferredPort} for ${process.cwd()}. Refusing to guess which server to use.`,
-      );
-    }
-  }
-
-  const explicitPort = getRequestedPort(argv);
-  if (explicitPort && uniqueCandidates.length > 1) {
-    const portMatches = uniqueCandidates.filter((candidate) => candidate.port === explicitPort);
-    if (portMatches.length === 0) {
-      err(
-        `No Companion auth context matched port ${explicitPort} for ${process.cwd()}. Refusing to guess which server to use.`,
-      );
-    }
-    if (portMatches.length === 1) return portMatches[0];
-    err(
-      `Multiple Companion auth contexts matched port ${explicitPort} for ${process.cwd()}. Refusing to guess which server to use.`,
-    );
-  }
-
-  if (uniqueCandidates.length === 1) return uniqueCandidates[0];
-
-  err(
-    `Multiple Companion auth contexts were found for ${process.cwd()}. Refusing to guess which server to use. Relaunch this session to restore COMPANION_* env vars, or rerun with --port <server-port>.`,
-  );
-}
-
-export function getSessionAuthFileData(argv: string[] = process.argv.slice(2)): SessionAuthFileData | null {
-  const scoped = getScopedSessionAuthFileData(argv);
-  if (scoped) return scoped;
-
-  const authDir = getSessionAuthDir();
-  for (const prefix of getSessionAuthFilePrefixes(process.cwd())) {
-    const legacyCentral = readSessionAuthFile(`${authDir}/${prefix}.json`);
-    if (legacyCentral) return legacyCentral;
-  }
-
-  // Legacy fallback: auth files in the user's repo (for backwards compatibility)
-  const legacyCandidates = [
-    `${process.cwd()}/.companion/session-auth.json`,
-    `${process.cwd()}/.codex/session-auth.json`,
-    `${process.cwd()}/.claude/session-auth.json`,
-  ];
-  for (const authFile of legacyCandidates) {
-    const data = readSessionAuthFile(authFile);
-    if (data) return data;
-  }
-  return null;
-}
-
 // ─── Port discovery (same pattern as ctl.ts) ────────────────────────────────
 
 export function getPort(argv: string[]): number {
@@ -179,8 +37,6 @@ export function getPort(argv: string[]): number {
     const p = Number(process.env.COMPANION_PORT);
     if (!Number.isNaN(p) && p > 0) return p;
   }
-  const authFile = getSessionAuthFileData(argv);
-  if (authFile?.port) return authFile.port;
   return DEFAULT_PORT;
 }
 
@@ -205,18 +61,16 @@ export function stripGlobalFlags(argv: string[]): string[] {
 
 // ─── Credential discovery ───────────────────────────────────────────────────
 
-/** Discover session credentials from env vars or session-auth file fallback. */
+/**
+ * The session's credentials from the environment Takode gives every session
+ * process, or null outside a session. Identity is never inferred from saved
+ * files or the working folder, so a process cannot act as a session it was not
+ * started by.
+ */
 export function getCredentials(): { sessionId: string; authToken: string } | null {
   const sessionId = process.env.COMPANION_SESSION_ID;
   const authToken = process.env.COMPANION_AUTH_TOKEN;
-  if (sessionId && authToken) return { sessionId, authToken };
-
-  // Fallback: read session-auth from workspace metadata files.
-  const data = getSessionAuthFileData();
-  if (data) {
-    return { sessionId: data.sessionId, authToken: data.authToken };
-  }
-  return null;
+  return sessionId && authToken ? { sessionId, authToken } : null;
 }
 
 export function getCallerSessionId(): string {

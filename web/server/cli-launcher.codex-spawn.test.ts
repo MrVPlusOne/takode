@@ -231,6 +231,8 @@ describe("Codex spawn preparation", () => {
         "",
         "[shell_environment_policy]",
         'inherit = "core"',
+        // Would drop COMPANION_AUTH_TOKEN (a *TOKEN* name) before include_only applies.
+        "ignore_default_excludes = false",
         "include_only = [",
         '    "PATH",',
         '    "HOME",',
@@ -268,6 +270,8 @@ describe("Codex spawn preparation", () => {
     expect(updatedConfig).toContain('"COMPANION_PORT"');
     expect(updatedConfig).toContain('"TAKODE_ROLE"');
     expect(updatedConfig).toContain('"TAKODE_API_PORT"');
+    expect(updatedConfig).toContain("ignore_default_excludes = true");
+    expect(updatedConfig).not.toContain("ignore_default_excludes = false");
   });
 
   it("persists the launch-resolved Codex context diagnostics on session info", async () => {

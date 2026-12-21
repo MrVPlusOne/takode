@@ -3,7 +3,7 @@ import { buildScribeInstructions } from "./scribe-brief.js";
 import { terminateKnownProcess } from "./cli-launcher-termination.js";
 import { recordCodexProcessTermination } from "./codex-close-diagnostics.js";
 import { randomUUID, createHash } from "node:crypto";
-import { mkdir, access, writeFile } from "node:fs/promises";
+import { access } from "node:fs/promises";
 
 import type { Subprocess } from "bun";
 import type { SessionStore } from "./session-store.js";
@@ -54,7 +54,7 @@ import { type CodexTokenRefreshNoiseState } from "./cli-stream-log-classifier.js
 import { formatStreamTailForError, pipeLauncherStream } from "./cli-launcher-streams.js";
 import { sessionTag } from "./session-tag.js";
 import type { HerdChangeEvent, HerdSessionsResponse } from "../shared/herd-types.js";
-import { getSessionAuthDir, getSessionAuthPath } from "../shared/session-auth.js";
+import { removeSessionAuthFiles } from "./session-auth-files.js";
 import type { SdkSessionInfo } from "./session-info.js";
 import { launchAntigravity, withUserInstructions } from "./cli-launcher-antigravity.js";
 import { recordAntigravityInstructions } from "./instruction-change-notice.js";
@@ -501,11 +501,27 @@ export class CliLauncher {
     };
   }
 
-  /** Get the auth token for a session, generating one for legacy sessions if missing. */
+  /**
+   * Get the auth token for a session, generating one for legacy sessions if missing.
+   * Archived sessions have none: whatever still holds an archived session's token
+   * (leftover background commands, copies of its environment) cannot act as it.
+   */
   getSessionAuthToken(sessionId: string): string | undefined {
     const info = this.sessions.get(sessionId);
-    if (!info) return undefined;
+    if (!info || info.archived) return undefined;
     return this.ensureSessionAuthToken(info);
+  }
+
+  /**
+   * Give a session coming back from the archive a new auth token, so what held the old one
+   * stays locked out. Archiving itself keeps the token: an archive that fails and rolls back
+   * leaves the session's process running, and it must still be able to authenticate.
+   */
+  issueNewSessionAuthToken(sessionId: string): void {
+    const info = this.sessions.get(sessionId);
+    if (!info) return;
+    info.sessionAuthToken = randomUUID();
+    this.persistState();
   }
 
   /** Verify a session auth token for privileged API operations. */
@@ -548,6 +564,9 @@ export class CliLauncher {
    */
   async restoreFromDisk(): Promise<number> {
     if (!this.store) return 0;
+    removeSessionAuthFiles(this.serverId).catch((error) =>
+      console.warn("[cli-launcher] Failed to delete saved session token files:", error),
+    );
     const data = await this.store.loadLauncher<SdkSessionInfo[]>();
     if (!data || !Array.isArray(data)) return 0;
     const sessionNumberFloor = await this.store.loadSessionNumberFloor();
@@ -809,9 +828,6 @@ export class CliLauncher {
       info.sessionNum = this.assignSessionNum(sessionId);
     }
 
-    // Server-issued token for authenticating privileged REST requests.
-    const sessionAuthToken = this.ensureSessionAuthToken(info);
-
     // Always inject companion identity/auth vars so agents can identify and authenticate themselves.
     let launchEnv = options.env;
     if (options.envSlug && this.envResolver) {
@@ -834,10 +850,6 @@ export class CliLauncher {
       codexMultiAgentVersion: info.codexMultiAgentVersion,
       env: envWithSessionId,
     };
-
-    // Write session-auth file so takode/quest CLIs can authenticate when env vars are missing
-    // (e.g., after CLI relaunch). Fire-and-forget — non-blocking.
-    this.writeSessionAuthFile(cwd, sessionId, sessionAuthToken, this.port).catch(() => {});
 
     switch (backendType) {
       case "codex":
@@ -1891,22 +1903,6 @@ export class CliLauncher {
     this.sessionEnvs.delete(sessionId);
     knownSessionNums.delete(sessionId);
     this.persistState();
-  }
-
-  /**
-   * Write a session-auth file to ~/.companion/session-auth/.
-   * Keyed by cwd hash + server id so multiple Companion instances sharing
-   * the same repo/worktree do not overwrite each other's auth context.
-   */
-  private async writeSessionAuthFile(cwd: string, sessionId: string, authToken: string, port: number): Promise<void> {
-    const authFilePath = getSessionAuthPath(cwd, this.serverId);
-    try {
-      await mkdir(getSessionAuthDir(), { recursive: true });
-      const data = JSON.stringify({ sessionId, authToken, port, serverId: this.serverId }, null, 2);
-      await writeFile(authFilePath, data, { mode: 0o600 });
-    } catch (err) {
-      console.warn(`[cli-launcher] Failed to write session-auth file to ${authFilePath}:`, err);
-    }
   }
 
   /**

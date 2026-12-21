@@ -7,14 +7,8 @@ import { fileURLToPath } from "node:url";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { getSessionAuthDir, getSessionAuthPath } from "../shared/session-auth.js";
 
 type JsonObject = Record<string, unknown>;
-
-/** Compute centralized auth path — must match getSessionAuthPath() in cli-launcher.ts */
-function centralAuthPath(cwd: string, home: string, serverId = "test-server-id"): string {
-  return getSessionAuthPath(cwd, serverId, home);
-}
 
 function readJson(req: IncomingMessage): Promise<JsonObject> {
   return new Promise((resolve) => {

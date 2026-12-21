@@ -35,7 +35,7 @@ managing sessions/settings, and orchestrating/working quests.
 1. User runs `companion ...` / `takode ...` / `quest ...`.
 2. `cli.ts` is the top-level dispatcher for Takode runtime commands.
 3. Management/orchestration commands call server APIs on `localhost`.
-4. Takode/Quest commands use session auth context from env vars or `~/.companion/session-auth/`.
+4. Takode/Quest commands take their session identity only from the env vars Takode gives session processes.
 
 ## Notes
 
@@ -59,10 +59,10 @@ managing sessions/settings, and orchestrating/working quests.
 
 ## Auth and environment conventions
 
-- Session auth is read from env (`COMPANION_SESSION_ID`, `COMPANION_AUTH_TOKEN`) or
-  centralized auth files at `~/.companion/session-auth/<cwd-hash>-<server-id>.json`.
-- If multiple Companion instances share the same cwd, the CLI fails closed instead of
-  guessing which server namespace to use.
+- Session auth is read only from env (`COMPANION_SESSION_ID`, `COMPANION_AUTH_TOKEN`),
+  which Takode sets for every session process and its children. Nothing infers a session
+  from saved files or the working folder, so a process outside a session (a plain terminal,
+  a login shell) cannot act as one. Archived sessions' tokens are revoked.
 - Port defaults to `3456` unless overridden by `--port` or env.
 - Most commands assume a local Takode server is available on `localhost`.
 
