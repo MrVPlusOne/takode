@@ -79,9 +79,7 @@ describe("skill source payload validation", () => {
     const installedDir = join(installation.installedAgentsHome, slug);
     expect((await lstat(installedDir)).isSymbolicLink()).toBe(true);
     expect(await readlink(installedDir)).toBe(canonicalDir);
-    expect(await readFile(join(installedDir, "SKILL.md"), "utf-8")).toContain(
-      "One fresh reply may make one exact substitution",
-    );
+    expect(await readFile(join(installedDir, "SKILL.md"), "utf-8")).toBe(canonicalContent);
   });
 
   it("fails over for missing, blank, malformed, non-file, and broken agent payloads", async () => {

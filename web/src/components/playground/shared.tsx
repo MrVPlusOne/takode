@@ -1443,7 +1443,7 @@ export function PlaygroundLeaderKickoffEventMessage() {
     content: [
       "[System] You are a leader session. Your job is to coordinate worker sessions through the phase-based Quest Journey lifecycle.",
       "",
-      "**On startup**: The required leader skill contents are included immediately after this kickoff message. Do not reread those mandatory leader skills via tool calls unless checking freshness or debugging.",
+      "**On startup**: The core of the required leader skills is included immediately after this kickoff message. Use it as your source of truth and do not reread it.",
     ].join("\n"),
     timestamp: Date.now() - 12_000,
     agentSource: {
@@ -1463,7 +1463,7 @@ export function PlaygroundLeaderSkillPreloadEventMessage() {
     content: [
       `Required leader skill preloaded: ${skillName}`,
       "",
-      "Use this content as already-loaded leader context. Do not reread this mandatory skill via tool calls unless checking freshness or debugging.",
+      "Use this content as already-loaded leader context and do not reread it.",
       "",
       "---",
       "name: takode-orchestration",

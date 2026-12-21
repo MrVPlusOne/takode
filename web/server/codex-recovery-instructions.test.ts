@@ -4,7 +4,7 @@ import { LEADER_SKILL_PRELOAD_MANIFEST, type LeaderSkillPreloadBundle } from "./
 import { configureCodexDeveloperInstructions } from "./codex-adapter-initialization.js";
 
 describe("native recovery instruction context", () => {
-  it("configures complete mandatory skills once before thread startup without another model input", async () => {
+  it("configures the core of the mandatory skills once before thread startup without another model input", async () => {
     // Exercise actual manifest assembly and the existing native config path.
     const context = await buildCodexRecoveryInstructions("existing instructions", "leader", "session");
     for (const { skillName } of LEADER_SKILL_PRELOAD_MANIFEST) {

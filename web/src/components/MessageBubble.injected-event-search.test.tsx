@@ -243,7 +243,7 @@ describe("MessageBubble injected event search highlighting", () => {
       content: [
         `Required leader skill preloaded: ${skillName}`,
         "",
-        "Use this content as already-loaded leader context. Do not reread this mandatory skill via tool calls unless checking freshness or debugging.",
+        "Use this content as already-loaded leader context and do not reread it.",
         "",
         "Questmaster docs body",
       ].join("\n"),

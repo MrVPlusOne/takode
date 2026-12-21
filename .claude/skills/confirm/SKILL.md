@@ -43,7 +43,7 @@ Deliver the confirmation through a notification instead of chat text that preced
 
 - Run `takode notify needs-input "<brief summary>" --context-file -` with the full two-section confirmation as the context (quoted heredoc) and the confirmation as its question. Takode shows the context right before the question card; do not repeat it in chat. Leaders add `--answers uN` for the user message being confirmed.
 - Keep the notification summary short and specific to the decision or confirmation needed.
-- Include suggested replies for each question or confirmation under the `takode-orchestration` notification rule.
+- Include suggested replies for each question or confirmation, as the User notifications rules in your instructions describe.
 - Do not use suggested answers instead of writing the full confirmation context and questions.
 - Do not add a final one-sentence confirmation prompt such as `Please confirm or correct.`
 - Do not add a horizontal divider for a final confirmation sentence.

@@ -32,7 +32,7 @@ export const LEGACY_STANDARD_COMPACTION_RECOVERY_PROMPT = `${STANDARD_COMPACTION
 
 export function getLeaderContextRecoveryInstructions(sessionRef: string): string {
   void sessionRef;
-  return `1. Use the required leader skills already loaded with your session context. Do not reread mandatory leader skills via tool calls unless checking freshness or debugging.
+  return `1. Use the required leader skills already loaded with your session context, and do not reread them unless checking freshness or debugging. Read a skill in full only for a section its preload left out.
 2. Use the compacted memory summary as your first recovery signal, then decide the appropriate Takode, quest, board, and memory inspection path for the current situation.
 3. Key rules:
    - Treat the compacted memory summary as evidence, not as proof that every active request, phase, or user decision is fully recovered
@@ -59,7 +59,7 @@ export function getLeaderRecycleRecoveryInstructions(
 
 Start from the preloaded core orchestration context:
 - The required leader skills are already loaded with your session context. Use that context as your source of truth.
-- Do not reread mandatory leader skills via tool calls unless checking freshness or debugging.
+- Do not reread them unless checking freshness or debugging; read a skill in full only for a section its preload left out.
 - Invoke /leader-dispatch only before choosing workers or dispatching work.
 
 Recover the interrupted session state:

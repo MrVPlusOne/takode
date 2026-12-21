@@ -9,7 +9,10 @@ import { getSettings } from "./settings-manager.js";
 export interface LeaderSkillPreloadFile {
   repoPath: string;
   sourcePath: string;
+  /** What the preload delivers: the source without its omitted sections. */
   content: string;
+  /** Headings of the sections left out, in source order. */
+  omittedSections: string[];
 }
 
 export interface LeaderSkillPreloadBundle {
@@ -26,6 +29,12 @@ interface LeaderSkillPreloadManifestEntry {
   files: string[];
   /** A generated skill is a template: its files become what the skill installer writes. */
   generated?: "quest";
+  /**
+   * Headings (without `#`) of reference sections left out of the preload, each with its subsections.
+   * Leaders reload the preload after every compaction, so only the core stays in it: command
+   * reference that `--help` also gives, and guidance for workers. The preload names what it left out.
+   */
+  omitSections?: string[];
 }
 
 export interface LeaderSkillPreloadBuildOptions {
@@ -42,6 +51,27 @@ export const LEADER_SKILL_PRELOAD_MANIFEST: readonly LeaderSkillPreloadManifestE
     skillName: "takode-orchestration",
     source: "repo:.claude/skills/takode-orchestration",
     files: [".claude/skills/takode-orchestration/SKILL.md"],
+    omitSections: [
+      "`takode list [--herd] [--active] [--all] [--json]`",
+      "`takode search <query> [--all] [--json]`",
+      "`takode activity [--since <time>] [--until <time>] [--space <names>|all] [--full] [--json]`",
+      "`takode info <session> [--json] [--details | --include <fields>]`",
+      "`takode tasks <session> [--json]`",
+      "`takode scan <session> [--from N] [--until N] [--count N] [--json]`",
+      "`takode peek <session> [--from N] [--until N] [--count N] [--turn N] [--task N] [--detail --turns N] [--json]`",
+      "`takode read <session> <msg-id> [--offset N] [--limit N] [--json]`",
+      "`takode grep <session> <pattern> [--type user|assistant|result] [--count N] [--json]`",
+      "`takode export <session> <path>`",
+      "`takode notify <category> <summary> [--suggest <answer>]...`",
+      "`takode notify needs-input <summary> [--context <markdown> | --context-file <path|->] [--answers <u1,u2>] --question <prompt> [--suggest <answer>]... [--question <prompt> ...]`",
+      "`takode phases [--json]`",
+      "`takode pending <session>`",
+      "`takode reconnect <session...>` / `takode reconnect --all`",
+      "`takode herd <session> [<session> ...]`",
+      "`takode rename <session> <name>`",
+      "Session Identification",
+      "Session Naming",
+    ],
   },
   {
     skillName: "leader-dispatch",
@@ -63,6 +93,22 @@ export const LEADER_SKILL_PRELOAD_MANIFEST: readonly LeaderSkillPreloadManifestE
     source: "generated:quest-skill-docs",
     files: ["web/server/templates/quest-skill-docs.md"],
     generated: "quest",
+    omitSections: [
+      "Quests vs Personal To-dos vs Built-in TodoWrite",
+      "Required `/quest-design` before quest creation or refinement",
+      "Commands (Quick Reference)",
+      "⚠️ Important: Flag Names",
+      "Quest Link Guidance",
+      "Delivery Commit Chips",
+      "File Link Guidance",
+      "Quest Journey Phase Documentation",
+      "Complete Flag Reference",
+      "Usage Examples",
+      "When assigned a quest",
+      "Environment",
+      "On-demand Memory and completion details",
+      "Status flow and transition guidelines",
+    ],
   },
 ];
 
@@ -78,12 +124,9 @@ export async function buildLeaderSkillPreloadBundles(
         entry.files.map(async (repoPath) => {
           const sourcePath = join(packageRoot, repoPath);
           const template = await read(sourcePath, "utf-8");
-          const content = entry.generated === "quest" ? renderQuestSkillTemplate(template, { questQuizzes }) : template;
-          return {
-            repoPath,
-            sourcePath,
-            content,
-          };
+          const source = entry.generated === "quest" ? renderQuestSkillTemplate(template, { questQuizzes }) : template;
+          const { content, omittedSections } = omitMarkdownSections(source, entry.omitSections ?? []);
+          return { repoPath, sourcePath, content, omittedSections };
         }),
       );
       return {
@@ -107,7 +150,7 @@ export function buildLeaderPreloadDeliveryContent(
   if (bundles.length === 0) return primaryMessage;
   return [
     primaryMessage,
-    "The following required leader skill contents are included as startup/recovery context. Use them as already-loaded context. Do not reread these mandatory leader skills via tool calls unless checking freshness or debugging.",
+    "The following required leader skill contents are included as startup/recovery context. Use them as already-loaded context and do not reread them unless checking freshness or debugging. Each skill ends with the sections it left out; read that skill in full when you need one of them.",
     ...bundles.map((bundle) => bundle.content),
   ].join("\n\n");
 }
@@ -121,13 +164,66 @@ export function buildLeaderSkillPreloadHistoryFollowUps(
   }));
 }
 
+/**
+ * Remove the sections whose heading text is in `headings`, each with its subsections: everything up to
+ * the next heading of the same or a higher level. Lines inside fenced code blocks are never headings.
+ * A heading the source lacks removes nothing, so a renamed section stays preloaded rather than vanishing;
+ * the manifest test catches the rename.
+ */
+export function omitMarkdownSections(
+  markdown: string,
+  headings: readonly string[],
+): { content: string; omittedSections: string[] } {
+  const wanted = new Set(headings);
+  const omittedSections: string[] = [];
+  const kept: string[] = [];
+  // The open code fence, if any: a closing fence needs the same character and at least its length (CommonMark).
+  let fence: { char: string; length: number } | null = null;
+  let omitLevel: number | null = null;
+  for (const line of markdown.split("\n")) {
+    const fenceMatch = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    let heading: RegExpExecArray | null = null;
+    if (fence) {
+      const run = fenceMatch?.[1];
+      if (run && run[0] === fence.char && run.length >= fence.length && !fenceMatch![2]!.trim()) fence = null;
+    } else if (fenceMatch && !(fenceMatch[1]![0] === "`" && fenceMatch[2]!.includes("`"))) {
+      fence = { char: fenceMatch[1]![0]!, length: fenceMatch[1]!.length };
+    } else {
+      heading = /^ {0,3}(#{1,6})\s+(.*?)\s*$/.exec(line);
+    }
+    if (heading) {
+      const level = heading[1]!.length;
+      if (omitLevel !== null && level <= omitLevel) omitLevel = null;
+      if (omitLevel === null && wanted.has(heading[2]!)) {
+        omitLevel = level;
+        omittedSections.push(heading[2]!);
+      }
+    }
+    if (omitLevel === null) kept.push(line);
+  }
+  return { content: kept.join("\n"), omittedSections };
+}
+
+/** A command heading such as "`takode scan <session> [--from N]`" is listed by its command words alone. */
+function omittedSectionLabel(heading: string): string {
+  const command = /^`([a-z][\w-]*(?: [a-z][\w-]*)*)/.exec(heading);
+  return command ? `\`${command[1]}\`` : heading;
+}
+
 function renderLeaderSkillPreloadBundle(skillName: string, files: readonly LeaderSkillPreloadFile[]): string {
+  const omitted = [...new Set(files.flatMap((file) => file.omittedSections.map(omittedSectionLabel)))];
   return [
     `Required leader skill preloaded: ${skillName}`,
     "",
-    "Use this content as already-loaded leader context. Do not reread this mandatory skill via tool calls unless checking freshness or debugging.",
+    "Use this content as already-loaded leader context and do not reread it unless checking freshness or debugging.",
     "",
     ...files.map((file) => file.content.trimEnd()),
+    ...(omitted.length > 0
+      ? [
+          "",
+          `Left out of this preload (mostly command reference and worker guidance; read the full \`${skillName}\` skill when you need one): ${omitted.join("; ")}.`,
+        ]
+      : []),
   ]
     .join("\n")
     .trimEnd();

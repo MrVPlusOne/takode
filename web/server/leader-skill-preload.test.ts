@@ -5,6 +5,7 @@ import {
   buildLeaderSkillPreloadBundles,
   buildLeaderSkillPreloadHistoryFollowUps,
   LEADER_SKILL_PRELOAD_MANIFEST,
+  omitMarkdownSections,
 } from "./leader-skill-preload.js";
 import {
   isLeaderSkillPreloadSourceId,
@@ -45,21 +46,99 @@ describe("leader skill preload builder", () => {
     expect(isLeaderSkillPreloadSourceId(orchestration.agentSource.sessionId)).toBe(true);
   });
 
-  it("loads each canonical skill source into the actual preload bundle", async () => {
+  it.each([
+    false,
+    true,
+  ])("loads each canonical skill source into the actual preload bundle, minus its omitted sections (quizzes %s)", async (questQuizzes) => {
     // Real-source integration catches a stale/wrong source or dropped content.
     // Editing a skill's prose does not require a second copy in this test.
-    // The generated quest skill arrives rendered, as the installer writes it.
-    const bundles = await buildLeaderSkillPreloadBundles({ questQuizzes: false });
+    // The generated quest skill arrives rendered, as the installer writes it, for both settings,
+    // since the Quest Quizzes setting adds and removes sections.
+    const bundles = await buildLeaderSkillPreloadBundles({ questQuizzes });
     for (const bundle of bundles) {
       const entry = LEADER_SKILL_PRELOAD_MANIFEST.find((item) => item.skillName === bundle.skillName)!;
       expect(bundle.files.map((file) => file.repoPath)).toEqual(entry.files);
       for (const file of bundle.files) {
         const source = await readFile(new URL(`../../${file.repoPath}`, import.meta.url), "utf-8");
-        const canonical = entry.generated ? renderQuestSkillTemplate(source, { questQuizzes: false }) : source;
-        expect(file.content).toBe(canonical);
-        expect(bundle.content).toContain(canonical.trimEnd());
+        const canonical = entry.generated ? renderQuestSkillTemplate(source, { questQuizzes }) : source;
+        const expected = omitMarkdownSections(canonical, entry.omitSections ?? []);
+        expect(file.content).toBe(expected.content);
+        expect(bundle.content).toContain(expected.content.trimEnd());
+        // A renamed or deleted heading would silently stay preloaded (or the manifest would go stale),
+        // so every omitted heading must still name exactly one section of its source.
+        expect([...file.omittedSections].sort()).toEqual([...(entry.omitSections ?? [])].sort());
       }
+      // The preload must tell the leader what it left out, or the left-out guidance is unreachable.
+      if (entry.omitSections?.length) expect(bundle.content).toMatch(/\nLeft out of this preload \(.*\): .+\.$/);
+      else expect(bundle.content).not.toContain("Left out of this preload");
     }
+  });
+
+  it("omits whole sections with their subsections, ignoring headings inside code fences", () => {
+    const markdown = [
+      "# Skill",
+      "intro",
+      "## Keep A",
+      "a",
+      "## Drop",
+      "dropped",
+      "```bash",
+      "# a shell comment, not a heading",
+      "## still inside the fence",
+      "```",
+      "### Drop child",
+      "child",
+      "## Keep B",
+      "b",
+      "### `tool cmd <arg> [--flag]`",
+      "cmd docs",
+    ].join("\n");
+
+    const result = omitMarkdownSections(markdown, ["Drop", "`tool cmd <arg> [--flag]`", "Missing heading"]);
+
+    expect(result.content).toBe(["# Skill", "intro", "## Keep A", "a", "## Keep B", "b"].join("\n"));
+    // A heading the source lacks removes nothing and is not reported as omitted.
+    expect(result.omittedSections).toEqual(["Drop", "`tool cmd <arg> [--flag]`"]);
+  });
+
+  it("closes a code fence only with a fence of the same kind and at least its length", () => {
+    // A four-backtick fence often wraps a three-backtick example; its inner fences and shell
+    // comments must neither end the outer fence nor read as headings.
+    const markdown = [
+      "## Drop",
+      "````markdown",
+      "```bash",
+      "# comment inside the example",
+      "```",
+      "## Not a heading: still inside the four-backtick fence",
+      "````",
+      "dropped tail",
+      "~~~",
+      "## Keep inside tildes is not a heading either",
+      "```",
+      "~~~",
+      "## Keep",
+      "kept",
+    ].join("\n");
+
+    const result = omitMarkdownSections(markdown, ["Drop", "Keep inside tildes is not a heading either"]);
+
+    expect(result.content).toBe(["## Keep", "kept"].join("\n"));
+    expect(result.omittedSections).toEqual(["Drop"]);
+  });
+
+  it("lists omitted command sections by their command words", async () => {
+    const readFile = vi.fn(async (path: string) =>
+      path.endsWith("takode-orchestration/SKILL.md")
+        ? "# T\ncore\n### `takode list [--herd] [--active] [--all] [--json]`\nlist docs\n## Session Naming\nnames\n"
+        : `content for ${path}`,
+    );
+    const bundles = await buildLeaderSkillPreloadBundles({ packageRoot: "/repo", readFile, questQuizzes: false });
+    const orchestration = bundles.find((bundle) => bundle.skillName === "takode-orchestration")!;
+
+    expect(orchestration.content).toContain("core");
+    expect(orchestration.content).not.toContain("list docs");
+    expect(orchestration.content).toContain("skill when you need one): `takode list`; Session Naming.");
   });
 
   it("keeps visible preload events separate while model delivery is atomic", async () => {

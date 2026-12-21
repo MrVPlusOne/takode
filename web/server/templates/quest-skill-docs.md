@@ -576,6 +576,8 @@ quest cancel q-5 --notes-file /tmp/quest-closeout.txt
 ```
 
 <!-- if quest-quizzes -->
+## Quest quizzes
+
 Quest quizzes are optional. Most quests do not need one: write a quiz when the user asks to be quizzed, when the quest answered a request for an explanation, tutorial or research, or, rarely, when something is especially important for the user to know. Final Memory decides whether the quest gets one. Read `quiz.md` before writing or showing one; it covers when, how to attach and render it, and how to write good items.
 
 <!-- end if -->
