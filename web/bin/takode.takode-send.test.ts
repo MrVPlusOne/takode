@@ -455,6 +455,16 @@ describe("takode send", () => {
       );
       expect(toLeader.status).toBe(1);
       expect(toLeader.stderr).toContain("--no-reply applies only to messages to your workers");
+
+      // A forwarded user message or a steering correction asks the worker to act.
+      for (const extra of [["--forward", "u3"], ["--correction"]]) {
+        const combined = await runTakode(
+          ["send", "worker-c", "do this", "--no-reply", ...extra, "--port", String(port)],
+          env,
+        );
+        expect(combined.status).toBe(1);
+        expect(combined.stderr).toContain("--no-reply cannot be combined with --forward or --correction");
+      }
       expect(messageCalls).toHaveLength(2);
     } finally {
       server.close();

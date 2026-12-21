@@ -40,6 +40,9 @@ describe("memory corrections through the bridge", () => {
           entry.type === "user_message" && entry.agentSource?.sessionId === MEMORY_CORRECTION_MESSAGE_SOURCE.sessionId,
       );
 
+  /** Let the turn-start delivery, which runs after the routing that started the turn, happen. */
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
   beforeEach(() => {
     tempDir = mkdtempSync(join(tmpdir(), "memory-correction-"));
     bridge = new WsBridge();
@@ -56,13 +59,15 @@ describe("memory corrections through the bridge", () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it("waits for an idle session's next input instead of starting a turn", () => {
+  it("waits for an idle session's next input instead of starting a turn", async () => {
     expect(tell(notice("tools/a.md", "The flag is --fast"))).toBe("next_input");
     // No prompt reaches Claude: the correction alone does not wake the worker.
     expect(cli.promptTexts()).toEqual([]);
 
     bridge.injectUserMessage("worker", "Next step: run the eval", { sessionId: "leader", sessionLabel: "#1 Leader" });
 
+    await settle();
+    // Once only: the turn this input starts does not send the taken corrections again.
     expect(cli.promptTexts()).toHaveLength(1);
     expect(cli.promptTexts()[0]).toMatch(/Next step: run the eval\n\n\[Memory correction\] `tools\/a.md`/);
     // The feed shows it as its own memory-correction entry, and it is sent only once.
@@ -81,13 +86,53 @@ describe("memory corrections through the bridge", () => {
     ]);
   });
 
-  it("does not ride along with Takode's own system messages", () => {
+  it("does not ride inside Takode's own system messages, but reaches the turn one starts", async () => {
     tell(notice("tools/a.md", "The flag is --fast"));
 
     bridge.injectUserMessage("worker", "Context was compacted", { sessionId: "system:compaction-recovery" });
+    expect(cli.promptTexts()[0]).not.toContain("[Memory correction]");
+    await settle();
 
-    expect(cli.promptTexts().some((text) => text.includes("[Memory correction]"))).toBe(false);
-    expect(bridge.getSession("worker")!.pendingMemoryCorrections).toHaveLength(1);
+    expect(cli.promptTexts()).toHaveLength(2);
+    expect(cli.promptTexts()[1]).toContain("[Memory correction] `tools/a.md`");
+    expect(bridge.getSession("worker")!.pendingMemoryCorrections).toEqual([]);
+  });
+
+  it("reaches a turn Claude starts by itself, such as after a background command finished", async () => {
+    // The worker waited on a background eval with nothing else coming: the eval's end starts a
+    // turn with no input from Takode, and the worker may now act on the corrected note.
+    tell(notice("tools/a.md", "The flag is --fast"));
+
+    cli.message(
+      JSON.stringify({
+        type: "assistant",
+        message: {
+          id: "self-started",
+          type: "message",
+          role: "assistant",
+          model: "claude-opus",
+          content: [{ type: "text", text: "The eval finished; writing up the results." }],
+          stop_reason: null,
+          usage: { input_tokens: 1, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 },
+        },
+        parent_tool_use_id: null,
+        session_id: "cli",
+      }),
+    );
+    expect(bridge.getSession("worker")!.isGenerating).toBe(true);
+    await settle();
+
+    expect(cli.promptTexts()).toEqual([expect.stringContaining("[Memory correction] `tools/a.md`")]);
+    expect(bridge.getSession("worker")!.pendingMemoryCorrections).toEqual([]);
+  });
+
+  it("drops a waiting notice when a newer correction of the same note goes out at once", () => {
+    tell(notice("tools/a.md", "First fix"));
+    bridge.getSession("worker")!.isGenerating = true;
+
+    expect(tell(notice("tools/a.md", "Second fix"))).toBe("now");
+
+    expect(bridge.getSession("worker")!.pendingMemoryCorrections).toEqual([]);
   });
 
   it("tells a session running a turn at once, since it may be acting on the note now", () => {

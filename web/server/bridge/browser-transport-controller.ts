@@ -89,7 +89,7 @@ import { isCodexAutoPauseRecoverySummaryFinal } from "../codex-auto-pause-types.
 import { routeFromHistoryEntry } from "../thread-routing-metadata.js";
 import { isRootAgentHistoryMessage } from "../root-agent-feed-message.js";
 import type { ThreadRouteMetadata } from "../thread-routing-metadata.js";
-import { buildProgrammaticUserMessage, type ProgrammaticUserMessageOptions } from "./programmatic-user-message.js";
+import { buildProgrammaticUserMessage } from "../session-pause.js";
 import {
   buildPausedDiagnostic,
   canQueuePausedUserMessage,
@@ -113,8 +113,10 @@ import type {
   BrowserIncomingMessage,
   BrowserOutgoingMessage,
   BufferedBrowserEvent,
+  CodexAutoPauseInputSourceKind,
   CodexOutboundTurn,
   PendingCodexInput,
+  ProgrammaticHistoryFollowUp,
   PermissionRequest,
   ReplayableBrowserIncomingMessage,
   SessionAttentionRecord,
@@ -130,6 +132,7 @@ import type {
 } from "../session-types.js";
 
 type AgentSource = { sessionId: string; sessionLabel?: string };
+type ProgrammaticUserMessage = Extract<BrowserOutgoingMessage, { type: "user_message" }>;
 
 type BrowserTransportSocketData = BrowserConversationWindowSocketData &
   SyncedProjectionSocketData &
@@ -139,7 +142,29 @@ type BrowserTransportSocketData = BrowserConversationWindowSocketData &
     lastAckSeq?: number;
   };
 
-export type { ProgrammaticUserMessageOptions } from "./programmatic-user-message.js";
+export interface ProgrammaticUserMessageOptions {
+  annotations?: ProgrammaticUserMessage["annotations"];
+  deliveryContent?: ProgrammaticUserMessage["deliveryContent"];
+  /** Stored images the message carries; with deliveryContent, that text must name where they are. */
+  imageRefs?: ProgrammaticUserMessage["imageRefs"];
+  historyFollowUps?: ProgrammaticHistoryFollowUp[];
+  timerFiring?: ProgrammaticUserMessage["timerFiring"];
+  replyContext?: ProgrammaticUserMessage["replyContext"];
+  /** A leader note that asks for no reply (`takode send --no-reply`). */
+  noReply?: boolean;
+  sessionId?: string;
+  vscodeSelection?: ProgrammaticUserMessage["vscodeSelection"];
+  /** Safe human controls, such as answering a pending prompt, may bypass pause. */
+  bypassPause?: boolean;
+  /** Server-only source classification for Codex result-error auto-pause. */
+  autoPauseSourceKind?: CodexAutoPauseInputSourceKind;
+  /** Persisted server-only freshness proof for a deferred Thread Outcome Reminder. */
+  leaderThreadOutcomeReminderGuard?: ProgrammaticUserMessage["leaderThreadOutcomeReminderGuard"];
+  /** Runs only after the routed message is accepted without throwing. */
+  afterAccepted?: () => void;
+  /** Runs when routing is dropped, rejected, or throws before acceptance. */
+  afterRejected?: (reason: "dropped" | "route_rejected" | "route_failed") => void;
+}
 
 export interface BrowserTransportSocketLike {
   data?: unknown;
@@ -789,7 +814,7 @@ export function injectUserMessage(
   const pendingCodexCountBefore = session.pendingCodexInputs.length;
   const hadRouteInFlight = hasSessionRouteInFlight(session.id, deps);
   const serializeForCatalog = hasPendingMemoryCatalog(session);
-  const browserMessage = buildProgrammaticUserMessage(content, agentSource, takodeHerdBatch, threadRoute, options);
+  const browserMessage = buildProgrammaticUserMessage({ content, agentSource, takodeHerdBatch, threadRoute, options });
   const dropped = Symbol("programmatic-message-dropped");
   const routeHerdMessage = (): Promise<boolean | void> | boolean | void | typeof dropped => {
     if (session.backendType === "codex" && isInactiveCodexRecoverySource(session, agentSource?.sessionId)) {

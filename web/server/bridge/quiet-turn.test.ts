@@ -192,6 +192,22 @@ describe("resolveQuietTurn", () => {
       });
     });
 
+    it("still needs something to resume the worker when the note only joined a turn a timer started", () => {
+      // The waiver is for acknowledging the note; a timer turn may have done real work after it.
+      const session = timerTurn("Checked.\n\n{[(Quiet: noted)]}", {
+        userMessageIdsThisTurn: [1, 2],
+        messageHistory: [
+          assistant("earlier turn"),
+          { type: "user_message", content: "[⏰ Timer t1 reminder]", agentSource: { sessionId: "timer:t1" } },
+          { ...note, noReply: true },
+          assistant("Checked.\n\n{[(Quiet: noted)]}"),
+        ],
+      });
+      expect(resolveQuietTurn(session, RESULT, 0, { hasResumeSource: () => false })).toEqual({
+        quiet_ignored: "nothing will resume the worker",
+      });
+    });
+
     it("still delivers a turn that answered the same note sent as an ordinary message", () => {
       const session = timerTurn("Understood.\n\n{[(Quiet: noted)]}", {
         messageHistory: [assistant("earlier turn"), note, assistant("Understood.\n\n{[(Quiet: noted)]}")],

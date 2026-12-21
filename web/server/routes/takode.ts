@@ -1,4 +1,5 @@
-import { describeClosestThreads, isUnknownThreadKey, threadConversationKey } from "../topic-views.js";
+import { describeClosestThreads, isUnknownThreadKey } from "../topic-views.js";
+import { resolveSentThread, sentThreadKey } from "./sent-thread.js";
 import { Hono } from "hono";
 import * as questStore from "../quest-store.js";
 import * as sessionNames from "../session-names.js";
@@ -55,7 +56,6 @@ import {
   routeKey,
   sameThreadRoute,
   threadRouteForTarget,
-  type ThreadRouteMetadata,
 } from "../thread-routing-metadata.js";
 import { normalizeThreadTarget } from "../../shared/thread-routing.js";
 import { threadAddress } from "../../shared/topic-thread-key.js";
@@ -986,14 +986,11 @@ export function createTakodeRoutes(ctx: RouteContext) {
     if (!note.trim() && forwardIds.length === 0) {
       return c.json({ error: "content is required" }, 400);
     }
-    const rawThreadKey =
-      typeof body.threadKey === "string"
-        ? body.threadKey.trim()
-        : typeof body.thread_key === "string"
-          ? body.thread_key.trim()
-          : typeof body.questId === "string"
-            ? body.questId.trim()
-            : "";
+    // A forwarded user message asks the worker to act on it, so it always wants a reply.
+    if (body.noReply === true && forwardIds.length > 0) {
+      return c.json({ error: "noReply cannot be combined with forwarded user messages" }, 400);
+    }
+    const rawThreadKey = sentThreadKey(body);
     const explicitRoute = rawThreadKey ? threadRouteForTarget(rawThreadKey) : null;
     if (rawThreadKey && routeKey(explicitRoute) === "main" && rawThreadKey.trim().toLowerCase() !== "main") {
       return c.json({ error: "threadKey must be main, q-N or t-N" }, 400);
@@ -1041,12 +1038,11 @@ export function createTakodeRoutes(ctx: RouteContext) {
       : null;
     if (forward && "error" in forward) return c.json({ error: forward.error }, 400);
     const content = forward?.content ?? note;
-    // `takode send --no-reply`: a leader's note to its worker that needs no answer, so the worker's turn may stay quiet.
-    const noReply = body.noReply === true && session.herdedBy === auth.callerId;
     const manualAutoPauseOptions = {
       autoPauseSourceKind: "manual" as const,
       ...(forward ? { deliveryContent: forward.deliveryContent, imageRefs: forward.imageRefs } : {}),
-      ...(noReply ? { noReply } : {}),
+      // `takode send --no-reply`: a note to the leader's own worker that needs no answer.
+      ...(body.noReply === true && session.herdedBy === auth.callerId ? { noReply: true } : {}),
     };
     if (isSessionPaused(wsBridge.getSession(id))) {
       const delivery = wsBridge.injectUserMessage(
@@ -1956,47 +1952,4 @@ export function createTakodeRoutes(ctx: RouteContext) {
   });
 
   return api;
-}
-
-/**
- * Resolve a thread the sender named with `takode send --thread`. A quest that doesn't
- * exist falls back to Main. A thread that became part of another conversation (handed off
- * to a quest, or joined onto an earlier thread) no longer opens on its own, so the message
- * goes to that conversation, where the user reads it. The recipient need not have the thread
- * yet (a handoff starts it), but a quest missing from a leader recipient's board is flagged
- * so a sender who named its own quest instead of the recipient's notices.
- */
-async function resolveSentThread(
-  named: ThreadRouteMetadata,
-  leaderRecipient: { board: Map<string, unknown>; completedBoard: Map<string, unknown> } | undefined,
-): Promise<{
-  route: ThreadRouteMetadata;
-  report: {
-    threadKey: string;
-    questNotFound?: string;
-    notOnRecipientBoard?: true;
-    movedFrom?: string;
-  };
-}> {
-  const conversation = threadConversationKey(named.threadKey);
-  const movedFrom = conversation === named.threadKey ? undefined : threadAddress(named.threadKey);
-  const route = movedFrom ? threadRouteForTarget(conversation) : named;
-  const moved = movedFrom ? { movedFrom } : {};
-  const questId = route.questId;
-  if (!questId) return { route, report: { threadKey: threadAddress(route.threadKey), ...moved } };
-  if (!(await questStore.getQuest(questId))) {
-    return {
-      route: { threadKey: "main" },
-      report: { threadKey: "main", questNotFound: questId },
-    };
-  }
-  const onBoard = !leaderRecipient || leaderRecipient.board.has(questId) || leaderRecipient.completedBoard.has(questId);
-  return {
-    route,
-    report: {
-      threadKey: questId,
-      ...(onBoard ? {} : { notOnRecipientBoard: true as const }),
-      ...moved,
-    },
-  };
 }

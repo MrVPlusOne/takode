@@ -4,8 +4,8 @@
  * The worker's `{[(Quiet: ...)]}` marker is only a request: any turn that failed, asked
  * something, changed its quest, answered a leader or user message, or leaves nothing to
  * resume the worker still reaches the leader. A leader note that needs no reply asks for
- * no answer, and the leader knows where the worker stands, so a turn that only took one
- * in may be quiet even with nothing left to resume the worker.
+ * no answer, and the leader knows where the worker stands, so a turn the note started may
+ * be quiet even with nothing left to resume the worker.
  *
  * A Scribe (the agent that keeps a leader's topic pages) is quiet by default: its turns need no marker,
  * Takode resumes it with its next request, and a routine turn is dropped rather than
@@ -67,19 +67,22 @@ export function resolveQuietTurn(
 interface TurnInputs {
   /** A direct user message, or another session's message that wants a reply. */
   answered: boolean;
-  /** A leader note that needs no reply is among them: the leader knows where the worker stands. */
-  leaderNote: boolean;
+  /** A leader note that needs no reply started the turn: the leader knows where the worker stands. */
+  startedByLeaderNote: boolean;
 }
 
 function classifyTurnInputs(session: QuietTurnSession): TurnInputs {
-  const inputs: TurnInputs = { answered: false, leaderNote: false };
+  const inputs: TurnInputs = { answered: false, startedByLeaderNote: false };
+  let first = true;
   for (const historyIndex of session.userMessageIdsThisTurn) {
     const entry = session.messageHistory[historyIndex] as
       | { type?: string; agentSource?: { sessionId: string }; noReply?: boolean }
       | undefined;
-    if (entry?.type !== "user_message" || isTakodeNoticeSource(entry.agentSource)) continue;
-    if (entry.noReply && entry.agentSource) inputs.leaderNote = true;
-    else inputs.answered = true;
+    if (entry?.type !== "user_message") continue;
+    const leaderNote = !!entry.noReply && !!entry.agentSource && !isTakodeNoticeSource(entry.agentSource);
+    if (first && leaderNote) inputs.startedByLeaderNote = true;
+    first = false;
+    if (!leaderNote && !isTakodeNoticeSource(entry.agentSource)) inputs.answered = true;
   }
   return inputs;
 }
@@ -97,7 +100,7 @@ function quietIgnoredReason(
   if ((session.pendingPermissions?.size ?? 0) > 0) return "a permission request is open";
   if (turn.questChange) return "the quest status changed";
   if (inputs.answered) return "the turn answered a leader or user message";
-  if (!inputs.leaderNote && !deps.hasResumeSource(session.id)) return "nothing will resume the worker";
+  if (!inputs.startedByLeaderNote && !deps.hasResumeSource(session.id)) return "nothing will resume the worker";
   return null;
 }
 

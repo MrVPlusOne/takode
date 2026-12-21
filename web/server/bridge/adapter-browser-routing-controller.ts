@@ -583,40 +583,46 @@ export async function routeBrowserMessage(
   let routedMsg = msg;
   const trustedCodexRecoveryRoute = getTrustedCodexRecoveryRoute(session, msg);
   let catalogAttachment: MemoryCatalogAttachment | undefined;
-  if (msg.type === "user_message" && hasPendingMemoryCatalog(session)) {
-    catalogAttachment = await attachMemoryCatalogPrelude(session, msg, deps);
-    routedMsg = catalogAttachment.message;
-  }
-  const maybeAdapterRouted = routeAdapterBrowserMessage(
-    session,
-    routedMsg,
-    ws,
-    deps,
-    {
-      ...routeOutcome,
-      ...(msg.type === "user_message" && catalogAttachment?.compactionBoundaryId && catalogAttachment.bundle
-        ? {
-            optionalCatalogFallback: {
-              message: msg,
-              onSkipped: () => {
-                catalogAttachment.bundle = undefined;
+  // Waiting memory corrections were taken with the input; they wait again unless it is accepted.
+  try {
+    if (msg.type === "user_message" && hasPendingMemoryCatalog(session)) {
+      catalogAttachment = await attachMemoryCatalogPrelude(session, msg, deps);
+      routedMsg = catalogAttachment.message;
+    }
+    const maybeAdapterRouted = routeAdapterBrowserMessage(
+      session,
+      routedMsg,
+      ws,
+      deps,
+      {
+        ...routeOutcome,
+        ...(msg.type === "user_message" && catalogAttachment?.compactionBoundaryId && catalogAttachment.bundle
+          ? {
+              optionalCatalogFallback: {
+                message: msg,
+                onSkipped: () => {
+                  if (catalogAttachment) catalogAttachment.bundle = undefined;
+                },
               },
-            },
-          }
-        : {}),
-    },
-    trustedCodexRecoveryRoute,
-  );
-  if (maybeAdapterRouted instanceof Promise) await maybeAdapterRouted;
-  if (userMessageRejected) return false;
+            }
+          : {}),
+      },
+      trustedCodexRecoveryRoute,
+    );
+    if (maybeAdapterRouted instanceof Promise) await maybeAdapterRouted;
+  } catch (error) {
+    memoryCorrections?.restore();
+    throw error;
+  }
+  if (userMessageRejected) {
+    memoryCorrections?.restore();
+    return false;
+  }
   if (skillChangeCheck) markSkillChangesChecked(session);
   instructionChange?.accept();
   slackUpdates?.accept();
   replyLanguage?.accept();
-  if (memoryCorrections) {
-    memoryCorrections.accept();
-    deps.persistSession(session);
-  }
+  if (memoryCorrections) deps.persistSession(session);
   if (msg.type === "user_message") recordSlackLinks(session, msg);
   if (catalogAttachment) {
     acceptMemoryCatalogPrelude(session, catalogAttachment);

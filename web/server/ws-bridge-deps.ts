@@ -13,6 +13,7 @@ import { getDefaultModelForBackend } from "../shared/backend-defaults.js";
 import { isSystemSourceTag } from "./bridge/adapter-browser-routing-source-tags.js";
 import { resolveQuietTurn as resolveQuietTurnController } from "./bridge/quiet-turn.js";
 import { isScribeSession } from "./scribe-registry.js";
+import { deliverWaitingCorrectionsAtTurnStart } from "./memory-correction-delivery.js";
 import { listSessionWaits, mergeBackgroundTasks } from "./bridge/board-stall-participants.js";
 import type { BackgroundTaskInfo, BackgroundTaskSnapshot } from "./bridge/adapter-interface.js";
 import { execBackgroundTasks } from "./remote-host/host-exec.js";
@@ -1884,6 +1885,7 @@ export function getGenerationLifecycleDeps(host: any) {
     buildTurnToolSummary: (session: Session) => host.buildTurnToolSummary(session),
     recordGenerationStarted: (session: Session, reason: string) => {
       host.workerStreamCheckpointMsgTo.delete(session.id);
+      deliverWaitingCorrectionsAtTurnStart(session, (id, text, source) => host.injectUserMessage(id, text, source));
       host.recorder?.recordServerEvent(
         session.id,
         "generation_started",

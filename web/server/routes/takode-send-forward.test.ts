@@ -196,4 +196,11 @@ describe("takode send --no-reply", () => {
     expect((await send({ content: "No need to report each item", noReply: true })).options?.noReply).toBe(true);
     expect((await send({ content: "Report when done" })).options?.noReply).toBeUndefined();
   });
+
+  it("refuses a no-reply forward, since the user's message asks the worker to act", async () => {
+    const { send } = await createTestApp([userMessage("m1", "u1")]);
+    const result = await send({ content: "", forwardUserMessageIds: ["u1"], noReply: true });
+    expect(result.status).toBe(400);
+    expect(result.injected).toBe(0);
+  });
 });

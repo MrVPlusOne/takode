@@ -67,6 +67,9 @@ export async function handleSend(base: string, args: string[]): Promise<void> {
     .filter((arg, i, rest) => !SEND_FLAGS.includes(arg) && !VALUE_FLAGS.includes(rest[i - 1] ?? ""));
 
   if (!sessionRef) err(usage);
+  // A forwarded user message or a steering correction asks the worker to act, so it needs a reply.
+  if (noReply && (forward.length > 0 || isCorrection))
+    err("--no-reply cannot be combined with --forward or --correction.");
   if (useStdin && messageParts.length > 0) {
     err("Cannot combine --stdin with a positional message.");
   }

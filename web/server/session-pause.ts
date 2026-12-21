@@ -27,6 +27,8 @@ export interface ProgrammaticPauseMessageInput {
     historyFollowUps?: Extract<BrowserOutgoingMessage, { type: "user_message" }>["historyFollowUps"];
     timerFiring?: Extract<BrowserOutgoingMessage, { type: "user_message" }>["timerFiring"];
     replyContext?: Extract<BrowserOutgoingMessage, { type: "user_message" }>["replyContext"];
+    /** A leader note that asks for no reply (`takode send --no-reply`). */
+    noReply?: boolean;
     sessionId?: string;
     vscodeSelection?: Extract<BrowserOutgoingMessage, { type: "user_message" }>["vscodeSelection"];
     autoPauseSourceKind?: Extract<BrowserOutgoingMessage, { type: "user_message" }>["autoPauseSourceKind"];
@@ -129,6 +131,7 @@ export function buildProgrammaticUserMessage(
     ...(input.options?.historyFollowUps?.length ? { historyFollowUps: input.options.historyFollowUps } : {}),
     ...(input.options?.timerFiring ? { timerFiring: input.options.timerFiring } : {}),
     ...(input.options?.replyContext ? { replyContext: input.options.replyContext } : {}),
+    ...(input.options?.noReply ? { noReply: true } : {}),
     ...(input.options?.sessionId ? { session_id: input.options.sessionId } : {}),
     ...(input.options?.vscodeSelection ? { vscodeSelection: input.options.vscodeSelection } : {}),
     ...(input.options?.autoPauseSourceKind ? { autoPauseSourceKind: input.options.autoPauseSourceKind } : {}),
