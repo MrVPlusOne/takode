@@ -134,6 +134,28 @@ describe("reportCallerGoneStops", () => {
     expect(injected[0]!.text).toContain('Kept t1 "timer t1"');
   });
 
+  // Shapes from #4048's real commands where a shared path is not the command's
+  // own file: a build in the same project folder as a detached finder whose
+  // results a timer watches (C), a profile both the command and a Slurm check
+  // source, plus an env-var path (D), and a `cd` into the home folder (E). Only
+  // whole paths the command itself uses count, so these timers stay.
+  it("does not take a shared folder, a sourced file or a variable's path for the command's own file", async () => {
+    const finderCheck = "test $(wc -l < /data/repair/shortcuts/v5/findings.jsonl) -ge 199 || ! pgrep -f finder.sh";
+    const cases: Array<[string, string]> = [
+      ["cd /data/repair && bash host/build.sh abc package > logs-build-v7.txt 2>&1", finderCheck],
+      [
+        "source /shared/configs/.bash_env >/dev/null 2>&1; export AZURE_CONFIG_DIR=/home/me/.azure; python3 /home/me/scratch/fetch.py",
+        "source /shared/configs/.bash_env >/dev/null 2>&1; . /home/me/.azure/env; squeue -j 28109 -h | grep -q . || exit 0",
+      ],
+      ["cd /home/me && bash scratch/build.sh", "test -f /home/me/synth/out/done.flag"],
+    ];
+    for (const [command, check] of cases) {
+      const { deps, cancelled } = harness([timer("t1", NOW - 60_000, "build-host", check)]);
+      await reportCallerGoneStops([job("x-1", "s1", "build-host", NOW - 600_000, command)], deps);
+      expect(cancelled).toEqual([]);
+    }
+  });
+
   // A timer whose check names a command of the session that still runs may be
   // watching that one, so it stays even when it also names the stopped one.
   it("keeps a timer whose check also names a command that still runs", async () => {

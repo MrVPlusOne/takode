@@ -23,8 +23,8 @@ export interface CallerGoneReportDeps {
  * caller went away, in one message per session, and cancel its check timers
  * that were watching them. A timer counts as watching a stopped command when it
  * checks the same machine, was created while the command ran, and its check
- * names the command's id or a path from its command line (the log it writes,
- * the folder it runs in). It is kept, and named for the session to judge, when
+ * names the command's id or a whole path the command uses (the log it writes,
+ * a file in the folder it `cd`s into; see {@link checkNamesCommand}). It is kept, and named for the session to judge, when
  * its check also names a command of the session that still runs, or when the
  * stopped command started background processes (`nohup`, `setsid`, `&`) that
  * may outlive it. Other timers on that machine made since the command started
@@ -66,16 +66,34 @@ export async function reportCallerGoneStops(stopped: readonly ExecJob[], deps: C
   }
 }
 
-/** Absolute or home paths in a command line, apart from devices and bare top-level folders. */
-const PATH_PATTERN = /(?:~|\/)[\w.@%+=:,~-]*(?:\/[\w.@%+=:,~-]+)+/g;
+/** Absolute or home paths, unless they follow `source`/`.` or are a `VAR=` value (shared setup, not this command's files). */
+const PATH_PATTERN = /(?<![\w.~/=-])(?<!(?:^|[\s;&|(])(?:source|\.) +)(?:~|\/)[\w.@%+:,~-]*(?:\/[\w.@%+:,~-]+)+/g;
+/** Folders the command `cd`s into. */
+const CD_PATTERN = /\bcd +((?:~|\/)[\w.@%+:,~/-]*)/g;
+/** Relative file names: a word with a slash or an extension, such as `run.log` or `host/build.sh`. */
+const RELATIVE_FILE_PATTERN = /(?<![\w.~/=$-])(?:[\w@%+-][\w.@%+-]*\/)*[\w@%+-][\w@%+-]*\.[\w.-]*\w(?![\w./-])/g;
 
-/** Whether a timer's check names the command: its job id, or a path its command line uses. */
+/**
+ * Whether a timer's check names the command: its job id, or a whole path the
+ * command uses. A `cd` folder counts only joined with the relative files the
+ * command names there, since a project or home folder says nothing about which
+ * of its files a timer watches.
+ */
 function checkNamesCommand(check: string, job: ExecJob): boolean {
   if (check.includes(job.id)) return true;
-  return (job.command.match(PATH_PATTERN) ?? [])
+  const folders = [...job.command.matchAll(CD_PATTERN)].map((match) => match[1]!.replace(/\/+$/, ""));
+  const relative = job.command.replace(CD_PATTERN, " ").match(RELATIVE_FILE_PATTERN) ?? [];
+  const paths = [
+    ...(job.command.replace(CD_PATTERN, " ").match(PATH_PATTERN) ?? []),
+    ...folders.flatMap((folder) => relative.map((file) => `${folder}/${file}`)),
+  ]
     .map((path) => path.replace(/\/+$/, ""))
-    .filter((path) => !/^\/(?:dev|proc)\//.test(path) && path.split("/").filter(Boolean).length >= 2)
-    .some((path) => check.includes(path));
+    .filter((path) => !/^\/(?:dev|proc)\//.test(path) && path.split("/").filter(Boolean).length >= 2);
+  return paths.some((path) => new RegExp(`(?<![\\w.~/-])${escapeRegExp(path)}(?![\\w./-])`).test(check));
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 /** Whether a command line starts processes that outlive it: `nohup`, `setsid`, `disown` or a lone `&`. */
