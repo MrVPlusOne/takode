@@ -245,6 +245,13 @@ export interface TranscriptionConfig {
    * never calls OpenAI with it; agents fetch it through `takode openai-test-key`.
    */
   testApiKey?: string;
+  /** Gemini API key for Read aloud's Gemini voices, the default voices while it is set. Present only while set. */
+  geminiApiKey?: string;
+  /**
+   * Gemini counterpart of `testApiKey`: agents' tests and experiments use it (through
+   * `takode gemini-test-key`) so their spend stays off `geminiApiKey`. This server never uses it.
+   */
+  geminiTestApiKey?: string;
   /** Base URL for the enhancement LLM (default: OpenAI) */
   baseUrl: string;
   /** Whether context-aware LLM enhancement is enabled */
@@ -287,6 +294,8 @@ interface CompanionSecrets {
   namerOpenAIApiKey: string;
   transcriptionApiKey: string;
   openAITestApiKey: string;
+  geminiApiKey: string;
+  geminiTestApiKey: string;
 }
 
 const DEFAULT_PATH = join(homedir(), ".companion", "settings.json");
@@ -404,6 +413,8 @@ let secrets: CompanionSecrets = {
   namerOpenAIApiKey: "",
   transcriptionApiKey: "",
   openAITestApiKey: "",
+  geminiApiKey: "",
+  geminiTestApiKey: "",
 };
 
 function deriveSecretsPath(settingsPath: string): string {
@@ -491,6 +502,8 @@ function normalizeTranscriptionConfig(raw: Record<string, unknown> | null | unde
     return {
       apiKey: typeof c.apiKey === "string" ? c.apiKey : "",
       ...(typeof c.testApiKey === "string" && c.testApiKey ? { testApiKey: c.testApiKey } : {}),
+      ...(typeof c.geminiApiKey === "string" && c.geminiApiKey ? { geminiApiKey: c.geminiApiKey } : {}),
+      ...(typeof c.geminiTestApiKey === "string" && c.geminiTestApiKey ? { geminiTestApiKey: c.geminiTestApiKey } : {}),
       baseUrl: typeof c.baseUrl === "string" ? c.baseUrl : "https://api.openai.com/v1",
       enhancementEnabled: typeof c.enhancementEnabled === "boolean" ? c.enhancementEnabled : true,
       showRawTranscriptFirst: typeof c.showRawTranscriptFirst === "boolean" ? c.showRawTranscriptFirst : true,
@@ -537,6 +550,8 @@ function normalizeSecrets(raw: Record<string, unknown> | null | undefined): Comp
     namerOpenAIApiKey: typeof raw?.namerOpenAIApiKey === "string" ? raw.namerOpenAIApiKey : "",
     transcriptionApiKey: typeof raw?.transcriptionApiKey === "string" ? raw.transcriptionApiKey : "",
     openAITestApiKey: typeof raw?.openAITestApiKey === "string" ? raw.openAITestApiKey : "",
+    geminiApiKey: typeof raw?.geminiApiKey === "string" ? raw.geminiApiKey : "",
+    geminiTestApiKey: typeof raw?.geminiTestApiKey === "string" ? raw.geminiTestApiKey : "",
   };
 }
 
@@ -561,24 +576,30 @@ function mergeSecretsIntoSettings(base: CompanionSettings, nextSecrets: Companio
       base.namerConfig.backend === "openai"
         ? { ...base.namerConfig, apiKey: nextSecrets.namerOpenAIApiKey }
         : base.namerConfig,
-    transcriptionConfig: withTestApiKey(
+    transcriptionConfig: withOptionalKeys(
       { ...base.transcriptionConfig, apiKey: nextSecrets.transcriptionApiKey },
-      nextSecrets.openAITestApiKey,
+      {
+        testApiKey: nextSecrets.openAITestApiKey,
+        geminiApiKey: nextSecrets.geminiApiKey,
+        geminiTestApiKey: nextSecrets.geminiTestApiKey,
+      },
     ),
   };
 }
 
-/** The test key is present only while set, so settings without one keep their old shape. */
-function withTestApiKey(config: TranscriptionConfig, testApiKey: string): TranscriptionConfig {
-  const { testApiKey: _previous, ...rest } = config;
-  return testApiKey ? { ...rest, testApiKey } : rest;
+type OptionalVoiceKeys = Pick<TranscriptionConfig, "testApiKey" | "geminiApiKey" | "geminiTestApiKey">;
+
+/** The test and Gemini keys are present only while set, so settings without them keep their old shape. */
+function withOptionalKeys(config: TranscriptionConfig, keys: OptionalVoiceKeys): TranscriptionConfig {
+  const { testApiKey: _test, geminiApiKey: _gemini, geminiTestApiKey: _geminiTest, ...rest } = config;
+  return { ...rest, ...Object.fromEntries(Object.entries(keys).filter(([, key]) => key)) };
 }
 
 function stripSecretsFromSettings(base: CompanionSettings): CompanionSettings {
   return {
     ...base,
     namerConfig: base.namerConfig.backend === "openai" ? { ...base.namerConfig, apiKey: "" } : base.namerConfig,
-    transcriptionConfig: withTestApiKey({ ...base.transcriptionConfig, apiKey: "" }, ""),
+    transcriptionConfig: withOptionalKeys({ ...base.transcriptionConfig, apiKey: "" }, {}),
   };
 }
 
@@ -586,7 +607,9 @@ function hasInlineSecrets(base: CompanionSettings): boolean {
   return (
     (base.namerConfig.backend === "openai" && base.namerConfig.apiKey.length > 0) ||
     base.transcriptionConfig.apiKey.length > 0 ||
-    !!base.transcriptionConfig.testApiKey
+    !!base.transcriptionConfig.testApiKey ||
+    !!base.transcriptionConfig.geminiApiKey ||
+    !!base.transcriptionConfig.geminiTestApiKey
   );
 }
 
@@ -700,6 +723,8 @@ function ensureLoaded(): void {
         (normalized.namerConfig.backend === "openai" ? normalized.namerConfig.apiKey : ""),
       transcriptionApiKey: persistedSecrets.transcriptionApiKey || normalized.transcriptionConfig.apiKey,
       openAITestApiKey: persistedSecrets.openAITestApiKey || normalized.transcriptionConfig.testApiKey || "",
+      geminiApiKey: persistedSecrets.geminiApiKey || normalized.transcriptionConfig.geminiApiKey || "",
+      geminiTestApiKey: persistedSecrets.geminiTestApiKey || normalized.transcriptionConfig.geminiTestApiKey || "",
     };
     secretsLoaded = true;
   }
@@ -878,6 +903,8 @@ export function updateSettings(
       ...secrets,
       transcriptionApiKey: nextTranscriptionConfig.apiKey,
       openAITestApiKey: nextTranscriptionConfig.testApiKey ?? "",
+      geminiApiKey: nextTranscriptionConfig.geminiApiKey ?? "",
+      geminiTestApiKey: nextTranscriptionConfig.geminiTestApiKey ?? "",
     };
   }
 

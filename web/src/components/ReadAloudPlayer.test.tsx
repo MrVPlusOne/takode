@@ -7,7 +7,8 @@ import type { ReadAloudPlayback, ReadAloudPreferences, ReadAloudState } from "..
 const player = vi.hoisted(() => ({
   state: null as ReadAloudState | null,
   playback: { currentTime: 12, duration: 65, paused: false } as ReadAloudPlayback,
-  preferences: { voice: "marin", playbackRate: 1 } as ReadAloudPreferences,
+  preferences: { voice: null, openAIVoice: "cedar", playbackRate: 1 } as ReadAloudPreferences,
+  geminiAvailable: true as boolean | null,
   seek: vi.fn(),
   skip: vi.fn(),
   toggle: vi.fn(),
@@ -20,6 +21,8 @@ vi.mock("../read-aloud-player.js", async (importOriginal) => ({
   useCurrentReadAloud: () => player.state,
   useReadAloudPlayback: () => player.playback,
   useReadAloudPreferences: () => player.preferences,
+  useReadAloudGeminiAvailable: () => player.geminiAvailable,
+  refreshReadAloudVoices: vi.fn(),
   seekReadAloud: player.seek,
   skipReadAloud: player.skip,
   toggleReadAloudPause: player.toggle,
@@ -33,6 +36,7 @@ import { ReadAloudPlayer } from "./ReadAloudPlayer.js";
 describe("ReadAloudPlayer", () => {
   beforeEach(() => {
     player.state = { messageId: "m1", sessionId: "s1", status: "ready" };
+    player.geminiAvailable = true;
     vi.clearAllMocks();
   });
 
@@ -61,18 +65,37 @@ describe("ReadAloudPlayer", () => {
     expect(player.toggle).toHaveBeenCalled();
     fireEvent.change(screen.getByRole("combobox", { name: "Playback speed" }), { target: { value: "1.5" } });
     expect(player.setRate).toHaveBeenCalledWith(1.5);
-    // The voice menu offers the four voices Jiayi chose.
-    const voice = screen.getByRole("combobox", { name: "Voice" });
+    // The voice menu offers Gemini's voices, then the four OpenAI voices Jiayi chose; by default Leda reads.
+    const voice = screen.getByRole("combobox", { name: "Voice" }) as HTMLSelectElement;
+    expect([...voice.querySelectorAll("optgroup")].map((group) => group.label)).toEqual(["Gemini", "OpenAI"]);
     expect([...voice.querySelectorAll("option")].map((option) => option.textContent)).toEqual([
+      "Leda",
+      "Aoede",
+      "Charon",
+      "Despina",
+      "Erinome",
+      "Gacrux",
       "Marin",
       "Cedar",
       "Coral",
       "Ash",
     ]);
+    expect(voice.value).toBe("leda");
     fireEvent.change(voice, { target: { value: "ash" } });
     expect(player.setVoice).toHaveBeenCalledWith("ash");
     fireEvent.click(screen.getByRole("button", { name: "Stop reading aloud" }));
     expect(player.stop).toHaveBeenCalled();
+  });
+
+  it("shows the OpenAI voice and disabled Gemini voices when the server has no Gemini key", () => {
+    // The server then reads the listener's OpenAI voice; the menu says why Gemini can't be picked.
+    player.geminiAvailable = false;
+    render(<ReadAloudPlayer messageId="m1" />);
+    const voice = screen.getByRole("combobox", { name: "Voice" }) as HTMLSelectElement;
+    expect(voice.value).toBe("cedar");
+    expect(voice.querySelector("optgroup")?.label).toBe("Gemini (needs a key in Settings)");
+    expect(screen.getByRole("option", { name: "Leda" })).toBeDisabled();
+    expect(screen.getByRole("option", { name: "Cedar" })).toBeEnabled();
   });
 
   it("disables the controls while the audio is prepared", () => {

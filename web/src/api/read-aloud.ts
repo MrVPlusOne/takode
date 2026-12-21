@@ -65,7 +65,10 @@ export function openReadAloudStream(
     messageId: string;
     text: string;
     historyIndex?: number;
-    voice: string;
+    /** The voice picked in the player, or null for the default (Gemini's Leda when the server can use it). */
+    voice: string | null;
+    /** The listener's OpenAI voice, used when the server has no Gemini key. */
+    openAIVoice: string;
     slide?: { shown: string };
   },
   signal: AbortSignal,
@@ -89,6 +92,7 @@ export function openReadAloudStream(
         text: input.text,
         historyIndex: input.historyIndex,
         voice: input.voice,
+        openAIVoice: input.openAIVoice,
         ...(input.slide ? { slide: input.slide } : {}),
       }),
       signal,
@@ -118,6 +122,11 @@ export function openReadAloudStream(
     end(stream.done ? null : "Read aloud stopped before the audio was complete");
   })().catch((error: unknown) => end(error instanceof Error ? error.message : String(error)));
   return stream;
+}
+
+/** Whether the server can read with the Gemini voices (it has a Gemini key). */
+export async function fetchReadAloudGeminiAvailable(): Promise<boolean> {
+  return ((await (await request("/read-aloud/voices")).json()) as { geminiAvailable: boolean }).geminiAvailable;
 }
 
 /** Attach what this browser measured to the read's debug record. Failures are only logged. */

@@ -5,14 +5,22 @@ import type { WsBridge } from "../ws-bridge.js";
 import { getSettings } from "../settings-manager.js";
 import { resolveOpenAIKey } from "../transcription.js";
 import {
-  DEFAULT_READ_ALOUD_SETTINGS,
+  GEMINI_READ_ALOUD_SETTINGS,
   READ_ALOUD_SPEECH_MODELS,
   READ_ALOUD_VOICES,
   buildReadAloudContext,
+  readAloudSettingsFor,
   runReadAloud,
   type ReadAloudOpenAIConfig,
   type ReadAloudSettings,
 } from "../read-aloud.js";
+import { isGeminiSpeechModel, resolveGeminiKey } from "../read-aloud-gemini.js";
+import {
+  DEFAULT_OPENAI_READ_ALOUD_VOICE,
+  isOpenAIReadAloudVoice,
+  isReadAloudVoice,
+  resolveReadAloudVoice,
+} from "../../shared/read-aloud-voices.js";
 import { ReadAloudRecordStore } from "../read-aloud-records.js";
 import { describeReadAloudLinks } from "../read-aloud-links.js";
 import { mp3Seconds } from "../read-aloud-speech.js";
@@ -25,6 +33,7 @@ import {
 const MAX_MESSAGE_CHARS = 60_000;
 const MAX_SETTING_CHARS = 20_000;
 const MISSING_KEY_ERROR = "Add an OpenAI API key in Settings > Voice to use Read aloud";
+const MISSING_GEMINI_KEY_ERROR = "Add a Gemini API key in Settings > Voice to use a Gemini voice";
 
 export interface SessionReadAloudRouteDeps {
   wsBridge: WsBridge;
@@ -39,9 +48,10 @@ export interface SessionReadAloudRouteDeps {
  * Read aloud: POST /sessions/:id/read-aloud streams the MP3 audio of one assistant message piece by
  * piece as it is made (shared/read-aloud-stream.ts), so playback starts with the first piece.
  * The browser sends the text it shows (so merged or thread-prefixed messages read as
- * displayed); the server adds the conversation context and calls OpenAI with the
- * Voice key. For one slide of a deck being played, the browser also sends `slide`, what
- * the slide shows; the text is then the slide's narration, and the slide replaces the
+ * displayed); the server adds the conversation context, rewrites with OpenAI and speaks with
+ * Gemini or OpenAI using the Voice keys. The browser sends the listener's voice choice (null for
+ * the default) and OpenAI voice; a Gemini voice falls back to the OpenAI one without a Gemini key.
+ * For one slide of a deck being played, the browser also sends `slide`, what the slide shows; the text is then the slide's narration, and the slide replaces the
  * conversation as the rewrite's context. Every read is recorded for the Read Aloud debug panel, whose
  * /read-aloud/records routes list, show and replay records with other settings. A
  * message read again with the same text and settings plays its recorded audio.
@@ -53,8 +63,17 @@ export function registerSessionReadAloudRoute(api: Hono, deps: SessionReadAloudR
   const openAIConfig = (signal: AbortSignal): ReadAloudOpenAIConfig | null => {
     const apiKey = resolveOpenAIKey();
     if (!apiKey) return null;
-    return { apiKey, baseUrl: getSettings().transcriptionConfig.baseUrl || "https://api.openai.com/v1", signal };
+    const geminiApiKey = resolveGeminiKey();
+    return {
+      apiKey,
+      baseUrl: getSettings().transcriptionConfig.baseUrl || "https://api.openai.com/v1",
+      ...(geminiApiKey ? { geminiApiKey } : {}),
+      signal,
+    };
   };
+
+  /** Whether reads can use the Gemini voices, so the player shows them as available. */
+  api.get("/read-aloud/voices", (c) => c.json({ geminiAvailable: !!resolveGeminiKey() }));
 
   api.post("/sessions/:id/read-aloud", async (c) => {
     const sessionId = resolveId(c.req.param("id"));
@@ -69,13 +88,14 @@ export function registerSessionReadAloudRoute(api: Hono, deps: SessionReadAloudR
     const slide = readSlide(body.slide);
     if (slide === "invalid") return c.json({ error: "slide.shown must be a string" }, 400);
     if (text.length > MAX_MESSAGE_CHARS) return c.json({ error: "This message is too long to read aloud" }, 413);
-    const voice = body.voice ?? DEFAULT_READ_ALOUD_SETTINGS.voice;
-    const accepted = READ_ALOUD_SPEECH_MODELS.find((entry) => entry.model === DEFAULT_READ_ALOUD_SETTINGS.ttsModel);
-    if (!accepted?.voices.includes(voice)) return c.json({ error: `Unknown voice: ${String(voice)}` }, 400);
+    const choice = body.voice ?? null;
+    if (choice !== null && !isReadAloudVoice(choice)) return c.json({ error: `Unknown voice: ${String(choice)}` }, 400);
+    const openAIVoice = body.openAIVoice ?? DEFAULT_OPENAI_READ_ALOUD_VOICE;
+    if (!isOpenAIReadAloudVoice(openAIVoice)) return c.json({ error: `Unknown voice: ${String(openAIVoice)}` }, 400);
     const config = openAIConfig(c.req.raw.signal);
     if (!config) return c.json({ error: MISSING_KEY_ERROR }, 400);
 
-    const settings = { ...DEFAULT_READ_ALOUD_SETTINGS, voice };
+    const settings = readAloudSettingsFor(resolveReadAloudVoice(choice, openAIVoice, !!config.geminiApiKey));
     const cacheKey = createHash("sha256")
       .update(JSON.stringify([sessionId, messageId, text, settings, ...(slide ? [slide.shown] : [])]))
       .digest("hex");
@@ -170,7 +190,7 @@ export function registerSessionReadAloudRoute(api: Hono, deps: SessionReadAloudR
     return c.json({
       record,
       replays,
-      defaults: DEFAULT_READ_ALOUD_SETTINGS,
+      defaults: GEMINI_READ_ALOUD_SETTINGS,
       voices: READ_ALOUD_VOICES,
       speechModels: READ_ALOUD_SPEECH_MODELS,
     });
@@ -190,6 +210,9 @@ export function registerSessionReadAloudRoute(api: Hono, deps: SessionReadAloudR
     if (typeof settings === "string") return c.json({ error: settings }, 400);
     const config = openAIConfig(c.req.raw.signal);
     if (!config) return c.json({ error: MISSING_KEY_ERROR }, 400);
+    if (isGeminiSpeechModel(settings.ttsModel) && !config.geminiApiKey) {
+      return c.json({ error: MISSING_GEMINI_KEY_ERROR }, 400);
+    }
 
     const input = {
       messageText: source.messageText,

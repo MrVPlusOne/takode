@@ -6,13 +6,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BrowserIncomingMessage } from "../session-types.js";
 import type { ReadAloudRun, ReadAloudSettings } from "../read-aloud.js";
 
-const mocks = vi.hoisted(() => ({ apiKey: "sk-test" as string | null }));
+const mocks = vi.hoisted(() => ({ apiKey: "sk-test" as string | null, geminiApiKey: undefined as string | undefined }));
 vi.mock("../transcription.js", () => ({ resolveOpenAIKey: () => mocks.apiKey }));
 vi.mock("../settings-manager.js", () => ({
-  getSettings: () => ({ transcriptionConfig: { baseUrl: "https://openai.example.test/v1" } }),
+  getSettings: () => ({
+    transcriptionConfig: { baseUrl: "https://openai.example.test/v1", geminiApiKey: mocks.geminiApiKey },
+  }),
 }));
 
-import { DEFAULT_READ_ALOUD_SETTINGS } from "../read-aloud.js";
+import { OPENAI_READ_ALOUD_SETTINGS } from "../read-aloud.js";
 import { READ_ALOUD_STREAM_CONTENT_TYPE, ReadAloudStreamDecoder } from "../../shared/read-aloud-stream.js";
 import { ReadAloudRecordStore } from "../read-aloud-records.js";
 import { registerSessionReadAloudRoute } from "./session-read-aloud-route.js";
@@ -30,7 +32,7 @@ function fakeRun(fail = false) {
     async (
       input: { messageText: string },
       _config: unknown,
-      settings: ReadAloudSettings = DEFAULT_READ_ALOUD_SETTINGS,
+      settings: ReadAloudSettings = OPENAI_READ_ALOUD_SETTINGS,
       onSegment?: (segment: { mp3: Uint8Array<ArrayBuffer>; seconds: number }) => void,
     ): Promise<ReadAloudRun> => {
       if (!fail) onSegment?.({ mp3: new TextEncoder().encode(settings.voice), seconds: 1 });
@@ -76,10 +78,14 @@ let root: string;
 
 beforeEach(async () => {
   mocks.apiKey = "sk-test";
+  // Most tests run without a Gemini key, so reads fall back to OpenAI.
+  mocks.geminiApiKey = undefined;
+  vi.stubEnv("GEMINI_API_KEY", "");
   root = await mkdtemp(join(tmpdir(), "read-aloud-route-"));
 });
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await rm(root, { recursive: true, force: true });
 });
 
@@ -219,6 +225,56 @@ describe("POST /sessions/:id/read-aloud", () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  it("reads Gemini's Leda by default when a Gemini key is set, and an OpenAI voice when one is picked", async () => {
+    mocks.geminiApiKey = "gemini-key";
+    const { api, post, run } = makeApp();
+    expect(await (await api.request("/read-aloud/voices")).json()).toEqual({ geminiAvailable: true });
+
+    const res = await post("/sessions/s1/read-aloud", {
+      messageId: "a1",
+      text: "Hi",
+      voice: null,
+      openAIVoice: "cedar",
+    });
+    expect((await frames(res))[0]).toMatchObject({ type: "piece", audio: "leda" });
+    const [, config, settings] = run.mock.calls[0] as unknown as [
+      unknown,
+      { geminiApiKey?: string },
+      ReadAloudSettings,
+    ];
+    expect(config.geminiApiKey).toBe("gemini-key");
+    expect(settings.ttsModel).toBe("gemini-3.8-flash-tts");
+
+    const picked = await post("/sessions/s1/read-aloud", { messageId: "a1", text: "Hi", voice: "coral" });
+    expect((await frames(picked))[0]).toMatchObject({ type: "piece", audio: "coral" });
+    expect((run.mock.calls[1] as unknown as [unknown, unknown, ReadAloudSettings])[2].ttsModel).toBe(
+      "gpt-realtime-2.1-mini",
+    );
+  });
+
+  it("falls back to the listener's OpenAI voice for a Gemini voice when there is no Gemini key", async () => {
+    const { api, post } = makeApp();
+    expect(await (await api.request("/read-aloud/voices")).json()).toEqual({ geminiAvailable: false });
+    const res = await post("/sessions/s1/read-aloud", {
+      messageId: "a1",
+      text: "Hi",
+      voice: "charon",
+      openAIVoice: "ash",
+    });
+    expect((await frames(res))[0]).toMatchObject({ type: "piece", audio: "ash" });
+    // Without either, Marin.
+    const plain = await post("/sessions/s1/read-aloud", { messageId: "a2", text: "Hi" });
+    expect((await frames(plain))[0]).toMatchObject({ type: "piece", audio: "marin" });
+  });
+
+  it("rejects voices it does not offer", async () => {
+    const { post } = makeApp();
+    expect((await post("/sessions/s1/read-aloud", { messageId: "a1", text: "Hi", voice: "nova" })).status).toBe(400);
+    expect((await post("/sessions/s1/read-aloud", { messageId: "a1", text: "Hi", openAIVoice: "leda" })).status).toBe(
+      400,
+    );
+  });
+
   it("rejects unknown sessions and missing text", async () => {
     const { post } = makeApp();
     expect((await post("/sessions/nope/read-aloud", { messageId: "a1", text: "Hi" })).status).toBe(404);
@@ -315,7 +371,7 @@ describe("read-aloud debug records", () => {
     expect(detail.record.trace.rewriteUserPrompt).toBe("<MESSAGE>\nFixed it.\n</MESSAGE>");
     expect(detail.replays.map((r: { id: string }) => r.id)).toEqual([replay.id]);
     expect(detail.voices).toContain("cedar");
-    expect(detail.defaults.voice).toBe("marin");
+    expect(detail.defaults.voice).toBe("leda");
 
     const audio = await api.request(`/read-aloud/records/${replay.id}/audio`);
     expect(new TextDecoder().decode(await audio.arrayBuffer())).toBe("cedar");
@@ -329,6 +385,13 @@ describe("read-aloud debug records", () => {
     const [summary] = await waitForRecords(records, 1);
     expect((await post(`/read-aloud/records/${summary.id}/replay`, { voice: "  " })).status).toBe(400);
     expect((await post(`/read-aloud/records/${summary.id}/replay`, { rewriteSystemPrompt: "" })).status).toBe(400);
+    // A Gemini replay needs the Gemini key.
+    const gemini = await post(`/read-aloud/records/${summary.id}/replay`, {
+      ttsModel: "gemini-3.8-flash-tts",
+      voice: "leda",
+    });
+    expect(gemini.status).toBe(400);
+    expect((await gemini.json()).error).toContain("Gemini API key");
     expect((await api.request("/read-aloud/records/missing")).status).toBe(404);
     expect((await api.request("/read-aloud/records/..%2F..%2Fetc/audio")).status).toBe(404);
   });

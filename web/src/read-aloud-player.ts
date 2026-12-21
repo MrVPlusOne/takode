@@ -1,16 +1,32 @@
 import { useSyncExternalStore } from "react";
-import { openReadAloudStream, reportReadAloudTiming, type ReadAloudStream } from "./api/read-aloud.js";
+import {
+  fetchReadAloudGeminiAvailable,
+  openReadAloudStream,
+  reportReadAloudTiming,
+  type ReadAloudStream,
+} from "./api/read-aloud.js";
 import { setLocalStorageItem } from "./utils/scoped-storage.js";
+import {
+  DEFAULT_OPENAI_READ_ALOUD_VOICE,
+  isOpenAIReadAloudVoice,
+  isReadAloudVoice,
+  resolveReadAloudVoice,
+  type OpenAIReadAloudVoice,
+  type ReadAloudVoice,
+} from "../shared/read-aloud-voices.js";
 
-/** The voices offered in the player, in menu order. */
-export const READ_ALOUD_PLAYER_VOICES = ["marin", "cedar", "coral", "ash"] as const;
-export type ReadAloudVoice = (typeof READ_ALOUD_PLAYER_VOICES)[number];
 export const READ_ALOUD_PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 1.75, 2] as const;
 const SKIP_SECONDS = 5;
 const PREFERENCES_KEY = "cc-read-aloud-preferences";
 
 export interface ReadAloudPreferences {
-  voice: ReadAloudVoice;
+  /**
+   * The voice picked in the player, or null for the default: Gemini's Leda, or `openAIVoice`
+   * while the server has no Gemini key. Null until a voice is picked after Gemini voices arrived.
+   */
+  voice: ReadAloudVoice | null;
+  /** The last OpenAI voice picked, read when a Gemini voice can't be. Older saves hold only this. */
+  openAIVoice: OpenAIReadAloudVoice;
   playbackRate: number;
 }
 
@@ -54,6 +70,8 @@ const IDLE_PLAYBACK: ReadAloudPlayback = { currentTime: 0, duration: 0, paused: 
 let state: ReadAloudState | null = null;
 let playback: ReadAloudPlayback = IDLE_PLAYBACK;
 let preferences: ReadAloudPreferences = loadPreferences();
+/** Whether the server can read with Gemini voices; unknown (null) until the player first asks. */
+let geminiAvailable: boolean | null = null;
 const listeners = new Set<() => void>();
 /** Hear each message read through to its end (not a stopped or failed one). */
 const endListeners = new Set<(messageId: string) => void>();
@@ -272,8 +290,12 @@ export function setReadAloudPlaybackRate(rate: number): void {
 
 /** Choose the voice for this and later reads; a message being read restarts in the new voice where it was. */
 export function setReadAloudVoice(voice: ReadAloudVoice): void {
-  if (voice === preferences.voice) return;
-  savePreferences({ ...preferences, voice });
+  if (voice === currentVoice()) return;
+  savePreferences({
+    ...preferences,
+    voice,
+    openAIVoice: isOpenAIReadAloudVoice(voice) ? voice : preferences.openAIVoice,
+  });
   if (!currentInput) return;
   // The text is cut into the same pieces in any voice, so continue in the same piece; a finished read starts over.
   const pieceSeconds = stream?.pieces[pieceIndex]?.seconds ?? 0;
@@ -304,6 +326,31 @@ export function useReadAloudPlayback(): ReadAloudPlayback {
 
 export function useReadAloudPreferences(): ReadAloudPreferences {
   return useSyncExternalStore(subscribe, () => preferences);
+}
+
+/** Whether Gemini voices can be read (null while unknown); call refreshReadAloudVoices to learn it. */
+export function useReadAloudGeminiAvailable(): boolean | null {
+  return useSyncExternalStore(subscribe, () => geminiAvailable);
+}
+
+/** Ask the server whether it can read with Gemini voices, such as when a player opens. Failures keep what was known. */
+export function refreshReadAloudVoices(): void {
+  fetchReadAloudGeminiAvailable().then(
+    (available) => {
+      if (available === geminiAvailable) return;
+      geminiAvailable = available;
+      notify();
+    },
+    (error: unknown) => console.warn("[read-aloud] Could not check the Gemini voices:", error),
+  );
+}
+
+/**
+ * The voice reads use, as far as this browser knows: the server decides when it has no Gemini key,
+ * so until the player has asked, a Gemini voice is assumed to be available.
+ */
+export function currentReadAloudVoice(prefs: ReadAloudPreferences, gemini: boolean | null): ReadAloudVoice {
+  return resolveReadAloudVoice(prefs.voice, prefs.openAIVoice, gemini ?? true);
 }
 
 /** Shows a read-aloud state without playing anything, for the Playground. */
@@ -444,7 +491,10 @@ function isReadAloudBusy(): boolean {
 }
 
 function openStream(input: ReadAloudInput): ReadAloudStream {
-  return openReadAloudStream({ ...input, voice: preferences.voice }, currentRead!.signal);
+  return openReadAloudStream(
+    { ...input, voice: preferences.voice, openAIVoice: preferences.openAIVoice },
+    currentRead!.signal,
+  );
 }
 
 /** A played slide's audio, asked for once; a failed one is asked for again when it is needed. */
@@ -543,13 +593,22 @@ function showOnLockScreen(): void {
   }
 }
 
+function currentVoice(): ReadAloudVoice {
+  return currentReadAloudVoice(preferences, geminiAvailable);
+}
+
 function loadPreferences(): ReadAloudPreferences {
-  const defaults: ReadAloudPreferences = { voice: "marin", playbackRate: 1 };
+  const defaults: ReadAloudPreferences = { voice: null, openAIVoice: DEFAULT_OPENAI_READ_ALOUD_VOICE, playbackRate: 1 };
   try {
-    const saved = JSON.parse(localStorage.getItem(PREFERENCES_KEY) ?? "null") as Partial<ReadAloudPreferences> | null;
+    const saved = (JSON.parse(localStorage.getItem(PREFERENCES_KEY) ?? "null") ?? {}) as Record<string, unknown>;
+    // Saved before Gemini voices: its voice is the OpenAI one, and reads now default to Gemini.
+    const legacy = !("openAIVoice" in saved);
+    const voice = legacy ? null : saved.voice;
+    const openAIVoice = legacy ? saved.voice : saved.openAIVoice;
     return {
-      voice: READ_ALOUD_PLAYER_VOICES.find((voice) => voice === saved?.voice) ?? defaults.voice,
-      playbackRate: READ_ALOUD_PLAYBACK_RATES.find((rate) => rate === saved?.playbackRate) ?? defaults.playbackRate,
+      voice: isReadAloudVoice(voice) ? voice : null,
+      openAIVoice: isOpenAIReadAloudVoice(openAIVoice) ? openAIVoice : defaults.openAIVoice,
+      playbackRate: READ_ALOUD_PLAYBACK_RATES.find((rate) => rate === saved.playbackRate) ?? defaults.playbackRate,
     };
   } catch {
     // Missing or unreadable preferences fall back to the defaults.

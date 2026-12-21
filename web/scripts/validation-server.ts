@@ -158,7 +158,8 @@ async function start(fresh: boolean): Promise<void> {
   if (fresh) await rm(res.home, { recursive: true, force: true });
   await mkdir(res.home, { recursive: true });
   const testKey = await openAITestKey();
-  const env = validationServerEnv(process.env, res, testKey);
+  const geminiKey = await geminiTestKey();
+  const env = validationServerEnv(process.env, res, { openAI: testKey, gemini: geminiKey });
   const record: ServerRecord = {
     ownerSessionId: owner,
     slot,
@@ -188,12 +189,31 @@ async function start(fresh: boolean): Promise<void> {
       "  OpenAI    no test key set (Settings > Voice > Test Key for Agents); voice and Read aloud report a missing key",
     );
   }
+  if (!geminiKey) {
+    console.log(
+      "  Gemini    no test key set (Settings > Voice > Gemini Test Key for Agents); Read aloud uses OpenAI voices",
+    );
+  }
 }
 
 /** The user's OpenAI key for agent tests, or null when none is set. */
 async function openAITestKey(): Promise<string | null> {
   const result = (await apiGet(getBase([]), "/settings/openai-test-key")) as { apiKey: string | null };
   return result.apiKey;
+}
+
+/**
+ * The user's Gemini key for agent tests, or null when none is set. A live server from before
+ * Gemini test keys has no such route; the slot then starts without one and says so.
+ */
+async function geminiTestKey(): Promise<string | null> {
+  try {
+    const result = (await apiGet(getBase([]), "/settings/gemini-test-key")) as { apiKey: string | null };
+    return result.apiKey;
+  } catch (error) {
+    console.warn(`Could not get the Gemini test key: ${error instanceof Error ? error.message : String(error)}`);
+    return null;
+  }
 }
 
 async function stop(): Promise<void> {

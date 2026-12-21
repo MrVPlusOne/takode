@@ -32,6 +32,10 @@ interface SettingsVoiceTranscriptionSectionProps {
   setTranscriptionApiKey: Dispatch<SetStateAction<string>>;
   openAITestApiKey: string;
   setOpenAITestApiKey: Dispatch<SetStateAction<string>>;
+  geminiApiKey: string;
+  setGeminiApiKey: Dispatch<SetStateAction<string>>;
+  geminiTestApiKey: string;
+  setGeminiTestApiKey: Dispatch<SetStateAction<string>>;
   transcriptionBaseUrl: string;
   setTranscriptionBaseUrl: Dispatch<SetStateAction<string>>;
   transcriptionModel: string;
@@ -66,6 +70,10 @@ export function SettingsVoiceTranscriptionSection({
   setTranscriptionApiKey,
   openAITestApiKey,
   setOpenAITestApiKey,
+  geminiApiKey,
+  setGeminiApiKey,
+  geminiTestApiKey,
+  setGeminiTestApiKey,
   transcriptionBaseUrl,
   setTranscriptionBaseUrl,
   transcriptionModel,
@@ -184,6 +192,8 @@ export function SettingsVoiceTranscriptionSection({
       const config: TranscriptionConfig = {
         apiKey: transcriptionApiKey === "***" ? "***" : transcriptionApiKey,
         testApiKey: openAITestApiKey,
+        geminiApiKey,
+        geminiTestApiKey,
         baseUrl: transcriptionBaseUrl,
         enhancementEnabled: transcriptionEnhancement,
         showRawTranscriptFirst,
@@ -243,6 +253,48 @@ export function SettingsVoiceTranscriptionSection({
           <p className="mt-1 text-xs text-cc-muted">
             A separate OpenAI key for agents' tests and experiments (validation servers, probe scripts), so their spend
             stays off the key above. This server never uses it.
+          </p>
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-cc-muted mb-1.5" htmlFor="gemini-api-key">
+            Gemini API Key
+          </label>
+          <input
+            id="gemini-api-key"
+            data-testid="settings-gemini-api-key"
+            type="password"
+            value={geminiApiKey}
+            onChange={(e) => setGeminiApiKey(e.target.value)}
+            onFocus={() => {
+              if (geminiApiKey === "***") setGeminiApiKey("");
+            }}
+            placeholder="AIza..."
+            className="w-full px-3 py-2.5 text-sm bg-cc-input-bg border border-cc-border rounded-lg text-cc-fg focus:outline-none focus:border-cc-primary/60 font-mono"
+          />
+          <p className="mt-1 text-xs text-cc-muted">
+            Read aloud speaks with Gemini's voices (Leda by default) while this is set, and with OpenAI's otherwise.
+            Both can be picked in the player. Rewriting replies for listening still uses the OpenAI key.
+          </p>
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-cc-muted mb-1.5" htmlFor="gemini-test-api-key">
+            Gemini Test Key for Agents
+          </label>
+          <input
+            id="gemini-test-api-key"
+            data-testid="settings-gemini-test-api-key"
+            type="password"
+            value={geminiTestApiKey}
+            onChange={(e) => setGeminiTestApiKey(e.target.value)}
+            onFocus={() => {
+              if (geminiTestApiKey === "***") setGeminiTestApiKey("");
+            }}
+            placeholder="AIza..."
+            className="w-full px-3 py-2.5 text-sm bg-cc-input-bg border border-cc-border rounded-lg text-cc-fg focus:outline-none focus:border-cc-primary/60 font-mono"
+          />
+          <p className="mt-1 text-xs text-cc-muted">
+            Like the OpenAI test key: a separate Gemini key for agents' tests and experiments, so their spend stays off
+            the Gemini key above. This server never uses it.
           </p>
         </div>
         <div>

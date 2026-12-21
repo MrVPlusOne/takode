@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BrowserIncomingMessage } from "./session-types.js";
 import {
-  DEFAULT_READ_ALOUD_SETTINGS,
+  OPENAI_READ_ALOUD_SETTINGS,
   buildReadAloudContext,
   readAloudKeptOriginal,
+  readAloudSettingsFor,
   runReadAloud,
   splitTextForSpeech,
 } from "./read-aloud.js";
@@ -72,7 +73,7 @@ function sseResponse(text: string, finishReason: string, holdAfter?: { chars: nu
 }
 
 /** The speech endpoint (gpt-4o-mini-tts), which these tests fake through fetch. */
-const ENDPOINT = { ...DEFAULT_READ_ALOUD_SETTINGS, ttsModel: "gpt-4o-mini-tts" };
+const ENDPOINT = { ...OPENAI_READ_ALOUD_SETTINGS, ttsModel: "gpt-4o-mini-tts" };
 
 const config = { apiKey: "test-key", baseUrl: "https://api.example.test/v1/" };
 
@@ -213,7 +214,7 @@ describe("runReadAloud", () => {
     expect(rewriteUrl).toBe("https://api.example.test/v1/chat/completions");
     const rewriteBody = JSON.parse(String(rewriteInit.body));
     expect(rewriteBody).toMatchObject({ model: "gpt-5.5", stream: true, reasoning_effort: "none" });
-    expect(rewriteBody.messages[0].content).toBe(DEFAULT_READ_ALOUD_SETTINGS.rewriteSystemPrompt);
+    expect(rewriteBody.messages[0].content).toBe(OPENAI_READ_ALOUD_SETTINGS.rewriteSystemPrompt);
     // The trace keeps the exact prompts for the debug panel.
     expect(rewriteBody.messages[1].content).toBe(result.trace.rewriteUserPrompt);
     expect(result.trace.rewriteUserPrompt).toBe(
@@ -321,7 +322,7 @@ describe("runReadAloud", () => {
     expect(result.error).toBe("OpenAI /chat/completions failed with 429: quota exceeded");
   });
 
-  it("reads through a Realtime model by default: one WebSocket per piece, audio only", async () => {
+  it("reads an OpenAI voice through a Realtime model: one WebSocket per piece, audio only", async () => {
     // A fake Realtime server: answers each response.create with one second of PCM.
     const sockets: Array<{ url: string; sent: Array<Record<string, unknown>> }> = [];
     class FakeWebSocket {
@@ -350,7 +351,11 @@ describe("runReadAloud", () => {
     vi.stubGlobal("WebSocket", FakeWebSocket);
     mockOpenAI("UNCHANGED");
 
-    const result = await runReadAloud({ messageText: "Short reply.", conversationContext: "" }, config);
+    const result = await runReadAloud(
+      { messageText: "Short reply.", conversationContext: "" },
+      config,
+      OPENAI_READ_ALOUD_SETTINGS,
+    );
 
     expect(result.error).toBeNull();
     expect(result.trace.speechRequests).toBe(1);
@@ -364,5 +369,60 @@ describe("runReadAloud", () => {
     });
     expect(item).toMatchObject({ item: { content: [{ type: "input_text", text: "Short reply." }] } });
     expect(result.audio!.length).toBeGreaterThan(5_000);
+  });
+
+  it("reads a Gemini voice with Gemini TTS: the rewrite still from OpenAI, speech as raw PCM with a short style", async () => {
+    const geminiBodies: Array<Record<string, any>> = [];
+    const geminiHeaders: Array<Headers> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit) => {
+        if (url.endsWith("/chat/completions")) return sseResponse("Spoken by Leda.", "stop");
+        expect(url).toBe("https://generativelanguage.googleapis.com/v1beta/interactions");
+        geminiBodies.push(JSON.parse(String(init.body)));
+        geminiHeaders.push(new Headers(init.headers));
+        // The Interactions API answers with base64 audio in a model_output step.
+        const data = Buffer.from(new Uint8Array(24_000 * 2)).toString("base64");
+        return Response.json({ steps: [{ type: "model_output", content: [{ type: "audio", data }] }] });
+      }),
+    );
+
+    const settings = readAloudSettingsFor("leda");
+    const result = await runReadAloud(
+      { messageText: "**Hi**", conversationContext: "" },
+      { ...config, geminiApiKey: "gemini-key" },
+      settings,
+    );
+
+    expect(result.error).toBeNull();
+    expect(result.trace).toMatchObject({ spokenText: "Spoken by Leda.", speechRequests: 1 });
+    expect(geminiHeaders[0].get("x-goog-api-key")).toBe("gemini-key");
+    expect(geminiBodies[0]).toEqual({
+      model: "gemini-3.8-flash-tts",
+      store: false,
+      input: [
+        {
+          type: "user_input",
+          content: [
+            {
+              type: "text",
+              text: "Spoken by Leda.",
+              annotations: [{ type: "speech_metadata", style: settings.voiceStyle }],
+            },
+          ],
+        },
+      ],
+      response_format: { type: "audio", mime_type: "audio/l16", sample_rate: 24_000 },
+      // Gemini names voices with a capital.
+      generation_config: { speech_config: [{ voice: "Leda" }] },
+    });
+    expect(result.audio!.length).toBeGreaterThan(5_000);
+  });
+
+  it("picks the speech model from the voice", () => {
+    expect(readAloudSettingsFor("charon")).toMatchObject({ ttsModel: "gemini-3.8-flash-tts", voice: "charon" });
+    expect(readAloudSettingsFor("cedar")).toMatchObject({ ttsModel: "gpt-realtime-2.1-mini", voice: "cedar" });
+    // Both read the same rewrite.
+    expect(readAloudSettingsFor("charon").rewriteSystemPrompt).toBe(OPENAI_READ_ALOUD_SETTINGS.rewriteSystemPrompt);
   });
 });

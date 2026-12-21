@@ -3,6 +3,8 @@ import { buildTranscriptionContext } from "./transcription-prompts.js";
 import { findStableStarTarget } from "./starred-messages.js";
 import { MAIN_THREAD_KEY, buildProjectedThreadEntries } from "../shared/thread-window.js";
 import { SpeechJob, concatBytes, type SpeechSegment } from "./read-aloud-speech.js";
+import { GEMINI_TTS_VOICES, isGeminiSpeechModel, synthesizeGeminiSpeech } from "./read-aloud-gemini.js";
+import { isGeminiReadAloudVoice, type ReadAloudVoice } from "../shared/read-aloud-voices.js";
 
 /** The voices OpenAI's speech endpoint offers. */
 export const READ_ALOUD_VOICES = [
@@ -34,8 +36,14 @@ export const READ_ALOUD_REALTIME_VOICES = [
   "verse",
 ] as const;
 
+/** Gemini's speech model for Read aloud: the one Jiayi chose for narration (Dec 2026). */
+const GEMINI_TTS_MODEL = "gemini-3.8-flash-tts";
+
 /** Speech models the debug panel can compare, with the voices each accepts. */
 export const READ_ALOUD_SPEECH_MODELS: ReadonlyArray<{ model: string; voices: readonly string[] }> = [
+  { model: GEMINI_TTS_MODEL, voices: GEMINI_TTS_VOICES },
+  // Google's cheaper, faster sibling, meant for read-aloud features.
+  { model: "gemini-3.8-flash-lite-tts", voices: GEMINI_TTS_VOICES },
   { model: "gpt-realtime-2.1-mini", voices: READ_ALOUD_REALTIME_VOICES },
   { model: "gpt-4o-mini-tts", voices: READ_ALOUD_VOICES },
 ];
@@ -113,17 +121,18 @@ export interface ReadAloudSettings {
   /** System prompt of the rewrite; null skips the rewrite and reads the message as written. */
   rewriteSystemPrompt: string | null;
   /**
-   * Speech model: a Realtime model used as a plain reader (gpt-realtime-*), or the speech
-   * endpoint's gpt-4o-mini-tts, which OpenAI plans to retire on January 6, 2027.
+   * Speech model: a Gemini TTS model (gemini-*, with the Gemini key), a Realtime model used as a
+   * plain reader (gpt-realtime-*), or the speech endpoint's gpt-4o-mini-tts, which OpenAI plans
+   * to retire on January 6, 2027.
    */
   ttsModel: string;
   voice: string;
-  /** Speaking instructions sent with every speech request. */
+  /** Speaking instructions sent with every speech request (Gemini: the turn's delivery style). */
   voiceStyle: string;
 }
 
-/** What Message options > Read aloud uses. */
-export const DEFAULT_READ_ALOUD_SETTINGS: ReadAloudSettings = {
+/** What Message options > Read aloud uses with an OpenAI voice. */
+export const OPENAI_READ_ALOUD_SETTINGS: ReadAloudSettings = {
   rewriteModel: "gpt-5.5",
   rewriteSystemPrompt: REWRITE_SYSTEM_PROMPT,
   // Faster and far steadier than gpt-4o-mini-tts in October 2026, and its named replacement.
@@ -131,6 +140,22 @@ export const DEFAULT_READ_ALOUD_SETTINGS: ReadAloudSettings = {
   voice: "marin",
   voiceStyle: "Speak in a natural, warm, conversational tone at a comfortable, unhurried pace.",
 };
+
+/**
+ * What Message options > Read aloud uses with a Gemini voice. Google advises short styles: Gemini
+ * reads the text strictly as written, and long style blocks make the voice drift.
+ */
+export const GEMINI_READ_ALOUD_SETTINGS: ReadAloudSettings = {
+  ...OPENAI_READ_ALOUD_SETTINGS,
+  ttsModel: GEMINI_TTS_MODEL,
+  voice: "leda",
+  voiceStyle: "Natural, warm and conversational, at a comfortable, unhurried pace.",
+};
+
+/** The settings for a read in `voice`. */
+export function readAloudSettingsFor(voice: ReadAloudVoice): ReadAloudSettings {
+  return { ...(isGeminiReadAloudVoice(voice) ? GEMINI_READ_ALOUD_SETTINGS : OPENAI_READ_ALOUD_SETTINGS), voice };
+}
 
 /** What one read aloud speaks, and what the rewrite may use to understand it. */
 export interface ReadAloudInput {
@@ -148,6 +173,8 @@ export interface ReadAloudOpenAIConfig {
   apiKey: string;
   /** OpenAI-compatible API base, such as https://api.openai.com/v1. */
   baseUrl: string;
+  /** Gemini API key, needed when the speech model is a Gemini one. */
+  geminiApiKey?: string;
   /** Lets the caller cancel the upstream calls, for example when the browser gives up. */
   signal?: AbortSignal;
 }
@@ -193,7 +220,7 @@ export interface ReadAloudRun {
 export async function runReadAloud(
   input: ReadAloudInput,
   config: ReadAloudOpenAIConfig,
-  settings: ReadAloudSettings = DEFAULT_READ_ALOUD_SETTINGS,
+  settings: ReadAloudSettings,
   onSegment?: (segment: SpeechSegment) => void,
 ): Promise<ReadAloudRun> {
   const trace: ReadAloudTrace = {
@@ -207,15 +234,18 @@ export async function runReadAloud(
     speechMs: 0,
   };
   const realtime = isRealtimeSpeechModel(settings.ttsModel);
+  const gemini = isGeminiSpeechModel(settings.ttsModel);
   const speech = new SpeechJob(
-    (text, signal) =>
-      realtime
+    (text, signal) => {
+      if (gemini) return synthesizeWithGemini(text, settings, config, signal);
+      return realtime
         ? synthesizeRealtimeSpeech(text, settings, { ...config, signal })
-        : synthesizeSpeech(text, settings, { ...config, signal }),
-    // The Realtime models rarely stream slowly, so they skip the up-front duplicate.
+        : synthesizeSpeech(text, settings, { ...config, signal });
+    },
+    // Only gpt-4o-mini-tts streams slowly often enough to be worth an up-front duplicate.
     {
       signal: config.signal,
-      initialRequests: realtime ? 1 : 2,
+      initialRequests: realtime || gemini ? 1 : 2,
       onSegment: (segment) => {
         trace.firstPieceMs ??= Date.now() - startedAt;
         onSegment?.(segment);
@@ -563,6 +593,22 @@ function synthesizeRealtimeSpeech(
       }
     };
     ws.onerror = () => fail(new Error("OpenAI realtime speech connection failed"));
+  });
+}
+
+function synthesizeWithGemini(
+  text: string,
+  settings: ReadAloudSettings,
+  config: ReadAloudOpenAIConfig,
+  signal: AbortSignal,
+): Promise<Uint8Array> {
+  if (!config.geminiApiKey) return Promise.reject(new Error("Add a Gemini API key in Settings > Voice for this voice"));
+  return synthesizeGeminiSpeech(text, {
+    model: settings.ttsModel,
+    voice: settings.voice,
+    style: settings.voiceStyle,
+    apiKey: config.geminiApiKey,
+    signal,
   });
 }
 

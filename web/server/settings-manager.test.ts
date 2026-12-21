@@ -425,16 +425,20 @@ describe("settings-manager", () => {
     expect(savedSecrets).toEqual({
       namerOpenAIApiKey: "namer-secret",
       openAITestApiKey: "",
+      geminiApiKey: "",
+      geminiTestApiKey: "",
       transcriptionApiKey: "transcription-secret",
     });
   });
 
-  it("stores the agents' OpenAI test key with the secrets and reloads it", async () => {
-    // The test key must never land in the plain settings file, and must survive a restart.
+  it("stores the agents' OpenAI test key and the Gemini key with the secrets and reloads them", async () => {
+    // Neither key may land in the plain settings file, and both must survive a restart.
     updateSettings({
       transcriptionConfig: {
         apiKey: "live-secret",
         testApiKey: "test-secret",
+        geminiApiKey: "gemini-secret",
+        geminiTestApiKey: "gemini-test-secret",
         baseUrl: "https://api.openai.com/v1",
         enhancementEnabled: true,
         enhancementModel: "gpt-5-mini",
@@ -444,11 +448,17 @@ describe("settings-manager", () => {
 
     const savedSettings = JSON.parse(await readFile(settingsPath, "utf-8"));
     expect(JSON.stringify(savedSettings)).not.toContain("test-secret");
+    expect(JSON.stringify(savedSettings)).not.toContain("gemini-secret");
     const savedSecrets = JSON.parse(await readFile(secretsPath, "utf-8"));
     expect(savedSecrets.openAITestApiKey).toBe("test-secret");
+    expect(savedSecrets.geminiApiKey).toBe("gemini-secret");
+    expect(savedSecrets.geminiTestApiKey).toBe("gemini-test-secret");
+    expect(JSON.stringify(savedSettings)).not.toContain("gemini-test-secret");
 
     _resetForTest(settingsPath);
     expect(getSettings().transcriptionConfig.testApiKey).toBe("test-secret");
+    expect(getSettings().transcriptionConfig.geminiApiKey).toBe("gemini-secret");
+    expect(getSettings().transcriptionConfig.geminiTestApiKey).toBe("gemini-test-secret");
     expect(getSettings().transcriptionConfig.apiKey).toBe("live-secret");
   });
 
@@ -810,6 +820,8 @@ describe("settings-manager", () => {
     expect(savedSecrets).toEqual({
       namerOpenAIApiKey: "legacy-namer-secret",
       openAITestApiKey: "",
+      geminiApiKey: "",
+      geminiTestApiKey: "",
       transcriptionApiKey: "legacy-transcription-secret",
     });
   });

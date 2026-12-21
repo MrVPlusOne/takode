@@ -251,6 +251,8 @@ export function SettingsPage({
   // Voice transcription state
   const [transcriptionApiKey, setTranscriptionApiKey] = useState("");
   const [openAITestApiKey, setOpenAITestApiKey] = useState("");
+  const [geminiApiKey, setGeminiApiKey] = useState("");
+  const [geminiTestApiKey, setGeminiTestApiKey] = useState("");
   const [transcriptionBaseUrl, setTranscriptionBaseUrl] = useState("");
   const [transcriptionModel, setTranscriptionModel] = useState("");
   const [sttModel, setSttModel] = useState(DEFAULT_STT_MODEL);
@@ -291,6 +293,8 @@ export function SettingsPage({
         if (s.transcriptionConfig) {
           setTranscriptionApiKey(s.transcriptionConfig.apiKey === "***" ? "***" : s.transcriptionConfig.apiKey || "");
           setOpenAITestApiKey(s.transcriptionConfig.testApiKey || "");
+          setGeminiApiKey(s.transcriptionConfig.geminiApiKey || "");
+          setGeminiTestApiKey(s.transcriptionConfig.geminiTestApiKey || "");
           setTranscriptionBaseUrl(s.transcriptionConfig.baseUrl || "");
           setTranscriptionModel(s.transcriptionConfig.enhancementModel || "");
           const configuredSttModel = s.transcriptionConfig.sttModel || DEFAULT_STT_MODEL;
@@ -890,6 +894,10 @@ export function SettingsPage({
                 setTranscriptionApiKey={setTranscriptionApiKey}
                 openAITestApiKey={openAITestApiKey}
                 setOpenAITestApiKey={setOpenAITestApiKey}
+                geminiApiKey={geminiApiKey}
+                setGeminiApiKey={setGeminiApiKey}
+                geminiTestApiKey={geminiTestApiKey}
+                setGeminiTestApiKey={setGeminiTestApiKey}
                 transcriptionBaseUrl={transcriptionBaseUrl}
                 setTranscriptionBaseUrl={setTranscriptionBaseUrl}
                 transcriptionModel={transcriptionModel}

@@ -789,6 +789,10 @@ export interface TranscriptionConfig {
   apiKey: string;
   /** OpenAI key for agents' tests and experiments; "***" when set (masked). */
   testApiKey?: string;
+  /** Gemini key for Read aloud's Gemini voices; "***" when set (masked). */
+  geminiApiKey?: string;
+  /** Gemini key for agents' tests and experiments; "***" when set (masked). */
+  geminiTestApiKey?: string;
   baseUrl: string;
   enhancementEnabled: boolean;
   /** Show the raw transcript until the cleaned text replaces it; off by default. */

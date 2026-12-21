@@ -28,6 +28,7 @@ async function startServer(apiKey: string | null): Promise<number> {
     if (req.url === "/api/takode/me") res.end(JSON.stringify({ sessionId: "worker", isOrchestrator: false }));
     else if (req.url === "/api/settings/openai-test-key")
       res.end(JSON.stringify({ apiKey, baseUrl: "https://api.openai.com/v1" }));
+    else if (req.url === "/api/settings/gemini-test-key") res.end(JSON.stringify({ apiKey }));
     else {
       res.writeHead(404);
       res.end(JSON.stringify({ error: "not found" }));
@@ -38,9 +39,12 @@ async function startServer(apiKey: string | null): Promise<number> {
   return (server.address() as AddressInfo).port;
 }
 
-async function runTakode(port: number): Promise<{ status: number | null; stdout: string; stderr: string }> {
+async function runTakode(
+  port: number,
+  command = "openai-test-key",
+): Promise<{ status: number | null; stdout: string; stderr: string }> {
   const takodePath = fileURLToPath(new URL("./takode.ts", import.meta.url));
-  const child = spawn(process.execPath, [takodePath, "openai-test-key", "--port", String(port)], {
+  const child = spawn(process.execPath, [takodePath, command, "--port", String(port)], {
     env: { ...process.env, HOME: home, COMPANION_SESSION_ID: "worker", COMPANION_AUTH_TOKEN: "token" },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -66,5 +70,17 @@ describe("takode openai-test-key", () => {
     expect(result.status).toBe(1);
     expect(result.stdout).toBe("");
     expect(result.stderr).toContain("Settings > Voice > Test Key for Agents");
+  });
+});
+
+describe("takode gemini-test-key", () => {
+  // Like the OpenAI one: the bare key for GEMINI_API_KEY="$(takode gemini-test-key)", or a loud failure.
+  it("prints only the test key, and fails with a pointer to the setting when none is set", async () => {
+    const result = await runTakode(await startServer("AIza-test"), "gemini-test-key");
+    expect(result).toMatchObject({ status: 0, stdout: "AIza-test\n" });
+    server?.close();
+    const missing = await runTakode(await startServer(null), "gemini-test-key");
+    expect(missing).toMatchObject({ status: 1, stdout: "" });
+    expect(missing.stderr).toContain("Settings > Voice > Gemini Test Key for Agents");
   });
 });

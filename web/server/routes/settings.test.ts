@@ -368,3 +368,44 @@ describe("OpenAI test key for agents", () => {
     expect(getSettings().transcriptionConfig.apiKey).toBe("live-key");
   });
 });
+
+describe("Gemini key for Read aloud", () => {
+  it("is masked for browsers, kept when the masked form is saved back, and cleared by an empty value", async () => {
+    const app = createApp();
+    const put = async (transcriptionConfig: Record<string, unknown>) => {
+      const res = await app.request("/api/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ transcriptionConfig }),
+      });
+      expect(res.status).toBe(200);
+      return res.json();
+    };
+    const saved = await put({ apiKey: "live-key", geminiApiKey: "gemini-key" });
+    expect(saved.transcriptionConfig.geminiApiKey).toBe("***");
+    expect(getSettings().transcriptionConfig.geminiApiKey).toBe("gemini-key");
+
+    // The Settings page saves every key back masked; the stored key stays.
+    await put({ apiKey: "***", geminiApiKey: "***" });
+    expect(getSettings().transcriptionConfig.geminiApiKey).toBe("gemini-key");
+
+    await put({ geminiApiKey: "" });
+    expect(getSettings().transcriptionConfig.geminiApiKey).toBeUndefined();
+    expect(getSettings().transcriptionConfig.apiKey).toBe("live-key");
+  });
+
+  it("hands the Gemini test key only to agent sessions, masked for browsers, never the live Gemini key", async () => {
+    const app = createApp();
+    const res = await app.request("/api/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ transcriptionConfig: { geminiApiKey: "gemini-live", geminiTestApiKey: "gemini-test" } }),
+    });
+    expect((await res.json()).transcriptionConfig.geminiTestApiKey).toBe("***");
+    const agent = await app.request("/api/settings/gemini-test-key", {
+      headers: { "x-companion-auth-token": "agent-token" },
+    });
+    expect(await agent.json()).toEqual({ apiKey: "gemini-test" });
+    expect((await app.request("/api/settings/gemini-test-key")).status).toBe(403);
+  });
+});

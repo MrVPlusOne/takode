@@ -33,9 +33,9 @@ export function devServerSlot(slot: number): DevServerSlot {
 /**
  * Environment for a slot's backend and Vite. Agent shells inherit the live
  * server's identity (server ID, frontend snapshot, supervision, session
- * credentials), which a validation server must not adopt. Its OpenAI calls use
- * the user's test key; an inherited OPENAI_API_KEY may be the live key, so it
- * is dropped, and without a test key the slot has none. The backend listens on
+ * credentials), which a validation server must not adopt. Its OpenAI and Gemini
+ * calls use the user's test keys; an inherited OPENAI_API_KEY or GEMINI_API_KEY
+ * may be a live key, so it is dropped, and without a test key the slot has none. The backend listens on
  * loopback only: a validation server has no login, so on a machine other people
  * can reach, such as a shared cluster node, an open port would hand them
  * sessions and terminals.
@@ -43,14 +43,19 @@ export function devServerSlot(slot: number): DevServerSlot {
 export function validationServerEnv(
   inherited: NodeJS.ProcessEnv,
   res: DevServerSlot,
-  openAITestKey: string | null,
+  testKeys: { openAI: string | null; gemini: string | null },
 ): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = Object.fromEntries(
     Object.entries(inherited).filter(
-      ([key]) => !key.startsWith("COMPANION_") && !key.startsWith("TAKODE_") && key !== "OPENAI_API_KEY",
+      ([key]) =>
+        !key.startsWith("COMPANION_") &&
+        !key.startsWith("TAKODE_") &&
+        key !== "OPENAI_API_KEY" &&
+        key !== "GEMINI_API_KEY",
     ),
   );
-  if (openAITestKey) env.OPENAI_API_KEY = openAITestKey;
+  if (testKeys.openAI) env.OPENAI_API_KEY = testKeys.openAI;
+  if (testKeys.gemini) env.GEMINI_API_KEY = testKeys.gemini;
   return {
     ...env,
     HOME: res.home,

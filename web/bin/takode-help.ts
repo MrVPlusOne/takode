@@ -121,6 +121,22 @@ back to another key.
 Options:
   --json  Print { "apiKey", "baseUrl" } (apiKey null when unset)`;
 
+const GEMINI_TEST_KEY_HELP = `Usage: takode gemini-test-key [--json]
+
+Print the Gemini API key for tests and experiments that the user set in
+Settings > Voice > Gemini Test Key for Agents. Use it for every paid Gemini
+call an agent makes (validation slots get it as GEMINI_API_KEY, probe scripts,
+experiments); never use the live server's key. Pass it straight into the
+command so it stays out of the transcript:
+
+  GEMINI_API_KEY="$(takode gemini-test-key)" bun my-probe.ts
+
+Fails when no test key is set; ask the user to add one rather than falling
+back to another key.
+
+Options:
+  --json  Print { "apiKey" } (null when unset)`;
+
 const LIST_HELP = `Usage: takode list [--herd|--active|--all] [--tasks] [--json]
 
 List sessions.
@@ -711,6 +727,9 @@ export function printCommandHelp(command: string, argv: string[]): boolean {
     case "openai-test-key":
       console.log(OPENAI_TEST_KEY_HELP);
       return true;
+    case "gemini-test-key":
+      console.log(GEMINI_TEST_KEY_HELP);
+      return true;
     case "backup":
       console.log(BACKUP_HELP);
       return true;
@@ -904,6 +923,7 @@ Commands:
   run              Run a command here and wake this session if it runs long (takode run --notify-after 10m -- <command>)
   user-content     The user's instructions and skills on every machine (status, import, take-over)
   openai-test-key  OpenAI key for agent tests and experiments (never use the live key)
+  gemini-test-key  Gemini key for agent tests and experiments (never use the live key)
   backup           Back up this server's data (status, set-repo, set-machine, run, restore)
   bundle           Carry commits to the machine of your port target (takode bundle send|fetch)
   land             Land changes on a shared remote branch through the landing queue (takode land test|submit|finish|gate)

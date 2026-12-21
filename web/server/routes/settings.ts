@@ -106,6 +106,9 @@ import {
 const restartLog = createLogger("server-restart");
 const NO_HOSTS: ReadonlySet<string> = new Set();
 
+/** Voice keys kept only while set: the agents' OpenAI test key, the Gemini key and the agents' Gemini test key. */
+const OPTIONAL_VOICE_KEYS = ["testApiKey", "geminiApiKey", "geminiTestApiKey"] as const;
+
 export function createSettingsRoutes(ctx: RouteContext) {
   const api = new Hono();
   const { launcher, wsBridge, sessionStore, options, pushoverNotifier } = ctx;
@@ -974,27 +977,25 @@ export function createSettingsRoutes(ctx: RouteContext) {
   /** Mask sensitive fields in TranscriptionConfig for API responses. */
   function maskTranscriptionConfig(config: TranscriptionConfig): TranscriptionConfig {
     const masked = { ...config, apiKey: config.apiKey ? "***" : "" };
-    if (config.testApiKey) masked.testApiKey = "***";
+    for (const key of OPTIONAL_VOICE_KEYS) if (config[key]) masked[key] = "***";
     return masked;
   }
 
   /** Parse a transcriptionConfig from a request body.
-   *  If apiKey is "***" (masked sentinel), preserve the existing key from settings. */
+   *  A key sent as "***" (the masked sentinel) or left out keeps the stored key; an empty one clears it. */
   function parseTranscriptionConfigFromBody(tc: Record<string, unknown>): TranscriptionConfig {
     const current = getSettings().transcriptionConfig;
-    let apiKey = current.apiKey;
-    if (typeof tc.apiKey === "string") {
-      const trimmedApiKey = tc.apiKey.trim();
-      apiKey = trimmedApiKey === "***" ? current.apiKey : trimmedApiKey;
-    }
-    let testApiKey = current.testApiKey ?? "";
-    if (typeof tc.testApiKey === "string") {
-      const trimmedTestApiKey = tc.testApiKey.trim();
-      testApiKey = trimmedTestApiKey === "***" ? testApiKey : trimmedTestApiKey;
-    }
+    const keyFromBody = (key: "apiKey" | (typeof OPTIONAL_VOICE_KEYS)[number]) => {
+      const sent = tc[key];
+      if (typeof sent !== "string" || sent.trim() === "***") return current[key] ?? "";
+      return sent.trim();
+    };
+    const optionalKeys = Object.fromEntries(
+      OPTIONAL_VOICE_KEYS.map((key) => [key, keyFromBody(key)]).filter(([, value]) => value),
+    );
     return {
-      apiKey,
-      ...(testApiKey ? { testApiKey } : {}),
+      apiKey: keyFromBody("apiKey"),
+      ...optionalKeys,
       baseUrl: typeof tc.baseUrl === "string" ? tc.baseUrl.trim() : current.baseUrl,
       enhancementEnabled:
         typeof tc.enhancementEnabled === "boolean" ? tc.enhancementEnabled : current.enhancementEnabled,
@@ -1149,6 +1150,13 @@ export function createSettingsRoutes(ctx: RouteContext) {
     if ("response" in auth) return auth.response;
     const { testApiKey, baseUrl } = getSettings().transcriptionConfig;
     return c.json({ apiKey: testApiKey || null, baseUrl: baseUrl || "https://api.openai.com/v1" });
+  });
+
+  // Agent sessions only, like the OpenAI test key: for agents' paid Gemini tests.
+  api.get("/settings/gemini-test-key", (c) => {
+    const auth = ctx.authenticateTakodeCaller(c);
+    if ("response" in auth) return auth.response;
+    return c.json({ apiKey: getSettings().transcriptionConfig.geminiTestApiKey || null });
   });
 
   api.get("/settings/codex-default-model", async (c) => {

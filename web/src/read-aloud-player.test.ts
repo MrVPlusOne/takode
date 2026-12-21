@@ -98,7 +98,9 @@ describe("read-aloud player", () => {
       messageId: "m1",
       text: "Hello there.",
       historyIndex: 4,
-      voice: "marin",
+      // No voice picked yet: the server reads Leda, or the OpenAI voice without a Gemini key.
+      voice: null,
+      openAIVoice: "marin",
     });
 
     await respond(mp3());
@@ -354,7 +356,28 @@ describe("read-aloud player", () => {
     vi.resetModules();
     const reloaded = await import("./read-aloud-player.js");
     const { result } = renderHook(() => reloaded.useReadAloudPreferences());
-    expect(result.current).toEqual({ voice: "ash", playbackRate: 1.25 });
+    expect(result.current).toEqual({ voice: "ash", openAIVoice: "ash", playbackRate: 1.25 });
+  });
+
+  it("keeps the OpenAI voice when a Gemini voice is picked, for reads without a Gemini key", () => {
+    act(() => {
+      player.setReadAloudVoice("cedar");
+      player.setReadAloudVoice("charon");
+    });
+    const { result } = renderHook(() => player.useReadAloudPreferences());
+    expect(result.current).toMatchObject({ voice: "charon", openAIVoice: "cedar" });
+  });
+
+  it("moves to Gemini's default voice from a voice saved before Gemini voices, keeping it for OpenAI", async () => {
+    // Jiayi asked for Gemini by default, so an OpenAI voice saved earlier (often just with a speed
+    // change) no longer picks the voice; it stays the one read when there is no Gemini key.
+    localStorage.setItem("cc-read-aloud-preferences", JSON.stringify({ voice: "cedar", playbackRate: 1.5 }));
+    vi.resetModules();
+    const reloaded = await import("./read-aloud-player.js");
+    const { result } = renderHook(() => reloaded.useReadAloudPreferences());
+    expect(result.current).toEqual({ voice: null, openAIVoice: "cedar", playbackRate: 1.5 });
+    expect(reloaded.currentReadAloudVoice(result.current, null)).toBe("leda");
+    expect(reloaded.currentReadAloudVoice(result.current, false)).toBe("cedar");
   });
 
   it("changing the voice reads the same message again from the same point", async () => {

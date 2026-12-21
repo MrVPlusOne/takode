@@ -42,6 +42,7 @@ import { handleLatency } from "./takode-latency.js";
 import { handleExport, handleGrep, handleLogs, handlePeek, handleRead, handleScan } from "./takode-message-commands.js";
 import {
   handleBranch,
+  handleGeminiTestKey,
   handleOpenAITestKey,
   handleRefreshBranch,
   handleSlack,
@@ -164,6 +165,7 @@ try {
     ["worktree", {}],
     ["track", {}],
     ["openai-test-key", {}],
+    ["gemini-test-key", {}],
     ["exec", {}],
     ["run", {}],
   ]);
@@ -400,6 +402,9 @@ try {
       break;
     case "openai-test-key":
       await handleOpenAITestKey(base, args);
+      break;
+    case "gemini-test-key":
+      await handleGeminiTestKey(base, args);
       break;
     default:
       console.error(`Unknown command: ${command}`);

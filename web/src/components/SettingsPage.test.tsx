@@ -1065,6 +1065,53 @@ describe("SettingsPage", () => {
     });
   });
 
+  it("keeps a saved Gemini key masked and saves a new one for Read aloud's Gemini voices", async () => {
+    // The server sends "***" for a set key; saving it back keeps the stored key, and typing replaces it.
+    mockApi.getSettings.mockResolvedValue({
+      serverName: "",
+      serverId: "test-id",
+      serverSlug: "prod",
+      pushoverConfigured: false,
+      pushoverEnabled: true,
+      pushoverDelaySeconds: 30,
+      pushoverBaseUrl: "",
+      maxKeepAlive: 0,
+      heavyRepoModeEnabled: false,
+      namerConfig: { backend: "claude" },
+      autoNamerEnabled: true,
+      editorConfig: { editor: "none" },
+      transcriptionConfig: {
+        apiKey: "***",
+        geminiApiKey: "***",
+        baseUrl: "https://api.openai.com/v1",
+        enhancementEnabled: true,
+        enhancementModel: "gpt-5-mini",
+      },
+    });
+
+    render(<SettingsPage />);
+    await waitForSettingsPage();
+
+    const voiceSection = settingsSection("Voice");
+    const geminiKey = await within(voiceSection).findByLabelText("Gemini API Key");
+    await waitFor(() => expect(geminiKey).toHaveValue("***"));
+    fireEvent.click(within(voiceSection).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(mockApi.updateSettings).toHaveBeenLastCalledWith(
+        expect.objectContaining({ transcriptionConfig: expect.objectContaining({ geminiApiKey: "***" }) }),
+      ),
+    );
+
+    fireEvent.focus(geminiKey);
+    fireEvent.change(geminiKey, { target: { value: "AIza-new" } });
+    fireEvent.click(within(voiceSection).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(mockApi.updateSettings).toHaveBeenLastCalledWith(
+        expect.objectContaining({ transcriptionConfig: expect.objectContaining({ geminiApiKey: "AIza-new" }) }),
+      ),
+    );
+  });
+
   it("loads and saves a custom voice transcription model", async () => {
     // A saved non-built-in STT model should reopen the selector in Custom Model mode.
     mockApi.getSettings.mockResolvedValue({

@@ -315,3 +315,20 @@ export async function handleOpenAITestKey(base: string, args: string[]): Promise
   }
   console.log(result.apiKey);
 }
+
+/** Prints the user's Gemini test key, failing loudly when none is set so callers never fall back to the live key. */
+export async function handleGeminiTestKey(base: string, args: string[]): Promise<void> {
+  const flags = parseFlags(args);
+  const result = (await apiGet(base, "/settings/gemini-test-key")) as { apiKey: string | null };
+  if (flags.json === true) {
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+  if (!result.apiKey) {
+    err(
+      "No Gemini test key is set. Ask the user to add one in Settings > Voice > Gemini Test Key for Agents; " +
+        "do not use the live key instead.",
+    );
+  }
+  console.log(result.apiKey);
+}

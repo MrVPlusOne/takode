@@ -1,7 +1,8 @@
-import { createContext } from "react";
+import { createContext, useEffect } from "react";
 import {
   READ_ALOUD_PLAYBACK_RATES,
-  READ_ALOUD_PLAYER_VOICES,
+  currentReadAloudVoice,
+  refreshReadAloudVoices,
   seekReadAloud,
   setReadAloudPlaybackRate,
   setReadAloudVoice,
@@ -11,10 +12,15 @@ import {
   useCurrentReadAloud,
   useReadAloudState,
   useReadAloudPlayback,
+  useReadAloudGeminiAvailable,
   useReadAloudPreferences,
   type ReadAloudState,
-  type ReadAloudVoice,
 } from "../read-aloud-player.js";
+import {
+  GEMINI_READ_ALOUD_VOICES,
+  OPENAI_READ_ALOUD_VOICES,
+  type ReadAloudVoice,
+} from "../../shared/read-aloud-voices.js";
 
 /**
  * The Read aloud player, directly above the message or report being read (Jiayi's
@@ -97,6 +103,9 @@ function ReadAloudPlayerHeader({ read }: { read: ReadAloudState }) {
 function ReadAloudControls({ read }: { read: ReadAloudState }) {
   const playback = useReadAloudPlayback();
   const preferences = useReadAloudPreferences();
+  const geminiAvailable = useReadAloudGeminiAvailable();
+  // Learn whether the Gemini voices work now, as a key may have been added since the last read.
+  useEffect(refreshReadAloudVoices, []);
   const ready = read.status === "ready";
   return (
     <div className="mt-1.5 space-y-1.5">
@@ -117,16 +126,26 @@ function ReadAloudControls({ read }: { read: ReadAloudState }) {
       </div>
       <div className="flex items-center justify-between gap-2">
         <select
-          value={preferences.voice}
+          value={currentReadAloudVoice(preferences, geminiAvailable)}
           onChange={(event) => setReadAloudVoice(event.target.value as ReadAloudVoice)}
           aria-label="Voice"
           className="h-9 w-24 rounded-lg border border-cc-border bg-cc-input-bg px-2 text-sm text-cc-fg"
         >
-          {READ_ALOUD_PLAYER_VOICES.map((voice) => (
-            <option key={voice} value={voice}>
-              {voiceLabel(voice)}
-            </option>
-          ))}
+          {/* Without a Gemini key its voices stay listed, so the choice can be found. */}
+          <optgroup label={geminiAvailable === false ? "Gemini (needs a key in Settings)" : "Gemini"}>
+            {GEMINI_READ_ALOUD_VOICES.map((voice) => (
+              <option key={voice} value={voice} disabled={geminiAvailable === false}>
+                {voiceLabel(voice)}
+              </option>
+            ))}
+          </optgroup>
+          <optgroup label="OpenAI">
+            {OPENAI_READ_ALOUD_VOICES.map((voice) => (
+              <option key={voice} value={voice}>
+                {voiceLabel(voice)}
+              </option>
+            ))}
+          </optgroup>
         </select>
         <div className="flex items-center gap-1">
           <SkipButton direction={-1} disabled={!ready} />

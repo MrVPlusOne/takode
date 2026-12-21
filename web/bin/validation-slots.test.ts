@@ -33,16 +33,18 @@ describe("validation server environment", () => {
     COMPANION_SESSION_ID: "live-session",
     TAKODE_REMOTE_HOST: "1",
     OPENAI_API_KEY: "live-key",
+    GEMINI_API_KEY: "live-gemini-key",
   };
 
-  // Slots must never spend the user's live OpenAI key: an inherited key is
-  // replaced by the test key, and the live server's identity is dropped. The
+  // Slots must never spend the user's live OpenAI or Gemini key: an inherited key
+  // is replaced by the test key, and the live server's identity is dropped. The
   // backend listens on loopback only, since a validation server has no login.
-  it("uses the test key in place of any inherited OpenAI key", () => {
-    const env = validationServerEnv(inherited, devServerSlot(2), "test-key");
+  it("uses the test keys in place of any inherited OpenAI and Gemini keys", () => {
+    const env = validationServerEnv(inherited, devServerSlot(2), { openAI: "test-key", gemini: "gemini-test-key" });
     expect(env).toEqual({
       PATH: "/usr/bin",
       OPENAI_API_KEY: "test-key",
+      GEMINI_API_KEY: "gemini-test-key",
       HOME: "/tmp/takode-validation/dev-server-2/home",
       PORT: "3472",
       COMPANION_HOST: "127.0.0.1",
@@ -52,8 +54,9 @@ describe("validation server environment", () => {
 
   // Without a test key the slot gets no key at all, so its voice and Read
   // aloud fail visibly instead of quietly using the live key.
-  it("leaves the slot without an OpenAI key when no test key is set", () => {
-    const env = validationServerEnv(inherited, devServerSlot(2), null);
+  it("leaves the slot without a key when no test key is set", () => {
+    const env = validationServerEnv(inherited, devServerSlot(2), { openAI: null, gemini: null });
     expect(env.OPENAI_API_KEY).toBeUndefined();
+    expect(env.GEMINI_API_KEY).toBeUndefined();
   });
 });
