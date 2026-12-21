@@ -134,6 +134,15 @@ describe("reportCallerGoneStops", () => {
     expect(injected[0]!.text).toContain('Kept t1 "timer t1"');
   });
 
+  // The job id counts as a whole word: x-1 is not named by a check about x-12.
+  it("matches the job id as a whole word", async () => {
+    const { deps, cancelled } = harness([
+      timer("t1", NOW - 60_000, "build-host", "takode exec status x-12 | grep -q exited"),
+    ]);
+    await reportCallerGoneStops([job("x-1", "s1", "build-host", NOW - 600_000)], deps);
+    expect(cancelled).toEqual([]);
+  });
+
   // Shapes from #4048's real commands where a shared path is not the command's
   // own file: a build in the same project folder as a detached finder whose
   // results a timer watches (C), a profile both the command and a Slurm check

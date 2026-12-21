@@ -80,7 +80,7 @@ const RELATIVE_FILE_PATTERN = /(?<![\w.~/=$-])(?:[\w@%+-][\w.@%+-]*\/)*[\w@%+-][
  * of its files a timer watches.
  */
 function checkNamesCommand(check: string, job: ExecJob): boolean {
-  if (check.includes(job.id)) return true;
+  if (new RegExp(`(?<![\\w-])${escapeRegExp(job.id)}(?![\\w-])`).test(check)) return true;
   const folders = [...job.command.matchAll(CD_PATTERN)].map((match) => match[1]!.replace(/\/+$/, ""));
   const relative = job.command.replace(CD_PATTERN, " ").match(RELATIVE_FILE_PATTERN) ?? [];
   const paths = [
