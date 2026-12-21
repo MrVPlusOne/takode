@@ -212,6 +212,17 @@ iOS Safari has none, so the feed corrects the scroll position after each size
 change of its content. The target lets go as soon as the user touches or
 scrolls the feed, navigates elsewhere, switches thread, or after a few seconds.
 
+A held target is a reading place, so nothing but the reader can turn it into
+following the bottom. A jump to a message near the end often stops short at the
+content's end, and the browser's own scroll anchoring then scrolls the feed as
+content renders above; neither scroll is the reader's, and reading them as a
+return to the bottom started following, which turned anchoring off and pulled
+the view down in steps while the thread finished loading. For the same reason a
+scroll of Takode's that the browser stops at either end of the content still
+counts as Takode's. When the content under the target gets shorter while it is
+held (the full window replacing the jump's first few messages, a later turn
+folding), the feed adds room at its end instead of letting the target slide down.
+
 When the loaded window lacks the target, the feed asks the server for the window
 around it and shows `Loading conversation...` until that window arrives, instead
 of the window it holds (unrelated messages) or nothing but the question card an

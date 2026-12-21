@@ -28,23 +28,37 @@ interface JumpTargetPin {
  * navigation), when the feed's session or thread changes, or after
  * {@link JUMP_TARGET_PIN_MS}.
  *
+ * Holding the target can need more scroll range than the feed has at that
+ * moment: a window replacement or a turn folding below the target shortens the
+ * content under it, and the browser would clamp the correction, leaving the
+ * target lower than it landed. `reserveScrollSpace` adds that room at the end.
+ *
  * `pin(target, offsetTop)` holds the target at an offset recorded before the
  * DOM changed (the reading place kept across a send) and corrects at once.
+ * `isHeld()` says whether a target is held: until the reader touches, wheels or
+ * uses the keys (each lets go), any scroll of the feed is the pin's or the
+ * browser's own (scroll anchoring, a clamp), never the reader's.
  */
 export function useJumpTargetPin({
   containerRef,
   contentRootRef,
   lastScrollTopRef,
   programmaticScrollTargetRef,
+  reserveScrollSpace,
   scopeKey,
 }: {
   containerRef: RefObject<HTMLDivElement | null>;
   contentRootRef: RefObject<HTMLDivElement | null>;
   lastScrollTopRef: { current: number };
   programmaticScrollTargetRef: { current: number | null };
+  /** Adds `additional` px of scroll range at the feed's end (at most `viewportHeight` in all). */
+  reserveScrollSpace?: (additional: number, viewportHeight: number) => void;
   scopeKey: string;
 }) {
   const pinRef = useRef<JumpTargetPin | null>(null);
+  // Read when correcting, so a new reservation callback does not make a new `pin` (effects depend on it).
+  const reserveScrollSpaceRef = useRef(reserveScrollSpace);
+  reserveScrollSpaceRef.current = reserveScrollSpace;
 
   const release = useCallback(() => {
     pinRef.current?.stop();
@@ -60,19 +74,23 @@ export function useJumpTargetPin({
       // Look the target up by its stable id each time: a window replacement can remount it.
       const selector = `[${attribute}="${escapeSelectorValue(target.getAttribute(attribute) ?? "")}"]`;
 
-      const keepInPlace = () => {
+      // `reserve`: may grow the scroll range, which renders at once, so not from React's commit phase.
+      const keepInPlace = (reserve: boolean) => {
         const current = pinRef.current;
         const element = current && container.querySelector<HTMLElement>(current.selector);
         if (!current || !element) return;
         const drift = element.getBoundingClientRect().top - container.getBoundingClientRect().top - current.offsetTop;
         if (Math.abs(drift) < 1) return;
         const nextTop = container.scrollTop + drift / getFeedViewportScale(container);
+        const missingRange = nextTop - (container.scrollHeight - container.clientHeight);
+        if (reserve && missingRange >= 1)
+          reserveScrollSpaceRef.current?.(Math.ceil(missingRange), container.clientHeight);
         programmaticScrollTargetRef.current = nextTop;
         noteUiScroll(container, "keep-jump-target");
         container.scrollTop = nextTop;
         lastScrollTopRef.current = container.scrollTop;
       };
-      const observer = new ResizeObserver(keepInPlace);
+      const observer = new ResizeObserver(() => keepInPlace(true));
       observer.observe(container);
       if (contentRootRef.current) observer.observe(contentRootRef.current);
       container.addEventListener("pointerdown", release, true);
@@ -86,13 +104,15 @@ export function useJumpTargetPin({
           clearTimeout(timeout);
         },
       };
-      if (offsetTop !== undefined) keepInPlace();
+      if (offsetTop !== undefined) keepInPlace(false);
     },
     [containerRef, contentRootRef, lastScrollTopRef, programmaticScrollTargetRef, release],
   );
 
+  const isHeld = useCallback(() => pinRef.current !== null, []);
+
   // A pinned message can also show in another thread of the same session.
   useEffect(() => release, [release, scopeKey]);
 
-  return { pinJumpTarget: pin, releaseJumpTarget: release };
+  return { pinJumpTarget: pin, releaseJumpTarget: release, isJumpTargetHeld: isHeld };
 }

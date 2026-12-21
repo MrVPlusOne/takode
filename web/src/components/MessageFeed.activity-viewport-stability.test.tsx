@@ -102,9 +102,10 @@ vi.mock("../store.js", () => {
       toggleTurnActivity: vi.fn(),
       scrollToTurnId: new Map(),
       clearScrollToTurn: vi.fn(),
-      scrollToMessageId: new Map(),
+      scrollToMessageId: mockStoreValues.scrollToMessageId ?? new Map(),
       pendingScrollToMessageId: new Map(),
-      clearScrollToMessage: vi.fn(),
+      clearScrollToMessage: (sessionId: string) =>
+        (mockStoreValues.scrollToMessageId as Map<string, string> | undefined)?.delete(sessionId),
       clearPendingScrollToMessageId: vi.fn(),
       expandAllInTurn: new Map(),
       clearExpandAllInTurn: vi.fn(),
@@ -197,6 +198,7 @@ beforeEach(() => {
   mockStoreValues.syncedProjectionValues = new Map();
   mockStoreValues.syncedProjectionKeys = new Set();
   mockStoreValues.threadStatuses = new Map();
+  mockStoreValues.scrollToMessageId = new Map();
 });
 
 function buildProducerViewportWindows() {
@@ -817,6 +819,76 @@ describe("MessageFeed activity viewport stability", () => {
     }
   });
 
+  it("keeps a jump to the last message a reading place while the browser scrolls the feed", async () => {
+    // Next opened a finished quest thread at its last answer. Centering the answer asked for more
+    // than the content's end, so the browser stopped there; then content rendering above made
+    // Chrome's scroll anchoring scroll the feed, still at its end. Both scroll events read as the
+    // reader reaching the bottom: following started, anchoring went off, and the view drifted down
+    // in steps while the thread finished loading.
+    const sid = "jump-last-message-reading-place";
+    const selected = setProducerWindow(sid, "main");
+    setConnectedLeaderSession(sid);
+    const resize = installControlledResizeObserver();
+    const geometry = installActivityViewportGeometry(selected.messages, 400, 0);
+
+    try {
+      const view = render(<MessageFeed sessionId={sid} threadKey="main" />);
+      const container = screen.getByTestId("message-feed-scroll-container");
+      mockStoreValues.scrollToMessageId = new Map([[sid, selected.messages.at(-1)!.id]]);
+      view.rerender(<MessageFeed sessionId={sid} threadKey="main" />);
+      await waitFor(() => expect(container.style.overflowAnchor).toBe(""));
+      expect(geometry.scrollTop).toBe(geometry.scrollHeight - 400);
+
+      fireEvent.scroll(container);
+      await act(async () => {});
+      expect(container.style.overflowAnchor).toBe("");
+
+      geometry.growMessage(selected.messages[0]!.id, 120);
+      geometry.setScrollTop(geometry.scrollTop + 120);
+      fireEvent.scroll(container);
+      await act(async () => {});
+      expect(container.style.overflowAnchor).toBe("");
+    } finally {
+      geometry.restore();
+      resize.restore();
+    }
+  });
+
+  it("keeps a restored reading place a reading place when the browser stops it at the content's end", async () => {
+    // Takode's own scroll can land short of its target when the content ends sooner; the browser's
+    // scroll event then reports where it stopped. That is still Takode's scroll, not the reader
+    // scrolling to the bottom, so it must not start following.
+    const sid = "restore-clamped-reading-place";
+    const selected = setProducerWindow(sid, "main");
+    const last = selected.messages.at(-1)!;
+    setConnectedLeaderSession(sid);
+    persistLeaderViewportPosition(sid, "main", {
+      scrollTop: 5_000,
+      scrollHeight: 6_000,
+      isAtBottom: false,
+      anchorMessageId: last.id,
+      anchorTurnId: last.id,
+      anchorOffsetTop: 0,
+      lastSeenContentBottom: 1_020,
+    });
+    const resize = installControlledResizeObserver();
+    const geometry = installActivityViewportGeometry(selected.messages, 400, 0);
+
+    try {
+      render(<MessageFeed sessionId={sid} threadKey="main" />);
+      const container = screen.getByTestId("message-feed-scroll-container");
+      await waitFor(() => expect(geometry.scrollTop).toBe(geometry.scrollHeight - 400));
+      expect(container.style.overflowAnchor).toBe("");
+
+      fireEvent.scroll(container);
+      await act(async () => {});
+      expect(container.style.overflowAnchor).toBe("");
+    } finally {
+      geometry.restore();
+      resize.restore();
+    }
+  });
+
   it("keeps a following feed at its newest content when an earlier message renders late", async () => {
     // Scroll anchoring is off while the feed follows, so the follow flush alone keeps the newest
     // content in view. Content that renders late above the view (a report or quest card filling
@@ -872,9 +944,11 @@ describe("MessageFeed activity viewport stability", () => {
       const view = render(<MessageFeed sessionId={sid} threadKey="main" />);
       await waitFor(() => expect(screen.getByTestId("turn-thread-status-footer")).toBeTruthy());
       const slack = document.querySelector<HTMLElement>("[data-feed-end-slack]")!;
-      // No pill yet: the bottom is the content's end.
+      // No pill yet: the reader scrolls from the landing above the status rows to the content's end.
+      const container = screen.getByTestId("message-feed-scroll-container");
+      fireEvent.wheel(container, { deltaY: 100 });
       geometry.setRealContentBottom();
-      fireEvent.scroll(screen.getByTestId("message-feed-scroll-container"));
+      fireEvent.scroll(container);
       const before = geometry.scrollTop;
 
       setProducerActivity(sid, "q-4091", true);

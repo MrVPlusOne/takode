@@ -321,11 +321,12 @@ export function MessageFeed({
     containerRef,
     readCurrentRestoreKey,
   );
-  const { pinJumpTarget, releaseJumpTarget } = useJumpTargetPin({
+  const { pinJumpTarget, releaseJumpTarget, isJumpTargetHeld } = useJumpTargetPin({
     containerRef,
     contentRootRef,
     lastScrollTopRef,
     programmaticScrollTargetRef,
+    reserveScrollSpace: reserveTargetScrollSpace,
     scopeKey: `${sessionId}:${normalizedThreadKey}`,
   });
   const latestLandingRef = useRef(false);
@@ -1132,9 +1133,12 @@ export function MessageFeed({
     const nearBottom = distanceFromBottom < 120;
     const nearOlderBoundary = currentScrollTop <= SECTION_WINDOW_TRIGGER_PX;
     const nearNewerBoundary = distanceFromBottom <= SECTION_WINDOW_TRIGGER_PX;
-    const isProgrammaticScroll =
-      programmaticScrollTargetRef.current != null &&
-      Math.abs(currentScrollTop - programmaticScrollTargetRef.current) <= 2;
+    // The browser clamps a scroll past either end of the content: the position it lands on is still Takode's.
+    const programmaticTop =
+      programmaticScrollTargetRef.current == null
+        ? null
+        : Math.max(0, Math.min(programmaticScrollTargetRef.current, el.scrollHeight - el.clientHeight));
+    const isProgrammaticScroll = programmaticTop != null && Math.abs(currentScrollTop - programmaticTop) <= 2;
     // A correction owns only the next scroll event, not a later return to the same coordinate.
     programmaticScrollTargetRef.current = null;
     const scrollingUp = currentScrollTop < lastScrollTopRef.current - 4;
@@ -1146,7 +1150,9 @@ export function MessageFeed({
       // per-second updates of a waiting worker's preview would otherwise pull the view down.
       // An upward step still at the real bottom (the browser's own when content shrinks) keeps it on.
       const atRealBottom = distanceFromBottom <= FOLLOW_RESUME_TOLERANCE_PX && !hasNewerSections;
-      setAutoFollowEnabled(atRealBottom && (!scrollingUp || autoFollowEnabledRef.current));
+      // A held jump target is a reading place: the reader lets go of it before moving, so this move is
+      // the browser's (scroll anchoring for content rendering above, a clamp), not a return to the bottom.
+      if (!isJumpTargetHeld()) setAutoFollowEnabled(atRealBottom && (!scrollingUp || autoFollowEnabledRef.current));
     }
     isNearBottom.current = nearBottom;
     if (autoFollowEnabledRef.current && nearBottom && !hasNewerSections) {

@@ -26,6 +26,8 @@ function layoutChanged() {
 
 let scrollTop = 0;
 let aboveTarget = 1000;
+/** Content height under the target's top, end room included; null leaves the scroll range unbounded. */
+let belowTargetTop: number | null = null;
 
 function mountFeed() {
   document.body.innerHTML =
@@ -34,7 +36,12 @@ function mountFeed() {
   Object.defineProperties(container, {
     clientHeight: { value: 400 },
     offsetHeight: { value: 400 },
-    scrollTop: { get: () => scrollTop, set: (value: number) => (scrollTop = value) },
+    scrollHeight: { get: () => (belowTargetTop === null ? 1_000_000 : aboveTarget + belowTargetTop) },
+    // Like a browser, scrolling stops at the end of the content.
+    scrollTop: {
+      get: () => scrollTop,
+      set: (value: number) => (scrollTop = Math.max(0, Math.min(value, container.scrollHeight - 400))),
+    },
   });
   vi.spyOn(container, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 100, 400, 400));
   return container;
@@ -49,12 +56,17 @@ function layoutTarget(container: HTMLDivElement) {
   return target;
 }
 
-function renderPin(container: HTMLDivElement, scopeKey = "session:q-1") {
+function renderPin(
+  container: HTMLDivElement,
+  scopeKey = "session:q-1",
+  reserveScrollSpace?: (additional: number, viewportHeight: number) => void,
+) {
   const refs = {
     containerRef: { current: container },
     contentRootRef: { current: container.querySelector<HTMLDivElement>("#root") },
     lastScrollTopRef: { current: 0 },
     programmaticScrollTargetRef: { current: null as number | null },
+    reserveScrollSpace,
   };
   const hook = renderHook((props: { scopeKey: string }) => useJumpTargetPin({ ...refs, scopeKey: props.scopeKey }), {
     initialProps: { scopeKey },
@@ -77,6 +89,7 @@ beforeEach(() => {
   vi.stubGlobal("ResizeObserver", TestResizeObserver);
   scrollTop = 0;
   aboveTarget = 1000;
+  belowTargetTop = null;
 });
 
 afterEach(() => {
@@ -164,4 +177,43 @@ it("lets go on deliberate navigation, a thread switch and after the settle time"
   expect(grows()).toBe(true);
   act(() => vi.advanceTimersByTime(JUMP_TARGET_PIN_MS));
   expect(grows()).toBe(false);
+});
+
+it("adds room at the end when holding the target needs more scroll range than the feed has", () => {
+  // A jump to an answer near the end of a thread: the full window that replaces the jump's partial
+  // one renders more above the target and a little less below it (a later turn folds). Without
+  // room, the browser clamps the correction and the target ends up lower than it landed.
+  const container = mountFeed();
+  belowTargetTop = 500;
+  const reserve = vi.fn((additional: number) => {
+    belowTargetTop! += additional;
+  });
+  const { result } = renderPin(container, "session:q-1", reserve);
+  jump(container, result.current.pinJumpTarget);
+  expect(targetOffset(container)).toBe(100);
+
+  aboveTarget += 600;
+  belowTargetTop -= 250;
+  layoutChanged();
+
+  // Holding it 100px down the view needs scrollTop 1500, 50px past the 1450 the content allows.
+  expect(reserve).toHaveBeenCalledWith(50, 400);
+  expect(targetOffset(container)).toBe(100);
+});
+
+it("says whether a target is held, until it lets go", () => {
+  // While held, the feed reads every scroll as the pin's or the browser's, never the reader's.
+  const container = mountFeed();
+  const { result } = renderPin(container);
+  expect(result.current.isJumpTargetHeld()).toBe(false);
+
+  jump(container, result.current.pinJumpTarget);
+  expect(result.current.isJumpTargetHeld()).toBe(true);
+  container.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+  expect(result.current.isJumpTargetHeld()).toBe(false);
+
+  vi.useFakeTimers();
+  jump(container, result.current.pinJumpTarget);
+  act(() => vi.advanceTimersByTime(JUMP_TARGET_PIN_MS));
+  expect(result.current.isJumpTargetHeld()).toBe(false);
 });
