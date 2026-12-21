@@ -16,7 +16,7 @@
  * which only reads, can run any time (`bun scripts/recover-archived-session-histories.ts`).
  */
 import { constants } from "node:fs";
-import { copyFile, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { appendFile, copyFile, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { buildSessionActivityRecord } from "./activity-stream.js";
@@ -44,6 +44,8 @@ export interface HistoryRecoveryOptions {
   apply: boolean;
   /** Date given in the notice of rebuilt histories. */
   now?: Date;
+  /** Called with each session's result as soon as it is done, so a run cut short still shows what it did. */
+  onResult?: (result: SessionHistoryRecovery) => Promise<void>;
 }
 
 export type HistoryRecoveryAction =
@@ -53,6 +55,7 @@ export type HistoryRecoveryAction =
   | "rebuild-from-transcript"
   | "repair-archive-fields"
   | "needs-review"
+  | "failed"
   | "nothing-to-recover";
 
 export interface SessionHistoryRecovery {
@@ -67,6 +70,8 @@ export interface SessionHistoryRecovery {
   warnings?: string[];
   /** After applying: the session read back with exactly `messages` messages. */
   verified?: boolean;
+  /** Why recovering the session failed; the run goes on with the next session. */
+  error?: string;
 }
 
 interface LauncherEntry {
@@ -92,17 +97,21 @@ export async function recoverArchivedSessionHistories(
   };
   const results: SessionHistoryRecovery[] = [];
   for (const entry of launcher.filter((session) => session.archived === true)) {
-    const hot = await readHot(directory, entry.sessionId);
-    if (!hot) continue;
-    const result = await recoverSession(entry, hot, context);
-    if (result) results.push(result);
-  }
-  if (!options.apply) return results;
-  await options.store.flushAll();
-  for (const result of results) {
-    if (!writes(result.action)) continue;
-    const saved = await options.store.loadForReading(result.sessionId).catch(() => null);
-    result.verified = saved?.messageHistory.length === result.messages;
+    let result: SessionHistoryRecovery | null;
+    try {
+      const hot = await readHot(directory, entry.sessionId);
+      result = hot && (await recoverSession(entry, hot, context));
+      if (result && options.apply && writes(result.action)) {
+        const saved = await options.store.loadForReading(entry.sessionId);
+        result.verified = saved?.messageHistory.length === result.messages;
+      }
+    } catch (error) {
+      const sessionNum = entry.sessionNum !== undefined ? { sessionNum: entry.sessionNum } : {};
+      result = { sessionId: entry.sessionId, ...sessionNum, action: "failed", messages: 0, error: String(error) };
+    }
+    if (!result) continue;
+    results.push(result);
+    await options.onResult?.(result);
   }
   return results;
 }
@@ -111,14 +120,17 @@ export async function recoverArchivedSessionHistories(
 export const HISTORY_RECOVERY_DIRECTORY = "history-recovery";
 
 /**
- * Applies a recovery when `<directory>/request.json` asks for one (`{ snapshotDirectories, transcriptDirectories }`).
- * Called once at server start, before any session is loaded, so no other writer touches the store. Each run gets its
- * own folder, `<directory>/run-<time>/`, with the backups, `report.json` and the request itself, which is moved there
- * so the next start does not run it again. A failed run, or an unreadable request, is logged and does not stop the
+ * Applies a recovery to `sessionsDirectory` when `<directory>/request.json` asks for one
+ * (`{ snapshotDirectories, transcriptDirectories }`). Called once at server start, before any session is loaded, so no
+ * other writer touches the folder. It writes through a store of its own, dropped afterwards, so nothing of a failed
+ * save (such as a record that blocks every later shutdown) reaches the server's store. Each run gets its own folder,
+ * `<directory>/run-<time>/`, with the backups, `results.jsonl` (each session's result as it completes),
+ * `report.json` and the request itself, which is moved there so the next start does not run it again. A failed
+ * session is reported and the run goes on; a failed run, or an unreadable request, is logged and does not stop the
  * server.
  */
 export async function runRequestedHistoryRecovery(
-  store: SessionStore,
+  sessionsDirectory: string,
   directory: string,
   log: (message: string) => void,
 ): Promise<void> {
@@ -137,15 +149,19 @@ export async function runRequestedHistoryRecovery(
     await rename(requestPath, join(run, "request.json"));
     log(`[history-recovery] Recovering archived session histories; backups and report in ${run}`);
     const results = await recoverArchivedSessionHistories({
-      store,
+      store: new SessionStore(sessionsDirectory),
       snapshotDirectories: request.snapshotDirectories ?? [],
       transcriptDirectories: request.transcriptDirectories ?? [],
       backupDirectory: join(run, "backup"),
       apply: true,
+      onResult: (result) => appendFile(join(run, "results.jsonl"), `${JSON.stringify(result)}\n`),
     });
     const report = summarize(results);
     await writeFile(join(run, "report.json"), JSON.stringify(report, null, 1));
-    log(`[history-recovery] Done: ${JSON.stringify(report.counts)}; unverified=${report.unverified.length}`);
+    log(
+      `[history-recovery] Done: ${JSON.stringify(report.counts)}; unverified=${report.unverified.length}, ` +
+        `failed=${report.failed.length}`,
+    );
   } catch (error) {
     log(`[history-recovery] Failed: ${String(error)}`);
     await writeFile(join(run, "report.json"), JSON.stringify({ error: String(error) }, null, 1)).catch((cause) =>
@@ -163,7 +179,8 @@ export function summarize(results: SessionHistoryRecovery[]) {
     count.messages += result.messages;
   }
   const unverified = results.filter((result) => result.verified === false).map((result) => result.sessionId);
-  return { counts, unverified, sessions: results };
+  const failed = results.filter((result) => result.action === "failed").map((result) => result.sessionId);
+  return { counts, unverified, failed, sessions: results };
 }
 
 interface RecoveryContext {
@@ -174,7 +191,7 @@ interface RecoveryContext {
 }
 
 function writes(action: HistoryRecoveryAction): boolean {
-  return action !== "needs-review" && action !== "nothing-to-recover";
+  return action !== "needs-review" && action !== "failed" && action !== "nothing-to-recover";
 }
 
 async function recoverSession(

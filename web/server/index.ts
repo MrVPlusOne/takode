@@ -716,7 +716,7 @@ await recordSkillVersions({
 }).catch((error) => serverLog.error("Recording skill versions failed", { error: String(error) }));
 // A requested recovery of archived histories writes before any session is loaded, so no other writer meets it.
 const recoveryDirectory = join(sessionStore.directory, HISTORY_RECOVERY_DIRECTORY);
-await runRequestedHistoryRecovery(sessionStore, recoveryDirectory, (message) => serverLog.info(message));
+await runRequestedHistoryRecovery(sessionStore.directory, recoveryDirectory, (message) => serverLog.info(message));
 await launcher.restoreFromDisk();
 await wsBridge.restoreFromDisk();
 await startSlackConversationWatch({

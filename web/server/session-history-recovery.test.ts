@@ -1,7 +1,7 @@
 import { cpSync, existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionStore, type PersistedSession } from "./session-store.js";
 import type { BrowserIncomingMessage } from "./session-types.js";
 import {
@@ -154,11 +154,7 @@ describe("runRequestedHistoryRecovery", () => {
     const { root, dir, snapshot, transcripts, big } = await wipedStore();
     const requests = join(dir, "history-recovery");
     const log: string[] = [];
-    const start = () => runRequestedHistoryRecovery(new SessionStore(dir), requests, (line) => log.push(line));
-
-    // Without a request, a start changes nothing.
-    await start();
-    expect(existsSync(requests)).toBe(false);
+    const start = () => runRequestedHistoryRecovery(dir, requests, (line) => log.push(line));
 
     mkdirSync(requests);
     writeFileSync(
@@ -169,7 +165,22 @@ describe("runRequestedHistoryRecovery", () => {
 
     const [run] = readdirSync(requests);
     expect(readdirSync(requests)).toEqual([run]);
-    expect(readdirSync(join(requests, run!)).sort()).toEqual(["backup", "report.json", "request.json"]);
+    expect(readdirSync(join(requests, run!)).sort()).toEqual([
+      "backup",
+      "report.json",
+      "request.json",
+      "results.jsonl",
+    ]);
+    const lines = readFileSync(join(requests, run!, "results.jsonl"), "utf8")
+      .trim()
+      .split("\n");
+    expect(lines.map((line) => JSON.parse(line).sessionId).sort()).toEqual([
+      "from-frozen-log",
+      "from-snapshot",
+      "from-transcript",
+      "intact",
+      "lost",
+    ]);
     const report = JSON.parse(readFileSync(join(requests, run!, "report.json"), "utf8"));
     expect(report.unverified).toEqual([]);
     expect(report.sessions.filter((result: { verified?: boolean }) => result.verified).length).toBe(4);
@@ -208,5 +219,49 @@ describe("runRequestedHistoryRecovery", () => {
     expect(files(join(requests, run!, "backup", "from-snapshot"))).toEqual(firstBackups);
     expect(log.some((line) => line.includes("Done"))).toBe(true);
     expect(root).toBeTruthy();
+  });
+});
+
+describe("runRequestedHistoryRecovery without a request or with a failing session", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("does nothing at a start without a request file", async () => {
+    const { dir } = await wipedStore();
+    const before = files(dir);
+    const log: string[] = [];
+
+    await runRequestedHistoryRecovery(dir, join(dir, "history-recovery"), (line) => log.push(line));
+
+    expect(files(dir)).toEqual(before);
+    expect(existsSync(join(dir, "history-recovery"))).toBe(false);
+    expect(log).toEqual([]);
+  });
+
+  it("reports a session whose save fails and goes on with the others, leaving the server's store clean", async () => {
+    // A failed save used to stop the run and leave an unsaved-state record in the server's own store, which then
+    // refused every later shutdown. The run now writes through a store of its own.
+    const { dir, snapshot, transcripts } = await wipedStore();
+    const requests = join(dir, "history-recovery");
+    mkdirSync(requests);
+    writeFileSync(
+      join(requests, "request.json"),
+      JSON.stringify({ snapshotDirectories: [snapshot], transcriptDirectories: [transcripts] }),
+    );
+    const save = SessionStore.prototype.saveSync;
+    vi.spyOn(SessionStore.prototype, "saveSync").mockImplementation(function (this: SessionStore, session) {
+      if (session.id === "from-frozen-log") return Promise.reject(new Error("disk full"));
+      return save.call(this, session);
+    });
+    const serverStore = new SessionStore(dir);
+
+    await runRequestedHistoryRecovery(dir, requests, () => {});
+
+    const [run] = readdirSync(requests);
+    const report = JSON.parse(readFileSync(join(requests, run!, "report.json"), "utf8"));
+    expect(report.failed).toEqual(["from-frozen-log"]);
+    const failed = report.sessions.find((result: { sessionId: string }) => result.sessionId === "from-frozen-log");
+    expect(failed).toMatchObject({ action: "failed", error: "Error: disk full" });
+    expect(report.sessions.filter((result: { verified?: boolean }) => result.verified).length).toBe(3);
+    await expect(serverStore.flushAll()).resolves.toBeUndefined();
   });
 });
