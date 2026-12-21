@@ -868,9 +868,10 @@ export class SessionStore {
 
   /**
    * Parse a JSONL frozen log into messages and tool results.
-   * Skips the header line and gracefully handles corrupt/truncated lines.
+   * Skips the header line and gracefully handles corrupt/truncated lines. Public for offline history recovery,
+   * which reads a log the session's saved state no longer points at.
    */
-  private async readFrozenLog(sessionId: string): Promise<{
+  async readFrozenLog(sessionId: string): Promise<{
     messages: BrowserIncomingMessage[];
     toolResults: [string, { content: string; is_error: boolean; timestamp: number }][];
     rawBytes: number;
