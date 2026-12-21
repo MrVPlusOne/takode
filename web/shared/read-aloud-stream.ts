@@ -10,6 +10,9 @@
  */
 export const READ_ALOUD_STREAM_CONTENT_TYPE = "application/vnd.takode.read-aloud-stream";
 
+/** The speeds the player offers; the server makes each piece in time for the fastest. */
+export const READ_ALOUD_PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 1.75, 2] as const;
+
 export type ReadAloudStreamHeader =
   | { type: "piece"; seconds: number; bytes: number }
   | { type: "done"; recordId: string | null; cached: boolean }

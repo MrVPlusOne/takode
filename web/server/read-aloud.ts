@@ -2,7 +2,13 @@ import type { BrowserIncomingMessage } from "./session-types.js";
 import { buildTranscriptionContext } from "./transcription-prompts.js";
 import { findStableStarTarget } from "./starred-messages.js";
 import { MAIN_THREAD_KEY, buildProjectedThreadEntries } from "../shared/thread-window.js";
-import { SpeechJob, characterSpeechWeight, concatBytes, type SpeechSegment } from "./read-aloud-speech.js";
+import {
+  SpeechJob,
+  characterSpeechWeight,
+  concatBytes,
+  type SpeechLatency,
+  type SpeechSegment,
+} from "./read-aloud-speech.js";
 import { GEMINI_TTS_VOICES, isGeminiSpeechModel, synthesizeGeminiSpeech } from "./read-aloud-gemini.js";
 import { isGeminiReadAloudVoice, type ReadAloudVoice } from "../shared/read-aloud-voices.js";
 
@@ -51,27 +57,32 @@ export const READ_ALOUD_SPEECH_MODELS: ReadonlyArray<{ model: string; voices: re
 /** The model's whole answer when the message already reads well aloud. */
 const UNCHANGED_MARKER = "UNCHANGED";
 /**
- * Speech requests take at most 4,096 characters, but a message's audio is ready only
- * when every piece is, and the time grows with piece size (gpt-realtime-2.1-mini,
- * October 2026: about 3.5 s for 350 characters, 4.7 s for 600, 7.4 s for 1,000,
- * 25 s for 4,000). Pieces of about 600 characters, synthesized in parallel, keep a
- * long message nearly as fast as a short one with fewer requests (Jiayi's choice).
+ * Speech requests take at most 4,096 characters, and the time grows with piece size
+ * (gpt-realtime-2.1-mini, October 2026: about 3.5 s for 350 characters, 4.7 s for 600,
+ * 7.4 s for 1,000, 25 s for 4,000). Pieces of about 600 characters keep requests few
+ * while each is still made well within the time the piece before it plays (Jiayi's choice).
  */
 const TTS_CHUNK_TARGET_CHARS = 600;
 /**
- * The first piece is shorter, ending at a sentence, because playback starts when its audio
+ * The first pieces are shorter, ending at a sentence. Playback starts when the first one's audio
  * is ready: about 200 characters starts audio about 1.5 s sooner than 600 (October 31, 2026:
- * 1.8-2.2 s instead of 3.4-3.7 s to the first audio on real replies), and the later pieces are
- * always ready before the earlier ones finish playing.
+ * 1.8-2.2 s instead of 3.4-3.7 s to the first audio on real replies). The second must be ready
+ * when the first ends, about 6 s later at double speed, which Gemini misses with 600 characters
+ * (December 21, 2026: ready 9 s after the first, a 1.8 s gap) but not with 400.
  */
-const TTS_FIRST_CHUNK_TARGET_CHARS = 200;
+const TTS_LEAD_CHUNK_TARGET_CHARS = [200, 400];
 const TTS_CHUNK_MAX_CHARS = 4096;
+/**
+ * How long a Realtime speech request usually takes (gpt-realtime-2.1-mini, October 2026: 3.5 s for
+ * 350 characters, 4.7 s for 600, 7.4 s for 1,000, 25 s for 4,000), also used for gpt-4o-mini-tts.
+ */
+const OPENAI_SPEECH_LATENCY: SpeechLatency = { baseMs: 1_400, msPerChar: 6 };
 /**
  * Gemini speaks steadily, about 1.6 s plus a fifth of the audio's length (December 2026: 4 s for
  * a 200-character piece, 9-10 s for 600, all six of six parallel requests within half a second
- * of each other), so its pieces are asked for again only when far slower than that.
+ * of each other).
  */
-const GEMINI_HEDGE_MS_PER_CHAR = 30;
+const GEMINI_SPEECH_LATENCY: SpeechLatency = { baseMs: 1_600, msPerChar: 13 };
 const OPENAI_TIMEOUT_MS = 60_000;
 /** Rewrites kept so reading a message again, such as in another voice, skips the rewrite. */
 const REWRITE_CACHE_LIMIT = 50;
@@ -199,7 +210,11 @@ export interface ReadAloudTrace {
   speechParts: number;
   /** Time from the start until the rewrite was complete (0 when skipped or cached). */
   rewriteMs: number;
-  /** Time after the rewrite until the audio was ready; speech starts while the rewrite is still streaming. */
+  /**
+   * Time after the rewrite until the audio was ready; speech starts while the rewrite is still
+   * streaming. While someone listens, later pieces are made only as playback needs them, so this
+   * spans about half the audio's length.
+   */
   speechMs: number;
   /** Speech requests sent, including duplicates sent to dodge slow ones. Missing on older records. */
   speechRequests?: number;
@@ -220,14 +235,16 @@ export interface ReadAloudRun {
  * Turn an assistant message into speech: an optional rewrite for listening, using
  * earlier conversation as context, then text-to-speech that reads the result word
  * for word. Provider failures come back as `error` with the trace so far.
- * `onSegment` gets each piece's audio in order as soon as it is ready, so playback can
- * start long before the whole message is spoken.
+ * With `playback`, someone listens while it is made: `onSegment` gets each piece's audio in order
+ * as soon as it is ready, so playback can start long before the whole message is spoken, and the
+ * pieces after `fromPiece` (where listening starts) are requested only as playback needs them.
+ * Without it every piece is requested at once.
  */
 export async function runReadAloud(
   input: ReadAloudInput,
   config: ReadAloudOpenAIConfig,
   settings: ReadAloudSettings,
-  onSegment?: (segment: SpeechSegment) => void,
+  playback?: { fromPiece: number; onSegment: (segment: SpeechSegment) => void },
 ): Promise<ReadAloudRun> {
   const trace: ReadAloudTrace = {
     settings,
@@ -248,14 +265,15 @@ export async function runReadAloud(
         ? synthesizeRealtimeSpeech(text, settings, { ...config, signal })
         : synthesizeSpeech(text, settings, { ...config, signal });
     },
-    // Only gpt-4o-mini-tts streams slowly often enough to be worth an up-front duplicate.
     {
       signal: config.signal,
+      latency: gemini ? GEMINI_SPEECH_LATENCY : OPENAI_SPEECH_LATENCY,
+      // Only gpt-4o-mini-tts streams slowly often enough to be worth an up-front duplicate.
       initialRequests: realtime || gemini ? 1 : 2,
-      ...(gemini ? { hedgeMsPerChar: GEMINI_HEDGE_MS_PER_CHAR } : {}),
+      ...(playback ? { playback: { fromPiece: playback.fromPiece } } : {}),
       onSegment: (segment) => {
         trace.firstPieceMs ??= Date.now() - startedAt;
-        onSegment?.(segment);
+        playback?.onSegment(segment);
       },
     },
   );
@@ -292,7 +310,7 @@ async function produceSpokenText(
   onPiece: (piece: string) => void,
 ): Promise<string> {
   const speakAll = (text: string) => {
-    for (const piece of splitTextForSpeech(text, TTS_CHUNK_TARGET_CHARS, TTS_FIRST_CHUNK_TARGET_CHARS)) onPiece(piece);
+    for (const piece of splitTextForSpeech(text, TTS_CHUNK_TARGET_CHARS, TTS_LEAD_CHUNK_TARGET_CHARS)) onPiece(piece);
     return text;
   };
   if (settings.rewriteSystemPrompt === null) return speakAll(input.messageText);
@@ -354,16 +372,20 @@ function locateMessage(
 }
 
 /**
- * Split text into speech pieces of at most `size` characters, each Chinese, Japanese or Korean
+ * Split text into speech pieces of at most `size` characters (the first ones `leadSizes`), each Chinese, Japanese or Korean
  * one counting three (never above the 4,096-character request limit). Each piece is cut at the best break before the
  * limit: a blank line, else a line break, else a sentence end (English or Chinese),
- * else a space, else a plain cut. A break is only used if it keeps the piece at least
+ * else a clause end, else a space, else a plain cut. A break is only used if it keeps the piece at least
  * half full; failing all that, the best break anywhere wins.
  */
-export function splitTextForSpeech(text: string, size = TTS_CHUNK_TARGET_CHARS, firstSize = size): string[] {
+export function splitTextForSpeech(
+  text: string,
+  size = TTS_CHUNK_TARGET_CHARS,
+  leadSizes: readonly number[] = [],
+): string[] {
   const pieces: string[] = [];
   let rest = normalizeSpeechText(text);
-  const target = () => (pieces.length === 0 ? firstSize : size);
+  const target = () => leadSizes[pieces.length] ?? size;
   while (rest.length > speechLimit(rest, target())) {
     const cut = findSpeechCut(rest, speechLimit(rest, target()));
     pieces.push(rest.slice(0, cut).trim());
@@ -373,8 +395,12 @@ export function splitTextForSpeech(text: string, size = TTS_CHUNK_TARGET_CHARS, 
   return pieces.filter(Boolean);
 }
 
-/** Speech breaks, best first: blank line, line break, sentence end, space. */
-const SPEECH_BREAKS = [/\n\n/g, /\n/g, /[.!?](?=\s)|[。！？]/g, / /g];
+/**
+ * Speech breaks, best first: blank line, line break, sentence end, clause end (a comma, semicolon
+ * or colon), space. Chinese has no spaces, so without its commas a long sentence was cut anywhere,
+ * or a short opening sentence made a first piece of a few seconds that ended before the next was ready.
+ */
+const SPEECH_BREAKS = [/\n\n/g, /\n/g, /[.!?](?=\s)|[。！？]/g, /[,;:](?=\s)|[，；：、]/g, / /g];
 
 /** Where to end the first piece of `text`, which is longer than `limit` characters. */
 function findSpeechCut(text: string, limit: number): number {
@@ -508,11 +534,11 @@ class SpeechPieceStream {
   constructor(
     private readonly onPiece: (piece: string) => void,
     private readonly size = TTS_CHUNK_TARGET_CHARS,
-    private readonly firstSize = TTS_FIRST_CHUNK_TARGET_CHARS,
+    private readonly leadSizes: readonly number[] = TTS_LEAD_CHUNK_TARGET_CHARS,
   ) {}
 
   private get target(): number {
-    return this.sent === 0 ? this.firstSize : this.size;
+    return this.leadSizes[this.sent] ?? this.size;
   }
 
   push(delta: string): void {
@@ -534,8 +560,8 @@ class SpeechPieceStream {
   }
 
   end(): void {
-    const first = this.sent === 0 ? this.firstSize : this.size;
-    for (const piece of splitTextForSpeech(this.pending, this.size, first)) this.onPiece(piece);
+    for (const piece of splitTextForSpeech(this.pending, this.size, this.leadSizes.slice(this.sent)))
+      this.onPiece(piece);
     this.pending = "";
   }
 }

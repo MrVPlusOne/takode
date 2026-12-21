@@ -399,6 +399,17 @@ describe("read-aloud player", () => {
     expect(srcAtPlay.at(-1)).toBe("blob:reply-audio-2");
   });
 
+  it("changing the voice in a later piece tells the server where listening resumes", async () => {
+    // The server makes later pieces only as playback needs them, counted from where it resumes.
+    const { fetchMock, respond } = deferredFetch();
+    act(() => player.startReadAloud(input));
+    await respond(mp3(10, 40));
+    act(() => player.seekReadAloud(20));
+
+    act(() => player.setReadAloudVoice("cedar"));
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1].body))).toMatchObject({ voice: "cedar", startPiece: 1 });
+  });
+
   it("changing the voice after the end reads the message again from the start", async () => {
     const { respond } = deferredFetch();
     act(() => player.startReadAloud(input));

@@ -15,7 +15,9 @@ import {
   type ReadAloudVoice,
 } from "../shared/read-aloud-voices.js";
 
-export const READ_ALOUD_PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 1.75, 2] as const;
+import { READ_ALOUD_PLAYBACK_RATES } from "../shared/read-aloud-stream.js";
+
+export { READ_ALOUD_PLAYBACK_RATES };
 const SKIP_SECONDS = 5;
 const PREFERENCES_KEY = "cc-read-aloud-preferences";
 
@@ -378,7 +380,7 @@ function load(input: ReadAloudInput, startAt: StartPoint): void {
     ...(deck ? { slide: { index: deck.index, count: deck.narration.slides.length } } : {}),
   };
   setState({ ...read, status: "preparing" });
-  const loaded = deck ? slideAudio(deck.index) : openStream(input);
+  const loaded = deck ? slideAudio(deck.index, start.piece) : openStream(input, start.piece);
   stream = loaded;
   let started = false;
   let firstPlayMs: number | null = null;
@@ -490,19 +492,20 @@ function isReadAloudBusy(): boolean {
   return !!state && state.status !== "error" && !finished();
 }
 
-function openStream(input: ReadAloudInput): ReadAloudStream {
+/** Ask for a read's audio, to be listened to from piece `startPiece` (the server paces later pieces to that). */
+function openStream(input: ReadAloudInput, startPiece = 0): ReadAloudStream {
   return openReadAloudStream(
-    { ...input, voice: preferences.voice, openAIVoice: preferences.openAIVoice },
+    { ...input, voice: preferences.voice, openAIVoice: preferences.openAIVoice, startPiece },
     currentRead!.signal,
   );
 }
 
 /** A played slide's audio, asked for once; a failed one is asked for again when it is needed. */
-function slideAudio(index: number): ReadAloudStream {
+function slideAudio(index: number, startPiece = 0): ReadAloudStream {
   const played = deck!;
   const known = played.audio.get(index);
   if (known && !known.error) return known;
-  const audio = openStream(slideInput(index));
+  const audio = openStream(slideInput(index), startPiece);
   played.audio.set(index, audio);
   return audio;
 }

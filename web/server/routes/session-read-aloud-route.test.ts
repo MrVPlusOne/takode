@@ -33,9 +33,9 @@ function fakeRun(fail = false) {
       input: { messageText: string },
       _config: unknown,
       settings: ReadAloudSettings = OPENAI_READ_ALOUD_SETTINGS,
-      onSegment?: (segment: { mp3: Uint8Array<ArrayBuffer>; seconds: number }) => void,
+      playback?: { fromPiece: number; onSegment: (segment: { mp3: Uint8Array<ArrayBuffer>; seconds: number }) => void },
     ): Promise<ReadAloudRun> => {
-      if (!fail) onSegment?.({ mp3: new TextEncoder().encode(settings.voice), seconds: 1 });
+      if (!fail) playback?.onSegment({ mp3: new TextEncoder().encode(settings.voice), seconds: 1 });
       return {
         trace: {
           settings,
@@ -145,6 +145,17 @@ describe("POST /sessions/:id/read-aloud", () => {
     expect(summary).toMatchObject({ sessionId: "s1", previewText: "Fixed it.", voice: "marin", error: null });
   });
 
+  it("paces speech from where the browser starts listening, which a voice change moves mid-read", async () => {
+    // Later pieces are made as playback needs them, counted from the piece the listener resumes at.
+    const { post, run } = makeApp();
+    await frames(await post("/sessions/s1/read-aloud", { messageId: "a1", text: "Hi" }));
+    await frames(await post("/sessions/s1/read-aloud", { messageId: "a2", text: "Hello", startPiece: 3 }));
+    const fromPieces = run.mock.calls.map((call) => (call[3] as unknown as { fromPiece: number }).fromPiece);
+    expect(fromPieces).toEqual([0, 3]);
+    expect((await post("/sessions/s1/read-aloud", { messageId: "a1", text: "Hi", startPiece: -1 })).status).toBe(400);
+    expect((await post("/sessions/s1/read-aloud", { messageId: "a1", text: "Hi", startPiece: 1.5 })).status).toBe(400);
+  });
+
   it("narrates a slide with the slide as context instead of the conversation, and keeps slides apart", async () => {
     // Playing a deck reads each slide's notes; the rewrite gets what the slide shows, not the chat.
     const { post, run, records } = makeApp();
@@ -180,10 +191,10 @@ describe("POST /sessions/:id/read-aloud", () => {
     // Playback starts with the first piece, so it must not wait for the rest.
     let release!: () => void;
     const held = new Promise<void>((resolve) => (release = resolve));
-    const run = vi.fn(async (_input: unknown, _config: unknown, settings: ReadAloudSettings, onSegment?: any) => {
-      onSegment({ mp3: new TextEncoder().encode("first"), seconds: 2 });
+    const run = vi.fn(async (_input: unknown, _config: unknown, settings: ReadAloudSettings, playback?: any) => {
+      playback.onSegment({ mp3: new TextEncoder().encode("first"), seconds: 2 });
       await held;
-      onSegment({ mp3: new TextEncoder().encode("second"), seconds: 3 });
+      playback.onSegment({ mp3: new TextEncoder().encode("second"), seconds: 3 });
       return {
         ...(await fakeRun()({ messageText: "x" }, null, settings)),
         audio: new TextEncoder().encode("firstsecond"),

@@ -107,7 +107,7 @@ describe("splitTextForSpeech", () => {
 
   it("can cut a shorter first piece, so audio starts sooner, then the usual size", () => {
     const sentence = `${"word ".repeat(20).trim()}.`; // 100 characters
-    expect(splitTextForSpeech(Array(6).fill(sentence).join(" "), 310, 150)).toEqual([
+    expect(splitTextForSpeech(Array(6).fill(sentence).join(" "), 310, [150])).toEqual([
       sentence,
       Array(3).fill(sentence).join(" "),
       Array(2).fill(sentence).join(" "),
@@ -118,10 +118,22 @@ describe("splitTextForSpeech", () => {
     // A 200-character first piece of Chinese would last about 40 s and take Gemini about 10 s to
     // speak; counted by weight it holds about 66 characters, as long to say as 200 English letters.
     const sentence = `${"字".repeat(29)}。`; // 30 characters, weight 90
-    const pieces = splitTextForSpeech(sentence.repeat(10), 600, 200);
+    const pieces = splitTextForSpeech(sentence.repeat(10), 600, [200]);
     expect(pieces[0]).toBe(sentence.repeat(2));
     expect(pieces[1]).toBe(sentence.repeat(6));
     expect(pieces.join("")).toBe(sentence.repeat(10));
+  });
+
+  it("cuts at a comma rather than leave a short first sentence alone or cut Chinese mid-word", () => {
+    // Chinese has no spaces: before commas counted, a 19-character opening sentence became a
+    // first piece of under 5 s, which ended before the second piece was ready.
+    const opening = `${"字".repeat(18)}。`;
+    const clause = `${"字".repeat(14)}，`;
+    const pieces = splitTextForSpeech(opening + clause.repeat(8), 600, [200]);
+    expect(pieces[0]).toBe(opening + clause.repeat(3));
+    expect(splitTextForSpeech(`${"word ".repeat(30).trim()}, ${"word ".repeat(30).trim()}`, 250)[0]).toBe(
+      `${"word ".repeat(30).trim()},`,
+    );
   });
 
   it("never goes past the 4,096-character request limit", () => {
@@ -191,19 +203,17 @@ describe("buildReadAloudContext", () => {
 
 describe("runReadAloud", () => {
   it("speaks the rewrite in pieces, a short first one, each sent on as its own MP3 as soon as it is ready", async () => {
-    // A short first piece starts playback sooner; later pieces are about 600 characters.
+    // Short first pieces start playback sooner and keep up with it; later pieces are about 600 characters.
     const intro = `${"word ".repeat(30).trim()}.`; // 150 characters
     const paragraph = `${"word ".repeat(60).trim()}.`; // 300 characters
     const rewrite = `${intro}\n\n${paragraph}\n\n${paragraph}\n\nThe end.`;
     const { fetchMock, speechInputs } = mockOpenAI(rewrite);
     const segments: Array<{ mp3: Uint8Array; seconds: number }> = [];
 
-    const result = await runReadAloud(
-      { messageText: "**Raw** text", conversationContext: "ctx" },
-      config,
-      ENDPOINT,
-      (s) => segments.push(s),
-    );
+    const result = await runReadAloud({ messageText: "**Raw** text", conversationContext: "ctx" }, config, ENDPOINT, {
+      fromPiece: 0,
+      onSegment: (s) => segments.push(s),
+    });
 
     expect(result.error).toBeNull();
     expect(speechInputs).toEqual([intro, paragraph, `${paragraph}\n\nThe end.`]);
@@ -257,7 +267,7 @@ describe("runReadAloud", () => {
 
   it("starts speaking the first piece while the rewrite is still streaming", async () => {
     // Five distinct sentences: a short first one (the first piece is about 200 characters), then
-    // four of about 250, two to each later 600-character piece.
+    // four of about 250: one in the 400-character second piece, two to each later 600-character one.
     const intro = `${"intro ".repeat(25).trim()}.`;
     const [a, b, c, d] = ["alpha", "bravo", "charlie", "delta"].map(
       (word) => `${`${word} `.repeat(Math.floor(250 / (word.length + 1))).trim()}.`,
@@ -268,12 +278,12 @@ describe("runReadAloud", () => {
     const { speechInputs } = mockOpenAI(rewrite, "stop", { chars: 900, until });
 
     const run = runReadAloud({ messageText: "Stream me", conversationContext: "" }, config, ENDPOINT);
-    // The short first piece, then the next two sentences, go to speech while the stream is held.
-    await vi.waitFor(() => expect(speechInputs).toEqual([intro, `${a} ${b}`]));
+    // The two short first pieces go to speech while the stream is held.
+    await vi.waitFor(() => expect(speechInputs).toEqual([intro, a]));
     release();
     const result = await run;
     expect(result.error).toBeNull();
-    expect(speechInputs).toEqual([intro, `${a} ${b}`, `${c} ${d}`]);
+    expect(speechInputs).toEqual([intro, a, `${b} ${c}`, d]);
   });
 
   it("reuses the rewrite when the same message is read again", async () => {

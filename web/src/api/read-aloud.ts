@@ -70,6 +70,8 @@ export function openReadAloudStream(
     /** The listener's OpenAI voice, used when the server has no Gemini key. */
     openAIVoice: string;
     slide?: { shown: string };
+    /** The piece listening starts at (a voice change resumes mid-read); later pieces are made as playback needs them. */
+    startPiece?: number;
   },
   signal: AbortSignal,
 ): ReadAloudStream {
@@ -93,6 +95,7 @@ export function openReadAloudStream(
         historyIndex: input.historyIndex,
         voice: input.voice,
         openAIVoice: input.openAIVoice,
+        ...(input.startPiece ? { startPiece: input.startPiece } : {}),
         ...(input.slide ? { slide: input.slide } : {}),
       }),
       signal,

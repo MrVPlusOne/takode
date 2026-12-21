@@ -51,6 +51,7 @@ export interface SessionReadAloudRouteDeps {
  * displayed); the server adds the conversation context, rewrites with OpenAI and speaks with
  * Gemini or OpenAI using the Voice keys. The browser sends the listener's voice choice (null for
  * the default) and OpenAI voice; a Gemini voice falls back to the OpenAI one without a Gemini key.
+ * `startPiece` says where listening starts (a voice change resumes mid-read), so the pieces after it are made as playback needs them.
  * For one slide of a deck being played, the browser also sends `slide`, what the slide shows; the text is then the slide's narration, and the slide replaces the
  * conversation as the rewrite's context. Every read is recorded for the Read Aloud debug panel, whose
  * /read-aloud/records routes list, show and replay records with other settings. A
@@ -85,6 +86,10 @@ export function registerSessionReadAloudRoute(api: Hono, deps: SessionReadAloudR
     const text = typeof body.text === "string" ? body.text.trim() : "";
     const historyIndex = typeof body.historyIndex === "number" ? Math.floor(body.historyIndex) : undefined;
     if (!messageId || !text) return c.json({ error: "messageId and text are required" }, 400);
+    // Where the browser starts listening: a voice change resumes mid-read (see read-aloud-player.ts).
+    const startPiece = body.startPiece ?? 0;
+    if (!Number.isInteger(startPiece) || startPiece < 0)
+      return c.json({ error: "startPiece must be a non-negative integer" }, 400);
     const slide = readSlide(body.slide);
     if (slide === "invalid") return c.json({ error: "slide.shown must be a string" }, 400);
     if (text.length > MAX_MESSAGE_CHARS) return c.json({ error: "This message is too long to read aloud" }, 413);
@@ -125,9 +130,12 @@ export function registerSessionReadAloudRoute(api: Hono, deps: SessionReadAloudR
         { messageText: spokenSource, conversationContext, linkDetails, ...(onScreen ? { onScreen } : {}) },
         { ...config, signal },
         settings,
-        (segment) => {
-          sentPieces++;
-          send({ type: "piece", ...segment });
+        {
+          fromPiece: startPiece,
+          onSegment: (segment) => {
+            sentPieces++;
+            send({ type: "piece", ...segment });
+          },
         },
       );
       const record = await records
