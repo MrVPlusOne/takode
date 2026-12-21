@@ -371,15 +371,15 @@ describe("formatHerdEventBatch", () => {
     expect(result).toContain("Work interrupted (by leader) 1.6s");
   });
 
-  it("formats provisional interrupted turn_end events with recovery-pending attribution", () => {
+  it("formats a stuck-watchdog interruption as a system interruption", () => {
     const events = [
       makeEvent({
         event: "turn_end",
-        data: { duration_ms: 1600, interrupted: true, interrupt_source: "system", recovery_pending: true },
+        data: { duration_ms: 1600, interrupted: true, interrupt_source: "system", reason: "stuck_auto_recovery" },
       }),
     ];
     const result = formatHerdEventBatch(events);
-    expect(result).toContain("Work interrupted (by system; recovery pending) 1.6s");
+    expect(result).toContain("Work interrupted (by system) 1.6s");
   });
 
   it("formats compaction as same-Work context maintenance", () => {

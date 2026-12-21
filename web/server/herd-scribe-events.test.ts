@@ -44,10 +44,9 @@ describe("noteTurnEnded", () => {
     noteTurnEnded("scribe", { reason: "result" });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(ended).toEqual(["scribe"]);
-    // A stuck turn cleared by the watchdog or a disconnect did not finish; a provisional end is no end.
+    // A stuck turn cleared by the watchdog or a disconnect did not finish.
     noteTurnEnded("scribe", { reason: "stuck_auto_recovery", interrupted: true });
     noteTurnEnded("scribe", { reason: "cli_disconnect" });
-    noteTurnEnded("scribe", { reason: "x", provisional: true });
     // A turn Restart Server interrupted is continued after the restart, so it neither failed nor ended.
     noteTurnEnded("scribe", { reason: "result", interrupted: true, interrupt_origin: "restart_prep" });
     // A failed Claude turn ends with a plain result, and its error follows at once.

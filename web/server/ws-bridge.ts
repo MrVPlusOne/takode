@@ -639,8 +639,6 @@ export class WsBridge {
         markTurnInterrupted: (session, source) => this.markTurnInterrupted(session, source),
         setGenerating: (session, generating, reason) =>
           setGeneratingLifecycle(this.getGenerationLifecycleDeps(), session, generating, reason),
-        emitTakodeTurnEnd: (sessionId, data) => this.emitTakodeEvent(sessionId, "turn_end", data),
-        buildTurnToolSummary: (session) => this.buildTurnToolSummary(session),
         pokeStaleCodexPendingDelivery: (session, reason) =>
           pokeStaleCodexPendingDeliveryController(session, reason, this.getCodexRecoveryOrchestratorDeps()),
         restartBackend: (session) => this.onSessionRelaunchRequested?.(session.id),

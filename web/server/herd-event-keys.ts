@@ -20,8 +20,10 @@ export function getStableHerdEventKey(event: TakodeEvent): string | null {
       event.data.interrupt_origin,
       event.data.restart_prep_operation_id,
       event.data.compacted,
-      event.data.recovery_pending,
-      event.data.provisional,
+      // Slots of the retired recovery_pending and provisional fields, always empty now. They
+      // keep keys identical to the ones leaders already hold, so delivered events still dedupe.
+      undefined,
+      undefined,
       event.data.threadKey,
       event.data.questId,
       stableToolCountsPart(event.data.tools),

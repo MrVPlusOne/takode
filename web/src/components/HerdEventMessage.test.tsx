@@ -285,7 +285,7 @@ describe("HerdEventMessage", () => {
   it("keeps real interruption text in the collapsed chip", () => {
     const msg = makeMessage({
       role: "user",
-      content: "1 event from 1 session\n\n#8 | turn_end | Work interrupted (by system; recovery pending) 5.0s",
+      content: "1 event from 1 session\n\n#8 | turn_end | Work interrupted (by system) 5.0s",
       agentSource: { sessionId: "herd-events", sessionLabel: "Herd Events" },
     });
     render(<HerdEventMessage message={msg} showTimestamp={false} />);

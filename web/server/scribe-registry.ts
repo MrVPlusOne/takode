@@ -15,8 +15,6 @@ export interface TurnEndOutcome {
   reason?: string;
   is_error?: boolean;
   interrupted?: boolean;
-  provisional?: boolean;
-  recovery_pending?: boolean;
   /** "restart_prep": Restart Server (or a host update) interrupted the turn and continues it afterwards. */
   interrupt_origin?: string;
 }
@@ -41,12 +39,12 @@ export function isScribeSession(sessionId: string): boolean {
 }
 
 /**
- * Called for every session's turn end; only a Scribe's reaches the topic service. A provisional
- * end (the backend may still finish) is not a turn end yet, and neither is a turn a restart
- * interrupted: the restart continues it, so it is neither finished nor failed.
+ * Called for every session's turn end; only a Scribe's reaches the topic service. A turn a
+ * restart interrupted is not a turn end yet: the restart continues it, so it is neither
+ * finished nor failed.
  */
 export function noteTurnEnded(sessionId: string, data: TurnEndOutcome = {}): void {
-  if (!hooks.isScribe(sessionId) || data.provisional || data.recovery_pending) return;
+  if (!hooks.isScribe(sessionId)) return;
   if (data.interrupt_origin === "restart_prep") return;
   const unfinished = !!data.interrupted || !!data.is_error || UNFINISHED_REASON.test(data.reason ?? "");
   const outcome = { unfinished };

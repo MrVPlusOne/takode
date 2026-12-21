@@ -142,9 +142,6 @@ export interface StuckWatchdogDeps<S extends StuckWatchdogSession> {
   backendConnected: (session: S) => boolean;
   markTurnInterrupted: (session: S, source: InterruptSource) => void;
   setGenerating: (session: S, generating: boolean, reason: string) => void;
-  emitTakodeEvent: (sessionId: string, type: "turn_end", data: TakodeTurnEndEventData) => void;
-  buildTurnToolSummary: (session: S) => Record<string, unknown>;
-  getCurrentTurnTriggerSource?: (session: S) => "user" | "leader" | "system" | "unknown";
   getRecoverableActiveCodexTurnId?: (session: S) => string | null;
   pokeStaleCodexPendingDelivery?: (session: S, reason: string) => boolean;
   recoverStuckOrchestratorCodexTurn?: (session: S) => boolean;
@@ -782,6 +779,10 @@ export function runStuckSessionWatchdogSweep<S extends StuckWatchdogSession>(
       });
       continue;
     }
+    // Codex sends nothing while the model writes a tool call, so a connected worker writing a
+    // long file can be silent for minutes in a healthy turn. Its turn gets another window of
+    // silence before it is treated as stuck, and nothing is reported meanwhile: a turn that
+    // resumes was never interrupted, and one that stays silent is reported when it is ended.
     const canDeferTerminalInterrupt =
       !isOrchestrator && session.backendType === "codex" && cliConnected && recoverableCodexTurnId;
     if (canDeferTerminalInterrupt) {
@@ -801,22 +802,9 @@ export function runStuckSessionWatchdogSweep<S extends StuckWatchdogSession>(
           cliConnected,
           activeTurnId: recoverableCodexTurnId,
         });
-        deps.emitTakodeEvent(session.id, "turn_end", {
-          reason: "stuck_auto_recovery",
-          duration_ms: elapsed,
-          interrupted: true,
-          interrupt_source: "system",
-          recovery_pending: true,
-          provisional: true,
-          ...(session.compactedDuringTurn ? { compacted: true } : {}),
-          ...deps.buildTurnToolSummary(session),
-          turn_source: deps.getCurrentTurnTriggerSource?.(session) ?? "unknown",
-          ...(session.activeTurnRoute?.threadKey ? { threadKey: session.activeTurnRoute.threadKey } : {}),
-          ...(session.activeTurnRoute?.questId ? { questId: session.activeTurnRoute.questId } : {}),
-        });
         console.warn(
-          `[ws-bridge] Reported provisional stuck recovery for session ${sessionTag(session.id)} ` +
-            `(${Math.round(elapsed / 1000)}s stuck, active Codex turn ${recoverableCodexTurnId})`,
+          `[ws-bridge] Deferring stuck recovery for session ${sessionTag(session.id)} ` +
+            `(${Math.round(sinceLastActivity / 1000)}s silent, active Codex turn ${recoverableCodexTurnId})`,
         );
         continue;
       }

@@ -37,8 +37,6 @@ describe("stuck session watchdog", () => {
       setAttentionError: () => {},
       markTurnInterrupted: () => {},
       setGenerating: () => {},
-      emitTakodeTurnEnd: () => {},
-      buildTurnToolSummary: () => ({}) as never,
     });
     expect(inspected).toEqual(["local"]);
   });

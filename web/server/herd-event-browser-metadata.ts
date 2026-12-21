@@ -32,8 +32,6 @@ function isRoutineBrowserHerdEvent(event: TakodeEvent): boolean {
       !event.data.compacted &&
       !event.data.awaiting_decision &&
       !event.data.resumed_after_decision &&
-      !event.data.recovery_pending &&
-      !event.data.provisional &&
       !event.data.userMsgs?.count &&
       event.data.turn_source !== "user"
     );

@@ -1,10 +1,6 @@
-import type { BrowserIncomingMessage, TakodeTurnEndEventData } from "../session-types.js";
-import { isSystemSourceTag } from "./adapter-browser-routing-source-tags.js";
+import type { BrowserIncomingMessage } from "../session-types.js";
 import { runStuckSessionWatchdogSweep, type InterruptSource } from "./generation-lifecycle.js";
-import {
-  backendConnected as backendConnectedController,
-  getCurrentTurnTriggerSource as getCurrentTurnTriggerSourceController,
-} from "./session-registry-controller.js";
+import { backendConnected as backendConnectedController } from "./session-registry-controller.js";
 import type { Session } from "./ws-bridge-session.js";
 import { hostIsOnline } from "../remote-host/session-machine.js";
 import { getCodexTurnInRecovery } from "./codex-turn-queue.js";
@@ -42,10 +38,6 @@ export interface StuckSessionWatchdogBridgeDeps {
   setAttentionError: (session: Session) => void;
   markTurnInterrupted: (session: Session, source: InterruptSource) => void;
   setGenerating: (session: Session, generating: boolean, reason: string) => void;
-  emitTakodeTurnEnd: (sessionId: string, data: TakodeTurnEndEventData) => void;
-  buildTurnToolSummary: (
-    session: Session,
-  ) => Pick<TakodeTurnEndEventData, "tools" | "resultPreview" | "msgRange" | "questChange" | "userMsgs">;
   pokeStaleCodexPendingDelivery?: (session: Session, reason: string) => boolean;
   restartBackend?: (session: Session) => void;
 }
@@ -70,12 +62,6 @@ export function runWsBridgeStuckSessionWatchdogSweep(deps: StuckSessionWatchdogB
     backendConnected: (session) => backendConnectedController(session),
     markTurnInterrupted: deps.markTurnInterrupted,
     setGenerating: deps.setGenerating,
-    emitTakodeEvent: (sessionId, _type, data) => deps.emitTakodeTurnEnd(sessionId, data),
-    buildTurnToolSummary: deps.buildTurnToolSummary,
-    getCurrentTurnTriggerSource: (session) =>
-      getCurrentTurnTriggerSourceController(session, {
-        isSystemSourceTag,
-      }),
     getRecoverableActiveCodexTurnId: getRecoverableActiveCodexTurnId,
     pokeStaleCodexPendingDelivery: deps.pokeStaleCodexPendingDelivery,
     restartBackend: deps.restartBackend,

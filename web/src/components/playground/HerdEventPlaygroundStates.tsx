@@ -99,7 +99,7 @@ const LIFECYCLE_HERD_MESSAGES: ChatMessage[] = [
   {
     id: "herd-interrupted",
     role: "user",
-    content: "1 event from 1 session\n\n#2596 | turn_end | Work interrupted (by system; recovery pending) 5.0s",
+    content: "1 event from 1 session\n\n#2596 | turn_end | Work interrupted (by system) 5.0s",
     timestamp: Date.now() - 5_000,
     agentSource: { sessionId: "herd-events", sessionLabel: "Herd Events" },
     takodeHerdEvents: [

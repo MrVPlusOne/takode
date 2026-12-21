@@ -661,7 +661,7 @@ describe("MessageFeed - compact activity", () => {
       }),
       makeHerdEvent(
         "interrupted-herd",
-        "1 event from 1 session\n\n#2444 | turn_end | Work interrupted | recovery pending",
+        "1 event from 1 session\n\n#2444 | turn_end | Work interrupted (by system) 31.3s",
         {
           eventKey: turnEndEventKey({ interrupted: true }),
           eventType: "turn_end",

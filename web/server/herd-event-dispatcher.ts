@@ -1480,11 +1480,8 @@ function formatSingleEvent(evt: TakodeEvent, nowTs: number, options?: FormatBatc
       // Annotate user-initiated turns so the leader knows this wasn't its work
       const userInitiated = evt.data.turn_source === "user" ? " (user-initiated)" : "";
       const interruptSource = evt.data.interrupt_source ?? null;
-      const recoveryPending = evt.data.recovery_pending ? "; recovery pending" : "";
       const success = evt.data.interrupted
-        ? `${HERD_EVENT_LIFECYCLE_LABELS.interrupted}${
-            interruptSource || recoveryPending ? ` (by ${interruptSource ?? "unknown"}${recoveryPending})` : ""
-          }`
+        ? `${HERD_EVENT_LIFECYCLE_LABELS.interrupted}${interruptSource ? ` (by ${interruptSource})` : ""}`
         : evt.data.is_error
           ? `✗ ${HERD_EVENT_LIFECYCLE_LABELS.failed}`
           : "✓ turn complete";

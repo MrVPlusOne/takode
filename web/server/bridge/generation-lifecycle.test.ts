@@ -97,9 +97,6 @@ function makeStuckWatchdogDeps(
     backendConnected: vi.fn(() => false),
     markTurnInterrupted: vi.fn(),
     setGenerating: vi.fn(),
-    emitTakodeEvent: vi.fn(),
-    buildTurnToolSummary: vi.fn().mockReturnValue({}),
-    getCurrentTurnTriggerSource: vi.fn((): "unknown" => "unknown"),
     ...overrides,
   };
 }
@@ -1008,55 +1005,44 @@ describe("runStuckSessionWatchdogSweep", () => {
     expect(pokeStaleCodexPendingDelivery).not.toHaveBeenCalled();
   });
 
-  it("reports connected Codex worker stuck recovery as provisional without clearing generation", () => {
+  it("keeps a silent connected Codex worker turn running without reporting it", () => {
+    // Codex sends nothing while the model writes a tool call: a worker writing a ~4,000-token
+    // file in one command was silent for over two minutes in a healthy turn, and each such
+    // stretch used to reach its leader as an interrupted turn_end. The turn keeps running,
+    // nothing ends it, and only the window before it would count as stuck is recorded.
     const now = 600_000;
     const session = makeStuckWatchdogSession({
       isGenerating: true,
       generationStartedAt: 1,
-      lastCliMessageAt: 0,
+      lastCliMessageAt: now - 130_000,
       lastToolProgressAt: 0,
       codexAdapter: { isConnected: () => true },
-      compactedDuringTurn: true,
-      userMessageIdsThisTurn: [7],
-      activeTurnRoute: { threadKey: "q-1468", questId: "q-1468" },
     });
     const deps = makeStuckWatchdogDeps({
       backendConnected: vi.fn(() => true),
       getRecoverableActiveCodexTurnId: vi.fn(() => "turn-active"),
-      buildTurnToolSummary: vi.fn(() => ({ userMsgs: { count: 1, ids: [7] }, msgRange: { from: 7, to: 12 } })),
-      getCurrentTurnTriggerSource: vi.fn((): "leader" => "leader"),
       getLauncherSessionInfo: vi.fn(() => ({})),
     });
 
     runStuckSessionWatchdogSweep([session], now, deps);
 
-    expect(deps.emitTakodeEvent).toHaveBeenCalledWith(
-      session.id,
-      "turn_end",
-      expect.objectContaining({
-        reason: "stuck_auto_recovery",
-        interrupted: true,
-        interrupt_source: "system",
-        recovery_pending: true,
-        provisional: true,
-        compacted: true,
-        turn_source: "leader",
-        threadKey: "q-1468",
-        questId: "q-1468",
-      }),
-    );
     expect(deps.markTurnInterrupted).not.toHaveBeenCalled();
     expect(deps.setGenerating).not.toHaveBeenCalled();
     expect(session.isGenerating).toBe(true);
     expect(session.provisionalStuckRecovery).toMatchObject({
       turnId: "turn-active",
-      notifiedAt: now,
       terminalAfter: now + 300_000,
     });
 
-    vi.mocked(deps.emitTakodeEvent).mockClear();
+    // The tool call lands and the turn goes on: the window is dropped, and a later silent
+    // write starts a fresh one instead of ending the turn.
+    session.lastCliMessageAt = now + 10_000;
     runStuckSessionWatchdogSweep([session], now + 30_000, deps);
-    expect(deps.emitTakodeEvent).not.toHaveBeenCalled();
+    expect(session.provisionalStuckRecovery).toBeNull();
+    runStuckSessionWatchdogSweep([session], now + 150_000, deps);
+    expect(session.provisionalStuckRecovery).toMatchObject({ terminalAfter: now + 450_000 });
+    expect(deps.markTurnInterrupted).not.toHaveBeenCalled();
+    expect(deps.setGenerating).not.toHaveBeenCalled();
   });
 
   it("keeps quiet native compaction out of the stuck-recovery watchdog", () => {
@@ -1072,7 +1058,7 @@ describe("runStuckSessionWatchdogSweep", () => {
     runStuckSessionWatchdogSweep([session], 600_000, deps);
     expect(deps.requestCodexAutoRecovery).not.toHaveBeenCalled();
     expect(deps.setGenerating).not.toHaveBeenCalled();
-    expect(deps.emitTakodeEvent).not.toHaveBeenCalled();
+    expect(deps.markTurnInterrupted).not.toHaveBeenCalled();
   });
 
   it("leaves a Claude turn that is waiting for the network to its own resume", () => {
@@ -1089,7 +1075,7 @@ describe("runStuckSessionWatchdogSweep", () => {
     const deps = makeStuckWatchdogDeps();
     runStuckSessionWatchdogSweep([session], 3_600_000, deps);
     expect(deps.setGenerating).not.toHaveBeenCalled();
-    expect(deps.emitTakodeEvent).not.toHaveBeenCalled();
+    expect(deps.markTurnInterrupted).not.toHaveBeenCalled();
   });
 
   it("restarts a connected Claude backend that gave no output for the whole stuck turn", () => {
@@ -1148,7 +1134,7 @@ describe("runStuckSessionWatchdogSweep", () => {
     expect(restartBackend).not.toHaveBeenCalled();
   });
 
-  it("terminally clears a provisionally reported connected Codex worker after the recovery window expires", () => {
+  it("ends a connected Codex worker turn that stays silent through the whole recovery window", () => {
     const session = makeStuckWatchdogSession({
       isGenerating: true,
       generationStartedAt: 1,
