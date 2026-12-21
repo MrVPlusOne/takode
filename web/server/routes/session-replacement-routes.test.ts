@@ -74,7 +74,7 @@ function makeApp(workerOverrides: Record<string, unknown> = {}) {
       isWorktreeInUse: vi.fn(() => false),
       removeBySession: vi.fn(),
     },
-    wsBridge: { emitTakodeEvent: vi.fn(), injectUserMessage: vi.fn(() => "queued") },
+    wsBridge: { emitTakodeEvent: vi.fn(), injectUserMessage: vi.fn(() => "queued"), getSession: vi.fn() },
   };
   const app = new Hono();
   registerSessionReplacementRoutes(app, deps as any);

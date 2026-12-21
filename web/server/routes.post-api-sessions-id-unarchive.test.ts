@@ -539,6 +539,30 @@ describe("POST /api/sessions/:id/unarchive", () => {
     expect(launcher.relaunch).toHaveBeenCalledWith("s1");
   });
 
+  it("loads the history of a session restored with search data only before relaunching it", async () => {
+    // Regression: unarchiving an archived session nobody had opened since a restart relaunched it on the empty
+    // history placeholder, so its new turns could not be saved.
+    const history = [{ type: "user_message", content: "archived work", timestamp: 1, id: "m1" }];
+    const session = { id: "s2", searchDataOnly: true, messageHistory: [], toolResults: new Map(), frozenCount: 0 };
+    bridge._sessions.s2 = session;
+    (bridge as any).store = {
+      load: vi.fn(async () => ({ id: "s2", messageHistory: history, toolResults: [], _frozenCount: 1 })),
+    };
+    (bridge as any).getSyncedProjectionController = () => ({ invalidateSession: vi.fn() });
+    launcher.getSession.mockReturnValue({ sessionId: "s2", state: "exited", cwd: "/test" });
+    let historyAtRelaunch: unknown[] | undefined;
+    launcher.relaunch.mockImplementation(async () => {
+      historyAtRelaunch = session.messageHistory;
+      return { ok: true };
+    });
+
+    const res = await app.request("/api/sessions/s2/unarchive", { method: "POST" });
+
+    expect(res.status).toBe(200);
+    expect(historyAtRelaunch).toEqual(history);
+    expect(session.searchDataOnly).toBe(false);
+  });
+
   it("notes for the relaunched agent that its worktree starts over on a fresh branch", async () => {
     // The session's branch and its recorded base are both gone from this repository,
     // so the new checkout starts from the default branch, and the agent must know.

@@ -249,9 +249,9 @@ function repairRestoredCodexAuthority(session: PersistedSession): { session: Per
 const DEFAULT_BASE_DIR = join(homedir(), ".companion", "sessions");
 
 /**
- * The fields an archived session loaded with search data only (buildSearchDataOnlySession) holds as saved.
- * Everything else, its history above all, is an empty placeholder in that runtime, so a save of it writes back
- * only these fields and keeps the rest of the saved file. Keep this list in step with buildSearchDataOnlySession.
+ * The saved fields an archived session loaded with search data only holds (buildSearchDataOnlySession); the
+ * runtime gets defaults for every other field, its history above all. A save of such a session therefore writes
+ * back exactly these fields and keeps the rest of the saved file.
  */
 const SEARCH_DATA_ONLY_FIELDS = [
   "state",
@@ -266,6 +266,30 @@ const SEARCH_DATA_ONLY_FIELDS = [
   "notifications",
   "attentionRecords",
 ] as const satisfies readonly (keyof PersistedSession)[];
+
+function pickSearchDataOnlyFields(session: PersistedSession): Partial<PersistedSession> {
+  const fields: Partial<Record<(typeof SEARCH_DATA_ONLY_FIELDS)[number], unknown>> = {};
+  for (const field of SEARCH_DATA_ONLY_FIELDS) {
+    if (session[field] !== undefined) fields[field] = session[field];
+  }
+  return fields as Partial<PersistedSession>;
+}
+
+/**
+ * Work a session loaded with search data only must never hold: it was not loaded, so a save of it could not keep
+ * it. A runtime that gets a backend or input must load its history first (loadFullHistory).
+ */
+function searchDataOnlyWork(session: PersistedSession): string[] {
+  const work: Record<string, unknown[] | undefined> = {
+    messageHistory: session.messageHistory,
+    toolResults: session.toolResults,
+    pendingMessages: session.pendingMessages,
+    pendingPermissions: session.pendingPermissions,
+    pendingCodexInputs: session.pendingCodexInputs,
+    pendingCodexTurns: session.pendingCodexTurns,
+  };
+  return Object.entries(work).flatMap(([field, rows]) => (rows?.length ? [`${field}=${rows.length}`] : []));
+}
 
 interface SessionRestoreMetrics {
   startedAt: number;
@@ -493,6 +517,8 @@ export class SessionStore {
   private savedRows = new Map<string, SavedRows>();
   /** Estimated size of each small session's saved rows, so format checks need not re-read them. */
   private savedHistorySizes = new Map<string, { messages: number; tools: number; bytes: number }>();
+  /** Archive fields of loaded archived sessions, kept for saves that do not carry them (see withArchiveFields). */
+  private archiveFields = new Map<string, Pick<PersistedSession, "archived" | "archivedAt" | "_searchExcerpts">>();
 
   constructor(dir?: string, port?: number) {
     if (dir) {
@@ -609,29 +635,19 @@ export class SessionStore {
     return index;
   }
 
-  /** A save of the session built here writes back only SEARCH_DATA_ONLY_FIELDS: keep the two in step. */
   private buildSearchDataOnlySession(hot: PersistedSession, launcherState?: LauncherRestoreState): PersistedSession {
     const archivedAt = typeof hot.archivedAt === "number" ? hot.archivedAt : launcherState?.archivedAt;
     return {
+      ...pickSearchDataOnlyFields(hot),
       id: hot.id,
       state: hot.state,
       messageHistory: [],
-      codexNativeSubagents: hot.codexNativeSubagents,
       pendingMessages: [],
       pendingPermissions: [],
       toolResults: [],
       eventBuffer: [],
       archived: true,
       ...(typeof archivedAt === "number" ? { archivedAt } : {}),
-      lastReadAt: hot.lastReadAt,
-      attentionReason: hot.attentionReason,
-      ...(hot.manualUnread === true ? { manualUnread: true } : {}),
-      taskHistory: hot.taskHistory,
-      keywords: hot.keywords,
-      board: hot.board,
-      completedBoard: hot.completedBoard,
-      notifications: hot.notifications,
-      attentionRecords: hot.attentionRecords,
       _searchExcerpts:
         Array.isArray(hot._searchExcerpts) && hot._searchExcerpts.length > 0
           ? hot._searchExcerpts
@@ -1061,7 +1077,8 @@ export class SessionStore {
     repairCount?: number,
     options: { edited?: readonly number[]; readAll?: boolean } = {},
   ): Promise<void> {
-    if (session._searchDataOnly) return this.writeSearchDataOnlySnapshot(session);
+    if (session._searchDataOnly) return this.writeSearchDataOnlySnapshot(session, repairCount);
+    session = this.withArchiveFields(session);
     const previous = this.frozenCounts.get(session.id) ?? session._frozenCount ?? 0;
     const previousTools = this.frozenToolResultCounts.get(session.id) ?? session._frozenToolResultCount ?? 0;
     // Saved frozen rows change only through repairs (saveHistoryEdits), so an ordinary save shares
@@ -1256,13 +1273,22 @@ export class SessionStore {
    * its empty placeholder would replace the saved history with nothing; instead the fields it holds are written
    * over the saved file, and history, search excerpts and everything else stay as saved.
    */
-  private async writeSearchDataOnlySnapshot(session: PersistedSession): Promise<void> {
-    const fields: Partial<Record<(typeof SEARCH_DATA_ONLY_FIELDS)[number], unknown>> = {};
-    for (const field of SEARCH_DATA_ONLY_FIELDS) {
-      if (session[field] !== undefined) fields[field] = session[field];
+  private async writeSearchDataOnlySnapshot(session: PersistedSession, repairCount?: number): Promise<void> {
+    const work = searchDataOnlyWork(session);
+    const error =
+      repairCount !== undefined
+        ? `cannot repair the history of ${session.id}: it was loaded with search data only`
+        : work.length > 0
+          ? `cannot save ${session.id}, loaded with search data only, with work it did not load: ${work.join(", ")}`
+          : undefined;
+    if (error) {
+      // Saving it would lose that work; fail loudly, as an unsaved session does, instead.
+      this.persistenceFailures.set(`hot:${session.id}`, new Error(error));
+      this.failedSaves.set(session.id, session);
+      throw new Error(error);
     }
     // Captured before the first await, like every other save.
-    const captured = captureJson(fields);
+    const captured = captureJson(pickSearchDataOnlyFields(session));
     const path = this.filePath(session.id);
     try {
       let saved: Record<string, unknown>;
@@ -1282,6 +1308,25 @@ export class SessionStore {
       this.failedSaves.set(session.id, session);
       throw error;
     }
+  }
+
+  /**
+   * Only setArchived and loads know a session's archive fields (the archived flag, its time and the search
+   * excerpts that archived-session search reads); the bridge's saves carry none. A save without them keeps the
+   * ones the session was last archived or loaded with, so opening an archived session never drops them.
+   */
+  private withArchiveFields(session: PersistedSession): PersistedSession {
+    if (Object.hasOwn(session, "archived")) {
+      this.rememberArchiveFields(session);
+      return session;
+    }
+    const fields = this.archiveFields.get(session.id);
+    return fields ? { ...session, ...fields } : session;
+  }
+
+  private rememberArchiveFields({ id, archived, archivedAt, _searchExcerpts }: PersistedSession): void {
+    if (archived === true) this.archiveFields.set(id, { archived, archivedAt, _searchExcerpts });
+    else this.archiveFields.delete(id);
   }
 
   private encodeHotJson(
@@ -1343,7 +1388,8 @@ export class SessionStore {
 
   /**
    * Loads a session only to read it, such as an agent reading an archived session that stays unloaded. Unlike
-   * load, it keeps no index of the saved rows for later saves, so reading many large histories frees them all.
+   * load, it keeps nothing for later saves (the saved rows' index, archive fields), so reading many large
+   * histories frees them all.
    */
   async loadForReading(sessionId: string): Promise<PersistedSession | null> {
     return this.withSession(sessionId, () => this.loadOwned(sessionId, undefined, false));
@@ -1352,7 +1398,7 @@ export class SessionStore {
   private async loadOwned(
     sessionId: string,
     restoreMetrics?: SessionRestoreMetrics,
-    keepRowIndex = true,
+    keepSaveState = true,
   ): Promise<PersistedSession | null> {
     // Loaded rows are new objects; none of them is the row a previous save was given.
     this.savedRows.delete(sessionId);
@@ -1370,7 +1416,7 @@ export class SessionStore {
     try {
       if (Object.hasOwn(hot, "_historyRef") && hot.id !== sessionId)
         throw new SessionHistoryError("Session history head identity mismatch");
-      return await this.restoreSession(hot, rawBytes, restoreMetrics, keepRowIndex);
+      return await this.restoreSession(hot, rawBytes, restoreMetrics, keepSaveState);
     } catch (error) {
       if (Object.hasOwn(hot, "_historyRef"))
         throw new SessionHistoryError(`Cannot restore committed history session ${sessionId}`, { cause: error });
@@ -1382,7 +1428,7 @@ export class SessionStore {
     hot: PersistedSession,
     rawBytes: number,
     restoreMetrics?: SessionRestoreMetrics,
-    keepRowIndex = true,
+    keepSaveState = true,
   ): Promise<PersistedSession> {
     const sessionId = hot.id;
     if (restoreMetrics) {
@@ -1399,13 +1445,16 @@ export class SessionStore {
       hot = { ...hot, eventBuffer: sanitizedBuffer.eventBuffer };
     }
 
+    if (keepSaveState) this.rememberArchiveFields(hot);
     const expectedFrozenMsgs = hot._frozenCount ?? 0;
     const expectedFrozenToolResults = hot._frozenToolResultCount ?? 0;
 
     if (Object.hasOwn(hot, "_historyRef")) {
       if (!hot._historyRef) throw new SessionHistoryError(`Invalid committed history reference for ${sessionId}`);
       const history = await readSessionHistory(this.dir, sessionId, hot._historyRef, {
-        ...(keepRowIndex ? { onCommittedRows: (rows) => this.historyJournal.adoptCommittedRows(sessionId, rows) } : {}),
+        ...(keepSaveState
+          ? { onCommittedRows: (rows) => this.historyJournal.adoptCommittedRows(sessionId, rows) }
+          : {}),
       });
       this.historyReferences.set(sessionId, hot._historyRef);
       this.frozenCounts.set(sessionId, hot._historyRef.frozenCount);
@@ -1739,6 +1788,7 @@ export class SessionStore {
       this.frozenCounts.delete(sessionId);
       this.frozenToolResultCounts.delete(sessionId);
       this.savedHistorySizes.delete(sessionId);
+      this.archiveFields.delete(sessionId);
       this.savedRows.delete(sessionId);
       this.requestedHistoryLengths.delete(sessionId);
       this.failedSaves.delete(sessionId);

@@ -10,6 +10,7 @@ import type { RouteContext } from "./context.js";
 import { keepConnectionOpen } from "../http-idle-timeout.js";
 import type { MessageDeliveryTracker } from "../message-delivery-tracker.js";
 import { deliverInitialMessage, parseInitialMessage } from "./session-initial-message.js";
+import { loadFullHistory } from "../session-history-reader.js";
 
 type ReplacementCreateBody = Record<string, unknown>;
 
@@ -295,6 +296,7 @@ async function restoreReplacedWorker(
       worktreePath: worker.cwd,
       createdAt: Date.now(),
     });
+    await loadFullHistory(deps.wsBridge, worker.sessionId);
     deps.launcher.setArchived(worker.sessionId, false);
     await deps.sessionStore.setArchived(worker.sessionId, false);
     const relaunch = await deps.launcher.relaunch(worker.sessionId);

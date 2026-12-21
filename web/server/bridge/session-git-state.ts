@@ -377,6 +377,8 @@ interface RefreshGitInfoDeps {
   broadcastSessionUpdate: (session: SessionDiffRefreshLike, update: Record<string, unknown>) => void;
   broadcastGitUpdate: (session: SessionDiffRefreshLike) => void;
   persistSession: (session: SessionDiffRefreshLike) => void;
+  /** Archived sessions take no part in shared refreshes: nobody reads their git status, and saving it is work. */
+  isArchived: (sessionId: string) => boolean;
   notifyPoller: (session: SessionDiffRefreshLike) => void;
   updateBranchIndex: (session: SessionDiffRefreshLike) => void;
   invalidateSessionsSharingBranch: (session: SessionDiffRefreshLike, previousHeadSha: string) => void;
@@ -621,7 +623,7 @@ function broadcastSharedAheadBehindResult(
   options: { broadcastUpdate?: boolean },
 ): void {
   for (const candidate of deps.sessions.values()) {
-    if (candidate === sourceSession) continue;
+    if (candidate === sourceSession || deps.isArchived(candidate.id)) continue;
     if (getSharedAheadBehindKey(candidate.state) !== sharedKey) continue;
     const changed =
       candidate.state.git_ahead !== counts.ahead ||

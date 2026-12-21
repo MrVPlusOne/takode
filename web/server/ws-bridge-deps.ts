@@ -59,7 +59,7 @@ import type {
 } from "./session-types.js";
 import { TOOL_RESULT_PREVIEW_LIMIT, assertNever, formatVsCodeSelectionPrompt } from "./session-types.js";
 import type { QuestJourneyState } from "./session-types.js";
-import { SessionStore } from "./session-store.js";
+import { loadFullHistory } from "./session-history-reader.js";
 import type { CodexResumeSnapshot, CodexResumeTurnSnapshot, CodexSessionMeta } from "./codex-adapter.js";
 import type { ClaudeModelSwitchOutcome, ClaudeSdkSessionMeta } from "./claude-sdk-adapter.js";
 import { handleClaudeModelSwitch } from "./bridge/adapter-browser-routing-runtime-settings.js";
@@ -531,6 +531,7 @@ export function getSessionGitStateDeps(host: any) {
       });
     },
     persistSession: (targetSession: unknown) => host.persistSession(targetSession as Session),
+    isArchived: (sessionId: string) => readLauncherSession(host, sessionId)?.archived === true,
     notifyPoller: (targetSession: unknown) => {
       const session = targetSession as Session;
       if (host.onGitInfoReady && session.state.git_branch && session.state.cwd) {
@@ -1095,39 +1096,7 @@ export function getBrowserTransportDeps(host: any) {
       host.getSyncedProjectionController().removeSubscriber(socket),
     getLeaderThreadTabMutationPolicy: (sessionId: string, threadKey: string) =>
       host.getSyncedProjectionController().getLeaderThreadTabMutationPolicy(sessionId, threadKey),
-    lazyLoadFullHistory: async (targetSession: unknown) => {
-      const session = targetSession as Session;
-      if (!session.searchDataOnly || !host.store) return;
-      const persisted = await host.store.load(session.id);
-      if (!persisted) return;
-      session.messageHistory = persisted.messageHistory;
-      session.frozenCount =
-        typeof persisted._frozenCount === "number"
-          ? Math.max(0, Math.min(persisted._frozenCount, persisted.messageHistory.length))
-          : 0;
-      session.toolResults = new Map(Array.isArray(persisted.toolResults) ? persisted.toolResults : []);
-      // Lazy-backfill search excerpts for pre-existing archived sessions
-      if (!persisted._searchExcerpts && persisted.archived) {
-        const excerpts = SessionStore.extractSearchExcerpts(persisted.messageHistory);
-        session.searchExcerpts = excerpts;
-        // Persist excerpts for future startups (fire-and-forget)
-        host.store
-          .load(session.id)
-          .then((fresh: import("./session-store.js").PersistedSession | null) => {
-            if (fresh && !fresh._searchExcerpts) {
-              fresh._searchExcerpts = excerpts;
-              host.store!.saveSync(fresh);
-            }
-          })
-          .catch(() => {});
-      }
-      session.searchDataOnly = false;
-      session.searchExcerpts = [];
-      // Search-only sessions are excluded from projection authority. Revealing one may change both
-      // its own leader tabs and the current quest state projected by every leader that references it.
-      host.getSyncedProjectionController().invalidateSession(session);
-      host.invalidateLeaderThreadTabsForSessionQuestState?.(session.id);
-    },
+    lazyLoadFullHistory: (targetSession: unknown) => loadFullHistory(host, (targetSession as Session).id),
   };
 }
 

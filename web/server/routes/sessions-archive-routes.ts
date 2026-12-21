@@ -6,6 +6,7 @@ import { getActorSessionId, getArchiveSource } from "./sessions-helpers.js";
 import { broadcastSessionArchived } from "./session-lifecycle-broadcast.js";
 import type { RouteContext } from "./context.js";
 import { machineFor } from "../remote-host/session-machine.js";
+import { loadFullHistory } from "../session-history-reader.js";
 
 type WorktreeCleanupStatus = "pending" | "done" | "failed";
 type QueuedWorktreeCleanupResult = { status: WorktreeCleanupStatus; path?: string } | undefined;
@@ -252,6 +253,8 @@ export function registerSessionsArchiveRoutes(api: Hono, deps: SessionsArchiveRo
       });
     }
 
+    // The session gets a backend again: its history must be in memory, or its new turns could not be saved.
+    await loadFullHistory(wsBridge, id);
     launcher.setArchived(id, false);
     await sessionStore.setArchived(id, false);
     wsBridge.invalidateLeaderThreadTabsForSessionQuestState?.(id);

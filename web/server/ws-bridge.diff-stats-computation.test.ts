@@ -1521,22 +1521,7 @@ describe("Diff stats computation", () => {
     ]);
     const broadcastSessionUpdate = vi.fn();
     const deps = {
-      gitSessionKeys: [
-        "git_branch",
-        "git_default_branch",
-        "diff_base_branch",
-        "git_head_sha",
-        "diff_base_start_sha",
-        "is_worktree",
-        "is_containerized",
-        "repo_root",
-        "git_ahead",
-        "git_behind",
-        "total_lines_added",
-        "total_lines_removed",
-      ],
-      sessions,
-      nonWorktreeAheadBehindRefreshes: new Map(),
+      ...gitRefreshDeps(sessions),
       broadcastSessionUpdate,
       broadcastGitUpdate: vi.fn((session: typeof s1) => {
         broadcastSessionUpdate(session, {
@@ -1544,11 +1529,6 @@ describe("Diff stats computation", () => {
           git_behind: session.state.git_behind,
         });
       }),
-      broadcastDiffTotals: vi.fn(),
-      persistSession: vi.fn(),
-      notifyPoller: vi.fn(),
-      updateBranchIndex: vi.fn(),
-      invalidateSessionsSharingBranch: vi.fn(),
     };
 
     const first = refreshGitInfoController(s1 as any, deps as any, { broadcastUpdate: true, force: true });
@@ -1564,6 +1544,45 @@ describe("Diff stats computation", () => {
     expect(s2.state.git_ahead).toBe(11);
     expect(s2.state.git_behind).toBe(7);
     expect(deps.nonWorktreeAheadBehindRefreshes.size).toBe(0);
+  });
+
+  it("shares a non-worktree ahead-behind result with live sessions only, not archived ones", async () => {
+    // The shared result used to be saved into every archived session on the same checkout, on every refresh:
+    // wasted work, and the save that wiped archived histories loaded with search data only.
+    mockExec.mockImplementation((cmd: string, opts: any, cb?: Function) => {
+      const callback = typeof opts === "function" ? opts : cb;
+      if (cmd.includes("rev-list --left-right --count")) callback?.(null, { stdout: "2\t5\n", stderr: "" });
+      else if (cmd.includes("--abbrev-ref HEAD")) callback?.(null, { stdout: "feature\n", stderr: "" });
+      else if (cmd.includes("rev-parse HEAD")) callback?.(null, { stdout: "same-head-sha\n", stderr: "" });
+      else if (cmd.includes("--git-dir")) callback?.(null, { stdout: ".git\n", stderr: "" });
+      else if (cmd.includes("--show-toplevel")) callback?.(null, { stdout: "/repo\n", stderr: "" });
+      else if (cmd.includes("@{upstream}")) callback?.(null, { stdout: "origin/main\n", stderr: "" });
+      else callback?.(null, { stdout: "", stderr: "" });
+    });
+    const [source, live, archived] = ["source", "live", "archived"].map((id) => {
+      const session = bridge.getOrCreateSession(id);
+      session.state.cwd = "/repo";
+      return session;
+    });
+    // Give the other two sessions the same shared key a refresh of the source records.
+    await refreshGitInfoController(live as any, gitRefreshDeps(new Map([["live", live]])) as any, { force: true });
+    archived.state = { ...archived.state, ...live.state, git_ahead: 0, git_behind: 0 };
+    live.state.git_ahead = 0;
+    const deps = gitRefreshDeps(
+      new Map([
+        ["source", source],
+        ["live", live],
+        ["archived", archived],
+      ]),
+    );
+    deps.isArchived = (sessionId: string) => sessionId === "archived";
+
+    await refreshGitInfoController(source as any, deps as any, { broadcastUpdate: true, force: true });
+
+    expect(live.state.git_ahead).toBe(5);
+    expect(archived.state.git_ahead).toBe(0);
+    expect(deps.persistSession).toHaveBeenCalledWith(live);
+    expect(deps.persistSession).not.toHaveBeenCalledWith(archived);
   });
 
   it("coalesces same-base non-worktree refresh fan-out across metadata and numstat probes", async () => {
@@ -1610,31 +1629,7 @@ describe("Diff stats computation", () => {
       ["s1", s1],
       ["s2", s2],
     ]);
-    const gitDeps = {
-      gitSessionKeys: [
-        "git_branch",
-        "git_default_branch",
-        "diff_base_branch",
-        "git_head_sha",
-        "diff_base_start_sha",
-        "is_worktree",
-        "is_containerized",
-        "repo_root",
-        "git_ahead",
-        "git_behind",
-        "total_lines_added",
-        "total_lines_removed",
-      ],
-      sessions,
-      nonWorktreeAheadBehindRefreshes: new Map(),
-      broadcastSessionUpdate: vi.fn(),
-      broadcastGitUpdate: vi.fn(),
-      broadcastDiffTotals: vi.fn(),
-      persistSession: vi.fn(),
-      notifyPoller: vi.fn(),
-      updateBranchIndex: vi.fn(),
-      invalidateSessionsSharingBranch: vi.fn(),
-    };
+    const gitDeps = gitRefreshDeps(sessions);
     const deps = {
       refreshGitInfo: (targetSession: any, options: any) =>
         refreshGitInfoController(targetSession, gitDeps as any, options),
@@ -1931,3 +1926,33 @@ describe("Diff stats computation", () => {
     });
   });
 });
+
+/** Git refresh deps over the given sessions, with every side effect mocked. */
+function gitRefreshDeps(sessions: Map<string, unknown>) {
+  return {
+    gitSessionKeys: [
+      "git_branch",
+      "git_default_branch",
+      "diff_base_branch",
+      "git_head_sha",
+      "diff_base_start_sha",
+      "is_worktree",
+      "is_containerized",
+      "repo_root",
+      "git_ahead",
+      "git_behind",
+      "total_lines_added",
+      "total_lines_removed",
+    ],
+    sessions,
+    nonWorktreeAheadBehindRefreshes: new Map(),
+    isArchived: (_sessionId: string) => false,
+    broadcastSessionUpdate: vi.fn(),
+    broadcastGitUpdate: vi.fn(),
+    broadcastDiffTotals: vi.fn(),
+    persistSession: vi.fn(),
+    notifyPoller: vi.fn(),
+    updateBranchIndex: vi.fn(),
+    invalidateSessionsSharingBranch: vi.fn(),
+  };
+}

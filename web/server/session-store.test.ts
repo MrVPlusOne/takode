@@ -750,6 +750,53 @@ describe("loadAll", () => {
     expect(reloaded!.keywords).toEqual(["after"]);
     expect(reloaded!.manualUnread).toBeUndefined();
   });
+
+  it("refuses to save work into an archived session loaded with search data only", async () => {
+    // Such a session never loaded its history or pending work, so a save could not keep anything new it got
+    // (an unarchived session's new turns, say). The save fails loudly and leaves the saved file alone.
+    const id = "search-only-refuses-work";
+    const history = makeTurnMessages(1);
+    store.saveSync(makeSession(id, { messageHistory: history, archived: true }));
+    await store.flushAll();
+    const hotBefore = readFileSync(join(tempDir, `${id}.json`), "utf-8");
+
+    const restarted = new SessionStore(tempDir);
+    const loaded = (await restarted.loadAll()).find((session) => session.id === id)!;
+    const newTurn = makeTurnMessages(2);
+    expect(await restarted.saveSync({ ...loaded, messageHistory: newTurn })).toBe(false);
+    await expect(restarted.flushAll()).rejects.toThrow(`Unsaved session state: hot:${id}`);
+    await expect(restarted.rewriteFrozenHistoryMetadata(loaded, 0)).rejects.toThrow(/cannot repair/);
+    expect(readFileSync(join(tempDir, `${id}.json`), "utf-8")).toBe(hotBefore);
+  });
+
+  it("keeps an archived session's archive fields when it is opened and then saved", async () => {
+    // Bridge saves carry no archived flag or search excerpts; after a browser opened an archived session (a full
+    // load), its next save used to drop both, and archived-session search lost the session's text.
+    const id = "opened-archived-save";
+    store.saveSync(makeSession(id, { messageHistory: makeTurnMessages(1) }));
+    await store.flushAll();
+    await store.setArchived(id, true);
+    const archivedHot = JSON.parse(readFileSync(join(tempDir, `${id}.json`), "utf-8"));
+
+    const restarted = new SessionStore(tempDir);
+    const opened = (await restarted.load(id))!;
+    const { archived: _archived, archivedAt: _archivedAt, _searchExcerpts: _excerpts, ...bridgePayload } = opened;
+    await restarted.saveSync({ ...bridgePayload, keywords: ["opened"] });
+    await restarted.flushAll();
+
+    const hot = JSON.parse(readFileSync(join(tempDir, `${id}.json`), "utf-8"));
+    expect(hot.keywords).toEqual(["opened"]);
+    expect(hot.archived).toBe(true);
+    expect(hot.archivedAt).toBe(archivedHot.archivedAt);
+    expect(hot._searchExcerpts).toEqual(archivedHot._searchExcerpts);
+    expect(hot._searchExcerpts.length).toBeGreaterThan(0);
+
+    // Unarchiving clears them for good: a later save does not bring the flag back.
+    await restarted.setArchived(id, false);
+    await restarted.saveSync({ ...bridgePayload, keywords: ["unarchived"] });
+    await restarted.flushAll();
+    expect(JSON.parse(readFileSync(join(tempDir, `${id}.json`), "utf-8")).archived).toBeUndefined();
+  });
 });
 
 // ─── setArchived ──────────────────────────────────────────────────────────────
