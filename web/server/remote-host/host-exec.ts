@@ -1,11 +1,12 @@
 import { createReadStream, mkdirSync } from "node:fs";
-import { appendFile, open, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { appendFile, open, readFile, stat, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
 import { inheritedLaunchEnv } from "../cli-launcher-env.js";
 import { TAKODE_EXEC_JOB_ENV } from "../cli-wrapper-paths.js";
 import { getEnrichedPath } from "../path-resolver.js";
+import { replaceFileWithChunks } from "../chunked-file-write.js";
 import { LOCAL_HOST_ID, type HostProcessEvent } from "../../shared/host-protocol.js";
 import { describeExecOutcome, HOST_EXEC_MESSAGE_TAG, middleTruncate, type ExecJob } from "../../shared/host-exec.js";
 import { formatLeaseWaitDuration as formatDuration } from "../../shared/resource-lease-message.js";
@@ -136,6 +137,7 @@ const CALLER_CHECK_MS = 15_000;
 /** Finished records kept; older ones are dropped with their logs. */
 const MAX_FINISHED_RECORDS = 500;
 const MAX_COMMAND_LENGTH = 100_000;
+const RECORD_SEPARATOR = Buffer.from(",");
 /** Output kept from the start of a command; past it only the last LOG_TAIL_BYTES are kept. */
 const LOG_HEAD_BYTES = 100 * 1024 * 1024;
 const LOG_TAIL_BYTES = 4 * 1024 * 1024;
@@ -220,6 +222,10 @@ export class HostExec {
   >();
   private nextLocalRunId = 1;
   private pendingSave: Promise<void> = Promise.resolve();
+  /** The save that has not started writing yet, which later saves join (see {@link save}). */
+  private queuedSave: Promise<void> | null = null;
+  /** Serialized records of finished commands, which no longer change. */
+  private readonly finishedRecords = new WeakMap<StoredJob, Buffer>();
   private readonly now: () => number;
 
   constructor(private readonly deps: HostExecDeps) {
@@ -347,6 +353,7 @@ export class HostExec {
     const job = [...this.jobs.values()].find((candidate) => candidate.procId === procId);
     if (!job) return null;
     job.memoryKill = { reason: kill.reason ?? "machine", bytes: kill.bytes, programs: kill.programs };
+    this.finishedRecords.delete(job); // in case the kill is reported after the end
     return publicJob(job);
   }
 
@@ -867,6 +874,7 @@ export class HostExec {
     // A process the host could not start or lost reports why before it ends.
     proc.on("error", (error: Error) => {
       job.error ??= error.message;
+      this.finishedRecords.delete(job);
     });
     proc.once("exit", (code: number | null, signal: string | null) => {
       void this.finish(job, running, code, signal).catch((error) =>
@@ -949,17 +957,39 @@ export class HostExec {
     }
   }
 
+  /**
+   * Write the records. Busy machines start and end several commands a second, and the file keeps
+   * up to MAX_FINISHED_RECORDS commands, some tens of KB long (13 MB of them on one coordinator):
+   * serializing all of it on every start and end held the event loop ~40 ms each time and made
+   * 13 MB of garbage. So a finished record, which no longer changes, is serialized once
+   * ({@link recordBytes}), the file is written from those bytes without joining them, and the
+   * saves asked for while one is written share the next write, which records the state then.
+   */
   private save(): Promise<void> {
-    const content = JSON.stringify({ nextId: this.nextId, jobs: [...this.jobs.values()] } satisfies StoredFile);
-    const path = this.recordsPath;
-    this.pendingSave = this.pendingSave
-      .then(async () => {
-        const temp = `${path}.tmp`;
-        await writeFile(temp, content, "utf-8");
-        await rename(temp, path);
+    if (this.queuedSave) return this.queuedSave;
+    const save = this.pendingSave
+      .then(() => {
+        this.queuedSave = null;
+        const chunks: Buffer[] = [Buffer.from(`{"nextId":${this.nextId},"jobs":[`)];
+        for (const job of this.jobs.values()) {
+          if (chunks.length > 1) chunks.push(RECORD_SEPARATOR);
+          chunks.push(this.recordBytes(job));
+        }
+        chunks.push(Buffer.from("]}"));
+        return replaceFileWithChunks(this.recordsPath, chunks);
       })
       .catch((error) => console.error("[host-exec] Could not save the command records:", error));
-    return this.pendingSave;
+    this.queuedSave = save;
+    this.pendingSave = save;
+    return save;
+  }
+
+  private recordBytes(job: StoredJob): Buffer {
+    const cached = this.finishedRecords.get(job);
+    if (cached) return cached;
+    const bytes = Buffer.from(JSON.stringify(job));
+    if (job.status === "exited" || job.status === "failed") this.finishedRecords.set(job, bytes);
+    return bytes;
   }
 }
 

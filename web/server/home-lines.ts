@@ -54,7 +54,11 @@ export function threadHomeLines(
 ): Record<string, HomeLine> {
   const wanted = new Set(threadKeys.map(normalizeThreadKey));
   const lines: Record<string, HomeLine> = {};
-  for (let index = history.length - 1; index >= 0 && Object.keys(lines).length < wanted.size; index--) {
+  // Counted, not `Object.keys(lines).length` per message: threads without an answer make this walk
+  // the whole history, and a big leader's (50k messages, 350 threads) then blocked the server for
+  // ~0.2 s on every Home load.
+  let found = 0;
+  for (let index = history.length - 1; index >= 0 && found < wanted.size; index--) {
     const message = history[index]!;
     if (message.type !== "assistant" || message.leaderThreadRole !== "answer" || !message.threadKey) continue;
     const key = normalizeThreadKey(message.threadKey);
@@ -62,8 +66,9 @@ export function threadHomeLines(
     const text = firstLine(
       (message.message?.content ?? []).map((block) => (block.type === "text" ? block.text : "")).join("\n"),
     );
-    if (text)
-      lines[key] = { text, at: typeof message.timestamp === "number" ? message.timestamp : 0, source: "answer" };
+    if (!text) continue;
+    lines[key] = { text, at: typeof message.timestamp === "number" ? message.timestamp : 0, source: "answer" };
+    found++;
   }
   return lines;
 }

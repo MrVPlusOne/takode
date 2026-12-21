@@ -142,6 +142,39 @@ describe("HostExec", () => {
     expect(stored.jobs[0]).toMatchObject({ id: "x-1", command: "echo out; echo err >&2; exit 3", exitCode: 3 });
   });
 
+  // Records are written from cached bytes of finished commands, and saves asked for during a write
+  // share the next one, so busy machines no longer serialize the whole file on every start and end.
+  // The file must still hold every command's final state, readable by the next coordinator, and a
+  // change reported after a command ended (a late memory-guard kill) must reach the file.
+  it("keeps every command's final record on disk while many start and end at once", async () => {
+    connectHost();
+    await waitFor(() => manager.status(HOST_ID).online);
+    const exec = createExec();
+    const started = await Promise.all(Array.from({ length: 12 }, (_, index) => run(exec, `echo ${index}`)));
+    for (const job of started) await finished(exec, job.id);
+    const procId = JSON.parse(await readFile(join(dir, "jobs.json"), "utf-8")).jobs[0].procId;
+    exec.memoryKilled(procId, {
+      kind: "memory_kill",
+      reason: "machine",
+      processes: 1,
+      bytes: 5,
+      programs: ["echo"],
+      usedBytes: 9,
+      limitBytes: 10,
+    });
+    await finished(exec, (await run(exec, "true")).id);
+
+    const stored = JSON.parse(await readFile(join(dir, "jobs.json"), "utf-8"));
+    expect(stored.nextId).toBe(14);
+    expect(stored.jobs.map((job: { id: string; status: string }) => [job.id, job.status])).toEqual(
+      Array.from({ length: 13 }, (_, index) => [`x-${index + 1}`, "exited"]),
+    );
+    expect(stored.jobs[0].memoryKill).toMatchObject({ reason: "machine", bytes: 5 });
+    const restored = createExec();
+    await restored.restore();
+    expect(restored.list()).toEqual(exec.list());
+  });
+
   // An exec'd command carries no session identity, so Takode's session-aware
   // CLIs must refuse plainly there. Before, a bare `quest` was "command not
   // found" (its folder was not on the login PATH), the full path failed with

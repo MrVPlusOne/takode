@@ -51,6 +51,16 @@ describe("home lines", () => {
     expect(threadHomeLines(history, ["topic:aa11bb22", "topic:cc33dd44"])).toEqual({
       "topic:aa11bb22": { text: "Latest answer", at: 2, source: "answer" },
     });
+    // An answer with no prose does not count as the thread's line: the walk goes on to the one
+    // before it, and still stops once every thread has its line.
+    const imageOnly = {
+      ...answer("q-5", "", 5),
+      message: { content: [{ type: "image" }] },
+    } as unknown as BrowserIncomingMessage;
+    expect(threadHomeLines([...history, imageOnly], ["topic:aa11bb22", "q-5"])).toEqual({
+      "topic:aa11bb22": { text: "Latest answer", at: 2, source: "answer" },
+      "q-5": { text: "A quest's", at: 4, source: "answer" },
+    });
   });
 });
 

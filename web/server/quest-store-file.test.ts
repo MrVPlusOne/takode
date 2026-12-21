@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { deepFreeze } from "./cached-json-file.js";
-import { questStoreFileChunks, replaceFileWithChunks } from "./quest-store-file.js";
+import { replaceFileWithChunks } from "./chunked-file-write.js";
+import { questStoreFileChunks } from "./quest-store-file.js";
 
 let dir: string;
 

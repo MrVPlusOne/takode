@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { questStoreFileChunks, replaceFileWithChunks } from "./quest-store-file.js";
+import { replaceFileWithChunks } from "./chunked-file-write.js";
+import { questStoreFileChunks } from "./quest-store-file.js";
 import {
   nextQuestNumberFor,
   readQuestDir,

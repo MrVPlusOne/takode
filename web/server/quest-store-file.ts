@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { open, rename, unlink } from "node:fs/promises";
 
 /**
  * The whole quest store in the single-file format the store used until
@@ -15,8 +14,6 @@ const questBytes = new WeakMap<object, Buffer>();
 /** Indentation of an element of the store's top-level `quests` array. */
 const QUEST_INDENT = "    ";
 const QUEST_SEPARATOR = Buffer.from(`,\n${QUEST_INDENT}`);
-/** iovec batches stay under the system's IOV_MAX (1024). */
-const WRITE_BATCH = 512;
 
 /**
  * The bytes of `JSON.stringify(store, null, 2)`, in order, built from cached
@@ -36,35 +33,6 @@ export function questStoreFileChunks(store: { quests: readonly object[] }): Buff
   });
   chunks.push(Buffer.from(tail!));
   return chunks;
-}
-
-/**
- * Replace `path` with the chunks through a temporary file. The bytes go to the
- * kernel in batches without first being joined into one buffer, so the event
- * loop keeps running while the file is written.
- */
-export async function replaceFileWithChunks(path: string, chunks: readonly Buffer[]): Promise<void> {
-  const tempPath = `${path}.${process.pid}.${randomUUID()}.tmp`;
-  try {
-    const file = await open(tempPath, "wx");
-    try {
-      for (let start = 0; start < chunks.length; start += WRITE_BATCH) {
-        const batch = chunks.slice(start, start + WRITE_BATCH);
-        const expected = batch.reduce((total, chunk) => total + chunk.length, 0);
-        const { bytesWritten } = await file.writev(batch);
-        if (bytesWritten !== expected)
-          throw new Error(`Short write to ${tempPath}: ${bytesWritten} of ${expected} bytes`);
-      }
-    } finally {
-      await file.close();
-    }
-    await rename(tempPath, path);
-  } catch (error) {
-    await unlink(tempPath).catch((cleanupError: NodeJS.ErrnoException) => {
-      if (cleanupError.code !== "ENOENT") console.warn(`[quest-store] Could not remove ${tempPath}:`, cleanupError);
-    });
-    throw error;
-  }
 }
 
 function serializedQuest(quest: object): Buffer {
