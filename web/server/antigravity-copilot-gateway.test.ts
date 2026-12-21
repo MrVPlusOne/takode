@@ -14,11 +14,13 @@ const {
   adaptGatewayRequest,
   answerWithinHeaderTimeout,
   antigravityModelsFromCatalog,
+  CopilotAnswerStalled,
   forwardToCopilot,
   LateCopilotFailure,
   gatewayReasoningEffort,
   listAntigravityModels,
   resetAntigravityGatewayCachesForTest,
+  stopWhenSilent,
   withinRequestLimit,
 } = await import("./antigravity-copilot-gateway.js");
 
@@ -293,5 +295,112 @@ describe("answerWithinHeaderTimeout", () => {
     const failure = await reader.read().catch((error) => error);
     expect(failure).toBeInstanceOf(LateCopilotFailure);
     expect(failure).toMatchObject({ status: 503, message: "Copilot answered 503: upstream unavailable" });
+  });
+});
+
+// Copilot sends a Gemini tool call only once it is written and drops an answer silent for
+// about 5 minutes (some stay open far longer), so a long tool call never arrived and agy
+// resent it without end. The gateway gives such an answer up itself and says so.
+describe("stopWhenSilent", () => {
+  /** A Copilot answer that sends `chunks` (a null waits for more) and fails as fetch does when aborted. */
+  function copilot(signal: AbortSignal) {
+    let push!: (text: string | null) => void;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        push = (text) => (text === null ? controller.close() : controller.enqueue(new TextEncoder().encode(text)));
+        signal.addEventListener("abort", () => controller.error(signal.reason), { once: true });
+      },
+    });
+    return { response: new Response(body, { status: 200 }), push: (text: string | null) => push(text) };
+  }
+  const readAll = async (response: Response) => {
+    const reader = response.body!.getReader();
+    let text = "";
+    for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read())
+      text += new TextDecoder().decode(chunk.value);
+    return text;
+  };
+
+  it("passes an answer through while Copilot keeps sending, however long it takes", async () => {
+    vi.useFakeTimers();
+    const onStall = vi.fn();
+    let answer!: ReturnType<typeof copilot>;
+    const response = await stopWhenSilent(
+      async (signal) => {
+        answer = copilot(signal);
+        return answer.response;
+      },
+      new AbortController().signal,
+      { onStall, limitMs: 1000 },
+    );
+    const text = readAll(response);
+    // Reasoning summaries every few seconds keep a long answer alive.
+    for (let i = 0; i < 5; i++) {
+      await vi.advanceTimersByTimeAsync(900);
+      answer.push(`data: ${i}\n\n`);
+    }
+    answer.push(null);
+    expect(await text).toBe("data: 0\n\ndata: 1\n\ndata: 2\n\ndata: 3\n\ndata: 4\n\n");
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(onStall).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
+  it("gives up an answer that goes silent after it started, and reports the stall", async () => {
+    vi.useFakeTimers();
+    const onStall = vi.fn();
+    let answer!: ReturnType<typeof copilot>;
+    const response = await stopWhenSilent(
+      async (signal) => {
+        answer = copilot(signal);
+        return answer.response;
+      },
+      new AbortController().signal,
+      { onStall, limitMs: 1000 },
+    );
+    const reader = response.body!.getReader();
+    answer.push("data: thinking\n\n");
+    await reader.read();
+    const failure = reader.read().catch((error) => error);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(onStall).toHaveBeenCalledTimes(1);
+    expect(await failure).toBeInstanceOf(CopilotAnswerStalled);
+    vi.useRealTimers();
+  });
+
+  it("gives up a request Copilot never starts answering", async () => {
+    vi.useFakeTimers();
+    const onStall = vi.fn();
+    const pending = stopWhenSilent(
+      (signal) =>
+        new Promise<Response>((_resolve, reject) =>
+          signal.addEventListener("abort", () => reject(signal.reason), { once: true }),
+        ),
+      new AbortController().signal,
+      { onStall, limitMs: 1000 },
+    ).catch((error) => error);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(onStall).toHaveBeenCalledTimes(1);
+    expect(await pending).toBeInstanceOf(CopilotAnswerStalled);
+    vi.useRealTimers();
+  });
+
+  it("stops watching once Antigravity drops the request", async () => {
+    vi.useFakeTimers();
+    const onStall = vi.fn();
+    const request = new AbortController();
+    const pending = stopWhenSilent(
+      (signal) =>
+        new Promise<Response>((_resolve, reject) =>
+          signal.addEventListener("abort", () => reject(signal.reason), { once: true }),
+        ),
+      request.signal,
+      { onStall, limitMs: 1000 },
+    ).catch((error) => error);
+    request.abort(new Error("interrupted"));
+    expect(await pending).toMatchObject({ message: "interrupted" });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(onStall).not.toHaveBeenCalled();
+    vi.useRealTimers();
   });
 });

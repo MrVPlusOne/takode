@@ -321,13 +321,13 @@ function buildMemoryCorrectionReminder(content: string): SystemReminderViewModel
  * The notice lists each sub-agent to resume as "- `<id>`: <description>" and
  * each stopped command as "- <description>"; the chip counts them.
  */
-/** The provider cut a 10-minute request; the chip names the effort change the turn continues with. */
+/** The provider cut a request (10 minutes long, or silent for 5); the chip names the effort change the turn continues with. */
 function buildRequestCutReminder(content: string): SystemReminderViewModel {
   const effort = parseClaudeRequestCutNotice(content);
   return {
     kind: "request-cut",
     title: "Request cut off",
-    summary: effort ? `effort ${effort.from} → ${effort.to} for this turn` : "continuing at lower effort",
+    summary: effort ? `effort ${effort.from} → ${effort.to} for this turn` : "continuing the turn",
     badge: "effort",
     tone: "attention",
     detailFacts: [],

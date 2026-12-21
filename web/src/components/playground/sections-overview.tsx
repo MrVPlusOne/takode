@@ -34,6 +34,7 @@ import {
   PlaygroundMemoryGuardMessage,
   PlaygroundStoppedBackgroundTasksMessage,
   PlaygroundRequestCutMessage,
+  PlaygroundStalledRequestMessage,
   PlaygroundWaitingCheckMessage,
   PlaygroundReplyLanguageMessage,
   PlaygroundLandingQueueMessage,
@@ -763,6 +764,9 @@ export function PlaygroundOverviewSections() {
           </Card>
           <Card label="Request cut off: continuing at a lower effort">
             <PlaygroundRequestCutMessage />
+          </Card>
+          <Card label="Request cut off: an Antigravity request stalled at the lowest effort">
+            <PlaygroundStalledRequestMessage />
           </Card>
           <Card label="Waiting check: threads a leader should settle">
             <PlaygroundWaitingCheckMessage />

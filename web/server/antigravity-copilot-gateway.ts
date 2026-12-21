@@ -21,6 +21,8 @@
  * - Copilot's short bursts of 429 are retried, and a refused token is read again once.
  * - a streamed answer Copilot is slow to start gets its headers within 15 s, so
  *   agy's 60 s header timeout never throws it away (`answerWithinHeaderTimeout`).
+ * - an answer Copilot leaves silent for nearly 5 minutes is given up (`stopWhenSilent`),
+ *   so the session's turn continues differently instead of Antigravity resending it without end;
  * - images `read_file` read, which this protocol drops from tool results, are added
  *   back (`antigravity-gateway-images.ts`);
  * - every request is kept within Copilot's 5 MiB body limit (`COPILOT_MAX_REQUEST_BYTES`).
@@ -273,7 +275,9 @@ export async function forwardToCopilot(
       },
       body: payload,
       signal: options.signal,
-    });
+      // Bun's fetch gives up after 300 s without data; `stopWhenSilent` decides when Copilot has stalled.
+      timeout: false,
+    } as RequestInit);
     // A token revoked or rotated within the cache time: read it again, once.
     if ((response.status === 401 || response.status === 403) && !tokenRetried) {
       tokenRetried = true;
@@ -312,6 +316,82 @@ function untilAborted(wait: Promise<void>, signal: AbortSignal | undefined): Pro
       resolve();
     }, reject);
   });
+}
+
+/** How long Copilot may send nothing before the gateway gives its answer up as stalled. */
+export const COPILOT_SILENCE_LIMIT_MS = 280_000;
+
+/** The abort reason of a Copilot answer that sent nothing for `COPILOT_SILENCE_LIMIT_MS`. */
+export class CopilotAnswerStalled extends Error {
+  constructor(limitMs: number) {
+    super(`Copilot sent nothing for ${Math.round(limitMs / 1000)} s; the answer stalled`);
+  }
+}
+
+/**
+ * Copilot's answer to `send`, given up once Copilot sends nothing for `limitMs`.
+ *
+ * Copilot streams a Gemini model's reasoning summaries and text as they come but
+ * a tool call only once it is completely written, and it drops an answer that
+ * stays silent for about 5 minutes (measured December 20, 2026; some silent
+ * answers instead stayed open for over 20 minutes). A tool call that writes a
+ * long file at high effort can take longer, so its answer never arrives, however
+ * often Antigravity sends it again. Before Copilot's limit, the request is
+ * aborted with `CopilotAnswerStalled` and `onStall` called, so the session can
+ * be told and continue differently. The limit covers the wait for headers too.
+ */
+export async function stopWhenSilent(
+  send: (signal: AbortSignal) => Promise<Response>,
+  signal: AbortSignal,
+  options: { onStall: () => void; limitMs?: number },
+): Promise<Response> {
+  const limitMs = options.limitMs ?? COPILOT_SILENCE_LIMIT_MS;
+  const stall = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stop = () => clearTimeout(timer);
+  const restart = () => {
+    stop();
+    timer = setTimeout(() => {
+      options.onStall();
+      stall.abort(new CopilotAnswerStalled(limitMs));
+    }, limitMs);
+  };
+  signal.addEventListener("abort", stop, { once: true });
+  restart();
+  let response: Response;
+  try {
+    response = await send(AbortSignal.any([signal, stall.signal]));
+  } catch (err) {
+    stop();
+    throw err;
+  }
+  if (!response.body) {
+    stop();
+    return response;
+  }
+  const reader = response.body.getReader();
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) {
+          stop();
+          controller.close();
+        } else {
+          restart();
+          controller.enqueue(value);
+        }
+      } catch (err) {
+        stop();
+        controller.error(err);
+      }
+    },
+    cancel(reason) {
+      stop();
+      return reader.cancel(reason);
+    },
+  });
+  return new Response(body, { status: response.status, headers: response.headers });
 }
 
 /** A failed model request Copilot answered after the gateway had already sent Antigravity its headers. */

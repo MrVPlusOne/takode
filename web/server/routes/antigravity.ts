@@ -4,11 +4,15 @@ import type { RouteContext } from "./context.js";
 import {
   adaptGatewayRequest,
   answerWithinHeaderTimeout,
+  COPILOT_SILENCE_LIMIT_MS,
+  CopilotAnswerStalled,
   forwardToCopilot,
   LateCopilotFailure,
   listAntigravityModels,
+  stopWhenSilent,
   withinRequestLimit,
 } from "../antigravity-copilot-gateway.js";
+import { loweredEffortThisTurn, restartStalledAntigravityRequest } from "../bridge/claude-request-cut.js";
 import { attachReadImages } from "../antigravity-gateway-images.js";
 import { type TriggerMissed, watchModelRequest } from "../antigravity-request-size.js";
 import * as sessionNames from "../session-names.js";
@@ -94,9 +98,12 @@ export function createAntigravityRoutes(ctx: RouteContext) {
     const supported = model?.supportedReasoningLevels?.map((level) => level.effort);
     // Antigravity shows nothing while its model thinks or a sub-agent works; its requests here show it is busy.
     const noteActivity = () => ctx.wsBridge.noteBackendActivity(sessionId);
+    // A stalled request lowers the effort of the rest of its turn (`restartStalledAntigravityRequest`).
+    const bridgeSession = ctx.wsBridge.getSession(sessionId);
+    const sessionEffort = (bridgeSession && loweredEffortThisTurn(bridgeSession)) ?? auth.caller.claudeReasoningEffort;
     try {
       const withImages = await attachReadImages(
-        adaptGatewayRequest(body, auth.caller.claudeReasoningEffort, supported),
+        adaptGatewayRequest(body, sessionEffort, supported),
         { id: sessionId, cwd: auth.caller.cwd },
         (path, maxBytes) => machineFor(auth.caller.hostId).readFile(path, maxBytes),
       );
@@ -106,7 +113,14 @@ export function createAntigravityRoutes(ctx: RouteContext) {
       );
       const adapted = withinRequestLimit(withImages.body);
       noteActivity();
-      const pending = forwardToCopilot(adapted, { signal: c.req.raw.signal });
+      const effort = adapted.reasoning_effort ?? null;
+      const onStall = () => {
+        console.warn(
+          `[antigravity-gateway] Copilot sent nothing for ${COPILOT_SILENCE_LIMIT_MS / 1000} s on a model request of session ${sessionId} (model ${adapted.model}, effort ${effort ?? "default"}); giving it up as stalled`,
+        );
+        if (bridgeSession) restartStalledAntigravityRequest(bridgeSession, effort);
+      };
+      const pending = stopWhenSilent((signal) => forwardToCopilot(adapted, { signal }), c.req.raw.signal, { onStall });
       const startedAt = Date.now();
       let held = false;
       const onHeld = () => {
@@ -133,9 +147,10 @@ export function createAntigravityRoutes(ctx: RouteContext) {
         }
         if (error === undefined) return settle(null);
         settle({ status: error instanceof LateCopilotFailure ? error.status : null });
-        if (error instanceof LateCopilotFailure) {
-          console.warn(`[antigravity-gateway] Model request for session ${sessionId} failed: ${error.message}`);
-        }
+        // Antigravity dropping the request (an interrupt) is no failure to report; a stall was reported already.
+        if (c.req.raw.signal.aborted || error instanceof CopilotAnswerStalled) return;
+        const message = error instanceof Error ? error.message : String(error);
+        console.warn(`[antigravity-gateway] Model request for session ${sessionId} failed: ${message}`);
       });
     } catch (err) {
       settle({ status: null });

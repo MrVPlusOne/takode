@@ -220,6 +220,16 @@ Antigravity's stream open" and later "Held answer … completed after N s". Lowe
 the effort for faster turns. Antigravity also shows nothing while a
 sub-agent works (see below).
 
+**A "Request cut off" notice continues the turn.** Copilot sends a Gemini
+tool call only once it is completely written, and it drops an answer that
+stays silent for about 5 minutes; a tool call that writes a long file,
+especially at high effort, can take longer, and Antigravity would resend it
+without end. When Copilot sends nothing for 280 seconds, Takode gives the
+request up, lowers the session's effort one level for the rest of the turn
+and continues the turn with a notice asking the model to write long files in
+smaller parts. After three such restarts in one turn, the next stall ends the
+turn. The log line is "giving it up as stalled".
+
 **The session ignores Takode's gateway, model or effort.** Antigravity's
 system-wide admin settings (`/etc/antigravity/admin_settings.json`) take
 precedence over the environment Takode starts `agy` with. Remove their gateway

@@ -5,7 +5,11 @@ import type { ChatMessage } from "../types.js";
 import { useStore } from "../store.js";
 import { STOPPED_BACKGROUND_TASKS_SOURCE } from "../../shared/injected-event-message.js";
 import { stoppedBackgroundTasksNotice } from "../../shared/stopped-background-tasks.js";
-import { CLAUDE_REQUEST_CUT_SOURCE, claudeRequestCutNotice } from "../../shared/claude-request-cut.js";
+import {
+  antigravityStalledRequestNotice,
+  CLAUDE_REQUEST_CUT_SOURCE,
+  claudeRequestCutNotice,
+} from "../../shared/claude-request-cut.js";
 import { formatSlackUpdatesNotice, SLACK_UPDATES_SOURCE } from "../../shared/slack-updates.js";
 import { COMMAND_OVERRUN_MESSAGE_SOURCE, commandOverrunMessage } from "../../shared/command-overrun.js";
 import { formatWaitingCheck, THREAD_WAIT_CHECK_SOURCE } from "../../shared/thread-wait-check.js";
@@ -376,6 +380,22 @@ describe("MessageBubble standalone system reminder messages", () => {
     expect(chip.textContent).toContain("effort high → medium for this turn");
     fireEvent.click(chip);
     expect(screen.getByText(/provider cut it off/)).toBeTruthy();
+  });
+
+  it("renders an Antigravity stall notice at the lowest effort without claiming a lowered effort", () => {
+    // Copilot left an Antigravity request silent and Takode continued the turn; at the lowest
+    // effort nothing was lowered, so the chip only says the turn continues.
+    const msg = makeMessage({
+      content: antigravityStalledRequestNotice("low", null),
+      agentSource: CLAUDE_REQUEST_CUT_SOURCE,
+    });
+
+    render(<MessageBubble message={msg} showTimestamp={false} />);
+
+    const chip = screen.getByTestId("standalone-system-reminder-chip");
+    expect(chip.textContent).toContain("Request cut off");
+    expect(chip.textContent).toContain("continuing the turn");
+    expect(chip.textContent).not.toContain("lower effort");
   });
 
   it("renders a Waiting check as a chip naming the threads to settle", () => {

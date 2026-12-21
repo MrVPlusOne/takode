@@ -36,8 +36,8 @@ export interface ClaudeSdkTestBackend {
   promptTexts(): string[];
   /** Forget everything sent to Claude so far. */
   clearSent(): void;
-  /** Attach to the bridge as a freshly started Claude process. */
-  attach(bridge: WsBridge): ClaudeSdkTestBackend;
+  /** Attach to the bridge as a freshly started Claude process (or as an Antigravity one, which fills the same slot). */
+  attach(bridge: WsBridge, backendType?: "claude-sdk" | "antigravity"): ClaudeSdkTestBackend;
   /** Deliver newline-delimited Claude output; blank lines are ignored. */
   message(ndjson: string): void;
   /** Simulate the Claude process exiting. */
@@ -117,8 +117,8 @@ export function createClaudeSdkTestBackend(sessionId: string): ClaudeSdkTestBack
       query.applyFlagSettings.mockClear();
       outgoing.length = 0;
     },
-    attach(bridge) {
-      bridge.attachClaudeSdkAdapter(sessionId, adapter);
+    attach(bridge, backendType) {
+      bridge.attachClaudeSdkAdapter(sessionId, adapter, backendType);
       return backend;
     },
     message(ndjson) {

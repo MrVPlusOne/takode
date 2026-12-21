@@ -5,7 +5,11 @@ import { COMMAND_OVERRUN_MESSAGE_SOURCE, commandOverrunMessage } from "../../../
 import { MEMORY_GUARD_MESSAGE_SOURCE } from "../../../shared/memory-guard.js";
 import { MEMORY_CORRECTION_MESSAGE_SOURCE } from "../../../shared/memory-correction.js";
 import { STOPPED_BACKGROUND_TASKS_SOURCE } from "../../../shared/injected-event-message.js";
-import { CLAUDE_REQUEST_CUT_SOURCE, claudeRequestCutNotice } from "../../../shared/claude-request-cut.js";
+import {
+  antigravityStalledRequestNotice,
+  CLAUDE_REQUEST_CUT_SOURCE,
+  claudeRequestCutNotice,
+} from "../../../shared/claude-request-cut.js";
 import { stoppedBackgroundTasksNotice } from "../../../shared/stopped-background-tasks.js";
 import { formatSlackUpdatesNotice, SLACK_UPDATES_SOURCE } from "../../../shared/slack-updates.js";
 import { formatWaitingCheck, THREAD_WAIT_CHECK_SOURCE } from "../../../shared/thread-wait-check.js";
@@ -226,6 +230,18 @@ export function PlaygroundRequestCutMessage() {
     agentSource: CLAUDE_REQUEST_CUT_SOURCE,
   };
   return <MessageBubble message={message} sessionId="playground-request-cut" showTimestamp={false} />;
+}
+
+/** An Antigravity turn continuing after Copilot left its request silent, already at the lowest effort. */
+export function PlaygroundStalledRequestMessage() {
+  const message: ChatMessage = {
+    id: "playground-stalled-request",
+    role: "user",
+    content: antigravityStalledRequestNotice("low", null),
+    timestamp: Date.now() - 4_000,
+    agentSource: CLAUDE_REQUEST_CUT_SOURCE,
+  };
+  return <MessageBubble message={message} sessionId="playground-stalled-request" showTimestamp={false} />;
 }
 
 /**

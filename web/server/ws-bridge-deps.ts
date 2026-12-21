@@ -1944,6 +1944,9 @@ export function getGenerationLifecycleDeps(host: any) {
       // A turn that ends for any reason (interrupt, disconnect) no longer waits to resume.
       if (session.backendType === "claude-sdk") {
         stopClaudeNetworkWait(session, { broadcastToBrowsers: (target, msg) => host.broadcastToBrowsers(target, msg) });
+      }
+      // Antigravity's effort is applied by Takode's gateway, which reads the lowered effort while it lasts.
+      if (session.backendType === "claude-sdk" || session.backendType === "antigravity") {
         restoreClaudeEffortAfterTurn(session, claudeSessionEffort(host, session));
       }
       // Recompute message history bytes at turn boundaries (when generation ends)

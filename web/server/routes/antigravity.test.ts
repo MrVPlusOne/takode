@@ -5,14 +5,33 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const forwardToCopilot = vi.hoisted(() => vi.fn());
+// The silence watch is tested on its own (`antigravity-copilot-gateway.test.ts`); here the
+// route hands it the request and its stall callback.
+const silence = vi.hoisted(() => ({ onStall: null as null | (() => void) }));
 vi.mock("../antigravity-copilot-gateway.js", () => ({
-  adaptGatewayRequest: (body: unknown) => body,
+  adaptGatewayRequest: (body: object, effort: string | null) => ({ ...body, reasoning_effort: effort ?? undefined }),
   listAntigravityModels: async () => [],
   forwardToCopilot,
   answerWithinHeaderTimeout: (pending: Promise<Response>) => pending,
+  stopWhenSilent: (
+    send: (signal: AbortSignal) => Promise<Response>,
+    signal: AbortSignal,
+    options: { onStall: () => void },
+  ) => {
+    silence.onStall = options.onStall;
+    return send(signal);
+  },
+  COPILOT_SILENCE_LIMIT_MS: 280_000,
+  CopilotAnswerStalled: class extends Error {},
   LateCopilotFailure: class extends Error {},
   withinRequestLimit: (body: unknown) => body,
   COPILOT_MAX_REQUEST_BYTES: 5 * 1024 * 1024,
+}));
+
+const requestCut = vi.hoisted(() => ({ lowered: null as string | null, restart: vi.fn() }));
+vi.mock("../bridge/claude-request-cut.js", () => ({
+  loweredEffortThisTurn: () => requestCut.lowered,
+  restartStalledAntigravityRequest: requestCut.restart,
 }));
 
 // The request watch is tested on its own (`antigravity-request-size.test.ts`); here it
@@ -46,7 +65,7 @@ describe("Antigravity gateway route", () => {
     const noteBackendActivity = vi.fn();
     const routes = createAntigravityRoutes({
       authenticateTakodeCaller: () => ({ callerId: "s-1", caller: { cwd: "/w", claudeReasoningEffort: null } }),
-      wsBridge: { noteBackendActivity },
+      wsBridge: { noteBackendActivity, getSession: () => undefined },
     } as never);
 
     const response = await routes.request("/antigravity/gateway/v1/chat/completions", {
@@ -70,7 +89,7 @@ describe("Antigravity gateway route", () => {
     const noteModelRequestRetry = vi.fn();
     const routes = createAntigravityRoutes({
       authenticateTakodeCaller: () => ({ callerId: "s-1", caller: { cwd: "/w", claudeReasoningEffort: null } }),
-      wsBridge: { noteBackendActivity: () => {}, noteModelRequestRetry },
+      wsBridge: { noteBackendActivity: () => {}, noteModelRequestRetry, getSession: () => undefined },
     } as never);
     const send = (messages: unknown[]) =>
       routes.request("/antigravity/gateway/v1/chat/completions", {
@@ -100,6 +119,33 @@ describe("Antigravity gateway route", () => {
     expect(noteModelRequestRetry).toHaveBeenCalledTimes(3);
   });
 
+  // Copilot leaves a long Gemini tool call silent until Copilot drops it; the session's turn then
+  // continues at a lower effort, which the gateway applies to the rest of the turn's requests.
+  it("reports a stalled request with the effort it used, and applies the turn's lowered effort", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    forwardToCopilot.mockResolvedValue(new Response("data: ok\n\n", { status: 200 }));
+    const session = { id: "s-1" };
+    const routes = createAntigravityRoutes({
+      authenticateTakodeCaller: () => ({ callerId: "s-1", caller: { cwd: "/w", claudeReasoningEffort: "xhigh" } }),
+      wsBridge: { noteBackendActivity: () => {}, noteModelRequestRetry: () => {}, getSession: () => session },
+    } as never);
+    const send = () =>
+      routes.request("/antigravity/gateway/v1/chat/completions", {
+        method: "POST",
+        body: JSON.stringify({ model: "gemini-4-neon", messages: [] }),
+      });
+
+    await (await send()).text();
+    expect(forwardToCopilot.mock.lastCall?.[0]).toMatchObject({ reasoning_effort: "xhigh" });
+    silence.onStall!();
+    expect(requestCut.restart).toHaveBeenCalledWith(session, "xhigh");
+
+    requestCut.lowered = "high";
+    await (await send()).text();
+    expect(forwardToCopilot.mock.lastCall?.[0]).toMatchObject({ reasoning_effort: "high" });
+    requestCut.lowered = null;
+  });
+
   // A newer agy that compacts at another point would quietly leave long turns to image
   // shrinking; the user hears of it on the phone, like failing backups, without an
   // alert for every request while it keeps happening.
@@ -110,7 +156,7 @@ describe("Antigravity gateway route", () => {
     const sendReminder = vi.fn(async () => {});
     const routes = createAntigravityRoutes({
       authenticateTakodeCaller: () => ({ callerId: "s-1", caller: { cwd: "/w", claudeReasoningEffort: null } }),
-      wsBridge: { noteBackendActivity: () => {}, noteModelRequestRetry: () => {} },
+      wsBridge: { noteBackendActivity: () => {}, noteModelRequestRetry: () => {}, getSession: () => undefined },
       launcher: { getSession: () => ({ name: "Neon leader" }) },
       pushoverNotifier: { sendReminder },
     } as never);

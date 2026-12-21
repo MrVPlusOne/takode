@@ -8,7 +8,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CLAUDE_REQUEST_CUT_SOURCE } from "../shared/claude-request-cut.js";
-import { CLAUDE_REQUEST_CUT_AFTER_MS } from "./bridge/claude-request-cut.js";
+import {
+  CLAUDE_REQUEST_CUT_AFTER_MS,
+  loweredEffortThisTurn,
+  MAX_STALL_RESTARTS,
+  restartStalledAntigravityRequest,
+} from "./bridge/claude-request-cut.js";
 import { createClaudeSdkTestBackend } from "./claude-sdk-test-helpers.js";
 import { SessionStore } from "./session-store.js";
 import { WsBridge } from "./ws-bridge.js";
@@ -212,5 +217,72 @@ describe("Claude requests cut after 10 minutes", () => {
     cutRequest(short.backend);
     expect(effortChanges(short.backend)).toEqual([]);
     expect(short.backend.outgoing.map((m) => m.type)).not.toContain("interrupt");
+  });
+});
+
+// Copilot sends a Gemini tool call only once it is written and drops an answer that stays
+// silent for about 5 minutes, so an Antigravity request writing a long file never arrived
+// and agy resent it without end (an hour in one session). Takode's gateway reports the
+// stall; the turn continues at a lower effort (which the gateway applies) with a notice
+// asking for long files in parts, and a turn that keeps stalling is ended.
+describe("Antigravity requests that stall", () => {
+  function startAntigravityTurn() {
+    const session = bridge.getOrCreateSession("s1", "antigravity");
+    const backend = createClaudeSdkTestBackend("s1").attach(bridge, "antigravity");
+    vi.spyOn(bridge as any, "broadcastToBrowsers").mockImplementation(() => {});
+    bridge.injectUserMessage("s1", "write the course outline");
+    backend.clearSent();
+    return { session, backend };
+  }
+  const interrupts = (backend: ReturnType<typeof startTurn>["backend"]) =>
+    backend.outgoing.filter((m) => m.type === "interrupt").length;
+
+  it("interrupts agy's resend and continues the turn at a lower effort with a notice", () => {
+    const { session, backend } = startAntigravityTurn();
+
+    restartStalledAntigravityRequest(session, "xhigh");
+    expect(interrupts(backend)).toBe(1);
+    expect(loweredEffortThisTurn(session)).toBe("high");
+
+    // The interrupt's result does not end the turn; the notice continues it.
+    backend.message(ABORTED);
+    expect(session.isGenerating).toBe(true);
+    const notice = backend.promptTexts().at(-1)!;
+    expect(notice).toContain("from xhigh to high");
+    expect(notice).toContain("smaller parts");
+    expect(session.messageHistory.at(-1)).toMatchObject({
+      type: "user_message",
+      agentSource: CLAUDE_REQUEST_CUT_SOURCE,
+    });
+
+    // The next stall in the turn lowers further; the turn's end restores the session's own effort.
+    restartStalledAntigravityRequest(session, "high");
+    backend.message(ABORTED);
+    expect(loweredEffortThisTurn(session)).toBe("medium");
+    backend.message(SUCCESS);
+    expect(session.isGenerating).toBe(false);
+    expect(loweredEffortThisTurn(session)).toBeNull();
+  });
+
+  it("ends a turn that keeps stalling, and ignores stalls outside a turn", () => {
+    const { session, backend } = startAntigravityTurn();
+    for (let i = 0; i < MAX_STALL_RESTARTS; i++) {
+      restartStalledAntigravityRequest(session, loweredEffortThisTurn(session) ?? "high");
+      backend.message(ABORTED);
+    }
+    // At the lowest effort the turn still continues, with the advice to write in parts.
+    expect(backend.promptTexts().at(-1)).toContain("already low, its lowest level");
+    expect(session.isGenerating).toBe(true);
+
+    restartStalledAntigravityRequest(session, "low");
+    expect(interrupts(backend)).toBe(MAX_STALL_RESTARTS + 1);
+    const continuations = backend.promptTexts().length;
+    backend.message(ABORTED);
+    expect(session.isGenerating).toBe(false);
+    expect(backend.promptTexts()).toHaveLength(continuations);
+
+    // A background request stalling after the turn (titles, summaries) leaves the session alone.
+    restartStalledAntigravityRequest(session, "low");
+    expect(interrupts(backend)).toBe(MAX_STALL_RESTARTS + 1);
   });
 });
