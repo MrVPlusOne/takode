@@ -26,7 +26,6 @@ function publicRegistration(
     path: record.worktreePath,
     repoRoot: record.repoRoot,
     branch: record.branch,
-    baseBranch: record.baseBranch ?? null,
     retention: record.retention,
     cleanupStatus: record.cleanupStatus ?? null,
     cleanupReason: record.cleanupReason ?? null,
@@ -99,8 +98,7 @@ export function registerAuxiliaryWorktreeRoutes(api: Hono, ctx: RouteContext, li
       !input ||
       typeof input.path !== "string" ||
       !input.path ||
-      !["temporary", "retained"].includes(input.retention) ||
-      (input.baseBranch !== undefined && (typeof input.baseBranch !== "string" || !input.baseBranch))
+      !["temporary", "retained"].includes(input.retention)
     ) {
       return c.json({ error: "path and explicit temporary/retained retention are required" }, 400);
     }
@@ -115,7 +113,7 @@ export function registerAuxiliaryWorktreeRoutes(api: Hono, ctx: RouteContext, li
     }
     try {
       const path = machine.hostId ? input.path : resolve(input.path);
-      const record = await lifecycle.register(id, path, input.retention, input.baseBranch, machine.hostId);
+      const record = await lifecycle.register(id, path, input.retention, machine.hostId);
       return c.json({ worktree: publicRegistration(record, machine.name) });
     } catch (error) {
       return c.json({ error: error instanceof Error ? error.message : String(error) }, 409);

@@ -5,9 +5,11 @@ export const WORKTREE_HELP = `Usage: takode worktree <register|unregister|list|r
 
 Session-associated auxiliary checkout retention; Git branches are preserved.
 
-  register <path> --retention temporary|retained [--base <local-branch>] [--host <machine>] [--json]
-      Register/update your own auxiliary checkout. Temporary requires --base.
-      Use retained for shared or long-running checkouts; registration does not create one.
+  register <path> --retention temporary|retained [--host <machine>] [--json]
+      Register/update your own auxiliary checkout; registration does not create one.
+      Temporary: removed after your session is archived once nothing would be lost (no
+      uncommitted changes, every commit held by a branch, tag or remote; branches stay).
+      Retained: never removed by cleanup; for shared, long-running or user-kept checkouts.
       --host names the machine the checkout is on (default: your session's machine), for
       example one made with takode exec; give its absolute path there. Checks and cleanup run there.
   unregister <path> [--host <machine>] [--session <session>] [--json]
@@ -18,7 +20,7 @@ Session-associated auxiliary checkout retention; Git branches are preserved.
       marking checkouts whose path no longer exists (unknown while their machine is offline).
   retry <path> --session <session> [--host <machine>] [--json]
       Leader-only selected retry for an archived session's temporary checkout.
-      Refuses changed identity, shared use, dirty/unmerged work, or Git failure.
+      Refuses changed identity, shared use, uncommitted changes, commits no ref holds, or Git failure.
 `;
 
 interface Registration {
@@ -68,7 +70,7 @@ export async function handleWorktree(base: string, args: string[]): Promise<void
     // A path on another machine is taken as given: this machine's working folder means nothing there.
     path: host ? args[1] : resolve(args[1]),
     ...(host ? { host } : {}),
-    ...(subcommand === "register" ? { retention: flags.retention, baseBranch: flags.base } : {}),
+    ...(subcommand === "register" ? { retention: flags.retention } : {}),
   })) as { worktree: Registration };
   if (flags.json) console.log(JSON.stringify(response, null, 2));
   else if (subcommand === "unregister") {

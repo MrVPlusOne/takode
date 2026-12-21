@@ -36,12 +36,26 @@ export async function canonicalWorktreePath(path: string): Promise<string> {
   }
 }
 
+/** Whether `child` is `parent` or lies inside it. */
+export function pathContains(parent: string, child: string): boolean {
+  const rel = relative(resolve(parent), resolve(child));
+  return rel === "" || (rel !== ".." && !rel.startsWith("../") && !rel.startsWith("/"));
+}
+
 export function pathsOverlap(a: string, b: string): boolean {
-  const contains = (parent: string, child: string) => {
-    const rel = relative(resolve(parent), resolve(child));
-    return rel === "" || (rel !== ".." && !rel.startsWith("../") && !rel.startsWith("/"));
+  return pathContains(a, b) || pathContains(b, a);
+}
+
+/**
+ * Whether two `identity` values name the same checkout. Only inode numbers count: device
+ * numbers change when the disk is mounted again (a machine restart), while the checkout stays.
+ */
+function sameIdentity(a: string, b: string): boolean {
+  const inodes = (identity: string) => {
+    const [, worktreeInode, , gitDirInode] = identity.split(":");
+    return `${worktreeInode}:${gitDirInode}`;
   };
-  return contains(a, b) || contains(b, a);
+  return inodes(a) === inodes(b);
 }
 
 export async function inspectAuxiliaryWorktree(path: string) {
@@ -69,24 +83,17 @@ export async function inspectAuxiliaryWorktree(path: string) {
   };
 }
 
-/** Host side: refuse a cleanup base that is not an existing local branch. */
-export async function verifyCleanupBaseBranch(repoRoot: string, branch: string): Promise<void> {
-  await git(repoRoot, "check-ref-format", `refs/heads/${branch}`);
-  await git(repoRoot, "rev-parse", "--verify", `refs/heads/${branch}^{commit}`);
-}
-
-/** Host side: why a temporary checkout must stay (uncommitted changes or commits missing from its base), or null. */
-export async function auxiliaryWorktreeKeepReason(
-  worktreePath: string,
-  repoRoot: string,
-  baseBranch: string,
-): Promise<string | null> {
+/**
+ * Host side: why a temporary checkout must stay, or null. Removing a checkout keeps every branch,
+ * tag and remote ref, so only uncommitted changes and commits none of them hold (a detached HEAD's
+ * own commits) would be lost. Commits on the checkout's branch stay with the branch, merged or not.
+ */
+export async function auxiliaryWorktreeKeepReason(worktreePath: string): Promise<string | null> {
   if (await git(worktreePath, "status", "--porcelain", "--untracked-files=all")) {
     return "Worktree has uncommitted changes";
   }
-  const base = await git(repoRoot, "rev-parse", "--verify", `refs/heads/${baseBranch}^{commit}`);
-  const ahead = await git(worktreePath, "rev-list", "--count", `${base}..HEAD`);
-  return ahead === "0" ? null : "Worktree has commits not present in its cleanup base branch";
+  const unheld = await git(worktreePath, "rev-list", "--count", "HEAD", "--not", "--branches", "--tags", "--remotes");
+  return unheld === "0" ? null : "Worktree has commits that no branch, tag or remote holds";
 }
 
 /** Host side: remove a checkout. No --force and no branch deletion; Git also vetoes locked/dirty worktrees. */
@@ -138,6 +145,8 @@ function selectRegistrations(
 
 export class AuxiliaryWorktreeLifecycle {
   private readonly cleaning = new Set<string>();
+  private retrying: Promise<void> | undefined;
+  private retryAgain = false;
 
   constructor(
     readonly registry: AuxiliaryWorktreeRegistry,
@@ -149,25 +158,24 @@ export class AuxiliaryWorktreeLifecycle {
    * Register a checkout for a session. `hostId` names the remote host it lives on
    * (absent for this machine); the path and Git checks run there.
    */
-  async register(
-    sessionId: string,
-    path: string,
-    retention: "temporary" | "retained",
-    baseBranch?: string,
-    hostId?: string,
-  ) {
+  async register(sessionId: string, path: string, retention: "temporary" | "retained", hostId?: string) {
     return this.registry.update(async (records) => {
       const owner = this.owners().find((session) => session.sessionId === sessionId);
       if (!owner || owner.archived) throw new Error("Only an unarchived session can register its auxiliary worktrees");
       const inspected = await onMachine(hostId, "inspectAuxiliaryWorktree", path);
+      // The session's own directory, or a checkout holding it, is its primary checkout. A checkout inside
+      // the session's directory (a session started in a home directory) is auxiliary, unless that
+      // directory is a session's primary checkout: each would then block the other's cleanup.
       if (
         sameMachine(owner.hostId, hostId) &&
-        pathsOverlap(await onMachine(hostId, "canonicalWorktreePath", owner.cwd), inspected.worktreePath)
+        pathContains(inspected.worktreePath, await onMachine(hostId, "canonicalWorktreePath", owner.cwd))
       )
         throw new Error("The session's primary checkout is not auxiliary");
-      if (retention === "temporary") {
-        if (!baseBranch) throw new Error("Temporary worktrees require --base <local-branch> for cleanup safety");
-        await onMachine(hostId, "verifyCleanupBaseBranch", inspected.repoRoot, baseBranch);
+      for (const mapping of this.tracker.load(true).filter((m) => sameMachine(m.hostId, hostId))) {
+        if (
+          pathsOverlap(await onMachine(hostId, "canonicalWorktreePath", mapping.worktreePath), inspected.worktreePath)
+        )
+          throw new Error("A session's primary checkout, or a checkout overlapping one, is not auxiliary");
       }
       const existing = records.find(
         (record) =>
@@ -180,14 +188,15 @@ export class AuxiliaryWorktreeLifecycle {
         ...(hostId ? { hostId } : {}),
         sessionId,
         retention,
-        baseBranch,
         createdAt: existing?.createdAt ?? Date.now(),
       };
       // Archive can race the Git inspection. Do not attach new deletion authority afterward.
       if (!this.owners().some((session) => session.sessionId === sessionId && !session.archived)) {
         throw new Error("Session retired during worktree registration");
       }
-      if (existing) Object.assign(existing, record, { cleanupStatus: undefined, cleanupReason: undefined });
+      // Registrations made before cleanup stopped using a base branch may still carry one.
+      if (existing)
+        Object.assign(existing, record, { baseBranch: undefined, cleanupStatus: undefined, cleanupReason: undefined });
       else records.push(record);
       return record;
     });
@@ -217,6 +226,51 @@ export class AuxiliaryWorktreeLifecycle {
 
   isCleaning(sessionId: string): boolean {
     return this.cleaning.has(sessionId);
+  }
+
+  /**
+   * Run cleanup again for archived sessions' blocked temporary checkouts. What blocked one is often
+   * gone later, typically another session that worked inside it and has since been archived. Every
+   * check runs again, so this removes nothing the first attempt would have kept. Calls made while a
+   * retry runs share one more pass after it, so archiving many sessions at once checks each checkout
+   * at most twice.
+   */
+  retryBlocked(): Promise<void> {
+    if (this.retrying) {
+      this.retryAgain = true;
+      return this.retrying;
+    }
+    this.retrying = (async () => {
+      do {
+        this.retryAgain = false;
+        await this.retryBlockedOnce();
+      } while (this.retryAgain);
+    })().finally(() => {
+      this.retrying = undefined;
+    });
+    return this.retrying;
+  }
+
+  private async retryBlockedOnce(): Promise<void> {
+    const archived = new Set(
+      this.owners()
+        .filter((owner) => owner.archived)
+        .map((owner) => owner.sessionId),
+    );
+    const sessionIds = new Set(
+      (await this.registry.list())
+        .filter(
+          (record) =>
+            record.retention === "temporary" && record.cleanupStatus === "blocked" && archived.has(record.sessionId),
+        )
+        .map((record) => record.sessionId),
+    );
+    for (const sessionId of sessionIds) {
+      if (this.cleaning.has(sessionId)) continue;
+      await this.cleanup(sessionId).catch((error) =>
+        console.warn(`[worktrees] Retrying blocked auxiliary cleanup for ${sessionId} failed:`, error),
+      );
+    }
   }
 
   async cleanup(sessionId: string, target?: AuxiliaryWorktreeTarget): Promise<AuxiliaryWorktreeRegistration[]> {
@@ -258,14 +312,15 @@ export class AuxiliaryWorktreeLifecycle {
     if (host && !hostIsOnline(host)) {
       throw new Error("Its machine is offline; nothing was removed. Retry with takode worktree retry once it is back");
     }
+    // Another checkout at the same path would be a different directory and Git dir. Switching
+    // branches inside the checkout is ordinary work; the keep checks below protect what it holds.
     const current = await onMachine(host, "inspectAuxiliaryWorktree", record.worktreePath);
     if (
-      current.identity !== record.identity ||
+      !sameIdentity(current.identity, record.identity) ||
       current.gitDir !== record.gitDir ||
-      current.repoRoot !== record.repoRoot ||
-      current.branch !== record.branch
+      current.repoRoot !== record.repoRoot
     ) {
-      throw new Error("Worktree identity or branch changed since registration");
+      throw new Error("Worktree identity changed since registration");
     }
     if (
       records.some(
@@ -285,19 +340,14 @@ export class AuxiliaryWorktreeLifecycle {
         throw new Error("Worktree is associated with a primary session");
       }
     }
+    // A session works in the checkout when its directory is the checkout or inside it. One working in a
+    // directory that merely contains the checkout, such as a home directory, does not use it.
     const primaryOwners = this.owners().filter((owner) => !owner.archived && sameMachine(owner.hostId, host));
     for (const owner of primaryOwners) {
       const cwd = await onMachine(host, "canonicalWorktreePath", owner.cwd);
-      if (pathsOverlap(cwd, record.worktreePath)) throw new Error("Worktree is in use by an unarchived session");
+      if (pathContains(record.worktreePath, cwd)) throw new Error("Worktree is in use by an unarchived session");
     }
-    if (!record.baseBranch) throw new Error("Cleanup base branch is missing");
-    const keepReason = await onMachine(
-      host,
-      "auxiliaryWorktreeKeepReason",
-      record.worktreePath,
-      record.repoRoot,
-      record.baseBranch,
-    );
+    const keepReason = await onMachine(host, "auxiliaryWorktreeKeepReason", record.worktreePath);
     if (keepReason) throw new Error(keepReason);
     if (!this.owners().some((owner) => owner.sessionId === record.sessionId && owner.archived)) {
       throw new Error("Session is no longer archived");

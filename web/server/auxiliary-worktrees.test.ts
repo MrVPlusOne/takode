@@ -90,7 +90,7 @@ describe("auxiliary checkout lifecycle", () => {
     const retained = checkout("publication");
     mkdirSync(join(temporary, "environment"));
     writeFileSync(join(temporary, "environment", "cache"), "disposable dependency environment");
-    await lifecycle.register("owner", temporary, "temporary", "main");
+    await lifecycle.register("owner", temporary, "temporary");
     await lifecycle.register("owner", retained, "retained");
     // A fresh instance observes authoritative metadata after restart.
     const restored = new AuxiliaryWorktreeRegistry(registry.path);
@@ -107,7 +107,7 @@ describe("auxiliary checkout lifecycle", () => {
 
   it("retains shared protection after the retaining session leaves the session catalog", async () => {
     const path = checkout();
-    await lifecycle.register("owner", path, "temporary", "main");
+    await lifecycle.register("owner", path, "temporary");
     owners.push({ sessionId: "shared", cwd: repo });
     await lifecycle.register("shared", path, "retained");
     owners = [owners[0]];
@@ -122,42 +122,40 @@ describe("auxiliary checkout lifecycle", () => {
 
   it.each([
     "dirty",
-    "ahead",
     "detached-ahead",
     "locked",
-    "missing-base",
     "primary",
     "active-alias",
+    "active-subdirectory",
     "changed-identity",
-    "changed-branch",
     "corrupt-primary",
   ])("refuses unsafe %s cleanup without deleting the environment", async (reason) => {
     const path = checkout();
-    await lifecycle.register("owner", path, "temporary", "main");
+    await lifecycle.register("owner", path, "temporary");
     if (reason === "dirty") writeFileSync(join(path, "untracked"), "keep");
-    if (reason === "ahead" || reason === "detached-ahead") {
-      if (reason === "detached-ahead") {
-        git(path, "checkout", "--detach");
-        await lifecycle.register("owner", path, "temporary", "main");
-      }
+    if (reason === "detached-ahead") {
+      git(path, "checkout", "--detach");
+      await lifecycle.register("owner", path, "temporary");
       writeFileSync(join(path, "work"), "keep");
       git(path, "add", "work");
       git(path, "commit", "-m", "Unmerged work");
     }
     if (reason === "locked") git(repo, "worktree", "lock", path);
-    if (reason === "missing-base") git(repo, "update-ref", "-d", "refs/heads/main");
     if (reason === "primary") mappings.push({ sessionId: "foreign-store-session", worktreePath: path });
     if (reason === "active-alias") {
       const alias = join(root, "alias");
       symlinkSync(path, alias);
       owners.push({ sessionId: "active", cwd: alias });
     }
+    if (reason === "active-subdirectory") {
+      mkdirSync(join(path, "environment"));
+      owners.push({ sessionId: "active", cwd: join(path, "environment") });
+    }
     if (reason === "changed-identity") {
       renameSync(path, `${path}-preserved`);
       git(repo, "worktree", "prune");
       git(repo, "worktree", "add", path, "auxiliary");
     }
-    if (reason === "changed-branch") git(path, "checkout", "-b", "another-branch");
     if (reason === "corrupt-primary")
       tracker.load = () => {
         throw new Error("Unreadable ownership metadata");
@@ -171,13 +169,88 @@ describe("auxiliary checkout lifecycle", () => {
     });
   });
 
-  it("requires explicit temporary safety metadata and rejects main or nested directories", async () => {
+  // Leaders and Scribes often run in a home directory that contains every managed checkout. Such a
+  // session does not use those checkouts; treating it as a user blocked every temporary cleanup.
+  it("removes a temporary checkout while an unarchived session works in a directory containing it", async () => {
+    const path = checkout();
+    owners.push({ sessionId: "home-leader", cwd: root, archived: false });
+    await lifecycle.register("owner", path, "temporary");
+    owners[0].archived = true;
+    await lifecycle.cleanup("owner");
+    expect(existsSync(path)).toBe(false);
+    expect((await registry.list("owner"))[0]).toMatchObject({ cleanupStatus: "done" });
+  });
+
+  it("lets a session in a containing directory register checkouts, but not one inside a primary checkout", async () => {
+    const path = checkout();
+    owners.push({ sessionId: "home-leader", cwd: root, archived: false });
+    await expect(lifecycle.register("home-leader", path, "temporary")).resolves.toMatchObject({
+      worktreePath: expect.stringContaining("auxiliary"),
+    });
+    const nested = checkout("nested-in-primary");
+    mappings.push({ sessionId: "worker", worktreePath: root });
+    await expect(lifecycle.register("owner", nested, "temporary")).rejects.toThrow("primary checkout");
+  });
+
+  // A disk mounted again after a machine restart gets a new device number while every inode stays.
+  it("still recognizes a checkout whose device number changed since registration", async () => {
+    const path = checkout();
+    await lifecycle.register("owner", path, "temporary");
+    await registry.update(async (records) => {
+      const [, worktreeInode, , gitDirInode] = records[0].identity.split(":");
+      records[0].identity = `1:${worktreeInode}:1:${gitDirInode}`;
+    });
+    owners[0].archived = true;
+    await lifecycle.cleanup("owner");
+    expect(existsSync(path)).toBe(false);
+  });
+
+  // Removing a checkout keeps every branch, so unmerged commits on a branch survive it. Squash-merged
+  // pull requests never reach the base branch, which used to keep such checkouts forever.
+  it("removes a checkout whose branches hold unmerged commits, including one it switched to, keeping both", async () => {
+    const path = checkout();
+    await lifecycle.register("owner", path, "temporary");
+    writeFileSync(join(path, "work"), "unmerged");
+    git(path, "add", "work");
+    git(path, "commit", "-m", "Unmerged work");
+    const registeredTip = git(path, "rev-parse", "HEAD");
+    git(path, "checkout", "-b", "another-branch");
+    git(path, "commit", "--allow-empty", "-m", "More unmerged work");
+    const switchedTip = git(path, "rev-parse", "HEAD");
+    owners[0].archived = true;
+    await lifecycle.cleanup("owner");
+    expect(existsSync(path)).toBe(false);
+    expect(git(repo, "rev-parse", "refs/heads/auxiliary")).toBe(registeredTip);
+    expect(git(repo, "rev-parse", "refs/heads/another-branch")).toBe(switchedTip);
+  });
+
+  it("retries a blocked checkout once the session working inside it is archived", async () => {
+    const path = checkout();
+    await lifecycle.register("owner", path, "temporary");
+    owners.push({ sessionId: "helper", cwd: path, archived: false });
+    owners[0].archived = true;
+    await lifecycle.cleanup("owner");
+    expect((await registry.list("owner"))[0]).toMatchObject({ cleanupStatus: "blocked" });
+    owners[1].archived = true;
+    // Archiving the helper queues its own cleanup, which then retries other sessions' blocked checkouts.
+    const pending = new Map<string, Promise<void>>();
+    const queue = createArchivedWorktreeCleanupQueue({
+      launcher: { getSession: () => undefined, setWorktreeCleanupState: vi.fn() },
+      pendingWorktreeCleanups: pending,
+      worktreeTracker: tracker,
+      auxiliary: lifecycle,
+    });
+    queue("helper");
+    await pending.get("helper");
+    expect(existsSync(path)).toBe(false);
+    expect((await registry.list("owner"))[0]).toMatchObject({ cleanupStatus: "done" });
+  });
+
+  it("rejects registering the main repository or a directory inside a checkout", async () => {
     const path = checkout();
     mkdirSync(join(path, "nested"));
     await expect(lifecycle.register("owner", repo, "retained")).rejects.toThrow("main repository");
     await expect(lifecycle.register("owner", join(path, "nested"), "retained")).rejects.toThrow("root");
-    await expect(lifecycle.register("owner", path, "temporary")).rejects.toThrow("--base");
-    await expect(lifecycle.register("owner", path, "temporary", "missing")).rejects.toThrow();
     expect(await registry.list()).toEqual([]);
   });
 
@@ -247,7 +320,7 @@ describe("auxiliary checkout lifecycle", () => {
 
   it("queues nonblocking archive cleanup for a session whose primary directory is not a worktree", async () => {
     const path = checkout();
-    await lifecycle.register("owner", path, "temporary", "main");
+    await lifecycle.register("owner", path, "temporary");
     owners[0].archived = true;
     const pending = new Map<string, Promise<void>>();
     const launcher = { getSession: () => owners[0], setWorktreeCleanupState: vi.fn() };
@@ -270,7 +343,7 @@ describe("auxiliary checkout lifecycle", () => {
   it("rejects unarchive while cleanup is queued and rechecks retirement before deleting", async () => {
     // Explicit gates exercise the race without sleeps or timing assumptions.
     const path = checkout();
-    await lifecycle.register("owner", path, "temporary", "main");
+    await lifecycle.register("owner", path, "temporary");
     owners[0].archived = true;
     let enter!: () => void;
     let release!: () => void;
@@ -308,7 +381,7 @@ describe("auxiliary worktree routes", () => {
   it("refuses permanent session deletion before killing when temporary ownership metadata still needs resolution", async () => {
     // A rejected delete must leave both session lifecycle and checkout intact.
     const path = checkout();
-    await lifecycle.register("owner", path, "temporary", "main");
+    await lifecycle.register("owner", path, "temporary");
     const kill = vi.fn();
     const app = new Hono();
     registerSessionDeleteRoute(
@@ -328,7 +401,7 @@ describe("auxiliary worktree routes", () => {
   });
   it("lets the leader retry an exact blocked temporary checkout after its work is preserved", async () => {
     const path = checkout();
-    await lifecycle.register("owner", path, "temporary", "main");
+    await lifecycle.register("owner", path, "temporary");
     owners[0].archived = true;
     writeFileSync(join(path, "untracked"), "keep");
     const app = new Hono();
@@ -483,7 +556,11 @@ describe("original disposable worker branch retirement", () => {
       branchUsers = () => [{ sessionId: "other", worktreePortTarget: { repoRoot: repo, branch: target.actualBranch } }];
     if (reason === "auxiliary-base") {
       const additional = checkout("retained");
-      await lifecycle.register("owner", additional, "retained", target.actualBranch);
+      await lifecycle.register("owner", additional, "retained");
+      // Registrations from when cleanup used a base branch still name one, which keeps that branch.
+      await registry.update(async (records) => {
+        records.find((record) => record.worktreePath.endsWith("retained"))!.baseBranch = target.actualBranch;
+      });
     }
     if (reason === "other-checkout") git(repo, "worktree", "add", "--force", join(root, "other"), target.actualBranch!);
     if (reason === "changed-lineage") {
@@ -607,7 +684,7 @@ describe("stale auxiliary registrations", () => {
 
   it("drops a temporary registration whose checkout is gone instead of reporting it blocked", async () => {
     const path = checkout();
-    await lifecycle.register("owner", path, "temporary", "main");
+    await lifecycle.register("owner", path, "temporary");
     git(repo, "worktree", "remove", path);
     owners[0].archived = true;
     const [record] = await lifecycle.cleanup("owner");
@@ -618,7 +695,7 @@ describe("stale auxiliary registrations", () => {
   it("lists a removed checkout as missing until it is unregistered, leaving files alone", async () => {
     const removed = checkout();
     const kept = checkout("kept");
-    await lifecycle.register("owner", removed, "temporary", "main");
+    await lifecycle.register("owner", removed, "temporary");
     await lifecycle.register("owner", kept, "retained");
     git(repo, "worktree", "remove", removed);
     const app = routes("owner");

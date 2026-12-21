@@ -10,6 +10,7 @@ export interface AuxiliaryWorktreeRegistration {
   gitDir: string;
   identity: string;
   branch: string | null;
+  /** Set by registrations made when cleanup required a base branch; still protects that branch from retirement. */
   baseBranch?: string;
   retention: "temporary" | "retained";
   createdAt: number;

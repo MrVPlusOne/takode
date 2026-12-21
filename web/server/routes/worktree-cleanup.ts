@@ -285,6 +285,10 @@ export function createArchivedWorktreeCleanupQueue(deps: ArchivedWorktreeCleanup
       } finally {
         pendingWorktreeCleanups.delete(sessionId);
       }
+      // This archive may have released other archived sessions' blocked checkouts.
+      await deps.auxiliary
+        ?.retryBlocked()
+        .catch((error) => logger.error("[routes] Retrying blocked auxiliary worktree cleanups failed:", error));
     })();
 
     pendingWorktreeCleanups.set(sessionId, task);

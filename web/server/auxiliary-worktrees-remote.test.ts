@@ -96,7 +96,7 @@ afterEach(() => {
 describe("auxiliary checkouts on another machine", () => {
   it("registers a checkout on a remote host and removes it there at archive, keeping its branch", async () => {
     const path = checkout();
-    const record = await lifecycle.register("owner", path, "temporary", "main", HOST_ID);
+    const record = await lifecycle.register("owner", path, "temporary", HOST_ID);
     expect(record).toMatchObject({ hostId: HOST_ID, worktreePath: path, branch: "launch" });
     expect((await registry.list("owner"))[0].hostId).toBe(HOST_ID);
 
@@ -109,7 +109,7 @@ describe("auxiliary checkouts on another machine", () => {
 
   it("keeps the checkout with a clear reason while its machine is offline, and removes it on retry", async () => {
     const path = checkout();
-    await lifecycle.register("owner", path, "temporary", "main", HOST_ID);
+    await lifecycle.register("owner", path, "temporary", HOST_ID);
     owners[0].archived = true;
     agent.stop();
     await waitFor(() => !manager.status(HOST_ID).online);
@@ -135,7 +135,7 @@ describe("auxiliary checkouts on another machine", () => {
 
   it("still refuses dirty work on the remote checkout", async () => {
     const path = checkout();
-    await lifecycle.register("owner", path, "temporary", "main", HOST_ID);
+    await lifecycle.register("owner", path, "temporary", HOST_ID);
     owners[0].archived = true;
     writeFileSync(join(path, "result.txt"), "unsaved\n");
     const [blocked] = await lifecycle.cleanup("owner");
@@ -147,12 +147,12 @@ describe("auxiliary checkouts on another machine", () => {
     const path = checkout();
     // The same path on the coordinator is a different checkout: it must not count as the owner's own.
     owners[0].cwd = path;
-    await expect(lifecycle.register("owner", path, "retained", undefined, HOST_ID)).resolves.toMatchObject({
+    await expect(lifecycle.register("owner", path, "retained", HOST_ID)).resolves.toMatchObject({
       hostId: HOST_ID,
     });
     // A session on that host whose checkout is the path does block it.
     owners.push({ sessionId: "remote-owner", cwd: path, hostId: HOST_ID });
-    await expect(lifecycle.register("remote-owner", path, "retained", undefined, HOST_ID)).rejects.toThrow(
+    await expect(lifecycle.register("remote-owner", path, "retained", HOST_ID)).rejects.toThrow(
       "The session's primary checkout is not auxiliary",
     );
   });

@@ -3,7 +3,6 @@ import {
   canonicalWorktreePath,
   inspectAuxiliaryWorktree,
   removeAuxiliaryWorktree,
-  verifyCleanupBaseBranch,
 } from "../auxiliary-worktrees.js";
 import { prepareWorktreeSessionArtifacts } from "../cli-launcher-worktree.js";
 import { listDirectories, listFolderEntries } from "../directory-listing.js";
@@ -64,7 +63,6 @@ const operations = {
   // Auxiliary checkouts a session registered (`takode worktree register`): their checks and removal.
   inspectAuxiliaryWorktree: (path: string) => inspectAuxiliaryWorktree(path),
   canonicalWorktreePath: (path: string) => canonicalWorktreePath(path),
-  verifyCleanupBaseBranch: (repoRoot: string, branch: string) => verifyCleanupBaseBranch(repoRoot, branch),
   auxiliaryWorktreeKeepReason: (...args: Parameters<typeof auxiliaryWorktreeKeepReason>) =>
     auxiliaryWorktreeKeepReason(...args),
   removeAuxiliaryWorktree: (repoRoot: string, worktreePath: string) => removeAuxiliaryWorktree(repoRoot, worktreePath),
