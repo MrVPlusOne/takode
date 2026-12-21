@@ -307,7 +307,8 @@ export function ThreadsList({
             {shown.map((entry, index) => {
               const { row, lane } = entry;
               const previous = shown[index - 1];
-              const lastWaiting = !!entry.item && !shown[index + 1]?.item;
+              const next = shown[index + 1];
+              const lastWaiting = inWaitingRun(entry) && !(next && inWaitingRun(next));
               return (
                 <Fragment key={row.key}>
                   {lane && lane !== previous?.lane && (
@@ -349,6 +350,15 @@ export function ThreadsList({
 /** A row's thread, for By topic. */
 function rowThreadKey(entry: ThreadListEntry<ThreadRow>): string {
   return entry.row.threadKey;
+}
+
+/**
+ * Whether a row belongs above the line that ends what waits: something waits there, or it still holds
+ * a lane. The open thread's row keeps its lane after the user reads it (`useOpenRowHeld`), and with
+ * nothing left waiting in it the line was drawn above it, splitting its lane in two (Jiayi, Dec 21).
+ */
+function inWaitingRun(entry: ThreadListEntry<ThreadRow>): boolean {
+  return !!entry.item || !!entry.lane;
 }
 
 /**

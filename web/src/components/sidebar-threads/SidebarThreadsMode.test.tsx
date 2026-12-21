@@ -442,6 +442,47 @@ describe("SidebarThreadsMode in the assistant order", () => {
     fireEvent.click(row);
     expect(queue.open).toHaveBeenCalledWith(expect.objectContaining({ key: "ym-2" }));
   });
+
+  // Jiayi (Dec 21): once the open thread's result was read, its row (held in New while it stays open)
+  // had nothing waiting in it, and the line that ends what waits was drawn above it, splitting New.
+  it("keeps the line that ends what waits under the open thread's row after its item is read", () => {
+    const unreadInQ4 = { kind: "unread", key: "u-4", sessionId: "takode", threadKey: "q-4", label: "", timestamp: 60 };
+    const moveInQ1 = yourMove("ym-1", "q-1");
+    const setQueue = (items: NextAttentionItem[]) => {
+      queue.items = items;
+      queue.assistant = {
+        queue: items,
+        places: new Map(items.map((item) => [attentionPlaceKey(item), { lane: "new", since: item.timestamp }])),
+      };
+    };
+    // q-4 opened second in New, under q-1.
+    setQueue([moveInQ1, unreadInQ4 as never]);
+    window.location.hash = "#/session/takode?thread=q-4";
+    const view = () => (
+      <SidebarThreadsMode
+        data={{ leaders: LEADERS, others: [] }}
+        currentSessionId="takode"
+        onOpened={() => {}}
+        otherSessions={() => null}
+      />
+    );
+    const { rerender } = render(view());
+    // The user reads q-4's result: nothing waits there any more, but its row stays where it was opened.
+    setQueue([moveInQ1]);
+    rerender(view());
+    const list = screen.getByTestId("threads-mode-threads");
+    const rows = within(list).getAllByTestId("threads-mode-row");
+    expect(rows.slice(0, 2).map((row) => row.dataset.threadKey)).toEqual(["q-1", "q-4"]);
+    expect(
+      within(list)
+        .getAllByTestId("threads-mode-lane")
+        .map((label) => label.textContent),
+    ).toEqual(["New"]);
+    const line = within(list).getByTestId("threads-mode-pinned-end");
+    // The line comes after both rows of New, not between them.
+    expect(rows[1]!.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    window.location.hash = "";
+  });
 });
 
 describe("SidebarThreadsMode", () => {
