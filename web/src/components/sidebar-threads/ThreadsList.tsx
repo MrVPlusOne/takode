@@ -571,9 +571,9 @@ export function ThreadRowButton({
   /** In the assistant order, the lane of a thread that waits on the user. */
   lane?: AttentionLane;
   /**
-   * On a leader's Home: a status ring instead of the leader's portrait (every row is that leader's),
-   * the quest's number before its title, larger words, a side quest's mark, and on wide screens the
-   * quest's phase, worker and time.
+   * On a leader's Home: no portrait (every row is that leader's), the quest's number before its title
+   * (a chat bubble for a plain thread), larger words, a side quest's mark, a running thread's phase in
+   * words, and on wide screens its worker and the time.
    */
   look?: RowLook;
   /** The thread's news line, as on its leader's Home, when there is one. */
@@ -640,7 +640,10 @@ export function ThreadRowButton({
       data-ui-kind={lane ? `${lane}:${row.group}` : row.group}
     >
       <div className="flex min-w-0 items-center gap-2">
-        {home ? <ThreadStatusRing row={row} /> : <ThreadStatusPortrait row={row} />}
+        {/* Home leaves the status mark out: a bare ring where the portrait was read as a picture
+            that failed to load (Jiayi, Dec 21). What waits has its lane and counts, what runs says
+            its phase at the right. */}
+        {!home ? <ThreadStatusPortrait row={row} /> : !row.questId && !row.session && <PlainThreadMark />}
         {home && row.tab?.sideQuestOf && (
           <span className="-mr-1 inline-flex shrink-0 text-cc-muted">
             <SideQuestIcon sideQuestOf={{ leaderId: row.leader.leader.id, threadKey: row.tab.sideQuestOf }} />
@@ -663,7 +666,7 @@ export function ThreadRowButton({
       {/* The update starts at the row's left edge, its mark centred under the portrait, so the
           words get the row's width (Jiayi, Nov 3). */}
       <div className={`mt-0.5 flex min-w-0 items-center gap-2 text-cc-muted ${home ? "text-[12.5px]" : "text-[11px]"}`}>
-        <span className="flex w-5 shrink-0 justify-center">
+        <span className={`flex shrink-0 ${home ? "w-4" : "w-5 justify-center"}`}>
           {step ? <StepMarker /> : line && <UpdateMarker waiting={line.waiting} />}
         </span>
         <span className={`min-w-0 truncate ${step ? "text-cc-fg/80" : ""}`} data-testid="threads-mode-line">
@@ -675,43 +678,44 @@ export function ThreadRowButton({
 }
 
 /**
- * What a Home row adds at the right of its first line on wide screens (two lines, Jiayi's pick of two
- * real builds on Dec 20 over a third line): a running quest's phase and worker, and when the user
- * last dealt with the thread. Its hover card has the rest.
+ * What a Home row shows at the right of its first line (two lines, Jiayi's pick of two real builds
+ * on Dec 20 over a third line): a running thread's phase in words on every width ("Working" when it
+ * has none, Jiayi's pick on Dec 21), and on wide screens its worker and when the user last dealt
+ * with the thread. Its hover card has the rest.
  */
 function HomeRowDetails({ row }: { row: ThreadRow }) {
+  const running = ringGroupOf(row) === "in-progress";
   const working = row.tab && !row.tab.completed && row.counts.running > 0 ? row.tab : null;
   const stage = working ? questStage(row) : null;
   const worker = working ? working.workerSessionNum : null;
   const time = row.at || row.activityAt;
   return (
     <span
-      className="hidden shrink-0 items-center gap-2 pl-2 text-[11.5px] tabular-nums text-cc-muted @xl:flex"
+      className={`${running ? "flex" : "hidden"} shrink-0 items-center gap-2 pl-2 text-[11.5px] tabular-nums text-cc-muted @xl:flex`}
       data-testid="home-row-details"
     >
-      {stage && <span style={stage.color ? { color: stage.color } : undefined}>{stage.label}</span>}
-      {worker != null && <span className="font-mono-code">#{worker}</span>}
-      {time > 0 && <span>{timeAgo(time)}</span>}
+      {stage ? (
+        <span style={stage.color ? { color: stage.color } : undefined} data-testid="home-row-phase">
+          {stage.label}
+        </span>
+      ) : (
+        running && (
+          <span className="text-cc-success" data-testid="home-row-phase">
+            Working
+          </span>
+        )
+      )}
+      {worker != null && <span className="hidden font-mono-code @xl:inline">#{worker}</span>}
+      {time > 0 && <span className="hidden @xl:inline">{timeAgo(time)}</span>}
     </span>
   );
 }
 
-/** A status ring in the thread's colour, in the portrait's place; a plain thread carries its mark. */
-function ThreadStatusRing({ row }: { row: ThreadRow }) {
-  const ring = ringGroupOf(row);
+/** A plain thread's mark, where a quest's number would be. */
+function PlainThreadMark() {
   return (
-    <span className="flex h-5 w-5 shrink-0 items-center justify-center">
-      <span
-        className={`relative h-3 w-3 rounded-full ${GROUP_RING[ring]}`}
-        data-testid="threads-mode-row-status"
-        data-status={ring}
-      >
-        {!row.questId && (
-          <span className="absolute -bottom-1.5 -right-1.5 flex rounded-full bg-cc-bg p-px">
-            <NewThreadIcon className="h-2.5 w-2.5 text-cc-primary" />
-          </span>
-        )}
-      </span>
+    <span className="flex shrink-0 text-cc-muted" role="img" aria-label="Thread" data-testid="home-row-thread-mark">
+      <NewThreadIcon className="h-3.5 w-3.5" />
     </span>
   );
 }

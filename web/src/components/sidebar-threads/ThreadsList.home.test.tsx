@@ -47,7 +47,7 @@ import { resetRememberedFoldsForTest } from "../../utils/remembered-folds.js";
 import { useHomeLinesCache } from "../home/HomeExtras.js";
 import type { LeaderThreadsInput, ThreadRow } from "./SidebarThreadsMode.js";
 import { ThreadsBacklog } from "./ThreadsBacklog.js";
-import { ThreadsList, type HomeListOptions } from "./ThreadsList.js";
+import { ThreadRowButton, ThreadsList, type HomeListOptions } from "./ThreadsList.js";
 
 afterEach(() => {
   useHomeLinesCache.setState({ byLeader: {} });
@@ -224,22 +224,58 @@ describe("ThreadsList on a leader's Home", () => {
     expect(within(screen.getByTestId("home-list-header")).getByTestId("header-end")).toBeTruthy();
   });
 
-  it("draws each row with a status ring, not the leader's portrait, its quest number first, and the work for wide screens", () => {
+  it("draws each row without a status mark: its quest number first, a running quest's phase in words", () => {
+    // Jiayi (Dec 21): a bare ring where the portrait was looked like a picture that failed to load.
+    // Of three real builds (a dot, no mark, a tinted number) she picked no mark: what waits has its
+    // lane and counts, and what runs says its phase at the right, on phones too.
     renderHome();
-    const running = screen.getAllByTestId("threads-mode-row").find((row) => row.dataset.threadKey === "q-4")!;
-    expect(within(running).getByTestId("threads-mode-row-status").dataset.status).toBe("in-progress");
+    const rows = screen.getAllByTestId("threads-mode-row");
+    const rowOf = (key: string) => rows.find((row) => row.dataset.threadKey === key)!;
+    for (const row of rows) expect(within(row).queryByTestId("threads-mode-row-status")).toBeNull();
+    const running = rowOf("q-4");
     expect(within(running).queryByRole("img", { name: /DevBox/ })).toBeNull();
-    // Hidden on narrow widths by a container query; present for wide ones.
+    // The phase shows on every width; the worker and the time only from the container query's width.
     const details = within(running).getByTestId("home-row-details");
-    expect(details.className).toContain("hidden");
-    expect(details.textContent).toContain("Work");
-    expect(details.textContent).toContain("#4084");
+    expect(details.className).not.toMatch(/(^| )hidden( |$)/);
+    expect(within(details).getByTestId("home-row-phase").textContent).toBe("Work");
+    expect(within(details).getByText("#4084").className).toContain("hidden");
     // The quest's number leads the title on every width, so a quest can be found by it (Jiayi, Dec 20).
     expect(within(running).getByTestId("home-row-quest").textContent).toBe("q-4");
     expect(details.textContent).not.toContain("q-4");
-    // A plain thread has no number.
-    const plain = screen.getAllByTestId("threads-mode-row").find((row) => row.dataset.threadKey === "topic:aa")!;
+    // A finished quest shows no phase, and its time only on wide screens.
+    const done = within(rowOf("q-2")).getByTestId("home-row-details");
+    expect(done.className).toMatch(/(^| )hidden( |$)/);
+    expect(within(done).queryByTestId("home-row-phase")).toBeNull();
+    // A plain thread has no number: a chat bubble stands in its place.
+    const plain = rowOf("topic:aa");
     expect(within(plain).queryByTestId("home-row-quest")).toBeNull();
+    expect(within(plain).getByTestId("home-row-thread-mark")).toBeTruthy();
+  });
+
+  it("says Working for a running thread with no quest phase", () => {
+    const row: ThreadRow = {
+      key: "takode:topic:aa",
+      leader: TAKODE,
+      threadKey: "topic:aa",
+      questId: null,
+      title: "Phone can't reach Takode",
+      counts: { permission: 0, unread: 0, running: 1 },
+      group: "in-progress",
+      at: 90,
+      activityAt: 90,
+    };
+    render(
+      <ThreadRowButton
+        row={row}
+        look="home"
+        current={false}
+        onOpen={() => {}}
+        onOpenMenu={() => {}}
+        onHoverStart={() => {}}
+        onHoverEnd={() => {}}
+      />,
+    );
+    expect(screen.getByTestId("home-row-phase").textContent).toBe("Working");
   });
 
   it("shows every quiet thread up to forty, the rest behind N older", () => {
