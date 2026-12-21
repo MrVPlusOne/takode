@@ -344,6 +344,15 @@ describe("message sheets", () => {
     expect(sheeted.some((selector) => /\.turn-container > \* > \.rounded-xl$/.test(selector))).toBe(true);
   });
 
+  it("puts a leader's Home list on a sheet, since its phone rows have no card of their own", () => {
+    // Jiayi (Dec 20): on the iPhone the Home rows sat straight on the painting and faded into its
+    // mist. `LeaderHomePage` wraps the list and its links in `[data-home-sheet]` (its test checks).
+    const sheeted = rules
+      .filter((rule) => /background:\s*var\(--scenic-sheet\)/.test(rule.body))
+      .flatMap((rule) => rule.selectors);
+    expect(sheeted).toContain("html.scenic [data-home-sheet]");
+  });
+
   it("never changes the app's fonts", () => {
     // Jiayi found a serif on Ink & Paper's quest strip and on headings maddening: the messages with
     // headings looked foreign beside the rest. The scenic stylesheets keep every font as it is.

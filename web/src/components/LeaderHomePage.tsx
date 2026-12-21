@@ -41,22 +41,25 @@ export function LeaderHomePage({ leaderId, onMoveToSide }: { leaderId: string; o
             className="mx-auto w-full max-w-3xl px-1 pb-14 pt-2 @xl:px-6 @xl:pt-4 @5xl:max-w-4xl @6xl:max-w-5xl"
             style={composerRoom > 0 ? { paddingBottom: `calc(3.5rem + ${composerRoom}px)` } : undefined}
           >
-            <LeaderHomeContent
-              leaderId={leaderId}
-              composerBelow
-              actions={
-                <>
-                  {/* The leader's own changes; nothing shows while its checkout is clean. */}
-                  <SessionChangesChip
-                    sessionId={leaderId}
-                    threadKey={MAIN_THREAD_KEY}
-                    title="Show leader changes"
-                    testId="leader-home-diff-chip"
-                  />
-                  {onMoveToSide && <MoveToSideButton onMove={onMoveToSide} />}
-                </>
-              }
-            />
+            {/* With a scenic background, the list and its links sit on one sheet of paper (`scenic.css`). */}
+            <div data-home-sheet="">
+              <LeaderHomeContent
+                leaderId={leaderId}
+                composerBelow
+                actions={
+                  <>
+                    {/* The leader's own changes; nothing shows while its checkout is clean. */}
+                    <SessionChangesChip
+                      sessionId={leaderId}
+                      threadKey={MAIN_THREAD_KEY}
+                      title="Show leader changes"
+                      testId="leader-home-diff-chip"
+                    />
+                    {onMoveToSide && <MoveToSideButton onMove={onMoveToSide} />}
+                  </>
+                }
+              />
+            </div>
           </div>
         </div>
         {/* The leader's Next chip, where a conversation has it (Jiayi, Nov 3: it was missing on Home). */}

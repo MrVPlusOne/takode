@@ -105,6 +105,16 @@ describe("LeaderHomePage", () => {
     expect(useTopicPanel.getState().open).toBe(true);
   });
 
+  it("keeps its list and links on the element a scenic background gives a sheet", () => {
+    // Jiayi (Dec 20): on a phone the rows have no card, so over a scenic painting they need the
+    // sheet `scenic.css` gives `[data-home-sheet]`.
+    leader("l1", ["q-4"]);
+    render(<LeaderHomePage leaderId="l1" />);
+    const sheet = screen.getByTestId("threads-mode-threads").closest("[data-home-sheet]");
+    expect(sheet).not.toBeNull();
+    expect(within(sheet as HTMLElement).getByTestId("leader-home-log")).toBeTruthy();
+  });
+
   it("shows the leader's Next chip at its lower right, as a conversation does", () => {
     // Jiayi (Nov 3): the Next chip was missing on a leader's Home.
     leader("l1");

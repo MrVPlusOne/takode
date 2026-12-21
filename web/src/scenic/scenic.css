@@ -76,6 +76,24 @@ html.scenic .turn-container > :where(:not(:first-child:has([data-testid="user-me
   padding: 0.5rem 0.75rem;
 }
 
+/*
+ * A leader's Home: its thread list and links sit on one sheet, as the old Home card did. On a phone
+ * the list has no card of its own (its rows run edge to edge), so without this its rows lay straight
+ * on the painting and faded into the mist (Jiayi, Dec 20). The list's wide-screen card would be a
+ * second sheet inside it, so it goes.
+ */
+html.scenic [data-home-sheet] {
+  background: var(--scenic-sheet);
+  box-shadow: 0 0 0 1px var(--scenic-edge);
+  border-radius: 12px;
+  padding: 0.25rem 0.25rem 0.625rem;
+}
+
+html.scenic [data-home-sheet] [data-ui-list="home-threads"] {
+  background: transparent;
+  border-color: transparent;
+}
+
 /* An answer's own card becomes the sheet. */
 html.scenic .turn-container > * > .rounded-xl {
   background: var(--scenic-sheet);
