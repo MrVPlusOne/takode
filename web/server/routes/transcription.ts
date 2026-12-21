@@ -689,7 +689,7 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
     const apiKey = resolveOpenAIKey();
     if (!apiKey) {
       return c.json(
-        { error: "No OpenAI API key configured. Set it in Settings → Voice Transcription, or set OPENAI_API_KEY." },
+        { error: "No OpenAI API key configured. Set it in Settings → API Keys, or set OPENAI_API_KEY." },
         400,
       );
     }
@@ -841,7 +841,7 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
     const apiKey = resolveOpenAIKey();
     if (!apiKey) {
       return c.json(
-        { error: "No OpenAI API key configured. Set it in Settings → Voice Transcription, or set OPENAI_API_KEY." },
+        { error: "No OpenAI API key configured. Set it in Settings → API Keys, or set OPENAI_API_KEY." },
         400,
       );
     }
@@ -909,7 +909,7 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
     const apiKey = resolveOpenAIKey();
     if (!apiKey) {
       return c.json(
-        { error: "No OpenAI API key configured. Set it in Settings → Voice Transcription, or set OPENAI_API_KEY." },
+        { error: "No OpenAI API key configured. Set it in Settings → API Keys, or set OPENAI_API_KEY." },
         400,
       );
     }
@@ -1131,7 +1131,7 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
 
     if (!backend) {
       const message =
-        "No transcription backend available. Configure an OpenAI API key in Settings → Voice Transcription, or set OPENAI_API_KEY in your environment.";
+        "No transcription backend available. Configure an OpenAI API key in Settings → API Keys, or set OPENAI_API_KEY in your environment.";
       await recordFailedUpload(message, "validation");
       return c.json(
         {
@@ -1153,7 +1153,7 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
 
     if ((mode === "edit" || mode === "append") && !resolveOpenAIKey()) {
       const message =
-        "Voice edit requires an OpenAI-compatible enhancement model API key in Settings → Voice Transcription, or OPENAI_API_KEY in your environment.";
+        "Voice edit requires an OpenAI-compatible enhancement model API key in Settings → API Keys, or OPENAI_API_KEY in your environment.";
       await recordFailedUpload(message, "validation");
       return c.json(
         {
@@ -1321,7 +1321,7 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
         const sttApiKey = resolveOpenAIKey();
         if (!sttApiKey) {
           const message =
-            "No OpenAI API key configured. Set it in Settings → Voice Transcription, or set OPENAI_API_KEY in your environment.";
+            "No OpenAI API key configured. Set it in Settings → API Keys, or set OPENAI_API_KEY in your environment.";
           await recordFailedUpload(message, "transcribe", {
             sttModel: configuredSttModel,
             sttPrompt,

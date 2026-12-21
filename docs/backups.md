@@ -92,7 +92,7 @@ To use the restored data:
 3. **On a rebuilt machine, give it its old name before the first start:** `{"name": "devbox"}` in `~/.companion/machine.json`, using the name in the snapshot's `manifest.json` (`machine`). Notes are stamped with the machine they were written on, and a different name would make old notes look as if they came from elsewhere.
 4. **Restore the instructions and skills checkout:** if your store links into a Git checkout, clone it at the same path. The backup holds the store's files as plain folders, which also work.
 5. **Start the server and re-enter the secrets:**
-   - API keys in Settings > Voice Input and the session namer;
+   - API keys in Settings > API Keys and the session namer;
    - Pushover keys;
    - env profiles;
    - the login password.

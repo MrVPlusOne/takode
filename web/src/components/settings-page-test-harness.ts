@@ -264,7 +264,9 @@ export function typeLineHeight(input: HTMLElement, value: string) {
 }
 
 export function settingsSection(title: string): HTMLElement {
-  const heading = screen.getAllByText(title).find((node) => node.closest("[data-settings-section-id]"));
+  // A group's own title (its h2) wins over the same words elsewhere, such as a link to that group.
+  const matches = screen.getAllByText(title).filter((node) => node.closest("[data-settings-section-id]"));
+  const heading = matches.find((node) => node.tagName === "H2") ?? matches[0];
   if (!heading) throw new Error(`Missing settings section: ${title}`);
   const section = heading.closest("section, form");
   if (!section) throw new Error(`Missing section wrapper: ${title}`);

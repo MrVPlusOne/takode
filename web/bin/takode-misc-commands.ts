@@ -309,7 +309,7 @@ export async function handleOpenAITestKey(base: string, args: string[]): Promise
   }
   if (!result.apiKey) {
     err(
-      "No OpenAI test key is set. Ask the user to add one in Settings > Voice > Test Key for Agents; " +
+      "No OpenAI test key is set. Ask the user to add one in Settings > API Keys > OpenAI Test Key for Agents; " +
         "do not use the live key instead.",
     );
   }
@@ -326,7 +326,7 @@ export async function handleGeminiTestKey(base: string, args: string[]): Promise
   }
   if (!result.apiKey) {
     err(
-      "No Gemini test key is set. Ask the user to add one in Settings > Voice > Gemini Test Key for Agents; " +
+      "No Gemini test key is set. Ask the user to add one in Settings > API Keys > Gemini Test Key for Agents; " +
         "do not use the live key instead.",
     );
   }

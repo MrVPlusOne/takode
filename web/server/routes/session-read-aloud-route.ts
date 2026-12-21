@@ -32,8 +32,8 @@ import {
 
 const MAX_MESSAGE_CHARS = 60_000;
 const MAX_SETTING_CHARS = 20_000;
-const MISSING_KEY_ERROR = "Add an OpenAI API key in Settings > Voice to use Read aloud";
-const MISSING_GEMINI_KEY_ERROR = "Add a Gemini API key in Settings > Voice to use a Gemini voice";
+const MISSING_KEY_ERROR = "Add an OpenAI API key in Settings > API Keys to use Read aloud";
+const MISSING_GEMINI_KEY_ERROR = "Add a Gemini API key in Settings > API Keys to use a Gemini voice";
 
 export interface SessionReadAloudRouteDeps {
   wsBridge: WsBridge;

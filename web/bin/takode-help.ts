@@ -109,7 +109,7 @@ docs/backups.md in the Takode repository; an agent there can set one up.
 const OPENAI_TEST_KEY_HELP = `Usage: takode openai-test-key [--json]
 
 Print the OpenAI key for tests and experiments that the user set in Settings >
-Voice > Test Key for Agents. Use it for every paid OpenAI call an agent makes
+API Keys > OpenAI Test Key for Agents. Use it for every paid OpenAI call an agent makes
 (validation slots, probe scripts, experiments); never use the live server's
 key. Pass it straight into the command so it stays out of the transcript:
 
@@ -124,7 +124,7 @@ Options:
 const GEMINI_TEST_KEY_HELP = `Usage: takode gemini-test-key [--json]
 
 Print the Gemini API key for tests and experiments that the user set in
-Settings > Voice > Gemini Test Key for Agents. Use it for every paid Gemini
+Settings > API Keys > Gemini Test Key for Agents. Use it for every paid Gemini
 call an agent makes (validation slots get it as GEMINI_API_KEY, probe scripts,
 experiments); never use the live server's key. Pass it straight into the
 command so it stays out of the transcript:

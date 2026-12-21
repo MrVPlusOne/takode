@@ -221,7 +221,7 @@ describe("POST /sessions/:id/read-aloud", () => {
     const { post, run } = makeApp();
     const res = await post("/sessions/s1/read-aloud", { messageId: "a1", text: "Hi" });
     expect(res.status).toBe(400);
-    expect((await res.json()).error).toContain("Settings > Voice ");
+    expect((await res.json()).error).toContain("Settings > API Keys ");
     expect(run).not.toHaveBeenCalled();
   });
 

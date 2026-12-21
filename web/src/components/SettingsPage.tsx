@@ -28,6 +28,7 @@ import {
   type ShortcutBinding,
 } from "../shortcuts.js";
 import { CollapsibleSection } from "./CollapsibleSection.js";
+import { SettingsApiKeysSection } from "./SettingsApiKeysSection.js";
 import { SettingsLeaderProfilesSection } from "./SettingsLeaderProfilesSection.js";
 import { SettingsScenicBackgroundSection } from "./SettingsScenicBackgroundSection.js";
 import { SettingsTypingEffectSection } from "./SettingsTypingEffectSection.js";
@@ -249,11 +250,6 @@ export function SettingsPage({
   const restartIntentRef = useRef<InitiatingTabRestartIntent | null>(null);
 
   // Voice transcription state
-  const [transcriptionApiKey, setTranscriptionApiKey] = useState("");
-  const [openAITestApiKey, setOpenAITestApiKey] = useState("");
-  const [geminiApiKey, setGeminiApiKey] = useState("");
-  const [geminiTestApiKey, setGeminiTestApiKey] = useState("");
-  const [transcriptionBaseUrl, setTranscriptionBaseUrl] = useState("");
   const [transcriptionModel, setTranscriptionModel] = useState("");
   const [sttModel, setSttModel] = useState(DEFAULT_STT_MODEL);
   const [customSttModel, setCustomSttModel] = useState("");
@@ -291,11 +287,6 @@ export function SettingsPage({
         setServerSlug(s.serverSlug || "");
         setSessionDefaults(normalizeSessionDefaults(s.sessionDefaults));
         if (s.transcriptionConfig) {
-          setTranscriptionApiKey(s.transcriptionConfig.apiKey === "***" ? "***" : s.transcriptionConfig.apiKey || "");
-          setOpenAITestApiKey(s.transcriptionConfig.testApiKey || "");
-          setGeminiApiKey(s.transcriptionConfig.geminiApiKey || "");
-          setGeminiTestApiKey(s.transcriptionConfig.geminiTestApiKey || "");
-          setTranscriptionBaseUrl(s.transcriptionConfig.baseUrl || "");
           setTranscriptionModel(s.transcriptionConfig.enhancementModel || "");
           const configuredSttModel = s.transcriptionConfig.sttModel || DEFAULT_STT_MODEL;
           if (BUILT_IN_STT_MODELS.includes(configuredSttModel as (typeof BUILT_IN_STT_MODELS)[number])) {
@@ -890,16 +881,7 @@ export function SettingsPage({
             <CollapsibleSection {...settingsSearch.sectionProps("voice")}>
               <SettingsVoiceTranscriptionSection
                 loading={loading}
-                transcriptionApiKey={transcriptionApiKey}
-                setTranscriptionApiKey={setTranscriptionApiKey}
-                openAITestApiKey={openAITestApiKey}
-                setOpenAITestApiKey={setOpenAITestApiKey}
-                geminiApiKey={geminiApiKey}
-                setGeminiApiKey={setGeminiApiKey}
-                geminiTestApiKey={geminiTestApiKey}
-                setGeminiTestApiKey={setGeminiTestApiKey}
-                transcriptionBaseUrl={transcriptionBaseUrl}
-                setTranscriptionBaseUrl={setTranscriptionBaseUrl}
+                onShowApiKeys={() => settingsSearch.jumpToSection("api-keys")}
                 transcriptionModel={transcriptionModel}
                 setTranscriptionModel={setTranscriptionModel}
                 sttModel={sttModel}
@@ -925,6 +907,11 @@ export function SettingsPage({
                 transcriptionError={transcriptionError}
                 setTranscriptionError={setTranscriptionError}
               />
+            </CollapsibleSection>
+
+            {/* ── API Keys ───────────────────────────────────────── */}
+            <CollapsibleSection {...settingsSearch.sectionProps("api-keys")}>
+              <SettingsApiKeysSection settings={loadedSettings} loading={loading} />
             </CollapsibleSection>
 
             {/* ── Notifications ────────────────────────────────────── */}

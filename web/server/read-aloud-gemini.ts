@@ -44,7 +44,7 @@ export const GEMINI_TTS_VOICES = [
   "sulafat",
 ] as const;
 
-/** The Gemini API key from Settings > Voice, else GEMINI_API_KEY; null when neither is set. */
+/** The Gemini API key from Settings > API Keys, else GEMINI_API_KEY; null when neither is set. */
 export function resolveGeminiKey(): string | null {
   return getSettings().transcriptionConfig.geminiApiKey || process.env.GEMINI_API_KEY || null;
 }

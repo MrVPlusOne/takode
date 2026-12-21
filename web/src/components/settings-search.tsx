@@ -13,6 +13,7 @@ export type SettingsSectionId =
   | "appearance"
   | "keyboard"
   | "voice"
+  | "api-keys"
   | "notifications"
   | "sessions"
   | "cli"
@@ -133,14 +134,26 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
     items: [
       { id: "voice-microphone", text: "Microphone learned order reset system input device external USB headset" },
       {
-        id: "voice-credentials",
-        text: "Voice Transcription API Key Test Key for Agents Gemini API Key Gemini Test Key read aloud voice Leda Base URL OpenAI Whisper stt speech transcribe audio",
+        id: "voice-models",
+        text: "STT Model speech-to-text transcribe audio Enhancement Model expected languages hints",
       },
-      { id: "voice-models", text: "STT Model Enhancement Model expected languages hints" },
       { id: "voice-enhancement", text: "Enhancement Style prose bullet points" },
       { id: "voice-vocabulary", text: "Custom Vocabulary terms model mishears vocabulary hints" },
       { id: "voice-tester", text: "Enhancement Tester debug panel" },
       { id: "voice-read-aloud", text: "Read Aloud Debug text-to-speech rewrite prompt voice replay timing" },
+    ],
+  },
+  {
+    id: "api-keys",
+    title: "API Keys",
+    description:
+      "OpenAI and Gemini keys for voice input and Read aloud, and separate test keys for agents' tests and experiments.",
+    aliases: ["keys", "credentials", "secrets", "token", "openai", "gemini"],
+    items: [
+      {
+        id: "api-keys",
+        text: "OpenAI API Key OpenAI Test Key for Agents OpenAI Base URL Gemini API Key Gemini Test Key for Agents openai-test-key gemini-test-key Groq Whisper read aloud voice validation servers probe scripts",
+      },
     ],
   },
   {

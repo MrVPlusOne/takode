@@ -627,7 +627,8 @@ function synthesizeWithGemini(
   config: ReadAloudOpenAIConfig,
   signal: AbortSignal,
 ): Promise<Uint8Array> {
-  if (!config.geminiApiKey) return Promise.reject(new Error("Add a Gemini API key in Settings > Voice for this voice"));
+  if (!config.geminiApiKey)
+    return Promise.reject(new Error("Add a Gemini API key in Settings > API Keys for this voice"));
   return synthesizeGeminiSpeech(text, {
     model: settings.ttsModel,
     voice: settings.voice,

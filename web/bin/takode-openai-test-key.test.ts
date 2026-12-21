@@ -69,7 +69,7 @@ describe("takode openai-test-key", () => {
     const result = await runTakode(await startServer(null));
     expect(result.status).toBe(1);
     expect(result.stdout).toBe("");
-    expect(result.stderr).toContain("Settings > Voice > Test Key for Agents");
+    expect(result.stderr).toContain("Settings > API Keys > OpenAI Test Key for Agents");
   });
 });
 
@@ -81,6 +81,6 @@ describe("takode gemini-test-key", () => {
     server?.close();
     const missing = await runTakode(await startServer(null), "gemini-test-key");
     expect(missing).toMatchObject({ status: 1, stdout: "" });
-    expect(missing.stderr).toContain("Settings > Voice > Gemini Test Key for Agents");
+    expect(missing.stderr).toContain("Settings > API Keys > Gemini Test Key for Agents");
   });
 });

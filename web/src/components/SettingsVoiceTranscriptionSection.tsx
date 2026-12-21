@@ -28,16 +28,8 @@ export const BUILT_IN_STT_MODELS = TRANSCRIPTION_STT_MODELS;
 
 interface SettingsVoiceTranscriptionSectionProps {
   loading: boolean;
-  transcriptionApiKey: string;
-  setTranscriptionApiKey: Dispatch<SetStateAction<string>>;
-  openAITestApiKey: string;
-  setOpenAITestApiKey: Dispatch<SetStateAction<string>>;
-  geminiApiKey: string;
-  setGeminiApiKey: Dispatch<SetStateAction<string>>;
-  geminiTestApiKey: string;
-  setGeminiTestApiKey: Dispatch<SetStateAction<string>>;
-  transcriptionBaseUrl: string;
-  setTranscriptionBaseUrl: Dispatch<SetStateAction<string>>;
+  /** Jumps to the API Keys group, where the keys voice uses are set. */
+  onShowApiKeys: () => void;
   transcriptionModel: string;
   setTranscriptionModel: Dispatch<SetStateAction<string>>;
   sttModel: string;
@@ -66,16 +58,7 @@ interface SettingsVoiceTranscriptionSectionProps {
 
 export function SettingsVoiceTranscriptionSection({
   loading,
-  transcriptionApiKey,
-  setTranscriptionApiKey,
-  openAITestApiKey,
-  setOpenAITestApiKey,
-  geminiApiKey,
-  setGeminiApiKey,
-  geminiTestApiKey,
-  setGeminiTestApiKey,
-  transcriptionBaseUrl,
-  setTranscriptionBaseUrl,
+  onShowApiKeys,
   transcriptionModel,
   setTranscriptionModel,
   sttModel,
@@ -189,12 +172,8 @@ export function SettingsVoiceTranscriptionSection({
     }
     setTranscriptionSaving(true);
     try {
-      const config: TranscriptionConfig = {
-        apiKey: transcriptionApiKey === "***" ? "***" : transcriptionApiKey,
-        testApiKey: openAITestApiKey,
-        geminiApiKey,
-        geminiTestApiKey,
-        baseUrl: transcriptionBaseUrl,
+      // The keys and base URL are saved from the API Keys group; leaving them out keeps them as stored.
+      const config: Partial<TranscriptionConfig> = {
         enhancementEnabled: transcriptionEnhancement,
         showRawTranscriptFirst,
         enhancementModel: transcriptionModel,
@@ -219,100 +198,18 @@ export function SettingsVoiceTranscriptionSection({
     <>
       <SettingsMicrophone />
       <div className="space-y-3 pl-3 border-l-2 border-cc-border">
-        <div>
-          <label className="block text-xs font-medium text-cc-muted mb-1.5" htmlFor="transcription-api-key">
-            API Key
-          </label>
-          <input
-            id="transcription-api-key"
-            type="password"
-            value={transcriptionApiKey}
-            onChange={(e) => setTranscriptionApiKey(e.target.value)}
-            onFocus={() => {
-              if (transcriptionApiKey === "***") setTranscriptionApiKey("");
-            }}
-            placeholder="sk-..."
-            className="w-full px-3 py-2.5 text-sm bg-cc-input-bg border border-cc-border rounded-lg text-cc-fg focus:outline-none focus:border-cc-primary/60 font-mono"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-cc-muted mb-1.5" htmlFor="openai-test-api-key">
-            Test Key for Agents
-          </label>
-          <input
-            id="openai-test-api-key"
-            type="password"
-            value={openAITestApiKey}
-            onChange={(e) => setOpenAITestApiKey(e.target.value)}
-            onFocus={() => {
-              if (openAITestApiKey === "***") setOpenAITestApiKey("");
-            }}
-            placeholder="sk-..."
-            className="w-full px-3 py-2.5 text-sm bg-cc-input-bg border border-cc-border rounded-lg text-cc-fg focus:outline-none focus:border-cc-primary/60 font-mono"
-          />
-          <p className="mt-1 text-xs text-cc-muted">
-            A separate OpenAI key for agents' tests and experiments (validation servers, probe scripts), so their spend
-            stays off the key above. This server never uses it.
-          </p>
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-cc-muted mb-1.5" htmlFor="gemini-api-key">
-            Gemini API Key
-          </label>
-          <input
-            id="gemini-api-key"
-            data-testid="settings-gemini-api-key"
-            type="password"
-            value={geminiApiKey}
-            onChange={(e) => setGeminiApiKey(e.target.value)}
-            onFocus={() => {
-              if (geminiApiKey === "***") setGeminiApiKey("");
-            }}
-            placeholder="AIza..."
-            className="w-full px-3 py-2.5 text-sm bg-cc-input-bg border border-cc-border rounded-lg text-cc-fg focus:outline-none focus:border-cc-primary/60 font-mono"
-          />
-          <p className="mt-1 text-xs text-cc-muted">
-            Read aloud speaks with Gemini's voices (Leda by default) while this is set, and with OpenAI's otherwise.
-            Both can be picked in the player. Rewriting replies for listening still uses the OpenAI key.
-          </p>
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-cc-muted mb-1.5" htmlFor="gemini-test-api-key">
-            Gemini Test Key for Agents
-          </label>
-          <input
-            id="gemini-test-api-key"
-            data-testid="settings-gemini-test-api-key"
-            type="password"
-            value={geminiTestApiKey}
-            onChange={(e) => setGeminiTestApiKey(e.target.value)}
-            onFocus={() => {
-              if (geminiTestApiKey === "***") setGeminiTestApiKey("");
-            }}
-            placeholder="AIza..."
-            className="w-full px-3 py-2.5 text-sm bg-cc-input-bg border border-cc-border rounded-lg text-cc-fg focus:outline-none focus:border-cc-primary/60 font-mono"
-          />
-          <p className="mt-1 text-xs text-cc-muted">
-            Like the OpenAI test key: a separate Gemini key for agents' tests and experiments, so their spend stays off
-            the Gemini key above. This server never uses it.
-          </p>
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-cc-muted mb-1.5" htmlFor="transcription-base-url">
-            Base URL
-          </label>
-          <input
-            id="transcription-base-url"
-            type="text"
-            value={transcriptionBaseUrl}
-            onChange={(e) => setTranscriptionBaseUrl(e.target.value)}
-            placeholder="https://api.openai.com/v1"
-            className="w-full px-3 py-2.5 text-sm bg-cc-input-bg border border-cc-border rounded-lg text-cc-fg focus:outline-none focus:border-cc-primary/60 font-mono"
-          />
-          <p className="mt-1 text-xs text-cc-muted">
-            Leave empty for OpenAI. Use a custom URL for Groq, local Whisper, etc.
-          </p>
-        </div>
+        <p className="text-xs text-cc-muted">
+          Voice input and Read aloud use the OpenAI and Gemini keys set in{" "}
+          <button
+            type="button"
+            data-testid="settings-voice-api-keys-link"
+            onClick={onShowApiKeys}
+            className="text-cc-primary hover:underline cursor-pointer"
+          >
+            API Keys
+          </button>
+          .
+        </p>
         <div>
           <label className="block text-xs font-medium text-cc-muted mb-1.5" htmlFor="stt-model">
             STT Model

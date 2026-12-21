@@ -68,6 +68,7 @@ In Claude Code or the Codex app you talk to one agent and watch it work. In Tako
 
 ## Common workflows
 
+- **API keys**: Settings > API Keys holds the OpenAI and Gemini keys that voice input and Read aloud use, and a separate test key for each provider that agents use for their tests and experiments, so that spend stays off your main keys.
 - **Backups**: under Settings > Backups, Takode copies quests, memory, settings (without secrets), to-dos, the Library and your instructions and skills to a private Git repository, a folder on one of your machines, or both, about once an hour, and tests a restore once a week.
 - **Input trace**: an optional recording under Settings > Diagnostics that automatically saves recent input activity to the Takode server to investigate glitches. It records event names and lengths, never what you type or paste; Report input glitch keeps an extra snapshot.
 - **UI log**: an optional recording under Settings > Diagnostics of how you use Takode (which controls you press, where you go, what lists offered, what felt slow), without any text, so agents can find UI problems and design from your real use.

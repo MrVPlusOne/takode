@@ -1065,9 +1065,19 @@ describe("SettingsPage", () => {
     });
   });
 
-  it("keeps a saved Gemini key masked and saves a new one for Read aloud's Gemini voices", async () => {
-    // The server sends "***" for a set key; saving it back keeps the stored key, and typing replaces it.
-    mockApi.getSettings.mockResolvedValue({
+  it("keeps the provider-named API keys in their own group, saved apart from Voice", async () => {
+    // The keys live in the API Keys group, each label naming its provider. The server sends "***"
+    // for a set key: saving it back keeps the stored key, typing replaces it. Each group's Save sends
+    // only its own fields, so saving Voice never touches a key and saving keys never touches Voice.
+    const transcriptionConfig = {
+      apiKey: "***",
+      testApiKey: "***",
+      geminiApiKey: "***",
+      baseUrl: "https://api.openai.com/v1",
+      enhancementEnabled: true,
+      enhancementModel: "gpt-5-mini",
+    };
+    const settings = {
       serverName: "",
       serverId: "test-id",
       serverSlug: "prod",
@@ -1080,36 +1090,51 @@ describe("SettingsPage", () => {
       namerConfig: { backend: "claude" },
       autoNamerEnabled: true,
       editorConfig: { editor: "none" },
-      transcriptionConfig: {
-        apiKey: "***",
-        geminiApiKey: "***",
-        baseUrl: "https://api.openai.com/v1",
-        enhancementEnabled: true,
-        enhancementModel: "gpt-5-mini",
-      },
+      transcriptionConfig,
+    };
+    mockApi.getSettings.mockResolvedValue(settings);
+    mockApi.updateSettings.mockResolvedValue({
+      ...settings,
+      transcriptionConfig: { ...transcriptionConfig, geminiApiKey: "***" },
     });
 
     render(<SettingsPage />);
     await waitForSettingsPage();
 
+    const keysSection = settingsSection("API Keys");
     const voiceSection = settingsSection("Voice");
-    const geminiKey = await within(voiceSection).findByLabelText("Gemini API Key");
-    await waitFor(() => expect(geminiKey).toHaveValue("***"));
-    fireEvent.click(within(voiceSection).getByRole("button", { name: "Save" }));
-    await waitFor(() =>
-      expect(mockApi.updateSettings).toHaveBeenLastCalledWith(
-        expect.objectContaining({ transcriptionConfig: expect.objectContaining({ geminiApiKey: "***" }) }),
-      ),
-    );
+    await waitFor(() => expect(within(keysSection).getByLabelText("OpenAI API Key")).toHaveValue("***"));
+    expect(within(keysSection).getByLabelText("OpenAI Test Key for Agents")).toHaveValue("***");
+    expect(within(keysSection).getByLabelText("OpenAI Base URL")).toHaveValue("https://api.openai.com/v1");
+    expect(within(keysSection).getByLabelText("Gemini Test Key for Agents")).toHaveValue("");
+    expect(within(voiceSection).queryByLabelText(/API Key|Base URL/)).not.toBeInTheDocument();
 
+    const geminiKey = within(keysSection).getByLabelText("Gemini API Key");
+    expect(geminiKey).toHaveValue("***");
     fireEvent.focus(geminiKey);
     fireEvent.change(geminiKey, { target: { value: "AIza-new" } });
-    fireEvent.click(within(voiceSection).getByRole("button", { name: "Save" }));
+    fireEvent.click(within(keysSection).getByRole("button", { name: "Save" }));
     await waitFor(() =>
-      expect(mockApi.updateSettings).toHaveBeenLastCalledWith(
-        expect.objectContaining({ transcriptionConfig: expect.objectContaining({ geminiApiKey: "AIza-new" }) }),
-      ),
+      expect(mockApi.updateSettings).toHaveBeenLastCalledWith({
+        transcriptionConfig: {
+          apiKey: "***",
+          testApiKey: "***",
+          geminiApiKey: "AIza-new",
+          geminiTestApiKey: "",
+          baseUrl: "https://api.openai.com/v1",
+        },
+      }),
     );
+    // The saved key comes back masked, so it never stays in the page.
+    await waitFor(() => expect(geminiKey).toHaveValue("***"));
+
+    fireEvent.click(within(voiceSection).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mockApi.updateSettings).toHaveBeenCalledTimes(2));
+    const voiceSave = mockApi.updateSettings.mock.lastCall![0].transcriptionConfig;
+    expect(voiceSave).toMatchObject({ enhancementModel: "gpt-5-mini" });
+    for (const field of ["apiKey", "testApiKey", "geminiApiKey", "geminiTestApiKey", "baseUrl"]) {
+      expect(voiceSave).not.toHaveProperty(field);
+    }
   });
 
   it("loads and saves a custom voice transcription model", async () => {

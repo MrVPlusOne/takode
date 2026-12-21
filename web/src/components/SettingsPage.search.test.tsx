@@ -78,6 +78,19 @@ describe("SettingsPage groups and search", () => {
     expect(settingsSection("Editor")).not.toBeVisible();
   });
 
+  // The model-provider keys moved out of Voice into their own group.
+  it("finds the OpenAI and Gemini keys under API Keys", async () => {
+    render(<SettingsPage />);
+    await waitForSettingsPage();
+
+    const search = screen.getByRole("searchbox", { name: "Search settings" });
+    for (const query of ["openai test key", "gemini api key"]) {
+      fireEvent.change(search, { target: { value: query } });
+      expect(settingsSection("API Keys")).toBeVisible();
+      expect(settingsSection("Voice")).not.toBeVisible();
+    }
+  });
+
   it("finds role-aware session defaults from worker and leader search terms", async () => {
     render(<SettingsPage />);
     await waitForSettingsPage();
@@ -265,6 +278,7 @@ describe("SettingsPage groups and search", () => {
       appearance: -2400,
       keyboard: -1500,
       voice: -900,
+      "api-keys": -600,
       notifications: -300,
       sessions: 30,
     };
@@ -296,6 +310,7 @@ describe("SettingsPage groups and search", () => {
       "Appearance",
       "Keyboard",
       "Voice",
+      "API Keys",
       "Notifications",
       "Sessions",
       "Editor",

@@ -128,7 +128,7 @@
   "components/SettingsShortcutSection.tsx": 8,
   "components/SettingsTypingEffectSection.tsx": 2,
   "components/SettingsUserContentSection.tsx": 2,
-  "components/SettingsVoiceTranscriptionSection.tsx": 14,
+  "components/SettingsVoiceTranscriptionSection.tsx": 11,
   "components/SettingsWebPushSection.tsx": 2,
   "components/SidebarBuildLabel.tsx": 1,
   "components/SidebarTitleRow.tsx": 2,

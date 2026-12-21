@@ -186,12 +186,12 @@ async function start(fresh: boolean): Promise<void> {
   printSlot(res, "running");
   if (!testKey) {
     console.log(
-      "  OpenAI    no test key set (Settings > Voice > Test Key for Agents); voice and Read aloud report a missing key",
+      "  OpenAI    no test key set (Settings > API Keys > OpenAI Test Key for Agents); voice and Read aloud report a missing key",
     );
   }
   if (!geminiKey) {
     console.log(
-      "  Gemini    no test key set (Settings > Voice > Gemini Test Key for Agents); Read aloud uses OpenAI voices",
+      "  Gemini    no test key set (Settings > API Keys > Gemini Test Key for Agents); Read aloud uses OpenAI voices",
     );
   }
 }
