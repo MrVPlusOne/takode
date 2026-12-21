@@ -51,12 +51,13 @@ export interface StuckSessionWatchdogBridgeDeps {
 export function runWsBridgeStuckSessionWatchdogSweep(deps: StuckSessionWatchdogBridgeDeps): void {
   // A session whose remote host is offline is waiting for the host, not stuck;
   // its output replays when the host reconnects.
-  const sessions = [...deps.sessions].filter(
-    (session) => !session.state.host_id || hostIsOnline(session.state.host_id),
-  );
+  const all = [...deps.sessions];
+  const onHostOnline = (session: Session) => !session.state.host_id || hostIsOnline(session.state.host_id);
+  const sessions = all.filter(onHostOnline);
   const emitTurnStalled = deps.emitTurnStalled;
   if (emitTurnStalled) {
-    sweepTurnStallAlerts(sessions, deps.now, {
+    sweepTurnStallAlerts(all, deps.now, {
+      hostOnline: (session) => onHostOnline(session as Session),
       herdedBy: (sessionId) => {
         const info = deps.launcher?.getSession(sessionId);
         return info?.archived ? undefined : info?.herdedBy;

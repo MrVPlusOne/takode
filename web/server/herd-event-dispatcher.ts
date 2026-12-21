@@ -88,6 +88,8 @@ export interface WsBridgeHandle {
         claudeSdkAdapter?: unknown;
         cliInitReceived?: boolean;
         isGenerating?: boolean;
+        generationStartedAt?: number | null;
+        lastTurnProgressAt?: number;
         board?: Map<string, BoardRow>;
         pendingCodexInputs?: Array<{
           id: string;
@@ -1213,17 +1215,36 @@ export class HerdEventDispatcher {
     };
   }
 
-  /** Drop queued board_stalled/board_dispatchable events that no longer match the leader's active board. */
+  /**
+   * Drop queued board_stalled/board_dispatchable events that no longer match the leader's active board,
+   * and turn_stalled events whose turn has since ended or made progress.
+   */
   private pruneStaleBoardStallEntries(orchId: string, inbox: HerdInbox): number {
-    if (!this.wsBridge.getBoardRow) return 0;
     const keptEntries: InboxEntry[] = [];
     let prunedCount = 0;
     for (const entry of inbox.entries) {
-      if (entry.event.event !== "board_stalled" && entry.event.event !== "board_dispatchable") {
+      if (entry.event.event === "turn_stalled") {
+        const worker = this.wsBridge.getSession(entry.event.sessionId);
+        const live =
+          worker?.isGenerating === true &&
+          worker.generationStartedAt === entry.event.data.turnStartedAt &&
+          (worker.lastTurnProgressAt ?? 0) <= entry.event.data.lastProgressAt;
+        if (live) keptEntries.push(entry);
+        else {
+          prunedCount += 1;
+          this.markDeliveryHistoryStatus(inbox, entry, "suppressed");
+          this.traceDelivery(orchId, "suppressed", entry.event, { seq: entry.seq, reason: "stale_turn_stall" });
+        }
+        continue;
+      }
+      if (
+        !this.wsBridge.getBoardRow ||
+        (entry.event.event !== "board_stalled" && entry.event.event !== "board_dispatchable")
+      ) {
         keptEntries.push(entry);
         continue;
       }
-      const current = this.wsBridge.getBoardRow!(orchId, entry.event.data.questId);
+      const current = this.wsBridge.getBoardRow(orchId, entry.event.data.questId);
       let keepEntry = true;
       if (!current) {
         keepEntry = false;
@@ -1647,8 +1668,11 @@ function formatSingleEvent(evt: TakodeEvent, nowTs: number, options?: FormatBatc
       const quiet = formatLeaseWaitDuration(evt.ts - evt.data.lastProgressAt);
       const running = formatLeaseWaitDuration(evt.ts - evt.data.turnStartedAt);
       const tools = evt.data.runningTools?.length ? `; still running: ${evt.data.runningTools.join(", ")}` : "";
+      const output = evt.data.lastModelOutputAt
+        ? `; the model last streamed output ${formatLeaseWaitDuration(evt.ts - evt.data.lastModelOutputAt)} ago`
+        : "; no streamed model output either";
       const quest = evt.data.questId ? ` | ${evt.data.questId}` : "";
-      return `${label} | turn_stalled${quest} | no progress for ${quiet} in a turn running ${running} (no model message, finished tool call or command output)${tools} | next: takode peek ${evt.sessionNum}; interrupt and resend, or replace it, if it is stuck${ageSuffix}`;
+      return `${label} | turn_stalled${quest} | no progress for ${quiet} in a turn running ${running} (no model message, finished tool call or command output${output})${tools} | next: takode peek ${evt.sessionNum}; interrupt and resend, or replace it, if it is stuck${ageSuffix}`;
     }
     default:
       return `${label} | ${evt.event}${ageSuffix}`;

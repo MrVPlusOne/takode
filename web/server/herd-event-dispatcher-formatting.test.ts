@@ -1239,6 +1239,13 @@ describe("turn stall events", () => {
     dispatcher.setupForOrchestrator("orch-1");
 
     const now = Date.now();
+    // The worker is still in that stalled turn when the leader reads its events.
+    vi.mocked(bridge.getSession).mockReturnValue({
+      messageHistory: [],
+      isGenerating: true,
+      generationStartedAt: now - 70 * 60_000,
+      lastTurnProgressAt: now - 16 * 60_000,
+    });
     triggerEvent(
       makeEvent({
         event: "turn_stalled",
@@ -1257,9 +1264,45 @@ describe("turn stall events", () => {
     const calls = vi.mocked(bridge.injectUserMessage).mock.calls;
     expect(calls).toHaveLength(1);
     expect(calls[0]![1]).toContain(
-      "#4094 | turn_stalled | q-12 | no progress for 16m 0s in a turn running 1h 10m (no model message, finished tool call or command output); still running: Bash (16m) | next: takode peek 4094",
+      "#4094 | turn_stalled | q-12 | no progress for 16m 0s in a turn running 1h 10m (no model message, finished tool call or command output; no streamed model output either); still running: Bash (16m) | next: takode peek 4094",
     );
     expect(calls[0]![4]).toMatchObject({ threadKey: "q-12" });
+
+    dispatcher.destroy();
+  });
+
+  it("drops a queued turn_stalled once the worker's turn ended or made progress", () => {
+    // A leader busy in a long turn reads its herd events later. By then the
+    // stalled worker may have recovered; an alert about a healthy worker would
+    // prompt the leader to interrupt it, so it is dropped while still queued.
+    const { bridge, launcher } = createMocks();
+    vi.mocked(bridge.isSessionIdle).mockReturnValue(false);
+    const dispatcher = new HerdEventDispatcher(bridge, launcher);
+    dispatcher.setupForOrchestrator("orch-1");
+    const now = Date.now();
+    const worker = {
+      messageHistory: [],
+      isGenerating: true,
+      generationStartedAt: now - 60 * 60_000,
+      lastTurnProgressAt: now - 20 * 60_000,
+    };
+    vi.mocked(bridge.getSession).mockImplementation((id) => (id === "worker-1" ? worker : undefined));
+    const stalled = () =>
+      makeEvent({
+        event: "turn_stalled",
+        ts: now,
+        data: { lastProgressAt: now - 20 * 60_000, turnStartedAt: now - 60 * 60_000 },
+      });
+
+    triggerEvent(stalled());
+    vi.advanceTimersByTime(600);
+    expect(dispatcher._getInbox("orch-1")!.entries.map((entry) => entry.event.event)).toEqual(["turn_stalled"]);
+
+    worker.lastTurnProgressAt = now;
+    vi.mocked(bridge.isSessionIdle).mockReturnValue(true);
+    vi.advanceTimersByTime(2_500);
+    expect(vi.mocked(bridge.injectUserMessage).mock.calls).toHaveLength(0);
+    expect(dispatcher._getInbox("orch-1")!.entries).toHaveLength(0);
 
     dispatcher.destroy();
   });

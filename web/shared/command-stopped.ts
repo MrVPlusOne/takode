@@ -22,6 +22,8 @@ export interface StoppedCommand {
   command: string;
   /** How long it ran, or waited for a slot, before it was stopped. */
   ranMs: number;
+  /** It started background processes (`nohup`, `setsid`, `&`), which may still be running. */
+  detached?: boolean;
 }
 
 export interface StoppedCommandTimer {
@@ -31,9 +33,9 @@ export interface StoppedCommandTimer {
 
 export interface CommandStopped {
   commands: StoppedCommand[];
-  /** Check timers on the commands' machines, made while they ran, that Takode cancelled. */
+  /** Check timers that named a stopped command (its id or a path it used), which Takode cancelled. */
   cancelledTimers: StoppedCommandTimer[];
-  /** Such timers kept because another of the session's commands still runs on that machine. */
+  /** Other check timers on those machines, made while the commands ran, which Takode kept. */
   keptTimers: StoppedCommandTimer[];
 }
 
@@ -55,16 +57,23 @@ export function commandStoppedMessage({ commands, cancelledTimers, keptTimers }:
     "",
     `The process waiting for ${commands.length === 1 ? "it" : "each one"} (a background shell or a sub-agent, say) ended without stopping it, as when a Takode restart or update ends your process, and nothing asked about it for 5 minutes, so Takode stopped it. Seeing it still running before then did not mean it had survived. Rerun what you still need, after checking what it already did: \`takode exec logs <id>\` has its output.`,
   ];
+  const detached = commands.filter((command) => command.detached).map((command) => command.id);
+  if (detached.length > 0) {
+    lines.push(
+      "",
+      `${detached.join(" and ")} started processes in the background (\`nohup\`, \`setsid\` or \`&\`), which may still be running: check before you rerun ${detached.length === 1 ? "it" : "them"}.`,
+    );
+  }
   if (cancelledTimers.length > 0) {
     lines.push(
       "",
-      `Cancelled ${cancelledTimers.length === 1 ? "your timer" : "your timers"} that checked ${commands.length === 1 ? "its machine" : "their machines"} since ${commands.length === 1 ? "it" : "they"} started, as ${cancelledTimers.length === 1 ? "it was" : "they were"} likely watching for ${commands.length === 1 ? "it" : "them"}: ${formatTimers(cancelledTimers)}. Create a timer again for whatever you rerun, or if one was watching something else.`,
+      `Cancelled ${cancelledTimers.length === 1 ? "your timer" : "your timers"} whose check named ${commands.length === 1 ? "it" : "one of them"} (its id or a path it used): ${formatTimers(cancelledTimers)}. Create a timer again for whatever you rerun.`,
     );
   }
   if (keptTimers.length > 0) {
     lines.push(
       "",
-      `Kept ${formatTimers(keptTimers)}: another of your commands still runs on that machine, so ${keptTimers.length === 1 ? "it" : "they"} may be watching that one. Cancel any that watched a stopped command.`,
+      `Kept ${formatTimers(keptTimers)}, made on ${commands.length === 1 ? "its machine" : "their machines"} while ${commands.length === 1 ? "it" : "they"} ran: ${keptTimers.length === 1 ? "it may be" : "they may be"} watching ${commands.length === 1 ? "it" : "them"} or something else. Cancel any that watched a stopped command.`,
     );
   }
   return lines.join("\n");

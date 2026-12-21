@@ -272,7 +272,9 @@ export interface TakodeTurnStalledEventData {
   /** Its last model message, finished tool call or command output, or the turn's start. */
   lastProgressAt: number;
   turnStartedAt: number;
-  /** Tool calls still running, oldest first, such as "Bash (16m)". */
+  /** When the model last streamed output, if after lastProgressAt: a long answer may be on its way. */
+  lastModelOutputAt?: number;
+  /** Tool calls still running, oldest first, such as "Bash (16m): Build the v6 package". */
   runningTools?: string[];
   questId?: string;
 }

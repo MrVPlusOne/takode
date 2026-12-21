@@ -377,8 +377,8 @@ describe("HostExec", () => {
     await waitFor(() => notices.length === 1);
     expect(notices[0]).toMatchObject({ sessionId: "session-a" });
     expect(notices[0]!.text).toMatch(/^\[Command stopped\] x-1 on cobalt was stopped: nothing was waiting for it/);
-    // The other command was still running on that machine when this one was
-    // stopped, so the timer there may watch it: kept, and named in the notice.
+    // The timer's check names neither the command's id nor a path it used, so it
+    // may watch something else: kept, and named in the notice.
     expect(notices[0]!.text).toContain('Kept t1 "watch cobalt"');
     expect(cancelled).toEqual([]);
   });

@@ -29,18 +29,19 @@ function session(overrides: Partial<TurnStallSession> = {}): TurnStallSession {
 function sweep(
   sessions: TurnStallSession[],
   now: number,
-  options: { commands?: BackgroundTaskInfo[]; herded?: boolean } = {},
+  options: { commands?: BackgroundTaskInfo[]; herded?: boolean; hostOnline?: boolean } = {},
 ) {
   const emitted: Array<{ sessionId: string; data: TakodeTurnStalledEventData }> = [];
   sweepTurnStallAlerts(sessions, now, {
     herdedBy: () => (options.herded === false ? undefined : "leader"),
+    hostOnline: () => options.hostOnline !== false,
     commands: () => options.commands ?? [],
     emit: (sessionId, data) => emitted.push({ sessionId, data }),
   });
   return emitted;
 }
 
-function assistantWithTool(id: string, name: string): BrowserIncomingMessage {
+function assistantWithTool(id: string, name: string, input: Record<string, unknown> = {}): BrowserIncomingMessage {
   return {
     type: "assistant",
     message: {
@@ -48,7 +49,7 @@ function assistantWithTool(id: string, name: string): BrowserIncomingMessage {
       type: "message",
       role: "assistant",
       model: "model",
-      content: [{ type: "tool_use", id, name, input: {} }],
+      content: [{ type: "tool_use", id, name, input }],
       stop_reason: null,
       usage: { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 },
     },
@@ -59,7 +60,8 @@ function assistantWithTool(id: string, name: string): BrowserIncomingMessage {
 describe("noteTurnProgress", () => {
   // Model messages (sub-agents' too) and finished tool calls move the clock;
   // heartbeats, retry notices, tool-progress ticks and stream deltas do not, so a
-  // request that hangs or is retried over and over still looks stalled.
+  // request that hangs or is retried over and over still looks stalled. Streamed
+  // output is kept apart, only to tell the leader a long answer may be coming.
   it("counts model messages and finished tool calls only", () => {
     const target = session();
     for (const msg of [
@@ -71,6 +73,7 @@ describe("noteTurnProgress", () => {
       noteTurnProgress(target, msg, START + MIN);
     }
     expect(target.lastTurnProgressAt).toBeUndefined();
+    expect(target.lastModelOutputAt).toBe(START + MIN);
     noteTurnProgress(target, assistantWithTool("a", "Bash"), START + 2 * MIN);
     expect(target.lastTurnProgressAt).toBe(START + 2 * MIN);
     noteTurnProgress(target, { type: "tool_result_preview", previews: [] }, START + 3 * MIN);
@@ -98,11 +101,18 @@ describe("sweepTurnStallAlerts", () => {
     expect(second.map((event) => event.data.lastProgressAt)).toEqual([START + 40 * MIN]);
   });
 
-  // The turn's running tool calls are named oldest first, so the leader can tell
-  // a hung command from a model that stopped answering.
+  // The turn's running tool calls are named oldest first, with their description
+  // or the start of their command, so the leader can tell a hung command or a
+  // deliberate wait loop from a model that stopped answering.
   it("names the tool calls still running", () => {
     const worker = session({
-      messageHistory: [assistantWithTool("t-old", "Bash"), assistantWithTool("t-new", "Agent")],
+      messageHistory: [
+        assistantWithTool("t-old", "Bash", {
+          command: "bash build.sh v6\n  --all",
+          description: "Build the v6 package",
+        }),
+        assistantWithTool("t-new", "Bash", { command: "until [ -f done ]; do sleep 30; done" }),
+      ],
       toolStartTimes: new Map([
         ["t-new", START + 5 * MIN],
         ["t-old", START + MIN],
@@ -114,31 +124,71 @@ describe("sweepTurnStallAlerts", () => {
     expect(event?.data).toEqual({
       lastProgressAt: START + 5 * MIN,
       turnStartedAt: START,
-      runningTools: ["Bash (20m)", "Agent (16m)"],
+      runningTools: ["Bash (20m): Build the v6 package", "Bash (16m): until [ -f done ]; do sleep 30; done"],
       questId: "q-9",
     });
   });
 
   // Not every quiet turn is a stall: an idle session, one nobody herds, one
-  // waiting for a permission answer or for the network, are all left alone.
-  it("skips idle, unherded, permission-waiting and network-waiting sessions", () => {
+  // waiting for a permission answer, for the network, for its offline host or for
+  // a compaction, are all left alone.
+  it("skips idle, unherded and waiting sessions", () => {
     const late = START + 60 * MIN;
     expect(sweep([session({ isGenerating: false })], late)).toEqual([]);
     expect(sweep([session()], late, { herded: false })).toEqual([]);
+    expect(sweep([session()], late, { hostOnline: false })).toEqual([]);
     expect(sweep([session({ pendingPermissions: new Map([["p", {}]]) })], late)).toEqual([]);
     expect(sweep([session({ state: { claude_network_wait: { since: START } } })], late)).toEqual([]);
+    expect(sweep([session({ state: { is_compacting: true } })], late)).toEqual([]);
+  });
+
+  // A worker waits 40 minutes on a permission prompt while the user is away. When
+  // it is answered, the turn is healthy again: its 15 minutes start from the end
+  // of the wait instead of reporting the whole wait as a stall.
+  it("starts the 15 minutes again when a wait ends", () => {
+    const worker = session({ pendingPermissions: new Map([["p", {}]]) });
+    expect(sweep([worker], START + 40 * MIN)).toEqual([]);
+    (worker.pendingPermissions as Map<string, unknown>).clear();
+    expect(sweep([worker], START + 40 * MIN + 30_000)).toEqual([]);
+    expect(sweep([worker], START + 54 * MIN)).toEqual([]);
+    expect(sweep([worker], START + 55 * MIN)).toHaveLength(1);
+  });
+
+  // Streamed output after the last progress is reported as detail: the leader can
+  // tell a long answer being written from a request that went silent.
+  it("reports when the model last streamed output", () => {
+    const worker = session({ lastModelOutputAt: START + 14 * MIN });
+    const [event] = sweep([worker], START + 15 * MIN);
+    expect(event?.data.lastModelOutputAt).toBe(START + 14 * MIN);
+  });
+
+  // A turn whose sweep throws (an odd history entry, say) must not stop the others.
+  it("keeps checking other sessions when one fails", () => {
+    const broken = session({ id: "broken", toolStartTimes: new Map([["t", START]]) });
+    Object.defineProperty(broken, "messageHistory", {
+      get() {
+        throw new Error("bad history");
+      },
+    });
+    const emitted = sweep([broken, session()], START + 20 * MIN);
+    expect(emitted.map((event) => event.sessionId)).toEqual(["worker"]);
   });
 
   // A foreground `takode exec` build that keeps printing is progress; one the
-  // session said would take an hour (--notify-after) is a wait until then. A
-  // command left from an earlier turn says nothing about this one.
-  it("counts this turn's command output and declared run times", () => {
+  // session said would take an hour (--notify-after) is a wait until then. Both
+  // count only while one of the turn's tool calls runs, so a chatty background
+  // build cannot hide a hung model request. A command left from an earlier turn
+  // says nothing about this one.
+  it("counts this turn's command output and declared run times while a tool call runs", () => {
     const now = START + 30 * MIN;
+    const inTool = () => session({ toolStartTimes: new Map([["t", START + MIN]]) });
     const printing = { taskId: "x-1", description: "build", startedAt: START + MIN, activeAt: now - MIN };
-    expect(sweep([session()], now, { commands: [printing] })).toEqual([]);
+    expect(sweep([inTool()], now, { commands: [printing] })).toEqual([]);
+    expect(sweep([session()], now, { commands: [printing] })).toHaveLength(1);
 
     const declared = { taskId: "x-2", description: "eval", startedAt: START + MIN, expectedMs: 60 * MIN };
-    expect(sweep([session()], now, { commands: [declared] })).toEqual([]);
+    expect(sweep([inTool()], now, { commands: [declared] })).toEqual([]);
+    expect(sweep([session()], now, { commands: [declared] })).toHaveLength(1);
 
     const earlier = {
       taskId: "x-3",
@@ -147,7 +197,7 @@ describe("sweepTurnStallAlerts", () => {
       activeAt: now,
       expectedMs: 600 * MIN,
     };
-    expect(sweep([session()], now, { commands: [earlier] })).toHaveLength(1);
+    expect(sweep([inTool()], now, { commands: [earlier] })).toHaveLength(1);
   });
 
   // A Codex worker waiting on its native sub-agents is busy while they work.
