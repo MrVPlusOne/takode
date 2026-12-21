@@ -560,56 +560,6 @@ describe("Sidebar herd tree behavior", { timeout: 10000 }, () => {
     expect(source.lastReadAt).toBe(300);
   });
 
-  it("places group sortables in the group context and updates group order on group drag", async () => {
-    mockState = createMockState({
-      sessions: new Map([
-        ["alpha-session", makeSession("alpha-session", { model: "alpha-model" })],
-        ["beta-session", makeSession("beta-session", { model: "beta-model" })],
-      ]),
-      sdkSessions: [
-        makeSdkSession("alpha-session", { name: "Alpha Session", sessionNum: 71, createdAt: 100 }),
-        makeSdkSession("beta-session", { name: "Beta Session", sessionNum: 72, createdAt: 200 }),
-      ],
-      sessionNames: new Map([
-        ["alpha-session", "Alpha Session"],
-        ["beta-session", "Beta Session"],
-      ]),
-      treeGroups: [
-        { id: "alpha", name: "Alpha Space" },
-        { id: "beta", name: "Beta Space" },
-      ],
-      treeAssignments: new Map([
-        ["alpha-session", "alpha"],
-        ["beta-session", "beta"],
-      ]),
-    });
-
-    render(<Sidebar />);
-
-    expect(dndKitMockState.dndContexts).toHaveLength(1);
-    expect(dndKitMockState.invalidSortableIds).toEqual([]);
-
-    await act(async () => {
-      dndKitMockState.dndContexts[0]!.onDragEnd?.({ active: { id: "beta" }, over: { id: "alpha" } });
-    });
-
-    await waitFor(() => {
-      expect(mockApi.updateTreeGroups).toHaveBeenCalledWith({
-        groups: [
-          { id: "default", name: "Default" },
-          { id: "beta", name: "Beta Space" },
-          { id: "alpha", name: "Alpha Space" },
-        ],
-        assignments: {
-          "alpha-session": "alpha",
-          "beta-session": "beta",
-        },
-      });
-    });
-    expect(mockApi.assignSessionToTreeGroup).not.toHaveBeenCalled();
-    expect(mockApi.updateTreeNodeOrder).not.toHaveBeenCalled();
-  });
-
   it("hovering a herded worker highlights its leader and shows leader info in hover card", async () => {
     const leaderSessionId = "leader-1";
     const workerSessionId = "worker-1";
@@ -884,59 +834,6 @@ describe("Sidebar herd tree behavior", { timeout: 10000 }, () => {
       expect(mockApi.refreshSessionGitStatus).toHaveBeenCalledWith("worker-refresh", { force: false });
     });
   });
-
-  it("tree view keeps workers in their leader's assigned group across projects", () => {
-    mockState = createMockState({
-      sessions: new Map([
-        ["leader-cross-project", makeSession("leader-cross-project", { cwd: "/home/user/project-leader" })],
-        ["leader-peer", makeSession("leader-peer", { cwd: "/home/user/project-leader" })],
-        ["worker-cross-project", makeSession("worker-cross-project", { cwd: "/home/user/project-worker" })],
-      ]),
-      sdkSessions: [
-        makeSdkSession("leader-cross-project", {
-          name: "Cross Project Leader",
-          cwd: "/home/user/project-leader",
-          isOrchestrator: true,
-          sessionNum: 51,
-          createdAt: 100,
-        }),
-        makeSdkSession("leader-peer", {
-          name: "Newer Leader-Project Peer",
-          cwd: "/home/user/project-leader",
-          sessionNum: 52,
-          createdAt: 300,
-        }),
-        makeSdkSession("worker-cross-project", {
-          name: "Cross Project Worker",
-          cwd: "/home/user/project-worker",
-          herdedBy: "leader-cross-project",
-          sessionNum: 53,
-          createdAt: 400,
-        }),
-      ],
-      sessionNames: new Map([
-        ["leader-cross-project", "Cross Project Leader"],
-        ["leader-peer", "Newer Leader-Project Peer"],
-        ["worker-cross-project", "Cross Project Worker"],
-      ]),
-      treeGroups: [
-        { id: "alpha", name: "Alpha" },
-        { id: "beta", name: "Beta" },
-      ],
-      treeAssignments: new Map([
-        ["leader-cross-project", "alpha"],
-        ["leader-peer", "alpha"],
-        ["worker-cross-project", "beta"],
-      ]),
-      expandedHerdNodes: new Set(["leader-cross-project"]),
-    });
-
-    render(<Sidebar />);
-
-    const workerButton = screen.getByText("Cross Project Worker").closest("button")!;
-    const betaHeader = screen.getByText("Beta");
-    expect(workerButton.compareDocumentPosition(betaHeader) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
 });
 
 describe("Sidebar Recent view", { timeout: 10000 }, () => {
@@ -1004,9 +901,11 @@ describe("Sidebar Recent view", { timeout: 10000 }, () => {
     mockState = recentViewState();
     render(<Sidebar />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Spaces" }));
-    expect(mockState.setSidebarViewMode).toHaveBeenCalledWith("spaces");
-    // The third view lists every leader's threads (rendered in SidebarThreadsMode's own tests).
+    // Two views since the Spaces view was retired (Dec 20): Sessions (the by-recency list) and
+    // Threads, which lists every leader's threads (rendered in SidebarThreadsMode's own tests).
+    expect(screen.queryByRole("button", { name: "Spaces" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
+    expect(mockState.setSidebarViewMode).toHaveBeenCalledWith("recent");
     fireEvent.click(screen.getByRole("button", { name: "Threads" }));
     expect(mockState.setSidebarViewMode).toHaveBeenCalledWith("threads");
   });

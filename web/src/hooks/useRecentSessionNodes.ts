@@ -4,7 +4,7 @@ import { useStore } from "../store.js";
 import { buildSidebarVisibleSessions } from "../utils/sidebar-visible-sessions.js";
 
 /**
- * Every session card, newest interaction first, as the sessions panel's Recent and Threads views
+ * Every session card, newest interaction first, as the sessions panel's Sessions and Threads views
  * list them: the Threads list's leaders outside the panel (the attention count's card, a leader's Home).
  */
 export function useRecentSessionNodes() {
@@ -14,11 +14,9 @@ export function useRecentSessionNodes() {
       treeGroups: s.treeGroups,
       treeAssignments: s.treeAssignments,
       treeNodeOrder: s.treeNodeOrder,
-      collapsedTreeGroups: s.collapsedTreeGroups,
       expandedHerdNodes: s.expandedHerdNodes,
       sessionAttention: s.sessionAttention,
-      sessionSortMode: s.sessionSortMode,
     })),
   );
-  return useMemo(() => buildSidebarVisibleSessions({ ...source, sidebarViewMode: "threads" }).recentNodes, [source]);
+  return useMemo(() => buildSidebarVisibleSessions(source).recentNodes, [source]);
 }

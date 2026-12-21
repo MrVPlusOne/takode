@@ -169,7 +169,7 @@ describe("settings routes", () => {
   });
 
   it("keeps one sidebar view for every browser and rejects unknown views", async () => {
-    // The Spaces/Recent choice is a single server-side setting, so every browser reads the same view.
+    // The Leaders/Threads choice is a single server-side setting, so every browser reads the same view.
     const app = createApp();
     const put = (sidebarViewMode: unknown) =>
       app.request("/api/settings", {
@@ -178,7 +178,7 @@ describe("settings routes", () => {
         body: JSON.stringify({ sidebarViewMode }),
       });
 
-    expect((await (await app.request("/api/settings")).json()).sidebarViewMode).toBe("spaces");
+    expect((await (await app.request("/api/settings")).json()).sidebarViewMode).toBe("recent");
     const ok = await put("recent");
     expect(ok.status).toBe(200);
     expect((await ok.json()).sidebarViewMode).toBe("recent");
@@ -191,6 +191,8 @@ describe("settings routes", () => {
     // The Threads view lists every leader's threads; the retired Topics view is refused.
     expect((await (await put("threads")).json()).sidebarViewMode).toBe("threads");
     expect((await put("topics")).status).toBe(400);
+    // So is the retired Spaces view (Dec 20).
+    expect((await put("spaces")).status).toBe(400);
     expect(getSettings().sidebarViewMode).toBe("threads");
   });
 

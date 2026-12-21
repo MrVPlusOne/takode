@@ -1,16 +1,6 @@
 import { useState, useEffect, useCallback, useRef, useMemo, type CSSProperties } from "react";
 import { hasUnreadSessionAttention } from "../utils/session-attention-status.js";
 import {
-  DndContext,
-  closestCenter,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-  type Modifier,
-} from "@dnd-kit/core";
-import { SortableContext, verticalListSortingStrategy, arrayMove } from "@dnd-kit/sortable";
-import {
   hydrateChatDisplaySettingsFromServer,
   hydrateShortcutSettingsFromServer,
   useStore,
@@ -33,8 +23,6 @@ import { bootstrapServerId, scopedGetItem } from "../utils/scoped-storage.js";
 import { useRememberedFold } from "../utils/remembered-folds.js";
 import { SidebarViewSwitch, useCompactWhenCrowded } from "./SidebarViewSwitch.js";
 import { ThreadsCountButton } from "./AttentionCount.js";
-import { TreeViewGroup } from "./TreeViewGroup.js";
-import { SortableTreeGroup } from "./SortableTreeGroup.js";
 import { SessionItem } from "./SessionItem.js";
 import { ArchivedSessionSection, type CommonSessionItemProps } from "./ArchivedSessionSection.js";
 import { useStableCallbacks } from "../hooks/useStableCallbacks.js";
@@ -71,20 +59,9 @@ import {
   getHerdGroupLeaderId,
   type HerdGroupBadgeTheme,
 } from "../utils/herd-group-theme.js";
-import {
-  DEFAULT_GROUP_VISIBLE_SESSION_LIMIT,
-  readSidebarGroupVisibleLimits,
-  writeSidebarGroupVisibleLimits,
-} from "../utils/sidebar-group-overflow.js";
 import { getShortcutTitle } from "../shortcuts.js";
 import { useArchivedSessionPaging } from "../hooks/useArchivedSessionPaging.js";
 import { TodoDueBadge } from "./TodoDueBadge.js";
-
-/** Restrict drag movement to vertical axis only. */
-const restrictToVerticalAxis: Modifier = ({ transform }) => ({
-  ...transform,
-  x: 0,
-});
 
 /**
  * The sessions panel. `titleRow` is off while the desktop panel is unlocked and dropped down
@@ -102,7 +79,6 @@ export function Sidebar({
   // Folded by default; opened, it stays open across reloads (and loads its first page then).
   const [archivedFolded, toggleArchivedFold] = useRememberedFold("sidebar:archived", true);
   const showArchived = !archivedFolded;
-  const [mobileReorderHandleActive, setMobileReorderHandleActive] = useState(false);
   const [contextMenu, setContextMenu] = useState<{ sessionId: string; x: number; y: number } | null>(null);
   const [hoveredSession, setHoveredSession] = useState<{ sessionId: string; rect: DOMRect } | null>(null);
   const [hash, setHash] = useState(() => (typeof window !== "undefined" ? window.location.hash : ""));
@@ -115,36 +91,19 @@ export function Sidebar({
   const sessionTaskHistory = useStore((s) => s.sessionTaskHistory);
   const sessionAttention = useStore((s) => s.sessionAttention);
   const sessionNotifications = useStore((s) => s.sessionNotifications);
-  const reorderMode = useStore((s) => s.reorderMode);
-  const setReorderMode = useStore((s) => s.setReorderMode);
-  const sessionSortMode = useStore((s) => s.sessionSortMode);
-  const setSessionSortMode = useStore((s) => s.setSessionSortMode);
   const sidebarViewMode = useStore((s) => s.sidebarViewMode);
   const viewRowRef = useRef<HTMLDivElement>(null);
   const viewSwitchCompact = useCompactWhenCrowded(viewRowRef);
   const setSidebarViewMode = useStore((s) => s.setSidebarViewMode);
   const threadsView = sidebarViewMode === "threads";
-  // The Threads view lists every leader's threads, and the other sessions as Recent does.
-  const recentView = sidebarViewMode === "recent" || threadsView;
   const treeGroups = useStore((s) => s.treeGroups);
   const treeAssignments = useStore((s) => s.treeAssignments);
-  const collapsedTreeGroups = useStore((s) => s.collapsedTreeGroups);
-  const toggleTreeGroupCollapse = useStore((s) => s.toggleTreeGroupCollapse);
-  const collapsedTreeNodes = useStore((s) => s.collapsedTreeNodes);
-  const toggleTreeNodeCollapse = useStore((s) => s.toggleTreeNodeCollapse);
   const expandedHerdNodes = useStore((s) => s.expandedHerdNodes);
   const treeNodeOrder = useStore((s) => s.treeNodeOrder);
   const pendingSessions = useStore((s) => s.pendingSessions);
   const serverName = useStore((s) => s.serverName);
   const setServerName = useStore((s) => s.setServerName);
   const shortcutSettings = useStore((s) => s.shortcutSettings);
-  const [bulkSelectionGroupId, setBulkSelectionGroupId] = useState<string | null>(null);
-  const [bulkSelectedSessionIds, setBulkSelectedSessionIds] = useState<Set<string>>(new Set());
-  const [bulkTargetGroupId, setBulkTargetGroupId] = useState("");
-  const [bulkAssigning, setBulkAssigning] = useState(false);
-  const [bulkSourceMenuOpen, setBulkSourceMenuOpen] = useState(false);
-  const [expandedOverflowGroups, setExpandedOverflowGroups] = useState<Set<string>>(new Set());
-  const [groupVisibleLimits, setGroupVisibleLimits] = useState<Map<string, number>>(new Map());
   const sessionScrollerRef = useRef<HTMLDivElement>(null);
   const {
     archivedSessionPage,
@@ -188,13 +147,6 @@ export function Sidebar({
     confirmArchiveHerdMembers,
     cancelArchive,
   } = sessionActions;
-
-  const nextAutoGroupName = useCallback(() => {
-    const existing = new Set(treeGroups.map((g) => g.name));
-    let n = 1;
-    while (existing.has(`Session Space ${n}`)) n++;
-    return `Session Space ${n}`;
-  }, [treeGroups]);
 
   // Refresh sidebar session snapshots. The fixed 5s poll is existing behavior;
   // focus/pageshow only adds a stale-gated one-shot for mobile/background restores.
@@ -278,7 +230,6 @@ export function Sidebar({
             const sessionId = scopedGetItem("cc-current-session");
             store.setCurrentSession(sessionId);
           }
-          setGroupVisibleLimits(readSidebarGroupVisibleLimits());
         }
         hydrateShortcutSettingsFromServer(s).catch((err) => {
           console.warn("[sidebar] shortcut settings hydration failed:", err);
@@ -305,29 +256,6 @@ export function Sidebar({
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
 
-  useEffect(() => {
-    if (!mobileReorderHandleActive) return;
-
-    const clearHandleState = () => setMobileReorderHandleActive(false);
-    window.addEventListener("pointerup", clearHandleState);
-    window.addEventListener("pointercancel", clearHandleState);
-    window.addEventListener("touchend", clearHandleState);
-    window.addEventListener("touchcancel", clearHandleState);
-
-    return () => {
-      window.removeEventListener("pointerup", clearHandleState);
-      window.removeEventListener("pointercancel", clearHandleState);
-      window.removeEventListener("touchend", clearHandleState);
-      window.removeEventListener("touchcancel", clearHandleState);
-    };
-  }, [mobileReorderHandleActive]);
-
-  useEffect(() => {
-    if (!reorderMode && mobileReorderHandleActive) {
-      setMobileReorderHandleActive(false);
-    }
-  }, [mobileReorderHandleActive, reorderMode]);
-
   function handleSelectSession(sessionId: string) {
     setContextMenu(null);
     api.markSessionRead?.(sessionId, { mode: "session-view" }).catch(() => {});
@@ -352,73 +280,6 @@ export function Sidebar({
       useStore.getState().setSidebarOpen(false);
     }
   }
-
-  function handleCreateTreeGroup() {
-    api
-      .createTreeGroup(nextAutoGroupName())
-      .then(() => refreshTreeGroups())
-      .catch(console.error);
-  }
-
-  const startBulkSelection = useCallback(
-    (groupId: string, _sessionIds?: string[]) => {
-      if (collapsedTreeGroups.has(groupId)) {
-        toggleTreeGroupCollapse(groupId);
-      }
-      setBulkSourceMenuOpen(false);
-      setBulkSelectionGroupId(groupId);
-      setBulkSelectedSessionIds(new Set());
-      const firstTarget = treeGroups.find((group) => group.id !== groupId)?.id || "";
-      setBulkTargetGroupId(firstTarget);
-    },
-    [collapsedTreeGroups, toggleTreeGroupCollapse, treeGroups],
-  );
-
-  const cancelBulkSelection = useCallback(() => {
-    setBulkSelectionGroupId(null);
-    setBulkSelectedSessionIds(new Set());
-    setBulkTargetGroupId("");
-    setBulkAssigning(false);
-  }, []);
-
-  const toggleBulkSession = useCallback((sessionId: string) => {
-    setBulkSelectedSessionIds((current) => {
-      const next = new Set(current);
-      if (next.has(sessionId)) next.delete(sessionId);
-      else next.add(sessionId);
-      return next;
-    });
-  }, []);
-
-  const toggleBulkSelectAll = useCallback((sessionIds: string[]) => {
-    setBulkSelectedSessionIds((current) => {
-      const allSelected = sessionIds.length > 0 && sessionIds.every((sessionId) => current.has(sessionId));
-      return allSelected ? new Set() : new Set(sessionIds);
-    });
-  }, []);
-
-  const createGroupForBulkAssignment = useCallback(async () => {
-    try {
-      const created = await api.createTreeGroup(nextAutoGroupName());
-      await refreshTreeGroups();
-      setBulkTargetGroupId(created.group.id);
-    } catch (err) {
-      console.warn("[sidebar] failed to create bulk target Session Space:", err);
-    }
-  }, [nextAutoGroupName, refreshTreeGroups]);
-
-  const applyBulkAssignment = useCallback(async () => {
-    if (!bulkSelectionGroupId || bulkSelectedSessionIds.size === 0 || !bulkTargetGroupId) return;
-    setBulkAssigning(true);
-    try {
-      await api.assignSessionsToTreeGroup([...bulkSelectedSessionIds], bulkTargetGroupId);
-      await refreshTreeGroups();
-      cancelBulkSelection();
-    } catch (err) {
-      console.warn("[sidebar] failed to bulk assign sessions:", err);
-      setBulkAssigning(false);
-    }
-  }, [bulkSelectedSessionIds, bulkSelectionGroupId, bulkTargetGroupId, cancelBulkSelection, refreshTreeGroups]);
 
   useEffect(() => {
     if (editingSessionId && editInputRef.current) {
@@ -493,15 +354,6 @@ export function Sidebar({
     window.setTimeout(() => void refreshSessionListNow(true), 1500);
   }
 
-  function switchSidebarView(mode: "spaces" | "recent" | "threads") {
-    if (mode !== "spaces") {
-      cancelBulkSelection();
-      setBulkSourceMenuOpen(false);
-      setReorderMode(false);
-    }
-    setSidebarViewMode(mode);
-  }
-
   useEffect(() => {
     if (showArchived && !archivedSessionPage.loaded && !archivedSessionPage.loading)
       void loadArchivedSessionsPage({ reset: true });
@@ -524,23 +376,10 @@ export function Sidebar({
         treeGroups,
         treeAssignments,
         treeNodeOrder,
-        collapsedTreeGroups,
         expandedHerdNodes,
         sessionAttention,
-        sessionSortMode,
-        sidebarViewMode,
       }),
-    [
-      sdkSessions,
-      treeGroups,
-      treeAssignments,
-      treeNodeOrder,
-      sessionAttention,
-      collapsedTreeGroups,
-      expandedHerdNodes,
-      sessionSortMode,
-      sidebarViewMode,
-    ],
+    [sdkSessions, treeGroups, treeAssignments, treeNodeOrder, sessionAttention, expandedHerdNodes],
   );
 
   const threadsData = useThreadsModeData(recentNodes, threadsView);
@@ -565,108 +404,6 @@ export function Sidebar({
   }, [archivedSessionPage.ids, archivedSessions]);
   const [cronFolded, toggleCronFold] = useRememberedFold("sidebar:scheduled");
   const showCronSessions = !cronFolded;
-  const treeGroupIds = useMemo(() => treeViewGroups.map((g) => g.id), [treeViewGroups]);
-  const treePointerSensor = useSensor(PointerSensor, { activationConstraint: { distance: 8 } });
-  const treeSensors = useSensors(treePointerSensor);
-  const handleTreeGroupDragEnd = useCallback(
-    (event: DragEndEvent) => {
-      const { active, over } = event;
-      if (!over || active.id === over.id) return;
-
-      const oldIndex = treeGroupIds.indexOf(active.id as string);
-      const newIndex = treeGroupIds.indexOf(over.id as string);
-      if (oldIndex === -1 || newIndex === -1) return;
-
-      const reordered = arrayMove(treeViewGroups, oldIndex, newIndex);
-      const state = {
-        groups: reordered.map((g) => ({ id: g.id, name: g.name })),
-        assignments: Object.fromEntries(treeAssignments),
-      };
-      api.updateTreeGroups(state).catch((err) => {
-        console.warn("[sidebar] failed to update tree group order:", err);
-      });
-    },
-    [treeGroupIds, treeViewGroups, treeAssignments],
-  );
-
-  const toggleGroupOverflow = useCallback((groupId: string) => {
-    setExpandedOverflowGroups((current) => {
-      const next = new Set(current);
-      if (next.has(groupId)) next.delete(groupId);
-      else next.add(groupId);
-      return next;
-    });
-  }, []);
-
-  const setGroupVisibleLimit = useCallback((groupId: string, limit: number) => {
-    setGroupVisibleLimits((current) => {
-      const next = new Map(current);
-      if (limit === DEFAULT_GROUP_VISIBLE_SESSION_LIMIT) next.delete(groupId);
-      else next.set(groupId, limit);
-      writeSidebarGroupVisibleLimits(next);
-      return next;
-    });
-    setExpandedOverflowGroups((current) => {
-      if (!current.has(groupId)) return current;
-      const next = new Set(current);
-      next.delete(groupId);
-      return next;
-    });
-  }, []);
-
-  // Session-level DnD for cross-group moves in tree view.
-  // Maps each root session ID to its group so we can detect cross-group drops.
-  const sessionToGroupMap = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const g of treeViewGroups) {
-      for (const n of g.nodes) map.set(n.leader.id, g.id);
-    }
-    return map;
-  }, [treeViewGroups]);
-  const handleTreeSessionDragEnd = useCallback(
-    (event: DragEndEvent) => {
-      const { active, over } = event;
-      if (!over || active.id === over.id) return;
-      const activeId = active.id as string;
-      const overId = over.id as string;
-      const sourceGroup = sessionToGroupMap.get(activeId);
-      const targetGroup = sessionToGroupMap.get(overId);
-      if (!sourceGroup || !targetGroup) return;
-      if (sourceGroup !== targetGroup) {
-        api.assignSessionToTreeGroup(activeId, targetGroup).catch(console.error);
-      } else {
-        const group = treeViewGroups.find((g) => g.id === sourceGroup);
-        if (!group) return;
-        const nodeIds = group.nodes.map((n) => n.leader.id);
-        const oldIndex = nodeIds.indexOf(activeId);
-        const newIndex = nodeIds.indexOf(overId);
-        if (oldIndex === -1 || newIndex === -1) return;
-        const newOrder = arrayMove(nodeIds, oldIndex, newIndex);
-        api.updateTreeNodeOrder(sourceGroup, newOrder).catch(console.error);
-      }
-    },
-    [sessionToGroupMap, treeViewGroups],
-  );
-  const handleTreeDragEnd = useCallback(
-    (event: DragEndEvent) => {
-      const { active, over } = event;
-      if (!over || active.id === over.id) return;
-
-      const activeId = active.id as string;
-      const overId = over.id as string;
-      const activeIsGroup = treeGroupIds.includes(activeId);
-      const overIsGroup = treeGroupIds.includes(overId);
-
-      if (activeIsGroup || overIsGroup) {
-        if (activeIsGroup && overIsGroup) handleTreeGroupDragEnd(event);
-        return;
-      }
-
-      handleTreeSessionDragEnd(event);
-    },
-    [handleTreeGroupDragEnd, handleTreeSessionDragEnd, treeGroupIds],
-  );
-
   const highlightedSidebarSessionId = currentSessionId;
   const highlightedSidebarSelector = highlightedSidebarSessionId
     ? `button[data-session-id='${highlightedSidebarSessionId}'][data-active-session='true']`
@@ -681,11 +418,6 @@ export function Sidebar({
     highlightedRow.scrollIntoView({ block: "nearest" });
   }, [highlightedSidebarSessionId, highlightedSidebarSelector]);
 
-  const showSortControls = activeSessions.length > 1;
-  const bulkSourceGroups = treeViewGroups.filter((group) => group.nodes.length > 0);
-  const activeBulkSourceGroup = bulkSelectionGroupId
-    ? treeViewGroups.find((group) => group.id === bulkSelectionGroupId)
-    : undefined;
   const hasNoActiveSessionRows =
     treeViewGroups.every((group) => group.nodes.length === 0) &&
     activeSessions.length === 0 &&
@@ -818,43 +550,48 @@ export function Sidebar({
 
   return (
     <aside className="w-full sm:w-[var(--split-w,260px)] h-full flex flex-col bg-cc-sidebar border-r border-cc-border">
-      <div className={`px-4 pb-3 border-b border-cc-border/60 ${titleRow ? "pt-4" : "pt-3"}`}>
-        {titleRow && (
-          <div className="mb-4">
-            <SidebarTitleRow />
+      {isDesktopLayout ? (
+        <div className={`px-4 pb-3 border-b border-cc-border/60 ${titleRow ? "pt-4" : "pt-3"}`}>
+          {titleRow && (
+            <div className="mb-4">
+              <SidebarTitleRow />
+            </div>
+          )}
+          <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <SidebarGlobalSearch onOpenUniversalSearch={onOpenUniversalSearch} closePanelOnOpen={false} />
+            </div>
+            <SidebarLockToggle />
           </div>
-        )}
-        <div className="flex items-center gap-2">
-          <div className="min-w-0 flex-1">
-            <SidebarGlobalSearch onOpenUniversalSearch={onOpenUniversalSearch} closePanelOnOpen={!isDesktopLayout} />
-          </div>
-          {isDesktopLayout && <SidebarLockToggle />}
         </div>
-      </div>
+      ) : (
+        // On the phone logo, search and close share one row, so the list gets the height.
+        <div className="px-4 py-3 border-b border-cc-border/60">
+          <SidebarTitleRow
+            search={<SidebarGlobalSearch onOpenUniversalSearch={onOpenUniversalSearch} closePanelOnOpen tall />}
+          />
+        </div>
+      )}
 
       <div
         ref={sessionScrollerRef}
         data-testid="sidebar-session-scroller"
         className={`flex-1 px-2 pb-2 overflow-x-hidden ${
           // The Threads view's groups scroll on their own, so the panel itself doesn't.
-          threadsView
-            ? "flex min-h-0 flex-col overflow-y-hidden"
-            : mobileReorderHandleActive
-              ? "overflow-y-hidden overscroll-none"
-              : "overflow-y-auto"
+          threadsView ? "flex min-h-0 flex-col overflow-y-hidden" : "overflow-y-auto"
         }`}
-        style={{
-          touchAction: mobileReorderHandleActive ? "none" : "pan-y",
-          overscrollBehaviorX: "none",
-        }}
+        style={{ touchAction: "pan-y", overscrollBehaviorX: "none" }}
       >
         {allSessionList.length > 0 && (
           <div ref={viewRowRef} className="px-2 pt-2 pb-1.5 flex shrink-0 items-center gap-1">
-            <SidebarViewSwitch mode={sidebarViewMode} compact={viewSwitchCompact} onSwitch={switchSidebarView} />
+            <SidebarViewSwitch mode={sidebarViewMode} compact={viewSwitchCompact} onSwitch={setSidebarViewMode} />
             {/* What waits on the user, whose Threads list drops over this panel's list. */}
             <ThreadsCountButton place="view-row" />
-            {recentView && <RecentSpacesStatus spaces={treeViewGroups} hideUnread={threadsView} />}
-            {recentView && !threadsView && (
+            {/* Not in the phone's Threads view: it counts sessions, not threads, and was never pressed there. */}
+            {(isDesktopLayout || !threadsView) && (
+              <RecentSpacesStatus spaces={treeViewGroups} hideUnread={threadsView} />
+            )}
+            {!threadsView && (
               <RecentNewSessionMenuButton spaces={treeViewGroups} onCreateSession={handleCreateSessionInTreeGroup} />
             )}
             {threadsView && (
@@ -867,89 +604,6 @@ export function Sidebar({
                 }}
               />
             )}
-            {!recentView && bulkSourceGroups.length > 0 && (
-              <button
-                data-testid="sidebar-bulk-source-menu"
-                type="button"
-                onClick={() => setBulkSourceMenuOpen((open) => !open)}
-                title={
-                  activeBulkSourceGroup
-                    ? `Bulk organizing ${activeBulkSourceGroup.name} Session Space`
-                    : "Bulk organize sessions by source Session Space"
-                }
-                aria-label="Bulk organize sessions by source Session Space"
-                className={`shrink-0 h-7 px-2 inline-flex items-center justify-center rounded-md text-[10px] font-semibold transition-colors cursor-pointer ${
-                  bulkSelectionGroupId
-                    ? "bg-cc-primary/15 text-cc-primary"
-                    : "text-cc-muted hover:text-cc-fg hover:bg-cc-hover"
-                }`}
-              >
-                Bulk
-              </button>
-            )}
-            {!recentView && showSortControls && sessionSortMode !== "activity" && (
-              <button
-                data-testid="sidebar-reorder-toggle"
-                onClick={() => setReorderMode(!reorderMode)}
-                className={`sm:hidden text-[10px] font-medium px-2.5 py-1 rounded-md transition-colors cursor-pointer shrink-0 ${
-                  reorderMode ? "bg-cc-primary/10 text-cc-primary" : "text-cc-muted hover:text-cc-fg hover:bg-cc-hover"
-                }`}
-              >
-                {reorderMode ? "Done" : "Edit"}
-              </button>
-            )}
-            {!recentView && showSortControls && (
-              <button
-                data-testid="sidebar-sort-toggle"
-                onClick={() => setSessionSortMode(sessionSortMode === "created" ? "activity" : "created")}
-                title={sessionSortMode === "activity" ? "Sorted by recent interaction" : "Sorted by creation time"}
-                className={`text-[10px] font-medium px-1.5 py-1 rounded-md transition-colors cursor-pointer shrink-0 ${
-                  sessionSortMode === "activity"
-                    ? "bg-cc-primary/10 text-cc-primary"
-                    : "text-cc-muted hover:text-cc-fg hover:bg-cc-hover"
-                }`}
-              >
-                {sessionSortMode === "activity" ? (
-                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="w-3.5 h-3.5">
-                    <circle cx="8" cy="8" r="6" />
-                    <path d="M8 5v3l2 2" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                ) : (
-                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="w-3.5 h-3.5">
-                    <path d="M3 4h10M3 8h7M3 12h4" strokeLinecap="round" />
-                  </svg>
-                )}
-              </button>
-            )}
-          </div>
-        )}
-
-        {bulkSourceMenuOpen && bulkSourceGroups.length > 0 && (
-          <div className="mx-2 mb-1.5 rounded-md border border-cc-border/70 bg-cc-card/70 p-1.5 shadow-sm">
-            <div className="px-1 pb-1 text-[10px] font-medium text-cc-muted">Choose source Session Space</div>
-            <div className="space-y-1">
-              {bulkSourceGroups.map((group) => {
-                const rootSessionIds = group.nodes.map((node) => node.leader.id);
-                const sessionCount = rootSessionIds.length;
-                return (
-                  <button
-                    data-testid="sidebar-bulk-organize"
-                    key={group.id}
-                    type="button"
-                    onClick={() => startBulkSelection(group.id, rootSessionIds)}
-                    className="w-full min-w-0 rounded px-2 py-1.5 text-left text-[11px] text-cc-fg hover:bg-cc-hover transition-colors cursor-pointer"
-                    aria-label={`Bulk organize ${group.name} Session Space`}
-                  >
-                    <span className="flex items-center gap-2">
-                      <span className="min-w-0 flex-1 truncate">{group.name}</span>
-                      <span className="shrink-0 text-[10px] text-cc-muted">
-                        {sessionCount} {sessionCount === 1 ? "session" : "sessions"}
-                      </span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
           </div>
         )}
 
@@ -970,23 +624,23 @@ export function Sidebar({
                   setContextMenu(null);
                   if (!isDesktopLayout) useStore.getState().setSidebarOpen(false);
                 }}
+                pendingSessions={pendingList}
                 otherSessions={(others) => (
                   <>
-                    {pendingList}
                     <RecentSessionList
                       nodes={others}
                       currentSessionId={currentSessionId}
                       recentlyRenamed={recentlyRenamed}
                       sessionAttention={sessionSetAttention}
                       herdGroupBadgeThemes={herdGroupBadgeThemes}
-                      rowProps={{ ...sessionItemProps, reorderMode: false, isDraggable: false }}
+                      rowProps={sessionItemProps}
                     />
                     {cronSection}
                     {archivedSection}
                   </>
                 )}
               />
-            ) : recentView ? (
+            ) : (
               <>
                 {pendingList}
                 <RecentSessionList
@@ -995,82 +649,8 @@ export function Sidebar({
                   recentlyRenamed={recentlyRenamed}
                   sessionAttention={sessionSetAttention}
                   herdGroupBadgeThemes={herdGroupBadgeThemes}
-                  rowProps={{ ...sessionItemProps, reorderMode: false, isDraggable: false }}
+                  rowProps={sessionItemProps}
                 />
-                {cronSection}
-                {archivedSection}
-              </>
-            ) : (
-              <>
-                {pendingList}
-                <DndContext
-                  sensors={sessionSortMode === "activity" || bulkSelectionGroupId ? [] : treeSensors}
-                  collisionDetection={closestCenter}
-                  onDragEnd={sessionSortMode === "activity" || bulkSelectionGroupId ? undefined : handleTreeDragEnd}
-                  modifiers={[restrictToVerticalAxis]}
-                >
-                  <SortableContext items={treeGroupIds} strategy={verticalListSortingStrategy}>
-                    {treeViewGroups.map((group, i) => (
-                      <SortableTreeGroup key={group.id} id={group.id}>
-                        {({ setNodeRef, style, listeners, attributes, isDragging }) => (
-                          <div ref={setNodeRef} style={style}>
-                            <TreeViewGroup
-                              group={group}
-                              isGroupCollapsed={collapsedTreeGroups.has(group.id)}
-                              collapsedTreeNodes={collapsedTreeNodes}
-                              onToggleGroupCollapse={toggleTreeGroupCollapse}
-                              onToggleNodeCollapse={toggleTreeNodeCollapse}
-                              onCreateSession={handleCreateSessionInTreeGroup}
-                              currentSessionId={currentSessionId}
-                              recentlyRenamed={recentlyRenamed}
-                              isFirst={i === 0}
-                              groupDragging={isDragging}
-                              onMobileReorderHandleActiveChange={setMobileReorderHandleActive}
-                              groupDragHandleProps={
-                                treeViewGroups.length > 1 && sessionSortMode !== "activity" && !bulkSelectionGroupId
-                                  ? {
-                                      listeners: listeners as Record<string, unknown> | undefined,
-                                      attributes: attributes as unknown as Record<string, unknown>,
-                                    }
-                                  : undefined
-                              }
-                              visibleSessionLimit={
-                                groupVisibleLimits.get(group.id) ?? DEFAULT_GROUP_VISIBLE_SESSION_LIMIT
-                              }
-                              overflowExpanded={expandedOverflowGroups.has(group.id)}
-                              onToggleOverflow={toggleGroupOverflow}
-                              onSetVisibleSessionLimit={setGroupVisibleLimit}
-                              sessionAttention={sessionSetAttention}
-                              herdGroupBadgeThemes={herdGroupBadgeThemes}
-                              bulkSelectionActive={bulkSelectionGroupId === group.id}
-                              bulkSelectedSessionIds={bulkSelectedSessionIds}
-                              bulkTargetGroupId={bulkTargetGroupId}
-                              bulkAssigning={bulkAssigning}
-                              availableBulkTargetGroups={treeGroups.filter((candidate) => candidate.id !== group.id)}
-                              onCancelBulkSelection={cancelBulkSelection}
-                              onToggleBulkSession={toggleBulkSession}
-                              onToggleBulkSelectAll={toggleBulkSelectAll}
-                              onBulkTargetGroupChange={setBulkTargetGroupId}
-                              onApplyBulkAssignment={applyBulkAssignment}
-                              onCreateGroupForBulkAssignment={createGroupForBulkAssignment}
-                              {...sessionItemProps}
-                            />
-                          </div>
-                        )}
-                      </SortableTreeGroup>
-                    ))}
-                  </SortableContext>
-                </DndContext>
-                <button
-                  data-testid="sidebar-new-tree-group"
-                  onClick={handleCreateTreeGroup}
-                  className="w-full mt-1 px-2 py-1.5 flex items-center gap-1.5 rounded-md text-[10px] text-cc-muted hover:text-cc-fg hover:bg-cc-hover transition-colors cursor-pointer"
-                >
-                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" className="w-3 h-3">
-                    <path d="M8 3.5v9M3.5 8h9" strokeLinecap="round" />
-                  </svg>
-                  <span className="font-medium">New Session Space</span>
-                </button>
                 {cronSection}
                 {archivedSection}
               </>

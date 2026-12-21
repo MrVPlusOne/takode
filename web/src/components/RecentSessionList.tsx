@@ -5,6 +5,7 @@ import { PENDING_TREE_GROUP_ID, type TreeViewGroupData } from "../utils/tree-gro
 import type { HerdGroupBadgeTheme } from "../utils/herd-group-theme.js";
 import { useOutsidePress } from "../hooks/useOutsidePress.js";
 import { StatusCountDots } from "./SessionItem.js";
+import { SessionSpacesEditor } from "./SessionSpacesEditor.js";
 import { SessionTreeNodeCard, type SessionTreeRowProps } from "./SessionTreeNodeCard.js";
 import { TOUCH_MENU_CONTAINER_CLASS, TOUCH_MENU_ITEM_CLASS } from "./ContextMenu.js";
 
@@ -45,8 +46,8 @@ export function RecentSessionList({
 }
 
 /**
- * Status totals across every Session Space, with the per-space breakdown on
- * hover (mouse) or tap (touch).
+ * Status totals across every Session Space, with the per-space breakdown on hover (mouse) or tap
+ * (touch); a click keeps it open, where its Edit manages the spaces (`SessionSpacesEditor`).
  */
 export function RecentSpacesStatus({
   spaces,
@@ -61,6 +62,9 @@ export function RecentSpacesStatus({
 }) {
   const popover = useAnchoredPopover();
   const lastPointerType = useRef<string>("mouse");
+  // Kept open by a click, so the mouse can leave the button for the menu's controls.
+  const pinned = useRef(false);
+  if (!popover.isOpen) pinned.current = false;
   const listed = listedSpaces(spaces);
   const statusOf = (space: TreeViewGroupData) => ({ ...spaceStatus(space), ...(hideUnread ? { unread: 0 } : {}) });
   const totals = listed.reduce(
@@ -82,7 +86,7 @@ export function RecentSpacesStatus({
         ref={popover.anchorRef}
         type="button"
         data-testid="recent-spaces-status"
-        aria-label="Status by Session Space"
+        aria-label="Session Spaces"
         aria-expanded={popover.isOpen}
         onPointerDown={(e) => {
           lastPointerType.current = e.pointerType;
@@ -91,11 +95,17 @@ export function RecentSpacesStatus({
           if (e.pointerType === "mouse") popover.open();
         }}
         onPointerLeave={(e) => {
-          if (e.pointerType === "mouse") popover.close();
+          if (e.pointerType === "mouse" && !pinned.current) popover.close();
         }}
         onClick={() => {
-          // A mouse already opened it on hover; a tap toggles it.
-          if (lastPointerType.current !== "mouse") popover.toggle();
+          // A mouse already opened it on hover; its click keeps it open to manage the spaces (or
+          // closes a kept one). A tap toggles it.
+          if (lastPointerType.current !== "mouse") return popover.toggle();
+          if (pinned.current && popover.isOpen) popover.close();
+          else {
+            pinned.current = true;
+            popover.open();
+          }
         }}
         className="shrink-0 h-7 px-1.5 inline-flex items-center gap-1.5 rounded-md hover:bg-cc-hover transition-colors cursor-pointer"
       >
@@ -106,17 +116,7 @@ export function RecentSpacesStatus({
           <span className="text-[10px] text-cc-muted/60">{totalSessions}</span>
         )}
       </button>
-      {popover.render(
-        <div className="min-w-[160px] py-1" data-testid="recent-spaces-status-breakdown">
-          {listed.map((space) => (
-            <div key={space.id} className="px-2.5 py-1 flex items-center gap-2 text-[11px] text-cc-fg">
-              <span className="min-w-0 flex-1 truncate">{space.name}</span>
-              <StatusCountDots counts={statusOf(space)} />
-              <span className="text-[10px] text-cc-muted/60 shrink-0">{countSpaceSessions(space)}</span>
-            </div>
-          ))}
-        </div>,
-      )}
+      {popover.render(<SessionSpacesEditor spaces={listed} statusOf={statusOf} />)}
     </>
   );
 }
@@ -201,7 +201,13 @@ export function useAnchoredPopover() {
       position &&
       createPortal(
         <div
-          ref={panelRef}
+          ref={(element) => {
+            panelRef.current = element;
+            // Right-aligned to a trigger near the left edge (the desktop panel is narrow), a wide
+            // panel would start off screen: move it right until it fits.
+            const left = element?.getBoundingClientRect().left ?? 8;
+            if (element && left < 8) element.style.right = `${position.right - (8 - left)}px`;
+          }}
           className={`fixed z-50 bg-cc-card border border-cc-border rounded-lg shadow-lg ${TOUCH_MENU_CONTAINER_CLASS}`}
           style={{ top: position.top, right: position.right }}
         >

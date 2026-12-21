@@ -846,12 +846,8 @@ describe("Side panel collapse storage", () => {
       return originalSetItem.call(this, key, value);
     });
 
-    expect(() => useStore.getState().toggleTreeGroupCollapse("group-a")).not.toThrow();
-    expect(() => useStore.getState().toggleTreeNodeCollapse("session-a")).not.toThrow();
     expect(() => useStore.getState().toggleHerdNodeExpand("leader-a")).not.toThrow();
 
-    expect(useStore.getState().collapsedTreeGroups.has("group-a")).toBe(true);
-    expect(useStore.getState().collapsedTreeNodes.has("session-a")).toBe(true);
     expect(useStore.getState().expandedHerdNodes.has("leader-a")).toBe(true);
     expect(localStorage.getItem(REMEMBERED_FOLDS_KEY)).toBeNull();
 
@@ -860,17 +856,12 @@ describe("Side panel collapse storage", () => {
   });
 
   it("remembers the panel's folds and follows a fold made in another tab", () => {
-    useStore.getState().toggleTreeGroupCollapse("group-a");
     useStore.getState().toggleHerdNodeExpand("leader-a");
-    expect(JSON.parse(localStorage.getItem(REMEMBERED_FOLDS_KEY)!)).toEqual({
-      "space:group-a": true,
-      "workers:leader-a": false,
-    });
+    expect(JSON.parse(localStorage.getItem(REMEMBERED_FOLDS_KEY)!)).toEqual({ "workers:leader-a": false });
 
-    // Another tab folds the leader's workers again and opens the space.
-    localStorage.setItem(REMEMBERED_FOLDS_KEY, JSON.stringify({ "space:group-a": false, "workers:leader-a": true }));
+    // Another tab folds the leader's workers again.
+    localStorage.setItem(REMEMBERED_FOLDS_KEY, JSON.stringify({ "workers:leader-a": true }));
     window.dispatchEvent(new StorageEvent("storage", { key: REMEMBERED_FOLDS_KEY }));
-    expect(useStore.getState().collapsedTreeGroups.has("group-a")).toBe(false);
     expect(useStore.getState().expandedHerdNodes.has("leader-a")).toBe(false);
   });
 });

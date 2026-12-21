@@ -4,12 +4,35 @@
  * view it leaves out unread counts: they count sessions while that view's list counts threads, so a
  * leader with five unread threads showed "1" (Jiayi, Nov 23).
  */
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+const api = vi.hoisted(() => ({
+  createTreeGroup: vi.fn(async (name: string) => ({ ok: true, group: { id: "new", name } })),
+  renameTreeGroup: vi.fn(async () => ({ ok: true })),
+  deleteTreeGroup: vi.fn(async () => ({ ok: true })),
+  updateTreeGroups: vi.fn(async () => ({ ok: true })),
+  getTreeGroups: vi.fn(async () => ({ groups: [], assignments: {}, nodeOrder: {} })),
+}));
+vi.mock("../api.js", () => ({ api }));
+import { useStore } from "../store.js";
 import type { TreeViewGroupData } from "../utils/tree-grouping.js";
 import { RecentSpacesStatus } from "./RecentSessionList.js";
 
-afterEach(cleanup);
+beforeEach(() => {
+  // The menu lists the spaces in their saved order, as the store holds them.
+  useStore.setState({
+    treeGroups: [
+      { id: "default", name: "Default" },
+      { id: "takode", name: "TAKODE" },
+      { id: "acme", name: "ACME" },
+    ],
+    treeAssignments: new Map([["s1", "acme"]]),
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
 
 function space(id: string, counts: { running: number; permission: number; unread: number }): TreeViewGroupData {
   return {
@@ -57,5 +80,72 @@ describe("RecentSpacesStatus", () => {
     const breakdown = screen.getByTestId("recent-spaces-status-breakdown");
     expect(within(breakdown).queryByTestId("status-count-unread")).toBeNull();
     expect(within(breakdown).getByTestId("status-count-permission").textContent).toBe("1");
+  });
+});
+
+describe("Session Spaces menu", () => {
+  // Jiayi (Dec 20) retired the Spaces view, which held the only controls for spaces; they moved to
+  // this menu's Edit, since spaces still decide each session's memory space.
+  function openEditor() {
+    render(<RecentSpacesStatus spaces={SPACES} />);
+    tap(screen.getByTestId("recent-spaces-status"));
+    fireEvent.click(screen.getByTestId("session-spaces-edit"));
+  }
+
+  it("renames, reorders and, asked twice, deletes a space; Default keeps its name and stays", () => {
+    openEditor();
+    // Default has no name field and no delete; the others have both.
+    expect(screen.getAllByTestId("session-spaces-name")).toHaveLength(2);
+    expect(screen.getAllByTestId("session-spaces-delete")).toHaveLength(2);
+
+    const takode = screen.getAllByTestId("session-spaces-name")[0]!;
+    fireEvent.change(takode, { target: { value: "Takode work" } });
+    fireEvent.blur(takode);
+    expect(api.renameTreeGroup).toHaveBeenCalledWith("takode", "Takode work");
+
+    // ACME moves above TAKODE, the assignments sent along unchanged.
+    fireEvent.click(screen.getAllByTestId("session-spaces-up")[2]!);
+    expect(api.updateTreeGroups).toHaveBeenCalledWith({
+      groups: [
+        { id: "default", name: "Default" },
+        { id: "acme", name: "ACME" },
+        { id: "takode", name: "TAKODE" },
+      ],
+      assignments: { s1: "acme" },
+    });
+    // The first can't move up, the last can't move down.
+    expect((screen.getAllByTestId("session-spaces-up")[0] as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getAllByTestId("session-spaces-down")[2] as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(screen.getAllByTestId("session-spaces-delete")[1]!);
+    expect(api.deleteTreeGroup).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("session-spaces-delete-confirm"));
+    expect(api.deleteTreeGroup).toHaveBeenCalledWith("acme");
+  });
+
+  it("creates a space with the next free name and opens it for naming", async () => {
+    useStore.setState({
+      treeGroups: [
+        { id: "default", name: "Default" },
+        { id: "one", name: "Session Space 1" },
+      ],
+    });
+    render(<RecentSpacesStatus spaces={SPACES} />);
+    tap(screen.getByTestId("recent-spaces-status"));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("session-spaces-new"));
+    });
+    expect(api.createTreeGroup).toHaveBeenCalledWith("Session Space 2");
+    expect(screen.getByTestId("session-spaces-edit").textContent).toBe("Done");
+  });
+
+  it("stays open for a mouse once clicked, so the pointer can reach the menu", () => {
+    render(<RecentSpacesStatus spaces={SPACES} />);
+    const status = screen.getByTestId("recent-spaces-status");
+    fireEvent.pointerEnter(status, { pointerType: "mouse" });
+    fireEvent.pointerDown(status, { pointerType: "mouse" });
+    fireEvent.click(status);
+    fireEvent.pointerLeave(status, { pointerType: "mouse" });
+    expect(screen.getByTestId("recent-spaces-status-breakdown")).toBeTruthy();
   });
 });

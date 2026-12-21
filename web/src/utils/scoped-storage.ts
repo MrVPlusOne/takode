@@ -29,7 +29,6 @@ const GLOBAL_KEYS = new Set([
   "cc-folds",
   "cc-settings-collapsed",
   "cc-settings-scroll",
-  "cc-session-sort-mode",
   "cc-sidebar-locked",
   "cc-read-aloud-preferences",
   "cc-voiceback",

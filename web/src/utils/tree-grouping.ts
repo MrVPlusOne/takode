@@ -2,7 +2,6 @@ import type { SidebarSessionItem as SessionItem } from "./sidebar-session-item.j
 import type { TreeGroup } from "../types.js";
 import { deriveSessionStatus } from "../components/SessionStatusDot.js";
 import { hasUnreadSessionAttention } from "./session-attention-status.js";
-import { sessionInteractionAt, treeNodeInteractionAt } from "./recent-sessions.js";
 
 export const PENDING_TREE_GROUP_ID = "__pending_session_location__";
 const PENDING_TREE_GROUP: TreeGroup = { id: PENDING_TREE_GROUP_ID, name: "Locating..." };
@@ -28,12 +27,6 @@ export interface TreeViewGroupData {
 }
 
 // ─── Sort helpers ────────────────────────────────────────────────────────────
-
-/** Sort sessions in-place by most recent interaction (see `sessionInteractionAt`). */
-function sortByActivity(sessions: SessionItem[]): void {
-  const activityAt = (s: SessionItem) => Math.max(s.createdAt, sessionInteractionAt(s));
-  sessions.sort((a, b) => activityAt(b) - activityAt(a));
-}
 
 /** Sort sessions in-place by custom order (new sessions first), or by createdAt desc if no custom order. */
 function sortByCustomOrder(sessions: SessionItem[], customOrder?: string[]): void {
@@ -73,7 +66,6 @@ export function buildTreeViewGroups(
   treeGroups: TreeGroup[],
   treeAssignments: Map<string, string> | undefined,
   sessionAttention?: Map<string, "action" | "error" | "review" | null>,
-  sortMode?: "created" | "activity",
   treeNodeOrder?: Map<string, string[]>,
   /** Reviewer sessions, supplied separately since the Sidebar filters them out of the top-level session list. */
   reviewerSessions?: SessionItem[],
@@ -209,19 +201,13 @@ export function buildTreeViewGroups(
       sortReviewersForParent(list);
     }
 
-    // Activity order sorts whole cards after they are built; otherwise use custom order / creation.
-    if (sortMode !== "activity") sortByCustomOrder(leaders, treeNodeOrder?.get(group.id));
+    sortByCustomOrder(leaders, treeNodeOrder?.get(group.id));
 
     // Build nodes
     const nodes: TreeNode[] = [];
     for (const leader of leaders) {
       const leaderWorkers = workersByLeader.get(leader.id) || [];
-      // Sort workers by activity or creation time
-      if (sortMode === "activity") {
-        sortByActivity(leaderWorkers);
-      } else {
-        sortByCustomOrder(leaderWorkers);
-      }
+      sortByCustomOrder(leaderWorkers);
       // The leader's Scribe goes last: the user rarely opens it, unlike quest workers.
       leaderWorkers.sort((a, b) => Number(!!a.scribeFor) - Number(!!b.scribeFor));
 
@@ -249,9 +235,6 @@ export function buildTreeViewGroups(
       if (!leaderInBucket) {
         nodes.push({ leader: w, workers: [], reviewers: [] });
       }
-    }
-    if (sortMode === "activity") {
-      nodes.sort((a, b) => treeNodeInteractionAt(b) - treeNodeInteractionAt(a));
     }
 
     // Compute aggregate counters (include reviewers whose parent is in this group)

@@ -106,7 +106,6 @@ export class AppErrorBoundary extends Component<Props, State> {
     const errorContext = {
       currentSessionId,
       activeTab: state.activeTab,
-      reorderMode: state.reorderMode,
       sidebarOpen: state.sidebarOpen,
       taskPanelOpen: state.taskPanelOpen,
       sdkSessionCount: state.sdkSessions.length,

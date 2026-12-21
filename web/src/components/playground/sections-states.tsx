@@ -15,7 +15,7 @@ import type { CreationProgressEvent } from "../../types.js";
 import { MOCK_SESSION_ID, MOCK_SUBAGENT_TOOL_ITEMS, MOCK_TOOL_GROUP_ITEMS } from "./fixtures.js";
 import { PlaygroundSideColumnTabs } from "./PlaygroundSideColumnTabs.js";
 import { PlaygroundArtifactSideChatTitle } from "./PlaygroundArtifactSideChatTitle.js";
-import { PlaygroundSidebarOverflowStates, PlaygroundUniversalSearchStates } from "./search-sidebar-states.js";
+import { PlaygroundUniversalSearchStates } from "./search-sidebar-states.js";
 import { PlaygroundUserMessageNavigatorSection } from "./PlaygroundUserMessageNavigatorSection.js";
 import { PlaygroundHerdEventStates } from "./HerdEventPlaygroundStates.js";
 import { PlaygroundCompactToolActivityStates } from "./CompactToolActivityPlaygroundStates.js";
@@ -1564,7 +1564,6 @@ export function PlaygroundStateSections() {
 
       <PlaygroundUniversalSearchStates />
       <PlaygroundUserMessageNavigatorSection />
-      <PlaygroundSidebarOverflowStates />
 
       {/* ─── Folder Picker ──────────────────────────────── */}
       <Section

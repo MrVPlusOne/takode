@@ -863,3 +863,58 @@ describe("SidebarThreadsMode as the one attention list", () => {
     expect(labels().slice(0, 2)).toEqual(["Question: Ask n-1", "Question: Ask n-2"]);
   });
 });
+
+/** Renders as the phone shell does (an overlay panel under 768 px), restoring the width after. */
+function onPhone(run: () => void) {
+  const width = window.innerWidth;
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: 430 });
+  try {
+    run();
+  } finally {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+    localStorage.removeItem("cc-folds");
+  }
+}
+
+describe("SidebarThreadsMode on the phone", () => {
+  // Jiayi (Dec 20): on the phone the stacked groups left about 5.7 thread rows. The groups stay, but
+  // Leaders and Other sessions start folded, so the threads get the height; Leaders opens in place
+  // to see every leader. Sessions being created show above the threads, outside the folded group.
+  it("starts with Leaders and Other sessions folded, sessions being created above the threads", () => {
+    onPhone(() => {
+      render(
+        <SidebarThreadsMode
+          data={{ leaders: LEADERS, others: [Acme] }}
+          currentSessionId={null}
+          onOpened={() => {}}
+          pendingSessions={<div data-testid="pending-sessions" />}
+          otherSessions={() => <div data-testid="other-sessions" />}
+        />,
+      );
+      const pane = (id: string) => screen.getAllByTestId("stacked-pane").find((each) => each.dataset.pane === id)!;
+      expect(pane("threads").dataset.folded).toBe("false");
+      expect(within(pane("threads")).getByTestId("pending-sessions")).toBeTruthy();
+      expect(pane("leaders").dataset.folded).toBe("true");
+      expect(pane("sessions").dataset.folded).toBe("true");
+      expect(screen.queryByTestId("threads-mode-leader")).toBeNull();
+      expect(screen.queryByTestId("other-sessions")).toBeNull();
+      fireEvent.click(within(pane("leaders")).getByTestId("stacked-pane-header"));
+      expect(screen.getAllByTestId("threads-mode-leader")).toHaveLength(2);
+    });
+  });
+
+  it("keeps the desktop panel's stacked groups, sessions being created in Other sessions", () => {
+    render(
+      <SidebarThreadsMode
+        data={{ leaders: LEADERS, others: [] }}
+        currentSessionId={null}
+        onOpened={() => {}}
+        pendingSessions={<div data-testid="pending-sessions" />}
+        otherSessions={() => <div data-testid="other-sessions" />}
+      />,
+    );
+    const sessions = screen.getAllByTestId("stacked-pane").find((pane) => pane.dataset.pane === "sessions")!;
+    expect(within(sessions).getByTestId("pending-sessions")).toBeTruthy();
+    expect(within(sessions).getByTestId("other-sessions")).toBeTruthy();
+  });
+});

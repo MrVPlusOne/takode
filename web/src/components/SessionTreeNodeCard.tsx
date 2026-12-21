@@ -26,9 +26,6 @@ export type SessionTreeRowProps = Pick<
   | "onConfirmArchive"
   | "onConfirmArchiveHerdMembers"
   | "onCancelArchive"
-  | "reorderMode"
-  | "isDraggable"
-  | "onMobileReorderHandleActiveChange"
 >;
 
 export interface SessionTreeNodeCardProps {

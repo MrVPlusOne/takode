@@ -84,7 +84,7 @@ describe("settings-manager", () => {
       },
       editorConfig: { editor: "none" },
       sleepInhibitorDurationMinutes: 5,
-      sidebarViewMode: "spaces",
+      sidebarViewMode: "recent",
       questmasterCompactSort: { column: "updated", direction: "desc" },
       chatMessageLineHeight: 1.45,
       scenicBackground: "off",
@@ -577,6 +577,15 @@ describe("settings-manager", () => {
     expect(getSettings()).not.toHaveProperty("sidebarPinnedTopics");
   });
 
+  it("reads the retired Spaces sidebar view as the Sessions view", () => {
+    // Jiayi (Dec 20) hardly used Spaces, so it was retired and the by-recency view (stored as
+    // "recent", labelled Sessions) is what an older settings file opens on.
+    writeFileSync(settingsPath, JSON.stringify({ sidebarViewMode: "spaces" }), "utf-8");
+    _resetForTest(settingsPath);
+
+    expect(getSettings().sidebarViewMode).toBe("recent");
+  });
+
   it("saves the scenic background and reads anything unknown as Off", async () => {
     // The scenic background is an appearance choice kept on the server for every browser:
     // a saved style survives a reload, and a value no build knows (a retired or mistyped style)
@@ -862,7 +871,7 @@ describe("settings-manager", () => {
       },
       editorConfig: { editor: "none" },
       sleepInhibitorDurationMinutes: 5,
-      sidebarViewMode: "spaces",
+      sidebarViewMode: "recent",
       questmasterCompactSort: { column: "updated", direction: "desc" },
       chatMessageLineHeight: 1.45,
       scenicBackground: "off",

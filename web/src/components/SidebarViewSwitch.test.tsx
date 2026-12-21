@@ -42,7 +42,7 @@ describe("SidebarViewSwitch", () => {
     expect(dropdown.textContent).toBe("Threads");
     fireEvent.click(dropdown);
     expect(screen.getByText("Threads ✓")).toBeTruthy();
-    fireEvent.click(screen.getByText("Spaces"));
-    expect(onSwitch).toHaveBeenCalledWith("spaces");
+    fireEvent.click(screen.getByText("Sessions"));
+    expect(onSwitch).toHaveBeenCalledWith("recent");
   });
 });

@@ -28,10 +28,8 @@ describe("buildSidebarVisibleSessions", () => {
       treeGroups,
       treeAssignments: new Map(),
       treeNodeOrder: new Map(),
-      collapsedTreeGroups: new Set(),
       expandedHerdNodes: new Set(["leader"]),
       sessionAttention: new Map(),
-      sessionSortMode: "created",
     });
 
     expect(result.orderedVisibleSessionIds).toEqual(["leader", "worker"]);
@@ -45,10 +43,8 @@ describe("buildSidebarVisibleSessions", () => {
       treeGroups: [{ id: "default", name: "Default" }],
       treeAssignments: new Map(),
       treeNodeOrder: new Map(),
-      collapsedTreeGroups: new Set(),
       expandedHerdNodes: new Set(),
       sessionAttention: new Map([["leader", "review"]]),
-      sessionSortMode: "created",
     });
 
     expect(result.sessionSetAttention.get("leader")).toBe("review");
@@ -73,10 +69,8 @@ describe("buildSidebarVisibleSessions", () => {
       treeGroups: [{ id: "default", name: "Default" }],
       treeAssignments: new Map(),
       treeNodeOrder: new Map(),
-      collapsedTreeGroups: new Set(),
       expandedHerdNodes: new Set(),
       sessionAttention: new Map(),
-      sessionSortMode: "created",
     });
 
     expect(result.sessionSetAttention.get("leader")).toBeUndefined();
@@ -91,10 +85,8 @@ describe("buildSidebarVisibleSessions", () => {
       treeGroups: [{ id: "default", name: "Default" }],
       treeAssignments: new Map(),
       treeNodeOrder: new Map(),
-      collapsedTreeGroups: new Set(),
       expandedHerdNodes: new Set(),
       sessionAttention: new Map([["leader", null]]),
-      sessionSortMode: "created",
     });
 
     expect(result.sessionSetAttention.get("leader")).toBeNull();
@@ -118,10 +110,8 @@ describe("buildSidebarVisibleSessions", () => {
       treeGroups: [{ id: "default", name: "Default" }],
       treeAssignments: new Map(),
       treeNodeOrder: new Map(),
-      collapsedTreeGroups: new Set(),
       expandedHerdNodes: new Set(),
       sessionAttention: new Map([["leader", "review"]]),
-      sessionSortMode: "created",
     });
 
     expect(result.sessionSetAttention.get("leader")).toBe("review");
@@ -151,13 +141,11 @@ describe("buildSidebarVisibleSessions", () => {
       treeGroups: [{ id: "default", name: "Default" }],
       treeAssignments: new Map(),
       treeNodeOrder: new Map(),
-      collapsedTreeGroups: new Set(),
       expandedHerdNodes: new Set(),
       sessionAttention: new Map([
         ["needs-input", "action"],
         ["muted", null],
       ]),
-      sessionSortMode: "created",
     });
 
     expect(result.sessionSetAttention.get("needs-input")).toBe("action");
@@ -183,10 +171,8 @@ describe("buildSidebarVisibleSessions", () => {
       treeGroups: [{ id: "default", name: "Default" }],
       treeAssignments: new Map(),
       treeNodeOrder: new Map(),
-      collapsedTreeGroups: new Set(),
       expandedHerdNodes: new Set(),
       sessionAttention: new Map([["leader", "review"]]),
-      sessionSortMode: "created",
     });
 
     expect(result.sessionSetAttention.get("leader")).toBe("review");
@@ -223,10 +209,8 @@ describe("buildSidebarVisibleSessions", () => {
       treeGroups: [{ id: "default", name: "Default" }],
       treeAssignments: new Map(),
       treeNodeOrder: new Map(),
-      collapsedTreeGroups: new Set(),
       expandedHerdNodes: new Set(),
       sessionAttention,
-      sessionSortMode: "created",
     });
 
     expect(result.sessionSetAttention).toBe(sessionAttention);
@@ -259,7 +243,6 @@ describe("buildSidebarVisibleSessions", () => {
       collapsedTreeGroups: new Set(["b"]),
       expandedHerdNodes: new Set(["leader"]),
       sessionAttention: new Map(),
-      sessionSortMode: "created",
       sidebarViewMode: "recent",
     });
 
@@ -278,10 +261,8 @@ describe("buildSidebarVisibleSessions", () => {
       treeGroups: [{ id: "default", name: "Default" }],
       treeAssignments: new Map(),
       treeNodeOrder: new Map(),
-      collapsedTreeGroups: new Set(),
       expandedHerdNodes: new Set(),
       sessionAttention: new Map(),
-      sessionSortMode: "created",
     });
 
     expect(result.allSessionList.map((session) => session.id)).toEqual(["root"]);
@@ -294,10 +275,8 @@ describe("buildSidebarVisibleSessions", () => {
       treeGroups: [{ id: "default", name: "Default" }],
       treeAssignments: new Map(),
       treeNodeOrder: new Map(),
-      collapsedTreeGroups: new Set(),
       expandedHerdNodes: new Set(),
       sessionAttention: new Map(),
-      sessionSortMode: "created",
     });
 
     expect(result.allSessionList.map((session) => session.id)).toEqual(["root"]);
@@ -315,10 +294,8 @@ describe("buildSidebarVisibleSessions", () => {
       treeGroups: [{ id: "default", name: "Default" }],
       treeAssignments: new Map(),
       treeNodeOrder: new Map(),
-      collapsedTreeGroups: new Set(),
       expandedHerdNodes: new Set(),
       sessionAttention: new Map(),
-      sessionSortMode: "created",
     });
 
     // Archived reviewer sessions should remain reachable from their parent
@@ -342,10 +319,8 @@ describe("buildSidebarVisibleSessions", () => {
       treeGroups: [{ id: "default", name: "Default" }],
       treeAssignments: new Map(),
       treeNodeOrder: new Map(),
-      collapsedTreeGroups: new Set(),
       expandedHerdNodes: new Set(),
       sessionAttention: new Map(),
-      sessionSortMode: "created",
     });
 
     expect(result.archivedSessions[0]).toMatchObject({
@@ -369,39 +344,11 @@ describe("buildSidebarVisibleSessions", () => {
       treeGroups: [{ id: "default", name: "Default" }],
       treeAssignments: new Map(),
       treeNodeOrder: new Map([["default", ["leader", "standalone"]]]),
-      collapsedTreeGroups: new Set(),
       expandedHerdNodes: new Set(),
       sessionAttention: new Map(),
-      sessionSortMode: "created",
     });
 
     expect(result.orderedVisibleSessionIds).toEqual(["leader", "standalone"]);
-  });
-
-  it("hides an entire collapsed tree group from ordered visible rows", () => {
-    const sdkSessions: SdkSessionInfo[] = [
-      makeSdkSession("default-session", { createdAt: 2, sessionNum: 10 }),
-      makeSdkSession("quest-session", { createdAt: 1, sessionNum: 11 }),
-    ];
-
-    const result = buildSidebarVisibleSessions({
-      sdkSessions,
-      treeGroups: [
-        { id: "default", name: "Default" },
-        { id: "quest", name: "Quest" },
-      ],
-      treeAssignments: new Map([["quest-session", "quest"]]),
-      treeNodeOrder: new Map([
-        ["default", ["default-session"]],
-        ["quest", ["quest-session"]],
-      ]),
-      collapsedTreeGroups: new Set(["quest"]),
-      expandedHerdNodes: new Set(),
-      sessionAttention: new Map(),
-      sessionSortMode: "created",
-    });
-
-    expect(result.orderedVisibleSessionIds).toEqual(["default-session"]);
   });
 
   it("uses snapshot treeGroupId while tree assignments are still hydrating", () => {
@@ -423,10 +370,8 @@ describe("buildSidebarVisibleSessions", () => {
       ],
       treeAssignments: new Map(),
       treeNodeOrder: new Map(),
-      collapsedTreeGroups: new Set(),
       expandedHerdNodes: new Set(),
       sessionAttention: new Map(),
-      sessionSortMode: "created",
     });
 
     expect(result.treeViewGroups.find((group) => group.id === "default")?.nodes).toHaveLength(0);
@@ -450,10 +395,8 @@ describe("buildSidebarVisibleSessions", () => {
       treeGroups: [{ id: "default", name: "Default" }],
       treeAssignments: new Map(),
       treeNodeOrder: new Map(),
-      collapsedTreeGroups: new Set(),
       expandedHerdNodes: new Set(),
       sessionAttention: new Map(),
-      sessionSortMode: "created",
     });
 
     expect(result.allSessionList[0]).toMatchObject({
@@ -478,10 +421,8 @@ describe("buildSidebarVisibleSessions", () => {
       treeGroups: [{ id: "default", name: "Default" }],
       treeAssignments: new Map(),
       treeNodeOrder: new Map(),
-      collapsedTreeGroups: new Set(),
       expandedHerdNodes: new Set(),
       sessionAttention: new Map(),
-      sessionSortMode: "created",
     });
 
     expect(result.allSessionList[0]).toMatchObject({

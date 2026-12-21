@@ -1,7 +1,4 @@
-import { useMemo, useRef, type MouseEvent as ReactMouseEvent } from "react";
-import { DndContext, closestCenter } from "@dnd-kit/core";
 import { UniversalSearchOverlay } from "../UniversalSearchOverlay.js";
-import { TreeViewGroup } from "../TreeViewGroup.js";
 import type {
   GlobalStarredMessageSearchResponse,
   MessageSearchResponse,
@@ -9,8 +6,6 @@ import type {
   UserMessageSearchResponse,
 } from "../../api.js";
 import type { SdkSessionInfo } from "../../types.js";
-import type { SidebarSessionItem } from "../../utils/sidebar-session-item.js";
-import type { TreeViewGroupData } from "../../utils/tree-grouping.js";
 import { Card, Section } from "./shared.js";
 
 const PLAYGROUND_UNIVERSAL_SESSIONS: SdkSessionInfo[] = [
@@ -317,95 +312,6 @@ const PLAYGROUND_STARRED_SEARCH_RESPONSE: GlobalStarredMessageSearchResponse = {
   ],
 };
 
-function makeSidebarSession(
-  id: string,
-  index: number,
-  overrides: Partial<SidebarSessionItem> = {},
-): SidebarSessionItem {
-  return {
-    id,
-    model: "gpt-5.5",
-    cwd: "/repo/takode",
-    gitBranch: index % 2 === 0 ? "feature/sidebar-overflow" : "main-wt-3498",
-    isContainerized: false,
-    gitAhead: index % 2,
-    gitBehind: 0,
-    linesAdded: index * 3,
-    linesRemoved: index,
-    isConnected: index < 4,
-    status: index === 1 ? "running" : "idle",
-    sdkState: index === 1 ? "running" : "connected",
-    createdAt: Date.now() - index * 20 * 60_000,
-    archived: false,
-    backendType: index % 2 === 0 ? "codex" : "claude-sdk",
-    repoRoot: "/repo/takode",
-    permCount: index === 2 ? 1 : 0,
-    lastActivityAt: Date.now() - index * 5 * 60_000,
-    lastUserMessageAt: Date.now() - index * 6 * 60_000,
-    sessionNum: 1280 + index,
-    ...overrides,
-  };
-}
-
-const PLAYGROUND_OVERFLOW_SESSIONS = [
-  makeSidebarSession("overflow-plan", 0, { name: "Plan sidebar overflow" }),
-  makeSidebarSession("overflow-implement", 1, { name: "Implement group folding" }),
-  makeSidebarSession("overflow-review", 2, { name: "Review group drag order" }),
-  makeSidebarSession("overflow-e2e", 3, { name: "Validate search jump" }),
-  makeSidebarSession("overflow-docs", 4, { name: "Refresh phase notes" }),
-  makeSidebarSession("overflow-followup", 5, { name: "Track follow-up polish" }),
-];
-
-const PLAYGROUND_OVERFLOW_GROUP: TreeViewGroupData = {
-  id: "playground-overflow",
-  name: "Quest Workers",
-  nodes: PLAYGROUND_OVERFLOW_SESSIONS.map((session) => ({ leader: session, workers: [], reviewers: [] })),
-  runningCount: 1,
-  permCount: 1,
-  unreadCount: 0,
-};
-
-const EMPTY_STRING_SET = new Set<string>();
-
-function PlaygroundSidebarOverflowGroup({ expanded }: { expanded: boolean }) {
-  const editInputRef = useRef<HTMLInputElement>(null);
-  const collapsedTreeNodes = useMemo(() => new Set<string>(), []);
-  const noop = () => {};
-  const noopMouse = (_event: ReactMouseEvent, _id: string) => {};
-
-  return (
-    <DndContext collisionDetection={closestCenter}>
-      <div className="max-w-sm rounded-lg border border-cc-border/70 bg-cc-sidebar/70 p-2">
-        <TreeViewGroup
-          group={PLAYGROUND_OVERFLOW_GROUP}
-          isGroupCollapsed={false}
-          collapsedTreeNodes={collapsedTreeNodes}
-          onToggleGroupCollapse={noop}
-          onToggleNodeCollapse={noop}
-          onCreateSession={noop}
-          currentSessionId="overflow-implement"
-          recentlyRenamed={EMPTY_STRING_SET}
-          onSelect={noop}
-          onUnarchive={noopMouse}
-          onDelete={noopMouse}
-          onClearRecentlyRenamed={noop}
-          editingSessionId={null}
-          editingName=""
-          setEditingName={noop}
-          onConfirmRename={noop}
-          onCancelRename={noop}
-          editInputRef={editInputRef}
-          isFirst
-          visibleSessionLimit={3}
-          overflowExpanded={expanded}
-          onToggleOverflow={noop}
-          onSetVisibleSessionLimit={noop}
-        />
-      </div>
-    </DndContext>
-  );
-}
-
 export function PlaygroundUniversalSearchStates() {
   return (
     <Section
@@ -528,24 +434,6 @@ export function PlaygroundUniversalSearchStates() {
             onOpenQuest={() => {}}
             onOpenMessage={() => {}}
           />
-        </Card>
-      </div>
-    </Section>
-  );
-}
-
-export function PlaygroundSidebarOverflowStates() {
-  return (
-    <Section
-      title="Sidebar Group Overflow"
-      description="Folded and expanded Session Space states for groups that exceed their visible session limit."
-    >
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card label="Folded group with overflow control">
-          <PlaygroundSidebarOverflowGroup expanded={false} />
-        </Card>
-        <Card label="Expanded group with collapse control">
-          <PlaygroundSidebarOverflowGroup expanded />
         </Card>
       </div>
     </Section>

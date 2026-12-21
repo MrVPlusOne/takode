@@ -51,7 +51,7 @@ export const DEMO_SETTINGS = {
     editor: "none",
   },
   sleepInhibitorDurationMinutes: 5,
-  sidebarViewMode: "spaces",
+  sidebarViewMode: "recent",
   questmasterCompactSort: {
     column: "updated",
     direction: "desc",

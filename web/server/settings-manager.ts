@@ -343,7 +343,7 @@ let settings: CompanionSettings = {
   },
   editorConfig: { editor: "none" },
   sleepInhibitorDurationMinutes: 5,
-  sidebarViewMode: "spaces",
+  sidebarViewMode: "recent",
   questmasterCompactSort: DEFAULT_QUESTMASTER_COMPACT_SORT,
   chatMessageLineHeight: DEFAULT_CHAT_MESSAGE_LINE_HEIGHT,
   scenicBackground: "off",

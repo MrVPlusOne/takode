@@ -692,7 +692,7 @@ export interface AppSettings {
   transcriptionConfig: TranscriptionConfig;
   editorConfig: EditorConfig;
   sleepInhibitorDurationMinutes: number;
-  sidebarViewMode: "spaces" | "recent" | "threads";
+  sidebarViewMode: "recent" | "threads";
   questmasterCompactSort: QuestmasterCompactSort;
   chatMessageLineHeight?: number;
   scenicBackground?: import("../shared/scenic-background.js").ScenicBackground;
@@ -1356,7 +1356,7 @@ export const api = {
     transcriptionConfig?: Partial<TranscriptionConfig>;
     editorConfig?: EditorConfig;
     sleepInhibitorDurationMinutes?: number;
-    sidebarViewMode?: "spaces" | "recent" | "threads";
+    sidebarViewMode?: "recent" | "threads";
     questmasterCompactSort?: QuestmasterCompactSort;
     chatMessageLineHeight?: number;
     scenicBackground?: import("../shared/scenic-background.js").ScenicBackground;

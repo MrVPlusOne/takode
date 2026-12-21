@@ -232,20 +232,6 @@ describe("SessionItem touch", () => {
     fireEvent.touchEnd(item);
     expect(screen.queryByText("Archive")).not.toBeInTheDocument();
   });
-
-  it("does not select the session when the mobile reorder handle is tapped", () => {
-    const { onSelect } = renderSessionItem({
-      reorderMode: true,
-      onMobileReorderHandleActiveChange: vi.fn(),
-      dragHandleProps: {},
-    });
-
-    const handle = screen.getByTestId("session-drag-handle-s1");
-    fireEvent.click(handle);
-
-    expect(onSelect).not.toHaveBeenCalled();
-    expect(handle).toHaveClass("touch-none");
-  });
 });
 
 describe("SessionItem archive confirmation copy", () => {
@@ -1844,26 +1830,5 @@ describe("SessionItem quest title label", () => {
 
     expect(screen.getByTestId("session-reviewer-badge")).toBeInTheDocument();
     expect(screen.getByTestId("session-git-diff-skipped")).toHaveTextContent("skip");
-  });
-});
-
-describe("SessionItem isDraggable cursor styling", () => {
-  // When isDraggable is true (default), the session button shows a grab cursor
-  // on desktop (sm breakpoint) so users know they can drag to reorder.
-  it("shows grab cursor classes when isDraggable is true (default)", () => {
-    renderSessionItem();
-    const button = screen.getByText("Session").closest("button")!;
-    expect(button.className).toContain("sm:cursor-grab");
-    expect(button.className).toContain("sm:active:cursor-grabbing");
-  });
-
-  // When isDraggable is false (activity sort mode), the grab cursor is removed
-  // to signal that reordering is server-controlled and not user-draggable.
-  it("hides grab cursor classes when isDraggable is false", () => {
-    renderSessionItem({ isDraggable: false });
-    const button = screen.getByText("Session").closest("button")!;
-    expect(button.className).not.toContain("sm:cursor-grab");
-    expect(button.className).not.toContain("sm:active:cursor-grabbing");
-    expect(button.className).toContain("cursor-pointer");
   });
 });

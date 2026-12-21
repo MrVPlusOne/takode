@@ -425,48 +425,6 @@ describe("Sidebar session rows", { timeout: 10000 }, () => {
     expect(screen.queryByTitle("Search sessions")).not.toBeInTheDocument();
   });
 
-  it("default tree group plus button opens new session modal with tree defaults", () => {
-    const session = makeSession("s1", {
-      cwd: "/home/user/projects/myapp",
-      repo_root: "/home/user/projects/myapp",
-    });
-    const sdk = makeSdkSession("s1");
-    mockState = createMockState({
-      sessions: new Map([["s1", session]]),
-      sdkSessions: [sdk],
-    });
-
-    render(<Sidebar />);
-    fireEvent.click(screen.getByLabelText("Create session in Default Session Space"));
-
-    expect(mockState.openNewSessionModal).toHaveBeenCalledWith({
-      treeGroupId: "default",
-      newSessionDefaultsKey: "tree-group:default",
-    });
-  });
-
-  it("tree group plus button opens new session modal with a tree-scoped defaults key", () => {
-    const session = makeSession("s1", {
-      cwd: "/home/user/projects/myapp",
-      repo_root: "/home/user/projects/myapp",
-    });
-    const sdk = makeSdkSession("s1");
-    mockState = createMockState({
-      sessions: new Map([["s1", session]]),
-      sdkSessions: [sdk],
-      treeGroups: [{ id: "team-alpha", name: "Takode" }],
-      treeAssignments: new Map([["s1", "team-alpha"]]),
-    });
-
-    render(<Sidebar />);
-    fireEvent.click(screen.getByLabelText("Create session in Takode Session Space"));
-
-    expect(mockState.openNewSessionModal).toHaveBeenCalledWith({
-      treeGroupId: "team-alpha",
-      newSessionDefaultsKey: "tree-group:team-alpha",
-    });
-  });
-
   it("does not render the old sidebar view mode toggle", () => {
     const session = makeSession("s1");
     const sdk = makeSdkSession("s1");

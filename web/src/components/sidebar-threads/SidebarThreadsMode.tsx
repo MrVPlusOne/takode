@@ -3,6 +3,7 @@ import { useShallow } from "zustand/react/shallow";
 import type { ThreadSummary } from "../../../shared/library-topics.js";
 import type { LeaderThreadTabsProjectionTab } from "../../../shared/leader-thread-tabs-projection.js";
 import { useNextAttention } from "../../hooks/useNextAttention.js";
+import { useDesktopShellLayout } from "../../hooks/useDesktopShellLayout.js";
 import { useStore } from "../../store.js";
 import { homeComposerDraftKey } from "../../draft-sync-bridge.js";
 import { useLeadersThreads } from "../../utils/leader-topics.js";
@@ -395,6 +396,7 @@ export function SidebarThreadsMode({
   data: { leaders, others },
   currentSessionId,
   onOpened,
+  pendingSessions,
   otherSessions,
   sessionRowProps,
 }: {
@@ -402,6 +404,8 @@ export function SidebarThreadsMode({
   currentSessionId: string | null;
   /** Called after a row opened something (closes the panel on phones, as opening a session does). */
   onOpened: () => void;
+  /** Sessions being created, if any. */
+  pendingSessions?: ReactNode;
   /** Today's cards for the sessions that are not leaders (and the archive). */
   otherSessions: (nodes: RecentSessionNode[]) => ReactNode;
   /**
@@ -413,6 +417,7 @@ export function SidebarThreadsMode({
   const { byType } = useNextAttention();
   const rows = useMemo(() => threadRows(leaders, byType), [leaders, byType]);
   const routeThread = useRouteThread();
+  const desktop = useDesktopShellLayout();
   // Folded, the group's header still says what waits there, as the attention count would.
   const threadsFolded = useRememberedFolds().isFolded("stack:sidebar-threads:threads");
   const open = (leaderId: string, event: MouseEvent) => {
@@ -426,6 +431,21 @@ export function SidebarThreadsMode({
     ) || plain();
     onOpened();
   };
+  const threads = <ThreadsList leaders={leaders} currentSessionId={currentSessionId} onOpened={onOpened} />;
+  const leaderRows = (
+    <div className="space-y-0.5" data-testid="threads-mode-leaders">
+      {leaders.map((input) => (
+        <LeaderRow
+          key={input.node.leader.id}
+          node={input.node}
+          current={input.node.leader.id === currentSessionId && routeThread === MAIN_THREAD_KEY}
+          counts={leaderCounts(input.node.leader.id, rows)}
+          onOpen={(event) => open(input.node.leader.id, event)}
+          sessionRowProps={sessionRowProps}
+        />
+      ))}
+    </div>
+  );
   return (
     <StackedPanes
       stackId="sidebar-threads"
@@ -435,32 +455,30 @@ export function SidebarThreadsMode({
           title: "Threads",
           defaultWeight: 3,
           ...(threadsFolded ? { meta: <AttentionCountMeta /> } : {}),
-          children: <ThreadsList leaders={leaders} currentSessionId={currentSessionId} onOpened={onOpened} />,
-        },
-        {
-          id: "leaders",
-          title: "Leaders",
-          defaultWeight: 1,
-          children: (
-            <div className="space-y-0.5" data-testid="threads-mode-leaders">
-              {leaders.map((input) => (
-                <LeaderRow
-                  key={input.node.leader.id}
-                  node={input.node}
-                  current={input.node.leader.id === currentSessionId && routeThread === MAIN_THREAD_KEY}
-                  counts={leaderCounts(input.node.leader.id, rows)}
-                  onOpen={(event) => open(input.node.leader.id, event)}
-                  sessionRowProps={sessionRowProps}
-                />
-              ))}
-            </div>
+          // On the phone the other sessions start folded, so sessions being created show here.
+          children: desktop ? (
+            threads
+          ) : (
+            <>
+              {pendingSessions}
+              {threads}
+            </>
           ),
         },
+        // On the phone the leaders and other sessions start folded, so the threads get the height;
+        // the user opens Leaders here to see every leader (Jiayi, Dec 20).
+        { id: "leaders", title: "Leaders", defaultWeight: 1, foldedByDefault: !desktop, children: leaderRows },
         {
           id: "sessions",
           title: "Other sessions",
           defaultWeight: 2,
-          children: otherSessions(others),
+          foldedByDefault: !desktop,
+          children: (
+            <>
+              {desktop && pendingSessions}
+              {otherSessions(others)}
+            </>
+          ),
         },
       ]}
     />

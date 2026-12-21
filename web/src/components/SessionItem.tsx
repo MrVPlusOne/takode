@@ -251,14 +251,6 @@ export interface SessionItemProps {
   onCancelArchive?: () => void;
   attention?: "action" | "error" | "review" | null;
   hasUnread?: boolean;
-  reorderMode?: boolean;
-  /** Whether drag-to-reorder is enabled (false in activity sort mode). */
-  isDraggable?: boolean;
-  onMobileReorderHandleActiveChange?: (active: boolean) => void;
-  dragHandleProps?: {
-    listeners?: Record<string, unknown>;
-    attributes?: Record<string, unknown>;
-  };
   herdGroupBadgeTheme?: HerdGroupBadgeTheme;
   /** Active reviewer session for this parent -- renders an inline badge. */
   reviewerSession?: SessionItemType;
@@ -306,10 +298,6 @@ function SessionItemComponent({
   onCancelArchive,
   attention,
   hasUnread,
-  reorderMode,
-  isDraggable = true,
-  onMobileReorderHandleActiveChange,
-  dragHandleProps,
   herdGroupBadgeTheme,
   reviewerSession,
   herdHoverHighlight,
@@ -355,7 +343,7 @@ function SessionItemComponent({
 
   // Long-press on touch, right-click on desktop.
   const longPress = useLongPress(
-    onCtxMenu && !reorderMode && !isEditing
+    onCtxMenu && !isEditing
       ? (x, y) =>
           onCtxMenu(
             { preventDefault: () => {}, stopPropagation: () => {}, clientX: x, clientY: y } as React.MouseEvent,
@@ -529,14 +517,10 @@ function SessionItemComponent({
       : archived
         ? "pl-3.5 pr-12 py-2.5 sm:pl-3.5 sm:pr-14 sm:py-2"
         : "pl-3.5 pr-12 py-2.5 sm:pl-3.5 sm:pr-3 sm:py-2"
-  } transition-all duration-100 select-none ${
-    isDraggable ? "cursor-pointer sm:cursor-grab sm:active:cursor-grabbing" : "cursor-pointer"
-  } ${
+  } transition-all duration-100 select-none cursor-pointer ${
     isActive || isSearchSelected
       ? "bg-cc-active border-cc-primary/25"
-      : reorderMode
-        ? "bg-cc-hover/50 border-cc-border/80"
-        : "bg-cc-hover/20 border-cc-border/80 hover:bg-cc-hover/35 sm:bg-transparent sm:hover:bg-cc-hover"
+      : "bg-cc-hover/20 border-cc-border/80 hover:bg-cc-hover/35 sm:bg-transparent sm:hover:bg-cc-hover"
   } ${herdHighlightClass}`;
   const sidebarMetadataClassName = isActive || isSearchSelected ? "text-cc-fg/80" : "text-cc-muted";
   const selectedSidebarMetadata = isActive || isSearchSelected;
@@ -560,29 +544,6 @@ function SessionItemComponent({
       )}
 
       <div className="flex items-start gap-2">
-        {/* Drag handle -- mobile reorder mode only (iOS Edit pattern) */}
-        {reorderMode && (
-          <span
-            data-session-drag-handle="true"
-            data-testid={`session-drag-handle-${s.id}`}
-            onClick={(e) => e.stopPropagation()}
-            onPointerDown={() => onMobileReorderHandleActiveChange?.(true)}
-            onTouchStart={() => onMobileReorderHandleActiveChange?.(true)}
-            className="text-cc-muted/40 sm:hidden shrink-0 pt-[1px] cursor-grab active:cursor-grabbing touch-none"
-            {...(dragHandleProps?.listeners ?? {})}
-            {...(dragHandleProps?.attributes ?? {})}
-          >
-            <svg viewBox="0 0 16 16" fill="currentColor" className="w-4 h-4">
-              <circle cx="6" cy="4" r="1.2" />
-              <circle cx="10" cy="4" r="1.2" />
-              <circle cx="6" cy="8" r="1.2" />
-              <circle cx="10" cy="8" r="1.2" />
-              <circle cx="6" cy="12" r="1.2" />
-              <circle cx="10" cy="12" r="1.2" />
-            </svg>
-          </span>
-        )}
-
         {/* Content */}
         <div
           className={

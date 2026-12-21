@@ -1343,7 +1343,7 @@ export function createSettingsRoutes(ctx: RouteContext) {
       return c.json({ error: "sleepInhibitorDurationMinutes must be an integer between 1 and 30" }, 400);
     }
     if (body.sidebarViewMode !== undefined && !isSidebarViewMode(body.sidebarViewMode)) {
-      return c.json({ error: 'sidebarViewMode must be "spaces", "recent" or "threads"' }, 400);
+      return c.json({ error: 'sidebarViewMode must be "recent" or "threads"' }, 400);
     }
     if (body.scenicBackground !== undefined && !isScenicBackground(body.scenicBackground)) {
       return c.json({ error: 'scenicBackground must be "off", "meadow", "seaside" or "ink"' }, 400);

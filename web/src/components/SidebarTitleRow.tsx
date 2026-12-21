@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api.js";
 import { appLogoSrc } from "../app-logo.js";
 import { useDesktopShellLayout } from "../hooks/useDesktopShellLayout.js";
@@ -8,9 +8,11 @@ import { NavigationButtons } from "./NavigationButtons.js";
 /**
  * The sessions panel's top row: the app logo, the server name (click to rename this server), and
  * on desktop Back, Forward and Recently viewed. `compact` is the row's form in the folded panel,
- * where it shares the top bar's height, so the logo is smaller.
+ * where it shares the top bar's height, so the logo is smaller. On the phone the search field takes
+ * the server name's place (`search`), so logo, search and close share one row and the list below
+ * gets the height (Jiayi, Dec 20).
  */
-export function SidebarTitleRow({ compact = false }: { compact?: boolean }) {
+export function SidebarTitleRow({ compact = false, search }: { compact?: boolean; search?: ReactNode }) {
   const serverName = useStore((s) => s.serverName);
   const darkMode = useStore((s) => s.darkMode);
   const isDesktopLayout = useDesktopShellLayout();
@@ -36,9 +38,11 @@ export function SidebarTitleRow({ compact = false }: { compact?: boolean }) {
       <img
         src={appLogoSrc(darkMode)}
         alt=""
-        className={`shrink-0 object-contain ${compact ? "h-8 w-8 rounded-lg" : "h-12 w-12 rounded-xl"}`}
+        className={`shrink-0 object-contain ${compact ? "h-8 w-8 rounded-lg" : search ? "h-9 w-9 rounded-lg" : "h-12 w-12 rounded-xl"}`}
       />
-      {editing ? (
+      {search ? (
+        <div className="min-w-0 flex-1">{search}</div>
+      ) : editing ? (
         <input
           ref={inputRef}
           value={draft}
@@ -65,21 +69,24 @@ export function SidebarTitleRow({ compact = false }: { compact?: boolean }) {
           {serverName || "Takode"}
         </span>
       )}
-      <button
-        type="button"
-        onClick={() => useStore.getState().setSidebarOpen(false)}
-        className="sm:hidden ml-auto inline-flex items-center justify-center w-9 h-9 rounded-full border border-cc-border/70 bg-cc-hover/50 text-cc-muted hover:text-cc-fg hover:bg-cc-hover transition-colors cursor-pointer"
-        aria-label="Dismiss sidebar"
-        title="Dismiss sidebar"
-      >
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" className="w-4 h-4">
-          <path d="M4 4l8 8M12 4l-8 8" strokeLinecap="round" />
-        </svg>
-      </button>
       {import.meta.env.DEV && (
         <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 leading-none">
           Dev
         </span>
+      )}
+      {!isDesktopLayout && (
+        <button
+          type="button"
+          onClick={() => useStore.getState().setSidebarOpen(false)}
+          className="ml-auto shrink-0 inline-flex items-center justify-center w-9 h-9 rounded-full border border-cc-border/70 bg-cc-hover/50 text-cc-muted hover:text-cc-fg hover:bg-cc-hover transition-colors cursor-pointer"
+          aria-label="Dismiss sidebar"
+          data-testid="sidebar-dismiss"
+          title="Dismiss sidebar"
+        >
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" className="w-4 h-4">
+            <path d="M4 4l8 8M12 4l-8 8" strokeLinecap="round" />
+          </svg>
+        </button>
       )}
       {isDesktopLayout && (
         <div className="ml-auto">

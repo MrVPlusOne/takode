@@ -152,7 +152,6 @@
   "components/ToolBlock.tsx": 3,
   "components/ToolMessageGroup.tsx": 1,
   "components/TranscriptionDebugPanel.tsx": 17,
-  "components/TreeViewGroup.tsx": 12,
   "components/TurnActivitySummary.tsx": 1,
   "components/UiLogControls.tsx": 1,
   "components/UniversalSearchOverlay.tsx": 3,

@@ -209,45 +209,6 @@ describe("buildTreeViewGroups", () => {
     expect(defaultGroup!.nodes[0].workers).toHaveLength(0);
   });
 
-  it("sorts by activity when sortMode is 'activity'", () => {
-    const now = Date.now();
-    const sessions = [
-      makeSession({ id: "old", sessionNum: 1, createdAt: now - 2000, lastUserMessageAt: now - 2000 }),
-      makeSession({ id: "recent", sessionNum: 2, createdAt: now - 1000, lastUserMessageAt: now }),
-    ];
-
-    const result = buildTreeViewGroups(sessions, defaultGroups, emptyAssignments, undefined, "activity");
-    expect(result[0].nodes[0].leader.id).toBe("recent");
-    expect(result[0].nodes[1].leader.id).toBe("old");
-  });
-
-  it("falls back to creation time in activity mode when sessions have no user message timestamp", () => {
-    const now = Date.now();
-    const sessions = [
-      makeSession({ id: "older-empty", sessionNum: 1, createdAt: now - 2000 }),
-      makeSession({ id: "newer-empty", sessionNum: 2, createdAt: now - 1000 }),
-    ];
-
-    const result = buildTreeViewGroups(sessions, defaultGroups, emptyAssignments, undefined, "activity");
-    expect(result[0].nodes[0].leader.id).toBe("newer-empty");
-    expect(result[0].nodes[1].leader.id).toBe("older-empty");
-  });
-
-  it("activity sort counts a session asking for the user and a worker's messages", () => {
-    // Activity order uses the same interaction time as the Recent view: a leader whose result just
-    // became unread, or whose worker the user just answered, moves above one the user last messaged.
-    const sessions = [
-      makeSession({ id: "messaged", sessionNum: 1, isOrchestrator: true, createdAt: 0, lastUserMessageAt: 300 }),
-      makeSession({ id: "asked", sessionNum: 2, isOrchestrator: true, createdAt: 0, lastUserMessageAt: 100 }),
-      makeSession({ id: "herd", sessionNum: 3, isOrchestrator: true, createdAt: 0, lastUserMessageAt: 50 }),
-      makeSession({ id: "worker", sessionNum: 4, herdedBy: "herd", createdAt: 10, lastUserMessageAt: 500 }),
-    ];
-    sessions[1].lastAttentionAt = 400;
-
-    const result = buildTreeViewGroups(sessions, defaultGroups, emptyAssignments, undefined, "activity");
-    expect(result[0].nodes.map((node) => node.leader.id)).toEqual(["herd", "asked", "messaged"]);
-  });
-
   it("sorts by creation time by default", () => {
     const now = Date.now();
     const sessions = [
@@ -327,7 +288,7 @@ describe("buildTreeViewGroups", () => {
     // Custom order: s3 first, then s1, then s2
     const nodeOrder = new Map([["default", ["s3", "s1", "s2"]]]);
 
-    const result = buildTreeViewGroups(sessions, defaultGroups, emptyAssignments, undefined, "created", nodeOrder);
+    const result = buildTreeViewGroups(sessions, defaultGroups, emptyAssignments, undefined, nodeOrder);
     expect(result[0].nodes.map((n) => n.leader.id)).toEqual(["s3", "s1", "s2"]);
   });
 
@@ -340,22 +301,9 @@ describe("buildTreeViewGroups", () => {
     ];
     const nodeOrder = new Map([["default", ["s2", "s1"]]]);
 
-    const result = buildTreeViewGroups(sessions, defaultGroups, emptyAssignments, undefined, "created", nodeOrder);
+    const result = buildTreeViewGroups(sessions, defaultGroups, emptyAssignments, undefined, nodeOrder);
     // New session should appear first (before ordered ones)
     expect(result[0].nodes[0].leader.id).toBe("new-session");
-  });
-
-  it("ignores nodeOrder in activity sort mode", () => {
-    const now = Date.now();
-    const sessions = [
-      makeSession({ id: "old-active", sessionNum: 1, createdAt: now - 3000, lastUserMessageAt: now }),
-      makeSession({ id: "new-inactive", sessionNum: 2, createdAt: now, lastUserMessageAt: now - 5000 }),
-    ];
-    const nodeOrder = new Map([["default", ["new-inactive", "old-active"]]]);
-
-    // In activity mode, nodeOrder should be ignored
-    const result = buildTreeViewGroups(sessions, defaultGroups, emptyAssignments, undefined, "activity", nodeOrder);
-    expect(result[0].nodes[0].leader.id).toBe("old-active"); // more recent user message wins
   });
 
   it("accepts reviewerSessions as a separate parameter (Sidebar pre-filters reviewers)", () => {
@@ -372,7 +320,6 @@ describe("buildTreeViewGroups", () => {
       sessions,
       defaultGroups,
       emptyAssignments,
-      undefined,
       undefined,
       undefined,
       reviewerSessions,
@@ -401,7 +348,6 @@ describe("buildTreeViewGroups", () => {
       emptyAssignments,
       undefined,
       undefined,
-      undefined,
       reviewerSessions,
     );
     const node = result[0].nodes[0];
@@ -419,15 +365,7 @@ describe("buildTreeViewGroups", () => {
     ];
 
     const withUndefined = buildTreeViewGroups(sessions, defaultGroups, emptyAssignments);
-    const withEmpty = buildTreeViewGroups(
-      sessions,
-      defaultGroups,
-      emptyAssignments,
-      undefined,
-      undefined,
-      undefined,
-      [],
-    );
+    const withEmpty = buildTreeViewGroups(sessions, defaultGroups, emptyAssignments, undefined, undefined, []);
 
     expect(withUndefined[0].nodes[0].reviewers).toHaveLength(0);
     expect(withEmpty[0].nodes[0].reviewers).toHaveLength(0);
@@ -446,7 +384,6 @@ describe("buildTreeViewGroups", () => {
       sessions,
       defaultGroups,
       emptyAssignments,
-      undefined,
       undefined,
       undefined,
       reviewerSessions,
@@ -476,15 +413,7 @@ describe("buildTreeViewGroups", () => {
       makeSession({ id: "reviewer-of-2", sessionNum: 11, reviewerOf: 2 }),
     ];
 
-    const result = buildTreeViewGroups(
-      sessions,
-      groups,
-      assignments,
-      undefined,
-      undefined,
-      undefined,
-      reviewerSessions,
-    );
+    const result = buildTreeViewGroups(sessions, groups, assignments, undefined, undefined, reviewerSessions);
 
     const groupA = result.find((g) => g.id === "group-a")!;
     const defaultGroup = result.find((g) => g.id === "default")!;
@@ -508,7 +437,6 @@ describe("buildTreeViewGroups", () => {
       sessions,
       defaultGroups,
       emptyAssignments,
-      undefined,
       undefined,
       undefined,
       reviewerSessions,

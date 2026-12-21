@@ -281,11 +281,8 @@ function buildSidebarOrderedShortcutSessions(state: ReturnType<typeof useStore.g
     treeGroups: state.treeGroups,
     treeAssignments: state.treeAssignments,
     treeNodeOrder: state.treeNodeOrder,
-    collapsedTreeGroups: state.collapsedTreeGroups,
     expandedHerdNodes: state.expandedHerdNodes,
     sessionAttention: state.sessionAttention,
-    sessionSortMode: state.sessionSortMode,
-    sidebarViewMode: state.sidebarViewMode,
   });
   const sdkById = new Map(state.sdkSessions.map((session) => [session.sessionId, session] as const));
   return orderedVisibleSessionIds

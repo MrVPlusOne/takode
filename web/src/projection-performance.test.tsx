@@ -366,13 +366,11 @@ function SessionNavigationSurface({ mode, onRender }: { mode: BenchmarkMode; onR
       treeGroups: state.treeGroups,
       treeAssignments: state.treeAssignments,
       treeNodeOrder: state.treeNodeOrder,
-      collapsedTreeGroups: state.collapsedTreeGroups,
       expandedHerdNodes: state.expandedHerdNodes,
       sessionAttention: state.sessionAttention,
       sessionNotifications: mode === "legacy" ? state.sessionNotifications : undefined,
       sessionAttentionRecords: mode === "legacy" ? state.sessionAttentionRecords : undefined,
       sessionStatus: mode === "legacy" ? state.sessionStatus : undefined,
-      sessionSortMode: state.sessionSortMode,
     })),
   );
   const visible = useMemo(() => {

@@ -148,15 +148,11 @@ function setShortcutSettingsFromServer(settings: ShortcutSettings): void {
   useStore.setState({ shortcutSettings: normalizeShortcutSettings(settings) });
 }
 
-const SPACE_FOLD = "space:";
-const TREE_NODE_FOLD = "tree-node:";
 const WORKERS_FOLD = "workers:";
 
-/** The sessions panel's folded spaces and leader cards, and leaders whose workers are shown. */
-function rememberedTreeFolds(): Pick<AppState, "collapsedTreeGroups" | "collapsedTreeNodes" | "expandedHerdNodes"> {
+/** The sessions panel's leaders whose workers are shown. */
+function rememberedTreeFolds(): Pick<AppState, "expandedHerdNodes"> {
   return {
-    collapsedTreeGroups: new Set(rememberedFoldIds(SPACE_FOLD)),
-    collapsedTreeNodes: new Set(rememberedFoldIds(TREE_NODE_FOLD)),
     // Workers are folded under their leader unless the user opened them.
     expandedHerdNodes: new Set(rememberedFoldIds(WORKERS_FOLD, false)),
   };
@@ -287,12 +283,7 @@ export const useStore = create<AppState>((set, get) => ({
   sidebarLocked: typeof window !== "undefined" ? localStorage.getItem("cc-sidebar-locked") !== "false" : true,
   sessionInfoOpenSessionId: null,
   codexSubagentInspector: null,
-  reorderMode: false,
-  sessionSortMode:
-    typeof window !== "undefined" && localStorage.getItem("cc-session-sort-mode") === "activity"
-      ? "activity"
-      : "created",
-  sidebarViewMode: "spaces",
+  sidebarViewMode: "recent",
   assistantOrderEnabled: false,
   scenicBackground: "off",
   typingEffect: DEFAULT_TYPING_EFFECT,
@@ -531,11 +522,6 @@ export const useStore = create<AppState>((set, get) => ({
         : s,
     ),
   closeCodexSubagentInspector: () => set({ codexSubagentInspector: null }),
-  setReorderMode: (v) => set({ reorderMode: v }),
-  setSessionSortMode: (mode) => {
-    setLocalStorageItem("cc-session-sort-mode", mode);
-    set({ sessionSortMode: mode });
-  },
   setSidebarViewMode: (mode) => {
     const previous = get().sidebarViewMode;
     set({ sidebarViewMode: mode });
@@ -1462,8 +1448,6 @@ export const useStore = create<AppState>((set, get) => ({
     })),
 
   // The sets follow the remembered folds (see the subscription below the store), in every tab.
-  toggleTreeGroupCollapse: (groupId) => toggleRememberedFold(`${SPACE_FOLD}${groupId}`),
-  toggleTreeNodeCollapse: (sessionId) => toggleRememberedFold(`${TREE_NODE_FOLD}${sessionId}`),
   toggleHerdNodeExpand: (sessionId) => toggleRememberedFold(`${WORKERS_FOLD}${sessionId}`, true),
 
   setPreviousPermissionMode: (sessionId, mode) =>

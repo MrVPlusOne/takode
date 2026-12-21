@@ -605,16 +605,6 @@ describe("Sidebar", { timeout: 10000 }, () => {
     expect(screen.queryByRole("button", { name: "New Session" })).not.toBeInTheDocument();
   });
 
-  it("renders an actionable default Session Space when no sessions exist", () => {
-    render(<Sidebar />);
-    expect(screen.getByText("Default")).toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText("Create session in Default Session Space"));
-    expect(mockState.openNewSessionModal).toHaveBeenCalledWith({
-      treeGroupId: "default",
-      newSessionDefaultsKey: "tree-group:default",
-    });
-  });
-
   it("renders session items for active sessions", () => {
     const session = makeSession("s1");
     const sdk = makeSdkSession("s1", { model: "claude-sonnet-4-5-20250929" });
@@ -649,20 +639,6 @@ describe("Sidebar", { timeout: 10000 }, () => {
     expect(screen.getByText("claude-opus-4-6")).toBeInTheDocument();
     // Falls back to shortId (first 8 chars)
     expect(screen.getByText("abcdef12")).toBeInTheDocument();
-  });
-
-  it("session items show tree group name in the sidebar header", () => {
-    const session = makeSession("s1", { cwd: "/home/user/projects/myapp" });
-    const sdk = makeSdkSession("s1");
-    mockState = createMockState({
-      sessions: new Map([["s1", session]]),
-      sdkSessions: [sdk],
-      treeGroups: [{ id: "team-alpha", name: "Takode" }],
-      treeAssignments: new Map([["s1", "team-alpha"]]),
-    });
-
-    render(<Sidebar />);
-    expect(screen.getByLabelText("Create session in Takode Session Space")).toBeInTheDocument();
   });
 
   it("session items do not show git branch text when available", () => {
@@ -1045,106 +1021,20 @@ describe("Sidebar", { timeout: 10000 }, () => {
     expect(mobilePermissionBadge).toHaveClass("sm:group-hover:opacity-0");
   });
 
-  it("shows mobile Edit/Done reorder toggle", () => {
-    const session1 = makeSession("s1");
-    const session2 = makeSession("s2");
-    const sdk1 = makeSdkSession("s1");
-    const sdk2 = makeSdkSession("s2");
-    mockState = createMockState({
-      sessions: new Map([
-        ["s1", session1],
-        ["s2", session2],
-      ]),
-      sdkSessions: [sdk1, sdk2],
-    });
-
-    render(<Sidebar />);
-
-    expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Reorder" })).not.toBeInTheDocument();
-  });
-
-  it("shows Done label when reorder mode is active", () => {
-    const session1 = makeSession("s1");
-    const session2 = makeSession("s2");
-    const sdk1 = makeSdkSession("s1");
-    const sdk2 = makeSdkSession("s2");
-    mockState = createMockState({
-      sessions: new Map([
-        ["s1", session1],
-        ["s2", session2],
-      ]),
-      sdkSessions: [sdk1, sdk2],
-      reorderMode: true,
-    });
-
-    render(<Sidebar />);
-    expect(screen.getByRole("button", { name: "Done" })).toBeInTheDocument();
-  });
-
-  it("labels activity sort as sorting by recent interaction", () => {
-    // Activity sort follows the same interaction time as the Recent view (user messages plus
-    // the session raising unread results or questions), so it no longer claims user messages only.
-    const session1 = makeSession("s1");
-    const session2 = makeSession("s2");
-    const sdk1 = makeSdkSession("s1");
-    const sdk2 = makeSdkSession("s2");
-    mockState = createMockState({
-      sessions: new Map([
-        ["s1", session1],
-        ["s2", session2],
-      ]),
-      sdkSessions: [sdk1, sdk2],
-      sessionSortMode: "activity",
-    });
-
-    render(<Sidebar />);
-
-    expect(screen.getByTitle("Sorted by recent interaction")).toBeInTheDocument();
-    expect(screen.queryByTitle("Sorted by last user message")).not.toBeInTheDocument();
-  });
-
   it("renders a mobile dismiss button that closes the sidebar explicitly", () => {
-    render(<Sidebar />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Dismiss sidebar" }));
+    // The phone shell (under 768 px): logo, search and close share the panel's top row (Dec 20).
+    const width = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 430 });
+    try {
+      render(<Sidebar />);
+      const close = screen.getByRole("button", { name: "Dismiss sidebar" });
+      expect(close.parentElement).toBe(screen.getByTestId("sidebar-global-search").closest("div")?.parentElement);
+      fireEvent.click(close);
+    } finally {
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+    }
 
     expect(mockState.setSidebarOpen).toHaveBeenCalledWith(false);
-  });
-
-  it("keeps the mobile session scroller vertically scrollable by default and locks it while a reorder handle is held", async () => {
-    setTouchDeviceForTest(true);
-    const session1 = makeSession("s1");
-    const session2 = makeSession("s2");
-    const sdk1 = makeSdkSession("s1");
-    const sdk2 = makeSdkSession("s2");
-    mockState = createMockState({
-      sessions: new Map([
-        ["s1", session1],
-        ["s2", session2],
-      ]),
-      sdkSessions: [sdk1, sdk2],
-      reorderMode: true,
-    });
-
-    render(<Sidebar />);
-
-    const scroller = screen.getByTestId("sidebar-session-scroller");
-    expect(scroller).toHaveClass("overflow-y-auto");
-    expect(scroller).toHaveClass("overflow-x-hidden");
-    expect(scroller).toHaveStyle({ touchAction: "pan-y" });
-
-    fireEvent.touchStart(screen.getByTestId("session-drag-handle-s1"));
-    await waitFor(() => {
-      expect(scroller).toHaveClass("overflow-y-hidden");
-      expect(scroller).toHaveStyle({ touchAction: "none" });
-    });
-
-    fireEvent.touchEnd(window);
-    await waitFor(() => {
-      expect(scroller).toHaveClass("overflow-y-auto");
-      expect(scroller).toHaveStyle({ touchAction: "pan-y" });
-    });
   });
 
   it("does not render settings controls directly in sidebar", () => {
@@ -1344,37 +1234,6 @@ describe("Sidebar", { timeout: 10000 }, () => {
     expect(codexIcons.length).toBeGreaterThanOrEqual(1);
   });
 
-  it("sessions are grouped by project directory", () => {
-    const session1 = makeSession("s1", { cwd: "/home/user/project-a" });
-    const session2 = makeSession("s2", { cwd: "/home/user/project-a" });
-    const session3 = makeSession("s3", { cwd: "/home/user/project-b" });
-    const sdk1 = makeSdkSession("s1", { cwd: "/home/user/project-a" });
-    const sdk2 = makeSdkSession("s2", { cwd: "/home/user/project-a" });
-    const sdk3 = makeSdkSession("s3", { cwd: "/home/user/project-b" });
-    mockState = createMockState({
-      sessions: new Map([
-        ["s1", session1],
-        ["s2", session2],
-        ["s3", session3],
-      ]),
-      sdkSessions: [sdk1, sdk2, sdk3],
-      treeGroups: [
-        { id: "alpha", name: "Alpha" },
-        { id: "beta", name: "Beta" },
-      ],
-      treeAssignments: new Map([
-        ["s1", "alpha"],
-        ["s2", "alpha"],
-        ["s3", "beta"],
-      ]),
-    });
-
-    render(<Sidebar />);
-    // Tree group headers should be visible for the assigned herd groups.
-    expect(screen.getByText("Alpha")).toBeInTheDocument();
-    expect(screen.getByText("Beta")).toBeInTheDocument();
-  });
-
   it("tree group header shows running count as colored dot", () => {
     const session1 = makeSession("s1", { cwd: "/home/user/myapp" });
     const session2 = makeSession("s2", { cwd: "/home/user/myapp" });
@@ -1405,115 +1264,6 @@ describe("Sidebar", { timeout: 10000 }, () => {
     // Status is now shown as colored number + dot (e.g. "2●") not "2 running"
     const greenDots = container.querySelectorAll(".bg-cc-success.rounded-full");
     expect(greenDots.length).toBeGreaterThanOrEqual(1);
-  });
-
-  it("collapsing a tree group hides its sessions", () => {
-    const session = makeSession("s1", { cwd: "/home/user/myapp", model: "hidden-model" });
-    const sdk = makeSdkSession("s1", { cwd: "/home/user/myapp" });
-    mockState = createMockState({
-      sessions: new Map([["s1", session]]),
-      sdkSessions: [sdk],
-      treeGroups: [{ id: "team-alpha", name: "Takode" }],
-      treeAssignments: new Map([["s1", "team-alpha"]]),
-      collapsedTreeGroups: new Set(["team-alpha"]),
-    });
-
-    render(<Sidebar />);
-    expect(screen.getByLabelText("Create session in Takode Session Space")).toBeInTheDocument();
-    // But the session inside it should be hidden
-    expect(screen.queryByText("hidden-model")).not.toBeInTheDocument();
-  });
-
-  it("supports bulk session assignment from the source Session Space chooser", async () => {
-    const session1 = makeSession("s1", { cwd: "/home/user/project-a", model: "Session One" });
-    const session2 = makeSession("s2", { cwd: "/home/user/project-a", model: "Session Two" });
-    const session3 = makeSession("s3", { cwd: "/home/user/project-b", model: "Session Three" });
-    const sdk1 = makeSdkSession("s1", { cwd: "/home/user/project-a" });
-    const sdk2 = makeSdkSession("s2", { cwd: "/home/user/project-a" });
-    const sdk3 = makeSdkSession("s3", { cwd: "/home/user/project-b" });
-    const groups = [
-      { id: "alpha", name: "Alpha" },
-      { id: "beta", name: "Beta" },
-    ];
-    mockState = createMockState({
-      sessions: new Map([
-        ["s1", session1],
-        ["s2", session2],
-        ["s3", session3],
-      ]),
-      sdkSessions: [sdk1, sdk2, sdk3],
-      treeGroups: groups,
-      treeAssignments: new Map([
-        ["s1", "alpha"],
-        ["s2", "alpha"],
-        ["s3", "beta"],
-      ]),
-    });
-    mockApi.getTreeGroups
-      .mockResolvedValueOnce({
-        groups,
-        assignments: { s1: "alpha", s2: "alpha", s3: "beta" },
-        nodeOrder: {},
-      })
-      .mockResolvedValueOnce({
-        groups,
-        assignments: { s1: "beta", s2: "beta", s3: "beta" },
-        nodeOrder: {},
-      });
-
-    render(<Sidebar />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Bulk organize sessions by source Session Space" }));
-    fireEvent.click(screen.getByRole("button", { name: "Bulk organize Alpha Session Space" }));
-    fireEvent.click(screen.getByText("All"));
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "beta" } });
-    fireEvent.click(screen.getByRole("button", { name: "Assign" }));
-
-    await waitFor(() => {
-      expect(mockApi.assignSessionsToTreeGroup).toHaveBeenCalledWith(expect.arrayContaining(["s1", "s2"]), "beta");
-    });
-    expect((mockApi.assignSessionsToTreeGroup.mock.calls[0]?.[0] as string[]) ?? []).toHaveLength(2);
-    await waitFor(() => {
-      expect(mockState.setTreeGroups).toHaveBeenCalledWith(groups, { s1: "beta", s2: "beta", s3: "beta" }, {});
-    });
-  });
-
-  it("auto-expands a collapsed group when bulk mode starts", () => {
-    const session1 = makeSession("s1", { cwd: "/home/user/project-a", model: "Session One" });
-    const session2 = makeSession("s2", { cwd: "/home/user/project-a", model: "Session Two" });
-    const sdk1 = makeSdkSession("s1", { cwd: "/home/user/project-a" });
-    const sdk2 = makeSdkSession("s2", { cwd: "/home/user/project-a" });
-    const groups = [
-      { id: "alpha", name: "Alpha" },
-      { id: "beta", name: "Beta" },
-    ];
-    mockState = createMockState({
-      sessions: new Map([
-        ["s1", session1],
-        ["s2", session2],
-      ]),
-      sdkSessions: [sdk1, sdk2],
-      treeGroups: groups,
-      treeAssignments: new Map([
-        ["s1", "alpha"],
-        ["s2", "alpha"],
-      ]),
-      collapsedTreeGroups: new Set(["alpha"]),
-    });
-    mockState.toggleTreeGroupCollapse.mockImplementation((groupId: string) => {
-      const next = new Set(mockState.collapsedTreeGroups);
-      next.delete(groupId);
-      mockState.collapsedTreeGroups = next;
-    });
-
-    render(<Sidebar />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Bulk organize sessions by source Session Space" }));
-    fireEvent.click(screen.getByRole("button", { name: "Bulk organize Alpha Session Space" }));
-
-    expect(mockState.toggleTreeGroupCollapse).toHaveBeenCalledWith("alpha");
-    expect(screen.getByText("0 selected")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Assign" })).toBeInTheDocument();
   });
 
   it("offers a force-herd action to the current leader for workers owned by another leader", async () => {

@@ -180,8 +180,6 @@ export interface AppState {
   treeGroups: import("./types.js").TreeGroup[];
   treeAssignments: Map<string, string>;
   treeNodeOrder: Map<string, string[]>;
-  collapsedTreeGroups: Set<string>;
-  collapsedTreeNodes: Set<string>;
   expandedHerdNodes: Set<string>;
   questDetails: Map<string, QuestmasterTask>;
   questDetailEtags: Map<string, string>;
@@ -237,13 +235,10 @@ export interface AppState {
   sidebarLocked: boolean;
   sessionInfoOpenSessionId: string | null;
   codexSubagentInspector: { sessionId: string; scopeTurnId?: string; selectedChildId?: string } | null;
-  reorderMode: boolean;
-  sessionSortMode: "created" | "activity";
-  setSessionSortMode: (mode: "created" | "activity") => void;
   /** Sidebar layout: sessions grouped by Session Space, or one list by the user's recent interaction. */
-  sidebarViewMode: "spaces" | "recent" | "threads";
+  sidebarViewMode: "recent" | "threads";
   /** Saves the choice on the server, which keeps one view for every browser. */
-  setSidebarViewMode: (mode: "spaces" | "recent" | "threads") => void;
+  setSidebarViewMode: (mode: "recent" | "threads") => void;
   /**
    * The assistant order of the Needs attention lists (Settings > Notifications); loaded from the
    * server's settings and kept current by its broadcasts. Off until known.
@@ -334,7 +329,6 @@ export interface AppState {
   openCodexSubagentInspector: (sessionId: string, options?: { scopeTurnId?: string; selectedChildId?: string }) => void;
   selectCodexSubagentInspectorChild: (childId: string | null) => void;
   closeCodexSubagentInspector: () => void;
-  setReorderMode: (v: boolean) => void;
   setTaskPanelOpen: (open: boolean) => void;
   setSearchPreviewSessionId: (sessionId: string | null) => void;
   openNewSessionModal: (opts?: {
@@ -448,8 +442,6 @@ export interface AppState {
     assignments: Record<string, string>,
     nodeOrder: Record<string, string[]>,
   ) => void;
-  toggleTreeGroupCollapse: (groupId: string) => void;
-  toggleTreeNodeCollapse: (sessionId: string) => void;
   toggleHerdNodeExpand: (sessionId: string) => void;
   setPreviousPermissionMode: (sessionId: string, mode: string) => void;
   setAskPermission: (sessionId: string, value: boolean) => void;

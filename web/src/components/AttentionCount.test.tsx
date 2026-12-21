@@ -85,7 +85,7 @@ beforeEach(() => {
     syncedProjectionValues: new Map(),
     sidebarOpen: false,
     sidebarLocked: true,
-    sidebarViewMode: "spaces",
+    sidebarViewMode: "recent",
     currentSessionId: null,
   });
 });
@@ -94,7 +94,7 @@ describe("threadsCountPlace", () => {
   it("puts the count where the list would drop, and nowhere while the docked panel shows Threads", () => {
     const desktop = { desktop: true, sidebarOpen: true, sidebarLocked: true };
     expect(threadsCountPlace({ ...desktop, sidebarViewMode: "threads" })).toBe("none");
-    expect(threadsCountPlace({ ...desktop, sidebarViewMode: "spaces" })).toBe("view-row");
+    expect(threadsCountPlace({ ...desktop, sidebarViewMode: "recent" })).toBe("view-row");
     expect(threadsCountPlace({ ...desktop, sidebarViewMode: "recent" })).toBe("view-row");
     // Closed, or unlocked and folded to its top row: beside ≡.
     expect(threadsCountPlace({ ...desktop, sidebarOpen: false, sidebarViewMode: "threads" })).toBe("top-bar");

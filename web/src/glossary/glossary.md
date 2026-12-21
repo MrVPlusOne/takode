@@ -57,7 +57,7 @@ In Claude Code or the Codex app you talk to one agent and watch it work. In Tako
 
 ## Places on screen
 
-- **Sessions panel**: the sidebar. Spaces lists sessions by space, Recent by when you used them, and Threads lists every leader's threads, what waits on you first.
+- **Sessions panel**: the sidebar. Sessions lists leaders (with their workers) and other sessions by when you used them, and Threads lists every leader's threads, what waits on you first. The counts button beside New opens the Session Spaces menu, where Edit adds, renames, reorders and deletes spaces.
 - **Side column**: on wide screens, a temporary workspace beside the conversation. Dock a thread you are waiting on, keep working, and its answer or question appears right there. Its tabs show one kind at a time: Chats, Quests and Pages for what you put there, and Topic for the topic page. In each tab one item is open at a time and fills the column; opening another folds it.
 - **Library**: reports, slide decks, figures, drafts and topic pages that leaders and workers made.
 - **Universal Search**: finds threads by name, sessions, quests and messages, including everything you wrote.

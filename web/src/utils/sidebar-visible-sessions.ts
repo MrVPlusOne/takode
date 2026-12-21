@@ -11,12 +11,8 @@ export interface SidebarVisibleSessionsInput {
   treeGroups: TreeGroup[];
   treeAssignments: Map<string, string>;
   treeNodeOrder: Map<string, string[]>;
-  collapsedTreeGroups: Set<string>;
   expandedHerdNodes: Set<string>;
   sessionAttention: Map<string, SessionAttentionReason>;
-  sessionSortMode: "created" | "activity";
-  /** Defaults to the Session Space view. */
-  sidebarViewMode?: "spaces" | "recent" | "threads";
 }
 
 export interface SidebarVisibleSessionsResult {
@@ -35,17 +31,7 @@ export interface SidebarVisibleSessionsResult {
 export function buildSidebarVisibleSessions<TInput extends SidebarVisibleSessionsInput>(
   input: TInput,
 ): SidebarVisibleSessionsResult {
-  const {
-    sdkSessions,
-    treeGroups,
-    treeAssignments,
-    treeNodeOrder,
-    collapsedTreeGroups,
-    expandedHerdNodes,
-    sessionAttention,
-    sessionSortMode,
-    sidebarViewMode,
-  } = input;
+  const { sdkSessions, treeGroups, treeAssignments, treeNodeOrder, expandedHerdNodes, sessionAttention } = input;
   const sessionSetAttention = sessionAttention;
 
   const allSessionIds = new Set(
@@ -74,7 +60,6 @@ export function buildSidebarVisibleSessions<TInput extends SidebarVisibleSession
     treeGroups,
     treeAssignments,
     sessionSetAttention,
-    sessionSortMode,
     treeNodeOrder,
     attachedReviewers,
   );
@@ -83,12 +68,8 @@ export function buildSidebarVisibleSessions<TInput extends SidebarVisibleSession
     expandedHerdNodes.has(node.leader.id)
       ? [node.leader.id, ...node.workers.map((worker) => worker.id)]
       : [node.leader.id];
-  const orderedVisibleSessionIds =
-    sidebarViewMode === "recent" || sidebarViewMode === "threads"
-      ? recentNodes.flatMap(visibleIdsForNode)
-      : treeViewGroups.flatMap((group) =>
-          collapsedTreeGroups.has(group.id) ? [] : group.nodes.flatMap(visibleIdsForNode),
-        );
+  // The panel's cards in the order both views list them.
+  const orderedVisibleSessionIds = recentNodes.flatMap(visibleIdsForNode);
 
   return {
     allSessionList,

@@ -24,6 +24,8 @@ export interface StackedPane {
   actions?: ReactNode;
   /** Its share of the height before the user drags (default 1). */
   defaultWeight?: number;
+  /** Folded until the user opens it (their choice is remembered either way). */
+  foldedByDefault?: boolean;
   children: ReactNode;
 }
 
@@ -56,12 +58,13 @@ export function StackedPanes({ stackId, panes }: { stackId: string; panes: Stack
   const [state, setState] = useState(() => readState(stackId));
   useEffect(() => writeState(stackId, state), [stackId, state]);
   const remembered = useRememberedFolds();
-  const isFolded = (id: string) => remembered.isFolded(`stack:${stackId}:${id}`);
+  const foldedByDefault = (id: string) => panes.find((pane) => pane.id === id)?.foldedByDefault ?? false;
+  const isFolded = (id: string) => remembered.isFolded(`stack:${stackId}:${id}`, foldedByDefault(id));
   // Open groups' elements, whose heights the divider moves between.
   const bodies = useRef(new Map<string, HTMLDivElement>());
   const weightOf = (pane: StackedPane) => state.weights[pane.id] ?? pane.defaultWeight ?? 1;
   const open = panes.filter((pane) => !isFolded(pane.id));
-  const toggle = (id: string) => remembered.toggle(`stack:${stackId}:${id}`);
+  const toggle = (id: string) => remembered.toggle(`stack:${stackId}:${id}`, foldedByDefault(id));
 
   /** Moves the line above `below` by `delta` px, between it and the nearest open group above. */
   const resize = useCallback((above: string, below: string, delta: number, start: { above: number; below: number }) => {
