@@ -16,6 +16,7 @@ import {
   type ExecJob,
 } from "../../shared/host-exec.js";
 import { formatLeaseWaitDuration as formatDuration } from "../../shared/resource-lease-message.js";
+import { commandLeasePurpose } from "../../shared/resource-lease-purpose.js";
 import type { BackgroundTaskInfo, BackgroundTaskSnapshot } from "../bridge/adapter-interface.js";
 import { backgroundJobWaitEndsAt } from "../bridge/board-stall-participants.js";
 import type { ResourceLeaseManager } from "../resource-lease-manager.js";
@@ -618,7 +619,7 @@ export class HostExec {
         holderId: `${EXEC_HOLDER_PREFIX}${job.id}`,
         callerSessionId: job.sessionId,
         ...(job.questId ? { questId: job.questId } : {}),
-        purpose: `takode exec ${job.id}: ${command.length > 200 ? `${command.slice(0, 200)}...` : command}`,
+        purpose: commandLeasePurpose(`takode exec ${job.id}`, command),
         metadata: { exec: job.id },
         ttlMs: EXEC_HOLD_TTL_MS,
       })
@@ -840,7 +841,7 @@ export class HostExec {
           resourceKeys: job.poolKeys,
           holderId,
           callerSessionId: job.sessionId,
-          purpose: `takode exec ${job.id}: ${job.command.slice(0, 200)}`,
+          purpose: commandLeasePurpose(`takode exec ${job.id}`, job.command),
           metadata: { exec: job.id },
           ttlMs: EXEC_HOLD_TTL_MS,
         });

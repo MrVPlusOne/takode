@@ -19,8 +19,8 @@ import type {
 } from "./resource-lease-types.js";
 import { emptyResourceLeaseFile, ResourceLeaseStore } from "./resource-lease-store.js";
 import { formatLeaseWaitDuration, formatResourceLeaseMessageLine } from "../shared/resource-lease-message.js";
+import { MAX_LEASE_PURPOSE_LENGTH } from "../shared/resource-lease-purpose.js";
 
-const MAX_PURPOSE_LENGTH = 300;
 const MAX_RESOURCE_KEY_LENGTH = 120;
 const MIN_TTL_MS = 5_000;
 const MAX_TTL_MS = 24 * 60 * 60_000;
@@ -793,8 +793,8 @@ function normalizeAcquireInput(
 ): Required<Omit<ResourceLeaseAcquireInput, "questId">> & { questId?: string } {
   const purpose = input.purpose.trim();
   if (!purpose) throw new ResourceLeaseError("invalid", "purpose is required");
-  if (purpose.length > MAX_PURPOSE_LENGTH) {
-    throw new ResourceLeaseError("invalid", `purpose must be ${MAX_PURPOSE_LENGTH} characters or less`);
+  if (purpose.length > MAX_LEASE_PURPOSE_LENGTH) {
+    throw new ResourceLeaseError("invalid", `purpose must be ${MAX_LEASE_PURPOSE_LENGTH} characters or less`);
   }
   const questId = normalizeQuestId(input.questId);
   return {

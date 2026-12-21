@@ -7,6 +7,7 @@
  */
 
 import { randomUUID } from "node:crypto";
+import { commandLeasePurpose } from "../shared/resource-lease-purpose.js";
 import { nestedPoolWarning, STILL_WAITING_EVERY_MS, stillWaitingLine } from "./pool-wait-notes.js";
 import { err, postWithRetry } from "./takode-core.js";
 import { runHere } from "./takode-run.js";
@@ -42,7 +43,6 @@ takode exec --pool, which also stops the command when its caller goes away.
 
 /** How long one request waits for the slot (or for losing it) before asking again. */
 const WAIT_SECONDS = 25;
-const MAX_PURPOSE = 280;
 
 type HoldState =
   | { status: "held"; lease: { resourceKey: string; slot: number } }
@@ -62,10 +62,9 @@ export async function handleLeaseRun(base: string, args: string[]): Promise<void
   const unknown = options.find((arg) => arg.startsWith("--") && arg !== "--purpose");
   if (unknown) err(`Unknown option ${unknown}\n${LEASE_RUN_HELP}`);
   if (!pool || command.length === 0) err(LEASE_RUN_HELP);
-  const commandLine = command.join(" ");
   const purpose =
     (purposeIndex === -1 ? undefined : options[purposeIndex + 1]?.trim()) ||
-    `takode lease run: ${commandLine.length > MAX_PURPOSE ? `${commandLine.slice(0, MAX_PURPOSE)}...` : commandLine}`;
+    commandLeasePurpose("takode lease run", command.join(" "));
 
   const nested = nestedPoolWarning(pool);
   if (nested) console.error(`[takode lease run] ${nested}`);

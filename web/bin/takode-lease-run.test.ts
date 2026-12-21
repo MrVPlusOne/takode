@@ -109,4 +109,13 @@ describe("takode lease run", () => {
     const result = await runCli(["checks", "--port", String(server.port), "--", "printf", "%s|", "a b", "$HOME"]).done;
     expect(result).toMatchObject({ code: 0, stdout: "a b|$HOME|" });
   });
+
+  // The slot's default purpose is the command line, which once was cut to 301
+  // characters against the server's 300 limit: any command over about 280
+  // characters was refused and never ran. A 1000-character one runs.
+  it("runs a command whose line is longer than the purpose limit", async () => {
+    const command = `echo ok # ${"x".repeat(1000)}`;
+    const result = await runCli(["checks", "--port", String(server.port), "--", command]).done;
+    expect(result).toMatchObject({ code: 0, stdout: "ok\n" });
+  });
 });
