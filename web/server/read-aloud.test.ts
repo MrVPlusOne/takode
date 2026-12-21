@@ -99,7 +99,8 @@ describe("splitTextForSpeech", () => {
       sentence,
     ]);
     const chinese = `${"字".repeat(99)}。`;
-    expect(splitTextForSpeech(chinese.repeat(3), 250)).toEqual([chinese.repeat(2), chinese]);
+    // Chinese characters count three times each, so 750 holds two 100-character sentences.
+    expect(splitTextForSpeech(chinese.repeat(3), 750)).toEqual([chinese.repeat(2), chinese]);
     expect(splitTextForSpeech("word ".repeat(100).trim(), 250)[0]).toBe("word ".repeat(50).trim());
     expect(splitTextForSpeech("x".repeat(600), 250)).toEqual(["x".repeat(250), "x".repeat(250), "x".repeat(100)]);
   });
@@ -111,6 +112,16 @@ describe("splitTextForSpeech", () => {
       Array(3).fill(sentence).join(" "),
       Array(2).fill(sentence).join(" "),
     ]);
+  });
+
+  it("sizes pieces by how long they take to say: a Chinese character counts as three letters", () => {
+    // A 200-character first piece of Chinese would last about 40 s and take Gemini about 10 s to
+    // speak; counted by weight it holds about 66 characters, as long to say as 200 English letters.
+    const sentence = `${"字".repeat(29)}。`; // 30 characters, weight 90
+    const pieces = splitTextForSpeech(sentence.repeat(10), 600, 200);
+    expect(pieces[0]).toBe(sentence.repeat(2));
+    expect(pieces[1]).toBe(sentence.repeat(6));
+    expect(pieces.join("")).toBe(sentence.repeat(10));
   });
 
   it("never goes past the 4,096-character request limit", () => {

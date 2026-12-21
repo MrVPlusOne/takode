@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SpeechJob } from "./read-aloud-speech.js";
+import { SpeechJob, speechWeight } from "./read-aloud-speech.js";
 
 /** One second of 24 kHz 16-bit silence. */
 const SECOND_OF_PCM = new Uint8Array(24_000 * 2);
@@ -72,6 +72,21 @@ describe("SpeechJob", () => {
     expect(calls).toHaveLength(2);
     calls[0].resolve(SECOND_OF_PCM);
     await job.finish();
+  });
+
+  it("counts Chinese as longer to say, and lets a steadier voice wait longer per character", async () => {
+    // 400 Chinese characters weigh 1,200 letters: at Gemini's 30 ms each, 36 s before asking again.
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const { calls, fetchPcm } = manualSpeech();
+    const job = new SpeechJob(fetchPcm, { initialRequests: 1, hedgeMsPerChar: 30 });
+    job.add("字".repeat(400));
+    await vi.advanceTimersByTimeAsync(35_999);
+    expect(calls).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(calls).toHaveLength(2);
+    calls[0].resolve(SECOND_OF_PCM);
+    await job.finish();
+    expect(speechWeight("Hi 你好")).toBe(9);
   });
 
   it("joins pieces in text order whatever order they arrive in", async () => {

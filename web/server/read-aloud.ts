@@ -2,7 +2,7 @@ import type { BrowserIncomingMessage } from "./session-types.js";
 import { buildTranscriptionContext } from "./transcription-prompts.js";
 import { findStableStarTarget } from "./starred-messages.js";
 import { MAIN_THREAD_KEY, buildProjectedThreadEntries } from "../shared/thread-window.js";
-import { SpeechJob, concatBytes, type SpeechSegment } from "./read-aloud-speech.js";
+import { SpeechJob, characterSpeechWeight, concatBytes, type SpeechSegment } from "./read-aloud-speech.js";
 import { GEMINI_TTS_VOICES, isGeminiSpeechModel, synthesizeGeminiSpeech } from "./read-aloud-gemini.js";
 import { isGeminiReadAloudVoice, type ReadAloudVoice } from "../shared/read-aloud-voices.js";
 
@@ -66,6 +66,12 @@ const TTS_CHUNK_TARGET_CHARS = 600;
  */
 const TTS_FIRST_CHUNK_TARGET_CHARS = 200;
 const TTS_CHUNK_MAX_CHARS = 4096;
+/**
+ * Gemini speaks steadily, about 1.6 s plus a fifth of the audio's length (December 2026: 4 s for
+ * a 200-character piece, 9-10 s for 600, all six of six parallel requests within half a second
+ * of each other), so its pieces are asked for again only when far slower than that.
+ */
+const GEMINI_HEDGE_MS_PER_CHAR = 30;
 const OPENAI_TIMEOUT_MS = 60_000;
 /** Rewrites kept so reading a message again, such as in another voice, skips the rewrite. */
 const REWRITE_CACHE_LIMIT = 50;
@@ -246,6 +252,7 @@ export async function runReadAloud(
     {
       signal: config.signal,
       initialRequests: realtime || gemini ? 1 : 2,
+      ...(gemini ? { hedgeMsPerChar: GEMINI_HEDGE_MS_PER_CHAR } : {}),
       onSegment: (segment) => {
         trace.firstPieceMs ??= Date.now() - startedAt;
         onSegment?.(segment);
@@ -347,8 +354,8 @@ function locateMessage(
 }
 
 /**
- * Split text into speech pieces of at most `size` characters (never above the
- * 4,096-character request limit). Each piece is cut at the best break before the
+ * Split text into speech pieces of at most `size` characters, each Chinese, Japanese or Korean
+ * one counting three (never above the 4,096-character request limit). Each piece is cut at the best break before the
  * limit: a blank line, else a line break, else a sentence end (English or Chinese),
  * else a space, else a plain cut. A break is only used if it keeps the piece at least
  * half full; failing all that, the best break anywhere wins.
@@ -357,8 +364,8 @@ export function splitTextForSpeech(text: string, size = TTS_CHUNK_TARGET_CHARS, 
   const pieces: string[] = [];
   let rest = normalizeSpeechText(text);
   const target = () => (pieces.length === 0 ? firstSize : size);
-  while (rest.length > Math.min(target(), TTS_CHUNK_MAX_CHARS)) {
-    const cut = findSpeechCut(rest, target());
+  while (rest.length > speechLimit(rest, target())) {
+    const cut = findSpeechCut(rest, speechLimit(rest, target()));
     pieces.push(rest.slice(0, cut).trim());
     rest = rest.slice(cut).trim();
   }
@@ -369,9 +376,8 @@ export function splitTextForSpeech(text: string, size = TTS_CHUNK_TARGET_CHARS, 
 /** Speech breaks, best first: blank line, line break, sentence end, space. */
 const SPEECH_BREAKS = [/\n\n/g, /\n/g, /[.!?](?=\s)|[。！？]/g, / /g];
 
-/** Where to end the first piece of `text`, which is longer than `size`. */
-function findSpeechCut(text: string, size: number): number {
-  const limit = Math.min(size, TTS_CHUNK_MAX_CHARS);
+/** Where to end the first piece of `text`, which is longer than `limit` characters. */
+function findSpeechCut(text: string, limit: number): number {
   const window = text.slice(0, limit + 1);
   for (const minimum of [limit / 2, 1]) {
     for (const pattern of SPEECH_BREAKS) {
@@ -384,6 +390,24 @@ function findSpeechCut(text: string, size: number): number {
     }
   }
   return limit;
+}
+
+/**
+ * How many characters from the start of `text` fit a piece of `size` in speech weight (a Chinese,
+ * Japanese or Korean character counts three: the wait for speech follows how long it lasts, and
+ * counted plainly a Chinese first piece lasted 40 s and took Gemini 10 s instead of about 4);
+ * never more than a request takes.
+ */
+function speechLimit(text: string, size: number): number {
+  let weight = 0;
+  let index = 0;
+  while (index < text.length && index < TTS_CHUNK_MAX_CHARS) {
+    weight += characterSpeechWeight(text[index]!);
+    if (weight > size) break;
+    index++;
+  }
+  // At least one character, so a piece always moves the text on.
+  return Math.max(index, 1);
 }
 
 /** Trims lines, drops empty runs, and keeps single and blank-line breaks. */
@@ -488,16 +512,17 @@ class SpeechPieceStream {
   ) {}
 
   private get target(): number {
-    return Math.min(this.sent === 0 ? this.firstSize : this.size, TTS_CHUNK_MAX_CHARS);
+    return this.sent === 0 ? this.firstSize : this.size;
   }
 
   push(delta: string): void {
     this.pending += delta;
     // Wait for the text after the cut too, so a break at the very end is known to be one.
-    while (this.pending.length > this.target + 1) {
+    while (this.pending.length > speechLimit(this.pending, this.target) + 1) {
       const normalized = normalizeSpeechText(this.pending);
-      if (normalized.length <= this.target) return;
-      const cut = findSpeechCut(normalized, this.target);
+      const limit = speechLimit(normalized, this.target);
+      if (normalized.length <= limit) return;
+      const cut = findSpeechCut(normalized, limit);
       const piece = normalized.slice(0, cut).trim();
       if (piece) {
         this.sent++;

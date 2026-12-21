@@ -9,8 +9,17 @@ import { Mp3Encoder } from "@breezystack/lamejs";
  * has finished; the first complete answer wins and the rest are cancelled.
  */
 const SPEECH_HEDGE_EVERY_MS = 5_000;
-/** Long pieces take longer to speak, so their next request waits longer: about 12 ms per character. */
+/**
+ * Long pieces take longer to speak, so their next request waits longer: by default about 12 ms
+ * per character of speech weight (see speechWeight).
+ */
 const SPEECH_HEDGE_MS_PER_CHAR = 12;
+/**
+ * Chinese, Japanese and Korean characters each take about as long to say as three English
+ * letters (Gemini's Leda, December 2026: 17 English characters a second, 5 Chinese).
+ */
+const CJK_CHARACTER_WEIGHT = 3;
+const CJK_CHARACTER = /[\u3000-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/;
 const SPEECH_MAX_REQUESTS = 4;
 /**
  * OpenAI's own MP3 is 128 kbps, about 1 MB a minute. Speech is fetched as raw PCM and
@@ -21,6 +30,18 @@ const SPEECH_SAMPLE_RATE = 24_000;
 const MP3_KBPS = 48;
 /** Samples encoded between event-loop yields (about 2.4 s of audio, a few ms of CPU). */
 const MP3_ENCODE_BLOCK_SAMPLES = 1152 * 50;
+
+/** How long one character takes to say, in English letters: 3 for Chinese, Japanese and Korean, else 1. */
+export function characterSpeechWeight(character: string): number {
+  return CJK_CHARACTER.test(character) ? CJK_CHARACTER_WEIGHT : 1;
+}
+
+/** How long `text` takes to say, in English letters (see characterSpeechWeight). */
+export function speechWeight(text: string): number {
+  let weight = 0;
+  for (const character of text) weight += characterSpeechWeight(character);
+  return weight;
+}
 
 export type FetchSpeechPcm = (text: string, signal: AbortSignal) => Promise<Uint8Array>;
 
@@ -48,13 +69,21 @@ export class SpeechJob {
   private encoded: Promise<void> = Promise.resolve();
 
   private readonly initialRequests: number;
+  private readonly hedgeMsPerChar: number;
   private readonly onSegment?: (segment: SpeechSegment) => void;
 
   constructor(
     private readonly fetchPcm: FetchSpeechPcm,
-    options: { signal?: AbortSignal; initialRequests?: number; onSegment?: (segment: SpeechSegment) => void } = {},
+    options: {
+      signal?: AbortSignal;
+      initialRequests?: number;
+      /** How long a piece waits per character of speech weight before it is requested again. */
+      hedgeMsPerChar?: number;
+      onSegment?: (segment: SpeechSegment) => void;
+    } = {},
   ) {
     this.initialRequests = options.initialRequests ?? 2;
+    this.hedgeMsPerChar = options.hedgeMsPerChar ?? SPEECH_HEDGE_MS_PER_CHAR;
     this.onSegment = options.onSegment;
     options.signal?.addEventListener("abort", () => this.controller.abort(options.signal?.reason), { once: true });
   }
@@ -117,7 +146,7 @@ export class SpeechJob {
           },
         );
       };
-      const hedgeTimer = setInterval(start, Math.max(SPEECH_HEDGE_EVERY_MS, text.length * SPEECH_HEDGE_MS_PER_CHAR));
+      const hedgeTimer = setInterval(start, Math.max(SPEECH_HEDGE_EVERY_MS, speechWeight(text) * this.hedgeMsPerChar));
       for (let i = 0; i < this.initialRequests; i++) start();
     });
   }
