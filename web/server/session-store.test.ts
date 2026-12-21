@@ -797,6 +797,34 @@ describe("loadAll", () => {
     await restarted.flushAll();
     expect(JSON.parse(readFileSync(join(tempDir, `${id}.json`), "utf-8")).archived).toBeUndefined();
   });
+
+  it("appends to an opened large archived session's history file instead of rewriting it on each save", async () => {
+    // The archive fields kept for bridge saves must not make those saves count as archiving saves, which
+    // release the history writer and rewrite the whole history file into a new one every time.
+    const id = "opened-large-archived";
+    const history = [
+      { type: "user_message", id: "u1", content: "x".repeat(1_200_000), timestamp: 1 },
+      { type: "result", data: { type: "result", subtype: "success", uuid: "r1" } },
+    ] as BrowserIncomingMessage[];
+    store.saveSync(makeSession(id, { messageHistory: history }));
+    await store.flushAll();
+    await store.setArchived(id, true);
+    const historyFiles = () => readdirSync(tempDir).filter((name) => name.startsWith(`${id}.history-`));
+    const filesBefore = historyFiles();
+
+    const restarted = new SessionStore(tempDir);
+    const opened = (await restarted.load(id))!;
+    const { archived: _archived, archivedAt: _archivedAt, _searchExcerpts: _excerpts, ...bridgePayload } = opened;
+    for (const n of [2, 3]) {
+      bridgePayload.messageHistory.push({ type: "user_message", id: `u${n}`, content: `new ${n}`, timestamp: n });
+      await restarted.saveSync(bridgePayload);
+      await restarted.flushAll();
+      expect(historyFiles()).toEqual(filesBefore);
+    }
+    expect(JSON.parse(readFileSync(join(tempDir, `${id}.json`), "utf-8")).archived).toBe(true);
+    const reloaded = (await new SessionStore(tempDir).load(id))!.messageHistory as Array<{ id?: string }>;
+    expect(reloaded.map((message) => message.id)).toEqual(["u1", undefined, "u2", "u3"]);
+  });
 });
 
 // ─── setArchived ──────────────────────────────────────────────────────────────

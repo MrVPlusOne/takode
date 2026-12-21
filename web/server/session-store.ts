@@ -517,7 +517,7 @@ export class SessionStore {
   private savedRows = new Map<string, SavedRows>();
   /** Estimated size of each small session's saved rows, so format checks need not re-read them. */
   private savedHistorySizes = new Map<string, { messages: number; tools: number; bytes: number }>();
-  /** Archive fields of loaded archived sessions, kept for saves that do not carry them (see withArchiveFields). */
+  /** Archive fields of loaded archived sessions, kept for saves that do not carry them (see archiveFieldsFor). */
   private archiveFields = new Map<string, Pick<PersistedSession, "archived" | "archivedAt" | "_searchExcerpts">>();
 
   constructor(dir?: string, port?: number) {
@@ -1078,7 +1078,7 @@ export class SessionStore {
     options: { edited?: readonly number[]; readAll?: boolean } = {},
   ): Promise<void> {
     if (session._searchDataOnly) return this.writeSearchDataOnlySnapshot(session, repairCount);
-    session = this.withArchiveFields(session);
+    if (Object.hasOwn(session, "archived")) this.rememberArchiveFields(session);
     const previous = this.frozenCounts.get(session.id) ?? session._frozenCount ?? 0;
     const previousTools = this.frozenToolResultCounts.get(session.id) ?? session._frozenToolResultCount ?? 0;
     // Saved frozen rows change only through repairs (saveHistoryEdits), so an ordinary save shares
@@ -1312,16 +1312,12 @@ export class SessionStore {
 
   /**
    * Only setArchived and loads know a session's archive fields (the archived flag, its time and the search
-   * excerpts that archived-session search reads); the bridge's saves carry none. A save without them keeps the
-   * ones the session was last archived or loaded with, so opening an archived session never drops them.
+   * excerpts that archived-session search reads); the bridge's saves carry none. A saved file without them keeps
+   * the ones the session was last archived or loaded with, so opening an archived session never drops them. They
+   * go into the written file only: whether the save itself is an archiving save is the caller's to say.
    */
-  private withArchiveFields(session: PersistedSession): PersistedSession {
-    if (Object.hasOwn(session, "archived")) {
-      this.rememberArchiveFields(session);
-      return session;
-    }
-    const fields = this.archiveFields.get(session.id);
-    return fields ? { ...session, ...fields } : session;
+  private archiveFieldsFor(session: PersistedSession): Partial<PersistedSession> | undefined {
+    return Object.hasOwn(session, "archived") ? undefined : this.archiveFields.get(session.id);
   }
 
   private rememberArchiveFields({ id, archived, archivedAt, _searchExcerpts }: PersistedSession): void {
@@ -1339,6 +1335,7 @@ export class SessionStore {
     const start = performance.now();
     const data = JSON.stringify({
       ...session,
+      ...this.archiveFieldsFor(session),
       messageHistory: hotMessages,
       toolResults: hotToolResults,
       _frozenCount: frozenMsgCount,
