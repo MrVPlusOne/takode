@@ -7,9 +7,9 @@
  * output, one result row per turn. Takode's own rows (quest cards, notifications, permission prompts, thread
  * routing of messages) are not in a transcript, so the history starts with a notice saying it was rebuilt.
  */
-import { formatCommandForDisplay, isWriteLikeFileChangeKind } from "../server/codex-adapter-utils.js";
-import type { PersistedSession } from "../server/session-store.js";
-import { TOOL_RESULT_PREVIEW_LIMIT, type BrowserIncomingMessage, type ContentBlock } from "../server/session-types.js";
+import { formatCommandForDisplay, isWriteLikeFileChangeKind } from "./codex-adapter-utils.js";
+import type { PersistedSession } from "./session-store.js";
+import { TOOL_RESULT_PREVIEW_LIMIT, type BrowserIncomingMessage, type ContentBlock } from "./session-types.js";
 
 export type RebuiltHistory = Pick<PersistedSession, "messageHistory"> & {
   toolResults: NonNullable<PersistedSession["toolResults"]>;
@@ -24,9 +24,15 @@ export const HISTORY_RECOVERY_SOURCE = { sessionId: "system:history-recovery", s
 /** Rebuilds a history from the lines of a Claude Code session file. Lines of sub-agents (side chains) are left out. */
 export function rebuildClaudeHistory(lines: Iterable<string>, rebuiltAt: Date): RebuiltHistory {
   const history = new HistoryBuilder("Claude Code transcript", rebuiltAt);
+  const seen = new Set<string>();
   for (const line of lines) {
     const entry = parseLine(line);
     if (!entry || entry.isSidechain) continue;
+    // A resumed session can write a line again; each line counts once.
+    if (typeof entry.uuid === "string") {
+      if (seen.has(entry.uuid)) continue;
+      seen.add(entry.uuid);
+    }
     const timestamp = Date.parse(entry.timestamp) || history.lastTimestamp;
     // Input that arrived while the agent was working is recorded as a queued command, not a user message.
     if (entry.type === "attachment" && entry.attachment?.type === "queued_command") {
@@ -154,6 +160,8 @@ export function rebuiltHistoryAfter(rebuilt: RebuiltHistory, since: number): Reb
 /** Accumulates rows the way Takode stores them: one assistant row per model message, one preview row per tool. */
 class HistoryBuilder {
   private rows: BrowserIncomingMessage[] = [];
+  /** Each model message's row, by message id: the feed shows one row per id. */
+  private messages = new Map<string, Extract<BrowserIncomingMessage, { type: "assistant" }>>();
   private tools: ToolResults = [];
   private turnOpen = false;
   private prompts = 0;
@@ -175,13 +183,14 @@ class HistoryBuilder {
   assistant(message: Json, blocks: ContentBlock[], timestamp: number, uuid?: string): void {
     this.turnOpen = true;
     this.lastTimestamp = timestamp;
-    const last = this.rows.at(-1);
-    // Claude Code writes each content block of a model message as its own line.
-    if (last?.type === "assistant" && message.id && last.message.id === message.id) {
-      last.message.content.push(...blocks);
+    // Claude Code writes each content block of a model message as its own line, with the output of parallel tool
+    // calls between them; all of them belong to the message's one row.
+    const existing = message.id ? this.messages.get(message.id) : undefined;
+    if (existing) {
+      existing.message.content.push(...blocks);
       return;
     }
-    this.rows.push({
+    const row = {
       type: "assistant",
       message: {
         id: message.id ?? `recovered-assistant-${this.rows.length}`,
@@ -200,7 +209,9 @@ class HistoryBuilder {
       parent_tool_use_id: null,
       timestamp,
       ...(uuid ? { uuid } : {}),
-    } as BrowserIncomingMessage);
+    } as Extract<BrowserIncomingMessage, { type: "assistant" }>;
+    this.rows.push(row);
+    this.messages.set(row.message.id, row);
   }
 
   tool(model: string, id: string, name: string, input: Json, timestamp: number): void {

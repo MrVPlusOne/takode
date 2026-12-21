@@ -39,6 +39,7 @@ import { parentClaudeSessionWarning } from "./cli-launcher-env.js";
 import { WsBridge } from "./ws-bridge.js";
 import { installLeaderThreadStatusBroadcast } from "./bridge/leader-thread-status-broadcast.js";
 import { SessionStore } from "./session-store.js";
+import { HISTORY_RECOVERY_DIRECTORY, runRequestedHistoryRecovery } from "./session-history-recovery.js";
 import { WorktreeTracker } from "./worktree-tracker.js";
 import { containerManager } from "./container-manager.js";
 import { join } from "node:path";
@@ -713,6 +714,9 @@ await recordSkillVersions({
   skillsDir: join(homedir(), ".claude", "skills"),
   statePath: join(homedir(), ".companion", "skill-versions", `${serverId}.json`),
 }).catch((error) => serverLog.error("Recording skill versions failed", { error: String(error) }));
+// A requested recovery of archived histories writes before any session is loaded, so no other writer meets it.
+const recoveryDirectory = join(sessionStore.directory, HISTORY_RECOVERY_DIRECTORY);
+await runRequestedHistoryRecovery(sessionStore, recoveryDirectory, (message) => serverLog.info(message));
 await launcher.restoreFromDisk();
 await wsBridge.restoreFromDisk();
 await startSlackConversationWatch({

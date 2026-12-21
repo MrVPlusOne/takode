@@ -73,6 +73,41 @@ describe("rebuildClaudeHistory", () => {
   });
 });
 
+describe("rebuildClaudeHistory with parallel tool calls", () => {
+  it("keeps every block of one model message in one row when tool output arrives between them", () => {
+    // With parallel tool calls Claude Code writes the second call after the first call's output. The feed keys rows
+    // by message id and drops repeats, so two rows with one id would hide the second call.
+    const toolUse = (id: string, uuid: string) => ({
+      type: "assistant",
+      uuid,
+      timestamp: at(1),
+      message: { id: "msg-1", content: [{ type: "tool_use", id, name: "Bash", input: { command: id } }] },
+    });
+    const toolResult = (id: string, uuid: string) => ({
+      type: "user",
+      uuid,
+      timestamp: at(2),
+      message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: `${id} done` }] },
+    });
+    const lines = jsonl(
+      { type: "user", uuid: "u0", timestamp: at(0), message: { role: "user", content: "Run both" } },
+      toolUse("tool-a", "u1"),
+      toolResult("tool-a", "u2"),
+      toolUse("tool-b", "u3"),
+      toolResult("tool-b", "u4"),
+      // A resumed session can write a line again.
+      toolUse("tool-b", "u3"),
+    );
+
+    const rows = rebuildClaudeHistory(lines, rebuiltAt).messageHistory as any[];
+
+    const assistants = rows.filter((row) => row.type === "assistant");
+    expect(assistants).toHaveLength(1);
+    expect(assistants[0].message.content.map((block: { id: string }) => block.id)).toEqual(["tool-a", "tool-b"]);
+    expect(rows.filter((row) => row.type === "tool_result_preview")).toHaveLength(2);
+  });
+});
+
 describe("rebuildCodexHistory", () => {
   it("rebuilds a history from the completed items of a Codex rollout", () => {
     const item = (minute: number, value: object) => ({
