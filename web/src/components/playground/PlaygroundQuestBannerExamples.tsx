@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { useHomeLinesCache } from "../home/HomeExtras.js";
 import { useStore } from "../../store.js";
 import { QuestThreadBanner, QuestThreadFeedChips, type QuestThreadBannerRow } from "../QuestThreadBanner.js";
+import { WorkerHelpersFixtureContext } from "../WorkerHelpers.js";
+import { playgroundReviewerHelpers, playgroundSubagentHelper } from "./playground-worker-helpers.js";
 import {
   PLAYGROUND_HANDOFF_LEADER_SESSION_ID,
   PLAYGROUND_HANDOFF_LEADER_SESSION_NUM,
@@ -284,6 +286,11 @@ export function PlaygroundQuestBannerExamples() {
     },
     boardRow: { ...workRow.boardRow!, waitFor: ["#1401", "#1402"] },
   };
+  // The worker waits on 14 `codex exec` reviewers its background shell started; a helper session runs a sub-agent.
+  const helperFixture = {
+    [workRow.rowStatus?.worker?.sessionId ?? workRow.boardRow?.worker ?? ""]: playgroundReviewerHelpers(Date.now()),
+    "playground-thread-helper-a": [playgroundSubagentHelper(Date.now())],
+  };
   return (
     <>
       <div className="grid max-w-5xl gap-3 lg:grid-cols-2">
@@ -392,15 +399,18 @@ export function PlaygroundQuestBannerExamples() {
         className="w-full overflow-hidden rounded-lg border border-cc-border bg-cc-card"
       >
         <div className="border-b border-cc-border/70 px-3 py-1.5 text-[10px] font-medium uppercase tracking-[0.08em] text-cc-muted/70">
-          A working quest's chip in the feed: its card lists the board worker and the helpers its row waits on
+          A working quest's chip in the feed: its card lists the board worker and the helpers its row waits on, then the
+          helpers they run inside themselves (agent CLIs, sub-agents, background commands)
         </div>
         <div className="relative h-20 bg-cc-bg">
           <div className="absolute inset-x-3 top-2 flex justify-end">
-            <QuestThreadFeedChips
-              row={helpersRow}
-              threadKey={helpersRow.threadKey}
-              diffSessionId={PLAYGROUND_HANDOFF_LEADER_SESSION_ID}
-            />
+            <WorkerHelpersFixtureContext.Provider value={helperFixture}>
+              <QuestThreadFeedChips
+                row={helpersRow}
+                threadKey={helpersRow.threadKey}
+                diffSessionId={PLAYGROUND_HANDOFF_LEADER_SESSION_ID}
+              />
+            </WorkerHelpersFixtureContext.Provider>
           </div>
         </div>
       </div>

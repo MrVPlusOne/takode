@@ -58,6 +58,8 @@ vi.mock("../api.js", () => ({
       lines: [{ historyIndex: 7, kind: "tool", toolName: "Bash", text: "Run focused tests", timestamp: 1 }],
       lastActivityAt: 1,
     }),
+    // The preview also asks for the helpers the worker runs inside itself; it runs none here.
+    getSessionHelpers: vi.fn().mockResolvedValue({ sessionId: "worker", helpers: [] }),
   },
 }));
 

@@ -18,6 +18,8 @@ import { CompactToolMessageGroups } from "../ToolMessageGroup.js";
 import { MessageBubble } from "../MessageBubble.js";
 import type { ChatMessage } from "../../types.js";
 import { Card, PlaygroundSectionGroup, Section } from "./shared.js";
+import type { HelperGroup } from "../WorkerHelpers.js";
+import { playgroundReviewerHelpers } from "./playground-worker-helpers.js";
 
 const NOW = Date.now();
 const MINUTE = 60_000;
@@ -299,6 +301,7 @@ function FeedFooterDemo({
   preview,
   summary,
   waitingFor = null,
+  helperGroups = null,
 }: {
   target: WaitingWorkerTarget;
   /** Activity per session ID; one preview serves every session when there is only one. */
@@ -306,11 +309,13 @@ function FeedFooterDemo({
   /** The leader's Waiting summary in this tab; null for a tab without a status, such as a side quest's. */
   summary: string | null;
   waitingFor?: string | null;
+  /** Helpers running inside the sessions, listed in their own tab. */
+  helperGroups?: HelperGroup[] | null;
 }) {
-  const [selected, setSelected] = useState(() => autoSelectedSessionId(target.sessions));
+  const [selected, setSelected] = useState(() => autoSelectedSessionId(target.sessions, !!helperGroups));
   const shown = Array.isArray(preview.lines)
     ? (preview as SessionActivityPreview)
-    : (preview as Record<string, SessionActivityPreview>)[selected]!;
+    : ((preview as Record<string, SessionActivityPreview>)[selected] ?? null);
   return (
     <div className="max-w-3xl space-y-2 rounded-xl border border-cc-border bg-cc-bg px-3 py-4 sm:px-6">
       <div className="pl-9">
@@ -335,6 +340,7 @@ function FeedFooterDemo({
             onSelectSession={setSelected}
             waitingFor={selected === target.sessions[0]?.sessionId ? waitingFor : null}
             preview={shown}
+            helperGroups={helperGroups}
             now={NOW}
             onOpenSession={() => {}}
           />
@@ -350,7 +356,7 @@ export function PlaygroundWaitingWorkerPreviewSection() {
     <PlaygroundSectionGroup groupId="overview">
       <Section
         title="Waiting Worker Preview"
-        description="Part of the chat feed at the end of a quest tab while the quest is in an active phase (Work, User Checkpoint, Memory) with a worker, under the Thread Waiting status when the leader posted one and on its own when not, as in a side quest's tab: working (pulsing dot and a live timer of the worker's current turn, no status pill), idle-while-waiting (the pill names what the worker waits for, with time since its last activity), idle with quiet turns (each quiet line is a turn the worker marked quiet, which did not wake the leader), an owner waiting on a helper session: the row's helpers share the title bar as tabs, the preview switches to whichever session last started working, and a tapped tab stays until that changes. The title bar shows only the worker chip (the board's Worker #N chip; hovering it, or a helper tab, shows the session's card), its turn timer while working, and Open session; the quest header carries machine and phase. A status-keyed left edge (green while working) sets it apart from the leader's own activity group above. A row waiting on other quests lists them in an amber Waiting on card (title, phase, its worker, opening the quest's thread), which replaces the owner's activity while the owner only waits; with helpers, or once the owner works, the activity card stays under it."
+        description="Part of the chat feed at the end of a quest tab while the quest is in an active phase (Work, User Checkpoint, Memory) with a worker, under the Thread Waiting status when the leader posted one and on its own when not, as in a side quest's tab: working (pulsing dot and a live timer of the worker's current turn, no status pill), idle-while-waiting (the pill names what the worker waits for, with time since its last activity), idle with quiet turns (each quiet line is a turn the worker marked quiet, which did not wake the leader), an owner waiting on helpers it runs inside itself (agent CLIs such as codex exec, sub-agents, background commands): an N helpers tab beside the worker lists them one line each, with the part of each task that sets it apart, its latest message and its running time, and is shown while the worker is idle; an owner waiting on a helper session: the row's helpers share the title bar as tabs, the preview switches to whichever session last started working, and a tapped tab stays until that changes. The title bar shows only the worker chip (the board's Worker #N chip; hovering it, or a helper tab, shows the session's card), its turn timer while working, and Open session; the quest header carries machine and phase. A status-keyed left edge (green while working) sets it apart from the leader's own activity group above. A row waiting on other quests lists them in an amber Waiting on card (title, phase, its worker, opening the quest's thread), which replaces the owner's activity while the owner only waits; with helpers, or once the owner works, the activity card stays under it."
       >
         <div className="space-y-4" data-testid="playground-waiting-worker-preview">
           <FeedFooterDemo target={WORKING} preview={WORKING_PREVIEW} summary="#2781 implementing the preview" />
@@ -362,6 +368,13 @@ export function PlaygroundWaitingWorkerPreviewSection() {
             waitingFor='background job "Run the full test suite"'
           />
           <FeedFooterDemo target={IDLE} preview={QUIET_PREVIEW} summary="#2781 watching the PR for a reply" />
+          <FeedFooterDemo
+            target={IDLE}
+            preview={IDLE_PREVIEW}
+            summary="#2781 waiting on 14 episode reviewers"
+            waitingFor='background job "Run 14 episode simulation reviewers in parallel"'
+            helperGroups={[{ ...IDLE_OWNER, helpers: playgroundReviewerHelpers(NOW) }]}
+          />
           <FeedFooterDemo
             target={WITH_HELPER}
             preview={{ [IDLE_OWNER.sessionId]: IDLE_PREVIEW, "playground-helper": HELPER_PREVIEW }}

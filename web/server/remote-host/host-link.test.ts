@@ -1,5 +1,7 @@
 import { once } from "node:events";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { HostAgent, type HostAgentOptions } from "./host-agent.js";
 import { HostLinkManager, type RemoteProcess } from "./host-link-manager.js";
 import { LOCAL_HOST_ID } from "./host-registry.js";
@@ -98,6 +100,48 @@ describe("host link", () => {
     const [code] = await once(proc, "exit");
     expect(code).toBe(7);
     expect(manager.status(hostId)).toMatchObject({ online: true, processes: 0 });
+  });
+
+  // The quest card lists the agent CLIs a session's commands started. The node that runs the
+  // session's backend finds them under that process, as for the 14 `codex exec` reviewers a
+  // worker's one background shell started; the coordinator only knows the process by its id.
+  it("lists the agent CLIs running under one of its processes", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "agent-helpers-"));
+    try {
+      // A stand-in `codex` that idles, run by the test runtime as a real CLI script would be.
+      const codex = join(dir, "codex");
+      await writeFile(codex, `#!${process.execPath}\nsetTimeout(() => {}, 30_000);\n`, { mode: 0o755 });
+      agent = startAgent();
+      const backend = manager.spawn(hostId, {
+        command: "/bin/sh",
+        // Its output goes to a file, as a session's helpers' does, so it holds no pipe of the backend's.
+        args: ["-c", `"${codex}" exec -o /tmp/ep1-final.md "Review episode 1 of the course" >/dev/null 2>&1 & wait`],
+        env: {},
+      });
+      await once(backend, "spawn");
+
+      let helpers: Array<{ pid: number; program: string; task: string }> = [];
+      await waitFor(async () => {
+        helpers = (await manager.request(hostId, { kind: "agent_helpers", procId: backend.procId }, 5_000)).helpers;
+        return helpers.length > 0;
+      });
+      expect(helpers).toEqual([
+        expect.objectContaining({ program: "codex exec", task: "Review episode 1 of the course" }),
+      ]);
+
+      const exited = once(backend, "exit");
+      backend.kill("SIGKILL");
+      await exited;
+      // The stand-in outlives its shell, as a backgrounded helper would.
+      process.kill(helpers[0]!.pid, "SIGKILL");
+      // An ended process has no helpers, rather than an error.
+      expect(await manager.request(hostId, { kind: "agent_helpers", procId: backend.procId }, 5_000)).toEqual({
+        kind: "agent_helpers",
+        helpers: [],
+      });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   // A process started while the host is away waits; nothing fails.

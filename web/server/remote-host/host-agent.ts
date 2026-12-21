@@ -13,6 +13,7 @@ import { HOST_LINK_FEATURES, HostLinkCodec, processBytes, processData } from "./
 import { spawnLocalTerminal, type TerminalProcess } from "../terminal-process.js";
 import { thisMachineDetails } from "../machine-identity.js";
 import { stopProcessTree } from "./process-tree.js";
+import { findAgentHelperProcesses } from "../agent-helper-processes.js";
 import { MemoryGuard, raiseOomScore, type MemoryGuardOptions } from "./memory-guard.js";
 import { Caffeinate } from "../caffeinate.js";
 import { REMOTE_HOST_ENV } from "../../shared/remote-host-env.js";
@@ -503,11 +504,20 @@ export class HostAgent {
           ? await this.prepareCodex(request)
           : request.kind === "prepare_update"
             ? await this.prepareUpdate(request)
-            : await performHostRequest(request, this.hostOperations);
+            : request.kind === "agent_helpers"
+              ? await this.agentHelpers(request.procId)
+              : await performHostRequest(request, this.hostOperations);
       this.send({ t: "response", id, ok: true, response });
     } catch (error) {
       this.send({ t: "response", id, ok: false, error: errorMessage(error) });
     }
+  }
+
+  /** The agent CLIs among the processes one of its processes started; none once it has ended. */
+  private async agentHelpers(procId: string): Promise<HostResponse> {
+    const hosted = this.processes.get(procId);
+    const helpers = hosted?.pid && !hosted.exited ? await findAgentHelperProcesses(hosted.pid) : [];
+    return { kind: "agent_helpers", helpers };
   }
 
   private async prepareUpdate(request: Extract<HostRequest, { kind: "prepare_update" }>): Promise<HostResponse> {
@@ -903,6 +913,8 @@ export async function performHostRequest(
       throw new Error("Codex launches are prepared by the host agent");
     case "prepare_update":
       throw new Error("Updates are prepared by the host agent");
+    case "agent_helpers":
+      throw new Error("Agent helpers are listed by the host agent");
     case "operation": {
       if (!hostOperations) throw new Error("This machine's own node does not run host operations");
       const { performHostOperation } = await hostOperations;

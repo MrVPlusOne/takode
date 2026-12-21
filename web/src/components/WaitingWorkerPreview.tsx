@@ -15,8 +15,11 @@ import { SessionHostBadge } from "./HostBadge.js";
 import { QuestBannerParticipantChip } from "./QuestThreadBanner.js";
 import { useSessionHoverCard } from "./SessionInlineLink.js";
 import { WaitingOnQuests } from "./WaitingOnQuests.js";
+import { type HelperGroup, useWorkerHelpers, WorkerHelperLines } from "./WorkerHelpers.js";
 
 const POLL_INTERVAL_MS = 3_000;
+/** The tab listing the helpers the sessions run inside themselves, beside the session tabs. */
+export const HELPERS_TAB = "helpers";
 const CLOCK_TICK_MS = 5_000;
 /** The working worker's turn timer counts seconds, so it ticks every second. */
 const TURN_CLOCK_TICK_MS = 1_000;
@@ -158,8 +161,15 @@ export function WaitingWorkerPreview({ target }: { target: WaitingWorkerTarget }
 }
 
 function WaitingWorkerActivity({ target }: { target: WaitingWorkerTarget }) {
-  const [selectedSessionId, selectSession] = useAutoSelectedSession(target.sessions);
-  const selected = target.sessions.find((session) => session.sessionId === selectedSessionId) ?? target.sessions[0]!;
+  const helperGroups = useWorkerHelpers(target.sessions);
+  const helperCount = countHelpers(helperGroups);
+  const [selectedTab, selectTab] = useAutoSelectedSession(target.sessions, helperCount > 0);
+  const showingHelpers = selectedTab === HELPERS_TAB;
+  // The helpers live inside the sessions, so their tab opens the first session that runs any.
+  const helperHome = helperGroups?.find((group) => group.helpers.length > 0)?.sessionId;
+  const selected =
+    target.sessions.find((session) => session.sessionId === (showingHelpers ? helperHome : selectedTab)) ??
+    target.sessions[0]!;
   const preview = useSessionActivityPreview(selected.sessionId, selected.status === "running");
   const now = useNow(selected.turnStartedAt === null ? CLOCK_TICK_MS : TURN_CLOCK_TICK_MS);
   const ownerSessionId = target.sessions[0]?.sessionId;
@@ -179,10 +189,11 @@ function WaitingWorkerActivity({ target }: { target: WaitingWorkerTarget }) {
   return (
     <WaitingWorkerPreviewPanel
       target={target}
-      selectedSessionId={selected.sessionId}
-      onSelectSession={selectSession}
+      selectedSessionId={showingHelpers ? HELPERS_TAB : selected.sessionId}
+      onSelectSession={selectTab}
       waitingFor={waitingFor}
       preview={preview}
+      helperGroups={helperCount > 0 ? helperGroups : null}
       now={now}
       onOpenSession={(historyIndex) =>
         historyIndex === undefined
@@ -193,22 +204,31 @@ function WaitingWorkerActivity({ target }: { target: WaitingWorkerTarget }) {
   );
 }
 
+function countHelpers(groups: readonly HelperGroup[] | null): number {
+  return (groups ?? []).reduce((sum, group) => sum + group.helpers.length, 0);
+}
+
 /**
- * The session whose activity the preview shows: the one that most recently started working
- * (a helper wins a tie), else the owner. A tab the user picks stays until that changes, so
- * the preview follows whoever is working without overriding a deliberate look elsewhere.
+ * The tab the preview shows: the session that most recently started working (a helper wins a
+ * tie), else the helpers running inside the sessions, else the owner. A tab the user picks stays
+ * until that changes, so the preview follows whoever is working without overriding a deliberate
+ * look elsewhere.
  */
-function useAutoSelectedSession(sessions: readonly WaitingSession[]): [string, (sessionId: string) => void] {
-  const auto = autoSelectedSessionId(sessions);
+function useAutoSelectedSession(
+  sessions: readonly WaitingSession[],
+  hasHelpers: boolean,
+): [string, (tab: string) => void] {
+  const auto = autoSelectedSessionId(sessions, hasHelpers);
   const [state, setState] = useState<{ auto: string; picked: string | null }>({ auto, picked: null });
   // A change of the working session drops the user's pick, so a later return to the same one can't revive it.
   if (state.auto !== auto) setState({ auto, picked: null });
   const picked = state.auto === auto ? state.picked : null;
-  const valid = picked !== null && sessions.some((session) => session.sessionId === picked);
-  return [valid ? picked : auto, (sessionId) => setState({ auto, picked: sessionId })];
+  const valid =
+    picked !== null && (picked === HELPERS_TAB ? hasHelpers : sessions.some((session) => session.sessionId === picked));
+  return [valid ? picked : auto, (tab) => setState({ auto, picked: tab })];
 }
 
-export function autoSelectedSessionId(sessions: readonly WaitingSession[]): string {
+export function autoSelectedSessionId(sessions: readonly WaitingSession[], hasHelpers = false): string {
   const running = sessions.filter((session) => session.status === "running");
   const latest = running.reduce<WaitingSession | null>((best, session) => {
     if (!best) return session;
@@ -216,7 +236,8 @@ export function autoSelectedSessionId(sessions: readonly WaitingSession[]): stri
     const bestStart = best.turnStartedAt ?? 0;
     return start > bestStart || (start === bestStart && session.helper && !best.helper) ? session : best;
   }, null);
-  return (latest ?? sessions[0])!.sessionId;
+  if (latest) return latest.sessionId;
+  return hasHelpers ? HELPERS_TAB : sessions[0]!.sessionId;
 }
 /** Fetch the server-bounded activity slice; poll only while the worker is generating and the page is visible. */
 function useSessionActivityPreview(sessionId: string, live: boolean): SessionActivityPreview | null {
@@ -267,23 +288,33 @@ export function WaitingWorkerPreviewPanel({
   onSelectSession,
   waitingFor,
   preview,
+  helperGroups = null,
   now,
   onOpenSession,
 }: {
   target: WaitingWorkerTarget;
+  /** A session's id, or {@link HELPERS_TAB}. */
   selectedSessionId: string;
-  onSelectSession: (sessionId: string) => void;
+  onSelectSession: (tab: string) => void;
   /** What the selected session waits for, shown in place of a bare "idle". */
   waitingFor: string | null;
   preview: SessionActivityPreview | null;
+  /** The helpers running inside the sessions; null or empty when none run. */
+  helperGroups?: readonly HelperGroup[] | null;
   now: number;
   /** Opens the selected session, at a history index when one is given. */
   onOpenSession: (historyIndex?: number) => void;
 }) {
-  const selected = target.sessions.find((session) => session.sessionId === selectedSessionId) ?? target.sessions[0]!;
+  const helperCount = countHelpers(helperGroups);
+  const showingHelpers = selectedSessionId === HELPERS_TAB && helperCount > 0;
+  const helperHome = helperGroups?.find((group) => group.helpers.length > 0)?.sessionId;
+  const selected =
+    target.sessions.find((session) => session.sessionId === (showingHelpers ? helperHome : selectedSessionId)) ??
+    target.sessions[0]!;
   const label = sessionLabel(selected);
   const lines = preview?.lines ?? [];
-  const running = selected.status === "running";
+  // Running helpers are work going on, whatever the session they live in is doing.
+  const running = showingHelpers || selected.status === "running";
 
   return (
     // The status-keyed left edge and tint set this live view of another session
@@ -300,9 +331,10 @@ export function WaitingWorkerPreviewPanel({
       {/* The quest header already names the owner's machine and phase, so the bar keeps only
           who it is, whether (and for how long) it is working, and the way into its session.
           The worker is the same chip as on the board, so hovering it shows the session's card.
-          Helpers the row waits on share the bar as tabs instead of stacking more cards. */}
+          Helpers the row waits on, and those the sessions run inside themselves, share the bar
+          as tabs instead of stacking more cards. */}
       <div className="flex min-w-0 items-center gap-2 text-[11px]">
-        {target.sessions.length === 1 ? (
+        {target.sessions.length === 1 && helperCount === 0 ? (
           <span className="-ml-1 flex min-w-0 shrink-0">
             <QuestBannerParticipantChip
               role="Worker"
@@ -318,13 +350,29 @@ export function WaitingWorkerPreviewPanel({
               <SessionTab
                 key={session.sessionId}
                 session={session}
-                selected={session.sessionId === selected.sessionId}
+                selected={!showingHelpers && session.sessionId === selected.sessionId}
                 onSelect={() => onSelectSession(session.sessionId)}
               />
             ))}
+            {helperCount > 0 && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={showingHelpers}
+                onClick={() => onSelectSession(HELPERS_TAB)}
+                className={`inline-flex h-5 items-center gap-1 rounded px-1 cursor-pointer ${
+                  showingHelpers ? "bg-cc-hover font-medium text-cc-fg/90" : "text-cc-muted hover:text-cc-fg"
+                }`}
+                title="Sub-agents, background commands and agent CLIs running inside these sessions"
+                data-testid="waiting-worker-preview-helpers-tab"
+              >
+                <StatusDot status="running" />
+                {helperCount === 1 ? "1 helper" : `${helperCount} helpers`}
+              </button>
+            )}
           </div>
         )}
-        {running && selected.turnStartedAt !== null && (
+        {!showingHelpers && running && selected.turnStartedAt !== null && (
           // Server turn start, so every device and reload shows the same elapsed time.
           <span
             className="shrink-0 font-mono-code tabular-nums text-cc-muted"
@@ -334,7 +382,7 @@ export function WaitingWorkerPreviewPanel({
             · {formatElapsed(Math.max(0, now - selected.turnStartedAt))}
           </span>
         )}
-        {selected.status !== "running" && (
+        {!showingHelpers && selected.status !== "running" && (
           <WorkerStatusLabel
             status={selected.status}
             waitingFor={waitingFor}
@@ -353,22 +401,26 @@ export function WaitingWorkerPreviewPanel({
         </button>
       </div>
       {/* Fixed four-line body: lines never scroll, newer lines push older ones out, and the
-          feed below never shifts as lines change. */}
-      <ol className="mt-1 flex h-20 flex-col justify-end overflow-hidden" data-testid="waiting-worker-preview-lines">
-        {lines.length === 0 && <li className="h-5 px-1 text-[11px] leading-5 text-cc-muted/60">No activity yet</li>}
-        {lines.map((line) => (
-          <li key={`${line.historyIndex}:${line.kind}:${line.toolName ?? ""}:${line.text}`} className="h-5 min-w-0">
-            <button
-              type="button"
-              onClick={() => onOpenSession(line.historyIndex)}
-              className="block h-5 w-full truncate rounded px-1 text-left text-[11px] leading-5 text-cc-muted hover:bg-cc-hover/70 hover:text-cc-fg cursor-pointer"
-              title={`Open ${label} at this point`}
-            >
-              <PreviewLineText line={line} />
-            </button>
-          </li>
-        ))}
-      </ol>
+          feed below never shifts as lines change. The helpers' list keeps the same height. */}
+      {showingHelpers && helperGroups ? (
+        <WorkerHelperLines groups={helperGroups} now={now} />
+      ) : (
+        <ol className="mt-1 flex h-20 flex-col justify-end overflow-hidden" data-testid="waiting-worker-preview-lines">
+          {lines.length === 0 && <li className="h-5 px-1 text-[11px] leading-5 text-cc-muted/60">No activity yet</li>}
+          {lines.map((line) => (
+            <li key={`${line.historyIndex}:${line.kind}:${line.toolName ?? ""}:${line.text}`} className="h-5 min-w-0">
+              <button
+                type="button"
+                onClick={() => onOpenSession(line.historyIndex)}
+                className="block h-5 w-full truncate rounded px-1 text-left text-[11px] leading-5 text-cc-muted hover:bg-cc-hover/70 hover:text-cc-fg cursor-pointer"
+                title={`Open ${label} at this point`}
+              >
+                <PreviewLineText line={line} />
+              </button>
+            </li>
+          ))}
+        </ol>
+      )}
     </section>
   );
 }

@@ -42,6 +42,7 @@ import type { QuestThreadBannerRow } from "../utils/session-quest-banner-row.js"
 import type { BoardRowSessionStatus } from "../types.js";
 import { InlineThreadUpdate } from "./ThreadUpdate.js";
 import { useThreadNews } from "./home/HomeExtras.js";
+import { type HelperSession, useWorkerHelpers, WorkerHelperList } from "./WorkerHelpers.js";
 
 export type { QuestThreadBannerRow } from "../utils/session-quest-banner-row.js";
 
@@ -371,19 +372,24 @@ function boardWorkerParticipantForRow(row?: QuestThreadBannerRow): BoardRowSessi
 /**
  * The quest's worker, then the helper sessions its row waits on: the same sessions, in the same
  * order, as the waiting preview at the bottom of its feed, so the card names every worker on it.
+ * Under them, the helpers those sessions run inside themselves (sub-agents, background commands,
+ * `codex exec` children), which no board row names.
  */
 function QuestWorkerChips({ row }: { row?: QuestThreadBannerRow }) {
+  const worker = boardWorkerParticipantForRow(row);
+  const workerSessionId = worker?.sessionId ?? row?.boardRow?.worker;
+  const helperSessions = row?.rowStatus?.helpers ?? [];
   return (
     <>
       <QuestBannerParticipantChip
         role="Worker"
         variant="thread"
-        participant={boardWorkerParticipantForRow(row)}
+        participant={worker}
         fallbackSessionId={row?.boardRow?.worker}
         fallbackSessionNum={row?.boardRow?.workerNum}
         showDisplayName={false}
       />
-      {row?.rowStatus?.helpers?.map((helper) => (
+      {helperSessions.map((helper) => (
         <QuestBannerParticipantChip
           key={helper.sessionId}
           role="Worker"
@@ -392,8 +398,22 @@ function QuestWorkerChips({ row }: { row?: QuestThreadBannerRow }) {
           showDisplayName={false}
         />
       ))}
+      {workerSessionId && (
+        <QuestSessionHelpers
+          sessions={[
+            { sessionId: workerSessionId, sessionNum: worker?.sessionNum ?? row?.boardRow?.workerNum ?? null },
+            ...helperSessions.map((helper) => ({ sessionId: helper.sessionId, sessionNum: helper.sessionNum ?? null })),
+          ]}
+        />
+      )}
     </>
   );
+}
+
+/** Polls only while mounted, which for the card means while it is open. */
+function QuestSessionHelpers({ sessions }: { sessions: HelperSession[] }) {
+  const groups = useWorkerHelpers(sessions);
+  return groups ? <WorkerHelperList groups={groups} /> : null;
 }
 
 // The header chip shares a row with the quest title, so it uses the shorter

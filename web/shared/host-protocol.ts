@@ -36,6 +36,8 @@
  * - `memory_limit`: the host enforces a command's `memoryLimitBytes`.
  */
 
+import type { AgentHelperProcess } from "./session-helpers.js";
+
 import type { CrowdedDirectory } from "./crowded-directories.js";
 
 export const HOST_PROTOCOL_VERSION = 3;
@@ -220,6 +222,12 @@ export type HostRequest =
    */
   | { kind: "operation"; name: string; args: unknown[] }
   /**
+   * The agent CLIs (`codex exec`, `claude -p`) running among the processes the
+   * host process `procId` (a session's backend) started: the helpers its
+   * commands run, for the quest UI.
+   */
+  | { kind: "agent_helpers"; procId: string }
+  /**
    * Get the host's Takode checkout ready to switch to `commit` without
    * changing what it runs (see `update`). Without `bundle` the host uses the
    * commit it has or fetches from its own remote; if it still lacks it, it
@@ -236,6 +244,7 @@ export type HostResponse =
   | { kind: "write_file" }
   | { kind: "prepare_codex"; launchId: string; adapterSettings: Record<string, unknown> }
   | { kind: "operation"; result: unknown }
+  | { kind: "agent_helpers"; helpers: AgentHelperProcess[] }
   /** `ready`: the checkout has the commit and can switch to it. Otherwise `haves` are commits it has. */
   | { kind: "prepare_update"; ready: true }
   | { kind: "prepare_update"; ready: false; haves: string[] };

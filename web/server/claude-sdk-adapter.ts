@@ -261,6 +261,14 @@ export class ClaudeSdkAdapter
   private backgroundTasksChangedCb: ((cause: "reported" | "process_ended") => void) | null = null;
   /** Sub-agents started by another sub-agent, from their `task_started`, which `background_tasks_changed` does not say. */
   private readonly nestedTaskIds = new Set<string>();
+  /** Each task's starting tool call, from its `task_started`, which `background_tasks_changed` does not say. */
+  private readonly taskToolUseIds = new Map<string, string>();
+  /**
+   * Sub-agents whose Agent call blocks the turn, which `background_tasks_changed` leaves
+   * out, by task id: from `task_started` until they end, move to the background, or the
+   * turn ends.
+   */
+  private readonly foregroundAgents = new Map<string, BackgroundTaskInfo>();
 
   constructor(sessionId: string, options: ClaudeSdkAdapterOptions) {
     this.sessionId = sessionId;
@@ -370,6 +378,11 @@ export class ClaudeSdkAdapter
 
   getBackgroundTasks(): BackgroundTaskSnapshot {
     return { tasks: [...this.backgroundTasks.values()], changedAt: this.backgroundTasksChangedAt };
+  }
+
+  /** Sub-agents running in the foreground of the current turn, which {@link getBackgroundTasks} leaves out. */
+  getForegroundAgents(): BackgroundTaskInfo[] {
+    return [...this.foregroundAgents.values()];
   }
 
   onBackgroundTasksChanged(cb: (cause: "reported" | "process_ended") => void): void {
@@ -616,6 +629,8 @@ export class ClaudeSdkAdapter
             status: msg.status || "idle",
           } as any);
         } else if (msg.subtype === "task_notification") {
+          this.foregroundAgents.delete(msg.task_id);
+          this.taskToolUseIds.delete(msg.task_id);
           // Forward background agent completion notifications so the bridge
           // can persist them and the browser can show sub-agent chip state.
           this.emitBrowserMessage({
@@ -628,6 +643,12 @@ export class ClaudeSdkAdapter
           } as any);
         } else if (msg.subtype === "task_started") {
           if (typeof msg.spawn_depth === "number" && msg.spawn_depth > 1) this.nestedTaskIds.add(msg.task_id);
+          this.taskStarted(msg);
+        } else if (msg.subtype === "task_updated") {
+          const patch = msg.patch ?? {};
+          if (patch.is_backgrounded || (patch.status && patch.status !== "running" && patch.status !== "pending")) {
+            this.foregroundAgents.delete(msg.task_id);
+          }
         } else if (msg.subtype === "background_tasks_changed") {
           this.updateBackgroundTasks(msg.tasks);
         } else if (msg.subtype === "compact_boundary") {
@@ -643,6 +664,8 @@ export class ClaudeSdkAdapter
       }
 
       case "result":
+        // A turn's foreground calls end with it, whatever their own end said.
+        this.foregroundAgents.clear();
         this.emitBrowserMessage(this.withPromptsWaiting(msg) as BrowserIncomingMessage);
         break;
 
@@ -977,6 +1000,7 @@ export class ClaudeSdkAdapter
           startedAt: now,
           kind: backgroundTaskKind(task.task_type),
           ...(this.nestedTaskIds.has(task.task_id) ? { nested: true } : {}),
+          ...(this.taskToolUseIds.has(task.task_id) ? { toolUseId: this.taskToolUseIds.get(task.task_id) } : {}),
         },
       );
     }
@@ -989,8 +1013,30 @@ export class ClaudeSdkAdapter
     }
   }
 
+  /** Remember a task's tool call, and a sub-agent that runs in the foreground. */
+  private taskStarted(msg: {
+    task_id: string;
+    tool_use_id?: string;
+    description?: string;
+    task_type?: string;
+    is_backgrounded?: boolean;
+  }): void {
+    if (typeof msg.tool_use_id === "string") this.taskToolUseIds.set(msg.task_id, msg.tool_use_id);
+    if (msg.task_type !== "local_agent" || msg.is_backgrounded !== false) return;
+    this.foregroundAgents.set(msg.task_id, {
+      taskId: msg.task_id,
+      description: typeof msg.description === "string" ? msg.description : "",
+      startedAt: Date.now(),
+      kind: "agent",
+      ...(this.nestedTaskIds.has(msg.task_id) ? { nested: true } : {}),
+      ...(typeof msg.tool_use_id === "string" ? { toolUseId: msg.tool_use_id } : {}),
+    });
+  }
+
   /** The process is gone, and its background tasks with it. */
   private clearBackgroundTasks(): void {
+    this.foregroundAgents.clear();
+    this.taskToolUseIds.clear();
     if (this.backgroundTasks.size === 0) return;
     this.backgroundTasks.clear();
     this.nestedTaskIds.clear();

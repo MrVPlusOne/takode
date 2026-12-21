@@ -54,6 +54,7 @@ import { registerSessionStarredMessagesRoute } from "./session-starred-messages-
 import { registerSessionExpandedMessagesRoute } from "./session-expanded-messages-route.js";
 import { registerSessionThreadViewedRoute } from "./session-thread-viewed-route.js";
 import { registerSessionActivityPreviewRoute } from "./session-activity-preview-route.js";
+import { registerSessionHelpersRoute } from "./session-helpers-route.js";
 import { registerSessionModelProvenanceMigrationRoute } from "./session-model-provenance-migration-route.js";
 import { registerGlobalStarredMessageSearchRoute } from "./global-starred-message-search-route.js";
 import { registerGlobalRecentAsksRoute } from "./global-recent-asks-route.js";
@@ -1261,6 +1262,7 @@ export function createSessionsRoutes(ctx: RouteContext) {
   registerSessionExpandedMessagesRoute(api, { launcher, wsBridge, resolveId });
   registerSessionThreadViewedRoute(api, { launcher, wsBridge, resolveId });
   registerSessionActivityPreviewRoute(api, { wsBridge, resolveId });
+  registerSessionHelpersRoute(api, { launcher, wsBridge, resolveId });
   registerSessionModelProvenanceMigrationRoute(api, ctx);
   api.get("/sessions/:id", (c) => {
     const id = resolveId(c.req.param("id"));

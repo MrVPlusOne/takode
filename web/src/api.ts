@@ -21,6 +21,7 @@ import type { BackupHostTarget, BackupStatus } from "../shared/backup-status.js"
 import type { InputTraceReport } from "../shared/input-trace.js";
 import type { HerdSessionsResponse } from "../shared/herd-types.js";
 import type { SessionActivityPreview } from "../server/session-activity-preview.js";
+import type { SessionHelpers } from "../shared/session-helpers.js";
 import { normalizeHistoryMessageToChatMessages } from "./utils/history-message-normalization.js";
 import {
   searchGlobalStarredMessages,
@@ -1113,6 +1114,8 @@ export const api = {
 
   getSessionActivityPreview: (sessionId: string) =>
     get<SessionActivityPreview>(`/sessions/${encodeURIComponent(sessionId)}/activity-preview`),
+
+  getSessionHelpers: (sessionId: string) => get<SessionHelpers>(`/sessions/${encodeURIComponent(sessionId)}/helpers`),
 
   starMessage: (sessionId: string, messageId: string, opts?: { historyIndex?: number }) =>
     put<{ ok: boolean; starredMessages: Record<string, StarredMessageRecord> }>(

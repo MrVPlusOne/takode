@@ -15,12 +15,16 @@ import { TurnThreadStatusFooter } from "./MessageFeedThreadStatus.js";
 import { useMessageFeedStatusLayout } from "./use-message-feed-status-layout.js";
 
 const getSessionActivityPreview = vi.fn();
+const getSessionHelpers = vi.fn();
 const navigateToSession = vi.fn();
 const navigateToSessionMessage = vi.fn();
 const navigateToSessionThread = vi.fn();
 
 vi.mock("../api.js", () => ({
-  api: { getSessionActivityPreview: (...args: unknown[]) => getSessionActivityPreview(...args) },
+  api: {
+    getSessionActivityPreview: (...args: unknown[]) => getSessionActivityPreview(...args),
+    getSessionHelpers: (...args: unknown[]) => getSessionHelpers(...args),
+  },
 }));
 vi.mock("../utils/routing.js", async (importOriginal) => ({
   // The worker chip builds its link from the real route helpers.
@@ -129,6 +133,7 @@ const PREVIEW = {
 beforeEach(() => {
   localStorage.clear();
   getSessionActivityPreview.mockReset().mockResolvedValue(PREVIEW);
+  getSessionHelpers.mockReset().mockImplementation(async (sessionId: string) => ({ sessionId, helpers: [] }));
   navigateToSession.mockReset();
   navigateToSessionMessage.mockReset();
   navigateToSessionThread.mockReset();
@@ -598,5 +603,43 @@ describe("WaitingWorkerPreview", () => {
     expect(getSessionActivityPreview).toHaveBeenCalledTimes(2);
     await act(async () => vi.advanceTimersByTime(3_000));
     expect(getSessionActivityPreview).toHaveBeenCalledTimes(3);
+  });
+
+  it("lists the helpers an idle worker runs inside itself in their own tab", async () => {
+    // The live case: a worker waits, idle, on one background shell that runs 14 `codex exec`
+    // reviewers. The preview opens on a "helpers" tab beside the worker, one line each: the part
+    // of its task that sets it apart from the others, its latest message, and its running time.
+    const now = Date.now();
+    const reviewer = (n: number) => ({
+      id: `pid:${n}`,
+      kind: "agent" as const,
+      program: "codex exec",
+      task: `You are the simulation reviewer for episode ${n} of the course`,
+      startedAt: now - 6 * 60_000,
+      doing: `Episode ${n}: both sketches run`,
+    });
+    getSessionHelpers.mockImplementation(async (sessionId: string) => ({
+      sessionId,
+      helpers: sessionId === WORKER ? [reviewer(1), reviewer(2)] : [],
+    }));
+    setLeaderState({ participants: rowStatuses("idle") });
+    render(<FeedFooterHost />);
+
+    const helpersTab = await screen.findByTestId("waiting-worker-preview-helpers-tab");
+    expect(helpersTab).toHaveTextContent("2 helpers");
+    expect(helpersTab).toHaveAttribute("aria-selected", "true");
+    const lines = screen.getByTestId("waiting-worker-preview-helpers");
+    expect(lines).toHaveTextContent("codex exec…episode 1 of the courseEpisode 1: both sketches run6m");
+    expect(lines).toHaveTextContent("…episode 2 of the course");
+    // The worker the helpers live in is one tap away, and Open session opens it.
+    fireEvent.click(screen.getByRole("button", { name: "Open session" }));
+    expect(navigateToSession).toHaveBeenCalledWith(WORKER);
+    fireEvent.click(screen.getByTestId("waiting-worker-preview-tab"));
+    await screen.findByText("Checking the composer layout.");
+
+    // A worker that starts working again shows its own activity by itself.
+    setLeaderState({ participants: rowStatuses("running", now) });
+    expect(screen.getByTestId("waiting-worker-preview-tab")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("waiting-worker-preview-helpers-tab")).toHaveAttribute("aria-selected", "false");
   });
 });

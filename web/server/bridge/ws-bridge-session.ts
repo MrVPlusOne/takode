@@ -100,6 +100,8 @@ export type ClaudeSdkBridgeAdapter = BackendAdapter<ClaudeSdkSessionMeta> &
     readonly autoCompactWindow?: number;
     /** Called once the adapter's asynchronous startup has made it connected. */
     onConnect?: (cb: () => void) => void;
+    /** Sub-agents running in the foreground of the current turn (Claude). */
+    getForegroundAgents?: () => readonly import("./adapter-interface.js").BackgroundTaskInfo[];
   };
 
 export interface Session {

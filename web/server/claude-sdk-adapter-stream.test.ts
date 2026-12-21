@@ -155,4 +155,46 @@ describe("ClaudeSdkAdapter message stream", () => {
       { taskId: "child", kind: "agent", nested: true },
     ]);
   });
+
+  it("lists foreground sub-agents and each task's tool call for the quest card's helper list", () => {
+    // background_tasks_changed leaves out sub-agents whose Agent call blocks the turn (a fan-out
+    // of parallel reviewers), so they are kept from task_started until they end, move to the
+    // background, or the turn ends. Each task keeps its Agent tool call, which its own messages
+    // in the history name as their parent, so the card can show its latest action.
+    const adapter = createIdleAdapter(vi.fn());
+    (adapter as any).connected = true;
+    const message = (msg: object) => (adapter as any).handleSdkMessage({ type: "system", ...msg });
+    const started = (taskId: string, backgrounded: boolean) =>
+      message({
+        subtype: "task_started",
+        task_id: taskId,
+        tool_use_id: `tool-${taskId}`,
+        task_type: "local_agent",
+        is_backgrounded: backgrounded,
+        description: `Review ${taskId}`,
+      });
+    started("ep1", false);
+    started("ep2", false);
+    started("bg", true);
+    expect(adapter.getForegroundAgents().map(({ taskId, toolUseId }) => ({ taskId, toolUseId }))).toEqual([
+      { taskId: "ep1", toolUseId: "tool-ep1" },
+      { taskId: "ep2", toolUseId: "tool-ep2" },
+    ]);
+    message({
+      subtype: "background_tasks_changed",
+      tasks: [{ task_id: "bg", task_type: "local_agent", description: "x" }],
+    });
+    expect(adapter.getBackgroundTasks().tasks[0]?.toolUseId).toBe("tool-bg");
+
+    // One finishes; another moves to the background, where background_tasks_changed lists it.
+    message({ subtype: "task_notification", task_id: "ep1", status: "completed", output_file: "", summary: "" });
+    expect(adapter.getForegroundAgents().map((task) => task.taskId)).toEqual(["ep2"]);
+    message({ subtype: "task_updated", task_id: "ep2", patch: { is_backgrounded: true } });
+    expect(adapter.getForegroundAgents()).toEqual([]);
+
+    // The turn's end ends any foreground call whose own end was missed.
+    started("ep3", false);
+    (adapter as any).handleSdkMessage({ type: "result", subtype: "success", result: "" });
+    expect(adapter.getForegroundAgents()).toEqual([]);
+  });
 });

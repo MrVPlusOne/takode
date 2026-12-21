@@ -76,6 +76,8 @@ export interface BackgroundTaskInfo {
   kind?: import("../../shared/stopped-background-tasks.js").BackgroundTaskKind;
   /** A sub-agent started by another sub-agent rather than by the session's own agent. */
   nested?: boolean;
+  /** A sub-agent's Agent tool call, which its own messages in the history name as their parent. */
+  toolUseId?: string;
 }
 
 export type { BackgroundTaskKind } from "../../shared/stopped-background-tasks.js";
