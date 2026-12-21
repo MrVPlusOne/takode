@@ -8,6 +8,7 @@ import { addSessionSaveListener } from "./artifact-library.js";
 import { archiveLibrarySession, createLibrarySession } from "./library-session-creator.js";
 import { setTopicService } from "./routes/topics.js";
 import { setLeaderQuestionListener, setLeaderUnreadResultListener } from "./bridge/session-notification-controller.js";
+import { reconsiderHeldResults, startResultAlertHold } from "./bridge/result-alert-hold.js";
 import { TopicService, type TopicLeaderInfo, type TopicSessionLike } from "./topic-service.js";
 import { historyMessageText } from "./history-text.js";
 import { TopicStore } from "./topic-store.js";
@@ -174,6 +175,9 @@ export async function startLibraryTopics(input: {
   setLeaderUnreadResultListener((result) => service.resultArrived(result));
   // Every new question a leader asks the user: its Scribe labels it for the attention list.
   setLeaderQuestionListener((leaderId) => service.labelNow(leaderId));
+  // With the assistant order on, a new result sounds once its Scribe has labelled it, and not for FYI.
+  startResultAlertHold(() => getSettings().assistantOrderEnabled === true);
+  addSessionSaveListener(reconsiderHeldResults);
   // Topic conversations ask the store which quests a topic holds, live, so a quest moving to
   // another topic moves between their views at once.
   setTopicViewSource({

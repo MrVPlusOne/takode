@@ -155,23 +155,68 @@ export function setAttention(
 }
 
 /**
- * Whether a tab already shows something unread: for a leader thread tab, an unread
- * result in that thread; for an ordinary session (`threadKey` null), any unread
- * result or the session's own unread attention.
+ * Whether a tab already shows something unread that sounded: for a leader thread tab, an unread
+ * result in that thread; for an ordinary session (`threadKey` null), any unread result or the
+ * session's own unread attention. Results that never sounded (FYI, `unsounded`) don't count.
  */
 export function hasUnreadResult(session: SessionLike, threadKey: string | null): boolean {
   if (threadKey === null) {
     const reason = session.attentionReason as AttentionReason | null;
     if (reason === "review" || reason === "error" || session.manualUnread === true) return true;
   }
-  const normalizedThreadKey = threadKey === null ? null : normalizeLeaderThreadKey(threadKey);
   return (session.notifications ?? []).some(
-    (notification: SessionNotification) =>
-      notification.category === "review" &&
-      !notification.done &&
-      (normalizedThreadKey === null ||
-        normalizeLeaderThreadKey(notification.threadKey ?? "main") === normalizedThreadKey),
+    (notification: SessionNotification) => !notification.unsounded && isOpenResultIn(notification, threadKey),
   );
+}
+
+/** An unread result in the thread (`threadKey`), or anywhere in the session when it is null. */
+function isOpenResultIn(notification: SessionNotification, threadKey: string | null): boolean {
+  return (
+    notification.category === "review" &&
+    !notification.done &&
+    (threadKey === null ||
+      normalizeLeaderThreadKey(notification.threadKey ?? "main") === normalizeLeaderThreadKey(threadKey))
+  );
+}
+
+/**
+ * Holds a leader's new result sound until its Scribe has labelled the result (`result-alert-hold.ts`),
+ * so FYI results stay quiet. Without one, results sound at once.
+ */
+export interface ResultAlertHold {
+  /** Whether it takes the sound of the thread's new result: it calls `ring` later, or never for FYI. */
+  hold(session: SessionLike, threadKey: string, ring: () => void): boolean;
+}
+
+let resultAlertHold: ResultAlertHold | null = null;
+
+export function setResultAlertHold(hold: ResultAlertHold | null): void {
+  resultAlertHold = hold;
+}
+
+/**
+ * Sounds a leader thread's new result (already in `session.notifications`), unless the thread
+ * already sounded for an unread result (`soundedBefore`); an urgent answer always sounds at once.
+ * Otherwise the hold may take it: the result stays `unsounded` until it rings.
+ */
+function soundLeaderResult(
+  session: SessionLike,
+  notification: SessionNotification,
+  threadKey: string,
+  soundedBefore: boolean,
+  deps: PersistNotificationDeps,
+): void {
+  if (notification.urgent) return announceAttentionAlert(session, "result", threadKey, deps);
+  if (soundedBefore) return;
+  const ring = () => {
+    for (const result of (session.notifications ?? []) as SessionNotification[]) {
+      if (result.unsounded && isOpenResultIn(result, threadKey)) delete result.unsounded;
+    }
+    announceAttentionAlert(session, "result", threadKey, deps);
+    deps.persistSession(session);
+  };
+  if (resultAlertHold?.hold(session, threadKey, ring)) notification.unsounded = true;
+  else announceAttentionAlert(session, "result", threadKey, deps);
 }
 
 /**
@@ -593,7 +638,11 @@ export function notifyUser(
 
   deps.broadcastToBrowsers?.(session, buildNotificationUpdateMessage(session));
   if (category === "needs-input") announceAttentionAlert(session, "needs-input", alertThreadKey, deps);
-  if (category === "review" && !resultWasUnread) announceAttentionAlert(session, "result", alertThreadKey, deps);
+  if (category === "review" && alertThreadKey !== undefined) {
+    soundLeaderResult(session, notif, alertThreadKey, resultWasUnread, deps);
+  } else if (category === "review" && !resultWasUnread) {
+    announceAttentionAlert(session, "result", alertThreadKey, deps);
+  }
 
   if (category === "needs-input" || category === "review") {
     const reason = category === "needs-input" ? "action" : "review";
@@ -819,10 +868,7 @@ function addLeaderUnreadNotification(
   const nextNotificationCounter = Number.isInteger(session.notificationCounter) ? session.notificationCounter + 1 : 1;
   session.notificationCounter = nextNotificationCounter;
   const threadRoute = normalizeThreadRoute(input.threadKey) ?? { threadKey: "main" };
-  // An urgent answer sounds even when its thread already has something unread.
-  if (input.urgent || !hasUnreadResult(session, threadRoute.threadKey)) {
-    announceAttentionAlert(session, "result", threadRoute.threadKey, input.deps);
-  }
+  const soundedBefore = hasUnreadResult(session, threadRoute.threadKey);
   const notification: SessionNotification = withThreadRoute(
     {
       id: `n-${nextNotificationCounter}`,
@@ -838,6 +884,7 @@ function addLeaderUnreadNotification(
     threadRoute,
   );
   session.notifications.push(notification);
+  soundLeaderResult(session, notification, threadRoute.threadKey, soundedBefore, input.deps);
   try {
     unreadResultListener?.({
       leaderId: session.id,
