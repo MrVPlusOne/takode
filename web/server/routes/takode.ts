@@ -79,6 +79,7 @@ import { publishWorkerReport } from "../worker-report.js";
 import { composeForwardedMessage } from "../forwarded-user-messages.js";
 import { sendImagesToSessionHost } from "./session-image-routes.js";
 import { registerTakodeThreadHandoffRoute } from "./takode-thread-handoff.js";
+import { readSessionHistory } from "../session-history-reader.js";
 import { buildTakodeCodexPendingDeliveryFields, buildTakodeInfoSafeSession } from "./session-detail-response.js";
 import {
   buildThreadAttachmentBoundError,
@@ -729,14 +730,14 @@ export function createTakodeRoutes(ctx: RouteContext) {
 
   // ─── Takode: Message Peek & Read ────────────────────────────
 
-  api.get("/sessions/:id/messages", (c) => {
+  api.get("/sessions/:id/messages", async (c) => {
     const authError = rejectInvalidOptionalTakodeAuth(c);
     if (authError) return authError;
 
     const sessionId = resolveId(c.req.param("id"));
     if (!sessionId) return c.json({ error: "Session not found" }, 404);
 
-    const history = wsBridge.getSession(sessionId)?.messageHistory ?? null;
+    const history = (await readSessionHistory(wsBridge, sessionId))?.messageHistory ?? null;
     if (!history) return c.json({ error: "Session not found in bridge" }, 404);
 
     const sessionNum = launcher.getSessionNum(sessionId) ?? -1;
@@ -856,7 +857,7 @@ export function createTakodeRoutes(ctx: RouteContext) {
     });
   });
 
-  api.get("/sessions/:id/messages/:idx", (c) => {
+  api.get("/sessions/:id/messages/:idx", async (c) => {
     const authError = rejectInvalidOptionalTakodeAuth(c);
     if (authError) return authError;
 
@@ -873,8 +874,9 @@ export function createTakodeRoutes(ctx: RouteContext) {
       return c.json({ error: "threadKey must be main, q-N or t-N" }, 400);
     }
 
-    const history = wsBridge.getSession(sessionId)?.messageHistory ?? null;
-    if (!history) return c.json({ error: "Session not found in bridge" }, 404);
+    const readable = await readSessionHistory(wsBridge, sessionId);
+    if (!readable) return c.json({ error: "Session not found in bridge" }, 404);
+    const history = readable.messageHistory;
 
     let idx: number;
     if (/^\d+$/.test(messageRef)) {
@@ -896,7 +898,7 @@ export function createTakodeRoutes(ctx: RouteContext) {
       {
         offset,
         limit,
-        getToolResult: (toolUseId) => wsBridge.getToolResult(sessionId, toolUseId),
+        getToolResult: (toolUseId) => readable.toolResults.get(toolUseId) ?? null,
       },
       sessionId,
     );
@@ -912,14 +914,14 @@ export function createTakodeRoutes(ctx: RouteContext) {
 
   // ─── Takode: Grep (within-session search) ────────────────────
 
-  api.get("/sessions/:id/grep", (c) => {
+  api.get("/sessions/:id/grep", async (c) => {
     const authError = rejectInvalidOptionalTakodeAuth(c);
     if (authError) return authError;
 
     const sessionId = resolveId(c.req.param("id"));
     if (!sessionId) return c.json({ error: "Session not found" }, 404);
 
-    const history = wsBridge.getSession(sessionId)?.messageHistory ?? null;
+    const history = (await readSessionHistory(wsBridge, sessionId))?.messageHistory ?? null;
     if (!history) return c.json({ error: "Session not found in bridge" }, 404);
 
     const query = (c.req.query("q") || "").trim();
@@ -945,14 +947,14 @@ export function createTakodeRoutes(ctx: RouteContext) {
 
   // ─── Takode: Export (dump session to text) ───────────────────
 
-  api.get("/sessions/:id/export", (c) => {
+  api.get("/sessions/:id/export", async (c) => {
     const authError = rejectInvalidOptionalTakodeAuth(c);
     if (authError) return authError;
 
     const sessionId = resolveId(c.req.param("id"));
     if (!sessionId) return c.json({ error: "Session not found" }, 404);
 
-    const history = wsBridge.getSession(sessionId)?.messageHistory ?? null;
+    const history = (await readSessionHistory(wsBridge, sessionId))?.messageHistory ?? null;
     if (!history) return c.json({ error: "Session not found in bridge" }, 404);
 
     const text = exportSessionAsText(history, sessionId);

@@ -8,6 +8,7 @@ vi.mock("node:crypto", () => ({ randomUUID: () => "test-uuid" }));
 import { WsBridge, type SocketData } from "./ws-bridge.js";
 import { createClaudeSdkTestBackend } from "./claude-sdk-test-helpers.js";
 import { SessionStore } from "./session-store.js";
+import { readSessionHistory } from "./session-history-reader.js";
 import { HerdEventDispatcher, isSessionIdleRuntime, renderHerdEventBatch } from "./herd-event-dispatcher.js";
 import {
   advanceBoardRow as advanceBoardRowController,
@@ -673,6 +674,42 @@ describe("search-data-only archived session restore", () => {
     expect(reloaded!.messageHistory).toEqual(history);
     expect(reloaded!.state.git_ahead).toBe(2);
     expect(reloaded!.archived).toBe(true);
+  });
+
+  it("history readers (takode peek, scan, read) get a search-data-only session's saved history without loading it", async () => {
+    // Regression: takode peek/scan/read showed 0 messages for archived sessions after a restart, because their
+    // routes read the in-memory placeholder. Agents read many archived sessions, so the history is not kept.
+    const sid = "archived-sdo-read";
+    const history = [
+      { type: "user_message", content: "archived question", timestamp: 1000, id: "m1" },
+      { type: "result", data: { type: "result", subtype: "success", uuid: "r1" } },
+    ] as any[];
+    store.saveSync({
+      id: sid,
+      state: { session_id: sid, cwd: "/test" },
+      messageHistory: history,
+      toolResults: [["tool-1", { content: "full output", is_error: false, timestamp: 1 }]],
+      pendingMessages: [],
+      pendingPermissions: [],
+    } as any);
+    await store.flushAll();
+    await store.setArchived(sid, true);
+
+    const restored = attachBoardFacade(new WsBridge());
+    restored.setStore(new SessionStore(tempDir));
+    await restored.restoreFromDisk();
+
+    const readable = await readSessionHistory(restored, sid);
+    expect(readable!.messageHistory).toEqual(history);
+    expect(readable!.toolResults.get("tool-1")?.content).toBe("full output");
+    const session = restored.getSession(sid)!;
+    expect(session.searchDataOnly).toBe(true);
+    expect(session.messageHistory).toEqual([]);
+
+    // A loaded session is read as it is in memory; an unknown one has no history.
+    expect(await readSessionHistory(restored, "no-such-session")).toBeNull();
+    session.searchDataOnly = false;
+    expect(await readSessionHistory(restored, sid)).toBe(session);
   });
 
   it("lazy-loads full history on session_subscribe for search-data-only sessions", async () => {

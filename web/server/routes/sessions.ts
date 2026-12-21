@@ -88,6 +88,7 @@ import { resolveSessionSpaceForCreate } from "./session-create-space.js";
 import { buildBrowserSessionDetail } from "./session-detail-response.js";
 import { treeGroupUpdates } from "../bridge/tree-group-updates.js";
 import { setLibrarySessionCreator } from "../library-session-creator.js";
+import { readSessionHistory } from "../session-history-reader.js";
 
 export function createSessionsRoutes(ctx: RouteContext) {
   const api = new Hono();
@@ -1283,22 +1284,22 @@ export function createSessionsRoutes(ctx: RouteContext) {
   registerSessionLeaderProfileRoute(api, ctx);
   registerLeaderProfileAnimalsOfferRoutes(api, ctx);
 
-  api.get("/sessions/:id/messages/:idx/preview", (c) => {
+  api.get("/sessions/:id/messages/:idx/preview", async (c) => {
     const sessionId = resolveId(c.req.param("id"));
     if (!sessionId) return c.json({ error: "Session not found" }, 404);
 
     const idx = Number.parseInt(c.req.param("idx"), 10);
     if (Number.isNaN(idx)) return c.json({ error: "Invalid message index" }, 400);
 
-    const history = wsBridge.getSession(sessionId)?.messageHistory ?? null;
-    if (!history) return c.json({ error: "Session not found in bridge" }, 404);
-
+    const readable = await readSessionHistory(wsBridge, sessionId);
+    if (!readable) return c.json({ error: "Session not found in bridge" }, 404);
+    const history = readable.messageHistory;
     const result = buildReadResponse(
       history,
       idx,
       {
         limit: 1000,
-        getToolResult: (toolUseId) => wsBridge.getToolResult(sessionId, toolUseId),
+        getToolResult: (toolUseId) => readable.toolResults.get(toolUseId) ?? null,
       },
       sessionId,
     );
@@ -1893,14 +1894,14 @@ export function createSessionsRoutes(ctx: RouteContext) {
     resolveId,
     worktreeTracker,
   });
-  api.get("/sessions/:id/tasks", (c) => {
+  api.get("/sessions/:id/tasks", async (c) => {
     const auth = authenticateCompanionCallerOptional(c);
     if (auth && "response" in auth) return auth.response;
     const sessionId = resolveId(c.req.param("id"));
     if (!sessionId) return c.json({ error: "Session not found" }, 404);
 
     const taskHistory = wsBridge.getSession(sessionId)?.taskHistory ?? [];
-    const messageHistory = wsBridge.getSession(sessionId)?.messageHistory ?? null;
+    const messageHistory = (await readSessionHistory(wsBridge, sessionId))?.messageHistory ?? null;
     if (!messageHistory) return c.json({ error: "Session not found in bridge" }, 404);
 
     const sessionNum = launcher.getSessionNum(sessionId) ?? -1;

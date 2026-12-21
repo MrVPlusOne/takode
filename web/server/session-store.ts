@@ -1341,7 +1341,19 @@ export class SessionStore {
     return this.withSession(sessionId, () => this.loadOwned(sessionId, restoreMetrics));
   }
 
-  private async loadOwned(sessionId: string, restoreMetrics?: SessionRestoreMetrics): Promise<PersistedSession | null> {
+  /**
+   * Loads a session only to read it, such as an agent reading an archived session that stays unloaded. Unlike
+   * load, it keeps no index of the saved rows for later saves, so reading many large histories frees them all.
+   */
+  async loadForReading(sessionId: string): Promise<PersistedSession | null> {
+    return this.withSession(sessionId, () => this.loadOwned(sessionId, undefined, false));
+  }
+
+  private async loadOwned(
+    sessionId: string,
+    restoreMetrics?: SessionRestoreMetrics,
+    keepRowIndex = true,
+  ): Promise<PersistedSession | null> {
     // Loaded rows are new objects; none of them is the row a previous save was given.
     this.savedRows.delete(sessionId);
     let hot: PersistedSession;
@@ -1358,7 +1370,7 @@ export class SessionStore {
     try {
       if (Object.hasOwn(hot, "_historyRef") && hot.id !== sessionId)
         throw new SessionHistoryError("Session history head identity mismatch");
-      return await this.restoreSession(hot, rawBytes, restoreMetrics);
+      return await this.restoreSession(hot, rawBytes, restoreMetrics, keepRowIndex);
     } catch (error) {
       if (Object.hasOwn(hot, "_historyRef"))
         throw new SessionHistoryError(`Cannot restore committed history session ${sessionId}`, { cause: error });
@@ -1370,6 +1382,7 @@ export class SessionStore {
     hot: PersistedSession,
     rawBytes: number,
     restoreMetrics?: SessionRestoreMetrics,
+    keepRowIndex = true,
   ): Promise<PersistedSession> {
     const sessionId = hot.id;
     if (restoreMetrics) {
@@ -1392,7 +1405,7 @@ export class SessionStore {
     if (Object.hasOwn(hot, "_historyRef")) {
       if (!hot._historyRef) throw new SessionHistoryError(`Invalid committed history reference for ${sessionId}`);
       const history = await readSessionHistory(this.dir, sessionId, hot._historyRef, {
-        onCommittedRows: (rows) => this.historyJournal.adoptCommittedRows(sessionId, rows),
+        ...(keepRowIndex ? { onCommittedRows: (rows) => this.historyJournal.adoptCommittedRows(sessionId, rows) } : {}),
       });
       this.historyReferences.set(sessionId, hot._historyRef);
       this.frozenCounts.set(sessionId, hot._historyRef.frozenCount);
