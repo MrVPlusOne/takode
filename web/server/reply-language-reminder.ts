@@ -1,7 +1,9 @@
 import { isSystemSourceId } from "../shared/injected-event-message.js";
+import { leaderMessageThreadKey } from "../shared/leader-thread-response-routing.js";
 import { formatReplyLanguageReminder, REPLY_LANGUAGE_REMINDER_SOURCE } from "../shared/reply-language-reminder.js";
 import type { BrowserUserMessage } from "./bridge/adapter-browser-routing-message-types.js";
 import { normalizeAdapterUserMessage } from "./bridge/user-message-delivery.js";
+import type { SessionNotification } from "./session-attention-types.js";
 import type { BrowserIncomingMessage } from "./session-types.js";
 import { isActualHumanUserMessage } from "./user-message-classification.js";
 
@@ -12,10 +14,12 @@ import { isActualHumanUserMessage } from "./user-message-classification.js";
  * user's language in its thinking and then write English), so instructions alone don't stop it.
  *
  * At each completed turn, Takode compares the script of the visible text the user reads with the
- * script of the user's own latest words. On a mismatch it keeps a reminder that rides along with the
- * session's next input (it never starts a turn of its own). At most one reminder goes out per user
- * message unless the session wrote in the user's language since the last one, so a session that
- * follows an explicit request for another language is not nagged.
+ * script of the user's own latest words, thread by thread: a user may write English in one of a
+ * leader's threads and Chinese in another. On a mismatch it keeps a reminder that rides along with
+ * the session's next input (it never starts a turn of its own) and shows in the thread that drifted.
+ * At most one reminder about a thread goes out per user message unless the session wrote in the
+ * user's language there since the last one, so a session that follows an explicit request for
+ * another language is not nagged.
  */
 
 export interface PendingReplyLanguageReminder {
@@ -28,6 +32,8 @@ export interface ReplyLanguageSession {
   id: string;
   messageHistory: BrowserIncomingMessage[];
   userMessageIdsThisTurn?: number[];
+  /** The session's needs-input prompts: an answer the user picked from their suggestions is the session's words. */
+  notifications?: ReadonlyArray<Pick<SessionNotification, "id" | "suggestedAnswers" | "questions">>;
   /** Waits for the session's next input (not persisted: a restart drops it). */
   pendingReplyLanguageReminder?: PendingReplyLanguageReminder | null;
 }
@@ -44,28 +50,37 @@ const USER_MESSAGES_COUNTED = 3;
  * Check the visible text of the turn that just completed and keep or clear the reminder for the
  * next input. `checkTurn` says whether this turn's text was written for the user: every turn of a
  * leader, whose commentary and answers the user reads, and other sessions' turns started by the user.
+ *
+ * Each thread the turn wrote to is judged against the user's words in that thread, or their latest
+ * words anywhere when they wrote too little there to tell (a thread the session opened itself).
  */
 export function checkReplyLanguage(session: ReplyLanguageSession, options: { checkTurn: boolean }): void {
   if (!options.checkTurn) return;
   const history = session.messageHistory;
   const turnStart = firstTurnIndex(session);
-  const userLanguage = latestUserLanguage(history, turnStart);
-  if (!userLanguage) return;
-  const turnTexts = visibleTexts(history, turnStart, history.length);
-  const reply = measureLanguages(turnTexts.map((text) => text.text).join("\n"));
-  if (reply.total < MIN_REPLY_UNITS) return;
-  if (!differsFrom(reply, userLanguage)) {
-    session.pendingReplyLanguageReminder = null;
-    return;
+  const pendingThread = session.pendingReplyLanguageReminder
+    ? leaderMessageThreadKey(session.pendingReplyLanguageReminder)
+    : null;
+  let pendingThreadFollowed = false;
+  let drift: PendingReplyLanguageReminder | null = null;
+  for (const [thread, texts] of textsByThread(visibleTexts(history, turnStart, history.length))) {
+    const userLanguage = latestUserLanguage(session, turnStart, thread);
+    const reply = measureLanguages(texts.map((text) => text.text).join("\n"));
+    if (!userLanguage || reply.total < MIN_REPLY_UNITS) continue;
+    if (!differsFrom(reply, userLanguage)) {
+      if (thread === pendingThread) pendingThreadFollowed = true;
+      continue;
+    }
+    if (alreadyReminded(history, thread, userLanguage)) continue;
+    const quoted = texts.findLast((text) => measureLanguages(text.text).dominant !== userLanguage) ?? texts.at(-1)!;
+    drift = {
+      content: formatReplyLanguageReminder(userLanguage, reply.dominant!, quoted.text),
+      ...(quoted.threadKey ? { threadKey: quoted.threadKey } : {}),
+      ...(quoted.questId ? { questId: quoted.questId } : {}),
+    };
   }
-  if (alreadyReminded(history, userLanguage)) return;
-  const quoted =
-    turnTexts.findLast((text) => measureLanguages(text.text).dominant !== userLanguage) ?? turnTexts.at(-1)!;
-  session.pendingReplyLanguageReminder = {
-    content: formatReplyLanguageReminder(userLanguage, reply.dominant!, quoted.text),
-    ...(quoted.threadKey ? { threadKey: quoted.threadKey } : {}),
-    ...(quoted.questId ? { questId: quoted.questId } : {}),
-  };
+  if (drift) session.pendingReplyLanguageReminder = drift;
+  else if (pendingThreadFollowed) session.pendingReplyLanguageReminder = null;
 }
 
 /**
@@ -162,19 +177,31 @@ function firstTurnIndex(session: ReplyLanguageSession): number {
 }
 
 /**
- * The language of the user's own words in their latest messages up to `end`. Several messages
- * count together, so a short English aside or a picked English option doesn't flip it. People who
- * mix languages put English words into their own language rather than the reverse, so a language
- * other than English that makes up a good share of their words is theirs.
+ * The language of the user's own words in their latest messages in `thread` up to `end`, or in
+ * their latest messages anywhere when they wrote too little in that thread to tell. Several
+ * messages count together, so a short English aside doesn't flip it. People who mix languages put
+ * English words into their own language rather than the reverse, so a language other than English
+ * that makes up a good share of their words is theirs.
  */
-function latestUserLanguage(history: readonly BrowserIncomingMessage[], end: number): string | null {
+function latestUserLanguage(session: ReplyLanguageSession, end: number, thread: string): string | null {
+  return (
+    userLanguageOf(session, end, (entry) => leaderMessageThreadKey(entry) === thread) ??
+    userLanguageOf(session, end, () => true)
+  );
+}
+
+function userLanguageOf(
+  session: ReplyLanguageSession,
+  end: number,
+  include: (entry: Extract<BrowserIncomingMessage, { type: "user_message" }>) => boolean,
+): string | null {
   const units = new Map<string, number>();
   let total = 0;
   let counted = 0;
   for (let index = end; index >= 0 && counted < USER_MESSAGES_COUNTED; index--) {
-    const entry = history[index];
-    if (!entry || !isActualHumanUserMessage(entry)) continue;
-    const measure = measureLanguages(userOwnWords(entry));
+    const entry = session.messageHistory[index];
+    if (!entry || !isActualHumanUserMessage(entry) || !include(entry)) continue;
+    const measure = measureLanguages(userOwnWords(entry, session.notifications ?? []));
     if (measure.total === 0) continue;
     counted++;
     total += measure.total;
@@ -188,11 +215,27 @@ function latestUserLanguage(history: readonly BrowserIncomingMessage[], end: num
 
 /**
  * The words the user wrote in a message: not quoted text, code, links or Takode's tags, and for an
- * answer to a needs-input question only the answers, since the question is the session's.
+ * answer to a needs-input question only the answers they typed, since the question and its
+ * suggested answers are the session's.
  */
-function userOwnWords(entry: Extract<BrowserIncomingMessage, { type: "user_message" }>): string {
+function userOwnWords(
+  entry: Extract<BrowserIncomingMessage, { type: "user_message" }>,
+  notifications: NonNullable<ReplyLanguageSession["notifications"]>,
+): string {
   let content = entry.content ?? "";
-  if (entry.replyContext?.notificationId) content = needsInputAnswers(content);
+  const notificationId = entry.replyContext?.notificationId;
+  if (notificationId) {
+    const notification = notifications.find((candidate) => candidate.id === notificationId);
+    const suggested = new Set(
+      [
+        ...(notification?.suggestedAnswers ?? []),
+        ...(notification?.questions ?? []).flatMap((q) => q.suggestedAnswers ?? []),
+      ].map(normalizeAnswer),
+    );
+    content = needsInputAnswers(content)
+      .filter((answer) => !suggested.has(normalizeAnswer(answer)))
+      .join("\n");
+  }
   const comments = (entry.annotations ?? []).map((annotation) => annotation.comment);
   return stripNonProse([content, ...comments].join("\n"))
     .split("\n")
@@ -201,21 +244,27 @@ function userOwnWords(entry: Extract<BrowserIncomingMessage, { type: "user_messa
     .replaceAll("[transcribed]", "");
 }
 
-/** The answer lines of a needs-input reply ("<question>\n\nAnswer: <answer>", or a numbered list of those). */
-function needsInputAnswers(content: string): string {
+function normalizeAnswer(answer: string): string {
+  return answer.trim().toLowerCase();
+}
+
+/** The answers of a needs-input reply ("<question>\n\nAnswer: <answer>", or a numbered list of those). */
+function needsInputAnswers(content: string): string[] {
   const answers: string[] = [];
   let inAnswer = false;
   for (const line of content.split("\n")) {
     const start = line.match(/^\s*Answer: (.*)$/);
     if (start) answers.push(start[1]!);
-    else if (inAnswer && line.trim() && !/^\s*\d+\.\s/.test(line)) answers.push(line);
+    else if (inAnswer && line.trim() && !/^\s*\d+\.\s/.test(line)) answers[answers.length - 1] += `\n${line}`;
     inAnswer = start ? true : inAnswer && line.trim() !== "" && !/^\s*\d+\.\s/.test(line);
   }
-  return answers.join("\n");
+  return answers;
 }
 
 interface VisibleText {
   text: string;
+  /** The thread it was written in (see `leaderMessageThreadKey`); Main for sessions without threads. */
+  thread: string;
   threadKey?: string;
   questId?: string;
 }
@@ -233,11 +282,18 @@ function visibleTexts(history: readonly BrowserIncomingMessage[], start: number,
     if (!prose.trim()) continue;
     texts.push({
       text: prose,
+      thread: leaderMessageThreadKey(entry),
       ...(entry.threadKey ? { threadKey: entry.threadKey } : {}),
       ...(entry.questId ? { questId: entry.questId } : {}),
     });
   }
   return texts;
+}
+
+function textsByThread(texts: VisibleText[]): Map<string, VisibleText[]> {
+  const byThread = new Map<string, VisibleText[]>();
+  for (const text of texts) byThread.set(text.thread, [...(byThread.get(text.thread) ?? []), text]);
+  return byThread;
 }
 
 function stripNonProse(text: string): string {
@@ -251,24 +307,28 @@ function stripNonProse(text: string): string {
 }
 
 /**
- * Whether a reminder already went out after the user's latest message and the session has not
- * written in the user's language since: then it is following its own judgment, such as a request
- * for another language, and the next reminder waits for the user's next message.
+ * Whether a reminder about `thread` already went out after the user's latest message and the
+ * session has not written in the user's language there since: then it is following its own
+ * judgment, such as a request for another language, and the next reminder about that thread waits
+ * for the user's next message.
  */
-function alreadyReminded(history: readonly BrowserIncomingMessage[], userLanguage: string): boolean {
+function alreadyReminded(history: readonly BrowserIncomingMessage[], thread: string, userLanguage: string): boolean {
   let wroteUserLanguage = false;
   // From the end: a reminder that rode on this turn's own input comes after the turn's first message.
   for (let index = history.length - 1; index >= 0; index--) {
     const entry = history[index];
-    if (!entry) continue;
-    if (entry.type === "user_message") {
-      if (entry.agentSource?.sessionId === REPLY_LANGUAGE_REMINDER_SOURCE.sessionId) return !wroteUserLanguage;
+    if (entry?.type === "user_message") {
+      if (entry.agentSource?.sessionId === REPLY_LANGUAGE_REMINDER_SOURCE.sessionId) {
+        if (leaderMessageThreadKey(entry) === thread) return !wroteUserLanguage;
+        continue;
+      }
       if (isActualHumanUserMessage(entry)) return false;
       continue;
     }
-    if (wroteUserLanguage) continue;
+    if (wroteUserLanguage || entry?.type !== "assistant") continue;
     const reply = measureLanguages(
       visibleTexts(history, index, index + 1)
+        .filter((text) => text.thread === thread)
         .map((text) => text.text)
         .join("\n"),
     );

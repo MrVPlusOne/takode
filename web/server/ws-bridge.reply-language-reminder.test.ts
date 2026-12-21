@@ -23,6 +23,7 @@ describe("reply language reminder through the bridge", () => {
   let tempDir: string;
   let bridge: WsBridge;
   let cli: ClaudeSdkTestBackend;
+  let browser: any;
 
   beforeEach(async () => {
     tempDir = mkdtempSync(join(tmpdir(), "reply-language-"));
@@ -34,11 +35,11 @@ describe("reply language reminder through the bridge", () => {
       getSession: vi.fn(() => ({ isOrchestrator: true })),
     } as any;
     cli = createClaudeSdkTestBackend("leader").attach(bridge);
-    const browser = { data: { kind: "browser", sessionId: "leader" } as SocketData, send: vi.fn(), close: vi.fn() };
-    bridge.handleBrowserOpen(browser as any, "leader");
-    await subscribeCurrentBrowser(bridge, browser as any);
+    browser = { data: { kind: "browser", sessionId: "leader" } as SocketData, send: vi.fn(), close: vi.fn() };
+    bridge.handleBrowserOpen(browser, "leader");
+    await subscribeCurrentBrowser(bridge, browser);
     bridge.handleBrowserMessage(
-      browser as any,
+      browser,
       JSON.stringify({ type: "user_message", content: "刚才的 audit 有把前面几章类似的问题也修好吗？一共修了哪些？" }),
     );
   });
@@ -49,6 +50,13 @@ describe("reply language reminder through the bridge", () => {
 
   // Other Takode reminders may reach Claude as prompts of their own; the herd event's prompt is the one checked.
   const herdPrompt = () => cli.promptTexts().find((text) => text.includes("1 event from 1 session"));
+  const shownReminder = () =>
+    bridge
+      .getSession("leader")!
+      .messageHistory.find(
+        (entry) =>
+          entry.type === "user_message" && entry.agentSource?.sessionId === REPLY_LANGUAGE_REMINDER_SOURCE.sessionId,
+      );
   const promptUuid = (index: number) => (cli.userTurns.mock.calls[index]![0] as { uuid: string }).uuid;
 
   function turn(id: string, text: string, consumedPromptIndexes: number[]) {
@@ -97,13 +105,7 @@ describe("reply language reminder through the bridge", () => {
     expect(herdPrompt()).toMatch(
       /1 event from 1 session\n\n\[Reply language reminder\] The user writes to you in Chinese/,
     );
-    const shown = bridge
-      .getSession("leader")!
-      .messageHistory.find(
-        (entry) =>
-          entry.type === "user_message" && entry.agentSource?.sessionId === REPLY_LANGUAGE_REMINDER_SOURCE.sessionId,
-      );
-    expect(shown).toMatchObject({ threadKey: "main" });
+    expect(shownReminder()).toMatchObject({ threadKey: "main" });
     expect(bridge.getSession("leader")!.pendingReplyLanguageReminder).toBeNull();
   });
 
@@ -117,5 +119,42 @@ describe("reply language reminder through the bridge", () => {
     bridge.injectUserMessage("leader", "1 event from 1 session", { sessionId: "herd-events", sessionLabel: "Herd" });
 
     expect(herdPrompt()).toMatch(/1 event from 1 session$/);
+  });
+
+  it("shows the reminder in the thread that drifted, not in the quest thread of the input it rides on", () => {
+    // The reported case: the leader wrote English in a thread that is not a quest's, then the user
+    // answered in a quest's thread and the reminder showed there, next to the leader's Chinese reply.
+    turn(
+      "a-1",
+      "[thread:main:A:u1] The audit fixed the same kind of problem in four other episodes: two in episode 3, one in episode 7 and one in episode 9.\n\n{[(Thread Ready: main | answered)]}",
+      [0],
+    );
+
+    bridge.handleBrowserMessage(
+      browser,
+      JSON.stringify({
+        type: "user_message",
+        content: "走 coding 12B T15 吧，明天 cut 之前合进去。",
+        threadKey: "q-7",
+        questId: "q-7",
+      }),
+    );
+
+    expect(shownReminder()).toMatchObject({ threadKey: "main" });
+    expect(shownReminder()).not.toHaveProperty("questId");
+  });
+
+  it("still checks a turn after which Takode reminds the leader to answer, starting a turn of its own", () => {
+    // Commentary that leaves the user's message unanswered makes Takode inject an outcome reminder
+    // as the turn ends; the language check must judge the turn that ended, not the one that starts.
+    turn(
+      "a-1",
+      "[thread:main:C] I've asked the worker to look into the audit and sent it the evidence. It will report what it finds, and I'll pass the result on.",
+      [0],
+    );
+
+    expect(bridge.getSession("leader")!.pendingReplyLanguageReminder?.content).toContain(
+      "The user writes to you in Chinese, but your visible text last turn was in English",
+    );
   });
 });

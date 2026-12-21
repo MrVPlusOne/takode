@@ -853,14 +853,17 @@ function appendProgrammaticHistoryFollowUps(
 ): void {
   if (!followUps?.length) return;
   for (const followUp of followUps) {
+    // A follow-up with its own thread keeps that route whole: mixing in the input's quest would
+    // show it in the input's quest thread instead.
+    const route = followUp.threadKey ? followUp : baseEntry;
     const entry: Extract<BrowserIncomingMessage, { type: "user_message" }> = {
       type: "user_message",
       content: followUp.content,
       timestamp,
       id: deps.nextUserMessageId(timestamp),
       ...(followUp.agentSource ? { agentSource: followUp.agentSource } : {}),
-      ...((followUp.threadKey ?? baseEntry.threadKey) ? { threadKey: followUp.threadKey ?? baseEntry.threadKey } : {}),
-      ...((followUp.questId ?? baseEntry.questId) ? { questId: followUp.questId ?? baseEntry.questId } : {}),
+      ...(route.threadKey ? { threadKey: route.threadKey } : {}),
+      ...(route.questId ? { questId: route.questId } : {}),
       ...(followUp.threadRefs?.length ? { threadRefs: followUp.threadRefs } : {}),
     };
     session.messageHistory.push(entry);

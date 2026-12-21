@@ -30,12 +30,15 @@ function herdEvent(): BrowserIncomingMessage {
   } as BrowserIncomingMessage;
 }
 
-function reminderEntry(): BrowserIncomingMessage {
+/** A reminder as shown: in the thread whose text drifted. */
+function reminderEntry(threadKey = "q-7"): BrowserIncomingMessage {
   return {
     type: "user_message",
     content: "[Reply language reminder] ...",
     timestamp: 1,
     agentSource: REPLY_LANGUAGE_REMINDER_SOURCE,
+    threadKey,
+    questId: threadKey,
   } as BrowserIncomingMessage;
 }
 
@@ -91,7 +94,7 @@ describe("checkReplyLanguage", () => {
 
   it("leaves a turn in the user's language alone and clears a reminder it made stale", () => {
     const session = sessionWith([human("刚才的 audit 有修复前面几章的问题吗？"), herdEvent()], [assistant(CHINESE)]);
-    session.pendingReplyLanguageReminder = { content: "old" };
+    session.pendingReplyLanguageReminder = { content: "old", threadKey: "q-7", questId: "q-7" };
 
     checkReplyLanguage(session, { checkTurn: true });
 
@@ -125,6 +128,22 @@ describe("checkReplyLanguage", () => {
       [human("先做前半段，先不用全部做完。这样我可以先试试效果"), answer],
       [assistant(ENGLISH)],
     );
+    checkReplyLanguage(session, { checkTurn: true });
+    expect(session.pendingReplyLanguageReminder?.content).toContain("writes to you in Chinese");
+  });
+
+  it("doesn't count an answer the user picked from the session's suggestions as their words", () => {
+    // The suggested answers are the session's words: picking "Unlocked" says nothing about the
+    // user's language, so it can't make a Chinese-writing user's thread English.
+    const answer = human("Unlock the Mac, or sign in yourself?\n\nAnswer: Unlocked", {
+      threadKey: "q-7",
+      questId: "q-7",
+      replyContext: { messageId: "needs-input-context-n-41", notificationId: "n-41", previewText: "Unlock?" },
+    });
+    const session = sessionWith([human("续期的事你先处理，有问题再找我"), answer], [assistant(ENGLISH)]);
+    session.notifications = [
+      { id: "n-41", questions: [{ prompt: "Unlock the Mac?", suggestedAnswers: ["Unlocked", "I'll sign in myself"] }] },
+    ];
     checkReplyLanguage(session, { checkTurn: true });
     expect(session.pendingReplyLanguageReminder?.content).toContain("writes to you in Chinese");
   });
@@ -169,6 +188,54 @@ describe("checkReplyLanguage", () => {
     const session = sessionWith(before, [assistant(ENGLISH)]);
     checkReplyLanguage(session, { checkTurn: true });
     expect(session.pendingReplyLanguageReminder?.content).toContain("writes to you in Chinese");
+  });
+});
+
+describe("checkReplyLanguage across a leader's threads", () => {
+  it("judges each thread by what the user wrote there", () => {
+    // The user writes English in q-8 and Chinese in q-7: English is right in q-8 and a drift in q-7.
+    const before = [
+      human("这个结果什么时候能出来？", { threadKey: "q-7", questId: "q-7" }),
+      human("Can you give me an update on the training data? I think last week's fixes should go in.", {
+        threadKey: "q-8",
+        questId: "q-8",
+      }),
+    ];
+    const inEnglishThread = sessionWith(before, [assistant(ENGLISH, "q-8")]);
+    checkReplyLanguage(inEnglishThread, { checkTurn: true });
+    expect(inEnglishThread.pendingReplyLanguageReminder ?? null).toBeNull();
+
+    const inChineseThread = sessionWith(before, [assistant(CHINESE, "q-8"), assistant(ENGLISH, "q-7")]);
+    checkReplyLanguage(inChineseThread, { checkTurn: true });
+    expect(inChineseThread.pendingReplyLanguageReminder).toMatchObject({ threadKey: "q-7", questId: "q-7" });
+  });
+
+  it("uses the user's latest words anywhere for a thread they haven't written in", () => {
+    // A thread the leader opened itself (from a timer, say): the user's language is what they write elsewhere.
+    const session = sessionWith(
+      [human("这个结果什么时候能出来？", { threadKey: "q-7", questId: "q-7" }), herdEvent()],
+      [assistant(ENGLISH, "q-9")],
+    );
+    checkReplyLanguage(session, { checkTurn: true });
+    expect(session.pendingReplyLanguageReminder).toMatchObject({ threadKey: "q-9", questId: "q-9" });
+  });
+
+  it("keeps a waiting reminder about one thread when the session writes the user's language in another", () => {
+    const session = sessionWith([human("这个结果什么时候能出来？"), herdEvent()], [assistant(CHINESE, "q-8")]);
+    session.pendingReplyLanguageReminder = { content: "old", threadKey: "q-7", questId: "q-7" };
+    checkReplyLanguage(session, { checkTurn: true });
+    expect(session.pendingReplyLanguageReminder).toEqual({ content: "old", threadKey: "q-7", questId: "q-7" });
+  });
+
+  it("holds back a repeat reminder only in the thread that already got one", () => {
+    const before = [human("刚才的 audit 有修复前面几章的问题吗？"), herdEvent(), reminderEntry("q-7"), herdEvent()];
+    const sameThread = sessionWith(before, [assistant(ENGLISH, "q-7")]);
+    checkReplyLanguage(sameThread, { checkTurn: true });
+    expect(sameThread.pendingReplyLanguageReminder).toBeUndefined();
+
+    const otherThread = sessionWith(before, [assistant(ENGLISH, "q-8")]);
+    checkReplyLanguage(otherThread, { checkTurn: true });
+    expect(otherThread.pendingReplyLanguageReminder).toMatchObject({ threadKey: "q-8" });
   });
 });
 

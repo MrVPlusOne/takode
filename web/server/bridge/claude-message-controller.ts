@@ -974,6 +974,9 @@ export function handleResultMessage(
       : buildThreadRoutingReminderForCompletedTurn(session);
   const questThreadReminders = isProviderRetryResult ? [] : consumeQuestThreadRemindersForCompletedTurn(session);
   const deliverQuestThreadReminders = turnWasInterrupted ? [] : questThreadReminders;
+  // Before anything below starts the next turn (a queued input, an outcome reminder), which would
+  // replace the turn's user messages that tell where its text begins.
+  if (!turnWasInterrupted && !isProviderRetryResult) deps.checkReplyLanguage?.(session, turnTriggerSource);
 
   deps.reconcileTerminalResultState(session);
   deps.finalizeOrphanedTerminalToolsOnResult(session, msg);
@@ -1073,7 +1076,6 @@ export function handleResultMessage(
       awaitingUserMessageIndexes,
     });
     deps.onResultAttentionAndNotifications(session, msg, turnTriggerSource);
-    deps.checkReplyLanguage?.(session, turnTriggerSource);
   }
   deps.onTurnCompleted(session);
   for (const reminder of deliverQuestThreadReminders) {
