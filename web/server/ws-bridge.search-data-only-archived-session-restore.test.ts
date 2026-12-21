@@ -638,6 +638,43 @@ describe("search-data-only archived session restore", () => {
     expect(session.keywords).toEqual(["hello"]);
   });
 
+  it("saving a restored search-data-only session through the bridge keeps its saved history", async () => {
+    // Regression: after a restart, a bridge save of an archived session that was never opened (such as a
+    // shared git status refresh) wrote its empty history placeholder over the saved history.
+    const sid = "archived-sdo-save";
+    const history = [
+      { type: "user_message", content: "archived work", timestamp: 1000, id: "m1" },
+      { type: "result", data: { type: "result", subtype: "success", uuid: "r1" } },
+    ] as any[];
+    store.saveSync({
+      id: sid,
+      state: { session_id: sid, cwd: "/test", git_ahead: 0, git_behind: 0 },
+      messageHistory: history,
+      pendingMessages: [],
+      pendingPermissions: [],
+    } as any);
+    await store.flushAll();
+    await store.setArchived(sid, true);
+
+    // A restart: a new store and bridge restore the archived session without its history.
+    const restartedStore = new SessionStore(tempDir);
+    const restored = attachBoardFacade(new WsBridge());
+    restored.setStore(restartedStore);
+    await restored.restoreFromDisk();
+    const session = restored.getSession(sid)!;
+    expect(session.searchDataOnly).toBe(true);
+
+    session.state.git_ahead = 2;
+    restored.persistSessionById(sid);
+    restored.persistSessionSync(sid);
+    await restartedStore.flushAll();
+
+    const reloaded = await new SessionStore(tempDir).load(sid);
+    expect(reloaded!.messageHistory).toEqual(history);
+    expect(reloaded!.state.git_ahead).toBe(2);
+    expect(reloaded!.archived).toBe(true);
+  });
+
   it("lazy-loads full history on session_subscribe for search-data-only sessions", async () => {
     // Persist an archived session with a completed turn
     const sid = "archived-lazy-1";

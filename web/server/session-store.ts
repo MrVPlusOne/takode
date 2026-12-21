@@ -203,7 +203,9 @@ export interface PersistedSession {
   _searchExcerpts?: SearchExcerpt[];
 
   /** Set when this session was loaded with only search-relevant data (archived
-   *  sessions at startup). Full messageHistory was not loaded from disk. */
+   *  sessions at startup). Full messageHistory was not loaded from disk. A save
+   *  of such a session writes back only SEARCH_DATA_ONLY_FIELDS; see
+   *  writeSearchDataOnlySnapshot. Never written to disk. */
   _searchDataOnly?: boolean;
 
   // ── Append-only history bookkeeping (managed by SessionStore) ───────────
@@ -245,6 +247,25 @@ function repairRestoredCodexAuthority(session: PersistedSession): { session: Per
 // ─── Store ──────────────────────────────────────────────────────────────────
 
 const DEFAULT_BASE_DIR = join(homedir(), ".companion", "sessions");
+
+/**
+ * The fields an archived session loaded with search data only (buildSearchDataOnlySession) holds as saved.
+ * Everything else, its history above all, is an empty placeholder in that runtime, so a save of it writes back
+ * only these fields and keeps the rest of the saved file. Keep this list in step with buildSearchDataOnlySession.
+ */
+const SEARCH_DATA_ONLY_FIELDS = [
+  "state",
+  "codexNativeSubagents",
+  "lastReadAt",
+  "attentionReason",
+  "manualUnread",
+  "taskHistory",
+  "keywords",
+  "board",
+  "completedBoard",
+  "notifications",
+  "attentionRecords",
+] as const satisfies readonly (keyof PersistedSession)[];
 
 interface SessionRestoreMetrics {
   startedAt: number;
@@ -588,6 +609,7 @@ export class SessionStore {
     return index;
   }
 
+  /** A save of the session built here writes back only SEARCH_DATA_ONLY_FIELDS: keep the two in step. */
   private buildSearchDataOnlySession(hot: PersistedSession, launcherState?: LauncherRestoreState): PersistedSession {
     const archivedAt = typeof hot.archivedAt === "number" ? hot.archivedAt : launcherState?.archivedAt;
     return {
@@ -1039,6 +1061,7 @@ export class SessionStore {
     repairCount?: number,
     options: { edited?: readonly number[]; readAll?: boolean } = {},
   ): Promise<void> {
+    if (session._searchDataOnly) return this.writeSearchDataOnlySnapshot(session);
     const previous = this.frozenCounts.get(session.id) ?? session._frozenCount ?? 0;
     const previousTools = this.frozenToolResultCounts.get(session.id) ?? session._frozenToolResultCount ?? 0;
     // Saved frozen rows change only through repairs (saveHistoryEdits), so an ordinary save shares
@@ -1223,6 +1246,39 @@ export class SessionStore {
       this.failedSaves.delete(session.id);
     } catch (error) {
       this.persistenceFailures.set(failureKey, error);
+      this.failedSaves.set(session.id, session);
+      throw error;
+    }
+  }
+
+  /**
+   * Saves an archived session that was loaded with search data only. Its history was never loaded, so saving
+   * its empty placeholder would replace the saved history with nothing; instead the fields it holds are written
+   * over the saved file, and history, search excerpts and everything else stay as saved.
+   */
+  private async writeSearchDataOnlySnapshot(session: PersistedSession): Promise<void> {
+    const fields: Partial<Record<(typeof SEARCH_DATA_ONLY_FIELDS)[number], unknown>> = {};
+    for (const field of SEARCH_DATA_ONLY_FIELDS) {
+      if (session[field] !== undefined) fields[field] = session[field];
+    }
+    // Captured before the first await, like every other save.
+    const captured = captureJson(fields);
+    const path = this.filePath(session.id);
+    try {
+      let saved: Record<string, unknown>;
+      try {
+        saved = JSON.parse(await readFile(path, "utf8"));
+      } catch (error) {
+        // The session's files were removed meanwhile; there is nothing to update.
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+        throw error;
+      }
+      for (const field of SEARCH_DATA_ONLY_FIELDS) delete saved[field];
+      await replaceSessionFile(path, [JSON.stringify({ ...saved, ...captured })]);
+      this.persistenceFailures.delete(`hot:${session.id}`);
+      this.failedSaves.delete(session.id);
+    } catch (error) {
+      this.persistenceFailures.set(`hot:${session.id}`, error);
       this.failedSaves.set(session.id, session);
       throw error;
     }

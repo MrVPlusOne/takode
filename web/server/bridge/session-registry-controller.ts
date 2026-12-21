@@ -913,6 +913,8 @@ export function buildPersistedSessionPayload(session: SessionLike): PersistedSes
     attentionRecords: session.attentionRecords,
     notificationStatusVersion: session.notificationStatusVersion,
     notificationStatusUpdatedAt: session.notificationStatusUpdatedAt,
+    // Its history was never loaded: the store must not save the empty placeholder over the saved history.
+    ...(session.searchDataOnly ? { _searchDataOnly: true } : {}),
   };
 }
 

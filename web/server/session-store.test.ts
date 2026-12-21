@@ -702,6 +702,54 @@ describe("loadAll", () => {
     expect(search.results[0]?.sessionId).toBe(session.id);
     expect(search.results[0]?.matchedField).toBe("user_message");
   });
+
+  // After a restart, archived sessions are loaded without their history. Something later saved them anyway
+  // (a periodic git status refresh, for one), and the empty placeholder replaced the saved history: large
+  // histories lost their history file, small ones were pointed past their frozen log. A save of such a session
+  // must update what it holds and leave the history as saved, in both history formats.
+  it.each([
+    ["small (frozen log)", "short answer"],
+    ["large (chunked history)", "x".repeat(1_200_000)],
+  ])("saving an archived session loaded with search data only keeps its %s history", async (_format, answer) => {
+    const id = `search-only-save-${answer.length}`;
+    const history = [
+      { type: "user_message", id: "u1", content: "archived question", timestamp: 1 },
+      { type: "user_message", id: "u2", content: answer, timestamp: 2 },
+      { type: "result", data: { type: "result", subtype: "success", uuid: "r1" } },
+    ] as BrowserIncomingMessage[];
+    const toolResults: PersistedSession["toolResults"] = [["tool-1", { content: "tool output" } as never]];
+    store.saveSync(makeSession(id, { messageHistory: history, toolResults, keywords: ["before"], manualUnread: true }));
+    await store.flushAll();
+    await store.setArchived(id, true);
+    await store.flushAll();
+    const filesBefore = readdirSync(tempDir).filter((name) => name.startsWith(`${id}.history`));
+
+    // A restart: a new store loads the archived session with search data only.
+    const restarted = new SessionStore(tempDir);
+    const loaded = (await restarted.loadAll()).find((session) => session.id === id)!;
+    expect(loaded._searchDataOnly).toBe(true);
+    expect(loaded.messageHistory).toEqual([]);
+
+    // The runtime changes fields it holds, then saves through both save paths.
+    const changed = { ...loaded, keywords: ["after"], manualUnread: undefined };
+    restarted.save({ ...changed, state: { ...loaded.state, git_ahead: 3 } });
+    await restarted.flushAll();
+    await restarted.saveSync({ ...changed, state: { ...loaded.state, git_ahead: 4 } });
+    await restarted.flushAll();
+
+    expect(readdirSync(tempDir).filter((name) => name.startsWith(`${id}.history`))).toEqual(filesBefore);
+    const hot = JSON.parse(readFileSync(join(tempDir, `${id}.json`), "utf-8"));
+    expect(hot._searchDataOnly).toBeUndefined();
+    expect(hot.archived).toBe(true);
+    expect(hot._searchExcerpts.map((excerpt: { id?: string }) => excerpt.id)).toEqual(["u1", "u2"]);
+
+    const reloaded = await new SessionStore(tempDir).load(id);
+    expect(reloaded!.messageHistory).toEqual(history);
+    expect(reloaded!.toolResults).toEqual(toolResults);
+    expect(reloaded!.state.git_ahead).toBe(4);
+    expect(reloaded!.keywords).toEqual(["after"]);
+    expect(reloaded!.manualUnread).toBeUndefined();
+  });
 });
 
 // ─── setArchived ──────────────────────────────────────────────────────────────
