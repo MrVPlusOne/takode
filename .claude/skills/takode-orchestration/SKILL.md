@@ -1,6 +1,6 @@
 ---
 name: takode-orchestration
-description: "Cross-session orchestration for Takode. Use when you need to interact with other sessions: listing active sessions, peeking at session activity, reading messages, sending instructions to workers, or spawning new sessions. Triggers: 'check on workers', 'send to session', 'orchestrate', 'coordinate agents', 'list sessions', 'peek at session', 'what are my sessions doing', 'check session status'."
+description: "Cross-session orchestration for Takode. Use when you need to interact with other sessions: listing active sessions, peeking at session activity, reading messages, sending instructions to workers, or spawning new sessions. Triggers: 'check on workers', 'send to session', 'orchestrate', 'coordinate agents', 'list sessions', 'peek at session', 'what are my sessions doing', 'check session status', 'fan-out', 'many similar pieces'."
 ---
 
 # Takode -- Cross-Session CLI Reference
@@ -23,6 +23,7 @@ Read these files or invoke these skills when performing the corresponding operat
 | **Dispatching work** | Before choosing a worker, sending a quest, or deciding a tiny follow-up qualifies as a direct worker errand | Invoke `/leader-dispatch` |
 | **Quest Journey** | Advancing a quest through Quest Journey v2, including Work autonomy, checkpoint pause/resume, worker-owned Work -> Memory, final Memory, and migration behavior | [quest-journey.md](quest-journey.md) |
 | **Work board** | Managing the quest board | [board-usage.md](board-usage.md) |
+| **Fan-out inside one owner** | A worker owns a quest whose work splits into several similar one-off pieces it runs itself | [fan-out.md](fan-out.md) |
 
 ## Key Principles
 
