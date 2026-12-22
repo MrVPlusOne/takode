@@ -117,7 +117,6 @@
   "components/SettingsPageHeader.tsx": 1,
   "components/SettingsPhoneAlertsSection.tsx": 8,
   "components/SettingsScenicBackgroundSection.tsx": 1,
-  "components/SettingsScribeSection.tsx": 1,
   "components/SettingsServerChanges.tsx": 1,
   "components/SettingsServerDiagnosticsSection.tsx": 7,
   "components/SettingsServerTimeZoneSection.tsx": 2,

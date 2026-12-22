@@ -76,6 +76,7 @@ export function SettingsAssistantSection({
       >
         <select
           id="assistant-backend"
+          data-testid="assistant-backend"
           value={backend}
           onChange={(event) => void save({ assistantBackend: event.target.value as AssistantBackend })}
           className="w-full px-3 py-2 text-sm bg-cc-input-bg border border-cc-border rounded-lg text-cc-fg focus:outline-none focus:border-cc-primary/60"
@@ -108,6 +109,7 @@ export function SettingsAssistantSection({
       >
         <textarea
           id="assistant-instructions"
+          data-testid="assistant-instructions"
           value={instructions?.draft ?? ""}
           disabled={!instructions}
           onChange={(event) => setInstructions((value) => value && { ...value, draft: event.target.value })}
@@ -120,6 +122,7 @@ export function SettingsAssistantSection({
             <button
               type="button"
               onClick={() => setInstructions({ ...instructions, draft: instructions.saved })}
+              data-testid="assistant-instructions-cancel"
               className="px-2 py-1 text-cc-muted hover:text-cc-fg"
             >
               Cancel
@@ -127,6 +130,7 @@ export function SettingsAssistantSection({
             <button
               type="button"
               onClick={() => void saveInstructions(instructions.draft)}
+              data-testid="assistant-instructions-save"
               className="rounded-md bg-cc-primary px-2.5 py-1 text-white"
             >
               Save

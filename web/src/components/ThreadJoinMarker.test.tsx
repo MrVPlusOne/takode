@@ -65,7 +65,7 @@ describe("JoinedThreadMarker", () => {
     unjoinThread.mockResolvedValue({ thread: {} });
     render(<JoinedThreadMarker sessionId="l1" threadKey="topic:aa11" joinedFrom="topic:bb22" />);
     const marker = screen.getByTestId("thread-join-marker");
-    expect(marker.textContent).toContain("Continues “Composer sits low” · joined by the Scribe");
+    expect(marker.textContent).toContain("Continues “Composer sits low” · joined by the assistant");
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(unjoinThread).toHaveBeenCalledWith("l1", "topic:bb22");
     // One undo at a time: the button goes while it is under way.

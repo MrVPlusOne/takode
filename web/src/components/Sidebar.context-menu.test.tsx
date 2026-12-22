@@ -299,13 +299,13 @@ describe("Sidebar session context menu", () => {
     expect(mockWriteClipboardText).toHaveBeenCalledWith("#1147");
   });
 
-  it("offers no Rename for a leader's Scribe, which keeps its role name", () => {
+  it("offers no Rename for the assistant, which keeps its role name", () => {
     mockState = createMockState({
       sessions: new Map([
         ["s1", makeSession("s1")],
         ["s2", makeSession("s2", { model: "other-model" })],
       ]),
-      sdkSessions: [makeSdkSession("s1", { scribeFor: "leader-1" }), makeSdkSession("s2", { model: "other-model" })],
+      sdkSessions: [makeSdkSession("s1", { assistant: true }), makeSdkSession("s2", { model: "other-model" })],
     });
 
     render(<Sidebar />);
