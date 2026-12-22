@@ -19,7 +19,7 @@ takode batch create q-N --name figures --items items.jsonl --preamble rules.md \
 - **Pace.** `--concurrency` caps how many run at once; `--pool` makes each running item hold a slot of that lease pool, so the batch shares the machine's budget with other work (your leader sizes the pool). Next rounds (`batch send`) wait for room the same way.
 - **Permissions.** Items run with the permission mode of your leader, as its workers do. A question or plan an item raises goes to your leader, who answers it (you can't); a tool permission prompt goes through your leader to the user. Unanswered for 30 minutes, the item fails and frees its slot.
 - **Pilot new briefs.** When the briefs are new (not ones that already worked in an earlier batch), add `--pilot 1` or `--pilot 2`: only those first items start, and their reports reach you as soon as they finish. Check that they understood the brief. If they did, `takode batch release <batch>` starts the rest; if not, cancel the waiting items, fix the brief and add them again (`takode batch add`), or correct the pilot items with a next round.
-- **When you hear.** `--wake each` (the default) sends reports as items finish, several in one message when you are busy. `--wake done` sends them once, when all have finished or `--deadline` passed. A Blocked item reaches you at once either way.
+- **When you hear.** `--wake each` (the default) sends reports as items finish, several in one message when you are busy. `--wake done` sends them once, when all have finished or `--deadline` passed. A Blocked item reaches you at once either way, and so does one whose report does not start with `Done:`, `Blocked:` or `Failed:`: it shows as blocked with a note, for you to mark or answer.
 
 ## Steps That Need the User's Approval
 

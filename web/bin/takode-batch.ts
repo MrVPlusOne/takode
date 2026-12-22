@@ -23,9 +23,10 @@ worker slots and never wake the leader; the owner merges or uses each result.
       one raises goes to that leader. --pool names a lease pool each
       running item holds a slot of (size it with takode lease configure). --wake each (default)
       sends reports as items finish; --wake done sends them once, when all have finished or the
-      --deadline passed. Blocked items reach the owner at once either way. --pilot N starts only the
-      first N items; their reports come as soon as they have finished, and the rest wait until you
-      check them and run release (or cancel and re-add items whose briefs need fixing).
+      --deadline passed. Blocked items, and ones whose report does not say how they ended, reach the
+      owner at once either way. --pilot N starts only the first N items; their reports come as soon
+      as they have finished, and the rest wait until you check them and run release (or cancel and
+      re-add items whose briefs need fixing).
   list [q-N] [--all] [--json]                 Open batches (--all: closed ones too) and their progress.
   show <batch> [--item <key>] [--json]        Items with state, session and report start; --item: all of one.
   add <batch> --items <file|->                More items for an open batch.

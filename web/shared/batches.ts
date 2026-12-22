@@ -182,6 +182,7 @@ export interface BatchProgress {
   queued: number;
   /** Starting or running. */
   running: number;
+  /** These four count only items the owner has not marked merged or rejected yet. */
   done: number;
   blocked: number;
   failed: number;
@@ -208,7 +209,7 @@ export function batchProgress(batch: Pick<Batch, "items">): BatchProgress {
   for (const item of batch.items) {
     if (item.state === "queued") progress.queued += 1;
     else if (item.state === "starting" || item.state === "running") progress.running += 1;
-    else progress[item.state] += 1;
+    else if (!item.decision) progress[item.state] += 1;
     if (FINISHED_ITEM_STATES.has(item.state)) progress.finished += 1;
     if (item.decision) progress[item.decision] += 1;
   }
@@ -217,14 +218,13 @@ export function batchProgress(batch: Pick<Batch, "items">): BatchProgress {
 
 /**
  * One line for the batch: "28 items: 13 merged, 2 done, 8 running, 5 queued, 0 failed".
- * Done counts only results the owner has not merged or rejected yet; failed is always named.
+ * Failed is always named.
  */
 export function formatBatchProgress(progress: BatchProgress): string {
-  const undecidedDone = Math.max(0, progress.done - progress.merged - progress.rejected);
   const parts = [
     progress.merged > 0 ? `${progress.merged} merged` : "",
     progress.rejected > 0 ? `${progress.rejected} rejected` : "",
-    undecidedDone > 0 ? `${undecidedDone} done` : "",
+    progress.done > 0 ? `${progress.done} done` : "",
     progress.blocked > 0 ? `${progress.blocked} blocked` : "",
     progress.running > 0 ? `${progress.running} running` : "",
     progress.queued > 0 ? `${progress.queued} queued` : "",
@@ -236,18 +236,13 @@ export function formatBatchProgress(progress: BatchProgress): string {
 
 /**
  * The outcome an item's final report states with its first word (`Done:`,
- * `Blocked:` or `Failed:`, as its instructions ask). A report that names none
- * counts as done: the owner reads every report anyway.
+ * `Blocked:` or `Failed:`, as its instructions ask), whatever list or heading
+ * marks come before it. Null when it names none: such a report may be empty or
+ * ask for something in any words, so the owner has to say whether it is done.
  */
-export function parseItemReportOutcome(report: string): "done" | "blocked" | "failed" {
-  const first = report
-    .trimStart()
-    .replace(/^[*_#>\s]+/, "")
-    .slice(0, 12)
-    .toLowerCase();
-  if (first.startsWith("blocked")) return "blocked";
-  if (first.startsWith("failed")) return "failed";
-  return "done";
+export function parseItemReportOutcome(report: string): "done" | "blocked" | "failed" | null {
+  const word = /^[^\p{L}\p{N}]*(done|blocked|failed)(?![\p{L}\p{N}])/iu.exec(report)?.[1];
+  return (word?.toLowerCase() as "done" | "blocked" | "failed" | undefined) ?? null;
 }
 
 /**

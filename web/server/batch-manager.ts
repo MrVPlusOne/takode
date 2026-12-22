@@ -50,6 +50,9 @@ const OWNER_INTERRUPT_HOLD_MS = 10 * 60_000;
 const CLOSED_BATCH_KEEP_MS = 30 * 24 * 60 * 60_000;
 /** Pool slots are renewed by every sweep and lapse this long after the last one (a stopped server). */
 const ITEM_SLOT_TTL_MS = 5 * 60_000;
+/** Tells the owner to look at a report that names no outcome. */
+const UNCLEAR_REPORT_NOTE =
+  "its report does not start with Done, Blocked or Failed, so check it: mark the item if its piece is finished, or send it what it asks for";
 /** Longest report kept per item. */
 const MAX_REPORT_CHARS = 20_000;
 /** Report text one message to the owner carries in total; longer reports are one command away. */
@@ -1056,7 +1059,10 @@ export class BatchManager {
       await this.finish(batch, item, "failed", reply);
       return;
     }
-    await this.finish(batch, item, parseItemReportOutcome(reply), reply);
+    const outcome = parseItemReportOutcome(reply);
+    // Shown as Blocked, which reaches the owner at once whatever the batch's wake.
+    if (!outcome) item.note = UNCLEAR_REPORT_NOTE;
+    await this.finish(batch, item, outcome ?? "blocked", reply);
   }
 
   /**
@@ -1193,7 +1199,7 @@ export class BatchManager {
   /**
    * Send the owner the reports it has not had, in one message, once it is not
    * busy. With wake `done` they wait until every item finished or the deadline
-   * passed, except Blocked ones, which need the owner now.
+   * passed, except Blocked ones (unclear reports among them), which need the owner now.
    */
   private async flush(batch: Batch): Promise<void> {
     if (batch.council) return this.councils.advance(batch);

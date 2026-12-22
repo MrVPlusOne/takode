@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { BatchItem } from "../shared/batches.js";
+import { batchProgress, formatBatchProgress, parseItemReportOutcome, type BatchItem } from "../shared/batches.js";
 import { BatchManager, type BatchManagerDeps, type BatchSessionView, type CreateBatchInput } from "./batch-manager.js";
 import { hasUndeliveredInput } from "./batch-item-history.js";
 import { BatchStore } from "./batch-store.js";
@@ -460,6 +460,38 @@ describe("finishing items", () => {
     expect(second.text).toContain("all items have finished");
     expect(second.text).toContain("## a: done");
     expect(second.text).toContain("## c: done");
+  });
+
+  it("has the owner look at a report that names no outcome at once, never counting it as done", async () => {
+    // An empty reply, or a question in the item's own words, once passed for a finished piece and
+    // waited for the whole batch.
+    const manager = harness();
+    await manager.start();
+    const batch = await manager.create(input({ wake: "done", concurrency: 3 }), leader);
+    await settleAsync();
+    finish(started[0]!, "");
+    finish(started[1]!, "\u8bf7\u6f84\u6e05\uff1a\u7528\u54ea\u4e2a\u989c\u8272\uff1f");
+    await manager.sweep();
+    const [message] = sent.filter((entry) => entry.to === OWNER);
+    expect(message!.text).toContain("## a: blocked");
+    expect(message!.text).toContain("## b: blocked");
+    expect(message!.text).toContain("does not start with Done, Blocked or Failed");
+
+    // The owner finds one finished after all: marking it counts it as merged, not still blocked.
+    await manager.mark(batch.id, ["a"], "merged", owner);
+    expect(formatBatchProgress(batchProgress(batch))).toBe("3 items: 1 merged, 1 blocked, 1 running, 0 failed");
+  });
+
+  it.each([
+    ["Done: drew it", "done"],
+    ["## **Done**", "done"],
+    ["- Blocked: which color?", "blocked"],
+    ["\n\u26a0\ufe0f `Failed:` no compiler", "failed"],
+    ["Doneness is hard to judge", null],
+    ["The piece is done.", null],
+    ["", null],
+  ])("reads the outcome of %j as %s", (report, outcome) => {
+    expect(parseItemReportOutcome(report)).toBe(outcome);
   });
 
   it("tells the owner when the deadline passes with items unfinished, then reports as they come", async () => {
