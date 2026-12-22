@@ -118,6 +118,9 @@ describe("AttentionNudges", () => {
       entry({ lane: "waiting", ref: "n-5" }),
       entry({ kind: "unread", ref: "q-13" }),
       entry({ ref: "n-6", label: { effort: "think", waits: "not-yet", step: "", at: T0 } }),
+      entry({ lane: "read", kind: "your-move", ref: "q-14" }),
+      entry({ ref: "n-7", working: true }),
+      entry({ ref: "n-8", laterUntil: T0 + 30 * 24 * HOUR }),
     ];
     const { makeNudges } = await setup(entries, { onlineMs: 5 * HOUR });
     expect(makeNudges().stalledEntries()).toEqual([]);
@@ -128,5 +131,67 @@ describe("AttentionNudges", () => {
     const { deliver, makeNudges } = await setup([entry()], { onlineMs: 3 * HOUR, active: true });
     expect(await makeNudges().check()).toBe(0);
     expect(deliver).not.toHaveBeenCalled();
+  });
+});
+
+// Against the real Needs attention list (q-3700's sections): an ordinary question is in Your turn and
+// stalls; once the user (or a leader for them) puts it in Later, it is left alone.
+describe("AttentionNudges with the real attention list", () => {
+  it("nudges a Your turn question and leaves it alone once put in Later", async () => {
+    const { buildAttentionList } = await import("./attention-list.js");
+    const { putOffForUser } = await import("./attention-later.js");
+    const session = {
+      id: "leader-1",
+      state: { isOrchestrator: true } as Record<string, any>,
+      board: new Map(),
+      completedBoard: new Map(),
+      messageHistory: [],
+      notifications: [
+        {
+          id: "n-3",
+          category: "needs-input",
+          summary: "Layout A or B?",
+          timestamp: T0,
+          threadKey: "q-12",
+          questId: "q-12",
+          messageId: null,
+          done: false,
+        },
+      ] as any[],
+    };
+    const sources = [
+      {
+        sessionId: "leader-1",
+        sessionNum: 7,
+        name: "Leader",
+        isLeader: true,
+        herded: false,
+        session,
+        titleOf: () => "",
+      },
+    ];
+    dir ??= await mkdtemp(join(tmpdir(), "attention-nudges-"));
+    const now = T0 + 6 * HOUR;
+    const nudges = new AttentionNudges({
+      listEntries: () => buildAttentionList(sources, now),
+      presence: {
+        onlineMsBetween: () => 3 * HOUR,
+        status: () => ({ active: false, lastActiveAt: null, lastDevice: null, away: null, usualAway: null }),
+      },
+      userStatusLine: () => "",
+      deliver: () => {},
+      filePath: join(dir, "real.json"),
+      now: () => now,
+    });
+
+    expect(nudges.stalledEntries(now).map(({ entry }) => entry.lane)).toEqual(["step"]);
+    putOffForUser(
+      session,
+      "q-12",
+      { by: { sessionId: "leader-1", why: "tomorrow" } },
+      { persistSession: () => {} },
+      now,
+    );
+    expect(nudges.stalledEntries(now)).toEqual([]);
   });
 });

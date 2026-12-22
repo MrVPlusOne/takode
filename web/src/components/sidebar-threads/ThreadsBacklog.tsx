@@ -1,3 +1,4 @@
+import { proceedPlanNote } from "../../utils/proceed-plan.js";
 import { useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useGlobalNeedsInputEntries } from "../../hooks/useGlobalNeedsInputEntries.js";
@@ -159,7 +160,10 @@ export function backlogLabel({ muted, snoozed }: ThreadsBacklogCounts): string {
 function backlogNote(item: NextAttentionItem): string {
   if (item.kind === "needs-input") {
     const { snoozedUntil, summary } = item.entry.notification;
-    return snoozedUntil !== undefined ? `Snoozed until ${formatSnoozeUntil(snoozedUntil)}` : `Muted: ${summary}`;
+    const note = snoozedUntil !== undefined ? `Snoozed until ${formatSnoozeUntil(snoozedUntil)}` : `Muted: ${summary}`;
+    // It may still go ahead on its default while set aside; Wait for me is in the row's menu.
+    const plan = proceedPlanNote(item.entry.notification);
+    return plan ? `${note} · ${plan}` : note;
   }
   if (item.kind === "unread" && item.remindAt !== undefined) return `Reminder ${formatSnoozeUntil(item.remindAt)}`;
   if (item.kind === "your-move")

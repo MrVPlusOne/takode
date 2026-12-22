@@ -10,6 +10,7 @@ import { applyServerNotification } from "../notification-status.js";
 import { useStore } from "../store.js";
 import type { SessionNotification } from "../types.js";
 import { parseQuestIdsFromReviewSummary } from "./attention-records.js";
+import { proceedPlanNote } from "./proceed-plan.js";
 import type { NextAttentionItem } from "./next-attention.js";
 import { resolveNotificationOwnerThreadKey } from "./notification-thread.js";
 import { ALL_THREADS_KEY, MAIN_THREAD_KEY, normalizeThreadKey } from "./thread-projection.js";
@@ -36,8 +37,19 @@ export function needsInputMenuItems(sessionId: string, notification: SessionNoti
   if (notification.category !== "needs-input" || notification.done) return [];
   const apply = (request: Promise<{ notification: SessionNotification }>, action: string) =>
     request.then((result) => applyServerNotification(sessionId, result.notification)).catch(logFailure(action));
+  // A question with a default may go ahead even while set aside: the user can always hold it.
+  const plan = proceedPlanNote(notification);
+  const hold: ContextMenuItem[] = plan
+    ? [
+        {
+          label: notification.proceededAt !== undefined ? "Stop and wait" : "Wait for me",
+          onClick: () => apply(api.holdNotificationProceed(sessionId, notification.id), "Wait for me"),
+        },
+      ]
+    : [];
   if (notification.snoozedUntil !== undefined) {
     return [
+      ...hold,
       {
         label: "Cancel snooze",
         onClick: () => apply(api.setNotificationMuted(sessionId, notification.id, false), "Cancel snooze"),
@@ -45,6 +57,7 @@ export function needsInputMenuItems(sessionId: string, notification: SessionNoti
     ];
   }
   return [
+    ...hold,
     notification.muted
       ? { label: "Unmute", onClick: () => apply(api.setNotificationMuted(sessionId, notification.id, false), "Unmute") }
       : { label: "Mute", onClick: () => apply(api.setNotificationMuted(sessionId, notification.id, true), "Mute") },

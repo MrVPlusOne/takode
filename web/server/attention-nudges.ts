@@ -19,7 +19,7 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import type { AttentionListEntry } from "../shared/attention-order.js";
+import { ORDER_SECTION_OF, type AttentionListEntry } from "../shared/attention-order.js";
 import { formatQuestJourneyDuration as formatDuration } from "../shared/quest-journey.js";
 import { stalledAttentionMessage, type StalledAttentionItem } from "../shared/working-ahead.js";
 import type { UserPresence } from "./user-presence.js";
@@ -189,14 +189,13 @@ export class AttentionNudges {
 }
 
 /**
- * A question for the user, or a result whose next step is theirs, that does not wait on agents, is not
- * for information only, and was not put in Later (by Not now, or by a Later time still to come).
+ * A question for the user, or a result whose next step is theirs, in the list's Your turn section: not
+ * something to read, put in Later, waiting on agents or for information, and no agent works on it now.
  */
 function isUsersMove(entry: AttentionListEntry, now: number): boolean {
   if (entry.kind !== "question" && entry.kind !== "your-move") return false;
-  if (entry.lane === "fyi" || entry.lane === "waiting" || entry.lane === "later") return false;
-  const laterUntil = (entry as { laterUntil?: number }).laterUntil;
-  if (typeof laterUntil === "number" && laterUntil > now) return false;
+  if (ORDER_SECTION_OF[entry.lane] !== "turn" || entry.working) return false;
+  if (entry.laterUntil !== undefined && entry.laterUntil > now) return false;
   return entry.label?.waits !== "not-yet";
 }
 

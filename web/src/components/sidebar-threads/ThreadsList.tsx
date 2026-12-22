@@ -1,3 +1,4 @@
+import { proceedPlanNote } from "../../utils/proceed-plan.js";
 import { Fragment, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { UpdateMarker, type ThreadNews } from "../ThreadUpdate.js";
 import { isQuestThreadKey } from "../../../shared/thread-routing.js";
@@ -244,7 +245,7 @@ export function ThreadsList({
         {...(home ? { look: "home" as const } : {})}
         line={row.session ? undefined : lineOf(row.leader.leader.id, row.threadKey)}
         step={entry.place?.label && lane !== "fyi" ? entry.place.label.step : undefined}
-        {...(entry.place ? { reason: attentionReason(entry.place) } : {})}
+        {...(entry.place ? { reason: laterPlanReason(entry) ?? attentionReason(entry.place) } : {})}
         {...(entry.place?.ref && lane && ORDER_SECTION_OF[lane] !== "else"
           ? {
               onLater: (x: number, y: number) => setMenu({ entry, x, y, later: true }),
@@ -434,6 +435,14 @@ export function opensAtItem(
  * tracking, Dismiss a Your move; each item's own in a submenu when there are several), then Not now
  * or Bring back, then the thread's own actions.
  */
+/** A Later row whose question may still go ahead on its default says so (Wait for me is in its menu). */
+function laterPlanReason(entry: ThreadListEntry<ThreadRow>): AttentionReason | undefined {
+  if (entry.lane !== "later") return undefined;
+  const question = entry.thread?.items.find((item) => item.kind === "needs-input");
+  const plan = question?.kind === "needs-input" ? proceedPlanNote(question.entry.notification) : undefined;
+  return plan ? { text: plan, tone: "blocked" } : undefined;
+}
+
 export function rowMenuItems(entry: ThreadListEntry<ThreadRow>, open: () => void): ContextMenuItem[] {
   const { row, place, thread } = entry;
   const actions = waitingItemActions(thread?.items ?? []);

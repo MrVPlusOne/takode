@@ -1,0 +1,37 @@
+import { describe, expect, it } from "vitest";
+import type { SessionNotification } from "../types.js";
+import { needsInputMenuItems } from "./attention-item-menu.js";
+import { proceedPlanNote } from "./proceed-plan.js";
+
+const base: SessionNotification = {
+  id: "n-3",
+  category: "needs-input",
+  summary: "Layout A or B?",
+  suggestedAnswers: ["A", "B"],
+  defaultAnswer: "A",
+  proceedAt: new Date(2026, 11, 21, 18, 5).getTime(),
+  timestamp: 1,
+  messageId: null,
+  done: false,
+};
+
+// A snoozed, muted or Later question with a default may still go ahead: its row says so and its menu
+// offers Wait for me (Stop and wait once it went ahead).
+describe("set-aside questions with a default answer", () => {
+  it("say when they go ahead, or that they went ahead, until held or answered", () => {
+    expect(proceedPlanNote(base)).toMatch(/^Goes ahead /);
+    expect(proceedPlanNote({ ...base, proceededAt: 2 })).toBe("Went ahead on its default");
+    expect(proceedPlanNote({ ...base, proceedHeldAt: 2 })).toBeUndefined();
+    expect(proceedPlanNote({ ...base, done: true })).toBeUndefined();
+    expect(proceedPlanNote({ ...base, proceedAt: undefined })).toBeUndefined();
+  });
+
+  it("offer Wait for me first in their menu, also while snoozed", () => {
+    const snoozed = needsInputMenuItems("s1", { ...base, snoozedUntil: 99, muted: true });
+    expect(snoozed.map((item) => item.label)).toEqual(["Wait for me", "Cancel snooze"]);
+    expect(needsInputMenuItems("s1", { ...base, proceededAt: 2 })[0]!.label).toBe("Stop and wait");
+    expect(needsInputMenuItems("s1", { ...base, proceedHeldAt: 2 }).map((item) => item.label)).not.toContain(
+      "Wait for me",
+    );
+  });
+});
