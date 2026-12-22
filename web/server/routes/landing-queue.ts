@@ -92,7 +92,7 @@ export function createLandingQueueRoutes(ctx: RouteContext, bundleDir = join(hom
             questId,
           })
         : workedAheadBlockForWorker(
-            ctx.launcher.listSessions().flatMap((info) => ctx.wsBridge.getSession(info.sessionId) ?? []),
+            (ctx.launcher.listSessions?.() ?? []).flatMap((info) => ctx.wsBridge.getSession(info.sessionId) ?? []),
             g.auth.callerId,
           );
       if (aheadError) throw new LandingQueueError(409, aheadError);
