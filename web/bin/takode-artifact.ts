@@ -45,8 +45,9 @@ to link one version, or link one section of a report as [label](<artifact:<id>#S
       titled <title> in <session>; the drafts or report in message <index> of <session> (from takode
       read or scan); or those in its newest message with any. Only from your own session or one you
       herd. The card is the same Library artifact, so Copy for Slack, attachments and the to: link
-      work as usual, a report's links and pictures open from the session that wrote it, and a newer
-      version collapses it; like a report, it makes the thread unread.
+      work as usual, and a report's links and pictures open from the session that wrote it. When it
+      is revised later, the card shows the newest version by itself; share again only to bring the
+      revision to the user's attention. Like a report, it makes the thread unread.
   takode artifact rename <id> <title>
   takode artifact merge <id> --into <id>
       Make one artifact's versions versions of another, for revisions saved separately.

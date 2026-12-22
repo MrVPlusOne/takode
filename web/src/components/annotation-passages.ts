@@ -43,22 +43,28 @@ export function captureAnnotationSource(
   };
 }
 
-/** Resolve only a verified occurrence; old annotations without offsets require a unique literal match. */
+/**
+ * Resolve only a verified occurrence; old annotations without offsets, and comments on a report whose
+ * text changed since, require a unique literal match.
+ */
 export function resolveAnnotationRange(root: HTMLElement, annotation: ConversationAnnotation): Range | null {
   const scopes = Array.from(root.querySelectorAll<HTMLElement>(SCOPE));
   const anchor = annotation.sourceAnchor;
   if (anchor) {
     const scope = scopes[anchor.scopeIndex];
-    if (!scope || scope.textContent?.slice(anchor.start, anchor.end) !== anchor.text) return null;
-    return textRange(scope, anchor.start, anchor.end);
+    if (scope && scope.textContent?.slice(anchor.start, anchor.end) === anchor.text)
+      return textRange(scope, anchor.start, anchor.end);
+    // A report's card can show a newer version than the one commented on, with the passage elsewhere.
+    if (!annotation.reportSource) return null;
   }
+  const passage = anchor?.text ?? annotation.selectedText;
   let match: Range | null = null;
   for (const scope of scopes) {
     const text = scope.textContent ?? "";
-    const start = text.indexOf(annotation.selectedText);
+    const start = text.indexOf(passage);
     if (start < 0) continue;
-    if (match || text.indexOf(annotation.selectedText, start + 1) >= 0) return null;
-    match = textRange(scope, start, start + annotation.selectedText.length);
+    if (match || text.indexOf(passage, start + 1) >= 0) return null;
+    match = textRange(scope, start, start + passage.length);
   }
   return match;
 }

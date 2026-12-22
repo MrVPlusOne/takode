@@ -35,6 +35,7 @@ export function SlideDeckCard({
   message,
   comments,
   menuItems = [],
+  version,
   framed = true,
 }: {
   title: string;
@@ -47,6 +48,8 @@ export function SlideDeckCard({
   comments?: DeckComments;
   /** More menu items before Export (opening it elsewhere, copying its Markdown). */
   menuItems?: ContextMenuItem[];
+  /** Which version the card shows, when it isn't the one its message holds. */
+  version?: string;
   /** Bordered like a report card in the feed; the Library shows it unframed under its own title. */
   framed?: boolean;
 }) {
@@ -91,7 +94,10 @@ export function SlideDeckCard({
       <div className="mb-2 flex items-center gap-2 text-xs text-cc-muted" data-copy-exclude="">
         <div className="min-w-0 flex-1">
           {framed && <div className="truncate font-medium text-cc-fg">{title}</div>}
-          <div>{slides.length === 1 ? "1 slide" : `${slides.length} slides`}</div>
+          <div>
+            {slides.length === 1 ? "1 slide" : `${slides.length} slides`}
+            {version && ` · ${version}`}
+          </div>
         </div>
         <CardMoreMenu items={[...menuItems, ...saveItems(DECK_EXPORT_FORMATS)]} task={task} />
       </div>

@@ -40,6 +40,7 @@ export interface AttachmentRendering {
 
 export function DraftPostCard({
   title,
+  version,
   destination,
   parts,
   removed = [],
@@ -52,6 +53,8 @@ export function DraftPostCard({
   readAloud,
 }: {
   title?: string;
+  /** Which version the card shows, when it isn't the one its message holds. */
+  version?: string;
   /** Where the post is to be sent, shown as a link in the header. */
   destination?: DraftDestination;
   parts: PostPartView[];
@@ -109,6 +112,7 @@ export function DraftPostCard({
           ) : (
             <span className="text-[11px] font-medium uppercase tracking-wide text-cc-muted">Draft</span>
           )}
+          {version && <span className="shrink-0 text-[12px] text-cc-muted">· {version}</span>}
           {destination && <DestinationLink destination={destination} />}
           <span className="ml-auto" />
           {readAloud}
@@ -370,9 +374,15 @@ export function removedPartLabels(changes: PostPartChanges | undefined): Array<{
 
 const versionContents = new Map<string, Promise<ArtifactVersionContent>>();
 
-/** A saved version's content, fetched once per page: versions never change. */
-export function useVersionContent(marker: { id: string; version: number } | undefined, wanted: boolean) {
-  const [content, setContent] = useState<ArtifactVersionContent | null>(null);
+/**
+ * A saved version's content, fetched once per page: versions never change. While a newer version
+ * loads it stays the one before, so `version` says which it is.
+ */
+export function useVersionContent(
+  marker: { id: string; version: number } | undefined,
+  wanted: boolean,
+): { version: number; content: ArtifactVersionContent } | null {
+  const [loaded, setLoaded] = useState<{ version: number; content: ArtifactVersionContent } | null>(null);
   const key = marker && wanted ? `${marker.id}:${marker.version}` : null;
   useEffect(() => {
     if (!key || !marker) return;
@@ -383,20 +393,22 @@ export function useVersionContent(marker: { id: string; version: number } | unde
       versionContents.set(key, request);
       request.catch(() => versionContents.delete(key));
     }
-    request.then((value) => !cancelled && setContent(value)).catch(() => {});
+    const { version } = marker;
+    request.then((content) => !cancelled && setLoaded({ version, content })).catch(() => {});
     return () => {
       cancelled = true;
     };
     // `key` covers the marker's identity.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-  return content;
+  return loaded;
 }
 
 /**
  * The parts a message's draft blocks show. A full post shows its blocks, marked from the saved
- * version when there is one. A revision that names parts (`part: 2`) shows the whole saved version
- * once it is loaded, and until then (or when nothing was saved) the parts it names.
+ * version when there is one. A revision that names parts (`part: 2`), or a draft whose card shows a
+ * newer version than its own (`holds`), shows the whole saved version once it is loaded, and until
+ * then (or when nothing was saved) its own blocks.
  */
 export function feedPostParts(
   blocks: readonly DraftBlock[],
@@ -404,6 +416,11 @@ export function feedPostParts(
   saved: ArtifactVersionContent | null,
 ): PostPartView[] {
   const changes = marker?.changes;
+  if (marker?.holds !== undefined) {
+    if (saved?.kind === "post") return postPartsOf(saved, changes);
+    // Its own version for now: the change marks and copied parts are the newest one's.
+    return feedPostParts(blocks, undefined, null).map(({ versionPart: _part, ...part }) => part);
+  }
   if (blocks.some((block) => block.part)) {
     if (saved?.kind === "post") return postPartsOf(saved, changes);
     return blocks.map((block) => ({

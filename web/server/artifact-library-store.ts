@@ -41,6 +41,9 @@ const PREVIEW_CHARS = 240;
 const KINDS_ADDED_LATER: readonly ArtifactKind[] = ["table"];
 const CURSOR_WRITE_INTERVAL_MS = 60_000;
 
+/** Kinds a thread keeps one full card of, showing the newest version (see `markersForMessage`). */
+const THREAD_CARD_KINDS: ReadonlySet<ArtifactKind> = new Set(["report", "deck", "post"]);
+
 interface StoredVersion extends ArtifactVersionSummary {
   /** Hash identifying the content; a new version needs a different hash. */
   sha: string;
@@ -141,6 +144,8 @@ export class ArtifactLibraryStore {
   private dirty = false;
   /** Derived from the index (see `newestShowingLatest`); dropped on every change. */
   private newestShowing: Map<string, string> | null = null;
+  /** Derived from the index (see `placesShowing`); dropped on every change. */
+  private places: Map<string, Array<{ messageId: string; label: string; n: number }>> | null = null;
   private cursorsChanged = false;
   private lastWriteAt = 0;
 
@@ -584,10 +589,32 @@ export class ArtifactLibraryStore {
     return messages;
   }
 
-  /** What a message shows: each version it holds, and whether a newer version replaced it. */
+  /** Every place in a session's messages showing some version of the artifact, in the order they were read. */
+  placesShowing(artifactId: string, sessionId: string): Array<{ messageId: string; label: string; n: number }> {
+    if (!this.places) {
+      this.places = new Map();
+      for (const [key, entries] of Object.entries(this.state().messages)) {
+        const at = key.indexOf("\n");
+        for (const { artifactId: id, label, n } of entries) {
+          const placesKey = `${id}\n${key.slice(0, at)}`;
+          const places = this.places.get(placesKey) ?? [];
+          places.push({ messageId: key.slice(at + 1), label, n });
+          this.places.set(placesKey, places);
+        }
+      }
+    }
+    return this.places.get(`${artifactId}\n${sessionId}`) ?? [];
+  }
+
+  /**
+   * What a message shows: each version it holds, and whether a newer version replaced it.
+   * `isThreadCard` says which reports, decks and drafts are their thread's one card: those show the
+   * newest version, even where the message holds an older one.
+   */
   markersForMessage(
     sessionId: string,
     messageId: string,
+    isThreadCard?: (place: { artifactId: string; label: string; newest: number }) => boolean,
   ): Array<{
     label: string;
     marker: ArtifactMessageMarker;
@@ -601,9 +628,14 @@ export class ArtifactLibraryStore {
       const artifact = this.index!.artifacts[entry.artifactId];
       const latest = artifact?.versions.at(-1);
       if (!artifact || !latest) continue;
-      const repeated = entry.n === latest.n && this.newestShowingLatest().get(artifact.id) !== key;
-      const superseded = entry.n !== latest.n || repeated;
-      const shown = artifact.versions.find((version) => version.n === entry.n);
+      const card =
+        isThreadCard && THREAD_CARD_KINDS.has(artifact.kind)
+          ? isThreadCard({ artifactId: artifact.id, label: entry.label, newest: latest.n })
+          : null;
+      const repeated = entry.n === latest.n && !(card ?? this.newestShowingLatest().get(artifact.id) === key);
+      const superseded = !(card ?? (entry.n === latest.n && !repeated));
+      const n = card ? latest.n : entry.n;
+      const shown = artifact.versions.find((version) => version.n === n);
       const changes = superseded ? undefined : shown?.changes;
       const destination = shown?.destination;
       const copied = shown?.copied;
@@ -613,8 +645,9 @@ export class ArtifactLibraryStore {
           id: artifact.id,
           kind: artifact.kind,
           title: artifact.title,
-          version: entry.n,
+          version: n,
           versionCount: artifact.versions.length,
+          ...(n !== entry.n ? { holds: entry.n, newestAt: latest.at } : {}),
           ...(repeated ? { repeated: true } : {}),
           ...(changes ? { changes } : {}),
           ...(destination ? { destination } : {}),
@@ -977,6 +1010,7 @@ export class ArtifactLibraryStore {
   private markChanged(): void {
     this.dirty = true;
     this.newestShowing = null;
+    this.places = null;
   }
 
   /**

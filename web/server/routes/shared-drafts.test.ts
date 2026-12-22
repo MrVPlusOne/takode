@@ -151,7 +151,7 @@ describe("sharing a worker's draft into a thread", () => {
     ]);
 
     // No new artifact or version: the shared card is the worker's draft, now current in the
-    // leader's thread, and the worker's own copy collapses as a repeat.
+    // leader's thread. The worker's own thread keeps its card too, and its older version collapsed.
     await library.idle();
     expect(store.list({ kind: "post" }).total).toBe(1);
     expect(store.get(receipt.artifacts[0].artifactId)?.versionCount).toBe(2);
@@ -160,13 +160,16 @@ describe("sharing a worker's draft into a thread", () => {
       expect.objectContaining({ id: receipt.artifacts[0].artifactId, version: 2 }),
     ]);
     const workerView = library.projectMessages("worker", sessions.get("worker")!.messageHistory);
-    expect(JSON.stringify(workerView[1])).toContain(ARTIFACT_PLACEHOLDER_LANGUAGE);
+    expect(JSON.stringify(workerView[0])).toContain(ARTIFACT_PLACEHOLDER_LANGUAGE);
+    expect(JSON.stringify(workerView[1])).not.toContain(ARTIFACT_PLACEHOLDER_LANGUAGE);
 
-    // A newer version from the worker collapses the shared card, as for any replaced version.
+    // The worker revises it and nobody shares it again: the shared card shows the newest version.
     write("worker", REVISION.replace("revised", "revised again"));
     await library.idle();
-    const [replaced] = library.projectMessages("leader", leaderHistory);
-    expect(replaced.type === "markdown_report" && replaced.content).toContain(ARTIFACT_PLACEHOLDER_LANGUAGE);
+    const [revised] = library.projectMessages("leader", leaderHistory);
+    expect(revised.type === "markdown_report" && revised.artifacts).toEqual([
+      expect.objectContaining({ version: 3, holds: 2 }),
+    ]);
   });
 
   it("picks a draft by title, by Library ID, or by message, refusing a message revised since", async () => {
@@ -246,8 +249,11 @@ describe("sharing a worker's report into a thread", () => {
     expect(store.list({ kind: "report" }).total).toBe(1);
     publishReport("worker", "# Print results\n\nThird pass.", "/work/prints/report.md");
     await library.idle();
-    const [replaced] = library.projectMessages("leader", leaderHistory);
-    expect(replaced.type === "markdown_report" && replaced.content).toContain(ARTIFACT_PLACEHOLDER_LANGUAGE);
+    // The leader's thread has no newer copy, so its card is to show the third pass.
+    const [revised] = library.projectMessages("leader", leaderHistory);
+    expect(revised.type === "markdown_report" && revised.artifacts).toEqual([
+      expect.objectContaining({ version: 3, versionCount: 3, holds: 2 }),
+    ]);
 
     // By title and by Library ID too; a stranger's report stays refused.
     const byTitle = await (await share({ from: "worker", title: "print results", threadKey: "q-42" })).json();

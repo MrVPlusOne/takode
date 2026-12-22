@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import {
   ARTIFACT_KINDS,
@@ -121,7 +122,11 @@ export function createArtifactRoutes(
       if (review) return c.json({ ...content, review });
     }
     if (content.kind === "report" && source) {
-      return c.json({ ...content, message: { sessionId: source.sessionId, messageId: source.messageId } });
+      return c.json({
+        ...content,
+        sha256: createHash("sha256").update(content.markdown, "utf8").digest("hex"),
+        message: { sessionId: source.sessionId, messageId: source.messageId },
+      });
     }
     return c.json(content);
   });

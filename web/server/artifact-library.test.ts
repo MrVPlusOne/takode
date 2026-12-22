@@ -367,7 +367,7 @@ describe("versions and projection", () => {
     ]);
   });
 
-  it("versions a report by its source file across sessions and collapses the older publication", async () => {
+  it("versions a report by its source file across sessions", async () => {
     const worker = {
       id: "w1",
       messageHistory: [report("# Plan\n\nv1", "/r/plan.md", NOW - 1000, "w1")],
@@ -384,8 +384,49 @@ describe("versions and projection", () => {
       versionCount: 2,
     });
     expect(refreshed).toContain("w1");
-    expect(textOf(library.projectMessage("w1", worker.messageHistory[0]))).toContain(ARTIFACT_PLACEHOLDER_LANGUAGE);
+    // The worker's thread has only the older version, so its card is to show the newest.
+    expect(library.projectMessage("w1", worker.messageHistory[0])).toMatchObject({
+      artifacts: [{ version: 2, holds: 1, newestAt: NOW }],
+    });
     expect(textOf(library.projectMessage("l1", leader.messageHistory[0]))).toContain("v2");
+  });
+
+  it("keeps one full card of a report in every thread that shows it", async () => {
+    // Dec 21, 2026: a leader shared a report's second version, its worker corrected it twice, and
+    // the leader's thread was left with collapsed older versions only: the user never saw the report.
+    // The thread's last card then shows the newest version; once that is in the thread itself, it
+    // shows there and the older ones collapse. Other threads are judged on their own.
+    const inThread = (content: string, at: number, threadKey: string, sessionId = "l1") => ({
+      ...report(content, "/r/plan.md", at, sessionId),
+      threadKey,
+    });
+    const leader = {
+      id: "l1",
+      messageHistory: [
+        inThread("# Plan\n\nv1", NOW - 5000, "q-1"),
+        inThread("# Plan\n\nv1", NOW - 4500, "q-2"),
+        inThread("# Plan\n\nv2", NOW - 4000, "q-1"),
+      ] as BrowserIncomingMessage[],
+    };
+    const worker = { id: "w1", messageHistory: [report("# Plan\n\nv3", "/r/plan.md", NOW - 3000, "w1")] };
+    const { library } = await setup([leader, worker]);
+    await library.backfill();
+    const shown = () =>
+      leader.messageHistory.map((message) => {
+        const projected = library.projectMessage("l1", message);
+        if (textOf(projected).includes(ARTIFACT_PLACEHOLDER_LANGUAGE)) return "collapsed";
+        const [marker] = projected.type === "markdown_report" ? (projected.artifacts ?? []) : [];
+        return marker?.holds ? `v${marker.version} in place of v${marker.holds}` : `v${marker?.version}`;
+      });
+    expect(shown()).toEqual(["collapsed", "v3 in place of v1", "v3 in place of v2"]);
+
+    // The leader shares the newest version into the first thread after all.
+    leader.messageHistory.push(inThread("# Plan\n\nv3", NOW, "q-1"));
+    library.sessionSaved("l1");
+    await library.idle();
+    expect(shown()).toEqual(["collapsed", "v3 in place of v1", "collapsed", "v3"]);
+    // The worker's own thread still shows what it published, though a later message shows it again.
+    expect(textOf(library.projectMessage("w1", worker.messageHistory[0]))).toContain("v3");
   });
 
   it("reads only new history, and skips history older than a month before the library started", async () => {

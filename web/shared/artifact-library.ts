@@ -151,6 +151,8 @@ export type ArtifactVersionContent =
       kind: "report" | "review";
       markdown: string;
       sourcePath?: string;
+      /** SHA-256 of a report's Markdown, which comments on it carry. */
+      sha256?: string;
       /** A review's walkthrough, read from the message it was published in when that is still there. */
       review?: ArtifactGuidedReview;
       /** For a report: the message it was published in, which a slide deck is played (read aloud) through. */
@@ -250,6 +252,18 @@ export interface ArtifactMessageMarker {
   starred?: boolean;
   /** On a figure: its image file, so the image viewer can find the figure of the image it shows. */
   path?: string;
+  /**
+   * On a report, slide deck or draft whose newest version its thread doesn't have: the version the
+   * message itself holds. `version` is the newest, which the card shows in its place.
+   */
+  holds?: number;
+  /** With `holds`: when the newest version was made. */
+  newestAt?: number;
+}
+
+/** What a card showing its thread's newest known version in place of the message's own says it is. */
+export function inPlaceVersionLabel(marker: ArtifactMessageMarker | undefined): string | undefined {
+  return marker?.holds === undefined ? undefined : `Version ${marker.version} of ${marker.versionCount}`;
 }
 
 /** Fence language of the placeholder that stands in for a superseded version's content. */

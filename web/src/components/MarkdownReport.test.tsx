@@ -291,6 +291,93 @@ describe("saved Markdown reports", () => {
     });
   });
 
+  describe("a report or draft whose thread lacks the newest version", () => {
+    // Dec 21, 2026: a report was corrected twice after a leader shared it, and the leader's thread
+    // had no card with it left. The server then marks the thread's last card (`holds`), and it shows
+    // the newest version in the normal card, saying which version that is.
+    const NEWEST_SHA = "c".repeat(64);
+    const versionResponses = (respond: () => Response) => {
+      const fetchMock = vi.fn(async (_url: string) => respond());
+      vi.stubGlobal("fetch", fetchMock);
+      return fetchMock;
+    };
+    const reportHolding = (id: string) => {
+      const report = makeMarkdownReportFixture();
+      report.content = "# Daily engineering report\n\nThe cache expires after one hour.";
+      const [message] = normalizeHistoryMessageToChatMessages(report, 0);
+      const newest = { version: 4, versionCount: 4, holds: 2, newestAt: report.timestamp + 60_000 };
+      message.metadata = {
+        ...message.metadata,
+        artifacts: [{ id, kind: "report", title: "Daily engineering report", ...newest }],
+      };
+      return { report, message };
+    };
+
+    it("shows the newest version, and comments and copying act on it", async () => {
+      const markdown = "# Daily engineering report\n\nCorrected twice.\n\nThe cache expires after one hour.";
+      const fetchMock = versionResponses(() =>
+        Response.json({ kind: "report", markdown, sourcePath: "/project/reports/final.md", sha256: NEWEST_SHA }),
+      );
+      const { report, message } = reportHolding("artifact-newest");
+      const view = render(
+        <div data-message-id={report.id}>
+          <MessageBubble message={message} sessionId={report.source.sessionId} />
+        </div>,
+      );
+      expect(await screen.findByText("Corrected twice.")).toBeTruthy();
+      expect(fetchMock.mock.calls[0]![0]).toBe("/api/artifacts/artifact-newest/versions/4");
+      expect(screen.getByTestId("report-card").textContent).toContain("Version 4 of 4 · Saved snapshot");
+      expect(screen.getByText("/project/reports/final.md")).toBeTruthy();
+
+      const root = view.container.querySelector<HTMLElement>("[data-message-id]")!;
+      const range = document.createRange();
+      range.selectNodeContents(screen.getByText("Corrected twice."));
+      expect(captureAnnotationSource(range)).toMatchObject({
+        sourceMessageId: report.id,
+        reportSource: { reportId: report.id, sourcePath: "/project/reports/final.md", sha256: NEWEST_SHA },
+      });
+      // A comment made on the older version finds its passage where it stands now.
+      const text = "The cache expires after one hour.";
+      const older = { id: "c", selectedText: text, comment: "Why?", reportSource: report.source };
+      const sourceAnchor = { scopeIndex: 0, start: 26, end: 26 + text.length, text };
+      expect(resolveAnnotationRange(root, { ...older, sourceAnchor })?.toString()).toBe(text);
+
+      const writeText = vi.fn(async () => {});
+      vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+      fireEvent.click(screen.getByTestId("card-more-menu"));
+      expect(screen.getByRole("button", { name: "Open version 4 of 4 in Library" })).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Copy Markdown" }));
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith(markdown));
+    });
+
+    it("keeps its own version, named as such, when the newest can't be loaded", async () => {
+      const fetchMock = versionResponses(() => Response.json({ error: "Version not found" }, { status: 404 }));
+      const { report, message } = reportHolding("artifact-missing");
+      render(<MessageBubble message={message} sessionId={report.source.sessionId} />);
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      expect(screen.getByText("The cache expires after one hour.")).toBeTruthy();
+      expect(screen.getByTestId("report-card").textContent).toContain("Version 2 of 4 · Saved snapshot");
+    });
+
+    it("shows a shared draft's newest version, whose copies are recorded on it", async () => {
+      const fetchMock = versionResponses(() =>
+        Response.json({ kind: "post", parts: ["The rewritten update."], figureIds: [] }),
+      );
+      const [message] = normalizeHistoryMessageToChatMessages(makeSharedDraftFixture(), 0);
+      const newest = { version: 4, versionCount: 4, holds: 3, newestAt: 1791000060000 };
+      message.metadata = {
+        ...message.metadata,
+        artifacts: [{ id: "artifact-shared-draft", kind: "post", title: "Cache rollout update", ...newest }],
+      };
+      render(<MessageBubble message={message} sessionId="report-host" />);
+      expect(screen.getByTestId("draft-post-card").textContent).toContain("Version 3 of 4");
+      expect(await screen.findByText("The rewritten update.")).toBeTruthy();
+      expect(screen.getAllByTestId("draft-post-part")).toHaveLength(1);
+      expect(screen.getByTestId("draft-post-card").textContent).toContain("Version 4 of 4");
+      expect(fetchMock.mock.calls[0]![0]).toBe("/api/artifacts/artifact-shared-draft/versions/4");
+    });
+  });
+
   it("names a report by its Library title, else by its first heading", () => {
     // The pinned bar of an expanded report and its full-screen view carry this title. The
     // Library's name is the agent's or the user's choice, so it wins over the heading. A short

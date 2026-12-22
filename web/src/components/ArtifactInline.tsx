@@ -3,6 +3,7 @@ import { Lightbox } from "./Lightbox.js";
 import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ARTIFACT_KIND_LABELS,
+  inPlaceVersionLabel,
   type ArtifactMessageMarker,
   type ArtifactVersionContent,
 } from "../../shared/artifact-library.js";
@@ -340,9 +341,13 @@ export function FeedDraftPost({
   renderMarkdown: (text: string) => ReactNode;
   attachments: AttachmentRendering;
 }) {
-  const marker = useArtifactMarker("post", post.title);
+  const newest = useArtifactMarker("post", post.title);
   const partial = post.blocks.some((block) => block.part);
-  const saved = useVersionContent(marker, partial);
+  const loaded = useVersionContent(newest, partial || newest?.holds !== undefined);
+  const saved = loaded?.version === newest?.version ? (loaded?.content ?? null) : null;
+  // Until the newest version has loaded, the card shows the draft as sent and says so.
+  const marker =
+    newest?.holds !== undefined && !saved ? { ...newest, version: newest.holds, changes: undefined } : newest;
   const removed = marker
     ? removedPartLabels(marker.changes).map(({ index, label }) => ({
         label,
@@ -375,6 +380,7 @@ export function FeedDraftPost({
   return (
     <DraftPostCard
       title={post.title}
+      version={inPlaceVersionLabel(marker)}
       destination={destination}
       parts={parts}
       readAloud={readAloud}

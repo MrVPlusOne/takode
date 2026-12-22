@@ -23,7 +23,8 @@ import type { LocalImageReference } from "../shared/local-image-references.js";
  * saved, so artifacts are captured for every leader and worker without any agent action; the
  * month before the library started is read once at startup (backfill). Messages sent to browsers
  * are then projected: a version a newer one replaced shows as one collapsed line whose content is
- * not sent, and a current version carries a marker the feed shows as a "Saved in Library" line.
+ * not sent, and a current version carries a marker the feed shows as a "Saved in Library" line. A
+ * report, deck or draft always has one full card per thread that shows it (`isThreadCard`).
  */
 
 export interface LibrarySessionLike {
@@ -347,6 +348,27 @@ export class ArtifactLibrary {
     return changed ? projected : entries;
   }
 
+  /**
+   * Whether this is the place where the message's thread shows the artifact in full: the last one
+   * holding its newest version, else the last one of any version, which then shows the newest. A
+   * report corrected in its worker's session after a leader shared it would otherwise leave the
+   * leader's thread with only a collapsed line, and the user without the report.
+   */
+  private isThreadCard(
+    sessionId: string,
+    message: BrowserIncomingMessage,
+    place: { artifactId: string; messageId: string; label: string; newest: number },
+  ): boolean {
+    const places = this.store.placesShowing(place.artifactId, sessionId);
+    const threadKey = messageThreadKey(message);
+    const inThread = places.filter(
+      ({ messageId }) =>
+        messageId === place.messageId || (places.length > 1 && this.messageThread(sessionId, messageId) === threadKey),
+    );
+    const card = inThread.findLast(({ n }) => n === place.newest) ?? inThread.at(-1);
+    return card?.messageId === place.messageId && card.label === place.label;
+  }
+
   projectMessage(sessionId: string, message: BrowserIncomingMessage): BrowserIncomingMessage {
     if (!this.store.loaded) return message;
     const messageId =
@@ -356,7 +378,9 @@ export class ArtifactLibrary {
           ? assistantMessageId(message)
           : undefined;
     if (!messageId) return message;
-    const markers = this.store.markersForMessage(sessionId, messageId);
+    const markers = this.store.markersForMessage(sessionId, messageId, (place) =>
+      this.isThreadCard(sessionId, message, { ...place, messageId }),
+    );
     if (markers.length === 0) return message;
     const current = markers.filter((entry) => !entry.superseded).map((entry) => entry.marker);
     if (message.type === "markdown_report") {

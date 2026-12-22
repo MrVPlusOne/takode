@@ -5,6 +5,8 @@ import { registerShownReport, scrollToReportSection } from "../utils/report-sect
 import { ArtifactMarkersContext, libraryMenuItems } from "./artifact-card-menu.js";
 import { CardMoreMenu, useCardExport } from "./CardMoreMenu.js";
 import { ArtifactPanel, ArtifactPanelButton } from "./ArtifactPanel.js";
+import { useVersionContent } from "./DraftPostCard.js";
+import { inPlaceVersionLabel } from "../../shared/artifact-library.js";
 import type { ChatMessage } from "../types.js";
 import { MarkdownContent } from "./MarkdownContent.js";
 import { AnnotationSourceMarkers } from "./AnnotationAttachments.js";
@@ -25,7 +27,7 @@ import { SlideDeckCard } from "./slides/SlideDeckCard.js";
  * turn around them is collapsed.
  */
 export function MarkdownReport({
-  message,
+  message: posted,
   feedSessionId,
   readOnly = false,
 }: {
@@ -34,6 +36,7 @@ export function MarkdownReport({
   feedSessionId?: string;
   readOnly?: boolean;
 }) {
+  const message = useNewestVersion(posted);
   if (message.metadata?.sharedDraft) return <SharedDraft message={message} readOnly={readOnly} />;
   const guidedReview = message.metadata?.guidedReview;
   if (!guidedReview && isSlideDeck(message.content))
@@ -63,6 +66,38 @@ export function MarkdownReport({
       />
     </>
   );
+}
+
+/**
+ * The report message as if it held its newest version, when it is its thread's card for a report
+ * revised since (`holds`), so everything on the card (comments, section links, copying, Read aloud)
+ * works on the version it shows. The message's own version shows until the newest has loaded, and
+ * stays when it can't be. A shared draft's card does this itself, as drafts in answers do.
+ */
+function useNewestVersion(message: ChatMessage): ChatMessage {
+  const marker = message.metadata?.artifacts?.find((entry) => entry.holds !== undefined && entry.kind !== "post");
+  const loaded = useVersionContent(marker, true);
+  return useMemo(() => {
+    if (!marker) return message;
+    if (loaded?.version !== marker.version || loaded.content.kind !== "report") {
+      return { ...message, metadata: { ...message.metadata, artifacts: [{ ...marker, version: marker.holds! }] } };
+    }
+    const { markdown, sourcePath, sha256 } = loaded.content;
+    const source = message.metadata!.markdownReport!;
+    return {
+      ...message,
+      content: markdown,
+      timestamp: marker.newestAt ?? message.timestamp,
+      metadata: {
+        ...message.metadata,
+        markdownReport: {
+          ...source,
+          sourcePath: sourcePath ?? source.sourcePath,
+          sha256: sha256 ?? source.sha256,
+        },
+      },
+    };
+  }, [message, marker, loaded]);
 }
 
 function MarkdownReportBody({
@@ -106,6 +141,7 @@ function MarkdownReportBody({
       openAt: openAtSection,
     });
   }, [markerId, markerVersion, readOnly, openAtSection]);
+  const version = inPlaceVersionLabel(reportMarker);
   const outline = useMemo(
     () => ({ sections: reportSections(message.content), minutes: readingMinutes(message.content) }),
     [message.content],
@@ -167,7 +203,7 @@ function MarkdownReportBody({
               <div className="break-all">{source.sourcePath}</div>
               <details>
                 <summary className="cursor-pointer">
-                  Saved snapshot · {new Date(message.timestamp).toLocaleString()}
+                  {version && `${version} · `}Saved snapshot · {new Date(message.timestamp).toLocaleString()}
                 </summary>
                 <div className="break-all">{source.sha256}</div>
               </details>
@@ -298,6 +334,7 @@ function MarkdownReportDeck({
         render={renderSlide}
         message={readOnly ? undefined : deckMessage}
         comments={readOnly ? undefined : comments}
+        version={inPlaceVersionLabel(reportMarker)}
         menuItems={[
           ...(!readOnly && reportMarker ? libraryMenuItems(reportMarker) : []),
           { label: "Copy Markdown", onClick: () => void writeClipboardText(message.content).catch(console.error) },
