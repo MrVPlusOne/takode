@@ -55,9 +55,10 @@ describe("index startup skill registration", () => {
     expect(registered).not.toContain("quest-journey-skeptic-review");
     expect(registered).not.toContain("quest-journey-reviewer-groom");
     expect(registered).not.toContain("quest-journey-porting");
-    expect(registered).toContain("self-groom");
-    expect(registered).toContain("reviewer-groom");
-    expect(registered).toContain("skeptic-review");
+    // Retired: checks run inside Work with the brief in the Work assignee brief.
+    expect(registered).not.toContain("self-groom");
+    expect(registered).not.toContain("reviewer-groom");
+    expect(registered).not.toContain("skeptic-review");
     expect(registered).toContain("worktree-rules");
     expect(registered).toContain("quest-design");
     expect(registered).toContain("takode-user-content");

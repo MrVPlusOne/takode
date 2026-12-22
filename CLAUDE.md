@@ -44,9 +44,6 @@ If an implementation plan or user proposal conflicts with an existing design-pri
 | `explain-clearly` | Global | `.claude/skills/explain-clearly/` | High-level preferences and anti-patterns for natural substantial explanations and informative artifacts, and for reports: the short version beside them, length, section links, one report per project |
 | `confirm` | Global | `.claude/skills/confirm/` | Confirmation workflow for instruction-scoped `/confirm` requests |
 | `quest-design` | Global | `.claude/skills/quest-design/` | Confirmation workflow before creating or refining quests |
-| `self-groom` | Global | `.claude/skills/self-groom/` | Multi-perspective self-review via parallel subagents |
-| `reviewer-groom` | Global | `.claude/skills/reviewer-groom/` | Reviewer-owned quality review for another agent's change |
-| `skeptic-review` | Global | `.claude/skills/skeptic-review/` | Adversarial work integrity review of worker output |
 | `worktree-rules` (`/port-changes`) | Global | `.claude/skills/worktree-rules/` | Worktree-to-main-repo porting workflow; `worktree-rules` is the underlying skill slug and `/port-changes` is the user-facing command/alias |
 | `takode-user-content` | Global | `.claude/skills/takode-user-content/` | Agent procedure for setting up, migrating and repairing the user's Takode-managed instructions and skills (Settings hands this job to a session) |
 | `self-improvement` | Global | `.claude/skills/self-improvement/` | Turn a correction or repeated mistake into a proposed quest for an instruction, skill, prompt or code change |

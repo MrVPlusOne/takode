@@ -182,26 +182,26 @@ describe("skill source payload validation", () => {
     }
   });
 
-  it("accepts the repository's real quoted and folded skill metadata", async () => {
+  it("accepts the repository's real quoted and block skill metadata", async () => {
     // Running the real source catalog against disposable destinations catches
     // compatibility drift in currently tracked skill frontmatter forms.
     const installation = await makeInstallation();
     const roots = { ...installation.roots, mainRepoRoot: PROJECT_ROOT };
 
-    await ensureSkillSymlinks(["takode-orchestration", "skeptic-review"], roots);
+    await ensureSkillSymlinks(["takode-orchestration", "self-improvement"], roots);
 
     const orchestration = await readFile(
       join(installation.installedAgentsHome, "takode-orchestration", "SKILL.md"),
       "utf-8",
     );
-    const skeptic = await readFile(join(installation.installedAgentsHome, "skeptic-review", "SKILL.md"), "utf-8");
+    const improvement = await readFile(join(installation.installedAgentsHome, "self-improvement", "SKILL.md"), "utf-8");
     // The installed bytes must come from the canonical source; policy wording
     // is not part of the metadata compatibility contract.
     expect(orchestration).toBe(
       await readFile(join(PROJECT_ROOT, ".claude", "skills", "takode-orchestration", "SKILL.md"), "utf-8"),
     );
-    expect(skeptic).toBe(
-      await readFile(join(PROJECT_ROOT, ".claude", "skills", "skeptic-review", "SKILL.md"), "utf-8"),
+    expect(improvement).toBe(
+      await readFile(join(PROJECT_ROOT, ".claude", "skills", "self-improvement", "SKILL.md"), "utf-8"),
     );
   });
 
