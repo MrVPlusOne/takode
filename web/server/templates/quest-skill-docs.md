@@ -194,7 +194,7 @@ Use `--kind phase-finding` for exploration findings, `--kind review` for review 
 
 Write phase documentation for the phase that just ran:
 - Retained Alignment: existing occurrences preserve their original approval boundary and history. New Journeys start with Work; understanding and exception-based pauses remain mandatory without a universal initial report.
-- Work: delivered behavior, artifact, or finding; key design choices; verification categories; self-review/rework evidence; sync/push/external state when relevant; checkpoint decisions; residual risks; and exact Memory handoff facts. Keep one current detailed Work note rather than a timeline of every iteration. Include a concise plain-language outcome for the human reader while keeping detailed agent evidence separate.
+- Work: delivered behavior, artifact, or finding; key design choices; verification categories; self-review/rework evidence; sync/push/external state when relevant; checkpoint decisions; residual risks; and exact Memory handoff facts. Keep one current detailed Work note rather than a timeline of every iteration. Begin with the outcome for the user and keep detailed agent evidence separate.
 - User Checkpoint: findings, named options, key tradeoffs, recommendation, required user answer, actual user decision when known, and how a taken checkpoint resumes into a later Work occurrence before Memory. Approved optional direct skips stay in preceding Work and record their reason through guarded `work-to-memory --skip-optional-checkpoint`.
 - Memory: final debrief metadata status or drafts, quest metadata reconciliation, quest hygiene changes, memory files inspected, memory update or deferral, external durable-state records, cleanup, follow-up routing, completion status, and residual risks.
 - Historical v1 notes: old phase IDs such as Explore, Implement, Code Review, Execute, Outcome Review, Port, and Bookkeeping may appear in completed Quest Detail history. Treat them as historical context, not active phases for new work.
@@ -650,7 +650,7 @@ Read `memory-completion.md` when you are finalizing a quest, running final Memor
 
 ## Writing style
 
-Be concise. Quest titles, descriptions, User review checks, and closure notes should be short and scannable. Avoid verbose text — write for someone skimming quickly.
+What the user reads (titles, TLDRs, outcomes, review checks) follows Writing for the User in your session instructions.
 
 ## Titles
 

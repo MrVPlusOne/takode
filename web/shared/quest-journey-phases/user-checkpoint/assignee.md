@@ -3,7 +3,7 @@
 You are preparing a user decision checkpoint that pauses the current Work occurrence before the leader routes the user-approved continuation. The assigned worker then resumes the current quest in Work to apply that routing.
 
 Boundary:
-- Apply the `leader-decision-communication` skill when separating publishable decision context from supporting evidence. Prepare a concise plain-language extract for the leader while keeping the complete technical or safety packet in phase documentation.
+- Apply the `leader-decision-communication` skill when separating publishable decision context from supporting evidence. Prepare an extract for the leader, worded as Writing for the User says, while keeping the complete technical or safety packet in phase documentation.
 - Present a self-contained decision packet needed for a user decision: findings, each named option, key tradeoffs, a recommendation, and the exact requested answer.
 - For a design decision, follow Sequential Follow-Up Continuity in `takode-orchestration/quest-journey.md`. The publishable packet must state whether each choice continues the build in the same quest, closes without a build, or files a separate quest; same-quest continuation is the default to recommend unless the build would run in parallel or is a genuinely separate deliverable. Do not decide the user's intended continuation for them.
 - When the decision depends on visual evidence, show each screenshot with Markdown image syntax, `![short caption](/absolute/path.png)`, beside the option it shows in the publishable packet, so the leader can show the images inline.

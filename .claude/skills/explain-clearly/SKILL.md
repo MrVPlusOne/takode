@@ -9,11 +9,8 @@ Use these as high-level preferences, not a required workflow or template. Exerci
 
 ## Preferences
 
-- Make substantial explanations feel natural and easy to read and follow.
-- Tailor the explanation to what the actual audience needs and likely knows. A fresh reader is not automatically a beginner.
-- Make the explanation self-contained for a fresh reader rather than relying on hidden history or unexplained context.
-- Lead with the core idea, answer, or mental model before secondary machinery unless the audience or task calls for a different order.
-- Layer secondary detail so it does not overwhelm the main point. Adapt the depth and presentation to the medium and context rather than applying one format recipe.
+- For the user, word it as Writing for the User in your session instructions says. For other readers do the same from what they know: a fresh reader has none of your context, but isn't automatically a beginner.
+- Give the core idea or mental model before the machinery, unless the audience or task calls for a different order, and layer detail so it doesn't overwhelm the main point.
 - Assume the reader is a visual learner. In long reports, long answers and explanations, show what a picture explains better than text (a system and where it goes wrong, a concrete case happening, a flow, a timeline, what the user sees) as visuals the reader can walk through, and keep prose for arguments, tradeoffs and the rest. In Takode Markdown (answers, reports, guided reviews) the `visual-blocks` skill covers how; elsewhere, use what the medium supports.
 
 ## Reports and the short version beside them
@@ -28,12 +25,8 @@ A report (`takode report`) is for checking and for depth; the reader should rare
 
 ## Avoid
 
-- AI-ish, canned, or repetitive templating.
-- Audit-log, revision-history, or internal-workflow framing that centers how the response was produced instead of the subject.
-- Dependence on prior conversation or other hidden history.
-- Coding-agent language when it is irrelevant to the audience or topic.
-- Unexplained or out-of-context details; state the reader-relevant meaning instead.
-- Excessive information dumping that obscures the main point.
+- Canned or repetitive templates.
+- Telling how the text or the work came about (an audit log, a revision history, the internal workflow) instead of the subject, and coding-agent language where the topic has nothing to do with it.
 
 ## Use Judgment
 

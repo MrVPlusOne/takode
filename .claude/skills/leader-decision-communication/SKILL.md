@@ -29,7 +29,7 @@ For a **decision or action request**, lead in this order:
 
 For a **status update with no user decision**, lead with the outcome, user-facing impact, and next step. Do not invent a choice or ask for approval when none is needed.
 
-Use familiar language. Define unavoidable jargon, translate machine-scale quantities into human-scale terms, and include local time when it helps. Do not make the user decode the implementation before learning the point.
+Word it as Writing for the User in your session instructions says. Translate machine-scale quantities into human-scale terms, and include local time when it helps.
 
 ## Apply the Necessity Filter
 
@@ -80,12 +80,10 @@ This skill guides recommendations and their presentation; it does not grant auth
 
 Before publishing, ask:
 
-- Can the user understand the problem and consequence before any implementation detail?
-- Can the user decide without understanding internal implementation?
+- Read as someone who sees only this card, does it follow Writing for the User?
 - If the decision is visual, are the screenshots shown inline?
 - Is the recommendation explicit, and is the requested answer easy to copy or select?
 - If an answer would only change reversible work, is the recommended reply its `--default`, so the work goes ahead safely when the user can't answer (Working Ahead in the session instructions)?
-- Does every visible detail pass the necessity filter?
 - Are all material tradeoffs and safety boundaries still present?
 - If approval binds to a durable packet, is the exact record unambiguous?
 - Are the applicable routing, notification, board-wait, and fresh-approval mechanics still satisfied?

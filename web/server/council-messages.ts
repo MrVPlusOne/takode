@@ -8,6 +8,7 @@ import {
   type CouncilBackend,
   type CouncilRound,
 } from "../shared/council.js";
+import { WRITING_FOR_USER_INSTRUCTIONS } from "./writing-style.js";
 import { formatQuestJourneyDuration as formatDuration } from "../shared/quest-journey.js";
 
 /**
@@ -49,6 +50,8 @@ export function buildCouncilMemberInstructions(input: {
   const asker = input.askerNum != null ? `session #${input.askerNum}` : "another session";
   const member = COUNCIL_BACKEND_LABELS[input.member as CouncilBackend] ?? input.member;
   return [
+    WRITING_FOR_USER_INSTRUCTIONS,
+    "",
     "## AI Council Member",
     "",
     `You are ${member} in an AI council on "${input.title}", called by ${asker}. Models of different vendors answer the same question independently, then read each other's answers and each write a final one, and one of you merges them for the user. Different views are the point, so think for yourself.`,
@@ -123,7 +126,7 @@ export function mergeRoundMessage(
       "- **Judge, don't vote.** Weigh the reasoning and evidence. A good idea only one member had stays in, and members agreeing on a claim nobody checked does not make it true. Check claims the recommendation rests on.",
       "- **Keep real disagreements visible.** Carry over every disagreement the finals' closing sections still list, your own included: give the sides and your call with the reason. You wrote one of the finals, so be as fair to the others as to yours.",
       "- **Mark what was checked.** Label each claim the recommendation rests on as verified (say how) or unverified.",
-      "- **Make it easy to follow**, in the language the brief asks for (else the language the user wrote in), as the `explain-clearly` skill describes: first what the user must decide, each decision with your recommendation, then the reasoning, options and open questions. Keep it as short as the question allows; the finals stay available for detail.",
+      "- **Make it easy to follow**, in the language the brief asks for (else the language the user wrote in), as Writing for the User and the `explain-clearly` skill describe: first what the user must decide, each decision with your recommendation, then the reasoning, options and open questions. Keep it as short as the question allows; the finals stay available for detail.",
       '- Say in a line that several models answered independently and then critiqued each other. Do not credit each point to a model unless that helps the user. Write as one answer, never as one of the members, so without "I".',
       ...missing.map((line) => `- ${line} Say so near the top.`),
     ].join("\n"),

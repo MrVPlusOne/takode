@@ -183,7 +183,11 @@ describe("buildCompanionInstructions", () => {
     const backend = loadedBackend(stored);
     // These rules must reach leaders before dispatch and workers before Work.
     // Compare assembled content, without maintaining a second copy of its prose.
-    for (const heading of ["## Design Replacement\n\n", "## Requirements and Precautions\n\n"]) {
+    for (const heading of [
+      "## Design Replacement\n\n",
+      "## Requirements and Precautions\n\n",
+      "## Writing for the User\n\n",
+    ]) {
       const sharedSection = buildCompanionInstructions().split(heading)[1]?.split("\n\n## ")[0];
       expect(sharedSection?.trim()).toBeTruthy();
       for (const isOrchestrator of [false, true]) {
