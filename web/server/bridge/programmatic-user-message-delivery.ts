@@ -31,7 +31,8 @@ export function deliverProgrammaticUserMessage(
   options: ProgrammaticUserMessageOptions | undefined,
   deps: ProgrammaticUserMessageDeliveryDeps,
 ): ProgrammaticUserMessageDeliveryStatus {
-  if (serverWorkAdmission.isStopping() && !serverWorkAdmission.isPreservingQueuedWork()) {
+  const stopping = serverWorkAdmission.isStopping() && !serverWorkAdmission.isPreservingQueuedWork();
+  if (stopping || session.unreadableHistory !== undefined) {
     notifyProgrammaticMessageRejected(options, "route_rejected");
     return "dropped";
   }

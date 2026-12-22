@@ -39,6 +39,8 @@ export async function loadFullHistory(
   const session = bridge.getSession(sessionId);
   const store = bridge.store;
   if (!session?.searchDataOnly || !store) return;
+  // Restored whole or not at all (`retryUnreadableSession`).
+  if (session.unreadableHistory !== undefined) throw new Error(session.unreadableHistory);
   const persisted = await store.load(session.id);
   if (!persisted || !session.searchDataOnly) return;
   session.messageHistory = persisted.messageHistory;

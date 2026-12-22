@@ -1,3 +1,4 @@
+import { historyLoadError, unreadableHistoryRefusal } from "./browser-history-load.js";
 import { usesSdkAdapter } from "../backend-type.js";
 import { questConversationThreads, topicViewMembers } from "../topic-views.js";
 import { serverWorkAdmission } from "../server-work-admission.js";
@@ -175,6 +176,7 @@ export interface BrowserTransportSocketLike {
 export interface BrowserTransportSessionLike {
   id: string;
   searchDataOnly?: boolean;
+  unreadableHistory?: string;
   backendType: "claude" | "codex" | "claude-sdk" | "antigravity";
   browserSockets: Set<unknown>;
   messageHistory: BrowserIncomingMessage[];
@@ -325,7 +327,7 @@ const LOCAL_IDEMPOTENT_BROWSER_MESSAGE_TYPES: ReadonlySet<string> = new Set(["le
 const queuedCodexHerdRouteKeys = new WeakMap<BrowserTransportSessionLike, Set<string>>();
 
 function isArchivedReadOnlySession(session: BrowserTransportSessionLike, deps: BrowserTransportDeps): boolean {
-  return deps.getLauncherSessionInfo(session.id)?.archived === true;
+  return session.unreadableHistory !== undefined || deps.getLauncherSessionInfo(session.id)?.archived === true;
 }
 
 function isArchivedReadOnlyBrowserMessage(msg: BrowserOutgoingMessage): boolean {
@@ -469,6 +471,8 @@ export async function handleBrowserIngressMessage(
     return { status: "ignored_no_owner", reason: "protocol_handled" };
   }
   if (isArchivedReadOnlySession(session, deps) && !isArchivedReadOnlyBrowserMessage(msg)) {
+    if (session.unreadableHistory !== undefined && msg.type === "user_message")
+      deps.broadcastError(session, unreadableHistoryRefusal(msg.content));
     return {
       status: "ignored_no_owner",
       reason: "archived_read_only",
@@ -1405,7 +1409,8 @@ export async function handleSessionSubscribe(
     deps,
     sendToBrowser,
   );
-  if (projectionSubscribePreparation.lazyLoad) await projectionSubscribePreparation.lazyLoad;
+  const { lazyLoad } = projectionSubscribePreparation;
+  const historyError = lazyLoad ? await historyLoadError(session.id, lazyLoad) : null;
 
   const archivedReadOnly = isArchivedReadOnlySession(session, deps);
   if (!archivedReadOnly) {
@@ -1506,6 +1511,8 @@ export async function handleSessionSubscribe(
   }
   deps.recomputeAndBroadcastHistoryBytes(session);
   sendStateSnapshot(session, ws, deps);
+  // Last: until the subscribe is complete the browser only shows that it is loading.
+  if (historyError) sendToBrowser(ws, { type: "error", message: historyError });
 }
 
 export function handleSessionAck(

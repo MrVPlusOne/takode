@@ -15,9 +15,8 @@ import {
   type UnchangedHistoryPrefix,
 } from "./session-history-journal.js";
 import { formatAnnotatedMessage } from "../shared/conversation-annotations.js";
-import { createReadStream, mkdirSync } from "node:fs";
-import { createInterface } from "node:readline";
-import { replaceSessionFile, writeFrozenHistory } from "./session-persistence-io.js";
+import { mkdirSync } from "node:fs";
+import { readFileLines, replaceSessionFile, writeFrozenHistory } from "./session-persistence-io.js";
 import { mkdir, readdir, readFile, writeFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { homedir } from "node:os";
@@ -209,6 +208,8 @@ export interface PersistedSession {
    *  of such a session writes back only SEARCH_DATA_ONLY_FIELDS; see
    *  writeSearchDataOnlySnapshot. Never written to disk. */
   _searchDataOnly?: boolean;
+  /** Why this session's saved history could not be read at startup; nothing is saved for it until it can. */
+  _unreadableHistory?: string;
 
   // ── Append-only history bookkeeping (managed by SessionStore) ───────────
   /**
@@ -249,6 +250,9 @@ function repairRestoredCodexAuthority(session: PersistedSession): { session: Per
 // ─── Store ──────────────────────────────────────────────────────────────────
 
 const DEFAULT_BASE_DIR = join(homedir(), ".companion", "sessions");
+/** How often, and how far apart, a frozen log that gives fewer rows than recorded is read before giving up. */
+const FROZEN_LOG_READ_ATTEMPTS = 3;
+const FROZEN_LOG_RETRY_MS = 200;
 
 /**
  * The saved fields an archived session loaded with search data only holds (buildSearchDataOnlySession); the
@@ -514,6 +518,8 @@ export class SessionStore {
    * already in the frozen JSONL. Set on load(), updated on freeze.
    */
   private frozenCounts = new Map<string, number>();
+  /** Sessions startup restored without their history, because it could not be read whole, and why. */
+  private readonly unreadable = new Map<string, string>();
   /** Same for tool results — how many entries are in the frozen JSONL. */
   private frozenToolResultCounts = new Map<string, number>();
   private savedRows = new Map<string, SavedRows>();
@@ -658,6 +664,18 @@ export class SessionStore {
       _frozenCount: 0,
       _frozenToolResultCount: 0,
     };
+  }
+
+  /**
+   * A session whose saved history cannot be read whole: what else is saved of it, marked so that nothing is
+   * saved for it until the history can be read. Skipping it instead would let it start over empty.
+   */
+  private withoutHistory(hot: PersistedSession, sessionId: string, error: unknown): PersistedSession {
+    const reason = error instanceof SessionHistoryError ? error.message : `its saved history cannot be read: ${error}`;
+    console.error(`[session-store] Restoring session ${sessionId} without its history: ${reason}`);
+    this.unreadable.set(sessionId, reason);
+    const { archived: _, _searchExcerpts: __, ...session } = this.buildSearchDataOnlySession(hot);
+    return { ...session, id: sessionId, _unreadableHistory: reason };
   }
 
   private formatCountMap(counts: Map<string, number>): string {
@@ -880,15 +898,11 @@ export class SessionStore {
     const toolResults: [string, { content: string; is_error: boolean; timestamp: number }][] = [];
 
     let rawBytes = 0;
-    const input = createReadStream(this.frozenLogPath(sessionId));
-    input.on("data", (chunk: Buffer) => {
-      rawBytes += chunk.length;
-    });
-    const lines = createInterface({ input, crlfDelay: Infinity });
     let isFirstNonEmpty = true;
     try {
-      for await (const line of lines) {
-        const trimmed = line.trim();
+      for await (const line of readFileLines(this.frozenLogPath(sessionId))) {
+        rawBytes += line.length;
+        const trimmed = line.toString("utf8").trim();
         if (!trimmed) continue;
         try {
           const parsed = JSON.parse(trimmed);
@@ -906,11 +920,36 @@ export class SessionStore {
       }
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    } finally {
-      lines.close();
-      input.destroy();
     }
     return { messages, toolResults, rawBytes };
+  }
+
+  /**
+   * The frozen log of a session whose saved state records `expected` rows in it. Fewer rows, whatever the cause
+   * (a file cut short, missing or damaged, or a read that failed quietly), are never taken as the history: the
+   * next save would replace the file with what is left. It is read again in case that was passing, then this
+   * throws and the files stay as they are, so a later load can still find everything.
+   */
+  private async readRecordedFrozenLog(sessionId: string, expected: { messages: number; toolResults: number }) {
+    for (let attempt = 1; ; attempt++) {
+      const frozen = await this.readFrozenLog(sessionId);
+      if (frozen.messages.length >= expected.messages && frozen.toolResults.length >= expected.toolResults) {
+        return frozen;
+      }
+      const problem =
+        `the saved history of session ${sessionId} is incomplete: ${this.frozenLogPath(sessionId)} gave ` +
+        `${frozen.messages.length} of ${expected.messages} messages and ` +
+        `${frozen.toolResults.length} of ${expected.toolResults} tool results`;
+      if (attempt === FROZEN_LOG_READ_ATTEMPTS) {
+        console.error(
+          `[session-store] Not loading a session: ${problem}. Its files were left as they are; put the whole file ` +
+            `back to use the session again.`,
+        );
+        throw new SessionHistoryError(problem);
+      }
+      console.warn(`[session-store] Reading again: ${problem}`);
+      await new Promise((resolve) => setTimeout(resolve, FROZEN_LOG_RETRY_MS));
+    }
   }
 
   // ─── Public API ─────────────────────────────────────────────────────────
@@ -1080,6 +1119,8 @@ export class SessionStore {
     repairCount?: number,
     options: { edited?: readonly number[]; readAll?: boolean } = {},
   ): Promise<void> {
+    // What is on disk is all there is of it: whatever the session holds now must not replace that.
+    if (this.unreadable.has(session.id)) return;
     if (session._searchDataOnly) return this.writeSearchDataOnlySnapshot(session, repairCount);
     if (Object.hasOwn(session, "archived")) this.rememberArchiveFields(session);
     const previous = this.frozenCounts.get(session.id) ?? session._frozenCount ?? 0;
@@ -1499,8 +1540,10 @@ export class SessionStore {
       return hot;
     }
 
-    // Read the frozen JSONL log
-    const frozen = await this.readFrozenLog(sessionId);
+    const frozen = await this.readRecordedFrozenLog(sessionId, {
+      messages: expectedFrozenMsgs,
+      toolResults: expectedFrozenToolResults,
+    });
     const actualFrozenMsgs = frozen.messages.length;
     if (restoreMetrics) {
       restoreMetrics.frozenLogBytes += frozen.rawBytes;
@@ -1518,16 +1561,6 @@ export class SessionStore {
     if (frozen.toolResults.length > expectedFrozenToolResults) {
       const trOverlap = frozen.toolResults.length - expectedFrozenToolResults;
       hotTailToolResults = hotTailToolResults.slice(trOverlap);
-    }
-
-    // Handle JSONL truncation: if the frozen log has FEWER messages than
-    // expected (e.g., JSONL was corrupted/truncated), log a warning. The
-    // missing messages are lost — the frozen log is the source of truth.
-    if (actualFrozenMsgs < expectedFrozenMsgs) {
-      console.warn(
-        `[session-store] Frozen log for ${sessionId} has ${actualFrozenMsgs} messages but expected ${expectedFrozenMsgs}. ` +
-          `${expectedFrozenMsgs - actualFrozenMsgs} messages may have been lost due to JSONL corruption.`,
-      );
     }
 
     // Merge tool results: frozen first, then hot
@@ -1610,6 +1643,17 @@ export class SessionStore {
     return this.buildSearchDataOnlySession(hot);
   }
 
+  /** Why nothing is saved for a session: its history could not be read at startup. */
+  unreadableHistory(sessionId: string): string | undefined {
+    return this.unreadable.get(sessionId);
+  }
+
+  /** The session was restored with its whole history after all, so it is saved again. */
+  historyReadable(sessionId: string): void {
+    this.unreadable.delete(sessionId);
+    this.requestedHistoryLengths.delete(sessionId);
+  }
+
   /** Load all sessions from disk. */
   async loadAll(): Promise<PersistedSession[]> {
     const sessions: PersistedSession[] = [];
@@ -1625,7 +1669,6 @@ export class SessionStore {
       );
       for (const file of files) {
         const sessionId = file.replace(/\.json$/, "");
-        let incremental = false;
         try {
           await this.withSession(sessionId, async () => {
             // Peek at hot JSON to check archived flag before deciding load path
@@ -1651,12 +1694,14 @@ export class SessionStore {
             // Server records such as the build record and restart plans share this folder. Only a
             // file with a session's id and state is a session; leave anything else untouched.
             if (typeof hot?.id !== "string" || typeof hot.state !== "object" || hot.state === null) return;
-            incremental = Object.hasOwn(hot, "_historyRef");
-            if (incremental && hot.id !== sessionId)
-              throw new SessionHistoryError("Session history head identity mismatch");
             const rawBytes = Buffer.byteLength(raw);
             raw = "";
             metrics.totalSessions++;
+            if (Object.hasOwn(hot, "_historyRef") && hot.id !== sessionId) {
+              const error = new SessionHistoryError(`${this.filePath(sessionId)} belongs to session ${hot.id}`);
+              sessions.push(this.withoutHistory(hot, sessionId, error));
+              return;
+            }
 
             const launcherState = launcherRestoreState.get(hot.id);
             if (hot.archived || launcherState?.archived) {
@@ -1665,20 +1710,20 @@ export class SessionStore {
               // Search-data-only: skip JSONL frozen log entirely
               sessions.push(this.buildSearchDataOnlySession(hot, launcherState));
             } else {
-              const session = await this.restoreSession(hot, rawBytes, metrics);
-              if (session) sessions.push(session);
+              const session = await this.restoreSession(hot, rawBytes, metrics).catch((error: unknown) => {
+                if (Object.hasOwn(hot, "_historyRef") || error instanceof SessionHistoryError)
+                  return this.withoutHistory(hot, sessionId, error);
+                throw error;
+              });
+              sessions.push(session);
             }
           });
-        } catch (error) {
-          if (incremental)
-            throw new SessionHistoryError(`Cannot restore committed history session ${sessionId}`, { cause: error });
-          if (error instanceof SessionHistoryError) throw error;
+        } catch {
           // Skip corrupt files
           metrics.skippedSessions++;
         }
       }
-    } catch (error) {
-      if (error instanceof SessionHistoryError) throw error;
+    } catch {
       // Dir doesn't exist yet
     }
     if (metrics.totalSessions > 0 || metrics.skippedSessions > 0) {
@@ -1697,6 +1742,8 @@ export class SessionStore {
     const pending = this.pendingSaves.get(sessionId);
     if (pending) this.saveSync(pending);
     return this.withSession(sessionId, async () => {
+      // The launcher's record archives a session whose history cannot be read; its own files stay as they are.
+      if (this.unreadable.has(sessionId)) return false;
       const session = await this.loadOwned(sessionId);
       if (!session) return false;
       session.archived = archived;
@@ -1788,6 +1835,7 @@ export class SessionStore {
       this.frozenCounts.delete(sessionId);
       this.frozenToolResultCounts.delete(sessionId);
       this.savedHistorySizes.delete(sessionId);
+      this.unreadable.delete(sessionId);
       this.archiveFields.delete(sessionId);
       this.savedRows.delete(sessionId);
       this.requestedHistoryLengths.delete(sessionId);

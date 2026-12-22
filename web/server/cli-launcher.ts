@@ -891,6 +891,9 @@ export class CliLauncher {
    */
   async relaunch(sessionId: string): Promise<{ ok: boolean; error?: string }> {
     if (serverWorkAdmission.isStopping()) return { ok: false, error: "Server is shutting down" };
+    // Its work could not be saved; a process that still runs on its node waits there.
+    const unreadable = this.store?.unreadableHistory(sessionId);
+    if (unreadable !== undefined) return { ok: false, error: unreadable };
     return serverWorkAdmission.track(this.relaunchAccepted(sessionId), `relaunch of session ${sessionId}`);
   }
 

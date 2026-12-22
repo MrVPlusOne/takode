@@ -1232,29 +1232,22 @@ describe("append-only frozen history", () => {
     expect(loaded!.messageHistory).toEqual([repeatedPreview, uniquePreview]);
   });
 
-  it("handles corrupt/truncated JSONL lines gracefully", async () => {
-    // Save a completed turn
-    const session = makeSession("corrupt-log", {
+  // A server that stopped while appending a finished turn leaves half a row after the recorded ones. The session's
+  // JSON still holds that turn, so nothing is missing. Fewer rows than recorded are refused instead
+  // (session-store-short-history.test.ts).
+  it("ignores half a row after the recorded ones", async () => {
+    const session = makeSession("cut-append", {
       messageHistory: makeTurnMessages(1),
       toolResults: makeToolResults(1),
     });
     store.saveSync(session);
     await store.flushAll();
+    const logPath = join(tempDir, "cut-append.history.jsonl");
+    writeFileSync(logPath, `${readFileSync(logPath, "utf-8")}{"type":"result","data":{"type"`, "utf-8");
 
-    // Corrupt the last line of the JSONL by truncating it
-    const logPath = join(tempDir, "corrupt-log.history.jsonl");
-    const logContent = readFileSync(logPath, "utf-8");
-    const lines = logContent.split("\n").filter((l) => l.trim());
-    // Replace last line with truncated JSON
-    lines[lines.length - 1] = '{"type":"result","data":{"type"';
-    writeFileSync(logPath, lines.join("\n") + "\n", "utf-8");
-
-    // Load should skip the corrupt line and still work
-    const freshStore = new SessionStore(tempDir);
-    const loaded = await freshStore.load("corrupt-log");
-    expect(loaded).not.toBeNull();
-    // We should get at least the non-corrupt messages
-    expect(loaded!.messageHistory.length).toBeGreaterThan(0);
+    const loaded = await new SessionStore(tempDir).load("cut-append");
+    expect(loaded!.messageHistory).toEqual(session.messageHistory);
+    expect(loaded!.toolResults).toEqual(session.toolResults);
   });
 
   it("does not re-freeze already-frozen messages on repeated saves", async () => {

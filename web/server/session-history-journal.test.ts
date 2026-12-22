@@ -188,7 +188,9 @@ it("reclaims obsolete string versions, prunes reverted rows and never resurrects
   expect((await new SessionStore(root).load(value.id))?.messageHistory).toEqual(value.messageHistory);
 });
 
-it("ignores physical uncommitted suffixes but fails both full load and startup on committed corruption", async () => {
+// The newer format, like the older one (session-store-short-history.test.ts): one damaged session must not keep
+// the server from starting, and must not be saved over.
+it("ignores physical uncommitted suffixes, but starts without a history whose committed part is damaged", async () => {
   const { root, value, store } = await setup();
   await store.saveImmediate(value);
   const ref = await head(root),
@@ -198,7 +200,16 @@ it("ignores physical uncommitted suffixes but fails both full load and startup o
   expect((await new SessionStore(root).load(value.id))?.messageHistory).toEqual(value.messageHistory);
   await writeFile(path, bytes.subarray(0, bytes.length - 1));
   await expect(new SessionStore(root).load(value.id)).rejects.toThrow("committed history");
-  await expect(new SessionStore(root).loadAll()).rejects.toThrow("committed history");
+  const started = new SessionStore(root);
+  const [restored] = await started.loadAll();
+  expect(restored).toMatchObject({ id: value.id, messageHistory: [], _searchDataOnly: true });
+  expect(restored!._unreadableHistory).toBeTruthy();
+  const hot = await readFile(join(root, `${value.id}.json`));
+  await started.saveImmediate(value);
+  await started.flushAll();
+  expect(await readFile(join(root, `${value.id}.json`))).toEqual(hot);
+  await writeFile(path, bytes);
+  expect((await started.load(value.id))?.messageHistory).toEqual(value.messageHistory);
 });
 
 it("keeps legacy frozen originals, rewrites new-format metadata without a nested queue and releases archived caches", async () => {

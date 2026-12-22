@@ -748,6 +748,61 @@ describe("search-data-only archived session restore", () => {
     expect(await readSessionHistory(restored, sid)).toBe(session);
   });
 
+  // The saved history is damaged. Failing without being caught ended the whole server; now the browser is told,
+  // is shown no history, nothing is saved, and opening the session again shows it once the file is whole.
+  it("tells the browser when a session's history cannot be loaded, and loads it on a later open", async () => {
+    const sid = "archived-damaged";
+    const history = [
+      { type: "user_message", content: "hello", timestamp: 1000, id: "m1" },
+      { type: "result", data: { type: "result", subtype: "success", uuid: "r1" } },
+    ];
+    await store.saveImmediate({
+      id: sid,
+      state: { session_id: sid, backend_type: "claude-sdk", cwd: "/test" },
+      messageHistory: history,
+      pendingMessages: [],
+      pendingPermissions: [],
+      archived: true,
+      _searchExcerpts: [{ type: "user_message", content: "hello", timestamp: 1000, id: "m1" }],
+    } as any);
+    const log = join(store.directory, `${sid}.history.jsonl`);
+    const whole = readFileSync(log);
+    writeFileSync(log, "");
+
+    const restored = attachBoardFacade(new WsBridge());
+    restored.setStore(store);
+    await restored.restoreFromDisk();
+    const session = restored.getSession(sid)!;
+    const open = async () => {
+      const browser = makeBrowserSocket(sid);
+      restored.handleBrowserOpen(browser, sid);
+      await restored.handleBrowserMessage(
+        browser,
+        JSON.stringify({
+          type: "session_subscribe",
+          last_seq: 0,
+          history_window_section_turn_count: HISTORY_WINDOW_SECTION_TURN_COUNT,
+          history_window_visible_section_count: HISTORY_WINDOW_VISIBLE_SECTION_COUNT,
+        }),
+      );
+      return browser.send.mock.calls.map(([arg]: [string]) => JSON.parse(arg));
+    };
+
+    const refused = await open();
+    expect(refused.find((message: any) => message.type === "error")?.message).toContain(
+      "could not read this session's history",
+    );
+    expect(refused.find((message: any) => message.type === "history_window_sync")?.messages ?? []).toEqual([]);
+    expect(session.searchDataOnly).toBe(true);
+    await store.flushAll();
+    expect(readFileSync(log, "utf-8")).toBe("");
+
+    writeFileSync(log, whole);
+    const shown = await open();
+    expect(shown.find((message: any) => message.type === "history_window_sync")?.messages).toHaveLength(2);
+    expect(session.messageHistory).toEqual(history);
+  });
+
   it("lazy-loads full history on session_subscribe for search-data-only sessions", async () => {
     // Persist an archived session with a completed turn
     const sid = "archived-lazy-1";

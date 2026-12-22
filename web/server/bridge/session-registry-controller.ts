@@ -668,6 +668,7 @@ export async function restorePersistedSessions(
       markRestoredCodexNativeSubagentsUnknown(session.codexNativeSubagents);
       session.state.codex_native_subagents = deriveCodexNativeSubagentSnapshot(session.codexNativeSubagents);
       session.searchDataOnly = true;
+      session.unreadableHistory = p._unreadableHistory;
       session.searchExcerpts = p._searchExcerpts ?? [];
       sessions.set(p.id, session);
       count += 1;

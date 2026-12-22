@@ -327,6 +327,8 @@ export interface Session {
   /** True when this archived session was loaded with only search-relevant data.
    *  Full messageHistory will be lazy-loaded on first browser subscribe. */
   searchDataOnly: boolean;
+  /** Why this session's saved history could not be read; it takes no input until it can (`unreadable-history.ts`). */
+  unreadableHistory?: string;
   /** Lightweight search excerpts for search-data-only sessions. */
   searchExcerpts: import("../session-store.js").SearchExcerpt[];
   /** Whether this session was created by resuming an external CLI session (VS Code/terminal) */

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { open, rename, unlink } from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
+import { fileChunks } from "./remote-host/file-chunks.js";
 import type { PersistedSession } from "./session-store.js";
 
 /** Sync a complete candidate before atomically replacing the previous session file. */
@@ -25,6 +26,21 @@ export async function replaceSessionFile(path: string, chunks: Iterable<string>)
       }
     }
   }
+}
+
+/** The lines of a file, without their line breaks. */
+export async function* readFileLines(path: string): AsyncGenerator<Buffer, void> {
+  let unfinished: Buffer[] = [];
+  for await (const chunk of fileChunks(path)) {
+    let start = 0;
+    for (let end = chunk.indexOf(10); end !== -1; end = chunk.indexOf(10, start)) {
+      yield Buffer.concat([...unfinished, chunk.subarray(start, end)]);
+      unfinished = [];
+      start = end + 1;
+    }
+    if (start < chunk.length) unfinished.push(chunk.subarray(start));
+  }
+  if (unfinished.length > 0) yield Buffer.concat(unfinished);
 }
 
 /** Write the existing JSONL format without building a whole frozen-batch string. */

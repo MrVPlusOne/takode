@@ -732,7 +732,7 @@ projectModelProvenanceMigrationFamilies(launcher, wsBridge, modelProvenanceMigra
     if (session) {
       session.state.treeGroupId = update.treeGroupId;
     }
-    const persisted = await sessionStore.load(update.sessionId);
+    const persisted = await sessionStore.load(update.sessionId).catch(() => null); // logged there
     if (!persisted) continue;
     persisted.state.treeGroupId = update.treeGroupId;
     sessionStore.saveSync(persisted);
@@ -744,7 +744,7 @@ projectModelProvenanceMigrationFamilies(launcher, wsBridge, modelProvenanceMigra
       session.state.treeGroupId = update.treeGroupId;
       session.state.memorySessionSpaceSlug = update.memorySessionSpaceSlug;
     }
-    const persisted = await sessionStore.load(update.sessionId);
+    const persisted = await sessionStore.load(update.sessionId).catch(() => null); // logged there
     if (!persisted) continue;
     persisted.state.treeGroupId = update.treeGroupId;
     persisted.state.memorySessionSpaceSlug = update.memorySessionSpaceSlug;

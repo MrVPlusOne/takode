@@ -76,7 +76,7 @@ interface DecodedJournal {
 
 const HISTORY_SCAN_SLICE_MS = 20;
 
-/** Committed new-format corruption must survive the legacy startup skip policy. */
+/** A saved history, of either format, that cannot be read whole. It is never taken for a shorter one. */
 export class SessionHistoryError extends Error {
   constructor(message: string, options?: ErrorOptions) {
     super(message, options);

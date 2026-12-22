@@ -120,7 +120,7 @@ import {
   pruneStalePendingCodexHerdInputsForBridge,
 } from "./bridge/ws-bridge-codex-pending-input-deps.js";
 import { pauseSessionForDelivery, unpauseSessionForDelivery } from "./bridge/session-pause-delivery.js";
-import { resumeRecoveryDeliveryTransfers } from "./bridge/recovery-delivery-transfer.js";
+import { restoreSessionsFromDisk, retryUnreadableSession } from "./unreadable-history.js";
 import { getRecoveryDeliveryTransferDepsForBridge } from "./bridge/ws-bridge-recovery-delivery-transfer-deps.js";
 import { attachClaudeSdkAdapterLifecycle } from "./bridge/claude-sdk-adapter-lifecycle-controller.js";
 import { flushQueuedMessagesToCodexAdapter as flushQueuedMessagesToCodexAdapterController } from "./bridge/codex-adapter-browser-message-controller.js";
@@ -170,7 +170,6 @@ import {
   notifyUserBySessionId as notifyUserBySessionIdController,
   prepareSessionForRevert as prepareSessionForRevertController,
   reconcileCodexQuestToolResult as reconcileCodexQuestToolResultController,
-  restorePersistedSessions as restorePersistedSessionsController,
   removeSession as removeSessionController,
   getSessionActivitySnapshot as getSessionActivitySnapshotController,
   setBackendState as setBackendStateController,
@@ -820,26 +819,7 @@ export class WsBridge {
 
   /** Restore sessions from disk (call once at startup). */
   async restoreFromDisk(): Promise<number> {
-    if (!this.store) return 0;
-    return restorePersistedSessionsController(this.sessions, await this.store.loadAll(), {
-      recoverToolStartTimesFromHistory: (session) => this.recoverToolStartTimesFromHistory(session as Session),
-      finalizeRecoveredDisconnectedTerminalTools: (session, reason) =>
-        this.finalizeRecoveredDisconnectedTerminalTools(session as Session, reason),
-      getLauncherSessionInfo: (sessionId) => this.launcher?.getSession(sessionId),
-      scheduleCodexToolResultWatchdogs: (session, reason) =>
-        this.scheduleCodexToolResultWatchdogs(session as Session, reason),
-      reconcileRestoredBoardState: (session) => this.reconcileRestoredBoardState(session as Session),
-      setLastUserMessageAt: (sessionId, timestamp) => this.launcher?.setLastUserMessageAt(sessionId, timestamp),
-      resumeRecoveryDeliveryTransfers: (session) =>
-        resumeRecoveryDeliveryTransfers(session as Session, getRecoveryDeliveryTransferDepsForBridge(this)),
-      persistHistoryMetadataRepair: async (session, expectedFrozenCount) => {
-        if (!this.store) return;
-        await this.store.rewriteFrozenHistoryMetadata(
-          buildPersistedSessionPayloadController(session as Session),
-          expectedFrozenCount,
-        );
-      },
-    });
+    return restoreSessionsFromDisk(this);
   }
 
   private async reconcileRestoredBoardState(session: Session): Promise<void> {
@@ -1570,6 +1550,8 @@ export class WsBridge {
   private async handleBoundBrowserMessage(ws: ServerWebSocket<SocketData>, data: string) {
     const perfStart = this.perfTracer ? performance.now() : 0;
     const sessionId = (ws.data as BrowserSocketData).sessionId;
+    if (this.sessions.get(sessionId)?.unreadableHistory !== undefined && data.includes('"session_subscribe"'))
+      await retryUnreadableSession(this, sessionId);
     const session = this.sessions.get(sessionId);
     if (!session) return;
     this.syncBackendTypeFromLauncher(session, "browser_message");
