@@ -187,6 +187,8 @@ export interface AttentionListEntry {
   ref: string | null;
   /** When it began waiting on the user. */
   since: number;
+  /** When its newest item arrived: To read is ordered by it. */
+  arrivedAt?: number;
   label?: AttentionLabel;
   /** `label` judged an earlier result of the thread; its newest is not judged yet. */
   labelStale?: boolean;

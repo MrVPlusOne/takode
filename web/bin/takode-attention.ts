@@ -118,6 +118,10 @@ function entryLine(entry: AttentionListEntry & { onlineWaitedMs?: number }, now:
     : "";
   const extras = [
     `waiting ${waited(now - entry.since)}`,
+    // To read is ordered by the newest result, so say how new it is when it differs.
+    entry.arrivedAt !== undefined && ORDER_SECTION_OF[entry.lane] === "read"
+      ? `newest ${waited(now - entry.arrivedAt)} ago`
+      : null,
     entry.onlineWaitedMs !== undefined ? `${waited(entry.onlineWaitedMs)} of it while the user was online` : null,
     entry.paused ? "work paused on it" : null,
     entry.notNowCount ? `put off ${entry.notNowCount}x` : null,

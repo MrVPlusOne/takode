@@ -37,6 +37,27 @@ describe("takode attention list", () => {
       "Everything else · FYI:",
     ]);
   });
+
+  // To read is ordered by each thread's newest result, while "waiting" counts from its oldest unread
+  // one; without the newest result's age, a thread waiting 2h could sit above one waiting 1h for no
+  // visible reason.
+  it("says how new a To read row's newest result is when it differs from its wait", () => {
+    const now = Date.UTC(2026, 11, 21, 18);
+    const row = (lane: AttentionListEntry["lane"]): AttentionListEntry => ({
+      lane,
+      kind: "unread",
+      sessionId: "leader",
+      sessionNum: 7,
+      sessionName: "Leader",
+      thread: "q-2",
+      title: "q-2",
+      ref: "q-2",
+      since: now - 2 * 3_600_000,
+      arrivedAt: now - 10 * 60_000,
+    });
+    expect(formatAttentionList([row("read")], now)).toContain("waiting 2h · newest 10m ago");
+    expect(formatAttentionList([row("blocked")], now)).not.toContain("newest");
+  });
 });
 
 describe("takode attention later", () => {

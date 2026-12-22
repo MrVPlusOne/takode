@@ -65,6 +65,7 @@ export function buildAttentionList(sessions: readonly AttentionListSession[], no
     return {
       ...place.entry,
       lane,
+      ...(place.arrivedAt !== place.entry.since ? { arrivedAt: place.arrivedAt } : {}),
       ...(label ? { label } : {}),
       ...(stale ? { labelStale: true } : {}),
       ...(paused ? { paused: true } : {}),

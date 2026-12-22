@@ -25,7 +25,7 @@ The artifact library: drafts and posts, reports, presentations (slide decks), fi
 tables and guided reviews saved from conversations, with revisions grouped as versions. Takode saves them by itself; name a draft
 with a "title: <name>" line and a "---" line at its start so its revisions group under that name.
 Each artifact is printed as a ready-to-paste link, [title](artifact:<id>); add :v<n> after the ID
-to link one version.
+to link one version, or link one section of a report as [label](<artifact:<id>#Section heading>).
 
   takode artifact list [--kind <kind>] [--space <name>|all] [--since <time>] [--query <text>] [--starred] [--limit N] [--json]
       Newest first. Default space: your session's. Kinds: ${ARTIFACT_KINDS.join(", ")}.
