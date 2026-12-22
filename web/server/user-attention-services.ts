@@ -2,12 +2,13 @@
  * Server services about the user's attention, started together at server start: phone alerts for
  * overdue to-dos, follow-up reminders for questions left waiting, whether the user is around
  * (`user-presence.ts`), going ahead on questions with a default answer when nobody answers
- * (`needs-input-proceed.ts`), and nudges for things stalled on the user (`attention-nudges.ts`).
+ * (`needs-input-proceed.ts`), and nudges for things stalled on the user (`attention-nudges.ts`), which
+ * the assistant passes on to their leaders as reminders.
  */
 
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 import { normalizeNeedsInputReminderSettings } from "../shared/needs-input-reminder-settings.js";
-import { STALLED_ATTENTION_SOURCE, WORKING_AHEAD_SOURCE } from "../shared/working-ahead.js";
+import { STALLED_ATTENTION_SOURCE, stalledAttentionMessage, WORKING_AHEAD_SOURCE } from "../shared/working-ahead.js";
 import { collectActivityDocuments } from "./activity-documents.js";
 import { AttentionNudges } from "./attention-nudges.js";
 import { buildAttentionList } from "./attention-list.js";
@@ -17,6 +18,7 @@ import { ProceedAhead, repliedSince } from "./needs-input-proceed.js";
 import { questsGuardedBy } from "./bridge/worked-ahead.js";
 import type { PushoverNotifier } from "./pushover.js";
 import { getQuest } from "./quest-store.js";
+import { getAssistantService } from "./routes/assistant.js";
 import { attentionListSessions } from "./routes/attention.js";
 import * as sessionNames from "./session-names.js";
 import type { SessionStore } from "./session-store.js";
@@ -121,8 +123,14 @@ export async function startUserAttentionServices(deps: {
       wsBridge.getSession(entry.sessionId)?.notifications.find((n) => n.id === entry.ref)?.proceedHeldAt !== undefined,
     userActedSince: (entry, since) => userActedInThread(wsBridge.getSession(entry.sessionId), entry, since, launcher),
     presence: userPresence,
-    userStatusLine,
-    deliver: (sessionId, text) => void wsBridge.injectUserMessage(sessionId, text, STALLED_ATTENTION_SOURCE),
+    // A leader's items go to the assistant, which reminds the leader; a session asking on its own
+    // (or a leader while the assistant is paused or not running) is asked itself.
+    deliver: (sessionId, items) => {
+      const leader = launcher.getSession(sessionId)?.isOrchestrator === true;
+      if (leader && getAssistantService()?.stalledOnUser(sessionId, items)) return;
+      const text = stalledAttentionMessage(items, userStatusLine());
+      void wsBridge.injectUserMessage(sessionId, text, STALLED_ATTENTION_SOURCE);
+    },
   });
   attentionNudges.start();
 

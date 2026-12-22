@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AttentionListEntry } from "../shared/attention-order.js";
-import { STALLED_ATTENTION_TAG } from "../shared/working-ahead.js";
 import { AttentionNudges } from "./attention-nudges.js";
 
 const T0 = 1_800_000_000_000;
@@ -58,7 +57,6 @@ async function setup(
           usualAway: null,
         }),
       },
-      userStatusLine: () => "The user has been inactive for 25m (last on phone).",
       deliver,
       filePath: join(dir!, "nudges.json"),
       now: () => clock.now,
@@ -79,12 +77,17 @@ describe("AttentionNudges", () => {
     clock.now += 25 * HOUR;
     expect(await makeNudges().check()).toBe(1);
 
-    const [sessionId, text] = deliver.mock.calls[0]!;
+    const [sessionId, items] = deliver.mock.calls[0]!;
     expect(sessionId).toBe("leader-1");
-    expect(text).toContain(STALLED_ATTENTION_TAG);
-    expect(text).toContain('q-12 "S1: two decisions left" (question)');
-    expect(text).toContain("3h of it while the user was online");
-    expect(text).toContain("Next step: read the notes, then pick.");
+    expect(items).toEqual([
+      expect.objectContaining({
+        thread: "q-12",
+        title: "S1: two decisions left",
+        kind: "question",
+        onlineWaited: "3h",
+        step: "read the notes, then pick",
+      }),
+    ]);
   });
 
   // Nudges count per thread: a leader replacing the question does not start over, and a thread stops
@@ -202,7 +205,6 @@ describe("AttentionNudges with the real attention list", () => {
         onlineMsBetween: () => 3 * HOUR,
         status: () => ({ active: false, lastActiveAt: null, lastDevice: null, away: null, usualAway: null }),
       },
-      userStatusLine: () => "",
       deliver: () => {},
       filePath: join(dir, "real.json"),
       now: () => now,

@@ -1,8 +1,9 @@
 /**
  * Nudges for things stalled on the user: a question or a result the user must act on that sat through
  * hours of the user's online time, or that they put off with Not now twice, is probably hard to pick
- * up rather than unseen. Takode then asks the session it waits in (a leader, or a session asking
- * on its own) to make it easier to move on, with safe steps only (`stalledAttentionMessage`).
+ * up rather than unseen. Takode then hands it to whoever acts on it (the `deliver` dependency): a
+ * leader's items go to the assistant, which reminds that leader; a session asking on its own is asked
+ * to make it easier to move on, with safe steps only (`stalledAttentionMessage`).
  *
  * Checked every five minutes, and only while the user is not active, so what the leader prepares is
  * ready when they come back. Nudges are counted per thread, so a leader replacing the question does not
@@ -11,9 +12,7 @@
  * Wait for me, are left alone. The record is kept in `~/.companion/attention-nudges.json` so restarts do
  * not repeat nudges.
  *
- * Who acts on a nudge is the `deliver` dependency: the owning session today. A global assistant can
- * take the job over by delivering to itself, and `stalledEntries` lists what is stalled without
- * nudging (`takode attention list --stalled`).
+ * `stalledEntries` lists what is stalled without nudging (`takode attention list --stalled`).
  */
 
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
@@ -21,7 +20,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { ORDER_SECTION_OF, type AttentionListEntry } from "../shared/attention-order.js";
 import { formatQuestJourneyDuration as formatDuration } from "../shared/quest-journey.js";
-import { stalledAttentionMessage, type StalledAttentionItem } from "../shared/working-ahead.js";
+import type { StalledAttentionItem } from "../shared/working-ahead.js";
 import type { UserPresence } from "./user-presence.js";
 
 /** An item counts as stalled after this much of the user's online time. */
@@ -57,9 +56,8 @@ export interface AttentionNudgesDeps {
   /** Whether the user acted in the item's thread since then (answered, replied, dismissed). */
   userActedSince?: (entry: AttentionListEntry, since: number) => boolean;
   presence: Pick<UserPresence, "onlineMsBetween" | "status">;
-  userStatusLine: () => string;
-  /** Hands the nudge to whoever acts on it, by default the session the items wait in. */
-  deliver: (sessionId: string, text: string) => void;
+  /** Hands the stalled items of the session they wait in to whoever acts on them. */
+  deliver: (sessionId: string, items: StalledAttentionItem[]) => void;
   filePath?: string;
   now?: () => number;
 }
@@ -138,14 +136,10 @@ export class AttentionNudges {
       for (const item of due.values()) {
         bySession.set(item.entry.sessionId, [...(bySession.get(item.entry.sessionId) ?? []), item]);
       }
-      const status = this.deps.userStatusLine();
       for (const [sessionId, items] of bySession) {
         this.deps.deliver(
           sessionId,
-          stalledAttentionMessage(
-            items.map((item) => describeItem(item, now)),
-            status,
-          ),
+          items.map((item) => describeItem(item, now)),
         );
       }
       return due.size;

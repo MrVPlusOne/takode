@@ -114,7 +114,7 @@ export interface StalledAttentionItem {
   onlineWaited: string;
   /** How often the user put it off with Not now. */
   notNowCount: number;
-  /** The Scribe's note on the next step, when there is one. */
+  /** The assistant's note on the next step, when there is one. */
   step?: string;
 }
 

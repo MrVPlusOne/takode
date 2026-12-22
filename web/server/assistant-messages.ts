@@ -1,3 +1,4 @@
+import type { StalledAttentionItem } from "../shared/working-ahead.js";
 import { threadAddress } from "../shared/topic-thread-key.js";
 
 /**
@@ -40,6 +41,11 @@ export interface LeaderChanges {
   results?: Array<{ address: string; name: string; results: Array<{ kind: string; text: string; request?: string }> }>;
   /** The leader's open Your move marks: what this message carries may settle one. */
   yourMove?: Array<{ address: string; note: string; setAt: number }>;
+  /**
+   * Items Takode found stalled on the user (waited through hours of their online time, or put off
+   * twice): the leader may want a reminder. Each thread comes at most once a day, twice in all.
+   */
+  stalled?: StalledAttentionItem[];
   /**
    * What else waits on the user without a current label, and labelled items to judge again (with the
    * assistant order on).
@@ -96,7 +102,8 @@ function hasNews(changes: LeaderChanges): boolean {
     changes.newThreads?.length ||
     changes.joinChecks?.threads.length ||
     changes.results?.length ||
-    changes.waiting
+    changes.waiting ||
+    changes.stalled?.length
   );
 }
 
@@ -126,7 +133,19 @@ function leaderLines(changes: LeaderChanges, labelResults: boolean): string[] {
     for (const mark of changes.yourMove) lines.push(`- ${mark.address} since ${shortTime(mark.setAt)}: ${mark.note}`);
   }
   if (changes.joinChecks?.threads.length) lines.push(...joinCheckLines(changes.joinChecks));
+  if (changes.stalled?.length) {
+    lines.push("", "Stalled on the user (remind the leader if a reminder would help; see your brief):");
+    for (const item of changes.stalled) lines.push(stalledLine(item));
+  }
   return lines;
+}
+
+function stalledLine(item: StalledAttentionItem): string {
+  const where = item.thread ? `${threadAddress(item.thread)} ` : "";
+  const what = item.kind === "question" ? "question" : "the user's move";
+  const putOff = item.notNowCount ? `, put off ${item.notNowCount} times` : "";
+  const step = item.step ? ` Next step: ${item.step}.` : "";
+  return `- ${where}"${item.title}" (${what}): waiting ${item.waited}, ${item.onlineWaited} of it while the user was online${putOff}.${step}`;
 }
 
 /** One thread's new results: one line for a single result, else the thread and one line each. */

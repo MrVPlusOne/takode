@@ -354,6 +354,33 @@ describe("assistant service", () => {
     expect(injected.at(-1)).toEqual({ sessionId: "assistant-2", text: expect.stringContaining("Second.") });
   });
 
+  it("passes items stalled on the user to their leader's part of the next message, and none while paused", async () => {
+    // Takode finds what stalled on the user (attention-nudges.ts); the assistant reminds the leader.
+    // While it is paused it takes none, so the caller asks the leader itself.
+    const { service, injected, store } = await setup();
+    const item = {
+      thread: "q-12",
+      title: "S1: two decisions left",
+      kind: "question" as const,
+      waited: "1d 2h",
+      onlineWaited: "3h",
+      notNowCount: 2,
+      step: "read the notes, then pick",
+    };
+    expect(service.stalledOnUser("leader", [item])).toBe(true);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    const text = injected.at(-1)!.text;
+    expect(text.indexOf('## #7 "Daily Leader"')).toBeLessThan(text.indexOf("Stalled on the user"));
+    expect(text).toContain(
+      '- q-12 "S1: two decisions left" (question): waiting 1d 2h, 3h of it while the user was online, put off 2 times. Next step: read the notes, then pick.',
+    );
+    await service.turnEnded("assistant-1");
+    expect(injected.at(-1)!.text).toBe(text);
+
+    store.setPaused(true);
+    expect(service.stalledOnUser("leader", [item])).toBe(false);
+  });
+
   it("waits while paused and catches up when resumed", async () => {
     const { service, injected, store } = await setup();
     store.setPaused(true);

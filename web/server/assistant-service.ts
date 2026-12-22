@@ -1,3 +1,4 @@
+import type { StalledAttentionItem } from "../shared/working-ahead.js";
 import { questsOfThread } from "./thread-requests.js";
 import { threadAddress, topicIdOfViewKey } from "../shared/topic-thread-key.js";
 import type { BoardRow, BrowserIncomingMessage, SessionNotification } from "./session-types.js";
@@ -184,6 +185,8 @@ export class AssistantService {
   /** The message the assistant stopped on again after a reminder, until a later turn finishes it. */
   private stalled: Delivery | undefined;
   /** Failed turns in a row: how many, when it is tried again, the message to send then, whether leaders were told. */
+  /** Stalled items per leader, for the next message. */
+  private stalledItems = new Map<string, StalledAttentionItem[]>();
   private failing: { count: number; retryAt: number; resend?: Delivery; told: boolean } | undefined;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private restartWhenIdle = false;
@@ -331,6 +334,18 @@ export class AssistantService {
     void this.threads.flush();
     this.deps.broadcastChanged();
     if (settled && this.threads.threadsToCheckForJoin(leaderId).length) this.schedule("later");
+  }
+
+  /**
+   * Items stalled on the user in a leader's threads (`attention-nudges.ts`): they go with the next
+   * message, for the assistant to remind the leader. False when the assistant can't take them
+   * (paused), so the caller asks the leader itself.
+   */
+  stalledOnUser(leaderId: string, items: readonly StalledAttentionItem[]): boolean {
+    if (!this.store.loaded || this.store.isPaused() || !this.isActiveLeader(leaderId)) return false;
+    this.stalledItems.set(leaderId, [...(this.stalledItems.get(leaderId) ?? []), ...items]);
+    this.schedule("later");
+    return true;
   }
 
   /** The user's instructions changed, or the user resumed the assistant: it hears at once. */
@@ -529,7 +544,11 @@ export class AssistantService {
     const instructions = this.store.instructionsSent() ? undefined : this.store.instructions()?.text;
     const urgent = plans.some((plan) => plan.changes.newThreads?.length || plan.changes.instructions) || !!instructions;
     const news = plans.some(
-      (plan) => plan.changes.results?.length || plan.labelNews || plan.changes.joinChecks?.threads.length,
+      (plan) =>
+        plan.changes.results?.length ||
+        plan.labelNews ||
+        plan.changes.joinChecks?.threads.length ||
+        plan.changes.stalled?.length,
     );
     if (!urgent && !news) {
       this.backlog.clear();
@@ -599,6 +618,7 @@ export class AssistantService {
       !!asks.content &&
       (this.backlog.has(leaderId) || asks.content.questions.length > 0 || asks.content.again.length > 0);
     const marks = this.openYourMoves(leaderId);
+    const stalled = this.stalledItems.get(leaderId) ?? [];
     const instructions = this.store.leaderInstructionsSent(leaderId)
       ? undefined
       : this.store.leaderInstructions(leaderId)?.text;
@@ -619,6 +639,7 @@ export class AssistantService {
       ...(asks.content ? { waiting: asks.content } : {}),
       // The open marks go with every message that has news for the leader: what it carries may settle one.
       ...(marks.length ? { yourMove: marks } : {}),
+      ...(stalled.length ? { stalled } : {}),
     };
     const labelRefs = labelling
       ? [
@@ -630,7 +651,7 @@ export class AssistantService {
           ]),
         ]
       : [];
-    return { leaderId, changes, newThreads, joinChecks, results, asks, asked, labelNews, labelRefs };
+    return { leaderId, changes, newThreads, joinChecks, results, asks, asked, labelNews, labelRefs, stalled };
   }
 
   private markSent(plan: Awaited<ReturnType<AssistantService["leaderPlan"]>>, at: number): void {
@@ -642,6 +663,12 @@ export class AssistantService {
       );
     }
     if (plan.changes.instructions) this.store.markLeaderInstructionsSent(plan.leaderId);
+    // Items found stalled while the message was being built wait for the next one.
+    if (plan.stalled.length) {
+      const later = (this.stalledItems.get(plan.leaderId) ?? []).filter((item) => !plan.stalled.includes(item));
+      if (later.length) this.stalledItems.set(plan.leaderId, later);
+      else this.stalledItems.delete(plan.leaderId);
+    }
     for (const key of plan.asks.keys) plan.asked.set(key, at);
     this.labelAsked.set(plan.leaderId, plan.asked);
     if (!this.threads.loaded) return;

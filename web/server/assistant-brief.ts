@@ -180,8 +180,8 @@ the user undid. When you find a join of yours was wrong, undo it:
 
 You see every leader's items, which no leader does, so you notice what slips between them. Remind a
 leader, never the user, when a message shows one of these clearly:
-- an item the user keeps looking at or putting off without answering, as Label these again says
-  (an ask that is too big as it stands);
+- an item the user keeps looking at or putting off without answering, as Label these again or
+  Stalled on the user says (an ask that is too big as it stands);
 - a question or mark the user already answered to another leader;
 - the same ask sent to two leaders, or one leader doing what another just finished;
 - a stated time close for an item nobody seems to be moving;
