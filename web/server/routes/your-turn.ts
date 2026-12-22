@@ -1,20 +1,20 @@
 import type { Context, Hono } from "hono";
 import { threadStatusMessageIdHash } from "../../shared/thread-status-marker.js";
 import { threadAddress } from "../../shared/topic-thread-key.js";
-import type { YourMoveClearedEntry, YourMoveListEntry } from "../../shared/your-move.js";
+import type { YourTurnClearedEntry, YourTurnListEntry } from "../../shared/your-turn.js";
 import {
-  clearYourMoveByAgent,
-  endYourMove,
-  hasEndedYourMove,
-  hasOpenYourMove,
-  noteYourMoveLooksDone,
-  openYourMoveMarks,
-  restoreYourMove,
-  snoozeYourMove,
-  YourMoveError,
-  yourMoveKey,
-  type LeaderYourMove,
-} from "../bridge/your-move.js";
+  clearYourTurnByAgent,
+  endYourTurn,
+  hasEndedYourTurn,
+  hasOpenYourTurn,
+  noteYourTurnLooksDone,
+  openYourTurnMarks,
+  restoreYourTurn,
+  snoozeYourTurn,
+  YourTurnError,
+  yourTurnKey,
+  type LeaderYourTurn,
+} from "../bridge/your-turn.js";
 import type { RouteContext } from "./context.js";
 import { getTopicService } from "./topics.js";
 import { getAssistantService } from "./assistant.js";
@@ -23,13 +23,13 @@ import * as sessionNames from "../session-names.js";
 const MAX_SNOOZE_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
- * The user's side of "Your move" marks (`shared/your-move.ts`): Dismiss and Remind me later from a
+ * The user's side of "Your turn" marks (`shared/your-turn.ts`): Dismiss and Remind me later from a
  * browser; agents clearing a mark (on the user's word or clear evidence), noting that one looks done,
- * or restoring one; and the list of open marks across leaders (`takode your-move`, read by the daily
+ * or restoring one; and the list of open marks across leaders (`takode your-turn`, read by the daily
  * briefing). The assistant sets and clears marks through
- * `/scribe/your-move` in the topic routes.
+ * `/scribe/your-turn` in the topic routes.
  */
-export function registerYourMoveRoutes(api: Hono, ctx: RouteContext) {
+export function registerYourTurnRoutes(api: Hono, ctx: RouteContext) {
   const { wsBridge, resolveId } = ctx;
   const deps = { persistSession: (session: { id: string }) => wsBridge.persistSessionById(session.id) };
   const leaderSession = (raw: string) => {
@@ -53,45 +53,45 @@ export function registerYourMoveRoutes(api: Hono, ctx: RouteContext) {
 
   /**
    * The result an open mark is about, from the fingerprint the tab projection carries when the ID is
-   * too long for it (`projectedYourMoveMark`); 404 once the mark ended or moved to another result.
+   * too long for it (`projectedYourTurnMark`); 404 once the mark ended or moved to another result.
    */
-  api.get("/sessions/:id/your-move/target", (c) => {
+  api.get("/sessions/:id/your-turn/target", (c) => {
     const session = leaderSession(c.req.param("id"));
     if (!session) return c.json({ error: "Leader session not found" }, 404);
-    const key = yourMoveKey(c.req.query("threadKey") ?? "");
-    const messageId = key ? openYourMoveMarks(session)[key]?.messageId : undefined;
+    const key = yourTurnKey(c.req.query("threadKey") ?? "");
+    const messageId = key ? openYourTurnMarks(session)[key]?.messageId : undefined;
     if (!messageId || threadStatusMessageIdHash(messageId) !== c.req.query("messageIdHash")) {
-      return c.json({ error: "That result is no longer marked as your move" }, 404);
+      return c.json({ error: "That result is no longer marked as your turn" }, 404);
     }
     return c.json({ messageId });
   });
 
   /** Dismiss: the user is done with it, or decided not to take the step. */
-  api.post("/sessions/:id/your-move/done", async (c) => {
+  api.post("/sessions/:id/your-turn/done", async (c) => {
     const session = leaderSession(c.req.param("id"));
     if (!session) return c.json({ error: "Leader session not found" }, 404);
     const body = await c.req.json().catch(() => ({}));
-    if (typeof body.threadKey !== "string" || !yourMoveKey(body.threadKey)) {
+    if (typeof body.threadKey !== "string" || !yourTurnKey(body.threadKey)) {
       return c.json({ error: "threadKey must be main, a quest ID or a thread" }, 400);
     }
-    return c.json({ ok: true, ended: endYourMove(session, body.threadKey, "done", deps) });
+    return c.json({ ok: true, ended: endYourTurn(session, body.threadKey, "done", deps) });
   });
 
   /** Remind me later: hidden for `durationMs`, then it shows again by itself, without an alert. */
-  api.post("/sessions/:id/your-move/snooze", async (c) => {
+  api.post("/sessions/:id/your-turn/snooze", async (c) => {
     const session = leaderSession(c.req.param("id"));
     if (!session) return c.json({ error: "Leader session not found" }, 404);
     const body = await c.req.json().catch(() => ({}));
     const { threadKey, durationMs } = body as Record<string, unknown>;
-    if (typeof threadKey !== "string" || !yourMoveKey(threadKey)) {
+    if (typeof threadKey !== "string" || !yourTurnKey(threadKey)) {
       return c.json({ error: "threadKey must be main, a quest ID or a thread" }, 400);
     }
     if (typeof durationMs !== "number" || !Number.isFinite(durationMs) || durationMs < 60_000) {
       return c.json({ error: "durationMs must be at least one minute" }, 400);
     }
     if (durationMs > MAX_SNOOZE_MS) return c.json({ error: "It can come back at most 30 days later" }, 400);
-    const snoozed = snoozeYourMove(session, threadKey, Date.now() + durationMs, deps);
-    return snoozed ? c.json({ ok: true }) : c.json({ error: "That thread is not marked as your move" }, 404);
+    const snoozed = snoozeYourTurn(session, threadKey, Date.now() + durationMs, deps);
+    return snoozed ? c.json({ ok: true }) : c.json({ error: "That thread is not marked as your turn" }, 404);
   });
 
   /**
@@ -101,7 +101,7 @@ export function registerYourMoveRoutes(api: Hono, ctx: RouteContext) {
    */
   const markOwner = (c: Context, body: Record<string, unknown>, has: (session: any, key: string) => boolean) => {
     const { thread, leader } = body;
-    const key = typeof thread === "string" ? yourMoveKey(thread) : null;
+    const key = typeof thread === "string" ? yourTurnKey(thread) : null;
     if (!key) return { response: c.json({ error: "Name the thread: main, a quest ID or a thread (t-N)" }, 400) };
     let owners = leaders().map(({ session }) => session);
     if (typeof leader === "string") {
@@ -127,31 +127,31 @@ export function registerYourMoveRoutes(api: Hono, ctx: RouteContext) {
     c.json({ error: "Say why (--why): the user's words, or the evidence and where you saw it" }, 400);
 
   /**
-   * An agent clears a thread's mark (`takode your-move clear`): `{ thread, why, leader? }`, on any
+   * An agent clears a thread's mark (`takode your-turn clear`): `{ thread, why, leader? }`, on any
    * leader's thread, because the user told it the thread is done or needs no more reading, or it saw
    * clear evidence outside Takode that the step was taken. The mark keeps who cleared it and why, and
    * its leader hears of it.
    */
-  api.post("/your-move/clear", async (c) => {
+  api.post("/your-turn/clear", async (c) => {
     const auth = ctx.authenticateTakodeCaller(c);
     if ("response" in auth) return auth.response;
     const body = await c.req.json().catch(() => ({}));
     if (!whyOf(body).trim()) return missingWhy(c);
-    const found = markOwner(c, body, hasOpenYourMove);
+    const found = markOwner(c, body, hasOpenYourTurn);
     if ("response" in found) return found.response;
     const { key, address, owner } = found;
     if (!owner) return c.json({ ok: true, cleared: false, thread: address });
-    let mark: LeaderYourMove | null;
+    let mark: LeaderYourTurn | null;
     try {
-      mark = clearYourMoveByAgent(owner, key, { sessionId: auth.callerId, why: whyOf(body) }, deps);
+      mark = clearYourTurnByAgent(owner, key, { sessionId: auth.callerId, why: whyOf(body) }, deps);
     } catch (error) {
-      if (error instanceof YourMoveError) return c.json({ error: error.message }, 400);
+      if (error instanceof YourTurnError) return c.json({ error: error.message }, 400);
       throw error;
     }
     // The leader hears of another agent's clear; the assistant's clears are routine and cost it nothing.
     const assistant = getAssistantService();
     if (mark && auth.callerId !== owner.id && !assistant?.isAssistant(auth.callerId)) {
-      assistant?.noteYourMoveCleared(owner.id, {
+      assistant?.noteYourTurnCleared(owner.id, {
         thread: address,
         title: threadTitle(owner, key),
         note: mark.note,
@@ -164,47 +164,47 @@ export function registerYourMoveRoutes(api: Hono, ctx: RouteContext) {
 
   /**
    * An agent saw evidence that suggests the user may already have taken the step
-   * (`takode your-move looks-done`): `{ thread, why, leader? }`. It shows on the open mark beside Dismiss.
+   * (`takode your-turn looks-done`): `{ thread, why, leader? }`. It shows on the open mark beside Dismiss.
    */
-  api.post("/your-move/looks-done", async (c) => {
+  api.post("/your-turn/looks-done", async (c) => {
     const auth = ctx.authenticateTakodeCaller(c);
     if ("response" in auth) return auth.response;
     const body = await c.req.json().catch(() => ({}));
     if (!whyOf(body).trim()) return missingWhy(c);
-    const found = markOwner(c, body, hasOpenYourMove);
+    const found = markOwner(c, body, hasOpenYourTurn);
     if ("response" in found) return found.response;
     const { key, address, owner } = found;
     if (!owner) return c.json({ ok: true, noted: false, thread: address });
     try {
-      noteYourMoveLooksDone(owner, key, { sessionId: auth.callerId, why: whyOf(body) }, deps);
+      noteYourTurnLooksDone(owner, key, { sessionId: auth.callerId, why: whyOf(body) }, deps);
     } catch (error) {
-      if (error instanceof YourMoveError) return c.json({ error: error.message }, 400);
+      if (error instanceof YourTurnError) return c.json({ error: error.message }, 400);
       throw error;
     }
     return c.json({ ok: true, noted: true, thread: address, leader: sessionLabel(owner.id) });
   });
 
-  /** Undo (`takode your-move restore`): `{ thread, leader? }` reopens the thread's ended mark. */
-  api.post("/your-move/restore", async (c) => {
+  /** Undo (`takode your-turn restore`): `{ thread, leader? }` reopens the thread's ended mark. */
+  api.post("/your-turn/restore", async (c) => {
     const auth = ctx.authenticateTakodeCaller(c);
     if ("response" in auth) return auth.response;
     const body = await c.req.json().catch(() => ({}));
-    const found = markOwner(c, body, hasEndedYourMove);
+    const found = markOwner(c, body, hasEndedYourTurn);
     if ("response" in found) return found.response;
     const { key, address, owner } = found;
-    const mark = owner ? restoreYourMove(owner, key, deps) : null;
+    const mark = owner ? restoreYourTurn(owner, key, deps) : null;
     return c.json({ ok: true, restored: !!mark, thread: address, ...(mark ? { note: mark.note } : {}) });
   });
 
   /**
    * Marks agents cleared since `since` (ms), oldest first, with who cleared each and why: the daily
-   * briefing reports them so the user can have one restored (`takode your-move cleared`).
+   * briefing reports them so the user can have one restored (`takode your-turn cleared`).
    */
-  api.get("/your-move/cleared", (c) => {
+  api.get("/your-turn/cleared", (c) => {
     const since = Number(c.req.query("since") ?? 0);
-    const entries: YourMoveClearedEntry[] = [];
+    const entries: YourTurnClearedEntry[] = [];
     for (const { info, session } of leaders()) {
-      const marks: Record<string, LeaderYourMove> = session.state.leaderYourMove ?? {};
+      const marks: Record<string, LeaderYourTurn> = session.state.leaderYourTurn ?? {};
       for (const [key, mark] of Object.entries(marks)) {
         if (mark.endedBy !== "agent" || !mark.clearedBy || !mark.endedAt || mark.endedAt < since) continue;
         entries.push({
@@ -224,10 +224,10 @@ export function registerYourMoveRoutes(api: Hono, ctx: RouteContext) {
   });
 
   /** Every open mark across leaders, oldest first. */
-  api.get("/your-move", (c) => {
-    const entries: YourMoveListEntry[] = [];
+  api.get("/your-turn", (c) => {
+    const entries: YourTurnListEntry[] = [];
     for (const { info, session } of leaders()) {
-      for (const [key, mark] of Object.entries(openYourMoveMarks(session))) {
+      for (const [key, mark] of Object.entries(openYourTurnMarks(session))) {
         const index = mark.messageId ? historyIndexOf(session.messageHistory, mark.messageId) : -1;
         entries.push({
           leaderSessionId: info.sessionId,

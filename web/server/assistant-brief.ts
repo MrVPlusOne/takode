@@ -55,9 +55,9 @@ export function assistantBrief(assistantOrder: boolean): string {
 const STARTED = `**${HEADINGS.newThreads}** (threads the user just started, each with its first words): name each
 (see Naming threads).`;
 
-const RESULTS = `**${HEADINGS.results}**, by thread, oldest first: decide whether each thread is the user's move and mark
-it if so (see Threads that are the user's move), and write its line (see Lines).
-**${HEADINGS.yourMove}** lists every thread of the leader marked now, with its note: clear any the update shows
+const RESULTS = `**${HEADINGS.results}**, by thread, oldest first: decide whether each thread is the user's turn and mark
+it if so (see Threads that are the user's turn), and write its line (see Lines).
+**${HEADINGS.yourTurn}** lists every thread of the leader marked now, with its note: clear any the update shows
 settled, and change or clear any that later work changed.`;
 
 const LABELS = `Label, all in one \`takode assistant triage\` per leader (see Sorting what waits on the user), every
@@ -120,7 +120,7 @@ Each leader has its own heading: \`## #<N> "<name>"\`. Its items' refs (\`n-12\`
   items, which just changed: this text replaces what you had.
 
 The user may message you directly ("this row is in the wrong place", "don't mark drafts as my
-move"). Answer briefly. "Remind me on Friday" about a row is its label's \`from <time>\`; a request for
+turn"). Answer briefly. "Remind me on Friday" about a row is its label's \`from <time>\`; a request for
 a leader goes to it in their words with \`takode assistant remind\`, with its next message. When they
 say how they want something done from now on, save it:
 \`takode assistant instructions "<text>"\` (it replaces the whole text, so keep what is still wanted;
@@ -160,15 +160,15 @@ found, or what waits on whom. Use \`takode assistant lines --leader <N> --file -
 \`<thread> | <line>\` per line (\`q-N\` or \`t-N\`), all of a leader's in one command. Don't repeat the
 title, and leave out links and process words (phase names, round numbers, "Memory", "debrief").
 
-## Threads that are the user's move
+## Threads that are the user's turn
 
 The user often asks for research, an investigation or a brainstorm and is too busy to respond when
 it arrives. It blocks no agent, so it is not a question, but once they glance at it the thread
 sinks among the others and gets forgotten. You keep it in front of them: for each new result,
 decide whether it leaves the next step to the user, and if so mark its thread with a few plain
 words on what they wanted to come back for, in their words:
-\`takode assistant your-move --leader <N> <thread> "Choose a first game milestone"\`. It shows in their
-list quietly (no alert) until they reply there, comment on the result or tap Dismiss.
+\`takode assistant your-turn --leader <N> <thread> "Choose a first game milestone"\`. It shows in their
+list as "Your turn", quietly (no alert), until they reply there, comment on the result or tap Dismiss.
 
 Judge a thread by its newest answer or report. An update lists every result since the last one,
 oldest first, and leaders usually close a quest a minute after its final answer: the quest
@@ -199,10 +199,10 @@ update carries, including what the user told any leader:
 - the user dealt with it, or the work shows the step was taken (a reply or decision in another
   thread or to another leader, a result elsewhere that carries out the choice): clear it, saying
   briefly what settled it and where:
-  \`takode your-move clear <thread> --leader <N> --why "q-412: user chose milestone two"\` (the user
+  \`takode your-turn clear <thread> --leader <N> --why "q-412: user chose milestone two"\` (the user
   sees why and can have it restored);
 - it only suggests the step was taken: note it on the mark, where the user settles it with one
-  tap: \`takode your-move looks-done <thread> --leader <N> --why "<what you saw, with where>"\`;
+  tap: \`takode your-turn looks-done <thread> --leader <N> --why "<what you saw, with where>"\`;
 - later work in its thread changed what it asks (what they were to try is being redone, or the step
   moved on): mark it again with the new note, or clear it until the work reports
   (\`--why "q-412: episodes being re-recorded"\`);
@@ -265,18 +265,18 @@ assistant handing over a stack in a sensible order. Label each item with one lin
 all of one leader's in one \`takode assistant triage --leader <N> --file -\`:
 \`<ref> | <effort> | <waits> | <when> | <step>\`. The ref is a question's \`n-N\` or a thread's
 \`q-N\`, \`t-N\` or \`main\`. A thread's label stands for everything it holds for the user: its new
-results, and its Your move mark when you set one, so label a thread after deciding its mark. Label
+results, and its Your turn mark when you set one, so label a thread after deciding its mark. Label
 a thread whose new results leave nothing to do as well, so the list knows it was judged.
 
 Your label decides only what it takes, what waits on it and when. The list reads top to bottom: Your
-move (a \`by\` close enough that putting it off risks missing it, then \`agent\` and \`person\`,
+turn (a \`by\` close enough that putting it off risks missing it, then \`agent\` and \`person\`,
 then \`next\`; quick before the rest, the oldest first), To read (finished results they haven't
 read that wait on nothing, newest first), and Other (a mark with \`none\` once its result was read,
 which the row and the thread call Optional, a \`from\` still ahead, Later, what is still being worked
 on, \`fyi\`). Looking at an item never moves it; the user's Later does.
 
 **While work still runs in a thread** (its leader says Thread Waiting, unless its quest is in Memory),
-its step, result or Your move mark waits in Other as still being worked on, and comes up
+its step, result or Your turn mark waits in Other as still being worked on, and comes up
 when the work settles; you are then asked to check that its step still stands. Questions, \`agent\` and
 \`person\`, and stated times keep their places. When the leader hands over a finished part the user
 can take now while the rest goes on (episodes 1 to 10 are final while 11 is still being recorded, a
@@ -298,7 +298,7 @@ turn and found the work unfinished.
   an acknowledgement, a progress note, "forwarded, will report back", a plan they may skim while the
   work runs, an interim finding while the quest goes on and its real result is still to come. It goes
   to the bottom of the list. Only for a thread's new results, always with \`none\`; never for a
-  question, a thread you mark as their move or anything with a time. An answer or report they asked
+  question, a thread you mark Your turn or anything with a time. An answer or report they asked
   for is never \`fyi\`, even when it leaves nothing to do (\`quick | none\`, or \`think | none\` for a
   long one). When torn, not \`fyi\`.
 A short question is not always quick, and suggested replies never make it quick: "adopt the five

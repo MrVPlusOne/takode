@@ -21,7 +21,7 @@ import { REVIEW_HELP } from "./takode-review.js";
 import { VISUAL_HELP } from "./takode-visual.js";
 import { ARTIFACT_HELP } from "./takode-artifact.js";
 import { ASSISTANT_HELP } from "./takode-assistant.js";
-import { YOUR_MOVE_HELP } from "./takode-your-move.js";
+import { YOUR_TURN_HELP } from "./takode-your-turn.js";
 import { ATTENTION_HELP } from "./takode-attention.js";
 import { NOTIFY_HELP } from "./takode-notify-command.js";
 import { QUIET_HELP, USER_HELP } from "./takode-user-command.js";
@@ -572,8 +572,8 @@ export function printCommandHelp(command: string, argv: string[]): boolean {
     case "assistant":
       console.log(ASSISTANT_HELP);
       return true;
-    case "your-move":
-      console.log(YOUR_MOVE_HELP);
+    case "your-turn":
+      console.log(YOUR_TURN_HELP);
       return true;
     case "user":
       console.log(USER_HELP);
@@ -868,7 +868,7 @@ Commands:
   visual        Preview a visual block at phone and desktop size before publishing it
   artifact      List and read saved artifacts (drafts, reports, figures, visuals, reviews) and their versions
   assistant     The assistant that keeps the Threads list in order: status, instructions, pause
-  your-move     Threads whose next step is the user's, across leaders; clear one once it's settled, list cleared ones
+  your-turn     Threads whose next step is the user's, across leaders; clear one once it's settled, list cleared ones
   attention     Everything waiting on the user, in the assistant order of their Needs attention list
   user          Whether the user is around (status), and an absence they announced (away, back)
   quiet         Quiet mode: silence every Takode sound on every device for a while

@@ -183,7 +183,7 @@ describe("reminders in Notify Me", () => {
 
   it("brings a plain thread back like Main: shown while its reminder waits, gone once acknowledged", () => {
     // Plain threads (`topic:<handle>`) have no tab and can't be tracked, but Remind me later works on
-    // them too (a Your move put off with an unread result there). Their due reminder used to be
+    // them too (a Your turn put off with an unread result there). Their due reminder used to be
     // dropped from the projection, so it never came back.
     const session = fixture();
     expect(recordReminderResult(session, "topic:8df94bcb", "Reminder: Scanner", 5)).toBe(true);

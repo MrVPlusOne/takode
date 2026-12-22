@@ -5,7 +5,7 @@
  */
 import { notificationThread } from "./attention-list.js";
 import { putOffAttentionItem } from "./bridge/attention-triage.js";
-import { hasOpenYourMove, yourMoveKey } from "./bridge/your-move.js";
+import { hasOpenYourTurn, yourTurnKey } from "./bridge/your-turn.js";
 import type { SessionNotification } from "./session-types.js";
 import type { AttentionTriage } from "../shared/attention-triage.js";
 
@@ -14,11 +14,11 @@ type SessionLike = any;
 /**
  * The refs a leader's `ref` stands for: a question's notification ID stands for itself; a thread for
  * the whole thread, its open questions (which hold its place in the list while open) and the thread
- * itself when anything else waits there (unread results, a watched result, Your move). None when
+ * itself when anything else waits there (unread results, a watched result, Your turn). None when
  * nothing waits there.
  */
 export function attentionPlaceRefs(session: SessionLike, ref: string): string[] {
-  const thread = yourMoveKey(ref);
+  const thread = yourTurnKey(ref);
   if (!thread) return [ref];
   const open = ((session.notifications ?? []) as SessionNotification[]).filter(
     (n) => !n.done && notificationThread(n) === thread,
@@ -26,7 +26,7 @@ export function attentionPlaceRefs(session: SessionLike, ref: string): string[] 
   const questions = open.filter((n) => n.category === "needs-input" && !n.muted).map((n) => n.id);
   const waits =
     open.some((n) => n.category === "review") ||
-    hasOpenYourMove(session, thread) ||
+    hasOpenYourTurn(session, thread) ||
     !!session.state?.threadMonitoring?.threads?.[thread]?.pending;
   return [...questions, ...(waits ? [thread] : [])];
 }

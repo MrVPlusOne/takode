@@ -10,7 +10,7 @@ import { useStore } from "../store.js";
 import { AttentionLaterControl, useAskLook } from "./AttentionLaterControl.js";
 
 /**
- * Not now and Bring back where the user decides about an ask (its question card, its Your move
+ * Not now and Bring back where the user decides about an ask (its question card, its Your turn
  * chip), and the look recorded once they leave it (its row then shows Later in plain sight).
  */
 

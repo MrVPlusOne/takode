@@ -65,7 +65,7 @@ const QUESTS: PrimaryThreadChip[] = [
   // A finished pilot whose next step is the user's: the Idle list and Home show the assistant's note.
   questTab("q-9468", "Lean proof repair pilot", null, {
     updatedAt: NOW - 90 * MINUTE,
-    yourMove: { note: "Decide whether to scale the repair pilot up", setAt: NOW - 80 * MINUTE },
+    yourTurn: { note: "Decide whether to scale the repair pilot up", setAt: NOW - 80 * MINUTE },
   }),
 ];
 
@@ -178,7 +178,7 @@ export function PlaygroundThreadTabGroupsSection() {
     <PlaygroundSectionGroup groupId="interactive">
       <Section
         title="Thread Tab Groups"
-        description="A leader's navigation, phones and desktop alike: the status row under the top bar lists Home, then the leader's threads (quest threads and its other threads alike) by what they need: Needs you, Unread, In progress and Idle (In progress only while work goes on: a running quest, or the thread the leader is answering in). A group of one opens its thread; a larger group opens its list. A thread the assistant marked as the user's move shows its note under its row in the lists and on Home. The strip names the thread on screen with its topic tag, which opens the topic's page. Home lists the same threads as the Threads list, for this leader alone."
+        description="A leader's navigation, phones and desktop alike: the status row under the top bar lists Home, then the leader's threads (quest threads and its other threads alike) by what they need: Needs you, Unread, In progress and Idle (In progress only while work goes on: a running quest, or the thread the leader is answering in). A group of one opens its thread; a larger group opens its list. A thread the assistant marked as the user's turn shows its note under its row in the lists and on Home. The strip names the thread on screen with its topic tag, which opens the topic's page. Home lists the same threads as the Threads list, for this leader alone."
       >
         <div className="space-y-4">
           <Card label="Phone">

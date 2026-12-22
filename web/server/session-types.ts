@@ -1736,8 +1736,8 @@ export interface SessionState extends BackendSessionState {
   leaderThreadStatuses?: Record<string, LeaderThreadStatus>;
   /** "Remind me later" wake times keyed by normalized thread key; browsers get them through the tab projection. */
   leaderThreadReminders?: Record<string, import("./bridge/thread-reminders.js").LeaderThreadReminder>;
-  /** "Your move" marks by thread key, ended ones kept a while; browsers get the open ones through the tab projection. */
-  leaderYourMove?: Record<string, import("./bridge/your-move.js").LeaderYourMove>;
+  /** "Your turn" marks by thread key, ended ones kept a while; browsers get the open ones through the tab projection. */
+  leaderYourTurn?: Record<string, import("./bridge/your-turn.js").LeaderYourTurn>;
   /**
    * The assistant's labels and the user's Not now on the leader's open questions (by notification ID)
    * and threads (by conversation key); browsers get them through the tab projection.
@@ -1753,7 +1753,7 @@ type BrowserSessionInternalAlias =
   | "leaderOpenThreadTabs"
   | "leaderThreadStatuses"
   | "leaderThreadReminders"
-  | "leaderYourMove"
+  | "leaderYourTurn"
   | "leaderTriage"
   | "leaderWaitReminders"
   | "threadMonitoring"
@@ -1770,7 +1770,7 @@ export function projectBrowserSessionState<T extends Partial<SessionState>>(
     leaderOpenThreadTabs: _leaderOpenThreadTabs,
     leaderThreadStatuses: _leaderThreadStatuses,
     leaderThreadReminders: _leaderThreadReminders,
-    leaderYourMove: _leaderYourMove,
+    leaderYourTurn: _leaderYourTurn,
     leaderTriage: _leaderTriage,
     leaderWaitReminders: _leaderWaitReminders,
     threadMonitoring: _threadMonitoring,

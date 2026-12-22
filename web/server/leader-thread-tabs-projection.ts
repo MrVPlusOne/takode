@@ -57,10 +57,10 @@ import {
 import { isCanonicalLeaderUserMessageId } from "../shared/leader-user-message-id.js";
 import { isRootAgentHistoryMessage } from "./root-agent-feed-message.js";
 import { isActualHumanUserMessage } from "./user-message-classification.js";
-import { openYourMoveMarks } from "./bridge/your-move.js";
+import { openYourTurnMarks } from "./bridge/your-turn.js";
 import { projectedAttentionTriage, waitingTriageRefs } from "./bridge/attention-triage.js";
 import type { AttentionTriage } from "../shared/attention-triage.js";
-import { projectedYourMoveMark } from "../shared/your-move.js";
+import { projectedYourTurnMark } from "../shared/your-turn.js";
 import { isReminderOnlyThreadKey } from "../shared/thread-monitoring.js";
 import { SYNCED_PROJECTION_DESCRIPTORS } from "../shared/synced-projection-registry.js";
 import { jsonUtf8ByteLength } from "../shared/synced-projection-codec.js";
@@ -1061,8 +1061,8 @@ export function buildLeaderThreadTabsProjectionValue(
       .filter((key) => /^q-\d+:/.test(key))
       .slice(0, LEADER_THREAD_TABS_PROJECTION_MAX_TABS),
     threadReminders: projectThreadReminders(session),
-    yourMove: Object.fromEntries(
-      Object.entries(openYourMoveMarks(session)).map(([key, mark]) => [key, projectedYourMoveMark(mark)]),
+    yourTurn: Object.fromEntries(
+      Object.entries(openYourTurnMarks(session)).map(([key, mark]) => [key, projectedYourTurnMark(mark)]),
     ),
     userInteractionAt: projectUserInteractionTimes(session, tabs, options.getQuestSource),
     triage: projectedAttentionTriage(session),
@@ -1072,12 +1072,12 @@ export function buildLeaderThreadTabsProjectionValue(
 }
 
 /** The optional per-thread maps, whose entries can be left out one by one. */
-const OPTIONAL_ENTRY_FIELDS = ["yourMove", "threadReminders", "userInteractionAt", "triage"] as const;
+const OPTIONAL_ENTRY_FIELDS = ["yourTurn", "threadReminders", "userInteractionAt", "triage"] as const;
 
 /**
  * The value with any optional entry the browsers' check refuses left out. Browsers drop a value that
  * fails their check whole, which empties the leader's status row and Home; a long Codex result ID in
- * a Your move mark once did. Building within the check's bounds is the rule, and this is the net for
+ * a Your turn mark once did. Building within the check's bounds is the rule, and this is the net for
  * whatever slips past it, with a warning so it gets fixed.
  */
 function withoutInvalidOptionalEntries(

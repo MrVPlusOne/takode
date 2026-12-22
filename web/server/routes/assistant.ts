@@ -1,5 +1,5 @@
 import { Hono, type Context } from "hono";
-import { setYourMove, YourMoveError } from "../bridge/your-move.js";
+import { setYourTurn, YourTurnError } from "../bridge/your-turn.js";
 import { labelArrivedAt, labelAttentionItems } from "../bridge/attention-triage.js";
 import { recordLabelLatency } from "../assistant-label-latency.js";
 import {
@@ -51,7 +51,7 @@ const LINE_MAX = 140;
 
 /**
  * The assistant's API (`takode assistant`): the assistant writes the Threads list's rows (names,
- * lines, labels, Your move marks), joins threads and reminds leaders; leaders and the user read its
+ * lines, labels, Your turn marks), joins threads and reminds leaders; leaders and the user read its
  * status, set its instructions and pause it. Every write about a leader's items names the leader
  * (`leader`), since refs such as `n-12` or `main` belong to one leader.
  */
@@ -178,22 +178,22 @@ export function createAssistantRoutes(ctx: RouteContext, service: () => Assistan
     }),
   );
 
-  /** Marks one of a leader's threads as the user's move: `{ leader, thread, note }`. */
-  api.post("/assistant/your-move", (c) =>
+  /** Marks one of a leader's threads as the user's turn: `{ leader, thread, note }`. */
+  api.post("/assistant/your-turn", (c) =>
     run(c, async () => {
       const body = await c.req.json().catch(() => ({}));
       const leader = await leaderOf(c, body);
       if (typeof body.thread !== "string") throw new AssistantRouteError("Name the thread.");
       if (typeof body.note !== "string") throw new AssistantRouteError("Say what the user wanted to come back for.");
       try {
-        const mark = setYourMove(
+        const mark = setYourTurn(
           leader,
           { threadKey: body.thread, note: body.note },
           { persistSession: () => ctx.wsBridge.persistSessionById(leader.id) },
         );
         return { thread: body.thread, note: mark.note };
       } catch (error) {
-        if (error instanceof YourMoveError) throw new AssistantRouteError(error.message);
+        if (error instanceof YourTurnError) throw new AssistantRouteError(error.message);
         throw error;
       }
     }),

@@ -62,16 +62,16 @@ describe("startAssistant", () => {
     // The launcher puts them in the assistant's brief, where a compaction can't drop them.
     await assistantBody();
     const store = getAssistantService()!.store;
-    store.setLeaderInstructions("leader", "Drafts to post are my move.");
+    store.setLeaderInstructions("leader", "Drafts to post are my turn.");
     store.setLeaderInstructions("gone", "Never shown.");
     const saved = assistantUserInstructions();
     expect(saved).toEqual({
       general: "Keep my list short.",
-      leaders: [{ leaderNum: 7, text: "Drafts to post are my move." }],
+      leaders: [{ leaderNum: 7, text: "Drafts to post are my turn." }],
     });
     const instructions = buildAssistantInstructions({ assistantOrder: true, userInstructions: saved });
     expect(instructions).toMatch(
-      /\n## User instructions\n[^]*all your work:\*\*\n\nKeep my list short\.\n\n\*\*For #7's items:\*\*\n\nDrafts to post are my move\.\n$/,
+      /\n## User instructions\n[^]*all your work:\*\*\n\nKeep my list short\.\n\n\*\*For #7's items:\*\*\n\nDrafts to post are my turn\.\n$/,
     );
     expect(buildAssistantInstructions({ assistantOrder: true, userInstructions: { leaders: [] } })).not.toContain(
       "\n## User instructions",

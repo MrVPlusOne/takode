@@ -1,17 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  clearYourMoveByAgent,
-  endYourMove,
-  endYourMoveOnUserMessage,
-  noteYourMoveLooksDone,
-  openYourMoveMarks,
-  restoreYourMove,
-  setYourMove,
-  snoozeYourMove,
-  YourMoveError,
-} from "./your-move.js";
+  clearYourTurnByAgent,
+  endYourTurn,
+  endYourTurnOnUserMessage,
+  noteYourTurnLooksDone,
+  openYourTurnMarks,
+  restoreYourTurn,
+  setYourTurn,
+  snoozeYourTurn,
+  YourTurnError,
+} from "./your-turn.js";
+import { restorePersistedSessions } from "./session-registry-controller.js";
 
-// A leader session as the Your move code reads it: state, its unread results and its history.
+// A leader session as the Your turn code reads it: state, its unread results and its history.
 function leader() {
   return {
     id: "leader",
@@ -64,7 +65,7 @@ function userMessage(threadKey: string, timestamp: number, commentsOn: string[] 
 
 const deps = () => ({ persistSession: vi.fn() });
 
-describe("Your move marks", () => {
+describe("Your turn marks", () => {
   it("points a mark at the thread's newest result and keeps it, persisted, for the projection", () => {
     // The Scribe marks q-7 after its report: the mark opens at that report, and browsers get it
     // through the leader tab projection.
@@ -72,9 +73,9 @@ describe("Your move marks", () => {
     const d = deps();
     result(session, "q-7", "m-1", 1_000);
     result(session, "q-7", "m-2", 2_000);
-    setYourMove(session, { threadKey: "Q-7", note: "  Choose a first   game milestone ", now: 3_000 }, d);
+    setYourTurn(session, { threadKey: "Q-7", note: "  Choose a first   game milestone ", now: 3_000 }, d);
     expect(d.persistSession).toHaveBeenCalledWith(session);
-    expect(openYourMoveMarks(session)).toEqual({
+    expect(openYourTurnMarks(session)).toEqual({
       "q-7": { note: "Choose a first game milestone", setAt: 3_000, messageId: "m-2" },
     });
   });
@@ -87,8 +88,8 @@ describe("Your move marks", () => {
     result(session, "q-7", "answer", 1_000);
     result(session, "q-7", "completion", 1_060);
     session.notifications.at(-1)!.unreadReason = "quest-complete";
-    setYourMove(session, { threadKey: "q-7", note: "Decide whether to scale it up", now: 2_000 }, d);
-    expect(openYourMoveMarks(session)["q-7"]).toMatchObject({ messageId: "answer" });
+    setYourTurn(session, { threadKey: "q-7", note: "Decide whether to scale it up", now: 2_000 }, d);
+    expect(openYourTurnMarks(session)["q-7"]).toMatchObject({ messageId: "answer" });
 
     // An answer the user already replied to is settled: the completion after their reply stands alone.
     const replied = leader();
@@ -96,39 +97,39 @@ describe("Your move marks", () => {
     replied.messageHistory.push(userMessage("q-8", 1_030));
     result(replied, "q-8", "completion", 1_060);
     replied.notifications.at(-1)!.unreadReason = "quest-complete";
-    setYourMove(replied, { threadKey: "q-8", note: "Try the build", now: 2_000 }, d);
-    expect(openYourMoveMarks(replied)["q-8"]).toMatchObject({ messageId: "completion" });
+    setYourTurn(replied, { threadKey: "q-8", note: "Try the build", now: 2_000 }, d);
+    expect(openYourTurnMarks(replied)["q-8"]).toMatchObject({ messageId: "completion" });
   });
 
   it("refuses a mark the user already answered, and one on a result they marked Done", () => {
     // The Scribe hears of a result minutes later: a reply in the thread since then means the
-    // user already took their move.
+    // user already took their step.
     const session = leader();
     const d = deps();
     result(session, "q-7", "m-1", 1_000);
     session.messageHistory.push(userMessage("q-7", 1_500));
-    expect(() => setYourMove(session, { threadKey: "q-7", note: "Pick one", now: 2_000 }, d)).toThrow(YourMoveError);
+    expect(() => setYourTurn(session, { threadKey: "q-7", note: "Pick one", now: 2_000 }, d)).toThrow(YourTurnError);
 
     // Done on a result keeps the Scribe from marking that same result again; a newer result may be.
     const other = leader();
     result(other, "q-8", "m-1", 1_000);
-    setYourMove(other, { threadKey: "q-8", note: "Pick one", now: 2_000 }, d);
-    expect(endYourMove(other, "q-8", "done", d, 3_000)).toBe(true);
-    expect(() => setYourMove(other, { threadKey: "q-8", note: "Pick one", now: 4_000 }, d)).toThrow(
+    setYourTurn(other, { threadKey: "q-8", note: "Pick one", now: 2_000 }, d);
+    expect(endYourTurn(other, "q-8", "done", d, 3_000)).toBe(true);
+    expect(() => setYourTurn(other, { threadKey: "q-8", note: "Pick one", now: 4_000 }, d)).toThrow(
       /already dealt with/,
     );
     result(other, "q-8", "m-2", 5_000);
-    setYourMove(other, { threadKey: "q-8", note: "Pick between the two new plans", now: 6_000 }, d);
-    expect(openYourMoveMarks(other)["q-8"]).toMatchObject({ messageId: "m-2", setAt: 6_000 });
+    setYourTurn(other, { threadKey: "q-8", note: "Pick between the two new plans", now: 6_000 }, d);
+    expect(openYourTurnMarks(other)["q-8"]).toMatchObject({ messageId: "m-2", setAt: 6_000 });
   });
 
   it("keeps how long a mark has waited when the Scribe only rewords it", () => {
     const session = leader();
     const d = deps();
     result(session, "q-7", "m-1", 1_000);
-    setYourMove(session, { threadKey: "q-7", note: "Pick one", now: 2_000 }, d);
-    setYourMove(session, { threadKey: "q-7", note: "Choose a first game milestone", now: 9_000 }, d);
-    expect(openYourMoveMarks(session)["q-7"]).toEqual({
+    setYourTurn(session, { threadKey: "q-7", note: "Pick one", now: 2_000 }, d);
+    setYourTurn(session, { threadKey: "q-7", note: "Choose a first game milestone", now: 9_000 }, d);
+    expect(openYourTurnMarks(session)["q-7"]).toEqual({
       note: "Choose a first game milestone",
       setAt: 2_000,
       messageId: "m-1",
@@ -140,40 +141,40 @@ describe("Your move marks", () => {
     const d = deps();
     result(session, "q-7", "m-7", 1_000);
     result(session, "q-8", "m-8", 1_000);
-    setYourMove(session, { threadKey: "q-7", note: "Pick a milestone", now: 2_000 }, d);
-    setYourMove(session, { threadKey: "q-8", note: "Adopt the changes?", now: 2_000 }, d);
+    setYourTurn(session, { threadKey: "q-7", note: "Pick a milestone", now: 2_000 }, d);
+    setYourTurn(session, { threadKey: "q-8", note: "Adopt the changes?", now: 2_000 }, d);
 
     // Reading changes nothing; a message elsewhere without a comment leaves both open.
-    expect(endYourMoveOnUserMessage(session, userMessage("q-9", 3_000), d)).toBe(0);
+    expect(endYourTurnOnUserMessage(session, userMessage("q-9", 3_000), d)).toBe(0);
     // A comment on q-8's report, sent from q-9, ends q-8's mark (the user responded to it).
-    expect(endYourMoveOnUserMessage(session, userMessage("q-9", 4_000, ["m-8"]), d)).toBe(1);
-    expect(Object.keys(openYourMoveMarks(session))).toEqual(["q-7"]);
+    expect(endYourTurnOnUserMessage(session, userMessage("q-9", 4_000, ["m-8"]), d)).toBe(1);
+    expect(Object.keys(openYourTurnMarks(session))).toEqual(["q-7"]);
     // A reply in q-7 ends its mark.
-    expect(endYourMoveOnUserMessage(session, userMessage("q-7", 5_000), d)).toBe(1);
-    expect(openYourMoveMarks(session)).toEqual({});
-    expect(session.state.leaderYourMove["q-7"]).toMatchObject({ endedAt: 5_000, endedBy: "reply" });
-    expect(session.state.leaderYourMove["q-8"]).toMatchObject({ endedBy: "comment" });
+    expect(endYourTurnOnUserMessage(session, userMessage("q-7", 5_000), d)).toBe(1);
+    expect(openYourTurnMarks(session)).toEqual({});
+    expect(session.state.leaderYourTurn["q-7"]).toMatchObject({ endedAt: 5_000, endedBy: "reply" });
+    expect(session.state.leaderYourTurn["q-8"]).toMatchObject({ endedBy: "comment" });
   });
 
   it("works for plain threads, not only quests", () => {
     const session = leader();
     const d = deps();
     result(session, "topic:8df94bcb", "m-1", 1_000);
-    setYourMove(session, { threadKey: "topic:8df94bcb", note: "Decide whether to buy the scanner", now: 2_000 }, d);
-    expect(Object.keys(openYourMoveMarks(session))).toEqual(["topic:8df94bcb"]);
-    expect(endYourMoveOnUserMessage(session, userMessage("topic:8df94bcb", 3_000), d)).toBe(1);
+    setYourTurn(session, { threadKey: "topic:8df94bcb", note: "Decide whether to buy the scanner", now: 2_000 }, d);
+    expect(Object.keys(openYourTurnMarks(session))).toEqual(["topic:8df94bcb"]);
+    expect(endYourTurnOnUserMessage(session, userMessage("topic:8df94bcb", 3_000), d)).toBe(1);
   });
 
   it("snoozes a mark, which then still shows to the projection with its time, and ends it on Done", () => {
     const session = leader();
     const d = deps();
     result(session, "q-7", "m-1", 1_000);
-    setYourMove(session, { threadKey: "q-7", note: "Pick one", now: 2_000 }, d);
-    expect(snoozeYourMove(session, "q-7", 50_000, d)).toBe(true);
-    expect(openYourMoveMarks(session)["q-7"]).toMatchObject({ snoozedUntil: 50_000 });
-    expect(endYourMove(session, "q-7", "done", d)).toBe(true);
-    expect(endYourMove(session, "q-7", "done", d)).toBe(false);
-    expect(snoozeYourMove(session, "q-7", 60_000, d)).toBe(false);
+    setYourTurn(session, { threadKey: "q-7", note: "Pick one", now: 2_000 }, d);
+    expect(snoozeYourTurn(session, "q-7", 50_000, d)).toBe(true);
+    expect(openYourTurnMarks(session)["q-7"]).toMatchObject({ snoozedUntil: 50_000 });
+    expect(endYourTurn(session, "q-7", "done", d)).toBe(true);
+    expect(endYourTurn(session, "q-7", "done", d)).toBe(false);
+    expect(snoozeYourTurn(session, "q-7", 60_000, d)).toBe(false);
   });
 
   it("refuses a mark while a question in the thread waits for the user", () => {
@@ -184,30 +185,30 @@ describe("Your move marks", () => {
     const d = deps();
     result(session, "q-7", "m-1", 1_000);
     session.notifications.push({ id: "q1", category: "needs-input", questId: "q-7", threadKey: "q-7", done: false });
-    expect(() => setYourMove(session, { threadKey: "q-7", note: "Log in", now: 2_000 }, d)).toThrow(/question/);
+    expect(() => setYourTurn(session, { threadKey: "q-7", note: "Log in", now: 2_000 }, d)).toThrow(/question/);
     session.notifications.at(-1).muted = true;
-    expect(setYourMove(session, { threadKey: "q-7", note: "Log in", now: 2_000 }, d).note).toBe("Log in");
+    expect(setYourTurn(session, { threadKey: "q-7", note: "Log in", now: 2_000 }, d).note).toBe("Log in");
   });
 
   it("rejects empty or long notes and unknown threads", () => {
     const session = leader();
     const d = deps();
-    expect(() => setYourMove(session, { threadKey: "q-7", note: "  " }, d)).toThrow(YourMoveError);
-    expect(() => setYourMove(session, { threadKey: "q-7", note: "x".repeat(200) }, d)).toThrow(/one short line/);
-    expect(() => setYourMove(session, { threadKey: "nonsense", note: "Pick" }, d)).toThrow(/Unknown thread/);
+    expect(() => setYourTurn(session, { threadKey: "q-7", note: "  " }, d)).toThrow(YourTurnError);
+    expect(() => setYourTurn(session, { threadKey: "q-7", note: "x".repeat(200) }, d)).toThrow(/one short line/);
+    expect(() => setYourTurn(session, { threadKey: "nonsense", note: "Pick" }, d)).toThrow(/Unknown thread/);
   });
   it("clears a snoozed mark on the user's word, and needs their words, briefly", () => {
     // The user told another agent the thread is done: a snoozed mark ends too, keeping who and why.
     const session = leader();
     const d = deps();
     result(session, "q-7", "m-1", 1_000);
-    setYourMove(session, { threadKey: "q-7", note: "Pick one", now: 2_000 }, d);
-    snoozeYourMove(session, "q-7", 9_000, d);
-    expect(() => clearYourMoveByAgent(session, "q-7", { sessionId: "s-2", why: " " }, d)).toThrow(YourMoveError);
-    expect(() => clearYourMoveByAgent(session, "q-7", { sessionId: "s-2", why: "x".repeat(301) }, d)).toThrow(
+    setYourTurn(session, { threadKey: "q-7", note: "Pick one", now: 2_000 }, d);
+    snoozeYourTurn(session, "q-7", 9_000, d);
+    expect(() => clearYourTurnByAgent(session, "q-7", { sessionId: "s-2", why: " " }, d)).toThrow(YourTurnError);
+    expect(() => clearYourTurnByAgent(session, "q-7", { sessionId: "s-2", why: "x".repeat(301) }, d)).toThrow(
       /briefly/,
     );
-    expect(clearYourMoveByAgent(session, "q-7", { sessionId: "s-2", why: "Done with it", now: 3_000 }, d)).toEqual({
+    expect(clearYourTurnByAgent(session, "q-7", { sessionId: "s-2", why: "Done with it", now: 3_000 }, d)).toEqual({
       note: "Pick one",
       setAt: 2_000,
       messageId: "m-1",
@@ -215,7 +216,30 @@ describe("Your move marks", () => {
       endedBy: "agent",
       clearedBy: { sessionId: "s-2", why: "Done with it" },
     });
-    expect(openYourMoveMarks(session)).toEqual({});
-    expect(clearYourMoveByAgent(session, "q-7", { sessionId: "s-2", why: "Done with it" }, d)).toBeNull();
+    expect(openYourTurnMarks(session)).toEqual({});
+    expect(clearYourTurnByAgent(session, "q-7", { sessionId: "s-2", why: "Done with it" }, d)).toBeNull();
+  });
+
+  it("keeps marks saved under their former name when the server restarts", async () => {
+    // Session files written before the rename hold the marks as `leaderYourMove`. Losing them would
+    // silently empty the user's list, so restoring carries them over and drops the old field.
+    const mark = { note: "Pick one", setAt: 2_000, messageId: "m-1" };
+    const persisted = {
+      id: "leader",
+      state: { backend_type: "claude-sdk", cwd: "/repo", leaderYourMove: { "q-7": mark } },
+      messageHistory: [],
+      pendingMessages: [],
+      pendingPermissions: [],
+    };
+    const sessions = new Map<string, any>();
+    await restorePersistedSessions(sessions, [persisted], {
+      recoverToolStartTimesFromHistory: vi.fn(),
+      finalizeRecoveredDisconnectedTerminalTools: vi.fn(),
+      scheduleCodexToolResultWatchdogs: vi.fn(),
+      reconcileRestoredBoardState: vi.fn(async () => {}),
+    });
+    const restored = sessions.get("leader");
+    expect(openYourTurnMarks(restored)).toEqual({ "q-7": mark });
+    expect(restored.state).not.toHaveProperty("leaderYourMove");
   });
 });

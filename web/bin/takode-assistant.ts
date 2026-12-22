@@ -12,7 +12,7 @@ export const ASSISTANT_HELP = `Usage: takode assistant <command> ...
 
 The assistant is one agent for the whole server that keeps the user's Threads list in
 order across every leader (thread names, a line per result, what each item needs from
-the user, Your move marks) and reminds leaders of what slips. Takode sends it what
+the user, Your turn marks) and reminds leaders of what slips. Takode sends it what
 changed by itself. It makes no technical decisions and never acts for the user. To
 talk to it, message it: takode send <its session> "...".
 
@@ -34,7 +34,7 @@ For the assistant (items belong to one leader: --leader <N> names it):
                                                            (ref: a question's n-N, or q-N, t-N, main;
                                                            when: -, a by-time, from <time> [by <time>],
                                                            ready [by <time>])
-  takode assistant your-move --leader <N> <thread> "<note>"
+  takode assistant your-turn --leader <N> <thread> "<note>"
                                                            The thread's newest result leaves the next step
                                                            to the user: mark it, with a few words on what
                                                            they wanted to come back for
@@ -47,7 +47,7 @@ For the assistant (items belong to one leader: --leader <N> names it):
                                                            (a few a day at most; they reach it with its
                                                            next delivery)
 
-Clearing a Your move mark: takode your-move clear <thread> --leader <N> --why "...".`;
+Clearing a Your turn mark: takode your-turn clear <thread> --leader <N> --why "...".`;
 
 /** `takode assistant ...` */
 export async function handleAssistant(base: string, args: string[]): Promise<void> {
@@ -105,12 +105,12 @@ export async function handleAssistant(base: string, args: string[]): Promise<voi
       console.log(`Saved ${saved} line${saved === 1 ? "" : "s"}.`);
       return;
     }
-    case "your-move": {
-      const usage = 'takode assistant your-move --leader <N> <q-N|t-N|main> "<note>"';
+    case "your-turn": {
+      const usage = 'takode assistant your-turn --leader <N> <q-N|t-N|main> "<note>"';
       const thread = need(positionals[0], usage);
       const note = need(positionals[1], usage);
-      await apiPost(base, "/assistant/your-move", { leader: leader(), thread, note });
-      console.log(`Marked ${thread} as the user's move: "${note}".`);
+      await apiPost(base, "/assistant/your-turn", { leader: leader(), thread, note });
+      console.log(`Marked ${thread} as the user's turn: "${note}".`);
       return;
     }
     case "triage": {

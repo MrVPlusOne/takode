@@ -35,8 +35,8 @@ function question(key: string, sessionId: string, questId?: string): NextAttenti
   } as NextAttentionItem;
 }
 
-function yourMove(key: string, sessionId: string, threadKey: string): NextAttentionItem {
-  return { kind: "your-move", key, sessionId, threadKey, label: key, timestamp: 1, mark: {} } as NextAttentionItem;
+function yourTurn(key: string, sessionId: string, threadKey: string): NextAttentionItem {
+  return { kind: "your-turn", key, sessionId, threadKey, label: key, timestamp: 1, mark: {} } as NextAttentionItem;
 }
 
 const tab = (questId: string, ownership: "own" | "other-leader" | null = "own") => ({
@@ -95,11 +95,11 @@ describe("attentionThreadCount", () => {
   });
 
   it("otherwise counts every waiting thread, in the most urgent kind's colour", () => {
-    const queue = [unread("a", "lead", "q-1"), unread("b", "lead", "q-1"), yourMove("m", "second", "q-2")];
+    const queue = [unread("a", "lead", "q-1"), unread("b", "lead", "q-1"), yourTurn("m", "second", "q-2")];
     expect(attentionThreadCount(queue, OWNERS)).toMatchObject({ count: 2, kind: "unread" });
-    expect(attentionThreadCount([yourMove("m", "second", "q-2")], OWNERS)).toMatchObject({
+    expect(attentionThreadCount([yourTurn("m", "second", "q-2")], OWNERS)).toMatchObject({
       count: 1,
-      kind: "your-move",
+      kind: "your-turn",
     });
   });
 

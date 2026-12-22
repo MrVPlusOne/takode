@@ -7,7 +7,7 @@ import { useMemo, useState } from "react";
 import { createPortal } from "./conversation-portal.js";
 import { useShallow } from "zustand/react/shallow";
 import { isTopicViewKey } from "../../shared/topic-thread-key.js";
-import type { YourMoveMark } from "../../shared/your-move.js";
+import type { YourTurnMark } from "../../shared/your-turn.js";
 import { useStore } from "../store.js";
 import {
   currentLeaderThreadStatus,
@@ -141,10 +141,10 @@ export interface PrimaryThreadChip {
   /** A thread that is not a quest's: its current status (quest tabs take theirs from the projection). */
   threadStatus?: LeaderThreadStatus;
   /**
-   * The assistant's open Your move mark, shown or snoozed (`shownYourMove` says whether a row shows it).
+   * The assistant's open Your turn mark, shown or snoozed (`shownYourTurn` says whether a row shows it).
    * Left off while a Remind me later for the thread waits: its reminder carries the note then.
    */
-  yourMove?: YourMoveMark;
+  yourTurn?: YourTurnMark;
 }
 
 function displayThreadTabTitleColor(
@@ -223,7 +223,7 @@ export function useLeaderThreadChips({
   );
   const writingKey = runningRoute?.threadKey ? normalizeThreadKey(runningRoute.threadKey) : null;
   const questions = useOthersQuestions(sessionId, displayedTabs, boardQuests);
-  const yourMoves = useStore((state) => resolveLeaderThreadTabsProjection(state, sessionId).value?.yourMove);
+  const yourTurns = useStore((state) => resolveLeaderThreadTabsProjection(state, sessionId).value?.yourTurn);
   const reminders = useStore((state) => resolveLeaderThreadTabsProjection(state, sessionId).value?.threadReminders);
   const threads = useMemo(() => {
     const questionOf = new Map(questions.map((question) => [question.questId, question]));
@@ -275,8 +275,8 @@ export function useLeaderThreadChips({
     }
     return members.map((member) => {
       const key = normalizeThreadKey(member.threadKey);
-      const mark = yourMoves?.[key];
-      return mark && !reminders?.[key] ? { ...member, yourMove: mark } : member;
+      const mark = yourTurns?.[key];
+      return mark && !reminders?.[key] ? { ...member, yourTurn: mark } : member;
     });
   }, [
     displayedTabs,
@@ -288,7 +288,7 @@ export function useLeaderThreadChips({
     questions,
     runningKey,
     writingKey,
-    yourMoves,
+    yourTurns,
     reminders,
   ]);
   return threads;

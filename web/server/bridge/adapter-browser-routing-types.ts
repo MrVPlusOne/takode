@@ -69,7 +69,7 @@ export interface AdapterBrowserRoutingSessionLike {
     | "host_id"
     | "is_compacting"
     | "leaderThreadStatuses"
-    | "leaderYourMove"
+    | "leaderYourTurn"
     | "threadMonitoring"
     | "memorySessionSpaceSlug"
     | "model"

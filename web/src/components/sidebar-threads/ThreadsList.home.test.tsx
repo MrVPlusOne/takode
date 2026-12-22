@@ -173,13 +173,13 @@ const rowKeys = () => screen.getAllByTestId("threads-mode-row").map((row) => row
 describe("ThreadsList on a leader's Home", () => {
   /**
    * The assistant order with three waiting items: a worker's question about takode's q-1 (Now), an
-   * unread result in takode's q-4 (New), and a Your move in the other leader's q-3 (Now).
+   * unread result in takode's q-4 (New), and a Your turn in the other leader's q-3 (Now).
    */
   function setUpAssistantOrder() {
     const workerAsks = question("n-1", "worker", "q-1", 40);
     const unreadInQ4 = { kind: "unread", key: "u-4", sessionId: "takode", threadKey: "q-4", label: "", timestamp: 60 };
     const otherLeaders = {
-      kind: "your-move",
+      kind: "your-turn",
       key: "ym-3",
       sessionId: "acme",
       threadKey: "q-3",
@@ -204,7 +204,7 @@ describe("ThreadsList on a leader's Home", () => {
     const list = screen.getByTestId("threads-mode-threads");
     const lanes = within(list).getAllByTestId("threads-mode-lane");
     expect(lanes.map((lane) => lane.textContent?.replace("Changes", ""))).toEqual([
-      "Your move",
+      "Your turn",
       "To read",
       // The threads nothing waits in are the third section, named Other where the line was.
       "Other",

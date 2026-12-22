@@ -2,7 +2,7 @@
  * The Needs attention list in the assistant order, built on the server for `takode attention list`
  * (the assistant, the daily briefing and any agent asked "what is waiting on me?"). It mirrors what
  * the browsers' list holds (`web/src/utils/next-attention.ts`): open questions of sessions no leader
- * herds, and each leader's urgent answers, unread threads, watched results and Your move threads,
+ * herds, and each leader's urgent answers, unread threads, watched results and Your turn threads,
  * one place per thread, ordered by `orderAttentionPlaces`. A browser's own step through the list and
  * its order mode are not known here.
  */
@@ -14,10 +14,10 @@ import {
 } from "../shared/attention-order.js";
 import type { AttentionTriage } from "../shared/attention-triage.js";
 import { threadAddress } from "../shared/topic-thread-key.js";
-import { isYourMoveShown } from "../shared/your-move.js";
+import { isYourTurnShown } from "../shared/your-turn.js";
 import { projectedAttentionTriage } from "./bridge/attention-triage.js";
 import { getUserVisibleSessionNotifications } from "./bridge/session-notification-controller.js";
-import { openYourMoveMarks, yourMoveKey } from "./bridge/your-move.js";
+import { openYourTurnMarks, yourTurnKey } from "./bridge/your-turn.js";
 import type { SessionNotification } from "./session-types.js";
 
 export interface AttentionListSession {
@@ -164,25 +164,25 @@ function sessionPlaces(source: AttentionListSession, now: number): Place[] {
   for (const [rawKey, monitor] of Object.entries(session.state?.threadMonitoring?.threads ?? {}) as Array<
     [string, { pending?: { timestamp: number; reminder?: boolean } | null }]
   >) {
-    const thread = yourMoveKey(rawKey);
+    const thread = yourTurnKey(rawKey);
     if (!monitor.pending || !thread || questionThreads.has(thread) || threadPlaces.has(thread)) continue;
     threadPlace(thread, monitor.pending.reminder ? "reminder" : "watched", monitor.pending.timestamp);
   }
   const reminders: Record<string, unknown> = session.state?.leaderThreadReminders ?? {};
-  for (const [thread, mark] of Object.entries(openYourMoveMarks(session))) {
-    if (!isYourMoveShown(mark, now) || reminders[thread] || questionThreads.has(thread)) continue;
+  for (const [thread, mark] of Object.entries(openYourTurnMarks(session))) {
+    if (!isYourTurnShown(mark, now) || reminders[thread] || questionThreads.has(thread)) continue;
     const existing = threadPlaces.get(thread);
     if (existing) {
-      existing.entry.yourMove = mark.note;
+      existing.entry.yourTurn = mark.note;
       continue;
     }
-    threadPlace(thread, "your-move", mark.setAt);
-    threadPlaces.get(thread)!.entry.yourMove = mark.note;
+    threadPlace(thread, "your-turn", mark.setAt);
+    threadPlaces.get(thread)!.entry.yourTurn = mark.note;
   }
   return places;
 }
 
 /** The thread a leader's notification belongs to in the attention list. */
 export function notificationThread(notification: SessionNotification): string {
-  return yourMoveKey(notification.threadKey?.trim() || notification.questId || "main") ?? "main";
+  return yourTurnKey(notification.threadKey?.trim() || notification.questId || "main") ?? "main";
 }

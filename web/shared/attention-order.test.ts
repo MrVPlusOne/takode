@@ -22,7 +22,7 @@ function question(key: string, overrides: Partial<AttentionPlaceFacts> = {}): At
   return { key, since: NOW - 2 * HOUR, arrivedAt: NOW - 2 * HOUR, question: true, ...overrides };
 }
 
-/** A Your move thread (no question, no unread result) marked two hours ago. */
+/** A Your turn thread (no question, no unread result) marked two hours ago. */
 function mark(key: string, overrides: Partial<AttentionPlaceFacts> = {}): AttentionPlaceFacts {
   return { key, since: NOW - 2 * HOUR, arrivedAt: NOW - 2 * HOUR, ...overrides };
 }
@@ -239,7 +239,7 @@ describe("orderAttentionPlaces", () => {
     ).toEqual(["blocked:board-paused", "step:finished", "waiting:running"]);
   });
 
-  // The user's course case (Dec 21): a Your move "listen to an episode on the test site" sat in Your
+  // The user's course case (Dec 21): a Your turn "listen to an episode on the test site" sat in Your
   // turn while the thread was still re-recording episodes. A thread's step or result waits as still
   // being worked on until its work settles, unless the assistant says it stands now (`ready`: a
   // finished part worth trying while the rest goes on). Questions, a person or an agent waiting,
@@ -309,10 +309,10 @@ describe("orderAttentionPlaces", () => {
     expect(orderAttentionPlaces([result("x", { ...fresh, label: old })], NOW)[0]).toMatchObject({ stale: true });
   });
 
-  // A Your move thread nobody waits on is optional and already read, so it is in Other: in To read it
+  // A Your turn thread nobody waits on is optional and already read, so it is in Other: in To read it
   // looked like a result the user hadn't seen (Dec 22). Its unread result is still something to read;
   // a mark that holds follow-on work is a step, and so is a question, even one labelled `none`.
-  it("puts a Your move nobody waits on in Other once read, keeps an optional question a step", () => {
+  it("puts a Your turn nobody waits on in Other once read, keeps an optional question a step", () => {
     expect(
       order([
         mark("optional-mark", { label: label({ effort: "think", waits: "none" }) }),
@@ -339,8 +339,8 @@ describe("attentionPlaceFacts", () => {
     });
     expect(outside).toMatchObject({ paused: true, question: true, unlabelled: true });
     expect(orderAttentionPlaces([outside], NOW)[0]!.lane).toBe("blocked");
-    const yourMove = attentionPlaceFacts({ key: "m", kind: "your-move", since: NOW - HOUR, arrivedAt: NOW - HOUR });
-    expect(orderAttentionPlaces([yourMove], NOW)[0]!.lane).toBe("step");
+    const yourTurn = attentionPlaceFacts({ key: "m", kind: "your-turn", since: NOW - HOUR, arrivedAt: NOW - HOUR });
+    expect(orderAttentionPlaces([yourTurn], NOW)[0]!.lane).toBe("step");
     const thread = attentionPlaceFacts({
       key: "t",
       kind: "unread",

@@ -35,7 +35,7 @@ describe("attentionPlaceRefs", () => {
     expect(attentionPlaceRefs(session, "q-8")).toEqual(["n-3"]);
     expect(attentionPlaceRefs(session, "n-3")).toEqual(["n-3"]);
     expect(attentionPlaceRefs(session, "q-9")).toEqual([]);
-    const marked = leaderSession({ leaderYourMove: { "q-9": { setAt: 1, note: "Pick one" } } });
+    const marked = leaderSession({ leaderYourTurn: { "q-9": { setAt: 1, note: "Pick one" } } });
     expect(attentionPlaceRefs(marked, "q-9")).toEqual(["q-9"]);
   });
 });

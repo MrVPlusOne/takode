@@ -298,7 +298,7 @@ export interface ThreadAttention {
   unreadAt: number;
   /** The newest question's prompt. */
   question?: string;
-  /** Anything of the list waits there (a Your move or a tracked result too). */
+  /** Anything of the list waits there (a Your turn or a tracked result too). */
   waiting: boolean;
 }
 

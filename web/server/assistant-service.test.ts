@@ -154,7 +154,7 @@ describe("assistant service", () => {
     expect(await service.deliver()).toBe("nothing");
   });
 
-  it("lists each thread's new results once, with the request they answer and the open Your move marks", async () => {
+  it("lists each thread's new results once, with the request they answer and the open Your turn marks", async () => {
     // Every result since the last message, oldest first, so an answer that leaves a step to the user
     // still reaches the assistant when its quest finishes a minute later; the request tells it whether
     // the step is the user's, and the open marks come along so other work can settle one.
@@ -164,7 +164,7 @@ describe("assistant service", () => {
       leaderUserMessageId: "u7",
     } as unknown as BrowserIncomingMessage);
     const index = leader.messageHistory.length - 1;
-    leader.state.leaderYourMove = {
+    leader.state.leaderYourTurn = {
       "q-2": { note: "Choose a first milestone", setAt: Date.now() },
       "q-3": { note: "Pick a flight", setAt: Date.now(), endedAt: Date.now(), endedBy: "done" },
     } as never;
@@ -194,7 +194,7 @@ describe("assistant service", () => {
       `    Request: "Research the landscape first, then we brainstorm milestones together" ([message](session:7:${index}))`,
     );
     expect(text).not.toContain("Log answer.");
-    expect(text).toContain("Your move:\n");
+    expect(text).toContain("Your turn:\n");
     expect(text).toMatch(/- q-2 since .*: Choose a first milestone \(still working: captions being fixed\)/);
     expect(text).not.toContain("q-3");
     expect(store.resultsToLine("leader")).toEqual([]);
@@ -351,7 +351,7 @@ describe("assistant service", () => {
     // turn that finished.
     const { service, injected, store } = await setup();
     store.setInstructions("Keep my list short.");
-    store.setLeaderInstructions("other", "A draft to post counts as my move.");
+    store.setLeaderInstructions("other", "A draft to post counts as my turn.");
     let failing = true;
     let ended = 0;
     const finished: string[] = [];
@@ -380,7 +380,7 @@ describe("assistant service", () => {
     const delivered = finished.join("\n");
     for (let n = 1; n <= 30; n += 1) expect(delivered).toContain(`R${n}.`);
     expect(delivered).toContain("Keep my list short.");
-    expect(delivered).toContain("A draft to post counts as my move.");
+    expect(delivered).toContain("A draft to post counts as my turn.");
     expect(store.instructionsSent()).toBe(true);
     expect(service.activity().state).toBe("idle");
   });
@@ -510,18 +510,18 @@ describe("assistant service", () => {
     const { service, injected, store, relaunched } = await setup();
     service.resultArrived({ leaderId: "leader", threadKey: "q-1", kind: "answer", text: "First." });
     await vi.advanceTimersByTimeAsync(30_000);
-    store.setInstructions("A draft I asked for is my move until I post it.");
+    store.setInstructions("A draft I asked for is my turn until I post it.");
     await service.instructionsChanged();
     // A message is out: the restart waits for that turn, and the change goes to the restarted process.
     expect(relaunched).toEqual([]);
     expect(injected).toHaveLength(1);
     await service.turnEnded("assistant-1");
     expect(relaunched).toEqual(["assistant-1"]);
-    expect(injected.at(-1)!.text).toContain('User instructions: "A draft I asked for is my move until I post it."');
+    expect(injected.at(-1)!.text).toContain('User instructions: "A draft I asked for is my turn until I post it."');
     await service.turnEnded("assistant-1");
     expect(await service.deliver()).toBe("nothing");
     // What it saved itself it knows: it only restarts.
-    store.setInstructions("Drafts are never my move.");
+    store.setInstructions("Drafts are never my turn.");
     store.markInstructionsSent();
     await service.instructionsChanged();
     expect(relaunched).toHaveLength(2);
@@ -532,16 +532,16 @@ describe("assistant service", () => {
     // Saved for the leader's retired Scribe (the user's own words), they carry over for that leader's
     // items. A new session starts with them, so it isn't sent them.
     const { service, injected, store } = await setup();
-    store.setLeaderInstructions("other", "A draft for the user to post is the user's move.");
+    store.setLeaderInstructions("other", "A draft for the user to post is the user's turn.");
     await service.instructionsChanged();
     const text = injected.at(-1)!.text;
     expect(text).toContain(
-      '## #9 "Data Leader"\n\nUser instructions: "A draft for the user to post is the user\'s move."',
+      '## #9 "Data Leader"\n\nUser instructions: "A draft for the user to post is the user\'s turn."',
     );
     expect(text).not.toContain("Daily Leader");
     await service.turnEnded("assistant-1");
     expect(await service.deliver()).toBe("nothing");
-    store.setLeaderInstructions("other", "Drafts are never the user's move.");
+    store.setLeaderInstructions("other", "Drafts are never the user's turn.");
     store.setSessionId("assistant-2");
     expect(store.leaderInstructionsSent("other")).toBe(true);
   });
@@ -721,12 +721,12 @@ describe("assistant service with the assistant order on", () => {
     leader.notifications = [
       { ...question("n-4", "q-1"), questions: [{ prompt: "Ship it?", suggestedAnswers: ["Yes", "Wait"] }] },
     ] as SessionNotification[];
-    leader.state.leaderYourMove = { "q-2": { note: "Choose a milestone", setAt: Date.now() } } as never;
+    leader.state.leaderYourTurn = { "q-2": { note: "Choose a milestone", setAt: Date.now() } } as never;
     service.labelNow("leader");
     await vi.advanceTimersByTimeAsync(0);
     expect(injected).toHaveLength(1);
     expect(injected[0]!.text).toContain("Questions:\n- n-4 in q-1: Question n-4\n  - Ship it? [replies: Yes / Wait]");
-    expect(injected[0]!.text).toContain("No label yet:\n- q-2: Your move: Choose a milestone");
+    expect(injected[0]!.text).toContain("No label yet:\n- q-2: Your turn: Choose a milestone");
     await service.turnEnded("assistant-1");
     expect(injected).toHaveLength(2);
     expect(injected[1]!.text).toContain("no label yet for #7: n-4, q-2");
@@ -754,16 +754,16 @@ describe("assistant service with the assistant order on", () => {
     // On its own, an unlabelled thread rides along with other news; turning the order on (or starting
     // the server with it on) sends every leader's backlog once, half a minute later.
     const { service, injected, leader, sessions } = await setup({ assistantOrder: true });
-    leader.state.leaderYourMove = { "q-2": { note: "Choose a milestone", setAt: Date.now() - DAY } } as never;
-    sessions.get("other")!.state.leaderYourMove = {
+    leader.state.leaderYourTurn = { "q-2": { note: "Choose a milestone", setAt: Date.now() - DAY } } as never;
+    sessions.get("other")!.state.leaderYourTurn = {
       "q-8": { note: "Read the audit", setAt: Date.now() - DAY },
     } as never;
     expect(await service.deliver()).toBe("nothing");
     service.labelBacklog();
     await vi.advanceTimersByTimeAsync(30_000);
     expect(injected).toHaveLength(1);
-    expect(injected[0]!.text).toContain("- q-2: Your move: Choose a milestone");
-    expect(injected[0]!.text).toContain("- q-8: Your move: Read the audit");
+    expect(injected[0]!.text).toContain("- q-2: Your turn: Choose a milestone");
+    expect(injected[0]!.text).toContain("- q-8: Your turn: Read the audit");
     await service.turnEnded("assistant-1");
     await service.turnEnded("assistant-1");
     await vi.advanceTimersByTimeAsync(10 * 60_000);

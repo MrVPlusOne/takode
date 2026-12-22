@@ -617,6 +617,11 @@ export async function restorePersistedSessions(
     // Records of the retired Side Chat feature, whose sessions startup archives (`archiveRetiredSideChats`).
     delete p.state.slackThreads;
     delete p.state.slackThreadChild;
+    // The marks' name before December 22, 2026, when they were called "Your move".
+    if (p.state.leaderYourMove) {
+      p.state.leaderYourTurn ??= p.state.leaderYourMove;
+      delete p.state.leaderYourMove;
+    }
 
     // Archived sessions loaded with search-data-only: skip heavyweight restore
     if (p._searchDataOnly) {

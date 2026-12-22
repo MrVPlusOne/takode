@@ -20,7 +20,7 @@ export interface AskStanding {
 }
 
 /**
- * Where the user stands with one of a leader's asks (a question, a Your move mark) in the assistant
+ * Where the user stands with one of a leader's asks (a question, a Your turn mark) in the assistant
  * order: null while the order is off or the session isn't a leader. `arrivedAt` is when the ask
  * came (a mark: when it was set, which counts as looked at, as in the order).
  */
@@ -53,7 +53,7 @@ export function useAskStanding(
 
 /**
  * Not now and Bring back where the user decides about an ask: on its question card beside Remind me
- * later, and on its Your move chip beside Dismiss. Not now confirms in place ("Moved to Later ·
+ * later, and on its Your turn chip beside Dismiss. Not now confirms in place ("Moved to Later ·
  * Undo"); an ask already in Later offers Bring back.
  */
 export function AttentionLaterControl({
@@ -149,7 +149,7 @@ export function AttentionLaterControl({
 }
 
 /**
- * Records that the user looked at an ask: `element` (its question card or Your move chip) stayed on
+ * Records that the user looked at an ask: `element` (its question card or Your turn chip) stayed on
  * screen, with the page visible, for THREAD_READ_DWELL_MS. The look is sent when the element leaves
  * (the user leaves the thread), so the order never moves the ask while they are still reading it;
  * not while `skip` (a card holding an unsent answer: they started answering) or once it is answered.

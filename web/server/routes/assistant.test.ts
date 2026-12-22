@@ -88,7 +88,7 @@ describe("assistant routes", () => {
     });
   });
 
-  it("labels the named leader's items and marks its thread as the user's move", async () => {
+  it("labels the named leader's items and marks its thread as the user's turn", async () => {
     const { post, leader, sessions } = await setup();
     leader.notifications = [
       {
@@ -116,12 +116,12 @@ describe("assistant routes", () => {
         })
       ).body.skipped,
     ).toEqual([{ ref: "n-4", why: "that question was answered or is gone" }]);
-    expect(await post("/assistant/your-move", { leader: "9", thread: "q-8", note: "Read the audit" })).toEqual({
+    expect(await post("/assistant/your-turn", { leader: "9", thread: "q-8", note: "Read the audit" })).toEqual({
       status: 200,
       body: { thread: "q-8", note: "Read the audit" },
     });
-    expect(sessions.get("other")!.state.leaderYourMove?.["q-8"]?.note).toBe("Read the audit");
-    expect(leader.state.leaderYourMove).toBeUndefined();
+    expect(sessions.get("other")!.state.leaderYourTurn?.["q-8"]?.note).toBe("Read the audit");
+    expect(leader.state.leaderYourTurn).toBeUndefined();
   });
 
   it("names a thread by its address, but keeps a name the user gave it", async () => {

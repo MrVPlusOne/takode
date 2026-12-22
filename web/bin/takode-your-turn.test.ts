@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { formatClearedList, formatYourMoveList } from "./takode-your-move.js";
+import { formatClearedList, formatYourTurnList } from "./takode-your-turn.js";
 
-describe("takode your-move", () => {
+describe("takode your-turn", () => {
   it("lists each open mark on one line: leader, thread, how long it waited, the note and the result's link", () => {
     // The daily briefing reads this to list threads still waiting on the user a day later.
     const now = Date.UTC(2026, 11, 10, 18);
-    const text = formatYourMoveList(
+    const text = formatYourTurnList(
       [
         {
           leaderSessionId: "daily",
@@ -34,10 +34,10 @@ describe("takode your-move", () => {
       '- #2957 Daily Leader · q-3518 "Game dev roadmap" · waiting 2d: Choose a first game milestone [result](session:2957:41787)',
       expect.stringMatching(/^- #3730 · t-88 · waiting 30h \(snoozed until .+\): Decide whether to buy the scanner$/),
     ]);
-    expect(formatYourMoveList([], now)).toBe("No threads are waiting on the user's move.");
+    expect(formatYourTurnList([], now)).toBe("No threads are waiting on the user's turn.");
 
     // Evidence an agent noted that it looks done rides along, so the briefing doesn't note it twice.
-    const noted = formatYourMoveList(
+    const noted = formatYourTurnList(
       [
         {
           leaderSessionId: "daily",
@@ -78,6 +78,6 @@ describe("takode your-move", () => {
     ).toBe(
       '- 3h ago · #2957 Daily Leader · t-590 "Grader for coding QA" (Decide on the grader): #3012 Scribe: Sam in #evals: the grader goes into Monday\'s run',
     );
-    expect(formatClearedList([], now)).toBe("No Your move marks were cleared by agents.");
+    expect(formatClearedList([], now)).toBe("No Your turn marks were cleared by agents.");
   });
 });

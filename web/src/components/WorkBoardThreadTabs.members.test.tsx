@@ -255,16 +255,16 @@ describe("ThreadTabRail members", () => {
     }
   });
 
-  it("carries the Scribe's Your move marks on the members, except where a Remind me later waits", () => {
+  it("carries the Scribe's Your turn marks on the members, except where a Remind me later waits", () => {
     // The Idle list and Home read the mark from the member. A pending reminder carries the note
     // instead (the attention list hides the mark then too), so the member leaves it off.
     useStore.getState().applySyncedProjectionSnapshot(
       createLeaderThreadTabsProjectionEnvelope({
         key: "leader",
-        generation: "your-move-marks",
+        generation: "your-turn-marks",
         value: {
           ...createLeaderThreadTabsProjectionValue(),
-          yourMove: {
+          yourTurn: {
             "q-1": { note: "Decide whether to scale the pilot", setAt: 1 },
             "q-2": { note: "Pick a milestone", setAt: 2 },
             "topic:aa11": { note: "Choose a name", setAt: 3 },
@@ -280,7 +280,7 @@ describe("ThreadTabRail members", () => {
         chip("q-2", { completed: true }),
         chip("q-3", { completed: true }),
       ]);
-      const notes = Object.fromEntries(latestMembers.map((member) => [member.threadKey, member.yourMove?.note]));
+      const notes = Object.fromEntries(latestMembers.map((member) => [member.threadKey, member.yourTurn?.note]));
       expect(notes).toEqual({
         "q-1": "Decide whether to scale the pilot",
         "q-2": undefined,
@@ -291,7 +291,7 @@ describe("ThreadTabRail members", () => {
       useStore.getState().applySyncedProjectionSnapshot(
         createLeaderThreadTabsProjectionEnvelope({
           key: "leader",
-          generation: "your-move-cleared",
+          generation: "your-turn-cleared",
           value: createLeaderThreadTabsProjectionValue(),
         }),
       );

@@ -1,14 +1,14 @@
-import type { YourMoveClearedEntry, YourMoveListEntry } from "../shared/your-move.js";
+import type { YourTurnClearedEntry, YourTurnListEntry } from "../shared/your-turn.js";
 import { parseActivityTime } from "./takode-activity.js";
 import { apiGet, apiPost, err, parseFlags } from "./takode-core.js";
 
-export const YOUR_MOVE_HELP = `Usage: takode your-move [--older-than <duration>] [--json]
-       takode your-move clear <q-N|t-N|main> --why "<the user's words, or the evidence>" [--leader <session>]
-       takode your-move looks-done <q-N|t-N|main> --why "<the evidence>" [--leader <session>]
-       takode your-move restore <q-N|t-N|main> [--leader <session>]
-       takode your-move cleared [--since <duration>] [--json]
+export const YOUR_TURN_HELP = `Usage: takode your-turn [--older-than <duration>] [--json]
+       takode your-turn clear <q-N|t-N|main> --why "<the user's words, or the evidence>" [--leader <session>]
+       takode your-turn looks-done <q-N|t-N|main> --why "<the evidence>" [--leader <session>]
+       takode your-turn restore <q-N|t-N|main> [--leader <session>]
+       takode your-turn cleared [--since <duration>] [--json]
 
-Threads whose next step is the user's ("Your move"), across every leader: a result
+Threads whose next step is the user's ("Your turn"), across every leader: a result
 the user asked for arrived (research, a brainstorm, an investigation they wanted in
 order to decide or continue), and they still have to read it and respond. The
 assistant sets these marks; they end when the user replies there, comments on the
@@ -37,33 +37,33 @@ briefing can tell the user and offer restore.
 
 Colleagues' messages only ever end or annotate a mark the user already had; they never
 create work. --leader is needed only when two leaders have the same thread (main)
-marked. The assistant sets marks with \`takode assistant your-move\`; setting one stays its job.`;
+marked. The assistant sets marks with \`takode assistant your-turn\`; setting one stays its job.`;
 
-type YourMoveAction = "clear" | "looks-done" | "restore";
+type YourTurnAction = "clear" | "looks-done" | "restore";
 const ACTIONS: readonly string[] = ["clear", "looks-done", "restore"];
 
-/** `takode your-move`: the open marks across leaders, the ones agents cleared, or an action on one. */
-export async function handleYourMove(base: string, args: string[]): Promise<void> {
-  if (ACTIONS.includes(args[0] ?? "")) return actOnYourMove(base, args[0] as YourMoveAction, args.slice(1));
+/** `takode your-turn`: the open marks across leaders, the ones agents cleared, or an action on one. */
+export async function handleYourTurn(base: string, args: string[]): Promise<void> {
+  if (ACTIONS.includes(args[0] ?? "")) return actOnYourTurn(base, args[0] as YourTurnAction, args.slice(1));
   if (args[0] === "cleared") return listCleared(base, args.slice(1));
   const flags = parseFlags(args);
   const now = Date.now();
   const setBefore = durationAgo(flags["older-than"], "--older-than", now);
-  const { entries } = (await apiGet(base, "/your-move", { auth: "optional" })) as { entries: YourMoveListEntry[] };
+  const { entries } = (await apiGet(base, "/your-turn", { auth: "optional" })) as { entries: YourTurnListEntry[] };
   const shown = entries.filter((entry) => entry.setAt <= setBefore);
   if (flags.json === true) {
     console.log(JSON.stringify(shown, null, 2));
     return;
   }
-  console.log(formatYourMoveList(shown, now));
+  console.log(formatYourTurnList(shown, now));
 }
 
 async function listCleared(base: string, args: string[]): Promise<void> {
   const flags = parseFlags(args);
   const now = Date.now();
   const since = flags.since === undefined ? 0 : durationAgo(flags.since, "--since", now);
-  const { entries } = (await apiGet(base, `/your-move/cleared?since=${since}`, { auth: "optional" })) as {
-    entries: YourMoveClearedEntry[];
+  const { entries } = (await apiGet(base, `/your-turn/cleared?since=${since}`, { auth: "optional" })) as {
+    entries: YourTurnClearedEntry[];
   };
   if (flags.json === true) {
     console.log(JSON.stringify(entries, null, 2));
@@ -81,14 +81,14 @@ function durationAgo(value: unknown, flag: string, now: number): number {
   return parseActivityTime(value as string, now);
 }
 
-async function actOnYourMove(base: string, action: YourMoveAction, args: string[]): Promise<void> {
+async function actOnYourTurn(base: string, action: YourTurnAction, args: string[]): Promise<void> {
   const why = action === "restore" ? "" : ' --why "..."';
-  const usage = `Usage: takode your-move ${action} <q-N|t-N|main>${why} [--leader <session>]`;
+  const usage = `Usage: takode your-turn ${action} <q-N|t-N|main>${why} [--leader <session>]`;
   const flags = parseFlags(args);
   const thread = args.find((arg, index) => !arg.startsWith("--") && !args[index - 1]?.startsWith("--"));
   if (!thread) err(usage);
   if (action !== "restore" && (typeof flags.why !== "string" || !flags.why.trim())) err(usage);
-  const result = (await apiPost(base, `/your-move/${action}`, {
+  const result = (await apiPost(base, `/your-turn/${action}`, {
     thread,
     ...(action !== "restore" ? { why: flags.why } : {}),
     ...(typeof flags.leader === "string" ? { leader: flags.leader } : {}),
@@ -99,22 +99,22 @@ async function actOnYourMove(base: string, action: YourMoveAction, args: string[
     leader?: string;
     note?: string;
   };
-  const none = `${thread} had no open Your move.`;
-  const outcome: Record<YourMoveAction, string> = {
-    clear: result.cleared ? `Cleared ${thread}'s Your move (${result.leader}'s thread).` : none,
+  const none = `${thread} had no open Your turn.`;
+  const outcome: Record<YourTurnAction, string> = {
+    clear: result.cleared ? `Cleared ${thread}'s Your turn (${result.leader}'s thread).` : none,
     "looks-done": result.noted
-      ? `Noted on ${thread}'s Your move (${result.leader}'s thread): the user sees it beside Dismiss.`
+      ? `Noted on ${thread}'s Your turn (${result.leader}'s thread): the user sees it beside Dismiss.`
       : none,
     restore: result.restored
-      ? `Restored ${thread}'s Your move: ${result.note}`
-      : `${thread} has no cleared Your move to restore.`,
+      ? `Restored ${thread}'s Your turn: ${result.note}`
+      : `${thread} has no cleared Your turn to restore.`,
   };
   console.log(outcome[action]);
 }
 
 /** One line per mark: leader, thread and title, the note, how long it has waited, the link. */
-export function formatYourMoveList(entries: readonly YourMoveListEntry[], now: number): string {
-  if (entries.length === 0) return "No threads are waiting on the user's move.";
+export function formatYourTurnList(entries: readonly YourTurnListEntry[], now: number): string {
+  if (entries.length === 0) return "No threads are waiting on the user's turn.";
   return entries
     .map((entry) => {
       const leader = `#${entry.leaderNum ?? "?"}${entry.leaderName ? ` ${entry.leaderName}` : ""}`;
@@ -141,8 +141,8 @@ export function waited(ms: number): string {
 }
 
 /** One line per cleared mark: when, leader, thread and title, the note, who cleared it and why. */
-export function formatClearedList(entries: readonly YourMoveClearedEntry[], now: number): string {
-  if (entries.length === 0) return "No Your move marks were cleared by agents.";
+export function formatClearedList(entries: readonly YourTurnClearedEntry[], now: number): string {
+  if (entries.length === 0) return "No Your turn marks were cleared by agents.";
   return entries
     .map((entry) => {
       const leader = `#${entry.leaderNum ?? "?"}${entry.leaderName ? ` ${entry.leaderName}` : ""}`;

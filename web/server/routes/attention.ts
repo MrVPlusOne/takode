@@ -107,7 +107,7 @@ export function registerAttentionRoutes(api: Hono, ctx: RouteContext) {
   /**
    * A leader puts something off for the user who asked it to (`takode attention later`): `{ ref, why,
    * leader?, in?, at? }`. Only leaders, only on the user's word (`why` quotes it). A thread goes whole
-   * (its questions, results and Your move) to Later, until something new arrives there, or with `in`
+   * (its questions, results and Your turn) to Later, until something new arrives there, or with `in`
    * (a duration) or `at` (a time of day, read in the server's time zone) until then, when it goes back
    * to its place and the phone is told. Nothing is read or answered. The triage keeps who did it and
    * why, and another leader's item tells that leader. `leader` defaults to the calling leader.

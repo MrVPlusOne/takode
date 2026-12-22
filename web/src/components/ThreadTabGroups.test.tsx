@@ -304,24 +304,24 @@ describe("ThreadGroupBar", () => {
     ).toEqual(["q-13"]);
   });
 
-  it("marks a thread that is the user's move with the Scribe's note in the Idle list", () => {
+  it("marks a thread that is the user's turn with the Scribe's note in the Idle list", () => {
     // Jiayi (Dec 14): among a long Idle list, a thread whose next step is the user's should stand
     // out. A snoozed mark stays hidden until it is due, like everywhere else it shows.
     const now = Date.now();
     renderBar({
       threads: TABS.map((item) =>
         item.threadKey === "q-13"
-          ? { ...item, yourMove: { note: "Decide whether to scale the pilot", setAt: now - 60_000 } }
+          ? { ...item, yourTurn: { note: "Decide whether to scale the pilot", setAt: now - 60_000 } }
           : item.threadKey === "q-14"
-            ? { ...item, yourMove: { note: "Pick a milestone", setAt: now, snoozedUntil: now + 3_600_000 } }
+            ? { ...item, yourTurn: { note: "Pick a milestone", setAt: now, snoozedUntil: now + 3_600_000 } }
             : item,
       ),
     });
     fireEvent.click(groupTab("idle"));
     const rows = within(screen.getByTestId("thread-tab-group-list")).getAllByTestId("thread-tab-list-row");
-    expect(rows.filter((row) => row.dataset.yourMove === "true").map((row) => row.dataset.threadKey)).toEqual(["q-13"]);
-    expect(screen.getByTestId("thread-tab-list-row-your-move").textContent).toBe(
-      "Your move· Decide whether to scale the pilot",
+    expect(rows.filter((row) => row.dataset.yourTurn === "true").map((row) => row.dataset.threadKey)).toEqual(["q-13"]);
+    expect(screen.getByTestId("thread-tab-list-row-your-turn").textContent).toBe(
+      "Your turn· Decide whether to scale the pilot",
     );
   });
 

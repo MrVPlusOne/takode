@@ -5,14 +5,14 @@ import {
   ORDER_SECTION_OF,
   ORDER_SECTION_TITLE,
 } from "../../shared/attention-order.js";
-import type { YourMoveMark } from "../../shared/your-move.js";
+import type { YourTurnMark } from "../../shared/your-turn.js";
 import type { AssistantPlace } from "./assistant-attention.js";
 
 /**
  * What an item waiting on the user is called in the assistant order, for every place that names it:
  * its row and section in the list, the chip in its thread, its hover card and menus. They used to
  * decide it each on their own, so a thread the user had read stood under To read while its chip said
- * Your move about an optional step (Jiayi, Dec 22: "these things aren't consistent with each other").
+ * Your turn about an optional step (the user, Dec 22: "these things aren't consistent with each other").
  */
 
 /** Why a place sits where it is, and how loudly a row says it. */
@@ -35,7 +35,7 @@ export interface AttentionReason {
  * blocked ("Paused", "Reply owed"), Sorting for a new item whose label is due, and which kind of
  * Other it is (a timed Later says until when, a step that can only be done from a time says from
  * when). Ordinary next steps and results to read need none: their section says it. Each explains
- * itself where the user hovers it, or in the row's menu (Jiayi, Dec 22: never assume a new label is
+ * itself where the user hovers it, or in the row's menu (the user, Dec 22: never assume a new label is
  * known). "Paused" covers work the board stopped and work the assistant says an agent stopped: they
  * were "Paused" and "Blocking", two names for one thing.
  */
@@ -136,14 +136,14 @@ export function attentionStateName(place: Pick<AssistantPlace, "lane">): string 
  */
 export function askText(
   label: AssistantPlace["label"],
-  mark: Pick<YourMoveMark, "note" | "setAt"> | undefined,
+  mark: Pick<YourTurnMark, "note" | "setAt"> | undefined,
 ): string | undefined {
   if (!mark) return label?.step;
   return label && label.at >= mark.setAt ? label.step : mark.note;
 }
 
-/** How a Your move mark reads: the state its thread's row has once its result was read, and the ask. */
-export interface YourMoveFace {
+/** How a Your turn mark reads: the state its thread's row has once its result was read, and the ask. */
+export interface YourTurnFace {
   name: string;
   /** What `name` means, when the list explains it. */
   meaning?: string;
@@ -155,10 +155,10 @@ export interface YourMoveFace {
 }
 
 /** The mark's face in the assistant order, from the same rules that place its row. */
-export function yourMoveFace(mark: YourMoveMark, triage: AttentionTriage | undefined, now = Date.now()): YourMoveFace {
+export function yourTurnFace(mark: YourTurnMark, triage: AttentionTriage | undefined, now = Date.now()): YourTurnFace {
   const facts = attentionPlaceFacts({
     key: "",
-    kind: "your-move",
+    kind: "your-turn",
     since: mark.setAt,
     arrivedAt: mark.setAt,
     ...(triage ? { triage } : {}),
@@ -181,9 +181,9 @@ export function yourMoveFace(mark: YourMoveMark, triage: AttentionTriage | undef
   };
 }
 
-/** The mark's face with the assistant order off: it is the user's move, in the assistant's words. */
-export function plainYourMoveFace(mark: YourMoveMark): YourMoveFace {
-  return { name: "Your move", text: mark.note, quiet: false };
+/** The mark's face with the assistant order off: it is the user's turn, in the assistant's words. */
+export function plainYourTurnFace(mark: YourTurnMark): YourTurnFace {
+  return { name: "Your turn", text: mark.note, quiet: false };
 }
 
 export function formatBy(at: number, now: number): string {

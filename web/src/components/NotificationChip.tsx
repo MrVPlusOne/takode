@@ -30,7 +30,7 @@ import {
 } from "./AttentionKind.js";
 import { AttentionListPanel } from "./AttentionListPanel.js";
 import { attentionStateName } from "../utils/attention-state.js";
-import { useYourMoves } from "../utils/your-move.js";
+import { useYourTurns } from "../utils/your-turn.js";
 import { LONG_PRESS_TARGET_CLASS, useLongPress } from "../hooks/useLongPress.js";
 
 const EMPTY: SessionNotification[] = [];
@@ -303,7 +303,7 @@ export function NotificationChip({
   const nextKind = next ? attentionKindOf(next.item) : null;
   const tone = nextKind ? attentionTone(nextKind) : null;
   const nextPlace =
-    next && nextKind === "your-move" ? attention.assistant.places.get(attentionPlaceKey(next.item)) : null;
+    next && nextKind === "your-turn" ? attention.assistant.places.get(attentionPlaceKey(next.item)) : null;
   const nextName = nextPlace ? attentionStateName(nextPlace) : nextKind && ATTENTION_KIND_TITLE[nextKind];
   return (
     <>
@@ -422,12 +422,12 @@ function SessionAttentionList({
   const monitoring = getSyncedProjectionValue(source, THREAD_MONITORING_PROJECTION, sessionId);
   const waitingTracked = monitoring ? monitoring.trackedCount - monitoring.pendingCount : 0;
   const tracked = useTrackedNotifyMeEntries(waitingTracked > 0, `${sessionId}:${monitoring?.revision ?? ""}`);
-  const yourMoves = useYourMoves();
+  const yourTurns = useYourTurns();
   const backlog = useMemo(() => {
     const { session } = source;
     const reminders = session ? collectThreadReminders({ ...source, sdkSessions: [session] }) : [];
     return buildAttentionBacklog({
-      yourMoveSnoozed: yourMoves.snoozed.filter((item) => item.sessionId === sessionId),
+      yourTurnSnoozed: yourTurns.snoozed.filter((item) => item.sessionId === sessionId),
       muted: muted.map((notification) => ({
         sessionId,
         sessionName: session?.name ?? "",
@@ -437,7 +437,7 @@ function SessionAttentionList({
       tracked: tracked.filter((entry) => entry.sessionId === sessionId),
       reminders,
     });
-  }, [muted, sessionId, source, tracked, yourMoves]);
+  }, [muted, sessionId, source, tracked, yourTurns]);
   const position = useChipListPosition(chip);
   return (
     <AttentionListPanel

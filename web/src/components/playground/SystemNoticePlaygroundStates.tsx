@@ -405,7 +405,7 @@ export function PlaygroundStalledAttentionMessage() {
         {
           thread: "q-3688",
           title: "Two physics short films",
-          kind: "your-move",
+          kind: "your-turn",
           waited: "13h",
           onlineWaited: "3h",
           notNowCount: 2,

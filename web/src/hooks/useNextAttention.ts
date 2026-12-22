@@ -7,7 +7,7 @@ import { useGlobalNeedsInputEntries } from "./useGlobalNeedsInputEntries.js";
 import { useStore } from "../store.js";
 import { buildNextAttentionQueue, collectUnreadAttention } from "../utils/next-attention.js";
 import { useAttentionNavigator, type AttentionNavigator } from "./useAttentionNavigator.js";
-import { useYourMoves } from "../utils/your-move.js";
+import { useYourTurns } from "../utils/your-turn.js";
 import { useOrderedAttention, type OrderedAttention } from "./useOrderedAttention.js";
 
 export { openAttentionItem, type NextAttentionLanding } from "./useAttentionNavigator.js";
@@ -31,10 +31,10 @@ export function useNextAttention(): AttentionNavigator & OrderedAttention {
     })),
   );
   const unread = useMemo(() => collectUnreadAttention(unreadSource), [unreadSource]);
-  const { shown: yourMove } = useYourMoves();
+  const { shown: yourTurn } = useYourTurns();
   const byType = useMemo(
-    () => buildNextAttentionQueue({ needsInput, notifyMe, unread, yourMove }),
-    [needsInput, notifyMe, unread, yourMove],
+    () => buildNextAttentionQueue({ needsInput, notifyMe, unread, yourTurn }),
+    [needsInput, notifyMe, unread, yourTurn],
   );
   const ordered = useOrderedAttention(byType);
   return { ...ordered, ...useAttentionNavigator("global", ordered.queue) };

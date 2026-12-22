@@ -1,7 +1,7 @@
 import { questsOfThread } from "./thread-requests.js";
 import { threadAddress, topicIdOfViewKey } from "../shared/topic-thread-key.js";
 import type { BoardRow, BrowserIncomingMessage, SessionNotification } from "./session-types.js";
-import type { LeaderYourMove } from "./bridge/your-move.js";
+import type { LeaderYourTurn } from "./bridge/your-turn.js";
 import type { AttentionTriage } from "../shared/attention-triage.js";
 import { headAndTail, historyMessageText } from "./history-text.js";
 import { labelAsks } from "./assistant-attention.js";
@@ -26,13 +26,13 @@ import {
   threadJoinedNotice,
   threadUnjoinedNotice,
   updateMessage,
-  yourMoveClearedNotice,
+  yourTurnClearedNotice,
   type LeaderChanges,
 } from "./assistant-messages.js";
 
 /**
  * The assistant: one agent for the whole server that keeps the user's Threads list in order across
- * every leader (names, lines, labels, Your move marks, joins) and reminds leaders of what slips.
+ * every leader (names, lines, labels, Your turn marks, joins) and reminds leaders of what slips.
  * Whenever it is idle and something changed for any leader, Takode sends it one message with what
  * changed, under each leader's heading; while it works, new changes wait for its turn to end. If it
  * stops with work of a message left, it gets one reminder; failed turns are retried with a growing
@@ -48,7 +48,7 @@ export interface AssistantSessionLike {
   state: {
     isGenerating?: boolean;
     leaderThreadStatuses?: Record<string, LeaderThreadStatus>;
-    leaderYourMove?: Record<string, LeaderYourMove>;
+    leaderYourTurn?: Record<string, LeaderYourTurn>;
     leaderTriage?: Record<string, AttentionTriage>;
   };
   /** The leader's work board, by quest. */
@@ -121,7 +121,7 @@ const MAX_JOIN_CANDIDATES = 15;
  */
 const RESULT_HEAD_CHARS = 400;
 const RESULT_TAIL_CHARS = 1000;
-/** How much of the user's request a new result lists, for judging whether it is the user's move. */
+/** How much of the user's request a new result lists, for judging whether it is the user's turn. */
 const REQUEST_CHARS = 240;
 /** Nothing that waits for the next message waits longer than this. */
 const MAX_WAIT_MS = 10 * 60_000;
@@ -315,7 +315,7 @@ export class AssistantService {
 
   /**
    * A new unread result (answer, report, finished quest) in one of a leader's threads: the
-   * assistant writes that thread's line, labels it and decides whether it is the user's move.
+   * assistant writes that thread's line, labels it and decides whether it is the user's turn.
    */
   resultArrived(result: {
     leaderId: string;
@@ -443,9 +443,9 @@ export class AssistantService {
     return true;
   }
 
-  /** Another agent cleared one of the leader's Your move marks: the leader hears with its next delivery. */
-  noteYourMoveCleared(leaderId: string, cleared: Parameters<typeof yourMoveClearedNotice>[0]): void {
-    this.noteForLeader(leaderId, yourMoveClearedNotice(cleared));
+  /** Another agent cleared one of the leader's Your turn marks: the leader hears with its next delivery. */
+  noteYourTurnCleared(leaderId: string, cleared: Parameters<typeof yourTurnClearedNotice>[0]): void {
+    this.noteForLeader(leaderId, yourTurnClearedNotice(cleared));
   }
 
   /** Another leader put one of this leader's items off for the user: the leader hears with its next delivery. */
@@ -708,7 +708,7 @@ export class AssistantService {
       (this.backlog.has(leaderId) ||
         asks.content.questions.length > 0 ||
         asks.content.again.some((item) => !item.rides));
-    const marks = this.openYourMoves(leaderId);
+    const marks = this.openYourTurns(leaderId);
     const changes: LeaderChanges = {
       leader: { sessionNum: leader.sessionNum, name: leader.name },
       ...(instructions ? { instructions } : {}),
@@ -725,7 +725,7 @@ export class AssistantService {
       ...(results.length ? { results: await this.resultContent(leaderId, results) } : {}),
       ...(asks.content ? { waiting: asks.content } : {}),
       // The open marks go with every message that has news for the leader: what it carries may settle one.
-      ...(marks.length ? { yourMove: marks } : {}),
+      ...(marks.length ? { yourTurn: marks } : {}),
     };
     const labelRefs = labelling
       ? [
@@ -1139,10 +1139,10 @@ export class AssistantService {
     });
   }
 
-  /** The leader's threads marked as the user's move: its news, or the user's words, may settle one. */
-  private openYourMoves(leaderId: string): NonNullable<LeaderChanges["yourMove"]> {
+  /** The leader's threads marked as the user's turn: its news, or the user's words, may settle one. */
+  private openYourTurns(leaderId: string): NonNullable<LeaderChanges["yourTurn"]> {
     const session = this.deps.getSession(leaderId);
-    const marks = session?.state.leaderYourMove ?? {};
+    const marks = session?.state.leaderYourTurn ?? {};
     return Object.entries(marks)
       .filter(([, mark]) => !mark.endedAt)
       .sort(([, a], [, b]) => a.setAt - b.setAt)

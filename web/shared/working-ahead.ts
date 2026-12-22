@@ -107,8 +107,8 @@ export interface StalledAttentionItem {
   thread: string | null;
   /** The question or the thread's title. */
   title: string;
-  /** Question, or the user's move on a result. */
-  kind: "question" | "your-move";
+  /** Question, or the user's turn on a result. */
+  kind: "question" | "your-turn";
   /** How long it has waited, by the clock and in the user's online time. */
   waited: string;
   onlineWaited: string;

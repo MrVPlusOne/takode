@@ -24,7 +24,7 @@ import { navigateToSessionThread, threadRouteFromHash } from "../../utils/routin
 import { resolveSessionNavigation } from "../../utils/session-navigation-resolver.js";
 import { handleOpenInSideClick, openInSideOnScreen } from "../../utils/side-column.js";
 import { ALL_THREADS_KEY, MAIN_THREAD_KEY, normalizeThreadKey } from "../../utils/thread-projection.js";
-import { yourMoveMenuItems } from "../../utils/your-move.js";
+import { yourTurnMenuItems } from "../../utils/your-turn.js";
 import { countMeanings, RING_MEANING, rowMeaningItems } from "./RowMeanings.js";
 import { StepKindIcon, stepKindOf, type StepKind } from "./StepKind.js";
 import { laterChoices } from "../AttentionAssistantParts.js";
@@ -459,7 +459,7 @@ export function opensAtItem(
 
 /**
  * A row's menu: first the actions of what waits there (Mute, Cancel snooze, Acknowledge, Stop
- * tracking, Dismiss a Your move; each item's own in a submenu when there are several), then Not now
+ * tracking, Dismiss a Your turn; each item's own in a submenu when there are several), then Not now
  * or Bring back, then the thread's own actions.
  */
 /** A Later row whose question may still go ahead on its default says so (Wait for me is in its menu). */
@@ -479,11 +479,11 @@ function laterPlanReason(entry: ThreadListEntry<ThreadRow>): AttentionReason | u
 function askOf(entry: ThreadListEntry<ThreadRow>): { step?: string; kind?: StepKind } {
   const { place, item, thread } = entry;
   if (!place || place.lane === "fyi") return {};
-  const mark = item?.kind === "your-move" ? item.mark : thread?.items.find((waiting) => waiting.yourMove)?.yourMove;
+  const mark = item?.kind === "your-turn" ? item.mark : thread?.items.find((waiting) => waiting.yourTurn)?.yourTurn;
   const step = askText(place.label, mark);
   if (!step) return {};
   // A mark on its own: the result it is about was read.
-  const kind = stepKindOf(place.label, { read: item?.kind === "your-move" });
+  const kind = stepKindOf(place.label, { read: item?.kind === "your-turn" });
   return { step, ...(kind ? { kind } : {}) };
 }
 
@@ -538,10 +538,10 @@ export function rowMenuItems(entry: ThreadListEntry<ThreadRow>, open: () => void
 function waitingItemActions(items: readonly NextAttentionItem[]): ContextMenuItem[] {
   const groups = items.flatMap((item) => {
     const actions =
-      item.kind === "needs-input" || item.kind === "notify-me" || item.kind === "your-move"
+      item.kind === "needs-input" || item.kind === "notify-me" || item.kind === "your-turn"
         ? attentionItemMenuItems(item)
-        : item.yourMove
-          ? yourMoveMenuItems(item.sessionId, item.yourMove.threadKey)
+        : item.yourTurn
+          ? yourTurnMenuItems(item.sessionId, item.yourTurn.threadKey)
           : [];
     return actions.length > 0 ? [{ item, actions }] : [];
   });
@@ -553,7 +553,7 @@ function itemMenuLabel(item: NextAttentionItem): string {
   const text = (value: string) => (value.length > 40 ? `${value.slice(0, 39)}…` : value);
   if (item.kind === "needs-input") return `Question: ${text(item.entry.notification.summary || item.label)}`;
   if (item.kind === "notify-me") return `Notify Me: ${text(item.label)}`;
-  return "Your move";
+  return "Your turn";
 }
 
 /**
@@ -697,7 +697,7 @@ export function ThreadRowButton({
   onHoverEnd,
 }: {
   row: ThreadRow;
-  /** Something waits on the user there (a Your move too), though nothing may be unread. */
+  /** Something waits on the user there (a Your turn too), though nothing may be unread. */
   waiting?: boolean;
   /** In the assistant order, the lane of a thread that waits on the user. */
   lane?: AttentionLane;

@@ -27,8 +27,8 @@ import {
 import type { AssistantAttention } from "../utils/assistant-attention.js";
 import type { AttentionListOrder } from "../hooks/useOrderedAttention.js";
 import { NextChevron } from "./AttentionKind.js";
-import { openYourMove, type YourMoveItem } from "../utils/your-move.js";
-import { YourMoveRow, type YourMoveRowProps } from "./YourMoveRows.js";
+import { openYourTurn, type YourTurnItem } from "../utils/your-turn.js";
+import { YourTurnRow, type YourTurnRowProps } from "./YourTurnRows.js";
 
 /**
  * The feed's Next chip's list, for one session: no session numbers, placed by the chip. (Across sessions, the attention list is the Threads list, `ThreadsList`.) `inline`
@@ -74,7 +74,7 @@ export function AttentionListPanel({
   const panelRef = useRef<HTMLDivElement>(null);
   const sdkSessions = useStore((s) => s.sdkSessions);
   const titledItems = useMemo(
-    () => (backlog ? [...items, ...backlog.muted, ...backlog.reminders, ...backlog.yourMoveSnoozed] : items),
+    () => (backlog ? [...items, ...backlog.muted, ...backlog.reminders, ...backlog.yourTurnSnoozed] : items),
     [items, backlog],
   );
   const storeThreads = useAttentionThreadTitles(titledItems);
@@ -86,10 +86,10 @@ export function AttentionListPanel({
     threads,
   };
 
-  // Your move rows open their thread at the result; the list closes like any other row's.
-  const yourMoveRowProps: YourMoveRowProps = {
-    onOpen: (item: YourMoveItem) => {
-      openYourMove(item, sdkSessions);
+  // Your turn rows open their thread at the result; the list closes like any other row's.
+  const yourTurnRowProps: YourTurnRowProps = {
+    onOpen: (item: YourTurnItem) => {
+      openYourTurn(item, sdkSessions);
       onClose();
     },
     threads,
@@ -192,11 +192,11 @@ export function AttentionListPanel({
             <BacklogSection
               title="Snoozed"
               items={backlog.reminders}
-              count={backlog.reminders.length + backlog.yourMoveSnoozed.length}
+              count={backlog.reminders.length + backlog.yourTurnSnoozed.length}
               onOpen={onOpen}
               rowProps={rowProps}
-              yourMove={backlog.yourMoveSnoozed}
-              yourMoveRowProps={yourMoveRowProps}
+              yourTurn={backlog.yourTurnSnoozed}
+              yourTurnRowProps={yourTurnRowProps}
             />
           </>
         )}
@@ -265,17 +265,17 @@ function BacklogSection({
   count = items.length,
   onOpen,
   rowProps,
-  yourMove = [],
-  yourMoveRowProps,
+  yourTurn = [],
+  yourTurnRowProps,
 }: {
   title: string;
   items: readonly NextAttentionItem[];
   count?: number;
   onOpen: (item: NextAttentionItem) => void;
   rowProps: BacklogRowProps;
-  /** Your move marks put off with Remind me later (the Snoozed group lists them after reminders). */
-  yourMove?: readonly YourMoveItem[];
-  yourMoveRowProps?: YourMoveRowProps;
+  /** Your turn marks put off with Remind me later (the Snoozed group lists them after reminders). */
+  yourTurn?: readonly YourTurnItem[];
+  yourTurnRowProps?: YourTurnRowProps;
 }) {
   const [expanded, setExpanded] = useState(false);
   if (count === 0) return null;
@@ -293,7 +293,7 @@ function BacklogSection({
         <span className="text-[10px] text-cc-muted/70">{count}</span>
       </button>
       {expanded &&
-        (items.length + yourMove.length === 0 ? (
+        (items.length + yourTurn.length === 0 ? (
           <p className="px-3 py-2 text-[11px] text-cc-muted">Loading…</p>
         ) : (
           <div className="divide-y divide-cc-border/20">
@@ -307,8 +307,8 @@ function BacklogSection({
                 threads={rowProps.threads}
               />
             ))}
-            {yourMoveRowProps &&
-              yourMove.map((item) => <YourMoveRow key={item.key} item={item} {...yourMoveRowProps} />)}
+            {yourTurnRowProps &&
+              yourTurn.map((item) => <YourTurnRow key={item.key} item={item} {...yourTurnRowProps} />)}
           </div>
         ))}
     </section>

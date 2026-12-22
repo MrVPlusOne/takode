@@ -415,7 +415,7 @@ describe("leader thread tabs projection derivation", () => {
             leaderThreadStatuses: Object.fromEntries(
               keys.map((key) => [key, { ...status(key, "ready"), questId: key, summary: "x".repeat(summaryLength) }]),
             ),
-            leaderYourMove: { "q-1": { note: "Choose one", setAt: 1 } },
+            leaderYourTurn: { "q-1": { note: "Choose one", setAt: 1 } },
             leaderTriage: triage,
           } as unknown as Session["state"],
           board: new Map(
@@ -438,7 +438,7 @@ describe("leader thread tabs projection derivation", () => {
     }
   });
 
-  it("sends a Your move mark's long result ID as its fingerprint, so browsers accept the value", () => {
+  it("sends a Your turn mark's long result ID as its fingerprint, so browsers accept the value", () => {
     // Codex result IDs can run to 460 characters, past the 200 browsers accept, and one such mark
     // made browsers drop the leader's whole value: an empty Home on a colleague's Codex leaders.
     const longId = `codex-agent-${"x".repeat(420)}`;
@@ -446,7 +446,7 @@ describe("leader thread tabs projection derivation", () => {
       makeSession({
         state: {
           isOrchestrator: true,
-          leaderYourMove: {
+          leaderYourTurn: {
             "q-1": { note: "Pick a milestone", setAt: 1, messageId: longId },
             "q-2": { note: "Read the report", setAt: 2, messageId: "m-short" },
           },
@@ -455,7 +455,7 @@ describe("leader thread tabs projection derivation", () => {
     );
 
     expect(isLeaderThreadTabsProjectionValue(value)).toBe(true);
-    expect(value.yourMove).toEqual({
+    expect(value.yourTurn).toEqual({
       "q-1": { note: "Pick a milestone", setAt: 1, messageIdHash: threadStatusMessageIdHash(longId) },
       "q-2": { note: "Read the report", setAt: 2, messageId: "m-short" },
     });
@@ -469,7 +469,7 @@ describe("leader thread tabs projection derivation", () => {
       makeSession({
         state: {
           isOrchestrator: true,
-          leaderYourMove: {
+          leaderYourTurn: {
             "q-1": { note: "x".repeat(500), setAt: 1 },
             "q-2": { note: "Read the report", setAt: 2 },
           },
@@ -478,14 +478,14 @@ describe("leader thread tabs projection derivation", () => {
     );
 
     expect(isLeaderThreadTabsProjectionValue(value)).toBe(true);
-    expect(value.yourMove).toEqual({ "q-2": { note: "Read the report", setAt: 2 } });
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining("yourMove.q-1"));
+    expect(value.yourTurn).toEqual({ "q-2": { note: "Read the report", setAt: 2 } });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("yourTurn.q-1"));
     warn.mockRestore();
   });
 
   it("leaves the oldest finished tabs out when nothing else makes the value fit", () => {
     // A value over the limit is refused whole, which emptied the leader's status row and Home. With
-    // every tab, status, Your move mark and reminder full, shedding text is not enough, so tabs leave
+    // every tab, status, Your turn mark and reminder full, shedding text is not enough, so tabs leave
     // from the end of the list, finished quests first; Home still lists them from the completed board.
     const keys = Array.from({ length: 50 }, (_, index) => `q-${index + 1}`);
     const longId = "m".repeat(LEADER_THREAD_TABS_PROJECTION_MAX_MESSAGE_ID_LENGTH);
@@ -513,7 +513,7 @@ describe("leader thread tabs projection derivation", () => {
           isOrchestrator: true,
           leaderOpenThreadTabs: { version: 1, orderedOpenThreadKeys: keys, closedThreadTombstones: [], updatedAt: 1 },
           leaderThreadStatuses: statuses,
-          leaderYourMove: marks,
+          leaderYourTurn: marks,
           leaderThreadReminders: reminders,
         } as unknown as Session["state"],
         board: new Map(rows.slice(48).map((row) => [row.questId, row])),

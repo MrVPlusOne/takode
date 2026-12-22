@@ -356,9 +356,9 @@ describe("threadRows across leaders", () => {
 // come first, in that list's order and lanes, the Scribe's next step as their second line; the rest
 // follow in today's order.
 describe("SidebarThreadsMode in the assistant order", () => {
-  const yourMove = (key: string, threadKey: string): NextAttentionItem =>
+  const yourTurn = (key: string, threadKey: string): NextAttentionItem =>
     ({
-      kind: "your-move",
+      kind: "your-turn",
       key,
       sessionId: "takode",
       threadKey,
@@ -369,9 +369,9 @@ describe("SidebarThreadsMode in the assistant order", () => {
   const ref = { sessionId: "takode", ref: "q-2" };
 
   function setUpAssistantOrder() {
-    const moveInQ2 = yourMove("ym-2", "q-2");
+    const moveInQ2 = yourTurn("ym-2", "q-2");
     const unreadInQ4 = { kind: "unread", key: "u-4", sessionId: "takode", threadKey: "q-4", label: "", timestamp: 60 };
-    const moveInMain = yourMove("ym-main", "main");
+    const moveInMain = yourTurn("ym-main", "main");
     queue.items = [unreadInQ4, moveInQ2, moveInMain];
     const places = new Map<string, AssistantPlace>([
       [
@@ -410,7 +410,7 @@ describe("SidebarThreadsMode in the assistant order", () => {
     expect(rows.map((row) => row.dataset.threadKey)).toEqual([
       "q-2",
       "q-4",
-      // Main's Your move puts the leader log in the list, as in the attention list.
+      // Main's Your turn puts the leader log in the list, as in the attention list.
       "all",
       // Nothing waits in these: by the user's last dealing, as today.
       "topic:aa",
@@ -422,8 +422,8 @@ describe("SidebarThreadsMode in the assistant order", () => {
       within(list)
         .getAllByTestId("threads-mode-lane")
         .map((label) => label.textContent),
-    ).toEqual(["Your move", "To read", "Other"]);
-    // The Scribe's step is q-2's second line; a done quest that is the user's move doesn't look idle.
+    ).toEqual(["Your turn", "To read", "Other"]);
+    // The Scribe's step is q-2's second line; a done quest that is the user's turn doesn't look idle.
     expect(within(rows[0]!).getByTestId("threads-mode-line").textContent).toBe("Reply to Feng");
     // A quick step someone waits on is a reply: its icon says so in the arrow's place, and the row's
     // menu says what the icon means (a phone has no hover).
@@ -454,7 +454,7 @@ describe("SidebarThreadsMode in the assistant order", () => {
     fireEvent.contextMenu(rows[0]!, { clientX: 20, clientY: 30 });
     fireEvent.click(screen.getByRole("button", { name: "What this row shows" }));
     expect(screen.getAllByTestId("threads-mode-meaning").map((note) => note.textContent?.split(":")[0])).toEqual([
-      "Your move",
+      "Your turn",
       "Reply owed",
       "Quick reply",
       "Gray ring",
@@ -588,7 +588,7 @@ describe("SidebarThreadsMode in the assistant order", () => {
   // had nothing waiting in it, and the line that ends what waits was drawn above it, splitting New.
   it("keeps the start of Other under the open thread's row after its item is read", () => {
     const unreadInQ4 = { kind: "unread", key: "u-4", sessionId: "takode", threadKey: "q-4", label: "", timestamp: 60 };
-    const moveInQ1 = yourMove("ym-1", "q-1");
+    const moveInQ1 = yourTurn("ym-1", "q-1");
     const setQueue = (items: NextAttentionItem[]) => {
       queue.items = items;
       queue.assistant = {
@@ -618,7 +618,7 @@ describe("SidebarThreadsMode in the assistant order", () => {
       within(list)
         .getAllByTestId("threads-mode-lane")
         .map((label) => label.textContent),
-    ).toEqual(["Your move", "Other"]);
+    ).toEqual(["Your turn", "Other"]);
     const other = within(list)
       .getAllByTestId("threads-mode-lane")
       .find((label) => label.textContent === "Other")!;
@@ -634,14 +634,14 @@ describe("SidebarThreadsMode in the assistant order", () => {
 
 describe("a thread the user reads that leaves them an optional step", () => {
   // The user's case (Dec 22): read, it stayed under To read with the eye and its old look, while its
-  // chip said Your move. Its row changes at once where it stands, and says the same as its chip.
+  // chip said Your turn. Its row changes at once where it stands, and says the same as its chip.
   it("changes its row in place, then shows it under Other as optional", () => {
     const at = Date.now();
     const label = { effort: "quick" as const, waits: "none" as const, step: "Draft a question to Eric?", at };
     const mark = { sessionId: "takode", threadKey: "q-4", key: "ym-4", note: "Xbox assets: next step?", setAt: at - 5 };
     const base = { sessionId: "takode", threadKey: "q-4", label: "" };
-    const unread = { ...base, kind: "unread", key: "u-4", timestamp: at - 9, yourMove: mark };
-    const move = { ...base, kind: "your-move", key: "ym-4", timestamp: at - 5, mark };
+    const unread = { ...base, kind: "unread", key: "u-4", timestamp: at - 9, yourTurn: mark };
+    const turn = { ...base, kind: "your-turn", key: "ym-4", timestamp: at - 5, mark };
     const show = (item: unknown, lane: AssistantPlace["lane"]) => {
       const items = [item as NextAttentionItem];
       queue.items = items;
@@ -667,7 +667,7 @@ describe("a thread the user reads that leaves them an optional step", () => {
       window.location.hash = "#/session/takode?thread=q-4";
       const { rerender } = render(view());
       expect(within(row()).getByTestId("threads-mode-step-kind").dataset.kind).toBe("look");
-      show(move, "optional");
+      show(turn, "optional");
       rerender(view());
       expect(sections()).toEqual(["To read", "Other"]);
       expect(row().dataset.moved).toBe("held");
@@ -1050,7 +1050,7 @@ describe("SidebarThreadsMode as the one attention list", () => {
     queue.items = [
       question("n-solo", "solo", undefined, 9),
       { kind: "notify-me", key: "t-4", sessionId: "takode", entry: {}, threadKey: "q-4", label: "", timestamp: 8 },
-      { kind: "your-move", key: "ym-3", sessionId: "acme", threadKey: "q-3", label: "", timestamp: 7, mark: {} },
+      { kind: "your-turn", key: "ym-3", sessionId: "acme", threadKey: "q-3", label: "", timestamp: 7, mark: {} },
     ] as never;
     renderList();
     const list = screen.getByTestId("threads-mode-threads");
@@ -1061,7 +1061,7 @@ describe("SidebarThreadsMode as the one attention list", () => {
       ["q-3", "true"],
     ]);
     expect(rows[3]!.dataset.waiting).toBeUndefined();
-    // A Your move thread with nothing unread still reads as waiting, not as an idle thread.
+    // A Your turn thread with nothing unread still reads as waiting, not as an idle thread.
     expect(within(rows[2]!).getByText("Quest q-3").className).toContain("text-cc-fg");
     expect(within(list).getAllByTestId("threads-mode-pinned-end")).toHaveLength(1);
   });

@@ -12,7 +12,7 @@ function leader() {
     id: "leader",
     state: {
       isOrchestrator: true,
-      leaderYourMove: { "q-4": { note: "Pick a milestone", setAt: 1_000 } },
+      leaderYourTurn: { "q-4": { note: "Pick a milestone", setAt: 1_000 } },
     } as Record<string, any>,
     notifications: [
       {
@@ -47,7 +47,7 @@ describe("labelAsks", () => {
           context: "The pilot passed 9 of 10.",
         },
       ],
-      threads: [{ ref: "q-4", what: "Your move: Pick a milestone" }],
+      threads: [{ ref: "q-4", what: "Your turn: Pick a milestone" }],
       again: [],
     });
     // The message shows them under the leader's heading, so the assistant labels each by its ref.
@@ -58,7 +58,7 @@ describe("labelAsks", () => {
     expect(text).toContain(
       "Questions:\n- n-5 in q-3: Two decisions left\n  - Run the smoke test? [replies: Yes / Not yet]\n  Context: The pilot passed 9 of 10.",
     );
-    expect(text).toContain("No label yet:\n- q-4: Your move: Pick a milestone");
+    expect(text).toContain("No label yet:\n- q-4: Your turn: Pick a milestone");
   });
 
   it("asks again only after a day, so an assistant that skips an item is not woken for it over and over", () => {

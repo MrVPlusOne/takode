@@ -1,5 +1,5 @@
 import { bringAttentionItemToTop, putOffAttentionItem } from "../api/attention.js";
-import type { YourMoveMark } from "../../shared/your-move.js";
+import type { YourTurnMark } from "../../shared/your-turn.js";
 import type { AssistantPlace } from "../utils/assistant-attention.js";
 import { askText, attentionReason, formatBy } from "../utils/attention-state.js";
 import type { ContextMenuItem } from "./ContextMenu.js";
@@ -21,7 +21,7 @@ export interface AssistantRowParts {
 
 export function assistantRowParts(
   assist: AssistantRowInfo | undefined,
-  mark?: Pick<YourMoveMark, "note" | "setAt">,
+  mark?: Pick<YourTurnMark, "note" | "setAt">,
   now = Date.now(),
 ): AssistantRowParts {
   const place = assist?.place;

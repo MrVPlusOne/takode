@@ -102,7 +102,7 @@ describe("attention triage", () => {
     question(session, "n-1", "q-1");
     unread(session, "n-2", "q-2", 3_000);
     unread(session, "n-3", "q-3", 3_000);
-    session.state.leaderYourMove = { "q-4": { note: "Pick one", setAt: 1_000 } };
+    session.state.leaderYourTurn = { "q-4": { note: "Pick one", setAt: 1_000 } };
     const d = deps();
     labelAttentionItems(session, [line("q-2")], { through: 2_000, now: 2_500 }, d);
     labelAttentionItems(session, [line("q-3")], { through: 3_500, now: 3_600 }, d);
@@ -239,7 +239,7 @@ describe("attention triage", () => {
       "q-3": { kind: "waiting" },
       "q-6": { kind: "waiting", summary: "final Memory" },
     };
-    session.state.leaderYourMove = { "q-4": { note: "Pick one", setAt: 1_000 } };
+    session.state.leaderYourTurn = { "q-4": { note: "Pick one", setAt: 1_000 } };
     expect(projectedAttentionTriage(session)).toEqual({
       "n-1": { paused: true },
       "n-2": { working: true },
@@ -272,7 +272,7 @@ describe("attention triage", () => {
   // the rows already read right by rule. An unmarked thread has nothing left, and a new label ends it.
   it("asks what is left once the user has read a marked thread's result", () => {
     const session = leader();
-    session.state.leaderYourMove = { "q-1": { note: "Draft a question?", setAt: 1_000 } };
+    session.state.leaderYourTurn = { "q-1": { note: "Draft a question?", setAt: 1_000 } };
     unread(session, "n-1", "q-1", 1_000);
     unread(session, "n-2", "q-2", 1_000);
     const lines = [line("q-1"), line("q-2")];
@@ -293,7 +293,7 @@ describe("attention triage", () => {
   // is asked; a label given after the work settled ends the ask. The flag stays on the server.
   it("asks again once the work a thread's label was given during settles", () => {
     const session = leader();
-    session.state.leaderYourMove = {
+    session.state.leaderYourTurn = {
       "q-1": { note: "Listen to an episode", setAt: 1_000 },
       "q-2": { note: "Try episodes 1-10", setAt: 1_000 },
     };

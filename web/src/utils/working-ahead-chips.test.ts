@@ -49,7 +49,7 @@ describe("working-ahead chips", () => {
       content: stalledAttentionMessage(
         [
           { ...item, thread: "q-12", title: "S1: two decisions left", kind: "question" },
-          { ...item, thread: "q-14", title: "Course button colors", kind: "your-move" },
+          { ...item, thread: "q-14", title: "Course button colors", kind: "your-turn" },
         ],
         "The user has been inactive for 25m.",
       ),

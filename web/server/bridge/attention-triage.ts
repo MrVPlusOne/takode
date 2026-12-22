@@ -18,7 +18,7 @@ import type { BoardRow, SessionNotification } from "../session-types.js";
 import { isActualHumanUserMessage } from "../user-message-classification.js";
 import { FROM_LEAD_MS, urgentFrom, type UserAvailability } from "../../shared/attention-order.js";
 import { getUserVisibleSessionNotifications } from "./session-notification-controller.js";
-import { openYourMoveMarks, yourMoveKey } from "./your-move.js";
+import { openYourTurnMarks, yourTurnKey } from "./your-turn.js";
 
 type SessionLike = any;
 
@@ -45,12 +45,12 @@ export const RELABEL_AFTER_LOOKS = 4;
 
 /**
  * The key an item is kept under: a question's notification ID, else the conversation its thread
- * reads in (like Your move marks). Null for a ref that names neither.
+ * reads in (like Your turn marks). Null for a ref that names neither.
  */
 export function triageKey(ref: string): string | null {
   const trimmed = ref.trim().toLowerCase();
   if (isQuestionTriageRef(trimmed)) return trimmed;
-  return yourMoveKey(trimmed);
+  return yourTurnKey(trimmed);
 }
 
 /**
@@ -82,11 +82,11 @@ export function labelAttentionItems(
     // FYI drops an item to the bottom: never for something the user owes an answer or a step.
     if (
       line.effort === "fyi" &&
-      (question || openYourMoveMarks(session)[key] || line.by !== undefined || line.from !== undefined)
+      (question || openYourTurnMarks(session)[key] || line.by !== undefined || line.from !== undefined)
     ) {
       skipped.push({
         ref: line.ref,
-        why: "fyi is only for results that ask nothing (not a question, a Your move or a stated time)",
+        why: "fyi is only for results that ask nothing (not a question, a Your turn or a stated time)",
       });
       continue;
     }
@@ -101,7 +101,7 @@ export function labelAttentionItems(
       ...(question ? {} : { through: Math.min(input.through, now) }),
     };
     const { duringWork: _work, beforeRead: _read, ...previous } = items[key] ?? {};
-    const unread = !question && openResults(session).some((result) => yourMoveKey(ownerThread(result)) === key);
+    const unread = !question && openResults(session).some((result) => yourTurnKey(ownerThread(result)) === key);
     items[key] = {
       ...previous,
       label,
@@ -216,7 +216,7 @@ export function wakeDueLaterItems(
         ? ((session.notifications ?? []) as SessionNotification[]).find((n) => n.id === key && !n.done)
         : undefined;
       if (isQuestionTriageRef(key) && !question) continue;
-      const thread = question ? (yourMoveKey(ownerThread(question)) ?? "main") : key;
+      const thread = question ? (yourTurnKey(ownerThread(question)) ?? "main") : key;
       if (alerted.has(thread) || (!question && !threadWaits(session, thread))) continue;
       alerted.add(thread);
       deps.scheduleNotification?.(
@@ -231,11 +231,11 @@ export function wakeDueLaterItems(
   return woken;
 }
 
-/** Whether anything besides a question waits on the user in a thread: an unread result, a watched one, a Your move. */
+/** Whether anything besides a question waits on the user in a thread: an unread result, a watched one, a Your turn. */
 function threadWaits(session: SessionLike, thread: string): boolean {
   return (
-    openResults(session).some((result) => yourMoveKey(ownerThread(result)) === thread) ||
-    !!openYourMoveMarks(session)[thread] ||
+    openResults(session).some((result) => yourTurnKey(ownerThread(result)) === thread) ||
+    !!openYourTurnMarks(session)[thread] ||
     !!session.state?.threadMonitoring?.threads?.[thread]?.pending
   );
 }
@@ -263,7 +263,7 @@ function nextLooks(triage: StoredTriage | undefined, now: number): NonNullable<S
 }
 
 /**
- * The user looked at these asks (a question's card, a Your move chip) and left them unanswered. It
+ * The user looked at these asks (a question's card, a Your turn chip) and left them unanswered. It
  * never moves them: their rows show Later in plain sight from then on. A look that began (`since`)
  * before the item was brought back doesn't count.
  */
@@ -328,10 +328,10 @@ export function projectedAttentionTriage(session: SessionLike): Record<string, A
   };
   for (const question of openQuestions(session)) work(question.id, workThread(session, question.id));
   for (const result of openResults(session)) {
-    const key = yourMoveKey(ownerThread(result));
+    const key = yourTurnKey(ownerThread(result));
     if (key) work(key, key);
   }
-  for (const key of Object.keys(openYourMoveMarks(session))) work(key, key);
+  for (const key of Object.keys(openYourTurnMarks(session))) work(key, key);
   return Object.fromEntries(
     Object.entries(items)
       .filter(([key]) => !isQuestionTriageRef(key) || openQuestion(session, key))
@@ -356,7 +356,7 @@ export function waitingTriageRefs(session: SessionLike): Set<string> {
 function workThread(session: SessionLike, key: string): string {
   if (!isQuestionTriageRef(key)) return key;
   const question = openQuestions(session).find((candidate) => candidate.id === key);
-  return (question && yourMoveKey(ownerThread(question))) ?? "";
+  return (question && yourTurnKey(ownerThread(question))) ?? "";
 }
 
 /**
@@ -369,7 +369,7 @@ function threadWorking(session: SessionLike, key: string): boolean {
 
 /**
  * What agent work runs in a thread, as the leader's Thread Waiting summary says; null when none runs.
- * The board alone doesn't say it: replaying the Your move marks of Dec 18 to 21, quests sat in Work
+ * The board alone doesn't say it: replaying the Your turn marks of Dec 18 to 21, quests sat in Work
  * for hours while their workers waited on the user's tests and decisions, and counting the board
  * would have held 70 of 85 marks, 52 of which the user took up meanwhile; the leader's status outside
  * Memory holds 15, most for minutes. A quest in its final Memory has delivered what the user is asked
@@ -437,17 +437,17 @@ export function attentionLabelRequests(
       notification.id,
       `question in ${threadAddress(ownerThread(notification))}: ${notification.summary ?? ""}`,
       0,
-      threadNews.get(yourMoveKey(ownerThread(notification)) ?? ""),
+      threadNews.get(yourTurnKey(ownerThread(notification)) ?? ""),
     );
   }
   for (const notification of openResults(session)) {
-    const key = yourMoveKey(ownerThread(notification));
+    const key = yourTurnKey(ownerThread(notification));
     if (!key || key === "main") continue;
     const newest = newestResultAt(session, key);
     consider(key, threadAddress(key), `unread result: ${notification.summary ?? ""}`, newest);
   }
-  for (const [key, mark] of Object.entries(openYourMoveMarks(session))) {
-    consider(key, threadAddress(key), `Your move: ${mark.note}`, 0);
+  for (const [key, mark] of Object.entries(openYourTurnMarks(session))) {
+    consider(key, threadAddress(key), `Your turn: ${mark.note}`, 0);
   }
   return { unlabeled, again };
 }
@@ -489,14 +489,14 @@ export function labelsLeft(session: SessionLike, refs: readonly string[], since:
 
 /**
  * When the item a label judges arrived: a question when it was asked, a thread its newest unread
- * result (the decision, not a finished quest's notice after it), else its Your move mark. Undefined
+ * result (the decision, not a finished quest's notice after it), else its Your turn mark. Undefined
  * when neither is open.
  */
 export function labelArrivedAt(session: SessionLike, ref: string): number | undefined {
   const key = triageKey(ref);
   if (!key) return undefined;
   if (isQuestionTriageRef(key)) return openQuestions(session).find((question) => question.id === key)?.timestamp;
-  return newestResultAt(session, key) || openYourMoveMarks(session)[key]?.setAt || undefined;
+  return newestResultAt(session, key) || openYourTurnMarks(session)[key]?.setAt || undefined;
 }
 
 function againReason(
@@ -529,8 +529,8 @@ function againReason(
   }
   // The mark outlived its result: what is left may be a reply, something optional, or nothing. The rows
   // already read right by rule (`stepKindOf`, the Optional lane), so it only refines them.
-  if (triage.beforeRead && openYourMoveMarks(session)[key]) {
-    const unread = openResults(session).some((result) => yourMoveKey(ownerThread(result)) === key);
+  if (triage.beforeRead && openYourTurnMarks(session)[key]) {
+    const unread = openResults(session).some((result) => yourTurnKey(ownerThread(result)) === key);
     if (!unread) return { why: "the user has read its result", since: label.at, rides: true };
   }
   // An open question's step can change without the question changing: a new overview arrives, or
@@ -561,7 +561,7 @@ function questionThreadNews(
   let oldest = Number.POSITIVE_INFINITY;
   for (const question of questions) {
     const labelAt = items[question.id]?.label?.at;
-    const key = yourMoveKey(ownerThread(question));
+    const key = yourTurnKey(ownerThread(question));
     if (labelAt === undefined || !key) continue;
     oldest = Math.min(oldest, labelAt);
     news.set(key, { resultAt: newestResultAt(session, key, { read: true }), userAt: 0 });
@@ -573,7 +573,7 @@ function questionThreadNews(
     if (typeof message?.timestamp === "number" && message.timestamp < oldest) break;
     if (!message || !isRootAgentHistoryMessage(message as never) || !isActualHumanUserMessage(message as never))
       continue;
-    const key = yourMoveKey(leaderMessageThreadKey(message as Parameters<typeof leaderMessageThreadKey>[0]));
+    const key = yourTurnKey(leaderMessageThreadKey(message as Parameters<typeof leaderMessageThreadKey>[0]));
     const thread = key ? news.get(key) : undefined;
     if (thread && typeof message.timestamp === "number") thread.userAt = Math.max(thread.userAt, message.timestamp);
   }
@@ -637,7 +637,7 @@ function newestResultAt(session: SessionLike, key: string, options: { read?: boo
       )
     : openResults(session);
   for (const notification of results) {
-    if (yourMoveKey(ownerThread(notification)) !== key) continue;
+    if (yourTurnKey(ownerThread(notification)) !== key) continue;
     if (notification.unreadReason === "quest-complete")
       newestCompletion = Math.max(newestCompletion, notification.timestamp);
     else newest = Math.max(newest, notification.timestamp);

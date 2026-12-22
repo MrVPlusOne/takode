@@ -105,7 +105,7 @@ export function assistantAttentionOrder(
     const ref = leaders.has(first.sessionId) ? triageRef(first) : undefined;
     const triage = ref ? leaders.triage(first.sessionId, ref) : undefined;
     placeInfo.set(key, {
-      since: Math.min(...times, ...(first.yourMove ? [first.yourMove.setAt] : [])),
+      since: Math.min(...times, ...(first.yourTurn ? [first.yourTurn.setAt] : [])),
       arrivedAt: Math.max(...times),
       ...(results.length && results.length < times.length ? { resultAt: Math.max(...results) } : {}),
       kind: placeKind(first),
@@ -150,12 +150,12 @@ export function triageRef(item: NextAttentionItem): string | undefined {
 
 function placeKind(item: NextAttentionItem): AttentionPlaceKind {
   if (item.kind === "needs-input") return "question";
-  if (item.kind === "your-move") return "your-move";
+  if (item.kind === "your-turn") return "your-turn";
   if (item.kind === "notify-me") return item.entry.pending?.reminder ? "reminder" : "watched";
   return isUrgentAttentionItem(item) ? "urgent" : "unread";
 }
 
 function itemTime(item: NextAttentionItem): number {
-  if (item.kind === "your-move") return item.mark.setAt;
+  if (item.kind === "your-turn") return item.mark.setAt;
   return item.timestamp;
 }

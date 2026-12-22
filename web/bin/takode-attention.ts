@@ -6,13 +6,13 @@ import {
   type AttentionListEntry,
 } from "../shared/attention-order.js";
 import { apiGet, apiPost, err, parseFlags } from "./takode-core.js";
-import { waited } from "./takode-your-move.js";
+import { waited } from "./takode-your-turn.js";
 
 export const ATTENTION_HELP = `Usage: takode attention list [--leader <session>] [--stale | --stalled] [--json]
        takode attention later <ref> --why "<the user's words>" [--in <duration> | --at <time>] [--leader <session>]
 
 Everything waiting on the user, in the assistant order of their Needs attention
-list, read top to bottom. Your move: urgent (a stated time close enough that
+list, read top to bottom. Your turn (the user's, as their list says it): urgent (a stated time close enough that
 putting it off risks missing it, an urgent answer, a reminder that came due), blocked (work paused on it, a person or agent
 waiting), then ordinary next steps. To read: finished results the user hasn't read
 that unblock nothing, and new results still waiting for their label. Other: Optional
@@ -27,7 +27,7 @@ Only while the assistant order is on (Settings > Notifications).
 
   --leader <session>   Only one leader's places
   --stale              Only places waiting a day or more
-  --stalled            Only questions and Your move results stalled on the user: waiting through
+  --stalled            Only questions and Your turn results stalled on the user: waiting through
                        two hours of their online time, or put off twice (oldest first; works with the
                        assistant order off too). Their leaders get one nudge a day about them.
   --json               Machine-readable entries
@@ -36,7 +36,7 @@ later (leaders only, and only on the user's word): when the user tells a leader
 "later", "not now" or "remind me tomorrow" about something waiting on them, the
 leader puts it in the user's Later for them. <ref> is the place's ref from the list:
 a question's notification ID (n-N), or a thread (q-N, t-N, main), which goes whole:
-its questions, unread results and Your move. --why quotes the user's words; the item
+its questions, unread results and Your turn. --why quotes the user's words; the item
 keeps who put it off and why, and another leader's item tells that leader.
 Without a time it stays in Later until something new arrives there, like the user's
 own Later > Until something new arrives. With --in 2h, --in 1d or --at 9am (the
@@ -96,7 +96,7 @@ async function putOffForUser(base: string, args: string[]): Promise<void> {
     );
 }
 
-/** The places under their section and lane headings ("Your move · Blocked:"), one line each. */
+/** The places under their section and lane headings ("Your turn · Blocked:"), one line each. */
 export function formatAttentionList(
   entries: ReadonlyArray<AttentionListEntry & { onlineWaitedMs?: number }>,
   now: number,
@@ -133,7 +133,7 @@ function entryLine(entry: AttentionListEntry & { onlineWaitedMs?: number }, now:
     entry.paused ? "work paused on it" : null,
     entry.notNowCount ? `put off ${entry.notNowCount}x` : null,
     entry.laterUntil ? `in Later until ${shortTime(entry.laterUntil)}` : null,
-    entry.yourMove ? `Your move: ${entry.yourMove}` : null,
+    entry.yourTurn ? `Your turn: ${entry.yourTurn}` : null,
     entry.ref ? `ref ${entry.ref}` : null,
   ].filter(Boolean);
   return `${where} ${what}${label} (${extras.join(" · ")})`;

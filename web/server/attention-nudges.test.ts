@@ -146,14 +146,14 @@ describe("AttentionNudges", () => {
     expect(stalled.map(({ entry }) => entry.ref)).toEqual(["n-4"]);
   });
 
-  // Results for information, items waiting on agents, and unread results are not the user's stuck move.
-  it("skips items that are not the user's move", async () => {
+  // Results for information, items waiting on agents, and unread results are not the user's stuck step.
+  it("skips items that are not the user's turn", async () => {
     const entries = [
       entry({ lane: "fyi" }),
       entry({ lane: "waiting", ref: "n-5" }),
       entry({ kind: "unread", ref: "q-13" }),
       entry({ ref: "n-6", label: { effort: "think", waits: "not-yet", step: "", at: T0 } }),
-      entry({ lane: "read", kind: "your-move", ref: "q-14" }),
+      entry({ lane: "read", kind: "your-turn", ref: "q-14" }),
       entry({ ref: "n-7", working: true }),
       entry({ ref: "n-8", laterUntil: T0 + 30 * 24 * HOUR }),
     ];

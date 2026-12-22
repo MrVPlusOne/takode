@@ -3,15 +3,15 @@ import type { LeaderThreadStatus } from "../../shared/thread-status-marker.js";
 import { threadAddress } from "../../shared/topic-thread-key.js";
 import { isAllThreadsKey, normalizeThreadKey } from "../utils/thread-projection.js";
 import { WaitingWorkerPreview, type WaitingWorkerTarget } from "./WaitingWorkerPreview.js";
-import type { YourMoveMark } from "../../shared/your-move.js";
-import { YourMoveStatusChip } from "./YourMoveRows.js";
+import type { YourTurnMark } from "../../shared/your-turn.js";
+import { YourTurnStatusChip } from "./YourTurnRows.js";
 import type { AskStanding } from "./AttentionLaterControl.js";
 
-/** The thread's open Your move mark, as its feed footer shows it. */
-export interface FeedYourMove {
+/** The thread's open Your turn mark, as its feed footer shows it. */
+export interface FeedYourTurn {
   sessionId: string;
   threadKey: string;
-  mark: YourMoveMark;
+  mark: YourTurnMark;
   /** The Playground's stand-in for the assistant order, which shows Not now or Bring back. */
   standingPreview?: AskStanding;
 }
@@ -111,7 +111,7 @@ function ThreadStatusMetadata({
 
 export function TurnThreadStatusFooter({
   statuses,
-  yourMove = null,
+  yourTurn = null,
   workerPreviewTarget = null,
   currentThreadKey,
   onSelectThread,
@@ -119,7 +119,7 @@ export function TurnThreadStatusFooter({
 }: {
   statuses: LeaderThreadStatus[];
   /** Takes the Ready chip's place; never set while the thread is waiting (`useMessageFeedStatusLayout`). */
-  yourMove?: FeedYourMove | null;
+  yourTurn?: FeedYourTurn | null;
   workerPreviewTarget?: WaitingWorkerTarget | null;
   currentThreadKey?: string;
   onSelectThread?: (threadKey: string) => void;
@@ -143,10 +143,10 @@ export function TurnThreadStatusFooter({
     if (root.parentElement) observer.observe(root.parentElement);
     if (root.previousElementSibling) observer.observe(root.previousElementSibling);
     return () => observer.disconnect();
-  }, [onLayoutContributionChange, statuses, yourMove, workerPreviewTarget]);
+  }, [onLayoutContributionChange, statuses, yourTurn, workerPreviewTarget]);
 
-  // Your move is a Ready thread's next step, so it stands in for the Ready chip until it ends.
-  const shownStatuses = yourMove ? statuses.filter((status) => status.kind !== "ready") : statuses;
+  // Your turn is a Ready thread's next step, so it stands in for the Ready chip until it ends.
+  const shownStatuses = yourTurn ? statuses.filter((status) => status.kind !== "ready") : statuses;
 
   return (
     <div
@@ -160,7 +160,7 @@ export function TurnThreadStatusFooter({
         currentThreadKey={currentThreadKey}
         onSelectThread={onSelectThread}
       />
-      {yourMove && <YourMoveStatusChip {...yourMove} />}
+      {yourTurn && <YourTurnStatusChip {...yourTurn} />}
       {workerPreviewTarget && <WaitingWorkerPreview target={workerPreviewTarget} />}
     </div>
   );

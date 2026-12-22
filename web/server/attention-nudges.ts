@@ -153,7 +153,7 @@ export class AttentionNudges {
     await this.pendingWrite;
   }
 
-  /** Questions and Your move results waiting on the user, not put in Later or held. */
+  /** Questions and Your turn results waiting on the user, not put in Later or held. */
   private waitingEntries(now: number): AttentionListEntry[] {
     return this.deps.listEntries().filter((entry) => isUsersMove(entry, now) && !this.deps.isHeld?.(entry));
   }
@@ -191,12 +191,12 @@ export class AttentionNudges {
 }
 
 /**
- * A question for the user, or a result whose next step is theirs, in the list's Your move section: not
+ * A question for the user, or a result whose next step is theirs, in the list's Your turn section: not
  * something to read, put in Later, waiting on agents or for information, and no agent works on it now,
  * unless it pauses a quest or session: then it stalls that work whatever else runs in its thread.
  */
 function isUsersMove(entry: AttentionListEntry, now: number): boolean {
-  if (entry.kind !== "question" && entry.kind !== "your-move") return false;
+  if (entry.kind !== "question" && entry.kind !== "your-turn") return false;
   if (ORDER_SECTION_OF[entry.lane] !== "turn" || (entry.working && !entry.paused)) return false;
   if (entry.laterUntil !== undefined && entry.laterUntil > now) return false;
   return entry.label?.waits !== "not-yet";
@@ -211,10 +211,10 @@ function describeItem({ entry, onlineMs }: StalledEntry, now: number): StalledAt
   return {
     thread: entry.thread,
     title: entry.title,
-    kind: entry.kind === "question" ? "question" : "your-move",
+    kind: entry.kind === "question" ? "question" : "your-turn",
     waited: formatDuration(now - entry.since),
     onlineWaited: formatDuration(onlineMs),
     notNowCount: entry.notNowCount ?? 0,
-    ...(entry.label?.step ? { step: entry.label.step } : entry.yourMove ? { step: entry.yourMove } : {}),
+    ...(entry.label?.step ? { step: entry.label.step } : entry.yourTurn ? { step: entry.yourTurn } : {}),
   };
 }

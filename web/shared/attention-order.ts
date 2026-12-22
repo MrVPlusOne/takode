@@ -7,7 +7,7 @@ import type { AttentionEffort, AttentionLabel, AttentionTriage } from "./attenti
  * unread item only carries its unread count. Only events move a place; the clock moves nothing but a
  * stated time and a new result's wait for its label.
  *
- * 1. **Your move:** what a step of the user's moves forward, in three tiers: urgent (a close stated
+ * 1. **Your turn:** what a step of the user's moves forward, in three tiers: urgent (a close stated
  *    time, a leader-marked urgent answer, a reminder that came due); blocked (work paused on it, a
  *    person or an agent waiting); then ordinary next steps. Inside a tier, one-minute items first,
  *    then the one that has waited longest, so new arrivals join the end and never insert above the
@@ -16,13 +16,13 @@ import type { AttentionEffort, AttentionLabel, AttentionTriage } from "./attenti
  *    new result still waiting for its label (at most `JUDGING_MS`), so it is reachable but moves only
  *    once.
  * 3. **Other:** nothing the user needs to look at now: an optional step in something they already read
- *    (a Your move nobody waits on; until Dec 22 it sat in To read, looking like an unseen result); a step that can only be done from a stated time on (the label's `from`), until
+ *    (a Your turn nobody waits on; until Dec 22 it sat in To read, looking like an unseen result); a step that can only be done from a stated time on (the label's `from`), until
  *    shortly before then; what the user put off (Later: until something new arrives there, or until a
  *    time, when it goes back to its place); what is still being worked on (a thread's step or result
  *    while agent work runs there, unless the assistant says it stands now, and a question the
  *    assistant says waits on that work: `not-yet`); and FYI results; each row says which.
  *
- * A Your move mark's chip in its thread carries the section's name while its thread is in the first
+ * A Your turn mark's chip in its thread carries the section's name while its thread is in the first
  * section, and its kind of Other (Optional, Later) while it is there (`utils/attention-state.ts`).
  *
  * Jiayi chose the sections, earliest-first inside a tier and no folding (Dec 21; diagnosis and a
@@ -73,7 +73,7 @@ export const ORDER_SECTION_OF: Record<AttentionLane, OrderSection> = {
 };
 
 export const ORDER_SECTION_TITLE: Record<OrderSection, string> = {
-  turn: "Your move",
+  turn: "Your turn",
   read: "To read",
   else: "Other",
 };
@@ -160,9 +160,9 @@ export interface OrderedAttentionPlace {
 
 /**
  * What a place is, for the order: a question, an urgent answer, a reminder that came due, a thread's
- * unread results, a watched quest's result, or a thread that is the user's move.
+ * unread results, a watched quest's result, or a thread that is the user's turn.
  */
-export type AttentionPlaceKind = "question" | "urgent" | "reminder" | "unread" | "watched" | "your-move";
+export type AttentionPlaceKind = "question" | "urgent" | "reminder" | "unread" | "watched" | "your-turn";
 
 /**
  * The facts the order needs about one place, from what the list shows and the leader's triage
@@ -187,7 +187,7 @@ export function attentionPlaceFacts(place: {
   const { key, kind, since, arrivedAt, triage } = place;
   const result = kind === "unread" || kind === "watched";
   // A mark stands alone only once its result was read: it was looked at when it was set.
-  const seenAt = kind === "your-move" ? Math.max(triage?.seenAt ?? 0, arrivedAt) : triage?.seenAt;
+  const seenAt = kind === "your-turn" ? Math.max(triage?.seenAt ?? 0, arrivedAt) : triage?.seenAt;
   return {
     key,
     since,
@@ -235,8 +235,8 @@ export interface AttentionListEntry {
   paused?: boolean;
   /** Agent work runs in its thread. */
   working?: boolean;
-  /** The thread is also the user's move: the assistant's note. */
-  yourMove?: string;
+  /** The thread is also the user's turn: the assistant's note. */
+  yourTurn?: string;
 }
 
 /**
@@ -363,7 +363,7 @@ function placeIn(facts: AttentionPlaceFacts, now: number): OrderedAttentionPlace
     ...(label && !current ? { stale: true } : {}),
     place: [ATTENTION_LANES.indexOf(lane), ...order],
   });
-  // Inside a tier of Your move: one-minute items first, then the one waiting longest.
+  // Inside a tier of Your turn: one-minute items first, then the one waiting longest.
   const inTier = (lane: AttentionLane) => at(lane, label?.effort === "quick" ? 0 : 1, facts.since);
   const putOff = isPutOff(facts, now);
   // An urgent answer or a due reminder gets one turn on top: put off, it goes to Later like the rest.
@@ -399,7 +399,7 @@ function placeIn(facts: AttentionPlaceFacts, now: number): OrderedAttentionPlace
   if (facts.question && !label) {
     return { ...inTier("step"), ...(now - facts.arrivedAt < JUDGING_MS ? { sorting: true } : {}) };
   }
-  // Nothing waits on it: a result to read, or, once read, an optional step (a Your move nobody waits
+  // Nothing waits on it: a result to read, or, once read, an optional step (a Your turn nobody waits
   // on). Everything else is the user's next step.
   if (facts.result && (!label || label.waits === "none")) return at("read", -facts.arrivedAt);
   if (!facts.question && label?.waits === "none") return at("optional", -facts.arrivedAt);

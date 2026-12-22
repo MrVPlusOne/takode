@@ -17,7 +17,7 @@ import {
   ATTENTION_SECTION_TITLE,
   AttentionKindIcon,
   BellIcon,
-  YourMoveLine,
+  YourTurnLine,
   attentionKindOf,
   formatRelativeTime,
 } from "./AttentionKind.js";
@@ -26,11 +26,11 @@ import { NotifyMeIcon } from "./NotifyMe.js";
 import { ClockIcon, formatSnoozeUntil } from "./RemindLaterChoices.js";
 import { NewThreadIcon } from "./library/library-icons.js";
 import { LeaderProfilePortraitImage } from "./LeaderProfilePortraitButton.js";
-import { YourMoveRow } from "./YourMoveRows.js";
+import { YourTurnRow } from "./YourTurnRows.js";
 import { assistantRowParts, placeMenuItems, type AssistantRowInfo } from "./AttentionAssistantParts.js";
-import { plainYourMoveFace } from "../utils/attention-state.js";
-import { dismissYourMove } from "../api/your-move.js";
-import type { YourMoveItem } from "../utils/your-move.js";
+import { plainYourTurnFace } from "../utils/attention-state.js";
+import { dismissYourTurn } from "../api/your-turn.js";
+import type { YourTurnItem } from "../utils/your-turn.js";
 import type { LeaderProfilePortrait } from "../../shared/leader-profile-portraits.js";
 
 const QUEST_THREAD = /^q-\d+$/;
@@ -41,7 +41,7 @@ const GROUP_ARIA_LABEL: Record<AttentionSection, string> = {
   reminder: "Reminders that came due",
   "notify-me": "Notify Me results",
   unread: "Unread results",
-  "your-move": "Threads waiting on your move",
+  "your-turn": "Threads where it is your turn",
 };
 
 /**
@@ -50,7 +50,7 @@ const GROUP_ARIA_LABEL: Record<AttentionSection, string> = {
  * line is its title, which the second line then leaves out.
  */
 export function attentionItemLabel(item: NextAttentionItem): string {
-  if (item.kind === "your-move") return item.mark.note;
+  if (item.kind === "your-turn") return item.mark.note;
   if (item.kind === "unread" && item.remindAt !== undefined) return `Reminder ${formatSnoozeUntil(item.remindAt)}`;
   if (item.kind === "unread" && item.notification) return unreadMessageLabel(item.summary);
   if (item.kind === "unread") return item.threadKey === null ? "Latest result" : item.summary || "New result";
@@ -151,14 +151,14 @@ export function AttentionItemRow({
   assist?: AssistantRowInfo;
 }) {
   const label = attentionItemLabel(item);
-  // In the assistant order the row leads with what is asked, and its section says whose move it is.
-  const parts = assistantRowParts(assist, item.yourMove);
+  // In the assistant order the row leads with what is asked, and its section says whose turn it is.
+  const parts = assistantRowParts(assist, item.yourTurn);
   return (
     <AttentionRowButton
       name={label}
       onOpen={() => onOpen(item)}
       // Built when opened, so actions reflect the current state (such as which session is on screen).
-      menuItems={() => withPlaceActions(withClearYourMove(attentionItemMenuItems(item), item.yourMove), assist)}
+      menuItems={() => withPlaceActions(withClearYourTurn(attentionItemMenuItems(item), item.yourTurn), assist)}
       isNext={isNext}
       testId="attention-item-row"
       kind={attentionKindOf(item)}
@@ -183,8 +183,8 @@ export function AttentionItemRow({
           extraMeaning={parts.extraMeaning}
         />
         {note && <AttentionNote note={note} />}
-        {item.yourMove && !assist && (
-          <YourMoveLine face={plainYourMoveFace(item.yourMove)} testId="attention-your-move-line" />
+        {item.yourTurn && !assist && (
+          <YourTurnLine face={plainYourTurnFace(item.yourTurn)} testId="attention-your-turn-line" />
         )}
       </span>
     </AttentionRowButton>
@@ -262,7 +262,7 @@ export function attentionSectionGroups(
 
 /**
  * Items under their group headings, in queue order: the order the Next steps visit them. A thread's
- * unread answers show as one row (its place); a Your move thread as its own row.
+ * unread answers show as one row (its place); a Your turn thread as its own row.
  */
 export function AttentionItemSections({
   groups,
@@ -291,9 +291,9 @@ export function AttentionItemSections({
   const placeRow = (items: readonly NextAttentionItem[]) => {
     const first = items[0]!;
     const assist = assistFor?.(first);
-    if (first.kind === "your-move") {
+    if (first.kind === "your-turn") {
       return (
-        <YourMoveRow
+        <YourTurnRow
           key={first.key}
           item={first.mark}
           onOpen={() => onOpen(first)}
@@ -405,7 +405,7 @@ function AttentionPlaceRow({
   assist?: AssistantRowInfo;
 }) {
   const first = firstUnreadItem(items);
-  const yourMove = items.find((item) => item.yourMove)?.yourMove;
+  const yourTurn = items.find((item) => item.yourTurn)?.yourTurn;
   const newest = items.reduce((latest, item) => (item.timestamp > latest.timestamp ? item : latest), items[0]!);
   const threadPlace = attentionThreadPlace(first, threads);
   const questId = threadPlace && QUEST_THREAD.test(threadPlace.thread) ? threadPlace.thread : null;
@@ -416,7 +416,7 @@ function AttentionPlaceRow({
       : threadPlace.thread
     : (sessionLabel ?? "Latest result");
   const fullName = questId ? `${questId} ${name}` : name;
-  const parts = assistantRowParts(assist, yourMove);
+  const parts = assistantRowParts(assist, yourTurn);
   const tail = [sessionTag, newest.timestamp > 0 ? formatRelativeTime(newest.timestamp) : null, parts.extra]
     .filter(Boolean)
     .join(" · ");
@@ -424,7 +424,7 @@ function AttentionPlaceRow({
     <AttentionRowButton
       name={name}
       onOpen={() => onOpen(first)}
-      menuItems={() => withPlaceActions(withClearYourMove(attentionPlaceMenuItems(items, first), yourMove), assist)}
+      menuItems={() => withPlaceActions(withClearYourTurn(attentionPlaceMenuItems(items, first), yourTurn), assist)}
       isNext={isNext}
       testId="attention-place-row"
       kind="unread"
@@ -489,7 +489,7 @@ function AttentionPlaceRow({
           </span>
         )}
         {note && <AttentionNote note={note} />}
-        {yourMove && !assist && <YourMoveLine face={plainYourMoveFace(yourMove)} testId="attention-your-move-line" />}
+        {yourTurn && !assist && <YourTurnLine face={plainYourTurnFace(yourTurn)} testId="attention-your-turn-line" />}
       </span>
     </AttentionRowButton>
   );
@@ -568,15 +568,15 @@ export function withPlaceActions(items: ContextMenuItem[], assist: AssistantRowI
   return [...placeMenuItems(assist?.place), ...items];
 }
 
-function withClearYourMove(items: ContextMenuItem[], mark: YourMoveItem | undefined): ContextMenuItem[] {
+function withClearYourTurn(items: ContextMenuItem[], mark: YourTurnItem | undefined): ContextMenuItem[] {
   if (!mark) return items;
   return [
     ...items,
     {
       label: "Dismiss the next step",
       onClick: () =>
-        void dismissYourMove(mark.sessionId, mark.threadKey).catch((error) =>
-          console.warn("[your-move] Dismiss failed:", error),
+        void dismissYourTurn(mark.sessionId, mark.threadKey).catch((error) =>
+          console.warn("[your-turn] Dismiss failed:", error),
         ),
     },
   ];

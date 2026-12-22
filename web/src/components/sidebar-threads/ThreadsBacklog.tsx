@@ -9,14 +9,14 @@ import { attentionItemMenuItems } from "../../utils/attention-item-menu.js";
 import { attentionThreadOf, waitingThreads, type AttentionThreadOwners } from "../../utils/attention-threads.js";
 import { buildAttentionBacklog, collectThreadReminders, type NextAttentionItem } from "../../utils/next-attention.js";
 import { useRememberedFold } from "../../utils/remembered-folds.js";
-import { useYourMoves, yourMoveMenuItems } from "../../utils/your-move.js";
+import { useYourTurns, yourTurnMenuItems } from "../../utils/your-turn.js";
 import { ContextMenu, type ContextMenuItem } from "../ContextMenu.js";
 import { NextChevron } from "../AttentionKind.js";
 import { formatSnoozeUntil } from "../RemindLaterChoices.js";
 import { ThreadRowButton, waitingThreadRow } from "./ThreadsList.js";
 import type { LeaderThreadsInput, ThreadRow } from "./SidebarThreadsMode.js";
 
-/** What the line counts: muted questions, and snoozed questions, reminders and Your moves. */
+/** What the line counts: muted questions, and snoozed questions, reminders and Your turn threads. */
 export interface ThreadsBacklogCounts {
   muted: number;
   snoozed: number;
@@ -54,11 +54,11 @@ export function ThreadsBacklog({
     })),
   );
   const reminders = useMemo(() => collectThreadReminders(reminderSource), [reminderSource]);
-  const { snoozed: yourMoveSnoozed } = useYourMoves();
+  const { snoozed: yourTurnSnoozed } = useYourTurns();
   const items = useMemo(() => {
     const backlog = buildAttentionBacklog({ muted: mutedEntries, tracked: [], reminders });
-    const marks: NextAttentionItem[] = yourMoveSnoozed.map((mark) => ({
-      kind: "your-move",
+    const marks: NextAttentionItem[] = yourTurnSnoozed.map((mark) => ({
+      kind: "your-turn",
       mark,
       key: mark.key,
       sessionId: mark.sessionId,
@@ -72,7 +72,7 @@ export function ThreadsBacklog({
       const thread = attentionThreadOf(item, owners);
       return thread.leader && thread.sessionId === leaderId;
     });
-  }, [mutedEntries, reminders, yourMoveSnoozed, leaderId, owners]);
+  }, [mutedEntries, reminders, yourTurnSnoozed, leaderId, owners]);
   const counts = backlogCounts(items);
   const titles = useAttentionThreadTitles(items);
   const sdkSessions = useStore((s) => s.sdkSessions);
@@ -131,7 +131,7 @@ export function ThreadsBacklog({
   );
 }
 
-/** What the line counts: muted questions, and every snoozed question, reminder and Your move. */
+/** What the line counts: muted questions, and every snoozed question, reminder and Your turn. */
 function backlogCounts(items: readonly NextAttentionItem[]): ThreadsBacklogCounts {
   const muted = items.filter(
     (item) => item.kind === "needs-input" && item.entry.notification.snoozedUntil === undefined,
@@ -141,7 +141,7 @@ function backlogCounts(items: readonly NextAttentionItem[]): ThreadsBacklogCount
 
 /** The line's hover text: what it holds and why none of it counts. */
 const BACKLOG_EXPLAINED =
-  "what you set aside: questions you muted or snoozed, and threads and Your moves you asked to be reminded of later. None of it counts or comes up with Next until it is back.";
+  "what you set aside: questions you muted or snoozed, and threads you asked to be reminded of later. None of it counts or comes up with Next until it is back.";
 
 /**
  * The line's words, saying what it holds (Jiayi, Dec 19: "Tracked 10" didn't say what it was), as
@@ -162,15 +162,15 @@ function backlogNote(item: NextAttentionItem): string {
     return plan ? `${note} · ${plan}` : note;
   }
   if (item.kind === "unread" && item.remindAt !== undefined) return `Reminder ${formatSnoozeUntil(item.remindAt)}`;
-  if (item.kind === "your-move")
+  if (item.kind === "your-turn")
     return item.mark.snoozedUntil !== undefined
-      ? `Your move, back ${formatSnoozeUntil(item.mark.snoozedUntil)}`
-      : `Your move: ${item.mark.note}`;
+      ? `Your turn, back ${formatSnoozeUntil(item.mark.snoozedUntil)}`
+      : `Your turn: ${item.mark.note}`;
   return item.label;
 }
 
 /** A backlog row's actions: Unmute or Cancel snooze, Change or Cancel reminder, Dismiss. */
 function backlogMenuItems(item: NextAttentionItem): ContextMenuItem[] {
-  if (item.kind === "your-move") return yourMoveMenuItems(item.sessionId, item.mark.threadKey);
+  if (item.kind === "your-turn") return yourTurnMenuItems(item.sessionId, item.mark.threadKey);
   return attentionItemMenuItems(item);
 }

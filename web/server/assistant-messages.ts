@@ -17,7 +17,8 @@ export const HEADINGS = {
   questions: "Questions",
   unlabeled: "No label yet",
   again: "Label again",
-  yourMove: "Your move",
+  /** Not the bare name: heading a message to the assistant, that would read as its own turn. */
+  yourTurn: "Marked Your turn",
   settled: "Settled threads",
   earlier: "Earlier threads",
 } as const;
@@ -60,8 +61,8 @@ export interface LeaderChanges {
     /** What agent work still runs in the thread (`threadWork`): its step waits unless labelled `ready`. */
     work?: string;
   }>;
-  /** The leader's open Your move marks: what this message carries may settle or change one. */
-  yourMove?: Array<{ address: string; note: string; setAt: number; work?: string }>;
+  /** The leader's open Your turn marks: what this message carries may settle or change one. */
+  yourTurn?: Array<{ address: string; note: string; setAt: number; work?: string }>;
   /**
    * What else waits on the user without a current label, and labelled items to judge again (with the
    * assistant order on).
@@ -164,9 +165,9 @@ function leaderLines(changes: LeaderChanges): string[] {
     for (const thread of changes.results) lines.push(...resultLines(thread));
   }
   if (changes.waiting) lines.push(...waitingLines(changes.waiting));
-  if (changes.yourMove?.length) {
-    lines.push("", `${HEADINGS.yourMove}:`);
-    for (const mark of changes.yourMove) {
+  if (changes.yourTurn?.length) {
+    lines.push("", `${HEADINGS.yourTurn}:`);
+    for (const mark of changes.yourTurn) {
       lines.push(`- ${mark.address} since ${shortTime(mark.setAt)}: ${mark.note}${workNote(mark.work)}`);
     }
   }
@@ -271,10 +272,10 @@ export function threadUnjoinedNotice(thread: { key: string; name: string }, from
 }
 
 /**
- * For a leader: another agent cleared one of its threads' Your move marks, on the user's word or
+ * For a leader: another agent cleared one of its threads' Your turn marks, on the user's word or
  * clear evidence that the step was taken elsewhere.
  */
-export function yourMoveClearedNotice(cleared: {
+export function yourTurnClearedNotice(cleared: {
   thread: string;
   title: string;
   note: string;
@@ -282,7 +283,7 @@ export function yourMoveClearedNotice(cleared: {
   why: string;
 }): string {
   const title = cleared.title ? ` "${cleared.title}"` : "";
-  return `${cleared.by} cleared the Your move mark on ${cleared.thread}${title} ("${cleared.note}"): "${cleared.why}". Nothing to do unless the user still needs to come back to it.`;
+  return `${cleared.by} cleared the Your turn mark on ${cleared.thread}${title} ("${cleared.note}"): "${cleared.why}". Nothing to do unless the user still needs to come back to it.`;
 }
 
 /** For a leader whose item another leader put off for the user (`takode attention later`). */

@@ -9,7 +9,7 @@ import {
   isNonNegativeNumber,
   jsonUtf8ByteLength,
 } from "./synced-projection-codec.js";
-import { isYourMoveMarks, yourMoveMarksEqual, type YourMoveMark } from "./your-move.js";
+import { isYourTurnMarks, yourTurnMarksEqual, type YourTurnMark } from "./your-turn.js";
 import { attentionTriageMapsEqual, isAttentionTriageMap, type AttentionTriage } from "./attention-triage.js";
 import { isReminderOnlyThreadKey } from "./thread-monitoring.js";
 import {
@@ -133,8 +133,8 @@ export interface LeaderThreadTabsProjectionValue {
    * threads in this order.
    */
   userInteractionAt?: Record<string, number>;
-  /** Threads whose next step is the user's ("Your move", set by the assistant), by thread key; snoozed ones too. */
-  yourMove?: Record<string, YourMoveMark>;
+  /** Threads whose next step is the user's ("Your turn", set by the assistant), by thread key; snoozed ones too. */
+  yourTurn?: Record<string, YourTurnMark>;
   /**
    * The assistant's labels and the user's Not now on what waits on the user, by ref: a question's
    * notification ID or a thread's key (`shared/attention-triage.ts`). For the assistant order.
@@ -388,7 +388,7 @@ export function isLeaderThreadTabsProjectionValue(value: unknown): value is Lead
   }
   if (candidate.threadReminders !== undefined && !isThreadReminders(candidate.threadReminders)) return false;
   if (candidate.userInteractionAt !== undefined && !isUserInteractionTimes(candidate.userInteractionAt)) return false;
-  if (candidate.yourMove !== undefined && !isYourMoveMarks(candidate.yourMove)) return false;
+  if (candidate.yourTurn !== undefined && !isYourTurnMarks(candidate.yourTurn)) return false;
   if (candidate.triage !== undefined && !isAttentionTriageMap(candidate.triage)) return false;
 
   const tabKeys = candidate.tabs.map((tab) => tab.threadKey);
@@ -418,8 +418,8 @@ export interface LeaderThreadTabsProjectionPatch {
   b?: string[];
   /** The whole map of user interaction times when it changed. */
   u?: Record<string, number>;
-  /** The whole map of Your move marks when it changed (small: at most one per thread). */
-  m?: Record<string, YourMoveMark>;
+  /** The whole map of Your turn marks when it changed (small: at most one per thread). */
+  m?: Record<string, YourTurnMark>;
   /** The whole map of labels and Not now when it changed (bounded by `ATTENTION_TRIAGE_MAX_ITEMS`). */
   g?: Record<string, AttentionTriage>;
 }
@@ -483,7 +483,7 @@ export function createLeaderThreadTabsProjectionPatch(
     patch.b = next.activePhaseDots ?? [];
   }
   if (!numberRecordsEqual(previous.userInteractionAt, next.userInteractionAt)) patch.u = next.userInteractionAt ?? {};
-  if (!yourMoveMarksEqual(previous.yourMove, next.yourMove)) patch.m = next.yourMove ?? {};
+  if (!yourTurnMarksEqual(previous.yourTurn, next.yourTurn)) patch.m = next.yourTurn ?? {};
   if (!attentionTriageMapsEqual(previous.triage, next.triage)) patch.g = next.triage ?? {};
   const patchBytes = jsonUtf8ByteLength(patch);
   const valueBytes = jsonUtf8ByteLength(next);
@@ -547,7 +547,7 @@ export function applyLeaderThreadTabsProjectionPatch(
     ...(patch.q !== undefined ? { runningQuestIds: patch.q } : {}),
     ...(patch.b !== undefined ? { activePhaseDots: patch.b } : {}),
     ...(patch.u !== undefined ? { userInteractionAt: patch.u } : {}),
-    ...(patch.m !== undefined ? { yourMove: patch.m } : {}),
+    ...(patch.m !== undefined ? { yourTurn: patch.m } : {}),
     ...(patch.g !== undefined ? { triage: patch.g } : {}),
     tabs,
     threadStatuses,
@@ -618,7 +618,7 @@ export function reconcileLeaderThreadTabsProjectionValue(
   const userInteractionAt = numberRecordsEqual(previous.userInteractionAt, next.userInteractionAt)
     ? previous.userInteractionAt
     : next.userInteractionAt;
-  const yourMove = yourMoveMarksEqual(previous.yourMove, next.yourMove) ? previous.yourMove : next.yourMove;
+  const yourTurn = yourTurnMarksEqual(previous.yourTurn, next.yourTurn) ? previous.yourTurn : next.yourTurn;
   const triage = attentionTriageMapsEqual(previous.triage, next.triage) ? previous.triage : next.triage;
   if (
     tabState === previous.tabState &&
@@ -630,7 +630,7 @@ export function reconcileLeaderThreadTabsProjectionValue(
     runningQuestIds === previous.runningQuestIds &&
     activePhaseDots === previous.activePhaseDots &&
     userInteractionAt === previous.userInteractionAt &&
-    yourMove === previous.yourMove &&
+    yourTurn === previous.yourTurn &&
     triage === previous.triage
   ) {
     return previous;
@@ -646,7 +646,7 @@ export function reconcileLeaderThreadTabsProjectionValue(
     ...(activePhaseDots ? { activePhaseDots } : {}),
     ...(threadReminders ? { threadReminders } : {}),
     ...(userInteractionAt ? { userInteractionAt } : {}),
-    ...(yourMove ? { yourMove } : {}),
+    ...(yourTurn ? { yourTurn } : {}),
     ...(triage ? { triage } : {}),
   };
 }

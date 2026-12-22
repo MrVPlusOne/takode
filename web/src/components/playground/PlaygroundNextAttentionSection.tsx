@@ -15,11 +15,11 @@ import { SidebarLockToggle } from "../SidebarFold.js";
 import { SidebarTitleRow } from "../SidebarTitleRow.js";
 import { SidebarGlobalSearch } from "../SidebarGlobalSearch.js";
 import { Card, PlaygroundSectionGroup, Section } from "./shared.js";
-import { YourMoveNoteHeader } from "../YourMoveRows.js";
+import { YourTurnNoteHeader } from "../YourTurnRows.js";
 import { TurnThreadStatusFooter } from "../MessageFeedThreadStatus.js";
 import type { LeaderThreadStatus } from "../../../shared/thread-status-marker.js";
-import { plainYourMoveFace } from "../../utils/attention-state.js";
-import type { YourMoveItem } from "../../utils/your-move.js";
+import { plainYourTurnFace } from "../../utils/attention-state.js";
+import type { YourTurnItem } from "../../utils/your-turn.js";
 import type { AttentionTriage } from "../../../shared/attention-triage.js";
 import { assistantAttentionOrder } from "../../utils/assistant-attention.js";
 
@@ -118,15 +118,15 @@ function unreadMessage(
  * Threads whose next step is the user's: the assistant's note each; one an agent saw evidence is done
  * (Looks done beside Dismiss), one put off until tomorrow.
  */
-function yourMove(
+function yourTurn(
   threadKey: string,
   note: string,
   hoursAgo: number,
   snoozedHours?: number,
   looksDone?: string,
-): YourMoveItem {
+): YourTurnItem {
   return {
-    key: `your-move:playground-attention-leader:${threadKey}`,
+    key: `your-turn:playground-attention-leader:${threadKey}`,
     sessionId: "playground-attention-leader",
     threadKey,
     note,
@@ -136,10 +136,10 @@ function yourMove(
     ...(looksDone ? { looksDone } : {}),
   };
 }
-const YOUR_MOVE = {
+const YOUR_TURN = {
   shown: [
-    yourMove("q-3518", "Choose a first game milestone", 46),
-    yourMove(
+    yourTurn("q-3518", "Choose a first game milestone", 46),
+    yourTurn(
       "q-3490",
       "Decide whether to adopt the brainstorm's changes to plans A and C",
       5,
@@ -147,13 +147,13 @@ const YOUR_MOVE = {
       "Sam in #planning: after talking it through with you, plan A goes into Monday's run",
     ),
   ],
-  snoozed: [yourMove("q-2415", "Pick which restart guard to keep", 20, 16)],
+  snoozed: [yourTurn("q-2415", "Pick which restart guard to keep", 20, 16)],
 };
 
 /**
  * A realistic cross-session queue: questions, an answer the leader marked urgent, a reminder that
  * came due, unread answers by thread (Main and two quests), a watched quest's result, and two
- * threads that are the user's move.
+ * threads that are the user's turn.
  */
 function readyStatus(threadKey: string, summary: string): LeaderThreadStatus {
   return {
@@ -192,15 +192,15 @@ const QUEUE = buildNextAttentionQueue({
       timestamp: NOW - 5 * 3_600_000,
     },
   ],
-  yourMove: YOUR_MOVE.shown,
+  yourTurn: YOUR_TURN.shown,
 });
 
 /**
  * Below the queue, collapsed: one muted prompt, one tracked thread still waiting for a result, and
- * a Your move put off until tomorrow.
+ * a Your turn put off until tomorrow.
  */
 const BACKLOG = buildAttentionBacklog({
-  yourMoveSnoozed: YOUR_MOVE.snoozed,
+  yourTurnSnoozed: YOUR_TURN.snoozed,
   muted: [mutedPrompt("playground-attention-worker", "n-9", "Rename the attention sections now or later?", 300)],
   tracked: [
     {
@@ -235,17 +235,17 @@ const VIEWED_TABS = [
 ];
 
 /**
- * A thread that is both unread and the user's move (q-3518's roadmap report, marked by the assistant
- * before it was read): one Unread row with a quiet Your move line, counted once; once read it moves
- * to the Your move section, beside a mark whose result was already read.
+ * A thread that is both unread and the user's turn (q-3518's roadmap report, marked by the assistant
+ * before it was read): one Unread row with a quiet Your turn line, counted once; once read it moves
+ * to the Your turn section, beside a mark whose result was already read.
  */
 const MIXED_QUEUE = buildNextAttentionQueue({
   needsInput: [],
   notifyMe: [],
   unread: [unreadMessage("r-9", "q-3518", QUEST_TITLES["q-3518"]!, 4, "Report in q-3518 | Game dev roadmap")],
-  yourMove: [
-    yourMove("q-3518", "Choose a first game milestone", 0.05),
-    yourMove(
+  yourTurn: [
+    yourTurn("q-3518", "Choose a first game milestone", 0.05),
+    yourTurn(
       "q-3490",
       "Decide whether to adopt the brainstorm's changes to plans A and C",
       5,
@@ -263,7 +263,7 @@ const COUNT_STATES: { label: string; count: AttentionThreadCount | null }[] = [
   { label: "questions", count: { count: 2, kind: "needs-input", questionThreads: 2, threads: 5 } },
   { label: "urgent", count: { count: 3, kind: "urgent", questionThreads: 0, threads: 3 } },
   { label: "results", count: { count: 4, kind: "unread", questionThreads: 0, threads: 4 } },
-  { label: "your move", count: { count: 1, kind: "your-move", questionThreads: 0, threads: 1 } },
+  { label: "your turn", count: { count: 1, kind: "your-turn", questionThreads: 0, threads: 1 } },
   { label: "only muted", count: null },
 ];
 
@@ -386,7 +386,7 @@ function InteractiveAttentionList() {
 
 /**
  * The assistant's labels for the realistic queue, as a leader's tab projection carries them: a
- * question a quest is paused on, a one-line decision (the Your move roadmap), an errand with a stated
+ * question a quest is paused on, a one-line decision (the Your turn roadmap), an errand with a stated
  * time today, and an unread thread judged before its newest answer (it keeps that judgment's place).
  */
 const PLAYGROUND_TRIAGE: Record<string, AttentionTriage> = {
@@ -482,10 +482,10 @@ export function PlaygroundNextAttentionSection() {
     <PlaygroundSectionGroup groupId="overview">
       <Section
         title="Attention List, Phone Top Bar and Desktop Navigation"
-        description="What needs the user across sessions is one list, the sessions panel's Threads view: every thread something waits on the user in first (one row per thread, in the attention order and, with the Assistant Order setting, its three sections with each row's reason and a Later button), a quiet folded Set aside line for muted and snoozed threads, then a line and every other thread. A count opens that same list as a card under it, alone: beside ≡ while the desktop panel is closed or folded, in the panel's view row while it shows Spaces or Recent, at the top bar's right on phones, and nowhere while the docked panel already shows Threads. The count is the bell and one number in one colour: while a question waits it counts the threads with a question (amber), otherwise every waiting thread (red when an urgent answer leads, blue for results, plain for Your move only); with only muted or snoozed things it is a quiet bell. A row opens its thread at what waits there; with two questions in one thread its count opens the second. Right-click or long-press a row for the actions of what waits there (Mute, Cancel snooze, Acknowledge, Stop tracking, Dismiss a Your move), then Not now (or Bring back from Later), then the thread's own. The Next Item Across Sessions shortcut walks the same order. Each session's Next chip keeps its own list of that session (below). On desktop the sidebar header carries Back and Forward, which walk browser history and fade when there is no step, and Recently viewed, which lists the sessions and leader tabs viewed in this browser, newest first."
+        description="What needs the user across sessions is one list, the sessions panel's Threads view: every thread something waits on the user in first (one row per thread, in the attention order and, with the Assistant Order setting, its three sections with each row's reason and a Later button), a quiet folded Set aside line for muted and snoozed threads, then a line and every other thread. A count opens that same list as a card under it, alone: beside ≡ while the desktop panel is closed or folded, in the panel's view row while it shows Spaces or Recent, at the top bar's right on phones, and nowhere while the docked panel already shows Threads. The count is the bell and one number in one colour: while a question waits it counts the threads with a question (amber), otherwise every waiting thread (red when an urgent answer leads, blue for results, plain for Your turn only); with only muted or snoozed things it is a quiet bell. A row opens its thread at what waits there; with two questions in one thread its count opens the second. Right-click or long-press a row for the actions of what waits there (Mute, Cancel snooze, Acknowledge, Stop tracking, Dismiss a Your turn), then Not now (or Bring back from Later), then the thread's own. The Next Item Across Sessions shortcut walks the same order. Each session's Next chip keeps its own list of that session (below). On desktop the sidebar header carries Back and Forward, which walk browser history and fade when there is no step, and Recently viewed, which lists the sessions and leader tabs viewed in this browser, newest first."
       >
         <div className="grid gap-4" data-testid="playground-next-attention">
-          <Card label="Attention count (the bell and one number in one colour: amber counts threads with a question, red leads with an urgent answer, blue counts every waiting thread, plain for Your move only; the bell alone when only muted or snoozed things remain). Joined to ≡ on desktop, on its own in the panel's view row, and the phone's larger square">
+          <Card label="Attention count (the bell and one number in one colour: amber counts threads with a question, red leads with an urgent answer, blue counts every waiting thread, plain for Your turn only; the bell alone when only muted or snoozed things remain). Joined to ≡ on desktop, on its own in the panel's view row, and the phone's larger square">
             <div className="space-y-2">
               <CountStates cell />
               <CountStates />
@@ -510,14 +510,14 @@ export function PlaygroundNextAttentionSection() {
               ))}
             </div>
           </Card>
-          <Card label="Your move at the bottom of a thread, in the Ready chip's place: the assistant's note, then its actions together at the end (with the Assistant Order setting, Not now beside Dismiss; on a phone they wrap under the note), evidence an agent saw that it looks done, and a menu with Dismiss and Remind me later; snoozed, it says when it comes back">
+          <Card label="Your turn at the bottom of a thread, in the Ready chip's place: the assistant's note, then its actions together at the end (with the Assistant Order setting, Not now beside Dismiss; on a phone they wrap under the note), evidence an agent saw that it looks done, and a menu with Dismiss and Remind me later; snoozed, it says when it comes back">
             <div className="max-w-xl space-y-4">
               <TurnThreadStatusFooter
                 statuses={[readyStatus("q-3518", "Roadmap drafted; pick the first milestone")]}
-                yourMove={{
+                yourTurn={{
                   sessionId: "playground-attention-leader",
                   threadKey: "q-3518",
-                  mark: YOUR_MOVE.shown[0]!,
+                  mark: YOUR_TURN.shown[0]!,
                   // As with the Assistant Order setting on: Not now beside Dismiss.
                   standingPreview: { inLater: false, lookedAt: true },
                 }}
@@ -525,20 +525,20 @@ export function PlaygroundNextAttentionSection() {
               />
               <TurnThreadStatusFooter
                 statuses={[]}
-                yourMove={{ sessionId: "playground-attention-leader", threadKey: "q-3490", mark: YOUR_MOVE.shown[1]! }}
+                yourTurn={{ sessionId: "playground-attention-leader", threadKey: "q-3490", mark: YOUR_TURN.shown[1]! }}
                 currentThreadKey="q-3490"
               />
               <TurnThreadStatusFooter
                 statuses={[readyStatus("q-2415", "Both guards compared")]}
-                yourMove={{
+                yourTurn={{
                   sessionId: "playground-attention-leader",
                   threadKey: "q-2415",
-                  mark: YOUR_MOVE.snoozed[0]!,
+                  mark: YOUR_TURN.snoozed[0]!,
                 }}
                 currentThreadKey="q-2415"
               />
               <div className="w-72 rounded-lg border border-cc-border bg-cc-card py-1 shadow-lg">
-                <YourMoveNoteHeader mark={YOUR_MOVE.shown[0]!} face={plainYourMoveFace(YOUR_MOVE.shown[0]!)} />
+                <YourTurnNoteHeader mark={YOUR_TURN.shown[0]!} face={plainYourTurnFace(YOUR_TURN.shown[0]!)} />
                 <div className="px-3 py-1.5 text-[12px] text-cc-fg">Dismiss</div>
                 <div className="px-3 py-1.5 text-[12px] text-cc-fg">Remind me later ›</div>
               </div>
@@ -552,10 +552,10 @@ export function PlaygroundNextAttentionSection() {
           <Card label="A session's Next chip list with Next (click Next to walk it)">
             <InteractiveAttentionList />
           </Card>
-          <Card label="A session's list in the assistant order (Settings > Notifications): Your turn (urgent, blocked, next steps), To read, then Everything else (Later, waiting on agents, FYI); each row's next step and why it sits there, the Your move badge, Not now or Bring back in the row's menu and Not now beside Next">
+          <Card label="A session's list in the assistant order (Settings > Notifications): Your turn (urgent, blocked, next steps), To read, then Everything else (Later, waiting on agents, FYI); each row's next step and why it sits there, the Your turn badge, Not now or Bring back in the row's menu and Not now beside Next">
             <AssistantOrderList />
           </Card>
-          <Card label="Phone width: an unread thread that is also Your move shows once, under Unread, with a Your move line (long-press for Dismiss Your move); a read one sits in Your move">
+          <Card label="Phone width: an unread thread that is also Your turn shows once, under Unread, with a Your turn line (long-press for Dismiss Your turn); a read one sits in Your turn">
             <div className="w-[390px] max-w-full">
               <AttentionListPanel
                 inline

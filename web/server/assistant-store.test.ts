@@ -33,7 +33,7 @@ describe("assistant store", () => {
     // to the assistant. A result saved the old way (one per thread) reads as a list.
     const store = await load(() => ({
       leader: {
-        instructions: { text: "A draft for the user to post is the user's move.", at: 3 },
+        instructions: { text: "A draft for the user to post is the user's turn.", at: 3 },
         resultsToLine: {
           "q-1": { kind: "answer", text: "Old.", at: 5 },
           "q-2": [{ kind: "report", text: "R", at: 6 }],
@@ -47,7 +47,7 @@ describe("assistant store", () => {
     expect(store.resultsToLine("leader")[0]!.results).toEqual([{ kind: "answer", text: "Old.", at: 5 }]);
     expect(store.homeLines("leader")).toEqual({ "q-3": { text: "T7 holds at 0.02.", at: 7, about: 4 } });
     // The user's words saved for the Scribe become instructions for that leader's items, not yet sent.
-    expect(store.leaderInstructions("leader")?.text).toBe("A draft for the user to post is the user's move.");
+    expect(store.leaderInstructions("leader")?.text).toBe("A draft for the user to post is the user's turn.");
     expect(store.leaderInstructionsSent("leader")).toBe(false);
     expect(store.leaderInstructions("empty")).toBeUndefined();
     await store.flush();
@@ -70,7 +70,7 @@ describe("assistant store", () => {
     const store = await load();
     store.setSessionId("assistant-1");
     store.setPaused(true);
-    store.setInstructions("  A draft I asked for is my move until I post it.  ");
+    store.setInstructions("  A draft I asked for is my turn until I post it.  ");
     expect(store.instructionsSent()).toBe(false);
     store.markInstructionsSent();
     expect(store.instructionsSent()).toBe(true);
@@ -78,11 +78,11 @@ describe("assistant store", () => {
     const reloaded = await load();
     expect(reloaded.sessionId()).toBe("assistant-1");
     expect(reloaded.isPaused()).toBe(true);
-    expect(reloaded.instructions()?.text).toBe("A draft I asked for is my move until I post it.");
+    expect(reloaded.instructions()?.text).toBe("A draft I asked for is my turn until I post it.");
     expect(reloaded.instructionsSent()).toBe(true);
     // A new session starts with the current ones, the leaders' too.
-    reloaded.setInstructions("Drafts are never my move.");
-    reloaded.setLeaderInstructions("leader", "Drafts count as my move.");
+    reloaded.setInstructions("Drafts are never my turn.");
+    reloaded.setLeaderInstructions("leader", "Drafts count as my turn.");
     expect(reloaded.leaderInstructionsSent("leader")).toBe(false);
     reloaded.setSessionId("assistant-2");
     expect(reloaded.instructionsSent()).toBe(true);

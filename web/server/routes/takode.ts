@@ -75,7 +75,7 @@ import type { RequiredAuthResult, RouteContext } from "./context.js";
 import { loadQuestJourneyPhaseCatalog } from "../quest-journey-phases.js";
 import { registerTakodeBoardRoutes } from "./takode-board.js";
 import { registerTakodeNotificationInboxRoutes } from "./takode-notification-inbox.js";
-import { registerYourMoveRoutes } from "./your-move.js";
+import { registerYourTurnRoutes } from "./your-turn.js";
 import { registerAttentionRoutes } from "./attention.js";
 import { registerThreadMonitoringRoutes } from "./thread-monitoring.js";
 import { registerTakodeNotificationResponseRoute } from "./takode-notification-response.js";
@@ -408,7 +408,7 @@ export function createTakodeRoutes(ctx: RouteContext) {
   registerTakodeThreadHandoffRoute(api, ctx);
   registerTakodeNotificationResponseRoute(api, ctx, notificationPersistDeps);
   registerTakodeNotificationInboxRoutes(api, ctx, notificationPersistDeps);
-  registerYourMoveRoutes(api, ctx);
+  registerYourTurnRoutes(api, ctx);
   registerAttentionRoutes(api, ctx);
   registerThreadMonitoringRoutes(api, ctx);
 

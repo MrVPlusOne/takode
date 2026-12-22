@@ -23,7 +23,7 @@ import { JUDGING_MS } from "../../shared/attention-order.js";
 import { buildAttentionList } from "../attention-list.js";
 import type { SessionNotification } from "../session-types.js";
 import { setResultAlertHold } from "./session-notification-controller.js";
-import { yourMoveKey } from "./your-move.js";
+import { yourTurnKey } from "./your-turn.js";
 
 type SessionLike = any;
 
@@ -73,7 +73,7 @@ export function stopResultAlertHold(): void {
 
 function hold(session: SessionLike, threadKey: string, ring: () => void): boolean {
   if (!assistantOrder()) return false;
-  const ref = yourMoveKey(threadKey) ?? "main";
+  const ref = yourTurnKey(threadKey) ?? "main";
   const leader = holds.get(session.id) ?? new Map<string, Hold>();
   holds.set(session.id, leader);
   // A second result while the first waits: the same hold judges the thread as it is then.
@@ -100,7 +100,7 @@ function verdictFor(held: Hold): "ring" | "quiet" | "wait" {
   if (!assistantOrder()) return "ring";
   const unsounded = ((held.session.notifications ?? []) as SessionNotification[]).some(
     (notification) =>
-      notification.unsounded && !notification.done && yourMoveKey(notification.threadKey ?? "main") === held.ref,
+      notification.unsounded && !notification.done && yourTurnKey(notification.threadKey ?? "main") === held.ref,
   );
   // Read meanwhile (or sounded with a later result): nothing left to sound for.
   if (!unsounded) return "quiet";

@@ -8,7 +8,7 @@ import { isBoundedString, isNonNegativeNumber } from "./synced-projection-codec.
  *
  * Items are a leader's open questions (ref `n-<id>`, the notification) and its threads (ref the
  * thread's conversation key: `q-N`, `topic:<handle>` for a `t-N` thread, or `main`), whose label
- * stands for everything the thread holds for the user: its unread results, its Your move mark, a
+ * stands for everything the thread holds for the user: its unread results, its Your turn mark, a
  * watched result or a returning reminder.
  */
 export interface AttentionLabel {
@@ -19,7 +19,7 @@ export interface AttentionLabel {
   /**
    * The earliest moment the step can be done, when it can only be done at or around a stated time
    * (keep the laptop on for Tuesday's restart): until shortly before then the item waits in
-   * Other instead of Your move.
+   * Other instead of Your turn.
    */
   from?: number;
   /**
@@ -43,7 +43,7 @@ export interface AttentionLabel {
  * `quick`: settled in under a minute from the step alone. `errand`: needs their hands, a device,
  * another app or another person. `think`: needs reading or weighing first. `fyi`: a thread's new
  * results ask nothing of the user (an acknowledgement, a progress note); never for a question or a
- * thread that is the user's move.
+ * thread that is the user's turn.
  */
 export type AttentionEffort = "quick" | "errand" | "think" | "fyi";
 /**

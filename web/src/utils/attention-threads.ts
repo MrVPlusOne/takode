@@ -111,7 +111,7 @@ export function waitingThreads(queue: readonly NextAttentionItem[], owners: Atte
 /** The count's one number and the kind its colour follows. */
 export interface AttentionThreadCount {
   count: number;
-  /** The most urgent kind waiting, as today's order puts it first: amber questions, red urgent, blue results, plain Your move. */
+  /** The most urgent kind waiting, as today's order puts it first: amber questions, red urgent, blue results, plain Your turn. */
   kind: AttentionKind;
   /** Threads with an open question (the number while `kind` is a question). */
   questionThreads: number;
