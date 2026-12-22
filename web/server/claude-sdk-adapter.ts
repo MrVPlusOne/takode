@@ -18,7 +18,7 @@ import type {
   PermissionMode as SdkPermissionMode,
   Query as SdkQuery,
 } from "@anthropic-ai/claude-agent-sdk";
-import { inheritedLaunchEnv, withNonInteractiveGitEditorEnv } from "./cli-launcher-env.js";
+import { CLAUDE_POLICY_ENV, inheritedLaunchEnv, withNonInteractiveGitEditorEnv } from "./cli-launcher-env.js";
 import { getEnrichedPath } from "./path-resolver.js";
 import { recordClaudeModelCatalog } from "./claude-model-catalog.js";
 import { CopilotWebTools } from "./claude-copilot-web-tools.js";
@@ -442,6 +442,7 @@ export class ClaudeSdkAdapter
       ...(this.options.autoCompactWindow
         ? { CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(this.options.autoCompactWindow) }
         : {}),
+      ...CLAUDE_POLICY_ENV,
       PATH: getEnrichedPath({ serverId: this.options.env?.COMPANION_SERVER_ID }),
     });
 

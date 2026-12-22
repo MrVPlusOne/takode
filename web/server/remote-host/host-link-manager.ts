@@ -18,6 +18,7 @@ import {
 import { HOST_LINK_FEATURES, HostLinkCodec, processBytes, processData } from "./host-link-codec.js";
 import { HostFiles } from "./host-files.js";
 import { HostTimeoutError, HostUnavailableError } from "./host-link-errors.js";
+import { CLAUDE_POLICY_ENV } from "../cli-launcher-env.js";
 import { LOCAL_HOST_ID } from "./host-registry.js";
 import { shortCommit } from "./host-update.js";
 import { formatLeaseWaitDuration as formatDuration } from "../../shared/resource-lease-message.js";
@@ -1151,8 +1152,9 @@ function sessionEnv(env: Record<string, string | undefined>): Record<string, str
   for (const [key, value] of Object.entries(env)) {
     if (typeof value !== "string" || HOST_LOCAL_ENV.has(key)) continue;
     // Values inherited from the coordinator's own process describe this machine,
-    // not the session; credentials in particular stay with each host.
-    if (process.env[key] === value) continue;
+    // not the session; credentials in particular stay with each host. Takode's own policy
+    // always goes along: a coordinator started from a Claude session's shell has it too.
+    if (process.env[key] === value && !(key in CLAUDE_POLICY_ENV)) continue;
     forwarded[key] = value;
   }
   return forwarded;

@@ -225,6 +225,15 @@ describe("ClaudeSdkAdapter launch env", () => {
     }
   });
 
+  it("turns Claude Code's own auto memory off for every session, whatever is configured", async () => {
+    // Saved there, a user's preference reaches only Claude sessions in the same repository; Takode
+    // memory is the one place for it. An env profile or a resumed conversation must not bring it back.
+    const launches = [{}, { env: { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "0" } }, { cliSessionId: "resumed" }];
+    for (const launch of launches) {
+      expect((await launchOptions(launch)).options.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe("1");
+    }
+  });
+
   it("does not hand a parent Claude Code session's variables or login to Claude", async () => {
     // A server started inside Claude Desktop inherits its host-auth markers;
     // passed on, they make Claude wait for a login the host never supplies

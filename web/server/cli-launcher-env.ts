@@ -32,6 +32,18 @@ const PARENT_CLAUDE_SESSION_ENV = new Set([
 const PARENT_CLAUDE_SESSION_ENV_PREFIXES = ["CLAUDE_CODE_MESSAGING_"];
 
 /**
+ * What Takode decides for every Claude session, over any configured value.
+ *
+ * Claude Code's own auto memory is off, like Codex's built-in memory: it asks the agent to save the
+ * user's preferences in a folder that only Claude sessions started in the same repository on the same
+ * machine read, so a rule told to one leader never reached the others. Takode memory and the user's
+ * instructions hold them instead. Existing memory files and Claude Code run outside Takode are left
+ * alone. The variable, not the `autoMemoryEnabled` flag setting: applied after the start, that drops
+ * the instructions but still loads the saved index (checked in 2.1.311).
+ */
+export const CLAUDE_POLICY_ENV: Readonly<Record<string, string>> = { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" };
+
+/**
  * The part of this process's environment that agents, terminals and helper
  * processes it launches should inherit.
  *

@@ -385,6 +385,28 @@ describe("host link", () => {
     }
   });
 
+  // Values the coordinator inherited stay on its machine, but Takode's own Claude policy must reach
+  // the host even when the coordinator runs with it, as one started from a Claude session's shell does.
+  it("sends Takode's Claude policy to a host when the coordinator's own environment has it", async () => {
+    const env = { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1", INHERITED_BY_COORDINATOR: "yes" };
+    for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
+    const proc = manager.spawn(hostId, {
+      command: process.execPath,
+      args: [
+        "-e",
+        `console.log(JSON.stringify([process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY ?? null, process.env.INHERITED_BY_COORDINATOR ?? null]))`,
+      ],
+      env,
+    });
+    // The host runs in this process here, so take the values out of its own environment first.
+    for (const key of Object.keys(env)) vi.stubEnv(key, undefined);
+    agent = startAgent();
+    const output = collect(proc);
+    await once(proc, "exit");
+    vi.unstubAllEnvs();
+    expect(JSON.parse(output.text())).toEqual(["1", null]);
+  });
+
   // When a host will not connect again (this machine's node was turned off and
   // stopped), its processes end, including ones waiting to be taken over, so
   // their sessions start anew instead of waiting forever.
