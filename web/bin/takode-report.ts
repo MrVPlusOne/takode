@@ -67,6 +67,7 @@ export async function handleReport(base: string, args: string[]): Promise<void> 
         `[label](<artifact:${shortArtifactId(id)}#Section heading>), the heading as written.`,
     );
   }
+  if (!json) console.log("Beside it, post a short version the user can act on without opening the report.");
   // Takode publishes a side quest's report in the thread where the user asked (see sideQuestOf).
   if (!json && receipt.threadKey !== threadKey.trim().toLowerCase()) {
     console.log(`${threadKey} is a side quest of ${receipt.threadKey}, so its report went there.`);
