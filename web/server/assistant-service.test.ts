@@ -556,6 +556,30 @@ describe("assistant service", () => {
     expect(await service.deliver()).toBe("nothing");
   });
 
+  it("tells it the user's instructions again after it compacts its conversation", async () => {
+    // A compaction summary may drop the instructions, which went only once per session.
+    const { service, injected, store, sessions } = await setup();
+    store.setInstructions("Keep my list short.");
+    store.setLeaderInstructions("other", "A draft to post counts as my move.");
+    await service.deliver();
+    await service.turnEnded("assistant-1");
+    expect(injected).toHaveLength(1);
+    service.resultArrived({ leaderId: "leader", threadKey: "q-1", kind: "answer", text: "First." });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(injected.at(-1)!.text).not.toContain("Keep my list short.");
+    sessions.get("assistant-1")!.state.lifecycle_events = [{ type: "compaction", timestamp: Date.now() }];
+    await service.turnEnded("assistant-1");
+    const after = injected.at(-1)!.text;
+    expect(injected).toHaveLength(3);
+    expect(after).toContain("Keep my list short.");
+    expect(after).toContain("A draft to post counts as my move.");
+    // Once: the next message doesn't repeat them.
+    await service.turnEnded("assistant-1");
+    service.resultArrived({ leaderId: "leader", threadKey: "q-2", kind: "answer", text: "Second." });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(injected.at(-1)!.text).not.toContain("Keep my list short.");
+  });
+
   it("tells it a leader's own instructions once, at once, under that leader's heading", async () => {
     // Saved for the leader's retired Scribe (the user's own words), they carry over for that leader's
     // items, and go again to a new session.

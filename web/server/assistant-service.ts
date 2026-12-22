@@ -50,6 +50,8 @@ export interface AssistantSessionLike {
     leaderThreadStatuses?: Record<string, LeaderThreadStatus>;
     leaderYourMove?: Record<string, LeaderYourMove>;
     leaderTriage?: Record<string, AttentionTriage>;
+    /** Compactions among its lifecycle events: the assistant's tell when its context was summarized. */
+    lifecycle_events?: ReadonlyArray<{ type: string; timestamp: number }>;
   };
   /** The leader's work board, by quest. */
   board?: Map<string, BoardRow>;
@@ -228,6 +230,11 @@ export class AssistantService {
    * through in smaller messages; reset by the next finished turn.
    */
   private itemLimit: number | undefined;
+  /**
+   * When the assistant's newest compaction began, as last seen; undefined until first looked at (the
+   * server start already sends the instructions again).
+   */
+  private compactionSeen: number | undefined;
   /** Messages of one item given up while failing, tried again once a turn finishes (`unsettle`). */
   private setAside: Settled[] = [];
   /** The items of messages that failed alone once: failing alone again drops them. */
@@ -587,6 +594,7 @@ export class AssistantService {
       this.awaiting = { ...resend, sentAt: this.now(), reminded: true, sends: resend.sends + 1 };
       return "sent";
     }
+    this.noteCompaction(current);
     const labelling = this.deps.assistantOrder();
     const askedAt = this.now();
     const leaders = this.activeLeaders();
@@ -662,6 +670,21 @@ export class AssistantService {
     void this.threads.flush();
     this.deps.broadcastChanged();
     return "sent";
+  }
+
+  /**
+   * The assistant compacted its conversation since it was last looked at: the summary may have lost
+   * the user's instructions, so they go again with the next message, at once.
+   */
+  private noteCompaction(sessionId: string | undefined): void {
+    const events = sessionId ? (this.deps.getSession(sessionId)?.state.lifecycle_events ?? []) : [];
+    const latest = Math.max(
+      0,
+      ...events.filter((event) => event.type === "compaction").map((event) => event.timestamp),
+    );
+    const seen = this.compactionSeen;
+    this.compactionSeen = latest;
+    if (seen !== undefined && latest > seen) this.store.resendInstructions();
   }
 
   /**
