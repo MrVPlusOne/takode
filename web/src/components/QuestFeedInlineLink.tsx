@@ -13,9 +13,11 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
-import { createPortal } from "./conversation-portal.js";
+import { createHoverPreviewPortal } from "./HoverPreview.js";
 import { useResetOnConversationReturn } from "./KeptConversationViews.js";
 import { useOutsidePress } from "../hooks/useOutsidePress.js";
+import { THREAD_NEED_LABELS, useThreadNeed, type ThreadNeed } from "../utils/thread-need.js";
+import { AttentionKindIcon, attentionTone, type AttentionKind } from "./AttentionKind.js";
 import { useLongPress } from "../hooks/useLongPress.js";
 import { getQuestOwnerSessionId } from "../utils/quest-helpers.js";
 import { questMenuItems } from "../utils/quest-menu.js";
@@ -64,6 +66,13 @@ import {
   type PreviewPoint,
   type PreviewRect,
 } from "./quest-feed-preview-geometry.js";
+
+/** How the thread icon looks while the quest's thread still wants something from the user. */
+const NEED_KIND: Record<ThreadNeed, AttentionKind> = {
+  question: "needs-input",
+  "your-turn": "your-turn",
+  unread: "unread",
+};
 
 const HOVER_ARM_MS = 250;
 const MICRO_LEAVE_GRACE_MS = 150;
@@ -1230,6 +1239,7 @@ export function QuestFeedInlineLink({
     threadLeaderSessionId !== null && isSessionThreadRoute(hash, threadLeaderSessionId, normalizedQuestId);
   const previews = threadLeaderSessionId === null && quest !== null;
   const titleSuffix = canonicalTitle ? `: ${canonicalTitle}` : "";
+  const need = useThreadNeed(inThread ? null : threadLeaderSessionId, normalizedQuestId);
   const triggerAccessibleLabel = inThread
     ? `Already in the ${questId} thread${titleSuffix}`
     : previews
@@ -1281,7 +1291,8 @@ export function QuestFeedInlineLink({
           ref={previewRef}
           type="button"
           className="cc-feed-quest-preview-trigger"
-          aria-label={triggerAccessibleLabel}
+          aria-label={need ? `${triggerAccessibleLabel} (${THREAD_NEED_LABELS[need]})` : triggerAccessibleLabel}
+          data-need={need ?? undefined}
           aria-haspopup={previews ? "dialog" : undefined}
           aria-disabled={inThread || undefined}
           aria-expanded={richOpen && richOpenMode === "explicit"}
@@ -1315,13 +1326,13 @@ export function QuestFeedInlineLink({
           }}
           onClick={activateTrigger}
         >
-          <QuestThreadIcon />
+          {need ? <AttentionKindIcon kind={NEED_KIND[need]} className="" /> : <QuestThreadIcon />}
         </button>
       </span>
       {richOpenMode === "hover" &&
         richPlacement?.kind === "popover" &&
         (richPlacement.linkBridgeRect || richPlacement.iconBridgeRect) &&
-        createPortal(
+        createHoverPreviewPortal(
           // The real link and icon stay the only accessible controls. These pointer-only body portals
           // bridge the app root's transform stacking context where the hover card covers them, so they
           // keep their own hover and click.
@@ -1369,7 +1380,7 @@ export function QuestFeedInlineLink({
           document.body,
         )}
       {microVisible &&
-        createPortal(
+        createHoverPreviewPortal(
           <div
             ref={microRef}
             aria-hidden="true"
@@ -1392,6 +1403,14 @@ export function QuestFeedInlineLink({
               >
                 {targetLabel}
               </div>
+              {need && (
+                <span
+                  data-testid="quest-feed-title-preview-need"
+                  className={`shrink-0 text-[10px] font-medium ${attentionTone(NEED_KIND[need]).text}`}
+                >
+                  {THREAD_NEED_LABELS[need]}
+                </span>
+              )}
               {microStatusTheme && (
                 <span
                   data-testid="quest-feed-title-preview-status"
@@ -1408,7 +1427,7 @@ export function QuestFeedInlineLink({
           document.body,
         )}
       {richOpen &&
-        createPortal(
+        createHoverPreviewPortal(
           <QuestFeedRichPreview
             ref={richRef}
             id={dialogId}

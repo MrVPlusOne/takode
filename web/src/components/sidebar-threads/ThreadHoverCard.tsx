@@ -1,6 +1,6 @@
 import { STEP_KIND, type StepKind } from "./StepKind.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "../conversation-portal.js";
+import { createHoverPreviewPortal } from "../HoverPreview.js";
 import { getQuestJourneyPhase, getQuestJourneyPresentation } from "../../../shared/quest-journey.js";
 import { useStore } from "../../store.js";
 import { timeAgo } from "../../utils/quest-helpers.js";
@@ -63,7 +63,7 @@ export function ThreadHoverCard({
   const worker = row.tab && !row.tab.completed ? row.tab.workerSessionId : null;
   // A worker this browser knows is a chip (its card on hover, a click opens it); else its number.
   const workerKnown = useStore((state) => !!worker && !!resolveSessionNavigation(state, worker));
-  return createPortal(
+  return createHoverPreviewPortal(
     <div
       ref={cardRef}
       className="fixed z-50 pointer-events-auto hidden-on-touch"

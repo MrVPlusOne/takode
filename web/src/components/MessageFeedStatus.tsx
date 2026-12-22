@@ -1,6 +1,6 @@
 import { usePendingAction } from "../hooks/usePendingAction.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "./conversation-portal.js";
+import { createHoverPreviewPortal, HoverPreview } from "./HoverPreview.js";
 import { api } from "../api.js";
 import { useStore } from "../store.js";
 import type { ActiveTurnRoute, SdkSessionInfo, SessionState } from "../types.js";
@@ -387,7 +387,7 @@ export function CodexTurnRecoveryChip({
       </button>
       {detailVisible &&
         typeof document !== "undefined" &&
-        createPortal(
+        createHoverPreviewPortal(
           <div
             ref={detailRef}
             id={`codex-turn-recovery-detail-${sessionId}`}
@@ -501,7 +501,7 @@ export function CodexProviderRetryChip({ sessionId }: { sessionId: string }) {
 
       {detailOpen &&
         typeof document !== "undefined" &&
-        createPortal(
+        createHoverPreviewPortal(
           <div
             ref={detailRef}
             id={`codex-provider-retry-detail-${sessionId}`}
@@ -575,24 +575,26 @@ export function RecoverableConnectionChip({ sessionId }: { sessionId: string }) 
       </button>
 
       {detailOpen && (
-        <div
-          id={`recoverable-connection-detail-${sessionId}`}
-          data-testid="recoverable-connection-detail"
-          className="absolute bottom-full left-0 z-20 mb-2 w-[min(19rem,calc(100vw-1rem))] rounded-lg border border-cc-border bg-cc-card p-3 text-left shadow-xl"
-          role="status"
-        >
-          <div className="text-[11px] font-medium text-cc-fg">{presentation.label}</div>
-          <div className="mt-1 text-[11px] leading-snug text-cc-muted">{presentation.detail}</div>
-          <button
-            data-testid="recoverable-connection-resume"
-            type="button"
-            className="mt-2 inline-flex items-center rounded-md border border-cc-border px-2 py-1 text-[11px] font-medium text-cc-fg transition-colors hover:border-cc-primary/40 hover:bg-cc-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cc-primary/70"
-            onClick={handleResume}
-            aria-busy={resume.pending || undefined}
+        <HoverPreview>
+          <div
+            id={`recoverable-connection-detail-${sessionId}`}
+            data-testid="recoverable-connection-detail"
+            className="absolute bottom-full left-0 z-20 mb-2 w-[min(19rem,calc(100vw-1rem))] rounded-lg border border-cc-border bg-cc-card p-3 text-left shadow-xl"
+            role="status"
           >
-            {presentation.actionLabel}
-          </button>
-        </div>
+            <div className="text-[11px] font-medium text-cc-fg">{presentation.label}</div>
+            <div className="mt-1 text-[11px] leading-snug text-cc-muted">{presentation.detail}</div>
+            <button
+              data-testid="recoverable-connection-resume"
+              type="button"
+              className="mt-2 inline-flex items-center rounded-md border border-cc-border px-2 py-1 text-[11px] font-medium text-cc-fg transition-colors hover:border-cc-primary/40 hover:bg-cc-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cc-primary/70"
+              onClick={handleResume}
+              aria-busy={resume.pending || undefined}
+            >
+              {presentation.actionLabel}
+            </button>
+          </div>
+        </HoverPreview>
       )}
     </div>
   );

@@ -6,6 +6,7 @@
  */
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { HoverPreview } from "./HoverPreview.js";
 import { AppTooltips, placeTooltip, repeatsVisibleText, TOOLTIP_DELAY_MS, tooltipFor } from "./AppTooltips.js";
 
 afterEach(() => {
@@ -14,8 +15,18 @@ afterEach(() => {
 });
 
 /** A mouse pointer event (jsdom has no PointerEvent, so `pointerType` is set by hand). */
-function pointer(type: "pointerover" | "pointerout" | "pointerdown", target: Element, related?: Element) {
-  const event = new MouseEvent(type, { bubbles: true, relatedTarget: related ?? null });
+function pointer(
+  type: "pointerover" | "pointerout" | "pointerdown" | "pointermove",
+  target: Element,
+  related?: Element,
+  at = { x: 10, y: 10 },
+) {
+  const event = new MouseEvent(type, {
+    bubbles: true,
+    relatedTarget: related ?? null,
+    clientX: at.x,
+    clientY: at.y,
+  });
   Object.defineProperty(event, "pointerType", { value: "mouse" });
   act(() => {
     target.dispatchEvent(event);
@@ -109,6 +120,90 @@ describe("AppTooltips", () => {
       vi.advanceTimersByTime(TOOLTIP_DELAY_MS);
     });
     expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+});
+
+/**
+ * One hover never shows a preview and a tooltip (Jiayi, Dec 22: tooltips kept landing on link previews,
+ * fixed for some links and not for others). The rule is here, not in each link: nothing below opts out.
+ */
+describe("AppTooltips beside hover previews", () => {
+  const page = (open: boolean) => (
+    <>
+      <AppTooltips />
+      <a href="#x" title="Open notification in session #5">
+        手机什么时候该响
+      </a>
+      {open && (
+        <HoverPreview>
+          <div data-testid="card">
+            <button type="button" title="Open quest">
+              {icon}
+            </button>
+          </div>
+        </HoverPreview>
+      )}
+    </>
+  );
+  const rest = () => act(() => void vi.advanceTimersByTime(TOOLTIP_DELAY_MS));
+
+  it("shows none for what opened the preview, not even the browser's own", () => {
+    vi.useFakeTimers();
+    const { rerender } = render(page(false));
+    const link = screen.getByRole("link");
+    pointer("pointerover", link);
+    rerender(page(true));
+    rest();
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect(link.hasAttribute("title")).toBe(false);
+    // Into the card and back: still the link that opened it.
+    pointer("pointerout", link, screen.getByTestId("card"));
+    pointer("pointerover", link);
+    rest();
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  it("takes away a tooltip that came before a slow preview", () => {
+    vi.useFakeTimers();
+    const { rerender } = render(page(false));
+    pointer("pointerover", screen.getByRole("link"));
+    rest();
+    expect(screen.getByRole("tooltip")).toBeTruthy();
+    rerender(page(true));
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  it("explains a control in the preview only once the mouse moves onto it", () => {
+    vi.useFakeTimers();
+    const { rerender } = render(page(false));
+    pointer("pointerover", screen.getByRole("link"));
+    rerender(page(true));
+    const control = screen.getByRole("button");
+    // The card opened under the resting mouse: the browser reports it over the control, unmoved.
+    pointer("pointerover", control);
+    rest();
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    pointer("pointermove", control, undefined, { x: 30, y: 10 });
+    rest();
+    expect(screen.getByRole("tooltip").textContent).toBe("Open quest");
+  });
+
+  it("holds back the title of an element marked as having its own preview", () => {
+    vi.useFakeTimers();
+    render(
+      <>
+        <AppTooltips />
+        <a href="#x" title="Loading q-7 preview" data-tooltip="off">
+          q-7
+        </a>
+      </>,
+    );
+    const link = screen.getByRole("link");
+    pointer("pointerover", link);
+    rest();
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    // Left in place, the browser drew it over the preview: the black label in the user's screenshot.
+    expect(link.hasAttribute("title")).toBe(false);
   });
 });
 

@@ -6,7 +6,7 @@
 
 import { backendLabel } from "../utils/backend-identity.js";
 import { useState, useRef, useCallback, useLayoutEffect } from "react";
-import { createPortal } from "./conversation-portal.js";
+import { createHoverPreviewPortal } from "./HoverPreview.js";
 import { useStore } from "../store.js";
 import { navigateToSession, navigateToSessionThread } from "../utils/routing.js";
 import { resolveSessionNavigation } from "../utils/session-navigation-resolver.js";
@@ -134,7 +134,7 @@ function SessionChipTooltip({
       : "bg-cc-muted/60";
   const branch = session?.gitBranch || "";
 
-  return createPortal(
+  return createHoverPreviewPortal(
     <div
       ref={ref}
       onMouseEnter={onMouseEnter}

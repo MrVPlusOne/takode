@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
-import { createPortal } from "./conversation-portal.js";
+import { createHoverPreviewPortal } from "./HoverPreview.js";
 import type { QuestListPreview, QuestmasterTask } from "../types.js";
 import { useStore } from "../store.js";
 import { openQuestOverlayRouteAware } from "../utils/routing.js";
@@ -47,7 +47,7 @@ export function QuestHoverCard({
     el.style.top = `${placement.top}px`;
   }, [anchorRect, cardWidth]);
 
-  return createPortal(
+  return createHoverPreviewPortal(
     <div
       ref={cardRef}
       className={`fixed ${zIndexClassName} pointer-events-auto hidden-on-touch`}

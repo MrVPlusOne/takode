@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "./conversation-portal.js";
+import { subscribeHoverPreviews } from "./HoverPreview.js";
 
 /**
  * Every button's tooltip, drawn by Takode instead of the browser (Jiayi, Nov 2: every button should
@@ -12,7 +13,11 @@ import { createPortal } from "./conversation-portal.js";
  *
  * So components keep naming buttons the usual way (`title`, `aria-label`) and get the same tooltip,
  * placed beside the element so it never covers it. Mouse only: touch keeps the accessible labels.
- * An element that shows a hover card of its own opts out with `data-tooltip="off"`.
+ *
+ * A preview and a tooltip never answer the same hover (`HoverPreview`): what opened the preview gets no
+ * tooltip while it shows, and a control inside a preview gets one only once the mouse moves onto it.
+ * A preview that can take a moment to load also marks its trigger `data-tooltip="off"`, so no tooltip
+ * comes first. Either way the browser's own tooltip is held back too.
  *
  * A tooltip only shows when it adds something: a `title` that repeats the element's visible words
  * (a menu item's "Comment") is held back and not shown, unless those words are cut off. Jiayi, Dec 18:
@@ -68,17 +73,17 @@ interface Rect {
 /**
  * The element whose tooltip shows for a pointer over `target`, with its text, or null: the nearest
  * element with a `title` (or one whose title Takode is holding back), else the nearest button or
- * link with no text of its own that has an `aria-label`.
+ * link with no text of its own that has an `aria-label`. `off` when the element shows a preview of its
+ * own instead: its title is held back and not drawn.
  */
-export function tooltipFor(target: Element | null): { element: Element; text: string } | null {
-  // An element with a hover card of its own (a session link) keeps the browser's behavior.
-  if (target?.closest('[data-tooltip="off"]')) return null;
+export function tooltipFor(target: Element | null): { element: Element; text: string; off?: boolean } | null {
   const titled = target?.closest("[title], [data-cc-title]");
   const text = titled?.getAttribute("title") || titled?.getAttribute("data-cc-title");
-  if (titled && text?.trim()) return { element: titled, text: text.trim() };
+  const off = target?.closest('[data-tooltip="off"]') ? { off: true } : {};
+  if (titled && text?.trim()) return { element: titled, text: text.trim(), ...off };
   const control = target?.closest('button, a, [role="button"], [role="menuitem"], [role="tab"]');
   const label = control?.getAttribute("aria-label")?.trim();
-  if (control && label && !control.textContent?.trim()) return { element: control, text: label };
+  if (control && label && !control.textContent?.trim()) return { element: control, text: label, ...off };
   return null;
 }
 
@@ -117,13 +122,27 @@ function viewportSize() {
   return { width: window.innerWidth, height: window.innerHeight };
 }
 
+/** Less mouse travel than this since a preview opened is a resting hand, not a move onto something in it. */
+const MOVED_PX = 4;
+
 /** Listens on the page and calls `show` with the tooltip to draw, or null; returns the cleanup. */
 function installTooltips(show: (tip: ShownTip | null) => void): () => void {
   let current: Element | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
-  const release = () => {
+  let mouse = { x: 0, y: 0 };
+  /** The hovers that opened the previews on screen; they get no tooltip while one shows. */
+  let openers = new Set<Element>();
+  /** Where the mouse was when the newest preview opened, and what of it came under the resting mouse. */
+  let openedAt: { x: number; y: number } | null = null;
+  let cameUnderMouse: Element | null = null;
+
+  const hide = () => {
     if (timer) clearTimeout(timer);
     timer = null;
+    show(null);
+  };
+  const release = () => {
+    hide();
     // The title goes back unless React gave the element a new one meanwhile.
     if (current?.hasAttribute("data-cc-title")) {
       const held = current.getAttribute("data-cc-title") ?? "";
@@ -131,11 +150,9 @@ function installTooltips(show: (tip: ShownTip | null) => void): () => void {
       if (!current.hasAttribute("title")) current.setAttribute("title", held);
     }
     current = null;
-    show(null);
   };
-  const onOver = (event: PointerEvent) => {
-    if (event.pointerType !== "mouse") return;
-    const found = tooltipFor(event.target instanceof Element ? event.target : null);
+  const hover = (target: Element | null, inert: boolean) => {
+    const found = tooltipFor(target);
     if (found?.element === current) return;
     release();
     if (!found) return;
@@ -147,6 +164,7 @@ function installTooltips(show: (tip: ShownTip | null) => void): () => void {
       current.removeAttribute("title");
     }
     const element = current;
+    if (inert || found.off || openers.has(element)) return;
     timer = setTimeout(() => {
       if (current !== element || !element.isConnected) return;
       if (repeatsVisibleText(element, found.text)) return;
@@ -156,13 +174,50 @@ function installTooltips(show: (tip: ShownTip | null) => void): () => void {
       show({ text: found.text, anchor, left: 0, top: 0, measured: false });
     }, TOOLTIP_DELAY_MS);
   };
+  const movedSinceOpening = () => !openedAt || Math.hypot(mouse.x - openedAt.x, mouse.y - openedAt.y) > MOVED_PX;
+  const onOver = (event: PointerEvent) => {
+    if (event.pointerType !== "mouse") return;
+    mouse = { x: event.clientX, y: event.clientY };
+    const target = event.target instanceof Element ? event.target : null;
+    const resting = !!target?.closest("[data-hover-preview]") && !movedSinceOpening();
+    cameUnderMouse = resting ? target : null;
+    hover(target, resting);
+  };
+  const onMove = (event: PointerEvent) => {
+    if (event.pointerType !== "mouse") return;
+    mouse = { x: event.clientX, y: event.clientY };
+    if (!cameUnderMouse || !movedSinceOpening()) return;
+    const target = cameUnderMouse;
+    cameUnderMouse = null;
+    release();
+    hover(target, false);
+  };
   const onOut = (event: PointerEvent) => {
     if (!current) return;
     const next = event.relatedTarget instanceof Element ? event.relatedTarget : null;
     if (next && current.contains(next)) return;
+    // Left for something else than its preview, which still shows: it was a part of what opened it
+    // (an icon in a row), and explains itself when the mouse comes back to it.
+    if (!next?.closest("[data-hover-preview]")) openers.delete(current);
     release();
   };
+  let previews = 0;
+  const onPreviews = (open: number) => {
+    if (open > previews) {
+      if (current) openers.add(current);
+      openedAt = mouse;
+      // The title stays held back until the mouse leaves.
+      hide();
+    } else if (open === 0) {
+      openers = new Set();
+      openedAt = null;
+      cameUnderMouse = null;
+    }
+    previews = open;
+  };
+  const unsubscribe = subscribeHoverPreviews(onPreviews);
   document.addEventListener("pointerover", onOver, true);
+  document.addEventListener("pointermove", onMove, true);
   document.addEventListener("pointerout", onOut, true);
   // Pressing, typing or scrolling ends a tooltip: it would no longer describe what is under the mouse.
   document.addEventListener("pointerdown", release, true);
@@ -171,7 +226,9 @@ function installTooltips(show: (tip: ShownTip | null) => void): () => void {
   window.addEventListener("blur", release);
   return () => {
     release();
+    unsubscribe();
     document.removeEventListener("pointerover", onOver, true);
+    document.removeEventListener("pointermove", onMove, true);
     document.removeEventListener("pointerout", onOut, true);
     document.removeEventListener("pointerdown", release, true);
     document.removeEventListener("keydown", release, true);

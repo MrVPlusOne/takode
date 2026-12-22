@@ -22,7 +22,7 @@ import {
 import { getSyncedProjectionValue } from "../../store-synced-projections.js";
 import { THREAD_MONITORING_PROJECTION } from "../../../shared/thread-monitoring.js";
 import { PlaygroundNotificationInboxSection } from "./PlaygroundNotificationInboxSection.js";
-import { PlaygroundNotificationLinkDemo } from "./NotificationLinkPlaygroundDemo.js";
+import { PlaygroundNotificationLinkDemo, PlaygroundQuestLinkNeedDemo } from "./NotificationLinkPlaygroundDemo.js";
 import { PlaygroundTodoLinkDemo } from "./TodoLinkPlaygroundDemo.js";
 import { PlaygroundQuestSessionAutocompletePreview } from "./PlaygroundComposerAutocompletePreview.js";
 import { PlaygroundContextCommands } from "./PlaygroundContextCommands.js";
@@ -1751,8 +1751,11 @@ export function PlaygroundInteractiveSections() {
           <Card label="Message link hover focuses the referenced message">
             <PlaygroundMessageLinkHoverDemo />
           </Card>
-          <Card label="Needs-input notification links show the prompt and its status">
+          <Card label="Question links say whether they still wait on you; hover shows the prompt">
             <PlaygroundNotificationLinkDemo />
+          </Card>
+          <Card label="Quest links: the thread icon turns into what the quest's thread still wants from you">
+            <PlaygroundQuestLinkNeedDemo />
           </Card>
           <Card label="To-do links show the to-do's status and open a preview with who added it (on desktop, the text beside a side panel of controls); old proposal links stand for the to-do they created">
             <PlaygroundTodoLinkDemo />

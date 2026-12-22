@@ -820,6 +820,7 @@ function SessionItemComponent({
                         if (onHoverEnd) onHoverEnd();
                       }}
                       title={reviewerBadgeLabel}
+                      data-tooltip="off"
                       aria-label={reviewerBadgeLabel}
                       className={`relative inline-flex max-w-[3.75rem] items-center gap-px text-[9px] font-medium px-1 rounded-full leading-[16px] shrink-0 ${rvTheme.text} bg-cc-muted/10 hover:bg-cc-muted/20 transition-colors cursor-pointer border ${rvTheme.border} ${rvTheme.glow ? "cc-glow-breathe" : ""}`}
                       style={

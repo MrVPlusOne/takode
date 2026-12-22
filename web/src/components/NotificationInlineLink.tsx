@@ -1,30 +1,27 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { createPortal } from "./conversation-portal.js";
-import { api } from "../api.js";
+import { createHoverPreviewPortal } from "./HoverPreview.js";
 import { useStore } from "../store.js";
 import { useSdkSessionRow } from "../hooks/useSdkSessionRow.js";
-import type { SessionNotification } from "../types.js";
 import { navigateToNotification } from "../utils/notification-navigation.js";
 import { getNotificationTitle } from "../utils/notification-source-context.js";
 import { navigateToSession, sessionHash } from "../utils/routing.js";
 import { useHoverCardsSuppressed } from "./hover-card-suppression-context.js";
-import { formatSnoozeUntil } from "./NeedsInputSnoozeControl.js";
-
-type NotificationLookup = SessionNotification | "loading" | "missing";
-
-export function notificationLinkStatusLabel(
-  notification: Pick<SessionNotification, "category" | "done" | "muted" | "snoozedUntil">,
-): string {
-  if (notification.done) return notification.category === "needs-input" ? "Answered" : "Done";
-  if (notification.snoozedUntil !== undefined) return `Snoozed until ${formatSnoozeUntil(notification.snoozedUntil)}`;
-  if (notification.muted) return "Muted";
-  return "Open";
-}
+import {
+  loadLinkedNotification,
+  notificationLinkState,
+  notificationLinkStatusLabel,
+  NOTIFICATION_LINK_STATE_LABELS,
+  useLinkedNotification,
+  type LinkedNotification,
+  type NotificationLinkState,
+} from "../utils/question-link-state.js";
+import { LinkStatusMarker, type LinkMarkerLook } from "./LinkStatusMarker.js";
 
 /**
- * Inline link for `session:<num>:notification:<n>` hrefs. The session's live notifications come from the
- * store when that session is loaded; otherwise the link fetches them on hover or click. Clicking opens the
- * notification card in its owner thread.
+ * Inline link for `session:<num>:notification:<n>` hrefs. The notification comes, live, from the
+ * store when that session is loaded, else from the server. A bell before the words and a word after them
+ * say whether the question still waits on the user or has been answered, so a list of questions can be
+ * read without opening each. Clicking opens the notification card in its owner thread.
  */
 export function NotificationInlineLink({
   sessionNum,
@@ -44,11 +41,7 @@ export function NotificationInlineLink({
   const hoverCardsSuppressed = useHoverCardsSuppressed();
   const sessionInfo = useSdkSessionRow(null, sessionNum);
   const sessionId = sessionInfo?.sessionId ?? null;
-  const storeNotification = useStore((s) =>
-    sessionId ? s.sessionNotifications.get(sessionId)?.find((entry) => entry.id === notificationId) : undefined,
-  );
-  const [fetched, setFetched] = useState<NotificationLookup | null>(null);
-  const lookup: NotificationLookup | null = storeNotification ?? fetched;
+  const lookup = useLinkedNotification(sessionId, notificationId, sessionInfo?.notificationStatusVersion);
   const [hoverRect, setHoverRect] = useState<DOMRect | null>(null);
   const hideHoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -59,22 +52,10 @@ export function NotificationInlineLink({
     [],
   );
 
-  async function loadNotification(): Promise<SessionNotification | null> {
-    if (storeNotification) return storeNotification;
-    if (fetched && fetched !== "loading") return fetched === "missing" ? null : fetched;
-    if (!sessionId) return null;
-    setFetched("loading");
-    const notifications = await api.getSessionNotifications(sessionId).catch(() => []);
-    const found = notifications.find((entry) => entry.id === notificationId) ?? null;
-    setFetched(found ?? "missing");
-    return found;
-  }
-
   function handleMouseEnter(e: MouseEvent<HTMLAnchorElement>) {
     if (!sessionId) return;
     if (hideHoverTimerRef.current) clearTimeout(hideHoverTimerRef.current);
     setHoverRect(e.currentTarget.getBoundingClientRect());
-    if (!lookup) void loadNotification();
   }
 
   function handleMouseLeave() {
@@ -86,8 +67,8 @@ export function NotificationInlineLink({
     e.preventDefault();
     if (stopPropagation) e.stopPropagation();
     if (!sessionId) return;
-    const notification = await loadNotification();
-    if (notification) navigateToNotification(sessionId, notification, useStore.getState().sdkSessions);
+    const linked = lookup ?? (await loadLinkedNotification(sessionId, notificationId));
+    if (linked && linked !== "missing") navigateToNotification(sessionId, linked, useStore.getState().sdkSessions);
     else navigateToSession(sessionId);
     onNavigate?.();
   }
@@ -105,17 +86,62 @@ export function NotificationInlineLink({
         data-tooltip={hoverCardsSuppressed ? undefined : "off"}
         data-testid="notification-inline-link"
       >
-        {children}
+        {sessionId ? <LinkedNotificationStatus notification={lookup}>{children}</LinkedNotificationStatus> : children}
       </a>
       {!hoverCardsSuppressed && sessionId && hoverRect && (
         <NotificationLinkHoverCard
           anchorRect={hoverRect}
           sessionLabel={sessionInfo?.name ? `#${sessionNum} ${sessionInfo.name}` : `#${sessionNum}`}
-          lookup={lookup ?? "loading"}
+          lookup={lookup}
           onMouseEnter={() => hideHoverTimerRef.current && clearTimeout(hideHoverTimerRef.current)}
           onMouseLeave={() => setHoverRect(null)}
         />
       )}
+    </>
+  );
+}
+
+const STATE_LOOKS: Record<NotificationLinkState, LinkMarkerLook> = {
+  waiting: { shape: "waiting", color: "text-cc-attention" },
+  later: { shape: "later", color: "text-cc-muted" },
+  answered: { shape: "done", color: "text-emerald-500" },
+  dismissed: { shape: "done", color: "text-cc-muted" },
+  replaced: { shape: "missing", color: "text-cc-muted" },
+  unread: { shape: "started", color: "text-cc-info" },
+  read: { shape: "done", color: "text-cc-muted" },
+};
+
+/** The link's words between its state's symbol and its name: amber while it waits on the user, else quiet. */
+function LinkedNotificationStatus({
+  notification,
+  children,
+}: {
+  notification: LinkedNotification | null;
+  children: ReactNode;
+}) {
+  const state = notification && notification !== "missing" ? notificationLinkState(notification) : null;
+  const look = state ? STATE_LOOKS[state] : notification === "missing" ? STATE_LOOKS.replaced : null;
+  return (
+    <>
+      <LinkStatusMarker
+        {...look}
+        testId="notification-link-marker"
+        status={state ?? (notification ? "missing" : "loading")}
+      />
+      {children}
+      {/* While it loads, room for the usual word ("Your turn" and "Answered" are equally wide), so nothing moves. */}
+      <span className="select-none">
+        {/* Keeps the word on the line its link ends on. */}
+        {"\u2060"}
+        <span
+          className={`ml-[0.4em] whitespace-nowrap text-[0.8em] font-normal ${
+            notification ? "" : "inline-block min-w-[4.6em]"
+          } ${state === "waiting" ? "text-cc-attention" : "text-cc-muted"}`}
+          data-testid="notification-link-state"
+        >
+          {state ? NOTIFICATION_LINK_STATE_LABELS[state] : notification === "missing" ? "Not found" : ""}
+        </span>
+      </span>
     </>
   );
 }
@@ -129,7 +155,7 @@ function NotificationLinkHoverCard({
 }: {
   anchorRect: DOMRect;
   sessionLabel: string;
-  lookup: NotificationLookup;
+  lookup: LinkedNotification | null;
   onMouseEnter: () => void;
   onMouseLeave: () => void;
 }) {
@@ -146,11 +172,11 @@ function NotificationLinkHoverCard({
     if (rect.bottom > window.innerHeight - 8) el.style.top = `${Math.max(8, window.innerHeight - rect.height - 8)}px`;
   }, [anchorRect, lookup]);
 
-  const notification = typeof lookup === "string" ? null : lookup;
+  const notification = lookup === "missing" ? null : lookup;
   const status = notification ? notificationLinkStatusLabel(notification) : null;
   const questionPrompts = notification?.questions?.map((question) => question.prompt) ?? [];
 
-  return createPortal(
+  return createHoverPreviewPortal(
     <div
       ref={cardRef}
       className="fixed z-50 pointer-events-auto hidden-on-touch"
@@ -173,14 +199,16 @@ function NotificationLinkHoverCard({
           {status && (
             <span
               className={`shrink-0 rounded-full px-2 py-0.5 ${
-                status === "Open" ? "bg-cc-warning/15 text-cc-warning" : "bg-cc-hover text-cc-muted"
+                notification && notificationLinkState(notification) === "waiting"
+                  ? "bg-cc-warning/15 text-cc-warning"
+                  : "bg-cc-hover text-cc-muted"
               }`}
             >
               {status}
             </span>
           )}
         </div>
-        {lookup === "loading" ? (
+        {!lookup ? (
           <div className="mt-2 text-[12px] italic text-cc-muted/70">Loading notification…</div>
         ) : !notification ? (
           <div className="mt-2 text-[12px] italic text-cc-muted/70">Notification unavailable.</div>

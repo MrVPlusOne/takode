@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "./conversation-portal.js";
+import { createHoverPreviewPortal } from "./HoverPreview.js";
 import type { ArtifactDetail } from "../../shared/artifact-library.js";
 import { sectionMarkdown } from "../../shared/report-sections.js";
 import { artifactApi } from "../api/artifacts.js";
@@ -88,7 +88,7 @@ export function ReportSectionLink({
         data-testid="report-section-link"
         data-tooltip="off"
       >
-        <LibraryIcon className="mr-[0.2em] inline-block h-[0.95em] w-[0.95em] align-[-0.12em]" />
+        <LibraryIcon className="mr-[0.2em] inline-block h-[1em] w-[1em] align-[-0.15em]" />
         {children}
       </a>
       {preview && (
@@ -133,7 +133,7 @@ function SectionPreviewCard({
     if (rect.right > window.innerWidth - 8) card.style.left = `${Math.max(8, window.innerWidth - rect.width - 8)}px`;
     if (rect.bottom > window.innerHeight - 8) card.style.top = `${Math.max(8, anchor.top - rect.height - 4)}px`;
   }, [anchor, section]);
-  return createPortal(
+  return createHoverPreviewPortal(
     <div
       ref={cardRef}
       className="fixed z-50 flex max-h-[min(60vh,420px)] w-[min(420px,calc(100vw-16px))] flex-col overflow-hidden rounded-xl border border-cc-border bg-cc-card shadow-xl"

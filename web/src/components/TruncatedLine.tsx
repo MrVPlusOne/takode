@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "./conversation-portal.js";
+import { createHoverPreviewPortal } from "./HoverPreview.js";
 import { useLongPress } from "../hooks/useLongPress.js";
 import { useStore } from "../store.js";
 import { useResetOnConversationReturn } from "./KeptConversationViews.js";
@@ -93,7 +93,7 @@ function FullTextCard({ text, anchor }: { text: string; anchor: DOMRect }) {
     const overflow = card.getBoundingClientRect().bottom - (window.innerHeight - VIEWPORT_INSET_PX);
     if (overflow > 0) card.style.top = `${Math.max(VIEWPORT_INSET_PX, top - overflow)}px`;
   }, [top]);
-  return createPortal(
+  return createHoverPreviewPortal(
     <div
       ref={cardRef}
       role="tooltip"

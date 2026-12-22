@@ -1,3 +1,4 @@
+import { HoverPreview } from "./HoverPreview.js";
 import { useEffect, useRef, useState } from "react";
 import type { VoiceMicrophoneSelection } from "../utils/voice-microphone.js";
 import { useOutsidePress } from "../hooks/useOutsidePress.js";
@@ -292,13 +293,15 @@ export function ComposerStatusBlocks({
                 {vscodeSelectionLabel}
               </button>
               {vscodeSelectionPathOpen && vscodeSelectionFullPath && (
-                <div
-                  role="tooltip"
-                  data-testid="vscode-selection-path-popover"
-                  className="absolute left-0 bottom-full z-20 mb-2 w-max max-w-[min(32rem,calc(100vw-2rem))] rounded-lg border border-cc-border bg-cc-card px-3 py-2 text-[11px] text-cc-fg shadow-lg"
-                >
-                  <div className="font-mono-code break-all leading-snug">{vscodeSelectionFullPath}</div>
-                </div>
+                <HoverPreview>
+                  <div
+                    role="tooltip"
+                    data-testid="vscode-selection-path-popover"
+                    className="absolute left-0 bottom-full z-20 mb-2 w-max max-w-[min(32rem,calc(100vw-2rem))] rounded-lg border border-cc-border bg-cc-card px-3 py-2 text-[11px] text-cc-fg shadow-lg"
+                  >
+                    <div className="font-mono-code break-all leading-snug">{vscodeSelectionFullPath}</div>
+                  </div>
+                </HoverPreview>
               )}
             </div>
             <span className="text-cc-muted/60">&middot;</span>

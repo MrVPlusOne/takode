@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type SyntheticEvent } from "react";
-import { createPortal } from "./conversation-portal.js";
+import { createHoverPreviewPortal } from "./HoverPreview.js";
 import type { ConversationAnnotation } from "../../shared/conversation-annotations.js";
 import { useStore } from "../store.js";
 import { ReportCommentTarget } from "./ReportCommentTarget.js";
@@ -59,7 +59,7 @@ export function useAnnotationPreview(annotation: ConversationAnnotation, number:
   const above = rect ? window.innerHeight - rect.bottom < Math.min(240, rect.top) : false;
   const preview =
     rect && anchor?.isConnected
-      ? createPortal(
+      ? createHoverPreviewPortal(
           <div
             ref={card}
             id={owner}

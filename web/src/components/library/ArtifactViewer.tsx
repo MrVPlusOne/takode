@@ -1,3 +1,4 @@
+import { markArtifactCopied } from "../../utils/linked-artifacts.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ARTIFACT_KIND_LABELS,
@@ -258,7 +259,7 @@ export function ArtifactViewer({
               changes={version.changes}
               copied={version.copied}
               onCopied={(parts) =>
-                void artifactApi.markCopied(detail.id, version.n, parts).then(update).catch(console.error)
+                void markArtifactCopied(detail.id, version.n, parts).then(update).catch(console.error)
               }
               onLoaded={(content) => setLoaded({ n: version.n, content })}
               renderMarkdown={(markdown, options) => (

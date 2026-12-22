@@ -27,6 +27,7 @@ import { useSendKey } from "../hooks/useSendKey.js";
 import { TODO_STATE_UPDATED_EVENT } from "../todo-events.js";
 import { timeAgo } from "../utils/quest-helpers.js";
 import { celebrationAnchor, playCompletionCelebration } from "./completion-celebration.js";
+import { LinkStatusMarker, type LinkMarkerLook } from "./LinkStatusMarker.js";
 import { MarkdownContent } from "./MarkdownContent.js";
 import { usePreviewSheetHistoryEntry } from "./quest-preview-sheet-history.js";
 import { TODO_SELECT_CLASS } from "./TodoComposer.js";
@@ -149,57 +150,22 @@ function useTodoLinkStatus(target: TodoLinkTarget): TodoLinkStatus | null {
 }
 
 /**
- * A text-sized circle in the To-dos page's colors: an empty ring for Todo, an amber ring with a dot
- * for Doing, a filled green check for Done, the ring or dot in red once overdue. An archived to-do
- * gets a muted box, a missing one a muted dashed ring. Every state has the same box, and until the
- * statuses first load the marker is invisible but keeps its space, so nothing moves or shows a
- * wrong state.
+ * The to-do's status in the To-dos page's colors, red once overdue. Until the statuses first load the
+ * marker only keeps its place.
  */
 function TodoLinkMarker({ status }: { status: TodoLinkStatus | null }) {
-  const shape = status ?? "todo";
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className={`mr-[0.2em] inline-block h-[1em] w-[1em] align-[-0.15em] ${status ? MARKER_COLORS[status] : "invisible"}`}
-      data-testid="todo-link-marker"
-      data-status={status ?? "loading"}
-    >
-      {shape === "archived" ? (
-        <>
-          <rect x="2" y="3" width="12" height="3.25" rx="0.75" />
-          <path d="M3.25 6.25v6a1 1 0 0 0 1 1h7.5a1 1 0 0 0 1-1v-6M6.5 9h3" />
-        </>
-      ) : shape === "done" ? (
-        <>
-          <circle cx="8" cy="8" r="6.5" fill="currentColor" stroke="none" />
-          <path d="M5.25 8.25l1.9 1.9 3.6-4" stroke="white" strokeWidth="1.75" />
-        </>
-      ) : (
-        <>
-          <circle cx="8" cy="8" r="6.25" pathLength={40} strokeDasharray={shape === "missing" ? "3 2" : undefined} />
-          {(shape === "doing" || shape === "overdue-doing") && (
-            <circle cx="8" cy="8" r="2.5" fill="currentColor" stroke="none" />
-          )}
-        </>
-      )}
-    </svg>
-  );
+  const look = status ? MARKER_LOOKS[status] : null;
+  return <LinkStatusMarker {...look} testId="todo-link-marker" status={status ?? "loading"} />;
 }
 
-const MARKER_COLORS: Record<TodoLinkStatus, string> = {
-  todo: "text-cc-muted",
-  doing: "text-amber-500",
-  done: "text-emerald-500",
-  "overdue-todo": "text-cc-error",
-  "overdue-doing": "text-cc-error",
-  archived: "text-cc-muted",
-  missing: "text-cc-muted",
+const MARKER_LOOKS: Record<TodoLinkStatus, LinkMarkerLook> = {
+  todo: { shape: "ring", color: "text-cc-muted" },
+  doing: { shape: "started", color: "text-amber-500" },
+  done: { shape: "done", color: "text-emerald-500" },
+  "overdue-todo": { shape: "ring", color: "text-cc-error" },
+  "overdue-doing": { shape: "started", color: "text-cc-error" },
+  archived: { shape: "archived", color: "text-cc-muted" },
+  missing: { shape: "missing", color: "text-cc-muted" },
 };
 
 /**

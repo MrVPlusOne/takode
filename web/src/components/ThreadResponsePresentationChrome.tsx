@@ -14,7 +14,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
-import { createPortal } from "./conversation-portal.js";
+import { createHoverPreviewPortal } from "./HoverPreview.js";
 import { useOutsidePress } from "../hooks/useOutsidePress.js";
 import { useStore } from "../store.js";
 import { getVisualViewportRect } from "./quest-feed-preview-geometry.js";
@@ -365,7 +365,7 @@ function useReferencePreview(
 
   const preview =
     previewMessages && openMode
-      ? createPortal(
+      ? createHoverPreviewPortal(
           <div
             ref={previewRef}
             id={previewId}

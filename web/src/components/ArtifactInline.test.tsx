@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -14,6 +14,7 @@ import { copyRichText } from "../utils/copy-utils.js";
 import { ArtifactMarkersContext } from "./artifact-card-menu.js";
 import { formatArtifactPlaceholder, type ArtifactMessageMarker } from "../../shared/artifact-library.js";
 import { useStore } from "../store.js";
+import { markArtifactCopied } from "../utils/linked-artifacts.js";
 import { useLibraryNav } from "../utils/library-nav.js";
 import { useSideColumnStore } from "../utils/side-column.js";
 import { markLeaderThreadDisplayed } from "../utils/thread-viewport.js";
@@ -95,6 +96,30 @@ describe("artifacts in the feed", () => {
       <MarkdownContent text={formatArtifactPlaceholder({ ...POST, version: 3, versionCount: 3, repeated: true })} />,
     );
     expect(screen.getByText(/version 3, sent again later/)).toBeInTheDocument();
+  });
+
+  it("marks a draft's link with a green check once the whole draft was copied", async () => {
+    // Copying a draft is how the user takes it to where it goes, so its links then need nothing more.
+    const draft = {
+      id: "0f1e2d3c-1",
+      kind: "post",
+      title: "T7",
+      versionCount: 1,
+      latest: { n: 1, parts: 2, copied: [0] },
+    };
+    const answer = (copied: number[]) =>
+      ({ ok: true, json: async () => ({ ...draft, latest: { ...draft.latest, copied } }) }) as Response;
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(answer([0]));
+    try {
+      render(<MarkdownContent text="[the update](artifact:0f1e2d3c)" />);
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      expect(screen.queryByTestId("artifact-link-marker")).toBeNull();
+      fetchMock.mockResolvedValue(answer([0, 1]));
+      await act(async () => void (await markArtifactCopied("0f1e2d3c-1", 1, [1])));
+      expect(screen.getByTestId("artifact-link-marker").dataset.status).toBe("copied");
+    } finally {
+      fetchMock.mockRestore();
+    }
   });
 
   it("opens an artifact in the side column of the leader on screen, from a card's More menu or an open-in-side click", () => {

@@ -283,9 +283,12 @@ export function registerTakodeNotificationInboxRoutes(
     // closed tabs left out, as when deciding which result an unread thread opens at.
     const all =
       c.req.query("visible") === "1" && session ? getUserVisibleSessionNotifications(session) : session?.notifications;
+    // `ids=n-3,n-7` returns only those, for links to them: a leader's whole list can be megabytes.
+    const ids = c.req.query("ids")?.split(",");
     const notifications = (all ?? []).filter(
-      (notification: { category?: unknown }) =>
-        notification.category === "needs-input" || notification.category === "review",
+      (notification: { id?: string; category?: unknown }) =>
+        (notification.category === "needs-input" || notification.category === "review") &&
+        (!ids || (notification.id !== undefined && ids.includes(notification.id))),
     );
     return c.json(notifications);
   });

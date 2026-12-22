@@ -1,3 +1,5 @@
+import { artifactApi } from "../api/artifacts.js";
+import { markArtifactCopied } from "../utils/linked-artifacts.js";
 import { GuidedReviewCard } from "./GuidedReviewCard.js";
 import { Lightbox } from "./Lightbox.js";
 import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
@@ -8,7 +10,6 @@ import {
   type ArtifactVersionContent,
 } from "../../shared/artifact-library.js";
 import { postDestination, type GroupedDraftPost, type PostPartChanges } from "../../shared/draft-posts.js";
-import { artifactApi } from "../api/artifacts.js";
 import { openArtifact } from "../utils/side-column.js";
 import { libraryMenuItems, useArtifactMarker } from "./artifact-card-menu.js";
 import {
@@ -391,9 +392,7 @@ export function FeedDraftPost({
       copied={marker?.copied}
       // The server keeps what was copied and refreshes the markers, dimming the buttons everywhere.
       onCopied={
-        marker
-          ? (parts) => void artifactApi.markCopied(marker.id, marker.version, parts).catch(console.error)
-          : undefined
+        marker ? (parts) => void markArtifactCopied(marker.id, marker.version, parts).catch(console.error) : undefined
       }
     />
   );

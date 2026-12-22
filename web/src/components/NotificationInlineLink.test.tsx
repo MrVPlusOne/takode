@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useStore } from "../store.js";
 import type { SessionNotification } from "../types.js";
 
@@ -12,7 +12,7 @@ vi.mock("../api.js", () => ({
 }));
 
 import { MarkdownContent } from "./MarkdownContent.js";
-import { notificationLinkStatusLabel } from "./NotificationInlineLink.js";
+import { notificationLinkStatusLabel, resetLinkedNotificationsForTest } from "../utils/question-link-state.js";
 
 function notification(overrides: Partial<SessionNotification> = {}): SessionNotification {
   return {
@@ -49,6 +49,8 @@ describe("needs-input notification links", () => {
   beforeEach(() => {
     useStore.getState().reset();
     mockGetSessionNotifications.mockReset();
+    mockGetSessionNotifications.mockResolvedValue([]);
+    resetLinkedNotificationsForTest();
     window.location.hash = "";
   });
 
@@ -57,13 +59,13 @@ describe("needs-input notification links", () => {
     seedSession([notification()]);
     render(<MarkdownContent text="See [the deploy question](session:12:notification:3)." />);
 
-    const link = screen.getByRole("link", { name: "the deploy question" });
+    const link = screen.getByRole("link", { name: /^the deploy question/ });
     expect(link.textContent).not.toContain("3");
     fireEvent.mouseEnter(link);
     const card = await screen.findByTestId("notification-link-hover-card");
     expect(card.textContent).toContain("Needs input · #12 Deploy Worker");
     expect(card.textContent).toContain("Approve the deploy?");
-    expect(card.textContent).toContain("Open");
+    expect(card.textContent).toContain("Your turn");
     expect(mockGetSessionNotifications).not.toHaveBeenCalled();
 
     fireEvent.click(link);
@@ -83,10 +85,10 @@ describe("needs-input notification links", () => {
     ]);
     render(<MarkdownContent text="[region question](session:12:notification:n-3)" />);
 
-    fireEvent.mouseEnter(screen.getByRole("link", { name: "region question" }));
+    fireEvent.mouseEnter(screen.getByRole("link", { name: /^region question/ }));
     expect(await screen.findByText("Which region?")).toBeTruthy();
-    expect(screen.getByTestId("notification-link-hover-card").textContent).toContain("Snoozed until");
-    expect(mockGetSessionNotifications).toHaveBeenCalledWith("session-12");
+    expect(screen.getByTestId("notification-link-hover-card").textContent).toContain("Later, until");
+    expect(mockGetSessionNotifications).toHaveBeenCalledWith("session-12", { ids: ["n-3"] });
   });
 
   it("falls back to opening the session when the notification no longer exists", async () => {
@@ -94,7 +96,7 @@ describe("needs-input notification links", () => {
     mockGetSessionNotifications.mockResolvedValue([]);
     render(<MarkdownContent text="[old question](session:12:notification:5)" />);
 
-    const link = screen.getByRole("link", { name: "old question" });
+    const link = screen.getByRole("link", { name: /^old question/ });
     fireEvent.mouseEnter(link);
     expect(await screen.findByText("Notification unavailable.")).toBeTruthy();
     fireEvent.click(link);
@@ -112,9 +114,67 @@ describe("needs-input notification links", () => {
     expect(link.className).toContain("text-cc-muted");
   });
 
-  it("labels answered and muted prompts", () => {
+  it("shows beside each question whether it still waits on the user, without a hover", async () => {
+    // The user went through a morning list of five links one by one to see which were still open (Dec 22).
+    seedSession([
+      notification({ id: "n-1" }),
+      notification({
+        id: "n-2",
+        done: true,
+        resolutionNotice: { status: "delivered", source: "response", resolvedAt: 1 },
+      }),
+      notification({ id: "n-3", later: true }),
+    ]);
+    mockGetSessionNotifications.mockResolvedValue([notification({ id: "n-4", done: true })]);
+    render(
+      <MarkdownContent
+        text={[1, 2, 3, 4, 5].map((n) => `- [question ${n}](session:12:notification:${n})`).join("\n")}
+      />,
+    );
+    const states = () => screen.getAllByTestId("notification-link-state").map((state) => state.textContent);
+    expect(states()).toEqual(["Your turn", "Answered", "Later", "", ""]);
+    // Closed long ago, so not in what the browser holds: asked for once, together, and only those two.
+    await waitFor(() => expect(states()).toEqual(["Your turn", "Answered", "Later", "Answered", "Not found"]));
+    expect(mockGetSessionNotifications.mock.calls).toEqual([["session-12", { ids: ["n-4", "n-5"] }]]);
+    const markers = screen.getAllByTestId("notification-link-marker").map((marker) => marker.dataset.status);
+    expect(markers).toEqual(["waiting", "answered", "later", "answered", "missing"]);
+  });
+
+  it("changes when the question is answered, also in a session this browser does not hold", async () => {
+    seedSession();
+    mockGetSessionNotifications.mockResolvedValue([notification()]);
+    render(<MarkdownContent text="[the deploy question](session:12:notification:3)" />);
+    await waitFor(() => expect(screen.getByTestId("notification-link-state").textContent).toBe("Your turn"));
+    mockGetSessionNotifications.mockResolvedValue([notification({ done: true })]);
+    act(() =>
+      useStore.setState((state) => ({
+        sdkSessions: state.sdkSessions.map((session) => ({ ...session, notificationStatusVersion: 2 })),
+      })),
+    );
+    await waitFor(() => expect(screen.getByTestId("notification-link-state").textContent).toBe("Answered"));
+  });
+
+  it("opens the question also when clicked before it loaded", async () => {
+    seedSession();
+    mockGetSessionNotifications.mockResolvedValue([notification()]);
+    render(<MarkdownContent text="[the deploy question](session:12:notification:3)" />);
+    fireEvent.click(screen.getByRole("link"));
+    await waitFor(() => expect(window.location.hash).toContain("/msg/msg-anchor"));
+  });
+
+  it("names every way a question can stand", () => {
+    const closed = {
+      done: true,
+      userDoneAt: 2,
+      resolutionNotice: { status: "delivered", source: "manual", resolvedAt: 2 },
+    } as const;
+    expect(notificationLinkStatusLabel(notification())).toBe("Your turn");
+    expect(notificationLinkStatusLabel(notification({ muted: true }))).toBe("Later");
     expect(notificationLinkStatusLabel(notification({ done: true }))).toBe("Answered");
-    expect(notificationLinkStatusLabel(notification({ muted: true }))).toBe("Muted");
-    expect(notificationLinkStatusLabel(notification({ category: "review", done: true }))).toBe("Done");
+    expect(notificationLinkStatusLabel(notification(closed))).toBe("Dismissed");
+    // An agent closes a question the user answered in an ordinary message: answered, not dismissed.
+    expect(notificationLinkStatusLabel(notification({ ...closed, userDoneAt: undefined }))).toBe("Answered");
+    expect(notificationLinkStatusLabel(notification({ done: true, replacedBy: "n-9" }))).toBe("Replaced");
+    expect(notificationLinkStatusLabel(notification({ category: "review", done: true }))).toBe("Read");
   });
 });

@@ -6,7 +6,7 @@
  * cards are defined once and reused.
  */
 import { useState, useRef, useMemo, useEffect, useCallback, useLayoutEffect, memo, type MouseEvent } from "react";
-import { createPortal } from "./conversation-portal.js";
+import { createHoverPreviewPortal } from "./HoverPreview.js";
 import { useStore } from "../store.js";
 import { useLongPress } from "../hooks/useLongPress.js";
 import { openQuestOverlayRouteAware } from "../utils/routing.js";
@@ -355,7 +355,7 @@ function JourneyHoverCard({
 
   if (!row.journey) return null;
 
-  return createPortal(
+  return createHoverPreviewPortal(
     <div
       ref={cardRef}
       className="fixed z-50 pointer-events-auto hidden-on-touch"

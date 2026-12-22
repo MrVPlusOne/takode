@@ -1040,7 +1040,7 @@ describe("Composer sending messages", () => {
       expect(screen.getByText("Upload failed")).toBeTruthy();
       expect(screen.getByText("server rejected image")).toBeTruthy();
     });
-    expect(screen.getByText("Remove or retry 1 failed image before sending.")).toBeTruthy();
+    expect(screen.getByTitle("Remove or retry 1 failed image before sending.")).toBeTruthy();
 
     fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
     expect(mockSendToSession).not.toHaveBeenCalledWith(

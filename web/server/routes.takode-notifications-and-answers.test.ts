@@ -620,6 +620,9 @@ describe("Takode notification inbox and answers", () => {
     const visible = await (await app.request("/api/sessions/orch-1/notifications?visible=1")).json();
     expect(all.map((n: { id: string }) => n.id)).toEqual(["n-read", "n-new"]);
     expect(visible.map((n: { id: string }) => n.id)).toEqual(["n-new"]);
+    // Links to notifications ask only for theirs: a leader's whole list can be megabytes.
+    const linked = await (await app.request("/api/sessions/orch-1/notifications?ids=n-read,n-gone")).json();
+    expect(linked.map((n: { id: string }) => n.id)).toEqual(["n-read"]);
   });
 
   it("lists only unresolved same-session needs-input notifications with resolved count", async () => {

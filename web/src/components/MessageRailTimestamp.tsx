@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { MouseEvent, ReactNode } from "react";
-import { createPortal } from "./conversation-portal.js";
+import { createHoverPreviewPortal } from "./HoverPreview.js";
 import { formatExactMessageTimestamp, formatMessageTimestamp, isValidMessageTimestamp } from "./MessageTimestamp.js";
 
 type PopoverPosition = {
@@ -111,7 +111,7 @@ export function MessageTimestampMenuTrigger({
 
   const popover =
     isOpen && position
-      ? createPortal(
+      ? createHoverPreviewPortal(
           <div
             id={popoverId}
             role="tooltip"
@@ -146,6 +146,7 @@ export function MessageTimestampMenuTrigger({
         aria-describedby={isOpen ? popoverId : undefined}
         data-testid={testId}
         title={title}
+        data-tooltip="off"
         onMouseEnter={openPopover}
         onMouseLeave={closePopover}
         onFocus={openPopover}

@@ -130,6 +130,8 @@ export function ComposerMetaToolbar({
           onPointerEnter={(e) => {
             if (e.pointerType === "mouse") warmMicrophone();
           }}
+          // Hovering opens no preview here, so its tooltip stays.
+          data-tooltip="on"
           onClick={!voiceSupported ? () => toggleVoiceUnsupportedInfo(false) : handleMicClick}
           disabled={voiceButtonDisabled}
           aria-label="Voice input"
@@ -176,15 +178,12 @@ export function ComposerMetaToolbar({
               className="pointer-events-none absolute -left-[11.5px] -top-[11.5px] h-[67px] w-[67px] text-cc-primary motion-reduce:animate-none sm:-left-[9.5px] sm:-top-[9.5px] sm:h-[51px] sm:w-[51px]"
             />
           )}
-          {(sendNotice || sendBlocked) && (
+          {sendNotice && (
             // Raised above the message box's text, which otherwise showed through it where it overlaps
             // the draft (a phone's narrow composer).
-            <div
-              role={sendNotice ? "alert" : undefined}
-              className={`pointer-events-none absolute bottom-full right-0 z-20 mb-2 ${sendNotice ? "block" : "hidden group-hover:block"}`}
-            >
+            <div role="alert" className="pointer-events-none absolute bottom-full right-0 z-20 mb-2">
               <div className="w-max max-w-[16rem] rounded-lg border border-cc-border bg-cc-card px-3 py-1.5 text-[11px] text-cc-fg shadow-lg">
-                {sendNotice ?? sendButtonTitle}
+                {sendNotice}
               </div>
             </div>
           )}

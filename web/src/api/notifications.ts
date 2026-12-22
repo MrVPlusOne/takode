@@ -65,11 +65,14 @@ export const notificationApi = {
       },
     ),
 
-  /** `visible` returns only what the browser's own list holds: read results and closed tabs left out. */
-  getSessionNotifications: (sessionId: string, options: { visible?: boolean } = {}) =>
-    get<SessionNotification[]>(
-      `/sessions/${encodeURIComponent(sessionId)}/notifications${options.visible ? "?visible=1" : ""}`,
-    ),
+  /**
+   * `visible` returns only what the browser's own list holds: read results and closed tabs left out.
+   * `ids` returns only those notifications.
+   */
+  getSessionNotifications: (sessionId: string, options: { visible?: boolean; ids?: readonly string[] } = {}) => {
+    const query = options.visible ? "?visible=1" : options.ids ? `?ids=${options.ids.join(",")}` : "";
+    return get<SessionNotification[]>(`/sessions/${encodeURIComponent(sessionId)}/notifications${query}`);
+  },
 
   getNotificationReplies: (sessionId: string, notifId: string) =>
     get<{ replies: Array<{ content: string }> }>(

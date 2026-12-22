@@ -1,6 +1,6 @@
 ---
 name: takode-desktop-ui-design
-description: "Use before designing, building or reviewing Takode UI for wide screens: side-by-side split views, list-and-detail panes, side panels, sidebars, several groups stacked in one panel, collapsible sections and groups (every fold is remembered), resizable dividers (every split view and stack of groups gets a draggable divider), tooltips (every button, status label, icon, ring and coloured number explains itself on hover, and no tooltip repeats a visible label), and checking how the user really uses an area (takode ui stats, log and moments) before changing it."
+description: "Use before designing, building or reviewing Takode UI for wide screens: side-by-side split views, list-and-detail panes, side panels, sidebars, several groups stacked in one panel, collapsible sections and groups (every fold is remembered), resizable dividers (every split view and stack of groups gets a draggable divider), tooltips (every button, status label, icon, ring and coloured number explains itself on hover, and no tooltip repeats a visible label), anything that opens on hover (never a preview and a tooltip together), links that show whether they still need the user, and checking how the user really uses an area (takode ui stats, log and moments) before changing it."
 ---
 
 # Takode Desktop UI Design
@@ -63,6 +63,17 @@ Resting the mouse on any button whose own words don't already say what it does s
 - Takode draws the tooltip itself (`AppTooltips` in `web/src/components/AppTooltips.tsx`), from the element's `title`, or, for a button with no text of its own (an icon), its `aria-label`. Name buttons the usual way; don't build another tooltip.
 - Give every icon-only button a `title` (or an `aria-label`). Put a shortcut in it with `getShortcutTitle` from `web/src/shortcuts.ts`. A button whose own words say what it does needs nothing more: don't give it a `title` that repeats them. A `title` on a text button should say something its words don't (a shortcut, what happens, why it is disabled).
 - `AppTooltips` itself drops a `title` that only repeats the element's visible text (`repeatsVisibleText`), unless that text is cut off (`truncate` or a line clamp), so a cut-off label, such as a long quest title in a menu, can still be read in full. So `title={label}` on an item that may be truncated is fine; that check is the guard against duplicates, and its tests are in `web/src/components/AppTooltips.test.tsx`.
-- Something that opens a hover card or preview of its own (session, quest and notification links) sets `data-tooltip="off"`, so the tooltip doesn't land beside its card.
+- **One hover shows a preview or a tooltip, never both.** What opened a preview gets no tooltip while it shows, and a control inside a preview explains itself only once the mouse moves onto it. `AppTooltips` applies this to every preview drawn with `createHoverPreviewPortal` (or inside `<HoverPreview>`) from `web/src/components/HoverPreview.tsx`: draw everything that opens on hover that way. Give its trigger `data-tooltip="off"` when it has a `title`, so none comes first while the preview loads. `web/src/hover-previews.test.ts` fails on a hover layer without it. **Why:** the user kept finding tooltips on top of link previews, fixed for some links and back on others (December 22, 2026); a tooltip is for when they go on to look at something in the preview.
 - A tooltip is only a short label for a control. A row, chip or card that stands for something (a session, quest or thread) previews it on hover with a hover card styled like the session and quest cards (`SessionHoverCard`, `QuestHoverCard`, the Threads view's `ThreadHoverCard`), never with a multi-line `title`. **Why:** the user found the Threads view's plain-text tooltip of title over update ugly (November 3, 2026) and wants plain tooltips kept for button labels.
 - `web/src/icon-button-names.test.ts` fails on an icon-only button with no `title` or `aria-label`; it can't judge one whose icon is computed in code. Details and history: the memory note `session-ui/button-tooltips.md`.
+
+## A link shows whether it still needs the user
+
+A link to something that can wait on the user says, right beside its words, whether it still does or is already dealt with, without a hover: question links (a bell and "Your turn", a green check and "Answered", a clock and "Later"), to-do links (their status circle), quest links in chat (their thread icon turns into a bell, the Your turn arrow or the unread dot while the thread wants something) and draft links (a green check once copied).
+
+**Why:** the user had to hover five question links one by one to learn that all were answered (December 22, 2026): "the main thing is that the user sees at a glance whether they still need to look at this link, or whether the action it needs from them has already been taken."
+
+**How:**
+- Use `LinkStatusMarker` (`web/src/components/LinkStatusMarker.tsx`) for the symbol, and the words and symbols of the Threads list, so the same state looks the same everywhere.
+- Quiet when nothing is needed: colour only for what waits. Keep its place while the state loads, and never move the text when it changes.
+- Show a state only when Takode really knows it. A link nothing can be owed on (a session, a commit, a file) gets none.

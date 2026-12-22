@@ -2,7 +2,7 @@ import { backendLabel } from "../utils/backend-identity.js";
 import type { SidebarSessionItem as SessionItemType } from "../utils/sidebar-session-item.js";
 import type { SessionTaskEntry } from "../../server/session-types.js";
 import { useRef, useLayoutEffect, useMemo, useEffect } from "react";
-import { createPortal } from "./conversation-portal.js";
+import { createHoverPreviewPortal } from "./HoverPreview.js";
 import { useStore } from "../store.js";
 import { SessionNumChip } from "./SessionNumChip.js";
 import { SessionPathSummary } from "./SessionPathSummary.js";
@@ -310,7 +310,7 @@ export function SessionHoverCard({
   // Render via portal to escape sidebar wrapper's overflow:hidden clipping.
   // The sidebar wrapper uses overflow-hidden for collapse animation, which
   // clips fixed-position children. Portaling to document.body avoids this.
-  return createPortal(
+  return createHoverPreviewPortal(
     <div
       ref={cardRef}
       className={`fixed ${zIndexClassName} pointer-events-auto hidden-on-touch`}

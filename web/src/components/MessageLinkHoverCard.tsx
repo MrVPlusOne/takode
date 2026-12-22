@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "./conversation-portal.js";
+import { createHoverPreviewPortal } from "./HoverPreview.js";
 import { api } from "../api.js";
 import type { ChatMessage } from "../types.js";
 import type { SidebarSessionItem as SessionItemType } from "../utils/sidebar-session-item.js";
@@ -106,7 +106,7 @@ export function MessageLinkHoverCard({
     }
   }, [anchorRect]);
 
-  return createPortal(
+  return createHoverPreviewPortal(
     <div
       ref={cardRef}
       className="fixed z-50 pointer-events-auto hidden-on-touch"

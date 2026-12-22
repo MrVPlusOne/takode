@@ -10,7 +10,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
-import { createPortal } from "./conversation-portal.js";
+import { createHoverPreviewPortal } from "./HoverPreview.js";
 import { useStore } from "../store.js";
 import { formatWaitForRefLabel, getWaitForRefKind } from "../../shared/quest-journey.js";
 import { NotifyMeControl } from "./NotifyMe.js";
@@ -175,7 +175,7 @@ function QuestJourneyHoverTarget({
       </div>
       {hasCard &&
         hoverRect &&
-        createPortal(
+        createHoverPreviewPortal(
           <div
             ref={cardRef}
             className="fixed z-50 pointer-events-auto"
