@@ -26,10 +26,10 @@ Then record the absence so every session sees it, with what they said:
 ## While they're away
 
 - Keep working on everything that doesn't need them. Don't stop at the first open question and don't sit idle: use timers or background jobs for long waits. Leaders keep workers busy in parallel and gather their questions instead of stopping on them.
-- Read the user's work preferences first (`memory read preferences/work-preferences.md`) and say which entry you follow when one shapes a choice.
+- Read the user's work preferences first (`memory read preferences/work-preferences.md`) and say which entry you follow when one shapes a choice. An entry never grants what the user's rules reserve for their approval.
 - When a decision comes up:
   - **Pre-authorized, plainly within the request, or covered by a preference:** decide, and write down why.
-  - **A choice that can be changed later:** ask it with your recommendation as the default (`takode notify needs-input ... --default <reply>`), then work ahead on it in isolation (a branch, a draft, a test environment) when Takode says nobody answered. Keep the question open.
+  - **A choice that can be changed later:** ask it with your recommendation as the default (`takode notify needs-input ... --default <reply>`), then work ahead on it in isolation (a branch, a draft, a test environment) when Takode says nobody answered. The question stays open, and nothing done ahead lands until it is answered. Approvals never get a default.
   - **A choice of taste:** build two or three real options to compare instead of picking one.
   - **Anything else:** ask it as a question they'll see later, take the most reversible path or work around it, and carry on with the rest.
 - Never take an action the user's rules reserve for their explicit approval unless they pre-authorized it, and never merge, publish, launch jobs or deploy to production on a default. Silence, a forecast or an earlier habit is not authorization. Sending messages as the user is never pre-authorized; draft them instead.

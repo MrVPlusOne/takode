@@ -22,10 +22,12 @@ import { MEMORY_GUARD_MESSAGE_SOURCE, MEMORY_GUARD_MESSAGE_TAG } from "../../sha
 import { MEMORY_CORRECTION_MESSAGE_SOURCE, MEMORY_CORRECTION_MESSAGE_TAG } from "../../shared/memory-correction.js";
 import { stripInlineMarkdown } from "../../shared/markdown-plain-text.js";
 import {
-  PROCEED_AHEAD_SOURCE,
-  PROCEED_AHEAD_TAG,
+  ANSWER_AFTER_AHEAD_TAG,
+  NO_ANSWER_TAG,
   STALLED_ATTENTION_SOURCE,
   STALLED_ATTENTION_TAG,
+  WAIT_FOR_USER_TAG,
+  WORKING_AHEAD_SOURCE,
 } from "../../shared/working-ahead.js";
 import { SLACK_UPDATES_SOURCE, SLACK_UPDATES_TAG } from "../../shared/slack-updates.js";
 import { CLAUDE_REQUEST_CUT_SOURCE, parseClaudeRequestCutNotice } from "../../shared/claude-request-cut.js";
@@ -55,7 +57,7 @@ export type SystemReminderKind =
   | "waiting-check"
   | "reply-language"
   | "batch"
-  | "proceed-ahead"
+  | "working-ahead"
   | "stalled-attention";
 
 /** Color of a chip: good news, something that needs a look, or neutral system info. */
@@ -107,7 +109,7 @@ export function isStandaloneReminderMessage(message: ReminderCandidate): boolean
     sourceId === THREAD_WAIT_CHECK_SOURCE.sessionId ||
     sourceId === REPLY_LANGUAGE_REMINDER_SOURCE.sessionId ||
     sourceId === BATCH_MESSAGE_SOURCE.sessionId ||
-    sourceId === PROCEED_AHEAD_SOURCE.sessionId ||
+    sourceId === WORKING_AHEAD_SOURCE.sessionId ||
     sourceId === STALLED_ATTENTION_SOURCE.sessionId
   );
 }
@@ -155,7 +157,7 @@ export function buildSystemReminderViewModel(message: ReminderCandidate): System
   if (sourceId === THREAD_WAIT_CHECK_SOURCE.sessionId) return buildWaitingCheckReminder(message.content);
   if (sourceId === REPLY_LANGUAGE_REMINDER_SOURCE.sessionId) return buildReplyLanguageReminder(message.content);
   if (sourceId === BATCH_MESSAGE_SOURCE.sessionId) return buildBatchReminder(message.content);
-  if (sourceId === PROCEED_AHEAD_SOURCE.sessionId) return buildProceedAheadReminder(message.content);
+  if (sourceId === WORKING_AHEAD_SOURCE.sessionId) return buildWorkingAheadReminder(message.content);
   if (sourceId === STALLED_ATTENTION_SOURCE.sessionId) return buildStalledAttentionReminder(message.content);
   return null;
 }
@@ -464,15 +466,24 @@ function buildWaitingCheckReminder(content: string): SystemReminderViewModel {
   };
 }
 
-/** Nobody answered a question with a default answer: the chip names the question; the agent goes ahead. */
-function buildProceedAheadReminder(content: string): SystemReminderViewModel {
-  const body = content.startsWith(PROCEED_AHEAD_TAG) ? content.slice(PROCEED_AHEAD_TAG.length).trimStart() : content;
-  const question = /^Nobody has answered \[([^\]]+)\]\(|^Nobody has answered "([^"]+)"/.exec(body);
+/**
+ * Working ahead: nobody answered a question with a default (the agent goes ahead), the user answered it
+ * after work went ahead, or asked to wait. The chip names the question.
+ */
+function buildWorkingAheadReminder(content: string): SystemReminderViewModel {
+  const kinds = [
+    { tag: NO_ANSWER_TAG, title: "No answer yet", badge: "go ahead" },
+    { tag: ANSWER_AFTER_AHEAD_TAG, title: "Answer after working ahead", badge: "follow it" },
+    { tag: WAIT_FOR_USER_TAG, title: "Wait for the user", badge: "stop" },
+  ];
+  const kind = kinds.find((candidate) => content.startsWith(candidate.tag)) ?? kinds[0]!;
+  const body = content.startsWith(kind.tag) ? content.slice(kind.tag.length).trimStart() : content;
+  const question = /\[([^\]]+)\]\(session:/.exec(body) ?? /answered "([^"]+)"|on "([^"]+)"/.exec(body);
   return {
-    kind: "proceed-ahead",
-    title: "No answer yet",
+    kind: "working-ahead",
+    title: kind.title,
     summary: question?.[1] ?? question?.[2] ?? body.split(/\r?\n/, 1)[0] ?? "",
-    badge: "go ahead",
+    badge: kind.badge,
     tone: "attention",
     detailFacts: [],
     detailContent: body,

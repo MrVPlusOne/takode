@@ -174,7 +174,7 @@ function SystemReminderIcon({ kind }: { kind: SystemReminderViewModel["kind"] })
   if (kind === "skills-changed" || kind === "instructions-changed") return <BookIcon />;
   if (kind === "command-finished" || kind === "command-overrun" || kind === "command-stopped") return <TerminalIcon />;
   if (kind === "slack-updates" || kind === "reply-language") return <ChatIcon />;
-  if (kind === "waiting-check" || kind === "proceed-ahead") return <ClockIcon />;
+  if (kind === "waiting-check" || kind === "working-ahead") return <ClockIcon />;
   if (kind === "stalled-attention") return <BellIcon />;
   if (kind === "batch") return <BatchIcon />;
   return <RestartIcon />;

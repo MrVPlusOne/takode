@@ -250,6 +250,7 @@ describe("formatHerdEventBatch", () => {
     const result = formatHerdEventBatch(events);
     expect(result).toContain("Suggestions: grid, list (default: grid)");
     expect(result).toContain("Unanswered by 4:10 PM, the worker goes ahead with the default.");
+    expect(result).toContain('first answer the worker "wait for the user\'s answer"');
   });
 
   it("tells the leader which question the user dismissed and whether it ended a User Checkpoint", () => {

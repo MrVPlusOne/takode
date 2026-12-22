@@ -240,6 +240,9 @@ export async function handleNotify(base: string, args: string[]): Promise<void> 
       messageId: string | null;
       done: boolean;
       muted?: boolean;
+      proceedAt?: number;
+      proceedHeldAt?: number;
+      proceededAt?: number;
     }>;
     const needsInput = notifications.filter((entry) => entry.category === "needs-input");
     const result = {
@@ -254,6 +257,7 @@ export async function handleNotify(base: string, args: string[]): Promise<void> 
           timestamp: entry.timestamp,
           messageId: entry.messageId,
           muted: entry.muted === true,
+          ...(entry.proceedAt !== undefined ? { proceed: proceedState(entry) } : {}),
         }))
         .filter((entry) => Number.isInteger(entry.notificationId))
         .sort((a, b) => a.notificationId - b.notificationId),
@@ -269,6 +273,7 @@ export async function handleNotify(base: string, args: string[]): Promise<void> 
         timestamp: number;
         messageId: string | null;
         muted?: boolean;
+        proceed?: string;
       }>;
       resolvedCount: number;
       mutedCount: number;
@@ -292,6 +297,7 @@ export async function handleNotify(base: string, args: string[]): Promise<void> 
       const summary = notification.summary?.trim() || "(no summary)";
       const link = callerNotificationLink(notification.rawNotificationId, summary);
       console.log(`  ${notification.notificationId}. ${link ?? formatInlineText(summary)}`);
+      if (notification.proceed) console.log(`     ${notification.proceed}`);
       if (notification.suggestedAnswers?.length) {
         console.log(
           `     suggestions: ${notification.suggestedAnswers.map((answer) => formatInlineText(answer)).join(", ")}`,
@@ -473,4 +479,13 @@ function parseProceedAfter(value: string): number {
   } catch (error) {
     err(`--proceed-after: ${(error as Error).message}`);
   }
+}
+
+/** Where a question with a default answer stands, for `notify list`. */
+function proceedState(entry: { proceedAt?: number; proceedHeldAt?: number; proceededAt?: number }): string {
+  if (entry.proceedHeldAt !== undefined) return "held: the user asked you to wait for their answer; do not go ahead";
+  if (entry.proceededAt !== undefined)
+    return "went ahead with its default; nothing done ahead may land until it is answered";
+  const at = new Date(entry.proceedAt ?? 0).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  return `goes ahead with its default at ${at} unless answered`;
 }

@@ -48,10 +48,16 @@ describe("NeedsInputProceedLine", () => {
     await waitFor(() => expect(useStore.getState().sessionNotifications.get("s1")?.[0]?.proceedHeldAt).toBe(1));
   });
 
-  it("says the user's answer still counts after the agent went ahead", () => {
+  it("after the agent went ahead, says nothing lands before the answer and offers Stop and wait", () => {
     renderLine({ ...question, proceededAt: PROCEED_AT });
-    expect(screen.getByTestId("needs-input-proceed-line")).toHaveTextContent("your answer still counts");
-    expect(screen.queryByRole("button", { name: "Wait for me" })).toBeNull();
+    expect(screen.getByTestId("needs-input-proceed-line")).toHaveTextContent("nothing lands until you answer");
+    expect(screen.getByRole("button", { name: "Stop and wait" })).toBeInTheDocument();
+  });
+
+  it("shows only that the agent waits once the user held it", () => {
+    renderLine({ ...question, proceededAt: PROCEED_AT, proceedHeldAt: PROCEED_AT + 1 });
+    expect(screen.getByTestId("needs-input-proceed-line")).toHaveTextContent("The agent waits for your answer");
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("shows nothing for a question without a default", () => {

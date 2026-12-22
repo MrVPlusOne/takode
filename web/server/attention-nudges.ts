@@ -5,8 +5,11 @@
  * on its own) to make it easier to move on, with safe steps only (`stalledAttentionMessage`).
  *
  * Checked every five minutes, and only while the user is not active, so what the leader prepares is
- * ready when they come back. Each item is nudged at most once a day; the times are kept in
- * `~/.companion/attention-nudges.json` so restarts do not repeat them.
+ * ready when they come back. Nudges are counted per thread, so a leader replacing the question does not
+ * start the count again: at most one a day and two in all while the thread stays stalled; the count
+ * starts over once nothing in the thread waits on the user. Items the user put in Later, or held with
+ * Wait for me, are left alone. The record is kept in `~/.companion/attention-nudges.json` so restarts do
+ * not repeat nudges.
  *
  * Who acts on a nudge is the `deliver` dependency: the owning session today. A global assistant can
  * take the job over by delivering to itself, and `stalledEntries` lists what is stalled without
@@ -26,6 +29,8 @@ export const STALLED_ONLINE_MS = 2 * 3_600_000;
 /** ...or after the user put it off with Not now this many times. */
 const STALLED_NOT_NOW_COUNT = 2;
 const RENUDGE_MS = 24 * 3_600_000;
+/** Nudges per thread while it stays stalled. */
+const MAX_NUDGES_PER_THREAD = 2;
 const CHECK_INTERVAL_MS = 5 * 60_000;
 const DEFAULT_FILE = join(homedir(), ".companion", "attention-nudges.json");
 
@@ -35,9 +40,18 @@ export interface StalledEntry {
   onlineMs: number;
 }
 
+interface NudgeRecord {
+  /** When the thread was last nudged. */
+  at: number;
+  /** Nudges since it last stopped being stalled. */
+  count: number;
+}
+
 export interface AttentionNudgesDeps {
   /** The Needs attention list (`buildAttentionList`). */
   listEntries: () => AttentionListEntry[];
+  /** Items the user asked to wait for (Wait for me on a question): never nudged. */
+  isHeld?: (entry: AttentionListEntry) => boolean;
   presence: Pick<UserPresence, "onlineMsBetween" | "status">;
   userStatusLine: () => string;
   /** Hands the nudge to whoever acts on it, by default the session the items wait in. */
@@ -49,8 +63,8 @@ export interface AttentionNudgesDeps {
 export class AttentionNudges {
   private readonly filePath: string;
   private readonly now: () => number;
-  /** When each item was last nudged, by `nudgeKey`; `null` until first read. */
-  private nudged: Promise<Map<string, number>> | null = null;
+  /** Nudges by thread (`nudgeKey`); `null` until first read. */
+  private nudged: Promise<Map<string, NudgeRecord>> | null = null;
   private pendingWrite: Promise<void> = Promise.resolve();
   private checking = false;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -75,9 +89,7 @@ export class AttentionNudges {
 
   /** What waits on the user and is stalled now, oldest first. */
   stalledEntries(now = this.now()): StalledEntry[] {
-    return this.deps
-      .listEntries()
-      .filter(isUsersMove)
+    return this.waitingEntries(now)
       .map((entry) => ({ entry, onlineMs: this.deps.presence.onlineMsBetween(entry.since, now) }))
       .filter(
         ({ entry, onlineMs }) => onlineMs >= STALLED_ONLINE_MS || (entry.notNowCount ?? 0) >= STALLED_NOT_NOW_COUNT,
@@ -85,23 +97,39 @@ export class AttentionNudges {
       .sort((a, b) => a.entry.since - b.entry.since);
   }
 
-  /** Nudges stalled items not nudged in the last day, one message per session. Returns how many items. */
+  /** Nudges stalled threads that are due, one message per session. Returns how many threads. */
   async check(): Promise<number> {
     if (this.checking || this.deps.presence.status().active) return 0;
     this.checking = true;
     try {
       const now = this.now();
       const nudged = await this.loadNudged();
-      const due = this.stalledEntries(now).filter(
-        ({ entry }) => now - (nudged.get(nudgeKey(entry)) ?? 0) >= RENUDGE_MS,
-      );
-      if (due.length === 0) return 0;
-      const bySession = new Map<string, StalledEntry[]>();
-      for (const item of due)
-        bySession.set(item.entry.sessionId, [...(bySession.get(item.entry.sessionId) ?? []), item]);
-      for (const item of due) nudged.set(nudgeKey(item.entry), now);
-      for (const [key, at] of nudged) if (now - at > 7 * RENUDGE_MS) nudged.delete(key);
+      // A thread with nothing waiting on the user any more starts its count over.
+      const waiting = new Set(this.waitingEntries(now).map(nudgeKey));
+      let changed = false;
+      for (const key of nudged.keys()) {
+        if (waiting.has(key)) continue;
+        nudged.delete(key);
+        changed = true;
+      }
+      const due = new Map<string, StalledEntry>();
+      for (const item of this.stalledEntries(now)) {
+        const key = nudgeKey(item.entry);
+        const record = nudged.get(key);
+        if (due.has(key) || (record && (record.count >= MAX_NUDGES_PER_THREAD || now - record.at < RENUDGE_MS)))
+          continue;
+        due.set(key, item);
+      }
+      if (due.size === 0) {
+        if (changed) this.save(nudged);
+        return 0;
+      }
+      for (const key of due.keys()) nudged.set(key, { at: now, count: (nudged.get(key)?.count ?? 0) + 1 });
       this.save(nudged);
+      const bySession = new Map<string, StalledEntry[]>();
+      for (const item of due.values()) {
+        bySession.set(item.entry.sessionId, [...(bySession.get(item.entry.sessionId) ?? []), item]);
+      }
       const status = this.deps.userStatusLine();
       for (const [sessionId, items] of bySession) {
         this.deps.deliver(
@@ -112,7 +140,7 @@ export class AttentionNudges {
           ),
         );
       }
-      return due.length;
+      return due.size;
     } finally {
       this.checking = false;
     }
@@ -123,21 +151,32 @@ export class AttentionNudges {
     await this.pendingWrite;
   }
 
-  private loadNudged(): Promise<Map<string, number>> {
+  /** Questions and Your move results waiting on the user, not put in Later or held. */
+  private waitingEntries(now: number): AttentionListEntry[] {
+    return this.deps.listEntries().filter((entry) => isUsersMove(entry, now) && !this.deps.isHeld?.(entry));
+  }
+
+  private loadNudged(): Promise<Map<string, NudgeRecord>> {
     this.nudged ??= readFile(this.filePath, "utf-8")
       .then((text) => {
-        const parsed = JSON.parse(text) as Record<string, unknown>;
-        return new Map(Object.entries(parsed).filter((pair): pair is [string, number] => Number.isFinite(pair[1])));
+        const parsed = JSON.parse(text) as Record<string, Partial<NudgeRecord>>;
+        return new Map(
+          Object.entries(parsed).flatMap(([key, record]) =>
+            Number.isFinite(record?.at) && Number.isFinite(record?.count)
+              ? [[key, { at: record.at!, count: record.count! }] as const]
+              : [],
+          ),
+        );
       })
       .catch((error) => {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT")
           console.warn("[attention-nudges] Unreadable record:", error);
-        return new Map<string, number>();
+        return new Map<string, NudgeRecord>();
       });
     return this.nudged;
   }
 
-  private save(nudged: Map<string, number>): void {
+  private save(nudged: Map<string, NudgeRecord>): void {
     const text = `${JSON.stringify(Object.fromEntries(nudged))}\n`;
     this.pendingWrite = this.pendingWrite
       .then(async () => {
@@ -149,15 +188,21 @@ export class AttentionNudges {
   }
 }
 
-/** A question for the user, or a result whose next step is theirs, that does not wait on agents or for later. */
-function isUsersMove(entry: AttentionListEntry): boolean {
+/**
+ * A question for the user, or a result whose next step is theirs, that does not wait on agents, is not
+ * for information only, and was not put in Later (by Not now, or by a Later time still to come).
+ */
+function isUsersMove(entry: AttentionListEntry, now: number): boolean {
   if (entry.kind !== "question" && entry.kind !== "your-move") return false;
-  if (entry.lane === "fyi" || entry.lane === "waiting") return false;
+  if (entry.lane === "fyi" || entry.lane === "waiting" || entry.lane === "later") return false;
+  const laterUntil = (entry as { laterUntil?: number }).laterUntil;
+  if (typeof laterUntil === "number" && laterUntil > now) return false;
   return entry.label?.waits !== "not-yet";
 }
 
+/** Nudges count per thread, so a replaced question keeps its thread's count. */
 function nudgeKey(entry: AttentionListEntry): string {
-  return `${entry.sessionId}:${entry.kind}:${entry.ref ?? entry.thread ?? entry.title}`;
+  return `${entry.sessionId}:${entry.thread ?? entry.ref ?? entry.title}`;
 }
 
 function describeItem({ entry, onlineMs }: StalledEntry, now: number): StalledAttentionItem {

@@ -938,6 +938,43 @@ describe("Takode notification inbox and answers", () => {
     );
   });
 
+  it("tells the quest's worker when the user answers, or asks to wait, after work went ahead", async () => {
+    // The leader's question went ahead on its default; the worker doing the quest is the one who must
+    // drop or keep what it did ahead, so the answer and a later Wait for me reach it directly.
+    setupTakodeSessions();
+    bridge._sessions["orch-1"].board.set("q-12", { questId: "q-12", worker: "worker-1", createdAt: 1, updatedAt: 1 });
+    const wentAhead = (id: string) => ({
+      id,
+      category: "needs-input",
+      summary: "Layout A or B?",
+      questId: "q-12",
+      threadKey: "q-12",
+      timestamp: 1000,
+      messageId: null,
+      done: false,
+      proceedAt: 2000,
+      proceededAt: 2000,
+    });
+    bridge._sessions["orch-1"].notifications = [wentAhead("n-7"), wentAhead("n-8")];
+
+    const held = await app.request("/api/sessions/orch-1/notifications/n-8/hold-proceed", { method: "POST" });
+    expect(held.status).toBe(200);
+    const holdTargets = bridge.injectUserMessage.mock.calls.map((call: unknown[]) => call[0]);
+    expect(holdTargets).toEqual(["orch-1", "worker-1"]);
+    expect(bridge.injectUserMessage.mock.calls[1]![1]).toContain("[Wait for the user]");
+
+    bridge.injectUserMessage.mockClear();
+    const answered = await app.request("/api/sessions/orch-1/notifications/n-7/response", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content: "Use B" }),
+    });
+    expect(answered.status).toBe(200);
+    const toWorker = bridge.injectUserMessage.mock.calls.find((call: unknown[]) => call[0] === "worker-1");
+    expect(toWorker?.[1]).toContain("[Answer after working ahead]");
+    expect(toWorker?.[1]).toContain('"Use B"');
+  });
+
   it("marks notification as done via POST", async () => {
     setupTakodeSessions();
     bridge._sessions["orch-1"].notifications = [

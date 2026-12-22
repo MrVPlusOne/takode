@@ -39,7 +39,7 @@ import { addLeaderQuestionToBoardRow } from "../bridge/board-user-checkpoint.js"
 import { registerTakodeBranchRoutes } from "./takode-branch-routes.js";
 import { batchItemOwner, mayDirectBatchItem } from "../batch-registry.js";
 import { BATCH_ITEM_NOTIFY_ERROR } from "../batch-item-instructions.js";
-import { isPersistentNotifyCategory, parseNotifyInput } from "./takode-notify-input.js";
+import { defaultAnswerRefusal, isPersistentNotifyCategory, parseNotifyInput } from "./takode-notify-input.js";
 import {
   refreshGitInfoPublic as refreshGitInfoPublicController,
   setDiffBaseBranch as setDiffBaseBranchController,
@@ -1615,6 +1615,9 @@ export function createTakodeRoutes(ctx: RouteContext) {
 
     const session = wsBridge.getSession(id);
     if (!session) return c.json({ error: "Session not found" }, 404);
+    const routedQuestId = threadRouteResult.route?.questId;
+    const defaultRefusal = defaultAnswerRefusal(input, routedQuestId ? session.board.get(routedQuestId) : undefined);
+    if (defaultRefusal) return c.json({ error: defaultRefusal }, 400);
     if (!isPersistentNotifyCategory(category)) {
       return c.json({
         ok: true,

@@ -4,7 +4,7 @@
  * default answers a question's asker goes ahead with when nobody answers (`proceedAfterMs`).
  */
 import { isCanonicalLeaderUserMessageId } from "../leader-user-message-id.js";
-import type { NeedsInputNotificationQuestion } from "../session-types.js";
+import type { BoardRow, NeedsInputNotificationQuestion } from "../session-types.js";
 
 export type TakodeNotifyCategory = "needs-input" | "review" | "waiting";
 
@@ -25,6 +25,34 @@ export interface NotifyInput {
 }
 
 type Result<T> = ({ ok: true } & T) | { ok: false; error: string };
+
+/** Words that make a question an approval, which silence never gives. */
+const APPROVAL_WORDS = /\b(approv\w*|authori[sz]\w*|sign[- ]?off)\b/i;
+
+/**
+ * Why a question may not have a default answer, or null when it may: an approval or proposal question
+ * (a proposed quest, a planned User Checkpoint, or approval wording) is never answered by silence.
+ */
+export function defaultAnswerRefusal(
+  input: NotifyInput,
+  row: Pick<BoardRow, "status" | "journey" | "autoCheckpoint"> | undefined,
+): string | null {
+  const asked = input.questions.length
+    ? input.questions.filter((question) => question.defaultAnswer)
+    : input.defaultAnswer
+      ? [{ prompt: input.summary, defaultAnswer: input.defaultAnswer }]
+      : [];
+  if (asked.length === 0) return null;
+  const status = (row?.status ?? "").trim().toUpperCase();
+  const plannedCheckpoint =
+    status === "USER_CHECKPOINTING" &&
+    !(row?.autoCheckpoint && row.journey?.activePhaseIndex === row.autoCheckpoint.checkpointIndex);
+  const approvalWords = [input.summary, ...asked.flatMap((q) => [q.prompt, q.defaultAnswer ?? ""])].some((text) =>
+    APPROVAL_WORDS.test(text),
+  );
+  if (status !== "PROPOSED" && !plannedCheckpoint && !approvalWords) return null;
+  return "A default answer is not allowed on an approval or proposal question: silence never approves anything. Ask it without --default.";
+}
 
 export function isPersistentNotifyCategory(category: TakodeNotifyCategory): category is "needs-input" | "review" {
   return category === "needs-input" || category === "review";

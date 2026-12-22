@@ -2,6 +2,9 @@ import { getTopicService } from "./topics.js";
 import { normalizeThreadTarget } from "../../shared/thread-routing.js";
 import type { Context, Hono } from "hono";
 import { holdNotificationProceed as holdNotificationProceedController } from "../bridge/session-notification-controller.js";
+import { questWorkerOf } from "../bridge/worked-ahead.js";
+import { WORKING_AHEAD_SOURCE, waitForUserMessage } from "../../shared/working-ahead.js";
+import { questionLink } from "./notification-question-link.js";
 import {
   getUserVisibleSessionNotifications,
   markAllNotificationsDone as markAllNotificationsDoneController,
@@ -121,10 +124,19 @@ export function registerTakodeNotificationInboxRoutes(
     const session = id ? wsBridge.getSession(id) : undefined;
     if (!session) return c.json({ error: "Session not found" }, 404);
     const notifId = c.req.param("notifId");
-    if (!holdNotificationProceedController(session, notifId, notificationPersistDeps)) {
+    const notification = session.notifications.find((entry) => entry.id === notifId);
+    const wentAhead = notification?.proceededAt !== undefined && notification.proceedHeldAt === undefined;
+    if (!notification || !holdNotificationProceedController(session, notifId, notificationPersistDeps)) {
       return c.json({ error: "No open question that would go ahead" }, 404);
     }
-    return c.json({ ok: true, notification: session.notifications.find((entry) => entry.id === notifId) });
+    // Work already went ahead: the asker and the worker doing the quest's work both stop.
+    if (wentAhead) {
+      const text = waitForUserMessage(questionLink(ctx, session.id, notification));
+      for (const target of [session.id, questWorkerOf(session, notification)]) {
+        if (target) wsBridge.injectUserMessage(target, text, WORKING_AHEAD_SOURCE);
+      }
+    }
+    return c.json({ ok: true, notification });
   });
 
   api.post("/sessions/:id/notifications/:notifId/snooze", async (c) => {

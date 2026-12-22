@@ -5,6 +5,9 @@ import { markNotificationDone as markNotificationDoneController } from "../bridg
 import { normalizeThreadRoute } from "../thread-routing-metadata.js";
 import type { RouteContext } from "./context.js";
 import { acknowledgeMonitoredThreadResult } from "../thread-monitoring.js";
+import { questWorkerOf } from "../bridge/worked-ahead.js";
+import { answerAfterAheadMessage, WORKING_AHEAD_SOURCE } from "../../shared/working-ahead.js";
+import { questionLink } from "./notification-question-link.js";
 
 type NotificationPersistDeps = Parameters<typeof markNotificationDoneController>[3];
 
@@ -86,6 +89,12 @@ export function registerTakodeNotificationResponseRoute(
     }
 
     notificationPersistDeps.cancelScheduledNotification?.(id, notifId);
+    // Work went ahead on this question's default: the worker doing the quest's work hears the answer too.
+    const worker = notification.proceededAt !== undefined ? questWorkerOf(session, notification) : undefined;
+    if (worker) {
+      const text = answerAfterAheadMessage(questionLink(ctx, id, notification), body.content.trim());
+      wsBridge.injectUserMessage(worker, text, WORKING_AHEAD_SOURCE);
+    }
     if (acknowledgeMonitoredThreadResult(session, threadRoute.threadKey, body.threadMonitorResultId)) {
       wsBridge.persistSessionById(id);
     }

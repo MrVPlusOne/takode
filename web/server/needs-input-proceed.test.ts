@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { PROCEED_AHEAD_TAG } from "../shared/working-ahead.js";
+import { NO_ANSWER_TAG } from "../shared/working-ahead.js";
 import { holdNotificationProceed } from "./bridge/session-notification-controller.js";
 import { defaultItems, ProceedAhead } from "./needs-input-proceed.js";
 import type { BoardRow, SessionNotification } from "./session-types.js";
@@ -25,8 +25,8 @@ function question(overrides: Partial<SessionNotification> = {}): SessionNotifica
   };
 }
 
-function setup(notification: SessionNotification, board = new Map<string, BoardRow>()) {
-  const session = { id: "leader-1", notifications: [notification], board, completedBoard: new Map() };
+function setup(notification: SessionNotification, board = new Map<string, BoardRow>(), messageHistory: any[] = []) {
+  const session = { id: "leader-1", notifications: [notification], board, completedBoard: new Map(), messageHistory };
   const clock = { now: T0 };
   const inject = vi.fn();
   const persistSession = vi.fn();
@@ -34,6 +34,8 @@ function setup(notification: SessionNotification, board = new Map<string, BoardR
     sessions: () => [session],
     isLive: () => true,
     sessionNum: () => 7,
+    isLeader: () => true,
+    herdedBy: () => undefined,
     userStatusLine: () => "The user has been inactive for 40m (last on phone).",
     notificationDeps: { persistSession, broadcastToBrowsers: vi.fn() },
     inject,
@@ -58,7 +60,8 @@ describe("ProceedAhead", () => {
     expect(inject).toHaveBeenCalledTimes(1);
     const [sessionId, text, route] = inject.mock.calls[0]!;
     expect(sessionId).toBe("leader-1");
-    expect(text).toContain(PROCEED_AHEAD_TAG);
+    expect(text).toContain(NO_ANSWER_TAG);
+    expect(text).toContain("This is not the user's approval");
     expect(text).toContain("[Build the play judge next?](session:7:notification:3)");
     expect(text).toContain('-> "Yes, build it"');
     expect(text).toContain("inactive for 40m");
@@ -79,15 +82,15 @@ describe("ProceedAhead", () => {
     expect(held.inject).not.toHaveBeenCalled();
   });
 
-  // A leader's question that holds its quest in a User Checkpoint stops blocking when it goes ahead.
-  it("releases the quest's User Checkpoint", () => {
-    const row: BoardRow = {
+  /** A row held in a User Checkpoint by n-3: one Takode added, or a planned one. */
+  function checkpointRow(automatic: boolean): BoardRow {
+    return {
       questId: "q-12",
       status: "USER_CHECKPOINTING",
       createdAt: 1,
       updatedAt: 1,
       waitForInput: ["n-3"],
-      autoCheckpoint: { checkpointIndex: 1 },
+      ...(automatic ? { autoCheckpoint: { checkpointIndex: 1 } } : {}),
       journey: {
         mode: "active",
         phaseIds: ["work", "user-checkpoint", "work", "memory"],
@@ -95,10 +98,65 @@ describe("ProceedAhead", () => {
         currentPhaseId: "user-checkpoint",
       },
     };
-    const { clock, proceed } = setup(question(), new Map([["q-12", row]]));
+  }
+
+  // A leader's question that holds its quest in a User Checkpoint Takode added stops blocking when it
+  // goes ahead; a planned checkpoint is an approval step and keeps its link.
+  it("releases a User Checkpoint Takode added, not a planned one", () => {
+    const added = checkpointRow(true);
+    const addedRun = setup(question(), new Map([["q-12", added]]));
+    addedRun.clock.now = T0 + 31 * MINUTE;
+    addedRun.proceed.check();
+    expect(added).toMatchObject({ status: "WORKING", openQuestions: ["n-3"] });
+
+    const planned = checkpointRow(false);
+    const plannedRun = setup(question(), new Map([["q-12", planned]]));
+    plannedRun.clock.now = T0 + 31 * MINUTE;
+    plannedRun.proceed.check();
+    expect(planned).toMatchObject({ status: "USER_CHECKPOINTING", waitForInput: ["n-3"] });
+  });
+
+  // One default must not release the other questions on the card: the quest stays blocked and the
+  // message names what still waits.
+  it("keeps the quest blocked while another question on the card has no default", () => {
+    const row = checkpointRow(true);
+    const card = question({
+      defaultAnswer: undefined,
+      questions: [
+        { prompt: "Launch the training job?", suggestedAnswers: ["Launch", "Wait"] },
+        { prompt: "Layout?", suggestedAnswers: ["A", "B"], defaultAnswer: "A" },
+      ],
+    });
+    const { clock, inject, proceed } = setup(card, new Map([["q-12", row]]));
     clock.now = T0 + 31 * MINUTE;
     proceed.check();
-    expect(row).toMatchObject({ status: "WORKING", openQuestions: ["n-3"] });
+    expect(row).toMatchObject({ status: "USER_CHECKPOINTING", waitForInput: ["n-3"] });
+    const text = inject.mock.calls[0]![1] as string;
+    expect(text).toContain('- Layout? -> "A"');
+    expect(text).toContain("still wait for the user");
+    expect(text).toContain("- Launch the training job?");
+  });
+
+  // The user wrote in the question's thread after it was asked: the asker decides what that means,
+  // so the timer holds instead of saying nobody answered.
+  it("holds a question the user replied to in its thread", () => {
+    const reply = {
+      type: "user_message",
+      content: "No, not A. Let me think",
+      timestamp: T0 + 20 * MINUTE,
+      threadKey: "q-12",
+    };
+    const elsewhere = { type: "user_message", content: "Unrelated", timestamp: T0 + 21 * MINUTE, threadKey: "q-99" };
+    const replied = setup(question(), new Map(), [reply]);
+    replied.clock.now = T0 + 31 * MINUTE;
+    expect(replied.proceed.check()).toBe(1);
+    expect(replied.inject).not.toHaveBeenCalled();
+    expect(replied.session.notifications[0]!.proceedHeldAt).toBeDefined();
+
+    const other = setup(question(), new Map(), [elsewhere]);
+    other.clock.now = T0 + 31 * MINUTE;
+    other.proceed.check();
+    expect(other.inject).toHaveBeenCalledTimes(1);
   });
 
   // Only questions with a default are named; a single question uses the summary.

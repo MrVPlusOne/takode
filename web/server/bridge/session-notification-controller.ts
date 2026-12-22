@@ -1161,12 +1161,13 @@ export function setNotificationMuted(
 
 /**
  * Wait for me: the user wants to answer a question with a default answer themselves, so its asker does
- * not go ahead at `proceedAt`. Returns false when there is no such open question.
+ * not go ahead at `proceedAt`, or, once it went ahead, stops (the caller tells the asker and the worker).
+ * Returns false when there is no such open question.
  */
 export function holdNotificationProceed(session: SessionLike, notifId: string, deps: NotificationMuteDeps): boolean {
   const notif = session.notifications.find((entry: SessionNotification) => entry.id === notifId);
   if (!notif || notif.category !== "needs-input" || notif.done || notif.proceedAt === undefined) return false;
-  if (notif.proceedHeldAt !== undefined || notif.proceededAt !== undefined) return true;
+  if (notif.proceedHeldAt !== undefined) return true;
   notif.proceedHeldAt = Date.now();
   touchNotificationStatus(session);
   deps.broadcastToBrowsers?.(session, buildNotificationUpdateMessage(session));
@@ -1176,18 +1177,22 @@ export function holdNotificationProceed(session: SessionLike, notifId: string, d
 
 /**
  * Records that the asker was told to go ahead with a question's default answers. The question stays
- * open, but no longer holds a board row in User Checkpoint. Returns the quest IDs whose rows changed.
+ * open; with `releaseCheckpoint` (every question on the card has a default) it no longer holds a User
+ * Checkpoint Takode added. Returns the quest IDs whose rows changed.
  */
 export function markNotificationProceeded(
   session: SessionLike,
   notif: SessionNotification,
   now: number,
   deps: NotificationDoneDeps,
+  options: { releaseCheckpoint: boolean },
 ): string[] {
   notif.proceededAt = now;
   touchNotificationStatus(session);
   const changed: string[] = [];
-  for (const row of (session.board as Map<string, BoardRow> | undefined)?.values() ?? []) {
+  for (const row of options.releaseCheckpoint
+    ? ((session.board as Map<string, BoardRow> | undefined)?.values() ?? [])
+    : []) {
     if (releaseQuestionLinkFromBoardRow(row, notif.id, now)) changed.push(row.questId);
   }
   deps.broadcastToBrowsers?.(session, buildNotificationUpdateMessage(session));

@@ -1,5 +1,6 @@
+import { cacheValidatedJson } from "./quest-json-cache.js";
+import { userWaitBlockError } from "../bridge/worked-ahead.js";
 import { Hono, type Context } from "hono";
-import { createHash } from "node:crypto";
 import { isAbsolute } from "node:path";
 import * as questStore from "../quest-store.js";
 import { registerQuestDeliveryRoutes } from "./quest-deliveries.js";
@@ -126,27 +127,6 @@ function findLatestAgentSummaryFeedbackIndex(entries: QuestFeedbackEntry[], targ
 
 function setTldrWarningHeader(c: { header: (name: string, value: string) => void }, warning: string | null): void {
   if (warning) c.header(QUEST_TLDR_WARNING_HEADER, warning);
-}
-
-function questJsonEtag(value: unknown): string {
-  return `"quest-${createHash("sha256").update(JSON.stringify(value)).digest("base64url")}"`;
-}
-
-function requestHasMatchingEtag(c: Context, etag: string): boolean {
-  const header = c.req.header("if-none-match");
-  if (!header) return false;
-  return header
-    .split(",")
-    .map((part) => part.trim())
-    .some((part) => part === etag || part === "*");
-}
-
-function cacheValidatedJson(c: Context, value: unknown) {
-  const etag = questJsonEtag(value);
-  c.header("ETag", etag);
-  c.header("Cache-Control", "private, no-cache");
-  if (requestHasMatchingEtag(c, etag)) return c.body(null, 304);
-  return c.json(value);
 }
 
 function questListPageOptions(c: Context): QuestListPageOptions {
@@ -545,11 +525,19 @@ export function createQuestRoutes(ctx: RouteContext) {
         { status: 409, headers: { "content-type": "application/json" } },
       );
     }
-    if ((row.waitForInput ?? []).length > 0) {
-      return new Response(
-        JSON.stringify({ error: "Cannot complete v2 Memory while a User Checkpoint is unresolved." }),
-        { status: 409, headers: { "content-type": "application/json" } },
-      );
+    const waitError = userWaitBlockError({
+      row,
+      leaderSessionId,
+      workerSessionId,
+      questId: currentQuest.questId,
+      getSession: (id) => wsBridge.getSession(id),
+      checkpointError: "Cannot complete v2 Memory while a User Checkpoint is unresolved.",
+    });
+    if (waitError) {
+      return new Response(JSON.stringify({ error: waitError }), {
+        status: 409,
+        headers: { "content-type": "application/json" },
+      });
     }
     if (hasUnaddressedHumanFeedback(currentQuest)) {
       return new Response(

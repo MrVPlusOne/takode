@@ -268,7 +268,9 @@ function formatSingleEvent(evt: TakodeEvent, nowTs: number, options?: FormatBatc
       }
       if (typeof evt.data.proceedAt === "number") {
         const at = new Date(evt.data.proceedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-        actions.push(`Unanswered by ${at}, the worker goes ahead with the default.`);
+        actions.push(
+          `Unanswered by ${at}, the worker goes ahead with the default. If you pass this question on to the user, first answer the worker "wait for the user's answer".`,
+        );
       }
       actions.push(`Answer: takode answer ${evt.sessionNum}${answerTarget} <response>`);
       if (typeof evt.data.msg_index === "number") {

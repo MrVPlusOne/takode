@@ -2,24 +2,30 @@
  * Going ahead when nobody answers: a question asked with a default answer (`takode notify needs-input
  * --default`) that is still open when its `proceedAt` comes is handed back to the session that asked
  * it, which then does the reversible part the default allows (`shared/working-ahead.ts`). The question
- * stays open for the user and no longer holds a board row in User Checkpoint; Wait for me on the card
- * (`proceedHeldAt`) keeps the asker waiting instead. Checked every 30 seconds; a server that was down
- * at the time goes ahead on its first check.
+ * stays open for the user; it stops holding a User Checkpoint Takode added only when every question on
+ * its card has a default. Wait for me on the card (`proceedHeldAt`) keeps the asker waiting instead, and
+ * so does the user writing in the question's thread after it was asked: then the asker decides what that
+ * reply means. Checked every 30 seconds; a server that was down at the time goes ahead on its first check.
  */
 
 import { formatNotificationMarkdownLink } from "../shared/notification-link.js";
 import { formatQuestJourneyDuration } from "../shared/quest-journey.js";
+import { leaderResponseMessageIsAssociatedWithThread } from "../shared/leader-thread-response-routing.js";
 import { proceedAheadMessage, type ProceedAheadItem } from "../shared/working-ahead.js";
-import { markNotificationProceeded } from "./bridge/session-notification-controller.js";
-import type { SessionNotification } from "./session-types.js";
+import { holdNotificationProceed, markNotificationProceeded } from "./bridge/session-notification-controller.js";
+import type { BrowserIncomingMessage, SessionNotification } from "./session-types.js";
+import { isActualHumanUserMessage } from "./user-message-classification.js";
 
-type SessionLike = { id: string; notifications?: SessionNotification[] };
+type SessionLike = { id: string; notifications?: SessionNotification[]; messageHistory?: BrowserIncomingMessage[] };
 
 export interface ProceedAheadDeps {
   sessions: () => Iterable<SessionLike>;
   /** Whether the session can still act: known to the launcher and not archived. */
   isLive: (sessionId: string) => boolean;
   sessionNum: (sessionId: string) => number | null;
+  isLeader: (sessionId: string) => boolean;
+  /** The leader herding a worker session, whose messages count as replies to the worker's questions. */
+  herdedBy: (sessionId: string) => string | undefined;
   /** `describeUserStatus` now. */
   userStatusLine: () => string;
   /** Deps for updating the notification and the board (`NotificationDoneDeps`). */
@@ -72,14 +78,27 @@ export class ProceedAhead {
   }
 
   private proceed(session: SessionLike, notification: SessionNotification, now: number): void {
+    const replied = repliedSince(session.messageHistory ?? [], notification, {
+      leader: this.deps.isLeader(session.id),
+      herdLeaderId: this.deps.herdedBy(session.id),
+    });
+    if (replied) {
+      holdNotificationProceed(session, notification.id, this.deps.notificationDeps);
+      return;
+    }
+    const items = defaultItems(notification);
+    const stillWaiting = (notification.questions ?? []).filter((q) => !q.defaultAnswer).map((q) => q.prompt);
     // Recorded first, so a failed delivery never repeats the message on the next check.
-    markNotificationProceeded(session, notification, now, this.deps.notificationDeps);
+    markNotificationProceeded(session, notification, now, this.deps.notificationDeps, {
+      releaseCheckpoint: stillWaiting.length === 0,
+    });
     const summary = notification.summary?.trim() || "your question";
     const sessionNum = this.deps.sessionNum(session.id);
     const text = proceedAheadMessage({
       question:
         sessionNum === null ? `"${summary}"` : formatNotificationMarkdownLink(sessionNum, notification.id, summary),
-      items: defaultItems(notification),
+      items,
+      stillWaiting,
       waited: formatQuestJourneyDuration(now - notification.timestamp),
       userStatus: this.deps.userStatusLine(),
     });
@@ -113,4 +132,29 @@ export function defaultItems(notification: SessionNotification): ProceedAheadIte
   return notification.defaultAnswer
     ? [{ prompt: notification.summary?.trim() || "(question)", defaultAnswer: notification.defaultAnswer }]
     : [];
+}
+
+/**
+ * Whether the user wrote in the question's thread after it was asked (for a worker, its leader counts as
+ * the user). Then the asker, not the timer, decides what that reply means.
+ */
+export function repliedSince(
+  history: readonly BrowserIncomingMessage[],
+  notification: SessionNotification,
+  options: { leader: boolean; herdLeaderId?: string },
+): boolean {
+  for (let index = history.length - 1; index >= 0; index--) {
+    const message = history[index]!;
+    const fields = message as { timestamp?: number; agentSource?: { sessionId: string } };
+    if (typeof fields.timestamp === "number" && fields.timestamp <= notification.timestamp) break;
+    if (message.type !== "user_message") continue;
+    const fromUser =
+      isActualHumanUserMessage(message) ||
+      (options.herdLeaderId !== undefined && fields.agentSource?.sessionId === options.herdLeaderId);
+    if (!fromUser) continue;
+    if (!options.leader) return true;
+    const threadKey = notification.threadKey?.trim();
+    if (!threadKey || leaderResponseMessageIsAssociatedWithThread(message as never, threadKey)) return true;
+  }
+  return false;
 }

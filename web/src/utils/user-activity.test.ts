@@ -15,7 +15,7 @@ describe("installUserActivityReporter", () => {
     vi.useRealTimers();
   });
 
-  function userInput(type: "pointerdown" | "keydown") {
+  function userInput(type: "pointerdown" | "keydown" | "wheel") {
     document.body.dispatchEvent(new Event(type, { bubbles: true }));
   }
 
@@ -33,6 +33,14 @@ describe("installUserActivityReporter", () => {
     vi.advanceTimersByTime(USER_ACTIVITY_REPORT_INTERVAL_MS);
     userInput("keydown");
     expect(report).toHaveBeenCalledTimes(2);
+  });
+
+  // Reading a long report on a desktop is scrolling without a press.
+  it("counts wheel and trackpad scrolling", () => {
+    const report = vi.fn().mockResolvedValue({ ok: true });
+    uninstall = installUserActivityReporter(document, report);
+    userInput("wheel");
+    expect(report).toHaveBeenCalledTimes(1);
   });
 
   it("ignores a window that only becomes visible or focused", () => {

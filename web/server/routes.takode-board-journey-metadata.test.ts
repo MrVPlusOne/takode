@@ -577,6 +577,53 @@ describe("Takode board Journey metadata route", () => {
     expect(session.board.get("q-9")?.status).toBe("MEMORY");
   });
 
+  it("refuses Work -> Memory while work went ahead of an open question about the quest", async () => {
+    // The leader's question went ahead on its default and is still open: nothing done ahead may move on.
+    session.board.set("q-9", {
+      questId: "q-9",
+      worker: "worker-1",
+      status: "WORKING",
+      journey: { phaseIds: ["alignment", "work", "memory"], activePhaseIndex: 1, currentPhaseId: "work" },
+      createdAt: 1,
+      updatedAt: 2,
+    });
+    session.notifications.push({
+      id: "n-4",
+      category: "needs-input",
+      summary: "Layout A or B?",
+      questId: "q-9",
+      timestamp: 1,
+      messageId: null,
+      done: false,
+      proceedAt: 2,
+      proceededAt: 3,
+    });
+    authCallerId = "worker-1";
+    authCaller = { sessionId: "worker-1", isOrchestrator: false };
+    vi.mocked(questStore.getQuest).mockResolvedValue({
+      id: "q-9",
+      questId: "q-9",
+      status: "in_progress",
+      sessionId: "worker-1",
+      feedback: [
+        {
+          author: "agent",
+          authorSessionId: "worker-1",
+          phaseId: "work",
+          kind: "phase_summary",
+          text: "Zero-code Work note with enough detail to establish the accepted outcome and Memory handoff.",
+          ts: 1,
+        },
+      ],
+    } as any);
+
+    const res = await postWorkerMemory({ questId: "q-9", noCode: true });
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: expect.stringContaining('"Layout A or B?"') });
+    expect(session.board.get("q-9")?.status).toBe("WORKING");
+  });
+
   it("blocks unaddressed human feedback before commit persistence", async () => {
     session.board.set("q-9", {
       questId: "q-9",

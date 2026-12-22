@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest";
+import type { SessionNotification } from "../session-types.js";
+import { openWorkedAheadQuestions, questWorkerOf, userWaitBlockError, workedAheadBlockError } from "./worked-ahead.js";
+
+function question(overrides: Partial<SessionNotification> = {}): SessionNotification {
+  return {
+    id: "n-3",
+    category: "needs-input",
+    summary: "Layout A or B?",
+    timestamp: 1,
+    messageId: null,
+    questId: "q-12",
+    done: false,
+    ...overrides,
+  };
+}
+
+// Work done ahead of a question the user has not answered must not land or move the quest on.
+describe("worked-ahead guard", () => {
+  it("blocks while a question that went ahead is open, for the leader's quest question or the worker's own", () => {
+    const leader = { id: "leader", notifications: [question({ proceededAt: 5 })] };
+    const worker = { id: "worker", notifications: [question({ id: "n-1", questId: undefined, proceededAt: 5 })] };
+
+    expect(openWorkedAheadQuestions({ leader, questId: "q-12" })).toHaveLength(1);
+    expect(openWorkedAheadQuestions({ leader, questId: "q-99" })).toHaveLength(0);
+    expect(openWorkedAheadQuestions({ worker })).toHaveLength(1);
+    expect(workedAheadBlockError({ leader, questId: "q-12" })).toContain('"Layout A or B?"');
+  });
+
+  it("passes once the question is answered, and for questions that never went ahead", () => {
+    const answered = { id: "leader", notifications: [question({ proceededAt: 5, done: true })] };
+    const noDefault = { id: "leader", notifications: [question()] };
+    expect(workedAheadBlockError({ leader: answered, questId: "q-12" })).toBeNull();
+    expect(workedAheadBlockError({ leader: noDefault, questId: "q-12" })).toBeNull();
+  });
+
+  it("reports an unresolved User Checkpoint first, then work done ahead", () => {
+    const leader = { id: "leader", notifications: [question({ proceededAt: 5 })] };
+    const base = {
+      getSession: (id: string) => (id === "leader" ? leader : undefined),
+      leaderSessionId: "leader",
+      workerSessionId: "worker",
+      questId: "q-12",
+      checkpointError: "checkpoint open",
+    };
+    expect(userWaitBlockError({ ...base, row: { waitForInput: ["n-4"] } })).toBe("checkpoint open");
+    expect(userWaitBlockError({ ...base, row: {} })).toContain("refuses Work -> Memory, landing");
+  });
+
+  it("names the worker of the quest a leader's question is about", () => {
+    const leader = {
+      id: "leader",
+      board: new Map([["q-12", { questId: "q-12", worker: "worker", createdAt: 1, updatedAt: 1 }]]),
+    };
+    expect(questWorkerOf(leader, question())).toBe("worker");
+    expect(questWorkerOf(leader, question({ questId: "q-99" }))).toBeUndefined();
+  });
+});

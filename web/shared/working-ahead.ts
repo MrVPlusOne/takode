@@ -1,11 +1,13 @@
 /**
  * Working ahead: agents keep safe work moving while the user is away or busy, and the user keeps the
- * final say. Two Takode messages drive it:
+ * final say. Takode messages drive it:
  *
  * - **No answer yet** (`server/needs-input-proceed.ts`): a question asked with a default answer
  *   (`takode notify needs-input --default`) is still open when its time to proceed comes, so Takode
  *   wakes the session that asked it to do the reversible part the default allows. The question stays
- *   open; a later answer wins.
+ *   open; a later answer wins, and nothing done ahead lands while it is open (`worked-ahead.ts`).
+ * - **Answer after working ahead** and **Wait for the user**: the user answered such a question, or
+ *   tapped Wait for me after work went ahead; the worker doing the quest's work hears it directly.
  * - **Stalled for the user** (`server/attention-nudges.ts`): something waiting on the user sat through
  *   hours of their online time, or they put it off twice, so Takode asks its leader to make it easier
  *   to move on.
@@ -21,8 +23,15 @@ export const WORK_PREFERENCES_NOTE = "preferences/work-preferences.md";
 /** How long a question with a default answer waits for the user before the asker goes ahead. */
 export const DEFAULT_PROCEED_AFTER_MS = 30 * 60_000;
 
-export const PROCEED_AHEAD_SOURCE = { sessionId: "system:proceed-ahead", sessionLabel: "No answer yet" } as const;
-export const PROCEED_AHEAD_TAG = "[No answer yet]";
+/** What is never done ahead of the user's answer, whatever a default or a preference says. */
+export const NEVER_AHEAD =
+  "merging, landing, pushing, publishing, deploying to production, deleting, writing shared data, launching jobs, " +
+  "spending beyond the user's limits, sending anything as the user, or anything else the user's rules reserve for their approval";
+
+export const WORKING_AHEAD_SOURCE = { sessionId: "system:working-ahead", sessionLabel: "Working ahead" } as const;
+export const NO_ANSWER_TAG = "[No answer yet]";
+export const ANSWER_AFTER_AHEAD_TAG = "[Answer after working ahead]";
+export const WAIT_FOR_USER_TAG = "[Wait for the user]";
 
 export const STALLED_ATTENTION_SOURCE = {
   sessionId: "system:stalled-attention",
@@ -33,7 +42,8 @@ export const STALLED_ATTENTION_TAG = "[Stalled for the user]";
 /** Pointer every working-ahead message ends with, so the agent reads the user's preferences at the decision. */
 const PREFERENCES_POINTER =
   `Check the user's preferences first (\`memory read ${WORK_PREFERENCES_NOTE}\`; none recorded means the default) ` +
-  `and say in one line which preference you followed, if any, so the user can correct it.`;
+  `and say in one line which preference you followed, if any, so the user can correct it. ` +
+  `A preference never grants what the user's rules reserve for their approval.`;
 
 export interface ProceedAheadItem {
   /** The question, or the notification's summary for a single unnamed question. */
@@ -46,19 +56,42 @@ export function proceedAheadMessage(input: {
   /** The question's link, such as `[Pick a layout](session:12:notification:3)`, or its summary. */
   question: string;
   items: ProceedAheadItem[];
+  /** Questions on the same card without a default: they still wait for the user. */
+  stillWaiting: string[];
   /** How long it has been open. */
   waited: string;
   /** `describeUserStatus` of the user now. */
   userStatus: string;
 }): string {
   const defaults = input.items.map((item) => `- ${item.prompt} -> "${item.defaultAnswer}"`).join("\n");
+  const waiting = input.stillWaiting.length
+    ? [
+        `These have no default and still wait for the user, so their quest stays in its User Checkpoint:`,
+        ...input.stillWaiting.map((prompt) => `- ${prompt}`),
+      ]
+    : [];
   return [
-    `${PROCEED_AHEAD_TAG} Nobody has answered ${input.question} in ${input.waited}. ${input.userStatus}`,
-    `Go ahead with the default you named:`,
+    `${NO_ANSWER_TAG} Nobody has answered ${input.question} in ${input.waited}. ${input.userStatus}`,
+    `This is not the user's approval: their silence approves nothing. You may do only the reversible part of the default you named:`,
     defaults,
-    `Do only the reversible part: work in a branch or worktree, drafts, local experiments or a test environment the user's preferences allow. Do not merge, land, publish, deploy to production, delete, launch jobs, spend beyond the user's limits or send anything as the user; prepare those instead. The question stays open: if the user answers differently, follow their answer and drop what you did ahead. Tell the user in a line what you are doing on the default.`,
+    ...waiting,
+    `Work ahead only in a branch or worktree, drafts, local experiments or a test environment the user's preferences allow. Until the user answers, never do ${NEVER_AHEAD}; prepare those instead. While the question is open, Takode refuses Work -> Memory, landing and completing its quest. If a worker does this work, pass these limits on. The question stays open: if the user answers differently, follow their answer and drop what was done ahead. Tell the user in a line what you are doing on the default.`,
     PREFERENCES_POINTER,
   ].join("\n");
+}
+
+/** To the worker of a quest whose leader's question went ahead, when the user answers it. */
+export function answerAfterAheadMessage(question: string, answer: string): string {
+  return [
+    `${ANSWER_AFTER_AHEAD_TAG} The user answered ${question}, which work went ahead on with its default:`,
+    `"${answer}"`,
+    `Follow their answer. If it is not the default, drop or redo what was done ahead before anything lands. Your leader has the answer too.`,
+  ].join("\n");
+}
+
+/** To the asker, and the worker of the quest, when the user taps Wait for me after work went ahead. */
+export function waitForUserMessage(question: string): string {
+  return `${WAIT_FOR_USER_TAG} The user tapped Wait for me on ${question} after work went ahead on its default. Stop the work done ahead, keep it unmerged, and wait for their answer.`;
 }
 
 export interface StalledAttentionItem {
@@ -91,12 +124,12 @@ export function stalledAttentionMessage(items: StalledAttentionItem[], userStatu
     `${STALLED_ATTENTION_TAG} ${subject} waited on the user through hours of their online time, so they are probably hard to pick up rather than unseen. ${userStatus}`,
     ...lines,
     `Make each easier to move on, with safe steps only, and pick what fits:`,
-    `- Shrink the ask: three lines, a recommended default, and the one concrete example that decides it. Replace the old question (resolve it and ask anew) instead of adding to it.`,
+    `- Shrink the ask: three lines, a recommended default, and the one concrete example that decides it. Replace the old question (resolve it and ask anew) instead of adding to it; give the new one a default only where the answer would change reversible work alone.`,
     `- Split off what can be decided in a minute from what needs reading.`,
-    `- Do the reversible part now when the answer would only change reversible work, and say so.`,
+    `- Do the reversible part now when the answer would only change reversible work, and say so. Never do ${NEVER_AHEAD}.`,
     `- Bundle hands-on checks into one list with direct links to what changed, shortest first; draft any message the user must send.`,
     `- Or ask in one line whether it still matters.`,
-    `The user must end up with less to read, not more. If nothing would help, leave it; you hear about each item at most once a day.`,
+    `The user must end up with less to read, not more. If nothing would help, leave it; you hear about a thread at most once a day and at most twice while the user does nothing there.`,
     PREFERENCES_POINTER,
   ].join("\n");
 }

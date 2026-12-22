@@ -31,13 +31,17 @@ function entry(overrides: Partial<AttentionListEntry> = {}): AttentionListEntry 
   };
 }
 
-async function setup(entries: AttentionListEntry[], options: { onlineMs: number; active?: boolean }) {
+async function setup(
+  entries: AttentionListEntry[],
+  options: { onlineMs: number; active?: boolean; held?: (entry: AttentionListEntry) => boolean },
+) {
   dir ??= await mkdtemp(join(tmpdir(), "attention-nudges-"));
   const clock = { now: T0 + 4 * 24 * HOUR };
   const deliver = vi.fn();
   const makeNudges = () =>
     new AttentionNudges({
       listEntries: () => entries,
+      ...(options.held ? { isHeld: options.held } : {}),
       presence: {
         onlineMsBetween: () => options.onlineMs,
         status: () => ({
@@ -75,6 +79,29 @@ describe("AttentionNudges", () => {
     expect(text).toContain('q-12 "S1: two decisions left" (question)');
     expect(text).toContain("3h of it while the user was online");
     expect(text).toContain("Next step: read the notes, then pick.");
+  });
+
+  // Nudges count per thread: a leader replacing the question does not start over, and a thread stops
+  // being nudged after two while nothing changes for the user.
+  it("stops after two nudges per thread, even when the question is replaced", async () => {
+    const entries = [entry()];
+    const { clock, deliver, makeNudges } = await setup(entries, { onlineMs: 3 * HOUR });
+    const nudges = makeNudges();
+    expect(await nudges.check()).toBe(1);
+    entries[0] = entry({ ref: "n-9", title: "S1: shorter" });
+    clock.now += 25 * HOUR;
+    expect(await nudges.check()).toBe(1);
+    clock.now += 25 * HOUR;
+    expect(await nudges.check()).toBe(0);
+    expect(deliver).toHaveBeenCalledTimes(2);
+  });
+
+  // Items the user put in Later, or held with Wait for me, are left alone.
+  it("skips Later items and held questions", async () => {
+    const later = entry({ lane: "later", notNowCount: 2 });
+    const held = entry({ ref: "n-5", thread: "q-13" });
+    const { makeNudges } = await setup([later, held], { onlineMs: 5 * HOUR, held: (e) => e.ref === "n-5" });
+    expect(makeNudges().stalledEntries()).toEqual([]);
   });
 
   // Little online time means unseen, not stuck; putting it off twice counts as stuck.

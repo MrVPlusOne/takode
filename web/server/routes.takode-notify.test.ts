@@ -1138,6 +1138,10 @@ describe("Takode notify endpoint", () => {
       });
 
     expect((await notify({ suggestedAnswers: ["A", "B"], defaultAnswer: "C" })).status).toBe(400);
+    // Silence never approves: no default on approval wording.
+    const approval = await notify({ suggestedAnswers: ["Approve", "Change something"], defaultAnswer: "Approve" });
+    expect(approval.status).toBe(400);
+    expect(await approval.json()).toMatchObject({ error: expect.stringContaining("approval or proposal") });
     expect((await notify({ suggestedAnswers: ["A", "B"], proceedAfterMs: 60_000 })).status).toBe(400);
     expect(bridge._sessions["orch-1"].notifications).toHaveLength(0);
   });

@@ -1,3 +1,5 @@
+import { workedAheadBlockError } from "../bridge/worked-ahead.js";
+import { findAssignedBoardRowsForWorker } from "./work-evidence-context.js";
 import { Hono, type Context } from "hono";
 import { access, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -79,6 +81,16 @@ export function createLandingQueueRoutes(ctx: RouteContext, bundleDir = join(hom
         if (!quest || getTakodeQuestOwnerSessionId(quest) !== g.auth.callerId)
           throw new LandingQueueError(403, `${questId} is not claimed by this session.`);
       }
+      // Work done ahead of a question the user has not answered never lands while it is open.
+      const [assignment] = questId
+        ? findAssignedBoardRowsForWorker({ ...ctx, workerSessionId: g.auth.callerId, questId })
+        : [];
+      const aheadError = workedAheadBlockError({
+        leader: assignment ? ctx.wsBridge.getSession(assignment.leaderSessionId) : undefined,
+        worker: ctx.wsBridge.getSession(g.auth.callerId),
+        questId,
+      });
+      if (aheadError) throw new LandingQueueError(409, aheadError);
       const preparationId = typeof body.preparationId === "string" ? body.preparationId : undefined;
       if (preparationId !== undefined && !/^[a-f0-9]{32}$/.test(preparationId))
         throw new LandingQueueError(400, "preparationId must be an exact preparation ID.");

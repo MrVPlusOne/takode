@@ -7,7 +7,8 @@ import { SECONDARY_BUTTON_CLASS, formatSnoozeUntil } from "./RemindLaterChoices.
 /**
  * The plan of a question asked with a default answer: what its asker goes ahead with, and when, if
  * nobody answers, with Wait for me to keep the asker waiting instead. After the time it says the asker
- * went ahead and that an answer still counts. Takes a full row at the start of the card's action row.
+ * went ahead and that nothing lands before the answer, with Stop and wait. A snoozed question shows it
+ * too: it may still go ahead. Takes a full row at the start of the card's action row.
  */
 export function NeedsInputProceedLine({
   sessionId,
@@ -35,20 +36,20 @@ export function NeedsInputProceedLine({
   };
 
   const answers = defaults.join(", ");
-  const text =
-    notification.proceededAt !== undefined
-      ? `Went ahead with ${answers} at ${formatSnoozeUntil(notification.proceededAt)}; your answer still counts`
-      : notification.proceedHeldAt !== undefined
-        ? "The agent waits for your answer"
-        : `Goes ahead with ${answers} at ${formatSnoozeUntil(notification.proceedAt)} if unanswered`;
-  const waiting = notification.proceededAt === undefined && notification.proceedHeldAt === undefined;
+  const wentAhead = notification.proceededAt !== undefined;
+  const held = notification.proceedHeldAt !== undefined;
+  const text = held
+    ? "The agent waits for your answer"
+    : wentAhead
+      ? `Went ahead with ${answers} at ${formatSnoozeUntil(notification.proceededAt!)}; nothing lands until you answer`
+      : `Goes ahead with ${answers} at ${formatSnoozeUntil(notification.proceedAt)} if unanswered`;
   return (
     <div
       className="order-first flex basis-full flex-wrap items-center gap-x-2 gap-y-1 pb-0.5 text-[11px] font-normal text-cc-muted"
       data-testid="needs-input-proceed-line"
     >
       <span className="min-w-0">{text}</span>
-      {waiting && (
+      {!held && (
         <button
           data-testid="needs-input-wait-for-me"
           type="button"
@@ -58,9 +59,13 @@ export function NeedsInputProceedLine({
             void hold();
           }}
           className={SECONDARY_BUTTON_CLASS}
-          title="Keep the agent waiting for your answer instead of going ahead"
+          title={
+            wentAhead
+              ? "Stop the work done ahead and wait for your answer"
+              : "Keep the agent waiting for your answer instead of going ahead"
+          }
         >
-          {busy ? "..." : "Wait for me"}
+          {busy ? "..." : wentAhead ? "Stop and wait" : "Wait for me"}
         </button>
       )}
       {error && <p className="basis-full text-[10px] leading-snug text-cc-error">{error}</p>}

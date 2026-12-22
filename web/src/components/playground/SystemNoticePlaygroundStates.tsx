@@ -16,7 +16,7 @@ import { stoppedBackgroundTasksNotice } from "../../../shared/stopped-background
 import { formatSlackUpdatesNotice, SLACK_UPDATES_SOURCE } from "../../../shared/slack-updates.js";
 import { formatWaitingCheck, THREAD_WAIT_CHECK_SOURCE } from "../../../shared/thread-wait-check.js";
 import {
-  PROCEED_AHEAD_SOURCE,
+  WORKING_AHEAD_SOURCE,
   proceedAheadMessage,
   STALLED_ATTENTION_SOURCE,
   stalledAttentionMessage,
@@ -358,11 +358,12 @@ export function PlaygroundProceedAheadMessage() {
     content: proceedAheadMessage({
       question: "[S1: two decisions left](session:2957:notification:3860)",
       items: [{ prompt: "Build the play judge next?", defaultAnswer: "Yes, build it" }],
+      stillWaiting: ["Run a 3-task judged smoke on the shared pool?"],
       waited: "30m",
       userStatus: "The user has been inactive for 42m (last on phone); usually away 3 AM-10 AM.",
     }),
     timestamp: Date.now() - 6_000,
-    agentSource: PROCEED_AHEAD_SOURCE,
+    agentSource: WORKING_AHEAD_SOURCE,
   };
   return <MessageBubble message={message} sessionId="playground-proceed-ahead" showTimestamp={false} />;
 }

@@ -7,7 +7,7 @@
 
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 import { normalizeNeedsInputReminderSettings } from "../shared/needs-input-reminder-settings.js";
-import { PROCEED_AHEAD_SOURCE, STALLED_ATTENTION_SOURCE } from "../shared/working-ahead.js";
+import { STALLED_ATTENTION_SOURCE, WORKING_AHEAD_SOURCE } from "../shared/working-ahead.js";
 import { collectActivityDocuments } from "./activity-documents.js";
 import { AttentionNudges } from "./attention-nudges.js";
 import { buildAttentionList } from "./attention-list.js";
@@ -92,6 +92,8 @@ export async function startUserAttentionServices(deps: {
     sessions,
     isLive,
     sessionNum: (sessionId) => launcher.getSessionNum(sessionId) ?? null,
+    isLeader: (sessionId) => launcher.getSession(sessionId)?.isOrchestrator === true,
+    herdedBy: (sessionId) => launcher.getSession(sessionId)?.herdedBy ?? undefined,
     userStatusLine,
     notificationDeps: {
       ...getSessionNotificationDeps(wsBridge),
@@ -106,12 +108,15 @@ export async function startUserAttentionServices(deps: {
         void wsBridge.invalidateLeaderThreadTabsForQuestIds(questIds),
     },
     inject: (sessionId, text, threadRoute) =>
-      void wsBridge.injectUserMessage(sessionId, text, PROCEED_AHEAD_SOURCE, undefined, threadRoute),
+      void wsBridge.injectUserMessage(sessionId, text, WORKING_AHEAD_SOURCE, undefined, threadRoute),
   });
   proceedAhead.start();
 
   const attentionNudges = new AttentionNudges({
     listEntries: () => buildAttentionList(attentionListSessions({ launcher, wsBridge })),
+    isHeld: (entry) =>
+      entry.kind === "question" &&
+      wsBridge.getSession(entry.sessionId)?.notifications.find((n) => n.id === entry.ref)?.proceedHeldAt !== undefined,
     presence: userPresence,
     userStatusLine,
     deliver: (sessionId, text) => void wsBridge.injectUserMessage(sessionId, text, STALLED_ATTENTION_SOURCE),

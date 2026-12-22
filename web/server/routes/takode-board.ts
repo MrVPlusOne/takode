@@ -1,3 +1,5 @@
+import { applyPhaseNoteEdits, normalizePhaseNoteEdits } from "./board-phase-note-edits.js";
+import { userWaitBlockError } from "../bridge/worked-ahead.js";
 import type { Hono } from "hono";
 import * as questStore from "../quest-store.js";
 import {
@@ -80,11 +82,6 @@ import {
 import type { QuestCodeDelivery } from "../../shared/quest-delivery.js";
 import { DeliveryEvidenceError } from "../published-delivery-target.js";
 
-interface PhaseNoteEdit {
-  index: number;
-  note?: string;
-}
-
 interface BoardProposalReviewPayload {
   questId: string;
   title?: string;
@@ -158,44 +155,6 @@ function resolveWorkToMemoryTarget(
 function normalizeJourneyMode(value: unknown): QuestJourneyLifecycleMode | undefined {
   if (typeof value !== "string") return undefined;
   return canonicalizeQuestJourneyLifecycleMode(value) ?? undefined;
-}
-
-function normalizePhaseNoteEdits(value: unknown): PhaseNoteEdit[] | null {
-  if (!Array.isArray(value)) return null;
-  const edits: PhaseNoteEdit[] = [];
-  for (const entry of value) {
-    if (!entry || typeof entry !== "object") return null;
-    const index = (entry as { index?: unknown }).index;
-    if (typeof index !== "number" || !Number.isInteger(index) || index < 0) return null;
-    const rawNote = (entry as { note?: unknown }).note;
-    if (rawNote === null) {
-      edits.push({ index });
-      continue;
-    }
-    if (typeof rawNote !== "string") return null;
-    const note = rawNote.trim();
-    edits.push(note ? { index, note } : { index });
-  }
-  return edits;
-}
-
-function applyPhaseNoteEdits(
-  existingNotes: Record<string, string> | undefined,
-  edits: readonly PhaseNoteEdit[],
-  phaseCount: number,
-): Record<string, string> | undefined {
-  const nextNotes = new Map<string, string>(Object.entries(existingNotes ?? {}));
-  for (const edit of edits) {
-    if (edit.index >= phaseCount) {
-      throw new Error(`Phase note index ${edit.index + 1} is out of range for the current Journey.`);
-    }
-    const key = String(edit.index);
-    if (edit.note) nextNotes.set(key, edit.note);
-    else nextNotes.delete(key);
-  }
-  return nextNotes.size > 0
-    ? Object.fromEntries([...nextNotes.entries()].sort((a, b) => Number(a[0]) - Number(b[0])))
-    : undefined;
 }
 
 function normalizeProposalMetadata(
@@ -397,6 +356,15 @@ export function registerTakodeBoardRoutes(api: Hono, deps: TakodeBoardRoutesDeps
     if (!isValidQuestId(questId)) {
       return c.json({ error: `Invalid quest ID "${questId}": must match q-NNN format (e.g., q-1, q-42)` }, 400);
     }
+    const memoryWaitError = (row: BoardRow, leaderSessionId: string) =>
+      userWaitBlockError({
+        row,
+        leaderSessionId,
+        workerSessionId: auth.callerId,
+        questId,
+        getSession: (id) => wsBridge.getSession(id),
+        checkpointError: "Cannot transition to Memory while a User Checkpoint is unresolved.",
+      });
     const workFeedbackIndex =
       typeof body.workFeedbackIndex === "number" && Number.isInteger(body.workFeedbackIndex)
         ? body.workFeedbackIndex
@@ -515,9 +483,8 @@ export function registerTakodeBoardRoutes(api: Hono, deps: TakodeBoardRoutesDeps
           409,
         );
       }
-      if ((initialMatch.row.waitForInput ?? []).length > 0) {
-        return c.json({ error: "Cannot transition to Memory while a User Checkpoint is unresolved." }, 409);
-      }
+      const initialWaitError = memoryWaitError(initialMatch.row, initialMatch.leaderSessionId);
+      if (initialWaitError) return c.json({ error: initialWaitError }, 409);
 
       const initialWorkContext = resolveActiveWorkPhaseContext(initialMatch.leaderSessionId, initialMatch.row, quest);
       if ("error" in initialWorkContext) return c.json({ error: initialWorkContext.error }, 409);
@@ -671,9 +638,8 @@ export function registerTakodeBoardRoutes(api: Hono, deps: TakodeBoardRoutesDeps
       if (refreshedStatus !== "WORKING") {
         return c.json({ error: workToMemoryStateError(row.status) }, 409);
       }
-      if ((row.waitForInput ?? []).length > 0) {
-        return c.json({ error: "Cannot transition to Memory while a User Checkpoint is unresolved." }, 409);
-      }
+      const waitError = memoryWaitError(row, leaderSessionId);
+      if (waitError) return c.json({ error: waitError }, 409);
 
       const leaderSession = wsBridge.getSession(leaderSessionId);
       if (!leaderSession) return c.json({ error: "Leader board session is unavailable." }, 409);
