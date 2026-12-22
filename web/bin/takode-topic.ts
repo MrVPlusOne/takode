@@ -5,9 +5,8 @@ import { isThreadNumberKey } from "../shared/topic-thread-key.js";
 
 export const TOPIC_HELP = `Usage: takode topic <command> ...
 
-Library topics group quests by subject, in the user's words, each with a page that a leader's
-Scribe keeps current (see takode scribe). Every leader has them; normal work needs nothing from the
-leader but filing quests with --topic.
+Library topics group quests by subject, in the user's words, each with a page. Pages are no
+longer kept current: they show what was last written. Normal work needs nothing from the leader.
 
   takode topic list [--space <name>|all] [--json]     Topics of your space, newest first
   takode topic show <topic> [--json]                   A topic's page and quests (read it before
@@ -115,11 +114,7 @@ export async function handleTopic(base: string, args: string[]): Promise<void> {
       const { instructions } = (await apiPost(base, `${topicPath(ref)}/instructions`, { text })) as {
         instructions: string;
       };
-      console.log(
-        instructions
-          ? "Saved; the Scribe keeps the page this way from its next update."
-          : "Requests for this page cleared.",
-      );
+      console.log(instructions ? "Saved the requests for this page." : "Requests for this page cleared.");
       return;
     }
     default:

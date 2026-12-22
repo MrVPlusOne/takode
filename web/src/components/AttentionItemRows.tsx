@@ -146,7 +146,7 @@ export function AttentionItemRow({
   sessionTag?: string;
   threads?: AttentionThreadTitles;
   isNext?: boolean;
-  /** A one-line note on it, such as why it matters now (the Scribe's, in a leader's overview). */
+  /** A one-line note on it, such as why it matters now (the assistant's, in a leader's overview). */
   note?: string;
   /** The Library topic its thread is filed under, named before the thread (a session's own list). */
   topic?: string | null;
@@ -155,7 +155,7 @@ export function AttentionItemRow({
 }) {
   const label = attentionItemLabel(item);
   const parts = assistantRowParts(assist);
-  // With the Scribe's step shown, its Your move note would say the same: a badge marks it instead.
+  // With the assistant's step shown, its Your move note would say the same: a badge marks it instead.
   const stepShown = !!parts.step;
   const yourMoveBadge = item.yourMove && stepShown ? <YourMoveBadge /> : null;
   return (

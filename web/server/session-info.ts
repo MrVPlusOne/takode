@@ -192,7 +192,7 @@ export interface SdkSessionInfo extends SyncedProjectionRestEnvelopeFields {
     track?: string;
   };
 
-  /** Whether this is an assistant-mode session */
+  /** Whether this is a session of the legacy assistant mode (not the assistant, `assistant`). */
   isAssistant?: boolean;
   /** Whether this is an orchestrator session (has herd/orchestration privileges) */
   isOrchestrator?: boolean;
@@ -213,9 +213,13 @@ export interface SdkSessionInfo extends SyncedProjectionRestEnvelopeFields {
   /** Session number of the parent session this reviewer is reviewing (reviewer lifecycle) */
   reviewerOf?: number;
   /**
-   * Set on a leader's Scribe (the agent that keeps its topic pages), a special worker in its herd: the leader's
-   * session ID. It gets the Scribe brief as instructions, its routine turns don't notify the leader,
-   * and it uses no worker slot.
+   * Set on the assistant, the one agent that keeps the user's Threads list in order across leaders
+   * (`assistant-service.ts`): it gets the assistant brief as instructions and is in no herd.
+   */
+  assistant?: boolean;
+  /**
+   * Set on a leader's retired Scribe (it kept the leader's topic pages until the assistant replaced it):
+   * the leader's session ID. Read only to archive Scribes still running at startup.
    */
   scribeFor?: string;
   /**
@@ -317,6 +321,7 @@ const PUBLIC_LAUNCHER_SESSION_FIELDS = [
   "treeGroupId",
   "memorySessionSpaceSlug",
   "reviewerOf",
+  "assistant",
   "scribeFor",
   "batchItem",
   "containerId",

@@ -175,11 +175,6 @@ export interface TopicDetail extends TopicSummary {
   pictures?: Record<string, number>;
   /** Some of those images were redrawn after the page's text was last brought up to date with them. */
   picturesNewerThanText?: boolean;
-  /**
-   * Asked for a leader's panel (`pendingEvents` then counts that leader's events only): whether its
-   * Scribe is updating the page now, and when its waiting events go to it otherwise.
-   */
-  scribeUpdate?: { updating: boolean; dueAt: number | null };
 }
 
 /** Where a topic stands for one leader's work: one to three short lines its Scribe rewrites on every update. */
@@ -220,29 +215,6 @@ export interface TopicRenameSuggestion {
   at: number;
 }
 
-/** What a leader's Scribe is doing, for the panel's status line and `takode scribe status`. */
-export interface ScribeActivity {
-  state: "off" | "starting" | "initializing" | "updating" | "waiting" | "idle" | "paused";
-  /** One line for people: "Sorting recent work into topics: 120 of 336 quests", "Updating T7 run…", "Up to date". */
-  text: string;
-  sessionId?: string;
-  sessionNum?: number | null;
-  /** While sorting the leader's recent quests into topics. */
-  progress?: { done: number; total: number };
-  /** Events no page includes yet. */
-  pending: number;
-  lastPageAt?: number;
-}
-
-/** A leader's Scribe: what it is doing and how the user set it. */
-export interface ScribeOverview {
-  activity: ScribeActivity;
-  /** "Keep pages up to date" is off: events wait until the user asks for an update. */
-  paused: boolean;
-  /** The user's instructions for how to group the leader's topics ("" when none). */
-  instructions: string;
-}
-
 export interface TopicListResponse {
   topics: TopicSummary[];
   changes: TopicChange[];
@@ -250,8 +222,6 @@ export interface TopicListResponse {
   spaces: string[];
   /** Renames waiting for the user to accept or dismiss. */
   suggestions: TopicRenameSuggestion[];
-  /** With a leader: its Scribe. */
-  scribe?: ScribeOverview;
 }
 
 /** Quests filed under a topic, for grouping the Done list: questId to topic. */
@@ -279,12 +249,3 @@ export interface QuestTopicsResponse {
 
 /** A topic stays tentative this long unless a second quest joins. */
 export const TOPIC_TENTATIVE_MS = 24 * 60 * 60 * 1000;
-
-/** Source of the requests Takode sends a Scribe. */
-export const LIBRARY_MESSAGE_SOURCE = { sessionId: "library", sessionLabel: "Library" } as const;
-
-/**
- * Soft target for a leader's topics: past it, its Scribe is asked to merge the quietest ones that
- * plainly belong in another. The user's own instructions for the Scribe (a different range) win.
- */
-export const TOPIC_COUNT_TARGET = 15;

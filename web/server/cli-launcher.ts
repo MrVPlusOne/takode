@@ -1,5 +1,5 @@
 import { serverWorkAdmission } from "./server-work-admission.js";
-import { buildScribeInstructions } from "./scribe-brief.js";
+import { buildAssistantInstructions } from "./assistant-brief.js";
 import { terminateKnownProcess } from "./cli-launcher-termination.js";
 import { recordCodexProcessTermination } from "./codex-close-diagnostics.js";
 import { randomUUID, createHash } from "node:crypto";
@@ -26,7 +26,7 @@ import {
 } from "./cli-launcher-instructions.js";
 import { MissingCodexBinaryError, prepareCodexSpawn } from "./cli-launcher-codex.js";
 import { machineSettingsFor } from "./remote-host/machine-settings.js";
-import { getSettings, scribeContextLimitFor } from "./settings-manager.js";
+import { assistantContextLimitFor, getSettings } from "./settings-manager.js";
 import { onMachine } from "./remote-host/host-operations.js";
 import { ensureQuestJourneyPhaseDataForCwd } from "./quest-journey-phases.js";
 import type { HostLinkManager, RemoteProcess, RemoteSpawnOptions } from "./remote-host/host-link-manager.js";
@@ -270,7 +270,7 @@ export class CliLauncher {
    */
   private relaunchExtraInstructions(info: SdkSessionInfo, backend: BackendType): string | undefined {
     if (info.isOrchestrator) return this.getOrchestratorGuardrails(backend);
-    if (info.scribeFor) return this.getScribeInstructions(info.scribeFor);
+    if (info.assistant) return this.getAssistantInstructions();
     if (info.batchItem)
       return buildBatchItemInstructions({
         ...info.batchItem,
@@ -280,19 +280,10 @@ export class CliLauncher {
     return info.codexWorkerV2Cutover?.oneShotExtraInstructions ?? undefined;
   }
 
-  /** A Scribe's brief, naming its leader; rebuilt for every launch so it is always current. */
-  getScribeInstructions(leaderId: string): string {
-    const leader = this.sessions.get(leaderId);
-    return buildScribeInstructions({
-      leaderNum: leader?.sessionNum ?? null,
-      leaderName: (leader && this.scribeLeaderName?.(leaderId)) || leader?.name || leaderId.slice(0, 8),
-      space: leader?.memorySessionSpaceSlug ?? this.getMemorySessionSpaceSlug(),
-      assistantOrder: getSettings().assistantOrderEnabled === true,
-    });
+  /** The assistant's brief; rebuilt for every launch so it is always current. */
+  getAssistantInstructions(): string {
+    return buildAssistantInstructions({ assistantOrder: getSettings().assistantOrderEnabled === true });
   }
-
-  /** The display name of a leader, for its Scribe's brief; set by the server, which knows names. */
-  scribeLeaderName?: (leaderId: string) => string | undefined;
 
   /**
    * The host whose node starts this launch's process: the process being taken
@@ -757,7 +748,7 @@ export class CliLauncher {
       memorySessionSpaceSlug,
       envSlug: options.envSlug,
       hidden: options.hidden === true,
-      ...(options.scribeFor ? { scribeFor: options.scribeFor } : {}),
+      ...(options.assistant ? { assistant: true } : {}),
       ...(options.batchItem ? { batchItem: options.batchItem } : {}),
       publicSessionNumber: options.publicSessionNumber !== false,
       parentSessionId: options.parentSessionId,
@@ -1182,7 +1173,7 @@ export class CliLauncher {
       cwd: info.cwd,
       permissionMode: options.permissionMode,
       reasoningEffort: options.claudeReasoningEffort,
-      autoCompactWindow: scribeContextLimitFor(info),
+      autoCompactWindow: assistantContextLimitFor(info),
       betas: options.claudeMaxContextLength === CLAUDE_1M_CONTEXT_TOKENS ? [CLAUDE_1M_CONTEXT_BETA] : undefined,
       cliSessionId: info.cliSessionId,
       resumeSessionAt: info.resumeAt,
@@ -1297,10 +1288,10 @@ export class CliLauncher {
     // The user's instructions and skills, delivered to this machine before the process reads them.
     await userContentService.syncMachine(info.hostId, `launch of session ${sessionTag(sessionId)}`);
     try {
-      // A Scribe works within the context Settings give Scribes.
+      // The assistant works within the context Settings give it.
       const limited = {
         ...options,
-        codexMaxContextLength: scribeContextLimitFor(info) ?? options.codexMaxContextLength,
+        codexMaxContextLength: assistantContextLimitFor(info) ?? options.codexMaxContextLength,
       };
       // A remote host prepares Codex with its own settings; here, this machine's apply.
       const codexOptions = info.hostId

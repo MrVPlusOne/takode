@@ -1,8 +1,8 @@
 /**
- * With Assistant Order on, a leader's new result sounds only once its Scribe has labelled it, and
+ * With Assistant Order on, a leader's new result sounds only once the assistant has labelled it, and
  * not at all while it sits in FYI (Jiayi, Dec 21: FYI results are a weak unread; the sound should
  * come only when a thread becomes something to read). The list holds a new result in `arriving`
- * until its label (about half a minute) or JUDGING_MS; it is FYI when the Scribe labels it `fyi`, or
+ * until its label (about half a minute) or JUDGING_MS; it is FYI when the assistant labels it `fyi`, or
  * when no label came and its thread still has work running. The sound waits for that judgment.
  *
  * A held thread is decided again whenever its leader session is saved (a label, a read, a change of
@@ -12,7 +12,7 @@
  * - not labelled while its thread works (in FYI, or kept in place by the thread's earlier label): it
  *   keeps waiting, and sounds once a label or the work's end places it outside FYI;
  * - anywhere else: it sounds once it has a label of its own (not the thread's earlier one), or at
- *   HOLD_MAX_MS without one (a busy Scribe can take minutes, and a result that needs reading should
+ *   HOLD_MAX_MS without one (a busy assistant can take minutes, and a result that needs reading should
  *   not wait that long).
  *
  * Holds live in memory: one held through a server restart never sounds, as alerts lost in a

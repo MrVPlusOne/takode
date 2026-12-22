@@ -21,14 +21,13 @@ import { PhoneTopicFrame } from "./PhoneTopicFrame.js";
 import { useStore } from "../../store.js";
 import { usePreviewSheetHistoryEntry } from "../quest-preview-sheet-history.js";
 import { SplitHandle, useSplitWidth } from "../SplitHandle.js";
-import { ChangeList, RenameSuggestions, TopicSettings } from "./TopicPage.js";
+import { ChangeList, RenameSuggestions } from "./TopicPage.js";
 import { TopicActivityList } from "./TopicActivityList.js";
 import { NoTopicMatches, searchTopics, TopicSearchBox } from "./topic-search.js";
 import { TopicView } from "./TopicView.js";
 import { isKeyOfTopic, isTopicViewKey, topicViewKey } from "../../../shared/topic-thread-key.js";
-import { navigateToSession, navigateToSessionThread } from "../../utils/routing.js";
-import type { ScribeActivity } from "../../../shared/library-topics.js";
-import { CollapseIcon, GalleryIcon, SettingsIcon, TopicIcon } from "./library-icons.js";
+import { navigateToSessionThread } from "../../utils/routing.js";
+import { CollapseIcon, GalleryIcon, TopicIcon } from "./library-icons.js";
 import { SideColumn } from "../side-column/SideColumn.js";
 import { useMainViewLeader, useMainViewStore } from "../../utils/side-column.js";
 
@@ -82,7 +81,6 @@ export function TopicSidePanel({
   const [data, setData] = useState<TopicListResponse | null>(null);
   const [chosen, setChosen] = useState<string | null>(pinnedTopicId ?? null);
   const [error, setError] = useState<string | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [query, setQuery] = useState("");
   const followed = useQuestTopic(leaderId, threadKey);
   // An expanded desktop composer can cover the panel's lower part; the feed gets the same room.
@@ -149,25 +147,6 @@ export function TopicSidePanel({
         ) : (
           <TopicSearchBox query={query} onChange={setQuery} />
         )}
-        {data && (
-          <button
-            type="button"
-            onClick={() => {
-              // Settings show above the topic list: from a topic page the gear goes there and opens them.
-              setSettingsOpen((value) => (shown ? true : !value));
-              setChosen("");
-            }}
-            aria-label="Topic settings"
-            aria-expanded={settingsOpen && !shown}
-            title="Topic settings: instructions for the Scribe, pause"
-            className={`flex h-7 w-7 items-center justify-center rounded-md hover:bg-cc-hover hover:text-cc-fg ${
-              settingsOpen && !shown ? "text-cc-fg" : "text-cc-muted"
-            }`}
-            data-testid="topic-settings-button"
-          >
-            <SettingsIcon className="h-4 w-4" />
-          </button>
-        )}
         {/* The side column's top row has the gallery button for its leader's topics. */}
         {!(inColumn && !pinnedTopicId) && (
           <button
@@ -191,7 +170,6 @@ export function TopicSidePanel({
           </button>
         )}
       </div>
-      {data?.scribe && data.scribe.activity.state !== "off" && <ScribeStatusLine activity={data.scribe.activity} />}
       {error && <div className="px-3 py-2 text-[13px] text-cc-error">{error}</div>}
       {data && <RenameSuggestions data={data} act={act} />}
       {[...kept]
@@ -224,9 +202,6 @@ export function TopicSidePanel({
             <div className="px-3 py-4 text-[13px] text-cc-muted">Loading…</div>
           ) : (
             <>
-              {settingsOpen && (
-                <TopicSettings data={data} leaderId={leaderId} act={act} onClose={() => setSettingsOpen(false)} />
-              )}
               <ChangeList data={data} act={act} />
               {threadKey.startsWith("q-") && (
                 <div className="px-4 pt-2 text-[12.5px] text-cc-muted">{threadKey} isn't filed under a topic yet.</div>
@@ -427,52 +402,6 @@ function TopicRail({ leaderId, threadKey }: { leaderId: string | null; threadKey
         >
           <GalleryIcon className="h-4 w-4" />
         </button>
-      )}
-    </div>
-  );
-}
-
-/**
- * What the leader's Scribe is doing, live: "Sorting recent work into topics: 120 of 336 quests", "Updating T7 run…", "Up to
- * date". Tapping Scribe opens its session.
- */
-function ScribeStatusLine({ activity }: { activity: ScribeActivity }) {
-  const busy = activity.state === "initializing" || activity.state === "updating" || activity.state === "starting";
-  const quiet = activity.state === "paused";
-  return (
-    <div
-      className="flex shrink-0 items-center gap-2 border-b border-cc-border px-3 py-1.5 text-[12.5px] text-cc-muted"
-      data-testid="scribe-status"
-      data-state={activity.state}
-    >
-      <span
-        aria-hidden="true"
-        className={`h-2 w-2 shrink-0 rounded-full ${
-          busy ? "bg-cc-primary" : quiet ? "bg-cc-muted/50" : "bg-cc-success"
-        }`}
-      />
-      <span className="min-w-0 flex-1 truncate">
-        {activity.sessionId ? (
-          <button
-            type="button"
-            onClick={() => navigateToSession(activity.sessionId!)}
-            className="text-cc-primary hover:underline"
-            title="Open the Scribe's session"
-          >
-            Scribe{activity.sessionNum != null ? ` #${activity.sessionNum}` : ""}
-          </button>
-        ) : (
-          "Scribe"
-        )}{" "}
-        · <span className="text-cc-fg">{activity.text}</span>
-      </span>
-      {activity.progress && activity.progress.total > 0 && (
-        <span className="h-1 w-16 shrink-0 overflow-hidden rounded-full bg-cc-border" aria-hidden="true">
-          <span
-            className="block h-full bg-cc-primary"
-            style={{ width: `${Math.round((100 * activity.progress.done) / activity.progress.total)}%` }}
-          />
-        </span>
       )}
     </div>
   );

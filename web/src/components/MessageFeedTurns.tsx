@@ -367,7 +367,7 @@ export const TurnEntriesExpanded = memo(function TurnEntriesExpanded({
   );
 });
 
-/** A thread joined onto the conversation on screen, and where the Scribe had first joined it by mistake. */
+/** A thread joined onto the conversation on screen, and where the assistant had first joined it by mistake. */
 export interface JoinedThreadStart {
   joinedFrom: string;
   movedFrom?: string;
@@ -475,7 +475,7 @@ export const TurnEntries = memo(function TurnEntries({
     [leaderSession, currentThreadKey, turns, startedQuests],
   );
   const threadQuest = useQuestRecord(threadQuestId);
-  // Where each thread the Scribe joined onto this one begins (leader threads only).
+  // Where each thread the assistant joined onto this one begins (leader threads only).
   const joinStarts = useMemo(
     () => (leaderSession ? joinedThreadStarts(turns, currentThreadKey) : null),
     [leaderSession, turns, currentThreadKey],

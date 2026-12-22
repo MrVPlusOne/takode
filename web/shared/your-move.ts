@@ -4,17 +4,17 @@ import { THREAD_STATUS_MESSAGE_ID_HASH_LENGTH, threadStatusMessageIdHash } from 
 /**
  * "Your move": a leader thread whose next step is the user's. A result the user asked for (research,
  * a brainstorm, an investigation they wanted in order to decide or continue) has arrived and nothing
- * waits on it, so it is not a question, but reading it is not the end of it either. The leader's
- * Scribe sets the mark with a short note on what the user wanted to come back for; reading never
+ * waits on it, so it is not a question, but reading it is not the end of it either. The
+ * assistant sets the mark with a short note on what the user wanted to come back for; reading never
  * clears it. It ends when the user replies in the thread or comments on its messages, taps Dismiss, or
- * an agent clears it on the user's word (`takode your-move clear`), or the Scribe (or a checking
+ * an agent clears it on the user's word (`takode your-move clear`), or the assistant (or a checking
  * agent such as a daily briefing) on clear evidence the step was taken elsewhere. Remind me later hides it until a time. It never alerts the phone
  * and is not counted as something waiting.
  */
 export interface YourMoveMark {
-  /** The Scribe's few words on what the user wanted to come back for ("Choose a first game milestone"). */
+  /** The assistant's few words on what the user wanted to come back for ("Choose a first game milestone"). */
   note: string;
-  /** When the Scribe set it. */
+  /** When the assistant set it. */
   setAt: number;
   /** The result it is about (the thread's newest result when set): opening it lands there. */
   messageId?: string;
@@ -27,7 +27,7 @@ export interface YourMoveMark {
   /** Set by Remind me later: hidden until then. */
   snoozedUntil?: number;
   /**
-   * Evidence the Scribe or a checking agent saw that the user may already have taken the step, quoted with its source
+   * Evidence the assistant or a checking agent saw that the user may already have taken the step, quoted with its source
    * (`takode your-move looks-done`): shown beside Dismiss, so settling it is one tap.
    */
   looksDone?: string;
@@ -133,7 +133,7 @@ export interface YourMoveClearedEntry {
   title: string;
   note: string;
   clearedAt: number;
-  /** The agent that cleared it ("#3012 Scribe"). */
+  /** The agent that cleared it ("#3012 Assistant"). */
   clearedBy: string;
   /** Its reason: the user's words or the evidence, quoted. */
   why: string;

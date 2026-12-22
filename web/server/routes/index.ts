@@ -32,6 +32,7 @@ import { createGuidedReviewRoutes } from "./guided-reviews.js";
 import { createSharedDraftRoutes } from "./shared-drafts.js";
 import { createArtifactRoutes } from "./artifacts.js";
 import { createTopicRoutes } from "./topics.js";
+import { createAssistantRoutes } from "./assistant.js";
 import { createQuestRoutes } from "./quests.js";
 import { createQuestOutcomeRoutes } from "./quest-outcome-routes.js";
 import { createRecordingsRoutes } from "./recordings.js";
@@ -290,6 +291,7 @@ export function createRoutes(
   api.route("/", createSharedDraftRoutes(ctx));
   api.route("/", createArtifactRoutes(ctx));
   api.route("/", createTopicRoutes(ctx));
+  api.route("/", createAssistantRoutes(ctx));
   api.route("/", createSettingsRoutes(ctx));
   api.route("/", createChangelogRoutes(ctx));
   api.route("/", createGlossaryRoutes());

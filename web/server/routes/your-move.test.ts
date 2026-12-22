@@ -5,13 +5,14 @@ import { tmpdir } from "node:os";
 import { Hono } from "hono";
 import type { RouteContext } from "./context.js";
 import { TopicStore } from "../topic-store.js";
-import { TopicService } from "../topic-service.js";
-import { createTopicRoutes, setTopicService } from "./topics.js";
+import { AssistantStore } from "../assistant-store.js";
+import { AssistantService } from "../assistant-service.js";
+import { createAssistantRoutes, setAssistantService } from "./assistant.js";
 import { registerYourMoveRoutes } from "./your-move.js";
 import { threadStatusMessageIdHash } from "../../shared/thread-status-marker.js";
 
 /**
- * "Your move" over HTTP: a Scribe marks and clears its leader's threads (`/scribe/your-move`), the
+ * "Your move" over HTTP: the assistant marks a leader's threads (`/assistant/your-move`) and clears them, the
  * user's browser ends one with Done or puts it off with Remind me later, and `GET /your-move` lists
  * the open marks across leaders for the daily briefing. One leader session, kept between requests.
  */
@@ -19,7 +20,7 @@ import { threadStatusMessageIdHash } from "../../shared/thread-status-marker.js"
 vi.mock("../quest-store.js", () => ({ getQuest: async () => null, listQuests: async () => [] }));
 
 let root: string;
-let stores: TopicStore[] = [];
+let stores: Array<TopicStore | AssistantStore> = [];
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "your-move-routes-"));
@@ -27,7 +28,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  setTopicService(null);
+  setAssistantService(null);
   await Promise.all(stores.map((store) => store.flush()));
   await rm(root, { recursive: true, force: true });
 });
@@ -37,25 +38,25 @@ async function setup(options: { other?: boolean } = {}) {
   const store = new TopicStore(root);
   stores.push(store);
   await store.load();
-  store.setScribeSession("leader", "scribe");
-  const service = new TopicService(store, {
+  const assistantStore = new AssistantStore(root);
+  await assistantStore.load();
+  assistantStore.setSessionId("assistant");
+  stores.push(assistantStore);
+  const service = new AssistantService(assistantStore, store, {
     getSession: () => undefined,
     getLeaderInfo: () => undefined,
     listLeaders: () => [],
     sessionNum: () => 7,
-    leaderOf: () => undefined,
     listQuests: async () => [],
     inject: () => true,
-    createScribe: async () => "scribe",
-    hostOf: () => undefined,
-    isScribeAlive: () => true,
-    isScribeBusy: () => false,
-    isScribeRunning: () => false,
-    relaunchScribe: async () => {},
-    retireScribe: async () => {},
+    createAssistant: async () => "assistant",
+    isAlive: () => true,
+    isBusy: () => false,
+    isRunning: () => false,
+    relaunch: async () => {},
     notifyLeader: () => {},
-    messageText: () => null,
     broadcastChanged: () => {},
+    assistantOrder: () => true,
   });
   // The leader delivered the game-dev roadmap report in q-12.
   const leader = {
@@ -80,14 +81,14 @@ async function setup(options: { other?: boolean } = {}) {
     notifications: [],
   };
   const sessions: Record<string, any> = { leader, ...(options.other ? { other } : {}) };
-  const nums: Record<string, number> = { leader: 7, other: 9, briefer: 12, scribe: 13 };
+  const nums: Record<string, number> = { leader: 7, other: 9, briefer: 12, assistant: 13 };
   const names: Record<string, string> = {
     leader: "Daily Leader",
     other: "Fun Leader",
     briefer: "Briefing",
-    scribe: "Scribe",
+    assistant: "Assistant",
   };
-  let caller: string | null = "scribe";
+  let caller: string | null = "assistant";
   const persisted = vi.fn();
   const ctx = {
     resolveId: (raw: string) => raw,
@@ -113,21 +114,25 @@ async function setup(options: { other?: boolean } = {}) {
   const app = new Hono();
   app.route(
     "/",
-    createTopicRoutes(ctx, () => service),
+    createAssistantRoutes(ctx, () => service),
   );
   registerYourMoveRoutes(app, ctx);
   const send = (path: string, body: object) =>
     app.request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const list = async () => (await (await app.request("/your-move")).json()).entries;
   const cleared = async (since = 0) => (await (await app.request(`/your-move/cleared?since=${since}`)).json()).entries;
-  setTopicService(service);
+  setAssistantService(service);
   return { send, list, cleared, leader, other, service, persisted, setCaller: (id: string | null) => (caller = id) };
 }
 
 describe("Your move routes", () => {
-  it("lets the Scribe mark a thread, lists it with its link, and clears it", async () => {
+  it("lets the assistant mark a thread, lists it with its link, and clears it", async () => {
     const { send, list, persisted } = await setup();
-    const marked = await send("/scribe/your-move", { thread: "q-12", note: "Choose a first game milestone" });
+    const marked = await send("/assistant/your-move", {
+      leader: "leader",
+      thread: "q-12",
+      note: "Choose a first game milestone",
+    });
     expect(await marked.json()).toEqual({ thread: "q-12", note: "Choose a first game milestone" });
     expect(persisted).toHaveBeenCalledWith("leader");
     // The briefing's list names the leader, the quest's title, the note and the report's place.
@@ -141,14 +146,14 @@ describe("Your move routes", () => {
         messageIndex: 1,
       }),
     ]);
-    // The Scribe saw it handled elsewhere.
-    expect(await (await send("/scribe/your-move", { thread: "q-12", clear: true })).json()).toMatchObject({
+    // The assistant saw it handled elsewhere.
+    expect(await (await send("/your-move/clear", { thread: "q-12", why: "q-14: chose two" })).json()).toMatchObject({
       cleared: true,
     });
     expect(await list()).toEqual([]);
   });
 
-  it("refuses a mark the user already answered, with the reason for the Scribe", async () => {
+  it("refuses a mark the user already answered, with the reason for the assistant", async () => {
     const { send, leader } = await setup();
     leader.messageHistory.push({
       type: "user_message",
@@ -157,14 +162,18 @@ describe("Your move routes", () => {
       timestamp: 3,
       threadKey: "q-12",
     } as any);
-    const refused = await send("/scribe/your-move", { thread: "q-12", note: "Choose a milestone" });
+    const refused = await send("/assistant/your-move", {
+      leader: "leader",
+      thread: "q-12",
+      note: "Choose a milestone",
+    });
     expect(refused.status).toBe(400);
     expect((await refused.json()).error).toMatch(/already replied/);
   });
 
   it("ends a mark on the user's Done and hides it until the time they pick with Remind me later", async () => {
     const { send, list, setCaller } = await setup();
-    await send("/scribe/your-move", { thread: "q-12", note: "Choose a first game milestone" });
+    await send("/assistant/your-move", { leader: "leader", thread: "q-12", note: "Choose a first game milestone" });
     setCaller(null);
     expect((await send("/sessions/leader/your-move/snooze", { threadKey: "q-12", durationMs: 1_000 })).status).toBe(
       400,
@@ -210,7 +219,7 @@ describe("Your move routes", () => {
     // on another leader's thread without naming that leader, the mark keeps the user's words, and
     // the owning leader hears of it with its next delivery.
     const { send, list, leader, service, setCaller } = await setup();
-    await send("/scribe/your-move", { thread: "q-12", note: "Choose a first game milestone" });
+    await send("/assistant/your-move", { leader: "leader", thread: "q-12", note: "Choose a first game milestone" });
     setCaller("briefer");
     const cleared = await send("/your-move/clear", {
       thread: "q-12",
@@ -226,9 +235,13 @@ describe("Your move routes", () => {
       '#12 Briefing cleared the Your move mark on q-12 "Game dev roadmap" ("Choose a first game milestone"): "the roadmap is done, no need to read it". Nothing to do unless the user still needs to come back to it.',
     );
 
-    // The Scribe can't bring the same result back, and learns why.
-    setCaller("scribe");
-    const remark = await send("/scribe/your-move", { thread: "q-12", note: "Choose a first game milestone" });
+    // The assistant can't bring the same result back, and learns why.
+    setCaller("assistant");
+    const remark = await send("/assistant/your-move", {
+      leader: "leader",
+      thread: "q-12",
+      note: "Choose a first game milestone",
+    });
     expect(remark.status).toBe(400);
     expect((await remark.json()).error).toMatch(/an agent cleared it: "the roadmap is done/);
 
@@ -246,7 +259,7 @@ describe("Your move routes", () => {
     // and the list (and the user's Needs attention row) shows it beside Done. Later a clear on clear
     // evidence turns out wrong, and the user asks for it back: restore reopens it.
     const { send, list, setCaller } = await setup();
-    await send("/scribe/your-move", { thread: "q-12", note: "Choose a first game milestone" });
+    await send("/assistant/your-move", { leader: "leader", thread: "q-12", note: "Choose a first game milestone" });
     setCaller("briefer");
     expect((await send("/your-move/looks-done", { thread: "q-12" })).status).toBe(400);
     expect(
@@ -278,12 +291,12 @@ describe("Your move routes", () => {
     });
   });
 
-  it("lets the leader's own Scribe clear a settled mark quietly, and lists cleared marks for the briefing", async () => {
-    // The Scribe owns clearing marks that other work settles, so its leader hears nothing of it (no
+  it("lets the assistant clear a settled mark quietly, and lists cleared marks for the briefing", async () => {
+    // The assistant owns clearing marks that other work settles, so the leader hears nothing of it (no
     // extra workload). The briefing lists what agents cleared, with who and why, to offer restore;
     // marks the user dismissed themselves are not listed.
     const { send, list, cleared, leader, service } = await setup();
-    await send("/scribe/your-move", { thread: "q-12", note: "Choose a first game milestone" });
+    await send("/assistant/your-move", { leader: "leader", thread: "q-12", note: "Choose a first game milestone" });
     const before = Date.now();
     const done = await send("/your-move/clear", {
       thread: "q-12",
@@ -302,7 +315,7 @@ describe("Your move routes", () => {
         title: "Game dev roadmap",
         note: "Choose a first game milestone",
         clearedAt: expect.any(Number),
-        clearedBy: "#13 Scribe",
+        clearedBy: "#13 Assistant",
         why: "q-14: user chose milestone two, now under way",
       },
     ]);

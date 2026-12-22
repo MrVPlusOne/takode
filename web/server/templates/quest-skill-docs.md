@@ -220,7 +220,7 @@ Reviewers should check documentation quality, not just whether a comment exists.
 | `--source-message <uN>` | Leader sessions: the user's message (its `id:uN`) this quest was filed from; the quest thread links back to it. Give it for every quest filed for a user's request, also in a later turn (after a worker event or a timer) or from a shell helper that files several quests; a quest nobody asked for here (own initiative, a timer, another leader's message) takes none. Without it, the quest is its own conversation and its completion makes its thread unread, and the output says so, naming the request it probably helps answer |
 | `--handoff [uN,...]` | When the quest takes over the user's whole request: hands the `--source-message` message, or the messages it names (such as the user's go-ahead after the request), off to the quest when `takode board set` puts it on the board (see `takode thread handoff`) |
 | `--own-thread` | With `--source-message`, only when you will follow the quest up and discuss it with the user in its own thread, without taking over the request: post a real answer with its results there. Without `--handoff` or `--own-thread`, a quest filed from a message asked in another thread is a side quest, including each of several quests split from one request whose results are answered together where the user asked: they complete quietly. |
-| `--topic "<topic>"` | Leaders: usually leave it out, and your Scribe files the quest under a topic. Use it only when the user names the topic |
+| `--topic "<topic>"` | Files the quest under a Library topic. Topics are no longer kept up to date, so usually leave it out |
 | `--image <path>` | Attach an image (can repeat: --image a.png --image b.png) |
 | `--images "a.png,b.png"` | Attach multiple images (comma-separated) |
 | `--json` | Output JSON |
@@ -664,7 +664,7 @@ Be concise. Quest titles, descriptions, User review checks, and closure notes sh
 A quest's title, and a reopened quest's round title, says what the quest is about, so it can be found at a glance in a short list. Lists cut titles to about 20 to 40 characters, so the first words carry it.
 
 1. **Subject first, not a task.** Name the thing it is about (a feature, dataset, benchmark, run, someone's request) in the first two or three words, as a phrase rather than an instruction to the worker. Keep a verb only when the change itself is the point ("Always run transcript enhancement").
-2. **3 to 7 plain words**, about 40 characters at most: the same rule the Scribe uses for thread names, so quests and threads read alike.
+2. **3 to 7 plain words**, about 40 characters at most: the same rule the assistant uses for thread names, so quests and threads read alike.
 3. **One subject.** No "and" joining two tasks and no parentheses; which tiers, which model, why and when go in the TLDR or description.
 
 | Instead of | Write |

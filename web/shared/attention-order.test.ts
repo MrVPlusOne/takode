@@ -88,7 +88,7 @@ describe("orderAttentionPlaces", () => {
     ).toEqual(["blocked:agent", "blocked:board", "blocked:person", "step:optional"]);
   });
 
-  // A question its Scribe hasn't labelled yet is a next step at the end of its tier, marked sorting
+  // A question the assistant hasn't labelled yet is a next step at the end of its tier, marked sorting
   // while its label is due; guessing "blocked" put every new question above the next steps and
   // dropped it again once labelled (review of the first build). The board still makes one blocked.
   it("keeps an unlabelled question among the next steps, sorting while its label is due", () => {
@@ -190,7 +190,7 @@ describe("orderAttentionPlaces", () => {
 
   // A new result waits up to two minutes for its label at the end of To read, then takes its place
   // once: To read, or FYI while its thread still works (most likely an interim note). Watched results
-  // and results no Scribe labels never wait. A label of an earlier result keeps the row where it is
+  // and results no assistant labels never wait. A label of an earlier result keeps the row where it is
   // while the newer one waits, except an FYI one, which would hide a result that may need reading:
   // that result waits for its own label like a new one.
   it("places a new result once it is judged, or after two minutes", () => {
@@ -237,7 +237,7 @@ describe("orderAttentionPlaces", () => {
 });
 
 describe("attentionPlaceFacts", () => {
-  // A question another session asks (no Scribe) holds that session up, so it counts as paused; a mark
+  // A question another session asks (no assistant) holds that session up, so it counts as paused; a mark
   // is the user's next step; a finished quest's notice after the answer doesn't make the answer's
   // label stale.
   it("reads a place's kind into the facts the order needs", () => {
@@ -246,7 +246,7 @@ describe("attentionPlaceFacts", () => {
       kind: "question",
       since: NOW - HOUR,
       arrivedAt: NOW - HOUR,
-      noScribe: true,
+      noAssistant: true,
     });
     expect(outside).toMatchObject({ paused: true, question: true, unlabelled: true });
     expect(orderAttentionPlaces([outside], NOW)[0]!.lane).toBe("blocked");

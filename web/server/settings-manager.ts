@@ -43,7 +43,10 @@ import {
   type SessionDefaultsSettings,
 } from "../shared/session-defaults.js";
 import { normalizeGptTranscribeLanguageHints } from "../shared/transcription-language-hints.js";
-import { DEFAULT_SCRIBE_CONTEXT_LIMIT_TOKENS, normalizeScribeContextLimit } from "../shared/scribe-context-limit.js";
+import {
+  DEFAULT_ASSISTANT_CONTEXT_LIMIT_TOKENS,
+  normalizeAssistantContextLimit,
+} from "../shared/assistant-context-limit.js";
 import {
   DEFAULT_DIAGNOSTICS_SETTINGS,
   parseDiagnosticsSettings,
@@ -109,9 +112,9 @@ export interface CompanionSettings {
   /** Follow-up phone reminders for questions left waiting. Optional for backward-compatible tests/mocks. */
   needsInputReminders?: NeedsInputReminderSettings;
   /**
-   * The assistant order of the Needs attention list (default off): leaders' Scribes label what each
-   * question and thread needs from the user, and the lists are ordered by those labels. Off, Scribes
-   * get no labelling work and the lists keep today's order.
+   * The assistant order of the Needs attention list (default off): the assistant labels what each
+   * question and thread needs from the user, and the lists are ordered by those labels. Off, it
+   * gets no labelling work and the lists keep today's order.
    */
   assistantOrderEnabled?: boolean;
   /** External base URL for deep links in push notifications */
@@ -181,10 +184,10 @@ export interface CompanionSettings {
   sessionDefaults?: SessionDefaultsSettings;
   /** Most herded workers per leader, by the leader's backend. Optional for backward-compatible tests/mocks. */
   workerSlotLimits?: WorkerSlotLimits;
-  /** Backend of leaders' Scribes: the leader's own ("leader") or a fixed one. Optional for tests/mocks. */
-  scribeBackend?: ScribeBackendSetting;
-  /** Context limit of leaders' Scribes, in tokens: their conversations compact before passing it. Optional for tests/mocks. */
-  scribeContextLimitTokens?: number;
+  /** Backend the assistant runs on. Optional for tests/mocks. */
+  assistantBackend?: AssistantBackendSetting;
+  /** Context limit of the assistant, in tokens: its conversation compacts before passing it. Optional for tests/mocks. */
+  assistantContextLimitTokens?: number;
   updatedAt: number;
 }
 
@@ -194,16 +197,21 @@ function normalizeBackupHost(value: unknown): BackupHostTarget | null {
   return typeof hostId === "string" && hostId && typeof path === "string" && path ? { hostId, path } : null;
 }
 
-/** Which backend a leader's Scribe runs on. */
-export type ScribeBackendSetting = "leader" | "claude" | "codex";
+/** Which backend the assistant runs on. */
+export type AssistantBackendSetting = "claude" | "codex";
 
-function normalizeScribeBackend(value: unknown): ScribeBackendSetting {
-  return value === "claude" || value === "codex" ? value : "leader";
+function normalizeAssistantBackend(value: unknown): AssistantBackendSetting {
+  return value === "codex" ? "codex" : "claude";
 }
 
-/** The context limit a session works within when it is a leader's Scribe (`scribeContextLimitTokens`). */
-export function scribeContextLimitFor(session: { scribeFor?: string }): number | undefined {
-  return session.scribeFor ? normalizeScribeContextLimit(getSettings().scribeContextLimitTokens) : undefined;
+/** Settings of the leaders' Scribes, retired for the assistant, as older files still hold them. */
+function retiredScribeSettings(raw: unknown): { scribeBackend?: unknown; scribeContextLimitTokens?: unknown } {
+  return raw && typeof raw === "object" ? (raw as { scribeBackend?: unknown; scribeContextLimitTokens?: unknown }) : {};
+}
+
+/** The context limit a session works within when it is the assistant (`assistantContextLimitTokens`). */
+export function assistantContextLimitFor(session: { assistant?: boolean }): number | undefined {
+  return session.assistant ? normalizeAssistantContextLimit(getSettings().assistantContextLimitTokens) : undefined;
 }
 
 /** Sessions grouped by Session Space, or one list ordered by recent interaction. */
@@ -368,8 +376,8 @@ let settings: CompanionSettings = {
   leaderProfilePools: DEFAULT_LEADER_PROFILE_POOLS,
   sessionDefaults: DEFAULT_SESSION_DEFAULTS,
   workerSlotLimits: DEFAULT_WORKER_SLOT_LIMITS,
-  scribeBackend: "leader",
-  scribeContextLimitTokens: DEFAULT_SCRIBE_CONTEXT_LIMIT_TOKENS,
+  assistantBackend: "claude",
+  assistantContextLimitTokens: DEFAULT_ASSISTANT_CONTEXT_LIMIT_TOKENS,
   updatedAt: 0,
 };
 
@@ -679,8 +687,11 @@ function normalize(raw: Partial<CompanionSettings> | null | undefined): Companio
     shortcutSettings: parseShortcutSettings(raw?.shortcutSettings),
     sessionDefaults: normalizeSessionDefaults(raw?.sessionDefaults ?? DEFAULT_SESSION_DEFAULTS),
     workerSlotLimits: normalizeWorkerSlotLimits(raw?.workerSlotLimits),
-    scribeBackend: normalizeScribeBackend(raw?.scribeBackend),
-    scribeContextLimitTokens: normalizeScribeContextLimit(raw?.scribeContextLimitTokens),
+    // Saved before the assistant replaced the leaders' Scribes: their backend and context limit carry over.
+    assistantBackend: normalizeAssistantBackend(raw?.assistantBackend ?? retiredScribeSettings(raw).scribeBackend),
+    assistantContextLimitTokens: normalizeAssistantContextLimit(
+      raw?.assistantContextLimitTokens ?? retiredScribeSettings(raw).scribeContextLimitTokens,
+    ),
     // Retired: `leaderTopics` (topics for leaders, now always on) is dropped from older files.
     updatedAt: typeof raw?.updatedAt === "number" ? raw.updatedAt : 0,
   };
@@ -833,8 +844,8 @@ export function updateSettings(
       | "shortcutSettings"
       | "sessionDefaults"
       | "workerSlotLimits"
-      | "scribeBackend"
-      | "scribeContextLimitTokens"
+      | "assistantBackend"
+      | "assistantContextLimitTokens"
       | "serverSlug"
       | "serverTimeZone"
       | "restartUpdatesCheckout"
@@ -870,9 +881,10 @@ export function updateSettings(
   if (defined.workerSlotLimits) {
     defined.workerSlotLimits = normalizeWorkerSlotLimits(defined.workerSlotLimits);
   }
-  if (defined.scribeBackend !== undefined) defined.scribeBackend = normalizeScribeBackend(defined.scribeBackend);
-  if (defined.scribeContextLimitTokens !== undefined)
-    defined.scribeContextLimitTokens = normalizeScribeContextLimit(defined.scribeContextLimitTokens);
+  if (defined.assistantBackend !== undefined)
+    defined.assistantBackend = normalizeAssistantBackend(defined.assistantBackend);
+  if (defined.assistantContextLimitTokens !== undefined)
+    defined.assistantContextLimitTokens = normalizeAssistantContextLimit(defined.assistantContextLimitTokens);
   if (typeof defined.serverSlug === "string") {
     const normalizedSlug = normalizeServerSlug(defined.serverSlug);
     if (!isValidServerSlug(normalizedSlug)) {

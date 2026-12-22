@@ -179,7 +179,7 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
       },
       {
         id: "assistant-order",
-        text: "Assistant Order needs attention list sort Scribe labels quick errands think not now",
+        text: "Assistant Order needs attention list sort assistant labels quick errands think not now",
         subsection: "needs-attention",
       },
       {
@@ -244,8 +244,8 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
         text: "Worker Slots herd limit parallel workers per leader Claude Codex Antigravity",
       },
       {
-        id: "scribe-backend",
-        text: "Topics and Scribes Library topics Scribe backend topic pages same as leader Claude Codex Antigravity context limit compact tokens cost",
+        id: "assistant",
+        text: "Assistant backend Threads list names lines labels reminders leaders Claude Codex context limit compact tokens cost instructions",
       },
       {
         id: "quest-quizzes",

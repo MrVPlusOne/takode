@@ -1,8 +1,8 @@
 /**
- * "Your move" marks on a leader's threads (see `shared/your-move.ts`): the Scribe sets one when a
+ * "Your move" marks on a leader's threads (see `shared/your-move.ts`): the assistant sets one when a
  * result leaves the next step to the user, and it stays through reading until the user replies in
  * the thread or comments on its messages, taps Dismiss, or an agent clears it on the user's word, or
- * the Scribe or a checking agent on clear evidence that the step was taken elsewhere (another thread,
+ * the assistant or a checking agent on clear evidence that the step was taken elsewhere (another thread,
  * Slack, offline). On only suggestive evidence it attaches it to the mark instead ("looks done"), so Dismiss is one tap beside
  * it. Kept on the leader session, so it survives restarts; browsers get the open marks through the
  * leader tab projection.
@@ -25,12 +25,12 @@ import { threadConversationKey } from "../topic-views.js";
 import { isActualHumanUserMessage } from "../user-message-classification.js";
 
 /**
- * How a mark ended: the user's reply or comment, their Dismiss, the Scribe seeing it handled elsewhere,
+ * How a mark ended: the user's reply or comment, their Dismiss, the assistant seeing it handled elsewhere,
  * or an agent clearing it on the user's word or clear evidence (`clearYourMoveByAgent`).
  */
 export type YourMoveEndReason = "reply" | "comment" | "done" | "scribe" | "agent";
 
-/** A mark as the leader session keeps it: open, or ended and kept a while so the Scribe can't re-mark the same result. */
+/** A mark as the leader session keeps it: open, or ended and kept a while so the assistant can't re-mark the same result. */
 export interface LeaderYourMove extends YourMoveMark {
   endedAt?: number;
   endedBy?: YourMoveEndReason;
@@ -47,7 +47,7 @@ interface YourMoveDeps {
   persistSession: (session: SessionLike) => void;
 }
 
-/** Ended marks are kept this long, so a late Scribe message can't bring back a result the user dealt with. */
+/** Ended marks are kept this long, so a late assistant message can't bring back a result the user dealt with. */
 const ENDED_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 
 export class YourMoveError extends Error {}
@@ -59,9 +59,9 @@ export function yourMoveKey(threadKey: string): string | null {
 }
 
 /**
- * The Scribe marks a thread as the user's move. The mark points at the result it is about (see
+ * The assistant marks a thread as the user's move. The mark points at the result it is about (see
  * `newestResult`). It is refused when the user already replied or commented in the thread after that
- * result, or ended a mark on that same result: the Scribe works a few minutes behind the user.
+ * result, or ended a mark on that same result: the assistant works a few minutes behind the user.
  */
 export function setYourMove(
   session: SessionLike,
@@ -87,7 +87,7 @@ export function setYourMove(
     throw new YourMoveError("The user already replied in this thread after its newest result; leave it unmarked.");
   }
   // A question waiting in the thread already holds the user's attention, and answering it ends a
-  // mark anyway (Dec 11: a Scribe marked q-3490 "log in, or choose rebuild or skip" while that very
+  // mark anyway (Dec 11: the assistant marked q-3490 "log in, or choose rebuild or skip" while that very
   // question was open).
   if (hasOpenQuestion(session, key)) {
     throw new YourMoveError("A question in this thread already waits for the user's answer; leave it unmarked.");
@@ -122,7 +122,7 @@ export function endYourMove(
  * An agent clears a thread's mark: the user told it the thread is done or needs no more reading, or
  * it saw clear evidence outside Takode that the step was taken (the user's own Slack message, a
  * colleague stating what the user decided). The mark keeps who cleared it and why, so it can be
- * restored, and the Scribe can't mark the same result again. Returns the mark it ended, or null when
+ * restored, and the assistant can't mark the same result again. Returns the mark it ended, or null when
  * none was open.
  */
 export function clearYourMoveByAgent(

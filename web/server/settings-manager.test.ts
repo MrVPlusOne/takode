@@ -97,8 +97,8 @@ describe("settings-manager", () => {
       shortcutSettings: undefined,
       sessionDefaults: DEFAULT_SESSION_DEFAULTS,
       workerSlotLimits: { claude: 8, codex: 5, antigravity: 8 },
-      scribeBackend: "leader",
-      scribeContextLimitTokens: 256_000,
+      assistantBackend: "claude",
+      assistantContextLimitTokens: 256_000,
       updatedAt: expect.any(Number),
       codexLeaderRecycleThresholdTokensByModel: {},
     });
@@ -897,8 +897,8 @@ describe("settings-manager", () => {
       shortcutSettings: undefined,
       sessionDefaults: DEFAULT_SESSION_DEFAULTS,
       workerSlotLimits: { claude: 8, codex: 5, antigravity: 8 },
-      scribeBackend: "leader",
-      scribeContextLimitTokens: 256_000,
+      assistantBackend: "claude",
+      assistantContextLimitTokens: 256_000,
       updatedAt: 0,
       codexLeaderRecycleThresholdTokensByModel: {},
     });
@@ -937,25 +937,38 @@ describe("settings-manager", () => {
     expect("leaderTopics" in getSettings()).toBe(false);
   });
 
-  it("runs Scribes on the leader's backend unless Settings name one", () => {
-    // Users with only one backend can still use topics; an unknown saved value falls back to the default.
-    expect(getSettings().scribeBackend).toBe("leader");
-    expect(updateSettings({ scribeBackend: "codex" }).scribeBackend).toBe("codex");
-    writeFileSync(settingsPath, JSON.stringify({ scribeBackend: "gemini" }), "utf-8");
+  it("runs the assistant on Claude unless Settings name Codex, carrying over the Scribes' setting", async () => {
+    // An unknown saved value falls back to the default; a Codex choice saved for the retired Scribes
+    // carries over, while their "same as the leader" means the default.
+    expect(getSettings().assistantBackend).toBe("claude");
+    expect(updateSettings({ assistantBackend: "codex" }).assistantBackend).toBe("codex");
+    // The save runs in the background: let it finish before the file is replaced.
+    await _flushForTest();
+    writeFileSync(settingsPath, JSON.stringify({ assistantBackend: "gemini" }), "utf-8");
     _resetForTest(settingsPath);
-    expect(getSettings().scribeBackend).toBe("leader");
+    expect(getSettings().assistantBackend).toBe("claude");
+    writeFileSync(settingsPath, JSON.stringify({ scribeBackend: "codex" }), "utf-8");
+    _resetForTest(settingsPath);
+    expect(getSettings().assistantBackend).toBe("codex");
+    writeFileSync(settingsPath, JSON.stringify({ scribeBackend: "leader" }), "utf-8");
+    _resetForTest(settingsPath);
+    expect(getSettings().assistantBackend).toBe("claude");
   });
 
-  it("keeps Scribes within 256K of context unless Settings give another limit in range", () => {
-    // Scribes keep running instead of being replaced, so this limit is what bounds their cost.
-    expect(getSettings().scribeContextLimitTokens).toBe(256_000);
-    expect(updateSettings({ scribeContextLimitTokens: 128_000 }).scribeContextLimitTokens).toBe(128_000);
-    writeFileSync(settingsPath, JSON.stringify({ scribeContextLimitTokens: 10 }), "utf-8");
+  it("keeps the assistant within 256K of context unless Settings give another limit in range", async () => {
+    // The assistant keeps running, so this limit is what bounds its cost. The Scribes' limit carries over.
+    expect(getSettings().assistantContextLimitTokens).toBe(256_000);
+    expect(updateSettings({ assistantContextLimitTokens: 128_000 }).assistantContextLimitTokens).toBe(128_000);
+    await _flushForTest();
+    writeFileSync(settingsPath, JSON.stringify({ assistantContextLimitTokens: 10 }), "utf-8");
     _resetForTest(settingsPath);
-    expect(getSettings().scribeContextLimitTokens).toBe(100_000);
-    writeFileSync(settingsPath, JSON.stringify({ scribeContextLimitTokens: "big" }), "utf-8");
+    expect(getSettings().assistantContextLimitTokens).toBe(100_000);
+    writeFileSync(settingsPath, JSON.stringify({ assistantContextLimitTokens: "big" }), "utf-8");
     _resetForTest(settingsPath);
-    expect(getSettings().scribeContextLimitTokens).toBe(256_000);
+    expect(getSettings().assistantContextLimitTokens).toBe(256_000);
+    writeFileSync(settingsPath, JSON.stringify({ scribeContextLimitTokens: 160_000 }), "utf-8");
+    _resetForTest(settingsPath);
+    expect(getSettings().assistantContextLimitTokens).toBe(160_000);
   });
 
   it("normalizes per-model Codex leader recycle thresholds from disk", () => {

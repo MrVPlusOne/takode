@@ -32,9 +32,9 @@ export const MarkdownLinkContext = createContext(false);
 
 /**
  * The local image a Markdown image's source names, or null when it is not one: a local path, or
- * the server's own image URL for a local file (`/api/fs/file-link/image?path=…`, as Scribes embed
+ * the server's own image URL for a local file (`/api/fs/file-link/image?path=…`, as agents embed
  * plots), so both forms get the page's refresh. Such a URL may name the session to read through, and
- * the size shown on the page: Scribes ask for the full image, which keeps plots legible.
+ * the size shown on the page: agents ask for the full image, which keeps plots legible.
  */
 export function localImageOf(source: string): LocalImage | null {
   const served = servedLocalImageOf(source);

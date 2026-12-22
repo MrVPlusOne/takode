@@ -9,6 +9,7 @@ import {
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { ScribeCarryOver } from "./assistant-store.js";
 import {
   TOPIC_TENTATIVE_MS,
   type QuestTopicMap,
@@ -26,8 +27,7 @@ import {
 /**
  * Library topics on disk (`topics.json` beside the artifact library): topics per session space,
  * which topic each quest is filed under, each topic's page and the events since it was written,
- * and per leader: the switch, its Scribe (session, pause, the user's instructions, spend
- * of replaced Scribes) and how far each page covers its activity. Also the change list whose entries can be undone, and
+ * and per leader: the switch, what its retired Scribe left, and how far each page covers its activity. Also the change list whose entries can be undone, and
  * rename suggestions waiting for the user. Writes are whole-file and atomic, chained in order.
  */
 
@@ -35,7 +35,6 @@ const MAX_EVENTS_PER_TOPIC = 200;
 /** A leader's cursor alone is written at most this often; see `setCursor`. */
 const CURSOR_WRITE_INTERVAL_MS = 60_000;
 const MAX_CHANGES = 300;
-const MAX_QUESTS_TOLD = 500;
 /** Where a topic stands: at most this many lines, each at most this long (links count as their text). */
 const STANDS_LINES_MAX = 3;
 const STANDS_LINE_MAX = 110;
@@ -107,7 +106,7 @@ interface StoredThread {
   lastMessageAt?: number;
   /** The user's first message, shortened: what the thread is about, for filing it. */
   firstMessage?: string;
-  /** When its leader's Scribe was asked to file it, after it settled under no topic. */
+  /** When its leader's Scribe was asked to file it, after it settled under no topic (retired). */
   sortAskedAt?: number;
   /**
    * The quest whose thread it became: its whole request was handed off to that quest, so the chat
@@ -116,17 +115,17 @@ interface StoredThread {
   quest?: string;
   /** The earlier thread it was joined onto (see `ThreadSummary.joinedInto`). */
   joinedInto?: string;
-  /** The quest or thread it was joined onto by the Scribe (for Undo; a handoff is not undone). */
+  /** The quest or thread it was joined onto by the assistant (for Undo; a handoff is not undone). */
   joinedBy?: string;
   /**
-   * When its leader's Scribe was asked whether it continues an earlier conversation: once it
+   * When the assistant was asked whether it continues an earlier conversation: once it
    * settled, when where its request went is known. (Before Nov 1 2026 this was also the naming ask.)
    */
   joinCheckedAt?: number;
-  /** When its leader's Scribe was asked to name it, as soon as the user started it. */
+  /** When the assistant was asked to name it, as soon as the user started it. */
   nameAskedAt?: number;
   /**
-   * The conversation the Scribe moved it out of after joining it there by mistake: its next join
+   * The conversation the assistant moved it out of after joining it there by mistake: its next join
    * says so, so the user sees the move.
    */
   movedFrom?: string;
@@ -196,46 +195,14 @@ interface TopicState {
   nextThreadNumber?: number;
 }
 
-/** A leader's Scribe: the worker in its herd that keeps its topic pages, and how the user set it. */
+/**
+ * What a leader's retired Scribe kept (it wrote the topic pages until the assistant replaced it). Only
+ * the parts the assistant carries on are read (`scribeCarryOver`); the rest stays as it was saved.
+ */
 interface StoredScribe {
-  sessionId?: string;
-  paused?: boolean;
-  /** The user's lasting instructions for the leader's topics and pages. */
-  instructions?: ScribeInstructions;
-  /** Events up to this sequence number were sent to the Scribe. */
-  deliveredSeq?: number;
-  /** Quests with no topic the Scribe was already told about (newest last, capped). */
-  questsTold?: string[];
-  /** Save time of the instructions this Scribe session was sent. */
-  instructionsSentAt?: number;
-  /** The page format the Scribe last wrote its pages in (it is asked once to rewrite older ones). */
-  pageFormat?: number;
-  /**
-   * How many topics the leader had when its Scribe was last asked to merge some (over the target).
-   * It is asked again only once the count grows past that, so a Scribe that found nothing to merge
-   * isn't asked on every update; back under the target, it is cleared.
-   */
-  consolidationAskedAt?: number;
-  /** The user's messages to other leaders up to this time were sent to the Scribe. */
-  elsewhereSeen?: number;
-  /** Loose-ends messages to the leader today, so a Scribe can't flood it. */
-  looseEnds?: { day: string; count: number };
-  /**
-   * The Scribe's line of news per quest or thread for the leader's Home (`q-N` / `topic:<handle>`
-   * to its newest line), newest kept; see `setHomeLines`.
-   */
-  homeLines?: Record<string, HomeLineRecord>;
-  /**
-   * Threads with new results the Scribe hasn't been sent yet (`q-N` / `topic:<handle>` to its
-   * results, oldest first), cleared once a message carries them. Saved before Dec 14, 2026 as the
-   * newest result alone.
-   */
-  resultsToLine?: Record<string, PendingResult[] | PendingResult>;
-  /**
-   * When the result each thread's line was last asked for arrived, until the Scribe writes that
-   * line, which is then about it (`HomeLineRecord.about`).
-   */
-  linedResults?: Record<string, number>;
+  homeLines?: ScribeCarryOver["homeLines"];
+  resultsToLine?: ScribeCarryOver["resultsToLine"];
+  linedResults?: ScribeCarryOver["linedResults"];
 }
 
 /** What of a quest was already reported to Scribes: ticked checks (by text) and feedback count. */
@@ -243,40 +210,6 @@ export interface QuestMark {
   checked: string[];
   feedback: number;
 }
-
-/** A Scribe's line of news for one quest or thread. */
-export interface HomeLineRecord {
-  text: string;
-  /** When the Scribe wrote it. */
-  at: number;
-  /**
-   * When the result it was asked to tell arrived; a line the Scribe wrote unasked has none. A line
-   * written after the leader's newer Waiting status may still be about an older result.
-   */
-  about?: number;
-}
-
-export interface ScribeInstructions {
-  text: string;
-  updatedAt: number;
-}
-
-/** A result in one of a leader's threads waiting for its Scribe's next message. */
-export interface PendingResult {
-  /** "answer", "report" or "quest-complete". */
-  kind: string;
-  /** Its text, as much as the Scribe is sent. */
-  text: string;
-  at: number;
-  /** The user's request it answers, quoted with its link, when known. */
-  request?: string;
-}
-
-/** The Scribe's Home lines kept per leader: enough for every thread its Home lists. */
-const HOME_LINES_KEPT = 300;
-
-/** Results not yet sent kept per thread, newest kept. */
-const RESULTS_KEPT_PER_THREAD = 8;
 
 /** New threads younger than this are checked for continuing an earlier conversation. */
 const JOIN_CHECK_WINDOW_MS = 2 * 24 * 60 * 60_000;
@@ -403,237 +336,23 @@ export class TopicStore {
     this.dirty = true;
   }
 
-  // ─── Scribes ──────────────────────────────────────────────────────────────
-
-  scribeSession(leaderId: string): string | undefined {
-    return this.s().scribes?.[leaderId]?.sessionId;
-  }
-
-  /** Sets a leader's Scribe session; a new session has been sent no instructions yet. */
-  setScribeSession(leaderId: string, sessionId: string | undefined): void {
-    const scribe = this.scribeRecord(leaderId);
-    if (scribe.sessionId === sessionId) return;
-    scribe.sessionId = sessionId;
-    scribe.instructionsSentAt = undefined;
-    this.dirty = true;
-  }
-
-  /** The user's messages to other leaders up to this time were sent to the leader's Scribe. */
-  elsewhereSeen(leaderId: string): number | undefined {
-    return this.s().scribes?.[leaderId]?.elsewhereSeen;
-  }
-
-  setElsewhereSeen(leaderId: string, at: number): void {
-    this.scribeRecord(leaderId).elsewhereSeen = at;
-    this.dirty = true;
-  }
+  // ─── Retired Scribes ──────────────────────────────────────────────────────
 
   /**
-   * Saves the Scribe's lines of news for its leader's Home, one per quest or thread, replacing each
-   * one's earlier line. Keeps the newest HOME_LINES_KEPT. A line asked for a result is about it.
+   * What each leader's retired Scribe left that the assistant carries on (its results not sent yet
+   * and the lines it wrote), read once when the assistant first starts. The records stay as they are.
    */
-  setHomeLines(leaderId: string, lines: ReadonlyArray<{ key: string; text: string }>): void {
-    const scribe = this.scribeRecord(leaderId);
-    const at = this.now();
-    const all = { ...scribe.homeLines };
-    for (const line of lines) {
-      const about = scribe.linedResults?.[line.key];
-      all[line.key] = { text: line.text, at, ...(about !== undefined ? { about } : {}) };
-      delete scribe.linedResults?.[line.key];
-    }
-    const kept = Object.entries(all)
-      .sort(([, a], [, b]) => b.at - a.at)
-      .slice(0, HOME_LINES_KEPT);
-    scribe.homeLines = Object.fromEntries(kept);
-    this.dirty = true;
-  }
-
-  /**
-   * The newest line of news any leader's Scribe wrote for a quest or thread, for a topic page, which
-   * is not one leader's (a quest's line is usually written by its own leader's Scribe only).
-   */
-  newestHomeLine(key: string): { text: string; at: number } | undefined {
-    let newest: { text: string; at: number } | undefined;
-    for (const scribe of Object.values(this.s().scribes ?? {})) {
-      const line = scribe.homeLines?.[key];
-      if (line && (!newest || line.at > newest.at)) newest = line;
-    }
-    return newest;
-  }
-
-  /**
-   * A new result in one of the leader's threads. It joins the thread's results not yet sent, so an
-   * answer that leaves a decision to the user still reaches the Scribe when its quest finishes a
-   * minute later (Dec 14, 2026: the finished quest used to replace the answer, and four threads that
-   * were the user's move went unmarked).
-   */
-  noteResult(leaderId: string, key: string, result: { kind: string; text: string; request?: string }): void {
-    const scribe = this.scribeRecord(leaderId);
-    // Messages go every few minutes, so only a Scribe that keeps failing gathers more than this.
-    const kept = [...pendingResults(scribe, key), { ...result, at: this.now() }].slice(-RESULTS_KEPT_PER_THREAD);
-    scribe.resultsToLine = { ...scribe.resultsToLine, [key]: kept };
-    this.dirty = true;
-  }
-
-  /**
-   * The leader's threads with results not yet sent to its Scribe, each with its results oldest first
-   * and when the newest arrived; the thread whose newest result is oldest comes first.
-   */
-  resultsToLine(leaderId: string): Array<{ key: string; at: number; results: PendingResult[] }> {
-    const scribe = this.s().scribes?.[leaderId];
-    return Object.keys(scribe?.resultsToLine ?? {})
-      .map((key) => {
-        const results = pendingResults(scribe!, key);
-        return { key, at: Math.max(...results.map((result) => result.at)), results };
-      })
-      .filter((thread) => thread.results.length > 0)
-      .sort((a, b) => a.at - b.at);
-  }
-
-  /** A message carried these threads' results up to `before`; results that arrived after it stay. */
-  markResultsLined(leaderId: string, keys: readonly string[], before: number): void {
-    const scribe = this.s().scribes?.[leaderId];
-    if (!scribe?.resultsToLine) return;
-    for (const key of keys) {
-      const results = pendingResults(scribe, key);
-      const sent = results.filter((result) => result.at <= before);
-      if (!sent.length) continue;
-      const left = results.filter((result) => result.at > before);
-      if (left.length) scribe.resultsToLine[key] = left;
-      else delete scribe.resultsToLine[key];
-      scribe.linedResults = { ...scribe.linedResults, [key]: Math.max(...sent.map((result) => result.at)) };
-    }
-    this.dirty = true;
-  }
-
-  /** The Scribe's lines of news for the leader's Home, by quest or thread key. */
-  homeLines(leaderId: string): Readonly<Record<string, HomeLineRecord>> {
-    return this.s().scribes?.[leaderId]?.homeLines ?? {};
-  }
-
-  /**
-   * Counts a loose-ends message from the leader's Scribe to the leader, at most `max` a day (local
-   * day of the server); false when today's are used up.
-   */
-  countLooseEnds(leaderId: string, max: number): boolean {
-    const scribe = this.scribeRecord(leaderId);
-    const day = new Date(this.now()).toDateString();
-    const sent = scribe.looseEnds?.day === day ? scribe.looseEnds.count : 0;
-    if (sent >= max) return false;
-    scribe.looseEnds = { day, count: sent + 1 };
-    this.dirty = true;
-    return true;
-  }
-
-  /** Events up to this sequence number were sent to the leader's Scribe. */
-  deliveredSeq(leaderId: string): number {
-    return this.s().scribes?.[leaderId]?.deliveredSeq ?? 0;
-  }
-
-  /** The newest event's sequence number. */
-  eventSeq(): number {
-    return this.s().eventSeq ?? 0;
-  }
-
-  /** Marks events up to `seq`, and these quests with no topic, as sent to the Scribe. */
-  /** Topics a leader started that its Scribe hasn't checked yet. */
-  topicsToReview(leaderId: string): TopicSummary[] {
-    return this.liveTopics()
-      .filter((topic) => topic.reviewFor === leaderId)
-      .map((topic) => this.summary(topic));
-  }
-
-  /** A leader started this topic: its Scribe checks with its next message that it is distinct enough. */
-  markForReview(topicId: string, leaderId: string): void {
-    const topic = this.live(topicId);
-    if (!topic || topic.nameSource === "user") return;
-    topic.reviewFor = leaderId;
-    this.dirty = true;
-  }
-
-  reviewed(topicIds: readonly string[]): void {
-    for (const id of topicIds) {
-      const topic = this.s().topics[id];
-      if (topic?.reviewFor) {
-        delete topic.reviewFor;
-        this.dirty = true;
-      }
-    }
-  }
-
-  consolidationAskedAt(leaderId: string): number | undefined {
-    return this.s().scribes?.[leaderId]?.consolidationAskedAt;
-  }
-
-  setConsolidationAskedAt(leaderId: string, count: number | undefined): void {
-    const scribe = this.scribeRecord(leaderId);
-    if (scribe.consolidationAskedAt === count) return;
-    scribe.consolidationAskedAt = count;
-    this.dirty = true;
-  }
-
-  markDelivered(leaderId: string, seq: number, questIds: readonly string[] = []): void {
-    const scribe = this.scribeRecord(leaderId);
-    scribe.deliveredSeq = Math.max(seq, scribe.deliveredSeq ?? 0);
-    if (questIds.length) scribe.questsTold = [...(scribe.questsTold ?? []), ...questIds].slice(-MAX_QUESTS_TOLD);
-    this.dirty = true;
-  }
-
-  questsTold(leaderId: string): ReadonlySet<string> {
-    return new Set(this.s().scribes?.[leaderId]?.questsTold ?? []);
-  }
-
-  pageFormat(leaderId: string): number {
-    return this.s().scribes?.[leaderId]?.pageFormat ?? 1;
-  }
-
-  setPageFormat(leaderId: string, format: number): void {
-    this.scribeRecord(leaderId).pageFormat = format;
-    this.dirty = true;
-  }
-
-  /** Whether the Scribe session has been sent the current instructions. */
-  instructionsSent(leaderId: string): boolean {
-    const scribe = this.s().scribes?.[leaderId];
-    return !scribe?.instructions || scribe.instructionsSentAt === scribe.instructions.updatedAt;
-  }
-
-  markInstructionsSent(leaderId: string): void {
-    const scribe = this.scribeRecord(leaderId);
-    scribe.instructionsSentAt = scribe.instructions?.updatedAt;
-    this.dirty = true;
-  }
-
-  leaderOfScribe(sessionId: string): string | undefined {
-    return Object.entries(this.s().scribes ?? {}).find(([, scribe]) => scribe.sessionId === sessionId)?.[0];
-  }
-
-  isScribePaused(leaderId: string): boolean {
-    return !!this.s().scribes?.[leaderId]?.paused;
-  }
-
-  setScribePaused(leaderId: string, paused: boolean): void {
-    this.scribeRecord(leaderId).paused = paused || undefined;
-    this.dirty = true;
-  }
-
-  scribeInstructions(leaderId: string): ScribeInstructions | undefined {
-    return this.s().scribes?.[leaderId]?.instructions;
-  }
-
-  setScribeInstructions(leaderId: string, text: string): void {
-    const clean = text.trim().slice(0, 4000);
-    this.scribeRecord(leaderId).instructions = clean ? { text: clean, updatedAt: this.now() } : undefined;
-    this.dirty = true;
-  }
-
-  /** Page writers of the retired per-space design, to be archived once; forgets them. */
-  takeLegacyWriters(): string[] {
-    const ids = Object.values(this.s().writers ?? {});
-    if (ids.length === 0) return [];
-    delete this.s().writers;
-    this.dirty = true;
-    return ids;
+  scribeCarryOver(): Record<string, ScribeCarryOver> {
+    return Object.fromEntries(
+      Object.entries(this.s().scribes ?? {}).map(([leaderId, scribe]) => [
+        leaderId,
+        {
+          ...(scribe.resultsToLine ? { resultsToLine: scribe.resultsToLine } : {}),
+          ...(scribe.linedResults ? { linedResults: scribe.linedResults } : {}),
+          ...(scribe.homeLines ? { homeLines: scribe.homeLines } : {}),
+        },
+      ]),
+    );
   }
 
   questMark(questId: string): QuestMark | undefined {
@@ -934,7 +653,7 @@ export class TopicStore {
    * Undoes a join the Scribe made; returns where the thread had been joined, or throws. `byScribe`:
    * the Scribe itself undid a wrong join, so a join it makes next says where the thread came from.
    */
-  unjoinThread(threadKey: string, byScribe = false): { thread: ThreadSummary; from: string } {
+  unjoinThread(threadKey: string, byAssistant = false): { thread: ThreadSummary; from: string } {
     const thread = this.thread(threadKey);
     const own = thread?.thread;
     if (!thread || !own?.joinedBy) throw new TopicStoreError(`${threadKey} was not joined onto another conversation.`);
@@ -942,7 +661,7 @@ export class TopicStore {
     delete own.quest;
     delete own.joinedInto;
     delete own.joinedBy;
-    if (byScribe) own.movedFrom = from;
+    if (byAssistant) own.movedFrom = from;
     else delete own.movedFrom;
     this.dirty = true;
     this.onThreadChange?.(own.leaderId);
@@ -950,7 +669,7 @@ export class TopicStore {
   }
 
   /**
-   * Threads the user just started, still called by their first words, that the Scribe wasn't asked
+   * Threads the user just started, still called by their first words, that the assistant wasn't asked
    * to name yet: it names them at once, since the leader is answering. Recent ones only.
    */
   threadsToName(leaderId: string): Array<ThreadSummary & { firstMessage?: string }> {
@@ -960,7 +679,7 @@ export class TopicStore {
   }
 
   /**
-   * Threads to ask the Scribe about: does each continue an earlier conversation? Only once a
+   * Threads to ask the assistant about: does each continue an earlier conversation? Only once a
    * thread settled (the user read its leader's answer), when where its request went is known (a
    * request handed off to a quest makes the thread that quest's, so it isn't asked about at all).
    * Joining isn't urgent, unlike naming (Jiayi, Nov 1: a join made while the leader was still
@@ -972,7 +691,7 @@ export class TopicStore {
       .map((topic) => this.withFirstMessage(topic));
   }
 
-  /** Where the Scribe moved a thread out of before this join (see `StoredThread.movedFrom`), once. */
+  /** Where the assistant moved a thread out of before this join (see `StoredThread.movedFrom`), once. */
   takeMovedFrom(threadKey: string): string | undefined {
     const own = this.thread(threadKey)?.thread;
     const movedFrom = own?.movedFrom;
@@ -983,12 +702,12 @@ export class TopicStore {
     return movedFrom;
   }
 
-  /** Records that the Scribe was asked to name these threads. */
+  /** Records that the assistant was asked to name these threads. */
   markThreadsNameAsked(threadIds: readonly string[]): void {
     this.markThreads(threadIds, (thread) => (thread.nameAskedAt = this.now()));
   }
 
-  /** Records that the Scribe was asked whether these threads continue earlier conversations. */
+  /** Records that the assistant was asked whether these threads continue earlier conversations. */
   markThreadsJoinChecked(threadIds: readonly string[]): void {
     this.markThreads(threadIds, (thread) => (thread.joinCheckedAt = this.now()));
   }
@@ -1794,19 +1513,6 @@ export class TopicStore {
     if (!this.state) throw new Error("Topic store is not loaded");
     return this.state;
   }
-
-  private scribeRecord(leaderId: string): StoredScribe {
-    const scribes = (this.s().scribes ??= {});
-    scribes[leaderId] ??= {};
-    return scribes[leaderId];
-  }
-}
-
-/** A thread's results not yet sent to the Scribe, oldest first (one, as saved before Dec 14, 2026). */
-function pendingResults(scribe: StoredScribe, key: string): PendingResult[] {
-  const saved = scribe.resultsToLine?.[key];
-  if (!saved) return [];
-  return Array.isArray(saved) ? saved : [saved];
 }
 
 /**

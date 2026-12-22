@@ -112,7 +112,7 @@ import {
   postQuestStatusMutation,
 } from "./quest-status-mutation.js";
 import { createQuestServerClient } from "./quest-server-client.js";
-import { fileQuestUnderTopic, noteScribeFiles } from "./quest-topic.js";
+import { fileQuestUnderTopic } from "./quest-topic.js";
 import { COMPANION_MEMORY_SPACE_SLUG_ENV } from "../server/memory-session-space.js";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -899,7 +899,6 @@ async function cmdCreate(): Promise<void> {
     if (!directCodex) {
       const topic = option("topic");
       if (topic) await fileQuestUnderTopic(questServer, quest.questId, topic);
-      else if (!jsonOutput) await noteScribeFiles(questServer);
       // A quest that took the request needs no note; any other says what it is (side quest or own).
       const tookRequest =
         handoff && (await handOffWhenOnBoard(sourceMessageCli, quest.questId, handoff.userMessageIds));

@@ -6,7 +6,7 @@ import { LeaderWaitChecks } from "./bridge/leader-wait-check.js";
 import { serverWorkAdmission } from "./server-work-admission.js";
 import { THREAD_WAIT_CHECK_SOURCE } from "../shared/thread-wait-check.js";
 import { notifySessionSavedForArtifacts } from "./artifact-library.js";
-import { noteSessionError, noteTurnEnded, type TurnEndOutcome } from "./scribe-registry.js";
+import { noteSessionError, noteTurnEnded, type TurnEndOutcome } from "./assistant-registry.js";
 import { noteBatchTurnEnded } from "./batch-registry.js";
 import type { ViewportHandoffSessionState } from "../shared/viewport-handoff.js";
 import type { KnownSnapshotParts } from "../shared/snapshot-part-hash.js";

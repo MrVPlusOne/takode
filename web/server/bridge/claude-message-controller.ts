@@ -134,7 +134,7 @@ export interface AssistantMessageSessionLike {
     leaderThreadStatuses?: SessionState["leaderThreadStatuses"];
   };
   contextUsageHistory?: import("../session-types.js").ContextUsageHistoryEntry[];
-  /** The Claude process's auto-compact window, when it was launched with one (a Scribe). */
+  /** The Claude process's auto-compact window, when it was launched with one (the assistant). */
   claudeSdkAdapter?: { readonly autoCompactWindow?: number } | null;
 }
 

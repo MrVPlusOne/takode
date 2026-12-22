@@ -58,7 +58,7 @@ import { SettingsSessionDataSection } from "./SettingsSessionDataSection.js";
 import { SettingsQuestQuizzesToggle } from "./SettingsQuestQuizzesToggle.js";
 import { SettingsSessionNamerSection } from "./SettingsSessionNamerSection.js";
 import { SettingsWorkerSlotsSection } from "./SettingsWorkerSlotsSection.js";
-import { SettingsScribeSection } from "./SettingsScribeSection.js";
+import { SettingsAssistantSection } from "./SettingsAssistantSection.js";
 import {
   NumberStepper,
   SegmentedControl,
@@ -996,9 +996,9 @@ export function SettingsPage({
                 hidden={settingsSearch.rowHidden("sessions", "worker-slots")}
               />
 
-              <SettingsScribeSection
+              <SettingsAssistantSection
                 settings={loadedSettings}
-                hidden={settingsSearch.rowHidden("sessions", "scribe-backend")}
+                hidden={settingsSearch.rowHidden("sessions", "assistant")}
               />
 
               <SettingsQuestQuizzesToggle

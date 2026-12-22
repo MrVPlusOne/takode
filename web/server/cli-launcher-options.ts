@@ -98,8 +98,8 @@ export interface LaunchOptions {
   envSlug?: string;
   /** Hidden implementation session omitted from normal session lists. */
   hidden?: boolean;
-  /** Starts a leader's Scribe: the leader's session ID (see `SdkSessionInfo.scribeFor`). */
-  scribeFor?: string;
+  /** Starts the assistant (see `SdkSessionInfo.assistant`). */
+  assistant?: boolean;
   /** Starts an item of a batch (see `SdkSessionInfo.batchItem`). */
   batchItem?: import("./batch-item-instructions.js").BatchItemLink;
   /** Whether this session should consume a normal public #N session number. Defaults to true. */

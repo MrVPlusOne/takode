@@ -185,7 +185,7 @@ function isOpenResultIn(notification: SessionNotification, threadKey: string | n
 }
 
 /**
- * Holds a leader's new result sound until its Scribe has labelled the result (`result-alert-hold.ts`),
+ * Holds a leader's new result sound until the assistant has labelled the result (`result-alert-hold.ts`),
  * so FYI results stay quiet. Without one, results sound at once.
  */
 export interface ResultAlertHold {
@@ -838,7 +838,7 @@ export interface LeaderUnreadResult {
 let unreadResultListener: ((result: LeaderUnreadResult) => void) | null = null;
 
 /**
- * Hears every new unread result (answer, report, finished quest) in a leader's thread: its Scribe
+ * Hears every new unread result (answer, report, finished quest) in a leader's thread: the assistant
  * rewrites the thread's news line from it (Jiayi, Nov 3: the line should say what the newest
  * result is about every time one arrives).
  */
@@ -849,7 +849,7 @@ export function setLeaderUnreadResultListener(listener: ((result: LeaderUnreadRe
 let questionListener: ((leaderId: string) => void) | null = null;
 
 /**
- * Hears every new question a leader asks the user: its Scribe labels what answering takes, for the
+ * Hears every new question a leader asks the user: the assistant labels what answering takes, for the
  * assistant order of the Needs attention list.
  */
 export function setLeaderQuestionListener(listener: ((leaderId: string) => void) | null): void {
@@ -870,7 +870,7 @@ function addLeaderUnreadNotification(
     reason: NonNullable<SessionNotification["unreadReason"]>;
     threadKey: string;
     summary: string;
-    /** The result's own text, for the Scribe's news line. */
+    /** The result's own text, for the assistant's news line. */
     text: string;
     timestamp: number;
     messageId: string | null;

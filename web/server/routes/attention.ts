@@ -11,6 +11,7 @@ import { parseDuration, parseWallClock } from "../timer-parse.js";
 import { buildAttentionList, type AttentionListSession } from "../attention-list.js";
 import type { RouteContext } from "./context.js";
 import { getTopicService } from "./topics.js";
+import { getAssistantService } from "./assistant.js";
 import * as sessionNames from "../session-names.js";
 import { getSettings } from "../settings-manager.js";
 
@@ -42,7 +43,7 @@ function laterUntilFrom(body: Record<string, unknown>): { at: number } | { error
 }
 
 /**
- * The Needs attention list's assistant order (`shared/attention-order.ts`) beyond the Scribes'
+ * The Needs attention list's assistant order (`shared/attention-order.ts`) beyond the assistants'
  * labels: what the user does in a browser (Not now and its Undo, Bring back, looking at an ask and
  * leaving it), what a leader does for them (`takode attention later`), and the list in that order for
  * agents (`takode attention list`). How the user moves through the list goes to the UI log
@@ -80,9 +81,9 @@ export function registerAttentionRoutes(api: Hono, ctx: RouteContext) {
     relabelIfPutOffAgain(session.id, triage);
     return c.json({ ok: true, notNowCount: triage.notNowCount ?? 1 });
   };
-  // Put off again and again: the Scribe hears it, since its label may be wrong.
+  // Put off again and again: the assistant hears it, since its label may be wrong.
   const relabelIfPutOffAgain = (leaderId: string, triage: { notNowCount?: number }) => {
-    if ((triage.notNowCount ?? 0) >= RELABEL_AFTER_NOT_NOW) getTopicService()?.labelNow(leaderId);
+    if ((triage.notNowCount ?? 0) >= RELABEL_AFTER_NOT_NOW) getAssistantService()?.labelNow(leaderId);
   };
 
   /**
@@ -135,7 +136,7 @@ export function registerAttentionRoutes(api: Hono, ctx: RouteContext) {
     if (!triage) return c.json({ error: "Nothing waits there" }, 404);
     relabelIfPutOffAgain(session.id, triage);
     if (auth.callerId !== session.id) {
-      getTopicService()?.notePutOffForUser(session.id, {
+      getAssistantService()?.notePutOffForUser(session.id, {
         thread: ref.trim(),
         by: sessionLabel(auth.callerId),
         why: by.why,

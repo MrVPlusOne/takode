@@ -1,7 +1,7 @@
 import { formatThreadMarker } from "../../shared/thread-routing.js";
 import { threadAddress } from "../../shared/topic-thread-key.js";
 import { topicOfViewForLeader } from "../topic-views.js";
-import { LIBRARY_MESSAGE_SOURCE } from "../../shared/library-topics.js";
+import { ASSISTANT_MESSAGE_SOURCE } from "../../shared/assistant-source.js";
 import { formatArtifactLink } from "../../shared/artifact-library.js";
 import type { AdapterBrowserRoutingDeps, AdapterBrowserRoutingSessionLike } from "./adapter-browser-routing-types.js";
 import type { BrowserUserMessage, IngestedUserMessage } from "./adapter-browser-routing-message-types.js";
@@ -50,6 +50,8 @@ export function buildAdapterUserMessageSourcePrefix(
   if (sessionInfo?.isOrchestrator) {
     if (isSystemSourceTag(agentSource)) return `[System ${timeWithDate}] ${threadTag}`;
     if (agentSource?.sessionId === "herd-events") return `[Herd ${timeWithDate}] ${threadTag}`;
+    if (agentSource?.sessionId === ASSISTANT_MESSAGE_SOURCE.sessionId)
+      return `[Assistant ${timeWithDate}] ${threadTag}`;
     if (agentSource) {
       const label = sourceSessionLabel(agentSource);
       const role = getLauncherSessionInfo(agentSource.sessionId)?.isOrchestrator ? "Leader" : "Agent";
@@ -58,8 +60,8 @@ export function buildAdapterUserMessageSourcePrefix(
     const idTag = leaderUserMessageId ? ` id:${leaderUserMessageId}` : "";
     return `[User ${timeWithDate}${idTag}] ${threadTag}${topicTag(sourceThreadKey)}`;
   }
-  // Requests Takode sends a Scribe come from the Library, not from its leader.
-  if (agentSource?.sessionId === LIBRARY_MESSAGE_SOURCE.sessionId) return `[Library ${timeWithDate}] `;
+  // What changed, which Takode sends the assistant by itself.
+  if (agentSource?.sessionId === ASSISTANT_MESSAGE_SOURCE.sessionId) return `[Assistant ${timeWithDate}] `;
   if (sessionInfo?.herdedBy && agentSource) {
     const label = sourceSessionLabel(agentSource);
     return `[Leader ${label} ${timeWithDate}${noReply ? ", no reply needed" : ""}] `;
@@ -115,7 +117,7 @@ function topicTag(threadKey: string | undefined): string {
   if (!topic) return "";
   const quests = [...topic.questIds, ...(topic.more ? [`${topic.more} more`] : [])].join(", ");
   // A thread the user started (New thread) is not a topic: the leader may file it under a topic and
-  // starts quests from it. Its Scribe names it (Nov 1; leaders used to, prompted by this tag).
+  // starts quests from it. The assistant names it (Nov 1; leaders used to, prompted by this tag).
   if (topic.thread) {
     const from = topic.thread.startedFrom ? `; started from ${threadAddress(topic.thread.startedFrom)}` : "";
     const under = topic.thread.topicName ? `; filed under topic "${topic.thread.topicName}"` : "";

@@ -15,7 +15,7 @@ import {
 import { navigateToSessionMessageId, navigateToSessionThread, routeSessionRefForId } from "./routing.js";
 
 /**
- * A leader thread whose next step is the user's ("Your move", set by the Scribe; see
+ * A leader thread whose next step is the user's ("Your move", set by the assistant; see
  * `shared/your-move.ts`), as the attention lists, thread strips and Home show it.
  */
 export interface YourMoveItem extends YourMoveMark {

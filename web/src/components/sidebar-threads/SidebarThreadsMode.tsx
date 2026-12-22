@@ -46,7 +46,7 @@ import { ThreadsList, useRouteThread } from "./ThreadsList.js";
  * its status row holds them) in one list, the one the user last dealt with first, like a chat app
  * (Jiayi, Nov 1: finding the thread just used matters most here). Every thread something waits on
  * the user in comes first, in the attention queue's order (with the Assistant Order setting, its
- * lanes, each named, and each row with the Scribe's next step; Jiayi picked this of three real
+ * lanes, each named, and each row with the assistant's next step; Jiayi picked this of three real
  * builds, Dec 19). It is the one attention list (Jiayi, Dec 19: the top bar's list became a count
  * that drops this same list down, `ThreadsList`). Then the leaders themselves and every other
  * session, as groups that fold and share the panel's height (VS Code's side bar).

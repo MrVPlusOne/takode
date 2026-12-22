@@ -64,20 +64,4 @@ describe("TopicView header", () => {
     ]);
     expect(within(lead).getByText("Program verification roadmap").closest("a, button")).not.toBeNull();
   });
-
-  it("says when the Scribe takes up new events, or that it is updating the page", async () => {
-    // So the count never reads as a call to click: the page updates itself (Update now stays).
-    const dueAt = new Date(2026, 10, 6, 15, 7).getTime();
-    vi.useFakeTimers({ now: new Date(2026, 10, 6, 15, 5), toFake: ["Date"] });
-    shown = { ...detail, pendingEvents: 2, scribeUpdate: { updating: false, dueAt } };
-    render(<TopicView id="t1" topics={[]} onBack={() => {}} onChanged={() => {}} leaderId="leader" />);
-    const state = await screen.findByTestId("topic-update-state");
-    expect(state.textContent).toMatch(/2 new updates · on the page by 3:07\sPM · Update now/);
-    cleanup();
-
-    shown = { ...detail, pendingEvents: 2, scribeUpdate: { updating: true, dueAt: null } };
-    render(<TopicView id="t1" topics={[]} onBack={() => {}} onChanged={() => {}} leaderId="leader" />);
-    expect((await screen.findByTestId("topic-update-state")).textContent).toBe("· the Scribe is updating it");
-    vi.useRealTimers();
-  });
 });

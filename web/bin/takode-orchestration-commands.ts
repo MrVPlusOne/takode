@@ -773,11 +773,10 @@ export async function handleSpawn(base: string, args: string[]): Promise<void> {
       archived?: boolean;
       herdedBy?: string;
       reviewerOf?: number;
-      scribeFor?: string;
       workerSlotLimit?: number;
     }>;
     const activeHerdWorkers = allSessions.filter(
-      (s) => !s.archived && s.herdedBy === leaderSessionId && s.reviewerOf === undefined && !s.scribeFor,
+      (s) => !s.archived && s.herdedBy === leaderSessionId && s.reviewerOf === undefined,
     );
     const limit = allSessions.find((s) => s.sessionId === leaderSessionId)?.workerSlotLimit;
     if (limit !== undefined && activeHerdWorkers.length > limit) {
@@ -827,7 +826,7 @@ export async function handleSpawn(base: string, args: string[]): Promise<void> {
   if (trackNote) console.log(trackNote);
   if (herdWarning) {
     console.log(
-      `\n\u26a0 Worker slots used: ${herdWarning.workerSlotsUsed}/${herdWarning.limit}. Please archive ${herdWarning.excessWorkers} worker session${herdWarning.excessWorkers === 1 ? "" : "s"} least likely to be reused. Reviewers and Scribes do not use worker slots, and archiving them will not free worker-slot capacity; a Scribe is never reused for quest work. Archived sessions' history remains readable via takode peek/read.`,
+      `\n\u26a0 Worker slots used: ${herdWarning.workerSlotsUsed}/${herdWarning.limit}. Please archive ${herdWarning.excessWorkers} worker session${herdWarning.excessWorkers === 1 ? "" : "s"} least likely to be reused. Reviewers and assistants do not use worker slots, and archiving them will not free worker-slot capacity; the assistant is never reused for quest work. Archived sessions' history remains readable via takode peek/read.`,
     );
   }
 }

@@ -1,0 +1,121 @@
+import { homedir } from "node:os";
+import { join } from "node:path";
+import type { CliLauncher } from "./cli-launcher.js";
+import type { WsBridge } from "./ws-bridge.js";
+import { listQuests } from "./quest-store.js";
+import { addSessionSaveListener } from "./artifact-library.js";
+import { archiveLibrarySession, createLibrarySession } from "./library-session-creator.js";
+import { setAssistantService } from "./routes/assistant.js";
+import { setLeaderQuestionListener, setLeaderUnreadResultListener } from "./bridge/session-notification-controller.js";
+import { reconsiderHeldResults, startResultAlertHold } from "./bridge/result-alert-hold.js";
+import { AssistantService, type AssistantLeaderInfo, type AssistantSessionLike } from "./assistant-service.js";
+import { AssistantStore } from "./assistant-store.js";
+import { setAssistantHooks } from "./assistant-registry.js";
+import { getSettings } from "./settings-manager.js";
+import type { TopicService } from "./topic-service.js";
+import { ASSISTANT_MESSAGE_SOURCE } from "../shared/assistant-source.js";
+
+/**
+ * Starts the assistant: loads its state beside the Library's topics (carrying over what the
+ * leaders' retired Scribes left the first time), wires the events it hears about, and archives any
+ * Scribe still running. Its session starts with the first message it gets.
+ */
+export async function startAssistant(input: {
+  serverId: string;
+  wsBridge: WsBridge;
+  launcher: CliLauncher;
+  topics: TopicService;
+  sessionName: (sessionId: string) => string | undefined;
+}): Promise<AssistantService> {
+  const { wsBridge, launcher, topics } = input;
+  const leaderInfo = (sessionId: string): AssistantLeaderInfo | undefined => {
+    const info = launcher.getSession(sessionId);
+    if (!info) return undefined;
+    return {
+      sessionId,
+      sessionNum: launcher.getSessionNum(sessionId) ?? null,
+      name: input.sessionName(sessionId) || sessionId.slice(0, 8),
+      isOrchestrator: info.isOrchestrator === true,
+      archived: info.archived === true,
+    };
+  };
+  const store = new AssistantStore(join(homedir(), ".companion", "library", input.serverId));
+  await store.load(() => (topics.store.loaded ? topics.store.scribeCarryOver() : {}));
+  await store.flush();
+  const service = new AssistantService(store, topics.store, {
+    getSession: (sessionId) => wsBridge.getSession(sessionId) as AssistantSessionLike | undefined,
+    getLeaderInfo: leaderInfo,
+    listLeaders: () =>
+      launcher
+        .listSessions()
+        .filter((session) => session.isOrchestrator)
+        .flatMap((session) => leaderInfo(session.sessionId) ?? []),
+    sessionNum: (sessionId) => launcher.getSessionNum(sessionId) ?? null,
+    listQuests,
+    inject: (sessionId, text) => {
+      const result = wsBridge.injectUserMessage(sessionId, text, { ...ASSISTANT_MESSAGE_SOURCE });
+      return result !== "no_session" && result !== "dropped";
+    },
+    createAssistant: async () => {
+      const backend = getSettings().assistantBackend ?? "claude";
+      const { sessionId } = await createLibrarySession(
+        {
+          backend,
+          cwd: homedir(),
+          // Full access without prompts: nobody watches the assistant's routine turns.
+          ...(backend === "codex"
+            ? { permissionMode: "codex-full-access", askPermission: false, codexReasoningEffort: "low" }
+            : { permissionMode: "bypassPermissions", claudeReasoningEffort: "low" }),
+          noAutoName: true,
+          fixedName: "Assistant",
+        },
+        { assistant: true },
+      );
+      return sessionId;
+    },
+    isAlive: (sessionId) => {
+      const info = launcher.getSession(sessionId);
+      return !!info && !info.archived;
+    },
+    isBusy: (sessionId) => wsBridge.getSession(sessionId)?.isGenerating === true,
+    isRunning: (sessionId) => {
+      const state = launcher.getSession(sessionId)?.state;
+      return state === "connected" || state === "running";
+    },
+    relaunch: (sessionId) => launcher.relaunch(sessionId),
+    notifyLeader: (leaderId, text) => {
+      wsBridge.injectUserMessage(leaderId, text, { ...ASSISTANT_MESSAGE_SOURCE });
+    },
+    broadcastChanged: () => {},
+    assistantOrder: () => getSettings().assistantOrderEnabled === true,
+  });
+  setAssistantHooks({
+    isAssistant: (sessionId) => launcher.getSession(sessionId)?.assistant === true,
+    turnEnded: (sessionId, outcome) => {
+      service.turnEnded(sessionId, outcome).catch((error) => console.error("[assistant] Turn end:", error));
+    },
+  });
+  setAssistantService(service);
+  // Every new unread result in a leader's thread: the assistant writes its line and labels it.
+  setLeaderUnreadResultListener((result) => service.resultArrived(result));
+  // Every new question a leader asks the user: the assistant labels it for the attention list.
+  setLeaderQuestionListener((leaderId) => service.labelNow(leaderId));
+  // With the assistant order on, a new result sounds once the assistant has labelled it, and not for FYI.
+  startResultAlertHold(() => getSettings().assistantOrderEnabled === true);
+  addSessionSaveListener(reconsiderHeldResults);
+  addSessionSaveListener((sessionId) => service.sessionSaved(sessionId));
+  return service;
+}
+
+/**
+ * Archives the leaders' Scribes still running: the assistant replaced them (Dec 2026). Their
+ * conversations stay in the archive; what they left for the Threads list was carried over.
+ */
+export async function retireScribes(launcher: CliLauncher): Promise<void> {
+  for (const session of launcher.listSessions()) {
+    if (!session.scribeFor || session.archived) continue;
+    await archiveLibrarySession(session.sessionId).catch((error) =>
+      console.error(`[assistant] Could not archive the retired Scribe ${session.sessionId}:`, error),
+    );
+  }
+}

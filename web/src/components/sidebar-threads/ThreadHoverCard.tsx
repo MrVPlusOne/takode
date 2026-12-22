@@ -30,7 +30,7 @@ export function ThreadHoverCard({
   row: ThreadRow;
   /** The thread's news line, as on its leader's Home, when there is one. */
   line?: ThreadNews;
-  /** In the assistant order, the Scribe's next step for the user, in full. */
+  /** In the assistant order, the assistant's next step for the user, in full. */
   step?: string;
   anchorRect: DOMRect;
   onMouseEnter: () => void;

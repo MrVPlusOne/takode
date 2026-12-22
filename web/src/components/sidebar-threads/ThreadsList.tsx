@@ -172,7 +172,7 @@ export function ThreadsList({
     y: number;
     later?: boolean;
   } | null>(null);
-  // Rows hold still while the list is in use, so a new arrival or a Scribe's label never moves a row
+  // Rows hold still while the list is in use, so a new arrival or the assistant's label never moves a row
   // under the pointer: the card the whole time it is open, the docked list and a Home in the assistant
   // order while the mouse is over it or its menu is open, or on a phone while the panel is open.
   const [pointerInside, setPointerInside] = useState(false);
@@ -631,7 +631,7 @@ export function ThreadRowButton({
   look?: RowLook;
   /** The thread's news line, as on its leader's Home, when there is one. */
   line?: ThreadNews;
-  /** In the assistant order, the Scribe's next step for the user: the second line, in the news line's place. */
+  /** In the assistant order, the assistant's next step for the user: the second line, in the news line's place. */
   step?: string;
   /** In the assistant order, why the row sits where it is ("Paused", "Reply owed", "FYI"), before the step. */
   reason?: AttentionReason;
@@ -841,7 +841,7 @@ function LaterButton({ onLater, shown }: { onLater: (x: number, y: number) => vo
   );
 }
 
-/** The mark before the Scribe's next step: a small arrow, where the news line has its lines. */
+/** The mark before the assistant's next step: a small arrow, where the news line has its lines. */
 function StepMarker() {
   return (
     <svg

@@ -570,7 +570,7 @@ export function ChatView({
   useEffect(() => {
     if (topicKeyOnScreen) loadLeaderNamesOnce(sessionId);
   }, [topicKeyOnScreen, sessionId]);
-  // A thread that became a quest's thread, or that the Scribe joined onto an earlier one, is that
+  // A thread that became a quest's thread, or that the assistant joined onto an earlier one, is that
   // conversation now: its address opens it (also when the join happens while it is on screen).
   const selectedThreadDestination = useReadyThreadDestination(
     sessionId,

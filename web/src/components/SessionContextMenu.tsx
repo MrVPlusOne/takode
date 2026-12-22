@@ -98,8 +98,8 @@ export function SessionContextMenu({
                   },
                 ]
               : []),
-            // A Scribe keeps its role name, which the user and its leader know it by.
-            ...(!sdk?.scribeFor
+            // The assistant keeps its role name, which the user and the leaders know it by.
+            ...(!sdk?.assistant
               ? [
                   {
                     label: "Rename",

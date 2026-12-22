@@ -1,6 +1,6 @@
 import type { BackgroundTaskInfo } from "./bridge/adapter-interface.js";
 import type { BatchManager } from "./batch-manager.js";
-import type { TurnEndOutcome } from "./scribe-registry.js";
+import type { TurnEndOutcome } from "./assistant-registry.js";
 
 /**
  * Where bridge, route and launcher code asks about batches without holding the

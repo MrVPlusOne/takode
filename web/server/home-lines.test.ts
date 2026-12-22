@@ -5,7 +5,7 @@ import type { LeaderThreadStatus } from "../shared/thread-status-marker.js";
 import { firstLine, questHomeLine, threadHomeLines, withNewerWaiting } from "./home-lines.js";
 
 /**
- * Home's stand-in lines, until a leader's Scribe writes one: a quest's latest phase note summary (a
+ * Home's stand-in lines, until the assistant writes one: a quest's latest phase note summary (a
  * finished quest's debrief summary) and a thread's latest leader answer, as one plain short line.
  */
 describe("home lines", () => {
@@ -80,7 +80,7 @@ describe("a thread's line against the leader's Waiting status", () => {
     timestamp,
     updatedAt: timestamp,
   });
-  const line = { text: "Sixth version checked; ready to print", at: 10, source: "scribe" } as const;
+  const line = { text: "Sixth version checked; ready to print", at: 10, source: "assistant" } as const;
 
   it("shows newer Waiting words in the line's place", () => {
     // Statuses often start by naming a worker session, which is no Markdown heading.

@@ -156,24 +156,6 @@ export function TopicView({
             )}
             {detail.writtenAt ? <span>· page updated {clock(detail.writtenAt)}</span> : null}
           </span>
-          {detail.scribeUpdate?.updating ? (
-            <span data-testid="topic-update-state">· the Scribe is updating it</span>
-          ) : (
-            detail.pendingEvents > 0 && (
-              // The Scribe picks new events up by itself; the time says when, so a click is never needed.
-              <span data-testid="topic-update-state">
-                · {detail.pendingEvents} new update{detail.pendingEvents === 1 ? "" : "s"}
-                {dueText(detail.scribeUpdate?.dueAt)} ·{" "}
-                <button
-                  type="button"
-                  onClick={() => act(topicApi.updateNow(detail.id, leaderId))}
-                  className="text-cc-primary hover:underline"
-                >
-                  Update now
-                </button>
-              </span>
-            )
-          )}
         </div>
         {notice && <div className="mt-1 text-[13px] text-cc-muted">{notice}</div>}
         <WhereItStands stands={detail.stands ?? []} />
@@ -233,7 +215,7 @@ export function TopicView({
               className="mb-2 rounded-lg border border-cc-border bg-cc-hover/40 px-3 py-2 text-[13px] text-cc-muted"
               data-testid="topic-pictures-newer"
             >
-              Some pictures here were redrawn after the text about them was written. The Scribe is updating it.
+              Some pictures here were redrawn after the text about them was written.
             </p>
           )}
           {body ? (
@@ -304,7 +286,7 @@ export function TopicView({
         )}
 
         <p className="mt-6 text-[12px] text-cc-muted">
-          Something wrong or missing on this page? Tell your leader; it passes it to the Scribe.
+          This page is no longer kept up to date. Ask your leader for where this area stands now.
         </p>
       </div>
     </TopicFrame>
@@ -686,12 +668,6 @@ function TopicFrame({
       {children}
     </div>
   );
-}
-
-/** When waiting updates go onto the page, after the count: "" when none is scheduled. */
-function dueText(dueAt: number | null | undefined): string {
-  if (dueAt === null || dueAt === undefined) return "";
-  return dueAt <= Date.now() ? " · on the page shortly" : ` · on the page by ${clock(dueAt)}`;
 }
 
 function clock(at: number): string {

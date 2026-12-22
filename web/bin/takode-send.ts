@@ -91,7 +91,7 @@ export async function handleSend(base: string, args: string[]): Promise<void> {
         isGenerating?: boolean;
         archived?: boolean;
         isOrchestrator?: boolean;
-        scribeFor?: string;
+        assistant?: boolean;
       };
       const targetId = targetSession.sessionId;
       if (targetSession.archived) {
@@ -111,12 +111,12 @@ export async function handleSend(base: string, args: string[]): Promise<void> {
       if (targetSession.isOrchestrator !== true && thread) err("--thread applies only to messages to a leader.");
       if (targetSession.isOrchestrator === true && noReply) err("--no-reply applies only to messages to your workers.");
 
-      // A Scribe is woken for every change in its leader's work, so it is usually mid-turn, and a
-      // message just joins its page updates; the guard is for a worker's task, which it would cut into.
-      const isScribe = !!targetSession.scribeFor;
+      // The assistant is woken for every change in the leaders' work, so it is often mid-turn, and a
+      // message just joins its updates; the guard is for a worker's task, which it would cut into.
+      const isAssistant = targetSession.assistant === true;
 
       // Guard: block sends to running sessions unless --correction is used
-      if (!isPeerLeader && !isScribe && targetSession.isGenerating && !isCorrection) {
+      if (!isPeerLeader && !isAssistant && targetSession.isGenerating && !isCorrection) {
         const label = targetSession.name
           ? `#${targetSession.sessionNum ?? "?"} ${targetSession.name}`
           : `#${targetSession.sessionNum ?? sessionRef}`;

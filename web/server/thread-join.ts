@@ -1,9 +1,9 @@
 /**
- * Joining a thread onto the earlier conversation it continues. A leader's Scribe notices that a new
+ * Joining a thread onto the earlier conversation it continues. The assistant notices that a new
  * thread picks up an earlier one (another thread, or a quest's thread) and joins them: the newer
  * thread's messages are attached to the earlier conversation, which shows them after its own with a
  * marker where they begin, and the newer thread leaves the lists (its address opens the earlier
- * conversation). The user can undo a wrong join from the marker, and the Scribe can undo its own
+ * conversation). The user can undo a wrong join from the marker, and the assistant can undo its own
  * when it notices one, then join the thread where it belongs. A thread whose requests went to a
  * quest joins only that quest. The same attachment machinery as `takode thread handoff` carries the
  * messages, so live views move at once.
@@ -31,13 +31,13 @@ export interface ThreadJoined {
   /** How many of the thread's messages now read in the earlier conversation. */
   messages: number;
   summary: ThreadSummary;
-  /** The conversation the Scribe had joined it onto by mistake before this join. */
+  /** The conversation the assistant had joined it onto by mistake before this join. */
   movedFrom?: string;
 }
 
 /**
  * Joins `threadKey` (a thread of `leaderId`) onto `intoKey`: `q-N` (a quest on the leader's boards)
- * or a thread (`t-N`, or its older `topic:<handle>`). `by` is the session that asked (its Scribe).
+ * or a thread (`t-N`, or its older `topic:<handle>`). `by` is the session that asked (the assistant).
  */
 export function joinThread(
   bridge: Bridge,
@@ -141,19 +141,19 @@ export function joinThread(
 }
 
 /**
- * Undoes a join the Scribe made (the user's Undo on the marker, or the Scribe's own when it finds
+ * Undoes a join the assistant made (the user's Undo on the marker, or the assistant's own when it finds
  * the join wrong): the thread is a conversation of its own again and its messages leave the earlier
  * one.
  */
 export function unjoinThread(
   bridge: Bridge,
   store: TopicStore,
-  input: { leaderId: string; threadKey: string; byScribe?: boolean },
+  input: { leaderId: string; threadKey: string; byAssistant?: boolean },
 ): { thread: ThreadSummary; from: string } {
   const threadKey = normalizeThreadKey(input.threadKey);
   const thread = store.thread(threadKey)?.thread;
   if (!thread || thread.leaderId !== input.leaderId) throw new TopicStoreError("Thread not found.", 404);
-  const { thread: summary, from } = store.unjoinThread(threadKey, input.byScribe);
+  const { thread: summary, from } = store.unjoinThread(threadKey, input.byAssistant);
   const session = bridge.getSession(input.leaderId);
   if (!session) return { thread: summary, from };
   const indices: number[] = [];

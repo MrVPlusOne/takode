@@ -26,7 +26,7 @@ export interface YourMoveRowProps {
 }
 
 /**
- * One thread waiting on the user's move: the Scribe's note first (what to come back for), then the
+ * One thread waiting on the user's move: the assistant's note first (what to come back for), then the
  * thread and how long it has waited, and evidence an agent saw that it looks done. Tapping opens the
  * result; Dismiss sits beside the row, outside its button; right-click or long-press adds Remind me
  * later. A snoozed one says when it comes back.
@@ -42,7 +42,7 @@ export function YourMoveRow({
 }: {
   item: YourMoveItem;
   isNext?: boolean;
-  /** In the assistant order: the tinted Your move badge, the Scribe's step and Not now in the menu. */
+  /** In the assistant order: the tinted Your move badge, the assistant's step and Not now in the menu. */
   assist?: AssistantRowInfo;
 } & YourMoveRowProps) {
   const name = yourMoveThreadName(item, threads);
@@ -157,7 +157,7 @@ export function yourMoveThreadName(
 
 /**
  * At the bottom of the thread while it is the user's move, where the thread's status chip sits: the
- * Scribe's note in full, with Dismiss right on the chip. The rest of the chip opens the note with
+ * assistant's note in full, with Dismiss right on the chip. The rest of the chip opens the note with
  * Dismiss and Remind me later. A snoozed mark says when it comes back instead of offering Dismiss.
  */
 export function YourMoveStatusChip({
@@ -181,7 +181,7 @@ export function YourMoveStatusChip({
   return (
     <div
       ref={chipRef}
-      // Its own font and size: the thread status footer it sits in is monospace and tiny. The Scribe's
+      // Its own font and size: the thread status footer it sits in is monospace and tiny. The assistant's
       // note takes the room and the actions sit together at the end; on a phone they wrap under the
       // note to the right, within thumb reach (Jiayi, Dec 20: on the iPhone the note was squeezed
       // into a narrow column beside four equal-looking cells).
@@ -266,7 +266,7 @@ export function YourMoveStatusChip({
   );
 }
 
-/** What the chip's menu opens with: how long it has waited (or when it comes back) and the Scribe's note. */
+/** What the chip's menu opens with: how long it has waited (or when it comes back) and the assistant's note. */
 export function YourMoveNoteHeader({ mark }: { mark: YourMoveMark }) {
   const snoozed = mark.snoozedUntil !== undefined && mark.snoozedUntil > Date.now();
   const state = snoozed

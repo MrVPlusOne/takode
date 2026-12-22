@@ -413,6 +413,8 @@ export type TakodeSessionInfo = {
   isGenerating: boolean;
   isOrchestrator?: boolean;
   isAssistant?: boolean;
+  /** The assistant that keeps the Threads list in order (not the legacy assistant mode, `isAssistant`). */
+  assistant?: boolean;
   herdedBy?: string;
   reviewerOf?: number;
   isWorktree?: boolean;
@@ -664,6 +666,7 @@ export function buildSessionInfoJson(
     isGenerating: session.isGenerating,
     isOrchestrator: session.isOrchestrator ?? false,
     isAssistant: session.isAssistant ?? false,
+    assistant: session.assistant === true,
     herdedBy: session.herdedBy ?? null,
     reviewerOf: session.reviewerOf ?? null,
     isWorktree: session.isWorktree ?? false,

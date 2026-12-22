@@ -96,12 +96,12 @@ import {
   findCodexReasoningEffortSupportIssue,
   formatCodexReasoningEffortSupportIssue,
 } from "../../shared/codex-reasoning-effort.js";
-import { getTopicService } from "./topics.js";
+import { getAssistantService } from "./assistant.js";
 import {
-  MAX_SCRIBE_CONTEXT_LIMIT_TOKENS,
-  MIN_SCRIBE_CONTEXT_LIMIT_TOKENS,
-  normalizeScribeContextLimit,
-} from "../../shared/scribe-context-limit.js";
+  MAX_ASSISTANT_CONTEXT_LIMIT_TOKENS,
+  MIN_ASSISTANT_CONTEXT_LIMIT_TOKENS,
+  normalizeAssistantContextLimit,
+} from "../../shared/assistant-context-limit.js";
 
 const restartLog = createLogger("server-restart");
 const NO_HOSTS: ReadonlySet<string> = new Set();
@@ -1123,8 +1123,10 @@ export function createSettingsRoutes(ctx: RouteContext) {
       ...(settings.shortcutSettings ? { shortcutSettings: settings.shortcutSettings } : {}),
       sessionDefaults: settings.sessionDefaults ?? DEFAULT_SESSION_DEFAULTS,
       workerSlotLimits: normalizeWorkerSlotLimits(settings.workerSlotLimits),
-      scribeBackend: settings.scribeBackend ?? "leader",
-      scribeContextLimitTokens: normalizeScribeContextLimit(settings.scribeContextLimitTokens),
+      assistantBackend: settings.assistantBackend ?? "claude",
+      assistantContextLimitTokens: normalizeAssistantContextLimit(settings.assistantContextLimitTokens),
+      // Kept by the assistant itself, not in the settings file; shown and edited in its Settings section.
+      assistantInstructions: getAssistantService()?.store.instructions()?.text ?? "",
       leaderProfilePortraits: LEADER_PROFILE_PORTRAITS,
       leaderProfileFallbackPortrait: FALLBACK_LEADER_PROFILE_PORTRAIT,
       leaderProfilePoolOptions: LEADER_PROFILE_POOLS,
@@ -1398,19 +1400,19 @@ export function createSettingsRoutes(ctx: RouteContext) {
     if (body.sendKeyScheme !== undefined && !isSendKeyScheme(body.sendKeyScheme)) {
       return c.json({ error: 'sendKeyScheme must be "enter" or "mod-enter"' }, 400);
     }
-    if (body.scribeBackend !== undefined && !["leader", "claude", "codex"].includes(body.scribeBackend as string)) {
-      return c.json({ error: 'scribeBackend must be "leader", "claude" or "codex"' }, 400);
+    if (body.assistantBackend !== undefined && !["claude", "codex"].includes(body.assistantBackend as string)) {
+      return c.json({ error: 'assistantBackend must be "claude" or "codex"' }, 400);
     }
     if (
-      body.scribeContextLimitTokens !== undefined &&
-      (typeof body.scribeContextLimitTokens !== "number" ||
-        !Number.isInteger(body.scribeContextLimitTokens) ||
-        body.scribeContextLimitTokens < MIN_SCRIBE_CONTEXT_LIMIT_TOKENS ||
-        body.scribeContextLimitTokens > MAX_SCRIBE_CONTEXT_LIMIT_TOKENS)
+      body.assistantContextLimitTokens !== undefined &&
+      (typeof body.assistantContextLimitTokens !== "number" ||
+        !Number.isInteger(body.assistantContextLimitTokens) ||
+        body.assistantContextLimitTokens < MIN_ASSISTANT_CONTEXT_LIMIT_TOKENS ||
+        body.assistantContextLimitTokens > MAX_ASSISTANT_CONTEXT_LIMIT_TOKENS)
     ) {
       return c.json(
         {
-          error: `scribeContextLimitTokens must be a whole number of tokens from ${MIN_SCRIBE_CONTEXT_LIMIT_TOKENS} to ${MAX_SCRIBE_CONTEXT_LIMIT_TOKENS}`,
+          error: `assistantContextLimitTokens must be a whole number of tokens from ${MIN_ASSISTANT_CONTEXT_LIMIT_TOKENS} to ${MAX_ASSISTANT_CONTEXT_LIMIT_TOKENS}`,
         },
         400,
       );
@@ -1561,8 +1563,8 @@ export function createSettingsRoutes(ctx: RouteContext) {
       "shortcutSettings",
       "sessionDefaults",
       "workerSlotLimits",
-      "scribeBackend",
-      "scribeContextLimitTokens",
+      "assistantBackend",
+      "assistantContextLimitTokens",
     ];
     if (!knownFields.some((f) => body[f] !== undefined)) {
       return c.json({ error: "At least one settings field is required" }, 400);
@@ -1645,12 +1647,12 @@ export function createSettingsRoutes(ctx: RouteContext) {
       workerSlotLimits: body.workerSlotLimits
         ? normalizeWorkerSlotLimits({ ...getSettings().workerSlotLimits, ...body.workerSlotLimits })
         : undefined,
-      scribeBackend: body.scribeBackend as "leader" | "claude" | "codex" | undefined,
-      scribeContextLimitTokens: body.scribeContextLimitTokens as number | undefined,
+      assistantBackend: body.assistantBackend as "claude" | "codex" | undefined,
+      assistantContextLimitTokens: body.assistantContextLimitTokens as number | undefined,
       ...(normalizedServerSlug !== undefined ? { serverSlug: normalizedServerSlug } : {}),
       serverTimeZone: normalizedServerTimeZone,
     };
-    const previousScribeLimit = normalizeScribeContextLimit(getSettings().scribeContextLimitTokens);
+    const previousAssistantLimit = normalizeAssistantContextLimit(getSettings().assistantContextLimitTokens);
     const previousQuestQuizzes = getSettings().questQuizzesEnabled;
     const previousAssistantOrder = getSettings().assistantOrderEnabled;
     const settings = updateSettings(settingsPatch);
@@ -1658,18 +1660,18 @@ export function createSettingsRoutes(ctx: RouteContext) {
     if (!!settings.questQuizzesEnabled !== !!previousQuestQuizzes)
       void deliverQuestSkill("Quest Quizzes setting changed");
     const assistantOrderChanged = settings.assistantOrderEnabled !== previousAssistantOrder;
-    // Backends read the limit and the brief only at start, so running Scribes restart to use a changed
-    // one (the assistant order adds or drops their labelling instructions).
+    // Backends read the limit and the brief only at start, so a running assistant restarts to use a
+    // changed one (the assistant order adds or drops its labelling instructions).
     if (
-      normalizeScribeContextLimit(settings.scribeContextLimitTokens) !== previousScribeLimit ||
+      normalizeAssistantContextLimit(settings.assistantContextLimitTokens) !== previousAssistantLimit ||
       assistantOrderChanged
     ) {
-      getTopicService()
-        ?.restartScribes()
-        .catch((error) => console.warn("[settings] Restarting Scribes for the new context limit failed:", error));
+      getAssistantService()
+        ?.restart()
+        .catch((error) => console.warn("[settings] Restarting the assistant for its new settings failed:", error));
     }
     // What already waits on the user gets its labels now rather than with each leader's next news.
-    if (assistantOrderChanged && settings.assistantOrderEnabled) getTopicService()?.labelBacklog();
+    if (assistantOrderChanged && settings.assistantOrderEnabled) getAssistantService()?.labelBacklog();
     if (normalizedServerSlug !== undefined && typeof launcher.setServerSlug === "function") {
       launcher.setServerSlug(settings.serverSlug);
     }

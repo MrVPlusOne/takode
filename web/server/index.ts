@@ -68,7 +68,8 @@ import { prepareChatImages, prepareLibraryThumbnail } from "./chat-image-prepara
 import { ArtifactLibrary, setArtifactLibrary, type LibrarySessionLike } from "./artifact-library.js";
 import { ArtifactLibraryStore } from "./artifact-library-store.js";
 import { ArtifactThumbnails, setArtifactThumbnails } from "./artifact-thumbnails.js";
-import { archiveScribesOfArchivedLeaders, startLibraryTopics } from "./topic-service-startup.js";
+import { startLibraryTopics } from "./topic-service-startup.js";
+import { retireScribes, startAssistant } from "./assistant-startup.js";
 import { archiveRetiredSideChats } from "./retired-side-chats.js";
 import { startUserAttentionServices } from "./user-attention-services.js";
 import { listWaitingUserQuestions } from "./bridge/session-notification-controller.js";
@@ -823,12 +824,9 @@ const artifactLibrary = new ArtifactLibrary(
 );
 await artifactLibrary.store.load();
 setArtifactLibrary(artifactLibrary);
-const topicService = await startLibraryTopics({
-  serverId,
-  wsBridge,
-  launcher,
-  sessionName: (sessionId) => sessionNames.getName(sessionId),
-});
+const leaderServices = { serverId, wsBridge, launcher, sessionName: (id: string) => sessionNames.getName(id) };
+const topicService = await startLibraryTopics(leaderServices);
+const assistant = await startAssistant({ ...leaderServices, topics: topicService });
 void artifactLibrary.backfill();
 
 // Push-based herd event delivery: wire dispatcher after bridge + launcher are ready
@@ -853,8 +851,8 @@ const herdEventDispatcher = new HerdEventDispatcher(herdBridge, launcher, {
   },
 });
 wsBridge.herdEventDispatcher = herdEventDispatcher;
-// A Scribe's notes for its leader that aren't urgent ride along with the leader's next herd delivery.
-herdEventDispatcher.setRideAlongNotes(topicService.rideAlongNotes());
+// The assistant's notes for a leader ride along with the leader's next herd delivery.
+herdEventDispatcher.setRideAlongNotes(assistant.rideAlongNotes());
 const messageDeliveries = new MessageDeliveryTracker({
   probe: createMessageDeliveryProbe({
     getLauncherSession: (sessionId) => launcher.getSession(sessionId),
@@ -1678,16 +1676,13 @@ const websocketHandlers: WebSocketHandler<SocketData> = {
   },
 };
 
-// Archive the page writers of the retired one-per-space design and Scribes of archived leaders, now
-// that sessions can be archived, ask Scribes whose pages predate the current page format to rewrite
-// them, give topics to leaders that have none, and (with the assistant order on) have Scribes label
-// what waits on the user, since which items they were asked about is not kept across restarts.
-void archiveScribesOfArchivedLeaders(launcher)
-  .then(() => topicService.retireLegacyWriters())
-  .then(() => topicService.askOutdatedScribes())
+// Archive the leaders' retired Scribes now that sessions can be archived, give topics (and so
+// threads) to leaders that have none, and (with the assistant order on) have the assistant label
+// what waits on the user, since which items it was asked about is not kept across restarts.
+void retireScribes(launcher)
   .then(() => topicService.startLeaderTopics())
-  .then(() => topicService.labelBacklog())
-  .catch((error) => console.error("[library-topics] Startup work failed:", error));
+  .then(() => assistant.labelBacklog())
+  .catch((error) => console.error("[assistant] Startup work failed:", error));
 void archiveRetiredSideChats(launcher);
 
 const server = Bun.serve<SocketData>({

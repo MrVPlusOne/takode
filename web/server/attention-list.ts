@@ -1,6 +1,6 @@
 /**
  * The Needs attention list in the assistant order, built on the server for `takode attention list`
- * (the Scribes, the daily briefing and any agent asked "what is waiting on me?"). It mirrors what
+ * (the assistant, the daily briefing and any agent asked "what is waiting on me?"). It mirrors what
  * the browsers' list holds (`web/src/utils/next-attention.ts`): open questions of sessions no leader
  * herds, and each leader's urgent answers, unread threads, watched results and Your move threads,
  * one place per thread, ordered by `orderAttentionPlaces`. A browser's own step through the list and
@@ -53,7 +53,7 @@ export function buildAttentionList(sessions: readonly AttentionListSession[], no
         arrivedAt: place.arrivedAt,
         ...(place.resultAt !== undefined ? { resultAt: place.resultAt } : {}),
         ...(place.triage ? { triage: place.triage } : {}),
-        noScribe: place.entry.ref === null,
+        noAssistant: place.entry.ref === null,
       }),
     ),
     now,

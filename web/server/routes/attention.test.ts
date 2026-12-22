@@ -5,15 +5,16 @@ import { tmpdir } from "node:os";
 import { Hono, type Context } from "hono";
 import type { RouteContext } from "./context.js";
 import { TopicStore } from "../topic-store.js";
-import { TopicService } from "../topic-service.js";
-import { createTopicRoutes, setTopicService } from "./topics.js";
+import { AssistantStore } from "../assistant-store.js";
+import { AssistantService } from "../assistant-service.js";
+import { createAssistantRoutes, setAssistantService } from "./assistant.js";
 import { registerAttentionRoutes } from "./attention.js";
 import { _flushForTest, _resetForTest, updateSettings } from "../settings-manager.js";
-import { SCRIBE_LABEL_LOG_PATH, recordLabelLatency } from "../scribe-label-latency.js";
+import { ASSISTANT_LABEL_LOG_PATH, recordLabelLatency } from "../assistant-label-latency.js";
 
 /**
- * The assistant order over HTTP: a Scribe labels its leader's question and threads
- * (`/scribe/triage`), the user's browser puts one off (Not now), `GET /attention` lists everything
+ * The assistant order over HTTP: the assistant labels a leader's question and threads
+ * (`/assistant/triage`), the user's browser puts one off (Not now), `GET /attention` lists everything
  * in the assistant order for agents.
  * One leader session with an open question in q-7 and an unread answer in q-8, kept between requests.
  */
@@ -21,7 +22,7 @@ import { SCRIBE_LABEL_LOG_PATH, recordLabelLatency } from "../scribe-label-laten
 vi.mock("../quest-store.js", () => ({ getQuest: async () => null, listQuests: async () => [] }));
 
 let root: string;
-let stores: TopicStore[] = [];
+let stores: Array<TopicStore | AssistantStore> = [];
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "attention-routes-"));
@@ -32,7 +33,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  setTopicService(null);
+  setAssistantService(null);
   await _flushForTest();
   _resetForTest();
   await Promise.all(stores.map((store) => store.flush()));
@@ -43,25 +44,24 @@ async function setup() {
   const store = new TopicStore(root);
   stores.push(store);
   await store.load();
-  store.setScribeSession("leader", "scribe");
-  const service = new TopicService(store, {
+  const assistantStore = new AssistantStore(root);
+  await assistantStore.load();
+  stores.push(assistantStore);
+  const service = new AssistantService(assistantStore, store, {
     getSession: () => undefined,
     getLeaderInfo: () => undefined,
     listLeaders: () => [],
     sessionNum: () => 7,
-    leaderOf: () => undefined,
     listQuests: async () => [],
     inject: () => true,
-    createScribe: async () => "scribe",
-    hostOf: () => undefined,
-    isScribeAlive: () => true,
-    isScribeBusy: () => false,
-    isScribeRunning: () => false,
-    relaunchScribe: async () => {},
-    retireScribe: async () => {},
+    createAssistant: async () => "assistant",
+    isAlive: () => true,
+    isBusy: () => false,
+    isRunning: () => false,
+    relaunch: async () => {},
     notifyLeader: () => {},
-    messageText: () => null,
     broadcastChanged: () => {},
+    assistantOrder: () => true,
   });
   const now = Date.now();
   // Who calls the agent routes (`takode attention later`): the leader unless a test changes it.
@@ -97,7 +97,7 @@ async function setup() {
   };
   const ctx = {
     resolveId: (raw: string) => (raw === "leader" || raw === "7" ? "leader" : null),
-    authenticateCompanionCallerOptional: () => ({ callerId: "scribe", caller: {} }),
+    authenticateCompanionCallerOptional: () => ({ callerId: "assistant", caller: {} }),
     authenticateTakodeCaller: (c: Context, opts?: { requireOrchestrator?: boolean }) =>
       opts?.requireOrchestrator && !caller.isLeader
         ? { response: c.json({ error: "Only leaders" }, 403) }
@@ -112,10 +112,10 @@ async function setup() {
   const app = new Hono();
   app.route(
     "/",
-    createTopicRoutes(ctx, () => service),
+    createAssistantRoutes(ctx, () => service),
   );
   registerAttentionRoutes(app, ctx);
-  setTopicService(service);
+  setAssistantService(service);
   const send = (path: string, body: object) =>
     app.request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const lanes = async () =>
@@ -126,7 +126,7 @@ async function setup() {
 }
 
 describe("attention routes", () => {
-  it("lets the Scribe label its leader's items, which reorders the list agents read", async () => {
+  it("lets the assistant label a leader's items, which reorders the list agents read", async () => {
     const { app, send } = await setup();
     // Before any label: the new question is a next step (Sorting, while its label is due), and the
     // answer, two minutes old, has waited out its label and is something to read.
@@ -136,7 +136,8 @@ describe("attention routes", () => {
       "read:q-8",
     ]);
 
-    const labelled = await send("/scribe/triage", {
+    const labelled = await send("/assistant/triage", {
+      leader: "7",
       lines: [
         { ref: "n-1", effort: "think", waits: "agent", step: "Read the report, then decide" },
         { ref: "q-8", effort: "quick", waits: "next", step: "Say go on the sweep" },
@@ -155,9 +156,9 @@ describe("attention routes", () => {
     ]);
     expect(after[1]).toMatchObject({ kind: "unread", thread: "q-8", title: "Eval sweep", sessionNum: 7 });
     // Each saved label is logged with when its item arrived, for measuring label delays later; no
-    // Scribe message was out, so there is no send time.
+    // assistant message was out, so there is no send time.
     await recordLabelLatency([]);
-    const logged = (await readFile(SCRIBE_LABEL_LOG_PATH, "utf-8"))
+    const logged = (await readFile(ASSISTANT_LABEL_LOG_PATH, "utf-8"))
       .trim()
       .split("\n")
       .map((line) => JSON.parse(line));
@@ -169,13 +170,14 @@ describe("attention routes", () => {
 
   it("refuses malformed labels", async () => {
     const { send } = await setup();
-    const response = await send("/scribe/triage", {
+    const response = await send("/assistant/triage", {
+      leader: "7",
       lines: [{ ref: "q-8", effort: "huge", waits: "none", step: "x" }],
     });
     expect(response.status).toBe(400);
   });
 
-  it("puts an item off from the browser and tells the Scribe at once after the second time", async () => {
+  it("puts an item off from the browser and tells the assistant at once after the second time", async () => {
     const { send, leader, service } = await setup();
     const activity = vi.spyOn(service, "labelNow");
     const first = await send("/sessions/leader/attention/not-now", { ref: "q-8" });
@@ -191,7 +193,8 @@ describe("attention routes", () => {
   // Not now moves it to Later and Undo takes that back; Bring to top takes it out of Later again.
   it("moves an ask by Not now, Undo and Bring to top, never by a look", async () => {
     const { app, send, leader } = await setup();
-    await send("/scribe/triage", {
+    await send("/assistant/triage", {
+      leader: "7",
       lines: [{ ref: "n-1", effort: "think", waits: "agent", step: "Read the report, then decide" }],
     });
     const laneOf = async (ref: string) =>
@@ -324,7 +327,14 @@ describe("attention routes", () => {
     const { app, send } = await setup();
     expect((await app.request("/attention")).status).toBe(409);
     const label = { ref: "q-8", effort: "quick", waits: "next", step: "Say go" };
-    expect((await send("/scribe/triage", { lines: [label] })).status).toBe(409);
+    expect(
+      (
+        await send("/assistant/triage", {
+          leader: "7",
+          lines: [label],
+        })
+      ).status,
+    ).toBe(409);
     expect((await send("/sessions/leader/attention/not-now", { ref: "q-8" })).status).toBe(409);
     expect((await send("/attention/later", { ref: "q-8", why: "later" })).status).toBe(409);
   });

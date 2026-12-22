@@ -3,14 +3,14 @@ import type { AssistantPlace } from "../utils/assistant-attention.js";
 import type { ContextMenuItem } from "./ContextMenu.js";
 import { itemRemindPresets } from "./RemindLaterChoices.js";
 
-/** Rows in the assistant order show the Scribe's next step and why they sit where they are, and take Not now from their menu. */
+/** Rows in the assistant order show the assistant's next step and why they sit where they are, and take Not now from their menu. */
 export interface AssistantRowInfo {
   place: AssistantPlace;
 }
 
 /** The parts of a row the assistant order changes. */
 export interface AssistantRowParts {
-  /** The Scribe's next step: the row's first line, in place of its own (not for FYI rows: they show the news). */
+  /** The assistant's next step: the row's first line, in place of its own (not for FYI rows: they show the news). */
   step?: string;
   /** Why the row sits where it is, when its section alone doesn't say (`attentionReason`). */
   extra?: string;

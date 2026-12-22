@@ -7,7 +7,7 @@ import { joinThread, unjoinThread } from "./thread-join.js";
 import type { BrowserIncomingMessage } from "./session-types.js";
 
 /**
- * A leader's Scribe joins a new thread onto the earlier conversation it continues (another thread,
+ * The assistant joins a new thread onto the earlier conversation it continues (another thread,
  * or a quest's thread): the thread's messages gain a ref to the earlier conversation naming where
  * they were written, what waits on the user moves with them, browsers hear of the change, and the
  * user's Undo takes it all back. Runs on a disposable store and an in-memory leader session.
@@ -58,7 +58,7 @@ describe("joining a thread", () => {
       leaderId: "leader",
       threadKey: later.key,
       intoKey: earlier.key,
-      by: "scribe",
+      by: "assistant",
     });
     expect(joined).toMatchObject({ thread: later.key, into: earlier.key, messages: 1 });
     // Its message reads in the earlier conversation, and says where it was written (the marker).
@@ -67,7 +67,7 @@ describe("joining a thread", () => {
         threadKey: earlier.key,
         joinedFrom: later.key,
         source: "backfill",
-        attachedBy: "scribe",
+        attachedBy: "assistant",
       }),
     ]);
     expect(session.messageHistory.at(-1)).toMatchObject({
@@ -88,7 +88,13 @@ describe("joining a thread", () => {
   it("joins onto a quest on the leader's board, and refuses what isn't the leader's", () => {
     const { later, bridge } = fixture();
     const refuse = (input: Partial<Parameters<typeof joinThread>[2]>) => () =>
-      joinThread(bridge, store, { leaderId: "leader", threadKey: later.key, intoKey: "q-7", by: "scribe", ...input });
+      joinThread(bridge, store, {
+        leaderId: "leader",
+        threadKey: later.key,
+        intoKey: "q-7",
+        by: "assistant",
+        ...input,
+      });
     expect(refuse({ intoKey: "q-99" })).toThrow(/not on your leader's board/);
     expect(refuse({ leaderId: "other" })).toThrow(TopicStoreError);
     expect(refuse({ intoKey: "main" })).toThrow(/quest's thread/);
@@ -99,7 +105,7 @@ describe("joining a thread", () => {
 
   it("undoes a join: the thread is its own again, its messages leave the earlier conversation", () => {
     const { earlier, later, session, bridge } = fixture();
-    joinThread(bridge, store, { leaderId: "leader", threadKey: later.key, intoKey: earlier.key, by: "scribe" });
+    joinThread(bridge, store, { leaderId: "leader", threadKey: later.key, intoKey: earlier.key, by: "assistant" });
     const undone = unjoinThread(bridge, store, { leaderId: "leader", threadKey: later.key });
     expect(undone.from).toBe(earlier.key);
     expect(undone.thread.joinedInto).toBeUndefined();
@@ -110,28 +116,28 @@ describe("joining a thread", () => {
 
   it("joins a thread whose requests went to a quest only onto that quest", () => {
     // Jiayi (Nov 1): a thread opened while viewing q-2938 sent its request to q-2896, but the
-    // Scribe joined it onto q-2938. Where its requests went is where its work continues.
+    // Scribe of the time joined it onto q-2938. Where its requests went is where its work continues.
     const { later, session, bridge } = fixture();
     session.board.set("q-8", { questId: "q-8" });
     (session.messageHistory[1] as { threadRefs?: unknown[] }).threadRefs = [
       { threadKey: "q-8", questId: "q-8", source: "explicit", attachedAt: 2 },
     ];
     const join = (intoKey: string) => () =>
-      joinThread(bridge, store, { leaderId: "leader", threadKey: later.key, intoKey, by: "scribe" });
+      joinThread(bridge, store, { leaderId: "leader", threadKey: later.key, intoKey, by: "assistant" });
     expect(join("q-7")).toThrow(/requests went to q-8/);
     expect(join("q-8")()).toMatchObject({ into: "q-8" });
   });
 
-  it("lets the Scribe move a wrong join, and the next join says where the thread came from", () => {
+  it("lets the assistant move a wrong join, and the next join says where the thread came from", () => {
     const { earlier, later, session, bridge } = fixture();
-    joinThread(bridge, store, { leaderId: "leader", threadKey: later.key, intoKey: "q-7", by: "scribe" });
-    const undone = unjoinThread(bridge, store, { leaderId: "leader", threadKey: later.key, byScribe: true });
+    joinThread(bridge, store, { leaderId: "leader", threadKey: later.key, intoKey: "q-7", by: "assistant" });
+    const undone = unjoinThread(bridge, store, { leaderId: "leader", threadKey: later.key, byAssistant: true });
     expect(undone.from).toBe("q-7");
     const rejoined = joinThread(bridge, store, {
       leaderId: "leader",
       threadKey: later.key,
       intoKey: earlier.key,
-      by: "scribe",
+      by: "assistant",
     });
     expect(rejoined.movedFrom).toBe("q-7");
     expect((session.messageHistory[1] as { threadRefs?: unknown[] }).threadRefs).toEqual([
@@ -140,7 +146,8 @@ describe("joining a thread", () => {
     // Said once: a later join after the user's own Undo says nothing of it.
     unjoinThread(bridge, store, { leaderId: "leader", threadKey: later.key });
     expect(
-      joinThread(bridge, store, { leaderId: "leader", threadKey: later.key, intoKey: "q-7", by: "scribe" }).movedFrom,
+      joinThread(bridge, store, { leaderId: "leader", threadKey: later.key, intoKey: "q-7", by: "assistant" })
+        .movedFrom,
     ).toBeUndefined();
   });
 });

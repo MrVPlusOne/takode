@@ -1,5 +1,4 @@
 import { serverWorkAdmission } from "./server-work-admission.js";
-import { isScribeSession } from "./scribe-registry.js";
 import { isCurrentWorkerReport } from "./worker-report-event.js";
 /**
  * Push-based event delivery for herded sessions.
@@ -286,7 +285,7 @@ export class HerdEventDispatcher {
   private static readonly TAKODE_EVENT_LOG_LIMIT = 1000;
   private leaderGroupIdleStates: LeaderIdleStateLike["leaderGroupIdleStates"] = new Map();
   private restartPrepOperations = new Map<string, RestartPrepOperation>();
-  /** Notes for a leader that ride along with its next herd delivery (its Scribe's, say). */
+  /** Notes for a leader that ride along with its next herd delivery (the assistant's, say). */
   private rideAlongNotes: RideAlongNotes | null = null;
 
   constructor(
@@ -561,12 +560,6 @@ export class HerdEventDispatcher {
       inbox.recentEventKeys.set(eventKey, Date.now());
       trimRecentEventKeys(inbox);
       this.traceDelivery(orchId, "coalesced_committed", event);
-      return;
-    }
-
-    // A Scribe's routine activity never reaches its leader; its questions, failures and replies do.
-    if (isRoutineScribeEvent(event)) {
-      this.traceDelivery(orchId, "suppressed", event);
       return;
     }
 
@@ -1577,19 +1570,4 @@ function setsEqual<T>(a: Set<T>, b: Set<T>): boolean {
   if (a.size !== b.size) return false;
   for (const v of a) if (!b.has(v)) return false;
   return true;
-}
-
-/**
- * Events of a Scribe (the agent that keeps a leader's topic pages) the leader need not see: its silent routine
- * turns, and its own lifecycle (Takode archives and replaces Scribes by itself).
- */
-export function isRoutineScribeEvent(event: TakodeEvent): boolean {
-  if (!isScribeSession(event.sessionId)) return false;
-  if (event.event === "turn_end") return !!event.data.quiet?.silent;
-  return (
-    event.event === "session_archived" ||
-    event.event === "session_disconnected" ||
-    event.event === "herd_reassigned" ||
-    event.event === "permission_resolved"
-  );
 }

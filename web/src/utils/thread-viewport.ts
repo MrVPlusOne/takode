@@ -63,7 +63,7 @@ export function restorableViewportPosition(
 }
 
 /**
- * Threads that merged into another conversation (a handoff to a quest, a Scribe join) while a feed
+ * Threads that merged into another conversation (a handoff to a quest, a join by the assistant) while a feed
  * showed them: the feed switching to that conversation carries its place over (`takeThreadMerge`),
  * so the same messages stay where they were and a reader following the newest keeps following.
  * By `<session> <thread>`; forgotten after a few seconds if no feed was there to carry it.

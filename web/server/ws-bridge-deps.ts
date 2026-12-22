@@ -12,7 +12,6 @@ import { compactPendingCodexInputsForBrowser } from "./codex-pending-input-safet
 import { getDefaultModelForBackend } from "../shared/backend-defaults.js";
 import { isSystemSourceTag } from "./bridge/adapter-browser-routing-source-tags.js";
 import { resolveQuietTurn as resolveQuietTurnController } from "./bridge/quiet-turn.js";
-import { isScribeSession } from "./scribe-registry.js";
 import { deliverWaitingCorrectionsAtTurnStart } from "./memory-correction-delivery.js";
 import { listSessionWaits, mergeBackgroundTasks } from "./bridge/board-stall-participants.js";
 import type { BackgroundTaskInfo, BackgroundTaskSnapshot } from "./bridge/adapter-interface.js";
@@ -1973,7 +1972,6 @@ export function getGenerationLifecycleDeps(host: any) {
     isHerdedWorker: (session: Session) => host.isHerdedWorkerSession(session),
     resolveQuietTurn: (session: Session, turn: TakodeTurnEndEventData, turnStartedAt: number | null) =>
       resolveQuietTurnController(session, turn, turnStartedAt, {
-        isScribe: isScribeSession,
         hasResumeSource: (sessionId) => sessionHasResumeSource(host, sessionId),
       }),
   };

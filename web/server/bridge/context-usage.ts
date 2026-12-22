@@ -39,7 +39,7 @@ export function inferContextWindowFromModel(model: string | undefined): number |
 }
 
 /**
- * A session launched with an auto-compact window (a Scribe's context limit) compacts before the
+ * A session launched with an auto-compact window (the assistant's context limit) compacts before the
  * model's window fills, so its context is measured against that window: 100% is about to compact.
  */
 function capWindow(window: number | undefined, autoCompactWindow: number | undefined): number | undefined {

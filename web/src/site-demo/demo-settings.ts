@@ -109,8 +109,8 @@ export const DEMO_SETTINGS = {
     claude: 8,
     codex: 5,
   },
-  scribeBackend: "leader",
-  scribeContextLimitTokens: 256000,
+  assistantBackend: "claude",
+  assistantContextLimitTokens: 256000,
   leaderProfilePortraits: [
     {
       id: "tako1-04",

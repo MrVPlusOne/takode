@@ -1,6 +1,6 @@
 /**
  * Labels and Not now on what a leader's threads and questions hold for the user (see
- * `shared/attention-triage.ts`): the Scribe labels them (`takode scribe triage`), the user puts one
+ * `shared/attention-triage.ts`): the assistant labels them (`takode assistant triage`), the user puts one
  * off from the Needs attention list, and browsers get both through the leader tab projection. Kept
  * on the leader session, so they survive restarts. Nothing here alerts, counts or answers anything.
  */
@@ -28,9 +28,9 @@ interface TriageDeps {
 
 /** Thread entries nothing touched for this long are dropped. */
 const KEPT_MS = 30 * 24 * 60 * 60 * 1000;
-/** A stated time this far past asks the Scribe to label the item again. */
+/** A stated time this far past asks the assistant to label the item again. */
 const PASSED_MS = 60 * 60 * 1000;
-/** Put off this often since its label: the Scribe is asked to label it again. */
+/** Put off this often since its label: the assistant is asked to label it again. */
 export const RELABEL_AFTER_NOT_NOW = 2;
 
 /**
@@ -44,9 +44,9 @@ export function triageKey(ref: string): string | null {
 }
 
 /**
- * The Scribe's labels. A line whose item is gone (a question answered, an unknown ref) is skipped
+ * The assistant's labels. A line whose item is gone (a question answered, an unknown ref) is skipped
  * with the reason, so a late label never lands on something that changed. `through` is when the
- * message the Scribe works from was sent: a thread result newer than that is not judged yet.
+ * message the assistant works from was sent: a thread result newer than that is not judged yet.
  */
 export function labelAttentionItems(
   session: SessionLike,
@@ -305,7 +305,7 @@ function threadWorking(session: SessionLike, key: string): boolean {
   return !!row && !!status && !["QUEUED", "PROPOSED", "USER_CHECKPOINTING"].includes(status);
 }
 
-/** What a Scribe should label besides its message's new questions and results. */
+/** What the assistant should label besides its message's new questions and results. */
 export interface AttentionLabelRequests {
   /** Open questions, threads with an unread result and marked threads, none of them judged since. */
   unlabeled: Array<{ ref: string; what: string }>;
@@ -373,7 +373,7 @@ interface ThreadNews {
 }
 
 /**
- * Of the refs a Scribe's message asked it to label, the ones it hasn't labelled since `since` that
+ * Of the refs the assistant's message asked it to label, the ones it hasn't labelled since `since` that
  * still need one: answered, read or relabelled items drop out, and a newer result goes with the
  * next message instead.
  */

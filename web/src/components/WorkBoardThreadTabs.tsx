@@ -141,7 +141,7 @@ export interface PrimaryThreadChip {
   /** A thread that is not a quest's: its current status (quest tabs take theirs from the projection). */
   threadStatus?: LeaderThreadStatus;
   /**
-   * The Scribe's open Your move mark, shown or snoozed (`shownYourMove` says whether a row shows it).
+   * The assistant's open Your move mark, shown or snoozed (`shownYourMove` says whether a row shows it).
    * Left off while a Remind me later for the thread waits: its reminder carries the note then.
    */
   yourMove?: YourMoveMark;
@@ -207,7 +207,7 @@ export function useLeaderThreadChips({
   // Statuses that changed since the thread list loaded, which take its place.
   const liveStatuses = useStore((state) => state.threadStatuses?.get(sessionId));
   // The leader's other threads. Asked again when an answer in a thread arrives or is read: the
-  // leader names a thread with its first answer, and the Scribe may file or join it.
+  // leader names a thread with its first answer, and the assistant may name or join it.
   const threadAnswers = (notifications ?? [])
     .filter((notification) => notification.category === "review" && !notification.done)
     .map((notification) => resolveNotificationOwnerThreadKey(notification))

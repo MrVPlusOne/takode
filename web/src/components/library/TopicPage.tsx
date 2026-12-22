@@ -1,94 +1,13 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { TopicListResponse } from "../../../shared/library-topics.js";
 import { topicApi } from "../../api/topics.js";
 
 /**
- * The parts of a leader's topic panel around the topic pages (`TopicView`): the topic settings,
- * recent changes to the topics (each with Undo) and rename suggestions.
+ * The parts of a leader's topic panel around the topic pages (`TopicView`): recent changes to the
+ * topics (each with Undo) and rename suggestions.
  */
 
-/**
- * A leader's topic settings, opened from the panel header's gear: the user's instructions for the
- * Scribe and the pause. Every leader has topics, so they can't be turned off.
- */
-export function TopicSettings({
-  data,
-  leaderId,
-  act,
-  onClose,
-}: {
-  data: TopicListResponse;
-  leaderId: string;
-  act: (action: Promise<unknown>) => void;
-  onClose: () => void;
-}) {
-  return (
-    <div className="border-b border-cc-border bg-cc-card px-4 py-3 text-[13px]" data-testid="topic-settings">
-      <div className="mb-2 flex items-center">
-        <h3 className="flex-1 font-medium text-cc-fg">Topic settings</h3>
-        <button type="button" onClick={onClose} className="text-cc-primary hover:underline">
-          Done
-        </button>
-      </div>
-      <div className="flex flex-col gap-2.5">
-        <ScribeInstructionsBox leaderId={leaderId} saved={data.scribe?.instructions ?? ""} act={act} />
-        <label className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            checked={!data.scribe?.paused}
-            onChange={(event) => act(topicApi.setScribePaused(leaderId, !event.target.checked))}
-          />
-          <span className="text-cc-fg">Keep pages up to date</span>
-        </label>
-      </div>
-    </div>
-  );
-}
-
-/** The user's lasting instructions for the Scribe (grouping, what pages show), in their own words. */
-function ScribeInstructionsBox({
-  leaderId,
-  saved,
-  act,
-}: {
-  leaderId: string;
-  saved: string;
-  act: (action: Promise<unknown>) => void;
-}) {
-  const [text, setText] = useState(saved);
-  useEffect(() => setText(saved), [saved]);
-  return (
-    <div data-testid="scribe-instructions">
-      <label htmlFor={`grouping-${leaderId}`} className="mb-1 block text-[12px] text-cc-muted">
-        Instructions for the Scribe
-      </label>
-      <textarea
-        id={`grouping-${leaderId}`}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        rows={3}
-        placeholder="For example: one topic per training run; keep links to the newest report at the top of its page."
-        className="w-full resize-y rounded-lg border border-cc-border bg-cc-card px-2.5 py-1.5 text-base text-cc-fg outline-none placeholder:text-cc-muted focus:border-cc-primary/60 md:text-[13px]"
-      />
-      {text.trim() !== saved.trim() && (
-        <div className="mt-1 flex justify-end gap-2">
-          <button type="button" onClick={() => setText(saved)} className="px-2 py-1 text-cc-muted hover:text-cc-fg">
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={() => act(topicApi.setScribeInstructions(leaderId, text))}
-            className="rounded-md bg-cc-primary px-2.5 py-1 text-white"
-          >
-            Save
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** Renames the Scribe suggests for topics the user named: nothing changes until accepted. */
+/** Renames suggested for topics the user named: nothing changes until accepted. */
 export function RenameSuggestions({ data, act }: { data: TopicListResponse; act: (action: Promise<unknown>) => void }) {
   if (data.suggestions.length === 0) return null;
   return (

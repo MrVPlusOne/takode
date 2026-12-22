@@ -76,7 +76,7 @@ Embedded images open full size in the image viewer on click or tap:
 
 An image inside a link follows the link instead: [![Training by data](${MIXED_READY_IMAGE})](https://example.com)`;
 
-/** A page with images embedded by URL, as a Scribe writes plots into a topic page. */
+/** A page with images embedded by URL, as agents wrote plots into a topic page. */
 export function PlaygroundEmbeddedMarkdownImages() {
   return (
     <div data-testid="playground-embedded-markdown-images">

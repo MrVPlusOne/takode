@@ -125,9 +125,11 @@ describe("public launcher session serialization", () => {
     expect(stripInternalLauncherSessionState(launcherInfo())).not.toHaveProperty("hostId");
   });
 
-  // `takode list` and `takode spawn` read this to label a leader's Scribe and keep it out of the
-  // worker count; without it the Scribe looks like an idle worker the leader could reuse.
-  it("keeps which leader a Scribe works for", () => {
+  // `takode list`, `takode send` and the sidebar read this to label the assistant; without it the
+  // assistant looks like an idle session anyone could give work. A retired Scribe's mark stays
+  // readable so server start can archive one still running.
+  it("keeps which session is the assistant, and which were Scribes", () => {
+    expect(stripInternalLauncherSessionState(launcherInfo({ assistant: true })).assistant).toBe(true);
     expect(stripInternalLauncherSessionState(launcherInfo({ scribeFor: "leader-1" })).scribeFor).toBe("leader-1");
   });
 });

@@ -858,7 +858,7 @@ export function createSessionsRoutes(ctx: RouteContext) {
   const createSessionFromBody = async (
     body: any,
     recycledWorktreeInfo?: WorktreeSessionInfo,
-    internal: { scribeFor?: string; batchItem?: BatchItemLink } = {},
+    internal: { assistant?: boolean; batchItem?: BatchItemLink } = {},
   ): Promise<Awaited<ReturnType<CliLauncher["launch"]>>> => {
     const backendRaw = body.backend ?? "claude";
     const backend = parseBackendSelection(backendRaw);
@@ -873,10 +873,10 @@ export function createSessionsRoutes(ctx: RouteContext) {
       sessionConfig.launchOptions.cwd = recycledWorktreeInfo.worktreePath;
       sessionConfig.launchOptions.worktreeInfo = recycledWorktreeInfo;
     }
-    // A Scribe (set only by the server, never from a request body) gets its brief as instructions.
-    if (internal.scribeFor) {
-      sessionConfig.launchOptions.scribeFor = internal.scribeFor;
-      sessionConfig.launchOptions.extraInstructions = launcher.getScribeInstructions(internal.scribeFor);
+    // The assistant (set only by the server, never from a request body) gets its brief as instructions.
+    if (internal.assistant) {
+      sessionConfig.launchOptions.assistant = true;
+      sessionConfig.launchOptions.extraInstructions = launcher.getAssistantInstructions();
     }
     // So does a batch item (also set only by the server).
     if (internal.batchItem) {

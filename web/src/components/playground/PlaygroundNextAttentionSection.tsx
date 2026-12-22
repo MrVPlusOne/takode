@@ -114,7 +114,7 @@ function unreadMessage(
 }
 
 /**
- * Threads whose next step is the user's: a Scribe's note each; one an agent saw evidence is done
+ * Threads whose next step is the user's: the assistant's note each; one an agent saw evidence is done
  * (Looks done beside Dismiss), one put off until tomorrow.
  */
 function yourMove(
@@ -234,7 +234,7 @@ const VIEWED_TABS = [
 ];
 
 /**
- * A thread that is both unread and the user's move (q-3518's roadmap report, marked by the Scribe
+ * A thread that is both unread and the user's move (q-3518's roadmap report, marked by the assistant
  * before it was read): one Unread row with a quiet Your move line, counted once; once read it moves
  * to the Your move section, beside a mark whose result was already read.
  */
@@ -384,7 +384,7 @@ function InteractiveAttentionList() {
 }
 
 /**
- * The Scribes' labels for the realistic queue, as a leader's tab projection carries them: a
+ * The assistant's labels for the realistic queue, as a leader's tab projection carries them: a
  * question a quest is paused on, a one-line decision (the Your move roadmap), an errand with a stated
  * time today, and an unread thread judged before its newest answer (it keeps that judgment's place).
  */
@@ -509,7 +509,7 @@ export function PlaygroundNextAttentionSection() {
               ))}
             </div>
           </Card>
-          <Card label="Your move at the bottom of a thread, in the Ready chip's place: the Scribe's note, then its actions together at the end (with the Assistant Order setting, Not now beside Dismiss; on a phone they wrap under the note), evidence an agent saw that it looks done, and a menu with Dismiss and Remind me later; snoozed, it says when it comes back">
+          <Card label="Your move at the bottom of a thread, in the Ready chip's place: the assistant's note, then its actions together at the end (with the Assistant Order setting, Not now beside Dismiss; on a phone they wrap under the note), evidence an agent saw that it looks done, and a menu with Dismiss and Remind me later; snoozed, it says when it comes back">
             <div className="max-w-xl space-y-4">
               <TurnThreadStatusFooter
                 statuses={[readyStatus("q-3518", "Roadmap drafted; pick the first milestone")]}

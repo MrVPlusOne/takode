@@ -138,7 +138,7 @@ export interface SessionNotification {
   /** An answer the leader marked urgent: it sorts near the top of the attention list. */
   urgent?: true;
   /**
-   * An unread result that has not sounded: its sound waits for the leader's Scribe to label it, or
+   * An unread result that has not sounded: its sound waits for the assistant to label it, or
    * never came because the label said FYI (`result-alert-hold.ts`). A thread whose unread results
    * are all unsounded still sounds for the next one.
    */

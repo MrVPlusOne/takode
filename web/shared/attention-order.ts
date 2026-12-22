@@ -3,7 +3,7 @@ import type { AttentionEffort, AttentionLabel, AttentionTriage } from "./attenti
 /**
  * The assistant order of the Needs attention lists (Dec 21, three sections read top to bottom): it
  * asks first who waits on the user, from what the server knows (the board pausing a quest on a
- * question) and the Scribes' labels. Whether the user has looked at something never moves it: an
+ * question) and the assistant's labels. Whether the user has looked at something never moves it: an
  * unread item only carries its unread count. Only events move a place; the clock moves nothing but a
  * stated time and a new result's wait for its label.
  *
@@ -16,7 +16,7 @@ import type { AttentionEffort, AttentionLabel, AttentionTriage } from "./attenti
  *    its label (at most `JUDGING_MS`), so it is reachable but moves only once.
  * 3. **Everything else:** what the user put off (Later: until something new arrives there, or until a
  *    time, when it goes back to its place), steps waiting on agent work still running
- *    (the Scribe's `not-yet`), and FYI results; each row says which.
+ *    (the assistant's `not-yet`), and FYI results; each row says which.
  *
  * Jiayi chose the sections, earliest-first inside a tier and no folding (Dec 21; diagnosis and a
  * three-model brainstorm: the old first split, "looked at or not", made New a gate the user had to
@@ -69,7 +69,7 @@ export const ATTENTION_LANE_TITLE: Record<AttentionLane, string> = {
   fyi: "FYI",
 };
 
-/** How long a new leader result waits for its Scribe's label before it takes a place without one. */
+/** How long a new leader result waits for the assistant's label before it takes a place without one. */
 export const JUDGING_MS = 2 * 60_000;
 
 /** One place of the list (a question, a thread, a watched result) as the assistant order needs it. */
@@ -85,7 +85,7 @@ export interface AttentionPlaceFacts {
   question?: boolean;
   /** A result the user asked to be told of (Notify Me): it never waits for a label. */
   watched?: boolean;
-  /** No Scribe labels it (outside leaders): nothing to wait for. */
+  /** No assistant labels it (outside leaders): nothing to wait for. */
   unlabelled?: boolean;
   label?: AttentionLabel;
   /**
@@ -117,7 +117,7 @@ export interface OrderedAttentionPlace {
   label?: AttentionLabel;
   /** `label` judged an earlier result: a newer one is not judged yet. */
   stale?: boolean;
-  /** A new question its Scribe has not labelled yet (at most `JUDGING_MS`): its row says Sorting. */
+  /** A new question the assistant has not labelled yet (at most `JUDGING_MS`): its row says Sorting. */
   sorting?: boolean;
   /** Its place in the order, compared element by element (the navigators' cursor). */
   place: (number | string)[];
@@ -132,7 +132,7 @@ export type AttentionPlaceKind = "question" | "urgent" | "reminder" | "unread" |
 /**
  * The facts the order needs about one place, from what the list shows and the leader's triage
  * entry for it. A thread's results need a label given after the newest of them; a question's label
- * and a mark's (set by the same Scribe that judged its result) always count. A question no Scribe
+ * and a mark's (set by the same assistant that judged its result) always count. A question no assistant
  * labels (another session's) holds that session up, so it counts as paused.
  */
 export function attentionPlaceFacts(place: {
@@ -147,7 +147,7 @@ export function attentionPlaceFacts(place: {
    */
   resultAt?: number;
   triage?: AttentionTriage;
-  noScribe?: boolean;
+  noAssistant?: boolean;
 }): AttentionPlaceFacts {
   const { key, kind, since, arrivedAt, triage } = place;
   const result = kind === "unread" || kind === "watched";
@@ -160,14 +160,14 @@ export function attentionPlaceFacts(place: {
     ...(result ? { result: true, needsLabelThrough: place.resultAt ?? arrivedAt } : {}),
     ...(kind === "question" ? { question: true } : {}),
     ...(kind === "watched" ? { watched: true } : {}),
-    ...(place.noScribe ? { unlabelled: true } : {}),
+    ...(place.noAssistant ? { unlabelled: true } : {}),
     ...(triage?.label ? { label: triage.label } : {}),
     ...(seenAt !== undefined ? { seenAt } : {}),
     ...(triage?.notNowAt !== undefined ? { notNowAt: triage.notNowAt } : {}),
     ...(triage?.laterUntil !== undefined ? { laterUntil: triage.laterUntil } : {}),
     ...(triage?.bringAt !== undefined ? { bringAt: triage.bringAt } : {}),
     ...(kind === "urgent" || kind === "reminder" ? { pressing: true } : {}),
-    ...(triage?.paused || (place.noScribe && kind === "question") ? { paused: true } : {}),
+    ...(triage?.paused || (place.noAssistant && kind === "question") ? { paused: true } : {}),
     ...(triage?.working ? { working: true } : {}),
   };
 }
@@ -183,7 +183,7 @@ export interface AttentionListEntry {
   thread: string | null;
   /** The question, or the thread's title. */
   title: string;
-  /** What a Scribe labels it by (`takode scribe triage`); null outside leaders. */
+  /** What the assistant labels it by (`takode assistant triage`); null outside leaders. */
   ref: string | null;
   /** When it began waiting on the user. */
   since: number;
@@ -197,7 +197,7 @@ export interface AttentionListEntry {
   paused?: boolean;
   /** Agent work runs in its thread. */
   working?: boolean;
-  /** The thread is also the user's move: the Scribe's note. */
+  /** The thread is also the user's move: the assistant's note. */
   yourMove?: string;
 }
 
@@ -208,7 +208,7 @@ const NOW_WINDOW_MS: Record<AttentionEffort, number> = {
   think: 24 * 3_600_000,
   fyi: 24 * 3_600_000,
 };
-/** A stated time this far past is no longer a reason for urgency (the Scribe is asked to relabel it). */
+/** A stated time this far past is no longer a reason for urgency (the assistant is asked to relabel it). */
 const PASSED_GRACE_MS = 3_600_000;
 
 /** Orders places as the assistant order does (see the module comment): every place once, with its lane. */

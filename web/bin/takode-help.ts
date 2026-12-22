@@ -21,7 +21,7 @@ import { REVIEW_HELP } from "./takode-review.js";
 import { VISUAL_HELP } from "./takode-visual.js";
 import { ARTIFACT_HELP } from "./takode-artifact.js";
 import { TOPIC_HELP } from "./takode-topic.js";
-import { SCRIBE_HELP } from "./takode-scribe.js";
+import { ASSISTANT_HELP } from "./takode-assistant.js";
 import { YOUR_MOVE_HELP } from "./takode-your-move.js";
 import { ATTENTION_HELP } from "./takode-attention.js";
 import { NOTIFY_HELP } from "./takode-notify-command.js";
@@ -300,7 +300,7 @@ Send a message to a herded session, or to another leader session.
 --forward passes on user messages written to you, by the IDs their tags show (id:uN), after
 your optional message: the server inserts each one verbatim, marked as the user's words with
 when they were written, with its comments and images. Use it instead of retyping them.
-A leader's or a Scribe's busy state does not block delivery, so --correction is not needed for them.
+A leader's or the assistant's busy state does not block delivery, so --correction is not needed for them.
 Messages to a leader must name the receiving leader's thread with --thread: the quest the
 message is about when that leader runs it or you are handing it over, otherwise main.
 A quest that does not exist falls back to Main; the result says which thread was used.
@@ -552,8 +552,8 @@ export function printCommandHelp(command: string, argv: string[]): boolean {
     case "topic":
       console.log(TOPIC_HELP);
       return true;
-    case "scribe":
-      console.log(SCRIBE_HELP);
+    case "assistant":
+      console.log(ASSISTANT_HELP);
       return true;
     case "your-move":
       console.log(YOUR_MOVE_HELP);
@@ -845,7 +845,7 @@ Commands:
   visual        Preview a visual block at phone and desktop size before publishing it
   artifact      List and read saved artifacts (drafts, reports, figures, visuals, reviews) and their versions
   topic         Library topics: file quests by subject and read topic pages
-  scribe        The leader's Scribe that keeps topic pages: status, instructions, pause
+  assistant     The assistant that keeps the Threads list in order: status, instructions, pause
   your-move     Threads whose next step is the user's, across leaders; clear one once it's settled, list cleared ones
   attention     Everything waiting on the user, in the assistant order of their Needs attention list
   user          Whether the user is around (status), and an absence they announced (away, back)

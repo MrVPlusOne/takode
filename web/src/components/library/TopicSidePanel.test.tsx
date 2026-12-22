@@ -80,25 +80,13 @@ const LIST: TopicListResponse = {
   suggestions: [],
 };
 
-/** The same leader once topics are on: its Scribe is initializing, a rename waits for the user. */
+/** The same leader once topics are on: a rename waits for the user. */
 const ON: TopicListResponse = {
   ...LIST,
   leaders: [{ ...LIST.leaders[0]!, enabled: true }],
   suggestions: [
     { id: "s1", topicId: "t7", topicName: "T7 run", name: "Coding T7", reason: "Two runs share it", at: NOW },
   ],
-  scribe: {
-    activity: {
-      state: "initializing",
-      text: "Sorting recent work into topics: 120 of 336 quests",
-      sessionId: "scribe-1",
-      sessionNum: 3300,
-      progress: { done: 120, total: 336 },
-      pending: 0,
-    },
-    paused: false,
-    instructions: "",
-  },
 };
 
 const ARTIFACT: ArtifactSummary = {
@@ -182,14 +170,12 @@ function mockApi() {
   });
   return {
     undo: vi.spyOn(topicApi, "undo").mockResolvedValue({}),
-    update: vi.spyOn(topicApi, "updateNow").mockResolvedValue({ result: "asked" }),
   };
 }
 
 describe("TopicSidePanel", () => {
   it("says when pictures are newer than the text about them", async () => {
-    // A monitor redraws the T7 plots in place; until the Scribe has caught up, the page says that
-    // its text predates them. (Each picture's redraw time is tested with the Markdown images.)
+    // A monitor redraws the T7 plots in place; the page says that its text predates them. (Each picture's redraw time is tested with the Markdown images.)
     mockApi();
     const plot = "/runs/t7/evals_by_data.png";
     vi.mocked(topicApi.get).mockResolvedValue({
@@ -257,7 +243,7 @@ describe("TopicSidePanel", () => {
   });
 
   it("follows the quest tab on screen to its topic's page: summary, where it stands, open quests, History", async () => {
-    const api = mockApi();
+    mockApi();
     vi.mocked(artifactApi.list).mockResolvedValue({
       artifacts: [{ ...ARTIFACT, id: "a1" }],
       total: 7,
@@ -285,9 +271,8 @@ describe("TopicSidePanel", () => {
     expect(within(view).queryByLabelText(/Move q-/)).toBeNull();
     expect(within(view).queryByLabelText("Fix this page")).toBeNull();
     await waitFor(() => expect(within(view).getByText("All 7 in the gallery ›")).toBeInTheDocument());
-
-    fireEvent.click(within(view).getByText("Update now"));
-    expect(api.update).toHaveBeenCalledWith("t7", "l1");
+    // Pages are no longer kept up to date, so there is nothing to ask for.
+    expect(within(view).queryByText("Update now")).toBeNull();
   });
 
   it("shows the topic's open questions on its page, and drops one once it is answered", async () => {
@@ -466,31 +451,18 @@ describe("TopicSidePanel", () => {
     expect(screen.queryByText("The page is being written.")).toBeNull();
   });
 
-  it("shows the Scribe's live status, rename suggestions to answer, and the instructions box", async () => {
-    const api = mockApi();
+  it("shows rename suggestions to answer, and no topic settings", async () => {
+    mockApi();
     vi.spyOn(topicApi, "list").mockResolvedValue(ON);
     const answer = vi.spyOn(topicApi, "answerSuggestion").mockResolvedValue({});
-    const instructions = vi.spyOn(topicApi, "setScribeInstructions").mockResolvedValue({ instructions: "x" });
     render(<TopicSidePanel leaderId="l1" threadKey="main" variant="docked" />);
-    const status = await screen.findByTestId("scribe-status");
-    expect(status).toHaveTextContent("Scribe #3300 · Sorting recent work into topics: 120 of 336 quests");
-    expect(status).toHaveAttribute("data-state", "initializing");
-
-    const suggestions = screen.getByTestId("topic-suggestions");
+    const suggestions = await screen.findByTestId("topic-suggestions");
     expect(suggestions).toHaveTextContent("Rename “T7 run” to “Coding T7”?");
     fireEvent.click(within(suggestions).getByText("Accept"));
     expect(answer).toHaveBeenCalledWith("s1", true);
-
-    // Settings open from the header's gear, as a titled box above the topics, not a list row.
-    expect(screen.queryByTestId("topic-settings")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Topic settings" }));
-    expect(screen.getByTestId("topic-settings")).toHaveTextContent("Topic settings");
-    fireEvent.change(screen.getByLabelText("Instructions for the Scribe"), { target: { value: "One topic per run." } });
-    fireEvent.click(within(screen.getByTestId("scribe-instructions")).getByText("Save"));
-    expect(instructions).toHaveBeenCalledWith("l1", "One topic per run.");
-    expect(screen.getByTestId("topic-settings")).not.toHaveTextContent("Turn topics off");
-    fireEvent.click(within(screen.getByTestId("topic-settings")).getByText("Done"));
-    expect(screen.queryByTestId("topic-settings")).toBeNull();
+    // Pages are no longer kept up to date: nothing to configure, and no Scribe status.
+    expect(screen.queryByRole("button", { name: "Topic settings" })).toBeNull();
+    expect(screen.queryByTestId("scribe-status")).toBeNull();
   });
 
   it("is part of the desktop layout (the side column): open by default, collapsing to a rail naming the topic", async () => {

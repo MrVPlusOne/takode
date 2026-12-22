@@ -6,17 +6,13 @@
  * resume the worker still reaches the leader. A leader note that needs no reply asks for
  * no answer, and the leader knows where the worker stands, so a turn the note started may
  * be quiet even with nothing left to resume the worker.
- *
- * A Scribe (the agent that keeps a leader's topic pages) is quiet by default: its turns need no marker,
- * Takode resumes it with its next request, and a routine turn is dropped rather than
- * held, so the leader hears from it only when it failed, asked, or answered the leader.
  */
 import { extractQuietMarkerFromText } from "../../shared/quiet-turn-marker.js";
 import { HOST_EXEC_MESSAGE_SOURCE } from "../../shared/host-exec.js";
 import { COMMAND_OVERRUN_MESSAGE_SOURCE } from "../../shared/command-overrun.js";
 import { COMMAND_STOPPED_MESSAGE_SOURCE } from "../../shared/command-stopped.js";
 import { LANDING_QUEUE_MESSAGE_SOURCE } from "../../shared/landing-queue.js";
-import { LIBRARY_MESSAGE_SOURCE } from "../../shared/library-topics.js";
+import { ASSISTANT_MESSAGE_SOURCE } from "../../shared/assistant-source.js";
 import { MEMORY_CORRECTION_MESSAGE_SOURCE } from "../../shared/memory-correction.js";
 import { BATCH_MESSAGE_SOURCE } from "../../shared/batches.js";
 import type { ContentBlock, TakodeTurnEndEventData } from "../session-types.js";
@@ -47,17 +43,9 @@ export function resolveQuietTurn(
   session: QuietTurnSession,
   turn: TakodeTurnEndEventData,
   turnStartedAt: number | null,
-  deps: QuietTurnDeps & {
-    /** Whether the session is a leader's Scribe. */
-    isScribe?: (sessionId: string) => boolean;
-  },
+  deps: QuietTurnDeps,
 ): QuietTurnOutcome {
   const inputs = classifyTurnInputs(session);
-  if (deps.isScribe?.(session.id)) {
-    const ignoredReason = quietIgnoredReason(session, turn, turnStartedAt, inputs, { hasResumeSource: () => true });
-    if (ignoredReason) return { quiet_ignored: ignoredReason };
-    return { quiet: { summary: findTurnQuietSummary(session) ?? "Scribe update", silent: true } };
-  }
   const summary = findTurnQuietSummary(session);
   if (summary === null) return {};
   const ignoredReason = quietIgnoredReason(session, turn, turnStartedAt, inputs, deps);
@@ -131,7 +119,7 @@ function askedQuestion(session: QuietTurnSession, turnStartedAt: number | null):
 /**
  * Messages Takode itself sends: system notices, timer firings, `takode exec` command
  * completions and stops, commands running past their notify-after limit, landing-queue and lease
- * outcomes, Scribe requests, memory corrections and batch reports.
+ * outcomes, the assistant's notes, memory corrections and batch reports.
  */
 function isTakodeNoticeSource(agentSource: { sessionId: string } | undefined): boolean {
   if (!agentSource) return false;
@@ -142,7 +130,7 @@ function isTakodeNoticeSource(agentSource: { sessionId: string } | undefined): b
     agentSource.sessionId === COMMAND_OVERRUN_MESSAGE_SOURCE.sessionId ||
     agentSource.sessionId === COMMAND_STOPPED_MESSAGE_SOURCE.sessionId ||
     agentSource.sessionId === LANDING_QUEUE_MESSAGE_SOURCE.sessionId ||
-    agentSource.sessionId === LIBRARY_MESSAGE_SOURCE.sessionId ||
+    agentSource.sessionId === ASSISTANT_MESSAGE_SOURCE.sessionId ||
     agentSource.sessionId === MEMORY_CORRECTION_MESSAGE_SOURCE.sessionId ||
     agentSource.sessionId === BATCH_MESSAGE_SOURCE.sessionId ||
     agentSource.sessionId.startsWith("resource-lease:")

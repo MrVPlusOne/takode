@@ -25,7 +25,7 @@ export function SettingsAssistantOrderSection({ hidden = false }: { hidden?: boo
     <SettingsSubsection title="Needs attention" hidden={hidden}>
       <SettingsToggle
         label="Assistant Order"
-        description="Leaders' Scribes note what each question or result needs from you and its next step, and the attention lists group them: what is due, then Quick, Errands and Think. Counts, colours and alerts stay the same."
+        description="The assistant notes what each question or result needs from you and its next step, and the attention lists read top to bottom: Your turn, To read, Everything else. Counts, colours and alerts stay the same."
         checked={enabled}
         onChange={(next) => void save(next)}
       />

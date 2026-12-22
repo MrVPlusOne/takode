@@ -413,7 +413,7 @@ export interface ThreadRef {
    * continues the conversation `threadKey` names (see `server/thread-join.ts`).
    */
   joinedFrom?: string;
-  /** With `joinedFrom`: the conversation the Scribe had joined that thread onto by mistake before. */
+  /** With `joinedFrom`: the conversation the assistant had joined that thread onto by mistake before. */
   movedFrom?: string;
 }
 
@@ -1734,7 +1734,7 @@ export interface SessionState extends BackendSessionState {
   /** "Your move" marks by thread key, ended ones kept a while; browsers get the open ones through the tab projection. */
   leaderYourMove?: Record<string, import("./bridge/your-move.js").LeaderYourMove>;
   /**
-   * The Scribe's labels and the user's Not now on the leader's open questions (by notification ID)
+   * The assistant's labels and the user's Not now on the leader's open questions (by notification ID)
    * and threads (by conversation key); browsers get them through the tab projection.
    */
   leaderTriage?: Record<string, import("../shared/attention-triage.js").AttentionTriage>;

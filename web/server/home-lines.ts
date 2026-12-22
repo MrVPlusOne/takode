@@ -14,7 +14,7 @@ export interface HomeLine {
   /** When the news it tells is from. */
   at: number;
   /** Where it comes from; `waiting` is the leader's Thread Waiting status. */
-  source: "note" | "debrief" | "answer" | "scribe" | "waiting";
+  source: "note" | "debrief" | "answer" | "assistant" | "waiting";
 }
 
 const MAX_LINE = 160;

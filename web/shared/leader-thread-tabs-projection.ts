@@ -133,10 +133,10 @@ export interface LeaderThreadTabsProjectionValue {
    * threads in this order.
    */
   userInteractionAt?: Record<string, number>;
-  /** Threads whose next step is the user's ("Your move", set by the Scribe), by thread key; snoozed ones too. */
+  /** Threads whose next step is the user's ("Your move", set by the assistant), by thread key; snoozed ones too. */
   yourMove?: Record<string, YourMoveMark>;
   /**
-   * The Scribe's labels and the user's Not now on what waits on the user, by ref: a question's
+   * The assistant's labels and the user's Not now on what waits on the user, by ref: a question's
    * notification ID or a thread's key (`shared/attention-triage.ts`). For the assistant order.
    */
   triage?: Record<string, AttentionTriage>;

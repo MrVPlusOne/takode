@@ -1,4 +1,4 @@
-import { getTopicService } from "./topics.js";
+import { getAssistantService } from "./assistant.js";
 import { normalizeThreadTarget } from "../../shared/thread-routing.js";
 import type { Context, Hono } from "hono";
 import { holdNotificationProceed as holdNotificationProceedController } from "../bridge/session-notification-controller.js";
@@ -280,7 +280,7 @@ export function registerTakodeNotificationInboxRoutes(
 
 /**
  * Reading the last unread answer of a thread the user started settles it (it leaves the Threads
- * menu's Active section; one under no topic goes to the Scribe to be filed). Checks the threads
+ * menu's Active section; the assistant then checks whether it continues an earlier one). Checks the threads
  * of the given notifications, or of all of them.
  */
 function settleReadThreads(
@@ -299,6 +299,6 @@ function settleReadThreads(
       (notification) =>
         notification.threadKey === threadKey && notification.category === "review" && !notification.done,
     );
-    if (!unreadLeft) getTopicService()?.threadRead(session.id, threadKey);
+    if (!unreadLeft) getAssistantService()?.threadRead(session.id, threadKey);
   }
 }

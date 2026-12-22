@@ -5,28 +5,18 @@ import type { CliLauncher } from "./cli-launcher.js";
 import type { WsBridge } from "./ws-bridge.js";
 import { listQuests } from "./quest-store.js";
 import { addSessionSaveListener } from "./artifact-library.js";
-import { archiveLibrarySession, createLibrarySession } from "./library-session-creator.js";
 import { setTopicService } from "./routes/topics.js";
-import { setLeaderQuestionListener, setLeaderUnreadResultListener } from "./bridge/session-notification-controller.js";
-import { reconsiderHeldResults, startResultAlertHold } from "./bridge/result-alert-hold.js";
 import { TopicService, type TopicLeaderInfo, type TopicSessionLike } from "./topic-service.js";
-import { historyMessageText } from "./history-text.js";
 import { TopicStore } from "./topic-store.js";
 import { setTopicViewSource } from "./topic-views.js";
-import { setScribeHooks } from "./scribe-registry.js";
-import { getSettings } from "./settings-manager.js";
 import { machineFor } from "./remote-host/session-machine.js";
-import { LIBRARY_MESSAGE_SOURCE } from "../shared/library-topics.js";
-
-/** Most images of one folder looked at when checking for new ones beside a page's pictures. */
-const MAX_FOLDER_IMAGES = 200;
 
 /** How long a burst of thread changes is gathered into one notice to the browsers. */
 const THREAD_NOTICE_DELAY_MS = 300;
 
 /**
- * Starts the Library's topics: loads the store beside the artifact library, reads saved sessions
- * of leaders, and starts each leader's Scribe (a worker in its herd) when it is first needed.
+ * Starts the Library's topics and the leaders' threads: loads the store beside the artifact library
+ * and reads saved sessions of leaders.
  */
 export async function startLibraryTopics(input: {
   serverId: string;
@@ -45,14 +35,11 @@ export async function startLibraryTopics(input: {
       space: info.memorySessionSpaceSlug ?? launcher.getMemorySessionSpaceSlug(),
       isOrchestrator: info.isOrchestrator === true,
       archived: info.archived === true,
-      ...(info.backendType ? { backendType: info.backendType } : {}),
-      ...(info.hostId ? { hostId: info.hostId } : {}),
     };
   };
-  const leaderCwd = (leader: TopicLeaderInfo) => launcher.getSession(leader.sessionId)?.cwd;
   /** The machine a leader runs on, and how a home-relative path there reads. */
   const leaderMachine = (leaderId: string) => {
-    const hostId = leaderInfo(leaderId)?.hostId;
+    const hostId = launcher.getSession(leaderId)?.hostId || undefined;
     const home = hostId ? launcher.remoteHosts?.links.homeDir(hostId) : homedir();
     return {
       machine: machineFor(hostId),
@@ -67,95 +54,21 @@ export async function startLibraryTopics(input: {
         .listSessions()
         .filter((session) => session.isOrchestrator)
         .flatMap((session) => leaderInfo(session.sessionId) ?? []),
-    sessionNum: (sessionId) => launcher.getSessionNum(sessionId) ?? null,
     listQuests,
-    inject: (sessionId, text) => {
-      const result = wsBridge.injectUserMessage(sessionId, text, { ...LIBRARY_MESSAGE_SOURCE });
-      return result !== "no_session" && result !== "dropped";
-    },
     leaderOf: (sessionId) => {
       const info = launcher.getSession(sessionId);
       if (!info) return undefined;
       return info.isOrchestrator ? sessionId : info.herdedBy;
     },
-    createScribe: async (leader) => {
-      const leaderState = wsBridge.getSession(leader.sessionId)?.state;
-      const backend = scribeBackendFor(leader);
-      const { sessionId } = await createLibrarySession(
-        {
-          backend,
-          // On the leader's machine, in its home folder (the leader's folder if the host's home is unknown).
-          ...(leader.hostId
-            ? { hostId: leader.hostId, cwd: launcher.remoteHosts?.links.homeDir(leader.hostId) ?? leaderCwd(leader) }
-            : { cwd: homedir() }),
-          // Full access without prompts, as a leader's workers usually run; nobody watches a Scribe.
-          ...(backend === "codex"
-            ? { permissionMode: "codex-full-access", askPermission: false }
-            : { permissionMode: "bypassPermissions" }),
-          noAutoName: true,
-          fixedName: "Scribe",
-          ...(leaderState?.treeGroupId ? { treeGroupId: leaderState.treeGroupId } : {}),
-        },
-        { scribeFor: leader.sessionId },
-      );
-      launcher.herdSessions(leader.sessionId, [sessionId], { force: true });
-      return sessionId;
-    },
-    hostOf: (sessionId) => launcher.getSession(sessionId)?.hostId || undefined,
-    isScribeAlive: (sessionId) => {
-      const info = launcher.getSession(sessionId);
-      return !!info && !info.archived;
-    },
-    isScribeBusy: (sessionId) => wsBridge.getSession(sessionId)?.isGenerating === true,
-    isScribeRunning: (sessionId) => {
-      const state = launcher.getSession(sessionId)?.state;
-      return state === "connected" || state === "running";
-    },
-    relaunchScribe: (sessionId) => launcher.relaunch(sessionId),
-    retireScribe: (sessionId) => archiveLibrarySession(sessionId),
-    notifyLeader: (leaderId, text) => {
-      wsBridge.injectUserMessage(leaderId, text, { ...LIBRARY_MESSAGE_SOURCE });
-    },
-    messageText: (sessionNum, index) => {
-      const sessionId = launcher.resolveSessionId(String(sessionNum));
-      const message = sessionId ? wsBridge.getSession(sessionId)?.messageHistory[index] : undefined;
-      return message ? historyMessageText(message) : null;
-    },
     broadcastChanged: () => {},
-    assistantOrder: () => getSettings().assistantOrderEnabled === true,
     // A page's images load from its leader's machine (a remote host's too), so they are checked there.
     fileModifiedAt: async (leaderId, path) => {
       const where = leaderMachine(leaderId);
       return (await where.machine.stat(where.expand(path)))?.mtimeMs ?? null;
     },
-    listImages: async (leaderId, folder) => {
-      const where = leaderMachine(leaderId);
-      const dir = where.expand(folder);
-      const { stdout } = await where.machine.exec("ls -1A", { cwd: dir, timeout: 5000 });
-      const names = stdout
-        .split("\n")
-        .filter((name) => /\.(png|jpe?g|gif|webp|svg)$/i.test(name))
-        .slice(0, MAX_FOLDER_IMAGES);
-      const images = await Promise.all(
-        names.map(async (name) => {
-          const info = await where.machine.stat(`${dir}/${name}`);
-          return info?.isFile ? [{ path: `${folder}/${name}`, mtimeMs: info.mtimeMs }] : [];
-        }),
-      );
-      return images.flat();
-    },
   });
   await service.store.load();
-  setScribeHooks({
-    isScribe: (sessionId) => !!launcher.getSession(sessionId)?.scribeFor,
-    turnEnded: (sessionId, outcome) => {
-      service
-        .scribeTurnEnded(sessionId, outcome)
-        .catch((error) => console.error("[library-topics] Scribe turn end:", error));
-    },
-  });
-  launcher.scribeLeaderName = (leaderId) => input.sessionName(leaderId);
-  // Open Threads menus reload a leader's threads when they change (a Scribe filing one, a rename),
+  // Open Threads menus reload a leader's threads when they change (a join, a rename),
   // instead of on their minute poll. Bursts (the leader's turn writing in a thread) send one notice.
   const threadNotices = new Map<string, ReturnType<typeof setTimeout>>();
   service.store.onThreadChange = (leaderId) => {
@@ -171,13 +84,6 @@ export async function startLibraryTopics(input: {
   setTopicService(service);
   // A thread folded into a quest or another thread no longer waits on its own.
   wsBridge.leaderWaits.threadPartOf = (threadKey) => service.threadPartOf(threadKey);
-  // Every new unread result in a leader's thread: its Scribe rewrites that thread's news line.
-  setLeaderUnreadResultListener((result) => service.resultArrived(result));
-  // Every new question a leader asks the user: its Scribe labels it for the attention list.
-  setLeaderQuestionListener((leaderId) => service.labelNow(leaderId));
-  // With the assistant order on, a new result sounds once its Scribe has labelled it, and not for FYI.
-  startResultAlertHold(() => getSettings().assistantOrderEnabled === true);
-  addSessionSaveListener(reconsiderHeldResults);
   // Topic conversations ask the store which quests a topic holds, live, so a quest moving to
   // another topic moves between their views at once.
   setTopicViewSource({
@@ -214,29 +120,4 @@ export async function startLibraryTopics(input: {
   });
   addSessionSaveListener((sessionId) => service.sessionSaved(sessionId));
   return service;
-}
-
-/**
- * Archives Scribes left running for a leader that is archived or gone: a Scribe is archived with
- * its leader, but one could outlive it before that (or start again as the leader was archived).
- */
-export async function archiveScribesOfArchivedLeaders(launcher: CliLauncher): Promise<void> {
-  for (const session of launcher.listSessions()) {
-    if (!session.scribeFor || session.archived) continue;
-    const leader = launcher.getSession(session.scribeFor);
-    if (leader && !leader.archived) continue;
-    await archiveLibrarySession(session.sessionId).catch((error) =>
-      console.error(`[library-topics] Could not archive Scribe ${session.sessionId} of an archived leader:`, error),
-    );
-  }
-}
-
-/**
- * The Scribe's backend: the leader's own unless Settings name one. Antigravity leaders get a
- * Claude Scribe, because Antigravity compacts by its own rules and ignores the Scribe context limit.
- */
-function scribeBackendFor(leader: TopicLeaderInfo): "claude" | "codex" {
-  const setting = getSettings().scribeBackend ?? "leader";
-  if (setting !== "leader") return setting;
-  return leader.backendType === "codex" ? "codex" : "claude";
 }

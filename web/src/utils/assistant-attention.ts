@@ -23,7 +23,7 @@ import {
 /**
  * The attention queue in the assistant order (`shared/attention-order.ts`): the same items as
  * today's order (`buildNextAttentionQueue`), each place in its lane by what the board knows and the
- * leaders' Scribe labels, a thread's items kept together in reading order. Counts, colours and alerts don't change:
+ * the assistant's labels, a thread's items kept together in reading order. Counts, colours and alerts don't change:
  * they come from today's queue.
  */
 export interface AssistantAttention {
@@ -41,7 +41,7 @@ export interface AssistantPlace {
   notNowCount?: number;
   /** In Later until this time (a timed Later), then back in its place. */
   laterUntil?: number;
-  /** A new question its Scribe has not labelled yet: its row says Sorting. */
+  /** A new question the assistant has not labelled yet: its row says Sorting. */
   sorting?: boolean;
   /** A quest or session waits on it. */
   paused?: boolean;
@@ -114,7 +114,7 @@ export function assistantAttentionOrder(
     });
   }
   const facts = new Map(
-    [...placeInfo].map(([key, info]) => [key, attentionPlaceFacts({ key, ...info, noScribe: !info.ref })]),
+    [...placeInfo].map(([key, info]) => [key, attentionPlaceFacts({ key, ...info, noAssistant: !info.ref })]),
   );
   const ordered = orderAttentionPlaces([...facts.values()], now);
   const places = new Map<string, AssistantPlace>();

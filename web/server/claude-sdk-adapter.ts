@@ -337,7 +337,7 @@ export class ClaudeSdkAdapter
     return this.connected;
   }
 
-  /** The auto-compact window the process was launched with (a Scribe's context limit), if any. */
+  /** The auto-compact window the process was launched with (the assistant's context limit), if any. */
   get autoCompactWindow(): number | undefined {
     return this.options.autoCompactWindow;
   }

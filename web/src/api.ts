@@ -682,7 +682,7 @@ export interface AppSettings {
   pushoverEventFilters?: PushoverEventFilters;
   /** Follow-up phone reminders for questions left waiting. */
   needsInputReminders?: NeedsInputReminderSettings;
-  /** The assistant order of Needs attention, with the Scribes' labels behind it; missing on older servers. */
+  /** The assistant order of Needs attention, with the assistant's labels behind it; missing on older servers. */
   assistantOrderEnabled?: boolean;
   pushoverDelaySeconds: number;
   pushoverBaseUrl: string;
@@ -716,10 +716,12 @@ export interface AppSettings {
   shortcutSettings?: ShortcutSettings;
   sessionDefaults: SessionDefaultsSettings;
   workerSlotLimits: WorkerSlotLimits;
-  /** Backend of leaders' Scribes: the leader's own, or a fixed one. */
-  scribeBackend?: "leader" | "claude" | "codex";
-  /** Context limit of leaders' Scribes in tokens: their conversations compact before passing it. */
-  scribeContextLimitTokens?: number;
+  /** Backend the assistant runs on. */
+  assistantBackend?: "claude" | "codex";
+  /** Context limit of the assistant in tokens: its conversation compacts before passing it. */
+  assistantContextLimitTokens?: number;
+  /** The user's lasting instructions for the assistant (saved through the assistant's own API). */
+  assistantInstructions?: string;
   restartSupported: boolean;
   logFile?: string | null;
   claudeDefaultModel?: string;
@@ -1390,8 +1392,8 @@ export const api = {
     shortcutSettings?: ShortcutSettings;
     sessionDefaults?: SessionDefaultsSettings;
     workerSlotLimits?: Partial<WorkerSlotLimits>;
-    scribeBackend?: "leader" | "claude" | "codex";
-    scribeContextLimitTokens?: number;
+    assistantBackend?: "claude" | "codex";
+    assistantContextLimitTokens?: number;
   }) => put<AppSettings>("/settings", data),
   updateLeaderProfilePortrait: (sessionId: string, portraitId: string) =>
     put<{

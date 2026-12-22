@@ -17,6 +17,7 @@ import {
 } from "../bridge/your-move.js";
 import type { RouteContext } from "./context.js";
 import { getTopicService } from "./topics.js";
+import { getAssistantService } from "./assistant.js";
 import * as sessionNames from "../session-names.js";
 
 const MAX_SNOOZE_MS = 30 * 24 * 60 * 60 * 1000;
@@ -25,7 +26,7 @@ const MAX_SNOOZE_MS = 30 * 24 * 60 * 60 * 1000;
  * The user's side of "Your move" marks (`shared/your-move.ts`): Dismiss and Remind me later from a
  * browser; agents clearing a mark (on the user's word or clear evidence), noting that one looks done,
  * or restoring one; and the list of open marks across leaders (`takode your-move`, read by the daily
- * briefing). The Scribe sets and clears marks through
+ * briefing). The assistant sets and clears marks through
  * `/scribe/your-move` in the topic routes.
  */
 export function registerYourMoveRoutes(api: Hono, ctx: RouteContext) {
@@ -147,10 +148,10 @@ export function registerYourMoveRoutes(api: Hono, ctx: RouteContext) {
       if (error instanceof YourMoveError) return c.json({ error: error.message }, 400);
       throw error;
     }
-    // The leader hears of another agent's clear; its own Scribe's clears are routine and cost it nothing.
-    const ownScribe = getTopicService()?.store.scribeSession(owner.id);
-    if (mark && auth.callerId !== owner.id && auth.callerId !== ownScribe) {
-      getTopicService()?.noteYourMoveCleared(owner.id, {
+    // The leader hears of another agent's clear; the assistant's clears are routine and cost it nothing.
+    const assistant = getAssistantService();
+    if (mark && auth.callerId !== owner.id && !assistant?.isAssistant(auth.callerId)) {
+      assistant?.noteYourMoveCleared(owner.id, {
         thread: address,
         title: threadTitle(owner, key),
         note: mark.note,

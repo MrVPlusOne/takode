@@ -1,11 +1,11 @@
 /**
  * Creates sessions the way the session API does (default model, backend program, tree group and
- * memory space), for server features that start their own agent, such as the Library's Scribes.
+ * memory space), for server features that start their own agent, such as the assistant.
  * Registered by the sessions routes, which own session preparation.
  */
 export type LibrarySessionCreator = (
   body: Record<string, unknown>,
-  internal?: { scribeFor?: string; batchItem?: import("./batch-item-instructions.js").BatchItemLink },
+  internal?: { assistant?: boolean; batchItem?: import("./batch-item-instructions.js").BatchItemLink },
 ) => Promise<{ sessionId: string }>;
 
 let creator: LibrarySessionCreator | null = null;

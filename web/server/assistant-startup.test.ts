@@ -1,0 +1,98 @@
+import { homedir } from "node:os";
+import { afterEach, describe, expect, it } from "vitest";
+import type { CliLauncher } from "./cli-launcher.js";
+import type { WsBridge } from "./ws-bridge.js";
+import { setLibrarySessionArchiver, setLibrarySessionCreator } from "./library-session-creator.js";
+import { retireScribes, startAssistant } from "./assistant-startup.js";
+import { TopicStore } from "./topic-store.js";
+import type { TopicService } from "./topic-service.js";
+import { _resetForTest, updateSettings } from "./settings-manager.js";
+import { setAssistantService } from "./routes/assistant.js";
+
+/**
+ * The assistant starts here, in this machine's home, at low reasoning effort on the backend Settings
+ * name, with the first news it gets; the leaders' Scribes still running are archived at server start.
+ * Runs under the test suite's disposable HOME, so the stores it loads are empty.
+ */
+
+afterEach(() => {
+  setAssistantService(null);
+  _resetForTest();
+});
+
+describe("startAssistant", () => {
+  async function assistantBody() {
+    const bodies: Array<{ body: Record<string, unknown>; internal: unknown }> = [];
+    setLibrarySessionCreator(async (body, internal) => {
+      bodies.push({ body, internal });
+      return { sessionId: `assistant-${bodies.length}` };
+    });
+    const sessions = new Map<string, Record<string, unknown>>([
+      ["leader", { sessionId: "leader", isOrchestrator: true, backendType: "codex", hostId: "laptop" }],
+    ]);
+    const launcher = {
+      getSession: (id: string) => sessions.get(id),
+      getSessionNum: () => 7,
+      listSessions: () => [...sessions.values()],
+    } as unknown as CliLauncher;
+    const wsBridge = {
+      getSession: (id: string) => (id === "leader" ? { id, messageHistory: [], state: {} } : undefined),
+      injectUserMessage: () => "sent",
+    } as unknown as WsBridge;
+    const threads = new TopicStore(`${homedir()}/assistant-startup-test-${Math.random().toString(36).slice(2)}`);
+    await threads.load();
+    const service = await startAssistant({
+      serverId: `assistant-test-${Math.random().toString(36).slice(2)}`,
+      wsBridge,
+      launcher,
+      topics: { store: threads } as unknown as TopicService,
+      sessionName: () => "Leader",
+    });
+    // New instructions go at once, and start the assistant to hear them.
+    service.store.setInstructions("Keep my list short.");
+    await service.deliver();
+    return bodies;
+  }
+
+  it("starts the assistant here at low effort, whatever machine or backend the leaders use", async () => {
+    const [created] = await assistantBody();
+    expect(created!.internal).toEqual({ assistant: true });
+    expect(created!.body).toMatchObject({
+      backend: "claude",
+      claudeReasoningEffort: "low",
+      cwd: homedir(),
+      fixedName: "Assistant",
+      permissionMode: "bypassPermissions",
+    });
+    expect(created!.body).not.toHaveProperty("hostId");
+  });
+
+  it("runs on Codex when Settings name it", async () => {
+    updateSettings({ assistantBackend: "codex" });
+    const [created] = await assistantBody();
+    expect(created!.body).toMatchObject({
+      backend: "codex",
+      codexReasoningEffort: "low",
+      permissionMode: "codex-full-access",
+    });
+  });
+});
+
+describe("retireScribes", () => {
+  it("archives every leader's Scribe still running, and nothing else", async () => {
+    const archived: string[] = [];
+    setLibrarySessionArchiver(async (sessionId) => {
+      archived.push(sessionId);
+    });
+    const sessions = [
+      { sessionId: "active-leader", isOrchestrator: true },
+      { sessionId: "scribe-of-active", scribeFor: "active-leader" },
+      { sessionId: "scribe-of-deleted", scribeFor: "deleted-leader" },
+      { sessionId: "old-scribe", scribeFor: "active-leader", archived: true },
+      { sessionId: "worker", herdedBy: "active-leader" },
+      { sessionId: "assistant-1", assistant: true },
+    ];
+    await retireScribes({ listSessions: () => sessions } as unknown as CliLauncher);
+    expect(archived).toEqual(["scribe-of-active", "scribe-of-deleted"]);
+  });
+});

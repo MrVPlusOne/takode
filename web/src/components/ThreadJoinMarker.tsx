@@ -5,8 +5,8 @@ import { useThreadPlace } from "./side-column/thread-names.js";
 
 /**
  * The marker in a leader's thread `threadKey` where the messages of `joinedFrom`, a thread the
- * Scribe joined onto it, begin. Undo makes `joinedFrom` a thread of its own again. `movedFrom`: the
- * Scribe had joined it onto that conversation by mistake and moved it here.
+ * assistant joined onto it, begin. Undo makes `joinedFrom` a thread of its own again. `movedFrom`: the
+ * assistant had joined it onto that conversation by mistake and moved it here.
  */
 export function JoinedThreadMarker({
   sessionId,
@@ -42,19 +42,19 @@ export function JoinedThreadMarker({
 }
 
 /**
- * Where a thread the Scribe joined onto the conversation it continues begins: the earlier
+ * Where a thread the assistant joined onto the conversation it continues begins: the earlier
  * conversation's messages sit above, this thread's below. The line names the earlier one and who
  * joined them, with Undo for a wrong join.
  */
 export function ThreadJoinMarker({
   earlierName,
-  joinedBy = "the Scribe",
+  joinedBy = "the assistant",
   movedFromName,
   onUndo,
 }: {
   earlierName: string;
   joinedBy?: string;
-  /** The conversation the Scribe had joined it onto by mistake, before moving it here. */
+  /** The conversation the assistant had joined it onto by mistake, before moving it here. */
   movedFromName?: string;
   onUndo?: () => void;
 }) {

@@ -17,7 +17,7 @@ answer, a reminder that came due), blocked (work paused on it, a person or agent
 waiting), then ordinary next steps. To read: results that unblock nothing, and
 new results still waiting for their label. Everything else: Later (put off with
 Not now), Waiting on agents (the next step waits on work still running) and FYI
-(results that ask nothing). One line per place: what it is, where, the Scribe's
+(results that ask nothing). One line per place: what it is, where, the assistant's
 label and next step, how long it has waited, whether work is paused on it, and
 how often the user put it off.
 Only while the assistant order is on (Settings > Notifications).
@@ -41,7 +41,7 @@ server's time zone) it stays until then, then goes back to its place in the list
 and the phone is told, like Later > Remind me later. Nothing is marked read.
 --leader defaults to the calling leader.
 
-Scribes label places with \`takode scribe triage\`; list changes nothing.`;
+The assistant labels places with \`takode assistant triage\`; list changes nothing.`;
 
 /** `takode attention list` and `takode attention later`. */
 export async function handleAttention(base: string, args: string[]): Promise<void> {

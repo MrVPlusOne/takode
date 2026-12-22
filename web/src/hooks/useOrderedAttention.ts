@@ -9,7 +9,7 @@ import { attentionPlaceKey, type NextAttentionItem } from "../utils/next-attenti
 import { recordUiLogEvent } from "../utils/ui-log-sink.js";
 import type { AttentionNavigator } from "./useAttentionNavigator.js";
 
-/** Today's order (sections by kind) or the assistant order (lanes from the Scribes' labels). */
+/** Today's order (sections by kind) or the assistant order (lanes from the assistant's labels). */
 export type AttentionOrderMode = "by-type" | "assistant";
 
 const NO_ORDER: AssistantAttention = { queue: [], places: new Map() };

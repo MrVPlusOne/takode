@@ -43,7 +43,7 @@ export interface ThreadPlace {
 /**
  * Names the conversation of a leader's thread key without ever showing the raw `topic:<handle>`
  * address: Main, a quest's title, a thread's or a topic's name ("Thread" until known). A thread
- * the Scribe joined onto an earlier one, or that became a quest's thread, is named and opened as
+ * the assistant joined onto an earlier one, or that became a quest's thread, is named and opened as
  * that conversation, where its messages are read now.
  */
 export function useThreadPlace(leaderId: string, threadKey: string): ThreadPlace {

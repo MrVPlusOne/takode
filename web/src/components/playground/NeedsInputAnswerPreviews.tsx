@@ -197,8 +197,8 @@ export function PlaygroundNeedsInputAdditionalCommentsPreview() {
           },
           { prompt: "How should you start a thread?", suggestedAnswers: ["Menu + Ask in new thread"] },
           {
-            prompt: "Should the Scribe file a settled thread?",
-            suggestedAnswers: ["Scribe files it", "No auto filing"],
+            prompt: "Should the assistant join a settled thread?",
+            suggestedAnswers: ["Join it", "Keep it apart"],
           },
         ],
         done: false,
@@ -219,7 +219,7 @@ export function PlaygroundNeedsInputAdditionalCommentsPreview() {
           {
             "q-0": "Looks right",
             "q-1": "Menu + Ask in new thread",
-            "q-2": "Scribe files it",
+            "q-2": "Join it",
             [ADDITIONAL_COMMENTS_KEY]: "Also show the thread count on the menu button.",
           },
         ],

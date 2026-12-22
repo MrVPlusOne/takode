@@ -186,8 +186,8 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildOrchestratorSystemPrompt, createRoutes } from "./routes.js";
 import { _resetModelCache } from "./routes/system.js";
-import { setTopicService } from "./routes/topics.js";
-import type { TopicService } from "./topic-service.js";
+import { setAssistantService } from "./routes/assistant.js";
+import type { AssistantService } from "./assistant-service.js";
 import { trafficStats } from "./traffic-stats.js";
 import { _resetServerLoggerForTest, createLogger, initServerLogger } from "./server-logger.js";
 import * as serverLoggerModule from "./server-logger.js";
@@ -523,30 +523,30 @@ beforeEach(() => {
   vi.spyOn(containerManager, "reseedGitAuth").mockImplementation(() => {});
 });
 
-describe("PUT /api/settings: Scribes and the assistant order", () => {
-  it("saves which backend Scribes run on and rejects unknown ones", async () => {
+describe("PUT /api/settings: the assistant and the assistant order", () => {
+  it("saves which backend the assistant runs on and rejects unknown ones", async () => {
     const res = await app.request("/api/settings", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ scribeBackend: "codex" }),
+      body: JSON.stringify({ assistantBackend: "codex" }),
     });
     expect(res.status).toBe(200);
-    expect(settingsManager.updateSettings).toHaveBeenCalledWith(expect.objectContaining({ scribeBackend: "codex" }));
+    expect(settingsManager.updateSettings).toHaveBeenCalledWith(expect.objectContaining({ assistantBackend: "codex" }));
     const bad = await app.request("/api/settings", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ scribeBackend: "gemini" }),
+      body: JSON.stringify({ assistantBackend: "leader" }),
     });
     expect(bad.status).toBe(400);
   });
 
-  it("turns the assistant order on for every browser and restarts Scribes to add their labelling", async () => {
-    // One setting turns on both the Scribes' labelling (part of their brief, read at start) and the
-    // lists' order: running Scribes restart, are woken to label what already waits, and every
+  it("turns the assistant order on for every browser and restarts the assistant to add its labelling", async () => {
+    // One setting turns on both the assistant's labelling (part of its brief, read at start) and the
+    // lists' order: the running assistant restarts, is woken to label what already waits, and every
     // browser hears the change.
-    const restartScribes = vi.fn(async () => {});
+    const restart = vi.fn(async () => {});
     const labelBacklog = vi.fn();
-    setTopicService({ restartScribes, labelBacklog } as unknown as TopicService);
+    setAssistantService({ restart, labelBacklog } as unknown as AssistantService);
     const update = vi.mocked(settingsManager.updateSettings);
     const saved = update.getMockImplementation()!;
     update.mockImplementationOnce((patch) => ({ ...saved(patch), assistantOrderEnabled: true }));
@@ -558,10 +558,10 @@ describe("PUT /api/settings: Scribes and the assistant order", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ assistantOrderEnabled: true });
     expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ assistantOrderEnabled: true }));
-    expect(restartScribes).toHaveBeenCalledTimes(1);
+    expect(restart).toHaveBeenCalledTimes(1);
     expect(labelBacklog).toHaveBeenCalledTimes(1);
     expect(bridge.broadcastGlobal).toHaveBeenCalledWith({ type: "settings_updated", assistantOrderEnabled: true });
-    setTopicService(null);
+    setAssistantService(null);
 
     const bad = await app.request("/api/settings", {
       method: "PUT",
@@ -571,42 +571,42 @@ describe("PUT /api/settings: Scribes and the assistant order", () => {
     expect(bad.status).toBe(400);
   });
 
-  it("saves the Scribe context limit, restarts running Scribes when it changes, and rejects one out of range", async () => {
-    // Scribes keep running instead of being replaced; this limit is what bounds their cost. Backends
-    // read it only at start, so a change restarts the running Scribes; the same value does not.
-    const restartScribes = vi.fn(async () => {});
-    setTopicService({ restartScribes } as unknown as TopicService);
+  it("saves the assistant context limit, restarts the assistant when it changes, and rejects one out of range", async () => {
+    // The assistant keeps running; this limit is what bounds its cost. Backends read it only at
+    // start, so a change restarts the running assistant; the same value does not.
+    const restart = vi.fn(async () => {});
+    setAssistantService({ restart } as unknown as AssistantService);
     const update = vi.mocked(settingsManager.updateSettings);
     const saved = update.getMockImplementation()!;
     update.mockImplementationOnce((patch) => ({
       ...saved(patch),
-      scribeContextLimitTokens: patch.scribeContextLimitTokens,
+      assistantContextLimitTokens: patch.assistantContextLimitTokens,
     }));
     const res = await app.request("/api/settings", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ scribeContextLimitTokens: 128_000 }),
+      body: JSON.stringify({ assistantContextLimitTokens: 128_000 }),
     });
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ scribeContextLimitTokens: 128_000 });
-    expect(restartScribes).toHaveBeenCalledTimes(1);
+    expect(await res.json()).toMatchObject({ assistantContextLimitTokens: 128_000 });
+    expect(restart).toHaveBeenCalledTimes(1);
 
     // The mocked saved settings hold the default, so saving the default again changes nothing.
-    update.mockImplementationOnce((patch) => ({ ...saved(patch), scribeContextLimitTokens: 256_000 }));
+    update.mockImplementationOnce((patch) => ({ ...saved(patch), assistantContextLimitTokens: 256_000 }));
     const same = await app.request("/api/settings", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ scribeContextLimitTokens: 256_000 }),
+      body: JSON.stringify({ assistantContextLimitTokens: 256_000 }),
     });
     expect(same.status).toBe(200);
-    expect(restartScribes).toHaveBeenCalledTimes(1);
-    setTopicService(null);
+    expect(restart).toHaveBeenCalledTimes(1);
+    setAssistantService(null);
 
-    for (const scribeContextLimitTokens of [50_000, 2_000_000, 256_000.5, "256K"]) {
+    for (const assistantContextLimitTokens of [50_000, 2_000_000, 256_000.5, "256K"]) {
       const bad = await app.request("/api/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scribeContextLimitTokens }),
+        body: JSON.stringify({ assistantContextLimitTokens }),
       });
       expect(bad.status).toBe(400);
     }

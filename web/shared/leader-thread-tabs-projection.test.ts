@@ -399,7 +399,7 @@ describe("leader thread tabs projection wire contract", () => {
   });
 
   it("carries Your move marks, for plain threads too, and their changes in a patch", () => {
-    // The Scribe marking a thread, Done, a snooze: each changes only the marks, and browsers must
+    // The assistant marking a thread, Done, a snooze: each changes only the marks, and browsers must
     // still hear of it. Plain threads (`topic:<handle>`) carry marks like quests do.
     const previous = value();
     const marks = {

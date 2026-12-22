@@ -36,7 +36,7 @@ export function GlossaryPage() {
   );
 }
 
-/** You talk to a leader; it files quests and hands them to workers; its Scribe keeps things tidy. */
+/** You talk to a leader; it files quests and hands them to workers; the assistant keeps your list in order. */
 function HowItFits() {
   return (
     <div
@@ -56,8 +56,8 @@ function HowItFits() {
       <Box title="Workers" text="Ordinary sessions doing one quest each, in their own worktree." />
       <div className="sm:col-span-7">
         <Box
-          title="Scribe"
-          text="Beside each leader: names threads, files them under topics, writes Home's news lines."
+          title="Assistant"
+          text="Across all leaders: names threads, writes each one's news line, sorts what needs you, reminds leaders."
           tone="muted"
         />
       </div>

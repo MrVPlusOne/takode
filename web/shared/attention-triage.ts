@@ -1,7 +1,7 @@
 import { isBoundedString, isNonNegativeNumber } from "./synced-projection-codec.js";
 
 /**
- * What an item waiting on the user needs from them, as their leader's Scribe judges it: the
+ * What an item waiting on the user needs from them, as the assistant judges it: the
  * assistant order of the Needs attention list sorts by it (`attention-order.ts`). A label only ever
  * changes the order of that list: it never alerts, counts or answers anything.
  *
@@ -15,12 +15,12 @@ export interface AttentionLabel {
   waits: AttentionWaits;
   /** The latest moment acting still helps, only when the text states or clearly implies one. */
   by?: number;
-  /** The smallest honest next step, as the Scribe would say it to the user. */
+  /** The smallest honest next step, as the assistant would say it to the user. */
   step: string;
-  /** When the Scribe gave it. */
+  /** When the assistant gave it. */
   at: number;
   /**
-   * For a thread: the newest result it covers (when the Scribe's message was sent). A thread result
+   * For a thread: the newest result it covers (when the assistant's message was sent). A thread result
    * newer than this has not been judged yet, so the thread sorts as new until its next label.
    */
   through?: number;
@@ -54,7 +54,7 @@ export interface AttentionTriage {
   seenAt?: number;
   /** The last Not now: the item is in Later until something new arrives in it or it is brought back. */
   notNowAt?: number;
-  /** How often the user put it off: twice tells the Scribe its label may be wrong. */
+  /** How often the user put it off: twice tells the assistant its label may be wrong. */
   notNowCount?: number;
   /** The Not now before the last one, which Undo restores. */
   notNowBeforeAt?: number;
@@ -127,7 +127,7 @@ export function attentionTriageMapsEqual(
   return JSON.stringify(left ?? {}) === JSON.stringify(right ?? {});
 }
 
-/** One line of `takode scribe triage`: `<ref> | <effort> | <waits> | <by or -> | <step>`. */
+/** One line of `takode assistant triage`: `<ref> | <effort> | <waits> | <by or -> | <step>`. */
 export interface AttentionTriageLine {
   ref: string;
   effort: AttentionEffort;

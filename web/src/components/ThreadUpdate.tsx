@@ -2,7 +2,7 @@
  * A thread is named by one stable title: its quest's title, else the thread's name. After it comes
  * its update, marked as one: a short line of what its newest result is about, so a glance says
  * what the user will find there (Jiayi, Nov 3: a reopened quest's round title as a second title
- * read as two similar names). The update is the thread's news line (the Scribe's, else a stand-in),
+ * read as two similar names). The update is the thread's news line (the assistant's, else a stand-in),
  * or the leader's newer Waiting words for the thread.
  */
 import type { ReactNode } from "react";

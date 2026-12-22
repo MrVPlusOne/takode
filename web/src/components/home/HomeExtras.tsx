@@ -1,6 +1,6 @@
 /**
  * What a leader's Home and the Threads list add to their rows: a line of news under each row (the
- * Scribe's, or a stand-in from what agents wrote), and Home's list by topic (with each topic's "where
+ * assistant's, or a stand-in from what agents wrote), and Home's list by topic (with each topic's "where
  * it stands") as an alternative to its plain order.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -26,7 +26,7 @@ export const useHomeLinesCache = create<{ byLeader: Record<string, Record<string
 
 /**
  * A line of news per thread of several leaders at once (Home's lines, for the sessions panel's
- * Threads view): the Scribe's line when written, else a stand-in from what agents wrote, or the
+ * Threads view): the assistant's line when written, else a stand-in from what agents wrote, or the
  * leader's newer Waiting words for the thread. The lines last loaded show at once; each leader's load
  * again on mount, every minute after and when this browser hears the leader's thread statuses
  * change; nothing loads while `active` is false.

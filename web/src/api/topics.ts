@@ -27,7 +27,7 @@ async function request<T>(
 
 const topicPath = (id: string) => `/topics/${encodeURIComponent(id)}`;
 
-/** The Library's topics and Scribe API (see `server/routes/topics.ts`). */
+/** The Library's topics and threads API (see `server/routes/topics.ts`). */
 export const topicApi = {
   /** A space's topics, or with `leader` the topics holding that leader's quests. */
   list: (space: string, leader?: string | null) =>
@@ -57,7 +57,7 @@ export const topicApi = {
   /** A leader's threads, newest activity first. */
   threads: (leader: string) =>
     request<{ threads: ThreadSummary[] }>(`/topics/threads?leader=${encodeURIComponent(leader)}`),
-  /** Undoes the Scribe's join of a thread onto an earlier conversation: it is its own thread again. */
+  /** Undoes the assistant's join of a thread onto an earlier conversation: it is its own thread again. */
   unjoinThread: (leader: string, thread: string) =>
     request<{ thread: ThreadSummary }>("/topics/threads/unjoin", { method: "POST", body: { leader, thread } }),
   /** Removes a thread whose first message never arrived. */
@@ -72,26 +72,11 @@ export const topicApi = {
     request<unknown>("/topics/changes/dismiss", { method: "POST", body: { ids: changeIds } }),
   undo: (changeId: string) =>
     request<unknown>(`/topics/changes/${encodeURIComponent(changeId)}/undo`, { method: "POST", body: {} }),
-  /** Asks the Scribe of the leader whose panel this is to update the page now. */
-  updateNow: (id: string, leader?: string | null) =>
-    request<{ result: string }>(`${topicPath(id)}/update`, { method: "POST", body: leader ? { leader } : {} }),
-  /** The user's lasting requests for a topic's page; the panel's leader's Scribe hears about them. */
+  /** The user's lasting requests for a topic's page. */
   setPageRequests: (id: string, text: string, leader: string) =>
     request<{ instructions: string }>(`${topicPath(id)}/instructions`, { method: "POST", body: { text, leader } }),
   answerSuggestion: (suggestionId: string, accept: boolean) =>
     request<unknown>(`/topics/suggestions/${encodeURIComponent(suggestionId)}`, { method: "POST", body: { accept } }),
-  /** The user's instructions for all of a leader's topics. */
-  setScribeInstructions: (leaderSessionId: string, text: string) =>
-    request<{ instructions: string }>(`/scribe/${encodeURIComponent(leaderSessionId)}/instructions`, {
-      method: "POST",
-      body: { text },
-    }),
-  /** Pauses or resumes a leader's Scribe. */
-  setScribePaused: (leaderSessionId: string, paused: boolean) =>
-    request<{ paused: boolean }>(`/scribe/${encodeURIComponent(leaderSessionId)}/pause`, {
-      method: "POST",
-      body: { paused },
-    }),
   questMap: (leaderSessionId: string, questIds: readonly string[]) =>
     request<QuestTopicsResponse>(
       `/topics/quest-map?leader=${encodeURIComponent(leaderSessionId)}&quests=${encodeURIComponent(questIds.join(","))}`,

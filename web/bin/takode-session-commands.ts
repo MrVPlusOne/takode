@@ -94,6 +94,8 @@ export async function handleList(base: string, args: string[]): Promise<void> {
     /** Set on leader rows: how many workers the leader may keep in its herd. */
     workerSlotLimit?: number;
     isAssistant?: boolean;
+    /** The assistant that keeps the Threads list in order (not the legacy assistant mode, `isAssistant`). */
+    assistant?: boolean;
     cliConnected?: boolean;
     lastMessagePreview?: string;
     gitBranch?: string;
@@ -167,12 +169,11 @@ export async function handleList(base: string, args: string[]): Promise<void> {
     filtered.map((s) => s.hostId),
   );
   const shownReviewerCount = filtered.filter((s) => s.reviewerOf !== undefined).length;
-  const shownScribeCount = filtered.filter((s) => s.scribeFor).length;
-  const shownWorkerCount = filtered.length - shownReviewerCount - shownScribeCount;
+  const shownAssistantCount = filtered.filter((s) => s.assistant).length;
+  const shownWorkerCount = filtered.length - shownReviewerCount - shownAssistantCount;
   const activeHerdWorkerCount =
     isOrchestrator && mySessionId
-      ? sessions.filter((s) => !s.archived && s.herdedBy === mySessionId && s.reviewerOf === undefined && !s.scribeFor)
-          .length
+      ? sessions.filter((s) => !s.archived && s.herdedBy === mySessionId && s.reviewerOf === undefined).length
       : null;
 
   // Group sessions by project (repo root or cwd).
@@ -244,11 +245,11 @@ export async function handleList(base: string, args: string[]): Promise<void> {
   }
 
   console.log(
-    `${total} session(s) shown (${shownWorkerCount} worker${shownWorkerCount === 1 ? "" : "s"}, ${shownReviewerCount} reviewer${shownReviewerCount === 1 ? "" : "s"}${shownScribeCount ? `, ${shownScribeCount} scribe${shownScribeCount === 1 ? "" : "s"}` : ""})${filterHint}`,
+    `${total} session(s) shown (${shownWorkerCount} worker${shownWorkerCount === 1 ? "" : "s"}, ${shownReviewerCount} reviewer${shownReviewerCount === 1 ? "" : "s"}${shownAssistantCount ? `, the assistant` : ""})${filterHint}`,
   );
   if (activeHerdWorkerCount !== null) {
     console.log(
-      `Worker slots used: ${activeHerdWorkerCount}/${mySelf?.workerSlotLimit}. Reviewers and Scribes do not use worker slots, and archiving them will not free worker-slot capacity.`,
+      `Worker slots used: ${activeHerdWorkerCount}/${mySelf?.workerSlotLimit}. Reviewers do not use worker slots, and archiving them will not free worker-slot capacity.`,
     );
   }
   console.log(
@@ -297,7 +298,7 @@ export function printSessionLine(
     isAssistant?: boolean;
     herdedBy?: string;
     reviewerOf?: number;
-    scribeFor?: string;
+    assistant?: boolean;
     model?: string;
     backendType?: string;
     cwd?: string;
@@ -338,8 +339,8 @@ export function printSessionLine(
     ? " [leader]"
     : s.reviewerOf !== undefined
       ? " [reviewer]"
-      : s.scribeFor
-        ? " [scribe: keeps topic pages, not for quest work]"
+      : s.assistant
+        ? " [assistant: keeps the Threads list in order, not for quest work]"
         : "";
   const herd = s.herdedBy ? " [herd]" : "";
   // Backend type tag: only show for codex (sdk is implied by session details)
@@ -618,7 +619,8 @@ function printSessionInfo(data: TakodeSessionInfo, hosts: Map<string, HostSummar
   // ── Roles ──
   const roles: string[] = [];
   if (data.isOrchestrator) roles.push("orchestrator");
-  if (data.isAssistant) roles.push("assistant");
+  if (data.isAssistant) roles.push("assistant mode");
+  if (data.assistant) roles.push("assistant");
   if (data.herdedBy) roles.push(`herded`);
   if (roles.length > 0) console.log(`  Roles          ${roles.join(", ")}`);
   if (data.herdedBy) console.log(`  Herded By      ${formatInlineText(data.herdedBy)}`);

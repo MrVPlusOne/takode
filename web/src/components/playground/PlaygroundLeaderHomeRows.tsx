@@ -121,7 +121,7 @@ const ROWS: PreviewRow[] = [
   {
     row: row(
       "q-3671",
-      "Scribe label latency",
+      "Assistant label latency",
       { group: "in-progress", counts: { permission: 0, unread: 1, running: 1 } },
       3,
     ),

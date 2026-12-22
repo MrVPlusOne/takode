@@ -10,22 +10,22 @@ export const YOUR_MOVE_HELP = `Usage: takode your-move [--older-than <duration>]
 
 Threads whose next step is the user's ("Your move"), across every leader: a result
 the user asked for arrived (research, a brainstorm, an investigation they wanted in
-order to decide or continue), and they still have to read it and respond. Each
-leader's Scribe sets these marks; they end when the user replies there, comments on
-the result or taps Dismiss, or when a mark is cleared (below). Oldest first, one line
-each with the Scribe's note and a link to the result.
+order to decide or continue), and they still have to read it and respond. The
+assistant sets these marks; they end when the user replies there, comments on the
+result or taps Dismiss, or when a mark is cleared (below). Oldest first, one line
+each with the assistant's note and a link to the result.
 
   --older-than 1d   Only marks set at least this long ago (m, h or d)
   --json            Machine-readable entries
 
 clear: the step is settled, so clear its mark, on any leader's thread. Any agent may
 when the user told it the thread is done or needs no more reading (--why quotes their
-words). Scribes, and agents whose job is checking (a daily briefing, a Slack checker),
+words). The assistant, and agents whose job is checking (a daily briefing, a Slack checker),
 also clear on clear evidence the user took the step: other work that settles it, their
 own Slack message, a colleague stating what the user decided. --why quotes it briefly
 with who and where ("Sam in #evals: after talking it over with the user, the grader
 goes into Monday's run"). The mark keeps who cleared it and why, its leader hears of
-it (unless its own Scribe cleared it), and its Scribe won't mark that result again.
+it (unless the assistant cleared it), and the assistant won't mark that result again.
 
 looks-done: the evidence only suggests the step was taken (a decision implied, not
 stated). It shows on the mark beside Dismiss, so the user settles it with one tap.
@@ -37,7 +37,7 @@ briefing can tell the user and offer restore.
 
 Colleagues' messages only ever end or annotate a mark the user already had; they never
 create work. --leader is needed only when two leaders have the same thread (main)
-marked. Scribes set marks with \`takode scribe your-move\`; setting one stays theirs.`;
+marked. The assistant sets marks with \`takode assistant your-move\`; setting one stays its job.`;
 
 type YourMoveAction = "clear" | "looks-done" | "restore";
 const ACTIONS: readonly string[] = ["clear", "looks-done", "restore"];
