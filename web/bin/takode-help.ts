@@ -255,6 +255,8 @@ const READ_HELP = `Usage: takode read <session> <history-index|uN> [--offset N] 
 
 Read one full message from a session. Leader source-envelope IDs such as u12
 (human request) require the leader session argument because they are session-scoped.
+The history ID a quest records for the user message it started from (shown with
+\`quest show q-N --sections metadata\`) works too.
 `;
 
 const GREP_HELP = `Usage: takode grep <session> <pattern> [--type user|assistant|result] [--count N] [--thread main|q-N] [--json]

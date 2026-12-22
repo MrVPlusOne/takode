@@ -33,6 +33,24 @@ describe("quest formatting", () => {
     expect(detail).toContain("Metadata:");
   });
 
+  // A checker reads the user's source message from this line (Work brief, checker step 1).
+  it("names the user message a quest started from with a read command", () => {
+    const started = {
+      ...quest,
+      relationships: {
+        startedFrom: {
+          sessionId: "188a55a7-7eb4-4ca0-a351-b8986242948f",
+          messageId: "user-1797895790444-125",
+          threadKey: "main",
+          timestamp: 1797895790444,
+        },
+      },
+    };
+    expect(formatQuestDetail(started, sessionMetadata, { sections: "metadata" })).toContain(
+      "Read it: takode read 188a55a7 user-1797895790444-125",
+    );
+  });
+
   it("reveals compact delivery IDs for authoring without dumping retained review provenance", async () => {
     const { deliveryFixture } = await import("../src/test-fixtures/commit-delivery-fixture.js");
     const withDelivery = { ...quest, codeDeliveries: [deliveryFixture] };

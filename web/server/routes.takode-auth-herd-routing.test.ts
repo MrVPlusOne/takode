@@ -691,6 +691,11 @@ describe("Takode server-authoritative auth", () => {
     expect(worker.status).toBe(400);
     expect(await worker.json()).toEqual({ error: "Session is not a leader session" });
     expect(missing.status).toBe(404);
+
+    // A quest records the message it started from by history ID; `quest show` prints a read with it.
+    const recorded = await app.request("/api/sessions/leader-a/messages/raw-a");
+    expect(recorded.status).toBe(200);
+    expect((await recorded.json()).content).toBe("Exact message from leader A");
   });
 
   it("rejects timer firing and retired references in leader message reads", async () => {

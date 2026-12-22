@@ -15,6 +15,7 @@ export function formatQuestRelationships(quest: QuestmasterTask): string[] {
   if (startedFrom) {
     const thread = startedFrom.threadKey === "main" ? "Main" : startedFrom.threadKey;
     lines.push(`  Started from: user message in ${thread} (${new Date(startedFrom.timestamp).toLocaleString()})`);
+    lines.push(`    Read it: takode read ${startedFrom.sessionId.slice(0, 8)} ${startedFrom.messageId}`);
   }
   for (const entry of related) {
     const source = entry.explicit ? "explicit" : "detected";

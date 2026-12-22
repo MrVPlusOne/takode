@@ -24,7 +24,11 @@ import {
   threadMetadataParticipatesInThread,
 } from "../takode-messages.js";
 import { buildLeaderContextResume } from "../takode-leader-context-resume.js";
-import { findLeaderUserMessageById, isCanonicalLeaderUserMessageId } from "../leader-user-message-id.js";
+import {
+  buildLeaderUserMessageIdentities,
+  findLeaderUserMessageById,
+  isCanonicalLeaderUserMessageId,
+} from "../leader-user-message-id.js";
 import {
   getHerdDiagnostics as getHerdDiagnosticsController,
   markNotificationDone as markNotificationDoneController,
@@ -735,7 +739,8 @@ export function createTakodeRoutes(ctx: RouteContext) {
     const sessionId = resolveId(c.req.param("id"));
     if (!sessionId) return c.json({ error: "Session not found" }, 404);
 
-    const messageRef = c.req.param("idx").trim().toLowerCase();
+    const rawMessageRef = c.req.param("idx").trim();
+    const messageRef = rawMessageRef.toLowerCase();
 
     const offset = parseInt(c.req.query("offset") ?? "0", 10);
     const limit = parseInt(c.req.query("limit") ?? "200", 10);
@@ -760,7 +765,19 @@ export function createTakodeRoutes(ctx: RouteContext) {
       if (!resolved) return c.json({ error: `Message ${messageRef} not found in leader session` }, 404);
       idx = resolved.historyIndex;
     } else {
-      return c.json({ error: "Message reference must be a history index or session-scoped ID like u12" }, 400);
+      // The history ID of a user's message to a leader, as a quest records the message it started from.
+      const recorded = buildLeaderUserMessageIdentities(history).find(
+        (entry) => entry.historyMessageId === rawMessageRef,
+      );
+      if (!recorded) {
+        return c.json(
+          {
+            error: "Message reference must be a history index, a session-scoped ID like u12, or a message's history ID",
+          },
+          400,
+        );
+      }
+      idx = recorded.historyIndex;
     }
 
     const result = buildReadResponse(
