@@ -100,6 +100,7 @@ import { MEMORY_GUARD_MESSAGE_SOURCE } from "../shared/memory-guard.js";
 import { memoryKillNotice } from "./remote-host/memory-guard.js";
 import { LocalNode, localCoordinatorUrl } from "./remote-host/local-node.js";
 import { HostLinkManager } from "./remote-host/host-link-manager.js";
+import { startCodexHomeCleanup } from "./codex-home-cleanup.js";
 import { HostOutageAlerts, describeHeldWork } from "./remote-host/host-outage-alerts.js";
 import { flushHeldSdkMessages } from "./bridge/claude-sdk-adapter-lifecycle-controller.js";
 import { HostUpdateSessions } from "./remote-host/host-update-sessions.js";
@@ -896,6 +897,7 @@ const hostOutageAlerts = new HostOutageAlerts({
 });
 hostOutageAlerts.start();
 hostLinks.onStatusChange(() => hostOutageAlerts.check());
+startCodexHomeCleanup(launcher, hostLinks);
 // Messages held while a host was offline go to the sessions whose processes it
 // still runs, and leaders there get the herd events that waited for the host.
 hostLinks.onStatusChange((status) => {

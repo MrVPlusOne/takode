@@ -3,6 +3,11 @@ import { vi } from "vitest";
 // Claude sessions launch through the Agent SDK adapter; capture what the
 // launcher hands it instead of starting a real Claude process.
 const sdkAdapterLaunches = vi.hoisted(() => [] as Array<{ sessionId: string; options: any }>);
+const clearArchivedCodexHomes = vi.hoisted(() =>
+  vi.fn(async (_hostId: string | undefined, _sessions: Array<{ archived?: boolean; state: string }>) => {}),
+);
+vi.mock("./codex-home-cleanup.js", () => ({ clearArchivedCodexHomes, clearRecreatedCodexFiles: vi.fn() }));
+
 vi.mock("./claude-sdk-adapter.js", () => ({
   ClaudeSdkAdapter: class {
     started = Promise.resolve(true);
@@ -559,6 +564,29 @@ describe("state management", () => {
 
       const session = launcher.getSession("test-session-id");
       expect(session?.archived).toBe(false);
+    });
+
+    // Codex writes to its home until it ends, so an archive clears the home's plugin copy only
+    // after that, whether the caller archives before or after killing; a plain kill never does.
+    it.each([
+      ["archived before the kill", ["archive", "kill"]],
+      ["killed before the archive", ["kill", "archive"]],
+    ])("clears a Codex session's home once it is archived and ended: %s", async (_name, steps) => {
+      await launcher.launch({ cwd: "/tmp" });
+      const cleared = () =>
+        clearArchivedCodexHomes.mock.calls.some(([, sessions]) =>
+          sessions.some((info) => info.archived && info.state === "exited"),
+        );
+      for (const step of steps) {
+        expect(cleared()).toBe(false);
+        if (step === "archive") launcher.setArchived("test-session-id", true);
+        else {
+          const killed = launcher.kill("test-session-id");
+          exitResolve?.(0);
+          await killed;
+        }
+      }
+      expect(cleared()).toBe(true);
     });
 
     it("does nothing for unknown session", () => {

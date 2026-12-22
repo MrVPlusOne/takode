@@ -7,6 +7,7 @@ import {
   removeAuxiliaryWorktree,
 } from "../auxiliary-worktree-host.js";
 import { prepareWorktreeSessionArtifacts } from "../cli-launcher-worktree.js";
+import { clearRecreatedCodexFiles } from "../codex-home-cleanup.js";
 import { listDirectories, listFolderEntries } from "../directory-listing.js";
 import { deliverMcpOAuthCallback } from "../mcp-oauth-callback.js";
 import { readCommitDetails, readCommitSummary, readRangeFileDiff } from "../git-commit-reader.js";
@@ -69,6 +70,9 @@ const operations = {
   auxiliaryWorktreeKeepReason: (worktreePath: string) => auxiliaryWorktreeKeepReason(worktreePath),
   processesInAuxiliaryWorktree: (worktreePath: string) => processesInAuxiliaryWorktree(worktreePath),
   removeAuxiliaryWorktree: (repoRoot: string, worktreePath: string) => removeAuxiliaryWorktree(repoRoot, worktreePath),
+  // What archived Codex sessions' homes hold only as copies that a relaunch makes again.
+  clearRecreatedCodexFiles: (sessions: Parameters<typeof clearRecreatedCodexFiles>[0]) =>
+    clearRecreatedCodexFiles(sessions),
   // Tracks (`takode track`): the checkout of a track's integration branch on its machine.
   prepareTrackCheckout: (input: Parameters<typeof prepareTrackCheckout>[0]) => prepareTrackCheckout(input),
   readTrackStatus: (input: Parameters<typeof readTrackStatus>[0]) => readTrackStatus(input),

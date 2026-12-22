@@ -56,6 +56,7 @@ import { formatStreamTailForError, pipeLauncherStream } from "./cli-launcher-str
 import { sessionTag } from "./session-tag.js";
 import type { HerdChangeEvent, HerdSessionsResponse } from "../shared/herd-types.js";
 import { removeSessionAuthFiles } from "./session-auth-files.js";
+import { clearArchivedCodexHomes } from "./codex-home-cleanup.js";
 import type { SdkSessionInfo } from "./session-info.js";
 import { launchAntigravity, withUserInstructions } from "./cli-launcher-antigravity.js";
 import { recordAntigravityInstructions } from "./instruction-change-notice.js";
@@ -1628,6 +1629,7 @@ export class CliLauncher {
     session.state = "exited";
     session.exitCode = -1;
     this.persistState();
+    void clearArchivedCodexHomes(session.hostId, [session]);
     return true;
   }
 
@@ -1768,6 +1770,8 @@ export class CliLauncher {
         this.onHerdChange?.({ type: "membership_changed", leaderId });
       }
       this.persistState();
+      // A session still running is cleared once `kill` has ended it.
+      if (info.state === "exited") void clearArchivedCodexHomes(info.hostId, [info]);
     }
   }
 
