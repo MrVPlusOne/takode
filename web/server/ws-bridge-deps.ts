@@ -1195,22 +1195,15 @@ export function getCodexAdapterBrowserMessageDeps(host: any) {
     sanitizeCodexSessionPatch: (patch: Record<string, unknown>) =>
       host.sanitizeCodexSessionPatch(patch as Partial<SessionState>) as Record<string, unknown>,
     cacheSlashCommandState: (targetSession: unknown, sanitized: Record<string, unknown>) => {
-      const concreteSession = targetSession as Session;
-      const projectKey = concreteSession.state.repo_root || concreteSession.state.cwd;
       const hasCachedSuggestionPatch =
         Object.hasOwn(sanitized, "slash_commands") ||
         Object.hasOwn(sanitized, "skills") ||
         Object.hasOwn(sanitized, "skill_metadata") ||
         Object.hasOwn(sanitized, "apps");
-      if (projectKey && hasCachedSuggestionPatch) {
-        host.slashCommandCache.set(projectKey, {
-          slash_commands: concreteSession.state.slash_commands ?? [],
-          skills: concreteSession.state.skills ?? [],
-          skill_metadata: concreteSession.state.skill_metadata ?? [],
-          apps: concreteSession.state.apps ?? [],
-        });
-        host.backfillSlashCommands(projectKey, concreteSession.id);
-      }
+      if (!hasCachedSuggestionPatch) return;
+      host.slashCommandCache.record(targetSession as Session, host.sessions, (session: Session, update: object) =>
+        host.broadcastToBrowsers(session, { type: "session_update", session: update }),
+      );
     },
     freezeHistoryThroughCurrentTail: (targetSession: unknown) =>
       freezeHistoryThroughCurrentTailController(targetSession as Session),

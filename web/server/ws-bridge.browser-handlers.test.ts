@@ -630,13 +630,11 @@ describe("Browser handlers", () => {
     bridge.handleBrowserOpen(browser, "target");
     browser.send.mockClear();
 
-    (bridge as any).slashCommandCache.set("/test", {
-      slash_commands: ["/review"],
-      skills: ["review"],
-      skill_metadata: [],
-      apps: [],
-    });
-    (bridge as any).backfillSlashCommands("/test", "source");
+    source.state.slash_commands = ["/review"];
+    source.state.skills = ["review"];
+    (bridge as any).slashCommandCache.record(source, (bridge as any).sessions, (session: any, update: object) =>
+      (bridge as any).broadcastToBrowsers(session, { type: "session_update", session: update }),
+    );
 
     const update = browser.send.mock.calls
       .map(([raw]: [string]) => JSON.parse(raw))

@@ -139,6 +139,7 @@ import {
 } from "./bridge/board-watchdog-controller.js";
 import { listSessionWaits } from "./bridge/board-stall-participants.js";
 import { killSession as killSessionController } from "./bridge/session-kill.js";
+import { SlashCommandCache } from "./bridge/slash-command-cache.js";
 import {
   buildCodexLeaderRecycleTokenUsage,
   failCodexLeaderRecycleRecovery,
@@ -483,18 +484,8 @@ export class WsBridge {
   resolveQuestStatus: ((questId: string) => Promise<string | null>) | null = null;
   resolveQuestStartedFrom: ((questId: string) => Promise<QuestStartedFrom | null>) | null = null;
   private userMsgCounter = 0;
-  /** Per-project cache of slash commands, skills, and apps so new sessions get them
-   *  before the CLI sends system/init (which only arrives after the first
-   *  user message). Key is repo_root || cwd. */
-  private slashCommandCache = new Map<
-    string,
-    {
-      slash_commands: string[];
-      skills: string[];
-      skill_metadata: NonNullable<SessionState["skill_metadata"]>;
-      apps: NonNullable<SessionState["apps"]>;
-    }
-  >();
+  /** Composer suggestions per project, for sessions whose backend has not sent them yet. */
+  private slashCommandCache = new SlashCommandCache();
   private heartbeatInterval: ReturnType<typeof setInterval> | null = null;
   /** Track recent CLI disconnects to detect mass disconnect events. */
   /** Machine-global browser transport state shared with VS Code/browser routing. */
@@ -561,49 +552,7 @@ export class WsBridge {
 
   /** Fill slash_commands/skills/apps from the per-project cache if not yet populated. */
   private prefillSlashCommands(session: Session): void {
-    const projectKey = session.state.repo_root || session.state.cwd;
-    const cached = projectKey ? this.slashCommandCache.get(projectKey) : undefined;
-    if (cached) {
-      if (!session.state.slash_commands?.length) session.state.slash_commands = cached.slash_commands;
-      if (!session.state.skills?.length) session.state.skills = cached.skills;
-      if (!session.state.skill_metadata?.length) session.state.skill_metadata = cached.skill_metadata;
-      if (!session.state.apps?.length) session.state.apps = cached.apps;
-    }
-  }
-
-  /**
-   * When the slash command cache is populated for a project, push the commands
-   * to all other sessions with the same project key that still have empty
-   * slash_commands/skills/apps, so already-connected browsers get them immediately.
-   */
-  private backfillSlashCommands(projectKey: string, sourceSessionId: string): void {
-    const cached = this.slashCommandCache.get(projectKey);
-    if (!cached) return;
-    for (const [id, session] of this.sessions) {
-      if (id === sourceSessionId) continue;
-      const key = session.state.repo_root || session.state.cwd;
-      if (key !== projectKey) continue;
-      const update: Partial<SessionState> = {};
-      if (!session.state.slash_commands?.length && cached.slash_commands.length) {
-        session.state.slash_commands = cached.slash_commands;
-        update.slash_commands = cached.slash_commands;
-      }
-      if (!session.state.skills?.length && cached.skills.length) {
-        session.state.skills = cached.skills;
-        update.skills = cached.skills;
-      }
-      if (!session.state.skill_metadata?.length && cached.skill_metadata.length) {
-        session.state.skill_metadata = cached.skill_metadata;
-        update.skill_metadata = cached.skill_metadata;
-      }
-      if (!session.state.apps?.length && cached.apps.length) {
-        session.state.apps = cached.apps;
-        update.apps = cached.apps;
-      }
-      if (Object.keys(update).length > 0 && session.browserSockets.size > 0) {
-        this.broadcastToBrowsers(session, { type: "session_update", session: update });
-      }
-    }
+    this.slashCommandCache.prefill(session);
   }
 
   /** Send periodic pings to all browser sockets to detect dead connections.
