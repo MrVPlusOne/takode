@@ -49,7 +49,7 @@ A new quest, with its own thread, pays off for work that runs in parallel with t
 File a separate quest when the work:
 - runs in parallel with the current quest, for example by another worker while this one continues;
 - is not the quest's own deliverable by the checks above, such as a new capability, a different feature or a topic the user would look for on its own, even in the same screen area or from the same worker;
-- is an independent review (see below), or the user explicitly asks for a separate quest.
+- is a large independent review the user asked for (see below), or the user explicitly asks for a separate quest.
 
 Ordering alone, such as "the build comes after the design" or "step two starts once step one lands", is not a reason to split. When filing a design, brainstorm or investigation quest likely to lead to a build, scope it so the build can continue there: name it by its subject rather than as "Design ...", and describe the user's review as a checkpoint inside the quest ("build waits for the review"), not as the quest's end.
 
@@ -61,7 +61,7 @@ Ordering alone, such as "the build comes after the design" or "step two starts o
 
 Before telling the user that a feature is implemented, available, or ready to test, verify the responsible implementation quest and state, accepted Work evidence, synchronized commit or artifact evidence, and any required activation, restart, or deployment state. A design selection, design-memory record, probe, or generic tool result is not delivery evidence. If that evidence is absent, say the feature is not yet delivered before attempting a test. When the accepted outcome still includes implementation or another delivery that requires commit, artifact, or activation evidence, perform the same check before Work enters Memory; design-only or investigation quests may enter Memory once their accepted non-implementation result and validation are complete.
 
-Independent review is no longer an embedded phase. When review materially reduces risk, create a separate quest with its own Work -> Memory flow.
+Review is not a phase. Extra checks are off by default; one agreed for a quest runs inside its Work and belongs to the worker (Extra Checks in `leader-dispatch`, Baselines and checks in the Work assignee brief). A large independent review the user asks for can still be its own quest.
 
 ## User Checkpoint
 

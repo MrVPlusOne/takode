@@ -105,7 +105,7 @@ Dropping a link never resolves its question: it stays open for the user, no long
 - Project-specific safety, permission, durable-data, lease, cluster/job, credential/privacy/security, external-effect, strong verification, and no-force Git rules remain authoritative.
 - Memory normally stays with the same worker and completes the quest after durable closure; it may attach separate memory-repository commits but must not first-attach Work code SHAs.
 - Landing is never planned by hand, and nobody advances a quest into it. A quest in `LANDING` completes by itself when its change lands. `board advance` moves it on only after its change bounced or was withdrawn, into the Work occurrence Takode added for the fix.
-- Independent review is a separate quest, not an embedded board phase.
+- Review is not a board phase: an agreed check runs inside Work.
 - Do not create or revise rows with legacy v1 phase IDs such as `implement`, `code-review`, `port`, or `execute`.
 - Use `takode board show --full` for full board inspection and `takode board detail q-N` for one row's timing, notes, legacy compatibility labels, and revision details.
 - Do not restate current board rows in chat after updating the board; the UI already shows them live.

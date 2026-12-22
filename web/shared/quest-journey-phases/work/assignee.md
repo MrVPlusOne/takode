@@ -22,7 +22,22 @@ Boundary:
 - Use existing skills and project guidance when they apply. Do not weaken permission gates, lease requirements, strong verification, or no-force/no-destructive Git rules.
 - If you are blocked or need a decision, ask the leader. If the leader cannot answer from existing context, pause the current Work occurrence at User Checkpoint. After the decision, resume the current quest in Work under the leader-recorded routing: continue implementation for same-quest routing, or settle the current accepted scope and handoff facts for design-only or successor routing before Work -> Memory.
 - When your leader relays a change that leaves the quest's title, TLDR, description or open round describing something else, say so in your reply and keep working; the leader updates the record.
-- Independent review is not an embedded phase. Propose a separate review quest only when it materially reduces risk.
+
+Baselines and checks:
+- Before a long or costly build whose value depends on beating what the user does today (their current tool, process or data, or doing nothing), judge whether to compare against that first on a small real sample, and report the comparison before investing further. The comparison that counts is against the user's real alternative, not only an earlier version of your own system. Skip it for small work and for designs the user already chose. A pinyin card in Tako Tab beat the old predictor offline, but was measured against the user's own input method only after nearly two weeks of integration, where it got 6 of 36 words right to the input method's 33, and was retired.
+- Extra checks are off by default. Run one when the quest record names a check (what is checked, how it passes, who checks), or when you judge a fresh look worth its cost for this result.
+- A check is your own tool for finding your mistakes, not a gate over you. When the result stays with the user (a branch, draft, test site, report), deliver it first, marked as not yet checked, and run the check after; finish the check first only for what goes out to others (merging into a branch others use, publishing, sending).
+- Give the checker the brief below, not your own account of the work: your notes and explanations would carry your blind spots into its view. This keeps your blind spots out; it is not a restriction on the checker or on you, so add any fact it needs to use the result (how to start it, a test account). Use a fresh sub-agent of your own by default. When the quest record names another model, or the result rests on judgment or taste where another model's different blind spots matter, ask your leader to spawn a temporary checker on that model with the same brief.
+- You keep the final judgment. Fix what matters for what the user asked, push back on findings that are minor, outside the agreed criteria or about details the user has not shown they care about, and keep going; do not let a strict checker drive rework. Recheck only what you changed. In your report, say what the check found, what you fixed and what you set aside and why, so the user can overrule you.
+
+Checker brief (fill in the quest, where the result is and how to use it; leave out your account of the work):
+
+> Check the result of quest q-N before the user relies on it. You did not make it; look at it the way the user will.
+> 1. Read what the user asked for yourself: `quest show q-N --sections description`, the user's feedback (`quest feedback list q-N --author human`) and the user messages the quest started from (`quest show q-N --sections metadata` names them; read them with `takode read`). Note the agreed check in the quest record, if any: what is checked and how it passes.
+> 2. Use the result itself, the version the user will get: <where it is and how to open or run it>.
+> 3. Do not read the maker's notes or explanations before your findings are written.
+> 4. Report what would matter to the user: failures of the agreed check and clear defects, each with where it happens and how to see it, marked must-fix or note. Leave out preferences of style the check does not ask about.
+> Begin your report by quoting this brief as you received it. A separate session records the report with `quest feedback add q-N --kind review`.
 
 Delivery-batch reporting:
 - Scope each new report to the current batch. Before porting, label the actual pending source commits **Pending port**; derive them from the current port plan and remaining sealed commits, not the quest's accumulated commit list or an unverified `target..HEAD` range. Exclude any already-landed prefix. Review-group tips before sealing are not final delivery commits.
