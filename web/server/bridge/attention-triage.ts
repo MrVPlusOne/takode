@@ -339,10 +339,15 @@ export function projectedAttentionTriage(session: SessionLike): Record<string, A
     if (key) work(key, key);
   }
   for (const key of Object.keys(openYourTurnMarks(session))) work(key, key);
+  // What waits comes first: past the cap, its rows would lose their next step to threads dealt with since.
+  const waiting = waitingTriageRefs(session);
   return Object.fromEntries(
     Object.entries(items)
       .filter(([key]) => !isQuestionTriageRef(key) || openQuestion(session, key))
-      .sort(([, left], [, right]) => touchedAt(right) - touchedAt(left))
+      .sort(
+        ([leftKey, left], [rightKey, right]) =>
+          Number(waiting.has(rightKey)) - Number(waiting.has(leftKey)) || touchedAt(right) - touchedAt(left),
+      )
       .slice(0, ATTENTION_TRIAGE_MAX_ITEMS)
       .map(([key, { board: _board, fromWoken: _woken, duringWork: _work, beforeRead: _read, ...triage }]) => [
         key,

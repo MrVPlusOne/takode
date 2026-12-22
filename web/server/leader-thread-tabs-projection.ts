@@ -59,6 +59,7 @@ import { isRootAgentHistoryMessage } from "./root-agent-feed-message.js";
 import { isActualHumanUserMessage } from "./user-message-classification.js";
 import { openYourTurnMarks } from "./bridge/your-turn.js";
 import { projectedAttentionTriage, waitingTriageRefs } from "./bridge/attention-triage.js";
+import { leaderThreadListLoss, noteLeaderThreadListLoss } from "./leader-thread-list-loss.js";
 import type { AttentionTriage } from "../shared/attention-triage.js";
 import { projectedYourTurnMark } from "../shared/your-turn.js";
 import { isReminderOnlyThreadKey } from "../shared/thread-monitoring.js";
@@ -1067,8 +1068,15 @@ export function buildLeaderThreadTabsProjectionValue(
     userInteractionAt: projectUserInteractionTimes(session, tabs, options.getQuestSource),
     triage: projectedAttentionTriage(session),
   };
-  const value = compactValueToByteLimit(uncompacted, waitingTriageRefs(session));
+  const waiting = waitingTriageRefs(session);
+  const value = compactValueToByteLimit(uncompacted, waiting);
+  noteLeaderThreadListLoss(session.id, leaderThreadListLoss(uncompacted, value, waitingSteps(session, waiting)));
   return withoutInvalidOptionalEntries(value, session.id);
+}
+
+/** The waiting refs the assistant gave a next step, which their rows show as the second line. */
+function waitingSteps(session: Session, waiting: ReadonlySet<string>): string[] {
+  return [...waiting].filter((ref) => session.state.leaderTriage?.[ref]?.label?.step);
 }
 
 /** The optional per-thread maps, whose entries can be left out one by one. */

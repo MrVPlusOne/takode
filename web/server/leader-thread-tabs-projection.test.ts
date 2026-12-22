@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   LEADER_THREAD_TABS_DURATION_SUMMARY_OMITTED,
   LEADER_THREAD_TABS_PROJECTION_MAX_MESSAGE_ID_LENGTH,
@@ -14,6 +14,7 @@ import {
   buildLeaderThreadTabsProjectionValue,
   createLeaderThreadTabsProjectionDefinition,
 } from "./leader-thread-tabs-projection.js";
+import { resetLeaderThreadListLossForTest } from "./leader-thread-list-loss.js";
 
 function boardRow(questId: string, status: string, overrides: Partial<BoardRow> = {}): BoardRow {
   return {
@@ -100,6 +101,17 @@ function makeSession(overrides: Partial<Session> = {}): Session {
 }
 
 describe("leader thread tabs projection derivation", () => {
+  // Values built too big on purpose log what the user would miss; the tests about that read it here.
+  const warnings: string[] = [];
+  beforeEach(() => {
+    warnings.length = 0;
+    resetLeaderThreadListLossForTest();
+    vi.spyOn(console, "warn").mockImplementation((message) => void warnings.push(String(message)));
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("uses durable tab order without continuously rebuilding current candidates", () => {
     const session = makeSession({
       state: {
@@ -208,7 +220,7 @@ describe("leader thread tabs projection derivation", () => {
     expect(new Set(crowded.tabs.map((tab) => tab.threadKey)).size).toBe(50);
   });
 
-  it("keeps all fifty tabs and relevant statuses below the explicit 64 KiB wire ceiling", () => {
+  it("keeps all fifty tabs and relevant statuses whole below the explicit wire ceiling", () => {
     const keys = Array.from({ length: 50 }, (_, index) => `q-${index + 1}`);
     const rows = keys.map((key, index) =>
       boardRow(key, "WORKING", {
@@ -261,21 +273,20 @@ describe("leader thread tabs projection derivation", () => {
     expect(bytes).toBeLessThanOrEqual(LEADER_THREAD_TABS_PROJECTION_MAX_VALUE_BYTES);
     expect(isLeaderThreadTabsProjectionValue(value)).toBe(true);
     expect(value.threadStatuses["q-1"]?.messageId).toBe(longReadyMessageId);
-    expect(
-      value.tabs.some(
-        (tab) => tab.title === null || tab.title.length < LEADER_THREAD_TABS_PROJECTION_MAX_TITLE_LENGTH,
-      ) || Object.values(value.threadStatuses).some((item) => item.summary.length < 200),
-    ).toBe(true);
+    // Full titles and summaries for every thread: nothing a row shows is left out.
+    expect(value.tabs.every((tab) => tab.title)).toBe(true);
+    expect(Object.values(value.threadStatuses).every((item) => item.summary.length === 200)).toBe(true);
+    expect(warnings).toEqual([]);
   });
 
   it("preserves long Journey structure while compacting only lower-priority duration evidence", () => {
     const keys = Array.from({ length: 50 }, (_, index) => `q-${index + 1}`);
-    const phaseIds = Array.from({ length: 74 }, () => "work" as const);
+    const phaseIds = Array.from({ length: 100 }, () => "work" as const);
     const phaseTimings = Object.fromEntries(
       phaseIds.map((_, index) => [String(index), { startedAt: index * 10_000 + 1, endedAt: index * 10_000 + 5_001 }]),
     );
     const statuses = Object.fromEntries(
-      keys.map((key) => [key, { ...status(key, "ready"), summary: "界".repeat(200) }]),
+      keys.map((key) => [key, { ...status(key, "ready"), summary: "界".repeat(200), messageId: "界".repeat(200) }]),
     );
     const completedBoard = new Map(
       keys.map((key, index) => [
@@ -365,6 +376,9 @@ describe("leader thread tabs projection derivation", () => {
           updatedAt: 100,
         },
         leaderThreadStatuses: statuses,
+        leaderYourTurn: Object.fromEntries(
+          keys.map((key, index) => [key, { note: "界".repeat(120), setAt: index + 1, messageId: "界".repeat(200) }]),
+        ),
       } as unknown as Session["state"],
       board: new Map(
         keys.map((key, index) => [
@@ -413,7 +427,15 @@ describe("leader thread tabs projection derivation", () => {
               updatedAt: 100,
             },
             leaderThreadStatuses: Object.fromEntries(
-              keys.map((key) => [key, { ...status(key, "ready"), questId: key, summary: "x".repeat(summaryLength) }]),
+              keys.map((key) => [
+                key,
+                {
+                  ...status(key, "ready"),
+                  questId: key,
+                  summary: "界".repeat(summaryLength),
+                  messageId: "界".repeat(200),
+                },
+              ]),
             ),
             leaderYourTurn: { "q-1": { note: "Choose one", setAt: 1 } },
             leaderTriage: triage,
@@ -421,7 +443,16 @@ describe("leader thread tabs projection derivation", () => {
           board: new Map(
             keys.map((key, index) => [
               key,
-              boardRow(key, "WORK", { title: "t".repeat(160), createdAt: index, updatedAt: index }),
+              boardRow(key, "WORK", {
+                title: "界".repeat(160),
+                createdAt: index,
+                updatedAt: index,
+                journey: {
+                  mode: "active",
+                  phaseIds: Array.from({ length: 40 }, () => "work" as const),
+                  activePhaseIndex: 0,
+                },
+              }),
             ]),
           ),
         }),
@@ -430,6 +461,7 @@ describe("leader thread tabs projection derivation", () => {
     // The oldest label, of the one thread that waits, keeps its step at every size that fits labels.
     const tight = [0, 60, 120, 180].map(build).filter((value) => !stepOf(value, "q-50"));
     expect(tight.length).toBeGreaterThan(0);
+    expect(warnings.join("\n")).not.toContain("next step");
     for (const value of tight) {
       expect(stepOf(value, "q-1")).toMatch(/^Step 0/);
       expect(Buffer.byteLength(JSON.stringify(value), "utf8")).toBeLessThanOrEqual(
@@ -485,10 +517,10 @@ describe("leader thread tabs projection derivation", () => {
 
   it("leaves the oldest finished tabs out when nothing else makes the value fit", () => {
     // A value over the limit is refused whole, which emptied the leader's status row and Home. With
-    // every tab, status, Your turn mark and reminder full, shedding text is not enough, so tabs leave
+    // every tab, status, label, Your turn mark and reminder full, shedding text is not enough, so tabs leave
     // from the end of the list, finished quests first; Home still lists them from the completed board.
     const keys = Array.from({ length: 50 }, (_, index) => `q-${index + 1}`);
-    const longId = "m".repeat(LEADER_THREAD_TABS_PROJECTION_MAX_MESSAGE_ID_LENGTH);
+    const longId = "界".repeat(LEADER_THREAD_TABS_PROJECTION_MAX_MESSAGE_ID_LENGTH);
     const statuses = Object.fromEntries(
       keys.map((key) => [key, { ...status(key, "ready"), summary: "界".repeat(200), messageId: longId }]),
     );
@@ -497,6 +529,12 @@ describe("leader thread tabs projection derivation", () => {
     );
     const reminders = Object.fromEntries(
       keys.map((key, index) => [key, { remindAt: index + 1, setAt: 1, messageId: longId }]),
+    );
+    const labels = Object.fromEntries(
+      keys.map((key, index) => [
+        key,
+        { label: { effort: "quick", waits: "next", step: "界".repeat(120), at: index + 1 } },
+      ]),
     );
     // The last two keys are running quests: they stay although they are at the end.
     const rows = keys.map((key, index) =>
@@ -515,6 +553,7 @@ describe("leader thread tabs projection derivation", () => {
           leaderThreadStatuses: statuses,
           leaderYourTurn: marks,
           leaderThreadReminders: reminders,
+          leaderTriage: labels,
         } as unknown as Session["state"],
         board: new Map(rows.slice(48).map((row) => [row.questId, row])),
         completedBoard: new Map(rows.slice(0, 48).map((row) => [row.questId, row])),
@@ -527,6 +566,8 @@ describe("leader thread tabs projection derivation", () => {
     expect(isLeaderThreadTabsProjectionValue(value)).toBe(true);
     const kept = value.tabs.map((tab) => tab.threadKey);
     expect(kept.length).toBeLessThan(50);
+    // The server log says which threads the user no longer sees there.
+    expect(warnings.join("\n")).toMatch(new RegExp(`${50 - kept.length} threads \\(${keys[kept.length - 2]}, `));
     // The list's head is kept in order, the running quests at its end too.
     expect(kept).toEqual([...keys.slice(0, kept.length - 2), "q-49", "q-50"]);
   });

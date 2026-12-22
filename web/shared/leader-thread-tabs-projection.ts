@@ -21,7 +21,12 @@ import {
 } from "./stable-reconciliation.js";
 
 export const LEADER_THREAD_TABS_PROJECTION = "leader-thread-tabs" as const;
-export const LEADER_THREAD_TABS_PROJECTION_MAX_VALUE_BYTES = 64 * 1024;
+/**
+ * Room for 50 threads with everything their rows show. Busy leaders came to 57 to 66 KB once labels and
+ * marks had joined the tabs (Dec 22), and with every label and mark in use one can reach about 105 KB.
+ * Compressed on the wire that is about a fifth. A value over the limit sheds parts, which the server logs.
+ */
+export const LEADER_THREAD_TABS_PROJECTION_MAX_VALUE_BYTES = 128 * 1024;
 export const LEADER_THREAD_TABS_PROJECTION_MAX_TABS = 50;
 export const LEADER_THREAD_TABS_PROJECTION_MAX_STATUSES = LEADER_THREAD_TABS_PROJECTION_MAX_TABS + 1;
 export const LEADER_THREAD_TABS_PROJECTION_MAX_ACTIVE_PHASE_SEGMENTS = 16;

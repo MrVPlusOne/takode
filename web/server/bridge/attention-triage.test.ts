@@ -94,6 +94,20 @@ describe("attention triage", () => {
     expect(Object.keys(projectedAttentionTriage(session))).toEqual(["q-7"]);
   });
 
+  // At most 60 labels reach the browsers. Newer labels of threads already dealt with must not push out
+  // the older one of a thread that still waits: its row would silently lose its second line.
+  it("keeps the label of what waits when there are more than fit", () => {
+    const session = leader();
+    question(session, "n-1", "q-7");
+    const d = deps();
+    labelAttentionItems(session, [line("n-1")], { through: 1_000, now: 2_000 }, d);
+    const dealtWith = Array.from({ length: 70 }, (_, index) => line(`q-${100 + index}`));
+    labelAttentionItems(session, dealtWith, { through: 3_000, now: 4_000 }, d);
+    const projected = projectedAttentionTriage(session);
+    expect(Object.keys(projected)).toHaveLength(60);
+    expect(projected["n-1"]?.label?.step).toBeTruthy();
+  });
+
   // What a Scribe is asked to label beyond its message's new results: unlabelled questions, threads
   // with a result newer than their label, marked threads without one; and labels to redo after two
   // Not nows or a passed time.
