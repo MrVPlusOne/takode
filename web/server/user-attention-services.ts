@@ -8,7 +8,12 @@
 
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 import { normalizeNeedsInputReminderSettings } from "../shared/needs-input-reminder-settings.js";
-import { STALLED_ATTENTION_SOURCE, stalledAttentionMessage, WORKING_AHEAD_SOURCE } from "../shared/working-ahead.js";
+import {
+  STALLED_ATTENTION_SOURCE,
+  stalledAttentionMessage,
+  WORKING_AHEAD_SOURCE,
+  type StalledAttentionItem,
+} from "../shared/working-ahead.js";
 import { collectActivityDocuments } from "./activity-documents.js";
 import { AttentionNudges } from "./attention-nudges.js";
 import { buildAttentionList } from "./attention-list.js";
@@ -40,6 +45,8 @@ export interface UserAttentionServices {
   attentionNudges: AttentionNudges;
   /** `describeUserStatus` now. */
   userStatusLine: () => string;
+  /** Asks the session stalled items wait in to make them easier to move on (`stalledAttentionMessage`). */
+  stalledToSession: (sessionId: string, items: StalledAttentionItem[]) => void;
   destroy: () => void;
 }
 
@@ -87,6 +94,13 @@ export async function startUserAttentionServices(deps: {
     : null;
   backfillTimer?.unref?.();
 
+  const stalledToSession = (sessionId: string, items: StalledAttentionItem[]) =>
+    void wsBridge.injectUserMessage(
+      sessionId,
+      stalledAttentionMessage(items, userStatusLine()),
+      STALLED_ATTENTION_SOURCE,
+    );
+
   const isLive = (sessionId: string) => {
     const info = launcher.getSession(sessionId);
     return !!info && !info.archived;
@@ -128,8 +142,7 @@ export async function startUserAttentionServices(deps: {
     deliver: (sessionId, items) => {
       const leader = launcher.getSession(sessionId)?.isOrchestrator === true;
       if (leader && getAssistantService()?.stalledOnUser(sessionId, items)) return;
-      const text = stalledAttentionMessage(items, userStatusLine());
-      void wsBridge.injectUserMessage(sessionId, text, STALLED_ATTENTION_SOURCE);
+      stalledToSession(sessionId, items);
     },
   });
   attentionNudges.start();
@@ -139,6 +152,7 @@ export async function startUserAttentionServices(deps: {
     userPresence,
     attentionNudges,
     userStatusLine,
+    stalledToSession,
     destroy: () => {
       if (backfillTimer) clearTimeout(backfillTimer);
       needsInputReminders.destroy();

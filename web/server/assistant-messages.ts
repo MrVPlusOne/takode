@@ -134,7 +134,7 @@ function leaderLines(changes: LeaderChanges, labelResults: boolean): string[] {
   }
   if (changes.joinChecks?.threads.length) lines.push(...joinCheckLines(changes.joinChecks));
   if (changes.stalled?.length) {
-    lines.push("", "Stalled on the user (remind the leader if a reminder would help; see your brief):");
+    lines.push("", "Stalled on the user (remind the leader with --stalled if a reminder would help; see your brief):");
     for (const item of changes.stalled) lines.push(stalledLine(item));
   }
   return lines;

@@ -168,9 +168,10 @@ export class AssistantStore {
     return !state.instructions || state.instructionsSentAt === state.instructions.updatedAt;
   }
 
-  markInstructionsSent(): void {
+  /** `sent` false: a message that carried them was given up, so they go again with the next. */
+  markInstructionsSent(sent = true): void {
     const state = this.s();
-    state.instructionsSentAt = state.instructions?.updatedAt;
+    state.instructionsSentAt = sent ? state.instructions?.updatedAt : undefined;
     this.dirty = true;
   }
 
@@ -209,6 +210,21 @@ export class AssistantStore {
       .filter(([, results]) => results.length > 0)
       .map(([key, results]) => ({ key, at: Math.max(...results.map((result) => result.at)), results }))
       .sort((a, b) => a.at - b.at);
+  }
+
+  /**
+   * A message that carried these results was given up: they wait to be sent again, before any that
+   * arrived since, within the per-thread limit.
+   */
+  requeueResults(leaderId: string, threads: ReadonlyArray<{ key: string; results: readonly PendingResult[] }>): void {
+    const record = this.leader(leaderId);
+    for (const { key, results } of threads) {
+      const waiting = record.resultsToLine?.[key] ?? [];
+      const known = new Set(waiting.map((result) => result.at));
+      const back = results.filter((result) => !known.has(result.at));
+      record.resultsToLine = { ...record.resultsToLine, [key]: [...back, ...waiting].slice(-RESULTS_KEPT_PER_THREAD) };
+    }
+    this.dirty = true;
   }
 
   /** A message carried these threads' results up to `before`; results that arrived after it stay. */
@@ -288,9 +304,10 @@ export class AssistantStore {
     return !record?.instructions || record.instructionsSentAt === record.instructions.updatedAt;
   }
 
-  markLeaderInstructionsSent(leaderId: string): void {
+  /** `sent` false: a message that carried them was given up, so they go again with the next. */
+  markLeaderInstructionsSent(leaderId: string, sent = true): void {
     const record = this.leader(leaderId);
-    record.instructionsSentAt = record.instructions?.updatedAt;
+    record.instructionsSentAt = sent ? record.instructions?.updatedAt : undefined;
     this.dirty = true;
   }
 

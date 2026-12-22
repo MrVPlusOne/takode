@@ -41,9 +41,12 @@ For the assistant (items belong to one leader: --leader <N> names it):
                                                            of its leader (t-N, or a quest's thread, q-N):
                                                            join it on, so the two read as one
   takode assistant unjoin <thread> --reason "<why>"        Undo a join you made by mistake
-  takode assistant remind --leader <N> --file <path>|-     Remind a leader of what slips, one line each
+  takode assistant remind --leader <N> [--stalled] --file <path>|-
+                                                           Remind a leader of what slips, one line each
                                                            (a few a day at most; they reach it with its
-                                                           next delivery)
+                                                           next delivery); --stalled for an item your
+                                                           message listed as Stalled on the user, which
+                                                           doesn't count toward the few
 
 Clearing a Your move mark: takode your-move clear <thread> --leader <N> --why "...".`;
 
@@ -148,9 +151,13 @@ export async function handleAssistant(base: string, args: string[]): Promise<voi
       return;
     }
     case "remind": {
-      if (typeof flags.file !== "string") err("Usage: takode assistant remind --leader <N> --file <path>|-");
+      if (typeof flags.file !== "string")
+        err("Usage: takode assistant remind --leader <N> [--stalled] --file <path>|-");
       const lines = lineList(await readOptionTextFile(flags.file, "--file"));
-      const { sent } = (await apiPost(base, "/assistant/remind", { leader: leader(), lines })) as { sent: boolean };
+      const stalled = flags.stalled === true;
+      const { sent } = (await apiPost(base, "/assistant/remind", { leader: leader(), lines, stalled })) as {
+        sent: boolean;
+      };
       console.log(
         sent
           ? `Reminded the leader of ${lines.length} thing${lines.length === 1 ? "" : "s"}; it hears with its next delivery.`

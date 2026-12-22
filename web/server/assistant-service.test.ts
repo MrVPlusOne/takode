@@ -255,11 +255,10 @@ describe("assistant service", () => {
     expect(injected[0]!.text).not.toContain("After.");
   });
 
-  it("sends a message again after a failed turn, waiting longer each time, gives it up after three sends, and tells one leader", async () => {
+  it("sends a message again after a failed turn, waiting longer each time, and tells one leader", async () => {
     // A backend that fails at once (no login, an outage) is not sent its message over and over: each
-    // failure in a row doubles the wait and other news waits too. A message that failed three times may
-    // be what fails, so the next is built from what is new; one leader hears (the one the user worked
-    // with last, not every leader), and a finished turn ends it.
+    // failure in a row doubles the wait and other news waits too. One leader hears (the one the user
+    // worked with last, not every leader), and a finished turn ends it.
     const { service, injected, notices, sessions } = await setup();
     sessions.get("other")!.messageHistory.push(userMessage("Anything new?", "q-9", Date.now()));
     service.resultArrived({ leaderId: "leader", threadKey: "q-1", kind: "answer", text: "First." });
@@ -281,19 +280,100 @@ describe("assistant service", () => {
     expect(notices).toEqual([]);
     await service.turnEnded("assistant-1", { unfinished: true });
     expect(notices).toEqual([{ leaderId: "other", text: expect.stringContaining("had its last 3 turns fail") }]);
-
-    // The third failure gave the message up: the next carries what is new since, not "First." again.
     await vi.advanceTimersByTimeAsync(2 * 60_000);
-    expect(injected).toHaveLength(4);
-    expect(injected[3]!.text).toContain("Second.");
-    expect(injected[3]!.text).not.toContain("First.");
     await service.turnEnded("assistant-1", { unfinished: true });
     expect(notices).toHaveLength(1);
 
-    // A finished turn ends the wait.
+    // A finished turn ends the wait, and what waited goes, "First." included.
     await vi.advanceTimersByTimeAsync(4 * 60_000);
+    await service.turnEnded("assistant-1", { unfinished: true });
+    await vi.advanceTimersByTimeAsync(8 * 60_000);
+    const before = injected.length;
     await service.turnEnded("assistant-1");
     expect(service.activity().text).not.toMatch(/failed/);
+    const after = injected
+      .slice(before - 1)
+      .map((message) => message.text)
+      .join("\n");
+    expect(after).toContain("First.");
+    expect(after).toContain("Second.");
+  });
+
+  it("loses nothing through a long outage: given-up messages go again, smaller, once turns work", async () => {
+    // Every turn fails for ten hours (an expired login) while results and the user's instructions
+    // arrive. A message given up after three sends is unsent again and split; a message of one item
+    // is set aside until a turn works. Once turns work, every result and both instructions reach a
+    // turn that finished.
+    const { service, injected, store } = await setup();
+    store.setInstructions("Keep my list short.");
+    store.setLeaderInstructions("other", "A draft to post counts as my move.");
+    let failing = true;
+    let ended = 0;
+    const finished: string[] = [];
+    const endTurns = async () => {
+      while (ended < injected.length) {
+        const message = injected[ended]!;
+        ended += 1;
+        if (!failing) finished.push(message.text);
+        await service.turnEnded(message.sessionId, { unfinished: failing });
+      }
+    };
+    for (let minute = 0; minute < 12 * 60; minute += 1) {
+      if (minute < 10 * 60 && minute % 20 === 0) {
+        const n = minute / 20 + 1;
+        service.resultArrived({
+          leaderId: n % 2 ? "leader" : "other",
+          threadKey: `q-${n}`,
+          kind: "answer",
+          text: `R${n}.`,
+        });
+      }
+      if (minute === 10 * 60) failing = false;
+      await vi.advanceTimersByTimeAsync(60_000);
+      await endTurns();
+    }
+    const delivered = finished.join("\n");
+    for (let n = 1; n <= 30; n += 1) expect(delivered).toContain(`R${n}.`);
+    expect(delivered).toContain("Keep my list short.");
+    expect(delivered).toContain("A draft to post counts as my move.");
+    expect(store.instructionsSent()).toBe(true);
+    expect(service.activity().state).toBe("idle");
+  });
+
+  it("drops a message of one item only when it fails alone a second time, after a turn worked", async () => {
+    // An item that fails on its own may be what fails: set aside once, tried again after a working
+    // turn, and dropped when it fails alone again, so it can't hold the rest back.
+    const { service, injected } = await setup();
+    service.resultArrived({ leaderId: "leader", threadKey: "q-1", kind: "answer", text: "Poison." });
+    await vi.advanceTimersByTimeAsync(30_000);
+    const failAll = async (minutes: number) => {
+      for (let minute = 0; minute < minutes; minute += 1) {
+        const sent = injected.length;
+        await vi.advanceTimersByTimeAsync(60_000);
+        if (injected.length > sent && injected.at(-1)!.text.includes("Poison.")) {
+          await service.turnEnded("assistant-1", { unfinished: true });
+        }
+      }
+    };
+    await service.turnEnded("assistant-1", { unfinished: true });
+    await failAll(10);
+    // Set aside: another result goes and works, which brings Poison. back.
+    service.resultArrived({ leaderId: "leader", threadKey: "q-2", kind: "answer", text: "Fine." });
+    await vi.advanceTimersByTimeAsync(30 * 60_000);
+    expect(injected.at(-1)!.text).toContain("Fine.");
+    expect(injected.at(-1)!.text).not.toContain("Poison.");
+    await service.turnEnded("assistant-1");
+    expect(injected.at(-1)!.text).toContain("Poison.");
+    await service.turnEnded("assistant-1", { unfinished: true });
+    await failAll(10);
+    // Failed alone again: dropped, and news flows.
+    const sent = injected.length;
+    await service.turnEnded("assistant-1");
+    service.resultArrived({ leaderId: "leader", threadKey: "q-3", kind: "answer", text: "Later." });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(injected.length).toBeGreaterThan(sent);
+    expect(injected.at(-1)!.text).toContain("Later.");
+    expect(injected.at(-1)!.text).not.toContain("Poison.");
   });
 
   it("carries the newest threads' results first when many wait, and the rest with the next message", async () => {
@@ -352,6 +432,14 @@ describe("assistant service", () => {
     expect(created).toEqual(["assistant-1", "assistant-2"]);
     expect(backends.get("assistant-2")).toBe("codex");
     expect(injected.at(-1)).toEqual({ sessionId: "assistant-2", text: expect.stringContaining("Second.") });
+    await service.turnEnded("assistant-2");
+
+    // With no backend named in Settings, leaders coming and going don't replace a working assistant.
+    setBackend("claude", false);
+    service.resultArrived({ leaderId: "leader", threadKey: "q-3", kind: "answer", text: "Third." });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(created).toEqual(["assistant-1", "assistant-2"]);
+    expect(injected.at(-1)).toEqual({ sessionId: "assistant-2", text: expect.stringContaining("Third.") });
   });
 
   it("passes items stalled on the user to their leader's part of the next message, and none while paused", async () => {
@@ -379,6 +467,46 @@ describe("assistant service", () => {
 
     store.setPaused(true);
     expect(service.stalledOnUser("leader", [item])).toBe(false);
+  });
+
+  it("never loses a stalled item: the leader gets it directly while the assistant fails, and reminders of it skip the daily cap", async () => {
+    // A nudge counts when it is handed over (one a day, two per thread), so it must reach the leader:
+    // through the assistant when that works, else from Takode directly.
+    const { service, injected, store, stalledToLeader } = await setup();
+    const item = (thread: string) => ({
+      thread,
+      title: `Ask in ${thread}`,
+      kind: "question" as const,
+      waited: "1d",
+      onlineWaited: "3h",
+      notNowCount: 0,
+    });
+    // Taken, and reminded of beyond the three a day.
+    expect(service.stalledOnUser("leader", [item("q-1")])).toBe(true);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(injected.at(-1)!.text).toContain('q-1 "Ask in q-1"');
+    await service.turnEnded("assistant-1");
+    for (const line of ["one", "two", "three"]) expect(service.remind("leader", [line])).toBe(true);
+    expect(service.remind("leader", ["four"])).toBe(false);
+    expect(service.remind("leader", ["q-1 has waited 3h of your online time. A smaller ask?"], { stalled: true })).toBe(
+      true,
+    );
+    expect(service.remind("leader", ["again"], { stalled: true })).toBe(false);
+
+    // Queued and in a failing message: on give-up both go to the leader directly, and while the
+    // assistant fails, new ones are refused so the caller sends them itself.
+    expect(service.stalledOnUser("leader", [item("q-2")])).toBe(true);
+    service.resultArrived({ leaderId: "leader", threadKey: "q-9", kind: "answer", text: "News." });
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(injected.at(-1)!.text).toContain('q-2 "Ask in q-2"');
+    await service.turnEnded("assistant-1", { unfinished: true });
+    expect(service.stalledOnUser("other", [item("q-3")])).toBe(false);
+    await vi.advanceTimersByTimeAsync(30_000);
+    await service.turnEnded("assistant-1", { unfinished: true });
+    await vi.advanceTimersByTimeAsync(60_000);
+    await service.turnEnded("assistant-1", { unfinished: true });
+    expect(stalledToLeader).toEqual([{ leaderId: "leader", threads: ["q-2"] }]);
+    expect(store.isPaused()).toBe(false);
   });
 
   it("waits while paused and catches up when resumed", async () => {

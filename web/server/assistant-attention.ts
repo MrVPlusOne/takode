@@ -25,21 +25,23 @@ export interface LabelAsks {
 }
 
 /**
- * The leader's items due to be listed for labels. `exclude` holds the refs the message's New results
- * already list; `asked` when each item was last listed (by `keys`).
+ * The leader's items due to be listed for labels, at most `limit`. `exclude` holds the refs the
+ * message's New results list, now or with a later message; `asked` when each item was last listed
+ * (by `keys`).
  */
 export function labelAsks(
   session: { notifications?: SessionNotification[]; messageHistory?: unknown[]; state: unknown },
   exclude: ReadonlySet<string>,
   asked: ReadonlyMap<string, number>,
   now = Date.now(),
+  limit = Number.POSITIVE_INFINITY,
 ): LabelAsks {
   const requests = attentionLabelRequests(session, exclude, now);
+  const keys: string[] = [];
   const due = (key: string) => {
     const at = asked.get(key);
-    return at === undefined || now - at >= ASK_AGAIN_MS;
+    return keys.length < limit && (at === undefined || now - at >= ASK_AGAIN_MS);
   };
-  const keys: string[] = [];
   const questions: NonNullable<LeaderChanges["waiting"]>["questions"] = [];
   const threads: NonNullable<LeaderChanges["waiting"]>["threads"] = [];
   for (const item of requests.unlabeled) {

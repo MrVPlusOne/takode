@@ -261,7 +261,10 @@ export function createAssistantRoutes(ctx: RouteContext, service: () => Assistan
     }),
   );
 
-  /** Reminds a leader of what slips: `{ leader, lines }`, a few times a day at most. */
+  /**
+   * Reminds a leader of what slips: `{ leader, lines, stalled? }`, a few times a day at most; one
+   * about an item Stalled on the user (`stalled: true`) doesn't count.
+   */
   api.post("/assistant/remind", (c) =>
     run(c, async (svc) => {
       const body = await c.req.json().catch(() => ({}));
@@ -270,7 +273,7 @@ export function createAssistantRoutes(ctx: RouteContext, service: () => Assistan
         throw new AssistantRouteError("Send the lines.");
       }
       try {
-        return { sent: svc.remind(leader.id, body.lines as string[]) };
+        return { sent: svc.remind(leader.id, body.lines as string[], { stalled: body.stalled === true }) };
       } catch (error) {
         throw new AssistantRouteError(error instanceof Error ? error.message : String(error));
       }

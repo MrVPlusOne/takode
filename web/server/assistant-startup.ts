@@ -1,3 +1,4 @@
+import type { StalledAttentionItem } from "../shared/working-ahead.js";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { CliLauncher } from "./cli-launcher.js";
@@ -31,6 +32,8 @@ export async function startAssistant(input: {
   launcher: CliLauncher;
   topics: TopicService;
   sessionName: (sessionId: string) => string | undefined;
+  /** Asks a leader itself to make its stalled items easier (`UserAttentionServices.stalledToSession`). */
+  stalledToLeader: (leaderId: string, items: StalledAttentionItem[]) => void;
 }): Promise<AssistantService> {
   const { wsBridge, launcher, topics } = input;
   const leaderInfo = (sessionId: string): AssistantLeaderInfo | undefined => {
@@ -77,7 +80,14 @@ export async function startAssistant(input: {
       );
       return sessionId;
     },
-    assistantBackend: () => assistantBackendFor(getSettings().assistantBackend, launcher.listSessions()),
+    assistantBackend: () => {
+      const setting = getSettings().assistantBackend;
+      return {
+        backend: assistantBackendFor(setting, launcher.listSessions()),
+        chosen: setting === "claude" || setting === "codex",
+      };
+    },
+    stalledToLeader: input.stalledToLeader,
     backendOf: (sessionId) => assistantBackendOf(launcher.getSession(sessionId)?.backendType),
     archive: (sessionId) => archiveLibrarySession(sessionId),
     isAlive: (sessionId) => {

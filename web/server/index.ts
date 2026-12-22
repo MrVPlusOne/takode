@@ -826,7 +826,11 @@ await artifactLibrary.store.load();
 setArtifactLibrary(artifactLibrary);
 const leaderServices = { serverId, wsBridge, launcher, sessionName: (id: string) => sessionNames.getName(id) };
 const topicService = await startLibraryTopics(leaderServices);
-const assistant = await startAssistant({ ...leaderServices, topics: topicService });
+const assistant = await startAssistant({
+  ...leaderServices,
+  topics: topicService,
+  stalledToLeader: userAttention.stalledToSession,
+});
 void artifactLibrary.backfill();
 
 // Push-based herd event delivery: wire dispatcher after bridge + launcher are ready

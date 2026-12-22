@@ -73,8 +73,11 @@ export interface AssistantServiceDeps {
   inject: (sessionId: string, text: string) => boolean;
   /** Starts the assistant's session on a backend; returns its ID. */
   createAssistant: (backend: AssistantBackend) => Promise<string>;
-  /** The backend the assistant should run on now (Settings, or the one the leaders use). */
-  assistantBackend: () => AssistantBackend;
+  /**
+   * The backend the assistant should run on now: the one Settings name (`chosen`), or else the one
+   * the leaders use, which only picks the backend of a new session.
+   */
+  assistantBackend: () => { backend: AssistantBackend; chosen: boolean };
   /** The backend a session runs on. */
   backendOf: (sessionId: string) => AssistantBackend | undefined;
   /** Archives an assistant session replaced by one on another backend. */
@@ -86,6 +89,8 @@ export interface AssistantServiceDeps {
   isRunning: (sessionId: string) => boolean;
   /** Restarts its process; its conversation continues. */
   relaunch: (sessionId: string) => Promise<unknown>;
+  /** Asks a leader itself to make its stalled items easier, when the assistant can't pass them on. */
+  stalledToLeader: (leaderId: string, items: StalledAttentionItem[]) => void;
   /** Tells a leader something at once (a ride-along note that waited too long). */
   notifyLeader: (leaderId: string, text: string) => void;
   /** Tells browsers the threads' names or lines changed. */
@@ -165,6 +170,36 @@ interface Delivery {
   labels: Record<string, string[]>;
   /** How many times it went (the first send and resends after failed turns). */
   sends: number;
+  /** How many items it carried (instructions, threads, results, stalled items, labels asked). */
+  items: number;
+  /** What sending it settled, put back as unsent if it is given up. */
+  settled: Settled;
+}
+
+/** What one message settled, by leader: undone when the message is given up (`unsettle`). */
+interface Settled {
+  instructions: boolean;
+  leaders: Array<{
+    leaderId: string;
+    instructions: boolean;
+    results: Array<{ key: string; results: PendingResult[] }>;
+    named: string[];
+    joinChecked: string[];
+    stalled: StalledAttentionItem[];
+    askKeys: string[];
+  }>;
+}
+
+/** How many more items the message being built may carry. */
+interface Budget {
+  left: number;
+}
+
+/** Takes what still fits of `items` from the budget. */
+function take<T>(budget: Budget, items: readonly T[]): T[] {
+  const taken = items.slice(0, Math.max(0, budget.left));
+  budget.left -= taken.length;
+  return taken;
 }
 
 /** How the assistant's turn ended: an interrupted or failed turn did not do what it was asked. */
@@ -188,6 +223,17 @@ export class AssistantService {
   /** Stalled items per leader, for the next message. */
   private stalledItems = new Map<string, StalledAttentionItem[]>();
   private failing: { count: number; retryAt: number; resend?: Delivery; told: boolean } | undefined;
+  /**
+   * After a message was given up: the most items the next may carry (half the last), so news gets
+   * through in smaller messages; reset by the next finished turn.
+   */
+  private itemLimit: number | undefined;
+  /** Messages of one item given up while failing, tried again once a turn finishes (`unsettle`). */
+  private setAside: Settled[] = [];
+  /** The items of messages that failed alone once: failing alone again drops them. */
+  private failedAlone = new Set<string>();
+  /** Per leader: stalled items sent and not reminded of yet; a reminder about one skips the daily cap. */
+  private stalledToRemind = new Map<string, number>();
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private restartWhenIdle = false;
   /** When the waiting changes are due to go, the first of them that waits for the next message, and the first result. */
@@ -339,10 +385,12 @@ export class AssistantService {
   /**
    * Items stalled on the user in a leader's threads (`attention-nudges.ts`): they go with the next
    * message, for the assistant to remind the leader. False when the assistant can't take them
-   * (paused), so the caller asks the leader itself.
+   * (paused, or failing or unable to start), so the caller asks the leader itself. They are kept in
+   * memory: a restart drops the ones waiting (and a reminder waiting for the leader's next delivery),
+   * and the thread is nudged again a day later, at most twice (`attention-nudges.ts`).
    */
   stalledOnUser(leaderId: string, items: readonly StalledAttentionItem[]): boolean {
-    if (!this.store.loaded || this.store.isPaused() || !this.isActiveLeader(leaderId)) return false;
+    if (!this.store.loaded || this.store.isPaused() || this.failing || !this.isActiveLeader(leaderId)) return false;
     this.stalledItems.set(leaderId, [...(this.stalledItems.get(leaderId) ?? []), ...items]);
     this.schedule("later");
     return true;
@@ -360,7 +408,7 @@ export class AssistantService {
    * elsewhere...): one short line each, a few messages a day at most; the leader decides what to do.
    * Returns false when today's are used up.
    */
-  remind(leaderId: string, lines: readonly string[]): boolean {
+  remind(leaderId: string, lines: readonly string[], options: { stalled?: boolean } = {}): boolean {
     const clean = lines
       .map((line) =>
         line
@@ -373,7 +421,14 @@ export class AssistantService {
     if (clean.length > REMINDER_LINES_MAX) throw new Error(`At most ${REMINDER_LINES_MAX} lines at a time.`);
     const long = clean.find((line) => line.length > REMINDER_MAX);
     if (long) throw new Error(`Keep each to one line (${REMINDER_MAX} characters at most): "${long.slice(0, 60)}…"`);
-    if (!this.store.countReminder(leaderId, REMINDERS_PER_DAY)) return false;
+    // A reminder about an item Stalled on the user doesn't count: Takode limits those nudges itself.
+    const stalledLeft = this.stalledToRemind.get(leaderId) ?? 0;
+    if (options.stalled && stalledLeft > 0) {
+      if (stalledLeft > 1) this.stalledToRemind.set(leaderId, stalledLeft - 1);
+      else this.stalledToRemind.delete(leaderId);
+    } else if (!this.store.countReminder(leaderId, REMINDERS_PER_DAY)) {
+      return false;
+    }
     void this.store.flush();
     this.noteForLeader(leaderId, remindersNotice(this.assistantNum(), clean));
     return true;
@@ -538,10 +593,14 @@ export class AssistantService {
     const resultThreads = newestResultThreads(
       leaders.map((leader) => ({ leaderId: leader.sessionId, threads: this.store.resultsToLine(leader.sessionId) })),
     );
-    const plans = await Promise.all(
-      leaders.map((leader) => this.leaderPlan(leader, labelling, resultThreads.get(leader.sessionId) ?? [])),
-    );
+    const budget: Budget = { left: this.itemLimit ?? Number.POSITIVE_INFINITY };
+    // The user's own words go first, so a smaller message after a given-up one still carries them.
     const instructions = this.store.instructionsSent() ? undefined : this.store.instructions()?.text;
+    if (instructions) budget.left -= 1;
+    const plans: Array<Awaited<ReturnType<AssistantService["leaderPlan"]>>> = [];
+    for (const leader of leaders) {
+      plans.push(await this.leaderPlan(leader, labelling, resultThreads.get(leader.sessionId) ?? [], budget));
+    }
     const urgent = plans.some((plan) => plan.changes.newThreads?.length || plan.changes.instructions) || !!instructions;
     const news = plans.some(
       (plan) =>
@@ -573,7 +632,7 @@ export class AssistantService {
     if (!this.deps.inject(assistant, text)) return "busy";
     for (const plan of plans) this.markSent(plan, askedAt);
     this.store.setUserSeenAt(askedAt);
-    this.store.markInstructionsSent();
+    if (instructions) this.store.markInstructionsSent();
     this.backlog.clear();
     this.stalled = undefined;
     this.clearDue();
@@ -585,6 +644,19 @@ export class AssistantService {
       unnamed: plans.flatMap((plan) => plan.newThreads.map((thread) => thread.key)),
       labels: Object.fromEntries(plans.map((plan) => [plan.leaderId, plan.labelRefs])),
       sends: 1,
+      items: (instructions ? 1 : 0) + plans.reduce((sum, plan) => sum + plan.items, 0),
+      settled: {
+        instructions: !!instructions,
+        leaders: plans.map((plan) => ({
+          leaderId: plan.leaderId,
+          instructions: !!plan.changes.instructions,
+          results: plan.results.map(({ key, results }) => ({ key, results })),
+          named: plan.newThreads.map((thread) => thread.id),
+          joinChecked: plan.joinChecks.map((thread) => thread.id),
+          stalled: plan.stalled,
+          askKeys: plan.asks.keys,
+        })),
+      },
     };
     void this.store.flush();
     void this.threads.flush();
@@ -594,34 +666,45 @@ export class AssistantService {
 
   /**
    * What one leader has for the next message, and what sending it settles: `results` are the threads
-   * with new results this message carries (`newestResultThreads`); what doesn't fit goes next time.
+   * with new results this message carries (`newestResultThreads`); what doesn't fit the message's
+   * `budget` goes next time, the leader's instructions first and labels asked last.
    */
   private async leaderPlan(
     leader: AssistantLeaderInfo,
     labelling: boolean,
-    results: ReadonlyArray<{ key: string; at: number; results: PendingResult[] }>,
+    candidates: ReadonlyArray<{ key: string; at: number; results: PendingResult[] }>,
+    budget: Budget,
   ) {
     const leaderId = leader.sessionId;
-    const newThreads = this.threads.loaded ? this.threads.threadsToName(leaderId).slice(0, MAX_THREADS_PER_LEADER) : [];
-    const joinChecks = this.threads.loaded
-      ? this.threads.threadsToCheckForJoin(leaderId).slice(0, MAX_THREADS_PER_LEADER)
-      : [];
+    const ownInstructions = this.store.leaderInstructionsSent(leaderId)
+      ? undefined
+      : this.store.leaderInstructions(leaderId)?.text;
+    const instructions = take(budget, ownInstructions ? [ownInstructions] : [])[0];
+    const newThreads = take(
+      budget,
+      this.threads.loaded ? this.threads.threadsToName(leaderId).slice(0, MAX_THREADS_PER_LEADER) : [],
+    );
+    const results = take(budget, candidates);
+    const stalled = take(budget, this.stalledItems.get(leaderId) ?? []);
+    const joinChecks = take(
+      budget,
+      this.threads.loaded ? this.threads.threadsToCheckForJoin(leaderId).slice(0, MAX_THREADS_PER_LEADER) : [],
+    );
     const session = this.deps.getSession(leaderId);
     const asked = this.labelAsked.get(leaderId) ?? new Map<string, number>();
+    // Threads with results waiting, in this message or a later one, are labelled from their results.
+    const withResults = new Set(this.store.resultsToLine(leaderId).map((result) => resultRef(result.key)));
     const asks =
-      labelling && session
-        ? labelAsks(session, new Set(results.map((result) => resultRef(result.key))), asked, this.now())
+      labelling && session && budget.left > 0
+        ? labelAsks(session, withResults, asked, this.now(), budget.left)
         : { keys: [] as string[] };
+    budget.left -= asks.keys.length;
     // A new question, or an item the user keeps putting off, is news; threads without a label go
     // along with other news, except in the backlog the assistant order starts with.
     const labelNews =
       !!asks.content &&
       (this.backlog.has(leaderId) || asks.content.questions.length > 0 || asks.content.again.length > 0);
     const marks = this.openYourMoves(leaderId);
-    const stalled = this.stalledItems.get(leaderId) ?? [];
-    const instructions = this.store.leaderInstructionsSent(leaderId)
-      ? undefined
-      : this.store.leaderInstructions(leaderId)?.text;
     const changes: LeaderChanges = {
       leader: { sessionNum: leader.sessionNum, name: leader.name },
       ...(instructions ? { instructions } : {}),
@@ -651,7 +734,14 @@ export class AssistantService {
           ]),
         ]
       : [];
-    return { leaderId, changes, newThreads, joinChecks, results, asks, asked, labelNews, labelRefs, stalled };
+    const items =
+      (instructions ? 1 : 0) +
+      newThreads.length +
+      results.length +
+      stalled.length +
+      joinChecks.length +
+      asks.keys.length;
+    return { leaderId, changes, newThreads, joinChecks, results, asks, asked, labelNews, labelRefs, stalled, items };
   }
 
   private markSent(plan: Awaited<ReturnType<AssistantService["leaderPlan"]>>, at: number): void {
@@ -668,12 +758,66 @@ export class AssistantService {
       const later = (this.stalledItems.get(plan.leaderId) ?? []).filter((item) => !plan.stalled.includes(item));
       if (later.length) this.stalledItems.set(plan.leaderId, later);
       else this.stalledItems.delete(plan.leaderId);
+      this.stalledToRemind.set(plan.leaderId, (this.stalledToRemind.get(plan.leaderId) ?? 0) + plan.stalled.length);
     }
     for (const key of plan.asks.keys) plan.asked.set(key, at);
     this.labelAsked.set(plan.leaderId, plan.asked);
     if (!this.threads.loaded) return;
     this.threads.markThreadsNameAsked(plan.newThreads.map((thread) => thread.id));
     this.threads.markThreadsJoinChecked(plan.joinChecks.map((thread) => thread.id));
+  }
+
+  /**
+   * A message was given up after failing SENDS_PER_MESSAGE times. Stalled items in it go to their
+   * leader directly: the assistant is failing, and a nudge is counted when it is handed over. The
+   * rest is unsent again and goes in smaller messages (half the items each time). A message of one
+   * item may be what fails, or may just have met an outage: it is set aside until a turn finishes,
+   * then tried again, and dropped only when it fails alone a second time.
+   */
+  private unsettle(message: Delivery): void {
+    const settled: Settled = {
+      ...message.settled,
+      leaders: message.settled.leaders.map((leader) => {
+        if (leader.stalled.length) this.deps.stalledToLeader(leader.leaderId, leader.stalled);
+        this.stalledToRemind.delete(leader.leaderId);
+        return { ...leader, stalled: [] };
+      }),
+    };
+    // Nudges still queued would wait behind the failing assistant: they go to their leaders too.
+    for (const [leaderId, items] of this.stalledItems) this.deps.stalledToLeader(leaderId, items);
+    this.stalledItems.clear();
+    if (message.items > 1) {
+      this.restore(settled);
+      this.itemLimit = Math.max(1, Math.floor(message.items / 2));
+      return;
+    }
+    this.itemLimit = 1;
+    const key = loneItemKey(settled);
+    // Its one item was a stalled one, which went to its leader.
+    if (!key) return;
+    if (this.failedAlone.has(key)) {
+      this.failedAlone.delete(key);
+      console.warn(`[assistant] Dropped an item that failed on its own twice:\n${message.text.slice(0, 2000)}`);
+      return;
+    }
+    this.failedAlone.add(key);
+    this.setAside.push(settled);
+  }
+
+  /** What a given-up message settled is unsent again: the next messages carry it. */
+  private restore(settled: Settled): void {
+    if (settled.instructions) this.store.markInstructionsSent(false);
+    for (const leader of settled.leaders) {
+      if (leader.instructions) this.store.markLeaderInstructionsSent(leader.leaderId, false);
+      if (leader.results.length) this.store.requeueResults(leader.leaderId, leader.results);
+      const asked = this.labelAsked.get(leader.leaderId);
+      for (const key of leader.askKeys) asked?.delete(key);
+      if (!this.threads.loaded) continue;
+      this.threads.unmarkThreadsAsked(leader.named, "name");
+      this.threads.unmarkThreadsAsked(leader.joinChecked, "join");
+    }
+    void this.store.flush();
+    void this.threads.flush();
   }
 
   /** The assistant works while its turn runs, or until a turn ends after the last message it got. */
@@ -701,6 +845,9 @@ export class AssistantService {
       return;
     }
     this.failing = undefined;
+    this.itemLimit = undefined;
+    // A turn worked: what was set aside goes again.
+    for (const settled of this.setAside.splice(0)) this.restore(settled);
     clearTimeout(this.retryTimer);
     const left = delivery ? this.workLeft(delivery) : this.stalled ? this.workLeft(this.stalled) : [];
     if (delivery && left.length && !delivery.reminded && this.deps.inject(sessionId, reminderMessage(left))) {
@@ -734,17 +881,15 @@ export class AssistantService {
   /**
    * The assistant's turn failed or was interrupted: its message goes again after 30 seconds, doubling
    * with each failure in a row up to 30 minutes, and other updates wait as well. A message that went
-   * SENDS_PER_MESSAGE times is given up: the next is built from what is new then, so one bad message
-   * can't hold every leader's news. After three failures in a row a leader is told once; the next
+   * SENDS_PER_MESSAGE times is given up and its news goes again in smaller messages (`unsettle`), so
+   * one bad message can't hold every leader's news. After three failures in a row a leader is told once; the next
    * finished turn ends it all.
    */
   private turnFailed(sessionId: string, delivery: Delivery | undefined): void {
     const failed = delivery ?? this.failing?.resend;
     let resend = failed;
     if (failed && failed.sends >= SENDS_PER_MESSAGE) {
-      console.warn(
-        `[assistant] Gave up a message after ${failed.sends} failed sends; its news isn't sent again:\n${failed.text.slice(0, 2000)}`,
-      );
+      this.unsettle(failed);
       resend = undefined;
     }
     this.failed(resend, (count) => `had its last ${count} turns fail`, this.deps.sessionNum(sessionId));
@@ -795,9 +940,10 @@ export class AssistantService {
    */
   private async ensureAssistant(): Promise<string | null> {
     const existing = this.store.sessionId();
-    const backend = this.deps.assistantBackend();
+    const { backend, chosen } = this.deps.assistantBackend();
     if (existing && this.deps.isAlive(existing)) {
-      if (this.deps.backendOf(existing) === backend) return existing;
+      // Leaders coming and going don't replace a working assistant; a backend named in Settings does.
+      if (!chosen || this.deps.backendOf(existing) === backend) return existing;
       await this.deps
         .archive(existing)
         .catch((error) => console.warn(`[assistant] Could not archive the replaced assistant ${existing}:`, error));
@@ -998,6 +1144,30 @@ function newestResultThreads<Thread extends { key: string; at: number; results: 
         .map((thread) => ({ ...thread, results: thread.results.slice(-RESULTS_PER_THREAD) })),
     ]),
   );
+}
+
+/** What a message of one item carried, to know it when it fails alone again. */
+function loneItemKey(settled: Settled): string {
+  if (settled.instructions) return "instructions";
+  const leader = settled.leaders.find(
+    (entry) =>
+      entry.instructions ||
+      entry.results.length ||
+      entry.named.length ||
+      entry.joinChecked.length ||
+      entry.askKeys.length,
+  );
+  if (!leader) return "";
+  const item = leader.instructions
+    ? "instructions"
+    : leader.results.length
+      ? `result ${leader.results[0]!.key} ${leader.results[0]!.results.map((result) => result.at).join(",")}`
+      : leader.named.length
+        ? `name ${leader.named[0]}`
+        : leader.joinChecked.length
+          ? `join ${leader.joinChecked[0]}`
+          : `label ${leader.askKeys[0]}`;
+  return `${leader.leaderId} ${item}`;
 }
 
 /** When a conversation's newest message with a time was written; 0 when none has one. */

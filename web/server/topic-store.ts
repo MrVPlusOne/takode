@@ -710,6 +710,14 @@ export class TopicStore {
     this.markThreads(threadIds, (thread) => (thread.nameAskedAt = this.now()));
   }
 
+  /** A message that asked about these threads was given up: they are asked about again. */
+  unmarkThreadsAsked(threadIds: readonly string[], what: "name" | "join"): void {
+    this.markThreads(threadIds, (thread) => {
+      if (what === "name") delete thread.nameAskedAt;
+      else delete thread.joinCheckedAt;
+    });
+  }
+
   /** Records that the assistant was asked whether these threads continue earlier conversations. */
   markThreadsJoinChecked(threadIds: readonly string[]): void {
     this.markThreads(threadIds, (thread) => (thread.joinCheckedAt = this.now()));
