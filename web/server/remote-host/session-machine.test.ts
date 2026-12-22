@@ -1,11 +1,13 @@
 import { execFileSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveGitInfo, makeDefaultState } from "../bridge/session-git-state.js";
 import { FakeHostLink } from "../test-fixtures/fake-host-link.js";
 import { HostAgent } from "./host-agent.js";
-import { HostLinkManager, HostUnavailableError } from "./host-link-manager.js";
+import { HostUnavailableError } from "./host-link-errors.js";
+import { HostLinkManager } from "./host-link-manager.js";
 import { configureMachineSettings } from "./machine-settings.js";
 import { configureRemoteMachines, hostHasUsableNetwork, machineFor, machineProgram } from "./session-machine.js";
 import { resolveFileLinkPath } from "../routes/filesystem.js";
@@ -48,6 +50,19 @@ describe("session machine on a remote host", () => {
     agent.stop();
     configureRemoteMachines(null);
     await rm(dir, { recursive: true, force: true });
+  });
+
+  // Previews and downloads of large files cross the link in parts, so they never hold up its
+  // heartbeats or outgrow one message; reading stops at the size asked for.
+  it("reads a large file in parts", async () => {
+    const data = randomBytes(1_500_000);
+    await writeFile(join(dir, "large.bin"), data);
+    const request = vi.spyOn(manager, "request");
+    expect((await machineFor(hostId).readFile(join(dir, "large.bin"))).equals(data)).toBe(true);
+    expect(request).toHaveBeenCalledTimes(6);
+    const start = await machineFor(hostId).readFile(join(dir, "large.bin"), 300_000);
+    expect(start.equals(data.subarray(0, 300_000))).toBe(true);
+    request.mockRestore();
   });
 
   // Shell commands, file reads, stat and writes run on the host and report

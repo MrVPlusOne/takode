@@ -13,6 +13,8 @@ import { HOST_LINK_FEATURES, HostLinkCodec, processBytes, processData } from "./
 import { spawnLocalTerminal, type TerminalProcess } from "../terminal-process.js";
 import { thisMachineDetails } from "../machine-identity.js";
 import { stopProcessTree } from "./process-tree.js";
+import { performFileRequest } from "./file-parts.js";
+import { KeptOutputs, type KeptOutput } from "./kept-output.js";
 import { findAgentHelperProcesses } from "../agent-helper-processes.js";
 import { MemoryGuard, raiseOomScore, type MemoryGuardOptions } from "./memory-guard.js";
 import { Caffeinate } from "../caffeinate.js";
@@ -139,13 +141,27 @@ interface HostedProcess {
   memoryLimitBytes?: number;
   nextSeq: number;
   /** Events the coordinator has not acknowledged yet, oldest first. */
-  pending: { seq: number; event: HostedEvent }[];
+  pending: PendingEvent[];
+  /** How many of `pending`, from the start, were sent on the current connection, and their output bytes. */
+  sent: number;
+  sentBytes: number;
+  /** Output bytes of all of `pending`. */
+  pendingBytes: number;
+  /** A terminal: of a flood that the link cannot carry, only the end is kept. */
+  terminal?: boolean;
   /**
    * Acknowledged stdout after its last newline: the start of a line the
    * coordinator has not seen whole. A new coordinator receives it again.
    */
   unfinishedLine: Buffer;
   exited: boolean;
+}
+
+interface PendingEvent {
+  seq: number;
+  event: HostedEvent;
+  /** Bytes of output it carries, as kept. */
+  bytes: number;
 }
 
 interface ProcessControl {
@@ -156,6 +172,19 @@ interface ProcessControl {
 }
 
 const OPEN = 1;
+/**
+ * Output on its way to the coordinator at once, of all processes together. More
+ * would pile up in the socket: heartbeats and other processes' output would wait
+ * behind it, and encoding a large backlog in one go kept this process busy for
+ * so long that the coordinator took the host for lost.
+ */
+const SEND_WINDOW_BYTES = 512 * 1024;
+/** Most output one event carries. */
+const OUTPUT_EVENT_BYTES = 48 * 1024;
+/** Terminal output waiting for the coordinator past which its older half is left out. */
+const TERMINAL_BACKLOG_BYTES = 4 * 1024 * 1024;
+/** How often the coordinator hears how much a `keepOutput` command has written, while it writes. */
+const OUTPUT_PROGRESS_MS = 15_000;
 const MAX_RECONNECT_DELAY_MS = 15_000;
 /** A coordinator on this machine costs nothing to retry, and agent CLIs here wait for the link. */
 const MAX_LOOPBACK_RECONNECT_DELAY_MS = 2_000;
@@ -170,6 +199,8 @@ export class HostAgent {
   private socket: AgentSocket | null = null;
   /** Encoding of the current socket's messages; each connection starts plain. */
   private codec = new HostLinkCodec();
+  /** The coordinator's `welcome` arrived on the current socket, so events may be sent. */
+  private welcomed = false;
   private coordinatorInstanceId: string | null = null;
   /** Highest coordinator epoch seen by this `takode node` process. */
   private highestEpoch = 0;
@@ -181,6 +212,7 @@ export class HostAgent {
     { argv: string[]; env: Record<string, string | undefined>; cwd: string | undefined }
   >();
   private lastHeardAt = 0;
+  private lastTickAt = Date.now();
   private heartbeat: ReturnType<typeof setInterval> | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectDelayMs: number;
@@ -195,12 +227,14 @@ export class HostAgent {
   private readonly log: (message: string) => void;
   private readonly memoryGuard: MemoryGuard | null;
   private readonly caffeinate: Caffeinate;
+  private readonly outputs: KeptOutputs;
   /** The host operations module, loaded right away unless this node runs none (see `hostOperations`). */
   private readonly hostOperations: Promise<HostOperations> | null;
 
   constructor(private readonly options: HostAgentOptions) {
     this.log = options.log ?? ((message) => console.log(`[takode node] ${message}`));
     this.caffeinate = options.caffeinate ?? new Caffeinate(this.log);
+    this.outputs = new KeptOutputs(this.log);
     this.machineName = options.machineName ?? null;
     this.reconnectDelayMs = options.reconnectDelayMs ?? 1_000;
     // Loaded at start rather than on first use, so this node runs the code it started with.
@@ -250,7 +284,7 @@ export class HostAgent {
   }
 
   get connected(): boolean {
-    return this.socket?.readyState === OPEN && this.coordinatorInstanceId !== null;
+    return this.socket?.readyState === OPEN && this.welcomed;
   }
 
   private connect(): void {
@@ -262,6 +296,7 @@ export class HostAgent {
       : (new WebSocket(url, { headers } as unknown as string[]) as unknown as AgentSocket);
     this.socket = socket;
     this.codec = new HostLinkCodec();
+    this.welcomed = false;
     socket.binaryType = "arraybuffer";
     let opened = false;
     socket.onopen = () => {
@@ -373,6 +408,7 @@ export class HostAgent {
         if (!this.machineName && message.machineName) this.keepMachineName(message.machineName);
         // Everything the coordinator sent after the welcome, and everything sent from here on, may use them.
         this.codec.enable(message.features);
+        this.welcomed = true;
         this.handleWelcome(message.instanceId, message.received);
         return;
       case "command":
@@ -388,12 +424,11 @@ export class HostAgent {
       case "event_ack": {
         const hosted = this.processes.get(message.procId);
         if (!hosted) return;
-        for (const { seq, event } of hosted.pending) {
-          if (seq > message.seq) break;
+        for (const { event } of dropAcknowledged(hosted, message.seq)) {
           if (event.kind === "stdout") hosted.unfinishedLine = lineRemainder(hosted.unfinishedLine, event.data);
         }
-        hosted.pending = hosted.pending.filter((pending) => pending.seq > message.seq);
         this.forgetIfDone(message.procId, hosted);
+        this.sendEvents();
         return;
       }
       case "request":
@@ -448,6 +483,7 @@ export class HostAgent {
     this.reconnectDelayMs = this.options.reconnectDelayMs ?? 1_000;
     if (this.coordinatorInstanceId !== coordinatorInstanceId) {
       this.adoptBy(coordinatorInstanceId, received);
+      this.sendEvents();
       return;
     }
     for (const [procId, hosted] of this.processes) {
@@ -458,11 +494,11 @@ export class HostAgent {
         this.processes.delete(procId);
         continue;
       }
-      hosted.pending = hosted.pending.filter((pending) => pending.seq > lastReceived);
-      for (const pending of hosted.pending) {
-        this.send({ t: "event", procId, seq: pending.seq, event: pending.event });
-      }
+      dropAcknowledged(hosted, lastReceived);
+      hosted.sent = 0;
+      hosted.sentBytes = 0;
     }
+    this.sendEvents();
     this.log("Reconnected to coordinator");
   }
 
@@ -490,9 +526,11 @@ export class HostAgent {
         events.unshift({ kind: "stdout", data: hosted.unfinishedLine.toString("base64") });
       }
       hosted.unfinishedLine = Buffer.alloc(0);
-      hosted.pending = events.map((event, index) => ({ seq: index + 1, event }));
+      hosted.pending = events.map((event, index) => ({ seq: index + 1, event, bytes: outputBytes(event) }));
+      hosted.pendingBytes = hosted.pending.reduce((sum, pending) => sum + pending.bytes, 0);
+      hosted.sent = 0;
+      hosted.sentBytes = 0;
       hosted.nextSeq = hosted.pending.length + 1;
-      for (const { seq, event } of hosted.pending) this.send({ t: "event", procId, seq, event });
     }
     this.log(restarted ? `Coordinator restarted; it took over ${kept} process(es)` : "Connected to coordinator");
   }
@@ -506,7 +544,9 @@ export class HostAgent {
             ? await this.prepareUpdate(request)
             : request.kind === "agent_helpers"
               ? await this.agentHelpers(request.procId)
-              : await performHostRequest(request, this.hostOperations);
+              : request.kind === "command_output"
+                ? await this.outputs.locate(request)
+                : await performHostRequest(request, this.hostOperations);
       this.send({ t: "response", id, ok: true, response });
     } catch (error) {
       this.send({ t: "response", id, ok: false, error: errorMessage(error) });
@@ -579,11 +619,7 @@ export class HostAgent {
 
   private spawn(command: Extract<HostCommand, { kind: "spawn" }>): void {
     const hosted: HostedProcess = {
-      control: null,
-      nextSeq: 1,
-      pending: [],
-      unfinishedLine: Buffer.alloc(0),
-      exited: false,
+      ...newHostedProcess(),
       ...(command.group ? { command: true } : {}),
       ...(command.group && command.memoryLimitBytes ? { memoryLimitBytes: command.memoryLimitBytes } : {}),
     };
@@ -642,6 +678,7 @@ export class HostAgent {
           ? stopProcessTree(child.pid, signal, { log: this.log })
           : void child.kill(signal),
     };
+    const keep = command.keepOutput ? this.outputs.open(command.procId) : null;
     let spawned = false;
     child.once("spawn", () => {
       spawned = true;
@@ -654,33 +691,48 @@ export class HostAgent {
       }
       this.emit(command.procId, { kind: "spawned", ...(child.pid ? { pid: child.pid } : {}) });
     });
-    child.stdout?.on("data", (chunk: Buffer) =>
-      this.emit(command.procId, { kind: "stdout", data: chunk.toString("base64") }),
-    );
-    child.stderr?.on("data", (chunk: Buffer) =>
-      this.emit(command.procId, { kind: "stderr", data: chunk.toString("base64") }),
-    );
+    let reportedAt = 0;
+    const output = (kind: "stdout" | "stderr") => (chunk: Buffer) => {
+      if (!keep) {
+        this.emitOutput(command.procId, kind, chunk);
+        return;
+      }
+      keep.write(chunk);
+      if (Date.now() - reportedAt < OUTPUT_PROGRESS_MS) return;
+      reportedAt = Date.now();
+      this.emit(command.procId, { kind: "output_progress", total: keep.total });
+    };
+    child.stdout?.on("data", output("stdout"));
+    child.stderr?.on("data", output("stderr"));
     child.once("error", (error) => {
       this.emit(command.procId, { kind: "error", message: error.message });
       // A process that never started reports no close of its own.
       if (!spawned) this.emit(command.procId, { kind: "exit", code: null, signal: null });
     });
-    child.once("close", (code, signal) => this.emit(command.procId, { kind: "exit", code, signal }));
+    child.once("close", (code, signal) => {
+      void this.finishOutput(command.procId, keep).then(() =>
+        this.emit(command.procId, { kind: "exit", code, signal }),
+      );
+    });
+  }
+
+  /** Report the ends of a command's kept output, which its `exit` follows. */
+  private async finishOutput(procId: string, keep: KeptOutput | null): Promise<void> {
+    if (!keep) return;
+    try {
+      this.emit(procId, { kind: "output_ends", ...(await this.outputs.close(procId)) });
+    } catch (error) {
+      this.log(`Could not finish the output of ${procId}: ${errorMessage(error)}`);
+    }
   }
 
   private spawnTerminal(command: Extract<HostCommand, { kind: "spawn_terminal" }>): void {
-    const hosted: HostedProcess = {
-      control: null,
-      nextSeq: 1,
-      pending: [],
-      unfinishedLine: Buffer.alloc(0),
-      exited: false,
-    };
+    const hosted: HostedProcess = { ...newHostedProcess(), terminal: true };
     this.processes.set(command.procId, hosted);
     let terminal: TerminalProcess;
     try {
       terminal = spawnLocalTerminal(command.cwd, command.cols, command.rows, {
-        onData: (chunk) => this.emit(command.procId, { kind: "stdout", data: Buffer.from(chunk).toString("base64") }),
+        onData: (chunk) => this.emitOutput(command.procId, "stdout", Buffer.from(chunk)),
         onExit: (code) => this.emit(command.procId, { kind: "exit", code, signal: null }),
       });
     } catch (error) {
@@ -707,14 +759,48 @@ export class HostAgent {
     return this.options.commands?.[name] || this.machineSettings[`${name}Binary`] || name;
   }
 
-  /** Record an event for the coordinator and send it if the link is up. */
+  /** Record output in events small enough to share the window; a busy reader can get megabytes at once. */
+  private emitOutput(procId: string, kind: "stdout" | "stderr", chunk: Buffer): void {
+    for (let start = 0; start < chunk.length; start += OUTPUT_EVENT_BYTES) {
+      this.emit(procId, { kind, data: chunk.subarray(start, start + OUTPUT_EVENT_BYTES).toString("base64") });
+    }
+  }
+
+  /** Record an event for the coordinator and send it once the link is up and has room. */
   private emit(procId: string, event: HostedEvent): void {
     const hosted = this.processes.get(procId);
     if (!hosted || hosted.exited) return;
     if (event.kind === "exit") hosted.exited = true;
-    const seq = hosted.nextSeq++;
-    hosted.pending.push({ seq, event });
-    if (this.connected) this.send({ t: "event", procId, seq, event });
+    const bytes = outputBytes(event);
+    hosted.pending.push({ seq: hosted.nextSeq++, event, bytes });
+    hosted.pendingBytes += bytes;
+    if (hosted.terminal && hosted.pendingBytes > TERMINAL_BACKLOG_BYTES) skipTerminalBacklog(hosted);
+    this.sendEvents();
+  }
+
+  /**
+   * Send waiting events while there is room in the window. The process with the
+   * least on its way goes first, and one with nothing on its way always may, so
+   * a session's output never waits behind another process's flood.
+   */
+  private sendEvents(): void {
+    if (!this.connected) return;
+    let onItsWay = 0;
+    for (const hosted of this.processes.values()) onItsWay += hosted.sentBytes;
+    for (;;) {
+      let next: [string, HostedProcess] | null = null;
+      for (const entry of this.processes) {
+        if (entry[1].sent < entry[1].pending.length && (!next || entry[1].sentBytes < next[1].sentBytes)) next = entry;
+      }
+      if (!next) return;
+      const [procId, hosted] = next;
+      const { seq, event, bytes } = hosted.pending[hosted.sent]!;
+      if (hosted.sentBytes > 0 && onItsWay + bytes > SEND_WINDOW_BYTES) return;
+      hosted.sent++;
+      hosted.sentBytes += bytes;
+      onItsWay += bytes;
+      this.send({ t: "event", procId, seq, event });
+    }
   }
 
   private forgetIfDone(procId: string, hosted: HostedProcess): void {
@@ -722,8 +808,11 @@ export class HostAgent {
   }
 
   private tick(): void {
+    // After this process itself was held up, what arrived meanwhile is still unread.
+    const heldUp = Date.now() - this.lastTickAt > 2 * HOST_HEARTBEAT_MS;
+    this.lastTickAt = Date.now();
     if (!this.socket || this.socket.readyState !== OPEN) return;
-    if (Date.now() - this.lastHeardAt > HOST_LINK_STALE_MS) {
+    if (!heldUp && Date.now() - this.lastHeardAt > HOST_LINK_STALE_MS) {
       const socket = this.socket;
       this.socket = null;
       socket.close(4002, "Heartbeat timeout");
@@ -915,6 +1004,13 @@ export async function performHostRequest(
       throw new Error("Updates are prepared by the host agent");
     case "agent_helpers":
       throw new Error("Agent helpers are listed by the host agent");
+    case "command_output":
+      throw new Error("Command output is kept by the host agent");
+    case "file_info":
+    case "file_read":
+    case "file_write":
+    case "file_finish":
+      return performFileRequest(request);
     case "operation": {
       if (!hostOperations) throw new Error("This machine's own node does not run host operations");
       const { performHostOperation } = await hostOperations;
@@ -976,6 +1072,46 @@ async function prepareCodexWithThisInstall(sessionId: string, info: unknown, opt
     info as Parameters<typeof prepareCodexSpawn>[1],
     options as Parameters<typeof prepareCodexSpawn>[2],
   );
+}
+
+function newHostedProcess(): HostedProcess {
+  return {
+    control: null,
+    nextSeq: 1,
+    pending: [],
+    sent: 0,
+    sentBytes: 0,
+    pendingBytes: 0,
+    unfinishedLine: Buffer.alloc(0),
+    exited: false,
+  };
+}
+
+/** Take the events up to `seq`, which the coordinator has, off a process's pending ones. */
+function dropAcknowledged(hosted: HostedProcess, seq: number): PendingEvent[] {
+  const count = hosted.pending.findIndex((pending) => pending.seq > seq);
+  const dropped = hosted.pending.splice(0, count === -1 ? hosted.pending.length : count);
+  for (const { bytes } of dropped.slice(0, hosted.sent)) hosted.sentBytes -= bytes;
+  for (const { bytes } of dropped) hosted.pendingBytes -= bytes;
+  hosted.sent = Math.max(0, hosted.sent - dropped.length);
+  return dropped;
+}
+
+/** Empty a terminal's oldest unsent output, down to half the limit; the events stay, so numbering does. */
+function skipTerminalBacklog(hosted: HostedProcess): void {
+  let note = "\r\n[... output skipped ...]\r\n";
+  for (const pending of hosted.pending.slice(hosted.sent)) {
+    if (hosted.pendingBytes <= TERMINAL_BACKLOG_BYTES / 2) return;
+    if (pending.event.kind !== "stdout" || pending.bytes === 0) continue;
+    hosted.pendingBytes -= pending.bytes;
+    pending.bytes = 0;
+    pending.event = { kind: "stdout", data: Buffer.from(note).toString("base64") };
+    note = "";
+  }
+}
+
+function outputBytes(event: HostedEvent): number {
+  return event.kind === "stdout" || event.kind === "stderr" ? event.data.length : 0;
 }
 
 /** The bytes after the last newline of `previous` followed by the base64 `data`. */

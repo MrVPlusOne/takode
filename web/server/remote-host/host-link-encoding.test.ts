@@ -112,7 +112,7 @@ describe("host link encoding", () => {
     expect(output.equals(expected)).toBe(true);
 
     const link = links[0]!;
-    expect(welcomeFeatures(link)).toEqual(["text", "deflate"]);
+    expect(welcomeFeatures(link)).toEqual(["text", "deflate", "on_demand"]);
     expect(link.frames.some(({ to, frame }) => to === "host" && frame instanceof Uint8Array)).toBe(true);
     expect(link.frames.some(({ to, frame }) => to === "coordinator" && frame instanceof Uint8Array)).toBe(true);
     const stdout = link.sentToCoordinator.flatMap((message) =>
@@ -167,7 +167,7 @@ describe("host link encoding", () => {
     startAgent(LOCAL_HOST_ID);
     await runEcho(LOCAL_HOST_ID, ["hello\n"], (out) => out.toString() === "hello\n");
     const link = links[0]!;
-    expect(welcomeFeatures(link)).toEqual(["text"]);
+    expect(welcomeFeatures(link)).toEqual(["text", "on_demand"]);
     expect(link.frames.every(({ frame }) => typeof frame === "string")).toBe(true);
   });
 

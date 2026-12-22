@@ -5,12 +5,19 @@
  * keeps its output.
  */
 
+import { randomUUID } from "node:crypto";
 import { constants } from "node:os";
-import { describeExecOutcome, type ExecJob } from "../shared/host-exec.js";
+import {
+  describeExecOutcome,
+  LOG_LENGTH_HEADER,
+  LOG_OFFSET_HEADER,
+  LOG_PARTIAL_HEADER,
+  type ExecJob,
+} from "../shared/host-exec.js";
 import { formatBytes } from "../shared/memory-guard.js";
 import { formatLeaseWaitDuration as formatDuration } from "../shared/resource-lease-message.js";
 import { nestedPoolWarning, STILL_WAITING_EVERY_MS, stillWaitingLine } from "./pool-wait-notes.js";
-import { apiPost, err, takodeAuthHeaders } from "./takode-core.js";
+import { apiPost, err, postWithRetry, takodeAuthHeaders } from "./takode-core.js";
 import { notifyWhenOverrun, parseNotifyAfter } from "./takode-run.js";
 
 export const EXEC_USAGE = [
@@ -31,8 +38,9 @@ that machine's user, as a login shell of their own shell (bash, zsh...), in
 expand it), with no input. Output (stdout and stderr together) and the exit
 code come back as if it ran here; whatever the login profile itself prints is
 left out. Long output shows both ends and names the lines left out, which
-takode exec logs shows. The command carries no session identity, so quest,
-takode, memory and stream refuse to run in it: run those from your own session.
+takode exec logs fetches from the machine, where the output stays. The command
+carries no session identity, so quest, takode, memory and stream refuse to run
+in it: run those from your own session.
 
 It waits until the command ends, however long that takes, like a local
 command, and stopping it (Ctrl-C, a tool timeout) stops the command. Run a
@@ -79,7 +87,8 @@ terminal), or give your shell tool a timeout long enough for it.
   logs <id>     All of its output; save a long one to a file
                 (takode exec logs <id> > out.log). --lines 200-400 or
                 --bytes 1-50000 for a part (1-based, inclusive), --tail <n>
-                for the last lines.
+                for the last lines. The machine keeps the first 100 MB and
+                the last 4 MB of a command's output, for a week.
   kill <id>     Stop it and everything it started (SIGTERM, then SIGKILL).
   list          Your recent commands; --all for every session's.
 
@@ -96,12 +105,15 @@ const WAIT_SECONDS = 25;
  */
 const RECONNECT_MS = 5 * 60_000;
 
+/** Answers in a row without a byte of the log's rest before giving up on it. */
+const MAX_EMPTY_ANSWERS = 3;
+
 const BACKGROUND_REMOVED =
   "--background was removed: takode exec now runs until the command ends. Run a long command with your own " +
   "background mechanism (Claude: Bash run_in_background; Codex: a background terminal), or give your shell " +
   "tool a timeout long enough for it.";
 
-type OutputResponse = { output: string; bytes: number; truncated: boolean };
+type OutputResponse = { output: string; bytes: number; truncated: boolean; note?: string };
 
 export async function handleExec(base: string, args: string[]): Promise<void> {
   const [subcommand, ...rest] = args;
@@ -175,7 +187,9 @@ async function runCommand(base: string, args: string[]): Promise<void> {
   if (!options.command.trim()) err(`Give the command after --\n${EXEC_USAGE}`);
   const nested = options.pool ? nestedPoolWarning(options.pool) : null;
   if (nested) console.error(`[takode exec] ${nested}`);
-  const { job: started } = (await apiPost(base, "/takode/exec", {
+  // Sent again while the server is unreachable (a restart); the id keeps it from starting twice.
+  const { job: started } = (await postWithRetry(base, "/takode/exec", {
+    requestId: randomUUID(),
     ...(options.host ? { host: options.host } : {}),
     ...(options.pool ? { pool: options.pool } : {}),
     command: options.command,
@@ -250,6 +264,7 @@ async function showLogs(base: string, args: string[]): Promise<void> {
       `/takode/exec/jobs/${id}/output?tail=${encodeURIComponent(tail)}`,
     )) as OutputResponse;
     process.stdout.write(output.output);
+    if (output.note) notePartial(output.note);
     return;
   }
   // `--full` named everything before logs did so by default; it still works.
@@ -261,10 +276,53 @@ async function showLogs(base: string, args: string[]): Promise<void> {
       : bytes !== undefined
         ? `?bytes=${encodeURIComponent(bytes)}`
         : "";
-  const response = await fetchWithRetry(base, `/takode/exec/jobs/${id}/log${query}`);
-  // Streamed, so output of any size reaches stdout (or a file) whole.
-  for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+  const partial = await copyLog(base, `/takode/exec/jobs/${id}/log`, query, async (chunk) => {
     if (!process.stdout.write(chunk)) await new Promise((resolve) => process.stdout.once("drain", resolve));
+  });
+  if (partial) notePartial(partial);
+}
+
+/** Not all that was asked for came, which a script must be able to tell. */
+function notePartial(reason: string): void {
+  console.error(`[takode exec] ${reason}`);
+  process.exitCode = 1;
+}
+
+/**
+ * Stream a log of any size to `write`. An answer that breaks off (the
+ * machine's link or the server went away) goes on where it stopped; when the
+ * rest cannot be had, this throws rather than pass off a part as the whole.
+ * Returns why only the two ends of the output came, when that is so.
+ */
+export async function copyLog(
+  base: string,
+  path: string,
+  query: string,
+  write: (chunk: Uint8Array) => Promise<void>,
+): Promise<string | null> {
+  let response = await fetchWithRetry(base, `${path}${query}`);
+  const offset = Number(response.headers.get(LOG_OFFSET_HEADER));
+  const length = Number(response.headers.get(LOG_LENGTH_HEADER));
+  const partial = response.headers.get(LOG_PARTIAL_HEADER);
+  let got = 0;
+  for (let emptyAnswers = 0; ; ) {
+    const before = got;
+    const chunks = (response.body as unknown as AsyncIterable<Uint8Array> | null)?.[Symbol.asyncIterator]();
+    for (;;) {
+      const next = await chunks?.next().catch(() => null); // broke off: the count below shows it
+      if (!next || next.done) break;
+      got += next.value.length;
+      await write(next.value);
+    }
+    if (got >= length) return partial === null ? null : decodeURIComponent(partial);
+    emptyAnswers = got > before ? 0 : emptyAnswers + 1;
+    if (partial !== null) throw new Error("The answer broke off; ask again");
+    const rest = `${offset + got + 1}-${offset + length}`;
+    const missing = `Only ${got} of ${length} bytes of the log came; the rest is --bytes ${rest}`;
+    if (emptyAnswers === MAX_EMPTY_ANSWERS) throw new Error(missing);
+    response = await fetchWithRetry(base, `${path}?bytes=${rest}&resume=1`).catch((error: Error) => {
+      throw new Error(`${missing}: ${error.message}`);
+    });
   }
 }
 
@@ -335,15 +393,18 @@ async function getWithRetry(base: string, path: string): Promise<unknown> {
   return (await fetchWithRetry(base, path)).json();
 }
 
-/** A successful GET response, waiting out a coordinator that is briefly unreachable, such as during a restart. */
-async function fetchWithRetry(base: string, path: string): Promise<Response> {
+/** A successful response to a GET, or to a request that may be sent twice, waiting out a coordinator that is briefly unreachable, such as during a restart. */
+export async function fetchWithRetry(base: string, path: string, init: RequestInit = {}): Promise<Response> {
   const deadline = Date.now() + RECONNECT_MS;
   for (;;) {
     let response: Response;
     try {
-      response = await fetch(`${base}${path}`, { headers: takodeAuthHeaders() });
+      response = await fetch(`${base}${path}`, {
+        ...init,
+        headers: takodeAuthHeaders(init.headers as Record<string, string> | undefined),
+      });
     } catch (error) {
-      if (Date.now() > deadline) throw error;
+      if (init.signal?.aborted || Date.now() > deadline) throw error;
       await Bun.sleep(1_000);
       continue;
     }

@@ -1,7 +1,6 @@
 import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { Readable } from "node:stream";
 import { text } from "node:stream/consumers";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -145,7 +144,7 @@ describe("HostExec", () => {
     connectHost();
     await waitFor(() => manager.status(HOST_ID).online);
     const exec = createExec();
-    const started = await run(exec, "echo out; echo err >&2; exit 3");
+    const started = await run(exec, "echo out; echo err >&2; sleep 1; exit 3");
     expect(started).toMatchObject({ id: "x-1", host: "cobalt", status: "running", sessionNum: 7, questId: "q-1" });
     const job = await finished(exec, started.id);
     expect(job).toMatchObject({ status: "exited", exitCode: 3, signal: null });
@@ -154,10 +153,15 @@ describe("HostExec", () => {
     expect(output?.output.split("\n").sort()).toEqual(["", "err", "out"]);
     expect(notices).toEqual([]);
     // Start and end both refresh the session's waits.
+    await waitFor(() => changed.length > 1);
     expect(changed).toEqual(["session-a", "session-a"]);
     // The record survives on disk for the audit trail.
     const stored = JSON.parse(await readFile(join(dir, "jobs.json"), "utf-8"));
-    expect(stored.jobs[0]).toMatchObject({ id: "x-1", command: "echo out; echo err >&2; exit 3", exitCode: 3 });
+    expect(stored.jobs[0]).toMatchObject({
+      id: "x-1",
+      command: "echo out; echo err >&2; sleep 1; exit 3",
+      exitCode: 3,
+    });
   });
 
   // Records are written from cached bytes of finished commands, and saves asked for during a write
@@ -182,7 +186,10 @@ describe("HostExec", () => {
     });
     await finished(exec, (await run(exec, "true")).id);
 
-    const stored = JSON.parse(await readFile(join(dir, "jobs.json"), "utf-8"));
+    // A command counts as ended just before its record is written.
+    const read = async () => JSON.parse(await readFile(join(dir, "jobs.json"), "utf-8"));
+    await waitFor(async () => (await read()).jobs.at(-1).status === "exited");
+    const stored = await read();
     expect(stored.nextId).toBe(14);
     expect(stored.jobs.map((job: { id: string; status: string }) => [job.id, job.status])).toEqual(
       Array.from({ length: 13 }, (_, index) => [`x-${index + 1}`, "exited"]),
@@ -332,7 +339,7 @@ describe("HostExec", () => {
       ...Array.from({ length: 20000 - to }, (_, index) => `${to + index + 1}`),
     ]);
     const read = async (options: Parameters<HostExec["readLog"]>[1]) =>
-      text((await exec.readLog(job.id, options)) as Readable);
+      text((await exec.readLog(job.id, options))!.stream);
     expect(await read({})).toBe(all);
     expect(await read({ lines: [from, to] })).toBe(
       all
@@ -341,6 +348,186 @@ describe("HostExec", () => {
         .join("\n") + "\n",
     );
     expect(await read({ bytes: [1, 6] })).toBe("1\n2\n3\n");
+  });
+
+  // What a command prints stays on its machine: the coordinator gets the two ends, whatever the
+  // size, and fetches the rest when someone reads the log. Before, all of it crossed the link as it
+  // was printed, read or not, and 500 MB of base64 took the machine offline.
+  it("leaves long output on the machine until someone asks for it", async () => {
+    connectHost();
+    await waitFor(() => manager.status(HOST_ID).online);
+    const exec = createExec();
+    const received = () =>
+      links
+        .flatMap((link) => link.frames)
+        .reduce((sum, { to, frame }) => (to === "coordinator" ? sum + frame.length : sum), 0);
+    const go = join(dir, "go");
+    const started = await run(
+      exec,
+      `head -c 3000000 /dev/urandom | base64 -w0; while [ ! -e ${go} ]; do sleep 0.1; done; echo; echo end`,
+    );
+    // While it runs, too, its progress and output so far can be read.
+    await waitFor(async () => ((await exec.readOutput(started.id))?.bytes ?? 0) === 4_000_000, 20_000);
+    expect(exec.get(started.id)).toMatchObject({ status: "running", outputBytes: expect.any(Number) });
+    await writeFile(go, "");
+    const job = await finished(exec, started.id);
+    expect(job).toMatchObject({ status: "exited", exitCode: 0, outputBytes: 4_000_005 });
+    const shown = (await exec.readOutput(job.id))!;
+    expect(shown).toMatchObject({ bytes: 4_000_005, truncated: true });
+    expect(shown.output).toMatch(/\nend\n$/);
+    expect(received()).toBeLessThan(100_000);
+    expect((await readFile(join(dir, "logs", `${job.id}.log`))).length).toBeLessThan(21_000);
+
+    // After a coordinator restart, all of it is still there to read, and only then crosses.
+    const later = createExec();
+    await later.restore();
+    expect((await later.readOutput(job.id, { tailLines: 1 }))?.output).toBe("end\n");
+    expect(received()).toBeLessThan(200_000);
+    const log = await text((await later.readLog(job.id))!.stream);
+    expect(log).toHaveLength(4_000_005);
+    expect(received()).toBeGreaterThan(3_000_000);
+
+    // Offline, the ends are still shown, and the rest says why it is not.
+    agent?.stop();
+    agent = null;
+    await waitFor(() => !manager.status(HOST_ID).online);
+    expect((await later.readOutput(job.id))?.output).toBe(shown.output);
+    // They also stand in for the log and its last lines, marked as partial unless they are exact.
+    const offline = "The output of x-1 is on cobalt, which is offline now";
+    const ends = (await later.readLog(job.id))!;
+    expect(await text(ends.stream)).toBe(shown.output);
+    expect(ends.partial).toContain(offline);
+    await expect(later.readLog(job.id, { lines: [1, 2] })).rejects.toThrow(offline);
+    await expect(later.readLog(job.id, { resume: true })).rejects.toMatchObject({ status: 503 });
+  }, 60_000);
+
+  // A log being read when the link drops goes on where it was once the machine is back.
+  it("goes on reading a log after the link dropped", async () => {
+    connectHost();
+    await waitFor(() => manager.status(HOST_ID).online);
+    const exec = createExec();
+    const job = await finished(exec, (await run(exec, "seq 1 1000000")).id);
+    const chunks: Buffer[] = [];
+    for await (const chunk of (await exec.readLog(job.id))!.stream) {
+      if (chunks.length === 2) links.at(-1)!.drop();
+      chunks.push(chunk as Buffer);
+    }
+    const lines = Buffer.concat(chunks).toString().trimEnd().split("\n");
+    expect(lines).toHaveLength(1_000_000);
+    expect(lines.every((line, index) => line === String(index + 1))).toBe(true);
+    expect(links.length).toBeGreaterThan(1);
+  });
+
+  // A node from before outputs stayed on the machine sends everything; the coordinator keeps it
+  // and shows and serves it the same way.
+  it("keeps the output here for a node that cannot keep it", async () => {
+    connectHost({ linkFeatures: ["text", "deflate"] });
+    await waitFor(() => manager.status(HOST_ID).online);
+    const exec = createExec();
+    const job = await finished(exec, (await run(exec, "seq 1 20000")).id);
+    expect((await exec.readOutput(job.id))?.output).toContain("not shown; just those: `takode exec logs x-1 --lines");
+    agent?.stop();
+    agent = null;
+    expect(await text((await exec.readLog(job.id, { lines: [9_000, 9_001] }))!.stream)).toBe("9000\n9001\n");
+    expect((await exec.readOutput(job.id, { tailLines: 2 }))?.output).toBe("19999\n20000\n");
+  });
+
+  // Links drop for seconds (a relay reconnects, the coordinator restarts): a command started just
+  // then waits for the machine instead of failing its caller, and one already running goes on.
+  it("carries running and new commands over a short link drop", async () => {
+    connectHost({ reconnectDelayMs: 400 });
+    await waitFor(() => manager.status(HOST_ID).online);
+    const exec = createExec();
+    const before = await run(exec, "sleep 0.2; echo before");
+    links.at(-1)!.drop();
+    expect(manager.status(HOST_ID).online).toBe(false);
+    const during = await run(exec, "echo during");
+    expect((await finished(exec, before.id)).exitCode).toBe(0);
+    expect((await finished(exec, during.id)).exitCode).toBe(0);
+    expect((await exec.readOutput(before.id))?.output).toBe("before\n");
+    expect((await exec.readOutput(during.id))?.output).toBe("during\n");
+  });
+
+  // The last lines of a log are often all in the end that is kept, which then needs no note.
+  it("gives the exact last lines of a log while the machine is offline when it kept them", async () => {
+    connectHost();
+    await waitFor(() => manager.status(HOST_ID).online);
+    const exec = createExec();
+    const job = await finished(exec, (await run(exec, "seq 1 20000")).id);
+    agent?.stop();
+    agent = null;
+    await waitFor(() => !manager.status(HOST_ID).online);
+    const exact = (await exec.readOutput(job.id, { tailLines: 2 }))!;
+    expect(exact.output).toBe("19999\n20000\n");
+    expect(exact.note).toBeUndefined();
+    const beyond = (await exec.readOutput(job.id, { tailLines: 15_000 }))!;
+    expect(beyond.output.endsWith("19999\n20000\n")).toBe(true);
+    expect(beyond.note).toContain("offline now");
+  });
+
+  // While it waits for a machine to come back, a new command has no id its caller could stop it by.
+  // A caller that gave up (a tool timeout) and tries again must not have it run twice.
+  it("does not start a command whose caller went away while it waited for the machine", async () => {
+    connectHost({ reconnectDelayMs: 600 });
+    await waitFor(() => manager.status(HOST_ID).online);
+    const exec = createExec();
+    const marker = join(dir, "ran");
+    links.at(-1)!.drop();
+    const caller = new AbortController();
+    const input = { sessionId: "session-a", sessionNum: 7, questId: null, host: "cobalt" };
+    const start = exec.start({ ...input, command: `echo x >> ${marker}`, signal: caller.signal });
+    setTimeout(() => caller.abort(), 100);
+    await expect(start).rejects.toThrow("The caller went away");
+    await waitFor(() => manager.status(HOST_ID).online);
+    await finished(exec, (await run(exec, "sleep 0.3")).id);
+    await expect(readFile(marker)).rejects.toThrow("ENOENT");
+    expect(exec.list()).toHaveLength(1);
+  });
+
+  // A request whose answer was lost is sent again with its id: the session gets the command it
+  // started, also from the next coordinator, and only for that id and session.
+  it("starts a command once however often its request arrives", async () => {
+    connectHost();
+    await waitFor(() => manager.status(HOST_ID).online);
+    const exec = createExec();
+    const request = (sessionId: string, requestId: string) => ({
+      sessionId,
+      sessionNum: 7,
+      questId: null,
+      host: "cobalt",
+      command: "echo once",
+      requestId,
+    });
+    const [first, again] = await Promise.all([
+      exec.start(request("session-a", "r1")),
+      exec.start(request("session-a", "r1")),
+    ]);
+    expect(again.id).toBe(first.id);
+    await finished(exec, first.id);
+    expect((await exec.start(request("session-a", "r1"))).id).toBe(first.id);
+    expect((await exec.start(request("session-b", "r1"))).id).not.toBe(first.id);
+    expect((await exec.start(request("session-a", "r2"))).id).not.toBe(first.id);
+    const next = createExec();
+    await next.restore();
+    expect((await next.start(request("session-a", "r1"))).id).toBe(first.id);
+  });
+
+  // Right after a restart no machine has connected yet; a command started then waits for its
+  // machine, and one waiting when the server stops is told to ask the next one.
+  it("carries a new command over a coordinator restart", async () => {
+    connectHost({ reconnectDelayMs: 300 });
+    await waitFor(() => manager.status(HOST_ID).online);
+    const before = createExec();
+    links.at(-1)!.drop();
+    const waiting = run(before, "echo never");
+    before.releaseWaits();
+    await expect(waiting).rejects.toMatchObject({ status: 503, message: "The server is restarting" });
+
+    manager = new HostLinkManager();
+    const exec = createExec();
+    expect(manager.status(HOST_ID).lastSeenAt).toBeNull();
+    const job = await finished(exec, (await run(exec, "echo hello")).id);
+    expect((await exec.readOutput(job.id))?.output).toBe("hello\n");
   });
 
   // A running command is the session's work in progress, which its waits and
@@ -528,7 +715,7 @@ describe("HostExec", () => {
 
   // The user's off switch, unknown names and an offline host are refused before anything starts.
   it("refuses machines that are turned off, unknown or offline", async () => {
-    const offline = createExec();
+    const offline = createExec({ dropWaitMs: 0 });
     await expect(run(offline, "true")).rejects.toMatchObject({ status: 409, message: "Host cobalt is offline" });
     const disabled = createExec({ execDisabled: () => true });
     await expect(run(disabled, "true")).rejects.toMatchObject({ status: 403 });

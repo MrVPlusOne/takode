@@ -114,7 +114,7 @@ describe("file-link reads: text, download and media", () => {
     });
     expect(request).toHaveBeenCalledWith(
       hostId,
-      expect.objectContaining({ kind: "read_file", path: file }),
+      expect.objectContaining({ kind: "file_read", path: file }),
       expect.any(Number),
     );
   });
@@ -133,7 +133,7 @@ describe("file-link reads: text, download and media", () => {
     expect(await res.text()).toBe("a,b\n1,2\n");
     expect(request).toHaveBeenCalledWith(
       hostId,
-      expect.objectContaining({ kind: "read_file", path: file }),
+      expect.objectContaining({ kind: "file_read", path: file }),
       expect.any(Number),
     );
   });
@@ -204,7 +204,7 @@ describe("file-link reads: text, download and media", () => {
     expect(responses.map((res) => res.status)).toEqual([206, 206, 206]);
     expect(await Promise.all(responses.map((res) => res.text()))).toEqual(["ab", "efghij", "ij"]);
     expect(responses[0]!.headers.get("content-type")).toBe("video/webm");
-    const reads = request.mock.calls.filter(([, message]) => (message as { kind: string }).kind === "read_file");
+    const reads = request.mock.calls.filter(([, message]) => (message as { kind: string }).kind === "file_read");
     expect(reads).toHaveLength(1);
   });
 });

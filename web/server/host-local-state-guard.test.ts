@@ -92,6 +92,8 @@ const INVENTORY: Record<string, string> = {
   "server/remote-host/host-agent.ts -> server/machine-identity.ts":
     "Reports this machine's platform, user and home to the coordinator",
   "server/remote-host/host-agent.ts -> server/path-resolver.ts": "Finds programs on this machine's PATH",
+  "server/remote-host/host-agent.ts -> server/remote-host/kept-output.ts":
+    "Output of the commands this machine ran, kept here so it need not cross the link; the coordinator keeps the records and reads it through the node",
   "server/remote-host/host-operations.ts -> server/git-utils.ts":
     "Session worktrees are checkouts on this machine, under its ~/.companion/worktrees",
   "server/remote-host/host-operations.ts -> server/migration.ts": "Recreates a session's checkout on this machine",

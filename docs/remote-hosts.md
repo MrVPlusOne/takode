@@ -236,6 +236,17 @@ output shows both ends and names the lines left out. `takode exec logs <id>`
 prints all of it (redirect it to a file when long) or a part with
 `--lines 200-400`, `--bytes 1-50000` or `--tail 50`.
 
+The output stays on the machine that ran the command, under
+`~/.companion/exec-output/`: the node sends the coordinator only the two ends
+the call shows, and `takode exec logs` fetches what it asks for when it asks.
+The node keeps the first 100 MB and the last 4 MB of a command's output, for a
+week and up to 2 GB in all (oldest deleted first). While the machine is offline,
+`logs` shows the two ends, says so and exits 1; it also fails, naming the bytes
+that are missing, when the rest of a log cannot be had, so a saved log is never
+cut short unnoticed. A machine that cannot write to its disk keeps the two ends
+in memory instead. A node too old to keep output sends all of it
+to the coordinator as it is produced.
+
 A command carries no session identity, so nothing it does is attributed to
 the calling session. Takode's session-aware CLIs (`quest`, `takode`, `memory`
 and `stream`) therefore refuse to run in it with "takode exec carries no
@@ -256,6 +267,11 @@ terminal. The `--background` flag that once returned at once and sent a
 message when the command ended was removed; commands an older coordinator
 started with it still run to the end and send that message.
 
+A new command waits up to 30 seconds for a machine that was connected a moment
+ago, including right after a coordinator restart, and does not start if its
+caller has gone away by then. The call is repeated while the coordinator is
+unreachable, with an id that keeps the command from starting twice.
+
 `--notify-after <duration>` (such as `10m`) is a soft time limit, separate
 from the tool's timeout: when the command is still going after that long, the
 calling session is woken with a message naming it and how to read its logs or
@@ -266,8 +282,9 @@ until the timeout. `takode run --notify-after <duration> -- <command>` does the
 same for a command that runs on the session's own machine.
 
 The coordinator records every call (session, quest,
-machine, command, outcome and times) and keeps its output under
-`~/.companion/exec/` on the coordinator's machine. A restarted coordinator
+machine, command, outcome and times) and the ends of its output under
+`~/.companion/exec/` on the coordinator's machine: the 500 commands that ended
+last, and any whose caller has not read its result yet. A restarted coordinator
 takes running commands over, and a host does not update itself while one runs
 there. Killing a command stops everything it started, including processes that
 left its process group or session (GNU `timeout`, `setsid`): SIGTERM, then
@@ -360,6 +377,19 @@ can also force-release an outer command's slot
 start while the outer one keeps running. When a worker on the work board sits
 idle in such a wait, the board's stall alert names the pool, how long the
 worker has waited and that its own commands hold the pool.
+
+## What crosses a host link
+
+One connection per machine carries everything its sessions do, so nothing may
+fill it: a heartbeat that waits behind a backlog looks like a machine that is
+gone. The node therefore keeps process output until there is room for it (at
+most 512 KB on the way at once, shared fairly between processes), and keeps
+commands' output on its own disk. A terminal that prints more than the link can
+carry shows a note where it skipped the middle. Files the coordinator reads for
+previews, and the output `takode exec logs` asks for, cross in parts of 256 KB,
+a few at a time (fewer when the link is slow). A side that was itself held up
+(a suspended laptop, a stalled server) reads what arrived meanwhile before it
+judges the other one silent.
 
 ## Telling agents about a machine
 

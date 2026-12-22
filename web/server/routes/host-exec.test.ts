@@ -49,7 +49,7 @@ describe("takode exec routes", () => {
       start: vi.fn(async () => job()),
       get: vi.fn(() => job()),
       kill: vi.fn(() => job()),
-      readLog: vi.fn(async () => Readable.from(["line 1\n", "line 2\n"])),
+      readLog: vi.fn(async () => ({ stream: Readable.from(["line 1\n", "line 2\n"]), offset: 0, length: 14 })),
       wait: vi.fn(async () => job()),
       slotWait: vi.fn(() => null),
     };
@@ -98,6 +98,7 @@ describe("takode exec routes", () => {
       command: "make",
       pool: null,
       cwd: "~/repo",
+      signal: expect.any(AbortSignal),
     });
   });
 

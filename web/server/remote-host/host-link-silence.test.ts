@@ -34,9 +34,12 @@ describe("host link silence", () => {
     return socket;
   }
 
+  /** Let `elapsedMs` pass with a tick every heartbeat interval, as the manager's timer runs. */
   function tick(elapsedMs: number): void {
-    clock += elapsedMs;
-    (manager as unknown as { tick(): void }).tick();
+    for (let left = elapsedMs; left > 0; left -= HOST_HEARTBEAT_MS) {
+      clock += Math.min(left, HOST_HEARTBEAT_MS);
+      (manager as unknown as { tick(): void }).tick();
+    }
   }
 
   beforeEach(() => {

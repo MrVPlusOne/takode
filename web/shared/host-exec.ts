@@ -75,6 +75,16 @@ export interface ExecMemoryKill {
   programs: string[];
 }
 
+/**
+ * Headers of a command's log (`/takode/exec/jobs/:id/log`): which bytes of its
+ * output the answer holds, so a reader can tell a log that ends from one that
+ * broke off and ask for the rest.
+ */
+export const LOG_OFFSET_HEADER = "x-takode-log-offset";
+export const LOG_LENGTH_HEADER = "x-takode-log-length";
+/** Set (URI-encoded) when only the two ends of the output could be given: why. */
+export const LOG_PARTIAL_HEADER = "x-takode-log-partial";
+
 /** One-line outcome such as "exit 0", "killed by SIGTERM" or "failed: <reason>". */
 export function describeExecOutcome(
   job: Pick<ExecJob, "status" | "exitCode" | "signal" | "error" | "memoryLimitBytes" | "memoryKill" | "callerGone">,

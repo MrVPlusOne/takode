@@ -1,13 +1,12 @@
-import { createReadStream, mkdirSync } from "node:fs";
-import { appendFile, open, readdir, readFile, stat, unlink } from "node:fs/promises";
+import { mkdirSync } from "node:fs";
+import { readdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
 import { inheritedLaunchEnv } from "../cli-launcher-env.js";
 import { TAKODE_EXEC_JOB_ENV } from "../cli-wrapper-paths.js";
 import { getEnrichedPath } from "../path-resolver.js";
 import { replaceFileWithChunks } from "../chunked-file-write.js";
-import { LOCAL_HOST_ID, type HostProcessEvent } from "../../shared/host-protocol.js";
+import { LOCAL_HOST_ID, type CommandOutputEnds, type HostProcessEvent } from "../../shared/host-protocol.js";
 import {
   describeExecOutcome,
   HOST_EXEC_MESSAGE_SOURCE,
@@ -21,13 +20,26 @@ import type { BackgroundTaskInfo, BackgroundTaskSnapshot } from "../bridge/adapt
 import { backgroundJobWaitEndsAt } from "../bridge/board-stall-participants.js";
 import type { ResourceLeaseManager } from "../resource-lease-manager.js";
 import type { ResourceLease } from "../resource-lease-types.js";
+import {
+  CommandLog,
+  describeLogEnds,
+  locateLines,
+  locateTail,
+  logSize,
+  readLogEnds,
+  shortLogEnds,
+  type LogEnds,
+  type LogRange,
+} from "./command-log.js";
+import { fileChunks } from "./file-chunks.js";
+import { HostUnavailableError } from "./host-link-errors.js";
 import type { HostLinkManager, RemoteProcess } from "./host-link-manager.js";
 import { reportCallerGoneStops, type CallerGoneReportDeps } from "./exec-caller-gone.js";
 
 /** A request `takode exec` cannot carry out, with the HTTP status to answer with. */
 export class HostExecError extends Error {
   constructor(
-    readonly status: 400 | 403 | 404 | 409,
+    readonly status: 400 | 403 | 404 | 409 | 503,
     message: string,
   ) {
     super(message);
@@ -35,8 +47,15 @@ export class HostExecError extends Error {
   }
 }
 
+/** A command's output cannot be read now, because the machine that keeps it is offline. */
+class OutputOfflineError extends HostExecError {
+  constructor(message: string) {
+    super(409, message);
+  }
+}
+
 export interface HostExecDeps {
-  links: Pick<HostLinkManager, "spawn" | "adopt" | "startBlocker" | "supports">;
+  links: Pick<HostLinkManager, "spawn" | "adopt" | "startBlocker" | "status" | "supports" | "request" | "files">;
   /** The machine a name or id names: a registered host, or this machine as `local`. */
   resolveHost: (nameOrId: string) => Promise<{ id: string; name: string } | null>;
   /** Names of every machine `takode exec` can reach, for the unknown-host error. */
@@ -68,6 +87,8 @@ export interface HostExecDeps {
   callerGoneMs?: number;
   /** Override of CALLER_CHECK_MS for tests. */
   callerCheckMs?: number;
+  /** Override of DROP_WAIT_MS for tests. */
+  dropWaitMs?: number;
   /** Override of SLOT_START_WAIT_MS for tests. */
   slotStartWaitMs?: number;
 }
@@ -89,6 +110,13 @@ export interface ExecStartInput {
    * any machine where `name@<machine>` has a configured capacity.
    */
   pool?: string | null;
+  /**
+   * The caller's own id for this request. Asked again with it, after the
+   * answer was lost, the session gets the command it already started.
+   */
+  requestId?: string | null;
+  /** Aborted when the caller went away: a command that has not started by then does not start. */
+  signal?: AbortSignal;
 }
 
 /** One run of a check command (see {@link HostExec.check}). */
@@ -105,7 +133,21 @@ export interface ExecOutput {
   /** Bytes of the stored output; more than `output` holds when it was shortened. */
   bytes: number;
   truncated: boolean;
+  /** Why this is not all that was asked for. */
+  note?: string;
 }
+
+/** A command's log, or the part of it asked for. */
+export interface ExecLog {
+  stream: Readable;
+  /** Which bytes of the output `stream` holds, when it goes through to the end. */
+  offset: number;
+  length: number;
+  /** Only the two ends could be given: why. */
+  partial?: string;
+}
+
+type LogPart = { lines?: [number, number]; bytes?: [number, number]; tail?: number };
 
 /**
  * Runs the command (`$1`) as a login shell of the machine user's own shell
@@ -155,19 +197,17 @@ const MAX_FINISHED_RECORDS = 500;
 const KEEP_UNREAD_MS = 2 * CALLER_GONE_MS;
 const MAX_COMMAND_LENGTH = 100_000;
 const RECORD_SEPARATOR = Buffer.from(",");
-/** Output kept from the start of a command; past it only the last LOG_TAIL_BYTES are kept. */
-const LOG_HEAD_BYTES = 100 * 1024 * 1024;
-const LOG_TAIL_BYTES = 4 * 1024 * 1024;
-/** Output shown by default: this much from both ends of longer output. */
-export const EXEC_EXCERPT_BYTES = 20_000;
-const TAIL_READ_BYTES = 256 * 1024;
 /** Output of a check read at most; a check should print a line or two. */
 const CHECK_READ_BYTES = 256 * 1024;
 /** Output of a check kept: this many characters, half from each end. */
 const CHECK_OUTPUT_CHARS = 4_000;
+/** How long a new command waits for a machine whose link just dropped, and how recently it must have been heard from. */
+const DROP_WAIT_MS = 30_000;
+const RECENTLY_ONLINE_MS = 90_000;
+const DROP_RETRY_MS = 250;
+const LOCATE_OUTPUT_TIMEOUT_MS = 60_000;
 const NOTIFY_TAIL_LINES = 15;
 const NOTIFY_TAIL_CHARS = 2_000;
-const LOG_FLUSH_MS = 200;
 /** Holder IDs of the pool slots commands hold, `exec:<job id>`. */
 const EXEC_HOLDER_PREFIX = "exec:";
 /**
@@ -189,8 +229,24 @@ interface StoredJob extends ExecJob {
    * the outcome, as it was promised. Remove once no such command can remain.
    */
   legacyBackground?: boolean;
+  /** The caller's id for the request that started it (see {@link ExecStartInput.requestId}). */
+  requestId?: string;
+  /**
+   * Its output stays on its machine. The log here then holds only what
+   * {@link KeptEnds} describes, once it ended. Absent for commands whose
+   * output is sent here: on a machine whose node cannot keep it, or started by
+   * an earlier coordinator.
+   */
+  keptOutput?: { ends: KeptEnds | null };
   /** The pools (one per machine it may run on) a command waiting for a slot is in line for. */
   poolKeys?: string[];
+}
+
+/** The two ends of an ended command's output that its log here holds: `head` bytes of the start, then the end. */
+interface KeptEnds {
+  bytes: number;
+  lines: number;
+  head: number;
 }
 
 interface StoredFile {
@@ -208,7 +264,9 @@ interface QueuedJob {
 
 interface RunningJob {
   proc: RemoteProcess;
-  log: JobLog;
+  log: CommandLog;
+  /** The ends of its output, which stayed on its machine, are in its log here. */
+  endsWritten?: Promise<void>;
   /** When it last wrote output, or started: a sign it is not hung. */
   lastOutputAt: number;
   /** When its caller last asked about it, or it started or was taken over. */
@@ -220,9 +278,10 @@ interface RunningJob {
 /**
  * `takode exec`: commands sessions run on any machine with a `takode node`
  * (registered hosts and the coordinator's own machine). Every call is recorded
- * with its session, quest, machine, command, outcome and times, and its output
- * is kept in a log on the coordinator. A command is a host-link process, so it
- * replays output across link drops and a restarted coordinator takes running
+ * with its session, quest, machine, command, outcome and times. Its output
+ * stays on its machine, which sends only the two ends shown to the caller;
+ * {@link readLog} fetches more when someone asks. A command is a host-link
+ * process, so it survives link drops and a restarted coordinator takes running
  * ones over. Its caller waits for it to end, like for a local command; a
  * command whose caller went away is stopped.
  */
@@ -230,6 +289,11 @@ export class HostExec {
   private readonly jobs = new Map<string, StoredJob>();
   private readonly running = new Map<string, RunningJob>();
   private readonly queued = new Map<string, QueuedJob>();
+  /** Requests to start a command that are not answered yet, by session and request id. */
+  private readonly starting = new Map<string, Promise<ExecJob>>();
+  /** The server is stopping, so nothing waits for a machine any more. */
+  private stopping = false;
+  private readonly startedAt: number;
   private callerCheck: ReturnType<typeof setInterval> | null = null;
   private nextId = 1;
   /** Commands sessions run on their own machine with `takode run --notify-after` (see {@link startLocalRun}). */
@@ -249,6 +313,7 @@ export class HostExec {
 
   constructor(private readonly deps: HostExecDeps) {
     this.now = deps.now ?? Date.now;
+    this.startedAt = this.now();
     mkdirSync(this.logDir, { recursive: true }); // sync-ok: cold path, once during construction
     deps.leases?.registerSystemOwner(EXEC_HOLDER_PREFIX, (lease) => {
       void this.onSlot(lease).catch((error) => console.error(`[host-exec] Could not start ${lease.holderId}:`, error));
@@ -295,6 +360,22 @@ export class HostExec {
   }
 
   async start(input: ExecStartInput): Promise<ExecJob> {
+    const { requestId, sessionId } = input;
+    if (!requestId) return this.startNew(input);
+    const key = `${sessionId}:${requestId}`;
+    while (this.starting.has(key)) await this.starting.get(key)!.catch(() => {});
+    const known = [...this.jobs.values()].find((job) => job.requestId === requestId && job.sessionId === sessionId);
+    if (known) return publicJob(known);
+    const starting = this.startNew(input);
+    this.starting.set(key, starting);
+    try {
+      return await starting;
+    } finally {
+      this.starting.delete(key);
+    }
+  }
+
+  private async startNew(input: ExecStartInput): Promise<ExecJob> {
     const command = input.command.trim();
     if (!command) throw new HostExecError(400, "Give the command to run after --");
     if (command.length > MAX_COMMAND_LENGTH) throw new HostExecError(400, "The command is too long");
@@ -302,6 +383,7 @@ export class HostExec {
     const pool = input.pool?.trim().toLowerCase() || null;
     if (pool) return this.startPooled(input, command, pool, memoryLimitBytes);
     const machine = await this.machine(input.host.trim());
+    await this.waitOutDrop(machine, input.signal);
     const unusable = this.unusable(machine, memoryLimitBytes);
     if (unusable) throw unusable;
     const job = this.newJob(input, command, memoryLimitBytes, machine, null);
@@ -331,7 +413,10 @@ export class HostExec {
       const machine = await this.machine(input.host.trim());
       const unusable = this.unusable(machine, null);
       if (unusable) throw unusable;
-      proc = this.spawnShell(machine, input.command.trim(), input.cwd?.trim() || null, null, input.env);
+      proc = this.spawnShell(machine, input.command.trim(), input.cwd?.trim() || null, null, {
+        env: input.env,
+        keepOutput: this.keepsOutput(machine),
+      });
     } catch (error) {
       return { exitCode: null, output: "", error: error instanceof Error ? error.message : String(error) };
     }
@@ -344,6 +429,9 @@ export class HostExec {
     };
     proc.stdout.on("data", output);
     proc.stderr.on("data", output);
+    proc.on("outputEnds", (ends: CommandOutputEnds) => {
+      for (const part of [ends.head, ends.tail]) output(Buffer.from(part, "base64"));
+    });
     let error: string | undefined;
     proc.on("error", (e: Error) => {
       error ??= e.message;
@@ -424,7 +512,8 @@ export class HostExec {
         ];
       }
       const running = this.running.get(job.id);
-      if (!running) return [];
+      // One that has ended stays there until that is recorded.
+      if (!running || job.status !== "running") return [];
       return [
         {
           taskId: job.id,
@@ -513,9 +602,11 @@ export class HostExec {
   /**
    * Answers every caller waiting on a command now, with its current state, as the server shuts
    * down. A shutdown waits for requests it already accepted, and a wait could hold it 30 s. The
-   * commands keep running and the next server takes them over, so callers simply ask again.
+   * commands keep running and the next server takes them over, so callers simply ask again;
+   * so do callers whose command waits for a machine to come back ({@link waitOutDrop}).
    */
   releaseWaits(): void {
+    this.stopping = true;
     for (const running of [...this.running.values(), ...this.queued.values()]) {
       for (const done of [...running.waiters]) done();
     }
@@ -555,37 +646,167 @@ export class HostExec {
     const job = this.jobs.get(id);
     if (!job) return null;
     if (job.endedAt !== null) this.read.add(job);
-    await this.running.get(id)?.log.flush();
-    const path = this.logPath(id);
-    const bytes = await logSize(path);
-    if (bytes === 0) return { output: "", bytes, truncated: false };
     if (options.tailLines !== undefined) {
-      const start = Math.max(0, bytes - TAIL_READ_BYTES);
-      const lines = (await readRange(path, start, bytes)).split("\n");
-      if (lines.at(-1) === "") lines.pop();
-      const kept = lines.slice(-Math.max(1, options.tailLines));
-      return { output: `${kept.join("\n")}\n`, bytes, truncated: kept.length < lines.length || start > 0 };
+      const log = await this.openLog(job, { tail: options.tailLines });
+      const chunks: Buffer[] = [];
+      for await (const chunk of log.stream) chunks.push(chunk as Buffer);
+      const output = Buffer.concat(chunks).toString("utf-8");
+      return {
+        output: output === "" || output.endsWith("\n") ? output : `${output}\n`,
+        bytes: log.total,
+        truncated: log.length < log.total,
+        ...(log.partial ? { note: log.partial } : {}),
+      };
     }
-    if (bytes <= EXEC_EXCERPT_BYTES) return { output: await readFile(path, "utf-8"), bytes, truncated: false };
-    return { output: await excerpt(path, bytes, id), bytes, truncated: true };
+    const ends = await this.outputEnds(job);
+    return { output: describeLogEnds(ends, id), bytes: ends.bytes, truncated: ends.head.length < ends.bytes };
   }
 
   /**
    * The job's output as a stream: all of it, or only a 1-based inclusive range
-   * of its lines or bytes.
+   * of its lines or bytes. What stayed on the job's machine is fetched as the
+   * stream is read. While that machine cannot give all of it, it is the two
+   * ends kept here (`partial`), except for a `resume`, which wants the bytes
+   * right after ones it has: that fails with 503 for the caller to ask again.
    */
   async readLog(
     id: string,
-    options: { lines?: [number, number]; bytes?: [number, number] } = {},
-  ): Promise<Readable | null> {
+    options: { lines?: [number, number]; bytes?: [number, number]; resume?: boolean } = {},
+  ): Promise<ExecLog | null> {
     const job = this.jobs.get(id);
     if (!job) return null;
-    await this.running.get(id)?.log.flush();
-    const path = this.logPath(id);
-    if ((await logSize(path)) === 0) return Readable.from([]);
-    if (options.bytes) return createReadStream(path, { start: options.bytes[0] - 1, end: options.bytes[1] - 1 });
-    if (options.lines) return Readable.from(lineRange(path, options.lines[0], options.lines[1]));
-    return createReadStream(path);
+    if (job.endedAt !== null) this.read.add(job);
+    const { resume, ...part } = options;
+    try {
+      return await this.openLog(job, part, { exact: resume === true });
+    } catch (error) {
+      if (!resume || !(error instanceof OutputOfflineError)) throw error;
+      throw new HostExecError(503, error.message);
+    }
+  }
+
+  /** The two ends of a job's output: the ones it reported at its end, or what there is so far. */
+  private async outputEnds(job: StoredJob): Promise<LogEnds> {
+    const path = this.logPath(job.id);
+    const kept = job.keptOutput?.ends;
+    if (kept) {
+      await this.running.get(job.id)?.endsWritten;
+      const ends = kept.bytes === 0 ? Buffer.alloc(0) : await readFile(path);
+      return {
+        bytes: kept.bytes,
+        lines: kept.lines,
+        head: ends.subarray(0, kept.head),
+        tail: ends.subarray(kept.head),
+      };
+    }
+    if (!job.keptOutput) {
+      await this.running.get(job.id)?.log.flush();
+      return readLogEnds(path);
+    }
+    // Still running, or its machine lost it before it could report.
+    try {
+      const { ends } = await this.locateOnHost(job, { ends: true });
+      if (!ends) return shortLogEnds(Buffer.alloc(0));
+      return { ...ends, head: Buffer.from(ends.head, "base64"), tail: Buffer.from(ends.tail, "base64") };
+    } catch (error) {
+      // The caller still gets the command's outcome, with why its output is missing.
+      return shortLogEnds(Buffer.from(`[${error instanceof Error ? error.message : String(error)}]\n`));
+    }
+  }
+
+  /** The asked part of a job's output, from its machine or from the log here. */
+  private async openLog(
+    job: StoredJob,
+    part: LogPart,
+    options: { exact?: boolean } = {},
+  ): Promise<ExecLog & { total: number }> {
+    const kept = job.keptOutput;
+    const onHost = kept && !(kept.ends && kept.ends.head === kept.ends.bytes);
+    let found: LogRange & { path: string; total: number };
+    try {
+      found = onHost ? await this.locateOnHost(job, part) : await this.locateHere(job, part);
+    } catch (error) {
+      if (options.exact || !(error instanceof HostExecError)) throw error;
+      const ends = await this.endsAsLog(job, part, error.message);
+      if (!ends) throw error;
+      return ends;
+    }
+    const { path, total } = found;
+    let { offset, length } = found;
+    if (part.bytes) {
+      offset = Math.min(part.bytes[0] - 1, total);
+      length = Math.min(part.bytes[1], total) - offset;
+    }
+    if (length <= 0) return { total, offset, length: 0, stream: Readable.from([]) };
+    const stream = onHost
+      ? Readable.from(this.deps.links.files.read(job.hostId, path, offset, length))
+      : Readable.from(fileChunks(path, offset, length));
+    return { total, offset, length, stream };
+  }
+
+  /**
+   * An ended command's output as far as the two ends kept here can give it,
+   * when its machine cannot (`reason`): the last lines, or both ends. Null
+   * when they cannot stand in for what was asked.
+   */
+  private async endsAsLog(
+    job: StoredJob,
+    part: LogPart,
+    reason: string,
+  ): Promise<(ExecLog & { total: number }) | null> {
+    if (!job.keptOutput?.ends || part.lines || part.bytes) return null;
+    const ends = await this.outputEnds(job);
+    let output = Buffer.from(describeLogEnds(ends, job.id));
+    let partial: string | undefined = `${reason}; this is only the start and end of it`;
+    if (part.tail) {
+      const lines = ends.tail.toString("utf-8").match(/[^\n]*\n|[^\n]+$/g) ?? [];
+      output = Buffer.from(lines.slice(-part.tail).join(""));
+      // Without a line break anywhere, the tail is a piece of a line.
+      if (lines.length >= part.tail && ends.head.at(-1) === 0x0a) partial = undefined;
+      else partial = `${reason}; this is only the end of it kept here`;
+    }
+    return {
+      total: ends.bytes,
+      offset: 0,
+      length: output.length,
+      stream: Readable.from([output]),
+      ...(partial ? { partial } : {}),
+    };
+  }
+
+  private async locateHere(job: StoredJob, part: { lines?: [number, number]; tail?: number }) {
+    await this.running.get(job.id)?.log.flush();
+    const path = this.logPath(job.id);
+    const total = await logSize(path);
+    if (total === 0) return { path, total, offset: 0, length: 0 };
+    if (part.lines) return { path, total, ...(await locateLines(path, ...part.lines)) };
+    if (part.tail) return { path, total, ...(await locateTail(path, part.tail)) };
+    return { path, total, offset: 0, length: total };
+  }
+
+  private async locateOnHost(
+    job: StoredJob,
+    part: { lines?: [number, number]; tail?: number; ends?: boolean },
+  ): Promise<LogRange & { path: string; total: number; ends?: CommandOutputEnds }> {
+    const { output } = await this.deps.links
+      .request(
+        job.hostId,
+        {
+          kind: "command_output",
+          procId: job.procId,
+          ...(part.lines ? { lines: part.lines } : {}),
+          ...(part.tail ? { tail: part.tail } : {}),
+          ...(part.ends ? { ends: true } : {}),
+        },
+        LOCATE_OUTPUT_TIMEOUT_MS,
+      )
+      .catch((error: Error) => {
+        if (!(error instanceof HostUnavailableError)) throw error;
+        throw new OutputOfflineError(`The output of ${job.id} is on ${job.host}, which is offline now`);
+      });
+    if (output) return output;
+    if (job.outputBytes === 0) return { path: "", total: 0, offset: 0, length: 0 };
+    throw new HostExecError(409, `${job.host} no longer has the output of ${job.id}; only its start and end were kept`);
   }
 
   /**
@@ -609,6 +830,7 @@ export class HostExec {
     let candidates: Array<{ id: string; name: string }>;
     if (host) {
       const machine = await this.machine(host);
+      await this.waitOutDrop(machine, input.signal);
       const unusable = this.unusable(machine, memoryLimitBytes);
       if (unusable) throw unusable;
       candidates = [machine];
@@ -622,6 +844,15 @@ export class HostExec {
     this.queued.set(job.id, { callerSeenAt: this.now(), waiters: new Set() });
     this.startCallerCheck();
     this.pruneFinished();
+    // Its slot may be on a machine that is still coming back; without the answer nobody could stop it.
+    const callerGone = () => {
+      if (job.status !== "queued") return;
+      job.requestId = undefined; // a caller that asks again gets a new one
+      job.callerGone = true;
+      this.stopQueued(job, "its caller went away before it started");
+    };
+    input.signal?.addEventListener("abort", callerGone, { once: true });
+    if (input.signal?.aborted) callerGone();
     const state = await leases
       .hold({
         resourceKeys: job.poolKeys,
@@ -639,8 +870,9 @@ export class HostExec {
     if (state.status === "held") await this.onSlot(state.lease);
     else {
       await this.save();
-      console.log(`[host-exec] ${job.id} waits for a slot of ${job.poolKeys.join(", ")}`);
+      console.log(`[host-exec] ${job.id} waits for a slot of ${job.poolKeys?.join(", ")}`);
     }
+    input.signal?.removeEventListener("abort", callerGone);
     this.deps.onSessionChange?.(job.sessionId);
     return publicJob(job);
   }
@@ -678,6 +910,24 @@ export class HostExec {
     const found = named ? await this.deps.resolveHost(named) : null;
     if (found) return found;
     throw new HostExecError(404, `No machine named ${nameOrId}; machines: ${names.join(", ") || "none"}`);
+  }
+
+  /**
+   * Links drop for seconds at a time (a relay reconnects, a node updates) and
+   * all of them with the server, which should not fail a new command: wait for
+   * a machine that was there a moment ago, unless the caller goes away.
+   */
+  private async waitOutDrop(machine: { id: string }, signal: AbortSignal | undefined): Promise<void> {
+    const deadline = Date.now() + (this.deps.dropWaitMs ?? DROP_WAIT_MS);
+    for (;;) {
+      if (signal?.aborted) throw new HostExecError(409, "The caller went away");
+      if (this.deps.execDisabled(machine.id) || !this.deps.links.startBlocker(machine.id)) return;
+      // Not seen since this server started: it was there before, as far as anyone knows.
+      const seenAt = this.deps.links.status(machine.id).lastSeenAt ?? this.startedAt;
+      if (this.now() - seenAt >= RECENTLY_ONLINE_MS || Date.now() > deadline) return;
+      if (this.stopping) throw new HostExecError(503, "The server is restarting");
+      await new Promise((resolve) => setTimeout(resolve, DROP_RETRY_MS));
+    }
   }
 
   /** Why a command cannot start on the machine now, or null when it can. */
@@ -724,6 +974,7 @@ export class HostExec {
       memoryKill: null,
       ...(input.notifyAfterMs ? { notifyAfterMs: input.notifyAfterMs } : {}),
       ...(pool ? { pool, slot: null, runningAt: null } : {}),
+      ...(input.requestId ? { requestId: input.requestId } : {}),
     };
     this.jobs.set(job.id, job);
     return job;
@@ -736,9 +987,11 @@ export class HostExec {
     const slotEnv: Record<string, string> = job.slot
       ? { TAKODE_LEASE_RESOURCE: job.slot.resourceKey, TAKODE_LEASE_SLOT: String(job.slot.slot) }
       : {};
+    const keepOutput = this.keepsOutput(machine);
+    if (keepOutput) job.keptOutput = { ends: null };
     const proc = this.spawnShell(machine, job.command, job.cwd, job.memoryLimitBytes ?? null, {
-      ...slotEnv,
-      [TAKODE_EXEC_JOB_ENV]: job.id,
+      env: { ...slotEnv, [TAKODE_EXEC_JOB_ENV]: job.id },
+      keepOutput,
     });
     job.procId = proc.procId;
     job.hostId = machine.id;
@@ -749,14 +1002,20 @@ export class HostExec {
     console.log(`[host-exec] ${job.id} started on ${job.host} for session ${job.sessionNum ?? job.sessionId}`);
   }
 
+  /** Whether the machine's node can keep a command's output there; an older one sends all of it here. */
+  private keepsOutput(machine: { id: string }): boolean {
+    return this.deps.links.supports(machine.id, "on_demand");
+  }
+
   /** Run a command as the machine user's login shell (see {@link LOGIN_SHELL_SCRIPT}). */
   private spawnShell(
     machine: { id: string; name: string },
     command: string,
     cwd: string | null,
     memoryLimitBytes: number | null,
-    extraEnv: Record<string, string> = {},
+    options: { env?: Record<string, string>; keepOutput: boolean },
   ): RemoteProcess {
+    const extraEnv = options.env ?? {};
     const proc = this.deps.links.spawn(machine.id, {
       command: "/bin/sh",
       args: ["-c", LOGIN_SHELL_SCRIPT, "takode-exec", command, cwd ?? ""],
@@ -767,6 +1026,7 @@ export class HostExec {
           : extraEnv,
       group: true,
       ...(memoryLimitBytes ? { memoryLimitBytes } : {}),
+      ...(options.keepOutput ? { keepOutput: true } : {}),
     });
     // Like `ssh -n`: a command waiting for input would otherwise hang.
     proc.stdin.end();
@@ -895,7 +1155,7 @@ export class HostExec {
   }
 
   private attach(job: StoredJob, proc: RemoteProcess, logged: number): void {
-    const log = new JobLog(this.logPath(job.id), logged, Math.max(job.outputBytes, logged));
+    const log = new CommandLog(this.logPath(job.id), logged, Math.max(job.outputBytes, logged));
     const running: RunningJob = { proc, log, lastOutputAt: this.now(), callerSeenAt: this.now(), waiters: new Set() };
     this.running.set(job.id, running);
     this.startCallerCheck();
@@ -905,6 +1165,19 @@ export class HostExec {
     };
     proc.stdout.on("data", output);
     proc.stderr.on("data", output);
+    proc.on("outputProgress", (total: number) => {
+      running.lastOutputAt = this.now();
+      job.outputBytes = total;
+    });
+    proc.on("outputEnds", (ends: CommandOutputEnds) => {
+      const head = Buffer.from(ends.head, "base64");
+      // Written whole: a coordinator that takes the command over may get its ends again.
+      running.endsWritten = writeFile(log.path, Buffer.concat([head, Buffer.from(ends.tail, "base64")])).catch(
+        (error) => console.error(`[host-exec] Could not write ${log.path}:`, error),
+      );
+      job.outputBytes = ends.total;
+      job.keptOutput = { ends: { bytes: ends.bytes, lines: ends.lines, head: head.length } };
+    });
     // A process the host could not start or lost reports why before it ends.
     proc.on("error", (error: Error) => {
       job.error ??= error.message;
@@ -920,23 +1193,25 @@ export class HostExec {
   private async finish(job: StoredJob, running: RunningJob, code: number | null, signal: string | null): Promise<void> {
     await Promise.all([ended(running.proc.stdout), ended(running.proc.stderr)]);
     await running.log.close();
+    await running.endsWritten;
     const now = this.now();
-    this.running.delete(job.id);
     if (job.pool) {
       await this.deps.leases
         ?.releaseHold(`${EXEC_HOLDER_PREFIX}${job.id}`)
         .catch((error) => console.error(`[host-exec] Could not free the ${job.pool} slot of ${job.id}:`, error));
     }
-    if (this.running.size === 0 && this.queued.size === 0 && this.callerCheck) {
-      clearInterval(this.callerCheck);
-      this.callerCheck = null;
-    }
     job.status = job.error ? "failed" : "exited";
     job.exitCode = code;
     job.signal = job.error ? null : signal;
     job.endedAt = now;
-    job.outputBytes = running.log.total;
+    if (!job.keptOutput) job.outputBytes = running.log.total;
     await this.save();
+    // Only now, so callers hear of the end once it is recorded.
+    this.running.delete(job.id);
+    if (this.running.size === 0 && this.queued.size === 0 && this.callerCheck) {
+      clearInterval(this.callerCheck);
+      this.callerCheck = null;
+    }
     for (const done of [...running.waiters]) done();
     this.deps.onSessionChange?.(job.sessionId);
     console.log(`[host-exec] ${job.id} on ${job.host}: ${describeExecOutcome(job)}`);
@@ -954,7 +1229,7 @@ export class HostExec {
     const stopped: ExecJob[] = [];
     for (const [id, running] of this.running) {
       const job = this.jobs.get(id);
-      if (!job || job.legacyBackground || job.callerGone) continue;
+      if (!job || job.status !== "running" || job.legacyBackground || job.callerGone) continue;
       if (running.waiters.size > 0 || running.callerSeenAt > cutoff) continue;
       job.callerGone = true;
       console.log(`[host-exec] Stopping ${id} on ${job.host}: its caller stopped asking about it`);
@@ -1050,78 +1325,15 @@ export class HostExec {
   }
 }
 
-/**
- * A command's output log, appended in batches. Past LOG_HEAD_BYTES it keeps
- * only the newest LOG_TAIL_BYTES in memory and writes them, after a note of
- * what was left out, when the command ends: long output keeps both ends.
- */
-class JobLog {
-  private pending: Buffer[] = [];
-  private tail: Buffer[] = [];
-  private tailBytes = 0;
-  private omitted = 0;
-  private timer: ReturnType<typeof setTimeout> | null = null;
-  private chain: Promise<void> = Promise.resolve();
-
-  constructor(
-    private readonly path: string,
-    /** Bytes already in the file. */
-    private headBytes: number,
-    /** Bytes the command has produced. */
-    public total: number,
-  ) {}
-
-  write(chunk: Buffer): void {
-    this.total += chunk.length;
-    const room = Math.max(0, LOG_HEAD_BYTES - this.headBytes);
-    if (room > 0) {
-      const head = chunk.subarray(0, room);
-      this.pending.push(head);
-      this.headBytes += head.length;
-      chunk = chunk.subarray(head.length);
-      this.timer ??= setTimeout(() => void this.flush(), LOG_FLUSH_MS);
-    }
-    if (chunk.length === 0) return;
-    this.tail.push(chunk);
-    this.tailBytes += chunk.length;
-    while (this.tail.length > 1 && this.tailBytes - this.tail[0]!.length >= LOG_TAIL_BYTES) {
-      const dropped = this.tail.shift()!;
-      this.tailBytes -= dropped.length;
-      this.omitted += dropped.length;
-    }
-  }
-
-  /** Write what is waiting; resolves once it is in the file. */
-  flush(): Promise<void> {
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = null;
-    if (this.pending.length > 0) {
-      const data = Buffer.concat(this.pending);
-      this.pending = [];
-      this.append(data);
-    }
-    return this.chain;
-  }
-
-  /** The command ended: write everything, including the kept tail of over-long output. */
-  close(): Promise<void> {
-    void this.flush();
-    if (this.tail.length > 0) {
-      const note = this.omitted > 0 ? `\n[... ${this.omitted} bytes of output omitted ...]\n` : "";
-      this.append(Buffer.concat([Buffer.from(note), ...this.tail]));
-      this.tail = [];
-    }
-    return this.chain;
-  }
-
-  private append(data: Buffer): void {
-    this.chain = this.chain
-      .then(() => appendFile(this.path, data))
-      .catch((error) => console.error(`[host-exec] Could not write ${this.path}:`, error));
-  }
-}
-
-function publicJob({ procId: _procId, legacyBackground: _legacy, poolKeys: _poolKeys, ...job }: StoredJob): ExecJob {
+function publicJob(stored: StoredJob): ExecJob {
+  const {
+    procId: _procId,
+    legacyBackground: _legacy,
+    poolKeys: _poolKeys,
+    keptOutput: _kept,
+    requestId: _request,
+    ...job
+  } = stored;
   return { ...job };
 }
 
@@ -1131,81 +1343,6 @@ function ended(stream: Readable): Promise<void> {
     stream.once("end", resolve);
     stream.once("close", resolve);
   });
-}
-
-async function logSize(path: string): Promise<number> {
-  return stat(path).then(
-    (info) => info.size,
-    () => 0,
-  );
-}
-
-/**
- * Both ends of long output, about EXEC_EXCERPT_BYTES together, cut at line
- * breaks where there are any, with a note naming exactly what was left out
- * and the commands that show it.
- */
-async function excerpt(path: string, bytes: number, id: string): Promise<string> {
-  const half = EXEC_EXCERPT_BYTES / 2;
-  let head = await readRange(path, 0, half);
-  let tail = await readRange(path, bytes - half, bytes);
-  const headCut = head.lastIndexOf("\n");
-  const tailCut = tail.indexOf("\n");
-  const all = `all of it: \`takode exec logs ${id}\` (for long output, save it to a file: \`takode exec logs ${id} > ${id}.log\`)`;
-  if (headCut === -1 || tailCut === -1) {
-    const from = Buffer.byteLength(head) + 1;
-    const to = bytes - Buffer.byteLength(tail);
-    return `${head}\n[... bytes ${from}-${to} not shown; just those: \`takode exec logs ${id} --bytes ${from}-${to}\`; ${all} ...]\n${tail}`;
-  }
-  head = head.slice(0, headCut + 1);
-  tail = tail.slice(tailCut + 1);
-  const totalLines = await countLines(path);
-  const from = countNewlines(head) + 1;
-  const to = totalLines - countNewlines(tail) - (tail.endsWith("\n") || tail === "" ? 0 : 1);
-  return `${head}[... lines ${from}-${to} not shown; just those: \`takode exec logs ${id} --lines ${from}-${to}\`; ${all} ...]\n${tail}`;
-}
-
-function countNewlines(text: string): number {
-  let count = 0;
-  for (let index = text.indexOf("\n"); index !== -1; index = text.indexOf("\n", index + 1)) count++;
-  return count;
-}
-
-/** Lines in the file, counting a last line without a line break. */
-async function countLines(path: string): Promise<number> {
-  let count = 0;
-  let last = 0x0a;
-  for await (const chunk of createReadStream(path) as AsyncIterable<Buffer>) {
-    for (let index = chunk.indexOf(0x0a); index !== -1; index = chunk.indexOf(0x0a, index + 1)) count++;
-    last = chunk[chunk.length - 1] ?? last;
-  }
-  return last === 0x0a ? count : count + 1;
-}
-
-/** Lines `from` to `to` (1-based, inclusive) of a file, each with its line break. */
-async function* lineRange(path: string, from: number, to: number): AsyncGenerator<string> {
-  const lines = createInterface({ input: createReadStream(path), crlfDelay: Number.POSITIVE_INFINITY });
-  let number = 0;
-  try {
-    for await (const line of lines) {
-      number++;
-      if (number > to) break;
-      if (number >= from) yield `${line}\n`;
-    }
-  } finally {
-    lines.close();
-  }
-}
-
-async function readRange(path: string, start: number, end: number): Promise<string> {
-  const handle = await open(path, "r");
-  try {
-    const buffer = Buffer.alloc(end - start);
-    const { bytesRead } = await handle.read(buffer, 0, buffer.length, start);
-    return buffer.subarray(0, bytesRead).toString("utf-8");
-  } finally {
-    await handle.close();
-  }
 }
 
 async function readStoredFile(path: string): Promise<StoredFile> {

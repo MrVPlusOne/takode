@@ -16,6 +16,8 @@ import {
   type HostToCoordinator,
 } from "../../shared/host-protocol.js";
 import { HOST_LINK_FEATURES, HostLinkCodec, processBytes, processData } from "./host-link-codec.js";
+import { HostFiles } from "./host-files.js";
+import { HostTimeoutError, HostUnavailableError } from "./host-link-errors.js";
 import { LOCAL_HOST_ID } from "./host-registry.js";
 import { shortCommit } from "./host-update.js";
 import { formatLeaseWaitDuration as formatDuration } from "../../shared/resource-lease-message.js";
@@ -50,14 +52,6 @@ export const HOST_UPDATE_RESTART_TIMEOUT_MS = 15 * 60_000;
  * remote (up to 5 minutes) and import the Git objects this coordinator sent.
  */
 const HOST_UPDATE_PREPARE_TIMEOUT_MS = 10 * 60_000;
-
-/** The host could not be asked: it is offline or the link dropped before it answered. */
-export class HostUnavailableError extends Error {
-  constructor(hostName: string) {
-    super(`Host ${hostName} is offline`);
-    this.name = "HostUnavailableError";
-  }
-}
 
 interface PendingRequest {
   resolve: (response: HostResponse) => void;
@@ -109,6 +103,12 @@ export interface RemoteSpawnOptions {
   group?: boolean;
   /** With `group`: kill it all once its processes use more memory than this (check {@link HostLinkManager.supports}). */
   memoryLimitBytes?: number;
+  /**
+   * With `group`: leave the output on the host, which reports it with
+   * `outputProgress` and `outputEnds` events (check {@link HostLinkManager.supports}
+   * for `on_demand`; an older host sends the output).
+   */
+  keepOutput?: boolean;
 }
 
 /**
@@ -200,6 +200,9 @@ export class HostLinkManager {
   private readonly pendingAcks = new Map<HostLinkSocket, Map<string, number>>();
   private readonly statusListeners = new Set<(status: HostLinkStatus) => void>();
   private heartbeat: ReturnType<typeof setInterval> | null = null;
+  private lastTickAt: number;
+  /** Files and command output on the hosts, read and written in parts. */
+  readonly files = new HostFiles(this);
 
   /**
    * This coordinator's start counter (see `coordinator-lock.ts`); hosts refuse
@@ -263,11 +266,13 @@ export class HostLinkManager {
     this.epoch = options.epoch ?? 0;
     this.build = options.build ?? null;
     this.now = options.now ?? Date.now;
+    this.lastTickAt = this.now();
   }
 
   /** Start sending heartbeats and dropping links that went silent. */
   start(): void {
     if (this.heartbeat) return;
+    this.lastTickAt = this.now();
     this.heartbeat = setInterval(() => this.tick(), HOST_HEARTBEAT_MS);
     this.heartbeat.unref?.();
   }
@@ -395,7 +400,7 @@ export class HostLinkManager {
     const answer = new Promise<HostResponse>((resolve, reject) => {
       const timer = setTimeout(() => {
         link.requests.delete(id);
-        reject(new Error(`Host ${hostId} did not answer within ${timeoutMs / 1000}s`));
+        reject(new HostTimeoutError(hostId, timeoutMs));
       }, timeoutMs);
       timer.unref?.();
       link.requests.set(id, { resolve, reject, timer });
@@ -562,6 +567,7 @@ export class HostLinkManager {
       ...(options.preparedLaunchId ? { preparedLaunchId: options.preparedLaunchId } : {}),
       ...(options.group ? { group: true } : {}),
       ...(options.memoryLimitBytes ? { memoryLimitBytes: options.memoryLimitBytes } : {}),
+      ...(options.keepOutput ? { keepOutput: true } : {}),
     }));
     options.signal?.addEventListener("abort", () => proc.kill("SIGTERM"), { once: true });
     return proc;
@@ -1001,13 +1007,16 @@ export class HostLinkManager {
 
   private tick(): void {
     const now = this.now();
+    // After this coordinator itself was held up, what hosts sent meanwhile is still unread.
+    const heldUp = now - this.lastTickAt > 2 * HOST_HEARTBEAT_MS;
+    this.lastTickAt = now;
     for (const [hostId, link] of this.links) {
       if (link.updateSent && now - link.updateSentAt > HOST_UPDATE_RESTART_TIMEOUT_MS) {
         const minutes = HOST_UPDATE_RESTART_TIMEOUT_MS / 60_000;
         this.abandonUpdate(hostId, link, `The node did not come back on the new build within ${minutes} minutes`);
       }
       if (!link.socket) continue;
-      if (link.lastSeenAt !== null && now - link.lastSeenAt > HOST_LINK_STALE_MS) {
+      if (!heldUp && link.lastSeenAt !== null && now - link.lastSeenAt > HOST_LINK_STALE_MS) {
         // A connection can stay open after the host is gone, e.g. when a relay
         // or tunnel in between keeps its own end up; only silence shows it.
         const socket = link.socket;
@@ -1026,7 +1035,9 @@ export class HostLinkManager {
  * A process running on a remote host, shaped like the Agent SDK's
  * `SpawnedProcess`. Stdin writes become ordered commands; stdout and stderr
  * carry the host's replayed output. `input` and `output` events show the
- * stdin and stdout bytes to observers without consuming the streams.
+ * stdin and stdout bytes to observers without consuming the streams. A
+ * process started with `keepOutput` emits `outputProgress` and `outputEnds`
+ * instead of filling the streams.
  */
 export class RemoteProcess extends EventEmitter {
   readonly stdin: Writable;
@@ -1091,6 +1102,12 @@ export class RemoteProcess extends EventEmitter {
       }
       case "stderr":
         this.stderr.write(processBytes(event));
+        return;
+      case "output_progress":
+        this.emit("outputProgress", event.total);
+        return;
+      case "output_ends":
+        this.emit("outputEnds", event);
         return;
       case "error":
         this.emitError(event.message);

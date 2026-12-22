@@ -2,6 +2,7 @@ import { Hono, type Context } from "hono";
 import { Readable } from "node:stream";
 import { HostExecError } from "../remote-host/host-exec.js";
 import { COMMAND_OVERRUN_MESSAGE_SOURCE, commandOverrunMessage } from "../../shared/command-overrun.js";
+import { LOG_LENGTH_HEADER, LOG_OFFSET_HEADER, LOG_PARTIAL_HEADER } from "../../shared/host-exec.js";
 import type { RouteContext } from "./context.js";
 import { sessionRefLabel } from "./resource-leases.js";
 
@@ -55,6 +56,8 @@ export function createHostExecRoutes(ctx: RouteContext) {
     ) {
       return c.json({ error: "memoryLimitBytes must be a positive whole number" }, 400);
     }
+    if (body.requestId !== undefined && typeof body.requestId !== "string")
+      return c.json({ error: "requestId must be a string" }, 400);
     if (body.notifyAfterMs !== undefined && !isPositive(body.notifyAfterMs))
       return c.json({ error: "notifyAfterMs must be a positive number" }, 400);
     try {
@@ -68,6 +71,8 @@ export function createHostExecRoutes(ctx: RouteContext) {
         cwd: typeof body.cwd === "string" ? body.cwd : null,
         ...(memoryLimitBytes !== undefined ? { memoryLimitBytes } : {}),
         ...(body.notifyAfterMs !== undefined ? { notifyAfterMs: body.notifyAfterMs } : {}),
+        ...(body.requestId !== undefined ? { requestId: body.requestId } : {}),
+        signal: c.req.raw.signal,
       });
       return c.json({ job }, 201);
     } catch (error) {
@@ -107,11 +112,20 @@ export function createHostExecRoutes(ctx: RouteContext) {
     if (tailLines !== undefined && !(Number.isSafeInteger(tailLines) && tailLines > 0)) {
       return c.json({ error: "tail must be a positive number of lines" }, 400);
     }
-    const output = await g.exec.readOutput(c.req.param("id"), tailLines === undefined ? {} : { tailLines });
-    return output ? c.json(output) : notFound(c);
+    try {
+      const output = await g.exec.readOutput(c.req.param("id"), tailLines === undefined ? {} : { tailLines });
+      return output ? c.json(output) : notFound(c);
+    } catch (error) {
+      if (error instanceof HostExecError) return c.json({ error: error.message }, error.status);
+      throw error;
+    }
   });
 
-  /** A command's whole output as plain text, or a 1-based inclusive range of its lines or bytes (`lines=A-B`, `bytes=A-B`). */
+  /**
+   * A command's whole output as plain text, or a 1-based inclusive range of its lines or bytes
+   * (`lines=A-B`, `bytes=A-B`). An answer that breaks off is shorter than its length header says;
+   * `resume=1` marks the request for the rest, answered with 503 while the machine is offline.
+   */
   api.get("/takode/exec/jobs/:id/log", async (c) => {
     const g = guard(c);
     if ("response" in g) return g.response;
@@ -120,14 +134,25 @@ export function createHostExecRoutes(ctx: RouteContext) {
     if (lines === "invalid" || bytes === "invalid") {
       return c.json({ error: "lines and bytes take a range such as 200-400 (1-based, inclusive)" }, 400);
     }
-    const log = await g.exec.readLog(c.req.param("id"), {
-      ...(lines ? { lines } : {}),
-      ...(bytes ? { bytes } : {}),
-    });
-    if (!log) return notFound(c);
-    return new Response(Readable.toWeb(log) as unknown as ReadableStream, {
-      headers: { "Content-Type": "text/plain; charset=utf-8" },
-    });
+    try {
+      const log = await g.exec.readLog(c.req.param("id"), {
+        ...(lines ? { lines } : {}),
+        ...(bytes ? { bytes } : {}),
+        ...(c.req.query("resume") === "1" ? { resume: true } : {}),
+      });
+      if (!log) return notFound(c);
+      return new Response(Readable.toWeb(log.stream) as unknown as ReadableStream, {
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          [LOG_OFFSET_HEADER]: String(log.offset),
+          [LOG_LENGTH_HEADER]: String(log.length),
+          ...(log.partial ? { [LOG_PARTIAL_HEADER]: encodeURIComponent(log.partial) } : {}),
+        },
+      });
+    } catch (error) {
+      if (error instanceof HostExecError) return c.json({ error: error.message }, error.status);
+      throw error;
+    }
   });
 
   api.post("/takode/exec/jobs/:id/kill", async (c) => {

@@ -21,6 +21,15 @@
  * process's unacknowledged output, starting with any partial stdout line the
  * old coordinator only saw part of, numbered from 1.
  *
+ * One connection carries everything, so bulk data must never pile up on it:
+ * heartbeats, input and small answers would wait behind it, and the
+ * coordinator would take a silent host for a lost one. The host therefore has
+ * only a small window of unacknowledged process events on the way
+ * (see `HostAgent`), a command's output stays on its host apart from its two
+ * ends (`keepOutput`), and output and files cross in parts of at most
+ * {@link HOST_PART_BYTES} that the coordinator asks for, a few at a time
+ * (see `HostFiles`).
+ *
  * Messages are JSON in text frames. Optional link features, which the host
  * offers in `hello` and the coordinator accepts in `welcome`, make them
  * smaller on slow links; each side uses only the ones accepted on the current
@@ -34,6 +43,9 @@
  * A feature may also name something a host can do that older ones would
  * silently skip:
  * - `memory_limit`: the host enforces a command's `memoryLimitBytes`.
+ * - `on_demand`: the host keeps commands' output itself (`keepOutput`) and
+ *   answers the `command_output` and `file_*` requests, which carry parts of
+ *   that output and of files.
  */
 
 import type { AgentHelperProcess } from "./session-helpers.js";
@@ -55,7 +67,10 @@ export const HOST_HEARTBEAT_MS = 10_000;
 export const LOCAL_HOST_ID = "local";
 
 /** Optional link features, negotiated per connection (see above). */
-export type HostLinkFeature = "text" | "deflate" | "memory_limit";
+export type HostLinkFeature = "text" | "deflate" | "memory_limit" | "on_demand";
+
+/** Most bytes of a file or a command's output one message carries: a slow link still delivers it well within the stale time. */
+export const HOST_PART_BYTES = 256 * 1024;
 
 /**
  * Request header with which a `takode node` API proxy says it relays response
@@ -67,6 +82,25 @@ export const API_PROXY_RELAYS_ENCODING_HEADER = "x-takode-proxy-relays-encoding"
 
 /** Bytes of process input or output: base64 `data`, or `text` when the link accepted the `text` feature. */
 export type ProcessData = { data: string; text?: never } | { text: string; data?: never };
+
+/** A part of a file: base64 `data`, gzipped when that made it smaller. */
+export interface FilePart {
+  data: string;
+  gzip?: boolean;
+}
+
+/** What the coordinator keeps of a command's output, which stays on its host. */
+export interface CommandOutputEnds {
+  /** Bytes the command wrote. */
+  total: number;
+  /** Bytes and lines of the output the host has: `total`, or less when very long output lost its middle. */
+  bytes: number;
+  lines: number;
+  /** Base64 of the start of the output (all of it when short), cut at a line break where there is one. */
+  head: string;
+  /** Base64 of its end, starting at a line break where there is one; empty when `head` is all of it. */
+  tail: string;
+}
 
 /** Programs the coordinator names by role; each host resolves them to its own installation. */
 export type HostProgramRole = "claude" | "codex";
@@ -143,6 +177,14 @@ export type HostCommand =
        * Only for hosts that offered `memory_limit`; others ignore it.
        */
       memoryLimitBytes?: number;
+      /**
+       * With `group`: keep the output (stdout and stderr together) on the host
+       * instead of sending it. The host reports how much there is now and then
+       * (`output_progress`) and its two ends when it stops (`output_ends`),
+       * and gives the rest on request (`command_output`). Only for hosts that
+       * offered `on_demand`; others send the output.
+       */
+      keepOutput?: boolean;
     }
   /**
    * Write a file on the host, in order with the other commands, e.g. an image
@@ -164,6 +206,10 @@ export type HostProcessEvent =
   | { kind: "spawned"; pid?: number }
   | ({ kind: "stdout" } & ProcessData)
   | ({ kind: "stderr" } & ProcessData)
+  /** A `keepOutput` process has written `total` bytes so far; sent at intervals while it writes. */
+  | { kind: "output_progress"; total: number }
+  /** A `keepOutput` process stopped writing; its `exit` follows. */
+  | ({ kind: "output_ends" } & CommandOutputEnds)
   | { kind: "exit"; code: number | null; signal: string | null }
   | { kind: "error"; message: string }
   /**
@@ -228,6 +274,25 @@ export type HostRequest =
    */
   | { kind: "agent_helpers"; procId: string }
   /**
+   * Where a `keepOutput` command's output is on the host, and which bytes of
+   * it are the 1-based lines `lines` or its last `tail` lines (absent: all of
+   * it), to read with `file_read`; with `ends`, also its two ends so far. Works
+   * while the command runs and after it ended, as long as the host keeps its
+   * output.
+   */
+  | { kind: "command_output"; procId: string; lines?: [number, number]; tail?: number; ends?: boolean }
+  /**
+   * Requests about files, for copying them in parts (`HostFiles`). A relative
+   * path or a leading `~` is in the host user's home.
+   */
+  | { kind: "file_info"; path: string }
+  /** Up to `length` (at most {@link HOST_PART_BYTES}) bytes from `offset`. */
+  | { kind: "file_read"; path: string; offset: number; length: number }
+  /** Write a part at its place in the unfinished file `path`, creating it and its folder. */
+  | ({ kind: "file_write"; path: string; offset: number } & FilePart)
+  /** Check that the finished parts in `part` are the whole file, then put it in place as `path`. */
+  | { kind: "file_finish"; part: string; path: string; size: number; sha256: string; mode?: number }
+  /**
    * Get the host's Takode checkout ready to switch to `commit` without
    * changing what it runs (see `update`). Without `bundle` the host uses the
    * commit it has or fetches from its own remote; if it still lacks it, it
@@ -245,6 +310,32 @@ export type HostResponse =
   | { kind: "prepare_codex"; launchId: string; adapterSettings: Record<string, unknown> }
   | { kind: "operation"; result: unknown }
   | { kind: "agent_helpers"; helpers: AgentHelperProcess[] }
+  /** Null when the host has no output of that command (any more). `total` is all the output there is. */
+  | {
+      kind: "command_output";
+      output: { path: string; total: number; offset: number; length: number; ends?: CommandOutputEnds } | null;
+    }
+  /**
+   * `path` is absolute; `info` is null when nothing is there. `isFile` is only
+   * true for regular files: pipes and devices have no size to copy by.
+   * `realPath` is where symbolic links lead.
+   */
+  | {
+      kind: "file_info";
+      path: string;
+      info: {
+        size: number;
+        mode: number;
+        mtimeMs: number;
+        isFile: boolean;
+        isDirectory: boolean;
+        realPath: string;
+      } | null;
+    }
+  /** `size` is the whole file's. */
+  | ({ kind: "file_read"; size: number } & FilePart)
+  | { kind: "file_write" }
+  | { kind: "file_finish"; path: string }
   /** `ready`: the checkout has the commit and can switch to it. Otherwise `haves` are commits it has. */
   | { kind: "prepare_update"; ready: true }
   | { kind: "prepare_update"; ready: false; haves: string[] };

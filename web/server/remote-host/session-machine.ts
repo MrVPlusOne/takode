@@ -159,6 +159,7 @@ function remoteMachine(links: HostLinkManager, hostId: string): Machine {
       return { stdout: result.stdout, stderr: result.stderr };
     },
     async readFile(path, maxBytes) {
+      if (links.supports(hostId, "on_demand")) return links.files.readFile(hostId, path, maxBytes);
       const result = await links.request(
         hostId,
         { kind: "read_file", path, maxBytes: maxBytes ?? Number.MAX_SAFE_INTEGER },
