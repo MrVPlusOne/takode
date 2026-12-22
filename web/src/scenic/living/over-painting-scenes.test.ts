@@ -38,6 +38,7 @@ afterEach(() => {
 });
 
 async function frame(recipe: SceneRecipe, dark: boolean, celebrating: number | null) {
+  calls = []; // What building this scene draws is not part of the last one's frame.
   const scene = await recipe.create(document.createElement("canvas"), { dark, seed: 1 });
   scene.resize(1000, 800, 1);
   calls = [];

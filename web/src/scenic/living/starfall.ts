@@ -5,6 +5,8 @@
  */
 import { type Brush, openBrush, overPaintingScene } from "./brush.js";
 import type { SceneRecipe } from "./living-scene.js";
+import { paperOver } from "./paper-over-scene.js";
+import { Snowfall, type SnowLook } from "./snowfall.js";
 
 const { PI, cos, sin } = Math;
 
@@ -15,57 +17,40 @@ export const STARFALL: SceneRecipe = {
   maxPixels: 1_600_000,
   fps: 20,
   celebration: 4,
-  async create(canvas, { dark }) {
+  async create(canvas, { dark, seed }) {
     // The aurora is drawn small, then stretched over the sky.
     const aurora = dark ? openBrush(document.createElement("canvas")) : null;
     if (aurora) Object.assign(aurora.canvas, { width: 192, height: 80 });
-    return overPaintingScene(openBrush(canvas), (brush, width, height, { time, celebrating }) =>
-      drawSky(brush, width, height, time, aurora, celebrating),
-    );
+    const snow = new Snowfall(dark ? NIGHT_SNOW : DAY_SNOW, seed);
+    const paper = paperOver(canvas);
+    const scene = overPaintingScene(openBrush(canvas), (brush, width, height, { time, dt, celebrating }) => {
+      if (aurora) northernLights(brush, width, height, time, aurora);
+      else spindrift(brush, width, height, time);
+      snow.step(dt, paper(performance.now() / 1000));
+      snow.draw(brush);
+      meteors(brush, width, height, time, dark, celebrating);
+    });
+    return {
+      ...scene,
+      resize(width, height, scale) {
+        scene.resize(width, height, scale);
+        snow.resize(width, height);
+      },
+    };
   },
 };
 
-/** Slow, different wind at each depth. Flakes fade in and out along their
- * paths so none pop into existence at the edge of a sheet. */
-function drawSky(c: Brush, w: number, h: number, time: number, aurora: Brush | null, celebrating: number | null) {
-  c.save();
-  if (aurora) northernLights(c, w, h, time, aurora);
-  else spindrift(c, w, h, time);
-  const flakes = aurora ? Math.min(280, (w * h) / 4200) : Math.min(440, (w * h) / 2700);
-  for (let i = 1; i <= flakes; i++) {
-    const depth = 0.5 + 0.5 * sin(i * 17.5);
-    const wind = time * (0.19 + depth * 0.12);
-    const y = (i * 83.719 + ((9 + depth * 19) * time) / h) % 1;
-    const x = ((((i * 39.385 - (time * 6) / w) % 1) + 1) % 1) * w + 16 * sin(i * 4.8 + wind) + 7 * cos(wind * 1.4);
-    const r = aurora ? 0.55 + depth ** 3 * 1.7 : 0.85 + depth ** 3 * 2.45;
-    c.globalAlpha = ((aurora ? 0.46 : 0.7) + 0.28 * cos(i * 17.59 + wind)) * Math.min(1, 10 * y, 10 * (1 - y));
-    // A cool underside keeps the near flakes visible even against sunlit clouds.
-    if (!aurora && depth > 0.6) {
-      c.fillStyle = "#59476554";
-      c.beginPath();
-      c.arc(x, y * h + 0.8, r + 0.55, 0, PI * 2);
-      c.fill();
-    }
-    c.fillStyle = "#fffaf2";
-    c.beginPath();
-    c.arc(x, y * h, r, 0, PI * 2);
-    c.fill();
-    if (depth > 0.88) {
-      c.globalAlpha *= 0.24;
-      c.beginPath();
-      c.arc(x, y * h, r * 1.8, 0, PI * 2);
-      c.fill();
-    }
+const DAY_SNOW: SnowLook = { sparseness: 2700, most: 440, small: 0.85, large: 2.45, solid: 0.7, rim: true };
+const NIGHT_SNOW: SnowLook = { sparseness: 4200, most: 280, small: 0.55, large: 1.7, solid: 0.46, rim: false };
+
+/** A brief shower marks a finished quest. Between showers a lone streak can pass high above the dome
+ * once in a while at night. */
+function meteors(c: Brush, w: number, h: number, time: number, dark: boolean, celebrating: number | null) {
+  if (dark) meteor(c, w, h, (time + 31) % 53, 0.32, 0.08, false);
+  if (celebrating === null) return;
+  for (const [i, x] of [0.32, 0.99, 0.5, 1.08, 0.23].entries()) {
+    meteor(c, w, h, celebrating - i * 0.42, x, 0.02 + i * 0.028, !dark);
   }
-  // A brief meteor shower marks a finished quest. Between showers a lone
-  // streak can pass high above the dome once in a while.
-  if (aurora) meteor(c, w, h, (time + 31) % 53, 0.32, 0.08, false);
-  if (celebrating !== null) {
-    for (const [i, x] of [0.32, 0.99, 0.5, 1.08, 0.23].entries()) {
-      meteor(c, w, h, celebrating - i * 0.42, x, 0.02 + i * 0.028, !aurora);
-    }
-  }
-  c.restore();
 }
 
 /** Loose snow blowing across the slopes in overlapping, slowly drifting gusts. */
