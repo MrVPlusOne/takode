@@ -29,6 +29,8 @@ export interface StartLandingRunnerInput {
   /** The runner's credentials. */
   sessionId: string;
   token: string;
+  /** Check that this machine can run the target's landings instead of landing (`LandingMachineChecks`). */
+  check?: "quick" | "full";
 }
 
 /**
@@ -65,7 +67,10 @@ export async function startLandingRunner(
   try {
     const child = spawn(
       process.execPath,
-      bunCommandArgs(TAKODE_CLI, ["land", "run", "--foreground", "--branch", input.target.branch, "--log", logPath]),
+      bunCommandArgs(TAKODE_CLI, [
+        ...["land", "run", "--foreground", "--branch", input.target.branch, "--log", logPath],
+        ...(input.check ? ["--check", input.check] : []),
+      ]),
       {
         cwd: input.baseCheckout,
         detached: true,

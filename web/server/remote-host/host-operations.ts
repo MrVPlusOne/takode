@@ -18,6 +18,7 @@ import {
   readLocalOnlyBranchCheckoutAsync,
   readRootCommitsAsync,
 } from "../git-utils.js";
+import { findRepoCheckout } from "../landing-checkout.js";
 import { startLandingRunner } from "../landing-runner-launcher.js";
 import { syncBaseCheckoutToRemote } from "../landing-target-sync.js";
 import { recreateSessionCheckout } from "../migration.js";
@@ -94,7 +95,9 @@ const operations = {
   readRangeFileDiff: (...args: Parameters<typeof readRangeFileDiff>) => readRangeFileDiff(...args),
   resolveDeliveryRange: (...args: Parameters<typeof resolveDeliveryRange>) => resolveDeliveryRange(...args),
   readDeliveryRange: (...args: Parameters<typeof readDeliveryRange>) => readDeliveryRange(...args),
-  // The landing queue starts runners on the host of a waiting change (the coordinator's own machine starts them in-process).
+  // Choosing where a branch's landings run: this machine's checkout of the repository behind the folders sessions use.
+  findRepoCheckout: (repo: string, folders: string[]) => findRepoCheckout(repo, folders),
+  // The landing queue starts runners on hosts (the coordinator's own machine starts them in-process).
   startLandingRunner: (input: Parameters<typeof startLandingRunner>[0]) =>
     startLandingRunner(input, { forRemoteCoordinator: true }),
   syncBaseCheckoutToRemote: (input: Parameters<typeof syncBaseCheckoutToRemote>[0]) => syncBaseCheckoutToRemote(input),

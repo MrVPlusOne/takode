@@ -8,6 +8,7 @@
  *   withdraw take a waiting entry back out
  *   resume   put a bounced change back into this worktree
  *   gate     show, list, try, save or remove the branch's gate saved on the server
+ *   machine  show, check, set or clear the machine that runs a branch's landings
  */
 import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, open, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -17,8 +18,10 @@ import { bunCommandArgs, bunCommandEnv } from "../shared/bun-command-launch.js";
 import {
   landingLeaseKey,
   FULL_SUITE_POOL_PREFIX,
+  LANDING_CHECK_SESSION_PREFIX,
   landingQueueKey,
   parseLandingGateConfig,
+  type LandingCheckReport,
   type LandingEntry,
   type LandingGateConfig,
   type LandingGateRecord,
@@ -34,15 +37,18 @@ import {
   type GateResult,
   type GateRunOptions,
 } from "./landing-gate.js";
+import { checkLandingMachine, removeGateCheckout } from "./landing-machine-check.js";
 import { runLanding, type LandingRunApi } from "./landing-run.js";
 import { apiDelete, apiGet, apiPost, getCallerSessionId } from "./takode-core.js";
+import { landMachine } from "./takode-land-machine.js";
 
-export const LAND_HELP = `Usage: takode land <test|submit|run|status|withdraw|resume|gate> [flags]
+export const LAND_HELP = `Usage: takode land <test|submit|run|status|withdraw|resume|gate|machine> [flags]
 
 Land changes on a shared remote branch through the landing queue. Waiting
 changes are stacked on the remote tip and gated once together; the exact gated
-commit is pushed. The server starts each landing run itself, on the machine of
-the oldest waiting change, so nobody waits for or runs it. A repository branch
+commit is pushed. The server starts each landing run itself, on the machine
+chosen for the branch (\`takode land machine\`) or else that of the oldest
+waiting change, so nobody waits for or runs it. A repository branch
 uses the queue when a landing gate (its full verification commands) is saved
 for it on the Takode server; see \`takode land gate\`.
 
@@ -74,6 +80,9 @@ for it on the Takode server; see \`takode land gate\`.
   takode land gate [show|list|try|save|remove]
       Check, try out and save the branch's landing gate (\`takode land gate
       --help\`).
+  takode land machine [show|check|set|clear]
+      Check and choose which machine runs a branch's landings (\`takode land
+      machine --help\`).
 
 Common flags: --branch <name> overrides the session's port target branch.
 Exit codes: 0 ok, 1 failure, 3 queued for a lease.`;
@@ -121,6 +130,17 @@ export async function handleLand(base: string, args: string[]): Promise<void> {
       return landResume(base, flags);
     case "gate":
       return landGate(base, flags);
+    case "machine": {
+      const [machineCommand = "show", machine] = flags.positional;
+      const checkout = flags.values.get("--checkout");
+      return landMachine(base, {
+        command: machineCommand,
+        ...(machine ? { machine } : {}),
+        ...(checkout ? { checkout } : {}),
+        switches: flags.switches,
+        target: async () => (await resolveContext(base, flags)).target,
+      });
+    }
     default:
       console.log(LAND_HELP);
       if (command && command !== "help") process.exitCode = 1;
@@ -131,7 +151,7 @@ type Flags = { positional: string[]; values: Map<string, string>; switches: Set<
 
 function parseFlags(args: string[]): Flags {
   const flags: Flags = { positional: [], values: new Map(), switches: new Set() };
-  const withValue = new Set(["--branch", "--preparation", "--skip-test", "--log"]);
+  const withValue = new Set(["--branch", "--preparation", "--skip-test", "--log", "--check", "--checkout"]);
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     if (withValue.has(arg)) {
@@ -517,6 +537,7 @@ async function uploadBundle(
  * leader (or the owner of a waiting change) when the server cannot.
  */
 async function landRun(base: string, flags: Flags): Promise<void> {
+  if (flags.values.has("--check")) return runAsCheck(base, flags);
   const ctx = await resolveContext(base, flags);
   if (flags.switches.has("--foreground")) return runAsRunner(base, ctx, flags.values.get("--log"));
   const { runner } = await landingApi<{ runner: { launchId: string; sessionId: string; token: string } }>(() =>
@@ -632,6 +653,52 @@ async function runAsRunner(base: string, ctx: LandContext, logPath: string | und
 }
 
 /**
+ * A runner the server started to check this machine instead of landing: it
+ * reports what a landing run needs here and, for a full check, runs the gate.
+ */
+async function runAsCheck(base: string, flags: Flags): Promise<void> {
+  const log = (line: string) => console.log(`${new Date().toISOString()} ${line}`);
+  const id = getCallerSessionId().slice(LANDING_CHECK_SESSION_PREFIX.length);
+  const logPath = flags.values.get("--log");
+  let latest: LandingCheckReport = { steps: [], ...(logPath ? { logPath } : {}) };
+  const send = (report: Partial<LandingCheckReport>) => {
+    latest = { ...latest, ...report };
+    return apiPost(base, `/landing/machine/checks/${id}/report`, latest);
+  };
+  // The server takes silence as a dead check, and gate steps can take minutes.
+  const timer = setInterval(() => void send({}).catch(() => undefined), 30_000);
+  let problem: string | undefined;
+  try {
+    const ctx = await resolveContext(base, flags);
+    const gate = await savedGate(base, ctx.target);
+    if (!gate) throw new Error(noGateMessage(ctx.target));
+    const gateDir = flags.values.get("--check") === "full" ? join(LANDING_HOME, "scratch", id) : undefined;
+    const onStop = (signal: NodeJS.Signals) => {
+      stopActiveGateCommands("SIGTERM");
+      const cleanup = gateDir ? removeGateCheckout(ctx.baseCheckout, gateDir) : Promise.resolve();
+      void cleanup.finally(() => process.exit(128 + (osConstants.signals[signal] ?? 15)));
+    };
+    for (const signal of STOP_SIGNALS) process.on(signal, onStop);
+    const result = await checkLandingMachine({
+      ...ctx,
+      config: gate.config,
+      ...(gateDir ? { gateDir } : {}),
+      log,
+      report: (report) => void send(report).catch(() => undefined),
+    });
+    latest = { ...latest, steps: result.steps };
+    problem = result.problem;
+    for (const signal of STOP_SIGNALS) process.off(signal, onStop);
+  } catch (error) {
+    problem = (error as Error).message;
+  } finally {
+    clearInterval(timer);
+  }
+  await withRetry(() => send({ done: { ok: problem === undefined, ...(problem ? { problem } : {}) } }));
+  if (problem) log(`FAILED: ${problem}`);
+}
+
+/**
  * One runner at a time works in a machine's landing checkout. When the server
  * gives up on a runner that is still alive (it stopped reporting) and starts
  * another here, the newer one stops the older one and its gate first.
@@ -716,10 +783,18 @@ async function landStatus(base: string, flags: Flags): Promise<void> {
     return;
   }
   console.log(`Landing queue ${snapshot.key} (lease ${snapshot.leaseKey})`);
+  const instead = (reason: string | undefined) =>
+    reason ? `; not on ${snapshot.machine?.name ?? "the chosen machine"}: ${reason}` : "";
+  if (snapshot.machine) {
+    const { name, unavailable, otherwise } = snapshot.machine;
+    console.log(
+      `  lands on: ${name}${unavailable ? `, which ${unavailable}` : ""}; ${otherwise === "wait" ? "changes wait for it when it can't" : "on another machine when it can't"}`,
+    );
+  }
   const now = Date.now();
   const age = (at: number) => `${Math.round((now - at) / 60_000)}m`;
   const launchWhere = (launch: NonNullable<LandingQueueSnapshot["launch"]>) =>
-    `${launch.hostId ? `host ${launch.hostId}` : "the coordinator's machine"}, ${launch.baseCheckout}${launch.startedBySessionId ? ", started by hand" : ""}`;
+    `${launch.machineName}, ${launch.baseCheckout}${launch.startedBySessionId ? ", started by hand" : ""}${instead(launch.insteadReason)}`;
   if (snapshot.activeRun) {
     const run = snapshot.activeRun;
     console.log(
@@ -727,10 +802,12 @@ async function landStatus(base: string, flags: Flags): Promise<void> {
     );
   } else if (snapshot.launch && !snapshot.launch.endedAt) {
     console.log(`  starting a runner: ${snapshot.launch.id} on ${launchWhere(snapshot.launch)}`);
+  } else if (snapshot.waitingFor) {
+    console.log(`  waiting for ${snapshot.waitingFor}`);
   } else if (snapshot.queueLease === "waiting") {
     console.log(`  waiting for ${snapshot.leaseKey} (a classic port holds it); the run starts when it is free`);
   }
-  if (snapshot.launchProblem)
+  if (snapshot.launchProblem && !snapshot.activeRun)
     console.log(
       `  problem: ${snapshot.launchProblem.message} Next attempt ${snapshot.launchProblem.retryAt > now ? `in ${Math.ceil((snapshot.launchProblem.retryAt - now) / 60_000)}m` : "now"}.`,
     );
@@ -743,6 +820,11 @@ async function landStatus(base: string, flags: Flags): Promise<void> {
   for (const entry of waiting)
     console.log(
       `    ${label(entry)} ${entry.state}, submitted ${age(entry.submittedAt)} ago${entry.reason ? ` (last attempt: ${entry.reason.split("\n")[0]})` : ""}`,
+    );
+  const last = snapshot.recentRuns.at(-1);
+  if (last)
+    console.log(
+      `  last run: on ${last.machineName}, ${last.state} ${age(last.finishedAt ?? last.startedAt)} ago after ${Math.round(((last.finishedAt ?? now) - last.startedAt) / 60_000)}m${instead(last.insteadReason)}`,
     );
   const done = snapshot.entries.filter((entry) => entry.resolvedAt).slice(-8);
   if (done.length) console.log("  recent:");

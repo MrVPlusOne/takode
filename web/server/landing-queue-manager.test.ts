@@ -566,4 +566,135 @@ describe("landing queue manager", () => {
     expect(queue.isLandingActive("a")).toBe(false);
     expect(queue.isLandingActive(OWNER)).toBe(false);
   });
+
+  // Where agents work and where landings are tested are separate choices: these cover a branch
+  // whose landings run on a chosen machine, whatever machine its changes come from.
+  describe("with a machine chosen for the branch", () => {
+    const BUILD = { hostId: "build", baseCheckout: "/checkouts/build/takode" };
+    /** Hosts that cannot start a run now, with when they were last seen. */
+    let away: Map<string, number>;
+
+    beforeEach(async () => {
+      away = new Map();
+      queue.destroy();
+      queue = createQueue({
+        hostUnavailable: (hostId) => (away.has(hostId) ? { why: "is offline", since: away.get(hostId)! } : null),
+      });
+      await queue.start();
+      await queue.chooseMachine(target, { ...BUILD, otherwise: "fallback" });
+    });
+
+    /** Let the runner claim and then stop reporting, as when its machine goes away in the middle of a run. */
+    const loseRun = async () => {
+      await queue.claim(runner(), target);
+      now += 4 * 60_000;
+      await queue.sweep();
+      await settle();
+    };
+
+    it("runs there, keeps the choice when the gate changes, and follows the changes again once cleared", async () => {
+      await queue.gates.set(target, { version: 1, steps: [{ name: "other", run: ["true"] }] }, {});
+      await submit("a", 1);
+      await settle();
+      expect(launches.map(({ hostId, baseCheckout }) => ({ hostId, baseCheckout }))).toEqual([BUILD]);
+      await landAll(runner());
+      await settle();
+      expect((await queue.branches())[0]).toMatchObject({
+        machine: { name: "build", otherwise: "fallback" },
+        lastRun: { machineName: "build", state: "finished" },
+      });
+      await queue.chooseMachine(target, null);
+      await submit("a", 2);
+      await settle();
+      expect(launches.at(-1)!.hostId).toBeUndefined();
+    });
+
+    it("gives an absent machine two minutes to return, then lands elsewhere and says why", async () => {
+      // A node update or a server restart takes the machine away for a moment; that must not send
+      // the landing to the slow machine.
+      away.set("build", now);
+      await submit("a", 1);
+      await settle();
+      expect(launches).toEqual([]);
+      expect((await queue.snapshot(target)).waitingFor).toBe("build, which is offline");
+      expect((await leases.getStatus(LEASE)).leases).toEqual([]);
+      now += 3 * 60_000;
+      await queue.sweep();
+      await settle();
+      expect(launches.map((launch) => launch.hostId)).toEqual([undefined]);
+      const claim = await landAll(runner());
+      expect(claim.run!.insteadReason).toBe("build was offline.");
+      await settle();
+      expect(notify.mock.calls.at(-1)![1]).toContain("on coordinator");
+      expect(notify.mock.calls.at(-1)![1]).toContain("machine chosen for this branch's landings: build was offline");
+      // Being offline is a normal state with a fallback: nobody is alerted about it.
+      expect(alertLeaders).not.toHaveBeenCalled();
+    });
+
+    it("lands elsewhere at once when the machine is lost in the middle of a run, and tries it again next time", async () => {
+      await submit("a", 1);
+      await settle();
+      expect(launches.at(-1)!.hostId).toBe("build");
+      away.set("build", now);
+      await loseRun();
+      expect(launches.at(-1)!.hostId).toBeUndefined();
+      await landAll(runner());
+      away.clear();
+      await submit("a", 2);
+      await settle();
+      expect(launches.at(-1)!.hostId).toBe("build");
+    });
+
+    it("tells the leaders once when the machine keeps failing while landings go elsewhere", async () => {
+      // Landing elsewhere works, so without this a broken machine would go unnoticed.
+      for (const n of [1, 2]) {
+        await submit("a", n);
+        await settle();
+        expect(launches.at(-1)!.hostId).toBe("build");
+        await loseRun();
+        expect(launches.at(-1)!.hostId).toBeUndefined();
+        await landAll(runner());
+        await settle();
+      }
+      expect(alertLeaders).toHaveBeenCalledTimes(1);
+      expect(alertLeaders.mock.calls[0]![1]).toContain("build, the machine chosen for takode:jiayi's landings, failed");
+      expect(alertLeaders.mock.calls[0]![1]).toContain("stopped reporting");
+    });
+
+    it("falls back to a checkout that ran landings before when the waiting changes come from the absent machine", async () => {
+      await queue.chooseMachine(target, null);
+      await submit("a", 1);
+      await settle();
+      await landAll(runner());
+      await queue.chooseMachine(target, { ...BUILD, otherwise: "fallback" });
+      away.set("build", now - 60 * 60_000);
+      now += 3 * 60_000;
+      await submit("b", 2, { hostId: "build" });
+      await settle();
+      expect(launches.at(-1)).toMatchObject({ baseCheckout: "/checkouts/coordinator/companion" });
+      expect(launches.at(-1)!.hostId).toBeUndefined();
+    });
+
+    it("keeps changes waiting for a machine whose tests only work there, and tells the leaders after a while", async () => {
+      await queue.chooseMachine(target, { ...BUILD, otherwise: "wait" });
+      away.set("build", now);
+      await submit("a", 1);
+      now += 9 * 60_000;
+      await queue.sweep();
+      expect(alertLeaders).not.toHaveBeenCalled();
+      now += 2 * 60_000;
+      await queue.sweep();
+      await queue.sweep();
+      expect(alertLeaders).toHaveBeenCalledTimes(1);
+      expect(alertLeaders.mock.calls[0]![1]).toContain("wait for build, which is offline");
+      expect(launches).toEqual([]);
+      away.clear();
+      await queue.sweep();
+      await settle();
+      expect(launches.map((launch) => launch.hostId)).toEqual(["build"]);
+      // A failed run there is retried there too.
+      await loseRun();
+      expect(launches.map((launch) => launch.hostId)).toEqual(["build", "build"]);
+    });
+  });
 });

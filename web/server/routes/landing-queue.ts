@@ -228,8 +228,9 @@ export function createLandingQueueRoutes(ctx: RouteContext, bundleDir = join(hom
 
   api.get("/takode/land/gate", async (c) => {
     // Runners read the gate they run; sessions read it for `land test` and `gate show`.
-    const runner = runnerGuard(c);
-    const g = "runner" in runner ? runner : guard(c);
+    const queue = ctx.wsBridge.landingQueue;
+    const isRunner = queue?.acceptsCredentials(c.req.header(SESSION_ID_HEADER), c.req.header(AUTH_TOKEN_HEADER));
+    const g = queue && isRunner ? { queue } : guard(c);
     if ("response" in g) return g.response;
     try {
       const target = parseTarget({ repo: c.req.query("repo"), branch: c.req.query("branch") });
@@ -277,14 +278,14 @@ export function createLandingQueueRoutes(ctx: RouteContext, bundleDir = join(hom
   return api;
 }
 
-function landingError(c: Context, error: unknown): Response {
+export function landingError(c: Context, error: unknown): Response {
   if (error instanceof LandingQueueError) return c.json({ error: error.message }, error.status);
   const message = error instanceof Error ? error.message : "Landing queue operation failed.";
   console.warn("[landing-queue] Request failed:", message);
   return c.json({ error: message }, 409);
 }
 
-function parseTarget(raw: unknown): LandingTarget {
+export function parseTarget(raw: unknown): LandingTarget {
   const target = raw as Partial<LandingTarget> | null;
   const repo = typeof target?.repo === "string" ? target.repo.trim().toLowerCase() : "";
   const branch = typeof target?.branch === "string" ? target.branch.trim() : "";
@@ -300,7 +301,7 @@ function sha(value: unknown, name: string): string {
   return value;
 }
 
-function checkoutPath(value: unknown): string {
+export function checkoutPath(value: unknown): string {
   if (typeof value !== "string" || !isAbsolute(value))
     throw new LandingQueueError(400, "baseCheckout must be the absolute path of the base checkout.");
   return value;

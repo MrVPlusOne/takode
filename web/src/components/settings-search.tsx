@@ -325,6 +325,10 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
         text: "Hosts this machine local other machines remote devbox takode node token coordinator add host remove online offline Claude Code Codex binary path command auto-detect CLI keep sessions running survive server restart local node open files in your editor VS Code Remote-SSH SSH host max keep-alive live sessions limit keep awake sleep caffeinate Mac",
       },
       {
+        id: "landing-machines",
+        text: "Landing Tests machine that runs landing queue gate merge tests CI GPU faster fallback wait offline",
+      },
+      {
         id: "user-content",
         text: "Your instructions and skills user-level CLAUDE.md AGENTS.md rules preferences personal skills store import take over sync every machine backup approval",
       },

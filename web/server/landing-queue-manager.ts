@@ -11,7 +11,10 @@ import {
   landingQueueOwnerId,
   landingTargetFromKey,
   type LandingCommitMapping,
+  type LandingBranchView,
   type LandingEntry,
+  type LandingMachineChoice,
+  type LandingMachineView,
   type LandingPreSubmitTest,
   type LandingPushPlan,
   type LandingQueueSnapshot,
@@ -22,6 +25,8 @@ import {
   LANDING_QUEUE_MESSAGE_TAG,
 } from "../shared/landing-queue.js";
 import { LandingGateStore } from "./landing-gate-store.js";
+import { LandingMachineChecks } from "./landing-machine-checks.js";
+import { decideLandingPlace, type HostUnavailable, type LandingPlace } from "./landing-place.js";
 import { emptyLandingQueueFile, LandingQueueStore, type LandingQueueFile } from "./landing-queue-store.js";
 import type { ResourceLease } from "./resource-lease-types.js";
 import type { ResourceLeaseManager } from "./resource-lease-manager.js";
@@ -41,6 +46,8 @@ const LAUNCH_CLAIM_TIMEOUT_MS = 2 * 60_000;
 const RETRY_DELAYS_MS = [0, 60_000, 5 * 60_000, 15 * 60_000];
 /** Leaders of the waiting changes hear about a queue that failed this many times in a row. */
 const ALERT_AFTER_FAILURES = 2;
+/** Leaders hear about changes that have waited this long for a chosen machine to come back. */
+const ALERT_AFTER_WAITING_MS = 10 * 60_000;
 
 export class LandingQueueError extends Error {
   constructor(
@@ -61,6 +68,8 @@ export interface LandingRunnerRequest {
   /** Sent as the runner's session ID and auth token. */
   sessionId: string;
   token: string;
+  /** Check that the machine can run the branch's landings instead of landing: what a run needs, or also its whole gate. */
+  check?: "quick" | "full";
 }
 
 /** A verified runner: the queue owner it acts as, and its launch. */
@@ -89,6 +98,8 @@ export interface LandingQueueDeps {
   sessionNum?: (sessionId: string) => number | undefined;
   /** Display name of the machine a session runs on. */
   machineName?: (hostId: string | undefined) => string;
+  /** Why a host cannot start a run now; null when it can. */
+  hostUnavailable?: (hostId: string) => HostUnavailable | null;
   /**
    * Why an entry may not land now: its work went ahead of a question the user has not answered
    * (`worked-ahead.ts`). Checked when a run takes waiting entries, since the question can go ahead after
@@ -130,12 +141,18 @@ interface QueueTrouble {
   alerted: boolean;
 }
 
+/** A queue waiting for the machine chosen for its landings to come back. */
+interface MachineWait {
+  waitingFor: string;
+  alerted: boolean;
+}
+
 /**
  * The landing queue for shared remote branches. The branch's port lease is the
  * single lock, shared with classic ports. The queue holds it in its own name
  * (`landing-queue:<repo>:<branch>`) whenever changes wait, and then starts a
- * runner process on the machine of the oldest waiting change; the runner takes
- * every waiting entry as one landing run and reports its plan and outcome.
+ * runner process on the machine chosen for the branch, else on that of the
+ * oldest waiting change; the runner takes every waiting entry as one landing run and reports its plan and outcome.
  * Nobody who submitted has to wait for, start or finish a run.
  */
 export class LandingQueueManager {
@@ -149,13 +166,29 @@ export class LandingQueueManager {
   private trouble = new Map<string, QueueTrouble>();
   /** Queue keys whose runner is being started right now. */
   private launching = new Set<string>();
+  /** Queues waiting for their chosen machine, by key. */
+  private machineWaits = new Map<string, MachineWait>();
+  /** Queues whose leaders heard that the chosen machine failed and landings go elsewhere, until it lands again. */
+  private fallbackAlerted = new Set<string>();
+  private readonly createdAt: number;
+  /** Checks that a machine can run a branch's landings. */
+  readonly checks: LandingMachineChecks;
 
   constructor(
     private deps: LandingQueueDeps,
     private store = new LandingQueueStore(),
     /** Saved gates; a repository branch without one is not opted into the queue. */
     readonly gates = new LandingGateStore(),
-  ) {}
+  ) {
+    this.createdAt = this.now();
+    this.checks = new LandingMachineChecks({
+      launchRunner: async (request) => {
+        if (!deps.launchRunner) throw new Error("this server starts no landing runners");
+        await deps.launchRunner(request);
+      },
+      machineName: (hostId) => this.machine(hostId),
+    });
+  }
 
   async start(): Promise<void> {
     await this.ensureLoaded();
@@ -237,6 +270,10 @@ export class LandingQueueManager {
       const launch = this.data.launches.filter((candidate) => candidate.key === key).at(-1);
       const trouble = this.trouble.get(key);
       const waiting = this.data.entries.some((entry) => entry.key === key && entry.state === "pending");
+      const named = (run: LandingRun) => ({ ...run, machineName: this.machine(run.hostId) });
+      const choice = (await this.gates.get(target))?.machine;
+      const waitingFor = waiting ? this.machineWaits.get(key)?.waitingFor : undefined;
+      const active = runs.find((run) => run.state === "running");
       return {
         key,
         leaseKey: landingLeaseKey(target),
@@ -244,16 +281,74 @@ export class LandingQueueManager {
           .filter((entry) => entry.key === key)
           .sort((a, b) => a.submittedAt - b.submittedAt)
           .slice(-40),
-        ...optional(
-          "activeRun",
-          runs.find((run) => run.state === "running"),
-        ),
+        ...(active ? { activeRun: named(active) } : {}),
         unreconciled: runs.filter(isUnreconciled),
-        recentRuns: runs.filter((run) => run.state !== "running").slice(-10),
+        recentRuns: runs
+          .filter((run) => run.state !== "running")
+          .slice(-10)
+          .map(named),
         queueLease: this.deps.leases.holdsLease(landingLeaseKey(target), owner) ? "held" : waiting ? "waiting" : "none",
-        ...(launch ? { launch: publicLaunch(launch) } : {}),
+        ...(launch ? { launch: { ...publicLaunch(launch), machineName: this.machine(launch.hostId) } } : {}),
+        ...(choice ? { machine: this.machineView(choice) } : {}),
+        ...optional("waitingFor", waitingFor),
         ...(trouble ? { launchProblem: { message: trouble.message, at: trouble.at, retryAt: trouble.retryAt } } : {}),
       };
+    });
+  }
+
+  /** Every branch that lands through the queue, with where its landings run. */
+  async branches(): Promise<LandingBranchView[]> {
+    const gates = await this.gates.list();
+    return this.exclusive(async () =>
+      gates.map(({ key, target, machine }) => {
+        const run = this.data.runs.filter((candidate) => candidate.key === key).at(-1);
+        return {
+          key,
+          target,
+          machine: machine ? this.machineView(machine) : null,
+          ...(run
+            ? {
+                lastRun: {
+                  state: run.state,
+                  startedAt: run.startedAt,
+                  ...optional("finishedAt", run.finishedAt),
+                  ...optional("insteadReason", run.insteadReason),
+                  machineName: this.machine(run.hostId),
+                },
+              }
+            : {}),
+        };
+      }),
+    );
+  }
+
+  /** Choose where a branch's landings run (null: with the oldest waiting change). A run under way stays where it is. */
+  async chooseMachine(target: LandingTarget, machine: LandingMachineChoice | null): Promise<void> {
+    const key = landingQueueKey(target);
+    if (!(await this.gates.setMachine(target, machine)))
+      throw new LandingQueueError(409, `No landing gate is saved for ${key}, so it does not land through the queue.`);
+    this.machineWaits.delete(key);
+    this.fallbackAlerted.delete(key);
+    this.trouble.delete(key);
+    this.pumpSoon(key);
+  }
+
+  /** Why a host cannot start a run now, worded to follow its name; null when it can. */
+  machineUnavailable(hostId: string): string | null {
+    return this.deps.hostUnavailable?.(hostId)?.why ?? null;
+  }
+
+  /** Checkouts on a machine that landings of this branch use, used before or were submitted from, latest first. */
+  async knownCheckouts(target: LandingTarget, hostId: string | undefined): Promise<string[]> {
+    return this.exclusive(async () => {
+      const key = landingQueueKey(target);
+      const chosen = (await this.gates.get(target))?.machine;
+      const places = [
+        ...(chosen ? [chosen] : []),
+        ...this.placesThatRan(key),
+        ...this.data.entries.filter((entry) => entry.key === key).reverse(),
+      ];
+      return places.flatMap((place) => (place.hostId === hostId && place.baseCheckout ? [place.baseCheckout] : []));
     });
   }
 
@@ -312,6 +407,11 @@ export class LandingQueueManager {
     });
   }
 
+  /** Whether a request comes from a landing runner: one landing a batch, or one checking its machine. */
+  acceptsCredentials(sessionId: string | undefined, token: string | undefined): boolean {
+    return Boolean(this.verifyRunner(sessionId, token) ?? this.checks.verify(sessionId, token));
+  }
+
   /** The runner a request's credentials name, or null. Synchronous: read from loaded state. */
   verifyRunner(sessionId: string | undefined, token: string | undefined): LandingRunnerCaller | null {
     if (!sessionId?.startsWith(LANDING_RUNNER_SESSION_PREFIX) || !token) return null;
@@ -362,6 +462,7 @@ export class LandingQueueManager {
         ownerSessionId: runner.ownerId,
         launchId: launch.id,
         ...optional("hostId", launch.hostId),
+        ...optional("insteadReason", launch.insteadReason),
         startedAt: now,
         heartbeatAt: now,
         phase: "starting",
@@ -440,8 +541,10 @@ export class LandingQueueManager {
       if (report.logPath) run.logPath = report.logPath;
       this.endLaunchOf(run);
       const settled = report.outcomes.some((outcome) => outcome.outcome !== "requeue");
-      if (settled) this.trouble.delete(run.key);
-      else
+      if (settled) {
+        this.trouble.delete(run.key);
+        if (!run.insteadReason) this.fallbackAlerted.delete(run.key);
+      } else
         this.recordFailure(
           run,
           `The landing run on ${this.machine(run.hostId)} landed nothing: ${firstRequeueReason(report)}`,
@@ -574,6 +677,7 @@ export class LandingQueueManager {
    * taken back at once instead of waiting for its heartbeat to go stale.
    */
   async runnerExited(launchId: string, detail: string): Promise<void> {
+    if (this.checks.runnerExited(launchId, detail)) return;
     const key = await this.exclusive(async () => {
       const launch = this.data.launches.find((candidate) => candidate.id === launchId);
       if (!launch) return null;
@@ -681,12 +785,19 @@ export class LandingQueueManager {
       // Nothing waits: the queue gives up the lease (or its place in line) for classic ports.
       await this.releaseLease(landingTargetFromKey(key));
       this.trouble.delete(key);
+      this.machineWaits.delete(key);
       return null;
     }
     const open = this.data.launches.find((launch) => launch.key === key && !launch.endedAt && !launch.runId);
     if (open) return null;
     const trouble = this.trouble.get(key);
     if (trouble && this.now() < trouble.retryAt) return null;
+    const next = await this.nextPlace(key, target, pending, unreconciled);
+    // Classic ports must not wait behind a queue that cannot run.
+    if (!next) {
+      await this.releaseLease(target);
+      return null;
+    }
     const leaseKey = landingLeaseKey(target);
     const owner = landingQueueOwnerId(target);
     if (!this.deps.leases.holdsLease(leaseKey, owner)) {
@@ -700,13 +811,8 @@ export class LandingQueueManager {
       // Classic ports hold the lease; the queue is promoted when it is free (onLeasePromoted).
       if (result.status === "queued") return null;
     }
-    const machine = this.pickMachine(pending, unreconciled, trouble?.failures ?? 0);
-    if (!machine) {
-      this.recordFailureFor(key, pending, "No waiting change says where its repository is checked out.");
-      await this.releaseLease(target);
-      return null;
-    }
-    const { request } = this.newLaunch(target, machine.hostId, machine.baseCheckout);
+    const { launch, request } = this.newLaunch(target, next.place.hostId, next.place.baseCheckout);
+    if (next.insteadReason) launch.insteadReason = next.insteadReason;
     await this.save();
     this.launching.add(key);
     return request;
@@ -743,28 +849,74 @@ export class LandingQueueManager {
     };
   }
 
-  /**
-   * The machine of the oldest waiting change first; after failures in a row,
-   * the next machine with a waiting change, so one broken machine does not
-   * hold up the queue.
-   */
-  private pickMachine(
+  /** Where the next run starts; null when it waits for the chosen machine or no checkout is known. */
+  private async nextPlace(
+    key: string,
+    target: LandingTarget,
     pending: LandingEntry[],
     unreconciled: LandingRun[],
-    failures: number,
-  ): { hostId?: string; baseCheckout: string } | null {
-    const candidates: { hostId?: string; baseCheckout: string }[] = [];
-    const sources = [
+  ): Promise<{ place: LandingPlace; insteadReason?: string } | null> {
+    const choice = (await this.gates.get(target))?.machine;
+    const trouble = this.trouble.get(key);
+    const waiting = [
       ...pending,
       ...unreconciled.flatMap((run) => this.runEntries(run)),
       ...this.data.launches.filter((launch) => unreconciled.some((run) => run.launchId === launch.id)),
-    ];
-    for (const source of sources) {
-      if (!source.baseCheckout) continue;
-      if (candidates.some((c) => c.hostId === source.hostId && c.baseCheckout === source.baseCheckout)) continue;
-      candidates.push({ ...optional("hostId", source.hostId), baseCheckout: source.baseCheckout });
+    ].flatMap(({ hostId, baseCheckout }) => (baseCheckout ? [{ ...optional("hostId", hostId), baseCheckout }] : []));
+    const decision = decideLandingPlace({
+      ...(choice ? { choice } : {}),
+      waiting,
+      known: this.placesThatRan(key),
+      failures: trouble?.failures ?? 0,
+      ...optional("lastProblem", trouble?.message),
+      machineName: (hostId) => this.machine(hostId),
+      unavailable: (hostId) => this.deps.hostUnavailable?.(hostId) ?? null,
+      startedAt: this.createdAt,
+      now: this.now(),
+    });
+    if (!decision) {
+      this.recordFailureFor(key, pending, "No waiting change says where its repository is checked out.");
+      return null;
     }
-    return candidates.length > 0 ? candidates[failures % candidates.length]! : null;
+    if ("waitingFor" in decision) {
+      const wait: MachineWait = {
+        waitingFor: decision.waitingFor,
+        alerted: this.machineWaits.get(key)?.alerted ?? false,
+      };
+      this.machineWaits.set(key, wait);
+      const waitedSince = Math.max(decision.since, pending[0]?.submittedAt ?? this.now());
+      if (!wait.alerted && this.now() - waitedSince > ALERT_AFTER_WAITING_MS) {
+        wait.alerted = true;
+        this.deps.alertLeaders?.(
+          pending,
+          `${LANDING_QUEUE_MESSAGE_TAG} ${pending.length} change(s) for ${key} wait for ${decision.waitingFor}. They land once it is back. \`takode land machine --help\` says how to land somewhere else.`,
+        );
+      }
+      return null;
+    }
+    this.machineWaits.delete(key);
+    if (choice && decision.chosenFailed && !this.fallbackAlerted.has(key)) {
+      this.fallbackAlerted.add(key);
+      const chosen = this.machine(choice.hostId);
+      this.deps.alertLeaders?.(
+        pending,
+        `${LANDING_QUEUE_MESSAGE_TAG} ${chosen}, the machine chosen for ${key}'s landings, failed to run one: ${decision.insteadReason} This batch goes to ${this.machine(decision.place.hostId)}; later ones try ${chosen} again. \`takode land machine check ${chosen}\` finds out what is wrong there.`,
+      );
+    }
+    return decision;
+  }
+
+  /** Checkouts where a landing run of this branch got going before: the coordinator's machine first, then latest first. */
+  private placesThatRan(key: string): LandingPlace[] {
+    const ran = this.data.launches.filter((launch) => launch.key === key && launch.runId).reverse();
+    return [...ran.filter((launch) => !launch.hostId), ...ran.filter((launch) => launch.hostId)].map(
+      ({ hostId, baseCheckout }) => ({ ...optional("hostId", hostId), baseCheckout }),
+    );
+  }
+
+  private machineView(choice: LandingMachineChoice): LandingMachineView {
+    const unavailable = choice.hostId ? (this.machineUnavailable(choice.hostId) ?? undefined) : undefined;
+    return { ...choice, name: this.machine(choice.hostId), ...optional("unavailable", unavailable) };
   }
 
   private async launchFailed(launch: LandingRunnerLaunch, message: string): Promise<void> {
@@ -920,7 +1072,7 @@ export class LandingQueueManager {
 
   private resultMessage(entry: LandingEntry, run: LandingRun, report: LandingRunReport): string {
     const quest = entry.questId ? ` for ${entry.questId}` : "";
-    const where = `${entry.target.branch} (run ${run.id} on ${this.machine(run.hostId)}${run.logPath ? `, log ${run.logPath}` : ""})`;
+    const where = `${entry.target.branch} (run ${run.id} on ${this.machine(run.hostId)}${run.logPath ? `, log ${run.logPath}` : ""})${run.insteadReason ? `. It did not run on the machine chosen for this branch's landings: ${run.insteadReason.replace(/\.$/, "")}` : ""}`;
     const extras = [
       report.flaky?.length ? `Flaky (failed, then passed on rerun): ${report.flaky.slice(0, 10).join(", ")}` : "",
       report.preexisting?.length

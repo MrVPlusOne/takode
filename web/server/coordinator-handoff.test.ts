@@ -139,7 +139,13 @@ async function buildLaptop(): Promise<void> {
   // The server has already stamped older notes with this machine's name.
   await put(laptopHome, "questmaster-live/machine-stamps.json", { coordinatorMachine: "laptop" });
   await put(laptopHome, "todos/todo-list.json", { items: [] });
-  await put(laptopHome, `landing-gates/${SERVER_ID}.json`, { gates: [] });
+  await put(laptopHome, `landing-gates/${SERVER_ID}.json`, {
+    gates: [
+      { key: "a:main", machine: { baseCheckout: "/laptop/a" } },
+      { key: "b:main", machine: { hostId: DEVBOX_HOST_ID, baseCheckout: "/devbox/b" } },
+      { key: "c:main" },
+    ],
+  });
   await put(laptopHome, `landing-queue/${SERVER_ID}.json`, { version: 1, entries: [{ state: "landed" }], runs: [] });
   await put(laptopHome, "worktrees.json", [
     { sessionId: LAPTOP_SESSION, worktreePath: "/laptop/wt" },
@@ -276,7 +282,14 @@ describe("coordinator handoff", () => {
     expect(await readJsonAt(devboxHome, "settings-secrets-3456.json")).toEqual({
       transcriptionApiKey: "secret",
     });
-    expect(await readJsonAt(devboxHome, `landing-gates/${SERVER_ID}.json`)).toEqual({ gates: [] });
+    // Landings keep running on the machine chosen for them, seen from the new coordinator.
+    expect(await readJsonAt(devboxHome, `landing-gates/${SERVER_ID}.json`)).toEqual({
+      gates: [
+        { key: "a:main", machine: { hostId: manifest.fromHostId, baseCheckout: "/laptop/a" } },
+        { key: "b:main", machine: { baseCheckout: "/devbox/b" } },
+        { key: "c:main" },
+      ],
+    });
 
     // Memory repos arrive whole, with helper paths pointing into this machine's home.
     const repo = join(devboxHome, ".companion", "memory", "prod", "Takode");

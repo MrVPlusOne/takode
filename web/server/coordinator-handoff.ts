@@ -377,9 +377,16 @@ async function planHandoff(input: {
   }
   await copyRoot(`memory/${settings.serverSlug as string}`);
   await copyRoot(`library/${serverId}`);
+  const gatesPath = `landing-gates/${serverId}.json`;
   for (const path of coordinatorServerState(serverId)) {
-    await copyRoot(path);
+    if (path !== gatesPath) await copyRoot(path);
   }
+  // The machine chosen for a branch's landings stays the same machine.
+  const landingGates = await readJsonIfExists<{ gates?: JsonRecord[] }>(join(companion, gatesPath));
+  for (const gate of landingGates?.gates ?? []) {
+    if (isRecord(gate.machine)) setOrDelete(gate.machine, "hostId", relabel(gate.machine.hostId));
+  }
+  if (landingGates) writeRoot(gatesPath, landingGates);
   await copyMerged("image-variants");
 
   // Sessions: unarchived ones only, relabeled to the machine they run on.

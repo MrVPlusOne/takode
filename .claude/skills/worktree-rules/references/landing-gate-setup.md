@@ -26,3 +26,12 @@ Write the draft to a file outside the repository (for example under `/tmp`; the 
 ## After approval
 
 Save exactly the approved file with `takode land gate save <file>` from a worktree whose port target is that branch (or pass `--branch <branch>`), and confirm with `takode land gate show`. Ports to that branch then go through the landing queue. Nothing in the repository changes, so there is nothing to commit or port. When the repository's test commands change later, the saved gate needs a matching `takode land gate save`.
+
+## Running landings on another machine
+
+By default a landing runs on the machine of the oldest waiting change, which suits a setup where everything runs on one machine. When that machine is too busy, or the tests need hardware or an environment only another machine has, the user can choose the machine: in Settings > Hosts > Landing Tests, or with `takode land machine set <machine>`. It changes how everyone lands on the branch, so an agent sets it only when the user asked for or approved it.
+
+- **What the machine needs:** a connected Takode node (`takode host list`; `docs/remote-hosts.md` in the Takode repository covers adding a host), a clone of the repository whose `origin` it may push to without a prompt, `user.name` and `user.email` for Git, and the programs the gate runs.
+- **Check it first:** `takode land machine check <machine>` starts a landing runner there the way a landing would and runs the whole gate on the branch's current tip, without landing anything. `set` runs the same check before it saves (Settings only checks what takes seconds, not the gate). Tests that fail there on the current code usually depend on the machine, such as its time zone or a missing tool. They would not block landings, since the gate compares with the base commit, but every landing would spend time re-running them, so fix them first.
+- **When it is away:** with `--fallback` (the default) changes land on another machine after it has been offline for two minutes, or at once when it fails in the middle of a run. With `--wait` they wait for it; choose that when the tests only work there.
+- **Speed:** compare the check's timings with recent landings. Git and the test runtime on a network file system make every process start slow, and test suites start thousands; keep them on a local disk.

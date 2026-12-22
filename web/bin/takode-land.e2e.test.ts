@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBundleRoutes } from "../server/routes/bundles.js";
+import { createLandingMachineRoutes } from "../server/routes/landing-machine.js";
 import { createLandingQueueRoutes } from "../server/routes/landing-queue.js";
 import { createResourceLeaseRoutes } from "../server/routes/resource-leases.js";
 import { LandingQueueManager } from "../server/landing-queue-manager.js";
@@ -95,6 +96,7 @@ describe("takode land end to end", () => {
       {
         leases,
         notify: (session, text) => void queueMessages.push({ session, text }),
+        machineName: (hostId) => hostId ?? "here",
         // The server starts runners as `takode land run --foreground` with the runner's own
         // credentials, as startLandingRunner does, here with the test's HOME and port.
         launchRunner: async (request) => {
@@ -102,7 +104,10 @@ describe("takode land end to end", () => {
           launchCount++;
           const child = spawn(
             process.execPath,
-            [TAKODE, "land", "run", "--foreground", "--branch", request.target.branch],
+            [
+              ...[TAKODE, "land", "run", "--foreground", "--branch", request.target.branch],
+              ...(request.check ? ["--check", request.check] : []),
+            ],
             {
               cwd: request.baseCheckout,
               env: runnerEnv(request.sessionId, request.token),
@@ -133,7 +138,16 @@ describe("takode land end to end", () => {
     const app = new Hono()
       .route("/api", createBundleRoutes(ctx, join(root, "bundles")))
       .route("/api", createLandingQueueRoutes(ctx, join(root, "bundles")))
-      .route("/api", createResourceLeaseRoutes(ctx));
+      .route("/api", createResourceLeaseRoutes(ctx))
+      .route(
+        "/api",
+        createLandingMachineRoutes({
+          queue,
+          resolveMachine: async (name) => (name === "here" ? { id: "local", name } : null),
+          machineNames: async () => ["here"],
+          launcher: { listSessions: () => [{ cwd: join(root, "elsewhere") }, { cwd: join(root, "chooser") }] as never },
+        }),
+      );
     server = createServer(async (req, res) => {
       const chunks: Buffer[] = [];
       for await (const chunk of req) chunks.push(chunk as Buffer);
@@ -296,6 +310,56 @@ describe("takode land end to end", () => {
     // The gate command's process group was stopped too, so no test run keeps going without a slot.
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(() => process.kill(gatePid, 0)).toThrow();
+  });
+
+  it("checks a machine with a real landing runner before landings rely on it, and then runs them there", async () => {
+    const worker = await workerWith("chooser", "chooser.txt");
+    await saveGate(worker);
+    const machine = (...args: string[]) => takode("chooser", worker, "land", "machine", ...args);
+    expect((await machine()).out).toContain("origin:main: landings run on the machine of the oldest waiting change");
+    expect((await machine("check", "nowhere", "--branch", "main")).out).toContain("Known machines: here");
+    expect((await machine("check", "here", "--checkout", root, "--branch", "main")).out).toContain(
+      "is not a clone of origin",
+    );
+
+    // The checkout is found behind the folders sessions work in, here a worktree of it; the check runs the gate on the tip and leaves nothing behind.
+    const tip = await git(origin, ["rev-parse", "main"]);
+    const passed = await machine("set", "here", "--wait", "--branch", "main");
+    expect(passed.code, passed.out).toBe(0);
+    expect(passed.out).toContain(`Checking here (${base}) for origin:main.`);
+    expect(passed.out).toContain("ok  push access: may push to main");
+    expect(passed.out).toContain(`ok  full gate: passed on ${tip.slice(0, 10)}`);
+    expect(passed.out).toContain("landings run on here");
+    expect(passed.out).toContain("changes wait for it");
+    expect(await gateRuns()).toBe(1);
+    expect(await git(origin, ["rev-parse", "main"])).toBe(tip);
+    expect(await git(base, ["worktree", "list"])).not.toContain("scratch");
+
+    // Changing only what happens while it is away needs no check.
+    expect((await machine("set", "here", "--fallback", "--branch", "main")).out).toContain(
+      "another machine lands them",
+    );
+    expect(await gateRuns()).toBe(1);
+
+    // A machine that may not push is refused, keeps the earlier choice and is not made to run the gate.
+    await git(base, ["remote", "set-url", "--push", "origin", join(root, "gone.git")]);
+    const refused = await machine("set", "here", "--checkout", base, "--wait", "--branch", "main");
+    expect(refused.code).toBe(1);
+    expect(refused.out).toContain("FAILED  push access");
+    expect(await gateRuns()).toBe(1);
+    expect((await machine("show")).out).toContain("another machine lands them");
+    await git(base, ["config", "--unset", "remote.origin.pushurl"]);
+
+    // So is one where the gate already fails on the branch's current code.
+    await writeFile(join(base, "broken"), "");
+    await git(base, ["add", "broken"]);
+    await git(base, ["commit", "--quiet", "-m", "break the gate"]);
+    await git(base, ["push", "--quiet", "origin", "HEAD:main"]);
+    const failing = await machine("check", "here", "--branch", "main");
+    expect(failing.code).toBe(1);
+    expect(failing.out).toContain("Step check fails there on main's current code");
+
+    expect((await machine("clear", "--branch", "main")).out).toContain("oldest waiting change again");
   });
 
   it("tests and submits through the real CLI, and the server's runners land the changes in batches", async () => {

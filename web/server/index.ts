@@ -1,6 +1,5 @@
 import { asksAnAgent } from "../shared/session-audience.js";
 import { ServerShutdown } from "./server-shutdown.js";
-import { workedAheadLandingBlock } from "./bridge/worked-ahead.js";
 import { backfillActivityRecords } from "./activity-documents.js";
 import { serverWorkAdmission } from "./server-work-admission.js";
 process.env.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS = "1";
@@ -85,14 +84,10 @@ import { matchWebSocketRoute } from "./websocket-routes.js";
 import { createTimerManager } from "./timer-service.js";
 import { ResourceLeaseManager } from "./resource-lease-manager.js";
 import { ResourceLeaseStore } from "./resource-lease-store.js";
-import { LandingQueueManager } from "./landing-queue-manager.js";
+import { createLandingQueue } from "./landing-queue-setup.js";
 import { startBatchService } from "./batch-service.js";
 import { scheduleLandingHandoffRetries } from "./landing-quest-handoff.js";
-import { setLandingRunnerApiPort, startLandingRunner } from "./landing-runner-launcher.js";
-import { onMachine } from "./remote-host/host-operations.js";
-import { LandingQueueStore } from "./landing-queue-store.js";
-import { LandingGateStore } from "./landing-gate-store.js";
-import { FULL_SUITE_POOL_PREFIX, LANDING_QUEUE_MESSAGE_SOURCE } from "../shared/landing-queue.js";
+import { FULL_SUITE_POOL_PREFIX } from "../shared/landing-queue.js";
 import { HostRegistry, LOCAL_HOST_ID, processHostOf } from "./remote-host/host-registry.js";
 import { configureHostExec, HostExec } from "./remote-host/host-exec.js";
 import { HTTP_IDLE_TIMEOUT_SECONDS, requestForApp } from "./http-idle-timeout.js";
@@ -116,6 +111,7 @@ import { stampQuestMachines } from "./quest-machine-stamps.js";
 import { stampExistingMemoryNotesInOwnSpaces } from "./memory-note-machines.js";
 import { configureRemoteAttachmentDirectories } from "./attachment-paths.js";
 import { authenticateHostRequest, createHostRoutes } from "./routes/hosts.js";
+import { createLandingMachineRoutes } from "./routes/landing-machine.js";
 import { createUserContentRoutes } from "./routes/user-content.js";
 import { userContentService } from "./user-content-service.js";
 import { ImageStore } from "./image-store.js";
@@ -387,24 +383,24 @@ function idleStopSession(sessionId: string): Promise<unknown> {
 hostLinks.machineSettingsFor = (hostId) => hostRegistry.machineSettings(hostId);
 /** Landing runners carry their own one-off credentials instead of a session's. */
 const isLandingRunnerRequest = (request: Request): boolean =>
-  !!landingQueue.verifyRunner(
+  landingQueue.acceptsCredentials(
     request.headers.get(COMPANION_SESSION_ID_HEADER) ?? undefined,
     request.headers.get(COMPANION_AUTH_TOKEN_HEADER) ?? undefined,
   );
 // Machine names belong to the machines, so they survive the coordinator role moving elsewhere.
 const thisMachine = await ThisMachine.load();
+/** A machine by its name or host ID; this one is `LOCAL_HOST_ID`. */
+const resolveMachine = async (nameOrId: string): Promise<{ id: string; name: string } | null> => {
+  if (nameOrId === thisMachine.name || nameOrId === LOCAL_HOST_ID) return { id: LOCAL_HOST_ID, name: thisMachine.name };
+  const host = (await hostRegistry.list()).find(({ id, name }) => name === nameOrId || id === nameOrId);
+  return host ? { id: host.id, name: host.name } : null;
+};
+const machineNames = async () => [thisMachine.name, ...(await hostRegistry.list()).map((host) => host.name)];
 // Commands sessions run on any machine with a node; restored before hosts connect, so running ones are taken over.
 const hostExec: HostExec = new HostExec({
   links: hostLinks,
-  resolveHost: async (nameOrId) => {
-    if (nameOrId === thisMachine.name || nameOrId === LOCAL_HOST_ID)
-      return { id: LOCAL_HOST_ID, name: thisMachine.name };
-    const host = (await hostRegistry.list()).find(
-      (candidate) => candidate.name === nameOrId || candidate.id === nameOrId,
-    );
-    return host ? { id: host.id, name: host.name } : null;
-  },
-  machineNames: async () => [thisMachine.name, ...(await hostRegistry.list()).map((host) => host.name)],
+  resolveHost: resolveMachine,
+  machineNames,
   execDisabled: (hostId) => hostRegistry.machineSettings(hostId).execDisabled === true,
   notify: (sessionId, text, source) => wsBridge.injectUserMessage(sessionId, text, source),
   timers: timerManager,
@@ -414,40 +410,15 @@ const hostExec: HostExec = new HostExec({
 });
 await hostExec.restore();
 configureHostExec(hostExec);
-const notifyFromLandingQueue = (sessionId: string, text: string) => {
-  wsBridge.injectUserMessage(sessionId, text, LANDING_QUEUE_MESSAGE_SOURCE);
-};
-setLandingRunnerApiPort(port);
-const landingQueue = new LandingQueueManager(
-  {
-    leases: resourceLeaseManager,
-    notify: notifyFromLandingQueue,
-    launchRunner: async ({ hostId, ...input }) => {
-      // On this machine the server watches the runner, so a run it leaves behind is taken back at once.
-      if (!hostId)
-        await startLandingRunner(input, {
-          onExit: (detail) => void landingQueue.runnerExited(input.launchId, detail),
-        });
-      else await onMachine(hostId, "startLandingRunner", input);
-    },
-    onEntryResolved: (entry) => wsBridge.landingHandoff?.entryResolved(entry) ?? Promise.resolve(false),
-    workedAheadBlock: (entry) =>
-      workedAheadLandingBlock(
-        launcher.listSessions().flatMap((info) => wsBridge.getSession(info.sessionId) ?? []),
-        entry.sessionId,
-        entry.questId,
-      ),
-    alertLeaders: (entries, text) => {
-      const leaders = new Set(entries.map((entry) => launcher.getSession(entry.sessionId)?.herdedBy).filter(Boolean));
-      for (const leader of leaders) notifyFromLandingQueue(leader!, text);
-    },
-    sessionNum: (sessionId) => launcher.getSessionNum(sessionId),
-    machineName: (hostId) => (hostId ? (hostRegistry.nameOf(hostId) ?? "a remote host") : thisMachine.name),
-    invalidateSession: (sessionId) => wsBridge.invalidateSessionNavigation(sessionId),
-  },
-  new LandingQueueStore(serverId),
-  new LandingGateStore(serverId),
-);
+const landingQueue = createLandingQueue({
+  serverId,
+  port,
+  leases: resourceLeaseManager,
+  launcher,
+  wsBridge,
+  links: hostLinks,
+  machineName: (hostId) => (hostId ? (hostRegistry.nameOf(hostId) ?? "a remote host") : thisMachine.name),
+});
 const hostUpdateSessions = new HostUpdateSessions({
   sessions: () => launcher.listSessions(),
   awaitingReattach: (sessionId) => launcher.hostTakeovers.isAwaiting(sessionId),
@@ -1488,6 +1459,7 @@ setArtifactThumbnails(
   }),
 );
 app.route("/api", createHostRoutes(hostRegistry, hostLinks, thisMachine, hostPort));
+app.route("/api", createLandingMachineRoutes({ queue: landingQueue, resolveMachine, machineNames, launcher }));
 app.route("/api", createUserActivityRoutes(userAttention));
 app.route(
   "/api",

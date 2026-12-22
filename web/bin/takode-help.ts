@@ -48,6 +48,7 @@ import { TRACK_HELP } from "./takode-track.js";
 import { BATCH_HELP } from "./takode-batch.js";
 import { COUNCIL_HELP } from "./takode-council.js";
 import { BUNDLE_HELP } from "./takode-bundle-commands.js";
+import { LAND_MACHINE_HELP } from "./takode-land-machine.js";
 import { LAND_GATE_HELP, LAND_HELP } from "./takode-land.js";
 import { CP_HELP } from "./takode-cp.js";
 import { EXEC_HELP } from "./takode-exec.js";
@@ -710,7 +711,7 @@ export function printCommandHelp(command: string, argv: string[]): boolean {
       console.log(BACKUP_HELP);
       return true;
     case "land":
-      console.log(args[0] === "gate" ? LAND_GATE_HELP : LAND_HELP);
+      console.log(args[0] === "gate" ? LAND_GATE_HELP : args[0] === "machine" ? LAND_MACHINE_HELP : LAND_HELP);
       return true;
     case "pending":
       console.log(PENDING_HELP);
@@ -905,7 +906,7 @@ Commands:
   gemini-test-key  Gemini key for agent tests and experiments (never use the live key)
   backup           Back up this server's data (status, set-repo, set-machine, run, restore)
   bundle           Carry commits to the machine of your port target (takode bundle send|fetch)
-  land             Land changes on a shared remote branch through the landing queue (takode land test|submit|finish|gate)
+  land             Land changes on a shared remote branch through the landing queue (takode land test|submit|status|gate|machine)
   pending  Show pending questions/plans from a herded session
   answer   Answer a pending question or approve/reject a plan
   set-base       Set the diff base branch for a session

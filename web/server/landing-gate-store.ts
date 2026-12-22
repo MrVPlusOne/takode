@@ -6,6 +6,7 @@ import {
   parseLandingGateConfig,
   type LandingGateConfig,
   type LandingGateRecord,
+  type LandingMachineChoice,
   type LandingTarget,
 } from "../shared/landing-queue.js";
 
@@ -56,6 +57,8 @@ export class LandingGateStore {
       key,
       target: { repo: target.repo.toLowerCase(), branch: target.branch },
       config: parseLandingGateConfig(config),
+      // Where the gate runs is a separate choice; a new test command keeps it.
+      ...(previous?.machine ? { machine: previous.machine } : {}),
       updatedAt: now,
       ...(by.sessionId ? { updatedBySessionId: by.sessionId } : {}),
       ...(by.sessionNum !== undefined ? { updatedBySessionNum: by.sessionNum } : {}),
@@ -63,6 +66,19 @@ export class LandingGateStore {
     gates.set(key, gate);
     await this.save(gates);
     return { gate, previous };
+  }
+
+  /** Choose where the branch's landings run (null: wherever the oldest waiting change is). Null without a gate. */
+  async setMachine(target: LandingTarget, machine: LandingMachineChoice | null): Promise<LandingGateRecord | null> {
+    const gates = await this.load();
+    const key = landingQueueKey(target);
+    const current = gates.get(key);
+    if (!current) return null;
+    const { machine: _previous, ...rest } = current;
+    const gate: LandingGateRecord = { ...rest, ...(machine ? { machine } : {}) };
+    gates.set(key, gate);
+    await this.save(gates);
+    return gate;
   }
 
   async remove(target: LandingTarget): Promise<LandingGateRecord | null> {

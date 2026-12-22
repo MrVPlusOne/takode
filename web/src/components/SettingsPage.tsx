@@ -38,6 +38,7 @@ import { SettingsSessionDefaultsSection } from "./SettingsSessionDefaultsSection
 import { SettingsWebPushSection } from "./SettingsWebPushSection.js";
 import { NotificationSoundSetSetting } from "./SettingsNotificationSound.js";
 import { SettingsHostsSection } from "./SettingsHostsSection.js";
+import { SettingsLandingMachines } from "./SettingsLandingMachines.js";
 import { SettingsUserContentSection } from "./SettingsUserContentSection.js";
 import { SettingsBackupSection } from "./SettingsBackupSection.js";
 import { SettingsLoginSection } from "./SettingsLoginSection.js";
@@ -1121,6 +1122,7 @@ export function SettingsPage({
             {/* ── Hosts ────────────────────────────────────────────── */}
             <CollapsibleSection {...settingsSearch.sectionProps("hosts")}>
               <SettingsHostsSection />
+              <SettingsLandingMachines hidden={settingsSearch.rowHidden("hosts", "landing-machines")} />
               <SettingsUserContentSection hidden={settingsSearch.rowHidden("hosts", "user-content")} />
             </CollapsibleSection>
 

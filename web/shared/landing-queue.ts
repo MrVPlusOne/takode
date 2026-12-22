@@ -21,6 +21,8 @@ export const LANDING_RUN_STALE_MS = 5 * 60_000;
 export const LANDING_RUN_RECLAIM_MS = 3 * 60_000;
 /** Session ID prefix of a landing runner's credentials. */
 export const LANDING_RUNNER_SESSION_PREFIX = "landing-runner:";
+/** Session ID prefix of a landing machine check's credentials. */
+export const LANDING_CHECK_SESSION_PREFIX = "landing-check:";
 /** Lease owner prefix the queue holds a branch's port lease under. */
 export const LANDING_QUEUE_OWNER_PREFIX = "landing-queue:";
 /** Lease pools `full-suite:<repo>` (per machine) cap concurrent full runs (`takode land test --full`, `gate try`). */
@@ -145,6 +147,13 @@ export interface LandingRun {
   finishedAt?: number;
   summary?: string;
   logPath?: string;
+  /**
+   * Why it does not run on the machine chosen for the branch's landings, as a
+   * sentence; absent when it does or none is chosen.
+   */
+  insteadReason?: string;
+  /** Name of the machine it runs on; only in snapshots. */
+  machineName?: string;
 }
 
 /** Per-entry outcome a landing run reports when it finishes. */
@@ -175,14 +184,18 @@ export interface LandingQueueSnapshot {
   /** Whether the queue holds the port lease, waits for it (behind classic ports), or neither. */
   queueLease: "held" | "waiting" | "none";
   /** The latest runner the queue started, without its credentials. */
-  launch?: Omit<LandingRunnerLaunch, "tokenHash">;
+  launch?: Omit<LandingRunnerLaunch, "tokenHash"> & { machineName: string };
+  /** The machine chosen for the branch's landings; absent when each run follows the oldest waiting change. */
+  machine?: LandingMachineView;
+  /** What the queue waits for before it starts a run on the chosen machine, e.g. "build-box, which is offline". */
+  waitingFor?: string;
   /** Why the last runner could not be started, and when the queue tries again. */
   launchProblem?: { message: string; at: number; retryAt: number };
 }
 
 /**
- * A runner process started for one queue: by the server on the machine of the
- * oldest waiting change, or by hand with `takode land run`. It authenticates
+ * A runner process started for one queue: by the server on the machine chosen
+ * for the branch (else that of the oldest waiting change), or by hand with `takode land run`. It authenticates
  * with its own one-off token, never as an agent session.
  */
 export interface LandingRunnerLaunch {
@@ -197,6 +210,8 @@ export interface LandingRunnerLaunch {
   tokenHash: string;
   /** Session that started it with `takode land run`; absent when the server did. */
   startedBySessionId?: string;
+  /** Why it does not run on the machine chosen for the branch's landings (see `LandingRun`). */
+  insteadReason?: string;
   /** The run it claimed. */
   runId?: string;
   endedAt?: number;
@@ -224,11 +239,86 @@ export interface LandingGateConfig {
   steps: LandingGateStep[];
 }
 
+/**
+ * The machine chosen to run a branch's landings, wherever its changes come
+ * from. Without a choice each run starts on the machine of the oldest waiting
+ * change.
+ */
+export interface LandingMachineChoice {
+  /** Remote host; absent for the coordinator's machine. */
+  hostId?: string;
+  /** The checkout of the repository there that landing runs work from. */
+  baseCheckout: string;
+  /**
+   * When that machine is offline or fails to run a landing: `fallback` lands
+   * on another machine meanwhile, `wait` keeps the changes waiting for it (for
+   * tests that only work there).
+   */
+  otherwise: "fallback" | "wait";
+}
+
+/** A choice as shown to people. */
+export interface LandingMachineView extends LandingMachineChoice {
+  name: string;
+  /** Why it cannot start a run now, worded to follow its name ("is offline"); absent when it can. */
+  unavailable?: string;
+}
+
+/** One landing branch for Settings and `takode land machine`. */
+export interface LandingBranchView {
+  key: string;
+  target: LandingTarget;
+  machine: LandingMachineView | null;
+  /** Its latest landing run. */
+  lastRun?: Pick<LandingRun, "state" | "startedAt" | "finishedAt" | "insteadReason" | "machineName">;
+}
+
+/** One thing a machine needs to run a branch's landings, as checked there. */
+export interface LandingCheckStep {
+  name: string;
+  ok: boolean;
+  detail: string;
+  seconds: number;
+}
+
+/**
+ * A check that a machine can run a branch's landings, made by a landing runner
+ * started there the way real ones are. A full check also runs the whole gate
+ * on the branch's tip.
+ */
+export interface LandingMachineCheck {
+  id: string;
+  key: string;
+  target: LandingTarget;
+  hostId?: string;
+  machineName: string;
+  baseCheckout: string;
+  full: boolean;
+  state: "running" | "passed" | "failed";
+  startedAt: number;
+  finishedAt?: number;
+  phase: string;
+  steps: LandingCheckStep[];
+  /** Why it failed. */
+  problem?: string;
+  logPath?: string;
+}
+
+/** What a check's runner reports: its progress, then with `done` its result. */
+export interface LandingCheckReport {
+  phase?: string;
+  steps: LandingCheckStep[];
+  logPath?: string;
+  done?: { ok: boolean; problem?: string };
+}
+
 /** A saved gate: its presence opts the repository branch into the landing queue. */
 export interface LandingGateRecord {
   key: string;
   target: LandingTarget;
   config: LandingGateConfig;
+  /** Where the branch's landings run; absent to follow the oldest waiting change. */
+  machine?: LandingMachineChoice;
   updatedAt: number;
   updatedBySessionId?: string;
   updatedBySessionNum?: number;

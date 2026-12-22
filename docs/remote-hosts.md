@@ -426,6 +426,28 @@ previews, copies, and the output `takode exec logs` asks for cross in parts of
 256 KB, as above. A side that was itself held up (a suspended laptop, a stalled
 server) reads what arrived meanwhile before it judges the other one silent.
 
+## Running landing tests on a machine
+
+Where agents live and where tests run have different needs: agents need a
+machine that stays online, while a repository's full tests may need many CPUs,
+a GPU or a particular environment. For a branch that lands through the landing
+queue (`takode land gate --help`), choose the machine its landings run on in
+Settings > Hosts > Landing Tests, or from a checkout of the repository:
+
+```bash
+takode land machine check <machine>   # can it? runs the whole gate there, lands nothing
+takode land machine set <machine>     # the same check, then use it
+takode land machine                   # where landings run, and where the last one did
+takode land machine clear             # back to the machine of the oldest waiting change
+```
+
+The machine needs a connected node, a clone of the repository whose `origin` it
+may push to without a prompt, a Git name and email, and the programs the gate
+runs. While it is offline or failing, changes land on another machine; with
+`set --wait` they wait for it instead, for tests that only work there. Without
+a choice, each landing runs on the machine of the oldest waiting change, so a
+one-machine setup needs none of this.
+
 ## Telling agents about a machine
 
 Each machine's **Note for agents** in **Settings → Hosts** is text Takode adds
