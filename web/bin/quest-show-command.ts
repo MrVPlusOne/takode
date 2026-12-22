@@ -15,6 +15,8 @@ type QuestShowCommandDeps = {
   currentSessionId?: string;
   getSessionName: (sessionId: string) => string | undefined;
   jsonOutput: boolean;
+  /** The user's message the quest was filed from; null when it cannot be read. */
+  getUserRequest: (source: UserRequestSource) => Promise<string | null>;
   out: (data: unknown) => void;
   die: (message: string) => never;
   printHumanFeedbackWarning: (quest: QuestmasterTask) => void;
@@ -50,6 +52,13 @@ export async function runShowCommand(deps: QuestShowCommandDeps): Promise<void> 
       ...(round ? { round: Number(round) } : {}),
     }),
   );
+  // A leader's description is a retelling, and constraints it added read like the user's. The words the
+  // quest started from belong beside it, in its first round; a later round lists its own requests.
+  const source = quest.relationships?.startedFrom;
+  if (source && !round && !deps.flag("full") && buildQuestRounds(quest).rounds.length <= 1) {
+    const request = await deps.getUserRequest(source);
+    if (request) console.log(formatUserRequest(request, source));
+  }
   const linkedTodos = await deps.getLinkedTodos(quest.questId);
   if (linkedTodos && "error" in linkedTodos) {
     console.log(`Linked to-dos: unavailable (${linkedTodos.error})`);
@@ -60,6 +69,42 @@ export async function runShowCommand(deps: QuestShowCommandDeps): Promise<void> 
     }
   }
   deps.printHumanFeedbackWarning(quest);
+}
+
+export type UserRequestSource = { sessionId: string; messageId: string };
+
+const USER_REQUEST_PREVIEW_CHARS = 1_500;
+
+function formatUserRequest(request: string, source: UserRequestSource): string {
+  const text = request.trim();
+  const cut = text.length > USER_REQUEST_PREVIEW_CHARS;
+  return [
+    "The user's own words this quest was filed from (they may ask for more than this quest covers):",
+    ...(cut ? `${text.slice(0, USER_REQUEST_PREVIEW_CHARS)}...` : text).split("\n").map((line) => `  ${line}`),
+    ...(cut ? [`  In full: takode read ${source.sessionId.slice(0, 8)} ${source.messageId}`] : []),
+  ].join("\n");
+}
+
+/** Read the user's message a quest was filed from; null when no server or message answers. */
+export async function fetchUserRequest(
+  companionPort: string | undefined,
+  headers: Record<string, string>,
+  source: UserRequestSource,
+): Promise<string | null> {
+  if (!companionPort) return null;
+  const path = `/api/sessions/${encodeURIComponent(source.sessionId)}/messages/${encodeURIComponent(source.messageId)}`;
+  try {
+    const response = await fetch(`http://127.0.0.1:${companionPort}${path}`, {
+      headers,
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!response.ok) return null;
+    const { content } = (await response.json()) as { content?: unknown };
+    return typeof content === "string" ? content : null;
+  } catch {
+    // Extra context only: `quest show` answers without it.
+    return null;
+  }
 }
 
 /**

@@ -97,7 +97,7 @@ import { QUEST_SOURCE_NOTE_HEADER } from "../server/quest-source-index.js";
 import { collectSessionIds, fetchSessionMetadataMap, type SessionMetadata } from "./quest-session-metadata.js";
 import { runCommitLinksCommand } from "./quest-commit-links.js";
 import { readDeliveryRange } from "../server/quest-delivery-range.js";
-import { fetchLinkedTodos, runShowCommand } from "./quest-show-command.js";
+import { fetchLinkedTodos, fetchUserRequest, runShowCommand } from "./quest-show-command.js";
 import { runReopenCommand, runRoundCommand, type QuestRoundCommandDeps } from "./quest-round-command.js";
 import { runTagsCommand } from "./quest-tags-command.js";
 import { grepQuestsForCli, type QuestCliGrep } from "../server/routes/quest-cli-reads.js";
@@ -1850,6 +1850,7 @@ async function main(): Promise<void> {
         getQuest,
         getSessionMetadataMap,
         getLinkedTodos: (questId) => fetchLinkedTodos(companionPort, companionAuthHeaders(), questId),
+        getUserRequest: (source) => fetchUserRequest(companionPort, companionAuthHeaders(), source),
         currentSessionId,
         getSessionName: getName,
         jsonOutput,

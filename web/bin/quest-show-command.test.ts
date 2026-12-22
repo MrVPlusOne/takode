@@ -26,7 +26,11 @@ const linkedTodo: TodoCompactItem = {
   statusChangedAt: 1,
 };
 
-async function showOutput(getLinkedTodos: Parameters<typeof runShowCommand>[0]["getLinkedTodos"]): Promise<string> {
+async function showOutput(
+  getLinkedTodos: Parameters<typeof runShowCommand>[0]["getLinkedTodos"],
+  shown: QuestmasterTask = quest,
+  userRequest: string | null = null,
+): Promise<string> {
   const lines: string[] = [];
   vi.spyOn(console, "log").mockImplementation((line: unknown) => void lines.push(String(line)));
   await runShowCommand({
@@ -34,7 +38,8 @@ async function showOutput(getLinkedTodos: Parameters<typeof runShowCommand>[0]["
     positional: () => "q-7",
     flag: () => false,
     option: () => undefined,
-    getQuest: async () => quest,
+    getQuest: async () => shown,
+    getUserRequest: async () => userRequest,
     getSessionMetadataMap: async () => new Map(),
     getLinkedTodos,
     getSessionName: () => undefined,
@@ -94,5 +99,34 @@ describe("quest show linked to-dos", () => {
     } finally {
       server.close();
     }
+  });
+});
+
+describe("quest show user request", () => {
+  const filed = {
+    ...quest,
+    relationships: {
+      startedFrom: { sessionId: "188a55a7-7eb4", messageId: "user-1", threadKey: "main", timestamp: 1 },
+    },
+  } as unknown as QuestmasterTask;
+  const noTodos = async () => null;
+
+  // Workers followed requirements a leader had added, because only the leader's retelling was in view.
+  it("shows the user's own words in the first round, cut when long", async () => {
+    expect(await showOutput(noTodos, filed, "just check for obvious issues")).toContain(
+      "The user's own words this quest was filed from (they may ask for more than this quest covers):\n  just check for obvious issues",
+    );
+    const long = await showOutput(noTodos, filed, "x".repeat(4_000));
+    expect(long).toContain("In full: takode read 188a55a7 user-1");
+    expect(long.length).toBeLessThan(2_500);
+  });
+
+  it("leaves them out of a reopened quest, whose open round has its own requests, and when unread", async () => {
+    const reopened = {
+      ...filed,
+      rounds: [{ openedAt: 1 }, { openedAt: 2, title: "Second" }],
+    } as unknown as QuestmasterTask;
+    expect(await showOutput(noTodos, reopened, "old words")).not.toContain("old words");
+    expect(await showOutput(noTodos, filed, null)).not.toContain("own words");
   });
 });
