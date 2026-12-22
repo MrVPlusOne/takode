@@ -293,6 +293,7 @@ describe("memory catalog view", () => {
     );
     expect(tree.text.split("\n").slice(0, -1)).toEqual([
       "tools/tako/ (note folder, 4 notes, 3 KB): Read before changing Tako.",
+      "A command that prints over 30,000 characters may reach you only as a short preview; read more than that in separate calls.",
       "├─ tako-evals/ (note folder, 2 notes, <1 KB): Read before evaluating Tako.",
       "│  ├─ tako-corpus.md (knowledge, <1 KB, 2026-12-01): Read for the corpus.",
       "│  └─ tako-replay.md (knowledge, <1 KB, 2026-12-02): Read for replay.",

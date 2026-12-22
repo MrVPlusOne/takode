@@ -195,6 +195,7 @@ describe("note folder reads", () => {
     expect(folder.exitCode).toBe(0);
     expect(folder.stdout.split("\n")).toEqual([
       "tools/tako/ (note folder, 2 notes, <1 KB): Read before changing Tako.",
+      "A command that prints over 30,000 characters may reach you only as a short preview; read more than that in separate calls.",
       "├─ tako-evals.md (knowledge, <1 KB, 2026-12-02): Read before evaluating Tako.",
       "└─ tako-setup.md (procedure, <1 KB, 2026-12-01): Read before setting up Tako.",
       "",

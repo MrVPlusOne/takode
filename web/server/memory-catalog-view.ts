@@ -14,6 +14,13 @@ export const RECENT_NOTE_LIMIT = 50;
 const HANDLE_DIR = "takode-memory-handles";
 const HANDLE_PATTERN = /^mem-[0-9a-f]{10}$/;
 const HANDLE_MAX_IDLE_MS = 30 * 24 * 60 * 60 * 1000;
+/**
+ * Shown with the sizes in a folder listing. Claude Code replaces a command's output over 30,000
+ * characters with a 2 KB preview; most reads it cut were several notes read in one command.
+ * `memory read` itself never shortens a note: agents save its output as the draft of their edit.
+ */
+const LONG_READ_ADVICE =
+  "A command that prints over 30,000 characters may reach you only as a short preview; read more than that in separate calls.";
 /** Evidence records and source digests stay reachable through their folders, not the recent list. */
 const RECENT_LIST_EXCLUDED_TYPES = new Set(["artifact", "reference"]);
 /** A `current` note stays pinned to the recent list while touched within this many days. */
@@ -217,7 +224,7 @@ function buildViewLines(
   }
   if (request.mode === "folder") {
     const [folderLine, ...rest] = buildFolderLines(catalog, request.folder, defaultMachine);
-    return [folderLine, ...defaultMachineLine(defaultMachine), ...rest];
+    return [folderLine, ...defaultMachineLine(defaultMachine), { text: LONG_READ_ADVICE }, ...rest];
   }
 
   const recent = selectRecentItems(catalog);
