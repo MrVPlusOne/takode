@@ -14,6 +14,8 @@ import { normalizeAdapterUserMessage } from "./bridge/user-message-delivery.js";
  * announced (`skill-change-notice.ts`); the check runs as the input arrives,
  * which may be before the session's process is started again. Once that input
  * is accepted, the conversation holds the new instructions.
+ *
+ * Codex has the same limit but takes the note at the resume itself: see `codexInstructionChange`.
  */
 
 const INSTRUCTION_CHANGE_NOTICE_SOURCE = {
@@ -64,6 +66,46 @@ export function checkInstructionChange(
     },
     accept: () => {
       info.injectedSystemPrompt = current;
+    },
+  };
+}
+
+/**
+ * The launcher's record of a Codex session: `injectedSystemPrompt` is what its process started with, and
+ * `codexConversationInstructions` what its conversation still follows, kept only while that is older.
+ */
+export interface CodexInstructionsRecord extends AntigravityInstructionsRecord {
+  codexConversationInstructions?: string;
+}
+
+/** The note a resumed Codex conversation is due, and what to call once the conversation has it. */
+export interface CodexInstructionChange {
+  note: string;
+  added: () => void;
+}
+
+/**
+ * Codex too keeps following the instructions its conversation began with after a resume, until it
+ * compacts, whatever its new process was started with. It lets a client add to a resumed conversation,
+ * though, so the change goes in right at the resume (`addCodexInstructionChange`), before any input. Call
+ * this for each new process, before `instructions` are recorded as its own; undefined when the
+ * conversation already has them or begins with them. A change that did not go in goes with the next
+ * resume. The user's `AGENTS.md` needs none of this: Codex reads it again at every resume.
+ */
+export function codexInstructionChange(
+  info: CodexInstructionsRecord,
+  instructions: string,
+  persist: () => void,
+): CodexInstructionChange | undefined {
+  const held = info.codexConversationInstructions ?? info.injectedSystemPrompt;
+  info.codexConversationInstructions = undefined;
+  if (!info.cliSessionId || !held || !instructions || held === instructions) return undefined;
+  info.codexConversationInstructions = held;
+  return {
+    note: formatInstructionChangeNotice(held, instructions),
+    added: () => {
+      info.codexConversationInstructions = undefined;
+      persist();
     },
   };
 }

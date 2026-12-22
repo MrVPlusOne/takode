@@ -493,6 +493,31 @@ describe("Codex launch env", () => {
     expect(session.state).toBe("exited");
   });
 
+  it("gives a relaunched Codex conversation what changed in its instructions, until it has it", async () => {
+    // As after a Restart Server with new instructions: the conversation still follows the old ones.
+    const launchOptions = {
+      backendType: "codex" as const,
+      cwd: "/tmp/project",
+      codexSandbox: "workspace-write" as const,
+    };
+    const session = await launcher.launch({ ...launchOptions, env: { OPENAI_API_KEY: "sk-test" } });
+    await waitForSpawnCalls(1);
+    expect(mockCodexAdapterOptions[0]?.instructionChange).toBeUndefined();
+    session.cliSessionId = "thread-existing";
+    session.injectedSystemPrompt = `${session.injectedSystemPrompt}\nA rule since dropped.`;
+
+    expect(await launcher.relaunch(session.sessionId)).toEqual({ ok: true });
+    await waitForSpawnCalls(2);
+    const change = mockCodexAdapterOptions[1]?.instructionChange as { note: string; added: () => void };
+    expect(change.note).toContain("-A rule since dropped.");
+    expect(session.injectedSystemPrompt).not.toContain("A rule since dropped.");
+    change.added();
+
+    expect(await launcher.relaunch(session.sessionId)).toEqual({ ok: true });
+    await waitForSpawnCalls(3);
+    expect(mockCodexAdapterOptions[2]?.instructionChange).toBeUndefined();
+  });
+
   it("relaunches with the preserved Codex thread after a transient init transport close", async () => {
     const session = await launcher.launch({
       backendType: "codex",

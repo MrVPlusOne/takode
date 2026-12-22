@@ -60,7 +60,7 @@ import { removeSessionAuthFiles } from "./session-auth-files.js";
 import { clearArchivedCodexHomes } from "./codex-home-cleanup.js";
 import type { SdkSessionInfo } from "./session-info.js";
 import { launchAntigravity, withUserInstructions } from "./cli-launcher-antigravity.js";
-import { recordAntigravityInstructions } from "./instruction-change-notice.js";
+import { codexInstructionChange, recordAntigravityInstructions } from "./instruction-change-notice.js";
 import type { AntigravityAdapter } from "./antigravity-adapter.js";
 import type { SdkAdapterBackend } from "./bridge/claude-sdk-adapter-lifecycle-controller.js";
 import { mergeSessionRecoveryFacts, type SessionRecoveryFacts } from "./session-recovery-notice.js";
@@ -1427,6 +1427,9 @@ export class CliLauncher {
     const codexInstructions = this.buildInstructions(info, "codex", options.extraInstructions);
     // Takode's own instructions only: they decide whether a running process is outdated. A
     // taken-over process keeps the ones it started with.
+    const instructionChange = tookOver
+      ? undefined
+      : codexInstructionChange(info, codexInstructions, () => this.persistState());
     if (!tookOver) this.recordLaunchInstructions(info, codexInstructions);
     const adapter = new CodexAdapter(proc, sessionId, {
       model: options.model,
@@ -1442,6 +1445,7 @@ export class CliLauncher {
       serviceTier: options.codexServiceTier ?? null,
       recorder: this.recorder ?? undefined,
       instructions: withUserCodexDeveloperInstructions(codexInstructions || undefined, userDeveloperInstructions),
+      instructionChange,
       deliverMcpOAuthCallback: (callbackUrl) => deliverMcpOAuthCallbackOnMachine(info.hostId, callbackUrl),
       recoveryRole: info.isOrchestrator ? "leader" : "standard",
       instructionContext,

@@ -237,6 +237,8 @@ export interface SdkSessionInfo extends SyncedProjectionRestEnvelopeFields {
    * it was told about (see `instruction-change-notice.ts`).
    */
   injectedSystemPrompt?: string;
+  /** Codex: the older instructions its resumed conversation still follows (see `codexInstructionChange`). */
+  codexConversationInstructions?: string;
   /** Stable per-session Claude SDK debug log path for transport/process debugging. */
   sdkDebugLogPath?: string;
 

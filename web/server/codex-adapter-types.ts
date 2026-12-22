@@ -61,6 +61,8 @@ export interface CodexAdapterOptions {
   recorder?: RecorderManager;
   /** Companion instructions injected via session-scoped Codex config before thread start/resume. */
   instructions?: string;
+  /** How `instructions` differ from those the resumed conversation follows, when they do. */
+  instructionChange?: import("./instruction-change-notice.js").CodexInstructionChange;
   /** Safe launcher-known provenance used to classify Codex-reported instruction sources. */
   instructionContext?: import("./codex-instruction-snapshot.js").CodexInstructionContext;
   /** Optional stderr/context captured by the launcher for early startup failures. */

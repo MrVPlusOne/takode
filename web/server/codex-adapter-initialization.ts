@@ -1,6 +1,7 @@
 import type { BrowserOutgoingMessage, SessionState } from "./session-types.js";
 import type { TurnStartFailureInfo } from "./bridge/adapter-interface.js";
 import type { CodexAdapterOptions } from "./codex-adapter-types.js";
+import type { CodexInstructionChange } from "./instruction-change-notice.js";
 import { isRecoverableCodexTurnStartError, normalizeCodexServiceTier } from "./codex-adapter-utils.js";
 import { CODEX_GOAL_UNKNOWN_CAPABILITY } from "./codex-goal.js";
 import { CODEX_LOCAL_SLASH_COMMANDS } from "../shared/codex-slash-commands.js";
@@ -93,6 +94,25 @@ export async function configureCodexDeveloperInstructions(
     value: instructions,
     mergeStrategy: "replace",
   });
+}
+
+/**
+ * Adds a change of Takode's instructions to a conversation just resumed, which otherwise follows its old
+ * ones until it compacts. Best effort: a Codex that can't take it still starts, and is told next time.
+ */
+export async function addCodexInstructionChange(
+  transport: ConfigWriter,
+  threadId: string,
+  change: CodexInstructionChange | undefined,
+): Promise<void> {
+  if (!change) return;
+  try {
+    const content = [{ type: "input_text", text: change.note }];
+    await transport.call("thread/inject_items", { threadId, items: [{ type: "message", role: "developer", content }] });
+    change.added();
+  } catch (error) {
+    console.warn(`[codex-adapter] Could not tell thread ${threadId} its changed instructions:`, error);
+  }
 }
 
 export function handleCodexTurnStartDispatchFailure(

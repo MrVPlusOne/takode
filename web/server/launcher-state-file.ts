@@ -16,7 +16,11 @@ import { join } from "node:path";
 
 const LIST_FILE = "launcher.json";
 const INSTRUCTIONS_DIR = "launch-instructions";
-const INSTRUCTION_FIELDS = ["injectedSystemPrompt", "codexInstructionSnapshot"] as const;
+const INSTRUCTION_FIELDS = [
+  "injectedSystemPrompt",
+  "codexConversationInstructions",
+  "codexInstructionSnapshot",
+] as const;
 const SAFE_SESSION_ID = /^[\w-]+$/;
 
 type InstructionField = (typeof INSTRUCTION_FIELDS)[number];

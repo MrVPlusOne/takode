@@ -107,6 +107,7 @@ import type {
 } from "./bridge/adapter-interface.js";
 import { classifyCodexTurnSteerFailure } from "./codex-steer-failure.js";
 import {
+  addCodexInstructionChange,
   buildCodexInitialSessionState,
   configureCodexDeveloperInstructions,
   forkCodexThread,
@@ -1017,6 +1018,7 @@ export class CodexAdapter
           runtimeReasoningEffort = readCodexReasoningEffortReport(resumeResult);
           resumeSnapshot = buildCodexResumeSnapshot(resumeResult.thread);
           assertRequiredCodexResumeThread(this.threadId, this.options.requireResumeThreadId);
+          await addCodexInstructionChange(this.transport, this.threadId, this.options.instructionChange);
           // Only set currentTurnId if the turn is truly in-progress AND the
           // thread itself isn't idle. After a CLI restart, the thread reports
           // idle but the last turn's status may still say "inProgress" — that

@@ -132,6 +132,53 @@ describe("CodexAdapter", () => {
     });
   });
 
+  it("tells a resumed conversation its changed instructions before any input, and counts it once it is in", async () => {
+    // Codex keeps following the instructions the conversation began with until it compacts.
+    const mock = createMockProcess();
+    const added = vi.fn();
+    const adapter = new CodexAdapter(mock.proc as never, "test-session", {
+      cwd: "/workspace",
+      threadId: "thr_existing",
+      instructionChange: { note: "[Instructions changed] +New rule", added },
+    });
+    adapter.sendBrowserMessage({ type: "user_message", content: "next task" } as never);
+    await tick();
+    mock.stdout.push(JSON.stringify({ id: 1, result: { userAgent: "codex" } }) + "\n");
+    await tick();
+    mock.stdout.push(JSON.stringify({ id: 2, result: { thread: { id: "thr_existing" } } }) + "\n");
+    await tick();
+    const written = mock.stdin.chunks.join("");
+    expect(written).toContain('"method":"thread/inject_items"');
+    expect(written).toContain('"role":"developer"');
+    expect(written).toContain("+New rule");
+    expect(written).not.toContain("next task");
+    expect(added).not.toHaveBeenCalled();
+    mock.stdout.push(JSON.stringify({ id: 3, result: {} }) + "\n");
+    await tick();
+    expect(added).toHaveBeenCalledOnce();
+  });
+
+  it("still starts when Codex can't take the changed instructions", async () => {
+    const mock = createMockProcess();
+    const added = vi.fn();
+    const messages: BrowserIncomingMessage[] = [];
+    const adapter = new CodexAdapter(mock.proc as never, "test-session", {
+      cwd: "/workspace",
+      threadId: "thr_existing",
+      instructionChange: { note: "+New rule", added },
+    });
+    adapter.onBrowserMessage((message) => messages.push(message));
+    await tick();
+    mock.stdout.push(JSON.stringify({ id: 1, result: { userAgent: "codex" } }) + "\n");
+    await tick();
+    mock.stdout.push(JSON.stringify({ id: 2, result: { thread: { id: "thr_existing" } } }) + "\n");
+    await tick();
+    mock.stdout.push(JSON.stringify({ id: 3, error: { code: -32601, message: "unknown method" } }) + "\n");
+    await tick();
+    expect(messages.some((message) => message.type === "session_init")).toBe(true);
+    expect(added).not.toHaveBeenCalled();
+  });
+
   it("records the cached instruction sources returned by thread/resume", async () => {
     const mock = createMockProcess();
     const snapshots: Array<{ lifecycle?: string; instructionSources?: unknown[] }> = [];

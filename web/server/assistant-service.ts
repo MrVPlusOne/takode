@@ -401,8 +401,7 @@ export class AssistantService {
   /**
    * The user's instructions changed. They are part of what the assistant starts with, so it restarts
    * (`restart`) and a later compaction can't bring the old ones back. It also hears the change at once,
-   * unless it saved them itself: what it already marked or labelled may need changing, and a Codex
-   * conversation takes new launch instructions only when it compacts.
+   * unless it saved them itself: what it already marked or labelled may need changing.
    */
   async instructionsChanged(): Promise<void> {
     await this.restart();

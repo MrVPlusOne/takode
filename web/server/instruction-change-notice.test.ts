@@ -1,10 +1,11 @@
-// Tests for telling a resumed Antigravity conversation how Takode's instructions
+// Tests for telling a resumed Antigravity or Codex conversation how Takode's instructions
 // changed: Antigravity keeps the instructions its conversation began with, so the
 // launcher records newer ones as pending and the next input carries the change.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { INSTRUCTION_CHANGE_NOTICE_SOURCE_ID } from "../shared/injected-event-message.js";
 import {
   checkInstructionChange,
+  codexInstructionChange,
   formatInstructionChangeNotice,
   recordAntigravityInstructions,
 } from "./instruction-change-notice.js";
@@ -21,6 +22,29 @@ describe("recordAntigravityInstructions", () => {
     info.cliSessionId = "conv-1";
     recordAntigravityInstructions(info, CHANGED);
     expect(info.injectedSystemPrompt).toBe(BASE);
+  });
+});
+
+describe("codexInstructionChange", () => {
+  it("gives a resumed conversation the change, again with the next resume until it went in", () => {
+    // `injectedSystemPrompt` is the last process's; the launcher records the new one after this call.
+    const info: Record<string, any> = { cliSessionId: "thr-1", injectedSystemPrompt: BASE };
+    const persist = vi.fn();
+    expect(codexInstructionChange(info, CHANGED, persist)!.note).toContain("+Use takode timer; never schedule.");
+    info.injectedSystemPrompt = CHANGED;
+    // That start failed: the next one still compares with what the conversation follows.
+    const again = codexInstructionChange(info, CHANGED, persist);
+    expect(again!.note).toContain("-Use takode timer.");
+    again!.added();
+    expect(persist).toHaveBeenCalledOnce();
+    expect(codexInstructionChange(info, CHANGED, persist)).toBeUndefined();
+  });
+
+  it("needs none for a new conversation, or when the instructions went back to what it follows", () => {
+    expect(codexInstructionChange({ injectedSystemPrompt: BASE }, CHANGED, vi.fn())).toBeUndefined();
+    const info = { cliSessionId: "thr-1", injectedSystemPrompt: CHANGED, codexConversationInstructions: BASE };
+    expect(codexInstructionChange(info, BASE, vi.fn())).toBeUndefined();
+    expect(info.codexConversationInstructions).toBeUndefined();
   });
 });
 
