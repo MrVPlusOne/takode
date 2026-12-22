@@ -7,7 +7,6 @@ export const TAKODE_LINK_SYNTAX_INSTRUCTIONS = [
   "Needs-input notifications: `[short question summary](session:5:notification:3)` -- session number plus that session's notification ID. Users never see notification IDs, so whenever you mention a notification, use this link instead of a bare ID like `notification 3`. `takode notify` and `takode notify list` print ready-to-paste links for your own notifications.",
   "Personal to-dos: `[to-do title](todo:td-12)`. Users never see to-do IDs, so whenever you mention one, use this link instead of a bare `td-12`; it opens a preview. `takode todo add` and `show` print ready-to-paste links.",
   "Library artifacts (drafts and posts, reports, figures, visuals, tables, guided reviews): `[title](artifact:<id>)`, or `[title](artifact:<id>:v2)` for one version. One section of a report: `[label](<artifact:<id>#Section heading>)`, with the heading as written and the angle brackets; the user previews that section where they are reading. The user can copy an artifact's ID or link in the Library; `takode artifact list` and `show` print ready-to-paste links, and `takode report` prints the link of the report it published.",
-  "Commit chips: obtain exact fixed-delivery links from the leader's landing notice, which lists them, or from `quest commit-links q-N --delivery <delivery-id>`, and include them in the response introducing those commits. Never invent delivery IDs or use a mutable whole-quest list in earlier responses. The format is `[title](quest:q-N:delivery:<id>:commit:<full-sha>)`; the UI supplies Git-derived stats and the complete title.",
   "Files: use short labels with repo-root-relative `file:` links like `[app.ts:42](file:src/app.ts:42)`, including in quest comments and phase documentation. Absolute `file:` paths work as fallback. Do not use `file://` URI schemes. When a path contains spaces, wrap the whole target in angle brackets: `[notes.md](<file:/Users/me/Library/Mobile Documents/com~apple~CloudDocs/notes.md>)`.",
   "Supported file-link suffixes: `:line`, `:line:column`, `:startLine-endLine`.",
   "Takode does not render native citation markup such as `\uE200cite\uE202turn0view0\uE201`. When you control the format of your own replies, do not emit this markup; use ordinary named Markdown links to actual known source URLs or the supported Takode links above.",
@@ -15,6 +14,10 @@ export const TAKODE_LINK_SYNTAX_INSTRUCTIONS = [
   "If higher-priority platform or tool instructions require a citation format, preserve that required format.",
   "Preserve exact syntax when quoting or reproducing user, tool, code, or other source content; do not rewrite stored messages.",
 ].join(" ");
+
+/** Appended to the link section of leaders, who introduce landed commits to the user. */
+export const LEADER_COMMIT_CHIP_INSTRUCTIONS =
+  "Commit chips: obtain exact fixed-delivery links from the leader's landing notice, which lists them, or from `quest commit-links q-N --delivery <delivery-id>`, and include them in the response introducing those commits. Never invent delivery IDs or use a mutable whole-quest list in earlier responses. The format is `[title](quest:q-N:delivery:<id>:commit:<full-sha>)`; the UI supplies Git-derived stats and the complete title.";
 
 /**
  * Drafts of messages the user will send elsewhere (Slack, email, PR comments) render as a draft card with
@@ -42,9 +45,11 @@ export const MESSAGE_DRAFT_INSTRUCTIONS = [
   "A post with replies (a Slack message and its thread replies) is one titled block followed by untitled blocks, one per reply, in the same answer; Takode shows it as one card. To send a file with a message or reply, end its block with an `attach: /absolute/path/to/file.png` line (one per file) instead of describing the attachment in a note; the card shows it under that part, ready to copy.",
   "",
   "To revise only some parts of a post, repeat just those parts, each with the post's title and a `part: N` line before the `---` (1 is the message, 2 the first reply); the other parts carry over, and `part: N` past the last part adds a reply. To insert, drop or reorder parts, write the whole post again, every part in its new order, without `part:` lines.",
-  "",
-  "A leader puts a worker's draft in front of the user with `takode artifact share` (see `takode artifact --help`), which posts that same Library draft into a thread, rather than copying the worker's blocks into its own answer; it writes the draft itself only when it changes it.",
 ].join("\n");
+
+/** Appended to the draft section of leaders. */
+export const LEADER_DRAFT_SHARING_INSTRUCTIONS =
+  "A leader puts a worker's draft in front of the user with `takode artifact share` (see `takode artifact --help`), which posts that same Library draft into a thread, rather than copying the worker's blocks into its own answer; it writes the draft itself only when it changes it.";
 
 /** Visual blocks: HTML and SVG drawings, diagrams and charts shown in a sandboxed frame in any Markdown. */
 export const VISUAL_BLOCK_INSTRUCTIONS = [

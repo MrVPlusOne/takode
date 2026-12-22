@@ -413,6 +413,23 @@ describe("session identity injection", () => {
     expect(sysPrompt).not.toContain("quest:q-42#feedback-3");
   });
 
+  // A leader's rules and a worker's differ in the shared part of the prompt too, so the role must be
+  // known at the first launch and again at every relaunch, which rebuilds the prompt from saved state.
+  it.each([
+    ["leader", true],
+    ["worker", false],
+  ] as const)("builds a %s's prompt for its role at launch and relaunch", async (_role, isOrchestrator) => {
+    const info = await launcher.launch({ cwd: "/tmp/project", isOrchestrator });
+    await launcher.relaunch(info.sessionId);
+
+    expect(sdkAdapterLaunches).toHaveLength(2);
+    for (const { options } of sdkAdapterLaunches) {
+      const prompt = String(options.instructions ?? "");
+      expect(prompt.includes("Leader timers save a destination")).toBe(isOrchestrator);
+      expect(prompt.includes("## Worker Communication and Outcome Summaries")).toBe(!isOrchestrator);
+    }
+  });
+
   it("documents the title plus description timer flow in the system prompt", async () => {
     // q-320: the injected timer instructions must match the current timer CLI
     // shape so sessions stop generating stale prompt-only timer commands.

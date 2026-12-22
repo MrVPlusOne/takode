@@ -5,6 +5,8 @@ import {
   getOrchestratorGuardrails,
 } from "./cli-launcher-instructions.js";
 import {
+  LEADER_COMMIT_CHIP_INSTRUCTIONS,
+  LEADER_DRAFT_SHARING_INSTRUCTIONS,
   MESSAGE_DRAFT_INSTRUCTIONS,
   TAKODE_LINK_SYNTAX_INSTRUCTIONS,
   VISUAL_BLOCK_INSTRUCTIONS,
@@ -94,6 +96,50 @@ describe("buildCompanionInstructions", () => {
     expect(item).toContain("The owner of your batch merges your branch.");
     expect(item).not.toContain(MESSAGE_DRAFT_INSTRUCTIONS);
     expect(item.length).toBeLessThan(worker.length / 2);
+  });
+
+  // Each role used to read the other's rules, some of which contradict its own: a leader was told its
+  // reply reaches another leader by itself, and workers read thousands of characters on thread markers.
+  it.each([
+    "claude-sdk",
+    "codex",
+    "antigravity",
+  ] as const)("gives %s leaders and workers their own rules only", (backend) => {
+    const worker = buildInjectedSystemPromptForDebug({ sessionNum: 9, backend });
+    const leader = buildInjectedSystemPromptForDebug({ sessionNum: 9, backend, isOrchestrator: true });
+    for (const workerOnly of [
+      "## Worker Communication and Outcome Summaries",
+      "## Responding to Leaders",
+      "## Direct Worker Errands",
+      "{[(Quiet:",
+    ]) {
+      expect(leader).not.toContain(workerOnly);
+      if (backend !== "codex" || workerOnly !== "## Responding to Leaders") expect(worker).toContain(workerOnly);
+    }
+    for (const leaderOnly of [
+      "[thread:",
+      "Thread Waiting",
+      "--no-checkpoint",
+      "takode lease configure",
+      "takode lease release <resource> --force",
+      "takode artifact share",
+      LEADER_COMMIT_CHIP_INSTRUCTIONS,
+      LEADER_DRAFT_SHARING_INSTRUCTIONS,
+      "Leader timers save a destination",
+    ]) {
+      expect(leader).toContain(leaderOnly);
+      expect(worker).not.toContain(leaderOnly);
+    }
+    // Both still learn to ask through the card, and what they may do to the user's to-dos.
+    for (const shared of [
+      "takode notify needs-input",
+      "--default <reply>",
+      "--authorized-by",
+      "takode lease acquire",
+    ]) {
+      expect(worker).toContain(shared);
+      expect(leader).toContain(shared);
+    }
   });
 
   // The assistant only keeps the user's Threads list and pays for its context on every turn: beside its
@@ -354,7 +400,9 @@ describe("buildInjectedSystemPromptForDebug", () => {
     const leader = buildInjectedSystemPromptForDebug({ sessionNum: 8, backend, isOrchestrator: true });
     expect(worker).toBe(buildCompanionInstructions({ sessionNum: 8, backend }));
     expect(worker).not.toContain("## Leader Thread Routing");
-    expect(leader).toBe(`${worker}\n\n${guardrails}`);
+    expect(leader).toBe(
+      `${buildCompanionInstructions({ sessionNum: 8, backend, isOrchestrator: true })}\n\n${guardrails}`,
+    );
     expect(leader.includes("## Native Computer Use")).toBe(backend === "codex");
   });
 

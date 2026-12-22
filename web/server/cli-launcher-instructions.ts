@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { homedir } from "node:os";
 import type { BackendType } from "./session-types.js";
 import {
+  LEADER_COMMIT_CHIP_INSTRUCTIONS,
+  LEADER_DRAFT_SHARING_INSTRUCTIONS,
   MESSAGE_DRAFT_INSTRUCTIONS,
   TAKODE_LINK_SYNTAX_INSTRUCTIONS,
   VISUAL_BLOCK_INSTRUCTIONS,
@@ -57,18 +59,16 @@ export interface CompanionInstructionBuildOptions {
    * which language to write in.
    */
   assistant?: boolean;
+  /**
+   * A leader. Leaders get the shared sections' leader rules (thread routing, scoped waits, timer
+   * threads, lease recovery) and not what tells a worker how to work for one; everyone else the reverse.
+   */
+  isOrchestrator?: boolean;
 }
 
 export interface InjectedSystemPromptDebugOptions
   extends CompanionInstructionBuildOptions,
-    OrchestratorGuardrailOptions {
-  /**
-   * Include the same orchestrator guardrails that session creation injects for
-   * leader sessions. This lets workers inspect prompt construction offline,
-   * before starting or attaching to a live server.
-   */
-  isOrchestrator?: boolean;
-}
+    OrchestratorGuardrailOptions {}
 
 export function buildCompanionInstructions(opts?: CompanionInstructionBuildOptions): string {
   if (opts?.assistant) {
@@ -86,6 +86,7 @@ export function buildCompanionInstructions(opts?: CompanionInstructionBuildOptio
   const parts: string[] = [];
   // Sections a batch item has no use for: it reports to its owner and talks to nobody else.
   const full = !opts?.batchItem;
+  const leader = opts?.isOrchestrator === true;
 
   const identity = sessionIdentity(opts?.sessionNum);
   if (identity) parts.push(identity);
@@ -140,8 +141,9 @@ ${
 
   if (full) {
     parts.push(AUXILIARY_WORKTREE_INSTRUCTIONS);
-    parts.push(LINK_INSTRUCTIONS);
+    parts.push(leader ? `${LINK_INSTRUCTIONS} ${LEADER_COMMIT_CHIP_INSTRUCTIONS}` : LINK_INSTRUCTIONS);
     parts.push(MESSAGE_DRAFT_INSTRUCTIONS);
+    if (leader) parts.push(LEADER_DRAFT_SHARING_INSTRUCTIONS);
     parts.push(VISUAL_BLOCK_INSTRUCTIONS);
   }
 
@@ -160,7 +162,7 @@ ${
   // Claude workers sometimes try to use SendMessage tools to reply to their
   // leader, but those messages are never delivered. Codex doesn't have this
   // problem because it lacks those tools entirely.
-  if (full && opts?.backend !== "codex") {
+  if (full && !leader && opts?.backend !== "codex") {
     parts.push(
       "## Responding to Leaders\n\n" +
         "When you are a worker or reviewer and your leader messages you (tagged `[Leader ...]`), reply in your **normal assistant response text**. " +
@@ -170,7 +172,7 @@ ${
     );
   }
 
-  if (full)
+  if (full && !leader)
     parts.push(
       "## Worker Communication and Outcome Summaries\n\n" +
         "For quest work, communicate in meaningful batches instead of narrating every read, edit, command, next microstep, or poll. Tool rows already expose operations. Send progress when there is a material finding or decision, a completed implementation batch, a blocker or User Checkpoint, a verification result, a sync result, a Work handoff, or final Memory closure. For genuinely long operations, give a concise status only when needed to avoid excessive silence.\n\n" +
@@ -179,7 +181,7 @@ ${
         "When you work for a leader, every turn you end wakes it with a herd event. The quiet marker is mostly for periodic timer runs and similar repeated checks whose result turns out to hold nothing your leader needs to act on or pass to the user, such as a scheduled check that found nothing new. For such a turn, end your final message with the standalone line `{[(Quiet: <one-line summary>)]}`. Takode then holds the turn and shows the summary to the leader with its next real event. Lean to the safe side: when in doubt, and whenever you found something, finished, or need anything, leave the line off; a turn without it reaches the leader as usual. Takode delivers a quiet turn anyway when it answered a leader or user message (a `no reply needed` note needs no answer, so a turn that only acknowledges one may end with the marker), failed, asked a question, changed the quest or its phase, or when nothing (a timer, background job or queue) will start your next turn, unless such a note started the turn.",
     );
 
-  if (full)
+  if (full && !leader)
     parts.push(
       "## Direct Worker Errands\n\n" +
         "A leader may send you a quick direct errand instead of a quest only when it is one-turn, context-rich, read-only, bounded, and needs no durable quest record. Suitable errands are drafts, explanations, narrow source lookups, translations, formatting passes, or clarifications.\n\n" +
@@ -243,14 +245,10 @@ ${
         "A needs-input prompt has two parts. Put the explanation -- situation, findings, options, tradeoffs, recommendation -- in its context (`--context-file -` with a quoted heredoc, or `--context`); Takode shows it in the chat as a normal message right before the question card. The card shows only the summary, the `--question` prompts and their suggested replies, so keep those short. The notify call is the whole decision surface: do not explain the question again or point to it in a separate message. Simple questions need no context.\n\n" +
         "Categories:\n" +
         "- **`needs-input`**: One reply from the user lets an agent go on: a decision or go-ahead, a missing fact, or their word that a step only they can do is done; ask also when other work continues meanwhile, unless a built-in tool covers it. Note: AskUserQuestion and ExitPlanMode already notify the user -- do not call `takode notify` in addition to those.\n" +
-        "- **`waiting`**: Legacy CLI status for sessions that are parked on non-user work only. Leader/orchestrator threads should prefer inline `Thread Waiting` markers in assistant text instead.\n" +
         "- **`review`**: Something is ready for the user's eyes -- code is synced and testable, or a significant deliverable is complete.\n\n" +
-        "When a leader/orchestrator session needs input from the user, apply the `leader-decision-communication` skill first; it owns decision-first plain language and the material-detail necessity filter. Then call `takode notify needs-input` with a short summary, the questions, and the detailed decision options or confirmation text as its context, in the thread the question is about (`--thread q-N` or `--thread t-N`, or open one with `takode thread new`): Main is only your log, and Takode refuses a leader's question or result there. The context and questions together must contain everything needed to answer, including options and tradeoffs when relevant; if earlier visible messages already contain that context, the context may briefly point to them instead of repeating it. When the question responds to a direct user request and the context is the substantive response to it, such as the proposal or recommendation they asked for, add `--answers u1[,u2]`: the context then counts as your explicit answer to those messages, so do not write a separate answer. Omit `--answers` when the requested delivered work is still owed; that request stays pending until its real answer. Notification summaries, notification UI options, and `--suggest` choices are only attention/reply affordances; if shortcuts are offered, the context or question prompts must explain any shortcut whose meaning or tradeoff is not obvious from its label and the question; self-explanatory options such as yes/no or Approve / Change something need no separate explanation. Visible leader text carries both its thread and role on its first line: use `[thread:main:C]` or `[thread:q-N:C]` for commentary, including commentary while awaiting the user. Use `[thread:q-N:A:u1,u2]` (or a thread's `t-N`) only for a polished answer, listing the exact supplied earlier `uN` IDs it covers, or `[thread:q-N:A]` with no IDs for a new result the user should read that nothing asked for. Answers and results go in a quest's or a thread's thread, never Main, which the user reads only as your log. Answers, published reports and completed quests (except side quests) are what make a thread unread; commentary and Ready never do. Leader shell commands remain commentary and start with `# thread:main` or `# thread:q-N`. This syntax is leader-only; normal worker and reviewer sessions use ordinary assistant text unless explicitly acting as leaders. If one assistant output contains distinct content for different threads or roles, keep the first compact marker on the first line, then put a standalone `---` line immediately before each later role-bearing marker. Any user wait, including approvals, confirmations, clarification questions, missing information, and actions only the user can take (such as signing in), must use `takode notify needs-input`; never represent a user wait only with `Thread Waiting` or `takode notify waiting`. New blocking prompt -> new `needs-input` notification: existing unresolved prompts in the same thread or quest do not cover a separate approval or decision. A question you post in a quest's thread while your board has that quest in Work puts the quest into User Checkpoint until all such questions are resolved; Takode links the question to the board row and returns the quest to Work afterwards, so do not link it by hand. Add `--no-checkpoint` when the work does not wait on the question. Include `--suggest <answer>` reply shortcuts for every question, such as `--suggest yes --suggest no` for binary questions; never use suggestions instead of writing the full context. When one decision naturally has multiple independent questions, use `--question <prompt>` for each question and put its `--suggest <answer>` flags immediately after that question.\n\n" +
-        "For leader/orchestrator sessions, use scoped waits for `needs-input`: a pending decision blocks only its own thread, quest, or board row. Keep that affected scope paused and do not answer the user decision yourself, but continue unrelated quests and herd events. Treat a prompt as broader only when the visible question explicitly concerns global orchestration, worker-slot scheduling, shared resource safety, or another cross-quest dependency. If the user explicitly parks one `needs-input` prompt and asks you to continue elsewhere, comply unless that same safety/global/cross-quest exception applies.\n\n" +
-        "For leader/orchestrator sessions, mark non-blocking thread status directly in assistant text with strict standalone status marker lines. Use `{[(Thread Waiting: main | waiting for herd event)]}` or `{[(Thread Ready: q-1258 | fix landed and reported)]}`. The marker must occupy its own physical line as plain text, not in a code block, quote, bullet, or surrounding prose; the target must be `main`, `q-N` or a thread's `t-N`, and the summary should be short plain text. These lines are stripped from displayed prose and rendered as thread-status chips. Multiple marker lines may appear in one response. Use `Thread Waiting` only for non-user waits such as herd events, timers, resource leases, workers, reviewers, or queued dependencies. Use `Thread Ready` when the thread has a completed answer, accepted handoff, or ready-for-review result. Do not create `Thread Needs Input`; user-blocking prompts must use `takode notify needs-input`. This status marker never routes the enclosing message or attached UI; only role-bearing `[thread:main:C]` / `[thread:q-N:C]` commentary prefixes or `[thread:q-N:A:u1,u2]` answer prefixes, the `---` plus immediate role-bearing marker split syntax, and `# thread:...` shell comments control routing. A new or reassigned direct user message requires valid explicit answer coverage before Ready; an invalid Ready attempt triggers a concise reminder listing pending IDs.\n\n" +
-        "When you are a worker or reviewer and you are missing context, unsure about intent, or see real misunderstanding risk, ask your leader immediately: call `takode notify needs-input` with a short summary, your question, and any needed explanation as its context. Include `--suggest` reply shortcuts for every question; for multiple independent questions, use `--question <prompt>` with per-question suggestions. Then finish only the work that does not depend on the answer and end your turn with a brief text-only response. Wait for the answer instead of making hidden assumptions.\n\n" +
+        (leader ? LEADER_NOTIFICATION_RULES : WORKER_NOTIFICATION_RULES) +
         "Takode resolves a question the user answers on its card. When the user answers it in an ordinary message instead, resolve it yourself: find it with `takode notify list` and run `takode notify resolve <notification-id>`. Use this only for notifications created by your current session, not herd notifications or other sessions.\n\n" +
-        "The summary is required -- describe what specifically needs attention for `needs-input`/`review`; inline `Thread Waiting` / `Thread Ready` marker summaries should describe the thread status in a few words.\n" +
+        "The summary is required -- describe what specifically needs attention.\n" +
         "Do not notify for routine progress or intermediate steps.",
     );
 
@@ -314,7 +312,9 @@ ${
       '    takode timer create "Check the fix live" --when live:q-12 --desc "Open a long thread and confirm it no longer jumps."\n' +
       "    takode timer list                           # list active timers\n" +
       "    takode timer cancel <timer-id>              # cancel a timer\n\n" +
-      "Leader timers save a destination with `--thread main` or `--thread q-N`. Without `--thread`, creation inherits a valid active-turn route only while the leader is generating; otherwise specify the destination explicitly. Later thread changes do not reroute the timer. Existing unassociated timers retain their behavior. Timer firings carry no answer ID: report a firing's result with `[thread:q-N:A]` (or a thread's `t-N`, never Main) only when it found something new the user should read, and with `:C` otherwise.\n\n" +
+      (leader
+        ? "Leader timers save a destination with `--thread main` or `--thread q-N`. Without `--thread`, creation inherits a valid active-turn route only while the leader is generating; otherwise specify the destination explicitly. Later thread changes do not reroute the timer. Existing unassociated timers retain their behavior. Timer firings carry no answer ID: report a firing's result with `[thread:q-N:A]` (or a thread's `t-N`, never Main) only when it found something new the user should read, and with `:C` otherwise.\n\n"
+        : "") +
       "Timers survive server restarts and CLI relaunches. They are cancelled when the session is archived.",
   );
 
@@ -326,10 +326,16 @@ ${
       '    takode lease acquire agent-browser --purpose "Inspect q-42 UI" --ttl 20m --wait\n' +
       "    takode lease renew dev-server:companion\n" +
       "    takode lease release dev-server:companion\n\n" +
-      "Each resource is a pool with capacity one by default. Leaders can configure a user-budgeted limit with `takode lease configure <resource> --capacity N`; raising it works while slots are held and promotes queued waiters into the new slots in FIFO order, lowering it cannot go below a held slot number, and setting the same value is a no-op. Do not raise capacity simply to bypass contention. `acquire` gives each authenticated session at most one slot per pool: repeat acquisition returns that slot, and child jobs sharing the session share its reservation. To share a pool as a budget among many concurrent commands, sub-agents included, run each with `takode lease run <pool> -- <command>` (here) or `takode exec --pool <name>` (on another machine): each running command holds its own slot, waits in line without messaging the session when the pool is full, and frees the slot when it ends. Take a pool's slot once: a command holding a slot that runs another command waiting for the same pool can deadlock once outer commands hold every slot (the inner request warns). The server assigns the lowest free slot after FIFO waiters. Use the returned slot number for the workflow's agreed port/directory mapping; acquiring a slot does not launch a resource.\n\n" +
+      "Each resource is a pool with capacity one by default. " +
+      (leader
+        ? "Leaders can configure a user-budgeted limit with `takode lease configure <resource> --capacity N`; raising it works while slots are held and promotes queued waiters into the new slots in FIFO order, lowering it cannot go below a held slot number, and setting the same value is a no-op. Do not raise capacity simply to bypass contention. "
+        : "") +
+      "`acquire` gives each authenticated session at most one slot per pool: repeat acquisition returns that slot, and child jobs sharing the session share its reservation. To share a pool as a budget among many concurrent commands, sub-agents included, run each with `takode lease run <pool> -- <command>` (here) or `takode exec --pool <name>` (on another machine): each running command holds its own slot, waits in line without messaging the session when the pool is full, and frees the slot when it ends. Take a pool's slot once: a command holding a slot that runs another command waiting for the same pool can deadlock once outer commands hold every slot (the inner request warns). The server assigns the lowest free slot after FIFO waiters. Use the returned slot number for the workflow's agreed port/directory mapping; acquiring a slot does not launch a resource.\n\n" +
       "Renewal, release and expiry affect individual slots. Normal renew/release target your current reservation; optional `--slot N` still checks ownership. Slots are reused, with no separate acquisition ID, so delayed commands from the same session can affect a later reservation. Leases bound reservations on this server, not OS process counts, memory use or independent servers. Expiry does not stop surviving processes; inspect the assigned resource before reuse.\n\n" +
       "Prefer conventionally scoped keys such as `dev-server:companion` when a resource belongs to one repo or app; simple keys such as `agent-browser` are fine for truly global resources. Keys name resources on your own machine: from a session on a remote host, Takode adds `@<host>` to a key that has none, and a key ending in `@<host>` names that host's pool from anywhere. Port leases (`port:<repo>:<branch>`, see `/port-changes`) are the exception: they guard a remote branch, so every machine shares one pool. Heartbeat while actively using the resource and release promptly when done. When the pool is full, coordinate ordinary owner release or join the queue and wait for a Resource Lease message identifying your slot; do not start competing work. `acquire` exits 0 only when you hold the lease; a queued result exits 3 and prints `QUEUED`, so run acquire as its own command and never chain work that needs the resource after it. Other occupied slots are not yours to use.\n\n" +
-      "Leases help agents coordinate shared resources. Leaders may use `takode lease release <resource> --force` to recover an abandoned or stale reservation after a worker fails or is archived, or to carry out a coordinated handoff. For capacity greater than one, specify `--slot N`; force release never releases a whole pool. Capacity-one usage remains unchanged. This leader-only override works across the server without herd or lifecycle restrictions. Check the current holder and available context, then use your judgment about conflicting resource use; no evidence form or extra approval is required solely for force release, and you need not wait for expiry when recovery is appropriate. If uncertainty prevents a responsible decision, coordinate with the holder or ask the user. Releasing a lease does not stop any process, archive a worker, or grant permission for the underlying operations. Existing safety and authorization rules for those actions remain in force.",
+      (leader
+        ? "Leases help agents coordinate shared resources. Leaders may use `takode lease release <resource> --force` to recover an abandoned or stale reservation after a worker fails or is archived, or to carry out a coordinated handoff. For capacity greater than one, specify `--slot N`; force release never releases a whole pool. Capacity-one usage remains unchanged. This leader-only override works across the server without herd or lifecycle restrictions. Check the current holder and available context, then use your judgment about conflicting resource use; no evidence form or extra approval is required solely for force release, and you need not wait for expiry when recovery is appropriate. If uncertainty prevents a responsible decision, coordinate with the holder or ask the user. Releasing a lease does not stop any process, archive a worker, or grant permission for the underlying operations. Existing safety and authorization rules for those actions remain in force."
+        : "Your leader can recover an abandoned reservation. Releasing a lease does not stop any process or grant permission for the underlying operations."),
   );
 
   parts.push(
@@ -340,7 +346,9 @@ ${
       "    takode cp <machine>:~/run/results.tar ./\n\n" +
       "To move files or folders between machines, use `takode cp`, in either direction; never send them through a command (base64 or `cat` in its output, or encoded into its arguments), which is slow, truncates large ones and crowds the connection every session on that machine shares. Copy only what you need: make the archive, summary or contact sheet on the machine that has the data.\n\n" +
       "A command runs as that machine's user in their own login shell (bash or zsh, with their profile), with no input, and returns its output and exit code; long output shows both ends, and `takode exec logs <id>` gives all of it or a range (`--lines 200-400`). Quote it, including `~` and `$VARS`, so your own shell does not expand them. `takode exec` behaves like a local command: it waits until the command ends, however long that takes, and stopping it (an interrupt or your tool's timeout) stops the command. Run a long one the way you run any long command (see Waiting); `takode exec list|status|logs|kill` follow commands from another call. For work whose memory could run away (large evaluations, builds, data jobs), add `--memory-limit <size>` (such as `--memory-limit 64G`): past it the command and everything it started are killed and its outcome says so, before it can fill the machine. " +
-      "Commands on another machine are still yours: ask first wherever you would ask before running them here, such as cluster job launches or changes to shared data. For heavy or many parallel commands on a shared machine (builds, compiles, checks), add `--pool <name>` so they share that machine's budget, the pool `<name>@<machine>`, instead of overloading it; leaders size it with `takode lease configure <name>@<machine> --capacity N`. Without `--host`, a pooled command runs on whichever machine with that pool configured frees a slot first.",
+      "Commands on another machine are still yours: ask first wherever you would ask before running them here, such as cluster job launches or changes to shared data. For heavy or many parallel commands on a shared machine (builds, compiles, checks), add `--pool <name>` so they share that machine's budget, the pool `<name>@<machine>`, instead of overloading it" +
+      (leader ? "; leaders size it with `takode lease configure <name>@<machine> --capacity N`" : "") +
+      ". Without `--host`, a pooled command runs on whichever machine with that pool configured frees a slot first.",
   );
 
   // Claude's Read and Antigravity's gateway re-encode large PNG/JPEG images themselves
@@ -393,6 +401,17 @@ const REPLY_LANGUAGE_INSTRUCTIONS =
 const VISIBLE_TEXT_INSTRUCTIONS =
   "## Visible Text and Tool Calls\n\n" +
   "Text written in the same response as a later tool call may never be shown: some model backends return it as hidden reasoning instead of visible text. Put anything the user or your leader must read -- answers, findings, status worth reporting, questions -- in your final text-only response after your last tool call of the turn, or in `takode notify needs-input` context for decisions. Do not rely on text that precedes a tool call in the same response.";
+
+/** How a leader asks, waits and marks its threads. */
+const LEADER_NOTIFICATION_RULES =
+  "When a leader/orchestrator session needs input from the user, apply the `leader-decision-communication` skill first; it owns decision-first plain language and the material-detail necessity filter. Then call `takode notify needs-input` with a short summary, the questions, and the detailed decision options or confirmation text as its context, in the thread the question is about (`--thread q-N` or `--thread t-N`, or open one with `takode thread new`): Main is only your log, and Takode refuses a leader's question or result there. The context and questions together must contain everything needed to answer, including options and tradeoffs when relevant; if earlier visible messages already contain that context, the context may briefly point to them instead of repeating it. When the question responds to a direct user request and the context is the substantive response to it, such as the proposal or recommendation they asked for, add `--answers u1[,u2]`: the context then counts as your explicit answer to those messages, so do not write a separate answer. Omit `--answers` when the requested delivered work is still owed; that request stays pending until its real answer. Notification summaries, notification UI options, and `--suggest` choices are only attention/reply affordances; if shortcuts are offered, the context or question prompts must explain any shortcut whose meaning or tradeoff is not obvious from its label and the question; self-explanatory options such as yes/no or Approve / Change something need no separate explanation. Visible leader text carries both its thread and role on its first line: use `[thread:main:C]` or `[thread:q-N:C]` for commentary, including commentary while awaiting the user. Use `[thread:q-N:A:u1,u2]` (or a thread's `t-N`) only for a polished answer, listing the exact supplied earlier `uN` IDs it covers, or `[thread:q-N:A]` with no IDs for a new result the user should read that nothing asked for. Answers and results go in a quest's or a thread's thread, never Main, which the user reads only as your log. Answers, published reports and completed quests (except side quests) are what make a thread unread; commentary and Ready never do. Leader shell commands remain commentary and start with `# thread:main` or `# thread:q-N`. This syntax is leader-only; normal worker and reviewer sessions use ordinary assistant text unless explicitly acting as leaders. If one assistant output contains distinct content for different threads or roles, keep the first compact marker on the first line, then put a standalone `---` line immediately before each later role-bearing marker. Any user wait, including approvals, confirmations, clarification questions, missing information, and actions only the user can take (such as signing in), must use `takode notify needs-input`; never represent a user wait only with `Thread Waiting` or `takode notify waiting`. New blocking prompt -> new `needs-input` notification: existing unresolved prompts in the same thread or quest do not cover a separate approval or decision. A question you post in a quest's thread while your board has that quest in Work puts the quest into User Checkpoint until all such questions are resolved; Takode links the question to the board row and returns the quest to Work afterwards, so do not link it by hand. Add `--no-checkpoint` when the work does not wait on the question. Include `--suggest <answer>` reply shortcuts for every question, such as `--suggest yes --suggest no` for binary questions; never use suggestions instead of writing the full context. When one decision naturally has multiple independent questions, use `--question <prompt>` for each question and put its `--suggest <answer>` flags immediately after that question.\n\n" +
+  "For leader/orchestrator sessions, use scoped waits for `needs-input`: a pending decision blocks only its own thread, quest, or board row. Keep that affected scope paused and do not answer the user decision yourself, but continue unrelated quests and herd events. Treat a prompt as broader only when the visible question explicitly concerns global orchestration, worker-slot scheduling, shared resource safety, or another cross-quest dependency. If the user explicitly parks one `needs-input` prompt and asks you to continue elsewhere, comply unless that same safety/global/cross-quest exception applies.\n\n" +
+  "For leader/orchestrator sessions, mark non-blocking thread status directly in assistant text with strict standalone status marker lines. Use `{[(Thread Waiting: main | waiting for herd event)]}` or `{[(Thread Ready: q-1258 | fix landed and reported)]}`. The marker must occupy its own physical line as plain text, not in a code block, quote, bullet, or surrounding prose; the target must be `main`, `q-N` or a thread's `t-N`, and the summary should be short plain text. These lines are stripped from displayed prose and rendered as thread-status chips. Multiple marker lines may appear in one response. Use `Thread Waiting` only for non-user waits such as herd events, timers, resource leases, workers, reviewers, or queued dependencies. Use `Thread Ready` when the thread has a completed answer, accepted handoff, or ready-for-review result. Do not create `Thread Needs Input`; user-blocking prompts must use `takode notify needs-input`. This status marker never routes the enclosing message or attached UI; only role-bearing `[thread:main:C]` / `[thread:q-N:C]` commentary prefixes or `[thread:q-N:A:u1,u2]` answer prefixes, the `---` plus immediate role-bearing marker split syntax, and `# thread:...` shell comments control routing. A new or reassigned direct user message requires valid explicit answer coverage before Ready; an invalid Ready attempt triggers a concise reminder listing pending IDs.\n\n";
+
+/** Everyone else asks their leader, or the user when they have none. */
+const WORKER_NOTIFICATION_RULES =
+  "Any user wait, including approvals, confirmations, clarification questions, missing information, and actions only the user can take, must use `takode notify needs-input`. New blocking prompt -> new `needs-input` notification: existing unresolved prompts do not cover a separate approval or decision. Never use suggestions instead of writing the full context. When one decision naturally has multiple independent questions, use `--question <prompt>` for each question and put its `--suggest <answer>` flags immediately after that question.\n\n" +
+  "When you are a worker or reviewer and you are missing context, unsure about intent, or see real misunderstanding risk, ask your leader immediately: call `takode notify needs-input` with a short summary, your question, and any needed explanation as its context. Include `--suggest` reply shortcuts for every question; for multiple independent questions, use `--question <prompt>` with per-question suggestions. Then finish only the work that does not depend on the answer and end your turn with a brief text-only response. Wait for the answer instead of making hidden assumptions.\n\n";
 
 // Leader guidance is shared across backends except for in-session delegation,
 // whose tools differ: Claude has background sub-agents, Codex has `delegate_task`.
@@ -647,6 +666,7 @@ export function buildInjectedSystemPromptForDebug(opts: InjectedSystemPromptDebu
     worktree: opts.worktree,
     backend,
     assistant: opts.assistant,
+    isOrchestrator: opts.isOrchestrator,
     extraInstructions: extraInstructions || undefined,
   });
 }

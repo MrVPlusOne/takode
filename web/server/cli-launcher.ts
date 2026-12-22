@@ -262,6 +262,7 @@ export class CliLauncher {
       backend,
       batchItem: !!info.batchItem,
       assistant: !!info.assistant,
+      isOrchestrator: !!info.isOrchestrator,
     });
     if (backend !== "antigravity") return instructions;
     return withUserInstructions(instructions, userContentService.userInstructions("antigravity") ?? "");

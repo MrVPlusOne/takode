@@ -141,6 +141,23 @@ describe("leader skill preload builder", () => {
     expect(orchestration.content).toContain("skill when you need one): `takode list`; Session Naming.");
   });
 
+  // One unreadable file used to drop every skill, while the leader was still told they were all loaded.
+  it("says which skill is missing when one cannot be read, and keeps the others", async () => {
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    const readFile = vi.fn(async (path: string) => {
+      if (path.endsWith("leader-dispatch/SKILL.md")) throw new Error("ENOENT");
+      return `content for ${path}`;
+    });
+    const bundles = await buildLeaderSkillPreloadBundles({ packageRoot: "/repo", readFile, questQuizzes: false });
+    const missing = bundles.filter((bundle) => bundle.content.includes("NOT preloaded"));
+
+    expect(missing.map((bundle) => bundle.skillName)).toEqual(["leader-dispatch"]);
+    expect(missing[0]!.content).toContain("load the `leader-dispatch` skill yourself");
+    expect(bundles).toHaveLength(5);
+    expect(errorLog).toHaveBeenCalledOnce();
+    errorLog.mockRestore();
+  });
+
   it("keeps visible preload events separate while model delivery is atomic", async () => {
     const readFile = vi.fn(async (path: string) => `content for ${path}`);
     const bundles = await buildLeaderSkillPreloadBundles({ packageRoot: "/repo", readFile, questQuizzes: false });

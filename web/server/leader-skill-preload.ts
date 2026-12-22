@@ -120,7 +120,11 @@ export async function buildLeaderSkillPreloadBundles(
   const questQuizzes = options.questQuizzes ?? getSettings().questQuizzesEnabled === true;
   return Promise.all(
     LEADER_SKILL_PRELOAD_MANIFEST.map(async (entry) => {
-      const files = await Promise.all(
+      const agentSource = {
+        sessionId: leaderSkillPreloadSourceId(entry.skillName),
+        sessionLabel: leaderSkillPreloadSourceLabel(entry.skillName),
+      };
+      const readFiles = Promise.all(
         entry.files.map(async (repoPath) => {
           const sourcePath = join(packageRoot, repoPath);
           const template = await read(sourcePath, "utf-8");
@@ -129,15 +133,21 @@ export async function buildLeaderSkillPreloadBundles(
           return { repoPath, sourcePath, content, omittedSections };
         }),
       );
+      let files: LeaderSkillPreloadFile[];
+      try {
+        files = await readFiles;
+      } catch (err) {
+        // The leader is told its skills are loaded, so a missing one must say so, and must not take the others along.
+        console.error(`[leader-skill-preload] Failed to read ${entry.skillName}:`, err);
+        const content = `Required leader skill NOT preloaded: ${entry.skillName}. Takode could not read it, so its rules are missing from your context: load the \`${entry.skillName}\` skill yourself before you go on.`;
+        return { skillName: entry.skillName, source: entry.source, files: [], content, agentSource };
+      }
       return {
         skillName: entry.skillName,
         source: entry.source,
         files,
         content: renderLeaderSkillPreloadBundle(entry.skillName, files),
-        agentSource: {
-          sessionId: leaderSkillPreloadSourceId(entry.skillName),
-          sessionLabel: leaderSkillPreloadSourceLabel(entry.skillName),
-        },
+        agentSource,
       };
     }),
   );
