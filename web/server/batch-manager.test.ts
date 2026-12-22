@@ -549,6 +549,8 @@ describe("the owner's decisions", () => {
     await manager.sendTo(batch.id, ["a"], "Use blue.", owner);
     await settleAsync();
     expect(item(manager, batch.id, "a").state).toBe("running");
+    // `batch show` must not present the answered question as the item's report while it works on.
+    expect(item(manager, batch.id, "a").report).toBeUndefined();
     expect(sent.at(-1)).toEqual({ to: started[0], text: "Use blue.", source: OWNER });
     sessions.get(started[0]!)!.generating = false;
     await manager.sweep();
@@ -557,6 +559,26 @@ describe("the owner's decisions", () => {
     await manager.sweep();
     expect(item(manager, batch.id, "a")).toMatchObject({ state: "done", report: "Done: blue" });
     expect(sent.filter((message) => message.to === OWNER).at(-1)!.text).toContain("Done: blue");
+  });
+
+  it("does not deliver a waiting report about an item the owner has already dealt with", async () => {
+    // The owner was busy when they finished, and read them with `batch show` meanwhile.
+    const manager = harness();
+    await manager.start();
+    const batch = await manager.create(input({ concurrency: 3 }), leader);
+    await settleAsync();
+    ownerView.generating = true;
+    finish(started[0]!, "Done: a");
+    finish(started[1]!, "Failed: b");
+    finish(started[2]!, "Blocked: which c?");
+    await manager.sweep();
+    await manager.mark(batch.id, ["a"], "merged", owner);
+    await manager.retry(batch.id, ["b"], owner);
+    await manager.sendTo(batch.id, ["c"], "The first c.", owner);
+    await manager.cancel(batch.id, ["b", "c"], owner);
+    ownerView.generating = false;
+    await manager.sweep();
+    expect(sent.filter((message) => message.to === OWNER)).toEqual([]);
   });
 
   it("starts a failed item over in a new session", async () => {

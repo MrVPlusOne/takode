@@ -630,7 +630,7 @@ export class BatchManager {
     );
     if (targets.length === 0) throw new BatchError("None of those items has finished with a session to send to");
     for (const item of targets) this.queueRound(item, message);
-    batch.pending = (batch.pending ?? []).filter((key) => !targets.some((item) => item.key === key));
+    dropPending(batch, targets);
     await this.saved(batch);
     void this.pump(batch);
     return targets.map((item) => item.key);
@@ -661,7 +661,7 @@ export class BatchManager {
     const targets = this.select(batch, keys).filter((item) => ["failed", "blocked", "cancelled"].includes(item.state));
     if (targets.length === 0) throw new BatchError("None of those items is failed, blocked or cancelled");
     for (const item of targets) await this.startOver(batch, item);
-    batch.pending = (batch.pending ?? []).filter((key) => !targets.some((item) => item.key === key));
+    dropPending(batch, targets);
     await this.saved(batch);
     void this.pump(batch);
     return targets.map((item) => item.key);
@@ -681,6 +681,7 @@ export class BatchManager {
       // The owner saw any uncommitted files in the report before deciding.
       if (!item.archived) await this.retire(batch, item, { keepUncommitted: false });
     }
+    dropPending(batch, targets);
     await this.saved(batch);
     return targets.map((item) => item.key);
   }
@@ -691,6 +692,7 @@ export class BatchManager {
     this.authorize(batch, caller);
     const targets = this.select(batch, keys).filter((item) => !FINISHED_ITEM_STATES.has(item.state));
     for (const item of targets) await this.cancelItem(batch, item, "cancelled by the owner or its leader");
+    dropPending(batch, targets);
     await this.saved(batch);
     void this.pump(batch);
     return targets.map((item) => item.key);
@@ -916,6 +918,7 @@ export class BatchManager {
     item.startedAt = item.sentAt = this.now();
     delete item.endedAt;
     delete item.note;
+    delete item.report;
     delete item.turnFailed;
     this.nudged.delete(item.sessionId!);
     this.deps.send(item.sessionId!, message, this.ownerSource(batch));
@@ -1198,7 +1201,7 @@ export class BatchManager {
     const due = holdBack ? pending.filter((item) => item.state === "blocked") : pending;
     if (due.length === 0 || batch.orphanedAt || !this.ownerCanHear(batch)) return;
     this.sendOwner(batch, this.reportMessage(batch, due, allFinished));
-    batch.pending = (batch.pending ?? []).filter((key) => !due.some((item) => item.key === key));
+    dropPending(batch, due);
   }
 
   /** The owner is idle, and the user or its leader did not just interrupt it. */
@@ -1440,6 +1443,11 @@ export class BatchManager {
   private assertLoaded(): void {
     if (!this.loaded) throw new BatchError("Batches are not loaded yet", 409);
   }
+}
+
+/** Take items out of the reports still to be sent: the owner has them, or dealt with the items already. */
+function dropPending(batch: Batch, items: BatchItem[]): void {
+  batch.pending = (batch.pending ?? []).filter((key) => !items.some((item) => item.key === key));
 }
 
 /** The item's first message: the batch's preamble, then its own brief. */
