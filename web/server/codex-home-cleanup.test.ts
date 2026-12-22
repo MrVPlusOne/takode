@@ -3,14 +3,14 @@ import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clearArchivedCodexHomes, clearRecreatedCodexFiles, startCodexHomeCleanup } from "./codex-home-cleanup.js";
+import { clearArchivedCodexHomes, clearDisposableCodexFiles, startCodexHomeCleanup } from "./codex-home-cleanup.js";
 import type { SdkSessionInfo } from "./session-info.js";
 
 /** Operations asked of a remote host; ones for this machine run for real. */
 const remoteCalls = vi.hoisted(() => [] as Array<{ hostId: string; args: unknown[] }>);
 vi.mock("./remote-host/host-operations.js", () => ({
   onMachine: async (hostId: string | undefined, _name: string, sessions: Array<{ sessionId: string }>) => {
-    if (!hostId) return clearRecreatedCodexFiles(sessions);
+    if (!hostId) return clearDisposableCodexFiles(sessions);
     remoteCalls.push({ hostId, args: [sessions] });
     return 0;
   },
@@ -23,7 +23,7 @@ beforeEach(async () => {
 });
 afterEach(() => rm(codexHome, { recursive: true, force: true }));
 
-/** A session home as Codex and Takode leave it, with a conversation and settings beside the copies. */
+/** A session home as Codex and Takode leave it, with a conversation and settings beside the disposable files. */
 async function makeHome(sessionId: string): Promise<string> {
   const home = join(codexHome, sessionId);
   for (const file of [
@@ -40,6 +40,10 @@ async function makeHome(sessionId: string): Promise<string> {
     "sessions/2026/12/21/rollout-1.jsonl",
     "config.toml",
     "state_5.sqlite",
+    "thread_history_1.sqlite",
+    "logs_2.sqlite",
+    "logs_2.sqlite-wal",
+    "logs_2.sqlite-shm",
   ]) {
     await mkdir(dirname(join(home, file)), { recursive: true });
     await writeFile(join(home, file), "x");
@@ -52,13 +56,19 @@ const session = (sessionId: string, extra: Partial<SdkSessionInfo> = {}) =>
 
 const hasPlugins = (sessionId: string) => existsSync(join(codexHome, sessionId, ".tmp", "plugins"));
 
-describe("clearRecreatedCodexFiles", () => {
-  it("deletes the copies a launch makes again and keeps the conversation, settings and the user's own plugin data", async () => {
+describe("clearDisposableCodexFiles", () => {
+  it("deletes the diagnostic log and the copies a launch makes again, and keeps the conversation, settings and the user's own plugin data", async () => {
     const home = await makeHome("one");
 
-    expect(await clearRecreatedCodexFiles([{ sessionId: "one", codexHome }])).toBe(1);
+    expect(await clearDisposableCodexFiles([{ sessionId: "one", codexHome }])).toBe(1);
 
-    expect((await readdir(home)).sort()).toEqual([".tmp", "config.toml", "sessions", "state_5.sqlite"]);
+    expect((await readdir(home)).sort()).toEqual([
+      ".tmp",
+      "config.toml",
+      "sessions",
+      "state_5.sqlite",
+      "thread_history_1.sqlite",
+    ]);
     expect((await readdir(join(home, ".tmp"))).sort()).toEqual([
       "marketplaces",
       "plugin-share-local-paths-v1.json",
@@ -74,7 +84,7 @@ describe("clearRecreatedCodexFiles", () => {
     await mkdir(join(codexHome, "clear"));
 
     const sessions = ["one", "clear", "missing"].map((sessionId) => ({ sessionId, codexHome }));
-    expect(await clearRecreatedCodexFiles(sessions)).toBe(1);
+    expect(await clearDisposableCodexFiles(sessions)).toBe(1);
 
     expect(existsSync(leftover)).toBe(false);
     expect(existsSync(join(codexHome, "missing"))).toBe(false);

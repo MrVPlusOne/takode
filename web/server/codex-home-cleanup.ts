@@ -1,8 +1,10 @@
 /**
- * Deletes what an archived Codex session's home holds only as a copy, which
- * the session's next launch makes again: Codex's checkout of the public plugin
- * catalog (about 120 MB per session), and the skills and vendor imports Takode
- * and Codex put there. Conversation logs, settings and databases stay.
+ * Deletes what an archived Codex session's home can do without. The session's
+ * next launch makes again Codex's checkout of the public plugin catalog (about
+ * 120 MB per session) and the skills and vendor imports Takode and Codex put
+ * there, and starts a new diagnostic log: the old one, which Codex trims only
+ * while the session runs and keeps only for `/feedback` reports, is gone for
+ * good. Conversations, settings and the other databases stay.
  *
  * Sessions keep their own plugin catalog instead of sharing one because Codex
  * 0.173 refuses to update a `.tmp` that links outside its home, and an update
@@ -17,9 +19,10 @@ import { onMachine } from "./remote-host/host-operations.js";
 import { LOCAL_HOST_ID } from "./remote-host/host-registry.js";
 import type { SdkSessionInfo } from "./session-info.js";
 
-const recreatedHomeEntries = new Set(["skills", "vendor_imports"]);
+/** `logs_<schema version>.sqlite` is the diagnostic log; `-wal` and `-shm` are parts of it. */
+const disposableHomeEntry = /^(skills|vendor_imports|logs_\d+\.sqlite(-wal|-shm)?)$/;
 /** The plugin catalog, its version file and copies left by an interrupted update; not `plugins.sync.lock`. */
-const recreatedTmpEntry = /^plugins(\.sha|-clone-.+|-backup-.+)?$/;
+const disposableTmpEntry = /^plugins(\.sha|-clone-.+|-backup-.+)?$/;
 /** Entries wait here for deletion, so a session launched meanwhile never sees half of one. */
 const trashPrefix = ".takode-trash-";
 
@@ -27,7 +30,7 @@ const trashPrefix = ".takode-trash-";
  * Host side: clear these sessions' homes on this machine. A home that is
  * missing or already clear is skipped. Returns how many were cleared.
  */
-export async function clearRecreatedCodexFiles(
+export async function clearDisposableCodexFiles(
   sessions: Array<{ sessionId: string; codexHome?: string }>,
 ): Promise<number> {
   const trashes: string[] = [];
@@ -39,7 +42,7 @@ export async function clearRecreatedCodexFiles(
       trashes.push(...found);
       if (found.length > 0) cleared++;
     } catch (error) {
-      console.warn(`[codex-home] Could not clear recreated files from ${home}:`, error);
+      console.warn(`[codex-home] Could not clear ${home}:`, error);
     }
   }
   // Deleting many copies takes a while, so it starts only once every home is clear: a session
@@ -65,8 +68,8 @@ export async function clearArchivedCodexHomes(hostId: string | undefined, sessio
   // A remote host keeps Codex homes in its own default place.
   const homes = archived.map(({ sessionId, codexHome }) => (hostId ? { sessionId } : { sessionId, codexHome }));
   try {
-    const cleared = await onMachine(hostId, "clearRecreatedCodexFiles", homes);
-    if (cleared) console.log(`[codex-home] Cleared recreated files of ${cleared} archived Codex session(s)`);
+    const cleared = await onMachine(hostId, "clearDisposableCodexFiles", homes);
+    if (cleared) console.log(`[codex-home] Cleared the homes of ${cleared} archived Codex session(s)`);
   } catch (error) {
     console.warn(`[codex-home] Could not clear archived Codex homes on ${hostId ?? "this machine"}:`, error);
   }
@@ -91,18 +94,18 @@ export function startCodexHomeCleanup(
   void clearArchivedCodexHomes(undefined, launcher.listSessions());
 }
 
-/** Move a home's recreated files aside and return every folder of them to delete, earlier leftovers included. */
+/** Move a home's disposable files aside and return every folder of them to delete, earlier leftovers included. */
 async function moveToTrash(home: string): Promise<string[]> {
   const [names, tmpNames] = await Promise.all([listNames(home), listNames(join(home, ".tmp"))]);
   const trashes = names.filter((name) => name.startsWith(trashPrefix)).map((name) => join(home, name));
-  const recreated = [
-    ...names.filter((name) => recreatedHomeEntries.has(name)),
-    ...tmpNames.filter((name) => recreatedTmpEntry.test(name)).map((name) => join(".tmp", name)),
+  const disposable = [
+    ...names.filter((name) => disposableHomeEntry.test(name)),
+    ...tmpNames.filter((name) => disposableTmpEntry.test(name)).map((name) => join(".tmp", name)),
   ];
-  if (recreated.length === 0) return trashes;
+  if (disposable.length === 0) return trashes;
   const trash = join(home, `${trashPrefix}${randomUUID()}`);
   await mkdir(trash);
-  for (const [index, name] of recreated.entries()) {
+  for (const [index, name] of disposable.entries()) {
     await rename(join(home, name), join(trash, String(index))).catch(ignoreMissing);
   }
   return [...trashes, trash];

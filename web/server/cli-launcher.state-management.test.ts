@@ -6,7 +6,7 @@ const sdkAdapterLaunches = vi.hoisted(() => [] as Array<{ sessionId: string; opt
 const clearArchivedCodexHomes = vi.hoisted(() =>
   vi.fn(async (_hostId: string | undefined, _sessions: Array<{ archived?: boolean; state: string }>) => {}),
 );
-vi.mock("./codex-home-cleanup.js", () => ({ clearArchivedCodexHomes, clearRecreatedCodexFiles: vi.fn() }));
+vi.mock("./codex-home-cleanup.js", () => ({ clearArchivedCodexHomes, clearDisposableCodexFiles: vi.fn() }));
 
 vi.mock("./claude-sdk-adapter.js", () => ({
   ClaudeSdkAdapter: class {
