@@ -7,22 +7,20 @@ import {
 } from "../shared/topic-thread-key.js";
 
 /**
- * Which quests a topic conversation holds, and which topic conversation shows a quest: the
- * server's single answer, from the topic store, used to build topic windows and to decide which
- * views a message belongs to. Set at startup by the topic service; without it no topic views exist.
+ * What a `topic:<handle>` key names, threads and the retired Library topics' old conversations: the
+ * server's single answer, from the thread store, used to build their windows and to decide which
+ * views a message belongs to. Set at startup by the topic service; without it no such views exist.
  */
 export interface TopicViewSource {
-  /** The live topic a thread handle names (following merges), or null. */
   /**
-   * For a thread (New thread): where it started, the topic it is filed under, if any, and whether
-   * it still has the placeholder name it started with (the user's first words).
+   * The live thread or retired topic a handle names (following merges), or null; for a thread,
+   * where it started and what became of it.
    */
   topicOf(handle: string): {
     id: string;
     name: string;
     thread?: {
       startedFrom?: string;
-      topicId?: string;
       quest?: string;
       /** The earlier thread it was joined onto. */
       joinedInto?: string;
@@ -36,12 +34,8 @@ export interface TopicViewSource {
   threadsJoinedInto?(threadId: string): readonly string[];
   /** The handles of threads that became a quest's thread: their messages read in the quest's. */
   threadsOfQuest?(questId: string): readonly string[];
-  /** The handles of threads filed under a topic: their threads show in its conversation. */
-  threadsUnder?(topicId: string): readonly string[];
-  questsOf(topicId: string): readonly string[];
   /** The handles whose threads a topic's conversation shows: its own and those merged into it. */
   handlesOf(topicId: string): readonly string[];
-  topicOfQuest(questId: string): string | null;
   /** Every thread, most recent activity first (to suggest one for an unknown handle). */
   listThreads?(): ReadonlyArray<{ id: string; name: string }>;
 }
@@ -53,8 +47,10 @@ export function setTopicViewSource(next: TopicViewSource | null): void {
 }
 
 /**
- * The threads a topic conversation shows besides its own: its quests, and the threads of topics
- * merged into it. Null for other keys or an unknown topic.
+ * The conversations a thread key's view shows besides its own: threads joined onto a thread, and for
+ * a retired Library topic only the messages once written in it (its own and those of topics merged
+ * into it), not its quests, which are conversations of their own. Null for other keys or an unknown
+ * topic.
  */
 export function topicViewMembers(viewKey: string): string[] | null {
   const handle = topicIdOfViewKey(viewKey);
@@ -65,9 +61,8 @@ export function topicViewMembers(viewKey: string): string[] | null {
     .handlesOf(topic.id)
     .map((other) => topicViewKey(other))
     .filter((key) => key !== own);
-  const threads = (source.threadsUnder?.(topic.id) ?? []).map((handle) => topicViewKey(handle));
   const joined = (source.threadsJoinedInto?.(topic.id) ?? []).map((handle) => topicViewKey(handle));
-  return [...merged, ...threads, ...joined, ...source.questsOf(topic.id).map((questId) => questId.toLowerCase())];
+  return [...merged, ...joined];
 }
 
 /** The conversation showing a topic thread: its topic's own, or that of the topic it was merged into. */
@@ -78,17 +73,12 @@ export function liveTopicKey(threadKey: string): string | null {
 }
 
 /**
- * How a topic thread is introduced to the leader with a message written there: the topic's name
- * and its quests (newest first, at most `limit`), so it can answer in the topic's thread or hand
- * the message off to one of its quests. Null when the key is not a known topic.
+ * How a thread key is introduced to the leader with a message written there: a thread by its name and
+ * where it came from, a retired Library topic by its name. Null when the key is not a known thread
+ * or topic.
  */
-export function topicOfViewForLeader(
-  threadKey: string | undefined,
-  limit = 12,
-): {
+export function topicOfViewForLeader(threadKey: string | undefined): {
   name: string;
-  questIds: string[];
-  more: number;
   thread?: {
     handle: string;
     startedFrom?: string;
@@ -99,11 +89,8 @@ export function topicOfViewForLeader(
   const handle = threadKey ? topicIdOfViewKey(threadKey) : null;
   const topic = handle && source ? source.topicOf(handle) : null;
   if (!topic || !source) return null;
-  const quests = [...source.questsOf(topic.id)].sort((a, b) => Number(b.slice(2)) - Number(a.slice(2)));
   return {
     name: topic.name,
-    questIds: quests.slice(0, limit),
-    more: Math.max(0, quests.length - limit),
     ...(topic.thread
       ? {
           thread: {
@@ -165,37 +152,21 @@ function conversationChain(threadKey: string): string[] {
   return chain;
 }
 
-/** The topic conversation views showing any of these quests. */
-export function topicViewKeysOfQuests(questIds: Iterable<string>): string[] {
-  if (!source) return [];
-  const keys = new Set<string>();
-  for (const questId of questIds) {
-    const topicId = source.topicOfQuest(questId);
-    if (topicId) keys.add(topicViewKey(topicId));
-  }
-  return [...keys];
-}
-
 /**
- * The views something routed to these threads belongs to: the threads themselves (a topic's thread
- * is its conversation, or that of the topic it was merged into) and the topic conversations
- * showing their quests.
+ * The views something routed to these threads belongs to: the threads themselves (a retired topic's
+ * thread is its conversation, or that of the topic it was merged into) and the conversations they
+ * became part of.
  */
 export function viewKeysOfRoutes(routeKeys: Iterable<string>): string[] {
   const keys = new Set([...routeKeys].map((key) => key.trim().toLowerCase()).filter(Boolean));
   for (const key of [...keys]) {
     const live = liveTopicKey(key);
     if (live) keys.add(live);
-    // A thread filed under a topic shows in that topic's conversation too.
-    const handle = topicIdOfViewKey(key);
-    const thread = handle && source ? source.topicOf(handle)?.thread : undefined;
-    if (thread?.topicId) keys.add(topicViewKey(thread.topicId));
     // A side chat that became a quest's thread shows in that quest, and a thread joined onto an
     // earlier one in that thread (and in the quest that thread became), even for a message still
     // routed to it.
     for (const next of conversationChain(key).slice(1)) keys.add(next);
   }
-  for (const key of topicViewKeysOfQuests([...keys].filter((key) => /^q-\d+$/.test(key)))) keys.add(key);
   return [...keys];
 }
 

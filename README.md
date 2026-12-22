@@ -100,7 +100,7 @@ Parallel agents are easy to start and hard to keep from tripping over each other
 ## Only the Decisions Reach You
 
 - **Questions with context.** A question arrives as a normal explanation followed by a short card with suggested replies, in the thread of the quest it is about.
-- **Threads and Home.** Every conversation with a leader is a thread. A leader opens on Home, which lists its threads with a line of news each and pins anything waiting for you on top. A background helper, the Scribe, names threads and files them under topics.
+- **Threads and Home.** Every conversation with a leader is a thread. A leader opens on Home, which lists its threads with a line of news each and pins anything waiting for you on top. One background assistant, shared by every leader, names threads, writes their news lines, notes what each item needs from you and reminds leaders of what slips.
 - **One bell for everything.** The bell at the top gathers every leader's questions and unread results, and its Next button steps through them in order. You can also ask to be told when one particular quest finishes.
 - **Away from the screen.** Phone alerts come through Web Push or Pushover, and Takode can read new answers aloud as they arrive.
 

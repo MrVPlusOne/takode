@@ -5,14 +5,23 @@ import {
   setSideColumnOpen,
   setSideSheetOpen,
   useSideColumnOpen,
+  useSideColumnOpenState,
   useSideSheetOpen,
 } from "../../utils/side-column-open.js";
-import { useMainViewLeader, useMainViewStore } from "../../utils/side-column.js";
+import { useMainViewLeader, useMainViewStore, useSideColumnStore } from "../../utils/side-column.js";
 import { GalleryIcon, SideColumnIcon } from "../library/library-icons.js";
 import { usePreviewSheetHistoryEntry } from "../quest-preview-sheet-history.js";
 import { SplitHandle, useSplitWidth } from "../SplitHandle.js";
 import { PhoneSheetFrame } from "./PhoneSheetFrame.js";
 import { SideColumn } from "./SideColumn.js";
+
+/** Whether this page load checked if the column starts empty (`SideColumnDock`). */
+let emptyChecked = false;
+
+/** For tests: check again on the next mount. */
+export function resetSideColumnDockForTest(): void {
+  emptyChecked = false;
+}
 
 /** The narrowest the main view gets beside the side column: room for its composer and a message. */
 export const MAIN_VIEW_MIN_WIDTH = 420;
@@ -35,9 +44,15 @@ function useParentWidth(ref: RefObject<HTMLElement | null>, active: boolean): nu
 /**
  * The side column beside the main view on desktop: the column with a draggable divider, or the slim
  * rail when collapsed. One for the whole app (App renders it beside every conversation), so what is
- * in it stays when the main view switches session.
+ * in it stays when the main view switches session. With nothing in it when the app loads, it starts
+ * collapsed: an empty pane would only take room; putting something there opens it.
  */
 export function SideColumnDock() {
+  useLayoutEffect(() => {
+    if (emptyChecked) return;
+    emptyChecked = true;
+    if (useSideColumnStore.getState().items.length === 0) useSideColumnOpenState.setState({ open: false });
+  }, []);
   const open = useSideColumnOpen();
   const sessionId = useMainViewStore((state) => state.sessionId);
   const threadKey = useMainViewStore((state) => state.threadKey) ?? "main";
@@ -189,5 +204,3 @@ function usePhoneTop(ref: RefObject<HTMLElement | null> | undefined, active: boo
   }, [active, ref, zoom]);
   return top;
 }
-
-function noop() {}

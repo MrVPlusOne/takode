@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { RouteContext } from "./context.js";
@@ -95,6 +95,8 @@ async function setup(leaderThreadStatuses?: Record<string, LeaderThreadStatus>) 
               messageHistory: [
                 { type: "user_message", id: "u-main", content: "status?", timestamp: 1 },
                 { type: "user_message", id: "u-q1", content: "launch", timestamp: 2, threadKey: "q-1", questId: "q-1" },
+                // Written in a Library topic's conversation, before topics were retired.
+                { type: "user_message", id: "u-t", content: "old", timestamp: 3, threadKey: "topic:aaaaaaaa" },
               ],
               notifications: [
                 { id: "n1", category: "needs-input", summary: "Which context lengths?", threadKey: "q-2", done: false },
@@ -188,6 +190,40 @@ describe("leader thread routes", () => {
 
   // The assistant joins a new thread onto the earlier conversation it continues; the user's Undo
   // makes it a thread of its own again, and the leader hears of it.
+  it("names a retired topic an old address points at, and says whether anything was written in it", async () => {
+    // The browser shows such an address read-only, or goes Home when nothing was written there.
+    const topic = (id: string, name: string) => ({
+      id,
+      space: "Acme",
+      name,
+      nameSource: "agent",
+      aliases: [],
+      createdAt: 1,
+      updatedAt: 1,
+      page: null,
+      events: [],
+    });
+    await writeFile(
+      join(root, "topics.json"),
+      JSON.stringify({
+        version: 1,
+        topics: {
+          "aaaaaaaa-0000": topic("aaaaaaaa-0000", "Library and topic pages"),
+          "bbbbbbbb-0000": topic("bbbbbbbb-0000", "Never written in"),
+        },
+        questTopics: {},
+        cursors: {},
+      }),
+    );
+    const { app, store } = await setup();
+    const thread = store.startThread({ space: "Acme", name: "A thread", leaderId: "leader" });
+    const ask = (key: string) => app.request(`/topics/retired?leader=leader&key=${encodeURIComponent(key)}`);
+    expect(await (await ask("topic:aaaaaaaa")).json()).toEqual({ name: "Library and topic pages", messages: true });
+    expect(await (await ask("topic:bbbbbbbb")).json()).toEqual({ name: "Never written in", messages: false });
+    expect((await ask(thread.key)).status).toBe(404);
+    expect((await ask("topic:cccccccc")).status).toBe(404);
+  });
+
   it("lets the user undo a join", async () => {
     const { store, ctx, unjoined, send } = await setup();
     const earlier = store.startThread({ space: "Acme", name: "Composer sits low", leaderId: "leader" });

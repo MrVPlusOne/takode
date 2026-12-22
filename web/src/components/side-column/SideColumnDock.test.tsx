@@ -15,8 +15,13 @@ vi.mock("./SideColumn.js", () => ({
 import { useStore } from "../../store.js";
 import { useLibraryNav } from "../../utils/library-nav.js";
 import { setSideSheetOpen, useSideColumnOpenState } from "../../utils/side-column-open.js";
-import { showMainView } from "../../utils/side-column.js";
-import { MAIN_VIEW_MIN_WIDTH, SideColumnDock, SideColumnPhoneSheet } from "./SideColumnDock.js";
+import { openInSide, showMainView, useSideColumnStore } from "../../utils/side-column.js";
+import {
+  MAIN_VIEW_MIN_WIDTH,
+  resetSideColumnDockForTest,
+  SideColumnDock,
+  SideColumnPhoneSheet,
+} from "./SideColumnDock.js";
 
 /**
  * Where the side column sits: beside the conversation on desktop, collapsible to a slim rail, with
@@ -25,6 +30,8 @@ import { MAIN_VIEW_MIN_WIDTH, SideColumnDock, SideColumnPhoneSheet } from "./Sid
  */
 
 afterEach(() => {
+  resetSideColumnDockForTest();
+  useSideColumnStore.setState({ items: [], tab: undefined, focus: undefined, focusAt: undefined });
   vi.restoreAllMocks();
   localStorage.clear();
   useSideColumnOpenState.setState({ open: true, sheet: false });
@@ -39,9 +46,12 @@ function leaderOnScreen() {
 }
 
 describe("SideColumnDock", () => {
-  it("is part of the desktop layout: open by default, collapsing to a rail and back", async () => {
+  it("starts collapsed when empty, opens when something is put there, and collapses to a rail and back", async () => {
+    // An empty open column only took room beside the conversation.
     const shown = leaderOnScreen();
     render(<SideColumnDock />);
+    expect(await screen.findByTestId("side-column-rail")).toBeInTheDocument();
+    act(() => void openInSide({ kind: "quest", questId: "q-1" }));
     expect(await screen.findByTestId("side-column-panel")).toBeInTheDocument();
     expect(screen.getByTestId("mock-side-column")).toHaveTextContent("l1");
     act(() => useSideColumnOpenState.setState({ open: false }));
@@ -62,12 +72,21 @@ describe("SideColumnDock", () => {
     shown();
   });
 
+  it("starts open when the column holds something", async () => {
+    useSideColumnStore.setState({ items: [{ id: "a", kind: "quest", questId: "q-1" }] });
+    const shown = leaderOnScreen();
+    render(<SideColumnDock />);
+    expect(await screen.findByTestId("side-column-panel")).toBeInTheDocument();
+    shown();
+  });
+
   it("can take the row beside the sessions panel, less the main view's minimum", async () => {
     // Jiayi (Nov 3): the divider stopped at 820 px, about 40% of a wide window. Now only the main
     // view's minimum (MAIN_VIEW_MIN_WIDTH) limits it: a 1600 px window with a 260 px sessions panel
     // leaves a 1340 px row, so the column can be 920 px.
     vi.stubGlobal("innerWidth", 1600);
     localStorage.setItem("cc-split-widths", JSON.stringify({ "topic-panel": 0.9 }));
+    useSideColumnStore.setState({ items: [{ id: "a", kind: "quest", questId: "q-1" }] });
     const shown = leaderOnScreen();
     const row = document.body.appendChild(document.createElement("div"));
     Object.defineProperty(row, "clientWidth", { value: 1340 });

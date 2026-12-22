@@ -457,9 +457,7 @@ describe("handoff to a key that names no thread", () => {
           : handle === "aa11bb22"
             ? { id: "aa11bb22-0000", name: "Relay" }
             : null,
-      questsOf: () => [],
       handlesOf: () => [],
-      topicOfQuest: () => null,
       listThreads: () => [{ id: "6fd2c4bb-0000", name: "Relay testing" }],
     });
     const { session, handoff } = fixture();
@@ -490,9 +488,7 @@ describe("handoff to a key that names no thread", () => {
     rememberThreadNumbers([[12, "6fd2c4bb"]]);
     setTopicViewSource({
       topicOf: (handle) => (handle === "6fd2c4bb" ? { id: "6fd2c4bb-0000", name: "Relay testing", thread: {} } : null),
-      questsOf: () => [],
       handlesOf: () => [],
-      topicOfQuest: () => null,
       listThreads: () => [{ id: "6fd2c4bb-0000", name: "Relay testing" }],
     });
     try {
@@ -526,9 +522,7 @@ describe("handoff from a side chat", () => {
     } as never);
     setTopicViewSource({
       topicOf: (handle) => (handle === "aaaa0001" ? { id: "aaaa0001-0000", name: "Slides", thread: {} } : null),
-      questsOf: () => [],
       handlesOf: () => [],
-      topicOfQuest: () => null,
     });
     const earlier = { ...prompt("leader-reply", "Looking at the slides first."), threadKey: chatKey };
     const request = { ...human("u1"), threadKey: chatKey };

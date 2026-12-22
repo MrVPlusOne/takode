@@ -71,9 +71,7 @@ describe("takode send thread routes", () => {
     setTopicViewSource({
       topicOf: (handle) =>
         handle === "5d1e7a20" ? { id: "5d1e7a20-0000", name: "Slack updates", thread: { quest: "q-12" } } : null,
-      questsOf: () => [],
       handlesOf: () => [],
-      topicOfQuest: () => null,
     });
     const { send } = createTestApp({ isOrchestrator: true });
     const result = await send({ content: "a data point", threadKey: "t-17" });

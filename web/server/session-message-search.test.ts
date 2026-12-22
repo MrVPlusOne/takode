@@ -198,9 +198,7 @@ describe("searchSessionMessages", () => {
           : handle === "4e5f6a7b"
             ? { id: "4e5f6a7b", name: "Chat feed" }
             : null,
-      questsOf: () => [],
       handlesOf: () => [],
-      topicOfQuest: () => null,
     });
     try {
       const response = searchSessionMessages({

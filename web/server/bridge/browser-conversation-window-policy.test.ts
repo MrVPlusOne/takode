@@ -103,15 +103,12 @@ describe("bounded browser conversation delivery", () => {
   const topicSource = () =>
     setTopicViewSource({
       topicOf: (handle) => (handle === "aaaaaaaa" ? { id: TOPIC_ID, name: "Relay" } : null),
-      questsOf: (topicId) => (topicId === TOPIC_ID ? ["q-3", "q-12"] : []),
       handlesOf: (topicId) => (topicId === TOPIC_ID ? ["aaaaaaaa"] : []),
-      topicOfQuest: (questId) => (["q-3", "q-12"].includes(questId) ? TOPIC_ID : null),
     });
 
-  it("delivers a topic conversation the live work of its quests, unrouted turn activity included", () => {
-    // A topic view used to match live events only by its own key, so it showed nothing of a
-    // running turn until the turn ended and the window was refreshed. Now every live message is
-    // stamped with the views it belongs to, by the same rule that decides delivery.
+  it("keeps a retired topic's conversation to its own messages, not the live work of its old quests", () => {
+    // Topics are retired: their old conversations show only what was written in them, read-only;
+    // the quests once filed under them are conversations of their own.
     topicSource();
     try {
       const socketData = threadSocket(topicViewKey(TOPIC_ID));
@@ -129,10 +126,10 @@ describe("bounded browser conversation delivery", () => {
         threadKey: "q-99",
         timestamp: 1,
       } as unknown as BrowserIncomingMessage;
-      expect(shouldDeliverBrowserEventToSocket(session, routed, socketData)).toBe(true);
-      expect(shouldDeliverBrowserEventToSocket(session, unrouted, socketData)).toBe(true);
+      expect(shouldDeliverBrowserEventToSocket(session, routed, socketData)).toBe(false);
+      expect(shouldDeliverBrowserEventToSocket(session, unrouted, socketData)).toBe(false);
       expect(shouldDeliverBrowserEventToSocket(session, other, socketData)).toBe(false);
-      expect(messageViewKeys(session, routed)).toEqual(["q-3", "topic:aaaaaaaa"]);
+      expect(messageViewKeys(session, routed)).toEqual(["q-3"]);
       expect(messageViewKeys(session, other)).toEqual(["q-99"]);
     } finally {
       setTopicViewSource(null);

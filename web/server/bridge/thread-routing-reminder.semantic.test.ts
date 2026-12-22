@@ -141,9 +141,7 @@ describe("leader output to a topic thread no topic has", () => {
     // enforcement: the output is kept, and the leader is told where it went and what it may have meant.
     setTopicViewSource({
       topicOf: (handle) => (handle === "6fd2c4bb" ? { id: "6fd2c4bb-0000", name: "Relay testing", thread: {} } : null),
-      questsOf: () => [],
       handlesOf: () => [],
-      topicOfQuest: () => null,
       listThreads: () => [{ id: "6fd2c4bb-0000", name: "Relay testing" }],
     });
     const reminder = buildThreadRoutingReminderForCompletedTurn(turn("topic:6fd2c4bc"));

@@ -30,9 +30,7 @@ afterEach(() => {
 function source() {
   setTopicViewSource({
     topicOf: (handle) => [...THREADS, TOPIC].find((topic) => topic.id.startsWith(handle)) ?? null,
-    questsOf: () => [],
     handlesOf: () => [],
-    topicOfQuest: () => null,
     listThreads: () => THREADS,
   });
 }
@@ -89,9 +87,7 @@ describe("threads that became part of another conversation", () => {
   function joinedSource() {
     setTopicViewSource({
       topicOf: (handle) => [HANDED_OFF, JOINED].find((topic) => topic.id.startsWith(handle)) ?? null,
-      questsOf: () => [],
       handlesOf: () => [],
-      topicOfQuest: () => null,
       threadsOfQuest: (questId) => (questId === "q-40" ? ["5d1e7a20"] : []),
       threadsJoinedInto: (threadId) => (threadId === "5d1e7a20" ? ["5b6c7d8e"] : []),
     });

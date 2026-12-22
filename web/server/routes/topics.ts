@@ -1,6 +1,7 @@
 import { unjoinThread } from "../thread-join.js";
 import { questHomeLine, threadHomeLines, withNewerWaiting, type HomeLine } from "../home-lines.js";
-import { topicHandle } from "../../shared/topic-thread-key.js";
+import { topicHandle, topicIdOfViewKey } from "../../shared/topic-thread-key.js";
+import { leaderMessageThreadKey } from "../../shared/leader-thread-response-routing.js";
 import { Hono, type Context } from "hono";
 import { listQuests } from "../quest-store.js";
 import { TopicStoreError } from "../topic-store.js";
@@ -140,6 +141,29 @@ export function createTopicRoutes(ctx: RouteContext, service: () => TopicService
         if (line) lines[key] = line;
       }
       return { lines };
+    }),
+  );
+
+  /**
+   * A retired Library topic an old address names (`key`, `topic:<handle>`): its name, and whether the
+   * leader's conversation holds messages written in it, which the browser shows read-only. 404 for a
+   * thread or an unknown key.
+   */
+  api.get("/topics/retired", (c) =>
+    run(c, (svc) => {
+      const leaderId = leaderFor(svc, c);
+      const handle = topicIdOfViewKey(c.req.query("key") ?? "");
+      const topic = handle ? svc.store.resolveHandle(handle) : undefined;
+      if (!leaderId || !topic || topic.thread) throw new TopicStoreError("Not a retired topic.", 404);
+      const handles = new Set(svc.store.handlesOf(topic.id));
+      const history = ctx.wsBridge.getSession(leaderId)?.messageHistory ?? [];
+      const messages = history.some((message) => {
+        const written = topicIdOfViewKey(
+          leaderMessageThreadKey(message as Parameters<typeof leaderMessageThreadKey>[0]),
+        );
+        return !!written && handles.has(topicHandle(written));
+      });
+      return { name: topic.name, messages };
     }),
   );
 

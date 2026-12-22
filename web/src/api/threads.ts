@@ -43,6 +43,14 @@ export const threadApi = {
   /** Undoes the assistant's join of a thread onto an earlier conversation: it is its own thread again. */
   unjoinThread: (leader: string, thread: string) =>
     request<{ thread: ThreadSummary }>("/topics/threads/unjoin", { method: "POST", body: { leader, thread } }),
+  /**
+   * A retired Library topic an old address names: its name, and whether messages were written in it.
+   * Fails (404) for a thread or an unknown key.
+   */
+  retiredTopic: (leader: string, key: string) =>
+    request<{ name: string; messages: boolean }>(
+      `/topics/retired?leader=${encodeURIComponent(leader)}&key=${encodeURIComponent(key)}`,
+    ),
   /** Removes a thread whose first message never arrived. */
   removeThread: (id: string) =>
     request<{ ok: true }>(`/topics/threads/${encodeURIComponent(id)}`, { method: "DELETE" }),

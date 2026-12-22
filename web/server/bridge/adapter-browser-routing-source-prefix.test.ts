@@ -21,17 +21,13 @@ describe("user message source tag", () => {
   const leader = () => ({ id: "leader" }) as never;
   const info = () => ({ isOrchestrator: true }) as never;
 
-  it("names a topic thread's topic and quests", () => {
+  it("names a retired topic's old conversation as retired", () => {
     setTopicViewSource({
       topicOf: (handle) => (handle === "8df94bcb" ? { id: "8df94bcb-8daf-4026", name: "Daily briefing" } : null),
-      questsOf: (id) => (id === "8df94bcb-8daf-4026" ? ["q-3", "q-12", "q-9"] : []),
       handlesOf: () => [],
-      topicOfQuest: () => null,
     });
     const prefix = buildAdapterUserMessageSourcePrefix(leader(), 0, info, undefined, "hi", "topic:8df94bcb", "u7");
-    expect(prefix).toMatch(
-      /\[User .* id:u7\] \[thread:topic:8df94bcb\] \[topic: "Daily briefing"; quests: q-12, q-9, q-3\] $/,
-    );
+    expect(prefix).toMatch(/\[User .* id:u7\] \[thread:topic:8df94bcb\] \[retired topic: "Daily briefing"\] $/);
   });
 
   it("names a thread the user started as theirs, with where it started, and no longer the topic it was filed under", () => {
@@ -40,13 +36,11 @@ describe("user message source tag", () => {
         handle === "55badbba"
           ? { id: "55badbba-1111", name: "Quick question: how do…", thread: { startedFrom: "q-12" } }
           : handle === "66cafe00"
-            ? { id: "66cafe00-2222", name: "Draft collapse bug", thread: { topicId: "77aa7700-3333" } }
+            ? { id: "66cafe00-2222", name: "Draft collapse bug", thread: {} }
             : handle === "77aa7700"
               ? { id: "77aa7700-3333", name: "Library and topics" }
               : null,
-      questsOf: () => [],
       handlesOf: () => [],
-      topicOfQuest: () => null,
     });
     expect(buildAdapterUserMessageSourcePrefix(leader(), 0, info, undefined, "hi", "topic:55badbba", "u1")).toMatch(
       /\[thread:topic:55badbba\] \[user thread: "Quick question: how do…"; started from q-12\] $/,
@@ -62,9 +56,7 @@ describe("user message source tag", () => {
     setTopicViewSource({
       topicOf: (handle) =>
         handle === "55badbba" ? { id: "55badbba-1111", name: "Quick question: how do…", thread: {} } : null,
-      questsOf: () => [],
       handlesOf: () => [],
-      topicOfQuest: () => null,
     });
     const prefix = buildAdapterUserMessageSourcePrefix(leader(), 0, info, undefined, "hi", "topic:55badbba", "u1");
     expect(prefix).toMatch(/\[user thread: "Quick question: how do…"\] $/);
@@ -77,9 +69,7 @@ describe("user message source tag", () => {
     setTopicViewSource({
       topicOf: (handle) =>
         handle === "88beef00" ? { id: "88beef00-4444", name: "Faster eval sweeps", thread: { byLeader: true } } : null,
-      questsOf: () => [],
       handlesOf: () => [],
-      topicOfQuest: () => null,
     });
     expect(buildAdapterUserMessageSourcePrefix(leader(), 0, info, undefined, "yes", "topic:88beef00", "u3")).toMatch(
       /\[user thread: "Faster eval sweeps"; you opened it\] $/,
@@ -100,9 +90,7 @@ describe("user message source tag", () => {
               },
             }
           : null,
-      questsOf: () => [],
       handlesOf: () => [],
-      topicOfQuest: () => null,
     });
     expect(buildAdapterUserMessageSourcePrefix(leader(), 0, info, undefined, "why?", "topic:99feed00", "u4")).toMatch(
       /\[user thread: "The Rocq proof eval, explained"; about \[The Rocq proof eval, explained\]\(artifact:c0a3178d\); started from q-12\] $/,
@@ -124,9 +112,7 @@ describe("user message source tag", () => {
               thread: { startedFrom: "topic:66cafe00" },
             }
           : null,
-      questsOf: () => [],
       handlesOf: () => [],
-      topicOfQuest: () => null,
     });
     expect(buildAdapterUserMessageSourcePrefix(leader(), 0, info, undefined, "hi", "topic:55badbba", "u1")).toMatch(
       /\[thread:t-17\] \[user thread: "Quick question: how do…"; started from t-4\] $/,

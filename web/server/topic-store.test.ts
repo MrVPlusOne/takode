@@ -156,6 +156,6 @@ describe("leader threads", () => {
     expect(saved.questTopics).toEqual({ "q-2": topic.id });
     expect(saved.enabledLeaders).toEqual({ lead: { enabledAt: NOW - 2000 } });
     expect(saved.changes).toEqual([{ id: "c1", text: "Renamed" }]);
-    expect(store.topicOfQuest("q-2")?.name).toBe("T7 run");
+    expect(store.resolveHandle("aaaaaaaa")?.name).toBe("T7 run");
   });
 });

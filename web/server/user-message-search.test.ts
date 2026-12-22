@@ -131,9 +131,7 @@ describe("searchUserMessages", () => {
           : handle === "bbbb0002"
             ? { id: "bbbb0002", name: "Follow-up", thread: { joinedInto: "topic:aaaa0001" } }
             : null,
-      questsOf: () => [],
       handlesOf: () => [],
-      topicOfQuest: () => null,
     });
     try {
       const leader = source(

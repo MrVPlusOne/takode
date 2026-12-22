@@ -1,4 +1,5 @@
 import { isTopicViewKey } from "../../shared/topic-thread-key.js";
+import { isRetiredTopicKey } from "./retired-topics.js";
 import { MAIN_THREAD_KEY, normalizeThreadKey } from "./thread-projection.js";
 import { scopedGetItem, scopedSetItem } from "./scoped-storage.js";
 
@@ -199,7 +200,8 @@ export function readDisplayedLeaderThreadKey(sessionId: string): string | null {
 
 export function persistLeaderSelectedThreadKey(sessionId: string, threadKey: string): void {
   const selectedThreadKey = normalizeRestorableThreadKey(threadKey);
-  if (!selectedThreadKey) return;
+  // A retired topic's old conversation is read where an address opens it, never reopened by itself.
+  if (!selectedThreadKey || isRetiredTopicKey(sessionId, selectedThreadKey)) return;
   writeLeaderSessionViewState(sessionId, {
     ...(readLeaderSessionViewState(sessionId) ?? emptyLeaderSessionViewState()),
     selectedThreadKey,

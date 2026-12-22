@@ -56,7 +56,6 @@ export async function startLibraryTopics(input: {
           ? {
               thread: {
                 ...(topic.thread.startedFrom ? { startedFrom: topic.thread.startedFrom } : {}),
-                ...(topic.thread.topicId ? { topicId: topic.thread.topicId } : {}),
                 ...(topic.thread.quest ? { quest: topic.thread.quest } : {}),
                 ...(topic.thread.joinedInto ? { joinedInto: topic.thread.joinedInto } : {}),
                 ...(topic.thread.startedBy === "leader" ? { byLeader: true } : {}),
@@ -66,15 +65,11 @@ export async function startLibraryTopics(input: {
           : {}),
       };
     },
-    questsOf: (topicId) => (service.store.loaded ? service.store.questsOf(topicId) : []),
     handlesOf: (topicId) => (service.store.loaded ? service.store.handlesOf(topicId) : []),
-    threadsUnder: (topicId) =>
-      service.store.loaded ? service.store.threadsUnder(topicId).map((thread) => topicHandle(thread.id)) : [],
     threadsJoinedInto: (threadId) =>
       service.store.loaded ? service.store.threadsJoinedInto(threadId).map((thread) => topicHandle(thread.id)) : [],
     threadsOfQuest: (questId) =>
       service.store.loaded ? service.store.threadsOfQuest(questId).map((thread) => topicHandle(thread.id)) : [],
-    topicOfQuest: (questId) => (service.store.loaded ? (service.store.topicOfQuest(questId)?.id ?? null) : null),
     listThreads: () => (service.store.loaded ? service.store.allThreads() : []),
   });
   addSessionSaveListener((sessionId) => service.sessionSaved(sessionId));

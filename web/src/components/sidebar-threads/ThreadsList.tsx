@@ -385,7 +385,11 @@ export const HOME_LIST_CLASS =
 /** A Home's first line when no lane's name leads the list: its switch and actions at the right. */
 function ListHeader({ end }: { end: ReactNode }) {
   return (
-    <div className="flex min-h-7 items-center justify-end gap-1.5 px-2 pb-1" data-testid="home-list-header">
+    // With nothing in it (a phone, a clean checkout), no blank strip.
+    <div
+      className="flex min-h-7 items-center justify-end gap-1.5 px-2 pb-1 empty:hidden"
+      data-testid="home-list-header"
+    >
       {end}
     </div>
   );

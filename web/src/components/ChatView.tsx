@@ -6,6 +6,8 @@ import { SideColumnPhoneSheet } from "./side-column/SideColumnDock.js";
 import { lastThreadShownOf, openInSide, showMainView } from "../utils/side-column.js";
 import { useSideSheetOpen } from "../utils/side-column-open.js";
 import { loadLeaderNamesOnce, useKnownThreadOfKey } from "../utils/leader-threads.js";
+import { useRetiredTopic } from "../utils/retired-topics.js";
+import { RetiredTopicStrip } from "./ThreadStrip.js";
 import { useReadyThreadDestination } from "../utils/ready-thread-destination.js";
 import { ChatFocusMark } from "./ChatFocusMark.js";
 import { chatFocusHandlers, focusChat, MAIN_CHAT, useChatFocused, useChatFocusMarked } from "../utils/chat-focus.js";
@@ -570,6 +572,16 @@ export function ChatView({
   useEffect(() => {
     if (topicKeyOnScreen) loadLeaderNamesOnce(sessionId);
   }, [topicKeyOnScreen, sessionId]);
+  // An old address of a retired Library topic (a link, a search result, history): its own messages,
+  // read-only, when the address named it; Home when it has none or it was only reopened from before.
+  const retiredTopic = useRetiredTopic(sessionId, selectedThreadKey, topicKeyOnScreen && !selectedThread);
+  const addressedByRoute = normalizeThreadKey(routeThreadKey ?? "") === normalizeThreadKey(selectedThreadKey);
+  useEffect(() => {
+    if (!retiredTopic) return;
+    persistLeaderSelectedThreadKey(sessionId, MAIN_THREAD_KEY);
+    if (retiredTopic.messages && addressedByRoute) return;
+    navigateToSessionThread(sessionId, MAIN_THREAD_KEY, true, sessionId, { preserveMainThreadRoute: true });
+  }, [retiredTopic, addressedByRoute, sessionId]);
   // A thread that became a quest's thread, or that the assistant joined onto an earlier one, is that
   // conversation now: its address opens it (also when the join happens while it is on screen).
   const selectedThreadDestination = useReadyThreadDestination(
@@ -1105,6 +1117,7 @@ export function ChatView({
               <div className="flex min-h-0 flex-1 flex-col">
                 <div className="flex min-h-0 flex-1">
                   <div className="flex min-w-0 flex-1 flex-col">
+                    {!preview && !phoneSideSheetOpen && retiredTopic && <RetiredTopicStrip name={retiredTopic.name} />}
                     {!preview && !phoneSideSheetOpen && selectedThread && (
                       <div ref={questStripRef} className="contents">
                         <ThreadStrip thread={selectedThread} onMoveToSide={moveSelectedToSide} />
@@ -1270,7 +1283,7 @@ export function ChatView({
 
             {/* Composer (a leader's home has its own, which starts a thread) */}
             {!preview && leaderLog && <NewThreadComposer leaderId={sessionId} />}
-            {!preview && !homePage && !leaderLog && (
+            {!preview && !homePage && !leaderLog && !retiredTopic && (
               <Composer
                 sessionId={sessionId}
                 threadKey={composerThreadKey}

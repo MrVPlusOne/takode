@@ -58,3 +58,23 @@ export function ThreadStrip({ thread, onMoveToSide }: { thread: ThreadSummary; o
     </div>
   );
 }
+
+/**
+ * Above a retired Library topic's old conversation, opened from an old address: its name, and that
+ * it is kept to read. It has no message box; new work starts as a thread from Home.
+ */
+export function RetiredTopicStrip({ name }: { name: string }) {
+  return (
+    <div
+      className="flex min-h-8 shrink-0 min-w-0 flex-wrap items-baseline gap-x-2 border-b border-cc-border/80 bg-cc-bg/95 px-2.5 py-1 text-xs sm:px-3"
+      data-testid="retired-topic-strip"
+    >
+      <span className="min-w-0 truncate text-[13px] font-medium text-cc-fg" title={name}>
+        {name}
+      </span>
+      <span className="text-[12px] text-cc-muted">
+        Topics are retired: this is what was written in this one, kept to read. Start a new thread from Home.
+      </span>
+    </div>
+  );
+}

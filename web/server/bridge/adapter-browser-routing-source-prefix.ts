@@ -108,14 +108,12 @@ function sideQuestEndedTag(
 }
 
 /**
- * For a message written in a topic's thread: `[topic: "<name>"; quests: q-12, q-9, …] ` after its
- * `[thread:t-N]` tag. The user wrote to the topic, not to a quest; the leader answers in
- * the topic's thread or hands the message off to one of its quests.
+ * For a message written in a thread: `[user thread: "<name>"; …] ` after its `[thread:t-N]` tag, or
+ * for a retired Library topic's old conversation `[retired topic: "<name>"] `.
  */
 function topicTag(threadKey: string | undefined): string {
   const topic = topicOfViewForLeader(threadKey);
   if (!topic) return "";
-  const quests = [...topic.questIds, ...(topic.more ? [`${topic.more} more`] : [])].join(", ");
   // A thread the user started (New thread) is not a topic: the leader starts quests from it. The
   // assistant names it (Nov 1; leaders used to, prompted by this tag).
   if (topic.thread) {
@@ -127,5 +125,5 @@ function topicTag(threadKey: string | undefined): string {
       : "";
     return `[user thread: "${topic.name}"${opened}${artifact}${from}] `;
   }
-  return `[topic: "${topic.name}"${quests ? `; quests: ${quests}` : ""}] `;
+  return `[retired topic: "${topic.name}"] `;
 }

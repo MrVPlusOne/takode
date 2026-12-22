@@ -246,7 +246,7 @@ export function OpenInSideModifierSetting({
         <option value="alt">{mac ? "Option-click" : "Alt-click"}</option>
       </select>
       <p className="mt-1.5 text-xs text-cc-muted">
-        Clicking a quest, topic, artifact or report with this key held opens it in the other column: from the main view
+        Clicking a quest, thread, artifact or report with this key held opens it in the other column: from the main view
         in the leader's side column, from a side chat in the main view. On Move to the side column or Open in the main
         view, it keeps the chat in both columns. {mac ? "⌘-click" : "Ctrl-click"} on an artifact opens it in a window of
         its own.

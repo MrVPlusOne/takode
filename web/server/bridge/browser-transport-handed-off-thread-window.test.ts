@@ -20,9 +20,7 @@ describe("quest thread windows", () => {
     setTopicViewSource({
       topicOf: (handle) =>
         handle === "5d1e7a20" ? { id: "5d1e7a20-0000", name: "Slack updates", thread: { quest: "q-40" } } : null,
-      questsOf: () => [],
       handlesOf: () => [],
-      topicOfQuest: () => null,
       threadsOfQuest: (questId) => (questId === "q-40" ? ["5d1e7a20"] : []),
     });
     const messageHistory = [

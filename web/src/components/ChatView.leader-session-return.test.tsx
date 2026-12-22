@@ -244,6 +244,7 @@ vi.mock("./session-participant-status.js", () => ({ useParticipantSessionStatusD
 import { ChatView } from "./ChatView.js";
 import { threadApi } from "../api/threads.js";
 import { resetLeaderThreadsForTest } from "../utils/leader-threads.js";
+import { resetRetiredTopicsForTest } from "../utils/retired-topics.js";
 import { useSideColumnStore } from "../utils/side-column.js";
 import { getViewHistory } from "../utils/view-history.js";
 
@@ -281,6 +282,7 @@ beforeEach(() => {
   // Threads are module state: a leader whose threads an earlier test loaded would keep them.
   vi.restoreAllMocks();
   resetLeaderThreadsForTest();
+  resetRetiredTopicsForTest();
   mockState = createMockState();
   installChatViewLeaderProjection(mockState, LEADER_SESSION_ID, [QUEST_ID]);
   installChatViewLeaderProjection(mockState, OTHER_SESSION_ID, []);
@@ -436,17 +438,29 @@ describe("ChatView passive leader-session returns", () => {
 });
 
 describe("ChatView quest strips and old topic addresses", () => {
-  it("opens the address of a Library topic's old conversation as a conversation, with nothing beside", async () => {
+  it("shows a retired topic's old conversation read-only under its name, and never as the thread to reopen", async () => {
     // Topics are retired: a link or history entry naming a topic's conversation (`topic:<handle>` of
-    // a topic, not a thread) opens that conversation like a thread's, and no topic page.
+    // a topic, not a thread) shows only what was written there, named and with no message box.
     mockLeaderThreads();
+    vi.spyOn(threadApi, "retiredTopic").mockResolvedValue({ name: "Library and topic pages", messages: true });
     useSideColumnStore.setState({ items: [], focus: undefined, focusAt: undefined });
     navigate(`#/session/${LEADER_SESSION_ID}?thread=${topicViewKey("t1")}`);
     render(<RouteAwareChatView />);
-    await waitFor(() =>
-      expect(screen.getByTestId("message-feed")).toHaveAttribute("data-thread-key", topicViewKey("t1")),
-    );
+    await waitFor(() => expect(screen.getByTestId("retired-topic-strip")).toHaveTextContent("Library and topic pages"));
+    expect(screen.getByTestId("message-feed")).toHaveAttribute("data-thread-key", topicViewKey("t1"));
+    expect(screen.queryByTestId("composer")).toBeNull();
     expect(useSideColumnStore.getState().items).toEqual([]);
+    // Opening the leader later goes to Home, not back to the old topic.
+    expect(readLeaderSelectedThreadKey(LEADER_SESSION_ID)).toBe("main");
+  });
+
+  it("goes Home for a retired topic's address when nothing was written in it", async () => {
+    mockLeaderThreads();
+    vi.spyOn(threadApi, "retiredTopic").mockResolvedValue({ name: "Empty topic", messages: false });
+    navigate(`#/session/${LEADER_SESSION_ID}?thread=${topicViewKey("t2")}`);
+    render(<RouteAwareChatView />);
+    await waitFor(() => expect(screen.getByTestId("message-feed")).toHaveAttribute("data-home", "true"));
+    expect(screen.queryByTestId("retired-topic-strip")).toBeNull();
   });
 
   it("keeps a quest's strip to its name and actions, its state in the feed's chips", async () => {

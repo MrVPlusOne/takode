@@ -44,8 +44,6 @@ interface StoredThread {
   startedFrom?: string;
   /** The Library artifact it is about, when started from that artifact's view. */
   artifact?: ThreadArtifact;
-  /** The topic it is filed under. */
-  topicId?: string;
   settledAt?: number;
   /** When a message was last written in it (its own events are not kept). */
   lastMessageAt?: number;
@@ -216,17 +214,6 @@ export class TopicStore {
   }
 
   // ─── Threads (and the topics quests were once filed under) ────────────────
-
-  topicOfQuest(questId: string): StoredTopic | undefined {
-    const id = this.s().questTopics[questId];
-    return id ? this.live(id) : undefined;
-  }
-
-  questsOf(topicId: string): string[] {
-    return Object.entries(this.s().questTopics)
-      .filter(([, id]) => id === topicId)
-      .map(([questId]) => questId);
-  }
 
   /**
    * Gives every thread without one its number (`t-N`), in the order threads started, after the
@@ -506,14 +493,6 @@ export class TopicStore {
     return this.threadSummary(thread);
   }
 
-  /** The threads filed under a topic. */
-  threadsUnder(topicId: string): StoredTopic[] {
-    return Object.values(this.s().topics).filter(
-      (topic) =>
-        topic.thread?.topicId === topicId && !topic.mergedInto && !topic.thread.quest && !topic.thread.joinedInto,
-    );
-  }
-
   private threadSummary(topic: StoredTopic): ThreadSummary {
     const thread = topic.thread!;
     return {
@@ -633,12 +612,6 @@ export class TopicStore {
     // A merged topic's quests and links lead to the topic it went into.
     for (let hops = 0; topic?.mergedInto && hops < 10; hops += 1) topic = this.s().topics[topic.mergedInto];
     return topic && !topic.mergedInto ? topic : undefined;
-  }
-
-  private require(id: string): StoredTopic {
-    const topic = this.live(id);
-    if (!topic) throw new TopicStoreError("Topic not found.", 404);
-    return topic;
   }
 
   private s(): TopicState {

@@ -68,6 +68,9 @@ import { ContextMenu, type ContextMenuItem } from "../ContextMenu.js";
 import { InlineThreadUpdate } from "../ThreadUpdate.js";
 import { useThreadNews } from "../home/HomeExtras.js";
 
+/** How recently an item was opened for the column, mounting with it, to still take the focus. */
+const JUST_OPENED_MS = 1000;
+
 /** Folded pages that stay mounted (hidden), so going back to one keeps its place. */
 const KEPT_MOUNTED = 3;
 
@@ -104,8 +107,9 @@ export function SideColumn({
   const isShown = (id: string) => isOpen(id) && tabOfId.get(id) === tab;
   // Opening an item folds the others of its tab (`unfoldSideItem`).
   const toggle = (id: string) => (isOpen(id) ? folds.toggle(sideFoldId(id)) : unfoldSideItem(id));
-  // Opening a conversation beside the main view focuses it, as opening a window does.
-  const shownFocus = useRef(focusAt);
+  // Opening a conversation beside the main view focuses it, as opening a window does. What was
+  // opened before the column mounted isn't, unless just now: opening it is what expanded the column.
+  const shownFocus = useRef(focusAt !== undefined && Date.now() - focusAt < JUST_OPENED_MS ? undefined : focusAt);
   useEffect(() => {
     if (!focus || focusAt === shownFocus.current) return;
     shownFocus.current = focusAt;

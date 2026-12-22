@@ -1178,9 +1178,7 @@ describe("session notification status metadata", () => {
     setTopicViewSource({
       topicOf: (handle) =>
         handle === "55badbba" ? { id: "55badbba-1111", name: "Prod memory", thread: { startedFrom: "q-1" } } : null,
-      questsOf: () => [],
       handlesOf: () => [],
-      topicOfQuest: () => null,
     });
     try {
       const session = makeSession({ state: { isOrchestrator: true } });
