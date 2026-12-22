@@ -49,7 +49,7 @@ export async function fetchSessionMetadataMap(
 ): Promise<Map<string, SessionMetadata>> {
   if (!companionPort || sessionIds.size === 0) return new Map();
   try {
-    const res = await fetch(`http://localhost:${companionPort}/api/sessions/_labels`, {
+    const res = await fetch(`http://127.0.0.1:${companionPort}/api/sessions/_labels`, {
       method: "POST",
       headers: { ...headers, "Content-Type": "application/json" },
       body: JSON.stringify({ sessionIds: [...sessionIds] }),

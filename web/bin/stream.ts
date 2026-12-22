@@ -30,7 +30,7 @@ const args = process.argv.slice(2);
 async function main(): Promise<void> {
   const port = validPort(process.env.COMPANION_PORT);
   const result = port
-    ? await runOnServer(`http://localhost:${port}`)
+    ? await runOnServer(`http://127.0.0.1:${port}`)
     : mayRunLocally()
       ? await runLocally()
       : failure(

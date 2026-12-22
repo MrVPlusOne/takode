@@ -681,7 +681,7 @@ source:
 
     const lock = await runMemory(["lock", "acquire", "--owner", "worker"], env);
     expect(lock.status).toBe(1);
-    expect(lock.stderr).toContain(`Cannot reach the Takode server at http://localhost:${env.COMPANION_PORT}`);
+    expect(lock.stderr).toContain(`Cannot reach the Takode server at http://127.0.0.1:${env.COMPANION_PORT}`);
     const catalog = await runMemory(["catalog", "show"], env);
     expect(catalog.status).toBe(1);
     expect(catalog.stderr).toContain("Memory changes are written by the server");
@@ -714,7 +714,7 @@ source:
 
     const unreachable = await runMemory(["repo", "path"], onHost);
     expect(unreachable.status).toBe(1);
-    expect(unreachable.stderr).toContain(`Cannot reach the Takode server at http://localhost:${env.COMPANION_PORT}`);
+    expect(unreachable.stderr).toContain(`Cannot reach the Takode server at http://127.0.0.1:${env.COMPANION_PORT}`);
     const unnamed = await runMemory(["status"], { ...onHost, COMPANION_PORT: "" });
     expect(unnamed.status).toBe(1);
     expect(unnamed.stderr).toContain("No Takode server is configured for this command");

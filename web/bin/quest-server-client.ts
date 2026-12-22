@@ -78,7 +78,7 @@ export function createQuestServerClient(deps: {
       const headers = deps.authHeaders(body === undefined || isForm ? {} : { "Content-Type": "application/json" });
       let response: Response;
       try {
-        response = await fetch(`http://localhost:${port}/api${path}`, {
+        response = await fetch(`http://127.0.0.1:${port}/api${path}`, {
           method,
           headers,
           ...(body === undefined ? {} : { body: isForm ? body : JSON.stringify(body) }),
@@ -103,7 +103,7 @@ export function createQuestServerClient(deps: {
       let response: Response;
       let text: string;
       try {
-        response = await fetch(`http://localhost:${port}/api${path}`, {
+        response = await fetch(`http://127.0.0.1:${port}/api${path}`, {
           headers: deps.authHeaders(),
           // On a remote host the node's proxy holds requests while the coordinator restarts.
           signal: AbortSignal.timeout(deps.remoteHost ? QUEST_SERVER_TIMEOUT_MS : QUEST_SERVER_READ_TIMEOUT_MS),
@@ -159,14 +159,14 @@ function remoteHostNeedsServer(problem: string): string {
 
 function describeReadFailure(error: unknown, port: string): string {
   const name = (error as { name?: string } | null)?.name;
-  const server = `the Takode server at http://localhost:${port}`;
+  const server = `the Takode server at http://127.0.0.1:${port}`;
   return name === "TimeoutError" || name === "AbortError"
     ? `${capitalize(server)} did not answer within ${QUEST_SERVER_TIMEOUT_MS / 1000}s.`
     : `Cannot reach ${server}.`;
 }
 
 function describeRequestFailure(error: unknown, port: string): string {
-  const server = `the Takode server at http://localhost:${port}`;
+  const server = `the Takode server at http://127.0.0.1:${port}`;
   const name = (error as { name?: string } | null)?.name;
   if (name === "TimeoutError" || name === "AbortError") {
     return (

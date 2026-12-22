@@ -230,8 +230,12 @@ describe("assistant service", () => {
     service.resultArrived({ leaderId: "leader", threadKey: "q-1", kind: "answer", text: "T7 is live." });
     await vi.advanceTimersByTimeAsync(30_000);
     expect(injected).toHaveLength(1);
+    // Shown in the machine's own time zone.
+    const said = new Date(NOW - 1000).toLocaleString("en-US", {
+      ...{ month: "short", day: "numeric", hour: "numeric", minute: "2-digit" },
+    });
     expect(injected[0]!.text).toContain(
-      'What the user told the leaders meanwhile:\n- Dec 21, 10:59 AM · to #9 in q-9 ([message](session:9:0)): "Republish the Lean tutorial with slides: true"',
+      `What the user told the leaders meanwhile:\n- ${said} · to #9 in q-9 ([message](session:9:0)): "Republish the Lean tutorial with slides: true"`,
     );
     await service.turnEnded("assistant-1");
     vi.advanceTimersByTime(60_000);

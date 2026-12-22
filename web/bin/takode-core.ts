@@ -41,8 +41,12 @@ export function getPort(argv: string[]): number {
   return DEFAULT_PORT;
 }
 
+/**
+ * The server's address. An IP rather than `localhost`, which can lead to whatever else listens on
+ * the same port number of the IPv6 loopback: the server and the node's API proxy are on IPv4.
+ */
 export function getBase(argv: string[]): string {
-  return `http://localhost:${getPort(argv)}/api`;
+  return `http://127.0.0.1:${getPort(argv)}/api`;
 }
 
 /** Strip --port <n> from argv so subcommand parsers don't see it */

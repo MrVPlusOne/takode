@@ -342,7 +342,7 @@ describe("quest CLI status safety", () => {
         expect({ args, status: result.status }).toEqual({ args, status: 1 });
         // `check` reads the quest first and stops before writing because it has no review checks.
         if (args[0] !== "check") {
-          expect(result.stderr).toContain(`Cannot reach the Takode server at http://localhost:${deadPort}`);
+          expect(result.stderr).toContain(`Cannot reach the Takode server at http://127.0.0.1:${deadPort}`);
         }
       }
 

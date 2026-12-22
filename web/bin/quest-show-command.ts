@@ -75,7 +75,7 @@ export async function fetchLinkedTodos(
   if (!companionPort) return null;
   let response: Response;
   try {
-    response = await fetch(`http://localhost:${companionPort}/api/todos/find?quest=${encodeURIComponent(questId)}`, {
+    response = await fetch(`http://127.0.0.1:${companionPort}/api/todos/find?quest=${encodeURIComponent(questId)}`, {
       headers,
       signal: AbortSignal.timeout(5_000),
     });

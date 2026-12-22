@@ -116,7 +116,7 @@ async function runOnServer(origin: string): Promise<MemoryCommandResult> {
  */
 async function serverOrigin(): Promise<string | undefined> {
   const port = validPort(process.env.COMPANION_PORT);
-  if (port) return `http://localhost:${port}`;
+  if (port) return `http://127.0.0.1:${port}`;
   if (!getCodexQuestInvocationContext()) return undefined;
   const sidecar = await resolveTakodeSidecarConnection(process.env);
   return sidecar ? new URL(sidecar.baseUrl).origin : undefined;

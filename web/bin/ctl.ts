@@ -37,7 +37,7 @@ function getPort(argv: string[]): number {
 }
 
 function getBase(argv: string[]): string {
-  return `http://localhost:${getPort(argv)}/api`;
+  return `http://127.0.0.1:${getPort(argv)}/api`;
 }
 
 /** Strip --port <n> from argv so subcommand parsers don't see it */
