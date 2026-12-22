@@ -795,6 +795,7 @@ const artifactLibrary = new ArtifactLibrary(
     refreshConversation: (sessionId) => wsBridge.refreshSessionConversation(sessionId),
     onImagesShown: (sessionId, images) => prepareChatImages(sessionId, images, wsBridge),
     onFigureSaved: prepareLibraryThumbnail,
+    onChanged: (id) => wsBridge.broadcastGlobal({ type: "artifact_updated", id }),
   },
 );
 await artifactLibrary.store.load();

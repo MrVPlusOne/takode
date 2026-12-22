@@ -689,7 +689,7 @@ function SideItemBody({ item }: { item: SideItem }): ReactNode {
     case "artifact":
       return (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          <ArtifactViewer id={item.artifactId} version={item.version} />
+          <ArtifactViewer id={item.artifactId} version={item.version} restored />
         </div>
       );
     case "quest":

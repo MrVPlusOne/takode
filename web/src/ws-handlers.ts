@@ -71,6 +71,7 @@ import { handleQuestListUpdated, handleSessionQuestClaimed } from "./ws-quest-ha
 import { reloadLeaderThreads } from "./utils/leader-threads.js";
 import { applyKeyedListDelta } from "../shared/keyed-list-delta.js";
 import { heldTreeGroupsHash } from "./utils/held-snapshot-parts.js";
+import { refreshLinkedArtifact } from "./utils/linked-artifacts.js";
 import { isQuietNow, useQuietModeStore } from "./utils/quiet-mode.js";
 import { receiveSyncedList } from "./utils/synced-lists.js";
 import { applyBoardLists, applyLeaderProjectionSnapshot, requestListResync } from "./ws-synced-list-handlers.js";
@@ -1796,6 +1797,11 @@ function handleParsedMessage(
       window.dispatchEvent(
         new CustomEvent(TODO_STATE_UPDATED_EVENT, { detail: { revision: data.revision, updatedAt: data.updatedAt } }),
       );
+      break;
+    }
+
+    case "artifact_updated": {
+      refreshLinkedArtifact(data.id);
       break;
     }
 

@@ -47,6 +47,9 @@ export const ARTIFACT_KIND_PLURALS: Record<ArtifactKind, string> = {
   table: "Tables",
 };
 
+/** Kinds long enough to be read by opening them, for which Takode records that the user did. */
+export const RECORDS_OPENING: ReadonlySet<ArtifactKind> = new Set(["report", "deck"]);
+
 /** Where a version appeared: a message of a session's conversation. */
 export interface ArtifactMessageRef {
   sessionId: string;
@@ -80,6 +83,11 @@ export interface ArtifactVersionSummary {
    * shows them as copied. A new version starts with the parts it kept unchanged from a copied one.
    */
   copied?: number[];
+  /**
+   * For a report or deck version: when the user first opened it in full, on any device; null while
+   * they have not. Absent on versions made before Takode recorded this, for which nobody knows.
+   */
+  openedAt?: number | null;
   /** The message it first appeared in; later appearances of identical content add no version. */
   source: ArtifactMessageRef;
 }
@@ -259,6 +267,19 @@ export interface ArtifactMessageMarker {
   holds?: number;
   /** With `holds`: when the newest version was made. */
   newestAt?: number;
+}
+
+/**
+ * Whether the user has read a linked report or deck: they opened the linked version (the newest, when
+ * the link names none) or a later one in full. Null when Takode can't say: another kind, or a version
+ * made before opening one was recorded.
+ */
+export function reportReadState(artifact: ArtifactDetail, linkedVersion?: number): "read" | "unread" | null {
+  if (!RECORDS_OPENING.has(artifact.kind)) return null;
+  const from = linkedVersion ?? artifact.latest.n;
+  const versions = artifact.versions.filter((version) => version.n >= from);
+  if (versions.some((version) => version.openedAt)) return "read";
+  return versions[0]?.openedAt === null ? "unread" : null;
 }
 
 /** What a card showing its thread's newest known version in place of the message's own says it is. */

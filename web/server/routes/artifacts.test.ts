@@ -243,6 +243,21 @@ describe("artifact routes", () => {
     expect(missing.status).toBe(404);
   });
 
+  it("records that a report was opened, without resending conversations, and refuses other kinds", async () => {
+    const { app, store, sessions, library, refreshed } = await setup();
+    const markdownReport = { ...REVIEW, id: "r2", content: "# Cache", guidedReview: undefined };
+    sessions[0]!.messageHistory.push(markdownReport as BrowserIncomingMessage);
+    library.sessionSaved("acme-leader");
+    await library.idle();
+    refreshed.length = 0;
+    const cache = store.list({ kind: "report" }).artifacts[0]!;
+    const opened = await app.request(`/artifacts/${cache.id.slice(0, 8)}/versions/1/opened`, { method: "POST" });
+    expect((await opened.json()).latest.openedAt).toEqual(expect.any(Number));
+    expect(refreshed).toEqual([]);
+    const post = store.list({ query: "T7" }).artifacts[0]!;
+    expect((await app.request(`/artifacts/${post.id}/versions/1/opened`, { method: "POST" })).status).toBe(404);
+  });
+
   it("scopes a leader's Library to it and its workers, and serves thumbnails for good under a versioned URL", async () => {
     const { app } = await setup();
     const own = await (await app.request("/artifacts?leader=acme-leader&space=all")).json();

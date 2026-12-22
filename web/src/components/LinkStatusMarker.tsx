@@ -6,9 +6,9 @@
 export interface LinkMarkerLook {
   /**
    * `ring` not started, `started` under way, `done` nothing left to do, `waiting` asks the user (the
-   * bell of the Threads list), `later` put off by them (its clock), `archived`, `missing` not found.
+   * bell of the Threads list), `unread` not opened yet (its dot), `later` put off by them (its clock), `archived`, `missing` not found.
    */
-  shape: "ring" | "started" | "done" | "waiting" | "later" | "archived" | "missing";
+  shape: "ring" | "started" | "done" | "waiting" | "unread" | "later" | "archived" | "missing";
   color: string;
 }
 
@@ -40,6 +40,26 @@ export function LinkStatusMarker({
   );
 }
 
+/** The state's word, after the link's own words: smaller and quiet, and kept on the line the link ends on. */
+export function LinkStatusWord({
+  className = "text-cc-muted",
+  testId,
+  children,
+}: {
+  className?: string;
+  testId: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <span className="select-none">
+      {"\u2060"}
+      <span className={`ml-[0.4em] whitespace-nowrap text-[0.8em] font-normal ${className}`} data-testid={testId}>
+        {children}
+      </span>
+    </span>
+  );
+}
+
 const SHAPES = {
   ring: <circle cx="8" cy="8" r="6.25" />,
   started: (
@@ -60,6 +80,7 @@ const SHAPES = {
       <path d="M6 12.5a2 2 0 0 0 4 0" />
     </>
   ),
+  unread: <circle cx="8" cy="8" r="3.5" fill="currentColor" stroke="none" />,
   later: (
     <>
       <circle cx="8" cy="8" r="6.25" />

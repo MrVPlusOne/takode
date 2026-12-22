@@ -15,7 +15,7 @@ import {
   type LinkedNotification,
   type NotificationLinkState,
 } from "../utils/question-link-state.js";
-import { LinkStatusMarker, type LinkMarkerLook } from "./LinkStatusMarker.js";
+import { LinkStatusMarker, LinkStatusWord, type LinkMarkerLook } from "./LinkStatusMarker.js";
 
 /**
  * Inline link for `session:<num>:notification:<n>` hrefs. The notification comes, live, from the
@@ -107,7 +107,7 @@ const STATE_LOOKS: Record<NotificationLinkState, LinkMarkerLook> = {
   answered: { shape: "done", color: "text-emerald-500" },
   dismissed: { shape: "done", color: "text-cc-muted" },
   replaced: { shape: "missing", color: "text-cc-muted" },
-  unread: { shape: "started", color: "text-cc-info" },
+  unread: { shape: "unread", color: "text-cc-info" },
   read: { shape: "done", color: "text-cc-muted" },
 };
 
@@ -130,18 +130,14 @@ function LinkedNotificationStatus({
       />
       {children}
       {/* While it loads, room for the usual word ("Your turn" and "Answered" are equally wide), so nothing moves. */}
-      <span className="select-none">
-        {/* Keeps the word on the line its link ends on. */}
-        {"\u2060"}
-        <span
-          className={`ml-[0.4em] whitespace-nowrap text-[0.8em] font-normal ${
-            notification ? "" : "inline-block min-w-[4.6em]"
-          } ${state === "waiting" ? "text-cc-attention" : "text-cc-muted"}`}
-          data-testid="notification-link-state"
-        >
-          {state ? NOTIFICATION_LINK_STATE_LABELS[state] : notification === "missing" ? "Not found" : ""}
-        </span>
-      </span>
+      <LinkStatusWord
+        className={`${notification ? "" : "inline-block min-w-[4.6em]"} ${
+          state === "waiting" ? "text-cc-attention" : "text-cc-muted"
+        }`}
+        testId="notification-link-state"
+      >
+        {state ? NOTIFICATION_LINK_STATE_LABELS[state] : notification === "missing" ? "Not found" : ""}
+      </LinkStatusWord>
     </>
   );
 }

@@ -1,9 +1,12 @@
 import type { ChatMessage } from "../../types.js";
 import {
   formatArtifactPlaceholder,
+  type ArtifactKind,
   type ArtifactMessageMarker,
   type ArtifactSummary,
+  type ArtifactVersionSummary,
 } from "../../../shared/artifact-library.js";
+import { presetLinkedArtifacts } from "../../utils/linked-artifacts.js";
 import { MessageBubble } from "../MessageBubble.js";
 import { DraftPostCard } from "../DraftPostCard.js";
 import { RedrawnImage } from "../inline-local-images.js";
@@ -150,8 +153,24 @@ const LINK_MESSAGE: ChatMessage = {
   role: "assistant",
   timestamp: 0,
   content:
-    "The newest numbers are in [T7 vs twin evals by training data](artifact:0f1e2d3c), and the version you posted was [T7 thread update](artifact:7a6b5c4d:v2).",
+    "The newest numbers are in [T7 vs twin evals by training data](artifact:0f1e2d3c). The background is in [the cache report](artifact:11aa22bb), [the retry study](artifact:33cc44dd) and [the cost breakdown](artifact:55ee66ff), which was corrected this morning, and the update you posted was [T7 thread update](artifact:7a6b5c4d).",
 };
+
+/** The linked artifacts: a figure, reports read, not opened, and changed since, and a copied draft. */
+function presetLinks(): void {
+  const linked = (id: string, kind: ArtifactKind, title: string, records: Partial<ArtifactVersionSummary>[]) => {
+    const base = sampleArtifact({ id, kind, title });
+    const versions = records.map((record, index) => ({ ...base.latest, ...record, n: index + 1 }));
+    return { ...base, versionCount: versions.length, versions, latest: versions.at(-1)! };
+  };
+  presetLinkedArtifacts([
+    linked("0f1e2d3c", "figure", "T7 vs twin evals by training data", [{}]),
+    linked("11aa22bb", "report", "Cache report", [{ openedAt: 1 }]),
+    linked("33cc44dd", "report", "Retry study", [{ openedAt: null }]),
+    linked("55ee66ff", "report", "Cost breakdown", [{ openedAt: 1 }, { openedAt: null }]),
+    linked("7a6b5c4d", "post", "T7 thread update", [{ copied: [0] }]),
+  ]);
+}
 
 function sampleArtifact(overrides: Partial<ArtifactSummary>): ArtifactSummary {
   const at = Date.now();
@@ -214,6 +233,7 @@ const GALLERY_CARDS: ArtifactSummary[] = [
 ];
 
 export function PlaygroundArtifactLibrarySection() {
+  presetLinks();
   return (
     <Section
       title="Artifact Library in the Feed"
@@ -267,7 +287,7 @@ export function PlaygroundArtifactLibrarySection() {
           <MessageBubble message={REPEATED_VERSION_MESSAGE} sessionId="playground-session" />
         </div>
       </Card>
-      <Card label="Artifact links (hover for a card; click opens the Library)">
+      <Card label="Artifact links: a report read, not opened yet and changed since, a copied draft (hover for a card)">
         <div className="max-w-[640px]" data-testid="playground-artifact-links">
           <MessageBubble message={LINK_MESSAGE} sessionId="playground-session" />
         </div>

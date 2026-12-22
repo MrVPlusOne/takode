@@ -303,7 +303,7 @@ export function createArtifactRoutes(
     if (renaming) lib.store.rename(id, body.title);
     if (body.starred !== undefined) lib.store.setStarred(id, body.starred);
     await lib.store.flush();
-    for (const sessionId of lib.store.sessionsShowingArtifact(id)) lib.refreshConversation(sessionId);
+    lib.artifactChanged(id);
     return c.json(detailOf(lib, id));
   });
 
@@ -322,7 +322,18 @@ export function createArtifactRoutes(
     }
     if (!lib.store.markCopied(id, n, body.parts)) return c.json({ error: "Version not found" }, 404);
     await lib.store.flush();
-    for (const sessionId of lib.store.sessionsShowingArtifact(id)) lib.refreshConversation(sessionId);
+    lib.artifactChanged(id);
+    return c.json(detailOf(lib, id));
+  });
+
+  /** The user opened a report or deck version in full: recorded, so links to it say so on every device. */
+  api.post("/artifacts/:id/versions/:n/opened", async (c) => {
+    const lib = library();
+    const id = resolve(lib, c.req.param("id"));
+    const n = Number(c.req.param("n"));
+    if (!lib || !id || !lib.store.markOpened(id, n)) return c.json({ error: "Version not found" }, 404);
+    await lib.store.flush();
+    lib.announce(id);
     return c.json(detailOf(lib, id));
   });
 

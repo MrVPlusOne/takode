@@ -1,16 +1,17 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { extname, join } from "node:path";
-import type {
-  ArtifactDetail,
-  ArtifactKind,
-  ArtifactListQuery,
-  ArtifactListResponse,
-  ArtifactMessageMarker,
-  ArtifactMessageRef,
-  ArtifactSummary,
-  ArtifactVersionContent,
-  ArtifactVersionSummary,
+import {
+  RECORDS_OPENING,
+  type ArtifactDetail,
+  type ArtifactKind,
+  type ArtifactListQuery,
+  type ArtifactListResponse,
+  type ArtifactMessageMarker,
+  type ArtifactMessageRef,
+  type ArtifactSummary,
+  type ArtifactVersionContent,
+  type ArtifactVersionSummary,
 } from "../shared/artifact-library.js";
 import { untitledPostKey, type ExtractedMessage, type MessageCapture } from "./artifact-extract.js";
 import {
@@ -400,6 +401,8 @@ export class ArtifactLibraryStore {
       ...(latest && prepared.changes ? { changes: prepared.changes } : {}),
       ...(prepared.destination ? { destination: prepared.destination } : {}),
       ...(prepared.copied?.length ? { copied: prepared.copied } : {}),
+      // History from before the library started may have been read long ago, so it says nothing.
+      ...(RECORDS_OPENING.has(capture.kind) && ref.at >= this.state().installedAt ? { openedAt: null } : {}),
       source: ref,
     };
     if (latest && artifact.kind === "figure") await this.dropFigureFile(latest);
@@ -818,6 +821,7 @@ export class ArtifactLibraryStore {
         sha,
         stored,
         ...(pictures[0] ? { cover: pictures[0] } : {}),
+        openedAt: null,
         source: ref,
       });
       artifact.updatedAt = Math.max(artifact.updatedAt, ref.at);
@@ -915,6 +919,24 @@ export class ArtifactLibraryStore {
     for (const part of parts) if (Number.isInteger(part) && part >= 0 && part < count) copied.add(part);
     if (copied.size !== before) {
       version.copied = [...copied].sort((a, b) => a - b);
+      this.markChanged();
+    }
+    return true;
+  }
+
+  /**
+   * Records that the user opened a report or deck version in full; returns false when there is no such
+   * version. The first time stays.
+   */
+  markOpened(id: string, n: number): boolean {
+    const artifact = this.state().artifacts[id];
+    const version =
+      artifact && RECORDS_OPENING.has(artifact.kind)
+        ? artifact.versions.find((candidate) => candidate.n === n)
+        : undefined;
+    if (!version) return false;
+    if (!version.openedAt) {
+      version.openedAt = this.now();
       this.markChanged();
     }
     return true;

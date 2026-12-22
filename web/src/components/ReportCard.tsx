@@ -27,6 +27,7 @@ export function ReportCard({
   messageId,
   title,
   outline,
+  onOpened,
   children,
 }: {
   sessionId?: string;
@@ -34,6 +35,8 @@ export function ReportCard({
   /** Shown in the pinned bar of an expanded report, so a reader deep inside it knows what it is. */
   title?: string;
   outline?: ReportOutline;
+  /** The user pressed Show full report. */
+  onOpened?: () => void;
   children: ReactNode;
 }) {
   const cardRef = useRef<HTMLDivElement>(null);
@@ -63,6 +66,10 @@ export function ReportCard({
   }, [expanded]);
 
   const clipped = overflows && !expanded;
+  const expand = () => {
+    onOpened?.();
+    setExpanded(true);
+  };
   const collapse = () => {
     collapseRequestedRef.current = true;
     setExpanded(false);
@@ -101,7 +108,7 @@ export function ReportCard({
       </div>
       {clipped && (
         <div className="mt-1 flex items-center gap-2">
-          <ReportToggle expanded={false} onClick={() => setExpanded(true)} />
+          <ReportToggle expanded={false} onClick={expand} />
           {outline && <ReportOutlineControls outline={outline} />}
         </div>
       )}

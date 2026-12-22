@@ -1,7 +1,8 @@
-import { markArtifactCopied } from "../../utils/linked-artifacts.js";
+import { markArtifactCopied, noteReportOpened } from "../../utils/linked-artifacts.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ARTIFACT_KIND_LABELS,
+  RECORDS_OPENING,
   formatArtifactLink,
   shortArtifactId,
   type ArtifactDetail,
@@ -39,6 +40,7 @@ export function ArtifactViewer({
   onBack,
   onChanged,
   standalone = false,
+  restored = false,
 }: {
   id: string;
   /** The version to show first; the newest when absent or not kept. */
@@ -51,6 +53,11 @@ export function ArtifactViewer({
    * conversations open in the window it came from.
    */
   standalone?: boolean;
+  /**
+   * It may be on screen because it was before, not because the user just opened it (the side column):
+   * a report then counts as opened once they scroll or press in it.
+   */
+  restored?: boolean;
 }) {
   const [detail, setDetail] = useState<ArtifactDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -83,6 +90,8 @@ export function ArtifactViewer({
 
   const latestRef = useRef<number | undefined>(undefined);
   latestRef.current = detail?.latest.n;
+  // The version that replaced the one shown by itself, which the user may not have seen yet.
+  const advancedTo = useRef<number | null>(null);
   // A window of its own stays current: it reads the artifact again every little while it is visible
   // and when it comes back to the front. Showing the newest version, it moves on to a newer one.
   useEffect(() => {
@@ -93,6 +102,7 @@ export function ArtifactViewer({
         .get(id)
         .then((next) => {
           const previousLatest = latestRef.current;
+          if (next.latest.n !== previousLatest) advancedTo.current = next.latest.n;
           setDetail(next);
           setShown((current) => (current === null || current === previousLatest ? next.latest.n : current));
         })
@@ -138,6 +148,16 @@ export function ArtifactViewer({
   const index = detail.versions.findIndex((version) => version.n === shown);
   const version = detail.versions[index];
   const source = version.source;
+  // Links to a report say whether it was opened, so only what the user did counts, not a report that
+  // came on screen by itself.
+  const noteOpened = () => {
+    if (RECORDS_OPENING.has(detail.kind) && loaded?.n === version.n) noteReportOpened(detail.id, version.n);
+  };
+  const onLoaded = (content: ArtifactVersionContent) => {
+    setLoaded({ n: version.n, content });
+    if (restored || advancedTo.current === version.n || document.visibilityState !== "visible") return;
+    if (RECORDS_OPENING.has(detail.kind)) noteReportOpened(detail.id, version.n);
+  };
   return (
     <ViewerFrame onBack={onBack} chatWidth={chatWidth}>
       <div className="px-4 pb-2 pt-3">
@@ -251,7 +271,7 @@ export function ArtifactViewer({
       </div>
       {version.kept ? (
         <ArtifactConversation detail={detail} version={version.n} onChatWidth={setChatWidth}>
-          <div ref={contentRef}>
+          <div ref={contentRef} onPointerDownCapture={noteOpened} onWheelCapture={noteOpened}>
             <ArtifactVersionLoader
               id={detail.id}
               version={version.n}
@@ -261,7 +281,7 @@ export function ArtifactViewer({
               onCopied={(parts) =>
                 void markArtifactCopied(detail.id, version.n, parts).then(update).catch(console.error)
               }
-              onLoaded={(content) => setLoaded({ n: version.n, content })}
+              onLoaded={onLoaded}
               renderMarkdown={(markdown, options) => (
                 <MarkdownContent
                   text={markdown}

@@ -1,8 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createHoverPreviewPortal } from "./HoverPreview.js";
-import { ARTIFACT_KIND_LABELS, shortArtifactId, type ArtifactDetail } from "../../shared/artifact-library.js";
+import {
+  ARTIFACT_KIND_LABELS,
+  reportReadState,
+  shortArtifactId,
+  type ArtifactDetail,
+} from "../../shared/artifact-library.js";
 import { isDraftCopied, useLinkedArtifact } from "../utils/linked-artifacts.js";
-import { LinkStatusMarker } from "./LinkStatusMarker.js";
+import { LinkStatusMarker, LinkStatusWord, type LinkMarkerLook } from "./LinkStatusMarker.js";
 import { openLibraryArtifact } from "../utils/library-nav.js";
 import { handleOpenInSideClick, openArtifactInSide } from "../utils/side-column.js";
 import { isNewWindowClick, openArtifactWindow } from "../utils/artifact-window.js";
@@ -16,7 +21,8 @@ import { ReportSectionLink } from "./ReportSectionLink.js";
  * apart from web links. A mouse hovering it shows a card with the artifact's thumbnail, kind and
  * versions; clicking or tapping opens it in the Library, at the linked version, and the open-in-side
  * click puts it in the side column of the leader on screen. The marker is a green check once the user
- * copied the whole draft it links to. A link to one section of a report
+ * copied the whole draft it links to. A report or deck gets a grey check and "Read" once the user opened
+ * it in full, and a blue dot until then. A link to one section of a report
  * (`artifact:<id>#<heading>`) previews and opens that section instead (`ReportSectionLink`).
  */
 export function ArtifactInlineLink(props: {
@@ -28,6 +34,19 @@ export function ArtifactInlineLink(props: {
   const { section } = props.target;
   if (section) return <ReportSectionLink {...props} target={{ ...props.target, section }} />;
   return <WholeArtifactLink {...props} />;
+}
+
+const READ_LOOKS = {
+  read: { shape: "done", color: "text-cc-muted" },
+  unread: { shape: "unread", color: "text-cc-info" },
+} satisfies Record<string, LinkMarkerLook>;
+
+/** What a report link's card says about reading it. */
+function readLabel(detail: ArtifactDetail, version: number | undefined): string {
+  const state = reportReadState(detail, version);
+  if (state === "read") return " · Read";
+  if (state === null) return "";
+  return detail.versions.some((entry) => entry.openedAt) ? " · Changed since you read it" : " · Not opened yet";
 }
 
 function WholeArtifactLink({
@@ -43,6 +62,7 @@ function WholeArtifactLink({
 }) {
   const suppressed = useHoverCardsSuppressed();
   const artifact = useLinkedArtifact(target.id);
+  const readState = artifact ? reportReadState(artifact, target.version) : null;
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => void (hideTimer.current && clearTimeout(hideTimer.current)), []);
@@ -86,10 +106,13 @@ function WholeArtifactLink({
       >
         {isDraftCopied(artifact) ? (
           <LinkStatusMarker shape="done" color="text-emerald-500" testId="artifact-link-marker" status="copied" />
+        ) : readState ? (
+          <LinkStatusMarker {...READ_LOOKS[readState]} testId="artifact-link-marker" status={readState} />
         ) : (
           <LibraryIcon className="mr-[0.2em] inline-block h-[1em] w-[1em] align-[-0.15em]" />
         )}
         {children}
+        {readState === "read" && <LinkStatusWord testId="artifact-link-state">Read</LinkStatusWord>}
       </a>
       {anchor && (
         <ArtifactLinkCard
@@ -152,6 +175,7 @@ function ArtifactLinkCard({
                   : ""}
               {` · ${shortArtifactId(detail.id)}`}
               {isDraftCopied(detail) && " · Copied"}
+              {readLabel(detail, target.version)}
             </div>
           </div>
         </>

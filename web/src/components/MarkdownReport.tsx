@@ -1,6 +1,7 @@
 import { stripInlineMarkdown } from "../../shared/markdown-plain-text.js";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { readingMinutes, reportSections } from "../../shared/report-sections.js";
+import { noteReportOpened } from "../utils/linked-artifacts.js";
 import { registerShownReport, scrollToReportSection } from "../utils/report-section-request.js";
 import { ArtifactMarkersContext, libraryMenuItems } from "./artifact-card-menu.js";
 import { CardMoreMenu, useCardExport } from "./CardMoreMenu.js";
@@ -118,10 +119,19 @@ function MarkdownReportBody({
   const reportMarker = message.metadata?.artifacts?.find(
     (marker) => marker.kind === "report" || marker.kind === "deck",
   );
-  const openAtSection = useCallback((section: string) => {
-    setPanelSection(section);
-    setPanelOpen(true);
-  }, []);
+  const markerId = reportMarker?.id;
+  const markerVersion = reportMarker?.version;
+  const noteOpened = useCallback(() => {
+    if (!readOnly && markerId && markerVersion !== undefined) noteReportOpened(markerId, markerVersion);
+  }, [readOnly, markerId, markerVersion]);
+  const openAtSection = useCallback(
+    (section: string | null) => {
+      noteOpened();
+      setPanelSection(section);
+      setPanelOpen(true);
+    },
+    [noteOpened],
+  );
   useEffect(() => {
     const container = panelContentRef.current;
     if (!panelOpen || !panelSection || !container) return;
@@ -130,8 +140,6 @@ function MarkdownReportBody({
   }, [panelOpen, panelSection]);
   // Section links to this report open its panel here while the conversation shows it.
   const articleRef = useRef<HTMLElement>(null);
-  const markerId = reportMarker?.id;
-  const markerVersion = reportMarker?.version;
   useEffect(() => {
     if (!markerId || markerVersion === undefined || readOnly) return;
     return registerShownReport({
@@ -176,6 +184,7 @@ function MarkdownReportBody({
         messageId={message.id}
         title={title}
         outline={{ ...outline, onOpenSection: openAtSection }}
+        onOpened={noteOpened}
       >
         <article
           ref={articleRef}
@@ -208,7 +217,7 @@ function MarkdownReportBody({
                 <div className="break-all">{source.sha256}</div>
               </details>
             </div>
-            <ArtifactPanelButton onClick={() => setPanelOpen(true)} />
+            <ArtifactPanelButton onClick={() => openAtSection(null)} />
             {actions}
           </div>
           <ReportContent message={message} readOnly={readOnly} className="mr-5" contentRef={cardContentRef} />
@@ -335,6 +344,7 @@ function MarkdownReportDeck({
         message={readOnly ? undefined : deckMessage}
         comments={readOnly ? undefined : comments}
         version={inPlaceVersionLabel(reportMarker)}
+        onOpened={() => !readOnly && reportMarker && noteReportOpened(reportMarker.id, reportMarker.version)}
         menuItems={[
           ...(!readOnly && reportMarker ? libraryMenuItems(reportMarker) : []),
           { label: "Copy Markdown", onClick: () => void writeClipboardText(message.content).catch(console.error) },

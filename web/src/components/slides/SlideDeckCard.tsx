@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { splitSlides } from "../../../shared/slides.js";
 import { goToPlayedSlide, useReadAloudState } from "../../read-aloud-player.js";
 import { exportDeck, type DeckExportFormat } from "../../utils/deck-export.js";
@@ -37,6 +37,7 @@ export function SlideDeckCard({
   menuItems = [],
   version,
   framed = true,
+  onOpened,
 }: {
   title: string;
   /** The deck's Markdown, front matter included. */
@@ -52,6 +53,8 @@ export function SlideDeckCard({
   version?: string;
   /** Bordered like a report card in the feed; the Library shows it unframed under its own title. */
   framed?: boolean;
+  /** The user presented the deck or went through it to its last slide. */
+  onOpened?: () => void;
 }) {
   const slides = useMemo(() => splitSlides(markdown), [markdown]);
   const [index, setIndex] = useState(0);
@@ -73,6 +76,12 @@ export function SlideDeckCard({
     },
     [playing, slides.length],
   );
+  const seenThrough = presenting || (index > 0 && index === slides.length - 1);
+  const onOpenedRef = useRef(onOpened);
+  onOpenedRef.current = onOpened;
+  useEffect(() => {
+    if (seenThrough) onOpenedRef.current?.();
+  }, [seenThrough]);
   // Leaving full screen keeps the reading going in the card.
   const close = useCallback(() => setPresenting(false), []);
   const swipe = useSwipe((step) => go(index + step));

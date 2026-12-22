@@ -6,7 +6,7 @@ import type { BrowserIncomingMessage } from "./session-types.js";
 import { extractFromTextBlocks, extractMessageArtifacts } from "./artifact-extract.js";
 import { ArtifactLibraryStore, UNTITLED_POST_GROUPING_MS } from "./artifact-library-store.js";
 import { ArtifactLibrary, type ArtifactLibraryDeps, type LibrarySessionLike } from "./artifact-library.js";
-import { ARTIFACT_PLACEHOLDER_LANGUAGE } from "../shared/artifact-library.js";
+import { ARTIFACT_PLACEHOLDER_LANGUAGE, reportReadState } from "../shared/artifact-library.js";
 import { parseDraftBlock } from "../shared/draft-posts.js";
 import { makeGuidedReviewReportFixture } from "../shared/test-fixtures/guided-review.js";
 
@@ -85,7 +85,7 @@ function textOf(message: BrowserIncomingMessage): string {
 async function setup(
   sessions: LibrarySessionLike[],
   now = NOW,
-  hooks: Pick<ArtifactLibraryDeps, "onImagesShown" | "onFigureSaved"> = {},
+  hooks: Pick<ArtifactLibraryDeps, "onImagesShown" | "onFigureSaved" | "onChanged"> = {},
 ) {
   const refreshed: string[] = [];
   const store = new ArtifactLibraryStore(root, () => now);
@@ -636,6 +636,41 @@ describe("versions and projection", () => {
     library.sessionSaved("s1");
     await library.idle();
     expect(store.get(artifact.id)?.versions.map((version) => version.copied)).toEqual([[0, 1], [0]]);
+  });
+
+  it("records when a report version was opened, and tells links about new versions", async () => {
+    // Links to a report say whether the user has read it. A new version is unread again; a report from
+    // before the library started stays unknown, since the user may have read it back then.
+    const session: LibrarySessionLike = {
+      id: "s1",
+      messageHistory: [
+        report("# Old", "/tmp/old.md", NOW - 1000),
+        report("# Cache", "/tmp/cache.md", NOW),
+        assistant("```draft\ntitle: Note\n---\nHi\n```", NOW),
+      ],
+    };
+    const changed: string[] = [];
+    const { store, library } = await setup([session], NOW, { onChanged: (id) => changed.push(id) });
+    library.sessionSaved("s1");
+    await library.idle();
+    const byTitle = (title: string) => store.list().artifacts.find((artifact) => artifact.title === title)!;
+    const cache = byTitle("Cache");
+    expect(cache.latest.openedAt).toBeNull();
+    expect(byTitle("Old").latest.openedAt).toBeUndefined();
+    expect(byTitle("Note").latest.openedAt).toBeUndefined();
+
+    expect(store.markOpened(cache.id, 1)).toBe(true);
+    expect(store.markOpened(cache.id, 2)).toBe(false);
+    expect(store.markOpened(byTitle("Note").id, 1)).toBe(false);
+    expect(reportReadState(store.get(cache.id)!)).toBe("read");
+
+    changed.length = 0;
+    session.messageHistory.push(report("# Cache\n\nCorrected.", "/tmp/cache.md", NOW + 1));
+    library.sessionSaved("s1");
+    await library.idle();
+    expect(changed).toEqual([cache.id]);
+    expect(store.get(cache.id)?.versions.map((version) => version.openedAt)).toEqual([NOW, null]);
+    expect(reportReadState(store.get(cache.id)!)).toBe("unread");
   });
 
   it("renames, stars, filters, and merges separately saved revisions", async () => {

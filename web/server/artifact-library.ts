@@ -48,6 +48,8 @@ export interface ArtifactLibraryDeps {
   }) => void;
   /** Called with the local images each new agent answer shows or links, to prepare their previews. */
   onImagesShown?: (sessionId: string, images: LocalImageReference[]) => void;
+  /** Called when an artifact got a new version or its record changed (copied, opened, renamed), for links to it. */
+  onChanged?: (artifactId: string) => void;
   /** Called for each new figure version, to prepare its gallery thumbnail. */
   onFigureSaved?: (artifactId: string) => void;
 }
@@ -150,6 +152,17 @@ export class ArtifactLibrary {
     return this.deps.spaceFor(sessionId);
   }
 
+  /** Tells every browser an artifact changed, for links to it. */
+  announce(artifactId: string): void {
+    this.deps.onChanged?.(artifactId);
+  }
+
+  /** Also refreshes the conversations that show it, whose messages carry part of its record. */
+  artifactChanged(artifactId: string): void {
+    this.announce(artifactId);
+    for (const sessionId of this.store.sessionsShowingArtifact(artifactId)) this.deps.refreshConversation(sessionId);
+  }
+
   refreshConversation(sessionId: string): void {
     this.deps.refreshConversation(sessionId);
   }
@@ -188,6 +201,7 @@ export class ArtifactLibrary {
     const result = await this.store.publishPptx({ sessionId, space: this.deps.spaceFor(sessionId) }, ref, input);
     await this.store.flush();
     if (result.added) {
+      this.deps.onChanged?.(result.artifactId);
       this.deps.onNewVersion?.({ sessionId, threadKey, title: input.title, kind: "deck", version: result.n });
     }
     return result;
@@ -233,6 +247,7 @@ export class ArtifactLibrary {
         for (const added of options.quiet ? [] : (result.newVersions ?? [])) {
           const artifact = this.store.get(added.artifactId);
           if (!artifact) continue;
+          this.deps.onChanged?.(artifact.id);
           if (options.live && artifact.kind === "figure") this.deps.onFigureSaved?.(artifact.id);
           this.deps.onNewVersion?.({
             sessionId: id,

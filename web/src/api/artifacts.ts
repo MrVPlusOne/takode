@@ -63,6 +63,10 @@ export const artifactApi = {
       body: { parts },
     }),
 
+  /** Records that the user opened a report or deck version in full. */
+  markOpened: (id: string, n: number) =>
+    request<ArtifactDetail>(`/artifacts/${encodeURIComponent(id)}/versions/${n}/opened`, { method: "POST" }),
+
   setStarred: (id: string, starred: boolean) =>
     request<ArtifactDetail>(`/artifacts/${encodeURIComponent(id)}`, {
       method: "PATCH",
