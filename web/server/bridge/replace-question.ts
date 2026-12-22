@@ -19,9 +19,10 @@ export function replaceableQuestionError(session: SessionLike, replaces: string)
 }
 
 /**
- * Closes `old` in favor of `replacement`, which takes over its went-ahead state or hold. Returns the
- * board rows `old` was linked to, and whether it held each in a User Checkpoint, so the caller links
- * the replacement the same way (a card that still holds a question without a default keeps blocking).
+ * Closes `old` in favor of `replacement`, which `notifyUser` created with its went-ahead state or hold
+ * (`carryQuestionState`). Returns the board rows `old` was linked to, and whether it held each in a User
+ * Checkpoint, so the caller links the replacement the same way (a card that still holds a question
+ * without a default keeps blocking).
  */
 export function replaceQuestion(
   session: SessionLike,
@@ -29,25 +30,25 @@ export function replaceQuestion(
   replacement: SessionNotification,
   deps: Parameters<typeof markNotificationDone>[3],
 ): Array<{ questId: string; blocking: boolean }> {
-  const links = [...((session.board as Map<string, BoardRow> | undefined)?.values() ?? [])].flatMap((row) =>
+  const links = replacedQuestionLinks(session, old);
+  old.replacedBy = replacement.id;
+  markNotificationDone(session, old.id, true, deps);
+  return links;
+}
+
+/** The rows of the asker's board a question is linked to, and whether it holds each in a User Checkpoint. */
+export function replacedQuestionLinks(
+  session: SessionLike,
+  old: SessionNotification,
+): Array<{ questId: string; blocking: boolean }> {
+  return [...((session.board as Map<string, BoardRow> | undefined)?.values() ?? [])].flatMap<{
+    questId: string;
+    blocking: boolean;
+  }>((row) =>
     (row.waitForInput ?? []).includes(old.id)
       ? [{ questId: row.questId, blocking: true }]
       : (row.openQuestions ?? []).includes(old.id)
         ? [{ questId: row.questId, blocking: false }]
         : [],
   );
-  replacement.replaces = old.id;
-  if (old.proceededAt !== undefined) {
-    replacement.proceededAt = old.proceededAt;
-    replacement.proceedAt ??= old.proceedAt;
-    if (old.guardedQuestIds?.length) replacement.guardedQuestIds = [...old.guardedQuestIds];
-  }
-  if (old.proceedHeldAt !== undefined) {
-    replacement.proceedHeldAt = old.proceedHeldAt;
-    if (old.proceedHeldBy) replacement.proceedHeldBy = old.proceedHeldBy;
-    replacement.proceedAt ??= old.proceedAt;
-  }
-  old.replacedBy = replacement.id;
-  markNotificationDone(session, old.id, true, deps);
-  return links;
 }

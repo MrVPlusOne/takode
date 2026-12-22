@@ -2,8 +2,9 @@
  * Work done ahead of an open question must not land or move the quest on until the user answers.
  *
  * A question asked with a default answer goes ahead after its wait (`needs-input-proceed.ts`) and
- * stays open. While it is open, Work -> Memory, landing submissions and completing Memory refuse for
- * the quest it guards: a leader's question about that quest (tagged with it, or linked to its board row
+ * stays open. While it is open, Work -> Memory, landing (at submission and again when a landing run
+ * takes the waiting change) and completing the quest (Memory, a leader's forced completion, and a
+ * landed quest's parked completion, which waits) refuse for the quest it guards: a leader's question about that quest (tagged with it, or linked to its board row
  * as a User Checkpoint question or an open question), and any of the quest worker's own questions. Its
  * asker cannot resolve it before the user replied (`takode notify resolve` refuses), so replacing it
  * with a shorter question keeps the block. A question guarding no quest (asked in a thread no row
@@ -72,6 +73,41 @@ export function workedAheadBlockForWorker(sessions: Iterable<SessionLike>, worke
     }
   }
   return workedAheadBlockError({ worker });
+}
+
+/**
+ * The refusal for landing a session's change: for its quest when it names one, otherwise as
+ * `workedAheadBlockForWorker`.
+ */
+export function workedAheadLandingBlock(
+  sessions: Iterable<SessionLike>,
+  workerSessionId: string,
+  questId: string | undefined,
+): string | null {
+  return questId
+    ? workedAheadQuestBlock(sessions, { questId, workerSessionId })
+    : workedAheadBlockForWorker(sessions, workerSessionId);
+}
+
+/**
+ * The refusal for landing or completing a quest, found from the sessions: the leader whose board holds
+ * its row (else `leaderSessionId`), and its worker (`workerSessionId`, else the row's).
+ */
+export function workedAheadQuestBlock(
+  sessions: Iterable<SessionLike>,
+  input: { questId: string; workerSessionId?: string; leaderSessionId?: string },
+): string | null {
+  const all = [...sessions];
+  const questId = input.questId.toLowerCase();
+  const leader =
+    all.find((session) => {
+      const row = session.board?.get(questId);
+      return row && (!input.workerSessionId || row.worker === input.workerSessionId);
+    }) ??
+    all.find((session) => session.board?.has(questId)) ??
+    all.find((session) => session.id === input.leaderSessionId);
+  const workerId = input.workerSessionId ?? leader?.board?.get(questId)?.worker;
+  return workedAheadBlockError({ leader, worker: all.find((session) => session.id === workerId), questId });
 }
 
 /**

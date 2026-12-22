@@ -12,17 +12,21 @@ describe("defaultAnswerRefusal", () => {
   const layout = input({ suggestedAnswers: ["Grid", "List"], defaultAnswer: "Grid" });
 
   it("allows a default on an ordinary choice, and on a question without one", () => {
-    expect(defaultAnswerRefusal(layout, { status: "WORKING" })).toBeNull();
-    expect(defaultAnswerRefusal(input({ suggestedAnswers: ["Approve", "No"] }), undefined)).toBeNull();
+    expect(defaultAnswerRefusal(layout, [{ status: "WORKING" }])).toBeNull();
+    expect(defaultAnswerRefusal(input({ suggestedAnswers: ["Approve", "No"] }), [])).toBeNull();
   });
 
   it("refuses a default for a proposed quest or a planned User Checkpoint", () => {
-    expect(defaultAnswerRefusal(layout, { status: "PROPOSED" })).toContain("silence never approves");
+    expect(defaultAnswerRefusal(layout, [{ status: "WORKING" }, { status: "PROPOSED" }])).toContain(
+      "silence never approves",
+    );
     expect(
-      defaultAnswerRefusal(layout, {
-        status: "USER_CHECKPOINTING",
-        journey: { mode: "active", phaseIds: ["work", "user-checkpoint"], activePhaseIndex: 1 },
-      }),
+      defaultAnswerRefusal(layout, [
+        {
+          status: "USER_CHECKPOINTING",
+          journey: { mode: "active", phaseIds: ["work", "user-checkpoint"], activePhaseIndex: 1 },
+        },
+      ]),
     ).not.toBeNull();
   });
 
@@ -36,6 +40,6 @@ describe("defaultAnswerRefusal", () => {
         activePhaseIndex: 1,
       },
     };
-    expect(defaultAnswerRefusal(layout, row)).toBeNull();
+    expect(defaultAnswerRefusal(layout, [row])).toBeNull();
   });
 });

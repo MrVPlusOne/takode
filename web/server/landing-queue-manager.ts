@@ -89,6 +89,12 @@ export interface LandingQueueDeps {
   sessionNum?: (sessionId: string) => number | undefined;
   /** Display name of the machine a session runs on. */
   machineName?: (hostId: string | undefined) => string;
+  /**
+   * Why an entry may not land now: its work went ahead of a question the user has not answered
+   * (`worked-ahead.ts`). Checked when a run takes waiting entries, since the question can go ahead after
+   * the change was submitted. Null when nothing holds it.
+   */
+  workedAheadBlock?: (entry: LandingEntry) => string | null;
   /** Republish a session's status row; called when its change starts or stops being in a landing run. */
   invalidateSession?: (sessionId: string) => void;
   now?: () => number;
@@ -336,6 +342,8 @@ export class LandingQueueManager {
       if (active) await this.abandon(active, "a newer runner took over the queue");
       const unreconciled = this.data.runs.filter((run) => run.key === key && isUnreconciled(run));
       if (unreconciled.length > 0) return { entries: [], unreconciled };
+      const held = this.takeOutWorkedAhead(key);
+      if (held.length > 0) this.later(() => this.announceWorkedAhead(held));
       const entries = this.data.entries
         .filter((entry) => entry.key === key && entry.state === "pending")
         .sort((a, b) => a.submittedAt - b.submittedAt)
@@ -862,6 +870,41 @@ export class LandingQueueManager {
     await this.save();
     this.republishRun(run);
     this.later(() => this.announce(resolved, run, report));
+  }
+
+  /** Bounce the waiting entries whose work went ahead of an open question (`workedAheadBlock`); the caller saves. */
+  private takeOutWorkedAhead(key: string): LandingEntry[] {
+    const held: LandingEntry[] = [];
+    for (const entry of this.data.entries) {
+      if (entry.key !== key || entry.state !== "pending") continue;
+      const reason = this.deps.workedAheadBlock?.(entry);
+      if (!reason) continue;
+      entry.state = "bounced";
+      entry.resolvedAt = this.now();
+      entry.reason = reason;
+      delete entry.details;
+      held.push(entry);
+    }
+    return held;
+  }
+
+  private async announceWorkedAhead(entries: LandingEntry[]): Promise<void> {
+    for (const entry of entries) {
+      const handled = await (this.deps.onEntryResolved?.(entry) ?? Promise.resolve(false)).catch((error) => {
+        logError(error);
+        return false;
+      });
+      if (handled) continue;
+      const quest = entry.questId ? ` for ${entry.questId}` : "";
+      this.deps.notify(
+        entry.sessionId,
+        [
+          `${LANDING_QUEUE_MESSAGE_TAG} Your change${quest} was taken out of the landing queue and did not land. Reason: ${entry.reason}`,
+          "",
+          `Once the user has answered, follow their answer, then \`takode land submit\` again. \`takode land resume ${entry.id}\` restores the change in a worktree that no longer has it.`,
+        ].join("\n"),
+      );
+    }
   }
 
   /** Tell owners about their outcomes, after the quest side had its say. Runs outside the queue's lock. */

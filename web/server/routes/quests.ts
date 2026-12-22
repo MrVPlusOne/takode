@@ -1,5 +1,5 @@
 import { cacheValidatedJson } from "./quest-json-cache.js";
-import { userWaitBlockError } from "../bridge/worked-ahead.js";
+import { userWaitBlockError, workedAheadQuestBlock } from "../bridge/worked-ahead.js";
 import { Hono, type Context } from "hono";
 import { isAbsolute } from "node:path";
 import * as questStore from "../quest-store.js";
@@ -726,6 +726,7 @@ export function createQuestRoutes(ctx: RouteContext) {
 
   const boardAssignsQuestToWorker = (quest: QuestmasterTask, workerSessionId: string): boolean =>
     boardRowCandidatesForQuest(quest).some((candidate) => candidate.row.worker === workerSessionId);
+  const boardSessions = () => launcher.listSessions().flatMap((info) => wsBridge.getSession(info.sessionId) ?? []);
 
   const leaderCanReassignToWorker = (leaderSessionId: string, workerSessionId: string, questId: string): boolean => {
     const worker = launcher.getSession(workerSessionId);
@@ -1547,6 +1548,9 @@ export function createQuestRoutes(ctx: RouteContext) {
   wsBridge.completeLandedQuest = async (questId, completion, workerSessionId) => {
     const currentQuest = await questStore.getQuest(questId);
     if (!currentQuest) throw new Error(`Quest not found: ${questId}`);
+    // It waits for the user's answer; the hand-off retries every few minutes.
+    const aheadError = workedAheadQuestBlock(boardSessions(), { questId, workerSessionId });
+    if (aheadError) throw new Error(aheadError);
     await finishQuestCompletion(questId, completion.verificationItems, {
       currentQuest,
       targetSessionId: workerSessionId,
@@ -1583,6 +1587,10 @@ export function createQuestRoutes(ctx: RouteContext) {
       const recoveryEventOrResponse = buildLeaderCompletionRecoveryEvent(currentQuest, auth, body, items, activeV2Rows);
       if (recoveryEventOrResponse instanceof Response) return recoveryEventOrResponse;
       const recoveryEvent = recoveryEventOrResponse ?? undefined;
+      const aheadError = recoveryEvent
+        ? workedAheadQuestBlock(boardSessions(), { questId: currentQuest.questId, leaderSessionId: authSessionId })
+        : null;
+      if (aheadError) return c.json({ error: aheadError }, 409);
       const v2GuardResponse = recoveryEvent
         ? null
         : await guardV2MemoryCompletion(c.req.param("questId"), currentQuest, auth, body, targetSessionId);

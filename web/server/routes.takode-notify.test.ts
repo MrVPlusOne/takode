@@ -1284,6 +1284,138 @@ describe("Takode notify endpoint", () => {
     expect(leader.board.get("q-1")).toMatchObject({ status: "USER_CHECKPOINTING", waitForInput: ["n-5"] });
   });
 
+  it("refuses a default on a proposal whether the question names its quest or takes it from the turn", async () => {
+    // A question about a proposed quest is an approval, and silence never approves: the refusal must
+    // not depend on whether the leader passed --thread or the question inherited the turn's quest.
+    setupTakodeSessions();
+    const leader = bridge._sessions["orch-1"];
+    leader.board.set("q-1", { questId: "q-1", status: "PROPOSED", createdAt: 1, updatedAt: 1 });
+    leader.activeTurnRoute = { threadKey: "q-1", questId: "q-1" };
+    const notify = (payload: Record<string, unknown>) =>
+      app.request("/api/sessions/orch-1/notify", {
+        method: "POST",
+        headers: authHeaders("orch-1", "tok-1"),
+        body: JSON.stringify({
+          category: "needs-input",
+          summary: "Build it this way?",
+          suggestedAnswers: ["Approve", "Change it"],
+          defaultAnswer: "Approve",
+          ...payload,
+        }),
+      });
+
+    expect((await notify({ threadKey: "q-1" })).status).toBe(400);
+    const inherited = await notify({});
+    expect(inherited.status).toBe(400);
+    expect(((await inherited.json()) as { error: string }).error).toContain("silence never approves");
+    expect(leader.notifications).toHaveLength(0);
+
+    // The same question while the quest is being worked on may have a default.
+    leader.board.get("q-1").status = "WORKING";
+    expect((await notify({})).status).toBe(200);
+  });
+
+  it("refuses a default on a replacement of a question that holds a proposal", async () => {
+    // Replacing from another thread keeps the old question's rows, so its proposal still counts.
+    setupTakodeSessions();
+    const leader = bridge._sessions["orch-1"];
+    leader.board.set("q-1", { questId: "q-1", status: "PROPOSED", createdAt: 1, updatedAt: 1, openQuestions: ["n-4"] });
+    leader.notificationCounter = 4;
+    leader.notifications.push({
+      id: "n-4",
+      category: "needs-input",
+      summary: "Approve the plan?",
+      threadKey: "t-5",
+      questionOnly: true,
+      timestamp: 1,
+      messageId: null,
+      done: false,
+    });
+    const res = await app.request("/api/sessions/orch-1/notify", {
+      method: "POST",
+      headers: authHeaders("orch-1", "tok-1"),
+      body: JSON.stringify({
+        category: "needs-input",
+        threadKey: "t-5",
+        summary: "Plan B, then?",
+        suggestedAnswers: ["Yes", "No"],
+        defaultAnswer: "Yes",
+        replaces: "4",
+      }),
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it("does not promise a go-ahead for a replacement of a question the user held", async () => {
+    // The user tapped Wait for me on the old question; its replacement keeps waiting, so the CLI must not
+    // tell the asker it goes ahead at some time.
+    setupTakodeSessions();
+    const leader = bridge._sessions["orch-1"];
+    leader.notificationCounter = 4;
+    leader.notifications.push({
+      id: "n-4",
+      category: "needs-input",
+      summary: "Layout A or B?",
+      threadKey: "q-1",
+      questId: "q-1",
+      questionOnly: true,
+      suggestedAnswers: ["A", "B"],
+      defaultAnswer: "A",
+      timestamp: 1,
+      messageId: null,
+      done: false,
+      proceedAt: Date.now() + 60_000,
+      proceedHeldAt: 5,
+      proceedHeldBy: "user",
+    });
+
+    const res = await app.request("/api/sessions/orch-1/notify", {
+      method: "POST",
+      headers: authHeaders("orch-1", "tok-1"),
+      body: JSON.stringify({
+        category: "needs-input",
+        threadKey: "q-1",
+        summary: "Layout B, then?",
+        suggestedAnswers: ["Yes", "No"],
+        defaultAnswer: "Yes",
+        replaces: "4",
+      }),
+    });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).not.toHaveProperty("proceedAt");
+    expect(leader.notifications[1]).toMatchObject({ id: "n-5", proceedHeldAt: 5, done: false });
+  });
+
+  it("applies a new wait when a question is replaced with only its wait changed", async () => {
+    // Same question, same default, shorter --proceed-after: a new card with the new deadline replaces
+    // the old one instead of reusing it with the old deadline.
+    setupTakodeSessions();
+    const leader = bridge._sessions["orch-1"];
+    const notify = (payload: Record<string, unknown>) =>
+      app.request("/api/sessions/orch-1/notify", {
+        method: "POST",
+        headers: authHeaders("orch-1", "tok-1"),
+        body: JSON.stringify({
+          category: "needs-input",
+          threadKey: "q-1",
+          summary: "Layout A or B?",
+          suggestedAnswers: ["A", "B"],
+          defaultAnswer: "A",
+          ...payload,
+        }),
+      });
+
+    expect((await notify({})).status).toBe(200);
+    const before = Date.now();
+    const res = await notify({ proceedAfterMs: 5 * 60_000, replaces: "1" });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { rawNotificationId: string; proceedAt: number };
+    expect(body.rawNotificationId).toBe("n-2");
+    expect(body.proceedAt).toBeLessThan(before + 6 * 60_000);
+    expect(leader.notifications[0]).toMatchObject({ id: "n-1", done: true, replacedBy: "n-2" });
+  });
+
   it("rejects a default answer that is not a suggested answer, and a wait without a default", async () => {
     setupTakodeSessions();
     const notify = (payload: Record<string, unknown>) =>

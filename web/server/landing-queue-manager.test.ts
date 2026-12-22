@@ -254,6 +254,28 @@ describe("landing queue manager", () => {
     expect((await queue.claim(runner(), target)).entries.map((entry) => entry.sessionId)).toEqual(["a", "c"]);
   });
 
+  // A question can go ahead on its default after the change was submitted; the run then leaves that
+  // change out and tells its owner why, and the rest of the batch lands as usual.
+  it("takes out a waiting change whose work went ahead of an open question", async () => {
+    queue.destroy();
+    queue = createQueue({
+      workedAheadBlock: (entry) => (entry.sessionId === "b" ? "Work went ahead of a question (Layout A or B?)." : null),
+    });
+    await queue.start();
+    await submit("a", 1);
+    const { entry } = await submit("b", 2);
+    await settle();
+
+    const claim = await queue.claim(runner(), target);
+    expect(claim.entries.map((claimed) => claimed.sessionId)).toEqual(["a"]);
+    await settle();
+    expect(await queue.getEntry(entry.id)).toMatchObject({
+      state: "bounced",
+      reason: "Work went ahead of a question (Layout A or B?).",
+    });
+    expect(notify.mock.calls).toEqual([["b", expect.stringContaining("taken out of the landing queue")]]);
+  });
+
   it("requires the queue to hold the lease to claim, and releases it when nothing waits", async () => {
     await submit("a", 1);
     await settle();

@@ -1,5 +1,6 @@
 import { asksAnAgent } from "../shared/session-audience.js";
 import { ServerShutdown } from "./server-shutdown.js";
+import { workedAheadLandingBlock } from "./bridge/worked-ahead.js";
 import { backfillActivityRecords } from "./activity-documents.js";
 import { serverWorkAdmission } from "./server-work-admission.js";
 process.env.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS = "1";
@@ -429,6 +430,12 @@ const landingQueue = new LandingQueueManager(
       else await onMachine(hostId, "startLandingRunner", input);
     },
     onEntryResolved: (entry) => wsBridge.landingHandoff?.entryResolved(entry) ?? Promise.resolve(false),
+    workedAheadBlock: (entry) =>
+      workedAheadLandingBlock(
+        launcher.listSessions().flatMap((info) => wsBridge.getSession(info.sessionId) ?? []),
+        entry.sessionId,
+        entry.questId,
+      ),
     alertLeaders: (entries, text) => {
       const leaders = new Set(entries.map((entry) => launcher.getSession(entry.sessionId)?.herdedBy).filter(Boolean));
       for (const leader of leaders) notifyFromLandingQueue(leader!, text);

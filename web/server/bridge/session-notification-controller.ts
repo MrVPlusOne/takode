@@ -97,6 +97,11 @@ type NotifyUserOptions = {
   defaultAnswer?: string;
   /** How long a question with a default answer waits before the asker goes ahead (`DEFAULT_PROCEED_AFTER_MS`). */
   proceedAfterMs?: number;
+  /**
+   * The open question this one replaces (`--replaces`): the new question starts with its went-ahead
+   * state or hold, so nothing it announces promises a go-ahead the user already stopped.
+   */
+  replacing?: SessionNotification;
   threadRoute?: ThreadRouteMetadata;
   suppressThreadTabPromotion?: boolean;
 };
@@ -489,7 +494,17 @@ export function notificationThreadKey(
   deps: Pick<NotifyUserDeps, "getLauncherSessionInfo" | "isHerdedWorkerSession">,
   threadRoute: ThreadRouteMetadata | undefined,
 ): string {
-  return notificationPlacement(session, category, deps, threadRoute).threadRoute.threadKey;
+  return plannedNotificationRoute(session, category, deps, threadRoute).threadKey;
+}
+
+/** The thread, and the quest it is about if any, a notification would be filed in (see `notifyUser`). */
+export function plannedNotificationRoute(
+  session: SessionLike,
+  category: SessionNotification["category"],
+  deps: Pick<NotifyUserDeps, "getLauncherSessionInfo" | "isHerdedWorkerSession">,
+  threadRoute: ThreadRouteMetadata | undefined,
+): ThreadRouteMetadata {
+  return notificationPlacement(session, category, deps, threadRoute).threadRoute;
 }
 
 export function notifyUser(
@@ -527,6 +542,7 @@ export function notifyUser(
           suggestedAnswers,
           questions,
           defaultAnswer,
+          proceedAt,
           candidateThreadRoute,
           timestamp,
         )
@@ -633,6 +649,10 @@ export function notifyUser(
     },
     threadRoute,
   );
+  if (options.replacing) carryQuestionState(options.replacing, notif);
+  // When it goes ahead, if it still may: not once the user held it or work already went ahead.
+  const pendingProceedAt =
+    notif.proceedHeldAt === undefined && notif.proceededAt === undefined ? notif.proceedAt : undefined;
   // An ordinary session is one tab; a leader's tabs are its threads.
   const alertThreadKey = isLeaderSession ? threadRoute.threadKey : undefined;
   const resultWasUnread = category === "review" && hasUnreadResult(session, alertThreadKey ?? null);
@@ -658,7 +678,7 @@ export function notifyUser(
         ...(suggestedAnswers ? { suggestedAnswers } : {}),
         ...(questions ? { questions } : {}),
         ...(defaultAnswer ? { defaultAnswer } : {}),
-        ...(proceedAt !== undefined ? { proceedAt } : {}),
+        ...(pendingProceedAt !== undefined ? { proceedAt: pendingProceedAt } : {}),
         ...(anchorIndex !== undefined ? { msg_index: anchorIndex } : {}),
         threadKey: threadRoute.threadKey,
         ...(threadRoute.questId ? { questId: threadRoute.questId } : {}),
@@ -1183,6 +1203,25 @@ export function setNotificationMuted(
 }
 
 /**
+ * A replacement (`--replaces`) starts where the question it replaces stands: that work went ahead on
+ * its default (and so the landing block on the quests it guards, `worked-ahead.ts`), or that the user
+ * asked to wait. Its own default never goes ahead in either case.
+ */
+export function carryQuestionState(old: SessionNotification, replacement: SessionNotification): void {
+  replacement.replaces = old.id;
+  if (old.proceededAt !== undefined) {
+    replacement.proceededAt = old.proceededAt;
+    replacement.proceedAt ??= old.proceedAt;
+    if (old.guardedQuestIds?.length) replacement.guardedQuestIds = [...old.guardedQuestIds];
+  }
+  if (old.proceedHeldAt !== undefined) {
+    replacement.proceedHeldAt = old.proceedHeldAt;
+    if (old.proceedHeldBy) replacement.proceedHeldBy = old.proceedHeldBy;
+    replacement.proceedAt ??= old.proceedAt;
+  }
+}
+
+/**
  * Wait for me: the user wants to answer a question with a default answer themselves, so its asker does
  * not go ahead at `proceedAt`, or, once it went ahead, stops (the caller tells the asker and the worker).
  * Returns false when there is no such open question.
@@ -1496,14 +1535,18 @@ function findExactActiveNeedsInputNotification(
   suggestedAnswers: string[] | undefined,
   questions: NeedsInputNotificationQuestion[] | undefined,
   defaultAnswer: string | undefined,
+  proceedAt: number | undefined,
   threadRoute: ThreadRouteMetadata,
   timestamp: number,
 ): SessionNotification | null {
+  // A retry asking for another wait (`--proceed-after`) is a new question, not a retry.
+  const wait = (at: number | undefined, askedAt: number) => (at === undefined ? undefined : at - askedAt);
   return (
     (session.notifications ?? []).find((notification: SessionNotification) => {
       if (notification.category !== "needs-input" || notification.done || notification.muted) return false;
       if (timestamp - notification.timestamp > EXACT_NEEDS_INPUT_RETRY_DEDUPE_WINDOW_MS) return false;
       if (notification.summary !== summary || !notification.questionOnly) return false;
+      if (wait(notification.proceedAt, notification.timestamp) !== wait(proceedAt, timestamp)) return false;
       const notificationRoute = normalizeThreadRoute(notification.threadKey, notification.questId) ?? {
         threadKey: "main",
       };

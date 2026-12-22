@@ -846,6 +846,76 @@ describe("POST /api/quests/:questId/transition", () => {
     expect(bridge.completeDoneBoardRowsForQuest).toHaveBeenCalledWith("q-1", { cancelled: false });
   });
 
+  // Forcing completion skips the Memory guards, but not the user's open question: work that went ahead
+  // of an unanswered question never completes before the answer.
+  it("refuses owning-leader forced completion while work went ahead of an open question", async () => {
+    launcher.listSessions.mockReturnValue([{ sessionId: "leader-1", isOrchestrator: true }]);
+    launcher.getSession.mockImplementation((sessionId: string) =>
+      sessionId === "leader-1" ? { sessionId, isOrchestrator: true } : undefined,
+    );
+    bridge._sessions["leader-1"] = {
+      id: "leader-1",
+      board: new Map([
+        [
+          "q-1",
+          {
+            questId: "q-1",
+            worker: "worker-1",
+            status: "MEMORY",
+            journey: { phaseIds: ["work", "memory"], activePhaseIndex: 1 },
+            createdAt: 1,
+            updatedAt: 1,
+          },
+        ],
+      ]),
+      notifications: [
+        {
+          id: "n-3",
+          category: "needs-input",
+          summary: "Layout A or B?",
+          questId: "q-1",
+          timestamp: 1,
+          messageId: null,
+          done: false,
+          proceedAt: 2,
+          proceededAt: 3,
+        },
+      ],
+    };
+    vi.spyOn(questStore, "getQuest").mockResolvedValueOnce({
+      id: "q-1-v2",
+      questId: "q-1",
+      title: "Quest",
+      status: "in_progress",
+      createdAt: Date.now(),
+      claimedAt: Date.now(),
+      description: "Ready",
+      sessionId: "worker-1",
+      leaderSessionId: "leader-1",
+    } as any);
+    const completeSpy = vi.spyOn(questStore, "completeQuest");
+
+    const res = await app.request("/api/quests/q-1/complete", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-companion-session-id": "leader-1",
+        "x-companion-auth-token": "tok",
+      },
+      body: JSON.stringify({
+        verificationItems: [],
+        force: true,
+        reason: "worker unavailable",
+        debrief: "Final outcome.",
+        debriefTldr: "Final TLDR.",
+      }),
+    });
+
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { error: string }).error).toContain("Layout A or B?");
+    expect(completeSpy).not.toHaveBeenCalled();
+  });
+
   it("rejects non-leader forced completion recovery before mutation", async () => {
     launcher.getSession.mockImplementation((sessionId: string) => ({
       sessionId,

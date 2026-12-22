@@ -7,6 +7,7 @@ import {
   userWaitBlockError,
   workedAheadBlockError,
   workedAheadBlockForWorker,
+  workedAheadQuestBlock,
 } from "./worked-ahead.js";
 
 function question(overrides: Partial<SessionNotification> = {}): SessionNotification {
@@ -78,5 +79,20 @@ describe("worked-ahead guard", () => {
     // A worker's own question guards the rows it works on; a question tied to nothing guards none.
     expect(questsGuardedBy({ id: "worker" }, question({ questId: undefined }), [leader])).toEqual(["q-12"]);
     expect(questsGuardedBy({ id: "x" }, question({ questId: undefined }), [leader])).toEqual([]);
+  });
+  // Queued landings and completions find the quest's leader from its row; a quest with no row falls back
+  // to the leader that asks (a forced completion), whose question tagged with the quest still counts.
+  it("finds the leader of a quest from its row, else the given leader", () => {
+    const leader = {
+      id: "leader",
+      board: new Map([["q-12", { questId: "q-12", worker: "worker", createdAt: 1, updatedAt: 1 }]]),
+      notifications: [question({ proceededAt: 5 })],
+    };
+    expect(
+      workedAheadQuestBlock([{ id: "worker" }, leader], { questId: "q-12", workerSessionId: "worker" }),
+    ).not.toBeNull();
+    const rowless = { id: "leader", notifications: [question({ proceededAt: 5 })] };
+    expect(workedAheadQuestBlock([rowless], { questId: "q-12" })).toBeNull();
+    expect(workedAheadQuestBlock([rowless], { questId: "q-12", leaderSessionId: "leader" })).not.toBeNull();
   });
 });

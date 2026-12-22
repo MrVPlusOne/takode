@@ -41,7 +41,7 @@ import { registerTakodeBranchRoutes } from "./takode-branch-routes.js";
 import { batchItemOwner, mayDirectBatchItem } from "../batch-registry.js";
 import { BATCH_ITEM_NOTIFY_ERROR } from "../batch-item-instructions.js";
 import { defaultAnswerRefusal, isPersistentNotifyCategory, parseNotifyInput } from "./takode-notify-input.js";
-import { replaceableQuestionError, replaceQuestion } from "../bridge/replace-question.js";
+import { replaceableQuestionError, replacedQuestionLinks, replaceQuestion } from "../bridge/replace-question.js";
 import {
   refreshGitInfoPublic as refreshGitInfoPublicController,
   setDiffBaseBranch as setDiffBaseBranchController,
@@ -78,7 +78,7 @@ import { registerTakodeNotificationResponseRoute } from "./takode-notification-r
 import { getPauseState, isSessionPaused } from "../session-pause.js";
 import { buildEnrichedSessionsSnapshot } from "./session-list-snapshot.js";
 import { LEADER_NOTIFY_IN_MAIN_ERROR, normalizeNotifyThreadRoute } from "./takode-route-thread-helpers.js";
-import { notificationThreadKey } from "../bridge/session-notification-controller.js";
+import { plannedNotificationRoute } from "../bridge/session-notification-controller.js";
 import { registerTakodeReconnectRoute } from "./takode-reconnect.js";
 import { registerTakodeActivityRoute } from "./takode-activity-route.js";
 import { publishWorkerReport } from "../worker-report.js";
@@ -1629,8 +1629,22 @@ export function createTakodeRoutes(ctx: RouteContext) {
     const replaceError = replaces ? replaceableQuestionError(session, replaces) : null;
     if (replaceError) return c.json({ error: replaceError }, 400);
     const replaced = replaces ? session.notifications.find((entry) => entry.id === replaces) : undefined;
-    const routedQuestId = threadRouteResult.route?.questId;
-    const defaultRefusal = defaultAnswerRefusal(input, routedQuestId ? session.board.get(routedQuestId) : undefined);
+    const filedRoute = plannedNotificationRoute(
+      session,
+      category,
+      notificationRouteDeps,
+      threadRouteResult.route ?? undefined,
+    );
+    // The rows the question will be about: its thread's quest, named or taken from the turn, and the
+    // rows of the question it replaces.
+    const concernedQuestIds = [
+      ...(filedRoute.questId ? [filedRoute.questId] : []),
+      ...(replaced ? replacedQuestionLinks(session, replaced).map((link) => link.questId) : []),
+    ];
+    const defaultRefusal = defaultAnswerRefusal(
+      input,
+      concernedQuestIds.flatMap((questId) => session.board.get(questId) ?? []),
+    );
     if (defaultRefusal) return c.json({ error: defaultRefusal }, 400);
     if (!isPersistentNotifyCategory(category)) {
       return c.json({
@@ -1643,10 +1657,7 @@ export function createTakodeRoutes(ctx: RouteContext) {
       });
     }
     // A leader's Main is only its log: its questions and results go in the thread they are about.
-    if (
-      launcher.getSession(id)?.isOrchestrator === true &&
-      notificationThreadKey(session, category, notificationRouteDeps, threadRouteResult.route ?? undefined) === "main"
-    ) {
+    if (launcher.getSession(id)?.isOrchestrator === true && filedRoute.threadKey === "main") {
       return c.json({ error: LEADER_NOTIFY_IN_MAIN_ERROR, code: "LEADER_NOTIFY_IN_MAIN" }, 400);
     }
     const result = notifyUserController(session, category, summary, notificationRouteDeps, {
@@ -1657,6 +1668,7 @@ export function createTakodeRoutes(ctx: RouteContext) {
       ...(input.defaultAnswer ? { defaultAnswer: input.defaultAnswer } : {}),
       ...(input.proceedAfterMs !== undefined ? { proceedAfterMs: input.proceedAfterMs } : {}),
       ...(threadRouteResult.route ? { threadRoute: threadRouteResult.route } : {}),
+      ...(replaced ? { replacing: replaced } : {}),
     });
     const created = session.notifications.find((entry) => entry.id === result.notificationId);
     // The replacement takes the old card's place, state and board links: it blocks where the old one
@@ -1680,7 +1692,10 @@ export function createTakodeRoutes(ctx: RouteContext) {
       ...(result.reused ? { reused: true } : {}),
       ...(input.suggestedAnswers.length ? { suggestedAnswers: input.suggestedAnswers } : {}),
       ...(input.questions.length ? { questions: input.questions } : {}),
-      ...(created?.proceedAt !== undefined && !created.proceededAt ? { proceedAt: created.proceedAt } : {}),
+      // A replacement of a held question, or of one whose work already went ahead, never goes ahead itself.
+      ...(created?.proceedAt !== undefined && created.proceededAt === undefined && created.proceedHeldAt === undefined
+        ? { proceedAt: created.proceedAt }
+        : {}),
       // Whether the user is around, read where the asker decides whether to wait.
       ...(category === "needs-input" && ctx.options?.userAttention
         ? { userStatus: ctx.options.userAttention.userStatusLine() }

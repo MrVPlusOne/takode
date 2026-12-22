@@ -33,20 +33,25 @@ type Result<T> = ({ ok: true } & T) | { ok: false; error: string };
  */
 export function defaultAnswerRefusal(
   input: NotifyInput,
-  row: Pick<BoardRow, "status" | "journey" | "autoCheckpoint"> | undefined,
+  rows: Array<Pick<BoardRow, "status" | "journey" | "autoCheckpoint">>,
 ): string | null {
   const asked = input.questions.length
     ? input.questions.filter((question) => question.defaultAnswer)
     : input.defaultAnswer
       ? [{ prompt: input.summary, defaultAnswer: input.defaultAnswer }]
       : [];
-  if (asked.length === 0) return null;
-  const status = (row?.status ?? "").trim().toUpperCase();
-  const plannedCheckpoint =
-    status === "USER_CHECKPOINTING" &&
-    !(row?.autoCheckpoint && row.journey?.activePhaseIndex === row.autoCheckpoint.checkpointIndex);
-  if (status !== "PROPOSED" && !plannedCheckpoint) return null;
+  if (asked.length === 0 || !rows.some(asksApproval)) return null;
   return "A default answer is not allowed on an approval or proposal question: silence never approves anything. Ask it without --default.";
+}
+
+/** A proposed quest, or one in a User Checkpoint its Journey planned (not one Takode added for a question). */
+function asksApproval(row: Pick<BoardRow, "status" | "journey" | "autoCheckpoint">): boolean {
+  const status = (row.status ?? "").trim().toUpperCase();
+  if (status === "PROPOSED") return true;
+  return (
+    status === "USER_CHECKPOINTING" &&
+    !(row.autoCheckpoint && row.journey?.activePhaseIndex === row.autoCheckpoint.checkpointIndex)
+  );
 }
 
 export function isPersistentNotifyCategory(category: TakodeNotifyCategory): category is "needs-input" | "review" {

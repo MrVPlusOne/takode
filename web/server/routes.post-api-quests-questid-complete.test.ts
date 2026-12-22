@@ -537,6 +537,43 @@ describe("POST /api/quests/:questId/complete", () => {
       });
     });
 
+    // A landed quest's parked completion waits while work went ahead of a question the user has not
+    // answered; the landing hand-off retries it every few minutes and completes it after the answer.
+    it("waits to complete a landed quest while work went ahead of an open question", async () => {
+      installV2MemoryFixture({ row: landingRow() });
+      bridge._sessions["leader-1"].notifications.push({
+        id: "n-3",
+        category: "needs-input",
+        summary: "Layout A or B?",
+        questId: "q-1",
+        timestamp: 1,
+        messageId: null,
+        done: false,
+        proceedAt: 2,
+        proceededAt: 3,
+      });
+      vi.spyOn(questStore, "getQuest").mockResolvedValue({
+        id: "q-1",
+        questId: "q-1",
+        title: "Quest",
+        status: "in_progress",
+        sessionId: "worker-1",
+        createdAt: 1,
+        claimedAt: 1,
+        description: "Ready",
+      } as any);
+      const completeSpy = vi.spyOn(questStore, "completeQuest");
+      const complete = () =>
+        bridge.completeLandedQuest(
+          "q-1",
+          { verificationItems: [], debrief: "Done.", debriefTldr: "Done.", completedAt: 1 },
+          "worker-1",
+        );
+
+      await expect(complete()).rejects.toThrow("Layout A or B?");
+      expect(completeSpy).not.toHaveBeenCalled();
+    });
+
     it("completes when the worker's own commits are already on the target under other IDs", async () => {
       // The landing queue rebased the change (batched with others), so the landed commits are not
       // the worker's: the checkout is ahead and behind by name only. Merging HEAD into the target
