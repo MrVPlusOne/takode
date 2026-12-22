@@ -5,6 +5,8 @@ import {
   type BatchView,
   batchProgress,
   formatBatchProgress,
+  type BatchWake,
+  parseBatchWake,
 } from "../../shared/batches.js";
 import { BatchError, type BatchCaller, type BatchManager } from "../batch-manager.js";
 import { getBatchManager } from "../batch-registry.js";
@@ -120,7 +122,7 @@ export function createBatchRoutes(ctx: RouteContext, getManager: () => BatchMana
             },
             ...(typeof body.pool === "string" && body.pool.trim() ? { pool: body.pool.trim() } : {}),
             ...(typeof body.concurrency === "number" ? { concurrency: body.concurrency } : {}),
-            ...(body.wake === "each" || body.wake === "done" ? { wake: body.wake } : {}),
+            ...(body.wake !== undefined ? { wake: wakeMode(body.wake) } : {}),
             ...(typeof body.deadlineMs === "number" && body.deadlineMs > 0 ? { deadlineMs: body.deadlineMs } : {}),
             ...(body.pilot !== undefined ? { pilot: Number(body.pilot) } : {}),
           },
@@ -163,6 +165,29 @@ export function createBatchRoutes(ctx: RouteContext, getManager: () => BatchMana
       async (manager, caller, body) => ({
         items: await manager.retry(c.req.param("id"), itemKeys(body.keys), caller!),
       }),
+      { auth: true },
+    ),
+  );
+
+  api.post("/takode/batches/:id/wake", (c) =>
+    withManager(
+      c,
+      async (manager, caller, body) => ({
+        batch: view(await manager.setWake(c.req.param("id"), wakeMode(body.wake), caller!), false),
+      }),
+      { auth: true },
+    ),
+  );
+
+  // `takode batch show` says which reports it showed its caller in full.
+  api.post("/takode/batches/:id/read", (c) =>
+    withManager(
+      c,
+      async (manager, caller, body) => {
+        const keys = itemKeys(body.keys);
+        if (Array.isArray(keys)) await manager.noteRead(c.req.param("id"), keys, caller!);
+        return { ok: true };
+      },
       { auth: true },
     ),
   );
@@ -255,6 +280,12 @@ function itemSpecs(value: unknown): BatchItemSpec[] {
       ...(typeof item.effort === "string" ? { effort: item.effort } : {}),
     };
   });
+}
+
+function wakeMode(value: unknown): BatchWake {
+  const wake = parseBatchWake(value);
+  if (!wake) throw new BatchError('wake must be "each", "done" or a whole number from 1');
+  return wake;
 }
 
 function itemKeys(value: unknown): string[] | "all" | "failed" {

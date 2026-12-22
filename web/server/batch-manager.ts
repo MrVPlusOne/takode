@@ -6,6 +6,7 @@ import {
   type BatchItemDecision,
   type BatchItemSpec,
   type BatchWake,
+  batchWakeText,
   BATCH_HOLDER_PREFIX,
   BATCH_ITEM_KEY_PATTERN,
   BATCH_MESSAGE_SOURCE,
@@ -53,6 +54,8 @@ const ITEM_SLOT_TTL_MS = 5 * 60_000;
 /** Tells the owner to look at a report that names no outcome. */
 const UNCLEAR_REPORT_NOTE =
   "its report does not start with Done, Blocked or Failed, so check it: mark the item if its piece is finished, or send it what it asks for";
+/** This many items failing one after another reach the owner before the batch is done. */
+const FAILURES_IN_A_ROW = 3;
 /** Longest report kept per item. */
 const MAX_REPORT_CHARS = 20_000;
 /** Report text one message to the owner carries in total; longer reports are one command away. */
@@ -424,7 +427,7 @@ export class BatchManager {
       ...(this.deps.leaderOf(ownerSessionId) ? { leaderSessionId: this.deps.leaderOf(ownerSessionId) } : {}),
       ...(input.pool ? { pool: input.pool } : {}),
       concurrency,
-      wake: input.wake ?? "each",
+      wake: input.wake ?? "done",
       ...(input.deadlineMs ? { deadline: now + input.deadlineMs } : {}),
       items: newItems(input.items, [], now, caller.sessionId),
     };
@@ -579,6 +582,27 @@ export class BatchManager {
     await this.saved(batch);
     void this.pump(batch);
     return batch;
+  }
+
+  /** Change when the owner hears about finished items; reports it already waits for go by the new mode. */
+  async setWake(batchId: string, wake: BatchWake, caller: BatchCaller): Promise<Batch> {
+    const batch = this.openBatch(batchId);
+    this.authorize(batch, caller);
+    batch.wake = wake;
+    await this.flush(batch);
+    await this.saved(batch);
+    return batch;
+  }
+
+  /** The owner read these items' whole reports by itself, so they are not sent to it again. */
+  async noteRead(batchId: string, keys: string[], caller: BatchCaller): Promise<void> {
+    const batch = this.get(batchId);
+    if (!batch?.pending?.length || batch.council || caller.sessionId !== batch.ownerSessionId) return;
+    dropPending(
+      batch,
+      batch.items.filter((item) => keys.includes(item.key)),
+    );
+    await this.saved(batch);
   }
 
   /** All pilot items have finished and other items wait for the owner to release them. */
@@ -884,7 +908,7 @@ export class BatchManager {
       delete batch.orphanedAt;
       this.sendOwner(
         batch,
-        `${BATCH_MESSAGE_TAG} ${batch.name}: you now own this batch of ${batch.questId}, since its earlier owner${this.numLabel(previous)} was archived. ${formatBatchProgress(batchProgress(batch))}. \`takode batch show ${batch.id}\` lists its items; reports it had not delivered follow.`,
+        `${BATCH_MESSAGE_TAG} ${batch.name}: you now own this batch of ${batch.questId}, since its earlier owner${this.numLabel(previous)} was archived. ${formatBatchProgress(batchProgress(batch))}. \`takode batch show ${batch.id}\` lists its items and what earlier reports said. You hear ${batchWakeText(batch.wake)}.`,
       );
       return;
     }
@@ -1223,8 +1247,8 @@ export class BatchManager {
 
   /**
    * Send the owner the reports it has not had, in one message, once it is not
-   * busy. With wake `done` they wait until every item finished or the deadline
-   * passed, except Blocked ones (unclear reports among them), which need the owner now.
+   * busy. With wake `done` they wait until every item finished, except Blocked ones (unclear
+   * reports among them) and failures in a row, which need the owner now.
    */
   private async flush(batch: Batch): Promise<void> {
     if (batch.council) return this.councils.advance(batch);
@@ -1235,10 +1259,14 @@ export class BatchManager {
     const progress = batchProgress(batch);
     const allFinished = progress.finished === progress.total;
     // Pilot reports come as soon as the pilot is done: the rest wait for the owner's release.
-    const holdBack = batch.wake === "done" && !allFinished && !batch.deadlineSent && !this.pilotDone(batch);
-    const due = holdBack ? pending.filter((item) => item.state === "blocked") : pending;
+    const holdBack = batch.wake === "done" && !allFinished && !this.pilotDone(batch);
+    const failing = holdBack && failingInARow(batch);
+    const due = holdBack
+      ? pending.filter((item) => item.state === "blocked" || (failing && item.state === "failed"))
+      : pending;
     if (due.length === 0 || batch.orphanedAt || !this.ownerCanHear(batch)) return;
-    this.sendOwner(batch, this.reportMessage(batch, due, allFinished));
+    if (typeof batch.wake === "number") batch.wake = batch.wake > due.length ? batch.wake - due.length : "done";
+    this.sendOwner(batch, this.reportMessage(batch, due, allFinished, failing));
     dropPending(batch, due);
   }
 
@@ -1254,18 +1282,19 @@ export class BatchManager {
     const progress = batchProgress(batch);
     if (progress.finished === progress.total) return;
     batch.deadlineSent = true;
+    batch.wake = "each";
     const unfinished = batch.items.filter((item) => !FINISHED_ITEM_STATES.has(item.state));
     this.sendOwner(
       batch,
       [
         `${BATCH_MESSAGE_TAG} ${batch.name}: the deadline passed with ${unfinished.length} item${unfinished.length === 1 ? "" : "s"} unfinished. ${formatBatchProgress(progress)}.`,
         `Still unfinished: ${unfinished.map((item) => `${item.key} (${item.state})`).join(", ")}.`,
-        `They keep running; stop them with \`takode batch cancel ${batch.id} <keys>\`. Finished reports follow as they come.`,
+        `They keep running; stop them with \`takode batch cancel ${batch.id} <keys>\`. Reports now come as items finish; \`takode batch wake ${batch.id} done\` sends them once, at the end.`,
       ].join("\n"),
     );
   }
 
-  private reportMessage(batch: Batch, items: BatchItem[], allFinished: boolean): string {
+  private reportMessage(batch: Batch, items: BatchItem[], allFinished: boolean, failing: boolean): string {
     const progress = formatBatchProgress(batchProgress(batch));
     const head = allFinished
       ? `${BATCH_MESSAGE_TAG} ${batch.name}: all items have finished. ${progress}.`
@@ -1279,6 +1308,21 @@ export class BatchManager {
         : `After using or skipping a result: \`takode batch mark ${batch.id} <keys> merged|rejected\` (this archives the item).`,
       `Send an item more: \`takode batch send ${batch.id} <keys> --message-file -\`; start one over: \`takode batch retry ${batch.id} <keys>\`.`,
     ];
+    const earlier = batch.items.filter((item) => !items.includes(item) && !item.decision && item.state !== "cancelled");
+    if (allFinished && earlier.length > 0) {
+      next.unshift(`You already had the reports of: ${earlier.map((item) => item.key).join(", ")}.`);
+    }
+    if (!allFinished) {
+      const other = batch.wake === "done" ? "each" : "done";
+      next.push(
+        `From here you hear ${batchWakeText(batch.wake)}. To hear ${batchWakeText(other)} instead: \`takode batch wake ${batch.id} ${other}\`.`,
+      );
+    }
+    if (failing) {
+      next.unshift(
+        `The last ${FAILURES_IN_A_ROW} items to finish all failed, so you hear before the rest are done. If they share a cause (the brief, the machine, a tool), cancel what is left (\`takode batch cancel ${batch.id} <keys>\`) and fix it first.`,
+      );
+    }
     if (this.pilotDone(batch)) {
       const waiting = batch.items.filter((item) => item.state === "queued" && waitsForPilot(batch, item.key)).length;
       next.unshift(
@@ -1479,6 +1523,22 @@ export class BatchManager {
   private assertLoaded(): void {
     if (!this.loaded) throw new BatchError("Batches are not loaded yet", 409);
   }
+}
+
+/**
+ * Whether items fail one after another, which a shared cause such as a bad brief would explain, and
+ * enough of those failures are news to the owner: as many again as it already heard of, so a batch
+ * it lets go on does not keep waking it.
+ */
+function failingInARow(batch: Batch): boolean {
+  const latest = batch.items
+    .filter((item) => FINISHED_ITEM_STATES.has(item.state) && item.state !== "cancelled")
+    .sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0))
+    .slice(0, FAILURES_IN_A_ROW);
+  if (latest.length < FAILURES_IN_A_ROW || latest.some((item) => item.state !== "failed")) return false;
+  const failed = batch.items.filter((item) => item.state === "failed" && !item.decision);
+  const unheard = failed.filter((item) => batch.pending?.includes(item.key)).length;
+  return unheard >= FAILURES_IN_A_ROW && unheard >= failed.length - unheard;
 }
 
 /** Why a worktree item's checkout must not go. */

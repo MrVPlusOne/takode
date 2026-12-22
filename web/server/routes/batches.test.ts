@@ -147,6 +147,20 @@ describe("batch routes", () => {
     expect(((await marked.json()) as { items: string[] }).items).toEqual(["a", "b"]);
   });
 
+  it("changes when the owner hears, refusing a mode it does not know", async () => {
+    await post("/takode/batches", "leader", createBody);
+    const wake = async (mode: unknown) => post("/takode/batches/figures/wake", "owner", { wake: mode });
+    expect(manager.list()[0]!.wake).toBe("done");
+    expect((await wake("each")).status).toBe(200);
+    expect(manager.list()[0]!.wake).toBe("each");
+    expect((await wake("3")).status).toBe(200);
+    expect(manager.list()[0]!.wake).toBe(3);
+    for (const bad of [0, "often", undefined, 1.5]) expect((await wake(bad)).status).toBe(400);
+    // An unknown mode at creation is refused too, not replaced by the default.
+    const created = await post("/takode/batches", "leader", { ...createBody, name: "other", wake: "daily" });
+    expect(created.status).toBe(400);
+  });
+
   it("refuses marking items that have not finished", async () => {
     const { batch } = (await (await post("/takode/batches", "leader", createBody)).json()) as { batch: { id: string } };
     const marked = await post(`/takode/batches/${batch.id}/mark`, "owner", { keys: ["a"], decision: "merged" });

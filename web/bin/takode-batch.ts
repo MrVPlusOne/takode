@@ -1,10 +1,17 @@
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
-import { type BatchItemView, type BatchView, itemWaitLabel } from "../shared/batches.js";
+import {
+  type BatchItemView,
+  type BatchView,
+  FINISHED_ITEM_STATES,
+  batchWakeText,
+  itemWaitLabel,
+  parseBatchWake,
+} from "../shared/batches.js";
 import { parseDuration } from "../server/timer-parse.js";
 import { apiGet, apiPost, err, formatInlineText, parseFlags, readOptionTextFile } from "./takode-core.js";
 
-export const BATCH_HELP = `Usage: takode batch <create|list|show|add|send|retry|mark|cancel|release|close|budget> ...
+export const BATCH_HELP = `Usage: takode batch <create|list|show|add|send|retry|mark|cancel|release|wake|close|budget> ...
 
 A batch runs many similar one-off pieces of a quest (per-item reviews, rewrites, designs, builds)
 as light sessions under the quest's owner. Takode starts them as the batch's concurrency and pool
@@ -13,7 +20,7 @@ worker slots and never wake the leader; the owner merges or uses each result.
 
   create q-N --name <name> --items <file|-> [--preamble <file>] [--backend claude|codex|antigravity]
          [--model <m>] [--effort <e>] [--worktree | --cwd <dir>] [--pool <pool>] [--concurrency N]
-         [--wake each|done] [--deadline <duration>] [--pilot N] [--json]
+         [--wake done|each|<N>] [--deadline <duration>] [--pilot N] [--json]
       The quest's owner (within the budget its leader set) or the owner's leader starts a batch.
       --items: JSON lines (or one JSON array) of {"key", "brief" or "briefFile", "backend"?,
       "model"?, "effort"?}; a briefFile is read relative to the items file. --preamble is put
@@ -21,12 +28,14 @@ worker slots and never wake the leader; the owner merges or uses each result.
       branch (as it is when each item starts); otherwise give items a folder with --cwd. Items run
       on the owner's machine, with the permission mode of the owner's leader; a prompt or question
       one raises goes to that leader. --pool names a lease pool each
-      running item holds a slot of (size it with takode lease configure). --wake each (default)
-      sends reports as items finish; --wake done sends them once, when all have finished or the
-      --deadline passed. Blocked items, and ones whose report does not say how they ended, reach the
-      owner at once either way. --pilot N starts only the first N items; their reports come as soon
-      as they have finished, and the rest wait until you check them and run release (or cancel and
-      re-add items whose briefs need fixing).
+      running item holds a slot of (size it with takode lease configure). --wake done (default)
+      sends the reports once, when all have finished; --wake each sends them as items finish; a
+      number sends each of the first N, then the rest once. Blocked items, ones whose report does
+      not say how they ended, and 3 failures in a row reach the owner at once in every mode. When
+      the --deadline passes with items unfinished, the owner hears and the mode becomes each.
+      --pilot N starts only the first N items; their reports come as soon as they have finished,
+      and the rest wait until you check them and run release (or cancel and re-add items whose
+      briefs need fixing).
   list [q-N] [--all] [--json]                 Open batches (--all: closed ones too) and their progress.
   show <batch> [--item <key>] [--json]        Items with state, session and report start; --item: all of one.
   add <batch> --items <file|->                More items for an open batch.
@@ -40,6 +49,8 @@ worker slots and never wake the leader; the owner merges or uses each result.
       has uncommitted files, or cannot be checked, unless --discard throws them away.
   cancel <batch> <keys|all>                   Stop queued or running items.
   release <batch>                             Start the items waiting behind a --pilot.
+  wake <batch> done|each|<N>                  Change when the owner hears, at any time (N: each of the next N,
+                                              then once at the end).
   close <batch>                               Stop what still runs and archive every item (items with
                                               uncommitted work are only stopped, and named).
   budget q-N [--items N --concurrency N]      Leaders: let the quest's owner start batches itself, up to
@@ -103,9 +114,7 @@ export async function handleBatch(base: string, args: string[]): Promise<void> {
           `${batch.progressText}; up to ${batch.concurrency} at once${batch.pool ? ` in pool ${batch.pool}` : ""}.`,
         );
         console.log(
-          batch.wake === "done"
-            ? "The owner hears once, when every item has finished or the deadline passes (Blocked items at once)."
-            : "The owner hears as items finish.",
+          `The owner hears ${batchWakeText(batch.wake)}; Blocked items and failures in a row at once. Change it with \`takode batch wake ${batch.id} each|done|<N>\`.`,
         );
         if (batch.pilotKeys) {
           console.log(
@@ -137,9 +146,12 @@ export async function handleBatch(base: string, args: string[]): Promise<void> {
       const key = stringFlag(flags, "item");
       if (key) {
         const item = batch.items.find((candidate) => candidate.key === key) ?? err(`No item ${key} in ${batch.name}`);
-        return print(item, () => printItemDetail(batch, item));
+        print(item, () => printItemDetail(batch, item));
+        return json ? undefined : noteRead(base, batch, [item]);
       }
-      return print(batch, () => printBatch(batch));
+      print(batch, () => printBatch(batch));
+      // The list shows a report's first line: all of a short one.
+      return json ? undefined : noteRead(base, batch, batch.items.filter(shownWhole));
     }
     case "add": {
       const ref = positionals[0] ?? err("Usage: takode batch add <batch> --items <file|->");
@@ -189,6 +201,15 @@ export async function handleBatch(base: string, args: string[]): Promise<void> {
         ...(flags.discard === true ? { discard: true } : {}),
       })) as { items: string[] };
       return print(result, () => console.log(`Marked ${decision}, archived: ${result.items.join(", ")}.`));
+    }
+    case "wake": {
+      const [ref, mode] = positionals;
+      const wake = parseBatchWake(mode);
+      if (!ref || !wake) err("Usage: takode batch wake <batch> done|each|<N>");
+      const { batch } = (await apiPost(base, `/takode/batches/${encodeURIComponent(ref!)}/wake`, { wake })) as {
+        batch: BatchView;
+      };
+      return print(batch, () => console.log(`${batch.name}: the owner now hears ${batchWakeText(batch.wake)}.`));
     }
     case "release": {
       const ref = positionals[0] ?? err("Usage: takode batch release <batch>");
@@ -322,11 +343,27 @@ async function readItems(pathOrDash: string): Promise<Record<string, unknown>[]>
   );
 }
 
+/**
+ * Tell the server which finished items' whole reports this session has now seen, so its owner is
+ * not sent them again. Not for `--json`: a script that polls a batch has not read its reports.
+ */
+async function noteRead(base: string, batch: BatchView, items: BatchItemView[]): Promise<void> {
+  const keys = items.filter((item) => FINISHED_ITEM_STATES.has(item.state)).map((item) => item.key);
+  if (keys.length === 0 || !process.env.COMPANION_SESSION_ID) return;
+  await apiPost(base, `/takode/batches/${batch.id}/read`, { keys });
+}
+
+/** Whether `printBatch` shows all of the item's report. */
+function shownWhole(item: BatchItemView): boolean {
+  const report = item.report?.trim();
+  return !!report && !report.includes("\n") && item.reportHead === report;
+}
+
 function printBatch(batch: BatchView): void {
   const closed = batch.closedAt ? ", closed" : batch.orphanedAt ? ", its owner was archived: nothing new starts" : "";
   console.log(`${batch.name} (${batch.id}) on ${batch.questId}, owner #${batch.ownerNum}${closed}`);
   console.log(
-    `${batch.progressText}. Up to ${batch.concurrency} at once${batch.pool ? ` in pool ${batch.pool}` : ""}; wake ${batch.wake}${
+    `${batch.progressText}. Up to ${batch.concurrency} at once${batch.pool ? ` in pool ${batch.pool}` : ""}; the owner hears ${batchWakeText(batch.wake)}${
       batch.deadline ? `, deadline ${new Date(batch.deadline).toLocaleString()}` : ""
     }.`,
   );
@@ -348,6 +385,7 @@ function printBatch(batch: BatchView): void {
 
 function printItemDetail(batch: BatchView, item: BatchItemView): void {
   console.log(`${batch.name} / ${item.key}: ${item.state}${item.decision ? ` (${item.decision})` : ""}`);
+  console.log(`Batch: ${batch.progressText}`);
   if (item.sessionNum != null) console.log(`Session: #${item.sessionNum}${item.archived ? " (archived)" : ""}`);
   if (item.branch) {
     const kept = item.archived ? ` (archived: its commits are kept under refs/companion/archived/${item.branch})` : "";

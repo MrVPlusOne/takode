@@ -29,12 +29,27 @@ export type BatchItemState = "queued" | "starting" | "running" | "done" | "block
 export type BatchItemDecision = "merged" | "rejected";
 
 /**
- * When the owner hears about finished items: `each` as they finish (several
- * that finish while it is busy arrive together), `done` once when every item
- * has finished or the deadline passes. Either way a Blocked item, or one
- * waiting for a permission answer, reaches the owner at once.
+ * When the owner hears about finished items: `done` once, when every item has
+ * finished; `each` as they finish (several that finish while it is busy arrive
+ * together); a number, each of the next that many, then `done`. Whatever it is,
+ * a Blocked item, one waiting for a permission answer and items that fail one
+ * after another reach the owner at once.
  */
-export type BatchWake = "each" | "done";
+export type BatchWake = "each" | "done" | number;
+
+/** A wake mode as given in a command or request (`each`, `done` or a whole number from 1), or null. */
+export function parseBatchWake(value: unknown): BatchWake | null {
+  if (value === "each" || value === "done") return value;
+  const count = typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value;
+  return typeof count === "number" && Number.isInteger(count) && count >= 1 ? count : null;
+}
+
+/** When the owner hears next, in words that complete "The owner hears ...". */
+export function batchWakeText(wake: BatchWake): string {
+  if (wake === "done") return "once, when every item has finished";
+  if (wake === "each") return "as items finish";
+  return `about ${wake === 1 ? "the next item" : `each of the next ${wake} items`} as it finishes, then once, when every item has finished`;
+}
 
 export const FINISHED_ITEM_STATES: ReadonlySet<BatchItemState> = new Set(["done", "blocked", "failed", "cancelled"]);
 

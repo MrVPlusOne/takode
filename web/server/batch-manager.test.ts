@@ -260,7 +260,7 @@ describe("finishing items", () => {
   it("records a finished item's report and checkout, and tells the idle owner once with both items", async () => {
     const manager = harness();
     await manager.start();
-    const batch = await manager.create(input(), leader);
+    const batch = await manager.create(input({ wake: "each" }), leader);
     await settleAsync();
     finish(started[0]!, "Done: drew figure a and committed it.");
     finish(started[1]!, "Blocked: the data file for b is missing.");
@@ -329,7 +329,7 @@ describe("finishing items", () => {
   it("fails an item whose brief Codex refused, though the refused input stays in its session's list", async () => {
     const manager = harness();
     await manager.start();
-    const batch = await manager.create(input(), leader);
+    const batch = await manager.create(input({ wake: "each" }), leader);
     await settleAsync();
     // As the bridge leaves it: the turn ended in an error, and the input waits for a retry by hand.
     const codexInputs = [{ deliveryState: "failed" }];
@@ -413,6 +413,7 @@ describe("finishing items", () => {
     await manager.start();
     await manager.create(
       input({
+        wake: "each",
         items: [
           { key: "a", brief: "a" },
           { key: "b", brief: "b" },
@@ -494,6 +495,130 @@ describe("finishing items", () => {
     expect(parseItemReportOutcome(report)).toBe(outcome);
   });
 
+  it("by default sends one message when all items finished", async () => {
+    // The first real batch, of one-minute items, woke its owner ten times with nothing to do.
+    const manager = harness();
+    await manager.start();
+    await manager.create(input({ concurrency: 3 }), leader);
+    await settleAsync();
+    for (const sessionId of [...started]) {
+      expect(sent.filter((message) => message.to === OWNER)).toHaveLength(0);
+      finish(sessionId, "Done: it");
+      await manager.sweep();
+    }
+    const messages = sent.filter((message) => message.to === OWNER);
+    expect(messages).toHaveLength(1);
+    for (const key of ["a", "b", "c"]) expect(messages[0]!.text).toContain(`## ${key}: done`);
+  });
+
+  it("sends each of the first reports a number asks for, then the rest once", async () => {
+    const manager = harness();
+    await manager.start();
+    const items = ["a", "b", "c", "d"].map((key) => ({ key, brief: key }));
+    const batch = await manager.create(input({ items, wake: 2, concurrency: 4 }), leader);
+    await settleAsync();
+    const toOwner = () => sent.filter((message) => message.to === OWNER).map((message) => message.text);
+    finish(started[0]!, "Done: a");
+    await manager.sweep();
+    expect(toOwner()).toHaveLength(1);
+    expect(batch.wake).toBe(1);
+    finish(started[1]!, "Done: b");
+    await manager.sweep();
+    expect(toOwner()).toHaveLength(2);
+    expect(toOwner()[1]).toContain("From here you hear once, when every item has finished");
+    finish(started[2]!, "Done: c");
+    await manager.sweep();
+    expect(toOwner()).toHaveLength(2);
+    finish(started[3]!, "Done: d");
+    await manager.sweep();
+    expect(toOwner()).toHaveLength(3);
+    expect(toOwner()[2]).toContain("## c: done");
+  });
+
+  it("changes when the owner hears while the batch runs", async () => {
+    const manager = harness();
+    await manager.start();
+    const batch = await manager.create(input({ wake: "each", concurrency: 3 }), leader);
+    await settleAsync();
+    const toOwner = () => sent.filter((message) => message.to === OWNER);
+    finish(started[0]!, "Done: a");
+    await manager.sweep();
+    expect(toOwner()).toHaveLength(1);
+    await expect(manager.setWake(batch.id, "done", { sessionId: "stranger", isLeader: false })).rejects.toThrow();
+    await manager.setWake(batch.id, "done", owner);
+    finish(started[1]!, "Done: b");
+    await manager.sweep();
+    expect(toOwner()).toHaveLength(1);
+    // Back to each: the report held until the end goes now.
+    await manager.setWake(batch.id, "each", owner);
+    expect(toOwner()).toHaveLength(2);
+    expect(toOwner()[1]!.text).toContain("## b: done");
+  });
+
+  it("tells the owner early when items fail one after another, less and less often if it lets them", async () => {
+    // Items that all fail from one bad brief must not run to the end unnoticed.
+    const manager = harness();
+    await manager.start();
+    const items = Array.from({ length: 14 }, (_, index) => ({ key: `i${index}`, brief: "x" }));
+    await manager.create(input({ items, concurrency: 14 }), leader);
+    await settleAsync();
+    const heardAfter: number[] = [];
+    for (const [index, sessionId] of [...started].slice(0, 13).entries()) {
+      now += 1_000;
+      const before = sent.filter((message) => message.to === OWNER).length;
+      finish(sessionId, index === 0 ? "Done: this one worked" : "Failed: no such file");
+      await manager.sweep();
+      if (sent.filter((message) => message.to === OWNER).length > before) heardAfter.push(index);
+    }
+    expect(heardAfter).toEqual([3, 6, 12]);
+    const first = sent.find((message) => message.to === OWNER)!.text;
+    expect(first).toContain("The last 3 items to finish all failed");
+    expect(first).not.toContain("## i0");
+  });
+
+  it("does not take scattered failures for a shared cause", async () => {
+    const manager = harness();
+    await manager.start();
+    const items = Array.from({ length: 8 }, (_, index) => ({ key: `i${index}`, brief: "x" }));
+    await manager.create(input({ items, concurrency: 8 }), leader);
+    await settleAsync();
+    for (const [index, sessionId] of [...started].slice(0, 7).entries()) {
+      now += 1_000;
+      finish(sessionId, index % 3 === 2 ? "Done: ok" : "Failed: flaky");
+      await manager.sweep();
+    }
+    expect(sent.filter((message) => message.to === OWNER)).toHaveLength(0);
+  });
+
+  it("does not send a report again that the owner has read by itself", async () => {
+    // The first real batch delivered the pilot's report after its owner had read it and released the rest.
+    const manager = harness();
+    await manager.start();
+    const batch = await manager.create(input({ pilot: 1, concurrency: 3 }), leader);
+    await settleAsync();
+    ownerView.generating = true;
+    finish(started[0]!, "Done: a");
+    await manager.sweep();
+    // Someone else reading it changes nothing for the owner.
+    await manager.noteRead(batch.id, ["a"], leader);
+    expect(batch.pending).toEqual(["a"]);
+    await manager.noteRead(batch.id, ["a"], owner);
+    await manager.release(batch.id, owner);
+    await settleAsync();
+    ownerView.generating = false;
+    await manager.sweep();
+    expect(sent.filter((message) => message.to === OWNER)).toHaveLength(0);
+    finish(started[1]!, "Done: b");
+    finish(started[2]!, "Done: c");
+    await manager.sweep();
+    const [message, ...more] = sent.filter((entry) => entry.to === OWNER);
+    expect(more).toEqual([]);
+    expect(message!.text).toContain("all items have finished");
+    expect(message!.text).not.toContain("## a: done");
+    // An owner that has forgotten it must not take the item for lost.
+    expect(message!.text).toContain("You already had the reports of: a.");
+  });
+
   it("tells the owner when the deadline passes with items unfinished, then reports as they come", async () => {
     const manager = harness();
     await manager.start();
@@ -506,6 +631,9 @@ describe("finishing items", () => {
     const messages = sent.filter((message) => message.to === OWNER).map((message) => message.text);
     expect(messages[0]).toContain("the deadline passed with 2 items unfinished");
     expect(messages[1]).toContain("## a: done");
+    finish(started[1]!, "Done: b");
+    await manager.sweep();
+    expect(sent.filter((message) => message.to === OWNER)).toHaveLength(3);
   });
 });
 
@@ -791,6 +919,7 @@ describe("the owner's waits and stalls", () => {
     await manager.start();
     const batch = await manager.create(
       input({
+        wake: "each",
         items: [
           { key: "a", brief: "a" },
           { key: "b", brief: "b" },
