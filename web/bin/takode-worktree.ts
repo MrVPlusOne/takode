@@ -43,7 +43,11 @@ function print(record: Registration): void {
   );
   console.log(`  branch=${formatInlineText(record.branch ?? "detached")} (preserved)`);
   if (record.pathState === "missing")
-    console.log("  path no longer exists (unregister it, or archive cleanup drops it)");
+    console.log(
+      record.retention === "retained"
+        ? "  path no longer exists (unregister it: cleanup never touches retained checkouts)"
+        : "  path no longer exists (unregister it, or archive cleanup drops it)",
+    );
   if (record.pathState === "unknown") console.log("  path not checked: its machine is offline");
   if (record.cleanupReason) console.log(`  reason=${formatInlineText(record.cleanupReason)}`);
   if (record.cleanupRetry === "automatic") console.log("  cleanup tries again after later archives");

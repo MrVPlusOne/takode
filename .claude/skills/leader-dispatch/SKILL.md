@@ -264,7 +264,7 @@ The full report can contain literal `code` and $(example).
 BODY
 ```
 
-Never use `--no-worktree` unless the user explicitly asks for it or repo instructions require it. Normal workers, including investigation/debugging workers, get worktrees by default because investigation often leads to tracked changes.
+Never use `--no-worktree` for a worker unless the user explicitly asks for it or repo instructions require it (reviewers and checkers, which only read, may use it). Normal workers, including investigation/debugging workers, get worktrees by default because investigation often leads to tracked changes.
 
 Default to your own backend type unless the user specifies otherwise.
 
