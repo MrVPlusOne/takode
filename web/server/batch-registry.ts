@@ -37,6 +37,10 @@ export function batchBackgroundTasks(ownerSessionId: string): BackgroundTaskInfo
 /** Every session's turn end: batch items may have finished, owners may take waiting reports. */
 export function noteBatchTurnEnded(sessionId: string, data: TurnEndOutcome = {}): void {
   if (!manager) return;
+  // The backend has not taken the message yet (a Codex process still starting, say): it stays queued
+  // and is delivered when the backend is ready, so nothing has finished. A start that never answers
+  // fails on the batch's own "never answered" limit.
+  if (data.reason === "user_message_timeout") return;
   const restart = data.interrupt_origin === "restart_prep";
   const unfinished =
     !!data.interrupted || !!data.is_error || /disconnect|stuck|timeout|failure|error|interrupt/.test(data.reason ?? "");

@@ -26,4 +26,13 @@ describe("noteBatchTurnEnded", () => {
     expect(outcomeOf({ is_error: true })).toMatchObject({ unfinished: true, byHand: false });
     expect(outcomeOf({})).toMatchObject({ unfinished: false, byHand: false });
   });
+
+  it("ignores the running state Takode reverts while the backend has not taken the message yet", () => {
+    // A fresh Codex item can take more than 30 seconds to start; its brief stays queued meanwhile,
+    // so this is no finished (or failed) turn.
+    const onTurnEnded = vi.fn();
+    configureBatches({ onTurnEnded } as unknown as BatchManager);
+    noteBatchTurnEnded("s", { reason: "user_message_timeout", interrupted: true, interrupt_source: "system" });
+    expect(onTurnEnded).not.toHaveBeenCalled();
+  });
 });
