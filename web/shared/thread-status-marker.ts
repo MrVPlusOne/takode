@@ -1,3 +1,4 @@
+import { markerLineText } from "./marker-lines.js";
 import { normalizeThreadTarget, THREAD_KEY_PATTERN, type ThreadRouteTarget } from "./thread-routing.js";
 
 export type ThreadStatusKind = "waiting" | "ready";
@@ -45,11 +46,11 @@ const THREAD_STATUS_MARKER_RE = new RegExp(
 const THREAD_STATUS_MARKER_LIKE_RE = /^\{\[\(Thread\b/;
 
 export function isThreadStatusMarkerLikeLine(line: string): boolean {
-  return THREAD_STATUS_MARKER_LIKE_RE.test(line.trim());
+  return THREAD_STATUS_MARKER_LIKE_RE.test(markerLineText(line));
 }
 
 export function parseThreadStatusMarkerLine(line: string, lineIndex = 0): ParsedThreadStatusMarker | null {
-  const normalizedLine = line.trim();
+  const normalizedLine = markerLineText(line);
   const match = THREAD_STATUS_MARKER_RE.exec(normalizedLine);
   if (!match) return null;
 

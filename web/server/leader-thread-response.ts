@@ -1,3 +1,4 @@
+import { markerLineText, parseQuestQuizDirectiveLine } from "../shared/marker-lines.js";
 import { normalizeTopicKey } from "../shared/topic-thread-key.js";
 import { createHash } from "node:crypto";
 import {
@@ -119,10 +120,9 @@ type LegacyPendingBatchTokenPayload = {
   ids: string[];
 };
 
-const THREAD_ROUTE_DIRECTIVE_RE = /^\s*\[thread:/i;
-const SHELL_THREAD_ROUTE_DIRECTIVE_RE = /^\s*#\s*thread:/i;
-const THREAD_STATUS_DIRECTIVE_RE = /^\s*\{\[\(Thread (?:Waiting|Ready):/i;
-const QUEST_QUIZ_DIRECTIVE_RE = /^\s*\{\[\(Quest Quiz:\s*q-\d+\)\]\}\s*$/i;
+const THREAD_ROUTE_DIRECTIVE_RE = /^\[thread:/i;
+const SHELL_THREAD_ROUTE_DIRECTIVE_RE = /^#\s*thread:/i;
+const THREAD_STATUS_DIRECTIVE_RE = /^\{\[\(Thread (?:Waiting|Ready):/i;
 const FENCE_RE = /^\s*(`{3,}|~{3,})/;
 
 export function leaderThreadResponseContentHash(markdown: string): string {
@@ -148,7 +148,7 @@ function stripQuestQuizDirectives(markdown: string): string {
       retained.push(line);
       continue;
     }
-    if (!QUEST_QUIZ_DIRECTIVE_RE.test(line)) retained.push(line);
+    if (!parseQuestQuizDirectiveLine(line)) retained.push(line);
   }
   return retained.join("\n");
 }
@@ -173,10 +173,11 @@ function hasThreadControlDirectives(markdown: string): boolean {
       fence = { marker: token[0]!, length: token.length };
       continue;
     }
+    const marker = markerLineText(line);
     if (
-      THREAD_ROUTE_DIRECTIVE_RE.test(line) ||
-      SHELL_THREAD_ROUTE_DIRECTIVE_RE.test(line) ||
-      THREAD_STATUS_DIRECTIVE_RE.test(line)
+      THREAD_ROUTE_DIRECTIVE_RE.test(marker) ||
+      SHELL_THREAD_ROUTE_DIRECTIVE_RE.test(marker) ||
+      THREAD_STATUS_DIRECTIVE_RE.test(marker)
     ) {
       return true;
     }

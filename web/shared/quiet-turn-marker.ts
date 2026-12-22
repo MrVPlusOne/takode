@@ -1,3 +1,5 @@
+import { markerLineText } from "./marker-lines.js";
+
 /**
  * A herded worker ends a turn with a standalone `{[(Quiet: <summary>)]}` line when
  * the turn holds nothing its leader needs to act on or pass to the user. Takode
@@ -7,7 +9,7 @@ const QUIET_MARKER_RE = /^\{\[\(Quiet: ([^\r\n]{1,200})\)\]\}$/;
 
 /** The summary of a standalone quiet marker line, or null when the line is not one. */
 export function parseQuietMarkerLine(line: string): string | null {
-  const match = QUIET_MARKER_RE.exec(line.trim());
+  const match = QUIET_MARKER_RE.exec(markerLineText(line));
   const summary = match?.[1]?.trim();
   return summary ? summary : null;
 }

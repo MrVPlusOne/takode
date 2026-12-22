@@ -1,3 +1,4 @@
+import { markerLineText, parseQuestQuizDirectiveLine, trimLeadingInvisible } from "../../shared/marker-lines.js";
 import { usesSdkAdapter } from "../backend-type.js";
 import { recordMonitoredThreadResult } from "../thread-monitoring.js";
 import { owedSideQuests, type OwedSideQuest } from "../side-quest.js";
@@ -51,7 +52,6 @@ import { findLeaderUserMessageById } from "../leader-user-message-id.js";
 
 const THREAD_ROUTING_EXPECTED =
   "Start visible leader text with [thread:main:C], [thread:q-N:C], or an answer marker such as [thread:main:A:u1] / [thread:q-N:A:u1,u2] (or [thread:q-N:A] for a result nobody asked for). Bash commands must start with # thread:main or # thread:q-N.";
-const QUEST_QUIZ_DIRECTIVE_LINE_RE = /^\s*\{\[\(Quest Quiz:\s*q-\d+\)\]\}\s*$/i;
 
 export interface LeaderAssistantRouteResult {
   content: ContentBlock[];
@@ -248,10 +248,11 @@ export function extractLeaderThreadStatusMarkersFromContent(content: ContentBloc
 }
 
 function isMidMessageRouteDividerLine(line: string): boolean {
-  return line === "---";
+  return markerLineText(line) === "---";
 }
 
-function normalizedMidMessageRouteMarkerLine(line: string): string | null {
+function normalizedMidMessageRouteMarkerLine(rawLine: string): string | null {
+  const line = trimLeadingInvisible(rawLine);
   if (!isThreadTextMarkerLikeAtLineStart(line)) return null;
   const parsed = parseThreadTextLineStartMarker(line);
   if (!parsed.ok) return line;
@@ -353,7 +354,7 @@ export function splitLeaderAssistantContentAtThreadRouteBoundaries(
       }
 
       currentTextLines.push(line);
-      if (QUEST_QUIZ_DIRECTIVE_LINE_RE.test(line)) {
+      if (parseQuestQuizDirectiveLine(line)) {
         canSplitAfterQuiz = true;
       } else if (canSplitAfterQuiz && line.trim() !== "") {
         canSplitAfterQuiz = false;

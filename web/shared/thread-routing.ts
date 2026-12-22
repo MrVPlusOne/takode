@@ -1,3 +1,10 @@
+import {
+  firstVisibleIndex,
+  INVISIBLE_CHARACTERS,
+  markerLineText,
+  trimLeadingInvisible,
+  trimMarkerLineStart,
+} from "./marker-lines.js";
 import { isCanonicalLeaderUserMessageId } from "./leader-user-message-id.js";
 import {
   isThreadNumberKey,
@@ -42,7 +49,7 @@ export const THREAD_KEY_PATTERN = String.raw`main|q-\d+|${THREAD_NUMBER_PATTERN}
 // an urgent answer ([thread:q-N:A!:u1]).
 const MARKER_SUFFIX = String.raw`(?::(C)|:(A)(!)?(?::(u[1-9]\d*(?:,u[1-9]\d*)*))?)?\]`;
 const TEXT_THREAD_MARKER_RE = new RegExp(
-  String.raw`^\[thread:(${THREAD_KEY_PATTERN})${MARKER_SUFFIX}(?=$|[ \t]|\r?\n)`,
+  String.raw`^\[thread:(${THREAD_KEY_PATTERN})${MARKER_SUFFIX}(?=$|[ \t${INVISIBLE_CHARACTERS}]|\r?\n)`,
   "i",
 );
 const TEXT_THREAD_MARKER_AT_LINE_START_RE = new RegExp(
@@ -137,7 +144,7 @@ export function isThreadTextMarkerLikeAtLineStart(text: string): boolean {
 }
 
 export function parseThreadTextPrefix(text: string): ThreadRouteParseResult {
-  const markerStart = firstNonWhitespaceIndex(text);
+  const markerStart = firstVisibleIndex(text);
   if (markerStart === null) return { ok: false, reason: "missing", body: text };
 
   const candidate = text.slice(markerStart);
@@ -236,7 +243,7 @@ function firstUnfencedThreadTextMarkerLike(text: string): string | null {
     if (wasInsideFence || transition.isFenceLine) {
       continue;
     }
-    const candidate = line.trimStart();
+    const candidate = trimMarkerLineStart(line);
     if (isThreadTextMarkerLikeAtLineStart(candidate)) return extractThreadMarkerLike(candidate);
   }
   return null;
@@ -259,15 +266,10 @@ export function stripCommandThreadComment(command: string): string {
 
 function firstNonEmptyLine(lines: string[]): { index: number; text: string } | null {
   for (let index = 0; index < lines.length; index++) {
-    const text = lines[index]?.trim() ?? "";
+    const text = markerLineText(lines[index] ?? "");
     if (text) return { index, text };
   }
   return null;
-}
-
-function firstNonWhitespaceIndex(text: string): number | null {
-  const match = /\S/.exec(text);
-  return match ? match.index : null;
 }
 
 function extractThreadMarkerLike(text: string): string {
@@ -304,7 +306,9 @@ function removeLineAt(lines: string[], index: number): string {
   return next.join("\n").replace(/^\n+/, "");
 }
 
-function removeSingleThreadMarkerSeparator(body: string): string {
+function removeSingleThreadMarkerSeparator(marked: string): string {
+  // Invisible characters a model put right after the marker belong to the marker, not the body.
+  const body = trimLeadingInvisible(marked);
   if (body.startsWith("\r\n")) return body.slice(2);
   if (body.startsWith("\n") || body.startsWith("\r") || body.startsWith(" ") || body.startsWith("\t")) {
     return body.slice(1);

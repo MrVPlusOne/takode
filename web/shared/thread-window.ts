@@ -1,3 +1,4 @@
+import { parseQuestQuizDirectiveLine } from "./marker-lines.js";
 import type {
   BrowserIncomingMessage,
   ContentBlock,
@@ -822,7 +823,6 @@ function sameStringArray(left: readonly string[], right: readonly string[]): boo
   return left.length === right.length && left.every((value, index) => value === right[index]);
 }
 
-const QUEST_QUIZ_DIRECTIVE_RE = /^\s*\{\[\(Quest Quiz:\s*(q-\d+)\)\]\}\s*$/i;
 const MARKDOWN_FENCE_RE = /^\s*(`{3,}|~{3,})/;
 
 function questQuizIds(text: string): string[] {
@@ -838,8 +838,8 @@ function questQuizIds(text: string): string[] {
       fence = { marker: token[0]!, length: token.length };
       continue;
     }
-    const match = line.match(QUEST_QUIZ_DIRECTIVE_RE);
-    if (match) ids.push(match[1]!.toLowerCase());
+    const questId = parseQuestQuizDirectiveLine(line);
+    if (questId) ids.push(questId);
   }
   return ids;
 }

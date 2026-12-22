@@ -1,3 +1,4 @@
+import { parseQuestQuizDirectiveLine } from "../../shared/marker-lines.js";
 import { useEffect, useMemo } from "react";
 import { api } from "../api.js";
 import { useShallow } from "zustand/react/shallow";
@@ -7,7 +8,6 @@ import { MarkdownContent } from "./MarkdownContent.js";
 import type { QuestLinkSurface } from "./quest-link-surface.js";
 import { QuestQuizSection } from "./QuestQuizSection.js";
 
-const QUEST_QUIZ_DIRECTIVE_RE = /^\s*\{\[\(Quest Quiz:\s*(q-\d+)\)\]\}\s*$/i;
 const FENCE_RE = /^\s*(`{3,}|~{3,})/;
 
 export type AssistantQuestQuizSegment = { kind: "text"; text: string } | { kind: "quiz"; questId: string };
@@ -86,10 +86,10 @@ export function parseQuestQuizContentSegments(text: string): AssistantQuestQuizS
       continue;
     }
 
-    const directive = line.match(QUEST_QUIZ_DIRECTIVE_RE);
-    if (directive) {
+    const questId = parseQuestQuizDirectiveLine(line);
+    if (questId) {
       flushText();
-      segments.push({ kind: "quiz", questId: directive[1].toLowerCase() });
+      segments.push({ kind: "quiz", questId });
       continue;
     }
 
