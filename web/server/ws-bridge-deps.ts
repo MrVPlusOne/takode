@@ -154,7 +154,6 @@ import {
   getNotifications as getNotificationsController,
   getCurrentTurnTriggerSource as getCurrentTurnTriggerSourceController,
   handleResultAttentionAndNotifications as handleResultAttentionAndNotificationsController,
-  killSession as killSessionController,
   getOrCreateSession as getOrCreateSessionController,
   hasAssistantReplay as hasAssistantReplayController,
   hasCompactBoundaryReplay as hasCompactBoundaryReplayController,

@@ -138,6 +138,7 @@ import {
   sweepBoardStallWarnings as sweepBoardStallWarningsController,
 } from "./bridge/board-watchdog-controller.js";
 import { listSessionWaits } from "./bridge/board-stall-participants.js";
+import { killSession as killSessionController } from "./bridge/session-kill.js";
 import {
   buildCodexLeaderRecycleTokenUsage,
   failCodexLeaderRecycleRecovery,
@@ -156,7 +157,6 @@ import {
   getNotifications as getNotificationsController,
   getCurrentTurnTriggerSource as getCurrentTurnTriggerSourceController,
   handleResultAttentionAndNotifications as handleResultAttentionAndNotificationsController,
-  killSession as killSessionController,
   getOrCreateSession as getOrCreateSessionController,
   hasAssistantReplay as hasAssistantReplayController,
   hasCompactBoundaryReplay as hasCompactBoundaryReplayController,
@@ -803,18 +803,23 @@ export class WsBridge {
    * Called by the idle manager. Returns true if the session was successfully
    * terminated.
    */
-  async killSession(sessionId: string): Promise<boolean> {
-    return killSessionController(this.sessions, sessionId, {
-      killLauncher: async (targetSessionId: string) =>
-        this.launcher ? await this.launcher.kill(targetSessionId) : false,
-      endInterruptedTurn: (target) => {
-        const session = target as Session;
-        this.markTurnInterrupted(session, "system");
-        setGeneratingLifecycle(this.getGenerationLifecycleDeps(), session, false, "session_stopped");
-        this.broadcastToBrowsers(session, { type: "status_change", status: "idle" });
-        this.persistSession(session);
+  async killSession(sessionId: string, options: { planned?: boolean } = {}): Promise<boolean> {
+    return killSessionController(
+      this.sessions,
+      sessionId,
+      {
+        killLauncher: async (targetSessionId: string) =>
+          this.launcher ? await this.launcher.kill(targetSessionId) : false,
+        endInterruptedTurn: (target) => {
+          const session = target as Session;
+          this.markTurnInterrupted(session, "system");
+          setGeneratingLifecycle(this.getGenerationLifecycleDeps(), session, false, "session_stopped");
+          this.broadcastToBrowsers(session, { type: "status_change", status: "idle" });
+          this.persistSession(session);
+        },
       },
-    });
+      options,
+    );
   }
 
   /** Restore sessions from disk (call once at startup). */

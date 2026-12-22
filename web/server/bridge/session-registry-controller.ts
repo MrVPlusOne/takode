@@ -1368,30 +1368,6 @@ export function isSessionBusy(sessions: Map<string, SessionLike>, sessionId: str
   return session.isGenerating || session.pendingPermissions.size > 0;
 }
 
-export async function killSession(
-  sessions: Map<string, SessionLike>,
-  sessionId: string,
-  deps: {
-    killLauncher: (sessionId: string) => Promise<boolean>;
-    /** Settle a turn the stopped Claude adapter can no longer report the end of. */
-    endInterruptedTurn?: (session: SessionLike) => void;
-  },
-): Promise<boolean> {
-  const session = sessions.get(sessionId);
-  if (session?.claudeSdkAdapter) {
-    const adapter = session.claudeSdkAdapter;
-    // Detached, the next message queues on the session and asks for a relaunch
-    // instead of waiting inside the stopped adapter.
-    session.claudeSdkAdapter = null;
-    session.cliInitReceived = false;
-    try {
-      await adapter.disconnect();
-    } catch {}
-    if (session.isGenerating) deps.endInterruptedTurn?.(session);
-  }
-  return deps.killLauncher(sessionId);
-}
-
 export function getLastUserMessage(sessions: Map<string, SessionLike>, sessionId: string): string | undefined {
   return sessions.get(sessionId)?.lastUserMessage;
 }

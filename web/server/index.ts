@@ -378,7 +378,7 @@ async function stopNodeSessions(onHost: (hostId: string) => boolean): Promise<vo
 function idleStopSession(sessionId: string): Promise<unknown> {
   const info = launcher.getSession(sessionId);
   if (info) info.killedByIdleManager = true;
-  return wsBridge.killSession(sessionId);
+  return wsBridge.killSession(sessionId, { planned: true });
 }
 hostLinks.machineSettingsFor = (hostId) => hostRegistry.machineSettings(hostId);
 /** Landing runners carry their own one-off credentials instead of a session's. */
