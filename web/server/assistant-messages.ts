@@ -16,6 +16,8 @@ export interface LeaderLabel {
 /** What changed for one leader since the assistant's last message. */
 export interface LeaderChanges {
   leader: LeaderLabel;
+  /** The user's instructions for this leader's items, when this session hasn't had them yet or they changed. */
+  instructions?: string;
   /** Threads the user just started, still called by their first words: name them now. */
   newThreads?: Array<{ key: string; name: string; firstMessage?: string }>;
   /**
@@ -89,6 +91,7 @@ export function updateMessage(content: UpdateContent): string | null {
 
 function hasNews(changes: LeaderChanges): boolean {
   return !!(
+    changes.instructions ||
     changes.newThreads?.length ||
     changes.joinChecks?.threads.length ||
     changes.results?.length ||
@@ -99,6 +102,9 @@ function hasNews(changes: LeaderChanges): boolean {
 /** One leader's part, under its heading (refs in it belong to that leader). */
 function leaderLines(changes: LeaderChanges, labelResults: boolean): string[] {
   const lines = ["", `## ${label(changes.leader)}`];
+  if (changes.instructions) {
+    lines.push("", `The user's instructions for this leader's items: "${changes.instructions}"`);
+  }
   // New threads come first: their names show in the leader's first answer, its alert and lists.
   if (changes.newThreads?.length) {
     lines.push("", "Threads the user just started (name each):");

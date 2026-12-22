@@ -22,6 +22,17 @@ describe("formatAssistantStatus", () => {
       }),
     ).toBe("Assistant not started: Starts with the first change it gets (paused)\nInstructions: none");
   });
+
+  it("lists the instructions kept for one leader's items", () => {
+    expect(
+      formatAssistantStatus({
+        activity: { state: "idle", text: "Up to date", sessionNum: 4300 },
+        paused: false,
+        instructions: "",
+        leaderInstructions: [{ leaderNum: 2957, text: "Drafts to post are my move." }],
+      }).split("\n")[2],
+    ).toBe(`Instructions for #2957's items: "Drafts to post are my move."`);
+  });
 });
 
 describe("parseHomeLineInput", () => {

@@ -19,8 +19,9 @@ talk to it, message it: takode send <its session> "...".
 
 For anyone:
   takode assistant status [--json]                         What it is doing, the user's instructions
-  takode assistant instructions "<text>"                   Set the user's lasting instructions for it
-                                                           (replaces them; "" clears them)
+  takode assistant instructions [--leader <N>] "<text>"    Set the user's lasting instructions for it, or
+                                                           for one leader's items (replaces them; ""
+                                                           clears them)
   takode assistant pause | resume                          Stop or restart its updates
 
 For the assistant (items belong to one leader: --leader <N> names it):
@@ -65,7 +66,8 @@ export async function handleAssistant(base: string, args: string[]): Promise<voi
     case "instructions": {
       const text = positionals[0];
       if (text === undefined) err('Usage: takode assistant instructions "<text>"  (empty text clears them)');
-      const { instructions } = (await apiPost(base, "/assistant/instructions", { text })) as { instructions: string };
+      const body = typeof flags.leader === "string" ? { text, leader: leader() } : { text };
+      const { instructions } = (await apiPost(base, "/assistant/instructions", body)) as { instructions: string };
       console.log(
         instructions ? "Instructions saved; the assistant follows them from now on." : "Instructions cleared.",
       );
@@ -166,6 +168,8 @@ export interface AssistantStatusResponse {
   activity: { state: string; text: string; sessionId?: string; sessionNum?: number | null };
   paused: boolean;
   instructions: string;
+  /** Instructions for one leader's items. */
+  leaderInstructions?: Array<{ leaderNum: number | null; text: string }>;
 }
 
 /** A few lines: the assistant's session and what it is doing, and the user's instructions. */
@@ -175,6 +179,9 @@ export function formatAssistantStatus(status: AssistantStatusResponse): string {
   return [
     `Assistant ${session}: ${activity.text}${status.paused && activity.state !== "paused" ? " (paused)" : ""}`,
     `Instructions: ${status.instructions ? `"${status.instructions}"` : "none"}`,
+    ...(status.leaderInstructions ?? []).map(
+      (leader) => `Instructions for #${leader.leaderNum ?? "?"}'s items: "${leader.text}"`,
+    ),
   ].join("\n");
 }
 

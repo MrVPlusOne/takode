@@ -45,7 +45,10 @@ async function setup() {
   const ctx = {
     resolveId: (raw: string) => ({ "7": "leader", "9": "other" })[raw] ?? (env.sessions.has(raw) ? raw : null),
     authenticateCompanionCallerOptional: () => (caller ? { callerId: caller, caller: {} } : null),
-    launcher: { getSession: (id: string) => ({ isOrchestrator: id === "leader" || id === "other" }) },
+    launcher: {
+      getSession: (id: string) => ({ isOrchestrator: id === "leader" || id === "other" }),
+      getSessionNum: (id: string) => ({ leader: 7, other: 9 })[id] ?? null,
+    },
     wsBridge: {
       getSession: (id: string) => env.sessions.get(id),
       persistSessionById: () => {},
@@ -157,5 +160,13 @@ describe("assistant routes", () => {
     const status = await (await app.request("/assistant/status")).json();
     expect(status).toMatchObject({ paused: false, instructions: "Drafts I asked for are my move until posted." });
     expect((await post("/assistant/pause", { paused: true })).body).toEqual({ paused: true });
+    // For one leader's items only, shown with the status by the leader's number.
+    expect((await post("/assistant/instructions", { leader: "9", text: "Drafts to post are my move." })).body).toEqual({
+      instructions: "Drafts to post are my move.",
+    });
+    expect(store.leaderInstructionsSent("other")).toBe(true);
+    expect((await (await app.request("/assistant/status")).json()).leaderInstructions).toEqual([
+      { leaderNum: 9, text: "Drafts to post are my move." },
+    ]);
   });
 });

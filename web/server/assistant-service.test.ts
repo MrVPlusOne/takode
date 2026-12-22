@@ -318,6 +318,24 @@ describe("assistant service", () => {
     expect(await service.deliver()).toBe("nothing");
   });
 
+  it("tells it a leader's own instructions once, at once, under that leader's heading", async () => {
+    // Saved for the leader's retired Scribe (the user's own words), they carry over for that leader's
+    // items, and go again to a new session.
+    const { service, injected, store } = await setup();
+    store.setLeaderInstructions("other", "A draft for the user to post is the user's move.");
+    service.changed();
+    await vi.advanceTimersByTimeAsync(0);
+    const text = injected.at(-1)!.text;
+    expect(text).toContain(
+      '## #9 "Data Leader"\n\nThe user\'s instructions for this leader\'s items: "A draft for the user to post is the user\'s move."',
+    );
+    expect(text).not.toContain("Daily Leader");
+    await service.turnEnded("assistant-1");
+    expect(await service.deliver()).toBe("nothing");
+    store.setSessionId("assistant-2");
+    expect(store.leaderInstructionsSent("other")).toBe(false);
+  });
+
   it("passes its reminders to a leader with the leader's next delivery, a few a day at most", async () => {
     // Reminders reach the leader, never the user, and never interrupt it: they ride along with its
     // next herd delivery, or go on their own after two hours. A failed delivery puts them back.

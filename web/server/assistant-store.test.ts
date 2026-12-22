@@ -33,6 +33,7 @@ describe("assistant store", () => {
     // to the assistant. A result saved the old way (one per thread) reads as a list.
     const store = await load(() => ({
       leader: {
+        instructions: { text: "A draft for the user to post is the user's move.", at: 3 },
         resultsToLine: {
           "q-1": { kind: "answer", text: "Old.", at: 5 },
           "q-2": [{ kind: "report", text: "R", at: 6 }],
@@ -45,6 +46,10 @@ describe("assistant store", () => {
     expect(store.resultsToLine("leader").map((thread) => thread.key)).toEqual(["q-1", "q-2"]);
     expect(store.resultsToLine("leader")[0]!.results).toEqual([{ kind: "answer", text: "Old.", at: 5 }]);
     expect(store.homeLines("leader")).toEqual({ "q-3": { text: "T7 holds at 0.02.", at: 7, about: 4 } });
+    // The user's words saved for the Scribe become instructions for that leader's items, not yet sent.
+    expect(store.leaderInstructions("leader")?.text).toBe("A draft for the user to post is the user's move.");
+    expect(store.leaderInstructionsSent("leader")).toBe(false);
+    expect(store.leaderInstructions("empty")).toBeUndefined();
     await store.flush();
     const saved = JSON.parse(await readFile(join(root, "assistant.json"), "utf-8"));
     expect(Object.keys(saved.leaders)).toEqual(["leader"]);

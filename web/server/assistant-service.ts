@@ -498,7 +498,7 @@ export class AssistantService {
     const askedAt = this.now();
     const plans = await Promise.all(this.activeLeaders().map((leader) => this.leaderPlan(leader, labelling)));
     const instructions = this.store.instructionsSent() ? undefined : this.store.instructions()?.text;
-    const urgent = plans.some((plan) => plan.changes.newThreads?.length) || !!instructions;
+    const urgent = plans.some((plan) => plan.changes.newThreads?.length || plan.changes.instructions) || !!instructions;
     const news = plans.some(
       (plan) => plan.changes.results?.length || plan.labelNews || plan.changes.joinChecks?.threads.length,
     );
@@ -561,8 +561,12 @@ export class AssistantService {
       !!asks.content &&
       (this.backlog.has(leaderId) || asks.content.questions.length > 0 || asks.content.again.length > 0);
     const marks = this.openYourMoves(leaderId);
+    const instructions = this.store.leaderInstructionsSent(leaderId)
+      ? undefined
+      : this.store.leaderInstructions(leaderId)?.text;
     const changes: LeaderChanges = {
       leader: { sessionNum: leader.sessionNum, name: leader.name },
+      ...(instructions ? { instructions } : {}),
       ...(newThreads.length
         ? {
             newThreads: newThreads.map((thread) => ({
@@ -599,6 +603,7 @@ export class AssistantService {
         Math.max(...plan.results.map((result) => result.at)),
       );
     }
+    if (plan.changes.instructions) this.store.markLeaderInstructionsSent(plan.leaderId);
     for (const key of plan.asks.keys) plan.asked.set(key, at);
     this.labelAsked.set(plan.leaderId, plan.asked);
     if (!this.threads.loaded) return;

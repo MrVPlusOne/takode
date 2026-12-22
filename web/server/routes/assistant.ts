@@ -92,17 +92,32 @@ export function createAssistantRoutes(ctx: RouteContext, service: () => Assistan
       activity: svc.activity(),
       paused: svc.store.isPaused(),
       instructions: svc.store.instructions()?.text ?? "",
+      leaderInstructions: svc.store.allLeaderInstructions().map(({ leaderId, text }) => ({
+        leaderNum: ctx.launcher.getSessionNum?.(leaderId) ?? null,
+        text,
+      })),
     })),
   );
 
-  /** The user's lasting instructions for the assistant (replaces them; "" clears them). */
+  /**
+   * The user's lasting instructions for the assistant, or with `leader` for that leader's items only
+   * (replaces them; "" clears them).
+   */
   api.post("/assistant/instructions", (c) =>
     run(c, async (svc) => {
       const body = await c.req.json().catch(() => ({}));
       if (typeof body.text !== "string") throw new AssistantRouteError("Send the instructions as text.");
-      svc.store.setInstructions(body.text);
       // The assistant saving them itself already knows them.
-      if (caller(c) === svc.store.sessionId()) svc.store.markInstructionsSent();
+      const byAssistant = caller(c) === svc.store.sessionId();
+      if (body.leader !== undefined) {
+        const leader = await leaderOf(c, body);
+        svc.store.setLeaderInstructions(leader.id, body.text);
+        if (byAssistant) svc.store.markLeaderInstructionsSent(leader.id);
+        else svc.changed();
+        return { instructions: svc.store.leaderInstructions(leader.id)?.text ?? "" };
+      }
+      svc.store.setInstructions(body.text);
+      if (byAssistant) svc.store.markInstructionsSent();
       else svc.changed();
       return { instructions: svc.store.instructions()?.text ?? "" };
     }),

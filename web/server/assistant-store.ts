@@ -45,6 +45,10 @@ interface LeaderRecord {
   homeLines?: Record<string, HomeLineRecord>;
   /** Reminders to the leader today, so the assistant can't flood it. */
   reminders?: { day: string; count: number };
+  /** The user's lasting instructions for this leader's items (first saved for its retired Scribe). */
+  instructions?: AssistantInstructions;
+  /** Save time of this leader's instructions the current session was sent. */
+  instructionsSentAt?: number;
 }
 
 interface AssistantState {
@@ -61,6 +65,8 @@ interface AssistantState {
 
 /** What a leader's retired Scribe left that the assistant carries on: its pending results and lines. */
 export interface ScribeCarryOver {
+  /** The user's lasting instructions saved for the Scribe: they become instructions for this leader's items. */
+  instructions?: { text: string; updatedAt?: number; at?: number };
   resultsToLine?: Record<string, PendingResult[] | PendingResult>;
   linedResults?: Record<string, number>;
   homeLines?: Record<string, HomeLineRecord>;
@@ -110,6 +116,8 @@ export class AssistantStore {
       if (results.length) record.resultsToLine = Object.fromEntries(results);
       if (scribe.linedResults && Object.keys(scribe.linedResults).length) record.linedResults = scribe.linedResults;
       if (scribe.homeLines && Object.keys(scribe.homeLines).length) record.homeLines = scribe.homeLines;
+      const text = scribe.instructions?.text?.trim();
+      if (text) record.instructions = { text: text.slice(0, INSTRUCTIONS_MAX), updatedAt: this.now() };
       if (Object.keys(record).length) this.state.leaders[leaderId] = record;
     }
     this.dirty = true;
@@ -131,6 +139,7 @@ export class AssistantStore {
     if (state.sessionId === sessionId) return;
     state.sessionId = sessionId;
     state.instructionsSentAt = undefined;
+    for (const record of Object.values(state.leaders)) record.instructionsSentAt = undefined;
     this.dirty = true;
   }
 
@@ -252,6 +261,37 @@ export class AssistantStore {
       if (line && (!newest || line.at > newest.at)) newest = line;
     }
     return newest;
+  }
+
+  /** The user's lasting instructions for one leader's items. */
+  leaderInstructions(leaderId: string): AssistantInstructions | undefined {
+    return this.s().leaders[leaderId]?.instructions;
+  }
+
+  /** Every leader with instructions of its own, by leader session ID. */
+  allLeaderInstructions(): Array<{ leaderId: string; text: string }> {
+    return Object.entries(this.s().leaders).flatMap(([leaderId, record]) =>
+      record.instructions ? [{ leaderId, text: record.instructions.text }] : [],
+    );
+  }
+
+  /** Replaces the user's instructions for one leader's items ("" clears them). */
+  setLeaderInstructions(leaderId: string, text: string): void {
+    const clean = text.trim().slice(0, INSTRUCTIONS_MAX);
+    this.leader(leaderId).instructions = clean ? { text: clean, updatedAt: this.now() } : undefined;
+    this.dirty = true;
+  }
+
+  /** Whether the current session has been sent this leader's current instructions. */
+  leaderInstructionsSent(leaderId: string): boolean {
+    const record = this.s().leaders[leaderId];
+    return !record?.instructions || record.instructionsSentAt === record.instructions.updatedAt;
+  }
+
+  markLeaderInstructionsSent(leaderId: string): void {
+    const record = this.leader(leaderId);
+    record.instructionsSentAt = record.instructions?.updatedAt;
+    this.dirty = true;
   }
 
   /** Counts a reminder to the leader, at most `max` a day (server's local day); false when used up. */

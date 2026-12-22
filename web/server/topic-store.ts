@@ -200,6 +200,7 @@ interface TopicState {
  * the parts the assistant carries on are read (`scribeCarryOver`); the rest stays as it was saved.
  */
 interface StoredScribe {
+  instructions?: ScribeCarryOver["instructions"];
   homeLines?: ScribeCarryOver["homeLines"];
   resultsToLine?: ScribeCarryOver["resultsToLine"];
   linedResults?: ScribeCarryOver["linedResults"];
@@ -339,14 +340,16 @@ export class TopicStore {
   // ─── Retired Scribes ──────────────────────────────────────────────────────
 
   /**
-   * What each leader's retired Scribe left that the assistant carries on (its results not sent yet
-   * and the lines it wrote), read once when the assistant first starts. The records stay as they are.
+   * What each leader's retired Scribe left that the assistant carries on (the user's instructions
+   * saved for it, its results not sent yet and the lines it wrote), read once when the assistant
+   * first starts. The records stay as they are.
    */
   scribeCarryOver(): Record<string, ScribeCarryOver> {
     return Object.fromEntries(
       Object.entries(this.s().scribes ?? {}).map(([leaderId, scribe]) => [
         leaderId,
         {
+          ...(scribe.instructions ? { instructions: scribe.instructions } : {}),
           ...(scribe.resultsToLine ? { resultsToLine: scribe.resultsToLine } : {}),
           ...(scribe.linedResults ? { linedResults: scribe.linedResults } : {}),
           ...(scribe.homeLines ? { homeLines: scribe.homeLines } : {}),
