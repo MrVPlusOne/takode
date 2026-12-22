@@ -274,6 +274,9 @@ export function startInkAlive(
   );
   Promise.all(loads)
     .then(() => {
+      // Stopped while its pictures were loading, as when switching themes quickly: starting the loop
+      // now would leave it waking the page for good.
+      if (stopped) return;
       ready = true;
       draw();
       if (options.motion) schedule();
