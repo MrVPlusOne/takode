@@ -1,6 +1,7 @@
-import { mkdtemp, rm, writeFile, mkdir } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { EVERY_AGENT_RULES_COMMIT_HINT } from "../shared/every-agent-rules.js";
 import { isMemoryServerCommand, memoryCommandInputFile, runMemoryCommand } from "./memory-command.js";
 
 describe("memory command routing", () => {
@@ -65,6 +66,36 @@ describe("runMemoryCommand", () => {
     await mkdir(join(root, "voice"), { recursive: true });
     await writeFile(join(root, "voice", "README.md"), '---\ndescription: "Read for voice."\n---\n');
   };
+
+  // Leaders record a rule the user states in their own space's memory, where other leaders never see
+  // it. The commit is where they are reminded to ask; workers and tidying commits get no reminder.
+  it("reminds a leader that commits a note, and nobody else, about rules for every agent", async () => {
+    const run = (args: string[], isLeader: boolean) =>
+      runMemoryCommand(["--root", root, ...args], {
+        session: "s1",
+        readTextFile: async () => "",
+        describeSession: (session) => ({ session, ...(isLeader ? { isLeader } : {}) }),
+      });
+    const commit = async (text: string, isLeader: boolean, ...extra: string[]) => {
+      await run(["lock", "acquire", "--owner", "s1"], isLeader);
+      await writeFile(
+        join(root, "voice", "a.md"),
+        `---\ndescription: "Read for a."\ntype: decision\nsource: [q-1]\n---\n${text}\n`,
+      );
+      const result = await run(["commit", "--message", text, "--source", "q-1", "--quest", "q-1", ...extra], isLeader);
+      expect(result.stdout).toContain("committed");
+      return result.stdout.includes(EVERY_AGENT_RULES_COMMIT_HINT);
+    };
+    await run(["catalog", "show"], true);
+    await voiceReadme();
+    expect(await commit("one", true)).toBe(true);
+    expect(await commit("two", false)).toBe(false);
+    expect(await commit("three", true, "--operation", "repair")).toBe(false);
+    // Who is a leader is not part of the usage record.
+    await run(["read", "voice/a.md"], true);
+    const usage = await readFile(join(root, ".git", "takode-memory-usage.jsonl"), "utf-8");
+    expect(usage).not.toContain("isLeader");
+  });
 
   // The command runs inside the server process, so it must report through its result
   // instead of writing to or exiting the process.

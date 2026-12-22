@@ -197,6 +197,7 @@ export function createMemoryRoutes(ctx: RouteContext) {
           ...(quest ? { quest } : {}),
           ...(phase ? { phase } : {}),
           ...(leader ? { questLeader: leader } : {}),
+          ...(info?.isOrchestrator ? { isLeader: true } : {}),
         };
       },
       // A session running a turn hears of a correction now; an idle or stopped one with its next input.

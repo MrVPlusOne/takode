@@ -36,12 +36,16 @@ export interface MemoryUsageReader {
   phase?: string;
   /** Leader of `quest`; not recorded, used to keep corrections from telling it about its own quest. */
   questLeader?: string;
+  /** Whether the session is a leader; not recorded, used for advice that only leaders can act on. */
+  isLeader?: boolean;
 }
 
 /** The fields of a reader that go into usage events. */
-export function usageEventFields(reader: MemoryUsageReader | undefined): Omit<MemoryUsageReader, "questLeader"> {
+export function usageEventFields(
+  reader: MemoryUsageReader | undefined,
+): Omit<MemoryUsageReader, "questLeader" | "isLeader"> {
   if (!reader) return {};
-  const { questLeader: _leader, ...fields } = reader;
+  const { questLeader: _leader, isLeader: _isLeader, ...fields } = reader;
   return fields;
 }
 

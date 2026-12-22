@@ -161,7 +161,7 @@ rule need to be enforced, and by whom?"
 
 | Scope | Target | When to use |
 |-------|--------|-------------|
-| **Personal cross-project** | The user's personal instructions | Personal preferences and behavioral rules that apply to all projects (formatting, git habits, code style) |
+| **Personal cross-project** | The user's personal instructions | Personal preferences and behavioral rules that apply to all projects (formatting, git habits, code style). A leader asks about a single sentence with one card instead of a quest (Rules for Every Agent in its instructions) |
 | **Project-specific** | Project root `CLAUDE.md` | Architecture conventions, testing patterns, and domain rules specific to one codebase |
 | **Injected system prompt** | Takode server code that injects prompts | Behavioral rules for specific session types (leader, worker, reviewer, regular) that apply across all projects using that session type |
 | **Skill-specific** | The skill's source `SKILL.md` | Guidance scoped to a particular workflow or skill invocation |

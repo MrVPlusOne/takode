@@ -29,6 +29,7 @@ import {
   usageEventFields,
   type MemoryUsageReader,
 } from "./memory-usage-log.js";
+import { EVERY_AGENT_RULES_COMMIT_HINT } from "../shared/every-agent-rules.js";
 import { isIssueInScope, memoryLintScope } from "./workstream-memory-store.js";
 import {
   MEMORY_COMMIT_OPERATIONS,
@@ -602,6 +603,8 @@ async function executeMemoryCommand(
           `Told ${told} session(s) that read the earlier version: running ones now, idle ones with their next message.`,
         );
       }
+      const reorganized = parseOperation(option("operation")) === "repair";
+      if (result.committed && !reorganized && reader()?.isLeader) io.print(EVERY_AGENT_RULES_COMMIT_HINT);
     }
     return 0;
   }

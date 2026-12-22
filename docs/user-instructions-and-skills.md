@@ -29,6 +29,8 @@ Takode follows the links, and notices changes made through them, such as an edit
 
 Write rules that hold on every machine. A rule that applies to only one machine can say so ("on the laptop, ..."); every Takode session is told which machine it runs on.
 
+You can also add a rule by telling a leader. When you say something that should hold for every agent, the leader asks once whether to write it into `all.md`, showing the exact sentence. **Write it in** adds it; **Only here** keeps it in that session space's memory.
+
 ## What Takode does with them
 
 On each machine, Takode owns:
