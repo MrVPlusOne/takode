@@ -116,9 +116,11 @@ export function ContextMenu({
       el.style.left = `${window.innerWidth - offsetWidth - 8}px`;
     }
     if (parseFloat(el.style.top) + offsetHeight > window.innerHeight) {
-      el.style.top = `${Math.max(8, window.innerHeight - offsetHeight - 8)}px`;
+      // A button low on the screen gets its menu above it, so it stays free to close the menu.
+      const above = anchor ? anchor.getBoundingClientRect().top - offsetHeight - 4 : -1;
+      el.style.top = `${above >= 8 ? above : Math.max(8, window.innerHeight - offsetHeight - 8)}px`;
     }
-  }, [x]);
+  }, [x, anchor]);
   useEffect(clampToViewport, [x, y, confirmingItem, clampToViewport]);
 
   // Portal to document.body so the menu escapes overflow-hidden ancestors

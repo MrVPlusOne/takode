@@ -24,7 +24,7 @@ import { ASSISTANT_HELP } from "./takode-assistant.js";
 import { YOUR_MOVE_HELP } from "./takode-your-move.js";
 import { ATTENTION_HELP } from "./takode-attention.js";
 import { NOTIFY_HELP } from "./takode-notify-command.js";
-import { USER_HELP } from "./takode-user-command.js";
+import { QUIET_HELP, USER_HELP } from "./takode-user-command.js";
 import { THREAD_HANDOFF_HELP } from "./takode-thread-handoff.js";
 import {
   BOARD_ADVANCE_HELP,
@@ -578,6 +578,9 @@ export function printCommandHelp(command: string, argv: string[]): boolean {
     case "user":
       console.log(USER_HELP);
       return true;
+    case "quiet":
+      console.log(QUIET_HELP);
+      return true;
     case "attention":
       console.log(ATTENTION_HELP);
       return true;
@@ -868,6 +871,7 @@ Commands:
   your-move     Threads whose next step is the user's, across leaders; clear one once it's settled, list cleared ones
   attention     Everything waiting on the user, in the assistant order of their Needs attention list
   user          Whether the user is around (status), and an absence they announced (away, back)
+  quiet         Quiet mode: silence every Takode sound on every device for a while
   spawn    Create and auto-herd new worker sessions
   tasks    Show a session task outline (available to all sessions)
   timers   Inspect pending timers for a session

@@ -36,6 +36,7 @@ import { setChatTextBoxMode, useChatTextBoxMode } from "./chat-text-box-mode.js"
 import { SettingsServerDiagnosticsSection } from "./SettingsServerDiagnosticsSection.js";
 import { SettingsSessionDefaultsSection } from "./SettingsSessionDefaultsSection.js";
 import { SettingsWebPushSection } from "./SettingsWebPushSection.js";
+import { QuietModeSettingsRow } from "./QuietMode.js";
 import { NotificationSoundSetSetting } from "./SettingsNotificationSound.js";
 import { SettingsHostsSection } from "./SettingsHostsSection.js";
 import { SettingsLandingMachines } from "./SettingsLandingMachines.js";
@@ -917,6 +918,7 @@ export function SettingsPage({
 
             {/* ── Notifications ────────────────────────────────────── */}
             <CollapsibleSection {...settingsSearch.sectionProps("notifications")}>
+              <QuietModeSettingsRow hidden={settingsSearch.rowHidden("notifications", "quiet-mode")} />
               <SettingsSubsection title="This Browser" hidden={settingsSearch.rowHidden("notifications", "browser")}>
                 <SettingsToggle
                   label="Sound"

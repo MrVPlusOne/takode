@@ -1399,6 +1399,7 @@ export type BrowserIncomingMessageBase =
       status: import("../shared/assistant-status.js").AssistantStatus;
     }
   | { type: "todo_state_updated"; revision: number; updatedAt: number }
+  | { type: "quiet_mode_updated"; quiet: import("../shared/quiet-mode.js").QuietModeState | null }
   | { type: "settings_updated"; sessionDefaults?: SessionDefaultsSettings; assistantOrderEnabled?: boolean }
   | {
       type: "quest_lifecycle_event";

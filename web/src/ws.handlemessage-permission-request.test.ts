@@ -126,6 +126,38 @@ function fireMessage(data: Record<string, unknown>) {
 // Connection
 // ===========================================================================
 describe("handleMessage: permission_request", () => {
+  // Quiet mode is broadcast to every browser; a desktop popup still shows then, without the system sound
+  // the browser would add to it by itself.
+  it("shows its desktop popup without a sound while quiet mode is on", () => {
+    const shown: Array<{ silent?: boolean }> = [];
+    vi.stubGlobal(
+      "Notification",
+      Object.assign(
+        class {
+          constructor(_title: string, options: { silent?: boolean }) {
+            shown.push(options);
+          }
+        },
+        { permission: "granted" },
+      ),
+    );
+    vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    wsModule.connectSession("s1");
+    useStore.setState({ notificationDesktop: true });
+    const ask = (id: string) =>
+      fireMessage({
+        type: "permission_request",
+        request: { request_id: id, tool_name: "Bash", input: {}, timestamp: Date.now(), tool_use_id: id },
+      });
+    fireMessage({ type: "quiet_mode_updated", quiet: { since: Date.now(), by: "user" } });
+    ask("r1");
+    fireMessage({ type: "quiet_mode_updated", quiet: null });
+    ask("r2");
+    expect(shown.map(({ silent }) => silent)).toEqual([true, undefined]);
+    vi.restoreAllMocks();
+  });
+
   it("adds permission to the store", () => {
     wsModule.connectSession("s1");
     fireMessage({ type: "session_init", session: makeSession("s1") });

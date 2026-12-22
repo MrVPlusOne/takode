@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createUserActivityRoutes } from "./user-activity.js";
+import { QuietMode } from "../quiet-mode.js";
 import { describeUserStatus, UserPresence } from "../user-presence.js";
 
 let dir: string | null = null;
@@ -16,12 +17,14 @@ async function setup() {
   dir = await mkdtemp(join(tmpdir(), "user-activity-route-"));
   const recordUserActivity = vi.fn();
   const userPresence = new UserPresence({ filePath: join(dir, "presence.json") });
+  const quietMode = new QuietMode({ filePath: join(dir, "quiet-mode.json") });
   const app = createUserActivityRoutes({
     needsInputReminders: { recordUserActivity },
     userPresence,
+    quietMode,
     userStatusLine: () => describeUserStatus(userPresence.status(), Date.now()),
   });
-  return { app, recordUserActivity, userPresence };
+  return { app, recordUserActivity, userPresence, quietMode };
 }
 
 const post = (body?: unknown) => ({
@@ -57,6 +60,19 @@ describe("user activity routes", () => {
     expect(status.status.away).toMatchObject({ until, note: "decide the layout when back" });
     expect(status.line).toContain("they are away until about");
     expect(back.cleared).toBe(true);
+  });
+
+  // "I'm going to sleep, back at 10": whichever agent hears it records the absence, and that alone
+  // keeps every device quiet until then; the answer tells the agent so.
+  it("turns quiet mode on for an announced absence and off when the user is back early", async () => {
+    const { app, quietMode } = await setup();
+    const until = Date.now() + 8 * 3_600_000;
+    const away = (await (await app.request("/user/away", post({ until }))).json()) as { quiet: unknown };
+    expect(away.quiet).toMatchObject({ until, by: "away" });
+    await app.request("/user/back", post());
+    expect(quietMode.current()).toBeNull();
+    quietMode.destroy();
+    await quietMode.flush();
   });
 
   // An absence must end in the future and within two weeks.

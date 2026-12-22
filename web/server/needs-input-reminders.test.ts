@@ -33,6 +33,7 @@ function setup(options: { start: number; questions?: Question[]; lastMessageAt?:
   let todos: OverdueTodo[] = [];
   let lastMessageAt = options.lastMessageAt ?? 0;
   let settings = { ...DEFAULT_NEEDS_INPUT_REMINDER_SETTINGS };
+  let quiet = false;
   const send = vi.fn();
   const reminders = new NeedsInputReminders<Question>({
     getSettings: () => settings,
@@ -41,12 +42,14 @@ function setup(options: { start: number; questions?: Question[]; lastMessageAt?:
     getLastUserMessageAt: () => lastMessageAt,
     describe: async (q) => q.name,
     send,
+    isQuiet: () => quiet,
     now: () => now,
   });
   return {
     reminders,
     send,
     setNow: (value: number) => (now = value),
+    setQuiet: (value: boolean) => (quiet = value),
     setQuestions: (value: Question[]) => (questions = value),
     setTodos: (value: OverdueTodo[]) => (todos = value),
     setLastMessageAt: (value: number) => (lastMessageAt = value),
@@ -180,6 +183,18 @@ describe("NeedsInputReminders", () => {
     await t.runUntil(at(15));
     expect(t.send).toHaveBeenCalledTimes(2);
     expect(t.send.mock.lastCall![0]).not.toHaveProperty("subjects");
+  });
+
+  // Quiet mode holds a due reminder the way quiet hours do, instead of dropping it.
+  it("holds a due reminder while quiet mode is on", async () => {
+    const t = setup({
+      start: at(12),
+      questions: [{ id: "n-1", sessionId: "s", name: "Pick one", askedAt: at(12) } as any],
+    });
+    t.setQuiet(true);
+    expect(await t.runUntil(at(20))).toEqual([]);
+    t.setQuiet(false);
+    expect(await t.runUntil(at(20, 1))).toHaveLength(1);
   });
 
   it("checks once a minute after start and stops on destroy", async () => {

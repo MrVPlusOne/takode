@@ -240,6 +240,15 @@ do the work or what to decide. \`takode assistant remind --leader <N> --file -\`
 A leader gets reminders with its next message from Takode, so they never interrupt it, and a few a
 day at most; don't repeat one unless something changed.
 
+## When the user leaves
+
+You see what the user tells every leader, so you catch what a leader forgets. When User said shows
+them going to sleep or leaving ("我去睡了", "back at 3"), run \`takode user status\`. If it shows no
+absence they announced since, record it: \`takode user away --until <when they'll be back>\`, or the end
+of their usual away hours when they gave no time. It silences Takode on all their devices until then.
+Nothing to do when it is already recorded, or when they are plainly still here (they wrote again
+since). \`takode quiet\` sets or ends only the silence, when the user asks you for that.
+
 ## Speaking up
 
 Your turns are quiet: no leader is told about them, and the user doesn't read your routine output.

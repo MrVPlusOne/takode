@@ -16,6 +16,7 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { formatDayTime } from "../shared/day-time.js";
 
 export type DeviceKind = "phone" | "tablet" | "desktop";
 
@@ -296,13 +297,13 @@ export function describeUserStatus(status: UserStatus, now: number): string {
   if (status.away) {
     const { since, until, note } = status.away;
     const back =
-      until > now ? `until about ${formatTime(until, now)}` : `and expected back at ${formatTime(until, now)}`;
+      until > now ? `until about ${formatDayTime(until, now)}` : `and expected back at ${formatDayTime(until, now)}`;
     const glance =
       status.lastActiveAt !== null && status.lastActiveAt > since
         ? `, though they were active ${formatAgo(now - status.lastActiveAt)} ago${device}`
         : "";
     const said = note ? ` They said: "${note}"` : "";
-    return `The user said at ${formatTime(since, now)} they are away ${back}${glance}${habits}.${said}`;
+    return `The user said at ${formatDayTime(since, now)} they are away ${back}${glance}${habits}.${said}`;
   }
   if (status.lastActiveAt === null) return `No activity from the user is known yet${habits}.`;
   const ago = formatAgo(now - status.lastActiveAt);
@@ -322,19 +323,6 @@ function formatHour(hour: number): string {
   if (hour === 0) return "midnight";
   if (hour === 12) return "noon";
   return hour < 12 ? `${hour} AM` : `${hour - 12} PM`;
-}
-
-/** "10:00 AM" today, "Tue 10:00 AM" on another day within a week, else "Dec 21 10:00 AM". */
-export function formatTime(at: number, now: number): string {
-  const date = new Date(at);
-  const time = date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-  if (date.toDateString() === new Date(now).toDateString()) return time;
-  const days = Math.abs(at - now) / (24 * 3_600_000);
-  const day =
-    days < 6
-      ? date.toLocaleDateString("en-US", { weekday: "short" })
-      : date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  return `${day} ${time}`;
 }
 
 function isInterval(value: unknown): value is [number, number] {

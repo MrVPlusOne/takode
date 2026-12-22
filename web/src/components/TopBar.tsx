@@ -23,6 +23,7 @@ import { ContextMenu } from "./ContextMenu.js";
 import { useSessionActions } from "../hooks/useSessionActions.js";
 import { SessionHostBadge } from "./HostBadge.js";
 import { SidebarMenuGroup, ThreadsCountButton } from "./AttentionCount.js";
+import { QuietModeIndicator } from "./QuietMode.js";
 import { useDesktopShellLayout } from "../hooks/useDesktopShellLayout.js";
 import { LeaderPortraitPicture } from "./LeaderPortraitPicture.js";
 
@@ -278,6 +279,7 @@ export function TopBar({
           <span className="truncate text-[12px] font-semibold text-cc-fg">{fullPageLabel}</span>
         </div>
         <div className="flex shrink-0 items-center gap-2 text-[12px] text-cc-muted sm:gap-3">
+          <QuietModeIndicator />
           {compact && <ThreadsCountButton place="top-bar" compact />}
           <SearchToggleButton
             isOpen={universalSearchOpen}
@@ -481,6 +483,8 @@ export function TopBar({
 
       {/* Right side */}
       <div className={`flex items-center shrink-0 text-[12px] text-cc-muted ${compact ? "gap-1.5" : "gap-2 sm:gap-3"}`}>
+        {/* Leftmost, so the buttons beside it stay put when it comes and goes. */}
+        <QuietModeIndicator />
         {/* The conversation's Board button. */}
         {leaderView && <div ref={topBarHelpersRef} className="flex items-center" data-testid="topbar-thread-helpers" />}
         {/* Phones open the side column's sheet here; desktop keeps the column beside the conversation. */}

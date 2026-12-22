@@ -2,7 +2,8 @@
  * Server services about the user's attention, started together at server start: phone alerts for
  * overdue to-dos, follow-up reminders for questions left waiting, whether the user is around
  * (`user-presence.ts`), going ahead on questions with a default answer when nobody answers
- * (`needs-input-proceed.ts`), and nudges for things stalled on the user (`attention-nudges.ts`).
+ * (`needs-input-proceed.ts`), nudges for things stalled on the user (`attention-nudges.ts`), and
+ * quiet mode, which silences every notification (`quiet-mode.ts`).
  */
 
 import { setUserAvailability } from "./bridge/attention-triage.js";
@@ -29,6 +30,7 @@ import type { SessionStore } from "./session-store.js";
 import { getSettings } from "./settings-manager.js";
 import { overdueTodosIn, TodoOverdueAlerts } from "./todo-overdue-alerts.js";
 import { todoStore } from "./todo-store.js";
+import { maySound, QuietMode, setQuietMode } from "./quiet-mode.js";
 import { describeUserStatus, UserPresence } from "./user-presence.js";
 import { isActualHumanUserMessage } from "./user-message-classification.js";
 import type { CliLauncher } from "./cli-launcher.js";
@@ -42,6 +44,7 @@ export interface UserAttentionServices {
   needsInputReminders: Pick<NeedsInputReminders, "recordUserActivity">;
   userPresence: UserPresence;
   attentionNudges: AttentionNudges;
+  quietMode: QuietMode;
   /** `describeUserStatus` now. */
   userStatusLine: () => string;
   destroy: () => void;
@@ -60,10 +63,13 @@ export async function startUserAttentionServices(deps: {
   const lastUserMessageAt = () =>
     launcher.listSessions().reduce((latest, info) => Math.max(latest, info.lastUserMessageAt ?? 0), 0);
 
+  const quietMode = new QuietMode();
+  await quietMode.load();
+  setQuietMode(quietMode);
   const reminderSettings = () => normalizeNeedsInputReminderSettings(getSettings().needsInputReminders);
   const todoOverdueAlerts = new TodoOverdueAlerts({
     listOverdueTodos: async () => overdueTodosIn((await todoStore.snapshot()).items, Date.now()),
-    isQuietHour: (at) => isQuietHour(at, reminderSettings()),
+    isQuietHour: (at) => isQuietHour(at, reminderSettings()) || !maySound(),
     isEnabled: () => getSettings().pushoverEventFilters?.overdueTodos !== false,
     send: (alert) => void pushoverNotifier.sendReminder(alert),
   });
@@ -71,7 +77,9 @@ export async function startUserAttentionServices(deps: {
   const needsInputReminders = new NeedsInputReminders({
     getSettings: reminderSettings,
     getWaitingQuestions: deps.waitingUserQuestions,
-    getLastUserMessageAt: lastUserMessageAt,
+    // The end of quiet mode sends what it held back (`releaseHeld`), so the follow-ups count from there.
+    getLastUserMessageAt: () => Math.max(lastUserMessageAt(), quietMode.lastEndedAt()),
+    isQuiet: () => !maySound(),
     describe: async (question) =>
       (question.questId && (await getQuest(question.questId))?.title) ||
       sessionNames.getName(question.sessionId) ||
@@ -83,6 +91,10 @@ export async function startUserAttentionServices(deps: {
 
   const userPresence = new UserPresence({ getLastUserMessageAt: lastUserMessageAt });
   await userPresence.load();
+  quietMode.onChange((quiet) => {
+    wsBridge.broadcastGlobal({ type: "quiet_mode_updated", quiet });
+    if (!quiet) pushoverNotifier.releaseHeld({ userHere: userPresence.status().active });
+  });
   const userStatusLine = () => describeUserStatus(userPresence.status(), Date.now());
   // The attention order counts a stated time's lead in hours the user is usually around.
   setUserAvailability(() => {
@@ -149,6 +161,7 @@ export async function startUserAttentionServices(deps: {
     needsInputReminders,
     userPresence,
     attentionNudges,
+    quietMode,
     userStatusLine,
     destroy: () => {
       if (backfillTimer) clearTimeout(backfillTimer);
@@ -156,6 +169,8 @@ export async function startUserAttentionServices(deps: {
       todoOverdueAlerts.destroy();
       proceedAhead.destroy();
       attentionNudges.destroy();
+      quietMode.destroy();
+      void quietMode.flush();
       void userPresence.flush();
     },
   };

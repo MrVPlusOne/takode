@@ -74,6 +74,7 @@ import { retireScribes, startAssistant } from "./assistant-startup.js";
 import { archiveRetiredSideChats } from "./retired-side-chats.js";
 import { startUserAttentionServices } from "./user-attention-services.js";
 import { listWaitingUserQuestions } from "./bridge/session-notification-controller.js";
+import { createQuietModeRoutes } from "./routes/quiet-mode.js";
 import { createUserActivityRoutes } from "./routes/user-activity.js";
 import { WebPushChannel, webPushSubject } from "./web-push.js";
 import { isPhoneAlertOutdated } from "./phone-alert-status.js";
@@ -1461,6 +1462,7 @@ setArtifactThumbnails(
 app.route("/api", createHostRoutes(hostRegistry, hostLinks, thisMachine, hostPort));
 app.route("/api", createLandingMachineRoutes({ queue: landingQueue, resolveMachine, machineNames, launcher }));
 app.route("/api", createUserActivityRoutes(userAttention));
+app.route("/api", createQuietModeRoutes(userAttention));
 app.route(
   "/api",
   createBackupRoutes(backupService, {

@@ -89,6 +89,7 @@ const markNotificationDone = vi.hoisted(() => vi.fn(() => Promise.resolve({ ok: 
 vi.mock("./api.js", () => ({ api: { markNotificationDone } }));
 
 import { useStore } from "./store.js";
+import { useQuietModeStore } from "./utils/quiet-mode.js";
 import { restoreVoiceback, toggleVoiceback, useVoiceback } from "./voiceback.js";
 
 const now = Date.now();
@@ -195,6 +196,22 @@ describe("voiceback for a leader", () => {
     act(() => fakePlayer.finish());
     expect(markNotificationDone).toHaveBeenCalledWith("lead", "n-3", true);
     expect(markNotificationDone).toHaveBeenCalledTimes(2);
+  });
+
+  // Quiet mode covers what the browser sounds on its own too. What came in during it stays unread rather
+  // than being read out hours later; the next answer after it is read again.
+  it("reads nothing by itself in quiet mode, and goes on with what comes after it", () => {
+    view("lead");
+    tap();
+    act(() => useQuietModeStore.setState({ quiet: { since: now, by: "user" } }));
+    setMessages("lead", [assistant("m-a", "At night")]);
+    setNotifications("lead", [answer("n-1", "m-a")]);
+    expect(fakePlayer.started).toEqual([]);
+    act(() => useQuietModeStore.setState({ quiet: null }));
+    setMessages("lead", [assistant("m-a", "At night"), assistant("m-b", "In the morning")]);
+    setNotifications("lead", [answer("n-1", "m-a"), answer("n-2", "m-b")]);
+    expect(fakePlayer.started.map((read) => read.text)).toEqual(["In the morning"]);
+    expect(markNotificationDone).not.toHaveBeenCalled();
   });
 
   it("waits for an answer's message to reach the browser before reading it", () => {

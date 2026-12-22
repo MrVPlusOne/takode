@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setQuietMode, type QuietMode } from "./quiet-mode.js";
 import { PushoverNotifier, type PushoverNotifierOpts } from "./pushover.js";
 import type { WebPushAlert, WebPushDelivery } from "./web-push.js";
 
@@ -25,6 +26,78 @@ class FakeWebPush implements WebPushDelivery {
 }
 
 describe("PushoverNotifier with Web Push", () => {
+  // A phone cannot show an alert silently, so in quiet mode it gets none; what still needs the user is
+  // told once when quiet mode ends, which must not ring for what they have already dealt with.
+  describe("in quiet mode", () => {
+    let quiet: boolean;
+    const ask = (sessionId: string, id: string, isStillOpen = () => true) =>
+      notifier.scheduleNotification(sessionId, "question", `Question ${id}`, undefined, {
+        notificationId: id,
+        skipReadCheck: true,
+        isStillOpen,
+      });
+
+    beforeEach(() => {
+      quiet = true;
+      setQuietMode({ current: () => (quiet ? { since: 0, by: "user" } : null) } as unknown as QuietMode);
+    });
+    afterEach(() => setQuietMode(null));
+
+    const end = async (userHere = false) => {
+      quiet = false;
+      notifier.releaseHeld({ userHere });
+      await vi.advanceTimersByTimeAsync(0);
+    };
+
+    it("sends nothing while it is on, then one alert for everything still open", async () => {
+      makeNotifier({ getSessionName: (id) => ({ a: "Training leader", b: "Takode" })[id] });
+      ask("a", "n-1");
+      let answered = false;
+      ask("b", "n-2", () => !answered);
+      notifier.scheduleNotification("b", "completed");
+      await vi.advanceTimersByTimeAsync(3_600_000);
+      expect(webPush.alerts).toEqual([]);
+      answered = true;
+      await end();
+      expect(webPush.alerts).toEqual([
+        expect.objectContaining({
+          title: "While it was quiet: 1 question, 1 update",
+          body: "My Server — Training leader, Takode",
+        }),
+      ]);
+    });
+
+    it("sends a single one as itself, and none when the user is in Takode or dealt with it", async () => {
+      makeNotifier();
+      ask("a", "n-1");
+      await vi.advanceTimersByTimeAsync(60_000);
+      await end();
+      expect(webPush.alerts).toEqual([
+        expect.objectContaining({ title: "Takode needs input", body: "My Server — Refactor auth\nQuestion n-1" }),
+      ]);
+
+      quiet = true;
+      ask("b", "n-2");
+      await vi.advanceTimersByTimeAsync(60_000);
+      await end(true);
+      quiet = true;
+      ask("c", "n-3", () => false);
+      await vi.advanceTimersByTimeAsync(60_000);
+      await end();
+      expect(webPush.alerts).toHaveLength(1);
+    });
+
+    it("leaves an alert that is not due yet when it ends to its own time", async () => {
+      makeNotifier();
+      ask("a", "n-1");
+      await vi.advanceTimersByTimeAsync(10_000);
+      await end();
+      expect(webPush.alerts).toEqual([]);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(webPush.alerts).toHaveLength(1);
+    });
+  });
+
   let notifier: PushoverNotifier;
   let webPush: FakeWebPush;
   let lastReadAt: number;

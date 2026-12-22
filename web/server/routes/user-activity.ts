@@ -9,10 +9,10 @@ const MAX_AWAY_MS = 14 * 24 * 3_600_000;
  * The user's presence. Browsers report a tap or key press in a Takode window (at most about once a
  * minute, with their kind of device), which postpones follow-up reminders and counts as online time.
  * Agents read one status line (`takode user status`) and record an absence the user announced
- * (`takode user away`, `takode user back`).
+ * (`takode user away`, `takode user back`), which also turns quiet mode on until then.
  */
 export function createUserActivityRoutes(
-  services: Pick<UserAttentionServices, "needsInputReminders" | "userPresence" | "userStatusLine">,
+  services: Pick<UserAttentionServices, "needsInputReminders" | "userPresence" | "userStatusLine" | "quietMode">,
 ) {
   const api = new Hono();
   api.post("/user-activity", async (c) => {
@@ -34,11 +34,13 @@ export function createUserActivityRoutes(
     }
     const note = typeof body.note === "string" ? body.note.slice(0, 2_000) : undefined;
     const away = services.userPresence.setAway(until, note);
-    return c.json({ away, line: services.userStatusLine() });
+    services.quietMode.followAway(until);
+    return c.json({ away, quiet: services.quietMode.current(), line: services.userStatusLine() });
   });
 
   api.post("/user/back", (c) => {
     const cleared = services.userPresence.clearAway();
+    services.quietMode.followBack();
     return c.json({ cleared, line: services.userStatusLine() });
   });
   return api;

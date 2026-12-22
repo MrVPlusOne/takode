@@ -66,7 +66,7 @@ import {
   handleWorkerStream,
 } from "./takode-orchestration-commands.js";
 import { handleNotify } from "./takode-notify-command.js";
-import { handleUser } from "./takode-user-command.js";
+import { handleQuiet, handleUser } from "./takode-user-command.js";
 import { handleSend } from "./takode-send.js";
 import { handlePermission } from "./takode-permission-commands.js";
 import { handleReconnect } from "./takode-reconnect.js";
@@ -235,6 +235,9 @@ try {
       break;
     case "user":
       await handleUser(base, args);
+      break;
+    case "quiet":
+      await handleQuiet(base, args);
       break;
     case "assistant":
       await handleAssistant(base, args);

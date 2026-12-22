@@ -52,6 +52,22 @@ describe("useMenuButton", () => {
   });
 });
 
+describe("a menu opened low on the screen", () => {
+  // The sessions panel's bottom row: below the button there is no room, and pushing the menu up from the
+  // bottom edge would cover the button that closes it.
+  it("opens above its button instead of over it", () => {
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(300);
+    render(<MenuButtonHarness />);
+    const button = screen.getByRole("button", { name: "Options" });
+    const top = window.innerHeight - 40;
+    button.getBoundingClientRect = () => ({ left: 40, top, bottom: top + 30 }) as DOMRect;
+    fingerTap(button);
+    const menu = screen.getByRole("button", { name: "Copy" }).closest("[data-context-menu]");
+    expect(menu).toHaveStyle({ top: `${top - 304}px` });
+    height.mockRestore();
+  });
+});
+
 describe("ContextMenu submenus", () => {
   it("open inside the menu on a narrow screen with no room beside it, and close on a second tap", () => {
     // A side submenu that cannot fit would cover the row that opened it.

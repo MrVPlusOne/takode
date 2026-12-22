@@ -163,6 +163,10 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
     aliases: ["alerts", "push", "phone", "notify"],
     items: [
       {
+        id: "quiet-mode",
+        text: "Quiet Mode do not disturb silence mute all sounds sleep night every device until",
+      },
+      {
         id: "sound",
         text: "Sound notification audio alerts",
         subsection: "browser",

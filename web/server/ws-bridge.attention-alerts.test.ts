@@ -15,6 +15,7 @@ import {
   recordAnswerUnreadNotifications,
   setAttention,
 } from "./bridge/session-registry-controller.js";
+import { QuietMode, setQuietMode } from "./quiet-mode.js";
 import { restoredAttentionReason } from "./bridge/session-notification-controller.js";
 import { SessionStore } from "./session-store.js";
 import { WsBridge, type SocketData } from "./ws-bridge.js";
@@ -89,6 +90,25 @@ describe("attention alerts", () => {
       { session_id: "leader", kind: "needs-input", thread_key: "q-7" },
       { session_id: "solo", kind: "needs-input", thread_key: undefined },
     ]);
+  });
+
+  // Quiet mode: no browser hears about it, but the question still arrives and waits for the user.
+  it("alerts no browser in quiet mode, and still records the question", () => {
+    const { bridge, browser, deps } = setup();
+    const quiet = new QuietMode({ filePath: join(mkdtempSync(join(tmpdir(), "alerts-quiet-")), "quiet.json") });
+    setQuietMode(quiet);
+    try {
+      quiet.turnOn(undefined, "user");
+      notifyUser(bridge.getSession("solo")!, "needs-input", "Which file?", deps);
+      expect(alertsSent(browser)).toEqual([]);
+      expect(bridge.getSession("solo")!.notifications).toHaveLength(1);
+      quiet.turnOff();
+      notifyUser(bridge.getSession("solo")!, "needs-input", "And which line?", deps);
+      expect(alertsSent(browser)).toHaveLength(1);
+    } finally {
+      setQuietMode(null);
+      quiet.destroy();
+    }
   });
 
   it("alerts once when a leader thread tab turns unread, not for more results in the same tab", () => {

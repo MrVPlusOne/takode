@@ -182,6 +182,7 @@ import {
 import { isDuplicateCodexAssistantReplay as isDuplicateCodexAssistantReplayController } from "./bridge/codex-assistant-replay-dedup.js";
 import { wakeDueThreadReminders } from "./bridge/thread-reminders.js";
 import { wakeDueLaterItems } from "./bridge/attention-triage.js";
+import { maySound } from "./quiet-mode.js";
 import { recordSlackReads } from "./slack-conversation-watch.js";
 import { markCodexTurnRecoveryActionRequired } from "./bridge/codex-interrupted-turn-recovery.js";
 import { codexReasoningSnapshotFields } from "./bridge/codex-reasoning-preview-state.js";
@@ -1910,6 +1911,7 @@ export class WsBridge {
     options?: { skipBuffer?: boolean; skipGlobalActivity?: boolean },
   ) {
     if (msg.type === "attention_alert") {
+      if (!maySound()) return;
       // Every browser decides for itself whether the alert's tab is the one it shows. An alert
       // is never replayed, so it is sent unsequenced and leaves every session's event numbering alone.
       for (const target of this.sessions.values()) {

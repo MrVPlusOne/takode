@@ -3,10 +3,13 @@
  *
  * Sends delayed notifications when attention-requiring events (permission requests,
  * questions, completions, errors) remain unresolved. Supports batching, cancellation,
- * and per-session rate limiting.
+ * and per-session rate limiting. In quiet mode (`quiet-mode.ts`) due alerts wait, and what still
+ * needs the user when it ends comes as one alert (`releaseHeld`).
  */
 
 import type { PhoneAlertSubject } from "./phone-alert-status.js";
+import { ATTENTION_LIST_PATH } from "./needs-input-reminders.js";
+import { maySound } from "./quiet-mode.js";
 import type { WebPushDelivery } from "./web-push.js";
 
 export type PushoverEventType =
@@ -104,6 +107,8 @@ interface PendingNotification {
   skipReadCheck?: boolean;
   monitoredResult?: PushoverScheduleOptions["monitoredResult"];
   isStillOpen?: () => boolean;
+  /** Due during quiet mode: it waits for `releaseHeld`. */
+  held?: boolean;
 }
 
 interface SessionCooldown {
@@ -329,6 +334,8 @@ export class PushoverNotifier {
     path: string;
     subjects?: PhoneAlertSubject[];
   }): Promise<void> {
+    // Whoever sends one waits for quiet mode to end; this only keeps a new sender from ringing in it.
+    if (!maySound()) return;
     console.log(`[pushover] Sending reminder: ${alert.title}`);
     if (this.opts.webPush?.hasSubscriptions()) {
       void this.opts.webPush.sendAlert({
@@ -342,6 +349,41 @@ export class PushoverNotifier {
       const url = this.opts.getBaseUrl().replace(/\/+$/, "") + alert.path;
       await this.sendToApi(this.opts.getSettings(), alert.title, alert.body, EVENT_PRIORITY.question, url, false);
     }
+  }
+
+  /**
+   * Quiet mode ended: what became due during it and still needs the user is sent, several as one alert
+   * that opens the attention list. Nothing is sent when the user is in Takode, where they see it.
+   */
+  releaseHeld(options: { userHere: boolean }): void {
+    const held = [...this.pending].filter(([, pending]) => pending.held);
+    for (const [key] of held) this.pending.delete(key);
+    if (options.userHere) return;
+    const wanted = held.filter(([, pending]) => this.isStillWanted(pending));
+    if (wanted.length === 1) {
+      const [key, pending] = wanted[0]!;
+      this.pending.set(key, { ...pending, held: false });
+      void this.fire(key);
+      return;
+    }
+    if (wanted.length === 0) return;
+    const pendings = wanted.map(([, pending]) => pending);
+    const asking = pendings.filter((pending) => EVENT_CATEGORY[pending.eventType] === "needs-input");
+    const questions = asking.reduce((sum, pending) => sum + pendingItemCount(pending), 0);
+    const results = pendings.length - asking.length;
+    const counts = [
+      questions ? `${questions} ${questions === 1 ? "question" : "questions"}` : "",
+      results ? `${results} ${results === 1 ? "update" : "updates"}` : "",
+    ].filter(Boolean);
+    const names = [
+      ...new Set(pendings.map(({ sessionId }) => this.opts.getSessionName(sessionId) ?? sessionId.slice(0, 8))),
+    ];
+    void this.sendReminder({
+      title: `While it was quiet: ${counts.join(", ")}`,
+      body: `${this.opts.getServerName()} — ${names.join(", ")}`,
+      path: ATTENTION_LIST_PATH,
+      subjects: pendings.flatMap((pending) => this.getAlertSubjects(pending) ?? []),
+    });
   }
 
   /** Send a test notification (bypasses delay and cooldowns). */
@@ -366,31 +408,14 @@ export class PushoverNotifier {
   private async fire(key: string): Promise<void> {
     const pending = this.pending.get(key);
     if (!pending) return;
-    this.pending.delete(key);
-    // Acknowledgement, accepted replies, replacement, and Stop tracking retire only this result.
-    if (pending.monitoredResult && !pending.monitoredResult.isPending()) return;
-    if (pending.isStillOpen && !pending.isStillOpen()) return;
-
-    const settings = this.opts.getSettings();
-    if (!this.hasAnyChannel()) return;
-    if (!this.isEventEnabled(pending.eventType, settings)) {
-      console.log(
-        `[pushover] Suppressed ${pending.eventType} for ${pending.sessionId.slice(0, 8)}: category disabled in settings`,
-      );
+    if (!maySound()) {
+      // Kept in place, so answering, reading and newer events of its kind still cancel or join it.
+      pending.held = true;
       return;
     }
-
-    // Skip notification if the user has read the session since the event was created,
-    // unless this is an explicit notification (e.g. takode notify) that should always fire.
-    if (!pending.skipReadCheck && !pending.monitoredResult && !pending.isStillOpen) {
-      const lastRead = this.opts.getLastReadAt(pending.sessionId);
-      if (lastRead >= pending.createdAt) {
-        console.log(
-          `[pushover] Suppressed ${pending.eventType} for ${pending.sessionId.slice(0, 8)}: user read session after event was created`,
-        );
-        return;
-      }
-    }
+    this.pending.delete(key);
+    if (!this.isStillWanted(pending)) return;
+    const settings = this.opts.getSettings();
 
     if (!this.checkRateLimit(pending.sessionId)) {
       console.log(`[pushover] Suppressed ${pending.eventType} for ${pending.sessionId.slice(0, 8)}: rate limited`);
@@ -401,9 +426,9 @@ export class PushoverNotifier {
 
     // Build title
     let title: string;
-    const pendingItemCount = Math.max(1, pending.requestIds.length + pending.notificationIds.length);
-    if ((eventType === "permission" || eventType === "question") && pendingItemCount > 1) {
-      title = `${pendingItemCount} ${eventType === "question" ? "questions" : "permissions"} waiting`;
+    const itemCount = pendingItemCount(pending);
+    if ((eventType === "permission" || eventType === "question") && itemCount > 1) {
+      title = `${itemCount} ${eventType === "question" ? "questions" : "permissions"} waiting`;
     } else {
       title = EVENT_TITLE[eventType];
     }
@@ -448,6 +473,26 @@ export class PushoverNotifier {
       const url = this.opts.getBaseUrl().replace(/\/+$/, "") + path;
       await this.sendToApi(settings, title, message, EVENT_PRIORITY[eventType], url, !pending.monitoredResult);
     }
+  }
+
+  /** Whether a due alert still needs the user and its kind is on. */
+  private isStillWanted(pending: PendingNotification): boolean {
+    // Acknowledgement, accepted replies, replacement, and Stop tracking retire only this result.
+    if (pending.monitoredResult && !pending.monitoredResult.isPending()) return false;
+    if (pending.isStillOpen && !pending.isStillOpen()) return false;
+    if (!this.hasAnyChannel()) return false;
+    const suppressed = (why: string) => {
+      console.log(`[pushover] Suppressed ${pending.eventType} for ${pending.sessionId.slice(0, 8)}: ${why}`);
+      return false;
+    };
+    if (!this.isEventEnabled(pending.eventType, this.opts.getSettings()))
+      return suppressed("category disabled in settings");
+    // Skip notification if the user has read the session since the event was created,
+    // unless this is an explicit notification (e.g. takode notify) that should always fire.
+    const readCheck = !pending.skipReadCheck && !pending.monitoredResult && !pending.isStillOpen;
+    if (readCheck && this.opts.getLastReadAt(pending.sessionId) >= pending.createdAt)
+      return suppressed("user read session after event was created");
+    return true;
   }
 
   private async sendToApi(
@@ -583,6 +628,11 @@ export class PushoverNotifier {
   private getDisplayName(detail: string): string {
     return detail.split(":")[0]?.trim() ?? "";
   }
+}
+
+/** How many questions or requests one alert is about; at least one. */
+function pendingItemCount(pending: PendingNotification): number {
+  return Math.max(1, pending.requestIds.length + pending.notificationIds.length);
 }
 
 function alertLinkTarget(options: PushoverScheduleOptions | undefined): AlertLinkTarget {

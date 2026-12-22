@@ -53,6 +53,8 @@ export interface NeedsInputRemindersDeps<Q extends WaitingQuestion> {
   /** Short name for the summary, such as the quest title; resolved only when a reminder is sent. */
   describe: (question: Q) => Promise<string>;
   send: (alert: ReminderAlert) => void;
+  /** Quiet mode is on: a reminder due now waits until it ends. */
+  isQuiet?: () => boolean;
   now?: () => number;
 }
 
@@ -122,7 +124,7 @@ export class NeedsInputReminders<Q extends WaitingQuestion = WaitingQuestion> {
       this.cycle.sent === 0
         ? Math.max(activityAt, ...keys.map((key) => this.firstSeenAt.get(key) ?? now)) + inactivityMs
         : this.cycle.lastSentAt + inactivityMs * 2 ** this.cycle.sent;
-    if (now < dueAt || isQuietHour(now, settings)) return false;
+    if (now < dueAt || isQuietHour(now, settings) || this.deps.isQuiet?.()) return false;
 
     const dayKey = new Date(now).toDateString();
     if (this.day.key !== dayKey) this.day = { key: dayKey, sent: 0 };

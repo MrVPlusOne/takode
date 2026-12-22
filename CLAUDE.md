@@ -243,7 +243,7 @@ Claude's former native `--sdk-url` WebSocket backend is retired; see [Claude bac
   - `transcription.ts` / `transcription-enhancer.ts` — Speech-to-text and transcript post-processing.
 
   **Infrastructure:**
-  - `user-attention-services.ts` — The user's attention: overdue to-do alerts, follow-up reminders, presence (`user-presence.ts`: activity by device, online time, usual away hours, announced absences for `takode user`), going ahead on unanswered questions with a default answer (`needs-input-proceed.ts`) and nudges for items stalled on the user (`attention-nudges.ts`); see `shared/working-ahead.ts`.
+  - `user-attention-services.ts` — The user's attention: overdue to-do alerts, follow-up reminders, presence (`user-presence.ts`: activity by device, online time, usual away hours, announced absences for `takode user`), quiet mode (`quiet-mode.ts`: `maySound()` is the one question every alert asks before it makes a sound on a computer or phone, so a new alert must ask it too), going ahead on unanswered questions with a default answer (`needs-input-proceed.ts`) and nudges for items stalled on the user (`attention-nudges.ts`); see `shared/working-ahead.ts`.
   - `idle-manager.ts` — Stops the longest-idle sessions once a machine runs more than its keep-alive count.
   - `relaunch-queue.ts` — Queued relaunch coordination to prevent concurrent relaunches.
   - `container-manager.ts` — Optional containerized session runtime.

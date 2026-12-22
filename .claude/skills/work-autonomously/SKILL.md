@@ -21,7 +21,9 @@ Then record the absence so every session sees it, with what they said:
 
     takode user away --until 10am --note "decide the layout; back by 10"
 
-`takode user back` ends it early; it also ends by itself once they are active after that time.
+This also turns on quiet mode until the same time: no Takode sound on any device, with what still needs them as one phone alert when it ends. Tell them until when, so they can change it (the moon in the sessions panel or top bar, or `takode quiet`). When they just say good night and settle nothing else, still record it, with the end of their usual away hours.
+
+`takode user back` ends it early; the absence also ends by itself once they are active after that time.
 
 ## While they're away
 

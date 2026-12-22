@@ -17,6 +17,7 @@ import { useStore } from "./store.js";
 import type { AppState } from "./store-types.js";
 import type { ChatMessage, SessionNotification } from "./types.js";
 import { setLocalStorageItem } from "./utils/scoped-storage.js";
+import { isQuietNow } from "./utils/quiet-mode.js";
 import { holdScreenWakeLock } from "./utils/screen-wake-lock.js";
 
 /**
@@ -332,6 +333,12 @@ function readable(sessionId: string, message: ChatMessage): VoicebackItem {
  */
 function next(): void {
   if (!active?.ready || starting || active.current || !mayStartReadAloud()) return;
+  // Quiet mode: nothing speaks by itself. What arrives stays unread rather than being read out later.
+  if (isQuietNow()) {
+    active.queue.length = 0;
+    publish();
+    return;
+  }
   const item = active.queue.shift();
   if (!item) return;
   starting = true;

@@ -71,6 +71,7 @@ import { handleQuestListUpdated, handleSessionQuestClaimed } from "./ws-quest-ha
 import { reloadLeaderThreads } from "./utils/leader-threads.js";
 import { applyKeyedListDelta } from "../shared/keyed-list-delta.js";
 import { heldTreeGroupsHash } from "./utils/held-snapshot-parts.js";
+import { isQuietNow, useQuietModeStore } from "./utils/quiet-mode.js";
 import { receiveSyncedList } from "./utils/synced-lists.js";
 import { applyBoardLists, applyLeaderProjectionSnapshot, requestListResync } from "./ws-synced-list-handlers.js";
 import {
@@ -313,7 +314,7 @@ function extractChangedFilesFromBlocks(sessionId: string, blocks: ContentBlock[]
 function sendBrowserNotification(title: string, body: string, tag: string) {
   if (typeof Notification === "undefined") return;
   if (Notification.permission !== "granted") return;
-  new Notification(title, { body, tag });
+  new Notification(title, { body, tag, ...(isQuietNow() ? { silent: true } : {}) });
 }
 
 function shouldNotifyOnResult(sessionId: string, store: ReturnType<typeof useStore.getState>): boolean {
@@ -1795,6 +1796,11 @@ function handleParsedMessage(
       window.dispatchEvent(
         new CustomEvent(TODO_STATE_UPDATED_EVENT, { detail: { revision: data.revision, updatedAt: data.updatedAt } }),
       );
+      break;
+    }
+
+    case "quiet_mode_updated": {
+      useQuietModeStore.setState({ quiet: data.quiet });
       break;
     }
 
