@@ -145,8 +145,14 @@ export const LOGIN_SHELL_SCRIPT = [
 const CALLER_GONE_MS = 5 * 60_000;
 /** How often running commands are checked for a caller that is gone. */
 const CALLER_CHECK_MS = 15_000;
-/** Finished records kept; older ones are dropped with their logs. */
+/** Finished records kept; ones that ended earlier are dropped with their logs. */
 const MAX_FINISHED_RECORDS = 500;
+/**
+ * How long a finished command stays past that limit until its caller has read
+ * its output, which the caller retries as long as CALLER_GONE_MS. Busy sessions
+ * finish 500 commands in a few minutes.
+ */
+const KEEP_UNREAD_MS = 2 * CALLER_GONE_MS;
 const MAX_COMMAND_LENGTH = 100_000;
 const RECORD_SEPARATOR = Buffer.from(",");
 /** Output kept from the start of a command; past it only the last LOG_TAIL_BYTES are kept. */
@@ -237,6 +243,8 @@ export class HostExec {
   private queuedSave: Promise<void> | null = null;
   /** Serialized records of finished commands, which no longer change. */
   private readonly finishedRecords = new WeakMap<StoredJob, Buffer>();
+  /** Finished commands whose output was read since they ended (see {@link pruneFinished}). */
+  private readonly read = new WeakSet<StoredJob>();
   private readonly now: () => number;
 
   constructor(private readonly deps: HostExecDeps) {
@@ -546,6 +554,7 @@ export class HostExec {
   async readOutput(id: string, options: { tailLines?: number } = {}): Promise<ExecOutput | null> {
     const job = this.jobs.get(id);
     if (!job) return null;
+    if (job.endedAt !== null) this.read.add(job);
     await this.running.get(id)?.log.flush();
     const path = this.logPath(id);
     const bytes = await logSize(path);
@@ -987,12 +996,19 @@ export class HostExec {
     ].join("\n");
   }
 
-  /** Keep the newest finished records, dropping older ones with their logs. */
+  /**
+   * Keep the records that finished last, dropping earlier ones with their logs.
+   * A command that ran while hundreds of others started and ended is as new as
+   * its end, and its caller still has to read it: dropped by its start, it was
+   * gone the moment it finished ("No command x-12").
+   */
   private pruneFinished(): void {
+    const unreadSince = this.now() - KEEP_UNREAD_MS;
     const finished = [...this.jobs.values()]
       .filter((job) => job.status !== "running" && job.status !== "queued")
-      .sort((a, b) => b.startedAt - a.startedAt);
+      .sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0));
     for (const job of finished.slice(MAX_FINISHED_RECORDS)) {
+      if (!this.read.has(job) && (job.endedAt ?? 0) > unreadSince) continue;
       this.jobs.delete(job.id);
       unlink(this.logPath(job.id)).catch(() => {});
     }

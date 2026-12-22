@@ -193,6 +193,61 @@ describe("HostExec", () => {
     expect(restored.list()).toEqual(exec.list());
   });
 
+  // Sessions that start thousands of short commands an hour must not lose a longer one: dropped by
+  // its start time, a command that ran while 500 others came and went was gone the moment it ended,
+  // and its caller got "No command x-1" instead of its result (25 times in two days on one server).
+  // Once read it goes like any other, and one nobody reads goes a few minutes after its end.
+  it("keeps a finished command until its caller has read it, however many finished since it started", async () => {
+    const ended = (index: number, startedAt: number, endedAt: number) => ({
+      id: `x-${index}`,
+      procId: `proc-${index}`,
+      hostId: HOST_ID,
+      host: "cobalt",
+      command: "true",
+      cwd: null,
+      sessionId: "session-a",
+      sessionNum: 7,
+      questId: null,
+      status: "exited",
+      startedAt,
+      endedAt,
+      exitCode: 0,
+      signal: null,
+      error: null,
+      outputBytes: 0,
+    });
+    const long = ended(1, 1_000, 900_000);
+    const short = Array.from({ length: 600 }, (_, index) => ended(index + 2, 2_000 + index, 100_000 + index));
+    await writeFile(join(dir, "jobs.json"), JSON.stringify({ nextId: 602, jobs: [long, ...short] }));
+    connectHost();
+    await waitFor(() => manager.status(HOST_ID).online);
+    let now = 900_000;
+    const exec = createExec({ now: () => now });
+    await exec.restore();
+    await finished(exec, (await run(exec, "true")).id);
+    expect(exec.get("x-1")).not.toBeNull();
+    expect(exec.get("x-2")).toBeNull();
+
+    // 500 more end after it. Unread, it stays; read, the next start drops it.
+    const later = Array.from({ length: 500 }, (_, index) => ended(index + 700, 890_000, 901_000 + index));
+    await writeFile(join(dir, "jobs.json"), JSON.stringify({ nextId: 1300, jobs: [long, ...later] }));
+    now = 950_000;
+    const busy = createExec({ now: () => now });
+    await busy.restore();
+    await run(busy, "true");
+    expect(busy.get("x-1")).not.toBeNull();
+    await busy.readOutput("x-1");
+    await run(busy, "true");
+    expect(busy.get("x-1")).toBeNull();
+
+    const idle = createExec({ now: () => now });
+    await writeFile(join(dir, "jobs.json"), JSON.stringify({ nextId: 1300, jobs: [long, ...later] }));
+    await idle.restore();
+    now += 3_600_000;
+    await run(idle, "true");
+    expect(idle.get("x-1")).toBeNull();
+  });
+
   // A coordinator that stopped mid-save leaves its temporary file behind (each save writes its own,
   // up to the size of the records file); the next coordinator removes them and nothing else.
   it("removes unfinished saves a previous coordinator left behind", async () => {
