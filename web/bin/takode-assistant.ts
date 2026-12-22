@@ -32,7 +32,8 @@ For the assistant (items belong to one leader: --leader <N> names it):
                                                            <ref> | <quick|errand|think|fyi> |
                                                            <person|agent|next|none|not-yet> | <when> | <step>
                                                            (ref: a question's n-N, or q-N, t-N, main;
-                                                           when: -, a by-time, from <time> [by <time>])
+                                                           when: -, a by-time, from <time> [by <time>],
+                                                           ready [by <time>])
   takode assistant your-move --leader <N> <thread> "<note>"
                                                            The thread's newest result leaves the next step
                                                            to the user: mark it, with a few words on what
@@ -211,12 +212,13 @@ export function parseHomeLineInput(text: string): Array<{ key: string; text: str
 }
 
 const TRIAGE_FORMAT = `<ref> | <${ATTENTION_EFFORTS.join("|")}> | <${ATTENTION_WAITS.join("|")}> | <when> | <step>`;
-const WHEN_FORMAT = "- , a time (by), from <time>, or from <time> by <time>";
+const WHEN_FORMAT = "- , a time (by), from <time>, from <time> by <time>, ready, or ready by <time>";
 
 /**
  * `takode assistant triage` input, one item per line (blank lines and bullets allowed). `<when>` is
- * `-`, a by-time, `from <time>` or `from <time> by <time>`; a time is a local date and time
- * (`2026-12-18 17:00`), and a bare date means the end of that day (for `from`, its start).
+ * `-`, a by-time, `from <time>`, `from <time> by <time>`, `ready` or `ready by <time>`; a time is a
+ * local date and time (`2026-12-18 17:00`), and a bare date means the end of that day (for `from`, its
+ * start).
  */
 export function parseTriageInput(text: string): AttentionTriageLine[] {
   const lines: AttentionTriageLine[] = [];
@@ -241,16 +243,25 @@ export function parseTriageInput(text: string): AttentionTriageLine[] {
       step,
       ...(when!.by !== undefined ? { by: when!.by } : {}),
       ...(when!.from !== undefined ? { from: when!.from } : {}),
+      ...(when!.ready ? { ready: true } : {}),
     });
   }
   if (lines.length === 0) err(`No lines given. Each line is ${TRIAGE_FORMAT}.`);
   return lines;
 }
 
-/** The `<when>` column: `-`, a by-time, `from <time>` or `from <time> by <time>`; null when unreadable. */
-function parseTriageWhen(value: string): { by?: number; from?: number } | null {
+/**
+ * The `<when>` column: `-`, a by-time, `from <time>`, `from <time> by <time>`, `ready` (the step
+ * stands now although work still runs in its thread) or `ready by <time>`; null when unreadable.
+ */
+function parseTriageWhen(value: string): { by?: number; from?: number; ready?: true } | null {
   const text = value.trim();
   if (text === "-" || text === "") return {};
+  if (/^ready$/i.test(text)) return { ready: true };
+  if (/^ready\s+by\s/i.test(text)) {
+    const by = parseTriageTime(text.replace(/^ready\s+by\s+/i, ""), "end");
+    return by === null ? null : { ready: true, by };
+  }
   if (!/^from\s/i.test(text)) {
     const by = parseTriageTime(text.replace(/^by\s+/i, ""), "end");
     return by === null ? null : { by };

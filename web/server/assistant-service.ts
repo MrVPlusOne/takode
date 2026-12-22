@@ -5,7 +5,7 @@ import type { LeaderYourMove } from "./bridge/your-move.js";
 import type { AttentionTriage } from "../shared/attention-triage.js";
 import { headAndTail, historyMessageText } from "./history-text.js";
 import { labelAsks } from "./assistant-attention.js";
-import { labelsLeft } from "./bridge/attention-triage.js";
+import { labelsLeft, threadWork } from "./bridge/attention-triage.js";
 import type { QuestmasterTask } from "./quest-types.js";
 import { leaderMessageThreadKey } from "../shared/leader-thread-response-routing.js";
 import { isActualHumanUserMessage } from "./user-message-classification.js";
@@ -706,7 +706,7 @@ export class AssistantService {
           }
         : {}),
       ...(joinChecks.length ? { joinChecks: this.joinCheckContent(leaderId, joinChecks) } : {}),
-      ...(results.length ? { results: await this.resultContent(results) } : {}),
+      ...(results.length ? { results: await this.resultContent(leaderId, results) } : {}),
       ...(asks.content ? { waiting: asks.content } : {}),
       // The open marks go with every message that has news for the leader: what it carries may settle one.
       ...(marks.length ? { yourMove: marks } : {}),
@@ -1040,15 +1040,19 @@ export class AssistantService {
    * finished quest says what its wrap-up says, not just that it is ready for review.
    */
   private async resultContent(
+    leaderId: string,
     threads: ReadonlyArray<{ key: string; results: ReadonlyArray<PendingResult> }>,
   ): Promise<NonNullable<LeaderChanges["results"]>> {
     const quests = new Map((await this.deps.listQuests()).map((quest) => [quest.questId, quest]));
+    const session = this.deps.getSession(leaderId);
     return threads.map(({ key, results }) => {
       const quest = quests.get(key);
       const wrapUp = (quest as { debriefTldr?: string } | undefined)?.debriefTldr?.trim();
+      const work = session ? threadWork(session, key) : null;
       return {
         address: resultRef(key),
         name: quest?.title ?? (this.threads.loaded ? this.threads.thread(key)?.name : undefined) ?? "",
+        ...(work ? { work } : {}),
         results: results.map((result) => ({
           kind: result.kind,
           text:
@@ -1063,11 +1067,15 @@ export class AssistantService {
 
   /** The leader's threads marked as the user's move: its news, or the user's words, may settle one. */
   private openYourMoves(leaderId: string): NonNullable<LeaderChanges["yourMove"]> {
-    const marks = this.deps.getSession(leaderId)?.state.leaderYourMove ?? {};
+    const session = this.deps.getSession(leaderId);
+    const marks = session?.state.leaderYourMove ?? {};
     return Object.entries(marks)
       .filter(([, mark]) => !mark.endedAt)
       .sort(([, a], [, b]) => a.setAt - b.setAt)
-      .map(([key, mark]) => ({ address: threadAddress(key), note: mark.note, setAt: mark.setAt }));
+      .map(([key, mark]) => {
+        const work = session ? threadWork(session, key) : null;
+        return { address: threadAddress(key), note: mark.note, setAt: mark.setAt, ...(work ? { work } : {}) };
+      });
   }
 
   private activeLeaders(): AssistantLeaderInfo[] {

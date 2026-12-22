@@ -102,4 +102,24 @@ describe("parseTriageInput", () => {
     );
     exit.mockRestore();
   });
+
+  // A finished part the user can take while its thread still works says so with `ready` (or
+  // `ready by <time>`); without it the list holds a working thread's step until the work settles.
+  it("reads `ready` and `ready by <time>`", () => {
+    expect(
+      parseTriageInput(
+        "q-6 | think | next | ready | Try episodes 1-10\nq-7 | quick | next | Ready by 2026-12-22 09:00 | Say go",
+      ),
+    ).toEqual([
+      { ref: "q-6", effort: "think", waits: "next", ready: true, step: "Try episodes 1-10" },
+      {
+        ref: "q-7",
+        effort: "quick",
+        waits: "next",
+        ready: true,
+        by: new Date("2026-12-22T09:00").getTime(),
+        step: "Say go",
+      },
+    ]);
+  });
 });

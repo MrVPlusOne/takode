@@ -68,6 +68,22 @@ describe("YourMoveStatusChip", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(...doneRequest));
   });
 
+  // Once work went on in the thread, the message that asks can sit far above the chip: its menu
+  // opens the thread at that message. A mark without one (set before marks kept it) offers nothing.
+  it("offers the message that asks in its menu", () => {
+    const { unmount } = render(<YourMoveStatusChip sessionId="leader" threadKey="topic:8df94bcb" mark={mark} />);
+    fireEvent.click(screen.getByRole("button", { name: "Your move: Decide whether to buy the scanner" }));
+    expect(screen.queryByRole("button", { name: "Show the message that asks" })).not.toBeInTheDocument();
+    unmount();
+
+    render(
+      <YourMoveStatusChip sessionId="leader" threadKey="topic:8df94bcb" mark={{ ...mark, messageId: "msg-ask" }} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Your move: Decide whether to buy the scanner" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show the message that asks" }));
+    expect(decodeURIComponent(window.location.hash)).toContain("msg-ask");
+  });
+
   it("says when a snoozed mark comes back instead of offering Dismiss on the chip", () => {
     const snoozed = { ...mark, snoozedUntil: Date.now() + 3_600_000 };
     render(<YourMoveStatusChip sessionId="leader" threadKey="topic:8df94bcb" mark={snoozed} />);

@@ -22,6 +22,12 @@ export interface AttentionLabel {
    * Everything else instead of Your turn.
    */
   from?: number;
+  /**
+   * The step stands now although agent work still runs in its thread: a finished part worth trying
+   * while the rest goes on. Without it, a thread's step or result waits in Other until
+   * its work settles.
+   */
+  ready?: boolean;
   /** The smallest honest next step, as the assistant would say it to the user. */
   step: string;
   /** When the assistant gave it. */
@@ -82,7 +88,7 @@ export interface AttentionTriage {
   paused?: boolean;
   /** Projected: when the label's `by` makes it urgent, counted in hours the user is around (`urgentFrom`). */
   urgentAt?: number;
-  /** Projected: agent work is running in the item's thread (Thread Waiting, or its quest on the board). */
+  /** Projected: agent work is running in the item's thread (its leader says Thread Waiting, outside a final Memory). */
   working?: boolean;
 }
 
@@ -132,6 +138,7 @@ export function isAttentionLabel(value: unknown): value is AttentionLabel {
     isNonNegativeNumber(label.at) &&
     (label.by === undefined || isNonNegativeNumber(label.by)) &&
     (label.from === undefined || isNonNegativeNumber(label.from)) &&
+    (label.ready === undefined || label.ready === true) &&
     (label.through === undefined || isNonNegativeNumber(label.through))
   );
 }
@@ -145,7 +152,7 @@ export function attentionTriageMapsEqual(
 
 /**
  * One line of `takode assistant triage`: `<ref> | <effort> | <waits> | <when> | <step>`, where `<when>`
- * is `-`, a time (by), `from <time>`, or `from <time> by <time>`.
+ * is `-`, a time (by), `from <time>`, `from <time> by <time>`, `ready` or `ready by <time>`.
  */
 export interface AttentionTriageLine {
   ref: string;
@@ -155,6 +162,8 @@ export interface AttentionTriageLine {
   by?: number;
   /** The earliest the step can be done, parsed like `by`. */
   from?: number;
+  /** The step stands now although work still runs in its thread (`AttentionLabel.ready`). */
+  ready?: boolean;
   step: string;
 }
 
@@ -171,6 +180,8 @@ export function isAttentionTriageLine(value: unknown): value is AttentionTriageL
     line.step.trim().length > 0 &&
     line.step.length <= ATTENTION_STEP_MAX_LENGTH &&
     (line.by === undefined || isNonNegativeNumber(line.by)) &&
-    (line.from === undefined || isNonNegativeNumber(line.from))
+    (line.from === undefined || isNonNegativeNumber(line.from)) &&
+    (line.ready === undefined || line.ready === true) &&
+    (line.ready === undefined || line.from === undefined)
   );
 }

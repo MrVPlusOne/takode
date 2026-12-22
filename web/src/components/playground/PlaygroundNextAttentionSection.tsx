@@ -396,9 +396,9 @@ const PLAYGROUND_TRIAGE: Record<string, AttentionTriage> = {
   },
   // A one-line decision: a quick next step.
   "q-3518": { label: { effort: "quick", waits: "next", step: "Say which milestone goes first", at: NOW } },
-  // Its step waits on a quest round still running: Waiting on agents.
+  // A thread's step while its quest round still runs: Still being worked on, until the work settles.
   "q-3490": {
-    label: { effort: "errand", waits: "not-yet", step: "After round 2 lands, restart once", at: NOW },
+    label: { effort: "errand", waits: "next", step: "After round 2 lands, restart once", at: NOW },
     working: true,
   },
   "q-2415": {

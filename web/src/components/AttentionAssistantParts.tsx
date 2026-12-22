@@ -58,7 +58,7 @@ export function attentionReason(place: AssistantPlace, now = Date.now()): Attent
     case "later":
       return { text: place.laterUntil ? `Until ${formatBy(place.laterUntil, now)}` : "Later", tone: "quiet" };
     case "waiting":
-      return { text: "After agents", tone: "quiet" };
+      return { text: "In progress", tone: "quiet" };
     case "fyi":
       return { text: "FYI", tone: "quiet" };
     default:

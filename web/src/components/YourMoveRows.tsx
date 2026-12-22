@@ -6,7 +6,8 @@ import { dismissYourMove } from "../api/your-move.js";
 import type { AttentionThreadTitles } from "../hooks/useAttentionThreadTitles.js";
 import { LEADER_LOG_LABEL, MAIN_THREAD_KEY, normalizeThreadKey } from "../utils/thread-projection.js";
 import { AttentionLaterControl, useAskLook, type AskStanding } from "./AttentionLaterControl.js";
-import { yourMoveMenuItems, type YourMoveItem } from "../utils/your-move.js";
+import { openYourMove, yourMoveMenuItems, type YourMoveItem } from "../utils/your-move.js";
+import { useStore } from "../store.js";
 import { AttentionRowButton, NextMark, withPlaceActions } from "./AttentionItemRows.js";
 import { YourMoveBadge, YourMoveIcon, waitedText } from "./AttentionKind.js";
 import { assistantRowParts, type AssistantRowInfo } from "./AttentionAssistantParts.js";
@@ -158,7 +159,8 @@ export function yourMoveThreadName(
 /**
  * At the bottom of the thread while it is the user's move, where the thread's status chip sits: the
  * assistant's note in full, with Dismiss right on the chip. The rest of the chip opens the note with
- * Dismiss and Remind me later. A snoozed mark says when it comes back instead of offering Dismiss.
+ * the message that asks, Dismiss and Remind me later. A snoozed mark says when it comes back instead
+ * of offering Dismiss.
  */
 export function YourMoveStatusChip({
   sessionId,
@@ -257,7 +259,19 @@ export function YourMoveStatusChip({
           y={menu.y}
           anchor={menu.anchor}
           onClose={close}
-          items={yourMoveMenuItems(sessionId, threadKey)}
+          items={[
+            // The ask can sit far above the chip once work went on in the thread.
+            ...(mark.messageId || mark.messageIdHash
+              ? [
+                  {
+                    label: "Show the message that asks",
+                    onClick: () =>
+                      void openYourMove({ ...mark, sessionId, threadKey }, useStore.getState().sdkSessions),
+                  },
+                ]
+              : []),
+            ...yourMoveMenuItems(sessionId, threadKey),
+          ]}
           widthClassName="w-[min(18rem,calc(100vw-1.5rem))]"
           header={<YourMoveNoteHeader mark={mark} />}
         />

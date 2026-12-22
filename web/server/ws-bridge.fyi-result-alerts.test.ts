@@ -154,6 +154,38 @@ describe("result sounds with the assistant order", () => {
     expect(alertsSent(browser)).toEqual([{ kind: "result", thread_key: "q-1" }]);
   });
 
+  // A result labelled as a step while its thread still works waits as still being worked on: it
+  // sounds when the work settles and it comes up. One the assistant labels `ready` (a finished part
+  // the user can take now) sounds at once.
+  it("keeps a labelled result quiet while its thread works, unless it is ready", async () => {
+    const { browser, leader, bridge, answer, label, setWorking } = setup();
+    setWorking("q-1", true);
+    answer("q-1", "a1");
+    vi.advanceTimersByTime(30_000);
+    label("q-1", "think");
+    vi.advanceTimersByTime(HOLD_MAX_MS);
+    await settle();
+    expect(alertsSent(browser)).toEqual([]);
+    setWorking("q-1", false);
+    await settle();
+    expect(alertsSent(browser)).toEqual([{ kind: "result", thread_key: "q-1" }]);
+
+    leader.state.leaderThreadStatuses = { "q-2": { kind: "waiting" } } as any;
+    answer("q-2", "b1");
+    vi.advanceTimersByTime(30_000);
+    labelAttentionItems(
+      leader,
+      [{ ref: "q-2", effort: "think", waits: "next", step: "Try episodes 1-10", ready: true }],
+      { through: Date.now(), now: Date.now() },
+      { persistSession: () => bridge.persistSessionById("leader") },
+    );
+    await settle();
+    expect(alertsSent(browser)).toEqual([
+      { kind: "result", thread_key: "q-1" },
+      { kind: "result", thread_key: "q-2" },
+    ]);
+  });
+
   // An interim note in a thread its Scribe judged earlier stays in that judgment's place while its own
   // label is due; while the thread works it keeps waiting past HOLD_MAX_MS, as an FYI would.
   it("keeps an interim result quiet in a working thread its Scribe judged earlier", async () => {

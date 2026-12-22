@@ -30,7 +30,7 @@ describe("attentionReason", () => {
     expect(attentionReason(place("urgent"), NOW)).toEqual({ text: "Urgent", tone: "urgent" });
     expect(
       (["arriving", "later", "waiting", "fyi"] as const).map((lane) => attentionReason(place(lane), NOW)?.text),
-    ).toEqual(["Sorting", "Later", "After agents", "FYI"]);
+    ).toEqual(["Sorting", "Later", "In progress", "FYI"]);
     // A new question whose label is due, and a timed Later with its time.
     expect(attentionReason(place("step", { sorting: true }), NOW)).toEqual({ text: "Sorting", tone: "quiet" });
     expect(attentionReason(place("later", { laterUntil: Date.parse("2026-12-21T17:00:00-08:00") }), NOW)?.text).toMatch(

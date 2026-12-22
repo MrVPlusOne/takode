@@ -9,8 +9,9 @@
  * work all save it) and once HOLD_MAX_MS after it arrived:
  * - read meanwhile: nothing sounds;
  * - FYI by its label, put off (Later), or labelled as only possible from a later time: it stays quiet;
- * - not labelled while its thread works (in FYI, or kept in place by the thread's earlier label): it
- *   keeps waiting, and sounds once a label or the work's end places it outside FYI;
+ * - not labelled while its thread works (in FYI, or kept in place by the thread's earlier label), or
+ *   labelled but still being worked on: it keeps waiting, and sounds once a label or the work's end
+ *   places it outside FYI and Everything else's still-being-worked-on;
  * - anywhere else: it sounds once it has a label of its own (not the thread's earlier one), or at
  *   HOLD_MAX_MS without one (a busy assistant can take minutes, and a result that needs reading should
  *   not wait that long).
@@ -122,8 +123,9 @@ function verdictFor(held: Hold): "ring" | "quiet" | "wait" {
   // Put off, or labelled as a step that can only be done from a later time: nothing to do now.
   if (place.lane === "later" || (place.lane === "scheduled" && judged)) return "quiet";
   // Not judged while its thread still works: most likely an interim note, wherever the thread's
-  // earlier label or a newer result puts it now. It waits for its label or the work's end.
-  if (!judged && place.working) return "wait";
+  // earlier label or a newer result puts it now. It waits for its label or the work's end. Judged
+  // but still being worked on (not `ready`): it sounds when the work settles and it comes up.
+  if ((!judged && place.working) || place.lane === "waiting") return "wait";
   // FYI by its label stays quiet; FYI for want of a label (an interim note while the thread works)
   // keeps waiting, and sounds if a label or the work's end takes it out of FYI.
   if (place.lane === "fyi") return judged ? "quiet" : "wait";

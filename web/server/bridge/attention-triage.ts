@@ -97,9 +97,19 @@ export function labelAttentionItems(
       at: now,
       ...(line.by !== undefined ? { by: line.by } : {}),
       ...(line.from !== undefined ? { from: line.from } : {}),
+      ...(line.ready && !question ? { ready: true } : {}),
       ...(question ? {} : { through: Math.min(input.through, now) }),
     };
-    items[key] = { ...items[key], label, board: boardFacts(session, key) };
+    const { duringWork: _before, ...previous } = items[key] ?? {};
+    items[key] = {
+      ...previous,
+      label,
+      board: boardFacts(session, key),
+      // A thread's step judged while its work ran (held, not `ready`) is judged again once it settles.
+      ...(!question && !label.ready && label.effort !== "fyi" && threadWorking(session, key)
+        ? { duringWork: true }
+        : {}),
+    };
     saved.push(line.ref);
   }
   if (saved.length) {
@@ -325,14 +335,10 @@ export function projectedAttentionTriage(session: SessionLike): Record<string, A
       .filter(([key]) => !isQuestionTriageRef(key) || openQuestion(session, key))
       .sort(([, left], [, right]) => touchedAt(right) - touchedAt(left))
       .slice(0, ATTENTION_TRIAGE_MAX_ITEMS)
-      .map(([key, { board: _board, fromWoken: _woken, ...triage }]) => [key, triage]),
+      .map(([key, { board: _board, fromWoken: _woken, duringWork: _work, ...triage }]) => [key, triage]),
   );
 }
 
-/**
- * Whether agent work runs in a thread: its leader marked it Thread Waiting, or its quest is on the
- * board in a phase that isn't waiting on the user (or not started).
- */
 /** The thread an item's work runs in: a question's own thread, or the thread itself. */
 function workThread(session: SessionLike, key: string): string {
   if (!isQuestionTriageRef(key)) return key;
@@ -340,12 +346,32 @@ function workThread(session: SessionLike, key: string): string {
   return (question && yourMoveKey(ownerThread(question))) ?? "";
 }
 
+/**
+ * Whether agent work runs in a thread: its leader marked it Thread Waiting, and its quest (if on the
+ * board) isn't only wrapping up.
+ */
 function threadWorking(session: SessionLike, key: string): boolean {
-  if (session.state?.leaderThreadStatuses?.[key]?.kind === "waiting") return true;
-  const row: BoardRow | undefined = session.board?.get?.(key);
-  const status = (row?.status ?? "").trim().toUpperCase();
-  return !!row && !!status && !["QUEUED", "PROPOSED", "USER_CHECKPOINTING"].includes(status);
+  return threadWork(session, key) !== null;
 }
+
+/**
+ * What agent work runs in a thread, as the leader's Thread Waiting summary says; null when none runs.
+ * The board alone doesn't say it: replaying the Your move marks of Dec 18 to 21, quests sat in Work
+ * for hours while their workers waited on the user's tests and decisions, and counting the board
+ * would have held 70 of 85 marks, 52 of which the user took up meanwhile; the leader's status outside
+ * Memory holds 15, most for minutes. A quest in its final Memory has delivered what the user is asked
+ * to look at, whatever its leader's status says.
+ */
+export function threadWork(session: SessionLike, key: string): string | null {
+  const status = session.state?.leaderThreadStatuses?.[key];
+  if (status?.kind !== "waiting") return null;
+  const row: BoardRow | undefined = session.board?.get?.(key);
+  if (WRAPPING_UP.has((row?.status ?? "").trim().toUpperCase())) return null;
+  return status.summary?.trim() || "work running";
+}
+
+/** Board phases that only wrap a quest up: what it delivered no longer changes. */
+const WRAPPING_UP = new Set(["MEMORY", "BOOKKEEPING"]);
 
 /** What the assistant should label besides its message's new questions and results. */
 export interface AttentionLabelRequests {
@@ -406,8 +432,11 @@ export function attentionLabelRequests(
 }
 
 /** A triage entry as the server keeps it: with what the board said of the item when it was labelled. */
-/** `fromWoken`: the label's `from` whose time already brought the item up (and told the phone). */
-type StoredTriage = AttentionTriage & { board?: string; fromWoken?: number };
+/**
+ * `fromWoken`: the label's `from` whose time already brought the item up (and told the phone).
+ * `duringWork`: a thread's label given while agent work ran there (not `ready`).
+ */
+type StoredTriage = AttentionTriage & { board?: string; fromWoken?: number; duringWork?: boolean };
 
 /** What arrived in a question's thread: its newest result, and the user's newest message there. */
 interface ThreadNews {
@@ -464,6 +493,11 @@ function againReason(
   // The work a not-yet waited on finished: the step is the user's now, and may have changed.
   if (label.waits === "not-yet" && !threadWorking(session, workThread(session, key))) {
     return { why: "the work it waited on finished" };
+  }
+  // A thread's step judged while its work ran comes up once the work settles: the work may have
+  // changed it, done it or undone it.
+  if (triage.duringWork && !threadWorking(session, key)) {
+    return { why: "the work in its thread settled since your label: check its step still stands" };
   }
   // An open question's step can change without the question changing: a new overview arrives, or
   // the user says something in its thread without answering it there.

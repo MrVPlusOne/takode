@@ -60,7 +60,11 @@ export function labelAsks(
     again.push({
       ref: item.ref,
       why: item.why,
-      ...(label ? { label: `${label.effort} | ${label.waits} | ${label.step}` } : {}),
+      ...(label
+        ? {
+            label: `${label.effort} | ${label.waits}${label.ready ? " | ready" : ""} | ${label.step}`,
+          }
+        : {}),
       ...(item.looks ? { looks: item.looks } : {}),
     });
   }

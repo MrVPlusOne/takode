@@ -17,7 +17,8 @@ putting it off risks missing it, an urgent answer, a reminder that came due), bl
 waiting), then ordinary next steps. To read: results that unblock nothing, and
 new results still waiting for their label. Other: Not yet (a step that
 can only be done from a stated time on, until shortly before then), Later (put
-off with Not now), Waiting on agents (the next step waits on work still running) and FYI
+off with Not now), Still being worked on (a thread's step or result while agent work
+still runs there, unless the assistant says it stands now) and FYI
 (results that ask nothing). One line per place: what it is, where, the assistant's
 label and next step, how long it has waited, whether work is paused on it, and
 how often the user put it off.

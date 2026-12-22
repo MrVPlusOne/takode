@@ -220,16 +220,25 @@ describe("attention triage", () => {
 
   // Attention order v2: the projection tells browsers what the server knows of each item's work. A
   // question a quest on the board waits on is paused; agent work runs in a thread its leader marked
-  // Waiting or whose quest is in a working phase. FYI is refused for anything the user owes, and a
-  // not-yet whose work finished asks the Scribe again.
+  // Waiting, unless its quest is only wrapping up in Memory. The board alone doesn't count: quests
+  // sit in Work while their workers wait on the user. FYI is refused for anything the user owes, and
+  // a not-yet whose work finished asks the Scribe again.
   it("projects paused and working, refuses fyi on asks, and relabels a finished not-yet", () => {
     const session = leader();
     question(session, "n-1", "q-1");
     question(session, "n-2", "q-2");
     unread(session, "n-3", "q-3", 2_000);
+    unread(session, "n-5", "q-5", 2_000);
+    unread(session, "n-6", "q-6", 2_000);
     session.board.set("q-1", { questId: "q-1", createdAt: 0, status: "USER_CHECKPOINTING", waitForInput: ["n-1"] });
     session.board.set("q-3", { questId: "q-3", createdAt: 0, status: "WORKING" });
-    session.state.leaderThreadStatuses = { "q-2": { kind: "waiting" } };
+    session.board.set("q-5", { questId: "q-5", createdAt: 0, status: "WORKING" });
+    session.board.set("q-6", { questId: "q-6", createdAt: 0, status: "MEMORY" });
+    session.state.leaderThreadStatuses = {
+      "q-2": { kind: "waiting" },
+      "q-3": { kind: "waiting" },
+      "q-6": { kind: "waiting", summary: "final Memory" },
+    };
     session.state.leaderYourMove = { "q-4": { note: "Pick one", setAt: 1_000 } };
     expect(projectedAttentionTriage(session)).toEqual({
       "n-1": { paused: true },
@@ -256,6 +265,52 @@ describe("attention triage", () => {
     expect(attentionLabelRequests(session, new Set(), 5_000).again).toEqual([
       expect.objectContaining({ ref: "n-2", why: "the work it waited on finished" }),
     ]);
+  });
+
+  // A thread's step labelled while work ran there waits as still being worked on; once the work
+  // settles, the assistant is asked whether the step still stands (the work may have changed, done
+  // or undone it). A `ready` label stood during the work, and an fyi one waits on nothing, so neither
+  // is asked; a label given after the work settled ends the ask. The flag stays on the server.
+  it("asks again once the work a thread's label was given during settles", () => {
+    const session = leader();
+    session.state.leaderYourMove = {
+      "q-1": { note: "Listen to an episode", setAt: 1_000 },
+      "q-2": { note: "Try episodes 1-10", setAt: 1_000 },
+    };
+    unread(session, "n-3", "q-3", 1_000);
+    session.state.leaderThreadStatuses = {
+      "q-1": { kind: "waiting", summary: "ep11 recording" },
+      "q-2": { kind: "waiting", summary: "ep11 recording" },
+      "q-3": { kind: "waiting", summary: "ep11 recording" },
+    };
+    labelAttentionItems(
+      session,
+      [
+        { ...line("q-1"), effort: "think", waits: "next", step: "Listen to an episode" },
+        { ...line("q-2"), effort: "think", waits: "next", step: "Try episodes 1-10", ready: true },
+        { ...line("q-3"), effort: "fyi", waits: "none", step: "Progress" },
+      ],
+      { through: 2_000, now: 2_000 },
+      deps(),
+    );
+    expect(session.state.leaderTriage["q-2"].label.ready).toBe(true);
+    expect(attentionLabelRequests(session, new Set(), 3_000).again).toEqual([]);
+    expect(projectedAttentionTriage(session)["q-1"]).toEqual({
+      label: expect.objectContaining({ step: "Listen to an episode" }),
+      working: true,
+    });
+
+    session.state.leaderThreadStatuses = {};
+    expect(attentionLabelRequests(session, new Set(), 4_000).again).toEqual([
+      expect.objectContaining({ ref: "q-1", why: expect.stringContaining("the work in its thread settled") }),
+    ]);
+    labelAttentionItems(
+      session,
+      [{ ...line("q-1"), effort: "think", waits: "next" }],
+      { through: 5_000, now: 5_000 },
+      deps(),
+    );
+    expect(attentionLabelRequests(session, new Set(), 6_000).again).toEqual([]);
   });
 });
 

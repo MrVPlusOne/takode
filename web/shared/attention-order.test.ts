@@ -44,7 +44,7 @@ const order = (places: AttentionPlaceFacts[], now = NOW) =>
 
 describe("orderAttentionPlaces", () => {
   // The three sections top to bottom (Dec 21, the user's choice): Your turn in three tiers (urgent,
-  // blocked, next steps), To read, then Other (Later, Waiting on agents, FYI).
+  // blocked, next steps), To read, then Other (Later, Still being worked on, FYI).
   it("reads top to bottom: urgent, blocked, next steps, to read, then Later, waiting and FYI", () => {
     const ordered = orderAttentionPlaces(
       [
@@ -226,8 +226,8 @@ describe("orderAttentionPlaces", () => {
     ]);
   });
 
-  // The user's Restart Server case: a step that waits on agent work in progress sits in Waiting on
-  // agents, but only while that work runs and no quest is paused on the question.
+  // The user's Restart Server case: a question whose step waits on agent work in progress sits in
+  // Still being worked on, but only while that work runs and no quest is paused on the question.
   it("honours not-yet only while work runs and nothing is paused on it", () => {
     const gated = label({ effort: "errand", waits: "not-yet" });
     expect(
@@ -237,6 +237,38 @@ describe("orderAttentionPlaces", () => {
         question("board-paused", { label: gated, working: true, paused: true }),
       ]),
     ).toEqual(["blocked:board-paused", "step:finished", "waiting:running"]);
+  });
+
+  // The user's course case (Dec 21): a Your move "listen to an episode on the test site" sat in Your
+  // turn while the thread was still re-recording episodes. A thread's step or result waits as still
+  // being worked on until its work settles, unless the assistant says it stands now (`ready`: a
+  // finished part worth trying while the rest goes on). Questions, a person or an agent waiting,
+  // stated times and watched results keep their places.
+  it("holds a thread's step or result while its work runs, unless it is ready", () => {
+    const working = { working: true };
+    expect(
+      order([
+        mark("held-mark", { ...working, label: label({ effort: "think" }) }),
+        mark("ready-mark", { ...working, label: label({ effort: "think", ready: true }) }),
+        result("held-result", { ...working, label: label({ effort: "think", waits: "none", at: NOW }) }),
+        result("ready-result", { ...working, label: label({ effort: "think", waits: "none", at: NOW, ready: true }) }),
+        result("watched", { ...working, watched: true, label: label({ effort: "think", waits: "none", at: NOW }) }),
+        question("question", { ...working, label: label({ effort: "think" }) }),
+        mark("person", { ...working, label: label({ effort: "errand", waits: "person" }) }),
+        mark("deadline", { ...working, label: label({ effort: "think", by: NOW + 2 * HOUR }) }),
+        mark("settled", { label: label({ effort: "think" }) }),
+      ]),
+    ).toEqual([
+      "urgent:deadline",
+      "blocked:person",
+      "step:question",
+      "step:ready-mark",
+      "step:settled",
+      "read:ready-result",
+      "read:watched",
+      "waiting:held-mark",
+      "waiting:held-result",
+    ]);
   });
 
   // A new result waits up to two minutes for its label at the end of To read, then takes its place

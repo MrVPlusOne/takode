@@ -37,9 +37,15 @@ export interface LeaderChanges {
     earlier: Array<{ key: string; name: string }>;
   };
   /** Threads with new results (answers, reports, a finished quest), each with every one, oldest first. */
-  results?: Array<{ address: string; name: string; results: Array<{ kind: string; text: string; request?: string }> }>;
-  /** The leader's open Your move marks: what this message carries may settle one. */
-  yourMove?: Array<{ address: string; note: string; setAt: number }>;
+  results?: Array<{
+    address: string;
+    name: string;
+    results: Array<{ kind: string; text: string; request?: string }>;
+    /** What agent work still runs in the thread (`threadWork`): its step waits unless labelled `ready`. */
+    work?: string;
+  }>;
+  /** The leader's open Your move marks: what this message carries may settle or change one. */
+  yourMove?: Array<{ address: string; note: string; setAt: number; work?: string }>;
   /**
    * What else waits on the user without a current label, and labelled items to judge again (with the
    * assistant order on).
@@ -122,8 +128,13 @@ function leaderLines(changes: LeaderChanges, labelResults: boolean): string[] {
   }
   if (changes.waiting) lines.push(...waitingLines(changes.waiting));
   if (changes.yourMove?.length) {
-    lines.push("", "Threads marked as the user's move (clear any that this message shows the user settled):");
-    for (const mark of changes.yourMove) lines.push(`- ${mark.address} since ${shortTime(mark.setAt)}: ${mark.note}`);
+    lines.push(
+      "",
+      "Threads marked as the user's move (clear any that this message shows settled, and change or clear any that later work changed):",
+    );
+    for (const mark of changes.yourMove) {
+      lines.push(`- ${mark.address} since ${shortTime(mark.setAt)}: ${mark.note}${workNote(mark.work)}`);
+    }
   }
   if (changes.joinChecks?.threads.length) lines.push(...joinCheckLines(changes.joinChecks));
   return lines;
@@ -131,7 +142,7 @@ function leaderLines(changes: LeaderChanges, labelResults: boolean): string[] {
 
 /** One thread's new results: one line for a single result, else the thread and one line each. */
 function resultLines(thread: NonNullable<LeaderChanges["results"]>[number]): string[] {
-  const name = thread.name ? ` "${thread.name}"` : "";
+  const name = `${thread.name ? ` "${thread.name}"` : ""}${workNote(thread.work)}`;
   const kind = (result: { kind: string }) => RESULT_KIND[result.kind] ?? result.kind;
   const request = (result: { request?: string }, indent: string) =>
     result.request ? [`${indent}In answer to the user's request: ${result.request}`] : [];
@@ -143,6 +154,11 @@ function resultLines(thread: NonNullable<LeaderChanges["results"]>[number]): str
     `- ${thread.address}${name}, ${thread.results.length} results, oldest first:`,
     ...thread.results.flatMap((result) => [`  - ${kind(result)}: ${result.text}`, ...request(result, "    ")]),
   ];
+}
+
+/** Work still running in a thread, after its address: the brief says what that means for its label. */
+function workNote(work: string | undefined): string {
+  return work ? ` (still working: ${work})` : "";
 }
 
 /** The board's fact about a question, for its `waits`: pausing a quest means an agent waits on it. */

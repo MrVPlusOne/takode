@@ -171,6 +171,12 @@ describe("assistant service", () => {
       "q-2": { note: "Choose a first milestone", setAt: Date.now() },
       "q-3": { note: "Pick a flight", setAt: Date.now(), endedAt: Date.now(), endedBy: "done" },
     } as never;
+    // Work still running in a thread goes with its results and its mark: a step there waits unless
+    // the assistant labels it `ready`, so it needs to know.
+    leader.state.leaderThreadStatuses = {
+      "q-1": { kind: "waiting", summary: "ep11 recording" },
+      "q-2": { kind: "waiting", summary: "captions being fixed" },
+    } as never;
     service.resultArrived({ leaderId: "leader", threadKey: "q-1", kind: "answer", text: "First answer." });
     service.resultArrived({
       leaderId: "leader",
@@ -185,14 +191,14 @@ describe("assistant service", () => {
     expect(injected).toHaveLength(1);
     const text = injected[0]!.text;
     expect(text).toContain(
-      "New results (write each thread's line, and mark the ones that are the user's move):\n- q-1, 2 results, oldest first:\n  - answer: First answer.\n  - report: Roadmap: three milestones.",
+      "New results (write each thread's line, and mark the ones that are the user's move):\n- q-1 (still working: ep11 recording), 2 results, oldest first:\n  - answer: First answer.\n  - report: Roadmap: three milestones.",
     );
     expect(text).toContain(
       `    In answer to the user's request: "Research the landscape first, then we brainstorm milestones together" ([message](session:7:${index}))`,
     );
     expect(text).not.toContain("Log answer.");
     expect(text).toContain("Threads marked as the user's move");
-    expect(text).toContain("- q-2 since ");
+    expect(text).toMatch(/- q-2 since .*: Choose a first milestone \(still working: captions being fixed\)/);
     expect(text).not.toContain("q-3");
     expect(store.resultsToLine("leader")).toEqual([]);
   });

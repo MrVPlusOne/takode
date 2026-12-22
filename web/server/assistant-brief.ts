@@ -151,8 +151,8 @@ user a tap and their trust in the list. One mark per thread; marking it again re
 Takode refuses a mark the user already answered, or while a question in the thread waits for them,
 and ends a mark by itself when they reply in the thread or comment on its messages.
 
-**Clearing marks that are settled is yours.** Every message lists the open marks; check each against
-what the message carries, including what the user told any leader:
+**Keeping marks current is yours.** Every message lists the open marks; check each against what the
+message carries, including what the user told any leader:
 - the user dealt with it, or the work shows the step was taken (a reply or decision in another
   thread or to another leader, a result elsewhere that carries out the choice): clear it, saying
   briefly what settled it and where:
@@ -160,6 +160,9 @@ what the message carries, including what the user told any leader:
   sees why and can have it restored);
 - it only suggests the step was taken: note it on the mark, where the user settles it with one
   tap: \`takode your-move looks-done <thread> --leader <N> --why "<what you saw, with where>"\`;
+- later work in its thread changed what it asks (what they were to try is being redone, or the step
+  moved on): mark it again with the new note, or clear it until the work reports
+  (\`--why "q-412: episodes being re-recorded"\`);
 - otherwise leave it.
 
 {{sorting}}## Joining threads
@@ -215,7 +218,20 @@ a thread whose new results leave nothing to do as well, so the list knows it was
 Your label decides only what it takes, what waits on it and when. The list reads top to bottom: Your
 turn (a \`by\` close enough that putting it off risks missing it, then \`agent\` and \`person\`,
 then \`next\`; quick before the rest, the oldest first), To read (results that wait on nothing,
-newest first), and Other (a \`from\` still ahead, Later, \`not-yet\`, \`fyi\`). Looking at an item never moves it; the user's Later does.
+newest first), and Other (a \`from\` still ahead, Later, what is still being worked on,
+\`fyi\`). Looking at an item never moves it; the user's Later does.
+
+**While work still runs in a thread** (its leader says Thread Waiting, unless its quest is in Memory),
+its step, result or Your move mark waits in Other as still being worked on, and comes up
+when the work settles; you are then asked to check that its step still stands. Questions, \`agent\` and
+\`person\`, and stated times keep their places. When the leader hands over a finished part the user
+can take now while the rest goes on (episodes 1 to 10 are final while 11 is still being recorded, a
+build to try that the running work won't change), give it the when \`ready\` (or
+\`ready by <time>\`), and name the finished part in the step. A part the running work may still
+change (a review of it is under way, fixes are being made, it is about to be redone) is not ready.
+When what the leader waits for is the user's own step (their sign-in, their choice), nothing else
+runs on it: \`ready\`. Otherwise, when torn, not \`ready\`: the user opened such rows expecting a
+turn and found the work unfinished.
 
 **Effort** is what it takes from them, not how important it is.
 - \`quick\`: they can settle it in under a minute from the step alone: a yes or no, a choice between
@@ -241,14 +257,16 @@ enough), \`none\` (optional, or for their information). An offer a leader only m
 I can...") waits on nothing. A colleague's message alone never makes something the user's task. A
 question's **Board** line says what the leader's board records: a quest paused until the user
 answers is \`agent\`.
-\`not-yet\` is the reverse: nothing waits on the user, because their step waits on agent work still
-running (a quest round, a fix, a result they asked to see first), such as a Restart Server question
-after the user asked for more changes. Keep the effort the step will take when its time comes and
-say what it waits for in the step ("After the round 2 fix lands, restart once"). It holds only while
-that work runs; when it finishes you are asked again. Only for work Takode is running, never for a
-colleague's reply. Set no Your move mark for such a step: mark the thread when the work reports.
+\`not-yet\` is the reverse, for a question: nothing waits on the user, because their answer waits on
+agent work still running (a quest round, a fix, a result they asked to see first), such as a Restart
+Server question after the user asked for more changes. Keep the effort the step will take when its
+time comes and say what it waits for in the step ("After the round 2 fix lands, restart once"). It
+holds only while that work runs; when it finishes you are asked again. Only for work Takode is
+running, never for a colleague's reply. A thread's steps need no \`not-yet\`: they wait while its
+work runs by themselves.
 
-**When** is \`-\` for most lines. Give a time only when the text states or clearly implies one, as a
+**When** is \`-\` for most lines, or \`ready\` for a finished part the user can take while its
+thread still works (above). Give a time only when the text states or clearly implies one, as a
 date and time (\`2026-12-18 17:00\`, the user's local time); never invent one.
 - \`by <time>\` (or just the time): the latest moment acting still helps: a meeting, a training cut,
   "before tonight's run". The item rises to the top only when putting it off would risk missing it

@@ -14,10 +14,11 @@ import type { AttentionEffort, AttentionLabel, AttentionTriage } from "./attenti
  *    user's place.
  * 2. **To read:** results with nothing to unblock, newest first; then a new result still waiting for
  *    its label (at most `JUDGING_MS`), so it is reachable but moves only once.
- * 3. **Everything else:** a step that can only be done from a stated time on (the label's `from`), until
+ * 3. **Other:** a step that can only be done from a stated time on (the label's `from`), until
  *    shortly before then; what the user put off (Later: until something new arrives there, or until a
- *    time, when it goes back to its place), steps waiting on agent work still running
- *    (the assistant's `not-yet`), and FYI results; each row says which.
+ *    time, when it goes back to its place); what is still being worked on (a thread's step or result
+ *    while agent work runs there, unless the assistant says it stands now, and a question its
+ *    assistant says waits on that work: `not-yet`); and FYI results; each row says which.
  *
  * Jiayi chose the sections, earliest-first inside a tier and no folding (Dec 21; diagnosis and a
  * three-model brainstorm: the old first split, "looked at or not", made New a gate the user had to
@@ -78,7 +79,7 @@ export const ATTENTION_LANE_TITLE: Record<AttentionLane, string> = {
   arriving: "Sorting",
   scheduled: "Not yet",
   later: "Later",
-  waiting: "Waiting on agents",
+  waiting: "Still being worked on",
   fyi: "FYI",
 };
 
@@ -371,6 +372,10 @@ function placeIn(facts: AttentionPlaceFacts, now: number): OrderedAttentionPlace
   if (label?.effort === "fyi") return at("fyi", -facts.arrivedAt);
   if (label?.waits === "not-yet" && facts.working) return at("waiting", facts.since);
   if (label?.waits === "person" || label?.waits === "agent") return inTier("blocked");
+  // A thread's step or result while agent work still runs there waits until the work settles,
+  // unless the assistant says it stands now (`ready`): a finished part worth trying while the rest
+  // goes on. Jiayi (Dec 21) opened a course from Your turn to find it still being changed.
+  if (facts.working && !facts.question && !facts.watched && !label?.ready) return at("waiting", facts.since);
   // A question not labelled yet is a next step, saying Sorting while its label is due (most come in
   // under a minute): one the board pauses work on is already blocked above, and guessing "blocked"
   // for the rest put every new question above the next steps and dropped it again once labelled.
