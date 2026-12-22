@@ -2,7 +2,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LandingQueueManager, type LandingRunnerCaller, type LandingRunnerRequest } from "./landing-queue-manager.js";
+import {
+  LandingQueueManager,
+  readableOutput,
+  type LandingRunnerCaller,
+  type LandingRunnerRequest,
+} from "./landing-queue-manager.js";
 import { LandingGateStore } from "./landing-gate-store.js";
 import { LandingQueueStore } from "./landing-queue-store.js";
 import { ResourceLeaseManager } from "./resource-lease-manager.js";
@@ -696,5 +701,13 @@ describe("landing queue manager", () => {
       await loseRun();
       expect(launches.map((launch) => launch.hostId)).toEqual(["build", "build"]);
     });
+  });
+});
+
+describe("readableOutput", () => {
+  it("drops colours and progress-dot lines so the failing test leads a bounce message", () => {
+    expect(readableOutput("\u001b[31m FAIL \u001b[0m a.test.ts\n  \u001b[2m·\u001b[0m\n ···\nexpected 1")).toBe(
+      " FAIL  a.test.ts\nexpected 1",
+    );
   });
 });

@@ -37,9 +37,8 @@ export function formatWaitingCheck(items: WaitingCheckItem[]): string {
     return `- ${item.thread}, Waiting since ${since} ("${item.summary}"): ${item.why}.${owed}`;
   });
   return [
-    `${THREAD_WAIT_CHECK_TAG} ${items.length === 1 ? "A thread you marked Waiting has" : `${items.length} threads you marked Waiting have`} nothing left running for them:`,
+    `${THREAD_WAIT_CHECK_TAG} ${items.length === 1 ? "A thread you marked Waiting has nothing left running for it:" : `${items.length} threads you marked Waiting have nothing left running for them:`}`,
     ...lines,
-    "For each one: if the user still needs something there (an answer to its requests, or the result), post it there as an answer, then mark the thread `{[(Thread Ready: <thread> | summary)]}`. If it still waits, mark `{[(Thread Waiting: <thread> | what it waits on)]}` naming the quest it waits on, and set a `takode timer` (with `--check` when you can) for anything outside Takode.",
-    "Takode never changes a thread's status itself; it asks again tomorrow about a thread still Waiting with nothing tied to it.",
+    "Post what the user still needs there as an answer and mark it `{[(Thread Ready: <thread> | summary)]}`, or say what it still waits for: `{[(Thread Waiting: <thread> | q-N ...)]}`, with a `takode timer` for anything outside Takode.",
   ].join("\n");
 }

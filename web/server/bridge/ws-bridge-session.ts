@@ -305,6 +305,13 @@ export interface Session {
   /** User messages whose outcome check waits for the turn that answers them (not persisted). */
   leaderThreadOutcomeDeferredUserMessageIndexes?: number[];
   /** Thread outcome reminders held until Claude is idle, oldest first (not persisted). */
+  /** See `GenerationLifecycleSession.workNoteHandedOff`. */
+  workNoteHandedOff?: { questId: string; index: number };
+  /** See `LeaderThreadStatusSessionLike.leaderThreadStatusesBeforeActivity`; not persisted. */
+  leaderThreadStatusesBeforeActivity?: Record<
+    string,
+    import("../../shared/thread-status-marker.js").LeaderThreadStatus
+  >;
   heldLeaderThreadOutcomeReminders?: import("../leader-thread-response-types.js").LeaderThreadOutcomeReminderGuard[];
   /** A reminder to write in the user's language, waiting for the next input (not persisted). */
   pendingReplyLanguageReminder?: import("../reply-language-reminder.js").PendingReplyLanguageReminder | null;

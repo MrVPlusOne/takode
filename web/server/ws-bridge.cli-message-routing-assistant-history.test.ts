@@ -895,10 +895,7 @@ describe("CLI message routing", () => {
         (entry: any) =>
           entry.type === "user_message" && entry.agentSource?.sessionId === THREAD_OUTCOME_REMINDER_SOURCE_ID,
       ) as any;
-    expect(reminder?.content).toContain(
-      "route any accompanying progress, status, recovery, verification, or bookkeeping prose as commentary",
-    );
-    expect(reminder?.content).toContain("do not emit another `:A:<ids>` answer merely to carry that outcome");
+    expect(reminder?.content).toContain("not another answer");
 
     cli.message(
       JSON.stringify({

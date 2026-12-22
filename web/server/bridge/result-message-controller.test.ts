@@ -1164,7 +1164,7 @@ describe("result-message-controller", () => {
     );
   });
 
-  it("injects shell-command-specific thread-routing reminders after unrouted leader commands", () => {
+  it("sends no reminder for a leader command without a thread comment", () => {
     const session = makeSession();
     session.messageHistory.push(
       {
@@ -1201,15 +1201,8 @@ describe("result-message-controller", () => {
 
     handleResultMessage(session, makeResult(), deps);
 
-    expect(deps.injectUserMessage).toHaveBeenCalledWith(
-      "s1",
-      expect.stringContaining("Missing thread marker on leader shell command"),
-      { sessionId: THREAD_ROUTING_REMINDER_SOURCE_ID, sessionLabel: "Thread Routing Reminder" },
-      undefined,
-      expect.objectContaining({ threadKey: "q-970", questId: "q-970" }),
-    );
-    expect(deps.injectUserMessage.mock.calls[0]?.[1]).toContain("previous leader shell command");
-    expect(deps.injectUserMessage.mock.calls[0]?.[1]).not.toContain("previous leader response");
+    // Nothing the user reads is lost, and the reminder only made leaders write to the user about markers.
+    expect(deps.injectUserMessage).not.toHaveBeenCalled();
   });
 
   it("injects queued quest thread reminders as synthetic user messages after the turn result", () => {

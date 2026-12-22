@@ -19,6 +19,7 @@ import {
   type LeaderThreadOutcomeTurnSource,
 } from "./leader-thread-outcome-validator.js";
 import { finalizeRoutedLeaderResponseMessage } from "../leader-thread-response.js";
+import { updateLeaderThreadStatusesForAssistantOutput } from "./thread-routing-reminder.js";
 
 function assistantMessage({
   id,
@@ -331,13 +332,10 @@ describe("validateLeaderThreadOutcomes", () => {
     const result = validateLeaderThreadOutcomes(session, deps);
 
     expect(result).toEqual({ checked: true, missing: ["q-1661"], injected: true });
+    // Ready is offered only for work whose promised steps are done.
     expect(deps.injectUserMessage.mock.calls[0]?.[1]).toContain(
-      "Before marking a thread Ready, verify any promised durable action is actually complete",
+      "once everything you said you would do there is done and recorded",
     );
-    expect(deps.injectUserMessage.mock.calls[0]?.[1]).toContain(
-      "quest creation/refinement, board rows, needs-input notifications, worker sends, phase dispatches, Port/push",
-    );
-    expect(deps.injectUserMessage.mock.calls[0]?.[1]).toContain("mark the thread Waiting or incomplete instead");
   });
 
   it("accepts a fresh inline Thread Waiting marker from server status state", () => {
@@ -372,22 +370,113 @@ describe("validateLeaderThreadOutcomes", () => {
     expect(deps.injectUserMessage).not.toHaveBeenCalled();
   });
 
-  it("rejects stale inline status markers when leader output is newer", () => {
+  // A thread shows no status while its leader works in it. The earlier one comes back at the end of
+  // the turn when it is still right, so one line of commentary does not make the leader repeat it.
+  it("puts back a status the turn's own activity cleared, but not a Waiting the leader has since answered", () => {
+    const check = (kind: LeaderThreadStatus["kind"], role: "commentary" | "answer") => {
+      const later = assistantMessage({ id: "a2", text: "New update", timestamp: 40, threadKey: "q-42" });
+      Object.assign(later, {
+        leaderThreadRole: role,
+        ...(role === "answer"
+          ? {
+              threadAnswer: {
+                version: 2,
+                answerUserMessageIds: [],
+                observedHistoryLength: 1,
+                authoredThreadKey: "q-42",
+              },
+            }
+          : {}),
+      });
+      const status = threadStatus({ kind, timestamp: 30, threadKey: "q-42" });
+      const session = {
+        id: "leader",
+        messageHistory: [assistantMessage({ id: "a1", text: "Old update", timestamp: 20, threadKey: "q-42" }), later],
+        notifications: [] as SessionNotification[],
+        state: { leaderThreadStatuses: { "q-42": status } as Record<string, LeaderThreadStatus> },
+        leaderThreadOutcomeValidatedHistoryLength: 1,
+      };
+      // What the bridge does when the leader writes in the thread.
+      updateLeaderThreadStatusesForAssistantOutput(
+        session,
+        undefined,
+        { messageId: "a2", timestamp: 40 },
+        { threadKey: "q-42", questId: "q-42" },
+      );
+      expect(session.state.leaderThreadStatuses["q-42"]).toBeUndefined();
+      const result = validateLeaderThreadOutcomes(session, makeDeps());
+      return { missing: result.checked ? result.missing : null, status: session.state.leaderThreadStatuses["q-42"] };
+    };
+
+    expect(check("waiting", "commentary")).toEqual({
+      missing: [],
+      status: expect.objectContaining({ kind: "waiting" }),
+    });
+    expect(check("ready", "commentary")).toEqual({ missing: [], status: expect.objectContaining({ kind: "ready" }) });
+    expect(check("ready", "answer")).toEqual({ missing: [], status: expect.objectContaining({ kind: "ready" }) });
+    expect(check("waiting", "answer")).toEqual({ missing: ["q-42"], status: undefined });
+  });
+
+  it("does not put back a status that what happened since has overtaken", () => {
+    const check = (
+      kind: LeaderThreadStatus["kind"],
+      command?: string,
+      completedBoard?: Map<string, { completedAt?: number }>,
+    ) => {
+      const later = assistantMessage({ id: "a2", text: "One line of news", timestamp: 40, threadKey: "q-42" });
+      if (command && later.type === "assistant") {
+        later.message.content.push({ type: "tool_use", id: "t1", name: "Bash", input: { command } });
+      }
+      const session = {
+        id: "leader",
+        messageHistory: [later],
+        notifications: [] as SessionNotification[],
+        leaderThreadStatusesBeforeActivity: { "q-42": threadStatus({ kind, timestamp: 30, threadKey: "q-42" }) },
+        state: { leaderThreadStatuses: {} as Record<string, LeaderThreadStatus> },
+        ...(completedBoard ? { completedBoard } : {}),
+        leaderThreadOutcomeValidatedHistoryLength: 0,
+      };
+      const result = validateLeaderThreadOutcomes(session, makeDeps());
+      return result.checked ? result.missing : null;
+    };
+
+    // More work under a Ready thread; reading does not count.
+    expect(check("ready", "takode send 12 'one more fix'")).toEqual(["q-42"]);
+    expect(check("ready", "takode peek 12")).toEqual([]);
+    // The quest a Waiting thread waited for is done.
+    expect(check("waiting", undefined, new Map([["q-42", { completedAt: 35 }]]))).toEqual(["q-42"]);
+    expect(check("waiting", undefined, new Map([["q-42", { completedAt: 20 }]]))).toEqual([]);
+  });
+
+  it("does not put back a Ready where the leader could not mark one now", () => {
+    // An open question means the thread waits for the user, whatever it said before.
+    const session = {
+      id: "leader",
+      messageHistory: [assistantMessage({ id: "a2", text: "One more line", timestamp: 40, threadKey: "q-42" })],
+      notifications: [notification({ category: "needs-input", timestamp: 35, threadKey: "q-42" })],
+      leaderThreadStatusesBeforeActivity: {
+        "q-42": threadStatus({ kind: "ready", timestamp: 30, threadKey: "q-42" }),
+      },
+      state: { leaderThreadStatuses: {} as Record<string, LeaderThreadStatus> },
+      leaderThreadOutcomeValidatedHistoryLength: 0,
+    };
+
+    expect(validateLeaderThreadOutcomes(session, makeDeps())).toEqual({ checked: true, missing: [], injected: false });
+    expect(session.state.leaderThreadStatuses["q-42"]).toBeUndefined();
+  });
+
+  it("counts an open question of any age as the thread's outcome", () => {
     const session = {
       id: "leader",
       messageHistory: [
-        assistantMessage({ id: "a1", text: "Old update", timestamp: 20, threadKey: "q-42" }),
-        assistantMessage({ id: "a2", text: "New update without outcome", timestamp: 40, threadKey: "q-42" }),
+        assistantMessage({ id: "a1", text: "Asked", timestamp: 20, threadKey: "q-42" }),
+        assistantMessage({ id: "a2", text: "Still waiting for your pick", timestamp: 40, threadKey: "q-42" }),
       ],
-      notifications: [],
-      state: { leaderThreadStatuses: { "q-42": threadStatus({ kind: "ready", timestamp: 30, threadKey: "q-42" }) } },
+      notifications: [notification({ category: "needs-input", timestamp: 25, threadKey: "q-42" })],
       leaderThreadOutcomeValidatedHistoryLength: 1,
     };
-    const deps = makeDeps();
 
-    const result = validateLeaderThreadOutcomes(session, deps);
-
-    expect(result).toEqual({ checked: true, missing: ["q-42"], injected: true });
+    expect(validateLeaderThreadOutcomes(session, makeDeps())).toEqual({ checked: true, missing: [], injected: false });
   });
 
   it("rejects stale same-thread markers when leader output is newer", () => {
@@ -407,7 +496,7 @@ describe("validateLeaderThreadOutcomes", () => {
     expect(result).toEqual({ checked: true, missing: ["q-42"], injected: true });
     expect(deps.injectUserMessage).toHaveBeenCalledWith(
       "leader",
-      expect.stringContaining("Missing outcome marker for: q-42."),
+      expect.stringContaining("no current status: q-42."),
       expect.objectContaining({
         sessionId: THREAD_OUTCOME_REMINDER_SOURCE_ID,
         sessionLabel: THREAD_OUTCOME_REMINDER_SOURCE_LABEL,
@@ -415,19 +504,8 @@ describe("validateLeaderThreadOutcomes", () => {
       expect.objectContaining({ threadKey: "q-42" }),
       expect.objectContaining({ leaderThreadOutcomeReminderGuard: expect.objectContaining({ version: 1 }) }),
     );
-    expect(deps.injectUserMessage.mock.calls[0]?.[1]).toContain(
-      "This is about outcome status for already routed leader output",
-    );
-    expect(deps.injectUserMessage.mock.calls[0]?.[1]).toContain(
-      "route any accompanying progress, status, recovery, verification, or bookkeeping prose as commentary",
-    );
-    expect(deps.injectUserMessage.mock.calls[0]?.[1]).toContain(
-      "do not emit another `:A:<ids>` answer merely to carry that outcome",
-    );
-    expect(deps.injectUserMessage.mock.calls[0]?.[1]).toContain(
-      "Prefer one self-contained explicit answer per user request or grouped request set",
-    );
-    expect(deps.injectUserMessage.mock.calls[0]?.[1]).toContain("collapsed view shows the complete answer set");
+    // A status needs no answer beside it: another answer would call the user back for nothing.
+    expect(deps.injectUserMessage.mock.calls[0]?.[1]).toContain("not another answer");
     expect(session.leaderThreadOutcomeValidatedHistoryLength).toBe(2);
   });
 
@@ -508,7 +586,7 @@ describe("validateLeaderThreadOutcomes", () => {
           threadKey: threadRoute?.threadKey ?? "main",
         }),
       );
-      expect(content).toContain("Missing outcome marker for: q-1255.");
+      expect(content).toContain("no current status: q-1255.");
       expect(agentSource.sessionId).toBe(THREAD_OUTCOME_REMINDER_SOURCE_ID);
       expect(agentSource.sessionLabel).toBe(THREAD_OUTCOME_REMINDER_SOURCE_LABEL);
       return "sent";
@@ -544,7 +622,7 @@ describe("validateLeaderThreadOutcomes", () => {
     expect(result).toEqual({ checked: true, missing: ["main"], injected: true });
     expect(deps.injectUserMessage).toHaveBeenCalledWith(
       "leader",
-      expect.stringContaining("Missing outcome marker for: Main."),
+      expect.stringContaining("no current status: Main."),
       expect.anything(),
       expect.objectContaining({ threadKey: "main" }),
       expect.objectContaining({ leaderThreadOutcomeReminderGuard: expect.objectContaining({ version: 1 }) }),
@@ -1067,14 +1145,32 @@ describe("explicit answer reminders", () => {
     const refreshed = refreshLeaderThreadOutcomeReminder(session, guard!);
     expect(refreshed?.route.threadKey).toBe("main");
     expect(refreshed?.content).toContain("Pending answer IDs: Main (u1)");
-    expect(refreshed?.content).toContain("Also missing a normal Waiting/Ready/notification outcome for: q-42");
-    expect(refreshed?.content).toContain(
-      "For a thread with no pending direct-user answer that only needs an outcome marker",
-    );
-    expect(refreshed?.content).toContain("do not emit another `:A:<ids>` answer merely to carry that outcome");
+    expect(refreshed?.content).toContain("Also without a current status: q-42");
+    expect(refreshed?.content).toContain("not another answer");
     expect(refreshed?.guard.pendingResponseTargets).toHaveLength(1);
     expect(refreshed?.guard.pendingResponseTargets[0]?.threadKey).toBe("main");
     expect(refreshed?.guard.missingOutcomeTargets).toEqual([expect.objectContaining({ threadKey: "q-42" })]);
+  });
+
+  it("lets an open question cover the requests made before it, not those made after it", () => {
+    // The work a request asked for waits on the question; a new request has its own answer to give.
+    const missing = (requestAt: number) => {
+      const session = {
+        id: "leader",
+        messageHistory: [
+          coveredHumanMessage("u1", requestAt, "q-42"),
+          assistantMessage({ id: "a1", text: "One line of news", timestamp: 40, threadKey: "q-42" }),
+        ] as BrowserIncomingMessage[],
+        notifications: [notification({ category: "needs-input", timestamp: 25, threadKey: "q-42" })],
+        leaderThreadOutcomeValidatedHistoryLength: 1,
+        state: { leaderThreadStatuses: {} as Record<string, LeaderThreadStatus> },
+      };
+      const result = validateLeaderThreadOutcomes(session, makeDeps());
+      return result.checked ? result.missing : null;
+    };
+
+    expect(missing(10)).toEqual([]);
+    expect(missing(30)).toEqual(["q-42"]);
   });
 
   it("treats an answered needs-input notification as proof the prompt notification was created", () => {

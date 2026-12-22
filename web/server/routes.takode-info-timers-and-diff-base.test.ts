@@ -1017,6 +1017,22 @@ describe("Takode server-authoritative auth", () => {
     });
   });
 
+  it("tells a session its timer was cancelled only when another session cancelled it", async () => {
+    setupTakodeSessions();
+    launcher.verifySessionAuthToken.mockReturnValue(true);
+    for (const [caller, token, notify] of [
+      ["worker-1", "tok-2", false],
+      ["orch-1", "tok-1", true],
+    ] as const) {
+      const res = await app.request("/api/sessions/worker-1/timers/t1", {
+        method: "DELETE",
+        headers: authHeaders(caller, token),
+      });
+      expect(res.status).toBe(200);
+      expect(timerManager.cancelTimer).toHaveBeenLastCalledWith("worker-1", "t1", { notify });
+    }
+  });
+
   it("creates session timers via takode auth with title and description", async () => {
     // Verifies the timer creation route forwards the new title/description payload
     // shape and returns the server-created timer object.

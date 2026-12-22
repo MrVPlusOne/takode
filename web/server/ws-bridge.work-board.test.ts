@@ -1591,7 +1591,7 @@ describe("work board", () => {
       "",
       "QUEST    TITLE                WORKER / REVIEWER               STATE              WAIT-FOR         ACTION",
       "--------------------------------------------------------------------------------------------------------------",
-      "q-460    Re-unroll Theo d…   #618 running / #647 idle       WORKING            --               inspect worker; answer blockers, resume Work, or re-dispatch",
+      "q-460    Re-unroll Theo d…   #618 running / #647 idle       WORKING            --               if it rightly waits, record what for (--wait-for) or leave it; otherwise answer blockers or resume Work",
       "q-461    Launch Acme AI da…   #618 running / #647 idle       QUEUED             wait q-460       wait for q-460",
       "",
       "1 quest completed",

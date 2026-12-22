@@ -819,6 +819,41 @@ describe("board stall warnings", () => {
     dispatcher.destroy();
   });
 
+  it("waits longer for an idle worker whose leader marked the thread Waiting after it went idle", async () => {
+    // The leader has said what the quest waits for (the user's reading, a helper), so an alert after
+    // three minutes tells it nothing; a wait it forgot still surfaces after half an hour.
+    const { leaderId, dispatcher } = setupBoardStallHarness({ workerLiveState: "idle" });
+    const injectSpy = vi.spyOn(bridge, "injectUserMessage");
+    const stalls = () =>
+      injectSpy.mock.calls.filter(
+        ([sessionId, content, source]) =>
+          sessionId === leaderId && source?.sessionId === "herd-events" && content.includes("board_stalled"),
+      ).length;
+    bridge.getSession(leaderId)!.state.leaderThreadStatuses = {
+      "q-1": {
+        kind: "waiting",
+        label: "Thread Waiting",
+        threadKey: "q-1",
+        questId: "q-1",
+        summary: "the user reads the review",
+        messageId: "m1",
+        timestamp: Date.now(),
+        updatedAt: Date.now(),
+      },
+    };
+
+    bridge.startStuckSessionWatchdog();
+    vi.advanceTimersByTime(10 * 60_000);
+    await Promise.resolve();
+    expect(stalls()).toBe(0);
+    vi.advanceTimersByTime(25 * 60_000);
+    await Promise.resolve();
+    expect(stalls()).toBe(1);
+
+    injectSpy.mockRestore();
+    dispatcher.destroy();
+  });
+
   it("suppresses stalled-row warnings when the worker has an active timer", async () => {
     const { leaderId, dispatcher } = setupBoardStallHarness({ workerHasTimer: true });
     const injectSpy = vi.spyOn(bridge, "injectUserMessage");

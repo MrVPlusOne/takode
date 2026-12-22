@@ -1,4 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { stripAnsi } from "./cli-stream-log-classifier.js";
 import { isAbsolute } from "node:path";
 import {
   LANDING_BATCH_LIMIT,
@@ -1016,7 +1017,7 @@ export class LandingQueueManager {
       } else {
         entry.state = "bounced";
         entry.reason = outcome.reason;
-        if (outcome.details) entry.details = keepStart(outcome.details, MAX_DETAILS);
+        if (outcome.details) entry.details = keepStart(readableOutput(outcome.details), MAX_DETAILS);
       }
       resolved.push(entry);
     }
@@ -1202,6 +1203,14 @@ function errorText(error: unknown): string {
 
 function optional<K extends string, V>(key: K, value: V | undefined): { [P in K]?: V } {
   return (value === undefined || value === "" ? {} : { [key]: value }) as { [P in K]?: V };
+}
+
+/** Test output without terminal colours and progress-dot lines, which crowd the failing test out of the message. */
+export function readableOutput(text: string): string {
+  return stripAnsi(text)
+    .split("\n")
+    .filter((line) => !/^\s*[·.]+\s*$/.test(line))
+    .join("\n");
 }
 
 function logError(error: unknown): void {

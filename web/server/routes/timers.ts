@@ -111,7 +111,8 @@ export function createTimerRoutes(ctx: RouteContext) {
     if (!ctx.timerManager) return c.json({ error: "Timer manager not available" }, 503);
 
     const timerId = c.req.param("timerId");
-    const cancelled = await ctx.timerManager.cancelTimer(sessionId, timerId);
+    // The session is told when someone else cancels its timer, not when it does so itself.
+    const cancelled = await ctx.timerManager.cancelTimer(sessionId, timerId, { notify: auth.callerId !== sessionId });
     if (!cancelled) return c.json({ error: `Timer not found: ${timerId}` }, 404);
 
     return c.json({ ok: true });

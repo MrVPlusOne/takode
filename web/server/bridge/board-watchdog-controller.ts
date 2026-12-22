@@ -57,6 +57,8 @@ import {
 type SessionLike = any;
 
 const BOARD_STALL_THRESHOLD_MS = 3 * 60_000;
+/** For an idle worker whose leader has marked the quest's thread Waiting since it went idle: it knows, and may be wrong. */
+const KNOWN_WAIT_STALL_THRESHOLD_MS = 30 * 60_000;
 const WORKER_OWNED_BOARD_STAGES = new Set(["PLANNING", "USER_CHECKPOINTING", "WORKING", "MEMORY"]);
 
 interface BoardStallCandidate {
@@ -68,6 +70,8 @@ interface BoardStallCandidate {
   workerStatus: BoardStallStatus;
   reviewerStatus: BoardStallStatus;
   stalledSince: number;
+  /** The leader has said what the quest waits for since the worker went idle. */
+  knownWait?: boolean;
   reason: string;
   action: string;
 }
@@ -1407,7 +1411,8 @@ export function sweepBoardStallWarnings(sessions: Iterable<SessionLike>, now: nu
       }
 
       if (existing.warnedAt) continue;
-      if (now - existing.stalledSince < BOARD_STALL_THRESHOLD_MS) continue;
+      const threshold = candidate.knownWait ? KNOWN_WAIT_STALL_THRESHOLD_MS : BOARD_STALL_THRESHOLD_MS;
+      if (now - existing.stalledSince < threshold) continue;
 
       deps.emitTakodeEvent(candidate.sourceSessionId, "board_stalled", {
         questId: candidate.questId,
@@ -1909,12 +1914,15 @@ function buildBoardStallCandidate(
       workerStatus: workerRuntime.status,
       reviewerStatus: reviewerRuntime.status,
       stalledSince: stalledSinceFrom(workerRuntime.lastActivityAt),
+      // A worker that lost its connection is reported at once, whatever the leader wrote.
+      knownWait:
+        workerRuntime.status === "idle" && markedWaitingSince(session, row.questId, workerRuntime.lastActivityAt),
       reason: `worker ${workerRuntime.status}`,
       action:
         stage === "PLANNING"
           ? "inspect worker; approve Alignment or re-dispatch"
           : stage === "WORKING"
-            ? "inspect worker; answer blockers, resume Work, or re-dispatch"
+            ? "if it rightly waits, record what for (--wait-for) or leave it; otherwise answer blockers or resume Work"
             : stage === "USER_CHECKPOINTING"
               ? "inspect worker; publish checkpoint, notify user, or resume Work after a decision"
               : stage === "MEMORY"
@@ -1924,6 +1932,11 @@ function buildBoardStallCandidate(
   }
 
   return null;
+}
+
+function markedWaitingSince(session: SessionLike, questId: string, since: number): boolean {
+  const status = session.state?.leaderThreadStatuses?.[questId.toLowerCase()];
+  return status?.kind === "waiting" && status.timestamp > since;
 }
 
 function resolveBoardSessionId(

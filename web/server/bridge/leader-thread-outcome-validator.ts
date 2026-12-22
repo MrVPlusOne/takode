@@ -32,7 +32,12 @@ import type {
   LeaderThreadOutcomeReminderGuard,
   LeaderThreadOutcomeReminderGuardTarget,
 } from "../leader-thread-response-types.js";
-import { clearLeaderReadyStatusesBlockedByNeedsInput, owedSideQuestsForThread } from "./thread-routing-reminder.js";
+import {
+  clearLeaderReadyStatusesBlockedByNeedsInput,
+  hasUnresolvedLeaderNeedsInputForThread,
+  owedSideQuestsForThread,
+  restoreLeaderThreadStatus,
+} from "./thread-routing-reminder.js";
 import { threadAddress } from "../../shared/topic-thread-key.js";
 import { findFoldedResults } from "./folded-result-check.js";
 
@@ -47,6 +52,8 @@ type LeaderThreadOutcomeSession = {
   /** The leader's active work board, for the side quests a thread waits for. */
   board?: ReadonlyMap<string, { questId: string; createdAt: number }>;
   state?: { leaderThreadStatuses?: Record<string, LeaderThreadStatus> };
+  leaderThreadStatusesBeforeActivity?: Record<string, LeaderThreadStatus>;
+  completedBoard?: ReadonlyMap<string, { completedAt?: number }>;
   leaderThreadOutcomeValidatedHistoryLength?: number;
   pendingLeaderRejectedReadyThreadKeys?: string[];
   /** User messages a later turn was still to answer when the window holding them was checked. */
@@ -89,6 +96,10 @@ type TouchedThread = {
   latestIndex: number;
   textEvents: Array<{ text: string; timestamp: number }>;
   rejectedAnswerObserved: boolean;
+  /** When the leader last posted an answer or result in this thread, in the checked history. */
+  answeredAt?: number;
+  /** When it last started work for this thread (a dispatch, a message to a worker, a board change). */
+  startedWorkAt?: number;
 };
 
 type FreshOutcomeKind = "waiting" | "ready" | "needs-input" | "review";
@@ -176,6 +187,7 @@ function checkLeaderThreadOutcomes(
     startIndex,
     carried.filter((index) => index < startIndex && !awaiting.has(index)),
   ).filter((thread) => !awaitingThreads.has(thread.key));
+  for (const thread of touchedThreads) restoreStandingStatus(session, thread);
   addRejectedReadyThreads(touchedThreads, [...rejectedReadyThreadKeys], history);
   session.leaderThreadOutcomeValidatedHistoryLength = history.length;
 
@@ -246,9 +258,9 @@ function checkLeaderThreadOutcomes(
   const pendingResponseMissing: TouchedThread[] = [];
   const outcomeMissing: TouchedThread[] = [];
   for (const thread of touchedThreads) {
-    const outcome = freshOutcomeKind(thread, session.notifications ?? [], session.state?.leaderThreadStatuses);
-    const pending = pendingLeaderAnswerCount(session, thread.key);
-    if (pending > 0) {
+    const pending = pendingLeaderAnswerSnapshot(session, thread.key);
+    const outcome = currentOutcomeKind(session, thread, pending);
+    if (pending.count > 0) {
       if (rejectedReadyThreadKeys.has(thread.key) || (outcome !== "waiting" && outcome !== "needs-input")) {
         pendingResponseMissing.push(thread);
       }
@@ -363,10 +375,6 @@ function pendingLeaderAnswerSnapshot(
   };
 }
 
-function pendingLeaderAnswerCount(session: LeaderThreadOutcomeSession, threadKey: string): number {
-  return pendingLeaderAnswerSnapshot(session, threadKey).count;
-}
-
 function touchedThreadFromGuardTarget(target: LeaderThreadOutcomeReminderGuardTarget): TouchedThread | null {
   if (!target || typeof target !== "object" || typeof target.threadKey !== "string") return null;
   const threadKey = target.threadKey.trim().toLowerCase();
@@ -438,7 +446,6 @@ export function refreshLeaderThreadOutcomeReminder(
   }
 
   const notifications = session.notifications ?? [];
-  const statuses = session.state?.leaderThreadStatuses;
   if (guard.missingNeedsInputTargets.length > 0) {
     if (guard.pendingResponseTargets.length > 0 || guard.missingOutcomeTargets.length > 0) return null;
     const missingNeedsInput: TouchedThread[] = [];
@@ -492,7 +499,7 @@ export function refreshLeaderThreadOutcomeReminder(
       pending.userMessageIds.every((id, index) => id === target.pendingAnswerUserMessageIds?.[index]);
     thread.rejectedAnswerObserved = target.rejectedAnswerObserved === true && pendingSnapshotUnchanged;
     const rejectedReady = target.rejectedReady === true && pendingSnapshotUnchanged;
-    const outcome = freshOutcomeKind(thread, notifications, statuses);
+    const outcome = currentOutcomeKind(session, thread, pending);
     if (pending.count > 0) {
       if (rejectedReady || (outcome !== "waiting" && outcome !== "needs-input")) {
         pendingResponseMissing.push(thread);
@@ -507,7 +514,10 @@ export function refreshLeaderThreadOutcomeReminder(
       }
     } else if (!outcome) {
       outcomeMissing.push(thread);
-      outcomeTargets.push({ threadKey: thread.key, earliestTimestamp: thread.earliestTimestamp });
+      outcomeTargets.push({
+        threadKey: thread.key,
+        earliestTimestamp: thread.earliestTimestamp,
+      });
     }
   }
   if (pendingResponseMissing.length === 0 && outcomeMissing.length === 0) return null;
@@ -650,6 +660,7 @@ function collectTouchedLeaderThreads(
   earlierUserMessages: readonly number[] = [],
 ): TouchedThread[] {
   const byThread = new Map<string, TouchedThread>();
+  const startedWork = new Map<string, number>();
   const touch = (
     route: ThreadRouteMetadata,
     timestamp: number,
@@ -698,6 +709,10 @@ function collectTouchedLeaderThreads(
       const threadKey = leaderResponseThreadKeyForUserMessage(entry);
       if (threadKey) touch(threadRouteForTarget(threadKey), timestamp, index);
     }
+    if (startsWork(entry)) {
+      const worked = routeFromHistoryEntry(entry);
+      if (worked) startedWork.set(routeKey(worked), timestamp);
+    }
     const text = getLeaderVisibleOutputText(entry);
     const route = text ? routeFromHistoryEntry(entry) : null;
     if (text && route) {
@@ -706,9 +721,27 @@ function collectTouchedLeaderThreads(
       for (const touchedRoute of answerTouchedRoutes(entry) ?? [route]) {
         touch(touchedRoute, timestamp, index, text, rejectedAnswerObserved);
       }
+      if (entry.type === "assistant" && entry.leaderThreadRole === "answer") {
+        const authored = byThread.get(routeKey(route));
+        if (authored) authored.answeredAt = Math.max(authored.answeredAt ?? 0, timestamp);
+      }
     }
   }
+  for (const [key, at] of startedWork) {
+    const thread = byThread.get(key);
+    if (thread) thread.startedWorkAt = at;
+  }
   return [...byThread.values()].sort((left, right) => left.latestIndex - right.latestIndex);
+}
+
+const STARTS_WORK_PATTERN = /\btakode\s+(?:send|spawn|answer|board\s+(?:set|advance|promote)|batch\s+create)\b/;
+
+/** Whether a leader command hands work to someone, after which an earlier Ready no longer describes the thread. */
+function startsWork(entry: BrowserIncomingMessage): boolean {
+  if (entry.type !== "assistant" || entry.parent_tool_use_id !== null) return false;
+  return entry.message.content.some(
+    (block) => block.type === "tool_use" && STARTS_WORK_PATTERN.test(String(block.input?.command ?? "")),
+  );
 }
 
 /**
@@ -755,22 +788,73 @@ function hasBlockingApprovalPrompt(thread: TouchedThread): boolean {
   return blockingPromptTimestamp(thread) !== null;
 }
 
-function freshOutcomeKind(
-  thread: TouchedThread,
-  notifications: SessionNotification[],
-  threadStatuses?: Record<string, LeaderThreadStatus>,
-): FreshOutcomeKind | null {
-  const status = threadStatuses?.[thread.key];
-  if (status && status.timestamp >= thread.earliestTimestamp) return status.kind;
+/**
+ * A status stands until something changes it: the user writes in the thread, a Waiting's quest
+ * completes or the leader answers there, or the leader starts more work under a Ready. Other
+ * activity, such as a line of commentary or an answer written elsewhere, changes nothing, so the
+ * status it cleared comes back instead of the leader repeating it. A Ready comes back only where the
+ * leader could mark it now.
+ */
+function restoreStandingStatus(session: LeaderThreadOutcomeSession, thread: TouchedThread): void {
+  if (!session.state) return;
+  const { threadKey } = thread.route;
+  restoreLeaderThreadStatus({ ...session, state: session.state }, thread.key, (status) => {
+    if (thread.rejectedAnswerObserved) return false;
+    if (status.kind === "waiting") {
+      const completedAt = session.completedBoard?.get(thread.key)?.completedAt ?? 0;
+      return status.timestamp >= Math.max(thread.answeredAt ?? 0, completedAt);
+    }
+    return (
+      status.timestamp >= (thread.startedWorkAt ?? 0) &&
+      pendingLeaderAnswerSnapshot(session, thread.key).count === 0 &&
+      !hasUnresolvedLeaderNeedsInputForThread(session, threadKey) &&
+      owedSideQuestsForThread(session, threadKey).length === 0
+    );
+  });
+}
 
-  for (const notification of notifications) {
-    if (!sameThread(thread, notification) || notification.timestamp < thread.earliestTimestamp) continue;
-    if (notification.category === "needs-input" && !notification.done) return "needs-input";
+/**
+ * What the thread waits for or has reached, or null when the leader still owes a status. An open
+ * question covers the requests made before it, however old it is; a request made after it still
+ * needs its own answer.
+ */
+function currentOutcomeKind(
+  session: LeaderThreadOutcomeSession,
+  thread: TouchedThread,
+  pending: { count: number; userMessageIds: string[] },
+): FreshOutcomeKind | null {
+  const status = session.state?.leaderThreadStatuses?.[thread.key];
+  if (status) return status.kind;
+
+  const newestRequestAt = pending.count > 0 ? newestPendingRequestTimestamp(session, pending) : 0;
+  for (const notification of session.notifications ?? []) {
+    if (!sameThread(thread, notification)) continue;
+    const fresh = notification.timestamp >= thread.earliestTimestamp;
+    if (notification.category === "needs-input" && !notification.done) {
+      if (fresh || (notification.timestamp >= newestRequestAt && !thread.rejectedAnswerObserved)) return "needs-input";
+    }
+    if (!fresh) continue;
     if (notification.category === "waiting" && !notification.done) return "waiting";
     // Unread Takode adds for an answer or a completed quest is not an outcome the leader marked.
     if (notification.category === "review" && !notification.unreadReason) return "review";
   }
   return null;
+}
+
+/** When the newest of the pending requests was made; Infinity when one of them is not in history yet. */
+function newestPendingRequestTimestamp(
+  session: LeaderThreadOutcomeSession,
+  pending: { count: number; userMessageIds: string[] },
+): number {
+  const ids = new Set(pending.userMessageIds);
+  let found = 0;
+  let newest = 0;
+  for (const entry of session.messageHistory) {
+    if (entry.type !== "user_message" || !entry.leaderUserMessageId || !ids.has(entry.leaderUserMessageId)) continue;
+    found += 1;
+    newest = Math.max(newest, getHistoryTimestamp(entry));
+  }
+  return found === pending.count ? newest : Number.POSITIVE_INFINITY;
 }
 
 function hasFreshSameThreadNeedsInput(thread: TouchedThread, notifications: SessionNotification[]): boolean {
@@ -821,27 +905,18 @@ function buildPendingResponseReminderContent(
   const rejectedAnswer = pendingStates.find(({ thread }) => thread.rejectedAnswerObserved);
   const correction = rejectedAnswer ? buildRejectedAnswerCorrection(rejectedAnswer) : [];
   return [
-    "Answer reminder: direct user messages still need explicit routed answer coverage before the thread can be Ready.",
+    "Answer reminder: these messages from the user have no answer yet.",
     `Pending answer IDs: ${pendingLabels.join("; ")}.`,
     ...correction,
+    ...(firstPendingId ? [`Read one with \`takode read ${session.id} ${firstPendingId}\`.`] : []),
     ...(rejectedAnswer
       ? []
       : [
-          "Takode checked these IDs just before sending this reminder. Before answering, look at your latest answer: if it already lists one of them (`[thread:...:A:<id>]`) and Takode has not said that answer was rejected, this reminder crossed with it: do not answer that ID again, and reply with commentary carrying the thread outcome instead.",
-          "Answer in the thread that owns the request with `[thread:q-N:A:u1,u2]` (or its `t-N`), listing the exact earlier IDs covered by that answer. A request still in Main goes to its thread first (`takode thread handoff <thread> --user uN`).",
-          'The answer must stand on its own where each listed ID is shown: if its result already went out in an answer to other IDs, state that result again briefly instead of pointing to it ("the full answer is above").',
+          'If you can answer now, answer in the request\'s own thread with `[thread:q-N:A:u1,u2]` (or its `t-N`), naming the IDs it settles. The answer must be complete in itself: "the full answer is above" leaves nothing to read where it shows. A request still in Main goes to its thread first (`takode thread handoff <thread> --user uN`).',
         ]),
-    ...(firstPendingId
-      ? [
-          `Retrieve an exact earlier message with \`takode read ${session.id} ${firstPendingId}\`; both the leader session and session-scoped user-message ID are required.`,
-        ]
-      : []),
-    "If work is not complete, use a fresh Thread Waiting marker or same-thread needs-input notification instead of Thread Ready.",
+    "If the work is still going on, add `{[(Thread Waiting: q-N | what it waits for)]}`; if it waits for the user, ask with `takode notify needs-input`. Then write nothing else for the user.",
     ...(outcomeMissing.length > 0
-      ? [
-          `Also missing a normal Waiting/Ready/notification outcome for: ${formatThreadLabels(outcomeMissing)}.`,
-          ...buildOutcomeOnlyAuthoringGuidance(),
-        ]
+      ? [`Also without a current status: ${formatThreadLabels(outcomeMissing)}.`, buildStatusGuidance()]
       : []),
   ].join("\n");
 }
@@ -859,13 +934,9 @@ function buildRejectedAnswerCorrection(rejected: { thread: TouchedThread; userMe
 
 function buildOutcomeReminderContent(session: LeaderThreadOutcomeSession, missing: TouchedThread[]): string {
   return [
-    "Thread outcome reminder: mark every touched leader thread with a fresh outcome before idling.",
-    `Missing outcome marker for: ${formatThreadLabels(missing)}.`,
+    `Thread outcome reminder: these threads have no current status: ${formatThreadLabels(missing)}.`,
     ...missing.flatMap((thread) => buildOwedSideQuestLines(session, thread)),
-    "This is about outcome status for already routed leader output, not a request for another answer; it is not diagnosing missing `[thread:...]` visible-text markers or `# thread:...` shell-command markers.",
-    ...buildOutcomeOnlyAuthoringGuidance(),
-    "Before marking a thread Ready, verify any promised durable action is actually complete: quest creation/refinement, board rows, needs-input notifications, worker sends, phase dispatches, Port/push, or other external records. If not, mark the thread Waiting or incomplete instead.",
-    'Use `takode notify needs-input "..."` only for user-blocking prompts. For non-blocking thread status, add a standalone `{[(Thread Waiting: thread | summary)]}` or `{[(Thread Ready: thread | summary)]}` line to your assistant response.',
+    buildStatusGuidance(),
   ].join("\n");
 }
 
@@ -888,11 +959,8 @@ function buildOwedSideQuestLines(session: LeaderThreadOutcomeSession, thread: To
   ];
 }
 
-function buildOutcomeOnlyAuthoringGuidance(): string[] {
-  return [
-    "For a thread with no pending direct-user answer that only needs an outcome marker, route any accompanying progress, status, recovery, verification, or bookkeeping prose as commentary with `[thread:main:C]` or `[thread:q-N:C]`; do not emit another `:A:<ids>` answer merely to carry that outcome.",
-    "Prefer one self-contained explicit answer per user request or grouped request set. A later same-ID answer is only for genuinely useful complementary or corrective information and should avoid repetition because the collapsed view shows the complete answer set.",
-  ];
+function buildStatusGuidance(): string {
+  return "Give each one line: `{[(Thread Waiting: q-N | what it waits for)]}`, or `{[(Thread Ready: q-N | what is done)]}` once everything you said you would do there is done and recorded. The lines are enough: anything you write beside them is commentary (`[thread:q-N:C]`), not another answer.";
 }
 
 function buildNeedsInputPromptReminderContent(missing: TouchedThread[]): string {

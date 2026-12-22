@@ -68,6 +68,8 @@ export interface GenerationLifecycleSession {
   queuedTurnActiveRoutes?: (ActiveTurnRoute | null)[];
   optimisticRunningTimer: ReturnType<typeof setTimeout> | null;
   lastUserMessage?: string;
+  /** The Work note this turn handed the quest to Memory with; its turn-end event names it. */
+  workNoteHandedOff?: { questId: string; index: number };
   state: {
     claimedQuestStatus?: string;
     leaderThreadStatuses?: Record<string, LeaderThreadStatus>;
@@ -588,6 +590,8 @@ export function setGenerating<S extends GenerationLifecycleSession>(
     const compacted = session.compactedDuringTurn;
     const turnSource = deps.getCurrentTurnTriggerSource?.(session) ?? "unknown";
     const activeTurnRoute = session.activeTurnRoute;
+    const workNote = session.workNoteHandedOff;
+    session.workNoteHandedOff = undefined;
     const decisionLifecycle =
       reason === "result" && !interrupted
         ? getCurrentTurnDecisionLifecycle(session, generationStartedAt, activeTurnRoute, turnEndedAt)
@@ -614,6 +618,7 @@ export function setGenerating<S extends GenerationLifecycleSession>(
         turn_source: turnSource,
         ...(activeTurnRoute?.threadKey ? { threadKey: activeTurnRoute.threadKey } : {}),
         ...(activeTurnRoute?.questId ? { questId: activeTurnRoute.questId } : {}),
+        ...(workNote ? { questId: workNote.questId, phaseNote: { phaseId: "work", index: workNote.index } } : {}),
       };
       deps.emitTakodeEvent(session.id, "turn_end", {
         ...turnEnd,

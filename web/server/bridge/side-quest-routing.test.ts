@@ -151,7 +151,7 @@ describe("Thread Ready while a side quest owes its result", () => {
       { rejectedReadyThreadKeys: ["q-42"] },
     );
     const reminder = String(injectUserMessage.mock.calls[0]?.[1]);
-    expect(reminder).toContain("Missing outcome marker for: q-42.");
+    expect(reminder).toContain("no current status: q-42.");
     expect(reminder).toContain("q-42 cannot be Ready yet: its side quest q-43 has not had its result posted there.");
     expect(reminder).toContain("{[(Thread Waiting: q-42 | waiting for q-43)]}");
     expect(reminder).toContain(

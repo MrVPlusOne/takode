@@ -147,6 +147,8 @@ export interface LeaderThreadStatusSessionLike {
   notifications?: SessionNotification[];
   /** The leader's active work board: a thread waits for the side quests asked from it. */
   board?: ReadonlyMap<string, { questId: string; createdAt: number }>;
+  /** Statuses the running turn's activity cleared, to put back when nothing about them changed. */
+  leaderThreadStatusesBeforeActivity?: Record<string, LeaderThreadStatus>;
   state: {
     leaderThreadStatuses?: Record<string, LeaderThreadStatus>;
     threadMonitoring?: import("../../shared/thread-monitoring.js").ThreadMonitoringState;
@@ -541,12 +543,31 @@ export function clearLeaderThreadStatusForActivity(
   return true;
 }
 
+/**
+ * Put back the status a turn's own activity cleared in a thread, when the turn ended without a new
+ * one and the old one is still right: `stands` judges it. A thread shows no status while its leader
+ * works in it, and one line of commentary there does not end a wait or undo a result.
+ */
+export function restoreLeaderThreadStatus(
+  session: LeaderThreadStatusSessionLike,
+  key: string,
+  stands: (status: LeaderThreadStatus) => boolean,
+): void {
+  const earlier = session.leaderThreadStatusesBeforeActivity?.[key];
+  if (!earlier) return;
+  delete session.leaderThreadStatusesBeforeActivity![key];
+  if (session.state.leaderThreadStatuses?.[key] || !stands(earlier)) return;
+  writeLeaderThreadStatuses(session, { ...(session.state.leaderThreadStatuses ?? {}), [key]: earlier });
+}
+
 export function clearLeaderThreadStatusForCoveredUserMessage(
   session: LeaderThreadStatusSessionLike,
   message: Extract<BrowserIncomingMessage, { type: "user_message" }>,
 ): boolean {
   if (message.leaderResponseCoverageVersion !== 1 || !message.id) return false;
   const threadKey = leaderResponseThreadKeyForUserMessage(message);
+  // A new request ends the status for good.
+  if (threadKey) delete session.leaderThreadStatusesBeforeActivity?.[routeKey(threadRouteForTarget(threadKey))];
   return threadKey
     ? clearLeaderThreadStatusForActivity(session, threadRouteForTarget(threadKey), {
         messageId: message.id,
@@ -663,6 +684,10 @@ export function updateLeaderThreadStatusesForAssistantOutput(
     const touchedKey = routeKey(activityRoute);
     const current = statuses[touchedKey];
     if (current && current.messageId !== anchor.messageId && !markerThreadKeys.has(touchedKey)) {
+      session.leaderThreadStatusesBeforeActivity = {
+        ...session.leaderThreadStatusesBeforeActivity,
+        [touchedKey]: current,
+      };
       delete statuses[touchedKey];
       changed = true;
     }
@@ -722,7 +747,10 @@ function findThreadRoutingErrorForCurrentTurn(session: ThreadRoutingReminderSess
     if (
       entry.type === "assistant" &&
       entry.threadRoutingError &&
-      entry.threadRoutingError.reason !== "invalid_answer_route"
+      entry.threadRoutingError.reason !== "invalid_answer_route" &&
+      // An unmarked command loses nothing the user reads, and being told about it only made leaders
+      // write to the user about markers.
+      !(entry.threadRoutingError.source === "shell_command" && entry.threadRoutingError.reason === "missing")
     ) {
       return entry.threadRoutingError;
     }

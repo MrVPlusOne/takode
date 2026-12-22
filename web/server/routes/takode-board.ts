@@ -700,6 +700,9 @@ export function registerTakodeBoardRoutes(api: Hono, deps: TakodeBoardRoutesDeps
       );
       // A change that landed or bounced before (or during) this transition is handled now, as later outcomes are.
       if (landingEntry) void wsBridge.landingHandoff?.catchUp?.(landingEntry.entry.id);
+      // The worker's turn-end event names the note, so its final message need not.
+      const workerSession = wsBridge.getSession(auth.callerId);
+      if (workerSession) workerSession.workNoteHandedOff = { questId: row.questId, index: workNote.index };
 
       return c.json({
         ok: true,

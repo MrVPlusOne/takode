@@ -456,6 +456,18 @@ describe("setGenerating(false) — queued turn handling", () => {
     );
   });
 
+  it("names the Work note a turn handed its quest to Memory with, in that turn's event only", () => {
+    // Workers often left the note's number out of their final message; the hand-off already knows it.
+    session.workNoteHandedOff = { questId: "q-42", index: 3 };
+    for (const expected of [{ questId: "q-42", phaseNote: { phaseId: "work", index: 3 } }, undefined]) {
+      markRunningFromUserDispatch(deps, session, "leader_message", null, 0);
+      setGenerating(deps, session, false, "result");
+      const data = vi.mocked(deps.emitTakodeEvent).mock.lastCall![2];
+      expect(data.phaseNote).toEqual(expected?.phaseNote);
+      expect(data.questId).toEqual(expected?.questId);
+    }
+  });
+
   it("adds the quiet decision to turn_end using the finished turn's data and start time", () => {
     // The resolver sees the same turn data the leader would get, so its overrides
     // (failed, asked, changed quest, ...) judge the actual turn.

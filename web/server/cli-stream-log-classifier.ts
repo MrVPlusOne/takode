@@ -204,7 +204,7 @@ export function maybeFormatCodexTokenRefreshLogLine(
   return null;
 }
 
-function stripAnsi(input: string): string {
+export function stripAnsi(input: string): string {
   return input.replace(ANSI_ESCAPE_RE, "");
 }
 
