@@ -1,6 +1,6 @@
 ---
 name: leader-dispatch
-description: "Dispatch and worker-context workflow for leader/orchestrator sessions. Use when dispatching or assigning a quest, choosing, spawning, or reusing workers, recording or forwarding human feedback, sending phase, correction, or recovery handoffs, spawning a helper session for a step another machine must run, splitting one job into many similar pieces, or deciding whether a tiny follow-up qualifies as a direct worker errand. Triggers: 'dispatch', 'send quest', 'assign worker', 'spawn worker', 'which worker', 'reuse or spawn', 'helper session', 'laptop helper', 'fan-out', 'batch', 'many similar helpers', 'human feedback', 'phase handoff', 'correction', 'recovery steering', 'direct worker errand', 'quick follow-up'."
+description: "Dispatch and worker-context workflow for leader/orchestrator sessions. Use when dispatching or assigning a quest, choosing, spawning, or reusing workers, recording or forwarding human feedback, sending phase, correction, or recovery handoffs, spawning a helper session for a step another machine must run, choosing between workers, helpers, batches and sub-agents to split work, splitting one job into many similar pieces, or deciding whether a tiny follow-up qualifies as a direct worker errand. Triggers: 'dispatch', 'send quest', 'assign worker', 'spawn worker', 'which worker', 'reuse or spawn', 'helper session', 'laptop helper', 'fan-out', 'batch', 'split work', 'sub-agents', 'many similar helpers', 'human feedback', 'phase handoff', 'correction', 'recovery steering', 'direct worker errand', 'quick follow-up'."
 ---
 
 # Leader Dispatch Workflow
@@ -186,6 +186,23 @@ When all worker slots are used, compare active board work to your herd. If ready
 
 For approved Work that needs a shared lease, dispatch the worker into Work and let the worker run the documented lease acquire flow. Do not externally queue already-approved Work merely because a lease is currently held.
 
+### Splitting Work
+
+Before you start more than one session for a job, choose how to split it by what each piece is and who needs to see it. Go down the rows and use the first that fits:
+
+| Mechanism | Use it for | Cost to you |
+|-----------|------------|-------------|
+| A full worker (its own quest only when it has its own deliverable or approval) | A piece that owns a result: its own deliverable or approval, several rounds of your steering, a long run, or a conversation the user will have with it | A worker slot; wakes you at every turn end |
+| Helper session | A step inside one quest that its owner can't do itself: agent work on another machine, a sign-in in the user's browser, computer use from a Codex session (see Helper Sessions) | A worker slot and your wakes until you archive it |
+| Batch under the owner | More than a handful of similar one-off pieces of one quest (see Fan-out Work), including pieces that need other backends or models, their own worktree, or that the user wants to open | No worker slots; you wake only for an item's prompt; the owner merges |
+| The owner's sub-agents | A handful of short pieces on the owner's own backend whose results it uses at once: reading or checking several files or sources, a few quick drafts | Nothing; but they wake the owner as each finishes, can't be opened afterwards, and stop with the owner's turn |
+| `takode exec` (`--host`, `--pool`), `takode lease run` | Commands rather than agents: a step on another machine, builds, tests, checks | Nothing; the owner waits on them as background jobs |
+
+- **One owner first.** Splitting happens inside one quest under its owner; batches, sub-agents and helpers serve that owner. Make separate quests only for pieces with their own deliverable or approval.
+- **Batch or sub-agents** turns on count, models and who looks. More than a handful of pieces, a mix of backends or models, a worktree per piece, or pieces the user wants to see call for a batch: sub-agents are one backend and wake the owner once per piece (one owner was woken 710 times in 48 hours this way). When you already know the job splits into a few quick pieces, you may add one line to the dispatch that the owner may use its sub-agents (a permission, not a plan): workers usually start them only when asked.
+- **The user's words win.** When the user asked for a worker or session per piece, follow that; you may mention that a batch gives each piece a session they can open from the quest's card. A `/deep-brainstorm` keeps its three real sessions, and a skill for the work's domain still decides how its pieces run.
+- **No extra leaders** (`takode spawn --leader`) unless the user asks for one.
+
 ### Helper Sessions
 
 A quest keeps one owner. A command that must run on another machine (a cluster node's scheduler, file system or container service, the user's laptop) needs no helper: the owner runs it there with `takode exec --host <machine>`, which waits for the command like a local one; for a long job the owner runs that call with its own background mechanism (Claude `run_in_background`, a Codex background terminal). Don't route other quests' steps through one session on that machine either.
@@ -203,14 +220,12 @@ Use a separate quest instead when the work is a parallel piece with its own deli
 
 ### Fan-out Work
 
-When one job splits into several similar one-off pieces, run them as a batch under the quest's owner instead of spawning a worker or helper per piece. A piece belongs in a batch when its brief fits in a file, it produces one file or branch, it takes one or two turns, it has several sibling pieces, and one session merges the results: per-item reviewers or designers, rewrites, audits, per-figure or per-module builds. Batch items are light sessions Takode starts and paces: they use no worker slots, report straight to the owner, which merges their results, and wake you only when one raises a prompt. If you run with permission prompts, so do items, and every Claude item then starts in plan mode and waits for you to approve its plan, one wake per item. A worker per piece takes a worker slot, wakes you at every turn end and leaves you relaying its result to whoever merges it: one 28-piece build cost about 100 leader turns over 74 minutes.
+When one job splits into several similar one-off pieces, run them as a batch under the quest's owner instead of spawning a worker or helper per piece (exceptions: Splitting Work, above). A piece belongs in a batch when its brief fits in a file, it produces one file or branch, it takes one or two turns, it has several sibling pieces, and one session merges the results: per-item reviewers or designers, rewrites, audits, per-figure or per-module builds. Batch items are light sessions Takode starts and paces: they use no worker slots, report straight to the owner, which merges their results, and wake you only when one raises a prompt. If you run with permission prompts, so do items, and every Claude item then starts in plan mode and waits for you to approve its plan, one wake per item. A worker per piece takes a worker slot, wakes you at every turn end and leaves you relaying its result to whoever merges it: one 28-piece build cost about 100 leader turns over 74 minutes.
 
 - Start the batch for the owner (`takode batch create q-N ...`), or let the owner start its own within a budget you set: `takode batch budget q-N --items N --concurrency N`. Point the owner to `fan-out.md` in the `takode-orchestration` skill, which covers items, briefs and working through results. When you start one with new briefs, add `--pilot 1` (or 2) so the owner checks the first results before the rest start.
 - Name a pool of its own for the items (for example `fan-out`, never another workflow's pool) and size it yourself within the user's budget and the machine's real limits: `takode lease configure <pool> --capacity N` (`<pool>@<machine>` when the owner runs on another machine). Items run on the owner's machine; the DevBox has 15 CPUs shared with the coordinator, so keep it modest there, and give a large fan-out to an owner on a machine meant for heavy work. Items use no worker slots; the pool bounds the machine's load.
 - Items run in your permission mode, as your workers do, and a prompt an item raises comes to you as a Batch message: answer a question or plan with `takode pending` and `takode answer` on the item's session, asking the user first for anything that needs their approval; a tool permission prompt is the user's to grant in the item's chat, so bring it to them. An item never takes such a step itself; the owner asks you for the user's approval and does it.
 - Expect the owner's reports at milestones and failures, not per item. The quest's chip in the feed counts the batch's finished items, and its card lists each item with its state, report and session.
-- Keep full workers for pieces that own a result: their own quest or deliverable, several rounds of your steering, or a long run. When the user asked for a worker or session per piece, follow that; you may mention that a batch gives each piece a session they can open from the quest's card. A `/deep-brainstorm` keeps its three real sessions.
-- A skill for the work's domain still decides how its pieces run.
 
 ## Extra Checks
 
