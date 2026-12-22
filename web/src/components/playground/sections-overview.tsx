@@ -7,6 +7,7 @@ import {
 } from "../PermissionBanner.js";
 import { MessageBubble } from "../MessageBubble.js";
 import { ChatView } from "../ChatView.js";
+import { PlaygroundCouncilCards, PlaygroundCouncilResultMessage } from "./PlaygroundCouncilStates.js";
 import { PlaygroundQuestBannerExamples } from "./PlaygroundQuestBannerExamples.js";
 import { MessageFeed } from "../MessageFeed.js";
 import { LeaderSessionReturnPlaygroundState } from "./LeaderSessionReturnPlaygroundState.js";
@@ -763,6 +764,12 @@ export function PlaygroundOverviewSections() {
           <Card label="Batch: finished items reported to the owner, and a Blocked item">
             <PlaygroundBatchReportMessage />
             <PlaygroundBatchReportMessage blocked />
+          </Card>
+          <Card label="AI council: the card in its thread, answering, merging with a member missing, and done">
+            <PlaygroundCouncilCards />
+          </Card>
+          <Card label="AI council: the merged answer reported to the session that asked">
+            <PlaygroundCouncilResultMessage />
           </Card>
           <Card label="Memory guard killed a runaway job">
             <PlaygroundMemoryGuardMessage />

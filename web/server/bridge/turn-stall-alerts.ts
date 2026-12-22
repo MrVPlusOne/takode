@@ -31,6 +31,7 @@ export interface TurnStallSession {
   };
   /** When the model last sent a message or a tool call finished (see {@link noteTurnProgress}). */
   lastTurnProgressAt?: number;
+  lastSubagentProgressAt?: number;
   /** When the model last streamed output: detail for the alert, not progress (see {@link noteTurnProgress}). */
   lastModelOutputAt?: number;
   /** The progress time of the stall the leader was last told about, so one stall is reported once. */
@@ -57,6 +58,7 @@ export interface TurnStallDeps {
  * leader whether a long answer may still be on its way.
  */
 export function noteTurnProgress(session: TurnStallSession, msg: BrowserIncomingMessage, now = Date.now()): void {
+  if (msg.type === "assistant" && msg.parent_tool_use_id) session.lastSubagentProgressAt = now;
   if (msg.type === "assistant" || msg.type === "tool_result_preview") session.lastTurnProgressAt = now;
   else if (msg.type === "stream_event" && (msg.event as { type?: unknown } | null)?.type === "content_block_delta") {
     session.lastModelOutputAt = now;
@@ -83,6 +85,18 @@ export function sweepTurnStallAlerts(sessions: Iterable<TurnStallSession>, now: 
   }
 }
 
+/** The latest sign of work from a session's Claude or Codex sub-agents; 0 when it has none. */
+export function subagentsActiveAt(
+  session: Pick<TurnStallSession, "lastSubagentProgressAt" | "codexNativeSubagents">,
+): number {
+  return Math.max(
+    session.lastSubagentProgressAt ?? 0,
+    ...Object.values(session.codexNativeSubagents?.childrenByProviderThreadId ?? {}).map(
+      (child) => child.lastActivityAt ?? 0,
+    ),
+  );
+}
+
 function checkTurnStall(session: TurnStallSession, now: number, deps: TurnStallDeps): void {
   if (!session.isGenerating || !session.generationStartedAt || !deps.herdedBy(session.id)) return;
   const turnStartedAt = session.generationStartedAt;
@@ -106,9 +120,7 @@ function checkTurnStall(session: TurnStallSession, now: number, deps: TurnStallD
     turnStartedAt,
     session.lastTurnProgressAt ?? 0,
     ...commands.map((command) => command.activeAt ?? command.startedAt),
-    ...Object.values(session.codexNativeSubagents?.childrenByProviderThreadId ?? {}).map(
-      (child) => child.lastActivityAt ?? 0,
-    ),
+    subagentsActiveAt(session),
   );
   if (now - lastProgressAt < TURN_STALL_ALERT_MS || session.turnStallAlertedFor === lastProgressAt) return;
   const runningTools = describeRunningTools(session, now);

@@ -115,13 +115,14 @@ export function turnFinalFold(
   return foldsSomething ? { turnId: turn.id, ...fold } : null;
 }
 
-/** Whether a message is final: an answer or new result, a needs-input question, a published report or a proposal. */
+/** Whether a message is final: an answer or new result, a needs-input question, a published report, an AI council or a proposal. */
 export function isFinalMessage(msg: ChatMessage, needsInputAnchorMessageIds: ReadonlySet<string>): boolean {
   const metadata = msg.metadata;
   return (
     metadata?.leaderThreadRole === "answer" ||
     metadata?.threadAnswer != null ||
     metadata?.markdownReport != null ||
+    metadata?.council != null ||
     msg.notification?.category === "needs-input" ||
     needsInputAnchorMessageIds.has(msg.id) ||
     isBoardProposalMessage(msg)

@@ -50,6 +50,7 @@ import { isPeerLeaderMessage, PeerLeaderMessage, useIsLeaderSession } from "./Pe
 import { isSessionSentSourceId } from "../../shared/injected-event-message.js";
 import { MainQuestStripsContext, useContinuedQuest } from "./MainQuestStrip.js";
 import { isMainThreadKey } from "../utils/thread-projection.js";
+import { CouncilCard } from "./CouncilCard.js";
 import { QuestClaimBlock } from "./QuestClaimBlock.js";
 import { getDisplayReplyContext } from "../utils/reply-context.js";
 import { getSingleAnchoredNotification } from "../utils/anchored-notifications.js";
@@ -167,6 +168,10 @@ export const MessageBubble = memo(function MessageBubble({
         <MarkdownReport message={message} feedSessionId={sessionId} readOnly={interactionMode === "read-only"} />
       </>
     );
+  }
+
+  if (message.metadata?.council) {
+    return <CouncilCard {...message.metadata.council} title={message.content} />;
   }
 
   if (message.role === "system") {

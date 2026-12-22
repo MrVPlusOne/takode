@@ -4,6 +4,29 @@ import { codexTurnRecoverySourceId } from "../../shared/injected-event-message.j
 import { normalizeHistoryMessageToChatMessages } from "./history-message-normalization.js";
 
 describe("normalizeHistoryMessageToChatMessages", () => {
+  it("keeps an AI council's row whole, so its card shows in its thread before it has read the council", () => {
+    const members = [{ backend: "claude" as const, model: "fable" }, { backend: "codex" as const }];
+    const [message] = normalizeHistoryMessageToChatMessages(
+      {
+        type: "council_card",
+        id: "council-ac-1",
+        timestamp: 4200,
+        councilId: "ac-1",
+        title: "Where next",
+        members,
+        threadKey: "q-7",
+        questId: "q-7",
+      },
+      3,
+    );
+    expect(message).toMatchObject({
+      id: "council-ac-1",
+      content: "Where next",
+      historyIndex: 3,
+      metadata: { threadKey: "q-7", questId: "q-7", council: { councilId: "ac-1", members } },
+    });
+  });
+
   it("normalizes routed quest lifecycle history with stable identity and details", () => {
     // The same raw event feeds live delivery and selected-window hydration, so
     // its durable ID, history index, lifecycle kind, and owner route must survive.

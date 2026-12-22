@@ -41,6 +41,7 @@ export function isHistoryBackedEvent(msg: ReplayableBrowserIncomingMessage): boo
   return (
     msg.type === "assistant" ||
     msg.type === "markdown_report" ||
+    msg.type === "council_card" ||
     msg.type === "codex_reasoning_detail" ||
     msg.type === "result" ||
     msg.type === "user_message" ||

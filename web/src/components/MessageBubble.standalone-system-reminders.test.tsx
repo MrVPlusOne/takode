@@ -14,6 +14,7 @@ import { formatSlackUpdatesNotice, SLACK_UPDATES_SOURCE } from "../../shared/sla
 import { COMMAND_OVERRUN_MESSAGE_SOURCE, commandOverrunMessage } from "../../shared/command-overrun.js";
 import { COMMAND_STOPPED_MESSAGE_SOURCE, commandStoppedMessage } from "../../shared/command-stopped.js";
 import { BATCH_MESSAGE_SOURCE } from "../../shared/batches.js";
+import { COUNCIL_MESSAGE_SOURCE, COUNCIL_MESSAGE_TAG } from "../../shared/council.js";
 import { formatWaitingCheck, THREAD_WAIT_CHECK_SOURCE } from "../../shared/thread-wait-check.js";
 import { formatMemoryCorrectionNotice, MEMORY_CORRECTION_MESSAGE_SOURCE } from "../../shared/memory-correction.js";
 import { formatReplyLanguageReminder, REPLY_LANGUAGE_REMINDER_SOURCE } from "../../shared/reply-language-reminder.js";
@@ -310,6 +311,28 @@ describe("MessageBubble standalone system reminder messages", () => {
       agentSource: BATCH_MESSAGE_SOURCE,
     });
     render(<MessageBubble message={blocked} showTimestamp={false} />);
+    chip = screen.getByTestId("standalone-system-reminder-chip");
+    expect(chip.getAttribute("data-chip-tone")).toBe("attention");
+  });
+
+  it("renders an AI council's result as a chip naming the council, and asks for a look when there is no answer", () => {
+    // The merged answer itself stays in the detail; it is for the agent to check, not yet for the user.
+    const merged = makeMessage({
+      content: `${COUNCIL_MESSAGE_TAG} Where next: the merged answer is ready. It is for you to check.\n\n## Merged answer\n\nShip it.`,
+      agentSource: COUNCIL_MESSAGE_SOURCE,
+    });
+    const { unmount } = render(<MessageBubble message={merged} showTimestamp={false} />);
+    let chip = screen.getByTestId("standalone-system-reminder-chip");
+    expect(chip.getAttribute("data-chip-kind")).toBe("council");
+    expect(chip.textContent).toContain("Where next: the merged answer is ready");
+    expect(chip.textContent).not.toContain("Ship it");
+    unmount();
+
+    const failed = makeMessage({
+      content: `${COUNCIL_MESSAGE_TAG} Where next: no merged answer. Only Claude answered.`,
+      agentSource: COUNCIL_MESSAGE_SOURCE,
+    });
+    render(<MessageBubble message={failed} showTimestamp={false} />);
     chip = screen.getByTestId("standalone-system-reminder-chip");
     expect(chip.getAttribute("data-chip-tone")).toBe("attention");
   });

@@ -4,6 +4,7 @@ import type { BrowserIncomingMessage } from "../session-types.js";
 import type { TakodeTurnStalledEventData } from "../takode-event-types.js";
 import {
   noteTurnProgress,
+  subagentsActiveAt,
   sweepTurnStallAlerts,
   TURN_STALL_ALERT_MS,
   type TurnStallSession,
@@ -58,6 +59,16 @@ function assistantWithTool(id: string, name: string, input: Record<string, unkno
 }
 
 describe("noteTurnProgress", () => {
+  it("notes a Claude sub-agent's messages apart, so its work shows while the session itself is idle", () => {
+    const target = {} as Parameters<typeof noteTurnProgress>[0];
+    const own = assistantWithTool("a", "Bash");
+    noteTurnProgress(target, own, START);
+    expect(subagentsActiveAt(target)).toBe(0);
+    noteTurnProgress(target, { ...own, parent_tool_use_id: "agent-call" } as typeof own, START + MIN);
+    expect(subagentsActiveAt(target)).toBe(START + MIN);
+    expect(target.lastTurnProgressAt).toBe(START + MIN);
+  });
+
   // Model messages (sub-agents' too) and finished tool calls move the clock;
   // heartbeats, retry notices, tool-progress ticks and stream deltas do not, so a
   // request that hangs or is retried over and over still looks stalled. Streamed

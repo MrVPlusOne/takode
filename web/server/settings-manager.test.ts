@@ -346,6 +346,7 @@ describe("settings-manager", () => {
       antigravity: { model: "gemini-4-hydrogen", permissionMode: "bypassPermissions", reasoningEffort: "high" },
       leader: DEFAULT_SESSION_DEFAULTS.leader,
       leaderUsesWorkerDefaults: true,
+      council: DEFAULT_SESSION_DEFAULTS.council,
     });
 
     await _flushForTest();

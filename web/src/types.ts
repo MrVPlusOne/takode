@@ -248,6 +248,8 @@ export interface ChatMessage {
   /** Extra structured data for rich rendering (e.g. AskUserQuestion answers, quest claim details) */
   metadata?: {
     markdownReport?: import("../shared/markdown-report.js").MarkdownReportSource;
+    /** The AI council this row shows as a live card; the row's text is its title. */
+    council?: Pick<import("../shared/council.js").CouncilCardMessage, "councilId" | "members">;
     /** Library artifacts this message shows (current versions), for the "Saved in Library" line. */
     artifacts?: import("../shared/artifact-library.js").ArtifactMessageMarker[];
     /** Present when the report is a guided review: its map, git range and line counts. */

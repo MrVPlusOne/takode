@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BatchItem } from "../shared/batches.js";
 import { BatchManager, type BatchManagerDeps, type BatchSessionView, type CreateBatchInput } from "./batch-manager.js";
+import { hasUndeliveredInput } from "./batch-item-history.js";
 import { BatchStore } from "./batch-store.js";
 
 /**
@@ -307,6 +308,39 @@ describe("finishing items", () => {
     sessions.get(sessionId)!.resume = false;
     await manager.sweep();
     expect(item(manager, batch.id, "a").state).toBe("done");
+  });
+
+  it("does not take a turn that ends while the item's next message is still on its way for its answer", async () => {
+    const manager = harness();
+    await manager.start();
+    const batch = await manager.create(input(), leader);
+    await settleAsync();
+    const session = sessions.get("item-a-0")!;
+    session.queuedInput = true;
+    finish("item-a-0", "About something else");
+    await manager.sweep();
+    expect(item(manager, batch.id, "a").state).toBe("running");
+    session.queuedInput = false;
+    finish("item-a-0", "Done: drew a");
+    await manager.sweep();
+    expect(item(manager, batch.id, "a").state).toBe("done");
+  });
+
+  it("fails an item whose brief Codex refused, though the refused input stays in its session's list", async () => {
+    const manager = harness();
+    await manager.start();
+    const batch = await manager.create(input(), leader);
+    await settleAsync();
+    // As the bridge leaves it: the turn ended in an error, and the input waits for a retry by hand.
+    const codexInputs = [{ deliveryState: "failed" }];
+    sessions.get("item-a-0")!.queuedInput = hasUndeliveredInput({
+      pendingMessages: [],
+      pendingCodexInputs: codexInputs,
+    });
+    finish("item-a-0", "", { unfinished: true });
+    await manager.sweep();
+    expect(item(manager, batch.id, "a").state).toBe("failed");
+    expect(sent.some((message) => message.to === OWNER && message.text.includes("a: failed"))).toBe(true);
   });
 
   it("marks an item failed when its last turn failed, and when it never answers its brief", async () => {

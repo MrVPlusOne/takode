@@ -773,6 +773,9 @@ function extractFullText(msg: BrowserIncomingMessage, sessionId?: string): strin
     case "permission_denied":
       return `Denied: ${msg.tool_name} — ${msg.summary}`;
 
+    case "council_card":
+      return `Started AI council: ${msg.title} (${msg.councilId})`;
+
     case "quest_lifecycle_event":
       return `Quest ${msg.kind}: ${msg.quest.title}`;
 
@@ -829,6 +832,7 @@ function extractTimestamp(msg: BrowserIncomingMessage): number {
     case "permission_approved":
     case "permission_denied":
     case "quest_lifecycle_event":
+    case "council_card":
       return msg.timestamp || 0;
     default:
       return 0;
@@ -847,7 +851,8 @@ type PeekableType =
   | "compact_marker"
   | "permission_approved"
   | "permission_denied"
-  | "quest_lifecycle_event";
+  | "quest_lifecycle_event"
+  | "council_card";
 
 const PEEKABLE_TYPES = new Set<string>([
   "markdown_report",
@@ -859,6 +864,7 @@ const PEEKABLE_TYPES = new Set<string>([
   "permission_approved",
   "permission_denied",
   "quest_lifecycle_event",
+  "council_card",
 ]);
 
 function isPeekable(msg: BrowserIncomingMessage): boolean {

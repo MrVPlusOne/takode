@@ -5,6 +5,8 @@
  * first message, from the owner.
  */
 
+import { buildCouncilMemberInstructions } from "./council-messages.js";
+
 /** Marks a session as a batch item; persisted with the session and shown to browsers. */
 export interface BatchItemLink {
   batchId: string;
@@ -14,6 +16,8 @@ export interface BatchItemLink {
   questId: string;
   /** The item works in its own worktree and branch (it changes code). */
   worktree: boolean;
+  /** It is a member of an AI council: `itemKey` is its backend, `batchName` the council's title. */
+  council?: boolean;
 }
 
 /** What `takode notify` answers a batch item: items report instead of asking. */
@@ -27,6 +31,14 @@ export const BATCH_ITEM_NOTIFY_ERROR =
 export function buildBatchItemInstructions(
   input: BatchItemLink & { ownerNum: number | null; backend?: string },
 ): string {
+  if (input.council) {
+    return buildCouncilMemberInstructions({
+      title: input.batchName,
+      member: input.itemKey,
+      askerNum: input.ownerNum,
+      waiting: waitingLine(input.backend),
+    });
+  }
   const owner = input.ownerNum != null ? `session #${input.ownerNum}` : "the quest's owner";
   return [
     "## Batch Item",
@@ -52,6 +64,17 @@ function waitingLine(backend: string | undefined): string {
     return "To wait for a long command, leave it running in the background, create a `takode timer` (with `--check` when a command can tell it is done) for when it should be done, and end your turn: the timer wakes you. Without a timer, ending your turn finishes your piece.";
   }
   return "To wait for a long command, run it in the background and end your turn: you continue when it ends.";
+}
+
+/**
+ * A council member runs with the permissions of the session that asked: without prompts only when
+ * that session runs without them, whatever its backend. A member that asks starts in Claude's
+ * default mode instead of plan mode, since it has no plan to approve.
+ */
+export function councilMemberPermissions(askerMode: string | undefined, backend: string): Record<string, unknown> {
+  const unprompted = askerMode === "bypassPermissions" || askerMode === "codex-full-access";
+  if (unprompted) return itemPermissions("bypassPermissions", backend);
+  return backend === "codex" ? itemPermissions(askerMode, backend) : { permissionMode: "default" };
 }
 
 /**

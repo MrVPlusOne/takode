@@ -38,7 +38,7 @@ import type { FrontendAvailability } from "../frontend-availability.js";
 import { hostIsOnline, machineFor, machineProgram } from "../remote-host/session-machine.js";
 import { onMachine } from "../remote-host/host-operations.js";
 import { remoteHostFailure } from "./session-remote-host.js";
-import { ANTIGRAVITY_PROGRAM } from "../cli-launcher-antigravity.js";
+import { installedBackends } from "../installed-backends.js";
 import { listAntigravityModels } from "../antigravity-copilot-gateway.js";
 import { getTakodeProcessBuildId, TAKODE_DEVELOPMENT_BUILD_ID } from "../build-identity.js";
 
@@ -591,12 +591,8 @@ export function createSystemRoutes(ctx: RouteContext) {
       { id: "antigravity", name: "Antigravity" },
     ] as const;
     try {
-      const found = await onMachine(
-        host,
-        "findPrograms",
-        backends.map(({ id }) => (id === "antigravity" ? ANTIGRAVITY_PROGRAM : machineProgram(host, id))),
-      );
-      return c.json(backends.map((backend, index) => ({ ...backend, available: found[index] ?? false })));
+      const installed = await installedBackends(host);
+      return c.json(backends.map((backend) => ({ ...backend, available: installed.includes(backend.id) })));
     } catch (error) {
       if (!host) throw error;
       return remoteHostFailure(c, error, host, launcher.remoteHosts?.registry);

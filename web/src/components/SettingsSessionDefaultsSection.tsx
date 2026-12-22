@@ -95,6 +95,28 @@ export function SettingsSessionDefaultsSection({
           onChange: (leader) => edit((current) => ({ ...current, leader })),
         });
 
+  /** The model and effort of the backend's member in AI councils, one value for every session. */
+  const councilFields = (backend: DefaultsBackend) => {
+    const worker = workerSessionRoleDefaults(defaults);
+    return backendFields({
+      backend,
+      roleId: "council",
+      roleLabel: "AI council",
+      defaults: { ...worker, [backend]: { ...worker[backend], ...defaults.council[backend] } },
+      models,
+      effectiveContextWindowPercent: contextPercent,
+      emptyLabel: "Same as workers",
+      onChange: (next: SessionRoleDefaults) =>
+        edit((current) => ({
+          ...current,
+          council: {
+            ...current.council,
+            [backend]: { model: next[backend].model, reasoningEffort: next[backend].reasoningEffort },
+          },
+        })),
+    }).slice(0, 2);
+  };
+
   async function save() {
     setSaving(true);
     setError("");
@@ -231,6 +253,14 @@ export function SettingsSessionDefaultsSection({
                 </div>
               </div>
             )}
+            {councilFields(backend).map((field) => (
+              <div key={`council-${field.key}`} className={layout.row}>
+                <label htmlFor={field.controlId} className={labelClass}>
+                  AI council {field.key}
+                </label>
+                <div className={`${layout.value} min-w-0`}>{field.control}</div>
+              </div>
+            ))}
             <p className="text-xs text-cc-muted">{backendNote(backend)}</p>
           </section>
         );

@@ -196,11 +196,12 @@ Before you start more than one session for a job, choose how to split it by what
 | Helper session | A step inside one quest that its owner can't do itself: agent work on another machine, a sign-in in the user's browser, computer use from a Codex session (see Helper Sessions) | A worker slot and your wakes until you archive it |
 | Batch under the owner | More than a handful of similar one-off pieces of one quest (see Fan-out Work), including pieces that need other backends or models, their own worktree, or that the user wants to open | No worker slots; you wake only for an item's prompt; the owner merges |
 | The owner's sub-agents | A handful of short pieces on the owner's own backend whose results it uses at once: reading or checking several files or sources, a few quick drafts | Nothing; but they wake the owner as each finishes, can't be opened afterwards, and stop with the owner's turn |
+| AI council (the `ai-council` skill) | The same question put to every backend's model, answers critiqued and merged | No worker slots; you write the brief, wake once and check the answer |
 | `takode exec` (`--host`, `--pool`), `takode lease run` | Commands rather than agents: a step on another machine, builds, tests, checks | Nothing; the owner waits on them as background jobs |
 
 - **One owner first.** Splitting happens inside one quest under its owner; batches, sub-agents and helpers serve that owner. Make separate quests only for pieces with their own deliverable or approval.
 - **Batch or sub-agents** turns on count, models and who looks. More than a handful of pieces, a mix of backends or models, a worktree per piece, or pieces the user wants to see call for a batch: sub-agents are one backend and wake the owner once per piece (one owner was woken 710 times in 48 hours this way). When you already know the job splits into a few quick pieces, you may add one line to the dispatch that the owner may use its sub-agents (a permission, not a plan): workers usually start them only when asked.
-- **The user's words win.** When the user asked for a worker or session per piece, follow that; you may mention that a batch gives each piece a session they can open from the quest's card. A `/deep-brainstorm` keeps its three real sessions, and a skill for the work's domain still decides how its pieces run.
+- **The user's words win.** When the user asked for a worker or session per piece, follow that; you may mention that a batch gives each piece a session they can open from the quest's card. A skill for the work's domain still decides how its pieces run.
 - **No extra leaders** (`takode spawn --leader`) unless the user asks for one.
 
 ### Helper Sessions

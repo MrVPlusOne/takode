@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { archiveLibrarySession, createLibrarySession } from "./library-session-creator.js";
 import type { Batch, BatchItem } from "../shared/batches.js";
+import { COUNCIL_BACKEND_LABELS, type CouncilBackend } from "../shared/council.js";
 import { BatchManager, BATCH_SWEEP_INTERVAL_MS } from "./batch-manager.js";
 import { configureBatches } from "./batch-registry.js";
 import { getPauseState } from "./session-pause.js";
@@ -11,8 +12,9 @@ import type { CliLauncher } from "./cli-launcher.js";
 import { SERVER_GIT_CMD } from "./constants.js";
 import { machineFor } from "./remote-host/session-machine.js";
 import type { ResourceLeaseManager } from "./resource-lease-manager.js";
-import { lastReply, trimmedHistory } from "./batch-item-history.js";
-import { itemPermissions } from "./batch-item-instructions.js";
+import { subagentsActiveAt } from "./bridge/turn-stall-alerts.js";
+import { hasUndeliveredInput, lastReply, lastWrittenToAt, trimmedHistory } from "./batch-item-history.js";
+import { councilMemberPermissions, itemPermissions } from "./batch-item-instructions.js";
 import type { WsBridge } from "./ws-bridge.js";
 import { sessionHasResumeSource } from "./ws-bridge-deps.js";
 
@@ -73,7 +75,20 @@ export async function startBatchService(input: {
         pendingPermissions: session?.pendingPermissions.size ?? 0,
         ...(session ? promptSummary(session.pendingPermissions.values()) : {}),
         processRunning: info.state !== "exited",
-        lastActivityAt: Math.max(session?.lastTurnProgressAt ?? 0, info.lastActivityAt ?? 0),
+        queuedInput: !!session && hasUndeliveredInput(session),
+        lastProgressAt: session?.lastTurnProgressAt ?? 0,
+        lastActivityAt: Math.max(
+          session?.lastTurnProgressAt ?? 0,
+          info.lastActivityAt ?? 0,
+          session ? subagentsActiveAt(session) : 0,
+        ),
+        // Read only for council members, whose history has to be searched for it.
+        ...(session && info.batchItem?.council
+          ? {
+              writtenToAt: lastWrittenToAt(session.messageHistory, (id) => !!launcher.getSession(id)),
+              subagentsActiveAt: subagentsActiveAt(session),
+            }
+          : {}),
       };
     },
     lastReply: (sessionId) => lastReply(wsBridge.getSession(sessionId)?.messageHistory ?? []),
@@ -91,11 +106,11 @@ export async function startBatchService(input: {
     },
     preserveTranscript: (sessionId, name) => preserveTranscript(launcher, sessionId, name),
     dropTranscripts,
-    retireSession: async (sessionId, summary) => {
+    retireSession: async (sessionId, summary, source) => {
       const session = wsBridge.getSession(sessionId);
-      if (session?.isGenerating) await wsBridge.interruptSession(sessionId, "leader").catch(() => undefined);
+      if (session?.isGenerating) await wsBridge.interruptSession(sessionId, "system").catch(() => undefined);
       if (session) {
-        session.messageHistory = trimmedHistory(session.messageHistory, summary);
+        session.messageHistory = trimmedHistory(session.messageHistory, summary, source);
         session.toolResults.clear();
         // Events kept to replay to reconnecting browsers; an archived item has no one to replay them to.
         session.eventBuffer = [];
@@ -103,7 +118,9 @@ export async function startBatchService(input: {
       }
       await archiveLibrarySession(sessionId);
     },
-    interrupt: (sessionId) => wsBridge.interruptSession(sessionId, "leader"),
+    // "system": a stop by the user or a leader means something else to a council (see `stoppedByHand`).
+    interrupt: (sessionId) => wsBridge.interruptSession(sessionId, "system"),
+    cancelTimers: async (sessionId) => wsBridge.timerManager?.cancelAllTimers(sessionId),
     stopSession: async (sessionId) => {
       const info = launcher.getSession(sessionId);
       if (!info || info.archived || info.state === "exited") return;
@@ -152,9 +169,16 @@ async function startItemSession(wsBridge: WsBridge, launcher: CliLauncher, batch
     cwd: worktree ? owner.cwd : batch.defaults.cwd,
     ...(worktree ? { useWorktree: true, branch: ownerBranch } : {}),
     ...(owner.hostId ? { hostId: owner.hostId } : {}),
-    ...itemPermissions(launcher.getSession(owner.herdedBy ?? batch.leaderSessionId ?? "")?.permissionMode, backend),
+    ...(batch.council ? councilMemberPermissions : itemPermissions)(
+      launcher.getSession(owner.herdedBy ?? batch.leaderSessionId ?? "")?.permissionMode,
+      backend,
+    ),
+    // Council members research on the web; Claude and Antigravity can by themselves.
+    ...(batch.council && backend === "codex" ? { codexInternetAccess: true } : {}),
     noAutoName: true,
-    fixedName: `${batch.name} · ${item.key}`,
+    fixedName: batch.council
+      ? `Council: ${batch.name} · ${COUNCIL_BACKEND_LABELS[item.key as CouncilBackend]}`
+      : `${batch.name} · ${item.key}`,
     ...(owner.memorySessionSpaceSlug ? { memorySessionSpaceSlug: owner.memorySessionSpaceSlug } : {}),
   };
   const { sessionId } = await createLibrarySession(body, {
@@ -165,6 +189,7 @@ async function startItemSession(wsBridge: WsBridge, launcher: CliLauncher, batch
       ownerSessionId: batch.ownerSessionId,
       questId: batch.questId,
       worktree,
+      ...(batch.council ? { council: true } : {}),
     },
   });
   const info = launcher.getSession(sessionId);

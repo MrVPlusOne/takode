@@ -573,7 +573,7 @@ function countEntryStats(entries: FeedEntry[]): {
  *  quest_submitted currently remains a system entry under this classifier. */
 function isSystemEntry(entry: FeedEntry): boolean {
   if (entry.kind !== "message" || entry.msg.role !== "system") return false;
-  if (entry.msg.metadata?.attentionRecord) return false;
+  if (entry.msg.metadata?.attentionRecord || entry.msg.metadata?.council) return false;
   if (entry.msg.variant === "denied" || entry.msg.variant === "approved" || entry.msg.variant === "quest_claimed")
     return false;
   return true;
@@ -698,6 +698,7 @@ function entryIsCollapsedVisible(
         anchoredNotificationMessageIds?.has(entry.msg.id) === true ||
         isBoardProposalMessage(entry.msg) ||
         (leaderMode && isLeaderNeedsInputStatusMessage(entry.msg)))) ||
+      entry.msg.metadata?.council != null ||
       shouldShowAttentionRecordInCollapsedTurn(entry.msg.metadata?.attentionRecord))
   );
 }

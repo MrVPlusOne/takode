@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { lastReply, trimmedHistory } from "./batch-item-history.js";
+import { lastReply, trimmedHistory, lastWrittenToAt } from "./batch-item-history.js";
 import { SessionStore, type PersistedSession } from "./session-store.js";
 import type { BrowserIncomingMessage } from "./session-types.js";
 
@@ -101,5 +101,22 @@ describe("a trimmed item's stored history", () => {
     expect(loaded?.messageHistory).toHaveLength(3);
     expect(lastReply(loaded!.messageHistory.slice(0, 2))).toBe("Done: all steps");
     expect(loaded?.toolResults ?? []).toEqual([]);
+  });
+});
+
+describe("lastWrittenToAt", () => {
+  it("counts the user and other sessions, not Takode's timers and notices", () => {
+    const from = (timestamp: number, sessionId?: string) =>
+      ({
+        type: "user_message",
+        content: "x",
+        timestamp,
+        ...(sessionId ? { agentSource: { sessionId } } : {}),
+      }) as BrowserIncomingMessage;
+    const isSession = (id: string) => id === "leader";
+    const history = [from(1, "leader"), from(2), from(3, "timer:t1"), from(4, "ai-council")];
+    expect(lastWrittenToAt(history, isSession)).toBe(2);
+    expect(lastWrittenToAt([...history, from(5, "leader")], isSession)).toBe(5);
+    expect(lastWrittenToAt([], isSession)).toBe(0);
   });
 });

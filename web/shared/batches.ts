@@ -129,6 +129,7 @@ export interface BatchDefaults {
 export interface Batch {
   id: string;
   name: string;
+  /** The quest whose work it splits; for an AI council, the key of the thread it was asked in. */
   questId: string;
   ownerSessionId: string;
   /** The session that created it: the owner's leader, or the owner within its budget. */
@@ -157,6 +158,11 @@ export interface Batch {
   /** Its owner was archived with no one taking over the quest: nothing new starts until someone does. */
   orphanedAt?: number;
   closedAt?: number;
+  /**
+   * Set when the batch is an AI council: its items are the members, one per backend, its owner the
+   * session that asked, and `preamble` the question's brief. Batch lists and commands leave it out.
+   */
+  council?: import("./council.js").Council;
   items: BatchItem[];
 }
 

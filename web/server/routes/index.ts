@@ -46,6 +46,7 @@ import { createLandingQueueRoutes } from "./landing-queue.js";
 import { createHostExecRoutes } from "./host-exec.js";
 import { createWorkTrackRoutes } from "./work-tracks.js";
 import { createBatchRoutes } from "./batches.js";
+import { createCouncilRoutes } from "./councils.js";
 import { createStreamRoutes } from "./streams.js";
 import { createMemoryRoutes } from "./memory.js";
 import { createCodexSidecarRoutes } from "./codex-sidecar.js";
@@ -306,6 +307,7 @@ export function createRoutes(
   api.route("/", createHostExecRoutes(ctx));
   api.route("/", createWorkTrackRoutes(ctx));
   api.route("/", createBatchRoutes(ctx));
+  api.route("/", createCouncilRoutes(ctx));
   api.route("/", createStreamRoutes(ctx));
   api.route("/", createMemoryRoutes(ctx));
   api.route("/", createCodexSidecarRoutes(ctx));

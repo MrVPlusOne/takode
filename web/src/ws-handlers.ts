@@ -483,6 +483,7 @@ function normalizeHistoryMessages(
       histMsg.type === "compact_marker" ||
       histMsg.type === "codex_auto_pause_recovery_summary" ||
       histMsg.type === "quest_lifecycle_event" ||
+      histMsg.type === "council_card" ||
       histMsg.type === "thread_attachment_marker" ||
       histMsg.type === "permission_denied" ||
       histMsg.type === "permission_approved"
@@ -1011,6 +1012,7 @@ function handleParsedMessage(
     }
 
     case "markdown_report":
+    case "council_card":
     case "thread_attachment_marker": {
       const [message] = normalizeHistoryMessageToChatMessages(data, data.history_index ?? -1);
       if (message) store.appendMessage(sessionId, message);

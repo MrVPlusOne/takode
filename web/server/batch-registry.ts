@@ -40,7 +40,13 @@ export function noteBatchTurnEnded(sessionId: string, data: TurnEndOutcome = {})
   const restart = data.interrupt_origin === "restart_prep";
   const unfinished =
     !!data.interrupted || !!data.is_error || /disconnect|stuck|timeout|failure|error|interrupt/.test(data.reason ?? "");
-  manager.onTurnEnded(sessionId, { unfinished, restart, interrupted: !!data.interrupted });
+  manager.onTurnEnded(sessionId, {
+    unfinished,
+    restart,
+    durationMs: data.duration_ms ?? 0,
+    interrupted: !!data.interrupted,
+    byHand: !!data.interrupted && !restart && (data.interrupt_source === "user" || data.interrupt_source === "leader"),
+  });
 }
 
 /** A batch item's running turn made no progress for a while (see turn-stall-alerts). */

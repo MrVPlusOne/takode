@@ -14,7 +14,10 @@ interface ScribeHooks {
 export interface TurnEndOutcome {
   reason?: string;
   is_error?: boolean;
+  duration_ms?: number;
   interrupted?: boolean;
+  /** Who interrupted it: the user, a leader, or Takode ("system"). */
+  interrupt_source?: string;
   /** "restart_prep": Restart Server (or a host update) interrupted the turn and continues it afterwards. */
   interrupt_origin?: string;
 }

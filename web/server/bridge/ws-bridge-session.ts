@@ -262,6 +262,8 @@ export interface Session {
   stuckNotifiedAt: number | null;
   /** Last real progress of a turn: a model message or a finished tool call (see turn-stall-alerts.ts). */
   lastTurnProgressAt?: number;
+  /** When one of its Claude sub-agents last sent a message, also while the session itself is idle. */
+  lastSubagentProgressAt?: number;
   /** Progress time of the stall the session's leader was last told about. */
   turnStallAlertedFor?: number;
   /** Server-side activity preview (mirrors browser's sessionTaskPreview) */

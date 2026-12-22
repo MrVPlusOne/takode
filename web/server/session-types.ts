@@ -1046,6 +1046,7 @@ export type BrowserIncomingMessageBase =
       artifacts?: import("../shared/artifact-library.js").ArtifactMessageMarker[];
     }
   | import("../shared/markdown-report.js").MarkdownReportMessage
+  | import("../shared/council.js").CouncilCardMessage
   | CodexReasoningDetailMessage
   | { type: "stream_event"; event: unknown; parent_tool_use_id: string | null }
   | {

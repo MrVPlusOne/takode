@@ -75,6 +75,7 @@ import { handleWorktreeCleanup } from "./takode-worktree-cleanup.js";
 import { handleWorktree } from "./takode-worktree.js";
 import { handleTrack } from "./takode-track.js";
 import { handleBatch } from "./takode-batch.js";
+import { handleCouncil } from "./takode-council.js";
 import { handleHost } from "./takode-host-commands.js";
 import { handleExec } from "./takode-exec.js";
 import { handleRun } from "./takode-run.js";
@@ -168,6 +169,7 @@ try {
     ["worktree", {}],
     ["track", {}],
     ["batch", {}],
+    ["council", {}],
     ["openai-test-key", {}],
     ["gemini-test-key", {}],
     ["exec", {}],
@@ -385,6 +387,9 @@ try {
       break;
     case "track":
       await handleTrack(base, args);
+      break;
+    case "council":
+      await handleCouncil(base, args);
       break;
     case "batch":
       await handleBatch(base, args);

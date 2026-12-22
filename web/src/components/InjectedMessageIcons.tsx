@@ -44,6 +44,20 @@ export function BatchIcon() {
   return <StrokeIcon d={["M2.5 2.5h4.5v4.5h-4.5z", "M9 2.5h4.5v4.5H9z", "M2.5 9h4.5v4.5h-4.5z", "M9 11.25h4.5"]} />;
 }
 
+/** Three heads around a table: an AI council. */
+export function CouncilIcon() {
+  return (
+    <StrokeIcon
+      d={[
+        "M8 2.25a1.75 1.75 0 110 3.5 1.75 1.75 0 010-3.5z",
+        "M3.75 9.75a1.75 1.75 0 110 3.5 1.75 1.75 0 010-3.5z",
+        "M12.25 9.75a1.75 1.75 0 110 3.5 1.75 1.75 0 010-3.5z",
+        "M6.6 6.75L5 9M9.4 6.75L11 9M6.75 11.5h2.5",
+      ]}
+    />
+  );
+}
+
 /** A terminal prompt: a command that ran on a machine. */
 export function TerminalIcon() {
   return <StrokeIcon d={["M2.5 3.5h11v9h-11v-9z", "M5 6.5l2 1.5-2 1.5", "M8.5 10H11"]} />;

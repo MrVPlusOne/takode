@@ -17,6 +17,7 @@ import {
 import { HOST_EXEC_MESSAGE_SOURCE, HOST_EXEC_MESSAGE_TAG } from "../../shared/host-exec.js";
 import { COMMAND_OVERRUN_MESSAGE_SOURCE, COMMAND_OVERRUN_MESSAGE_TAG } from "../../shared/command-overrun.js";
 import { COMMAND_STOPPED_MESSAGE_SOURCE, COMMAND_STOPPED_MESSAGE_TAG } from "../../shared/command-stopped.js";
+import { COUNCIL_MESSAGE_SOURCE, COUNCIL_MESSAGE_TAG } from "../../shared/council.js";
 import { BATCH_MESSAGE_SOURCE, BATCH_MESSAGE_TAG } from "../../shared/batches.js";
 import { MEMORY_GUARD_MESSAGE_SOURCE, MEMORY_GUARD_MESSAGE_TAG } from "../../shared/memory-guard.js";
 import { MEMORY_CORRECTION_MESSAGE_SOURCE, MEMORY_CORRECTION_MESSAGE_TAG } from "../../shared/memory-correction.js";
@@ -58,7 +59,8 @@ export type SystemReminderKind =
   | "reply-language"
   | "batch"
   | "working-ahead"
-  | "stalled-attention";
+  | "stalled-attention"
+  | "council";
 
 /** Color of a chip: good news, something that needs a look, or neutral system info. */
 export type SystemReminderTone = "success" | "attention" | "info";
@@ -110,7 +112,8 @@ export function isStandaloneReminderMessage(message: ReminderCandidate): boolean
     sourceId === REPLY_LANGUAGE_REMINDER_SOURCE.sessionId ||
     sourceId === BATCH_MESSAGE_SOURCE.sessionId ||
     sourceId === WORKING_AHEAD_SOURCE.sessionId ||
-    sourceId === STALLED_ATTENTION_SOURCE.sessionId
+    sourceId === STALLED_ATTENTION_SOURCE.sessionId ||
+    sourceId === COUNCIL_MESSAGE_SOURCE.sessionId
   );
 }
 
@@ -159,6 +162,7 @@ export function buildSystemReminderViewModel(message: ReminderCandidate): System
   if (sourceId === BATCH_MESSAGE_SOURCE.sessionId) return buildBatchReminder(message.content);
   if (sourceId === WORKING_AHEAD_SOURCE.sessionId) return buildWorkingAheadReminder(message.content);
   if (sourceId === STALLED_ATTENTION_SOURCE.sessionId) return buildStalledAttentionReminder(message.content);
+  if (sourceId === COUNCIL_MESSAGE_SOURCE.sessionId) return buildCouncilReminder(message.content);
   return null;
 }
 
@@ -317,6 +321,28 @@ function buildBatchReminder(content: string): SystemReminderViewModel {
     title: "Batch",
     summary,
     badge: needsLook ? "look" : /all items have finished/.test(firstLine) ? "all done" : "update",
+    tone: needsLook ? "attention" : "info",
+    detailFacts: [],
+    detailContent: body,
+  };
+}
+
+/**
+ * An AI council's message: the merged answer (or why there is none) and members' later replies to
+ * the session that asked, or a round's message to a member. The chip keeps the first sentence.
+ */
+function buildCouncilReminder(content: string): SystemReminderViewModel {
+  const body = content.startsWith(COUNCIL_MESSAGE_TAG)
+    ? content.slice(COUNCIL_MESSAGE_TAG.length).trimStart()
+    : content;
+  const firstLine = stripInlineMarkdown(body.split(/\r?\n/, 1)[0] ?? "");
+  const sentenceEnd = firstLine.indexOf(". ");
+  const needsLook = /: no merged answer|waits for an answer/.test(firstLine);
+  return {
+    kind: "council",
+    title: "AI council",
+    summary: (sentenceEnd >= 0 ? firstLine.slice(0, sentenceEnd) : firstLine).replace(/\.$/, ""),
+    badge: needsLook ? "look" : /the merged answer is ready/.test(firstLine) ? "merged" : "update",
     tone: needsLook ? "attention" : "info",
     detailFacts: [],
     detailContent: body,

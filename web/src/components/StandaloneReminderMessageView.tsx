@@ -26,6 +26,7 @@ import {
   TerminalIcon,
   WarningIcon,
   BatchIcon,
+  CouncilIcon,
 } from "./InjectedMessageIcons.js";
 import { MarkdownContent } from "./MarkdownContent.js";
 import type { QuestLinkSurface } from "./quest-link-surface.js";
@@ -177,5 +178,6 @@ function SystemReminderIcon({ kind }: { kind: SystemReminderViewModel["kind"] })
   if (kind === "waiting-check" || kind === "working-ahead") return <ClockIcon />;
   if (kind === "stalled-attention") return <BellIcon />;
   if (kind === "batch") return <BatchIcon />;
+  if (kind === "council") return <CouncilIcon />;
   return <RestartIcon />;
 }

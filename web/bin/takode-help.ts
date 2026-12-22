@@ -47,6 +47,7 @@ import { WORKTREE_CLEANUP_HELP } from "./takode-worktree-cleanup.js";
 import { WORKTREE_HELP } from "./takode-worktree.js";
 import { TRACK_HELP } from "./takode-track.js";
 import { BATCH_HELP } from "./takode-batch.js";
+import { COUNCIL_HELP } from "./takode-council.js";
 import { BUNDLE_HELP } from "./takode-bundle-commands.js";
 import { LAND_GATE_HELP, LAND_HELP } from "./takode-land.js";
 import { EXEC_HELP } from "./takode-exec.js";
@@ -659,6 +660,9 @@ export function printCommandHelp(command: string, argv: string[]): boolean {
     case "track":
       console.log(TRACK_HELP);
       return true;
+    case "council":
+      console.log(COUNCIL_HELP);
+      return true;
     case "batch":
       console.log(BATCH_HELP);
       return true;
@@ -872,6 +876,7 @@ Commands:
   worktree-cleanup  List or retry archived worktree cleanup
   worktree         Register and inspect auxiliary worktree retention
   track            Lines of work with their own integration branch (takode track list|add)
+  council          Several models answer a question, critique each other and merge (takode council start|models)
   batch            Many similar pieces of a quest run under its owner (takode batch create|show|mark)
   host             Register machines that run sessions for this server (takode host add <name>)
   exec             Run a command on another machine (takode exec --host <machine> -- <command>)

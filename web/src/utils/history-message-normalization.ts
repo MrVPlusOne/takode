@@ -322,6 +322,23 @@ function normalizeHistoryMessage(
     ];
   }
 
+  if (histMsg.type === "council_card") {
+    return [
+      {
+        id: histMsg.id,
+        role: "system",
+        content: histMsg.title,
+        timestamp: histMsg.timestamp,
+        historyIndex,
+        variant: "info",
+        metadata: {
+          ...existingThreadMetadataFromMessage(histMsg),
+          council: { councilId: histMsg.councilId, members: histMsg.members },
+        },
+      },
+    ];
+  }
+
   if (histMsg.type === "quest_lifecycle_event") {
     const label = histMsg.kind === "submitted" ? "Quest submitted" : "Quest claimed";
     return [

@@ -233,7 +233,7 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
     items: [
       {
         id: "session-defaults",
-        text: "Session Defaults Worker Defaults Leader Defaults workers leaders use same as worker model speed service tier reasoning effort internet access max context length usable context capacity permission mode usable context estimate Claude Codex Antigravity Gemini",
+        text: "Session Defaults Worker Defaults Leader Defaults workers leaders use same as worker model speed service tier reasoning effort internet access max context length usable context capacity permission mode usable context estimate Claude Codex Antigravity Gemini AI council models",
       },
       {
         id: "codex-leader-mode",

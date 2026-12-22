@@ -209,6 +209,25 @@ function forEachComparableHistoryEntry(
       );
       continue;
     }
+    if (message.type === "council_card") {
+      visitor(
+        {
+          id: message.id,
+          role: "system",
+          content: message.title,
+          metadata: {
+            threadKey: message.threadKey,
+            questId: message.questId,
+            council: { councilId: message.councilId, members: message.members },
+          },
+          variant: "info",
+          timestamp: message.timestamp,
+        },
+        renderedIndex++,
+        i,
+      );
+      continue;
+    }
     if (message.type === "quest_lifecycle_event") {
       const label = message.kind === "submitted" ? "Quest submitted" : "Quest claimed";
       visitor(

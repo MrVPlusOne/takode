@@ -18,8 +18,19 @@ import {
   parseItemReportOutcome,
 } from "../shared/batches.js";
 import { formatQuestJourneyDuration as formatDuration } from "../shared/quest-journey.js";
+import {
+  COUNCIL_MESSAGE_SOURCE,
+  COUNCIL_MESSAGE_TAG,
+  type CouncilBackend,
+  type CouncilAnswerKind,
+  councilProgressText,
+  isCouncilRunning,
+} from "../shared/council.js";
 import type { BackgroundTaskInfo } from "./bridge/adapter-interface.js";
 import type { BatchStore } from "./batch-store.js";
+import { CouncilAnswers } from "./council-answers.js";
+import { ANSWER_ROUND_TASK, stalledMemberMessage } from "./council-messages.js";
+import { CouncilRunner, newCouncilMembers } from "./council-runner.js";
 import type { ResourceLeaseManager } from "./resource-lease-manager.js";
 
 /** How often running items are checked, pool slots renewed and waiting reports sent. */
@@ -45,6 +56,8 @@ const MAX_REPORT_CHARS = 20_000;
 const DELIVERY_REPORT_BUDGET_CHARS = 24_000;
 const MIN_REPORT_CHARS_PER_ITEM = 600;
 const MAX_ITEMS_PER_BATCH = 500;
+/** An ended council keeps its members this long for follow-up questions, then archives them. */
+export const COUNCIL_FOLLOW_UP_MS = 24 * 60 * 60_000;
 const MAX_CONCURRENCY = 50;
 const DEFAULT_CONCURRENCY = 4;
 
@@ -66,6 +79,14 @@ export interface BatchSessionView {
   /** Its backend process is running or starting (not stopped or exited). */
   processRunning: boolean;
   lastActivityAt: number;
+  /** Its latest completed message or finished tool call. */
+  lastProgressAt?: number;
+  /** Council members only: when the user or another session last wrote to it. */
+  writtenToAt?: number;
+  /** Council members only: the latest sign of work from its sub-agents. */
+  subagentsActiveAt?: number;
+  /** A message to it waits to reach its backend, so a turn that ends now did not answer it. */
+  queuedInput?: boolean;
 }
 
 export interface StartedItemSession {
@@ -118,7 +139,11 @@ export interface BatchManagerDeps {
   /** Delete the transcript copies of a batch that is dropped. */
   dropTranscripts?: (batchId: string) => Promise<void>;
   /** Archive an item's session, keeping only `summary` of its stored conversation. */
-  retireSession: (sessionId: string, summary: string) => Promise<void>;
+  retireSession: (
+    sessionId: string,
+    summary: string,
+    source?: { sessionId: string; sessionLabel?: string },
+  ) => Promise<void>;
   /**
    * Stop a finished item's process so it holds no memory while the owner reads its report; a later
    * message starts it again in the same conversation.
@@ -128,8 +153,23 @@ export interface BatchManagerDeps {
   leases?: Pick<ResourceLeaseManager, "hold" | "renewHold" | "releaseHold" | "registerSystemOwner">;
   /** The batch changed; the UI may refresh. */
   changed?: (batch: Batch) => void;
+  /** Cancel a session's timers. */
+  cancelTimers?: (sessionId: string) => Promise<void>;
   /** Runs a check shortly after an item's turn ends, once its background jobs show (default: 2 s later). */
   afterTurnEnd?: (run: () => void) => void;
+  /** Where council members' answers are kept (default: `~/.companion/batches/councils`). */
+  councilAnswers?: CouncilAnswers;
+}
+
+export interface CreateCouncilInput {
+  title: string;
+  /** The question and what to read, as the asker wrote it. */
+  brief: string;
+  /** The thread it is asked in; `main` outside leaders. */
+  threadKey: string;
+  members: { backend: CouncilBackend; model?: string; effort?: string }[];
+  /** The folder members start in. */
+  cwd: string;
 }
 
 export interface CreateBatchInput {
@@ -178,10 +218,38 @@ export class BatchManager {
   private readonly pumps = new Map<string, Promise<void>>();
   /** Report deliveries started by turn ends, awaited by tests. */
   private readonly deliveries = new Set<Promise<void>>();
+  private readonly councils: CouncilRunner;
+  readonly councilAnswers: CouncilAnswers;
   private loaded = false;
 
   constructor(private readonly deps: BatchManagerDeps) {
     this.now = deps.now ?? Date.now;
+    this.councilAnswers = deps.councilAnswers ?? new CouncilAnswers();
+    this.councils = new CouncilRunner(
+      {
+        now: this.now,
+        send: (sessionId, text, source) => this.deps.send(sessionId, text, source),
+        lastReply: (sessionId) => this.deps.lastReply(sessionId),
+        hasResumeSource: (sessionId) => this.deps.hasResumeSource(sessionId),
+        lastProgressAt: (sessionId) => this.deps.sessionView(sessionId)?.lastProgressAt ?? 0,
+        interrupt: (sessionId) => this.deps.interrupt(sessionId),
+        finish: (batch, item, state, report) => this.finish(batch, item, state, report),
+        queueRound: (_batch, item, message) => this.queueRound(item, message),
+        startOver: (batch, item, opening) => this.startOver(batch, item, opening),
+        archive: (batch, item) => this.retire(batch, item, { keepUncommitted: false }),
+        askerCanHear: (batch) => this.ownerCanHear(batch),
+        tellAsker: (batch, text) => this.sendOwner(batch, text),
+        sessionLabel: (item) => (item.sessionNum != null ? `#${item.sessionNum}` : undefined),
+        savedAndPump: async (batch) => {
+          await this.saved(batch);
+          void this.pump(batch);
+        },
+        checkLater: (batch, item, ms) => {
+          setTimeout(() => void this.settleAndSave(batch, item), ms).unref?.();
+        },
+      },
+      this.councilAnswers,
+    );
   }
 
   async start(): Promise<void> {
@@ -195,7 +263,7 @@ export class BatchManager {
         // A start the last server did not finish: a session it made gets its brief, else the item waits again.
         if (item.state === "starting") {
           item.state = "queued";
-          if (item.sessionId) item.pendingMessage = briefText(batch, item);
+          if (item.sessionId) item.pendingMessage ??= briefText(batch, item);
           item.attempt = Math.max(0, item.attempt - 1);
         }
       }
@@ -209,9 +277,11 @@ export class BatchManager {
     for (const batch of this.openBatches()) void this.pump(batch);
   }
 
+  /** Open batches (and closed ones that still keep work, or all with `includeClosed`), without councils. */
   list(filter: { questId?: string; ownerSessionId?: string; includeClosed?: boolean } = {}): Batch[] {
     return this.batches.filter(
       (batch) =>
+        !batch.council &&
         (!filter.questId || batch.questId === filter.questId) &&
         (!filter.ownerSessionId || batch.ownerSessionId === filter.ownerSessionId) &&
         (filter.includeClosed || !batch.closedAt || this.keptSessions(batch).length > 0),
@@ -231,6 +301,18 @@ export class BatchManager {
       ),
     ]);
     return sessions.filter((sessionId) => this.deps.sessionLive(sessionId));
+  }
+
+  /** Councils, newest first: the open ones, or all still on record. */
+  listCouncils(filter: { askerSessionId?: string; includeClosed?: boolean } = {}): Batch[] {
+    return this.batches
+      .filter(
+        (batch) =>
+          batch.council &&
+          (!filter.askerSessionId || batch.ownerSessionId === filter.askerSessionId) &&
+          (filter.includeClosed || !batch.closedAt),
+      )
+      .reverse();
   }
 
   get(batchId: string): Batch | undefined {
@@ -263,10 +345,14 @@ export class BatchManager {
    * for as long as their items show signs of life.
    */
   backgroundTasks(ownerSessionId: string): BackgroundTaskInfo[] {
+    const running = this.listCouncils({ askerSessionId: ownerSessionId }).filter((batch) =>
+      isCouncilRunning(batch.council!.phase),
+    );
     return (
       this.list({ ownerSessionId })
         // A batch waiting for its owner to release it is the owner's move, not a wait.
         .filter((batch) => batch.items.some((item) => !FINISHED_ITEM_STATES.has(item.state)) && !this.pilotDone(batch))
+        .concat(running)
         .map((batch) => {
           const activeAt = Math.max(
             batch.createdAt,
@@ -274,7 +360,9 @@ export class BatchManager {
           );
           return {
             taskId: `batch:${batch.id}`,
-            description: `batch ${batch.name}: ${formatBatchProgress(batchProgress(batch))}`,
+            description: batch.council
+              ? `AI council "${batch.council.title}": ${councilProgressText({ ...batch.council, members: Object.values(batch.council.members) })}`
+              : `batch ${batch.name}: ${formatBatchProgress(batchProgress(batch))}`,
             startedAt: batch.createdAt,
             activeAt,
             ...(batch.deadline ? { expectedMs: batch.deadline - batch.createdAt } : {}),
@@ -336,6 +424,135 @@ export class BatchManager {
     await this.saved(batch);
     void this.pump(batch);
     return batch;
+  }
+
+  /**
+   * Start an AI council for the session that asks: one read-only member per backend, which it owns
+   * like a batch's items, whatever thread it asks in. `CouncilRunner` moves the rounds on.
+   */
+  async createCouncil(input: CreateCouncilInput, caller: BatchCaller): Promise<Batch> {
+    this.assertLoaded();
+    if (this.itemOf(caller.sessionId))
+      throw new BatchError("A council member or batch item cannot call a council", 403);
+    const leader = this.deps.leaderOf(caller.sessionId);
+    if (leader && !caller.isLeader) {
+      throw new BatchError("Ask your leader to call the council: the answer comes to the session that called it", 403);
+    }
+    const title = input.title.trim();
+    if (!title || title.length > 120) throw new BatchError("A council needs a title of at most 120 characters");
+    if (!input.brief.trim()) throw new BatchError("The brief is empty");
+    const backends = input.members.map((member) => member.backend);
+    if (new Set(backends).size !== backends.length) throw new BatchError("A council has one member per backend");
+    if (backends.length < 2) throw new BatchError("A council needs members of at least two backends", 409);
+    const now = this.now();
+    const batch: Batch = {
+      id: `ac-${crypto.randomUUID().replace(/-/g, "").slice(0, 8)}`,
+      name: title,
+      questId: input.threadKey,
+      ownerSessionId: caller.sessionId,
+      createdBy: caller.sessionId,
+      createdAt: now,
+      preamble: input.brief.trim(),
+      defaults: { backend: backends[0]!, worktree: false, cwd: input.cwd },
+      // Members run with the asker's permissions, or its leader's when it has one.
+      leaderSessionId: leader ?? caller.sessionId,
+      concurrency: backends.length,
+      wake: "done",
+      items: newItems(
+        input.members.map(({ backend, model, effort }) => ({
+          key: backend,
+          brief: ANSWER_ROUND_TASK,
+          backend,
+          ...(model ? { model } : {}),
+          ...(effort ? { effort } : {}),
+        })),
+        [],
+        now,
+        caller.sessionId,
+      ),
+      council: { title, phase: "answer", members: newCouncilMembers(backends) },
+    };
+    this.batches.push(batch);
+    await this.saved(batch);
+    void this.pump(batch);
+    return batch;
+  }
+
+  /** A council member hands in its answer for the current round. */
+  async handIn(sessionId: string, answer: CouncilAnswerKind, text: string) {
+    this.assertLoaded();
+    const found = this.itemOf(sessionId);
+    if (!found?.batch.council || found.batch.closedAt)
+      throw new BatchError("Only a council member hands in answers", 403);
+    if (!text.trim()) throw new BatchError("The answer is empty");
+    return this.asBatchError(this.councils.handIn(found.batch, found.item, answer, text.trim()));
+  }
+
+  /** Give a member a fresh session now, instead of waiting for it to get stuck. */
+  async replaceMember(councilId: string, member: string, caller: BatchCaller): Promise<Batch> {
+    const { batch, item } = this.councilMember(councilId, member, caller);
+    await this.asBatchError(this.councils.replace(batch, item));
+    return batch;
+  }
+
+  /** Let a member go on that was stopped by hand, or that waits after a failed turn. */
+  async continueMember(councilId: string, member: string, caller: BatchCaller): Promise<Batch> {
+    const { batch, item } = this.councilMember(councilId, member, caller);
+    await this.asBatchError(this.councils.continueNow(batch, item));
+    return batch;
+  }
+
+  private councilMember(councilId: string, member: string, caller: BatchCaller) {
+    const batch = this.openCouncil(councilId);
+    this.authorize(batch, caller);
+    const item = batch.items.find((candidate) => candidate.key === member);
+    if (!item) throw new BatchError(`${member} is not in this council`, 404);
+    return { batch, item };
+  }
+
+  /** Ask members of an ended council a follow-up; their replies reach the caller as they come. */
+  async askMembers(councilId: string, member: string, question: string, caller: BatchCaller): Promise<string[]> {
+    const batch = this.openCouncil(councilId);
+    this.authorize(batch, caller);
+    if (!question.trim()) throw new BatchError("The question is empty");
+    if (isCouncilRunning(batch.council!.phase)) {
+      throw new BatchError("The council is still running; ask when you have its answer", 409);
+    }
+    const targets = this.select(batch, member === "all" ? "all" : [member]).filter(
+      (item) =>
+        item.sessionId &&
+        !item.archived &&
+        FINISHED_ITEM_STATES.has(item.state) &&
+        !batch.council!.members[item.key as CouncilBackend]!.asked,
+    );
+    if (targets.length === 0) throw new BatchError(`${member} has no session free to answer`, 409);
+    for (const item of targets) this.councils.ask(batch, item, question.trim());
+    await this.saved(batch);
+    void this.pump(batch);
+    return targets.map((item) => item.key);
+  }
+
+  /** Archive a council's members; one that still runs is stopped without a result. */
+  async closeCouncil(councilId: string, caller: BatchCaller | null): Promise<Batch> {
+    const batch = this.openCouncil(councilId);
+    if (caller) this.authorize(batch, caller);
+    return this.closeBatch(batch, "the council was closed");
+  }
+
+  private openCouncil(councilId: string): Batch {
+    this.assertLoaded();
+    const batch = this.get(councilId);
+    if (!batch?.council) throw new BatchError(`No council ${councilId}`, 404);
+    if (batch.closedAt) throw new BatchError("This council is closed", 409);
+    return batch;
+  }
+
+  private async asBatchError<T>(result: Promise<T>): Promise<T> {
+    try {
+      return await result;
+    } catch (error) {
+      throw new BatchError(error instanceof Error ? error.message : String(error), 409);
+    }
   }
 
   /** After checking the pilot items' reports, let the rest of the batch start. */
@@ -412,16 +629,29 @@ export class BatchManager {
       (item) => item.sessionId && !item.archived && FINISHED_ITEM_STATES.has(item.state),
     );
     if (targets.length === 0) throw new BatchError("None of those items has finished with a session to send to");
-    for (const item of targets) {
-      item.state = "queued";
-      item.pendingMessage = message;
-      item.queuedAt = this.now();
-      delete item.decision;
-    }
+    for (const item of targets) this.queueRound(item, message);
     batch.pending = (batch.pending ?? []).filter((key) => !targets.some((item) => item.key === key));
     await this.saved(batch);
     void this.pump(batch);
     return targets.map((item) => item.key);
+  }
+
+  private queueRound(item: BatchItem, message: string): void {
+    item.state = "queued";
+    item.pendingMessage = message;
+    item.queuedAt = this.now();
+    delete item.decision;
+  }
+
+  /** Archive an item's session and queue the item for a fresh one, which gets `opening` (or its brief) first. */
+  private async startOver(batch: Batch, item: BatchItem, opening?: string): Promise<void> {
+    if (item.sessionId && !item.archived) await this.retire(batch, item, { keepUncommitted: true });
+    if (item.sessionId) {
+      this.itemsBySession.delete(item.sessionId);
+      this.nudged.delete(item.sessionId);
+    }
+    resetForRetry(item, this.now());
+    if (opening) item.pendingMessage = opening;
   }
 
   /** Start failed, blocked or cancelled items over in fresh sessions. */
@@ -430,14 +660,7 @@ export class BatchManager {
     this.authorize(batch, caller);
     const targets = this.select(batch, keys).filter((item) => ["failed", "blocked", "cancelled"].includes(item.state));
     if (targets.length === 0) throw new BatchError("None of those items is failed, blocked or cancelled");
-    for (const item of targets) {
-      if (item.sessionId && !item.archived) await this.retire(batch, item, { keepUncommitted: true });
-      if (item.sessionId) {
-        this.itemsBySession.delete(item.sessionId);
-        this.nudged.delete(item.sessionId);
-      }
-      resetForRetry(item, this.now());
-    }
+    for (const item of targets) await this.startOver(batch, item);
     batch.pending = (batch.pending ?? []).filter((key) => !targets.some((item) => item.key === key));
     await this.saved(batch);
     void this.pump(batch);
@@ -480,6 +703,14 @@ export class BatchManager {
   async close(batchId: string, caller: BatchCaller | null, reason = "closed by the owner or its leader") {
     const batch = this.openBatch(batchId);
     if (caller) this.authorize(batch, caller);
+    return this.closeBatch(batch, reason);
+  }
+
+  private async closeBatch(batch: Batch, reason: string): Promise<Batch> {
+    if (batch.council && isCouncilRunning(batch.council.phase)) {
+      batch.council.phase = "stopped";
+      batch.council.endedAt = this.now();
+    }
     for (const item of batch.items) {
       if (!FINISHED_ITEM_STATES.has(item.state)) await this.cancelItem(batch, item, reason);
       else if (!item.archived && item.sessionId) await this.retire(batch, item, { keepUncommitted: true });
@@ -495,12 +726,23 @@ export class BatchManager {
    * continues the turn), and it may have finished. An owner may now take its waiting reports,
    * unless the user or its leader interrupted it: then they wait for its next turn.
    */
-  onTurnEnded(sessionId: string, outcome: { unfinished: boolean; restart?: boolean; interrupted?: boolean }): void {
+  onTurnEnded(
+    sessionId: string,
+    outcome: {
+      unfinished: boolean;
+      restart?: boolean;
+      interrupted?: boolean;
+      /** The user or a leader stopped the turn, not Takode. */
+      byHand?: boolean;
+      durationMs?: number;
+    },
+  ): void {
     const found = this.itemOf(sessionId);
     if (found && !outcome.restart) {
       const { batch, item } = found;
       item.turnEndedAt = this.now();
       item.turnFailed = outcome.unfinished;
+      if (batch.council) this.councils.turnEnded(batch, item, outcome);
       if (FINISHED_ITEM_STATES.has(item.state) && item.state !== "cancelled" && !item.archived) {
         // Someone (the user, in the item's chat) gave a finished item more to do; it reports again.
         item.state = "running";
@@ -511,7 +753,7 @@ export class BatchManager {
       if (this.deps.afterTurnEnd) this.deps.afterTurnEnd(run);
       else setTimeout(run, 2_000);
     }
-    const owned = this.list({ ownerSessionId: sessionId });
+    const owned = [...this.list({ ownerSessionId: sessionId }), ...this.listCouncils({ askerSessionId: sessionId })];
     if (owned.length === 0) return;
     if (outcome.interrupted && !outcome.restart) {
       this.ownerHeldUntil.set(sessionId, this.now() + OWNER_INTERRUPT_HOLD_MS);
@@ -540,6 +782,10 @@ export class BatchManager {
     if (!this.nudged.has(sessionId)) {
       this.nudged.add(sessionId);
       item.sentAt = this.now();
+      if (batch.council && isCouncilRunning(batch.council.phase)) {
+        this.deps.send(sessionId, stalledMemberMessage(detail, batch.council.phase), COUNCIL_MESSAGE_SOURCE);
+        return;
+      }
       this.deps.send(
         sessionId,
         `${BATCH_MESSAGE_TAG} Your turn made no progress for 15 minutes (${detail}), so Takode stopped it. Continue your piece; if something blocks it, stop and report \`Blocked:\` with what you need.`,
@@ -552,7 +798,9 @@ export class BatchManager {
       return;
     }
     item.note = `made no progress for 15 minutes twice (${detail})`;
+    if (batch.council) this.councils.noteStuck(batch, item);
     await this.finish(batch, item, "failed", "");
+    if (batch.council) await this.flush(batch);
     await this.saved(batch);
   }
 
@@ -562,6 +810,7 @@ export class BatchManager {
     for (const batch of this.openBatches()) {
       try {
         await this.checkOwner(batch);
+        if (batch.closedAt) continue;
         for (const item of batch.items) await this.settle(batch, item);
         await this.renewSlots(batch);
         this.checkDeadline(batch);
@@ -582,7 +831,14 @@ export class BatchManager {
    * running items finish, nothing new starts and its reports wait, and the leader hears once.
    */
   private async checkOwner(batch: Batch): Promise<void> {
-    if (this.deps.sessionLive(batch.ownerSessionId)) {
+    const asked = this.deps.sessionLive(batch.ownerSessionId);
+    if (batch.council) {
+      // Nobody else waits for a council's answer; members stay a day for follow-ups, then go.
+      const over = batch.council.endedAt !== undefined && this.now() - batch.council.endedAt > COUNCIL_FOLLOW_UP_MS;
+      if (!asked || over) await this.closeBatch(batch, "the session that called the council was archived");
+      return;
+    }
+    if (asked) {
       delete batch.orphanedAt;
       return;
     }
@@ -685,6 +941,9 @@ export class BatchManager {
     item.attempt += 1;
     item.startedAt = this.now();
     delete item.note;
+    // A session made for it before it was started over was archived meanwhile; this is a new one.
+    delete item.archived;
+    delete item.transcript;
     await this.saved(batch);
     try {
       const started = await this.deps.startItemSession(batch, item);
@@ -708,8 +967,10 @@ export class BatchManager {
       delete item.turnFailed;
       // Recorded before the brief goes out: a restart never sends it twice (at worst the item
       // never got it, and fails as unanswered).
+      const opening = item.pendingMessage ?? briefText(batch, item);
+      delete item.pendingMessage;
       await this.saved(batch);
-      this.deps.send(started.sessionId, briefText(batch, item), this.ownerSource(batch));
+      this.deps.send(started.sessionId, opening, this.ownerSource(batch));
     } catch (error) {
       item.note = `could not start: ${error instanceof Error ? error.message : String(error)}`;
       await this.finish(batch, item, "failed", "");
@@ -735,21 +996,27 @@ export class BatchManager {
     if (item.state !== "running" || !item.sessionId) return;
     const sessionId = item.sessionId;
     const view = this.deps.sessionView(sessionId);
+    if (view && !view.archived) {
+      item.lastActivityAt = Math.max(item.lastActivityAt ?? 0, view.lastActivityAt);
+      if (view.pendingPermissions === 0) delete item.promptSince;
+    }
+    if (batch.council && (await this.councils.settleMember(batch, item, view))) return;
     if (!view || view.archived) {
       item.note = "its session ended";
       await this.finish(batch, item, "failed", "");
       return;
     }
-    item.lastActivityAt = Math.max(item.lastActivityAt ?? 0, view.lastActivityAt);
     if (view.pendingPermissions > 0) {
       await this.settlePrompt(batch, item, view);
       return;
     }
-    delete item.promptSince;
     if (view.generating) {
       this.processGoneSince.delete(sessionId);
       return;
     }
+    // Its latest message still has to reach the process (a resumed one may first end a turn of its own).
+    const sinceTurn = this.now() - (item.turnEndedAt ?? 0);
+    if (view.queuedInput && view.processRunning && !item.turnFailed && sinceTurn < ITEM_START_TIMEOUT_MS) return;
     // Finished means its latest turn ended after its latest message, and nothing will resume it.
     const answered = (item.turnEndedAt ?? 0) >= (item.sentAt ?? item.startedAt ?? 0);
     if (!answered) {
@@ -797,7 +1064,15 @@ export class BatchManager {
       const answerable = view.promptTool === "AskUserQuestion" || view.promptTool === "ExitPlanMode";
       const how = answerable
         ? `See it with \`takode pending ${ref}\` and answer with \`takode answer ${ref} ...\`; anything that needs the user's approval goes to the user first.`
-        : `Tool permissions are the user's to grant: ask the user to approve or deny it in [#${ref}](session:${ref})'s chat, or stop the item with \`takode batch cancel ${batch.id} ${item.key}\`.`;
+        : `Tool permissions are the user's to grant: ask the user to approve or deny it in [#${ref}](session:${ref})'s chat, or stop the item with \`${batch.council ? `takode council close ${batch.id}` : `takode batch cancel ${batch.id} ${item.key}`}\`.`;
+      if (batch.council) {
+        const member = this.itemLabel(item);
+        this.sendOwner(
+          batch,
+          `${COUNCIL_MESSAGE_TAG} ${batch.name}: ${member} waits for an answer to a prompt${what}. ${how} Unanswered in ${Math.round(ITEM_PROMPT_WAIT_MS / 60_000)} minutes, it counts as stuck.`,
+        );
+        return;
+      }
       if (leader) {
         this.deps.send(
           leader,
@@ -816,16 +1091,21 @@ export class BatchManager {
     await this.deps.interrupt(item.sessionId!).catch(() => undefined);
     item.note = `nobody answered its prompt${what} in ${Math.round(ITEM_PROMPT_WAIT_MS / 60_000)} minutes`;
     delete item.promptSince;
+    if (batch.council) this.councils.noteStuck(batch, item);
     await this.finish(batch, item, "failed", "");
   }
 
   private async finish(batch: Batch, item: BatchItem, state: "done" | "blocked" | "failed", report: string) {
+    // A council may give the item a fresh session while this still waits.
+    const sessionId = item.sessionId;
     item.state = state;
     item.endedAt = this.now();
     item.report = report.slice(0, MAX_REPORT_CHARS);
     await this.recordCheckout(batch, item);
     await this.releaseSlot(batch, item);
-    if (item.sessionId) await this.deps.stopSession?.(item.sessionId).catch(() => undefined);
+    // A member's timers would go on waking it after its round, and its remarks are nobody's answer.
+    if (sessionId && batch.council) await this.deps.cancelTimers?.(sessionId).catch(() => undefined);
+    if (sessionId) await this.deps.stopSession?.(sessionId).catch(() => undefined);
     batch.pending = [...new Set([...(batch.pending ?? []), item.key])];
   }
 
@@ -867,6 +1147,10 @@ export class BatchManager {
     item.transcript ??= await this.deps
       .preserveTranscript(item.sessionId, `${batch.id}/${item.key}-${item.attempt}`)
       .catch(() => undefined);
+    if (batch.council) {
+      await this.archiveItem(batch, item, await this.councils.archiveNote(batch, item), COUNCIL_MESSAGE_SOURCE);
+      return;
+    }
     const summary = [
       `${BATCH_MESSAGE_TAG} Item ${item.key} of batch ${batch.name} (${item.state}${item.decision ? `, ${item.decision}` : ""}).`,
       "Takode kept only its brief and its final report when it archived this session.",
@@ -877,8 +1161,17 @@ export class BatchManager {
     ]
       .filter(Boolean)
       .join(" ");
+    await this.archiveItem(batch, item, summary);
+  }
+
+  private async archiveItem(
+    batch: Batch,
+    item: BatchItem,
+    summary: string,
+    source?: { sessionId: string; sessionLabel?: string },
+  ): Promise<void> {
     try {
-      await this.deps.retireSession(item.sessionId, summary);
+      await this.deps.retireSession(item.sessionId!, summary, source);
       item.archived = true;
     } catch (error) {
       console.error(`[batches] Could not archive item ${item.key} of ${batch.id}:`, error);
@@ -893,6 +1186,7 @@ export class BatchManager {
    * passed, except Blocked ones, which need the owner now.
    */
   private async flush(batch: Batch): Promise<void> {
+    if (batch.council) return this.councils.advance(batch);
     const pending = (batch.pending ?? [])
       .map((key) => batch.items.find((item) => item.key === key))
       .filter((item): item is BatchItem => !!item);
@@ -902,12 +1196,16 @@ export class BatchManager {
     // Pilot reports come as soon as the pilot is done: the rest wait for the owner's release.
     const holdBack = batch.wake === "done" && !allFinished && !batch.deadlineSent && !this.pilotDone(batch);
     const due = holdBack ? pending.filter((item) => item.state === "blocked") : pending;
-    if (due.length === 0 || batch.orphanedAt) return;
-    if (this.deps.sessionView(batch.ownerSessionId)?.generating) return;
-    const heldUntil = this.ownerHeldUntil.get(batch.ownerSessionId);
-    if (heldUntil !== undefined && this.now() < heldUntil) return;
+    if (due.length === 0 || batch.orphanedAt || !this.ownerCanHear(batch)) return;
     this.sendOwner(batch, this.reportMessage(batch, due, allFinished));
     batch.pending = (batch.pending ?? []).filter((key) => !due.some((item) => item.key === key));
+  }
+
+  /** The owner is idle, and the user or its leader did not just interrupt it. */
+  private ownerCanHear(batch: Batch): boolean {
+    if (this.deps.sessionView(batch.ownerSessionId)?.generating) return false;
+    const heldUntil = this.ownerHeldUntil.get(batch.ownerSessionId);
+    return heldUntil === undefined || this.now() >= heldUntil;
   }
 
   private checkDeadline(batch: Batch): void {
@@ -978,7 +1276,7 @@ export class BatchManager {
     this.deps.send(
       batch.ownerSessionId,
       text,
-      { ...BATCH_MESSAGE_SOURCE, sessionLabel: `Batch ${batch.name}` },
+      batch.council ? COUNCIL_MESSAGE_SOURCE : { ...BATCH_MESSAGE_SOURCE, sessionLabel: `Batch ${batch.name}` },
       batch.questId,
     );
   }
@@ -1010,7 +1308,7 @@ export class BatchManager {
     }
     // Items the quest's owners added themselves count, in their own batches and in their leader's.
     const used = this.batches
-      .filter((batch) => batch.questId === questId)
+      .filter((batch) => batch.questId === questId && !batch.council)
       .flatMap((batch) =>
         batch.items.filter((item) => (item.addedBy ?? batch.createdBy) !== budget.leaderSessionId),
       ).length;
@@ -1038,6 +1336,7 @@ export class BatchManager {
     this.assertLoaded();
     const batch =
       this.get(batchId) ?? this.batches.find((candidate) => !candidate.closedAt && candidate.name === batchId);
+    if (batch?.council) throw new BatchError(`${batchId} is an AI council; use \`takode council\``, 409);
     if (!batch) throw new BatchError(`No batch ${batchId}`, 404);
     if (batch.closedAt) throw new BatchError(`Batch ${batch.name} is closed`, 409);
     return batch;
@@ -1107,7 +1406,10 @@ export class BatchManager {
   /** Briefs and follow-ups reach items as messages from their owner. */
   private ownerSource(batch: Batch) {
     const num = this.deps.sessionNum(batch.ownerSessionId);
-    return { sessionId: batch.ownerSessionId, sessionLabel: `${num != null ? `#${num} ` : ""}(batch ${batch.name})` };
+    return {
+      sessionId: batch.ownerSessionId,
+      sessionLabel: `${num != null ? `#${num} ` : ""}(${batch.council ? "AI council" : "batch"} ${batch.name})`,
+    };
   }
 
   private batchOfHolder(holder: string): Batch | undefined {
