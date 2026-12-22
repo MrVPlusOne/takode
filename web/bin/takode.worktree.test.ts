@@ -36,7 +36,6 @@ describe("takode worktree", () => {
       machine: "devbox",
       path: "/fixture/aux",
       branch: "feature",
-      baseBranch: "integration",
       retention: "temporary",
       cleanupStatus: null,
       cleanupReason: null,
@@ -61,6 +60,7 @@ describe("takode worktree", () => {
     await once(server, "listening");
     try {
       const port = (server.address() as AddressInfo).port;
+      // Sessions still following the old instructions pass --base; it is accepted and no longer sent.
       const registered = await run(
         ["worktree", "register", "/fixture/aux", "--retention", "temporary", "--base", "integration"],
         port,
@@ -70,7 +70,7 @@ describe("takode worktree", () => {
       expect(registered.stdout).toContain("preserved");
       expect(requests).toContainEqual({
         path: "/api/sessions/worker/worktrees",
-        body: { path: "/fixture/aux", retention: "temporary", baseBranch: "integration" },
+        body: { path: "/fixture/aux", retention: "temporary" },
       });
       // A checkout on another machine keeps its path as given, since this machine's folder means nothing there.
       const remote = await run(
