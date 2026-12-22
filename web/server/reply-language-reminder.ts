@@ -15,11 +15,12 @@ import { isActualHumanUserMessage } from "./user-message-classification.js";
  *
  * At each completed turn, Takode compares the script of the visible text the user reads with the
  * script of the user's own latest words, thread by thread: a user may write English in one of a
- * leader's threads and Chinese in another. On a mismatch it keeps a reminder that rides along with
- * the session's next input (it never starts a turn of its own) and shows in the thread that drifted.
- * At most one reminder about a thread goes out per user message unless the session wrote in the
- * user's language there since the last one, so a session that follows an explicit request for
- * another language is not nagged.
+ * leader's threads and Chinese in another. Only words each of them wrote count: not quotes, code or
+ * link labels, such as the English commit titles under a Chinese sentence. On a mismatch it keeps a
+ * reminder that rides along with the session's next input (it never starts a turn of its own) and
+ * shows in the thread that drifted. At most one reminder about a thread goes out per user message
+ * unless the session wrote in the user's language there since the last one, so a session that
+ * follows an explicit request for another language is not nagged.
  */
 
 export interface PendingReplyLanguageReminder {
@@ -45,14 +46,16 @@ const MIN_REPLY_UNITS = 12;
 const USER_LANGUAGE_SHARE = 0.25;
 /** How many of the user's latest messages decide their language. */
 const USER_MESSAGES_COUNTED = 3;
+/** How far behind the user's latest message anywhere their words in a thread still show their language there. */
+const THREAD_WORDS_FRESH_MS = 24 * 60 * 60_000;
 
 /**
  * Check the visible text of the turn that just completed and keep or clear the reminder for the
  * next input. `checkTurn` says whether this turn's text was written for the user: every turn of a
  * leader, whose commentary and answers the user reads, and other sessions' turns started by the user.
  *
- * Each thread the turn wrote to is judged against the user's words in that thread, or their latest
- * words anywhere when they wrote too little there to tell (a thread the session opened itself).
+ * Each thread the turn wrote to is judged against the language the user writes there now (see
+ * `currentLanguage`), and a reply in another language the user has been writing is left alone.
  */
 export function checkReplyLanguage(session: ReplyLanguageSession, options: { checkTurn: boolean }): void {
   if (!options.checkTurn) return;
@@ -63,18 +66,23 @@ export function checkReplyLanguage(session: ReplyLanguageSession, options: { che
     : null;
   let pendingThreadFollowed = false;
   let drift: PendingReplyLanguageReminder | null = null;
+  // A message the user sent while the turn ran belongs to it when the turn took it up.
+  const lastTurnMessage = Math.max(turnStart, ...(session.userMessageIdsThisTurn ?? []));
+  const anywhere = latestUserMessages(session, lastTurnMessage, () => true);
   for (const [thread, texts] of textsByThread(visibleTexts(history, turnStart, history.length))) {
-    const userLanguage = latestUserLanguage(session, turnStart, thread);
     const reply = measureLanguages(texts.map((text) => text.text).join("\n"));
-    if (!userLanguage || reply.total < MIN_REPLY_UNITS) continue;
-    if (!differsFrom(reply, userLanguage)) {
+    if (reply.total < MIN_REPLY_UNITS) continue;
+    const inThread = latestUserMessages(session, lastTurnMessage, (entry) => leaderMessageThreadKey(entry) === thread);
+    const userLanguage = currentLanguage(inThread, anywhere);
+    if (!userLanguage) continue;
+    if (!differsFrom(reply, userLanguage) || alsoWritten(reply, inThread, anywhere)) {
       if (thread === pendingThread) pendingThreadFollowed = true;
       continue;
     }
     if (alreadyReminded(history, thread, userLanguage)) continue;
     const quoted = texts.findLast((text) => measureLanguages(text.text).dominant !== userLanguage) ?? texts.at(-1)!;
     drift = {
-      content: formatReplyLanguageReminder(userLanguage, reply.dominant!, quoted.text),
+      content: formatReplyLanguageReminder(userLanguage, reply.dominant!, quoted.quote),
       ...(quoted.threadKey ? { threadKey: quoted.threadKey } : {}),
       ...(quoted.questId ? { questId: quoted.questId } : {}),
     };
@@ -176,41 +184,68 @@ function firstTurnIndex(session: ReplyLanguageSession): number {
   return ids.length > 0 ? Math.min(...ids) : Math.max(0, session.messageHistory.length - 1);
 }
 
-/**
- * The language of the user's own words in their latest messages in `thread` up to `end`, or in
- * their latest messages anywhere when they wrote too little in that thread to tell. Several
- * messages count together, so a short English aside doesn't flip it. People who mix languages put
- * English words into their own language rather than the reverse, so a language other than English
- * that makes up a good share of their words is theirs.
- */
-function latestUserLanguage(session: ReplyLanguageSession, end: number, thread: string): string | null {
-  return (
-    userLanguageOf(session, end, (entry) => leaderMessageThreadKey(entry) === thread) ??
-    userLanguageOf(session, end, () => true)
-  );
-}
+/** How the languages of one of the user's messages measure, and when they sent it. */
+type UserMessage = LanguageMeasure & { timestamp: number };
 
-function userLanguageOf(
+/** The user's latest messages up to `end` that `include` accepts and hold words of their own, newest first. */
+function latestUserMessages(
   session: ReplyLanguageSession,
   end: number,
   include: (entry: Extract<BrowserIncomingMessage, { type: "user_message" }>) => boolean,
-): string | null {
-  const units = new Map<string, number>();
-  let total = 0;
-  let counted = 0;
-  for (let index = end; index >= 0 && counted < USER_MESSAGES_COUNTED; index--) {
+): UserMessage[] {
+  const messages: UserMessage[] = [];
+  for (let index = end; index >= 0 && messages.length < USER_MESSAGES_COUNTED; index--) {
     const entry = session.messageHistory[index];
     if (!entry || !isActualHumanUserMessage(entry) || !include(entry)) continue;
     const measure = measureLanguages(userOwnWords(entry, session.notifications ?? []));
-    if (measure.total === 0) continue;
-    counted++;
-    total += measure.total;
-    for (const [language, amount] of measure.units) units.set(language, (units.get(language) ?? 0) + amount);
+    if (measure.total > 0) messages.push({ ...measure, timestamp: entry.timestamp });
+  }
+  return messages;
+}
+
+/**
+ * The language these messages are in, or null when they hold too few words to tell. They count
+ * together, so a short English aside doesn't flip it. People who mix languages put English words
+ * into their own language rather than the reverse, so a language other than English that makes up
+ * a good share of their words is theirs.
+ */
+function languageOf(messages: LanguageMeasure[]): string | null {
+  const units = new Map<string, number>();
+  let total = 0;
+  for (const message of messages) {
+    total += message.total;
+    for (const [language, amount] of message.units) units.set(language, (units.get(language) ?? 0) + amount);
   }
   if (total < MIN_USER_UNITS) return null;
   const ranked = [...units].sort((a, b) => b[1] - a[1]);
   const ownLanguage = ranked.find(([language]) => language !== "English");
   return ownLanguage && ownLanguage[1] >= total * USER_LANGUAGE_SHARE ? ownLanguage[0] : ranked[0]![0];
+}
+
+/**
+ * The language the user writes in now for a thread: that of their words there, or of their latest
+ * words anywhere when they wrote too little there, or nothing for a day while writing elsewhere (a
+ * leader's Main may last have had a message from them weeks ago).
+ */
+function currentLanguage(inThread: UserMessage[], anywhere: UserMessage[]): string | null {
+  const latest = anywhere[0]?.timestamp ?? 0;
+  const recent = inThread.filter((message) => message.timestamp >= latest - THREAD_WORDS_FRESH_MS);
+  return languageOf(recent) ?? languageOf(anywhere);
+}
+
+/**
+ * Whether the user has also been writing the reply's language, though it isn't the one expected of
+ * them: it is what they last wrote in this thread, however long ago, or it isn't English and one of
+ * their latest messages is in it. Models drift into English, not out of it, so for a user who
+ * switches between English and another language, a reply in the other one is no drift.
+ */
+function alsoWritten(reply: LanguageMeasure, inThread: UserMessage[], anywhere: UserMessage[]): boolean {
+  const last = languageOf(inThread);
+  if (last && !differsFrom(reply, last)) return true;
+  return (
+    reply.dominant !== "English" &&
+    [...inThread, ...anywhere].some((message) => languageOf([message]) === reply.dominant)
+  );
 }
 
 /**
@@ -237,11 +272,7 @@ function userOwnWords(
       .join("\n");
   }
   const comments = (entry.annotations ?? []).map((annotation) => annotation.comment);
-  return stripNonProse([content, ...comments].join("\n"))
-    .split("\n")
-    .filter((line) => !line.trimStart().startsWith(">"))
-    .join("\n")
-    .replaceAll("[transcribed]", "");
+  return stripNonProse([content, ...comments].join("\n")).replaceAll("[transcribed]", "");
 }
 
 function normalizeAnswer(answer: string): string {
@@ -262,14 +293,17 @@ function needsInputAnswers(content: string): string[] {
 }
 
 interface VisibleText {
+  /** The words the session wrote itself, which its language is measured by. */
   text: string;
+  /** The same text with its links' labels, for quoting it back readably. */
+  quote: string;
   /** The thread it was written in (see `leaderMessageThreadKey`); Main for sessions without threads. */
   thread: string;
   threadKey?: string;
   questId?: string;
 }
 
-/** The prose of top-level assistant text in history[start, end): no code, drafts, visuals, links or markers. */
+/** The prose of top-level assistant text in history[start, end): no code, drafts, visuals, quotes, links or markers. */
 function visibleTexts(history: readonly BrowserIncomingMessage[], start: number, end: number): VisibleText[] {
   const texts: VisibleText[] = [];
   for (let index = start; index < end; index++) {
@@ -282,6 +316,7 @@ function visibleTexts(history: readonly BrowserIncomingMessage[], start: number,
     if (!prose.trim()) continue;
     texts.push({
       text: prose,
+      quote: stripNonProse(text.replace(MARKDOWN_LINK, "$1")),
       thread: leaderMessageThreadKey(entry),
       ...(entry.threadKey ? { threadKey: entry.threadKey } : {}),
       ...(entry.questId ? { questId: entry.questId } : {}),
@@ -296,13 +331,18 @@ function textsByThread(texts: VisibleText[]): Map<string, VisibleText[]> {
   return byThread;
 }
 
+/** A Markdown link or image. Its label names something, often in that thing's own words: a commit or quest title. */
+const MARKDOWN_LINK = /!?\[((?:[^[\]\n]|\[[^[\]\n]*\])*)\]\((?:<[^>\n]*>|[^)\s]*)\)/g;
+
+/** The words the writer wrote as prose: no code, quoted lines, links with their labels, or Takode's markers. */
 function stripNonProse(text: string): string {
   return text
     .replace(/^(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^\1[^\n]*$|(?![\s\S]))/gm, "")
     .replace(/`[^`\n]*`/g, "")
     .replace(/\{\[\(.*?\)\]\}/g, "")
     .replace(/^\[thread:[^\]\n]*\]/gm, "")
-    .replace(/\]\([^)\s]*\)/g, "]")
+    .replace(/^[ \t]*>.*$/gm, "")
+    .replace(MARKDOWN_LINK, "")
     .replace(/\b(?:https?|file|quest|session|todo|artifact):\S+/g, "");
 }
 

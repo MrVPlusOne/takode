@@ -158,6 +158,49 @@ describe("checkReplyLanguage", () => {
     expect(session.pendingReplyLanguageReminder ?? null).toBeNull();
   });
 
+  it("doesn't take the English titles of the commits, reports or passages a Chinese reply names as English prose", () => {
+    // Real landing notices: one Chinese sentence, then links whose labels are English commit titles
+    // (some with brackets), which made up most of the words.
+    const links = [
+      "- [fix(batches): don't fail an item whose backend is still starting when the running state is reverted](quest:q-7:delivery:d1:commit:abc)",
+      "- [fix(attention): show a To read row's newest result age [and its order]](quest:q-7:delivery:d1:commit:def)",
+      "- [How the landing queue decides which change to blame](<artifact:a1#What it does now>)",
+    ].join("\n");
+    const notice = sessionWith(
+      [human("合入了告诉我一声"), herdEvent()],
+      [assistant(`正式环境检查里修的几处已经合入，下次重启后生效：\n${links}`)],
+    );
+    checkReplyLanguage(notice, { checkTurn: true });
+    expect(notice.pendingReplyLanguageReminder ?? null).toBeNull();
+
+    const quoting = sessionWith(
+      [human("他说了什么？")],
+      [assistant(`他的回复在下面，大意是同意这个方案：\n\n> ${ENGLISH}`)],
+    );
+    checkReplyLanguage(quoting, { checkTurn: true });
+    expect(quoting.pendingReplyLanguageReminder ?? null).toBeNull();
+  });
+
+  it("still reminds about English prose around links, quoting it with the links' labels", () => {
+    const session = sessionWith(
+      [human("合入了告诉我一声"), herdEvent()],
+      [assistant(`The fix in [q-7](quest:q-7) has landed. ${ENGLISH}`)],
+    );
+    checkReplyLanguage(session, { checkTurn: true });
+    expect(session.pendingReplyLanguageReminder?.content).toContain("> The fix in q-7 has landed.");
+  });
+
+  it("counts a message the user sent while the turn ran, once the turn took it up", () => {
+    // A herd event opened the turn; the user's Chinese message joined it and is what it answers.
+    const session = sessionWith(
+      [human("Please send me the numbers for the last three runs when they are ready."), herdEvent()],
+      [human("这几个数字用中文给我解释一下"), assistant(CHINESE)],
+    );
+    session.userMessageIdsThisTurn = [1, 2];
+    checkReplyLanguage(session, { checkTurn: true });
+    expect(session.pendingReplyLanguageReminder ?? null).toBeNull();
+  });
+
   it("does not repeat a reminder the session didn't follow until the user writes again", () => {
     // After a reminder the session kept writing English (for example because the user asked for
     // English): no second reminder until the user's next message.
@@ -218,6 +261,45 @@ describe("checkReplyLanguage across a leader's threads", () => {
     );
     checkReplyLanguage(session, { checkTurn: true });
     expect(session.pendingReplyLanguageReminder).toMatchObject({ threadKey: "q-9", questId: "q-9" });
+  });
+
+  it("doesn't hold a thread to what the user wrote there long ago when they write another language now", () => {
+    // A leader's Main last had a message from the user weeks ago, in English; they write Chinese in
+    // its quest threads. Chinese in Main is right, and English there is a drift like anywhere else.
+    const DAY = 24 * 60 * 60_000;
+    const before = [
+      human("Yes, file it. I think the rules you just proposed make sense to me.", { timestamp: DAY }),
+      human("这个结果什么时候能出来？", { threadKey: "q-7", questId: "q-7", timestamp: 20 * DAY }),
+      herdEvent(),
+    ];
+    const chinese = sessionWith(before, [assistant(CHINESE, "main")]);
+    checkReplyLanguage(chinese, { checkTurn: true });
+    expect(chinese.pendingReplyLanguageReminder ?? null).toBeNull();
+
+    // The same the other way round: English in Main drifts from the Chinese they write now.
+    const wasChinese = [
+      human("好，就按这个规则来", { timestamp: DAY }),
+      human("这个结果什么时候能出来？", { threadKey: "q-7", questId: "q-7", timestamp: 20 * DAY }),
+      herdEvent(),
+    ];
+    const english = sessionWith(wasChinese, [assistant(ENGLISH, "main")]);
+    checkReplyLanguage(english, { checkTurn: true });
+    expect(english.pendingReplyLanguageReminder?.content).toContain("writes to you in Chinese");
+  });
+
+  it("never asks for English from a session writing another language the user has also just written", () => {
+    // The user mixes: a long English message, then a Chinese one, whose words are fewer.
+    const inThread = sessionWith(
+      [human(`${ENGLISH} ${ENGLISH}`), human("ok 我重启了，你看看你现在是什么模型呢")],
+      [assistant(CHINESE)],
+    );
+    checkReplyLanguage(inThread, { checkTurn: true });
+    expect(inThread.pendingReplyLanguageReminder ?? null).toBeNull();
+
+    // A user who writes only English still gets a reminder sent about Chinese replies.
+    const englishOnly = sessionWith([human(ENGLISH), herdEvent()], [assistant(CHINESE)]);
+    checkReplyLanguage(englishOnly, { checkTurn: true });
+    expect(englishOnly.pendingReplyLanguageReminder?.content).toContain("writes to you in English");
   });
 
   it("keeps a waiting reminder about one thread when the session writes the user's language in another", () => {
