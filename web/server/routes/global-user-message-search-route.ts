@@ -15,7 +15,7 @@ export interface GlobalUserMessageSearchRouteDeps {
 
 /**
  * Search the user's own messages in every session (`q`, `limit`, `offset`, optional
- * `sessionSpaceId`). Sessions archived before this server started are read from the activity
+ * `sessionSpaceId`, or `sessionId` for one session alone). Sessions archived before this server started are read from the activity
  * records saved when they were archived, each read from disk once.
  */
 export function registerGlobalUserMessageSearchRoute(api: Hono, deps: GlobalUserMessageSearchRouteDeps): void {
@@ -36,12 +36,14 @@ export function registerGlobalUserMessageSearchRoute(api: Hono, deps: GlobalUser
   api.get("/sessions/user-message-search", async (c) => {
     const startedAt = Date.now();
     const spaceFilter = c.req.query("sessionSpaceId") || undefined;
+    const only = c.req.query("sessionId") || undefined;
     const assignments = spaceFilter
       ? (await treeGroupStore.getState().catch(() => ({ assignments: {} as Record<string, string> }))).assignments
       : {};
     const names = sessionNames.getAllNames();
     const found = await Promise.all(
       launcher.listSessions().map(async (session): Promise<UserMessageSearchSource | null> => {
+        if (only && session.sessionId !== only) return null;
         const bridgeSession = wsBridge.getSession(session.sessionId);
         const state = bridgeSession?.state;
         if (!bridgeSession || session.hidden === true || state?.hidden === true) return null;

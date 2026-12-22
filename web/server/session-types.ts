@@ -1564,6 +1564,7 @@ export interface SessionState extends BackendSessionState {
   /**
    * When the user last viewed each of a leader's threads (a chat showing it stayed focused for a
    * moment), by thread key: it orders the Threads view with the user's other dealings with a thread.
+   * A session without threads keeps its one view as `main`. Recently viewed lists them all.
    * The newest `MAX_THREAD_VIEWS` (`routes/session-thread-viewed-route.ts`) are kept.
    */
   threadViewedAt?: Record<string, number>;

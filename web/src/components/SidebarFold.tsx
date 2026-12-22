@@ -92,7 +92,7 @@ export function useSidebarDropDown(enabled: boolean): SidebarDropDown {
 
   // Menus and the Recently viewed list open in their own layer; pressing them keeps the panel down.
   useOutsidePress(
-    [panelRef, stripRef, "[data-context-menu]", "[data-testid='navigation-history-panel']"],
+    [panelRef, stripRef, "[data-context-menu]", "[data-testid='recently-viewed']"],
     () => setOpen(false),
     enabled && open,
   );

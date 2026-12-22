@@ -10,7 +10,8 @@ import { ThreadRowButton } from "../sidebar-threads/ThreadsList.js";
 import type { ThreadRow } from "../sidebar-threads/SidebarThreadsMode.js";
 import type { RecentSessionNode } from "../../utils/recent-sessions.js";
 import { MessageBubble } from "../MessageBubble.js";
-import { NavigationButtons, NavigationHistoryPanel } from "../NavigationButtons.js";
+import { NavigationButtons } from "../NavigationButtons.js";
+import { SearchBoxButton } from "../SearchBoxButton.js";
 import { SidebarLockToggle } from "../SidebarFold.js";
 import { SidebarTitleRow } from "../SidebarTitleRow.js";
 import { SidebarGlobalSearch } from "../SidebarGlobalSearch.js";
@@ -220,14 +221,6 @@ const URGENT_ANSWER: ChatMessage = {
     threadAnswer: { version: 2, answerUserMessageIds: ["u1"], observedHistoryLength: 1, urgent: true },
   },
 };
-
-const VIEWED_TABS = [
-  { sessionId: "playground-attention-leader", threadKey: "q-2428", viewedAt: NOW - 10_000 },
-  { sessionId: "playground-attention-leader", threadKey: "main", viewedAt: NOW - 3 * 60_000 },
-  { sessionId: "playground-attention-worker", threadKey: null, viewedAt: NOW - 9 * 60_000 },
-  { sessionId: "playground-attention-leader", threadKey: "q-2416", viewedAt: NOW - 40 * 60_000 },
-  { sessionId: "playground-attention-other", threadKey: null, viewedAt: NOW - 2 * 3_600_000 },
-];
 
 /**
  * A thread that is both unread and the user's turn (q-3518's roadmap report, marked by the assistant
@@ -477,7 +470,7 @@ export function PlaygroundNextAttentionSection() {
     <PlaygroundSectionGroup groupId="overview">
       <Section
         title="Attention List, Phone Top Bar and Desktop Navigation"
-        description="What needs the user across sessions is one list, the sessions panel's Threads view: every thread something waits on the user in first (one row per thread, in the attention order and, with the Assistant Order setting, its three sections with each row's reason and a Later button), a quiet folded Set aside line for muted and snoozed threads, then a line and every other thread. A count opens that same list as a card under it, alone: beside ≡ while the desktop panel is closed or folded, in the panel's view row while it shows Spaces or Recent, at the top bar's right on phones, and nowhere while the docked panel already shows Threads. The count is the bell and one number in one colour: while a question waits it counts the threads with a question (amber), otherwise every waiting thread (red when an urgent answer leads, blue for results, plain for Your turn only); with only muted or snoozed things it is a quiet bell. A row opens its thread at what waits there; with two questions in one thread its count opens the second. Right-click or long-press a row for the actions of what waits there (Mute, Cancel snooze, Acknowledge, Stop tracking, Dismiss a Your turn), then Not now (or Bring back from Later), then the thread's own. The Next Item Across Sessions shortcut walks the same order. Each session's Next chip keeps its own list of that session (below). On desktop the sidebar header carries Back and Forward, which walk browser history and fade when there is no step, and Recently viewed, which lists the sessions and leader tabs viewed in this browser, newest first."
+        description="What needs the user across sessions is one list, the sessions panel's Threads view: every thread something waits on the user in first (one row per thread, in the attention order and, with the Assistant Order setting, its three sections with each row's reason and a Later button), a quiet folded Set aside line for muted and snoozed threads, then a line and every other thread. A count opens that same list as a card under it, alone: beside ≡ while the desktop panel is closed or folded, in the panel's view row while it shows Spaces or Recent, at the top bar's right on phones, and nowhere while the docked panel already shows Threads. The count is the bell and one number in one colour: while a question waits it counts the threads with a question (amber), otherwise every waiting thread (red when an urgent answer leads, blue for results, plain for Your turn only); with only muted or snoozed things it is a quiet bell. A row opens its thread at what waits there; with two questions in one thread its count opens the second. Right-click or long-press a row for the actions of what waits there (Mute, Cancel snooze, Acknowledge, Stop tracking, Dismiss a Your turn), then Not now (or Bring back from Later), then the thread's own. The Next Item Across Sessions shortcut walks the same order. Each session's Next chip keeps its own list of that session (below). On desktop the sidebar header carries Back and Forward, which walk browser history and fade when there is no step, and Recently viewed, which lists the threads and sessions viewed last on any device, newest first; a phone has it at the left of the Next chip."
       >
         <div className="grid gap-4" data-testid="playground-next-attention">
           <Card label="Attention count (the bell and one number in one colour: amber counts threads with a question, red leads with an urgent answer, blue counts every waiting thread, plain for Your turn only; the bell alone when only muted or snoozed things remain). Joined to ≡ on desktop, on its own in the panel's view row, and the phone's larger square">
@@ -558,22 +551,30 @@ export function PlaygroundNextAttentionSection() {
               <PhoneTopBar />
             </div>
           </Card>
-          <Card label="Desktop sidebar header: back, forward and Recently viewed (newest first, the tab on screen marked Current)">
+          <Card label="Desktop sidebar header: back, forward and Recently viewed; and the list's rows, each with when you last viewed it (on a phone its clock is at the left of the Next chip)">
             <div className="max-w-sm space-y-3">
               <div className="flex justify-end">
                 <NavigationButtons />
               </div>
-              <NavigationHistoryPanel
-                inline
-                onClose={() => {}}
-                entriesOverride={VIEWED_TABS}
-                sessionsOverride={SESSIONS}
-                threadsOverride={{
-                  titleFor: (_sessionId, threadKey) => QUEST_TITLES[threadKey],
-                  hasThreadTabs: (sessionId) => sessionId === "playground-attention-leader",
-                }}
-              />
+              <div className="space-y-0.5 rounded-xl border border-cc-border bg-cc-sidebar p-1.5">
+                {THREAD_ROWS.map(({ row }, index) => (
+                  <ThreadRowButton
+                    key={row.key}
+                    row={row}
+                    waiting={row.group !== "idle"}
+                    viewedAt={NOW - (index * 40 + 3) * 60_000}
+                    current={false}
+                    onOpen={() => {}}
+                    onOpenMenu={() => {}}
+                    onHoverStart={() => {}}
+                    onHoverEnd={() => {}}
+                  />
+                ))}
+              </div>
             </div>
+          </Card>
+          <Card label="The search box on a leader's Home">
+            <SearchBoxButton label="Search this leader…" tall onClick={() => {}} testId="playground-home-search" />
           </Card>
           <Card label="Sessions panel global search (desktop and phone), with the desktop lock that folds the panel">
             <div className="flex w-[228px] items-center gap-2">

@@ -438,7 +438,7 @@ const BACK_STEP_KEY = "takodeThreadsDropdown";
  * page. Returns how to leave for a pick: the step is removed first and the pick's navigation runs
  * once it is gone, so no dead back step is left behind. Without a step (desktop) a pick just runs.
  */
-function useBackStep(active: boolean, onBack: () => void): (then: () => void) => void {
+export function useBackStep(active: boolean, onBack: () => void): (then: () => void) => void {
   const onBackRef = useRef(onBack);
   onBackRef.current = onBack;
   const step = useRef<{ token: string; then: (() => void) | null } | null>(null);

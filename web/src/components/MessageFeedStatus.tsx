@@ -7,6 +7,7 @@ import type { ActiveTurnRoute, SdkSessionInfo, SessionState } from "../types.js"
 import { ActivityDot } from "./LoadingIndicators.js";
 import { NotificationChip } from "./NotificationChip.js";
 import { useSecondaryFeed } from "./secondary-feed.js";
+import { RecentlyViewedChip } from "./RecentlyViewed.js";
 import { WaitingChip } from "./WaitingChip.js";
 import { useComposerOverlayLift } from "./ComposerFeedLayout.js";
 import { formatElapsed, formatTokens } from "./message-feed-utils.js";
@@ -680,6 +681,7 @@ export function FeedStatusPill({
           <WaitingChip sessionId={sessionId} leaderThreadKey={isLeaderSession ? currentThreadKey : undefined} />
         )}
         {/* The session's Next chip, at the feed's lower right on phones and desktop alike. */}
+        {!secondary && <RecentlyViewedChip />}
         {!secondary && <NotificationChip sessionId={sessionId} />}
       </div>
     </>

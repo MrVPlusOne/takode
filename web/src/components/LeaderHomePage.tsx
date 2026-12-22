@@ -6,12 +6,15 @@ import { useStore } from "../store.js";
 import { rememberThreads } from "../utils/leader-threads.js";
 import type { RecentSessionNode } from "../utils/recent-sessions.js";
 import { navigateToSessionThread } from "../utils/routing.js";
+import { openUniversalSearch } from "../utils/universal-search.js";
 import { resolveSessionNavigation } from "../utils/session-navigation-resolver.js";
 import { ALL_THREADS_KEY, MAIN_THREAD_KEY } from "../utils/thread-projection.js";
 import { Composer } from "./Composer.js";
 import { useComposerOverlayLift, useComposerScrollSpace } from "./ComposerFeedLayout.js";
 import { SessionChangesChip } from "./DiffChip.js";
 import { NotificationChip } from "./NotificationChip.js";
+import { RecentlyViewedChip } from "./RecentlyViewed.js";
+import { SearchBoxButton } from "./SearchBoxButton.js";
 import { threadNameFromMessage } from "./side-column/thread-names.js";
 import { useThreadsModeData } from "./sidebar-threads/SidebarThreadsMode.js";
 import { ThreadsList } from "./sidebar-threads/ThreadsList.js";
@@ -39,6 +42,17 @@ export function LeaderHomePage({ leaderId, onMoveToSide }: { leaderId: string; o
             className="mx-auto w-full max-w-3xl px-1 pb-14 pt-2 @xl:px-6 @xl:pt-4 @5xl:max-w-4xl @6xl:max-w-5xl"
             style={composerRoom > 0 ? { paddingBottom: `calc(3.5rem + ${composerRoom}px)` } : undefined}
           >
+            {/* This leader's threads and what the user wrote to it (Jiayi, Dec 22: Search Everything was
+                hard to remember on a phone, behind the sessions panel). */}
+            <div className="mb-2 px-1 @xl:mb-3 @xl:px-0">
+              <SearchBoxButton
+                label="Search this leader…"
+                title="Search this leader's threads and your messages to it"
+                tall
+                onClick={() => openUniversalSearch(leaderId)}
+                testId="leader-home-search"
+              />
+            </div>
             {/* With a scenic background, the list and its links sit on one sheet of paper (`scenic.css`). */}
             <div data-home-sheet="">
               <LeaderHomeContent
@@ -60,12 +74,14 @@ export function LeaderHomePage({ leaderId, onMoveToSide }: { leaderId: string; o
             </div>
           </div>
         </div>
-        {/* The leader's Next chip, where a conversation has it (Jiayi, Nov 3: it was missing on Home). */}
+        {/* The leader's Next chip and the phone's Recently viewed, where a conversation has them
+            (Jiayi, Nov 3: it was missing on Home). */}
         <div
           style={composerOverlayLift}
-          className="pointer-events-none absolute bottom-2 right-2 z-10 flex sm:bottom-3 sm:right-3"
+          className="pointer-events-none absolute bottom-2 right-2 z-10 flex items-end gap-1.5 sm:bottom-3 sm:right-3"
           data-testid="leader-home-next"
         >
+          <RecentlyViewedChip />
           <NotificationChip sessionId={leaderId} />
         </div>
       </div>

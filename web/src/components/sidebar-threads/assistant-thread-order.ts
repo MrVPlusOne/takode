@@ -34,6 +34,8 @@ export interface ThreadListEntry<Row> {
    * what waited there. `leaving` once it is no longer held: it fades out here before it shows below.
    */
   moved?: "held" | "leaving";
+  /** In Recently viewed, when the user last viewed it. */
+  viewedAt?: number;
 }
 
 const sectionRank = (lane: AttentionLane | undefined) => ORDER_SECTIONS.indexOf(lane ? ORDER_SECTION_OF[lane] : "else");

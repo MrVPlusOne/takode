@@ -60,7 +60,7 @@ export function SideConversation({ leaderId, threadKey }: { leaderId: string; th
   });
   // Focused for a moment, the pane's thread counts as viewed, as in the main view, and is listed
   // in Recently viewed (Jiayi, Nov 10: a thread read here and closed couldn't be found again).
-  useThreadViewed({ leaderId, viewKey: key, focused, side: true });
+  useThreadViewed({ sessionId: leaderId, viewKey: key, focused });
   // A thread opened from this pane opens in it, in place of this conversation; the open-in-side
   // click opens it in the main view.
   const openThread = (next: string) =>

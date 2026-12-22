@@ -99,7 +99,6 @@ import {
 } from "../utils/leader-thread-tabs-resolver.js";
 import { mergeProjectedLeaderThreadRows } from "../utils/leader-thread-tabs-navigation.js";
 import { useLeaderOpenThreadTabStateSync } from "../hooks/use-leader-open-thread-tab-state-sync.js";
-import { recordViewedTab } from "../utils/view-history.js";
 import type {
   ChatMessage,
   LeaderProjectionSnapshot,
@@ -552,11 +551,6 @@ export function ChatView({
   const allSessionBoardRowStatuses = useStore((s) => s.sessionBoardRowStatuses);
   const routeSyncEnabled = hasThreadRoute !== undefined || routeThreadKey !== undefined;
 
-  // Feeds the navigation history list: the session on screen, and for leaders the tab it shows.
-  useEffect(() => {
-    if (preview || !routeSyncEnabled || !sessionMetadataKnown) return;
-    recordViewedTab(sessionId, isLeaderSession ? normalizeThreadKey(selectedThreadKey) : null);
-  }, [isLeaderSession, preview, routeSyncEnabled, selectedThreadKey, sessionId, sessionMetadataKnown]);
   const showQuestThreadBanner =
     isLeaderSession &&
     selectedThreadKey.toLowerCase() !== MAIN_THREAD_KEY &&
@@ -605,8 +599,8 @@ export function ChatView({
   const mainFocusMarked = useChatFocusMarked(MAIN_CHAT);
   // A leader's thread focused here for a moment counts as viewed: it moves up the Threads view.
   useThreadViewed({
-    leaderId: isLeaderSession && !preview ? sessionId : null,
-    viewKey: feedThreadKey,
+    sessionId: preview || !sessionMetadataKnown ? null : sessionId,
+    viewKey: isLeaderSession ? feedThreadKey : null,
     focused: mainFocused,
   });
   const movedToSideRef = useRef(false);

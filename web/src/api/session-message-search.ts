@@ -157,16 +157,18 @@ export interface UserMessageSearchResponse {
   tookMs: number;
 }
 
-/** Search the user's own messages in every session (in one Session Space when given), best match first. */
+/** Search the user's own messages in every session (in one Session Space, or one session, when given), best match first. */
 export async function searchUserMessages(options: {
   query: string;
   sessionSpaceId?: string | null;
+  sessionId?: string | null;
   limit?: number;
   offset?: number;
   signal?: AbortSignal;
 }): Promise<UserMessageSearchResponse> {
   const params = new URLSearchParams({ q: options.query });
   if (options.sessionSpaceId) params.set("sessionSpaceId", options.sessionSpaceId);
+  if (options.sessionId) params.set("sessionId", options.sessionId);
   if (typeof options.limit === "number") params.set("limit", String(options.limit));
   if (typeof options.offset === "number") params.set("offset", String(options.offset));
   const res = await fetch(`${BASE}/sessions/user-message-search?${params}`, { signal: options.signal });

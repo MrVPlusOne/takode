@@ -102,7 +102,10 @@ export function ResultRow({
   onActivateQuestAction,
   onInlineNavigate,
   onOpenRecentMessage,
+  hideLeader = false,
 }: {
+  /** Every result is one leader's, so a thread's row doesn't name it. */
+  hideLeader?: boolean;
   result: UniversalSearchResult;
   query: string;
   sessions: SdkSessionInfo[];
@@ -151,6 +154,7 @@ export function ResultRow({
     return (
       <ThreadResultRow
         thread={result.thread}
+        hideLeader={hideLeader}
         query={query}
         selected={selected}
         onPointerMove={onPointerMove}
@@ -433,12 +437,14 @@ const THREAD_GROUP_BAR: Record<ThreadRow["group"], string> = {
 
 function ThreadResultRow({
   thread,
+  hideLeader,
   query,
   selected,
   onPointerMove,
   onOpen,
 }: {
   thread: ThreadRow;
+  hideLeader: boolean;
   query: string;
   selected: boolean;
   onPointerMove: () => void;
@@ -456,14 +462,16 @@ function ThreadResultRow({
             truncate={1}
             items={[
               thread.questId ?? "Thread",
-              leaderLabel.filter(Boolean).join(" "),
+              hideLeader ? null : leaderLabel.filter(Boolean).join(" "),
               timeAgo(thread.at || thread.activityAt),
             ]}
           />
         }
       >
         <span className="flex min-w-0 items-center gap-2">
-          {leader.leaderProfilePortrait && <LeaderProfilePortraitImage portrait={leader.leaderProfilePortrait} />}
+          {!hideLeader && leader.leaderProfilePortrait && (
+            <LeaderProfilePortraitImage portrait={leader.leaderProfilePortrait} />
+          )}
           <span className="truncate text-[14px] text-cc-fg">
             <HighlightedText parts={getHighlightParts(thread.title, query)} />
           </span>

@@ -16,6 +16,7 @@ import type { SessionNotification } from "../../server/session-attention-types.j
 import type { SessionActivityPreview, SessionActivityPreviewLine } from "../../server/session-activity-preview.js";
 import type { ArtifactDetail, ArtifactVersionContent } from "../../shared/artifact-library.js";
 import type { DiffFile } from "../../shared/guided-review.js";
+import type { RecentView } from "../../shared/recent-views.js";
 import type { SdkSessionInfo } from "../../server/session-info.js";
 import { buildLeaderActivePhaseSummary } from "../../shared/leader-active-phase-summary.js";
 import { collectLeaderThreadSummaries } from "../../shared/leader-projection.js";
@@ -112,6 +113,7 @@ export class DemoBackend {
   private answerListeners = new Set<(notificationId: string, answer: string, userMessageId: string) => void>();
   /** The demo's clock: real time, so feed times read "just now" and timers count. */
   now = () => Date.now();
+  private recentViews: RecentView[] = [];
 
   constructor(readonly leaderId: string) {}
 
@@ -500,7 +502,20 @@ export class DemoBackend {
       setTimeout(() => this.answer(decodeURIComponent(answered[1]), String(content ?? "")), 0);
       return response({ ok: true, sessionId: this.leaderId, notificationId: answered[1], delivery: "sent" });
     }
+    const viewed = route.match(/^\/sessions\/([^/]+)\/thread-viewed$/);
+    if (viewed && method === "POST") {
+      const { threadKey } = JSON.parse(String(init?.body ?? "{}")) as { threadKey?: string };
+      const view: RecentView = {
+        sessionId: decodeURIComponent(viewed[1]),
+        threadKey: threadKey ?? null,
+        viewedAt: this.now(),
+      };
+      const same = (other: RecentView) => other.sessionId === view.sessionId && other.threadKey === view.threadKey;
+      this.recentViews = [view, ...this.recentViews.filter((other) => !same(other))];
+      return response({ ok: true });
+    }
     const routes: Record<string, () => unknown> = {
+      "/recently-viewed": () => ({ views: this.recentViews }),
       "/sessions": () => this.sessionList(),
       "/settings": () => {
         // Times read in the visitor's own zone, as they would on their own server.

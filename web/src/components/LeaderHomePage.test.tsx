@@ -43,6 +43,7 @@ import {
 } from "../test-fixtures/leader-thread-tabs-projection.js";
 import { rememberThreads, resetLeaderThreadsForTest } from "../utils/leader-threads.js";
 import { useSideColumnStore } from "../utils/side-column.js";
+import { OPEN_UNIVERSAL_SEARCH_EVENT } from "../utils/universal-search.js";
 import { useHomeLinesCache } from "./home/HomeExtras.js";
 import { LeaderHomePage } from "./LeaderHomePage.js";
 import { SideHome } from "./side-column/SideHome.js";
@@ -93,6 +94,17 @@ afterEach(() => {
 });
 
 describe("LeaderHomePage", () => {
+  it("opens Universal Search on this leader from its search box", () => {
+    // Jiayi (Dec 22): Home lacked a way to search this leader's threads.
+    leader("l1");
+    const opened = vi.fn();
+    window.addEventListener(OPEN_UNIVERSAL_SEARCH_EVENT, opened);
+    render(<LeaderHomePage leaderId="l1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Search this leader…" }));
+    window.removeEventListener(OPEN_UNIVERSAL_SEARCH_EVENT, opened);
+    expect(opened.mock.calls[0]?.[0].detail).toEqual({ leaderId: "l1" });
+  });
+
   it("says so when the leader has no threads yet, and links to the leader log", () => {
     leader("l1");
     render(<LeaderHomePage leaderId="l1" />);

@@ -14,7 +14,7 @@ import { useArchivedSessionMatches } from "./universal-search-archived-sessions.
 import { scopedGetItem, scopedSetItem } from "../utils/scoped-storage.js";
 import { isAllThreadsKey } from "../utils/thread-projection.js";
 import { useThreadKeyNamer } from "../utils/leader-threads.js";
-import { searchThreadRows, useAllThreadRows } from "./sidebar-threads/thread-search.js";
+import { searchThreadRows, THREAD_RESULTS_SHOWN, useAllThreadRows } from "./sidebar-threads/thread-search.js";
 import { compareSearchRanks, rankSearchFields, type SearchRank } from "../../shared/search-utils.js";
 import {
   ResultRow,
@@ -42,6 +42,11 @@ export interface UniversalSearchOverlayProps {
   currentThreadKey?: string | null;
   sessions: SdkSessionInfo[];
   leaderSessionId?: string;
+  /**
+   * Opened from the search box on a leader's Home: Recent, with nothing typed, on that leader's threads
+   * and the user's messages to it; one press widens it to every leader.
+   */
+  scopeLeaderId?: string | null;
   recentAskPreviewResponse?: RecentAskBundlesResponse;
   messageSearchPreviewResponse?: MessageSearchResponse;
   userMessageSearchPreviewResponse?: UserMessageSearchResponse;
@@ -98,7 +103,8 @@ function useDebouncedValue(value: string, delayMs: number): string {
     return () => window.clearTimeout(timer);
   }, [delayMs, value]);
 
-  return debounced;
+  // Nothing typed needs no wait: opened with an empty box, the panel would first search what was typed last.
+  return value ? debounced : value;
 }
 
 function isUniversalSearchMode(value: string | null): value is UniversalSearchMode {
@@ -277,6 +283,7 @@ export function UniversalSearchOverlay({
   starredSearchPreviewResponse,
   initialMode,
   initialQuery,
+  scopeLeaderId = null,
 }: UniversalSearchOverlayProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -302,6 +309,9 @@ export function UniversalSearchOverlay({
   const [recentSessionSpaceId, setRecentSessionSpaceId] = useState<string | null>(null);
   const [messageSettings, setMessageSettings] = useState<MessageSearchSettings>(() => readMessageSearchSettings());
   const [searchLeaderId, setSearchLeaderId] = useState(() => defaultSearchLeader(sessions, currentSessionId));
+  // While Recent looks at one leader only: that leader.
+  const [recentLeaderId, setRecentLeaderId] = useState<string | null>(null);
+  const [moreThreads, setMoreThreads] = useState(false);
   const [sessionFilters, setSessionFilters] = useState({ includeArchived: false, leadersOnly: false });
   const [copiedQuestId, setCopiedQuestId] = useState<string | null>(null);
   const [questActionMenu, setQuestActionMenu] = useState<{ resultId: string; selectedActionIndex: number } | null>(
@@ -331,6 +341,7 @@ export function UniversalSearchOverlay({
     leaderOnScreen,
     currentThreadKey,
   });
+  const scopeLeader = scopeLeaderId ? sessionById.get(scopeLeaderId) : undefined;
   const threadKeyNamer = useThreadKeyNamer();
   const currentThreadName =
     leaderOnScreen && currentSessionId && currentThreadKey
@@ -413,7 +424,11 @@ export function UniversalSearchOverlay({
 
   useEffect(() => {
     if (!open) return;
-    const initialState = resolveInitialSearchState(initialMode, initialQuery);
+    const initialState = scopeLeaderId
+      ? { mode: "recent" as const, query: "" }
+      : resolveInitialSearchState(initialMode, initialQuery);
+    setRecentLeaderId(scopeLeaderId);
+    setMoreThreads(false);
     // Opening searches afresh: no page of an earlier search is kept.
     messagePagesRef.current = null;
     setMode(initialState.mode);
@@ -426,7 +441,7 @@ export function UniversalSearchOverlay({
     setQuestActionMenu(null);
     const frame = window.requestAnimationFrame(() => inputRef.current?.focus());
     return () => window.cancelAnimationFrame(frame);
-  }, [currentSessionId, initialMode, initialQuery, open]);
+  }, [currentSessionId, initialMode, initialQuery, open, scopeLeaderId]);
 
   useEffect(() => {
     writeMessageSearchSettings(messageSettings);
@@ -443,6 +458,7 @@ export function UniversalSearchOverlay({
     messageSettings.filters.assistant,
     messageSettings.filters.event,
     mode,
+    recentLeaderId,
     recentSessionSpaceId,
     searchLeaderId,
   ]);
@@ -450,7 +466,7 @@ export function UniversalSearchOverlay({
   const liveMessageQuery = mode === "messages" ? query.trim() : "";
   const resultQuery = mode === "messages" ? liveMessageQuery : debouncedQuery.trim();
   const recentQuery = mode === "recent" ? debouncedQuery.trim() : "";
-  const searchKey = `${mode}:${resultQuery}:leader=${searchLeaderId ?? ""}:scope=${effectiveMessageScope}:thread=${currentThreadKey ?? ""}:assistant=${messageSettings.filters.assistant}:event=${messageSettings.filters.event}:space=${recentSessionSpaceId ?? ""}`;
+  const searchKey = `${mode}:${resultQuery}:leader=${searchLeaderId ?? ""}:scope=${effectiveMessageScope}:thread=${currentThreadKey ?? ""}:assistant=${messageSettings.filters.assistant}:event=${messageSettings.filters.event}:space=${recentSessionSpaceId ?? ""}:only=${recentLeaderId ?? ""}`;
 
   useEffect(() => {
     if (!open) return;
@@ -483,6 +499,7 @@ export function UniversalSearchOverlay({
         .searchUserMessages({
           query: recentQuery,
           sessionSpaceId: recentSessionSpaceId,
+          sessionId: recentLeaderId,
           limit: visibleLimit,
           signal: controller.signal,
         })
@@ -531,6 +548,7 @@ export function UniversalSearchOverlay({
       void api
         .fetchRecentAskBundles({
           sessionSpaceId: recentSessionSpaceId,
+          sessionId: recentLeaderId,
           signal: controller.signal,
         })
         .then((response: RecentAskBundlesResponse) => {
@@ -733,6 +751,7 @@ export function UniversalSearchOverlay({
     mode,
     open,
     recentAskPreviewResponse,
+    recentLeaderId,
     recentQuery,
     recentSessionSpaceId,
     searchKey,
@@ -754,10 +773,20 @@ export function UniversalSearchOverlay({
   // Threads come first in every tab: those named like the query, or with nothing typed the ones the
   // user last dealt with or viewed (Jiayi, Nov 10: a thread just read couldn't be found by search).
   const allThreadRows = useAllThreadRows(sessions, open);
+  const typed = debouncedQuery.trim().length > 0;
+  const foundThreads = useMemo(() => {
+    const scoped = mode === "recent" && recentLeaderId;
+    const rows = scoped ? allThreadRows.filter((row) => row.leader.leader.id === recentLeaderId) : allThreadRows;
+    return searchThreadRows(rows, debouncedQuery, RECENT_THREADS_MAX).filter(
+      // With nothing typed they are places to go back to, so not the one on screen.
+      (row) => typed || row.leader.leader.id !== currentSessionId || row.threadKey !== currentThreadKey,
+    );
+  }, [allThreadRows, currentSessionId, currentThreadKey, debouncedQuery, mode, recentLeaderId, typed]);
+  const threadsShown = moreThreads ? RECENT_THREADS_MAX : scopeLeaderId && !typed ? 9 : THREAD_RESULTS_SHOWN;
   const threadResults = useMemo(
     (): UniversalSearchResult[] =>
-      searchThreadRows(allThreadRows, debouncedQuery).map((thread) => ({ kind: "thread", id: thread.key, thread })),
-    [allThreadRows, debouncedQuery],
+      foundThreads.slice(0, threadsShown).map((thread) => ({ kind: "thread", id: thread.key, thread })),
+    [foundThreads, threadsShown],
   );
   const results = useMemo(() => [...threadResults, ...modeResults], [modeResults, threadResults]);
 
@@ -973,7 +1002,9 @@ export function UniversalSearchOverlay({
   const modeLabel = MODE_OPTIONS.find((option) => option.id === mode)?.label ?? "Search";
   const placeholder =
     mode === "recent"
-      ? "Search your messages in every session"
+      ? recentLeaderId
+        ? "Search this leader's threads and your messages"
+        : "Search your messages in every session"
       : mode === "quests"
         ? "Search quests"
         : mode === "sessions"
@@ -984,6 +1015,17 @@ export function UniversalSearchOverlay({
               ? `Search ${typeof searchLeader.sessionNum === "number" ? `#${searchLeader.sessionNum}` : "the leader"}'s replies`
               : "No leader to search";
 
+  const threadsLeft = foundThreads.length - threadResults.length;
+  const moreThreadsRow = (
+    <button
+      type="button"
+      onClick={() => setMoreThreads(true)}
+      className="w-full px-4 py-2 text-left text-[13px] text-cc-primary"
+      data-testid="universal-search-more-threads"
+    >
+      More threads
+    </button>
+  );
   return (
     <SearchSheet
       label="Universal Search"
@@ -1021,7 +1063,17 @@ export function UniversalSearchOverlay({
       />
       {/* Recent lists and searches the user's own messages, so it offers no attention filters; only
           the Session Space choice, when there is more than one. */}
-      {mode === "recent" && (recentMeta?.sessionSpaces.length ?? 0) > 1 && (
+      {mode === "recent" && scopeLeader && (
+        <SearchFilterRow>
+          <FilterChip
+            active={recentLeaderId !== null}
+            onClick={() => setRecentLeaderId(scopeLeader.sessionId)}
+            label={sessionDisplayName(scopeLeader)}
+          />
+          <FilterChip active={recentLeaderId === null} onClick={() => setRecentLeaderId(null)} label="All leaders" />
+        </SearchFilterRow>
+      )}
+      {mode === "recent" && !scopeLeader && (recentMeta?.sessionSpaces.length ?? 0) > 1 && (
         <SearchFilterRow>
           <select
             aria-label="Filter your messages by Session Space"
@@ -1158,10 +1210,20 @@ export function UniversalSearchOverlay({
           <div role="listbox" aria-label={`${modeLabel} results`}>
             {results.map((result, index) => (
               <Fragment key={`${result.kind}:${result.id}`}>
+                {index > 0 && index === threadResults.length && threadsLeft > 0 && moreThreadsRow}
                 {threadResults.length > 0 && (index === 0 || index === threadResults.length) && (
-                  <SearchSectionLabel>{index === 0 ? "Threads" : modeLabel}</SearchSectionLabel>
+                  <SearchSectionLabel>
+                    {index > 0
+                      ? mode === "recent" && !typed
+                        ? "Your recent messages"
+                        : modeLabel
+                      : typed
+                        ? "Threads"
+                        : "Recent threads"}
+                  </SearchSectionLabel>
                 )}
                 <ResultRow
+                  hideLeader={mode === "recent" && recentLeaderId !== null}
                   result={result}
                   query={debouncedQuery}
                   sessions={sessions}
@@ -1197,6 +1259,7 @@ export function UniversalSearchOverlay({
                 />
               </Fragment>
             ))}
+            {threadsLeft > 0 && results.length === threadResults.length && moreThreadsRow}
             {hasMore && (
               <button
                 type="button"
@@ -1215,6 +1278,9 @@ export function UniversalSearchOverlay({
     </SearchSheet>
   );
 }
+
+/** The most threads "More threads" lists. */
+const RECENT_THREADS_MAX = 40;
 
 const FILTER_CHIP_CLASS = "h-7 shrink-0 whitespace-nowrap rounded-full border px-3 text-[12px] transition-colors";
 const FILTER_CHIP_ACTIVE_CLASS = "border-cc-primary/40 bg-cc-primary/10 text-cc-primary";

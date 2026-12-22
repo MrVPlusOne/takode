@@ -89,6 +89,11 @@ describe("GET /sessions/recent-asks", () => {
       members: [{ messageId: "u1", imageCount: 1, commentCount: 1 }],
     });
     expect(body.coverageNotice).toContain("archived sessions");
+
+    // One session's conversations alone, for the search on a leader's Home.
+    const only = async (sessionId: string) =>
+      (await (await api.request(`/sessions/recent-asks?sessionId=${sessionId}`)).json()).groups.length;
+    expect([await only("s1"), await only("other")]).toEqual([1, 0]);
   });
 
   it("uses canonical read filtering and still works when quest enrichment is unavailable", async () => {

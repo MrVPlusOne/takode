@@ -246,7 +246,6 @@ import { threadApi } from "../api/threads.js";
 import { resetLeaderThreadsForTest } from "../utils/leader-threads.js";
 import { resetRetiredTopicsForTest } from "../utils/retired-topics.js";
 import { useSideColumnStore } from "../utils/side-column.js";
-import { getViewHistory } from "../utils/view-history.js";
 
 import { topicViewKey } from "../../shared/topic-thread-key.js";
 

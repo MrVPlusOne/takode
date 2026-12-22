@@ -2,6 +2,7 @@ import { proceedPlanMenuItems, proceedPlanNote } from "../../utils/proceed-plan.
 import type { SessionNotification } from "../../types.js";
 import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { UpdateMarker, type ThreadNews } from "../ThreadUpdate.js";
+import type { RecentView } from "../../../shared/recent-views.js";
 import { isQuestThreadKey } from "../../../shared/thread-routing.js";
 import {
   ORDER_SECTION_MEANING,
@@ -20,7 +21,7 @@ import { threadRowKey, waitingThreads, type WaitingThread } from "../../utils/at
 import { attentionPlaceKey, isUrgentAttentionItem, type NextAttentionItem } from "../../utils/next-attention.js";
 import { timeAgo } from "../../utils/quest-helpers.js";
 import type { RecentSessionNode } from "../../utils/recent-sessions.js";
-import { navigateToSessionThread, threadRouteFromHash } from "../../utils/routing.js";
+import { navigateToSession, navigateToSessionThread, threadRouteFromHash } from "../../utils/routing.js";
 import { resolveSessionNavigation } from "../../utils/session-navigation-resolver.js";
 import { handleOpenInSideClick, openInSideOnScreen } from "../../utils/side-column.js";
 import { ALL_THREADS_KEY, MAIN_THREAD_KEY, normalizeThreadKey } from "../../utils/thread-projection.js";
@@ -46,6 +47,7 @@ import {
   waitingThreadEntries,
   type ThreadListEntry,
 } from "./assistant-thread-order.js";
+import { recentlyViewedEntries } from "./recently-viewed-entries.js";
 import {
   LEADER_LOG_TITLE,
   groupOf,
@@ -97,7 +99,8 @@ export function useRouteThread(): string {
  * the user last dealt with first. The sessions panel's Threads view shows it docked (`panel`); the
  * attention count drops it down as a card on its own (`card`, Jiayi, Dec 19: like a dropdown menu,
  * without the panel's search and other buttons), where its rows hold still while it is open and it
- * says when nothing is left to do. A leader's Home shows it for that leader alone (`home`).
+ * says when nothing is left to do. A leader's Home shows it for that leader alone (`home`), and
+ * Recently viewed only the places the user viewed, newest first (`recent`).
  */
 export function ThreadsList({
   leaders,
@@ -106,6 +109,7 @@ export function ThreadsList({
   onPick,
   variant = "panel",
   home,
+  recent,
 }: {
   /**
    * Every leader, also on a Home: which leader a waiting item belongs to is decided among all of
@@ -123,6 +127,8 @@ export function ThreadsList({
   variant?: "panel" | "card";
   /** A leader's Home: that leader's threads only (`HomeListOptions`). */
   home?: HomeListOptions;
+  /** What the user viewed, newest first: only those, in that order, without the place on screen. */
+  recent?: readonly RecentView[];
 }) {
   const card = variant === "card";
   const homeLeader = home?.leaderId ?? null;
@@ -158,18 +164,19 @@ export function ThreadsList({
     const all = waitingThreads(assistantOrder ? assistant.queue : byType, owners);
     return homeLeader ? all.filter((thread) => thread.leader && thread.sessionId === homeLeader) : all;
   }, [assistantOrder, assistant, byType, owners, homeLeader]);
-  const titles = useAttentionThreadTitles(byType);
+  const titles = useAttentionThreadTitles(useMemo(() => [...byType, ...(recent ?? [])], [byType, recent]));
   const sdkSessions = useStore((state) => state.sdkSessions);
   const entries = useMemo(() => {
     const nodes = new Map(leaders.map(({ node }) => [node.leader.id, node]));
     const nodeOf = (sessionId: string) => nodes.get(sessionId) ?? sessionNode(sessionId, sdkSessions);
-    return waitingThreadEntries(
+    const listed = waitingThreadEntries(
       rows,
       waiting,
       (item) => (assistantOrder ? assistant.places.get(attentionPlaceKey(item)) : undefined),
       (thread) => waitingThreadRow(thread, nodeOf, titles),
     );
-  }, [rows, waiting, assistantOrder, assistant, leaders, sdkSessions, titles]);
+    return recent ? recentlyViewedEntries(recent, listed, nodeOf, titles) : listed;
+  }, [rows, waiting, assistantOrder, assistant, leaders, sdkSessions, titles, recent]);
   // A thread row's menu (right-click, or long-press on touch).
   // `later`: the row's Later button opened it, with only the ways to put the row off.
   const [menu, setMenu] = useState<{
@@ -186,24 +193,30 @@ export function ThreadsList({
   const panelOpen = useStore((state) => state.sidebarOpen);
   const routeThread = useRouteThread();
   const lastShown = useRef<ThreadListEntry<ThreadRow>[] | null>(null);
+  // What was viewed keeps its order by itself, whatever changes in the threads.
+  const holds = assistantOrder && !recent;
   const used = useHeldThreadEntries(
     entries,
-    card || (assistantOrder && (pointerInside || !!menu || (!home && !desktop && panelOpen))),
+    card || (holds && (pointerInside || !!menu || (!home && !desktop && panelOpen))),
     assistantOrder ? lastShown.current : null,
   );
   // The open thread's row stays put until the user leaves it.
   const held = useLeavingRows(
-    useOpenRowHeld(
-      used,
-      assistantOrder && currentSessionId && routeThread ? threadRowKey(currentSessionId, routeThread) : null,
-    ),
-    assistantOrder && !prefersReducedMotion() ? ROW_LEAVE_MS : 0,
+    useOpenRowHeld(used, holds && currentSessionId && routeThread ? threadRowKey(currentSessionId, routeThread) : null),
+    holds && !prefersReducedMotion() ? ROW_LEAVE_MS : 0,
   );
   lastShown.current = held;
   const [allIdle, setAllIdle] = useState(false);
   const idle = held.filter((entry) => !isActiveEntry(entry));
   const quietShown = home ? HOME_QUIET_SHOWN : IDLE_SHOWN;
-  const shown = allIdle ? held : held.filter((entry) => isActiveEntry(entry) || idle.indexOf(entry) < quietShown);
+  // A quest is one place, whichever of the leaders it was handed between shows it.
+  const onScreen = ({ row }: ThreadListEntry<ThreadRow>) =>
+    (row.leader.leader.id === currentSessionId || !!row.questId) && (row.session || row.threadKey === routeThread);
+  const shown = recent
+    ? held.filter((entry) => !onScreen(entry))
+    : allIdle
+      ? held
+      : held.filter((entry) => isActiveEntry(entry) || idle.indexOf(entry) < quietShown);
   const waitingCount = shown.filter((entry) => entry.item).length;
 
   const leave = (go: () => void) => {
@@ -217,10 +230,11 @@ export function ThreadsList({
     const leaderId = row.leader.leader.id;
     // A row something waits in opens at it (the question, the first unread result). Main named
     // outright: a bare leader address restores the thread viewed last, not Home.
-    const go = () =>
-      item && opensAtItem(row, item)
-        ? openAttentionItem(item)
-        : navigateToSessionThread(leaderId, row.threadKey, false, leaderId, { preserveMainThreadRoute: true });
+    const go = () => {
+      if (item && opensAtItem(row, item)) return openAttentionItem(item);
+      if (row.session) return navigateToSession(leaderId);
+      navigateToSessionThread(leaderId, row.threadKey, false, leaderId, { preserveMainThreadRoute: true });
+    };
     const plain = () => leave(go);
     if (row.session) return plain();
     const inSide = () => {
@@ -236,7 +250,7 @@ export function ThreadsList({
     hoverCard.hovered && !menu ? shown.find((entry) => entry.row.key === hoverCard.hovered!.key) : undefined;
   const hoveredRow = hoveredEntry?.row;
   // What is muted or snoozed, folded into one quiet line where the threads nothing waits in start.
-  const backlog = (
+  const backlog = recent ? null : (
     <ThreadsBacklog
       owners={owners}
       leaders={leaders}
@@ -272,6 +286,7 @@ export function ThreadsList({
       <ThreadRowButton
         row={row}
         waiting={!!entry.item}
+        {...(entry.viewedAt ? { viewedAt: entry.viewedAt } : {})}
         {...(lane ? { lane } : {})}
         {...(home ? { look: "home" as const } : {})}
         line={line}
@@ -306,7 +321,7 @@ export function ThreadsList({
   // With the assistant order on, every row is in one of its three sections: a row nothing waits in is in
   // Other. Off, the list has no sections, and one line ends what waits.
   const sectionOf = (entry: ThreadListEntry<ThreadRow>): OrderSection | null =>
-    assistantOrder ? (entry.lane ? ORDER_SECTION_OF[entry.lane] : "else") : null;
+    holds ? (entry.lane ? ORDER_SECTION_OF[entry.lane] : "else") : null;
   // Where the threads nothing waits in start; the muted and snoozed line leads them, so it is in Other too.
   const firstRest = shown.findIndex((entry) => !inWaitingRun(entry));
   const restStart = firstRest < 0 ? shown.length : firstRest;
@@ -344,7 +359,9 @@ export function ThreadsList({
       <div
         className={home ? HOME_LIST_CLASS : "space-y-0.5"}
         data-testid="threads-mode-threads"
-        data-ui-list={home ? "home-threads" : card ? "threads-dropdown" : "sidebar-threads"}
+        data-ui-list={
+          home ? "home-threads" : recent ? "recently-viewed" : card ? "threads-dropdown" : "sidebar-threads"
+        }
         onPointerEnter={(event) => event.pointerType === "mouse" && setPointerInside(true)}
         onPointerLeave={(event) => event.pointerType === "mouse" && setPointerInside(false)}
       >
@@ -353,6 +370,9 @@ export function ThreadsList({
         ) : (
           <>
             {header}
+            {recent && shown.length === 0 && (
+              <p className="px-2 py-2 text-[12px] text-cc-muted">What you open will show here.</p>
+            )}
             {card && waitingCount === 0 && (
               <p className="px-2 pb-1 pt-1.5 text-[12px] text-cc-muted" data-testid="threads-caught-up">
                 You're caught up.
@@ -372,7 +392,7 @@ export function ThreadsList({
                   {index === restStart && (
                     <>
                       {backlog}
-                      {!assistantOrder && waitingCount > 0 && <WaitingEndLine />}
+                      {!assistantOrder && !recent && waitingCount > 0 && <WaitingEndLine />}
                     </>
                   )}
                   {renderRow(entry)}
@@ -380,7 +400,7 @@ export function ThreadsList({
               );
             })}
             {restStart === shown.length && backlog}
-            {shown.length < held.length && (
+            {!recent && shown.length < held.length && (
               <button
                 type="button"
                 onClick={() => setAllIdle(true)}
@@ -439,6 +459,7 @@ function ListHeader({ end }: { end: ReactNode }) {
 /** Opens a row from its menu: at what waits there, else the thread. */
 function openListed(entry: ThreadListEntry<ThreadRow>, openAttentionItem: (item: NextAttentionItem) => void): void {
   if (entry.item && opensAtItem(entry.row, entry.item)) return openAttentionItem(entry.item);
+  if (entry.row.session) return navigateToSession(entry.row.leader.leader.id);
   navigateToSessionThread(entry.row.leader.leader.id, entry.row.threadKey);
 }
 
@@ -689,6 +710,7 @@ export function ThreadRowButton({
   onLater,
   laterShown = false,
   moved,
+  viewedAt,
   current,
   onOpen,
   onOpenSecond,
@@ -729,6 +751,8 @@ export function ThreadRowButton({
    * read confused). `leaving`: it is fading out.
    */
   moved?: "held" | "leaving";
+  /** In Recently viewed, when the user was last there. */
+  viewedAt?: number;
   current: boolean;
   onOpen: (event: MouseEvent) => void;
   /** Set when two questions (or an urgent answer) wait there: the count opens the second. */
@@ -817,6 +841,11 @@ export function ThreadRowButton({
           {row.title}
         </span>
         {home && <HomeRowDetails row={row} />}
+        {viewedAt !== undefined && (
+          <span className="shrink-0 text-[10.5px] tabular-nums text-cc-muted" title="When you last viewed it">
+            {timeAgo(viewedAt).replace(/ ago$/, "")}
+          </span>
+        )}
         {counts}
       </div>
       {/* The update starts at the row's left edge, its mark centred under the portrait, so the

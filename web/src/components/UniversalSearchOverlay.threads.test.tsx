@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import type { ThreadRow } from "./sidebar-threads/SidebarThreadsMode.js";
 import type { SdkSessionInfo } from "../types.js";
@@ -18,7 +18,14 @@ vi.mock("../utils/routing.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../utils/routing.js")>()),
   navigateToSessionThread: (...args: unknown[]) => navigateToSessionThread(...args),
 }));
-vi.mock("../api.js", () => ({ api: {} }));
+const fetchRecentAskBundles = vi.fn();
+const searchUserMessages = vi.fn();
+vi.mock("../api.js", () => ({
+  api: {
+    fetchRecentAskBundles: (...args: unknown[]) => fetchRecentAskBundles(...args),
+    searchUserMessages: (...args: unknown[]) => searchUserMessages(...args),
+  },
+}));
 
 import { UniversalSearchOverlay } from "./UniversalSearchOverlay.js";
 
@@ -93,4 +100,67 @@ it("lists the threads last dealt with or viewed when nothing is typed", () => {
   const rows = within(screen.getByRole("listbox")).getAllByRole("option");
   expect(rows[0]).toHaveTextContent("Slow server restart again");
   expect(rows[1]).toHaveTextContent("T9 FV training progress plots");
+});
+
+describe("opened from a leader's Home", () => {
+  // Jiayi (Dec 22): Home gets a search box for this leader's threads and what was written to it.
+  const leaderSession = (sessionId: string, name: string, sessionNum: number) =>
+    ({ ...sessions[0]!, sessionId, name, sessionNum, isOrchestrator: true }) as SdkSessionInfo;
+  const other = {
+    ...thread("Another leader's thread", "q-9", Date.now()),
+    key: "acme:q-9",
+    leader: { leader: { id: "acme", name: "Acme", sessionNum: 12 } },
+  } as unknown as ThreadRow;
+
+  beforeEach(() => {
+    localStorage.setItem("cc-universal-search-query", "typed last time");
+    fetchRecentAskBundles.mockReset().mockResolvedValue({ groups: [], totalMatches: 0, sessionSpaces: [] });
+    searchUserMessages.mockReset().mockResolvedValue({ results: [], totalMatches: 0 });
+    threadRowsMock.mockReturnValue([
+      other,
+      ...Array.from({ length: 12 }, (_, i) => thread(`Thread ${i}`, `q-${i + 100}`, 1_000 - i)),
+    ]);
+  });
+
+  const renderScoped = () =>
+    render(
+      <UniversalSearchOverlay
+        open
+        currentSessionId="daily"
+        currentThreadKey="main"
+        sessions={[leaderSession("daily", "Daily Leader", 2957), leaderSession("acme", "Acme", 12)]}
+        scopeLeaderId="daily"
+        onClose={() => undefined}
+        onOpenQuest={() => undefined}
+        onOpenMessage={() => undefined}
+      />,
+    );
+  const titles = () => screen.getAllByRole("option").map((row) => row.textContent);
+
+  it("starts on that leader's threads with nothing typed, and one press widens it", () => {
+    renderScoped();
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+    // Every row is this leader's, so none names it.
+    expect(titles()).toHaveLength(9);
+    expect(titles().join()).not.toMatch(/Another leader's thread|Daily Leader/);
+    expect(fetchRecentAskBundles).toHaveBeenLastCalledWith(expect.objectContaining({ sessionId: "daily" }));
+    fireEvent.click(screen.getByTestId("universal-search-more-threads"));
+    expect(titles()).toHaveLength(12);
+
+    fireEvent.click(screen.getByRole("button", { name: "All leaders" }));
+    expect(titles()[0]).toContain("Another leader's thread");
+    expect(fetchRecentAskBundles).toHaveBeenLastCalledWith(expect.objectContaining({ sessionId: null }));
+  });
+
+  it("asks the server for that leader's messages alone when typing", async () => {
+    // Filtering a page of every session's matches here would miss the leader's older ones.
+    renderScoped();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "thread 3" } });
+    await waitFor(() =>
+      expect(searchUserMessages).toHaveBeenLastCalledWith(
+        expect.objectContaining({ query: "thread 3", sessionId: "daily" }),
+      ),
+    );
+    await waitFor(() => expect(titles()).toHaveLength(1));
+  });
 });

@@ -86,6 +86,7 @@ import { EnvManager } from "./components/EnvManager.js";
 import { SessionCreationView } from "./components/SessionCreationView.js";
 import { NewSessionModal } from "./components/NewSessionModal.js";
 import { QuestDetailPanel } from "./components/QuestDetailPanel.js";
+import { OPEN_UNIVERSAL_SEARCH_EVENT } from "./utils/universal-search.js";
 import { UniversalSearchOverlay } from "./components/UniversalSearchOverlay.js";
 import { isPendingId } from "./utils/pending-creation.js";
 import {
@@ -546,11 +547,21 @@ export default function App() {
   const shortcutTapCandidateRef = useRef<string | null>(null);
   const shortcutLastTapRef = useRef<{ key: string; time: number; target: EventTarget | null } | null>(null);
   const shortcutTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [universalSearchLeaderId, setUniversalSearchLeaderId] = useState<string | null>(null);
   const openUniversalSearch = useCallback(() => {
     useStore.getState().closeCodexSubagentInspector();
+    setUniversalSearchLeaderId(null);
     setUniversalSearchOpen(true);
   }, []);
   const closeUniversalSearch = useCallback(() => setUniversalSearchOpen(false), []);
+  useEffect(() => {
+    const onOpen = (event: Event) => {
+      openUniversalSearch();
+      setUniversalSearchLeaderId((event as CustomEvent<{ leaderId: string }>).detail.leaderId);
+    };
+    window.addEventListener(OPEN_UNIVERSAL_SEARCH_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_UNIVERSAL_SEARCH_EVENT, onOpen);
+  }, [openUniversalSearch]);
   const universalSearchThreadKey = route.page === "session" ? (threadRoute.threadKey ?? "main") : null;
 
   const handleOpenUniversalQuest = useCallback((questId: string, query: string) => {
@@ -1337,6 +1348,7 @@ export default function App() {
         currentThreadKey={universalSearchThreadKey}
         sessions={sdkSessions}
         leaderSessionId={currentSessionId ?? undefined}
+        scopeLeaderId={universalSearchLeaderId}
         onClose={closeUniversalSearch}
         onOpenQuest={handleOpenUniversalQuest}
         onOpenMessage={handleOpenUniversalMessage}

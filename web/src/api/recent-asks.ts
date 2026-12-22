@@ -73,6 +73,8 @@ export interface RecentAskBundlesResponse {
 export interface FetchRecentAskBundlesOptions {
   filter?: RecentAskFilter;
   sessionSpaceId?: string | null;
+  /** This session's conversations alone. */
+  sessionId?: string | null;
   signal?: AbortSignal;
 }
 
@@ -82,6 +84,7 @@ export async function fetchRecentAskBundles(
   const params = new URLSearchParams();
   if (options.filter && options.filter !== "all") params.set("filter", options.filter);
   if (options.sessionSpaceId) params.set("sessionSpaceId", options.sessionSpaceId);
+  if (options.sessionId) params.set("sessionId", options.sessionId);
   params.set("limit", "50");
   const query = params.toString();
   const response = await fetch(`${BASE}/sessions/recent-asks${query ? `?${query}` : ""}`, {

@@ -56,11 +56,16 @@ vi.mock("./MessageFeed.js", () => ({
   MessageFeed: ({ threadKey }: { threadKey: string }) => <div data-testid="message-feed" data-thread-key={threadKey} />,
 }));
 vi.mock("./WorkBoardBar.js", () => ({ WorkBoardBar: () => null }));
-const mockRecordViewedTab = vi.hoisted(() => vi.fn());
-vi.mock("../utils/view-history.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../utils/view-history.js")>()),
-  recordViewedTab: mockRecordViewedTab,
-}));
+/** The views reported to the server (`useThreadViewed`), as "session thread". */
+const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
+  if (String(url).endsWith("/thread-viewed")) return new Response("{}", { status: 200 });
+  throw new Error("no server in this test");
+});
+const viewsReported = () =>
+  fetchMock.mock.calls.flatMap(([url, init]) => {
+    const sessionId = String(url).match(/sessions\/([^/]+)\/thread-viewed$/)?.[1];
+    return sessionId ? [`${sessionId} ${JSON.parse(String(init?.body)).threadKey}`] : [];
+  });
 
 import { useStore } from "../store.js";
 import { threadRouteFromHash } from "../utils/routing.js";
@@ -166,13 +171,15 @@ beforeEach(() => {
   localStorage.clear();
   localStorage.setItem("cc-server-id", "test-server");
   mockMarkNotificationDone.mockClear();
-  mockRecordViewedTab.mockClear();
+  fetchMock.mockClear();
+  vi.stubGlobal("fetch", fetchMock);
   visibility = "visible";
   Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibility });
 });
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 describe("ChatView marking Ready results read", () => {
@@ -279,11 +286,11 @@ describe("ChatView marking Ready results read", () => {
     const view = render(showing("leader"));
     act(() => vi.advanceTimersByTime(THREAD_READ_DWELL_MS));
     expect(readDisplayedLeaderThreadKey("leader")).toBe("q-1");
-    expect(mockRecordViewedTab).toHaveBeenCalledWith("leader", "q-1");
+    expect(viewsReported()).toEqual(["leader q-1"]);
 
     window.location.hash = "#/session/other";
     view.rerender(showing("other"));
-    mockRecordViewedTab.mockClear();
+    fetchMock.mockClear();
     expect(screen.getByTestId("message-feed")).not.toBeVisible();
     expect(readDisplayedLeaderThreadKey("leader")).toBeNull();
 
@@ -292,7 +299,7 @@ describe("ChatView marking Ready results read", () => {
     });
     act(() => vi.advanceTimersByTime(10 * THREAD_READ_DWELL_MS));
     expect(mockMarkNotificationDone).not.toHaveBeenCalled();
-    expect(mockRecordViewedTab).not.toHaveBeenCalled();
+    expect(viewsReported()).toEqual([]);
 
     window.location.hash = "#/session/leader?thread=q-1";
     view.rerender(showing("leader"));

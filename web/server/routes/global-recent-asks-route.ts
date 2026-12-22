@@ -37,8 +37,11 @@ export function registerGlobalRecentAsksRoute(api: Hono, deps: GlobalRecentAsksR
     const groupNames = new Map(treeState.groups.map((group) => [group.id, group.name] as const));
     const documents: RecentAskSessionDocument[] = [];
     let omittedSearchOnlySessions = 0;
+    // One session's conversations alone, so its older ones aren't crowded out by the others'.
+    const only = c.req.query("sessionId") || undefined;
 
     for (const session of launcher.listSessions()) {
+      if (only && session.sessionId !== only) continue;
       const bridgeSession = wsBridge.getSession(session.sessionId);
       const state = bridgeSession?.state;
       if (!bridgeSession || session.hidden === true || state?.hidden === true) continue;

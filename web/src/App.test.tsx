@@ -404,10 +404,12 @@ vi.mock("./components/UniversalSearchOverlay.js", () => ({
   UniversalSearchOverlay: ({
     open,
     initialMode,
+    scopeLeaderId,
     onClose,
     onOpenQuest,
   }: {
     open: boolean;
+    scopeLeaderId?: string | null;
     initialMode?: string;
     onClose: () => void;
     onOpenQuest: (questId: string, query: string) => void;
@@ -418,6 +420,7 @@ vi.mock("./components/UniversalSearchOverlay.js", () => ({
         aria-label="Universal Search"
         data-testid="universal-search-overlay"
         data-initial-mode={initialMode ?? ""}
+        data-scope={scopeLeaderId ?? ""}
       >
         <input aria-label="Universal Search input" />
         <button type="button" onClick={() => onOpenQuest("q-1272", "needle")}>
@@ -440,6 +443,7 @@ vi.mock("./utils/vscode-bridge.js", () => ({
 }));
 
 import App from "./App.js";
+import { openUniversalSearch } from "./utils/universal-search.js";
 import { hydrateSessionList } from "./session-list-hydration.js";
 import { resetSessionGitStatusAutoRefreshForTest } from "./utils/session-git-status-auto-refresh.js";
 import { retireSessionMessageRoute } from "./utils/routing.js";
@@ -936,6 +940,16 @@ describe("App hidden panels", () => {
     fireEvent.click(screen.getByRole("button", { name: "Universal Search" }));
 
     expect(screen.getByTestId("universal-search-overlay")).toHaveAttribute("data-initial-mode", "");
+  });
+
+  it("opens Universal Search on one leader when a Home asks, and on everything from its own entry", () => {
+    render(<App />);
+    act(() => openUniversalSearch("leader-1"));
+    expect(screen.getByTestId("universal-search-overlay")).toHaveAttribute("data-scope", "leader-1");
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "Universal Search" }));
+    expect(screen.getByTestId("universal-search-overlay")).toHaveAttribute("data-scope", "");
   });
 
   it("opens Universal Search from the Standard search shortcut", () => {

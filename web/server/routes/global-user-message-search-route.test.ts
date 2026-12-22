@@ -74,4 +74,13 @@ describe("GET /sessions/user-message-search", () => {
     const body = await (await api.request("/sessions/user-message-search?q=dragonfruit&sessionSpaceId=work")).json();
     expect(body.results.map((result: any) => result.sessionId)).toEqual(["s-live"]);
   });
+
+  it("keeps to one session when asked, without reading the others' records", async () => {
+    // A leader's Home searches that leader alone: filtering a page of every session's matches in the
+    // browser missed its older ones.
+    const { api, loadActivityRecord } = makeApi();
+    const body = await (await api.request("/sessions/user-message-search?q=dragonfruit&sessionId=s-live")).json();
+    expect(body).toMatchObject({ totalMatches: 1, results: [{ sessionId: "s-live" }] });
+    expect(loadActivityRecord).not.toHaveBeenCalled();
+  });
 });
