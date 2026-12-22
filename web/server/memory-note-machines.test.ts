@@ -82,9 +82,9 @@ describe("memory write and commit stamp the session's machine", () => {
       readTextFile: async () => file,
     });
   const read = (path: string) => readFile(join(root, path), "utf-8");
-  // Only the lock's holder may write or commit, so hand the lock to each writing session.
+  // Only the lock's holder may write, commit or release, so hand the lock to each writing session.
   const holdLock = async (session?: string) => {
-    await run(["lock", "release"]);
+    await run(["lock", "release", "--force"]);
     expect((await run(["lock", "acquire"], session)).exitCode).toBe(0);
   };
 
