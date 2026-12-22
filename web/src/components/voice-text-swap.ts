@@ -19,6 +19,7 @@
  * sessions panel lost their backgrounds after an opacity fade on the text box. The copy sits behind
  * the box so it never overlaps a scrolling box from above, which would give it a layer too.
  */
+import { keepGrowingFieldInView } from "../utils/keep-typing-in-view.js";
 import * as Diff from "diff";
 import "./voice-text.css";
 import { copyTextStyle, offsetIn } from "../scenic/typing-feel.js";
@@ -107,11 +108,13 @@ const running = new WeakMap<HTMLElement, () => void>();
  * same task, so the copy is in place before the new text is drawn. The box's value is never held
  * back: it holds `after` at once and the show is drawing only. `dimmedAfter` says whether the box
  * will be dimmed as a raw transcript once it holds `after` (its caller renders `data-voice-raw`);
- * whether it is dimmed now is read from the box. Typing in the box ends the show at once. Does
- * nothing where the box is hidden, motion is reduced or the browser cannot animate.
+ * whether it is dimmed now is read from the box. Typing in the box ends the show at once. On a
+ * phone, a box growing with the text stays in view with its buttons. Shows nothing where the box is
+ * hidden, motion is reduced or the browser cannot animate.
  */
 export function showVoiceTextChange(box: HTMLElement | null, before: string, after: string, dimmedAfter = false): void {
   if (!box || before === after) return;
+  keepGrowingFieldInView(box);
   running.get(box)?.();
   if (!box.isConnected || typeof box.animate !== "function") return;
   if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;

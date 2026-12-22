@@ -37,11 +37,15 @@ export function useFeedPinnedTop(
  * While the feed follows its bottom (`following`), the browser's scroll anchoring is off: the feed
  * keeps itself at the bottom, and an anchoring scroll when the feed reflows (opening the side column
  * narrows it) read as the reader scrolling away, which ended following above the bottom.
+ *
+ * `bottomRoom` (px) is what the status chips floating at its bottom cover: something scrolled into
+ * view, such as the line being typed in an answer, stops above them.
  */
-export function feedScrollStyle(topRoom: number, following = false): CSSProperties {
+export function feedScrollStyle(topRoom: number, following = false, bottomRoom = 0): CSSProperties {
   return {
     overscrollBehavior: "contain",
     ...(following ? { overflowAnchor: "none" } : {}),
+    ...(bottomRoom > 0 ? { scrollPaddingBottom: bottomRoom } : {}),
     ...(topRoom > 0 ? ({ paddingTop: topRoom, "--feed-top-pad": `${topRoom}px` } as CSSProperties) : {}),
   };
 }

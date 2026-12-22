@@ -83,6 +83,8 @@ describe("feedScrollStyle", () => {
     // thread, its text scrolling through the gap: its offset cancelled the usual padding, not the
     // larger room kept for the chips. Sticky bars now read the padding from `--feed-top-pad`.
     expect(feedScrollStyle(0)).toEqual({ overscrollBehavior: "contain" });
+    // Scrolling something into view stops above the status chips at the bottom.
+    expect(feedScrollStyle(0, false, 36)).toMatchObject({ scrollPaddingBottom: 36 });
     expect(feedScrollStyle(42)).toEqual({
       overscrollBehavior: "contain",
       paddingTop: 42,

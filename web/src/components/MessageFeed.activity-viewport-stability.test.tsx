@@ -3,6 +3,9 @@
 const mockScrollTo = vi.fn();
 const mediaState = { touchDevice: false };
 const mockSendToSession = vi.hoisted(() => vi.fn(() => true));
+const typingState = vi.hoisted(() => ({ held: false }));
+
+vi.mock("../utils/keep-typing-in-view.js", () => ({ isHeldForTyping: () => typingState.held }));
 
 beforeAll(() => {
   Element.prototype.scrollTo = mockScrollTo;
@@ -922,6 +925,46 @@ describe("MessageFeed activity viewport stability", () => {
 
       expect(geometry.contentBottom - geometry.scrollTop).toBe(gapBefore);
     } finally {
+      geometry.restore();
+      resize.restore();
+    }
+  });
+
+  it("does not follow new content while an answer in the feed is typed above the phone's keyboard", async () => {
+    // A reader who was at the bottom answers a question card there. New messages must not scroll the
+    // answer box away under their typing; following resumes once the keyboard is gone.
+    const sid = "follow-held-for-typing";
+    const selected = setProducerWindow(sid, "main");
+    setConnectedLeaderSession(sid);
+    const resize = installControlledResizeObserver();
+    const geometry = installActivityViewportGeometry(selected.messages, 400, 0);
+
+    try {
+      render(<MessageFeed sessionId={sid} threadKey="main" />);
+      const container = screen.getByTestId("message-feed-scroll-container");
+      const contentRoot = document.querySelector<HTMLElement>("[data-feed-end-slack]")!.parentElement!;
+      geometry.setRealContentBottom();
+      fireEvent.scroll(container);
+      await waitFor(() => expect(container.style.overflowAnchor).toBe("none"));
+      const gapBefore = geometry.contentBottom - geometry.scrollTop;
+      const placeBefore = geometry.scrollTop;
+
+      typingState.held = true;
+      geometry.growMessage(selected.messages.at(-1)!.id, 300);
+      await act(async () => {
+        resize.triggerElement(contentRoot);
+      });
+      fireEvent.scroll(container);
+      expect(geometry.scrollTop).toBe(placeBefore);
+
+      typingState.held = false;
+      geometry.growMessage(selected.messages.at(-1)!.id, 20);
+      await act(async () => {
+        resize.triggerElement(contentRoot);
+      });
+      expect(geometry.contentBottom - geometry.scrollTop).toBe(gapBefore);
+    } finally {
+      typingState.held = false;
       geometry.restore();
       resize.restore();
     }

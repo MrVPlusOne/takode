@@ -71,6 +71,7 @@ The user runs Takode on a large iPhone (about 430 pt wide), mostly as the Home S
 **Nothing moves under the finger.**
 - Controls the user hits from habit keep fixed positions. The mic and send buttons never shift when Stop appears.
 - Avoid layouts that jump when the keyboard opens or closes. Hiding bars while typing made the remaining parts reflow, and they stayed hidden after the iOS keyboard's Done until the next tap.
+- The keyboard takes half the screen and never covers the field being typed in: `web/src/utils/keep-typing-in-view.ts` scrolls whatever scrolls around the focused field so it shows with its buttons, and puts the view back afterwards. A new field in a scrolling surface needs nothing; a dialog that positions itself must fit the visible height (`dvh`, not `vh`) and scroll inside.
 - Popovers opened from low on the screen open upward.
 - Do not put a tappable strip directly against the composer, where a slightly-off tap hits the wrong one.
 - iOS also fires a click where the finger lifts after a long-press, so a menu that opens under the finger can choose an item by itself. This was found only on a real iPhone; see the long-press memory note.

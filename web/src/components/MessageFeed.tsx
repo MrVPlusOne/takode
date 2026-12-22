@@ -111,6 +111,7 @@ import { MessageFeedEndSlack } from "./MessageFeedEndSlack.js";
 import { useMessageFeedViewportPersistence } from "./use-message-feed-viewport-persistence.js";
 import { noteViewportDeliberateActivity } from "../utils/viewport-handoff-client.js";
 import { noteUiScroll } from "../utils/ui-log-sink.js";
+import { isHeldForTyping } from "../utils/keep-typing-in-view.js";
 import {
   isUserBoundaryEntry,
   type FeedEntry,
@@ -1016,7 +1017,7 @@ export function MessageFeed({
   const flushAutoFollow = useCallback(() => {
     const container = containerRef.current;
     if (!container) return;
-    if (!autoFollowEnabledRef.current) return;
+    if (!autoFollowEnabledRef.current || isHeldForTyping(container)) return;
 
     if (sectionWindowStart != null && totalSections > DEFAULT_VISIBLE_SECTION_COUNT) {
       setSectionWindowStart(null);
@@ -1152,7 +1153,9 @@ export function MessageFeed({
       const atRealBottom = distanceFromBottom <= FOLLOW_RESUME_TOLERANCE_PX && !hasNewerSections;
       // A held jump target is a reading place: the reader lets go of it before moving, so this move is
       // the browser's (scroll anchoring for content rendering above, a clamp), not a return to the bottom.
-      if (!isJumpTargetHeld()) setAutoFollowEnabled(atRealBottom && (!scrollingUp || autoFollowEnabledRef.current));
+      // So is one held at the field being typed in above the keyboard.
+      if (!isJumpTargetHeld() && !isHeldForTyping(el))
+        setAutoFollowEnabled(atRealBottom && (!scrollingUp || autoFollowEnabledRef.current));
     }
     isNearBottom.current = nearBottom;
     if (autoFollowEnabledRef.current && nearBottom && !hasNewerSections) {
@@ -1167,7 +1170,9 @@ export function MessageFeed({
     }
     const shouldShow = !nearBottom || !autoFollowEnabledRef.current;
     setShowScrollButton((prev) => (prev === shouldShow ? prev : shouldShow));
-    scrollActivity.markScrolling();
+    // The jump buttons that show while scrolling would cover an answer's microphone and Reply.
+    if (isHeldForTyping(el)) scrollActivity.markIdle();
+    else scrollActivity.markScrolling();
     lastScrollTopRef.current = currentScrollTop;
     snapshotViewportAnchor(el);
   }
@@ -1433,7 +1438,9 @@ export function MessageFeed({
 
     const previous = lastViewportAnchorRef.current;
     if (previous && previous.viewportKey === viewportKey && previous.signature !== viewportLayoutSignature) {
-      if (previous.wasAutoFollowing) {
+      if (previous.wasAutoFollowing && isHeldForTyping(container)) {
+        // The reader types in the feed: new content must not pull the field out of view.
+      } else if (previous.wasAutoFollowing) {
         const realContentBottom = getRealContentBottom() ?? container.scrollHeight;
         setContainerScrollTop(bottomAlignedTop(container, realContentBottom), "keep-at-bottom");
         isNearBottom.current = true;
@@ -1785,7 +1792,7 @@ export function MessageFeed({
           // A stable gutter: a slide deck sizes itself to this width, which a scrollbar must not change.
           className="@container/feed message-feed-scroll-surface mobile-scroll-stable-surface h-full overflow-y-auto overflow-x-hidden px-2 sm:px-4 py-4 sm:py-6 [scrollbar-gutter:stable]"
           // Quest chips float at the top: the feed starts below them, so its first line stays clear.
-          style={feedScrollStyle(topRoom, autoFollowEnabledRef.current)}
+          style={feedScrollStyle(topRoom, autoFollowEnabledRef.current, floatingStatusBottomRoom)}
         >
           <FeedNotificationProvider sessionId={sessionId} notifications={feedMessageModel.displayNotifications}>
             <PawTrailProvider scopeKey={`${sessionId}:${normalizedThreadKey}`} showNewestPaw={!hasNewerSections}>

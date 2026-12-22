@@ -12,6 +12,7 @@ import { installScrollbarVisibility } from "./utils/scrollbar-visibility.js";
 import { resumeWebPushOnThisDevice } from "./utils/web-push.js";
 import { installUserActivityReporter } from "./utils/user-activity.js";
 import { installPortableSelectionCopy } from "./utils/copy-utils.js";
+import { installKeepTypingInView } from "./utils/keep-typing-in-view.js";
 import { purgeStoredDataThumbnails } from "./utils/image-thumbnail-load-memory.js";
 import { installTypingFeel } from "./scenic/typing-feel.js";
 import { getTypingEffectOn, getTypingThrow } from "./scenic/scenic-styles.js";
@@ -26,6 +27,7 @@ installPressFeedback();
 installScrollbarVisibility();
 installUserActivityReporter();
 installPortableSelectionCopy();
+installKeepTypingInView();
 installTypingFeel(getTypingEffectOn, getTypingThrow);
 if (import.meta.env.DEV) {
   installBrowserPerfDebugHooks();

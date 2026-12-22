@@ -103,6 +103,11 @@ Content that renders late above the view, such as a report or quest card filling
 in after a thread opens, otherwise pushed the newest messages out of view, and the
 thread seemed to creep up to an older message by itself.
 
+While the user types in a field inside the feed (an answer, a comment) with a phone's
+keyboard up, `keep-typing-in-view.ts` holds the feed at that field: new content does
+not scroll it, and its moves are not the reader's, so whether the feed follows stays as
+it was. When the keyboard closes, the feed goes back to where it was before.
+
 On desktop, the expanded composer overlays a fixed compact dock. Its measured
 overlap adds manual scroll range so the last passage can be read above it;
 expanding or collapsing never requests a feed scroll. Retain the greatest measured

@@ -5,6 +5,8 @@ const SCROLL_IDLE_MS = 1500;
 /** Whether the feed scrolled recently, held outside React state so scrolling does not re-render the whole feed. */
 export interface ScrollActivity {
   markScrolling(): void;
+  /** Ends it now, without waiting for the scrolling to settle. */
+  markIdle(): void;
   subscribe(listener: () => void): () => void;
   isActive(): boolean;
 }
@@ -36,6 +38,10 @@ function createScrollActivity(): { activity: ScrollActivity; dispose: () => void
         setActive(true);
         clearTimeout(timer);
         timer = setTimeout(() => setActive(false), SCROLL_IDLE_MS);
+      },
+      markIdle() {
+        clearTimeout(timer);
+        setActive(false);
       },
       subscribe(listener) {
         listeners.add(listener);
