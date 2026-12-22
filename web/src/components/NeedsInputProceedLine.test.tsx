@@ -9,6 +9,9 @@ vi.mock("../api.js", () => ({
   api: { holdNotificationProceed: (...args: unknown[]) => mockHoldNotificationProceed(...args) },
 }));
 
+const mockAskStanding = vi.fn();
+vi.mock("./AttentionLaterControl.js", () => ({ useAskStanding: () => mockAskStanding() }));
+
 import { useStore } from "../store.js";
 import { defaultAnswerLabels, NeedsInputProceedLine } from "./NeedsInputProceedLine.js";
 
@@ -33,6 +36,7 @@ function renderLine(notification: SessionNotification) {
 
 beforeEach(() => {
   mockHoldNotificationProceed.mockReset();
+  mockAskStanding.mockReset().mockReturnValue(null);
 });
 
 // The card says what the agent goes ahead with and when, and Wait for me keeps it waiting instead.
@@ -87,6 +91,22 @@ describe("NeedsInputProceedLine", () => {
     renderLine({ ...question, proceededAt: PROCEED_AT, proceedHeldAt: PROCEED_AT + 1 });
     expect(screen.getByTestId("needs-input-proceed-line")).toHaveTextContent("The agent waits for your answer");
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  // Later and snooze don't stop a default (the user's decision): the line says so beside Wait for me.
+  it("says a snoozed question still goes ahead", () => {
+    renderLine({ ...question, snoozedUntil: PROCEED_AT + 60 * 60_000 });
+    expect(screen.getByTestId("needs-input-proceed-line")).toHaveTextContent("Snoozed, but goes ahead with “Build it”");
+    expect(screen.getByRole("button", { name: "Wait for me" })).toBeInTheDocument();
+  });
+
+  it("says a question in Later still goes ahead", () => {
+    mockAskStanding.mockReturnValue({ inLater: true, lookedAt: true });
+    renderLine(question);
+    expect(screen.getByTestId("needs-input-proceed-line")).toHaveTextContent(
+      "In Later, but goes ahead with “Build it”",
+    );
+    expect(screen.getByRole("button", { name: "Wait for me" })).toBeInTheDocument();
   });
 
   it("shows nothing for a question without a default", () => {

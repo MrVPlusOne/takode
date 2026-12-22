@@ -291,6 +291,17 @@ export function PlaygroundNeedsInputDefaultAnswerPreview() {
         proceededAt: now - 10 * 60_000,
         guardedQuestIds: ["q-3688"],
       },
+      {
+        // Set aside, it still goes ahead at its time (the same line reads "In Later, but goes ahead" in Later).
+        ...base,
+        id: "n-default-4",
+        messageId: "playground-default-msg-4",
+        summary: "Draft the chapter 4 quiz?",
+        suggestedAnswers: ["Draft it", "Skip"],
+        defaultAnswer: "Draft it",
+        proceedAt: now + 25 * 60_000,
+        snoozedUntil: now + 2 * 3_600_000,
+      },
     ]);
     useStore.setState({ sessionNotifications: notifications });
     return () => useStore.setState({ sessionNotifications });
@@ -302,6 +313,7 @@ export function PlaygroundNeedsInputDefaultAnswerPreview() {
         ["n-default-1", "S1: two decisions left"],
         ["n-default-2", "Use the grid layout for the course list?"],
         ["n-default-3", "Deploy chapter 3 to the beta site?"],
+        ["n-default-4", "Draft the chapter 4 quiz?"],
       ].map(([id, summary], index) => (
         <NotificationMarker
           key={id}

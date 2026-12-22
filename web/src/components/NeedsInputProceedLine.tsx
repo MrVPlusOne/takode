@@ -2,13 +2,15 @@ import { useState } from "react";
 import { api } from "../api.js";
 import { applyServerNotification } from "../notification-status.js";
 import type { SessionNotification } from "../types.js";
+import { useAskStanding } from "./AttentionLaterControl.js";
 import { SECONDARY_BUTTON_CLASS, formatSnoozeUntil } from "./RemindLaterChoices.js";
 
 /**
  * The plan of a question asked with a default answer: what its asker goes ahead with, and when, if
  * nobody answers, with Wait for me to keep the asker waiting instead. After the time it says the asker
- * went ahead and that nothing lands before the answer, with Stop and wait. A snoozed question shows it
- * too: it may still go ahead. Takes a full row at the start of the card's action row.
+ * went ahead and that nothing lands before the answer, with Stop and wait. A question put in Later or
+ * snoozed still goes ahead (the user's choice), so its line says so, beside the same Wait for me. Takes a
+ * full row at the start of the card's action row.
  */
 export function NeedsInputProceedLine({
   sessionId,
@@ -19,6 +21,7 @@ export function NeedsInputProceedLine({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const standing = useAskStanding(sessionId, notification.id, notification.timestamp);
   const defaults = defaultAnswerLabels(notification);
   // A replacement carries the earlier question's went-ahead state: its own default never went ahead.
   const carried =
@@ -47,7 +50,7 @@ export function NeedsInputProceedLine({
       ? `Went ahead with ${answers} at ${formatSnoozeUntil(notification.proceededAt!)}; ${
           notification.guardedQuestIds?.length ? "nothing lands until you answer" : "your answer still counts"
         }`
-      : `Goes ahead with ${answers} at ${formatSnoozeUntil(notification.proceedAt)} if unanswered`;
+      : `${goesAhead(notification, standing?.inLater === true)} with ${answers} at ${formatSnoozeUntil(notification.proceedAt)} if unanswered`;
   return (
     <div
       className="order-first flex basis-full flex-wrap items-center gap-x-2 gap-y-1 pb-0.5 text-[11px] font-normal text-cc-muted"
@@ -76,6 +79,12 @@ export function NeedsInputProceedLine({
       {error && <p className="basis-full text-[10px] leading-snug text-cc-error">{error}</p>}
     </div>
   );
+}
+
+/** "Goes ahead", saying so plainly for a question set aside, which still goes ahead. */
+function goesAhead(notification: SessionNotification, inLater: boolean): string {
+  if (inLater) return "In Later, but goes ahead";
+  return notification.snoozedUntil !== undefined ? "Snoozed, but goes ahead" : "Goes ahead";
 }
 
 /** “Build it”, or with several questions “Build it” (question 2), for each question with a default. */

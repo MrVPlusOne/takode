@@ -1,4 +1,5 @@
-import { proceedPlanNote } from "../../utils/proceed-plan.js";
+import { proceedPlanMenuItems, proceedPlanNote } from "../../utils/proceed-plan.js";
+import type { SessionNotification } from "../../types.js";
 import { Fragment, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { UpdateMarker, type ThreadNews } from "../ThreadUpdate.js";
 import { isQuestThreadKey } from "../../../shared/thread-routing.js";
@@ -291,7 +292,7 @@ export function ThreadsList({
           y={menu.y}
           items={
             menu.later
-              ? laterChoices(menu.entry.place)
+              ? [...laterGoAheadItems(menu.entry), ...laterChoices(menu.entry.place)]
               : rowMenuItems(menu.entry, () => leave(() => openListed(menu.entry, openAttentionItem)))
           }
           onClose={() => setMenu(null)}
@@ -424,9 +425,20 @@ export function opensAtItem(
 /** A Later row whose question may still go ahead on its default says so (Wait for me is in its menu). */
 function laterPlanReason(entry: ThreadListEntry<ThreadRow>): AttentionReason | undefined {
   if (entry.lane !== "later") return undefined;
-  const question = entry.thread?.items.find((item) => item.kind === "needs-input");
-  const plan = question?.kind === "needs-input" ? proceedPlanNote(question.entry.notification) : undefined;
+  const question = threadQuestion(entry);
+  const plan = question ? proceedPlanNote(question) : undefined;
   return plan ? { text: plan, tone: "blocked" } : undefined;
+}
+
+/** Putting a question off doesn't stop its default: the Later button's menu says so, with Wait for me. */
+function laterGoAheadItems(entry: ThreadListEntry<ThreadRow>): ContextMenuItem[] {
+  const question = threadQuestion(entry);
+  return question ? proceedPlanMenuItems(entry.row.leader.leader.id, question) : [];
+}
+
+function threadQuestion(entry: ThreadListEntry<ThreadRow>): SessionNotification | undefined {
+  const question = entry.thread?.items.find((item) => item.kind === "needs-input");
+  return question?.kind === "needs-input" ? question.entry.notification : undefined;
 }
 
 export function rowMenuItems(entry: ThreadListEntry<ThreadRow>, open: () => void): ContextMenuItem[] {
