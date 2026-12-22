@@ -4,6 +4,7 @@ import type {
   ArtifactSummary,
   ArtifactVersionContent,
 } from "../shared/artifact-library.js";
+import { reportSectionLinksNotice } from "../shared/report-sections.js";
 import { ARTIFACT_KIND_LABELS, ARTIFACT_KINDS, formatArtifactLink } from "../shared/artifact-library.js";
 import { parseActivityTime } from "./takode-activity.js";
 import { readdir, readFile } from "node:fs/promises";
@@ -169,7 +170,7 @@ async function shareArtifact(base: string, args: string[]): Promise<void> {
     ...(message !== undefined ? { message } : {}),
   })) as {
     threadKey: string;
-    artifacts: Array<{ artifactId: string; title: string; version: number; parts?: number }>;
+    artifacts: Array<{ artifactId: string; title: string; version: number; parts?: number; sections?: string[] }>;
   };
   if (flags.json === true) {
     console.log(JSON.stringify(receipt));
@@ -181,6 +182,7 @@ async function shareArtifact(base: string, args: string[]): Promise<void> {
     console.log(
       `Shared ${formatArtifactLink(shared.title, shared.artifactId, shared.version)} (version ${shared.version}${parts}) to ${receipt.threadKey}.`,
     );
+    if (shared.sections) console.log(reportSectionLinksNotice(shared.artifactId, shared.sections));
   }
 }
 

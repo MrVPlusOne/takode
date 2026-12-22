@@ -1,4 +1,5 @@
 import { markdownToPlainText, stripInlineMarkdown } from "./markdown-plain-text.js";
+import { shortArtifactId } from "./artifact-library.js";
 import { markdownWithVisualFallbacks } from "./visual-block.js";
 
 /**
@@ -19,6 +20,30 @@ export function reportSections(markdown: string): string[] {
   return headings(markdown)
     .filter((heading) => heading.depth === 2)
     .map((heading) => heading.title);
+}
+
+const LISTED_SECTION_LINKS = 10;
+
+/**
+ * What the commands that put a report in front of the user print after it: its sections as links to
+ * paste. Agents often left the links out of the short version when they had to build them.
+ */
+export function reportSectionLinksNotice(artifactId: string, sections: readonly string[]): string {
+  const ask = "Beside it, post a short version the user can act on without opening the report.";
+  if (sections.length === 0) return ask;
+  const more = sections.length - LISTED_SECTION_LINKS;
+  return [
+    `${ask} In every point of it, and of a question's context, link the section it rests on:`,
+    ...sections.slice(0, LISTED_SECTION_LINKS).map((title) => `  ${formatSectionLink(artifactId, title)}`),
+    ...(more > 0 ? [`  ...and ${more} more section${more === 1 ? "" : "s"}, linked the same way.`] : []),
+  ].join("\n");
+}
+
+/** `[heading](<artifact:<id>#heading>)`, escaped so that no character of the heading ends the link or starts code or math. */
+function formatSectionLink(artifactId: string, title: string): string {
+  const label = title.replace(/[\\[\]`$*_~<]/g, (char) => `\\${char}`);
+  const target = title.replace(/[%`$<>\\|]/g, (char) => encodeURIComponent(char));
+  return `[${label}](<artifact:${shortArtifactId(artifactId)}#${target}>)`;
 }
 
 /**

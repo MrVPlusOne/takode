@@ -220,7 +220,7 @@ describe("sharing a worker's report into a thread", () => {
     publishReport("worker", "# Print results\n\n![benchy](photos/benchy.jpg)", "/work/prints/report.md");
     publishReport(
       "worker",
-      "# Print results\n\nSecond pass.\n\n![benchy](photos/benchy.jpg)",
+      "# Print results\n\n## Second pass\n\nSecond pass.\n\n![benchy](photos/benchy.jpg)",
       "/work/prints/report.md",
     );
     // A later answer with no draft or report doesn't hide the report from --from.
@@ -230,7 +230,8 @@ describe("sharing a worker's report into a thread", () => {
     expect(res.status).toBe(201);
     const receipt = await res.json();
     expect(receipt.artifacts).toEqual([
-      expect.objectContaining({ title: "Print results", kind: "report", version: 2 }),
+      // The sections let the command print links for the short version beside the report.
+      expect.objectContaining({ title: "Print results", kind: "report", version: 2, sections: ["Second pass"] }),
     ]);
     expect(receipt.artifacts[0].parts).toBeUndefined();
 

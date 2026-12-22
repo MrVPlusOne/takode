@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { parseArtifactLinkHref } from "./artifact-library.js";
-import { headingMatchesSection, readingMinutes, reportSections, sectionMarkdown } from "./report-sections.js";
+import remarkMath from "remark-math";
+import remarkParse from "remark-parse";
+import { unified } from "unified";
+import { parseArtifactLinkHref } from "./artifact-library.js";
+import {
+  headingMatchesSection,
+  readingMinutes,
+  reportSectionLinksNotice,
+  reportSections,
+  sectionMarkdown,
+} from "./report-sections.js";
 
 // A report shaped like the ones agents publish: a title, an opening line, top-level sections with
 // subsections, and a fenced block whose `##` lines are code, not sections.
@@ -100,5 +110,42 @@ describe("parseArtifactLinkHref", () => {
     expect(parseArtifactLinkHref("artifact:2ce89926:v3")).toEqual({ id: "2ce89926", version: 3 });
     expect(parseArtifactLinkHref("artifact:2ce89926#")).toEqual({ id: "2ce89926" });
     expect(parseArtifactLinkHref("artifact:xyz#a")).toBeNull();
+  });
+});
+
+describe("reportSectionLinksNotice", () => {
+  // The links are pasted into Markdown that also reads code and math, so a heading must not break out of
+  // its link; each is parsed as the chat parses it and must find its section again.
+  it("links every heading so that the link still finds its section", () => {
+    const markdown = [
+      "## What `done` means",
+      "## A stray ` backtick",
+      '## "Quoted" & 100% [sure] (really)',
+      "## Cost: $5 to $9",
+      "## a < b > c | d \\ e",
+      "## 看不懂的问题，我试了什么？",
+      "## snake_case and *stars*",
+    ].join("\n\ntext\n\n");
+    const links: string[] = [];
+    const visit = (node: { type: string; url?: string; children?: unknown[] }): void => {
+      if (node.type === "link") links.push(node.url!);
+      for (const child of node.children ?? []) visit(child as typeof node);
+    };
+    // All in one paragraph, where a stray backtick or dollar sign of one link could pair with another's.
+    const notice = reportSectionLinksNotice("c0dec0de-1111", reportSections(markdown));
+    visit(unified().use(remarkParse).use(remarkMath).parse(notice.replace(/\n\s*/g, " ")) as never);
+
+    expect(links).toHaveLength(7);
+    const found = links.map((url) => sectionMarkdown(markdown, parseArtifactLinkHref(url)!.section!)?.title);
+    expect(found).toEqual(reportSections(markdown));
+  });
+
+  it("lists a long report's first sections and counts the rest", () => {
+    const notice = reportSectionLinksNotice(
+      "c0dec0de-1111",
+      Array.from({ length: 14 }, (_, index) => `Part ${index + 1}`),
+    );
+    expect(notice.match(/artifact:c0dec0de#/g)).toHaveLength(10);
+    expect(notice).toContain("and 4 more sections");
   });
 });

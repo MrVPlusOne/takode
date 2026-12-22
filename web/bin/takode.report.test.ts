@@ -84,7 +84,7 @@ it("publishes through the actual command with authenticated exact bytes and a co
   }
 });
 
-it("prints the report's Library link and how to link one of its sections", async () => {
+it("prints the report's Library link and links to its sections", async () => {
   // The answer beside a report links its sections, so the plain receipt hands the agent the link.
   const root = await mkdtemp(join(tmpdir(), "report-command-"));
   const server = createServer(async (req, res) => {
@@ -109,7 +109,7 @@ it("prints the report's Library link and how to link one of its sections", async
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
     const path = join(root, "report.md");
-    await writeFile(path, "# Game reproduction\n\nBody.\n");
+    await writeFile(path, "# Game reproduction\n\n## What `done` means\n\nBody.\n");
     const child = spawn(
       process.execPath,
       [
@@ -133,7 +133,7 @@ it("prints the report's Library link and how to link one of its sections", async
     const [code] = await once(child, "close");
     expect(code).toBe(0);
     expect(stdout).toContain("Library link: [Game reproduction \\[S1\\]](artifact:c0dec0de)");
-    expect(stdout).toContain("[label](<artifact:c0dec0de#Section heading>)");
+    expect(stdout).toContain("[What done means](<artifact:c0dec0de#What done means>)");
   } finally {
     server.close();
     await rm(root, { recursive: true, force: true });

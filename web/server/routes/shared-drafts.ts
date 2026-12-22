@@ -1,3 +1,4 @@
+import { reportSections } from "../../shared/report-sections.js";
 import { Hono } from "hono";
 import { normalizeThreadTarget } from "../../shared/thread-routing.js";
 import { threadAddress } from "../../shared/topic-thread-key.js";
@@ -92,6 +93,9 @@ export function createSharedDraftRoutes(ctx: RouteContext, library: () => Artifa
         kind: artifact.kind,
         version: n,
         ...(content.kind === "post" ? { parts: content.parts.length } : {}),
+        ...(artifact.kind === "report" && content.kind === "report"
+          ? { sections: reportSections(content.markdown) }
+          : {}),
       });
     }
     return c.json({ threadKey: threadAddress(target.threadKey), artifacts: shared }, 201);

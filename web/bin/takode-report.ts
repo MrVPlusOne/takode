@@ -1,6 +1,8 @@
 import { apiPost } from "./takode-core.js";
 import { readMarkdownReportFile } from "./markdown-report-file.js";
-import { formatArtifactLink, shortArtifactId } from "../shared/artifact-library.js";
+import { formatArtifactLink } from "../shared/artifact-library.js";
+import { reportSectionLinksNotice, reportSections } from "../shared/report-sections.js";
+import { isSlideDeck } from "../shared/slides.js";
 
 export const REPORT_HELP = `Usage: takode report <markdown-file> --thread <q-N|t-N|main> [--worker <session>] [--json]
 
@@ -13,8 +15,8 @@ Files above 2 MiB, invalid UTF-8, and empty files are rejected, never truncated.
 Comments on the report come to your session, like any other comment.
 Beside the report, write a short version the reader can act on without opening it (the
 explain-clearly skill), linking the report's sections it rests on.
-The receipt gives the report's Library link and how to link one of its sections; use
-takode read for saved content.
+The receipt gives the report's Library link and links to its sections to paste; use takode
+read for saved content.
 A file that opens with \`slides: true\` front matter is a slide deck: Takode shows it one slide
 at a time (slides separated by --- lines), with a full-screen view. In each slide, a line
 \`Notes:\` starts its speaker notes, which show under the slide and are read aloud on Play.
@@ -62,12 +64,9 @@ export async function handleReport(base: string, args: string[]): Promise<void> 
   );
   if (!json && receipt.artifact) {
     const { id, title } = receipt.artifact;
-    console.log(
-      `Library link: ${formatArtifactLink(title, id)}. Link one of its sections with ` +
-        `[label](<artifact:${shortArtifactId(id)}#Section heading>), the heading as written.`,
-    );
+    console.log(`Library link: ${formatArtifactLink(title, id)}`);
+    if (!isSlideDeck(source.content)) console.log(reportSectionLinksNotice(id, reportSections(source.content)));
   }
-  if (!json) console.log("Beside it, post a short version the user can act on without opening the report.");
   // Takode publishes a side quest's report in the thread where the user asked (see sideQuestOf).
   if (!json && receipt.threadKey !== threadKey.trim().toLowerCase()) {
     console.log(`${threadKey} is a side quest of ${receipt.threadKey}, so its report went there.`);
