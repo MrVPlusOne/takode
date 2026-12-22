@@ -602,15 +602,15 @@ describe("settings-manager", () => {
     // a saved style survives a reload, and a value no build knows (a retired or mistyped style)
     // loads as Off rather than as a broken style.
     expect(getSettings().scenicBackground).toBe("off");
-    updateSettings({ scenicBackground: "seaside" });
+    updateSettings({ scenicBackground: "rain" });
     await _flushForTest();
     _resetForTest(settingsPath);
-    expect(getSettings().scenicBackground).toBe("seaside");
+    expect(getSettings().scenicBackground).toBe("rain");
 
-    // Ink & Colour was merged into Ink & Paper, which is now the colour version.
-    writeFileSync(settingsPath, JSON.stringify({ scenicBackground: "inkColor" }), "utf-8");
+    // A retired style loads as the one that took its place, not as Off.
+    writeFileSync(settingsPath, JSON.stringify({ scenicBackground: "meadow" }), "utf-8");
     _resetForTest(settingsPath);
-    expect(getSettings().scenicBackground).toBe("ink");
+    expect(getSettings().scenicBackground).toBe("starfall");
 
     writeFileSync(settingsPath, JSON.stringify({ scenicBackground: "sakura" }), "utf-8");
     _resetForTest(settingsPath);

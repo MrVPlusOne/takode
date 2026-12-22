@@ -56,7 +56,7 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
       { id: "theme", text: "Theme color scheme dark light VS Code appearance" },
       {
         id: "scenic-background",
-        text: "Scenic Background painted landscape painting scenery wallpaper Summer Meadow Seaside Town Ink & Paper",
+        text: "Scenic Background painted landscape painting scenery wallpaper Ink & Paper Rainy Window Jade Pond Starfall",
         aliases: ["background", "wallpaper", "scenery"],
       },
       {

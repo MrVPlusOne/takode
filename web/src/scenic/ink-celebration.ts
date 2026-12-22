@@ -555,6 +555,13 @@ function seal(scene: Scene, dark: boolean, delay: number): void {
   }
 }
 
+/** Find room for another scene's flourish using the same margins as the ink seal. */
+export function completionSpot(anchor: Element | null, width: number, height: number): Point | null {
+  const scene = sceneFor(anchor);
+  if (!scene?.cardElement) return null;
+  return findSealSpot(scene.card, scene.region, textRects(scene.cardElement), width, height);
+}
+
 /**
  * The seal's centre: across the card's right edge, the way a seal straddles a scroll's mount, as
  * low as it fits with a gap around every piece of the card's text (`words`); further out when

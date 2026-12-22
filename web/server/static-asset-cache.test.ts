@@ -19,10 +19,8 @@ describe("static asset cache headers", () => {
 
   it("marks versioned scenic background paintings as immutable and leaves unversioned ones revalidating", () => {
     // Paintings are large and only change with a new version in their name, so phones keep them.
-    expect(getStaticAssetCacheControl("/app/dist/scenic/meadow-day.v1.webp")).toBe(
-      "public, max-age=31536000, immutable",
-    );
-    expect(getStaticAssetCacheControl("/app/dist/scenic/meadow-day.webp")).toBeNull();
+    expect(getStaticAssetCacheControl("/app/dist/scenic/pond-day.v1.webp")).toBe("public, max-age=31536000, immutable");
+    expect(getStaticAssetCacheControl("/app/dist/scenic/pond-day.webp")).toBeNull();
   });
 
   it("lets browsers keep content-hashed build output instead of downloading it on every app open", () => {

@@ -184,7 +184,7 @@ html.scenic [data-thread-status-chip] {
     0 2px 8px -4px rgba(0, 0, 0, 0.25);
 }
 
-/* At night Meadow's and Seaside's faint edge disappears into the painting. */
+/* Reinforce the thin edge of a floating status chip over the night paintings. */
 html.dark.scenic:not(.scenic-ink) [data-thread-status-chip] {
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--color-cc-fg) 20%, transparent),
@@ -290,126 +290,200 @@ html.scenic [data-testid="side-column-panel"] {
   background-position: center bottom;
 }
 
-/* ─── Summer Meadow ─────────────────────────────────────────────────────── */
-html.scenic-meadow {
-  --color-cc-bg: #f8f6ee;
-  --color-cc-fg: #2d3930;
-  --color-cc-card: #fffdf7;
-  --color-cc-sidebar: #eff2e6;
-  --color-cc-input-bg: #fffdf7;
-  --color-cc-user-bubble: #e2edf3;
-  --color-cc-code-bg: #eef0e6;
-  --color-cc-code-fg: #2d3930;
-  --color-cc-border: rgba(58, 82, 58, 0.14);
-  --color-cc-muted: #6c786d;
-  --color-cc-hover: rgba(79, 138, 91, 0.07);
-  --color-cc-active: rgba(79, 138, 91, 0.13);
-  --color-cc-primary: #4f8a5b;
-  --color-cc-primary-hover: #5b9867;
-  --color-cc-quest-link: #2c6d8c;
-  --color-cc-quest-link-hover: #1f566f;
-  --color-cc-thread-link: #3a7a5f;
-  --color-cc-success: #3f8a4f;
-  --scenic-edge: rgba(58, 82, 58, 0.12);
-  --scenic-shadow: 0 1px 2px rgba(60, 70, 40, 0.06), 0 10px 24px -14px rgba(60, 70, 40, 0.28);
-  --scenic-shadow-soft: 0 1px 2px rgba(60, 70, 40, 0.05), 0 6px 16px -12px rgba(60, 90, 110, 0.3);
-  --scenic-ring: #ffffff;
-  --scenic-ring-shadow: rgba(60, 70, 40, 0.25);
-  --scenic-quest-card: linear-gradient(160deg, #fbfdf3, #f2f7e6);
-  --scenic-quest-label: #3f7d4a;
-  --scenic-veil: rgba(250, 248, 240, 0.86);
-  --scenic-panel-veil: rgba(242, 244, 234, 0.88);
+/* ─── Starfall ──────────────────────────────────────────────────────────── */
+/* Warm ivory and lilac by day, graphite and copper at night. */
+html.scenic-starfall {
+  --color-cc-bg: #fbf8f4;
+  --color-cc-fg: #29232c;
+  --color-cc-card: #fffcf9;
+  --color-cc-sidebar: #eee9e9;
+  --color-cc-input-bg: #fffcf9;
+  --color-cc-user-bubble: #e9deeb;
+  --color-cc-code-bg: #f0ebef;
+  --color-cc-code-fg: #29232c;
+  --color-cc-muted: #625969;
+  --color-cc-primary: #80516e;
+  --color-cc-primary-hover: #6c405e;
+  --color-cc-quest-link: #65428a;
+  --color-cc-quest-link-hover: #4c326d;
+  --color-cc-thread-link: #65428a;
+  --color-cc-success: #236444;
+  --color-cc-warning: #8c4c0b;
+  --color-cc-error: #a93639;
+  --cc-syntax-keyword: #76458a;
+  --cc-syntax-string: #9e422b;
+  --cc-syntax-number: #116358;
+  --cc-syntax-title: #834617;
+  --cc-syntax-comment: #695a71;
+  --cc-syntax-variable: #38537b;
+  --cc-syntax-type: #00655d;
+  --cc-syntax-fg: var(--color-cc-code-fg);
+  --color-cc-border: #29232c26;
+  --color-cc-hover: #29232c10;
+  --color-cc-active: #29232c1e;
+  --scenic-edge: #29232c30;
+  --scenic-shadow: 0 2px 4px #100c1c12, 0 10px 24px -14px #100c1c60;
+  --scenic-shadow-soft: 0 2px 3px #100c1c12, 0 6px 16px -12px #100c1c66;
+  --scenic-ring: #885235;
+  --scenic-ring-shadow: #100c1c40;
+  --scenic-quest-card: var(--color-cc-card);
+  --scenic-quest-label: #885235;
+  --scenic-panel-veil: #eee9e9ec;
 }
 
-html.dark.scenic-meadow {
-  --color-cc-bg: #121a2a;
-  --color-cc-fg: #e6eaf1;
-  --color-cc-card: #172134;
-  --color-cc-sidebar: #0f1626;
-  --color-cc-input-bg: #172134;
-  --color-cc-user-bubble: #1f2c45;
-  --color-cc-code-bg: #0d1422;
-  --color-cc-code-fg: #d7deea;
-  --color-cc-border: rgba(180, 200, 255, 0.1);
-  --color-cc-muted: #93a0b5;
-  --color-cc-hover: rgba(160, 190, 255, 0.05);
-  --color-cc-active: rgba(160, 190, 255, 0.09);
-  --color-cc-primary: #4f8f62;
-  --color-cc-primary-hover: #5c9e6f;
-  --color-cc-quest-link: #9cc8ee;
-  --color-cc-quest-link-hover: #c2ddf5;
-  --color-cc-thread-link: #a6d6b4;
-  --color-cc-success: #8fd09b;
-  --scenic-edge: rgba(180, 200, 255, 0.1);
-  --scenic-shadow: 0 10px 28px -14px rgba(0, 0, 0, 0.6);
-  --scenic-shadow-soft: 0 8px 20px -12px rgba(0, 0, 0, 0.55);
-  --scenic-ring: rgba(244, 233, 184, 0.75);
-  --scenic-ring-shadow: rgba(244, 233, 184, 0.25);
-  --scenic-quest-card: linear-gradient(160deg, #1a2740, #172234);
-  --scenic-quest-label: #e9dc9a;
-  --scenic-veil: rgba(18, 26, 42, 0.8);
-  --scenic-panel-veil: rgba(15, 22, 38, 0.86);
+html.dark.scenic-starfall {
+  --color-cc-bg: #1c191e;
+  --color-cc-fg: #f2edf1;
+  --color-cc-card: #252229;
+  --color-cc-sidebar: #1c191e;
+  --color-cc-input-bg: #29252f;
+  --color-cc-user-bubble: #41364b;
+  --color-cc-code-bg: #19171e;
+  --color-cc-code-fg: #f2ebf4;
+  --color-cc-muted: #b8afc0;
+  --color-cc-primary: #98604c;
+  --color-cc-primary-hover: #86503e;
+  --color-cc-quest-link: #e5b4ff;
+  --color-cc-quest-link-hover: #f3dbff;
+  --color-cc-thread-link: #dfbef4;
+  --color-cc-success: #8bd8af;
+  --color-cc-warning: #f3c680;
+  --color-cc-error: #ff9898;
+  --cc-syntax-keyword: #e3b3fe;
+  --cc-syntax-string: #f9b697;
+  --cc-syntax-number: #a7ddca;
+  --cc-syntax-title: #f5cf88;
+  --cc-syntax-comment: #b5a7c0;
+  --cc-syntax-variable: #aecaf0;
+  --cc-syntax-type: #94d6cc;
+  --cc-syntax-fg: var(--color-cc-code-fg);
+  --color-cc-border: #f2edf126;
+  --color-cc-hover: #f2edf110;
+  --color-cc-active: #f2edf11e;
+  --scenic-edge: #f2edf130;
+  --scenic-shadow: 0 2px 4px #100c1c12, 0 10px 24px -14px #100c1c60;
+  --scenic-shadow-soft: 0 2px 3px #100c1c12, 0 6px 16px -12px #100c1c66;
+  --scenic-ring: #f4b18d;
+  --scenic-ring-shadow: #100c1c40;
+  --scenic-quest-card: var(--color-cc-card);
+  --scenic-quest-label: #f4b18d;
+  --scenic-panel-veil: #1c191eec;
 }
 
-/* ─── Seaside Town ──────────────────────────────────────────────────────── */
-html.scenic-seaside {
-  --color-cc-bg: #f5f9f9;
-  --color-cc-fg: #1f3540;
-  --color-cc-card: #ffffff;
-  --color-cc-sidebar: #eaf3f3;
-  --color-cc-input-bg: #ffffff;
-  --color-cc-user-bubble: #e0eff2;
-  --color-cc-code-bg: #eaf2f2;
-  --color-cc-code-fg: #1f3540;
-  --color-cc-border: rgba(40, 110, 130, 0.14);
-  --color-cc-muted: #688089;
-  --color-cc-hover: rgba(42, 135, 150, 0.06);
-  --color-cc-active: rgba(42, 135, 150, 0.11);
-  --color-cc-primary: #2a8492;
-  --color-cc-primary-hover: #31939f;
-  --color-cc-quest-link: #1d6d8d;
-  --color-cc-quest-link-hover: #155570;
-  --color-cc-thread-link: #2a8492;
-  --color-cc-success: #2f8b68;
-  --scenic-edge: rgba(40, 110, 130, 0.12);
-  --scenic-shadow: 0 1px 2px rgba(30, 70, 90, 0.05), 0 10px 24px -14px rgba(30, 80, 100, 0.28);
-  --scenic-shadow-soft: 0 1px 2px rgba(30, 70, 90, 0.04), 0 6px 16px -12px rgba(30, 80, 100, 0.3);
-  --scenic-ring: #ffffff;
-  --scenic-ring-shadow: rgba(30, 80, 100, 0.25);
-  --scenic-quest-card: linear-gradient(160deg, #fbfefe, #ecf6f6);
-  --scenic-quest-label: #2a8492;
-  --scenic-veil: rgba(247, 251, 252, 0.86);
-  --scenic-panel-veil: rgba(236, 245, 246, 0.88);
+/* ─── Jade Pond ─────────────────────────────────────────────────────────── */
+/* Celadon by day, bottle green at night; vermilion and gold from the koi. */
+html.scenic-pond {
+  --color-cc-bg: #f7f8f1;
+  --color-cc-fg: #202c29;
+  --color-cc-card: #fcfdf7;
+  --color-cc-sidebar: #e5ece4;
+  --color-cc-input-bg: #fcfdf7;
+  --color-cc-user-bubble: #d5e8dd;
+  --color-cc-code-bg: #e9eee7;
+  --color-cc-code-fg: #172c29;
+  --color-cc-muted: #53635e;
+  --color-cc-primary: #176556;
+  --color-cc-primary-hover: #155647;
+  --color-cc-quest-link: #11635a;
+  --color-cc-quest-link-hover: #06473e;
+  --color-cc-thread-link: #126155;
+  --color-cc-success: #346728;
+  --color-cc-warning: #895209;
+  --color-cc-error: #ad3734;
+  --cc-syntax-keyword: #8c3c5e;
+  --cc-syntax-string: #934120;
+  --cc-syntax-number: #286434;
+  --cc-syntax-title: #93511e;
+  --cc-syntax-comment: #506656;
+  --cc-syntax-variable: #205376;
+  --cc-syntax-type: #05665f;
+  --cc-syntax-fg: var(--color-cc-code-fg);
+  --color-cc-border: #202c2926;
+  --color-cc-hover: #202c2910;
+  --color-cc-active: #202c291e;
+  --scenic-edge: #202c2930;
+  --scenic-shadow: 0 2px 4px #100c1c12, 0 10px 24px -14px #100c1c60;
+  --scenic-shadow-soft: 0 2px 3px #100c1c12, 0 6px 16px -12px #100c1c66;
+  --scenic-ring: #ad4929;
+  --scenic-ring-shadow: #100c1c40;
+  --scenic-quest-card: var(--color-cc-card);
+  --scenic-quest-label: #ad4929;
+  --scenic-panel-veil: #e5ece4ec;
 }
 
-html.dark.scenic-seaside {
-  --color-cc-bg: #0e1b26;
-  --color-cc-fg: #e2edf1;
-  --color-cc-card: #132331;
-  --color-cc-sidebar: #0b1620;
-  --color-cc-input-bg: #132331;
-  --color-cc-user-bubble: #183042;
-  --color-cc-code-bg: #0a141c;
-  --color-cc-code-fg: #d3e4ea;
-  --color-cc-border: rgba(140, 220, 230, 0.1);
-  --color-cc-muted: #89a2ac;
-  --color-cc-hover: rgba(140, 220, 230, 0.05);
-  --color-cc-active: rgba(140, 220, 230, 0.09);
-  --color-cc-primary: #2b8290;
-  --color-cc-primary-hover: #33919e;
-  --color-cc-quest-link: #8fd3e0;
-  --color-cc-quest-link-hover: #b9e6ee;
-  --color-cc-thread-link: #7fd1c4;
-  --color-cc-success: #6fd0a3;
-  --scenic-edge: rgba(140, 220, 230, 0.1);
-  --scenic-shadow: 0 10px 28px -14px rgba(0, 0, 0, 0.6);
-  --scenic-shadow-soft: 0 8px 20px -12px rgba(0, 0, 0, 0.55);
-  --scenic-ring: rgba(170, 235, 240, 0.6);
-  --scenic-ring-shadow: rgba(170, 235, 240, 0.2);
-  --scenic-quest-card: linear-gradient(160deg, #15283a, #122231);
-  --scenic-quest-label: #8fe3d6;
-  --scenic-veil: rgba(14, 27, 38, 0.8);
-  --scenic-panel-veil: rgba(11, 22, 32, 0.86);
+html.dark.scenic-pond {
+  --color-cc-bg: #151c1a;
+  --color-cc-fg: #e9f0e9;
+  --color-cc-card: #1c2523;
+  --color-cc-sidebar: #151c1a;
+  --color-cc-input-bg: #202b28;
+  --color-cc-user-bubble: #2c433e;
+  --color-cc-code-bg: #111917;
+  --color-cc-code-fg: #e4eeea;
+  --color-cc-muted: #a6b8b0;
+  --color-cc-primary: #38796b;
+  --color-cc-primary-hover: #2a695b;
+  --color-cc-quest-link: #89decb;
+  --color-cc-quest-link-hover: #bcf1e7;
+  --color-cc-thread-link: #94d9c9;
+  --color-cc-success: #a7d88d;
+  --color-cc-warning: #f2c477;
+  --color-cc-error: #ff9790;
+  --cc-syntax-keyword: #e8ab93;
+  --cc-syntax-string: #f1c77d;
+  --cc-syntax-number: #b1dc94;
+  --cc-syntax-title: #f1c982;
+  --cc-syntax-comment: #98b2a6;
+  --cc-syntax-variable: #a3cee2;
+  --cc-syntax-type: #81dfc3;
+  --cc-syntax-fg: var(--color-cc-code-fg);
+  --color-cc-border: #e9f0e926;
+  --color-cc-hover: #e9f0e910;
+  --color-cc-active: #e9f0e91e;
+  --scenic-edge: #e9f0e930;
+  --scenic-shadow: 0 2px 4px #100c1c12, 0 10px 24px -14px #100c1c60;
+  --scenic-shadow-soft: 0 2px 3px #100c1c12, 0 6px 16px -12px #100c1c66;
+  --scenic-ring: #ffaa76;
+  --scenic-ring-shadow: #100c1c40;
+  --scenic-quest-card: var(--color-cc-card);
+  --scenic-quest-label: #ffaa76;
+  --scenic-panel-veil: #151c1aec;
+}
+
+/* Pale reflected light softens the painting most near the reading column.
+   It sits under the moving details, so the koi and snow keep their colour. */
+html.scenic-starfall:not(.dark) [data-testid="scenic-painting"]::before,
+html.scenic-pond:not(.dark) [data-testid="scenic-painting"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 65% 95%, #f4f1e975 0%, #f4f1e948 49%, #f4f1e912 100%);
+}
+
+/* This button sits outside the user's bubble, directly on the painting. */
+html.scenic:is(.scenic-starfall, .scenic-pond, .scenic-rain) [data-testid="message-time-user-menu"] {
+  background: var(--scenic-sheet);
+  box-shadow: 0 0 0 1px var(--scenic-edge);
+}
+
+/* A fine line of the painting's warm colour distinguishes the writer's side
+   even when the bubble is surrounded by water or snow of a similar value. */
+html.scenic:is(.scenic-pond, .scenic-starfall) [data-testid="user-message-bubble"] {
+  box-shadow: inset -3px 0 var(--scenic-ring), var(--scenic-shadow-soft);
+}
+
+html.scenic:is(.scenic-pond, .scenic-starfall) {
+  --scenic-sheet: color-mix(in srgb, var(--color-cc-bg) 98%, transparent);
+}
+
+html.dark.scenic:is(.scenic-pond, .scenic-starfall) {
+  --scenic-sheet: color-mix(in srgb, var(--color-cc-card) 98%, transparent);
+}
+
+/* Primary fills need white type. Links using that same dark fill as
+   foreground need the painting's lighter accent instead. */
+html.dark.scenic:is(.scenic-starfall, .scenic-pond) .text-cc-primary {
+  color: var(--scenic-ring);
 }
 
 /* ─── Ink & Paper ───────────────────────────────────────────────────────── */
@@ -473,8 +547,69 @@ html.dark.scenic-ink {
   --scenic-panel-veil: rgba(21, 21, 19, 0.86);
 }
 
+/* ─── Rainy Window ──────────────────────────────────────────────────────── */
+/* Pearl and oat by day, plum charcoal at night; honey and copper from the lamps. */
+html.scenic-rain {
+  --color-cc-bg: #f6f4ef;
+  --color-cc-fg: #2a2725;
+  --color-cc-card: #fdfcf9;
+  --color-cc-sidebar: #edebe5;
+  --color-cc-input-bg: #fdfcf9;
+  --color-cc-user-bubble: #efe1cd;
+  --color-cc-code-bg: #eeebe4;
+  --color-cc-code-fg: #2a2725;
+  --color-cc-border: rgba(64, 52, 40, 0.14);
+  --color-cc-muted: #706a62;
+  --color-cc-hover: rgba(90, 66, 40, 0.055);
+  --color-cc-active: rgba(90, 66, 40, 0.1);
+  --color-cc-primary: #a2571d;
+  --color-cc-primary-hover: #b56628;
+  --color-cc-quest-link: #34625c;
+  --color-cc-quest-link-hover: #274c47;
+  --color-cc-thread-link: #34625c;
+  --color-cc-success: #3a7a4c;
+  --scenic-edge: rgba(64, 52, 40, 0.13);
+  --scenic-shadow: 0 1px 2px rgba(64, 52, 40, 0.06), 0 10px 24px -14px rgba(64, 52, 40, 0.3);
+  --scenic-shadow-soft: 0 1px 2px rgba(64, 52, 40, 0.05), 0 6px 16px -12px rgba(64, 52, 40, 0.3);
+  --scenic-ring: #fdfcf9;
+  --scenic-ring-shadow: rgba(64, 52, 40, 0.28);
+  --scenic-quest-card: #fdfcf9;
+  --scenic-quest-label: #a2571d;
+  --scenic-panel-veil: rgba(240, 238, 232, 0.76);
+}
+
+html.dark.scenic-rain {
+  --color-cc-bg: #1b181b;
+  --color-cc-fg: #f0e9e1;
+  --color-cc-card: #242024;
+  --color-cc-sidebar: #161316;
+  --color-cc-input-bg: #242024;
+  --color-cc-user-bubble: #3c2f2c;
+  --color-cc-code-bg: #131013;
+  --color-cc-code-fg: #e6ddd4;
+  --color-cc-border: rgba(244, 226, 208, 0.1);
+  --color-cc-muted: #a3988f;
+  --color-cc-hover: rgba(244, 226, 208, 0.045);
+  --color-cc-active: rgba(244, 226, 208, 0.085);
+  --color-cc-primary: #b2652a;
+  --color-cc-primary-hover: #c47534;
+  --color-cc-quest-link: #e8c08a;
+  --color-cc-quest-link-hover: #f3d9b2;
+  --color-cc-thread-link: #e8c08a;
+  --color-cc-success: #9dcf90;
+  --scenic-edge: rgba(244, 226, 208, 0.1);
+  --scenic-shadow: 0 10px 28px -14px rgba(0, 0, 0, 0.65);
+  --scenic-shadow-soft: 0 8px 20px -12px rgba(0, 0, 0, 0.6);
+  --scenic-ring: rgba(240, 196, 130, 0.7);
+  --scenic-ring-shadow: rgba(0, 0, 0, 0.4);
+  --scenic-quest-card: #242024;
+  --scenic-quest-label: #efb56c;
+  --scenic-panel-veil: rgba(22, 19, 22, 0.76);
+}
+
 /* ─── Motion ────────────────────────────────────────────────────────────── */
-/* A very slow camera move over the painting: a few percent of zoom and pan over minutes. */
+/* A very slow camera move over the still painting, shown where a living scene cannot run: a few
+   percent of zoom and pan over minutes. */
 @keyframes scenic-camera {
   from {
     transform: scale(1.02) translate3d(-0.8%, 0, 0);
@@ -490,16 +625,5 @@ html.dark.scenic-ink {
   }
   to {
     transform: translate3d(5%, 0.5%, 0);
-  }
-}
-
-@keyframes scenic-rays {
-  from {
-    opacity: 0.55;
-    transform: rotate(-1.5deg);
-  }
-  to {
-    opacity: 1;
-    transform: rotate(1.5deg);
   }
 }

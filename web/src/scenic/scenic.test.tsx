@@ -26,10 +26,9 @@ import { useStore } from "../store.js";
 import { SettingsScenicBackgroundSection } from "../components/SettingsScenicBackgroundSection.js";
 import { ScenicBackdrop, ScenicPanels, scenicAsset, scenicPainting } from "./ScenicBackdrop.js";
 import { playScenicMoment } from "./scenic-moments.js";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { normalizeScenicBackground } from "../../shared/scenic-background.js";
-import { SCENIC_REVEAL_EVENT, applyScenicClass, getTypingEffectOn } from "./scenic-styles.js";
+import { SCENIC_REVEAL_EVENT, SCENIC_STYLES, applyScenicClass, getTypingEffectOn } from "./scenic-styles.js";
 
 // Read from disk: Vitest turns a raw stylesheet import into an empty string, so a check on it passed
 // whatever the stylesheet held.
@@ -77,32 +76,25 @@ describe("scenic background setting", () => {
   it("saves a choice on the server and goes back to the previous one when saving fails", async () => {
     // The store updates at once so the scene appears immediately; a failed save must not leave
     // the browser showing a background the server never stored.
-    useStore.getState().setScenicBackground("meadow");
-    expect(useStore.getState().scenicBackground).toBe("meadow");
-    expect(mockUpdateSettings).toHaveBeenCalledWith({ scenicBackground: "meadow" });
+    useStore.getState().setScenicBackground("starfall");
+    expect(useStore.getState().scenicBackground).toBe("starfall");
+    expect(mockUpdateSettings).toHaveBeenCalledWith({ scenicBackground: "starfall" });
 
     mockUpdateSettings.mockRejectedValueOnce(new Error("offline"));
     vi.spyOn(console, "warn").mockImplementation(() => {});
     useStore.getState().setScenicBackground("ink");
-    await vi.waitFor(() => expect(useStore.getState().scenicBackground).toBe("meadow"));
+    await vi.waitFor(() => expect(useStore.getState().scenicBackground).toBe("starfall"));
   });
 
   it("puts one style's classes on <html> and removes them all for Off", () => {
-    applyScenicClass("seaside");
+    applyScenicClass("pond");
     expect(document.documentElement.classList.contains("scenic")).toBe(true);
-    expect(document.documentElement.classList.contains("scenic-seaside")).toBe(true);
+    expect(document.documentElement.classList.contains("scenic-pond")).toBe(true);
     applyScenicClass("ink");
-    expect(document.documentElement.classList.contains("scenic-seaside")).toBe(false);
+    expect(document.documentElement.classList.contains("scenic-pond")).toBe(false);
     expect(document.documentElement.classList.contains("scenic-ink")).toBe(true);
     applyScenicClass("off");
     expect([...document.documentElement.classList].some((name) => name.startsWith("scenic"))).toBe(false);
-  });
-
-  // Ink & Colour was merged into Ink & Paper, which is now the colour version, so a saved
-  // Ink & Colour choice keeps showing that painting.
-  it("reads a saved Ink & Colour choice as Ink & Paper", () => {
-    expect(normalizeScenicBackground("inkColor")).toBe("ink");
-    expect(normalizeScenicBackground("sakura")).toBe("off");
   });
 });
 
@@ -138,24 +130,22 @@ describe("ScenicBackdrop", () => {
   });
 
   it("paints the day painting in the light theme and the night one in the dark theme", () => {
-    useStore.setState({ scenicBackground: "meadow" });
+    useStore.setState({ scenicBackground: "starfall" });
     render(<ScenicBackdrop />);
     expect(screen.getByTestId("scenic-painting").style.backgroundImage).toContain(
-      scenicPainting("meadow", false, false),
+      scenicPainting("starfall", false, false),
     );
-    expect(screen.getByTestId("scenic-drift").style.backgroundImage).toContain("/scenic/meadow-clouds.v1.webp");
+    expect(screen.getByTestId("scenic-living-scene")).toBeInTheDocument();
 
     act(() => useStore.setState({ darkMode: true }));
-    expect(screen.getByTestId("scenic-painting").style.backgroundImage).toContain("/scenic/meadow-night.v1.webp");
+    expect(screen.getByTestId("scenic-painting").style.backgroundImage).toContain("/scenic/starfall-night.v1.webp");
   });
 
   it("uses the tall painting on a pane taller than it is wide, as on a phone", () => {
     paneSize = { width: 400, height: 800 };
-    useStore.setState({ scenicBackground: "seaside" });
+    useStore.setState({ scenicBackground: "pond" });
     render(<ScenicBackdrop />);
-    expect(screen.getByTestId("scenic-painting").style.backgroundImage).toContain(
-      "/scenic/seaside-day-portrait.v1.webp",
-    );
+    expect(screen.getByTestId("scenic-painting").style.backgroundImage).toContain("/scenic/pond-day-portrait.v1.webp");
   });
 
   it("shows Ink & Paper's still painting where the living painting cannot run without WebGL", () => {
@@ -212,16 +202,34 @@ describe("ScenicBackdrop", () => {
   it("asks for the repainted Ink & Paper thumbnails by their new version", () => {
     // Scenic files are cached for good, so a repainted file must change its name.
     expect(scenicAsset("ink-day-thumb")).toBe("/scenic/ink-day-thumb.v3.webp");
-    expect(scenicAsset("meadow-day-thumb")).toBe("/scenic/meadow-day-thumb.v1.webp");
+    expect(scenicAsset("starfall-day-thumb")).toBe("/scenic/starfall-day-thumb.v1.webp");
   });
 
-  it("keeps the painting still and draws no lights with reduced motion", () => {
-    reducedMotion = true;
-    useStore.setState({ scenicBackground: "meadow" });
-    const { container } = render(<ScenicBackdrop />);
-    expect(screen.getByTestId("scenic-painting").style.animation).toBe("");
-    expect(screen.getByTestId("scenic-drift").style.animation).toBe("");
-    expect(container.querySelector("canvas")).toBeNull();
+  it.each([
+    ["rain", "/scenic/rain-day.v1.webp"],
+    ["pond", "/scenic/pond-day.v1.webp"],
+    ["starfall", "/scenic/starfall-day.v1.webp"],
+  ] as const)("shows %s's still painting where its scene cannot run", async (scenicBackground, file) => {
+    // jsdom has neither WebGL nor a 2D canvas, so every scene reports that it cannot run at all.
+    useStore.setState({ scenicBackground });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    render(<ScenicBackdrop />);
+    await act(async () => {});
+    expect(screen.queryByTestId("scenic-living-scene")).toBeNull();
+    expect(screen.getByTestId("scenic-painting").style.backgroundImage).toContain(file);
+  });
+
+  it("gives another style its chance after one could not run", async () => {
+    // Jade Pond needs less of a browser than Ink & Paper: failing there must not leave it still.
+    const start = vi.fn(() => () => {});
+    useStore.setState({ scenicBackground: "ink" });
+    render(<ScenicBackdrop />);
+    expect(screen.queryByTestId("scenic-ink-alive")).toBeNull();
+    mockStartInkAlive.mockImplementation(start);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await act(async () => useStore.setState({ scenicBackground: "pond" }));
+    await act(async () => useStore.setState({ scenicBackground: "ink" }));
+    expect(screen.getByTestId("scenic-ink-alive")).toBeInTheDocument();
   });
 });
 
@@ -242,24 +250,52 @@ describe("playScenicMoment", () => {
     playScenicMoment(quest, null);
     expect(document.querySelector("[data-scenic-moment]")).toBeNull();
 
-    useStore.setState({ scenicBackground: "meadow" });
+    useStore.setState({ scenicBackground: "starfall" });
     reducedMotion = true;
     playScenicMoment(quest, null);
     expect(document.querySelector("[data-scenic-moment]")).toBeNull();
   });
 
-  it("lifts the reading veil and shows the quest's title when a quest finishes", () => {
-    useStore.setState({ scenicBackground: "meadow" });
+  it.each([
+    "starfall",
+    "pond",
+  ] as const)("signals %s to celebrate behind the conversation without a second title card", (scenicBackground) => {
+    useStore.setState({ scenicBackground });
     const reveal = vi.fn();
     window.addEventListener(SCENIC_REVEAL_EVENT, reveal);
-    playScenicMoment(quest, null);
-    window.removeEventListener(SCENIC_REVEAL_EVENT, reveal);
+    // On a narrow screen the scene still plays, even if the card has no free margin.
+    const { container } = render(
+      <div data-testid="main-chat">
+        <section data-testid="quest-completion-summary">
+          <span />
+        </section>
+      </div>,
+    );
+    const pane = container.firstElementChild!;
+    const card = screen.getByTestId("quest-completion-summary");
+    const label = card.firstElementChild;
+    Object.defineProperty(card, "offsetWidth", { value: 380 });
+    card.getBoundingClientRect = () => new DOMRect(20, 200, 380, 100);
+    pane.getBoundingClientRect = () => new DOMRect(0, 0, 410, 740);
+    playScenicMoment(quest, label);
     expect(reveal).toHaveBeenCalledTimes(1);
-    expect(document.querySelector("[data-scenic-moment]")?.textContent).toContain("Calm water");
+    expect(document.querySelector("[data-scenic-moment]")).toBeNull();
+
+    // With room on the right, the entire motif sits beside the card, away from its label.
+    pane.getBoundingClientRect = () => new DOMRect(0, 0, 800, 740);
+    playScenicMoment(quest, label);
+    window.removeEventListener(SCENIC_REVEAL_EVENT, reveal);
+    expect(reveal).toHaveBeenCalledTimes(2);
+    const flourish = document.querySelector("[data-scenic-moment]");
+    expect(flourish?.childElementCount).toBeGreaterThan(0);
+    expect(flourish?.textContent).toBe("");
+    for (const piece of flourish!.children) {
+      expect(Number.parseFloat((piece as HTMLElement).style.left)).toBeGreaterThanOrEqual(368);
+    }
   });
 
   it("plays a small landing without lifting the veil", () => {
-    useStore.setState({ scenicBackground: "seaside" });
+    useStore.setState({ scenicBackground: "pond" });
     const reveal = vi.fn();
     window.addEventListener(SCENIC_REVEAL_EVENT, reveal);
     playScenicMoment({ kind: "landed" }, null);
@@ -269,17 +305,33 @@ describe("playScenicMoment", () => {
   });
 });
 
+it("leaves Rainy Window's celebration to its scene, with nothing over the conversation", () => {
+  useStore.setState({ scenicBackground: "rain" });
+  const reveal = vi.fn();
+  window.addEventListener(SCENIC_REVEAL_EVENT, reveal);
+  playScenicMoment({ kind: "quest-complete", questId: "q-1", title: "Calm water" }, null);
+  window.removeEventListener(SCENIC_REVEAL_EVENT, reveal);
+  expect(reveal).toHaveBeenCalledTimes(1);
+  expect(document.querySelector("[data-scenic-moment]")).toBeNull();
+});
+
 describe("SettingsScenicBackgroundSection", () => {
   it("offers Off and each style, marks the saved one and saves a new pick", () => {
     useStore.setState({ scenicBackground: "off" });
     render(<SettingsScenicBackgroundSection />);
     const radios = screen.getAllByRole("radio");
-    expect(radios.map((radio) => radio.textContent)).toEqual(["Off", "Summer Meadow", "Seaside Town", "Ink & Paper"]);
+    expect(radios.map((radio) => radio.textContent)).toEqual([
+      "Off",
+      "Ink & Paper",
+      "Rainy Window",
+      "Jade Pond",
+      "Starfall",
+    ]);
     expect(screen.getByRole("radio", { name: "Off" })).toHaveAttribute("aria-checked", "true");
 
-    fireEvent.click(screen.getByRole("radio", { name: "Seaside Town" }));
-    expect(mockUpdateSettings).toHaveBeenCalledWith({ scenicBackground: "seaside" });
-    expect(screen.getByRole("radio", { name: "Seaside Town" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(screen.getByRole("radio", { name: "Jade Pond" }));
+    expect(mockUpdateSettings).toHaveBeenCalledWith({ scenicBackground: "pond" });
+    expect(screen.getByRole("radio", { name: "Jade Pond" })).toHaveAttribute("aria-checked", "true");
   });
 });
 
@@ -351,6 +403,26 @@ describe("message sheets", () => {
       .filter((rule) => /background:\s*var\(--scenic-sheet\)/.test(rule.body))
       .flatMap((rule) => rule.selectors);
     expect(sheeted).toContain("html.scenic [data-home-sheet]");
+  });
+
+  it("gives every style a day and a night palette and its pictures", () => {
+    // Each style's name reaches its colours and files only by spelling, which nothing else checks.
+    const selectors = rules.flatMap((rule) => rule.selectors);
+    for (const { id } of SCENIC_STYLES) {
+      expect(selectors).toContain(`html.scenic-${id}`);
+      expect(selectors).toContain(`html.dark.scenic-${id}`);
+      for (const time of ["day", "night"])
+        for (const shape of ["", "-portrait", "-thumb"]) {
+          const file = join(__dirname, "../../public", scenicAsset(`${id}-${time}${shape}`));
+          expect(existsSync(file), file).toBe(true);
+        }
+    }
+  });
+
+  it("backs the user menu with paper where it sits outside the bubble on the painting", () => {
+    // On phones this trigger is always visible, even where the image is as dark as the dots.
+    const menu = rules.find((rule) => rule.selectors.some((s) => s.includes("message-time-user-menu")));
+    expect(menu?.body).toContain("background: var(--scenic-sheet)");
   });
 
   it("never changes the app's fonts", () => {
@@ -466,7 +538,7 @@ describe("message sheets", () => {
   });
 
   it("makes the sheet from each theme's own paper, by day and by night", () => {
-    // Meadow, Seaside and Ink & Paper each set their page and card colours; the sheet is mixed from
+    // Each theme sets its page and card colours; the sheet is mixed from
     // them rather than from a fixed colour, so every theme keeps its own paper.
     const sheetFor = (selector: string) =>
       rules.find((rule) => rule.selectors.includes(selector))?.body.match(/--scenic-sheet:\s*([^;]+);/)?.[1];

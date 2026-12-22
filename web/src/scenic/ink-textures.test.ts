@@ -36,7 +36,7 @@ function topLevelSelectors(source: string): string[] {
 
 describe("Ink & Paper textures", () => {
   it("applies only while Ink & Paper is on", () => {
-    // Off, Summer Meadow and Seaside must look exactly as before, so every selector needs the
+    // Off and the other scenes must look exactly as before, so every selector needs the
     // `scenic-ink` class that only Ink & Paper puts on <html>.
     const selectors = topLevelSelectors(css);
     expect(selectors.length).toBeGreaterThan(5);

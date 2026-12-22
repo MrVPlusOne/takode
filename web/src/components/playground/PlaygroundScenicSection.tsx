@@ -2,8 +2,8 @@
  * Scenic backgrounds: pick a style for this page (not saved), see its painted scene behind a
  * sample conversation, and replay a quest finishing and a change landing through their real
  * components to see that style's fanfare. The quest's completion card sits in the sample
- * conversation, a stand-in feed, so Ink & Paper's fireworks play under its messages as in a chat. Ink & Paper's living painting can be asked for its rare
- * moments (cranes, a fish ring) on cue. Off shows today's look.
+ * conversation, a stand-in feed, so each scene celebrates behind its messages as in a chat. Ink &
+ * Paper can be asked for its rare moments (cranes, a fish ring) on cue. Off shows today's look.
  */
 import type { ScenicBackground } from "../../../shared/scenic-background.js";
 import { ScenicBackdrop } from "../../scenic/ScenicBackdrop.js";
@@ -36,7 +36,7 @@ export function PlaygroundScenicSection() {
     <PlaygroundSectionGroup groupId="interactive">
       <Section
         title="Scenic Backgrounds"
-        description="The Settings > Appearance choice of a painted landscape behind the conversation, with day and night versions. Picking one here changes this page only and is not saved. A quest finishing lifts the reading veil so the whole painting shows behind its card. In Ink & Paper, finishing the quest sets off ink fireworks under the messages and then presses a vermilion seal beside its card, clear of its text."
+        description="The Settings > Appearance choice of a painted scene behind the conversation, with day and night versions. Picking one here changes this page only and is not saved. Each scene celebrates a finished quest behind the messages: Ink & Paper with ink fireworks and a vermilion seal beside the card, Rainy Window with fireworks at night and sun and a rainbow by day, Jade Pond with wide rings and a lily opening beside the card, Starfall with a meteor shower and stars. Nothing covers text."
       >
         <SegmentedControl
           label="Scenic background"
@@ -92,8 +92,7 @@ export function PlaygroundScenicSection() {
         </div>
         <Card label="Reduced motion">
           <p className="text-[11px] text-cc-muted">
-            With reduced motion the painting stays still and no fanfare plays; Ink &amp; Paper shows one still frame of
-            its living painting.
+            With reduced motion each scene shows one still frame and no fanfare plays.
           </p>
         </Card>
       </Section>

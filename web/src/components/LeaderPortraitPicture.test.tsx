@@ -12,7 +12,7 @@ afterEach(() => useStore.setState({ scenicBackground: "off", darkMode: false }))
 describe("LeaderPortraitPicture", () => {
   it("shows the portrait's own painting unless Ink & Paper is on", () => {
     // Other scenic styles keep the original paintings, so the ink files are never requested.
-    useStore.setState({ scenicBackground: "seaside", darkMode: true });
+    useStore.setState({ scenicBackground: "pond", darkMode: true });
     render(<LeaderPortraitPicture portrait={portrait} alt="p" className="h-5" />);
     const img = screen.getByAltText("p");
     expect(img.getAttribute("src")).toBe(portrait.smallUrl);

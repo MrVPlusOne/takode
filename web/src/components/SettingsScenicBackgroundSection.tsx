@@ -4,7 +4,7 @@ import { SCENIC_STYLES } from "../scenic/scenic-styles.js";
 import { useStore } from "../store.js";
 
 /**
- * Settings > Appearance: pick a scenic background (a painted landscape behind the conversation)
+ * Settings > Appearance: pick a scenic background (a painted scene behind the conversation)
  * or Off. Each choice is a tile with a small picture of its painting in the current theme's day or
  * night version; the choice is saved on the server for every browser.
  */
@@ -22,11 +22,11 @@ export function SettingsScenicBackgroundSection({ hidden = false }: { hidden?: b
       <div>
         <div className="text-sm text-cc-fg">Scenic Background</div>
         <p className="mt-0.5 text-xs text-cc-muted">
-          A painted landscape behind the conversation, in a day version for the light theme and a night version for the
-          dark theme. It moves very gently, and stays still when your device asks for reduced motion.
+          A painted scene behind the conversation, in a day version for the light theme and a night version for the dark
+          theme. It moves very gently, and stays still when your device asks for reduced motion.
         </p>
       </div>
-      <div role="radiogroup" aria-label="Scenic Background" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div role="radiogroup" aria-label="Scenic Background" className="grid grid-cols-2 gap-2 sm:grid-cols-5">
         {options.map((option) => {
           const selected = option.id === value;
           return (

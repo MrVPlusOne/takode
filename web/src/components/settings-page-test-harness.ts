@@ -23,7 +23,7 @@ export interface MockStoreState {
   showUsageBars: boolean;
   compactToolActivity: boolean;
   chatMessageLineHeight: number;
-  scenicBackground: "off" | "meadow" | "seaside" | "ink";
+  scenicBackground: "off" | "ink" | "rain" | "pond" | "starfall";
   typingEffect: "off" | "scenic" | "always";
   typingThrows: { light: "sparks" | "glints" | "leaf"; dark: "sparks" | "glints" | "leaf" };
   sendKeyScheme: "enter" | "mod-enter";

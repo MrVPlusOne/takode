@@ -1357,7 +1357,7 @@ export function createSettingsRoutes(ctx: RouteContext) {
       return c.json({ error: 'sidebarViewMode must be "recent" or "threads"' }, 400);
     }
     if (body.scenicBackground !== undefined && !isScenicBackground(body.scenicBackground)) {
-      return c.json({ error: 'scenicBackground must be "off", "meadow", "seaside" or "ink"' }, 400);
+      return c.json({ error: 'scenicBackground must be "off", "ink", "rain", "pond" or "starfall"' }, 400);
     }
     if (body.typingEffect !== undefined && !isTypingEffect(body.typingEffect)) {
       return c.json({ error: 'typingEffect must be "off", "scenic" or "always"' }, 400);

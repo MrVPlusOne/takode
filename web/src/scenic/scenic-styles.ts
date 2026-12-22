@@ -1,6 +1,6 @@
 /**
  * Scenic backgrounds: an optional appearance setting that sets Takode's views inside a
- * hand-painted landscape without changing what any control does. Each style is a class on <html>
+ * hand-painted scene without changing what any control does. Each style is a class on <html>
  * (`scenic scenic-<style>`) that re-tints the theme variables in light and dark and softens a few
  * stable surfaces, plus the painted scene behind the conversation and its own fanfares for a quest
  * finishing and a change landing. Off adds nothing.
@@ -12,23 +12,28 @@ export type ScenicStyle = Exclude<ScenicBackground, "off">;
 
 export const SCENIC_STYLES: ReadonlyArray<{ id: ScenicStyle; label: string; blurb: string }> = [
   {
-    id: "meadow",
-    label: "Summer Meadow",
-    blurb: "A painted summer valley under towering clouds; fireflies at night.",
-  },
-  {
-    id: "seaside",
-    label: "Seaside Town",
-    blurb: "A hillside town above a sparkling sea; a moonlit bay at night.",
-  },
-  {
     id: "ink",
     label: "Ink & Paper",
     blurb: "An ink landscape washed in light ochre and blue, with a sea of clouds; ink by moonlight.",
   },
+  {
+    id: "rain",
+    label: "Rainy Window",
+    blurb: "A green street through rain-beaded glass; café lamps and fireworks at night.",
+  },
+  {
+    id: "pond",
+    label: "Jade Pond",
+    blurb: "Koi among water lilies, seen from above; gold leaves on dark water at night.",
+  },
+  {
+    id: "starfall",
+    label: "Starfall",
+    blurb: "A copper observatory on a snowy ridge at sunset; aurora and meteors at night.",
+  },
 ];
 
-/** Fired when a quest-finishing fanfare starts, so the scene can lift its reading veil. */
+/** Fired when a quest finishes, so the scene can celebrate it and lift its reading veil. */
 export const SCENIC_REVEAL_EVENT = "scenic-reveal";
 
 /** The active scenic style, or null when the setting is Off. */
