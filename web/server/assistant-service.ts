@@ -334,7 +334,24 @@ export class AssistantService {
       ...(request ? { request } : {}),
     });
     void this.store.flush();
-    this.schedule("result");
+    this.schedule(this.closesUnreadAnswer(result.leaderId, key, result.kind) ? "later" : "result");
+  }
+
+  /**
+   * Whether a result only closes a quest whose answer or report the user has yet to read. Leaders
+   * close a quest a few minutes after its final answer, and the quest finishing changes neither that
+   * answer's label nor its mark (`newestResultAt` in `bridge/attention-triage.ts`), so it goes along
+   * with the next update instead of costing a turn of its own.
+   */
+  private closesUnreadAnswer(leaderId: string, key: string, kind: string): boolean {
+    if (kind !== "quest-complete") return false;
+    return (this.deps.getSession(leaderId)?.notifications ?? []).some(
+      (notification) =>
+        notification.category === "review" &&
+        !notification.done &&
+        (notification.unreadReason === "answer" || notification.unreadReason === "report") &&
+        (notification.threadKey ?? notification.questId)?.trim().toLowerCase() === key,
+    );
   }
 
   /** The user's request an answer answers, with its link; undefined when unknown. */
@@ -593,7 +610,6 @@ export class AssistantService {
     const userSaidSince = this.store.userSeenAt() ?? askedAt - USER_SAID_FIRST_MS;
     const text = updateMessage({
       leaders: plans.map((plan) => plan.changes),
-      labelResults: labelling,
       ...(instructions ? { instructions } : {}),
       userSaid: this.userSaid(userSaidSince),
     });

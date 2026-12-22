@@ -3,8 +3,24 @@ import { threadAddress } from "../shared/topic-thread-key.js";
 /**
  * The messages Takode sends the assistant by itself (what changed, a reminder, the same message
  * again) and the notes leaders get about its work. Each is built from data, so it says exactly what
- * happened; what to do with each part is in the brief (`assistant-brief.ts`), not repeated here.
+ * happened. An update is only that data under short fixed headings (`HEADINGS`): what each heading
+ * means and what to do with it is in the brief (`assistant-brief.ts`), once, because the assistant
+ * gets hundreds of updates a day and keeps each in its context.
  */
+
+/** An update's headings, as the brief explains them. */
+export const HEADINGS = {
+  instructions: "User instructions",
+  userSaid: "User said",
+  newThreads: "New threads",
+  results: "New results",
+  questions: "Questions",
+  unlabeled: "No label yet",
+  again: "Label again",
+  yourMove: "Your move",
+  settled: "Settled threads",
+  earlier: "Earlier threads",
+} as const;
 
 const RESULT_KIND: Record<string, string> = { answer: "answer", report: "report", "quest-complete": "finished" };
 
@@ -68,8 +84,6 @@ export interface LeaderChanges {
 
 export interface UpdateContent {
   leaders: LeaderChanges[];
-  /** The assistant order is on: new results are labelled too. */
-  labelResults: boolean;
   /** The user's instructions, when they changed since this session was last told. */
   instructions?: string;
   /** What the user told any leader since the last message; it may settle a mark. Never news by itself. */
@@ -80,20 +94,41 @@ export interface UpdateContent {
 export function updateMessage(content: UpdateContent): string | null {
   const leaders = content.leaders.filter(hasNews);
   if (!leaders.length && !content.instructions) return null;
-  const lines = ["What changed since my last message (work through it as your brief describes):"];
-  if (content.instructions) lines.push("", `The user's instructions changed: "${content.instructions}"`);
-  const said = content.userSaid ?? [];
+  const lines = ["Update:"];
+  if (content.instructions) lines.push("", `${HEADINGS.instructions}: "${content.instructions}"`);
+  const said = (content.userSaid ?? []).filter((message) => !shownBelow(message, leaders));
   if (said.length) {
-    lines.push("", "What the user told the leaders meanwhile:");
+    lines.push("", `${HEADINGS.userSaid}:`);
     for (const message of said) {
       const num = message.sessionNum ?? "?";
       lines.push(
-        `- ${shortTime(message.at)} · to #${num} in ${threadAddress(message.threadKey)} ([message](session:${num}:${message.index})): "${message.text}"`,
+        `- ${shortTime(message.at)}, #${num} ${threadAddress(message.threadKey)} ([message](session:${num}:${message.index})): "${message.text}"`,
       );
     }
   }
-  for (const changes of leaders) lines.push(...leaderLines(changes, content.labelResults));
+  for (const changes of leaders) lines.push(...leaderLines(changes));
   return lines.join("\n");
+}
+
+/**
+ * Whether the update shows one of the user's messages in its place anyway: as the request a new
+ * result in the same thread answers, or as the first words of the new thread it started.
+ */
+function shownBelow(message: NonNullable<UpdateContent["userSaid"]>[number], leaders: LeaderChanges[]): boolean {
+  const changes = leaders.find((candidate) => candidate.leader.sessionNum === message.sessionNum);
+  if (!changes) return false;
+  const thread = threadAddress(message.threadKey);
+  const link = `(session:${message.sessionNum}:${message.index})`;
+  const asked = changes.results?.some(
+    (result) => result.address === thread && result.results.some((one) => one.request?.includes(link)),
+  );
+  if (asked) return true;
+  const started = changes.newThreads?.find((candidate) => threadAddress(candidate.key) === thread)?.firstMessage;
+  return !!started && oneLine(started).startsWith(oneLine(message.text).replace(/…$/, ""));
+}
+
+function oneLine(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
 }
 
 function hasNews(changes: LeaderChanges): boolean {
@@ -107,31 +142,23 @@ function hasNews(changes: LeaderChanges): boolean {
 }
 
 /** One leader's part, under its heading (refs in it belong to that leader). */
-function leaderLines(changes: LeaderChanges, labelResults: boolean): string[] {
+function leaderLines(changes: LeaderChanges): string[] {
   const lines = ["", `## ${label(changes.leader)}`];
-  if (changes.instructions) {
-    lines.push("", `The user's instructions for this leader's items: "${changes.instructions}"`);
-  }
+  if (changes.instructions) lines.push("", `${HEADINGS.instructions}: "${changes.instructions}"`);
   // New threads come first: their names show in the leader's first answer, its alert and lists.
   if (changes.newThreads?.length) {
-    lines.push("", "Threads the user just started (name each):");
-    for (const thread of changes.newThreads) lines.push(...threadLines(thread));
+    lines.push("", `${HEADINGS.newThreads}:`);
+    // A new thread is still called by its first words, so those say it all.
+    for (const thread of changes.newThreads)
+      lines.push(`- ${threadAddress(thread.key)}: "${oneLine(thread.firstMessage ?? thread.name)}"`);
   }
   if (changes.results?.length) {
-    lines.push(
-      "",
-      labelResults
-        ? "New results (write each thread's line, label each thread, and mark the ones that are the user's move):"
-        : "New results (write each thread's line, and mark the ones that are the user's move):",
-    );
+    lines.push("", `${HEADINGS.results}:`);
     for (const thread of changes.results) lines.push(...resultLines(thread));
   }
   if (changes.waiting) lines.push(...waitingLines(changes.waiting));
   if (changes.yourMove?.length) {
-    lines.push(
-      "",
-      "Threads marked as the user's move (clear any that this message shows settled, and change or clear any that later work changed):",
-    );
+    lines.push("", `${HEADINGS.yourMove}:`);
     for (const mark of changes.yourMove) {
       lines.push(`- ${mark.address} since ${shortTime(mark.setAt)}: ${mark.note}${workNote(mark.work)}`);
     }
@@ -145,7 +172,7 @@ function resultLines(thread: NonNullable<LeaderChanges["results"]>[number]): str
   const name = `${thread.name ? ` "${thread.name}"` : ""}${workNote(thread.work)}`;
   const kind = (result: { kind: string }) => RESULT_KIND[result.kind] ?? result.kind;
   const request = (result: { request?: string }, indent: string) =>
-    result.request ? [`${indent}In answer to the user's request: ${result.request}`] : [];
+    result.request ? [`${indent}Request: ${result.request}`] : [];
   if (thread.results.length === 1) {
     const [result] = thread.results;
     return [`- ${thread.address}${name}, ${kind(result!)}: ${result!.text}`, ...request(result!, "  ")];
@@ -163,14 +190,14 @@ function workNote(work: string | undefined): string {
 
 /** The board's fact about a question, for its `waits`: pausing a quest means an agent waits on it. */
 function boardLine(board: string): string {
-  if (board.startsWith("pauses ")) return `${board.slice(7)} is paused until the user answers (waits: agent)`;
-  return `${board.slice(8)} goes on while it is open`;
+  if (board.startsWith("pauses ")) return `${board.slice(7)} paused`;
+  return `${board.slice(8)} goes on`;
 }
 
 function waitingLines(waiting: NonNullable<LeaderChanges["waiting"]>): string[] {
   const lines: string[] = [];
   if (waiting.questions.length) {
-    lines.push("", "Questions the leader asked the user (label each by its ref):");
+    lines.push("", `${HEADINGS.questions}:`);
     for (const question of waiting.questions) {
       lines.push(`- ${question.ref} in ${question.thread}: ${question.summary}`);
       for (const prompt of question.prompts) lines.push(`  - ${prompt}`);
@@ -179,11 +206,11 @@ function waitingLines(waiting: NonNullable<LeaderChanges["waiting"]>): string[] 
     }
   }
   if (waiting.threads.length) {
-    lines.push("", "Threads waiting on the user without a label (label each):");
+    lines.push("", `${HEADINGS.unlabeled}:`);
     for (const thread of waiting.threads) lines.push(`- ${thread.ref}: ${thread.what}`);
   }
   if (waiting.again.length) {
-    lines.push("", "Label these again:");
+    lines.push("", `${HEADINGS.again}:`);
     for (const item of waiting.again) {
       const looks = item.looks ? ` (looked at ${item.looks.count} times since ${shortTime(item.looks.since)})` : "";
       lines.push(`- ${item.ref}: ${item.why}${looks}${item.label ? `; your label was ${item.label}` : ""}`);
@@ -283,28 +310,22 @@ function label(leader: LeaderLabel): string {
   return `#${leader.sessionNum ?? "?"} "${leader.name}"`;
 }
 
-/** A thread's line and its first words. */
-function threadLines(thread: { key: string; name: string; firstMessage?: string }, extra = ""): string[] {
-  const lines = [`- ${threadAddress(thread.key)} "${thread.name}"${extra}`];
-  if (thread.firstMessage) lines.push(`  It began: "${thread.firstMessage.replace(/\s+/g, " ")}"`);
-  return lines;
-}
-
 /**
  * Settled threads to check for continuing an earlier conversation, with where each was opened (not
  * what it continues) and where its requests went (the only quests it may join).
  */
 function joinCheckLines(joinChecks: NonNullable<LeaderChanges["joinChecks"]>): string[] {
-  const lines = ["", "Threads that settled (check whether each continues an earlier conversation):"];
+  const lines = ["", `${HEADINGS.settled}:`];
   for (const thread of joinChecks.threads) {
     const facts = [
       thread.openedFrom ? `opened while viewing ${threadAddress(thread.openedFrom)}` : null,
       thread.wentTo?.length ? `its requests went to ${thread.wentTo.join(", ")}` : null,
     ].filter(Boolean);
-    lines.push(...threadLines(thread, facts.length ? `; ${facts.join("; ")}` : ""));
+    lines.push(`- ${threadAddress(thread.key)} "${thread.name}"${facts.length ? `; ${facts.join("; ")}` : ""}`);
+    if (thread.firstMessage) lines.push(`  Began: "${oneLine(thread.firstMessage)}"`);
   }
   if (joinChecks.earlier.length) {
-    lines.push("", "Earlier threads they might continue:");
+    lines.push("", `${HEADINGS.earlier}:`);
     for (const thread of joinChecks.earlier) lines.push(`- ${threadAddress(thread.key)} "${thread.name}"`);
   }
   return lines;

@@ -153,7 +153,7 @@ describe("assistant routes", () => {
     const { post, store, setCaller, app, injected } = await setup();
     await post("/assistant/instructions", { text: "Drafts I asked for are my move." });
     await vi.advanceTimersByTimeAsync(0);
-    expect(injected.at(-1)?.text).toContain('The user\'s instructions changed: "Drafts I asked for are my move."');
+    expect(injected.at(-1)?.text).toContain('User instructions: "Drafts I asked for are my move."');
     setCaller("assistant-1");
     await post("/assistant/instructions", { text: "Drafts I asked for are my move until posted." });
     expect(store.instructionsSent()).toBe(true);

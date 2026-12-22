@@ -4,6 +4,7 @@ import type {
   ProgrammaticHistoryFollowUp,
 } from "../session-types.js";
 import { sessionTag } from "../session-tag.js";
+import { isAssistantSession } from "../assistant-registry.js";
 import { requestCompactionMemoryCatalog, type CompactionMemoryCatalogState } from "./memory-catalog-prelude.js";
 import { getKnownSessionNum } from "../cli-launcher.js";
 import { getCompactionRecoveryPrompt, isCompactionRecoveryPrompt } from "../compaction-recovery-prompts.js";
@@ -180,6 +181,9 @@ export function injectCompactionRecovery(
     );
     return;
   }
+  // The assistant keeps everything in Takode and nothing in its conversation, so it has nothing to
+  // recover; its next update carries the user's instructions again (`noteCompaction`).
+  if (isAssistantSession(session.id)) return;
   // Native instructions restore required context. The optional catalog rides
   // the next ordinary input, without duplicating those instructions or starting a turn.
   if (session.codexAdapter?.hasNativeCompactionRecovery?.()) {

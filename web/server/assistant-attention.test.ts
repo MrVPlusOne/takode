@@ -53,15 +53,12 @@ describe("labelAsks", () => {
     // The message shows them under the leader's heading, so the assistant labels each by its ref.
     const text = updateMessage({
       leaders: [{ leader: { sessionNum: 7, name: "Daily Leader" }, waiting: asks.content }],
-      labelResults: true,
     });
     expect(text).toContain('## #7 "Daily Leader"');
     expect(text).toContain(
-      "Questions the leader asked the user (label each by its ref):\n- n-5 in q-3: Two decisions left\n  - Run the smoke test? [replies: Yes / Not yet]\n  Context: The pilot passed 9 of 10.",
+      "Questions:\n- n-5 in q-3: Two decisions left\n  - Run the smoke test? [replies: Yes / Not yet]\n  Context: The pilot passed 9 of 10.",
     );
-    expect(text).toContain(
-      "Threads waiting on the user without a label (label each):\n- q-4: Your move: Pick a milestone",
-    );
+    expect(text).toContain("No label yet:\n- q-4: Your move: Pick a milestone");
   });
 
   it("asks again only after a day, so an assistant that skips an item is not woken for it over and over", () => {

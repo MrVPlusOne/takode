@@ -1,5 +1,5 @@
 import { serverWorkAdmission } from "./server-work-admission.js";
-import { buildAssistantInstructions } from "./assistant-brief.js";
+import { ASSISTANT_CLAUDE_TOOLS, buildAssistantInstructions } from "./assistant-brief.js";
 import { terminateKnownProcess } from "./cli-launcher-termination.js";
 import { recordCodexProcessTermination } from "./codex-close-diagnostics.js";
 import { randomUUID, createHash } from "node:crypto";
@@ -260,6 +260,7 @@ export class CliLauncher {
       extraInstructions,
       backend,
       batchItem: !!info.batchItem,
+      assistant: !!info.assistant,
     });
     if (backend !== "antigravity") return instructions;
     return withUserInstructions(instructions, userContentService.userInstructions("antigravity") ?? "");
@@ -1199,6 +1200,7 @@ export class CliLauncher {
       recorder: this.recorder,
       pluginDirs: options.pluginDirs,
       allowedTools: options.allowedTools,
+      ...(info.assistant ? { tools: ASSISTANT_CLAUDE_TOOLS } : {}),
       instructions: sdkInstructions || undefined,
       debugFile: info.sdkDebugLogPath,
       onBackendExit: (error) => this.markClaudeSdkExited(sessionId, adapter, error),

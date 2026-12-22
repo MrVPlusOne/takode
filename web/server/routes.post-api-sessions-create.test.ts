@@ -162,6 +162,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { access, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { createLibrarySession } from "./library-session-creator.js";
 import { buildOrchestratorSystemPrompt, createRoutes } from "./routes.js";
 import { _resetModelCache } from "./routes/system.js";
 import { trafficStats } from "./traffic-stats.js";
@@ -581,6 +582,22 @@ describe("POST /api/sessions/create", () => {
     expect(launcher.launch).toHaveBeenCalledWith(
       expect.objectContaining({ model: "claude-sonnet-4-5-20250929", cwd: "/test" }),
     );
+  });
+
+  it("adds the memory overview to a new session's first message, but not to the assistant's", async () => {
+    // The assistant's brief says what its job needs; 24,000 characters of memory catalog would only sit
+    // in its context, which it pays for on every turn.
+    const sessions = [{ state: {} }, { state: {} }] as Array<{
+      state: object;
+      pendingStartupMemoryCatalogInjection?: boolean;
+    }>;
+    bridge.getSession.mockReturnValue(sessions[0]);
+    await createLibrarySession({ backend: "claude", cwd: "/test" });
+    expect(sessions[0]!.pendingStartupMemoryCatalogInjection).toBe(true);
+    bridge.getSession.mockReturnValue(sessions[1]);
+    Object.assign(launcher, { getAssistantInstructions: () => "# You are the assistant" });
+    await createLibrarySession({ backend: "claude", cwd: "/test" }, { assistant: true });
+    expect(sessions[1]!.pendingStartupMemoryCatalogInjection).toBeUndefined();
   });
 
   it("delivers a leader's initial message once a slow creation finishes, even after the leader stopped waiting", async () => {

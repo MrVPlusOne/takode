@@ -112,6 +112,8 @@ export interface ClaudeSdkAdapterOptions {
   pluginDirs?: string[];
   /** Tools Claude may use without asking (`--allowedTools`). */
   allowedTools?: string[];
+  /** The built-in tools Claude has at all; every one when unset. MCP servers' tools are unaffected. */
+  tools?: string[];
   /** Companion instructions injected via appendSystemPrompt in the control init. */
   instructions?: string;
   /**
@@ -480,6 +482,7 @@ export class ClaudeSdkAdapter
       },
       ...(plugins.length > 0 ? { plugins } : {}),
       ...(this.options.allowedTools?.length ? { allowedTools: this.options.allowedTools } : {}),
+      ...(this.options.tools ? { tools: this.options.tools } : {}),
       // Otherwise Claude Code reads the model from settings.json (loaded via settingSources).
       ...(this.options.model ? { model: this.options.model } : {}),
       // Without a configured binary the SDK runs the Claude Code bundled with it.

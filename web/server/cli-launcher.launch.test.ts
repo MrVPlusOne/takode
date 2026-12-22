@@ -654,6 +654,15 @@ describe("launch", () => {
     expect(sdkAdapterLaunches[1]!.options.autoCompactWindow).toBeUndefined();
   });
 
+  it("gives a Claude assistant only the built-in tools its job uses", async () => {
+    // Tool definitions and the skill list are about half of what a session starts with. ToolSearch must
+    // stay: without it, every tool of the user's MCP servers loads at once.
+    await launcher.launch({ cwd: "/tmp", assistant: true });
+    await launcher.launch({ cwd: "/tmp" });
+    expect(sdkAdapterLaunches[0]!.options.tools).toEqual(["Bash", "Read", "ToolSearch"]);
+    expect(sdkAdapterLaunches[1]!.options.tools).toBeUndefined();
+  });
+
   it("passes the permission mode to Claude when provided", async () => {
     await launcher.launch({ permissionMode: "bypassPermissions", cwd: "/tmp" });
 

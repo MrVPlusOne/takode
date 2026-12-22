@@ -302,7 +302,7 @@ describe("attention triage", () => {
 
     session.state.leaderThreadStatuses = {};
     expect(attentionLabelRequests(session, new Set(), 4_000).again).toEqual([
-      expect.objectContaining({ ref: "q-1", why: expect.stringContaining("the work in its thread settled") }),
+      expect.objectContaining({ ref: "q-1", why: "the work in its thread settled" }),
     ]);
     labelAttentionItems(
       session,

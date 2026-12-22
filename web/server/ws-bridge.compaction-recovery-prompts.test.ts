@@ -48,6 +48,7 @@ vi.mock("./memory-catalog-injection.js", () => {
 });
 
 import { WsBridge, type SocketData } from "./ws-bridge.js";
+import { setAssistantHooks } from "./assistant-registry.js";
 import { createClaudeSdkTestBackend } from "./claude-sdk-test-helpers.js";
 import { SessionStore } from "./session-store.js";
 import { HerdEventDispatcher, isSessionIdleRuntime, renderHerdEventBatch } from "./herd-event-dispatcher.js";
@@ -875,6 +876,28 @@ describe("Compaction recovery prompts", () => {
         ]),
       }),
     );
+  });
+
+  it("starts no recovery turn for the assistant", async () => {
+    // The assistant keeps names, lines, labels and marks in Takode, not in its conversation, so there
+    // is nothing to recover, and a recovery turn would only fill the context compaction just freed.
+    const adapter = makeClaudeSdkAdapterMock();
+    bridge.attachClaudeSdkAdapter("s1", adapter as any);
+    bridge.setLauncher({
+      touchActivity: vi.fn(),
+      touchUserMessage: vi.fn(),
+      getSession: vi.fn(() => ({ assistant: true })),
+    } as any);
+    setAssistantHooks({ isAssistant: (sessionId) => sessionId === "s1", turnEnded: () => {} });
+    try {
+      const spy = vi.spyOn(bridge, "injectUserMessage");
+      adapter.emitBrowserMessage({ type: "status_change", status: "compacting" });
+      adapter.emitBrowserMessage({ type: "status_change", status: null });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(recoveryInjectionCalls(spy as any)).toEqual([]);
+    } finally {
+      setAssistantHooks({ isAssistant: () => false, turnEnded: () => {} });
+    }
   });
 
   it("injects standard recovery for herded worker sessions without leader instructions", async () => {

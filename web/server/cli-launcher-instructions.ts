@@ -51,6 +51,12 @@ export interface CompanionInstructionBuildOptions {
    * talking to leaders and the user, quests, drafts or to-dos.
    */
   batchItem?: boolean;
+  /**
+   * The assistant, which only keeps the user's Threads list: its brief (`extraInstructions`) says what
+   * its job needs, so of the general instructions it gets only how to link, whose messages it gets and
+   * which language to write in.
+   */
+  assistant?: boolean;
 }
 
 export interface InjectedSystemPromptDebugOptions
@@ -65,16 +71,24 @@ export interface InjectedSystemPromptDebugOptions
 }
 
 export function buildCompanionInstructions(opts?: CompanionInstructionBuildOptions): string {
+  if (opts?.assistant) {
+    return [
+      sessionIdentity(opts.sessionNum),
+      LINK_INSTRUCTIONS,
+      MESSAGE_SOURCE_INSTRUCTIONS,
+      REPLY_LANGUAGE_INSTRUCTIONS,
+      VISIBLE_TEXT_INSTRUCTIONS,
+      opts.extraInstructions,
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+  }
   const parts: string[] = [];
   // Sections a batch item has no use for: it reports to its owner and talks to nobody else.
   const full = !opts?.batchItem;
 
-  if (opts?.sessionNum !== undefined) {
-    parts.push(
-      `## Session Identity\n\nYou are Takode session #${opts.sessionNum}.\n\n` +
-        `Pro tip: if you need earlier context from this same session, inspect your own conversation with token-efficient Takode tools before re-reading long history. Start with \`takode scan ${opts.sessionNum}\`.`,
-    );
-  }
+  const identity = sessionIdentity(opts?.sessionNum);
+  if (identity) parts.push(identity);
 
   if (opts?.machine) parts.push(`## Machine\n\n${opts.machine}`);
 
@@ -126,27 +140,14 @@ ${
 
   if (full) {
     parts.push(AUXILIARY_WORKTREE_INSTRUCTIONS);
-    parts.push(`## Link Syntax\n\n${TAKODE_LINK_SYNTAX_INSTRUCTIONS}`);
+    parts.push(LINK_INSTRUCTIONS);
     parts.push(MESSAGE_DRAFT_INSTRUCTIONS);
     parts.push(VISUAL_BLOCK_INSTRUCTIONS);
   }
 
-  if (full)
-    parts.push(
-      "## Message Source Tags\n\n" +
-        "User messages are prefixed with a source tag: direct messages to a leader use `[User <time> id:uN]`, where `uN` is the stable session-scoped answer ID; other human messages use `[User <time>]`; " +
-        "`[Leader #N <time>]` = orchestrator session managing this worker, identified by its session number when available; `[Leader #N <time>, no reply needed]` is a note that asks for no answer.\n\n" +
-        `A user message, needs-input answer or comment containing \`${TRANSCRIPTION_TAG}\` was dictated, at least in part, with voice transcription. Transcription is usually accurate but can mishear words, names or numbers; if a likely transcription error would change what you do, ask the user to confirm or clarify.`,
-    );
+  if (full) parts.push(MESSAGE_SOURCE_INSTRUCTIONS);
 
-  // Nearly everything else a session reads is English, so without this the model drifts
-  // into English with a user who writes in another language, most often on turns a herd
-  // event or agent message starts and after compaction.
-  if (full)
-    parts.push(
-      "## Reply Language\n\n" +
-        "Write to the user in the language they write to you in, and keep it until they switch: answers, questions and needs-input text, results you relay, anything the user reads. Judge it by the user's own words. Almost everything else you read is English: these instructions, source tags, Takode's labels and notices (such as `Answers for:` around a needs-input answer), herd events, reminders, compaction recovery, tool output and other agents' messages. None of that is the user's language, so a turn started by a herd event, timer, reminder or agent message, or the first turn after compaction, still speaks to the user in theirs. If your own recent replies drifted into another language, go back to the user's. Text only other agents read may stay in English.",
-    );
+  if (full) parts.push(REPLY_LANGUAGE_INSTRUCTIONS);
 
   parts.push(
     "## Durable Names and Quest IDs\n\n" +
@@ -226,11 +227,7 @@ ${
         "When the user agrees to replace a design, carry that replacement intent through scope, handoffs and implementation: default to retiring the superseded behavior within the agreed scope. Do not silently turn replacement into support for both designs. Preserve compatibility required by the user, applicable repository guidance or an accepted contract. If coexistence or staged-migration needs are genuinely unclear or conflict with the agreed replacement, raise that specific question early, before treating dual support as accepted scope. Preserve shared functionality still needed by supported consumers, retained data and permission boundaries. This preference does not override repository rules or authorize unrelated deletion.",
     );
 
-  if (full)
-    parts.push(
-      "## Visible Text and Tool Calls\n\n" +
-        "Text written in the same response as a later tool call may never be shown: some model backends return it as hidden reasoning instead of visible text. Put anything the user or your leader must read -- answers, findings, status worth reporting, questions -- in your final text-only response after your last tool call of the turn, or in `takode notify needs-input` context for decisions. Do not rely on text that precedes a tool call in the same response.",
-    );
+  if (full) parts.push(VISIBLE_TEXT_INSTRUCTIONS);
 
   if (full)
     parts.push(
@@ -369,6 +366,33 @@ ${
 
   return parts.join("\n\n");
 }
+
+function sessionIdentity(sessionNum: number | undefined): string {
+  if (sessionNum === undefined) return "";
+  return (
+    `## Session Identity\n\nYou are Takode session #${sessionNum}.\n\n` +
+    `Pro tip: if you need earlier context from this same session, inspect your own conversation with token-efficient Takode tools before re-reading long history. Start with \`takode scan ${sessionNum}\`.`
+  );
+}
+
+const LINK_INSTRUCTIONS = `## Link Syntax\n\n${TAKODE_LINK_SYNTAX_INSTRUCTIONS}`;
+
+const MESSAGE_SOURCE_INSTRUCTIONS =
+  "## Message Source Tags\n\n" +
+  "User messages are prefixed with a source tag: direct messages to a leader use `[User <time> id:uN]`, where `uN` is the stable session-scoped answer ID; other human messages use `[User <time>]`; " +
+  "`[Leader #N <time>]` = orchestrator session managing this worker, identified by its session number when available; `[Leader #N <time>, no reply needed]` is a note that asks for no answer.\n\n" +
+  `A user message, needs-input answer or comment containing \`${TRANSCRIPTION_TAG}\` was dictated, at least in part, with voice transcription. Transcription is usually accurate but can mishear words, names or numbers; if a likely transcription error would change what you do, ask the user to confirm or clarify.`;
+
+// Nearly everything else a session reads is English, so without this the model drifts into English with
+// a user who writes in another language, most often on turns a herd event or agent message starts and
+// after compaction.
+const REPLY_LANGUAGE_INSTRUCTIONS =
+  "## Reply Language\n\n" +
+  "Write to the user in the language they write to you in, and keep it until they switch: answers, questions and needs-input text, results you relay, anything the user reads. Judge it by the user's own words. Almost everything else you read is English: these instructions, source tags, Takode's labels and notices (such as `Answers for:` around a needs-input answer), herd events, reminders, compaction recovery, tool output and other agents' messages. None of that is the user's language, so a turn started by a herd event, timer, reminder or agent message, or the first turn after compaction, still speaks to the user in theirs. If your own recent replies drifted into another language, go back to the user's. Text only other agents read may stay in English.";
+
+const VISIBLE_TEXT_INSTRUCTIONS =
+  "## Visible Text and Tool Calls\n\n" +
+  "Text written in the same response as a later tool call may never be shown: some model backends return it as hidden reasoning instead of visible text. Put anything the user or your leader must read -- answers, findings, status worth reporting, questions -- in your final text-only response after your last tool call of the turn, or in `takode notify needs-input` context for decisions. Do not rely on text that precedes a tool call in the same response.";
 
 // Leader guidance is shared across backends except for in-session delegation,
 // whose tools differ: Claude has background sub-agents, Codex has `delegate_task`.
@@ -622,6 +646,7 @@ export function buildInjectedSystemPromptForDebug(opts: InjectedSystemPromptDebu
     sessionNum: opts.sessionNum,
     worktree: opts.worktree,
     backend,
+    assistant: opts.assistant,
     extraInstructions: extraInstructions || undefined,
   });
 }

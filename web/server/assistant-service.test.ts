@@ -78,7 +78,7 @@ describe("assistant service", () => {
     await vi.advanceTimersByTimeAsync(30_000);
     expect(injected).toHaveLength(1);
     const text = injected[0]!.text;
-    expect(text).toMatch(/^What changed since my last message/);
+    expect(text).toMatch(/^Update:\n/);
     expect(text.indexOf('## #7 "Daily Leader"')).toBeLessThan(text.indexOf("T7 is live."));
     expect(text.indexOf('## #9 "Data Leader"')).toBeLessThan(text.indexOf("PV v4 audit."));
     expect(text.indexOf("T7 is live.")).toBeLessThan(text.indexOf('## #9 "Data Leader"'));
@@ -110,8 +110,7 @@ describe("assistant service", () => {
     service.sessionSaved("leader");
     await vi.advanceTimersByTimeAsync(0);
     const text = injected.at(-1)!.text;
-    expect(text).toContain(`Threads the user just started (name each):\n- ${fresh.address} "Sidebar is slow"`);
-    expect(text).toContain('It began: "The sidebar is slow to open on my phone."');
+    expect(text).toContain(`New threads:\n- ${fresh.address}: "The sidebar is slow to open on my phone."`);
     // A turn that ends without naming it gets one reminder; once named, nothing is left.
     await service.turnEnded("assistant-1");
     expect(injected.at(-1)!.text).toContain(`${fresh.address} has no name yet`);
@@ -147,11 +146,9 @@ describe("assistant service", () => {
     await vi.advanceTimersByTimeAsync(10 * 60_000);
     const text = injected.at(-1)!.text;
     expect(text).toContain(
-      `Threads that settled (check whether each continues an earlier conversation):\n- ${fresh.address} "Composer height with the keyboard closed"; opened while viewing q-2938; its requests went to q-5`,
+      `Settled threads:\n- ${fresh.address} "Composer height with the keyboard closed"; opened while viewing q-2938; its requests went to q-5`,
     );
-    expect(text.split("Earlier threads they might continue:")[1]).toContain(
-      `- ${earlier.address} "Collapsed composer sits low"`,
-    );
+    expect(text.split("Earlier threads:")[1]).toContain(`- ${earlier.address} "Collapsed composer sits low"`);
     await service.turnEnded("assistant-1");
     injected.length = 0;
     expect(await service.deliver()).toBe("nothing");
@@ -191,13 +188,13 @@ describe("assistant service", () => {
     expect(injected).toHaveLength(1);
     const text = injected[0]!.text;
     expect(text).toContain(
-      "New results (write each thread's line, and mark the ones that are the user's move):\n- q-1 (still working: ep11 recording), 2 results, oldest first:\n  - answer: First answer.\n  - report: Roadmap: three milestones.",
+      "New results:\n- q-1 (still working: ep11 recording), 2 results, oldest first:\n  - answer: First answer.\n  - report: Roadmap: three milestones.",
     );
     expect(text).toContain(
-      `    In answer to the user's request: "Research the landscape first, then we brainstorm milestones together" ([message](session:7:${index}))`,
+      `    Request: "Research the landscape first, then we brainstorm milestones together" ([message](session:7:${index}))`,
     );
     expect(text).not.toContain("Log answer.");
-    expect(text).toContain("Threads marked as the user's move");
+    expect(text).toContain("Your move:\n");
     expect(text).toMatch(/- q-2 since .*: Choose a first milestone \(still working: captions being fixed\)/);
     expect(text).not.toContain("q-3");
     expect(store.resultsToLine("leader")).toEqual([]);
@@ -241,7 +238,7 @@ describe("assistant service", () => {
       ...{ month: "short", day: "numeric", hour: "numeric", minute: "2-digit" },
     });
     expect(injected[0]!.text).toContain(
-      `What the user told the leaders meanwhile:\n- ${said} · to #9 in q-9 ([message](session:9:0)): "Republish the Lean tutorial with slides: true"`,
+      `User said:\n- ${said}, #9 q-9 ([message](session:9:0)): "Republish the Lean tutorial with slides: true"`,
     );
     await service.turnEnded("assistant-1");
     vi.advanceTimersByTime(60_000);
@@ -251,6 +248,44 @@ describe("assistant service", () => {
     expect(injected).toHaveLength(2);
     expect(injected[1]!.text).toContain('"Thanks"');
     expect(injected[1]!.text).not.toContain("Republish the Lean tutorial");
+  });
+
+  // Leaders close a quest a few minutes after its final answer. While the user has yet to read that
+  // answer, the quest finishing changes neither its label nor its mark, so it costs no turn of its
+  // own: it goes with the next update, 10 minutes later at most. Once the answer was read, the finished
+  // quest is what the row stands for, and goes at once like any result.
+  it("lets a finished quest whose answer is still unread go along with the next update", async () => {
+    const { service, injected, leader } = await setup();
+    const answer = {
+      id: "n-1",
+      category: "review",
+      unreadReason: "answer",
+      threadKey: "q-1",
+      timestamp: Date.now(),
+      done: false,
+    } as SessionNotification;
+    leader.notifications = [answer];
+    const finished = () =>
+      service.resultArrived({ leaderId: "leader", threadKey: "q-1", kind: "quest-complete", text: "q-1 ready" });
+    finished();
+    await vi.advanceTimersByTimeAsync(9 * 60_000);
+    expect(injected).toEqual([]);
+    service.resultArrived({ leaderId: "leader", threadKey: "q-2", kind: "answer", text: "T7 is live." });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(injected).toHaveLength(1);
+    expect(injected[0]!.text).toContain("- q-1, finished: q-1 ready");
+    expect(injected[0]!.text).toContain("- q-2, answer: T7 is live.");
+    await service.turnEnded("assistant-1");
+
+    finished();
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(injected).toHaveLength(2);
+    await service.turnEnded("assistant-1");
+
+    answer.done = true;
+    finished();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(injected).toHaveLength(3);
   });
 
   it("leaves out archived leaders", async () => {
@@ -474,9 +509,7 @@ describe("assistant service", () => {
     store.setInstructions("A draft I asked for is my move until I post it.");
     service.changed();
     await vi.advanceTimersByTimeAsync(0);
-    expect(injected.at(-1)!.text).toContain(
-      'The user\'s instructions changed: "A draft I asked for is my move until I post it."',
-    );
+    expect(injected.at(-1)!.text).toContain('User instructions: "A draft I asked for is my move until I post it."');
     await service.turnEnded("assistant-1");
     expect(await service.deliver()).toBe("nothing");
   });
@@ -514,7 +547,7 @@ describe("assistant service", () => {
     await vi.advanceTimersByTimeAsync(0);
     const text = injected.at(-1)!.text;
     expect(text).toContain(
-      '## #9 "Data Leader"\n\nThe user\'s instructions for this leader\'s items: "A draft for the user to post is the user\'s move."',
+      '## #9 "Data Leader"\n\nUser instructions: "A draft for the user to post is the user\'s move."',
     );
     expect(text).not.toContain("Daily Leader");
     await service.turnEnded("assistant-1");
@@ -590,9 +623,7 @@ describe("assistant service with the assistant order on", () => {
     expect(injected).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(1_000);
     expect(injected).toHaveLength(1);
-    expect(injected[0]!.text).toContain(
-      "New results (write each thread's line, label each thread, and mark the ones that are the user's move):",
-    );
+    expect(injected[0]!.text).toContain("New results:");
     expect(injected[0]!.text).toContain("Sweep report.");
     expect(injected[0]!.text).toContain("See the report.");
     await service.turnEnded("assistant-1");
@@ -616,12 +647,8 @@ describe("assistant service with the assistant order on", () => {
     service.labelNow("leader");
     await vi.advanceTimersByTimeAsync(0);
     expect(injected).toHaveLength(1);
-    expect(injected[0]!.text).toContain(
-      "Questions the leader asked the user (label each by its ref):\n- n-4 in q-1: Question n-4\n  - Ship it? [replies: Yes / Wait]",
-    );
-    expect(injected[0]!.text).toContain(
-      "Threads waiting on the user without a label (label each):\n- q-2: Your move: Choose a milestone",
-    );
+    expect(injected[0]!.text).toContain("Questions:\n- n-4 in q-1: Question n-4\n  - Ship it? [replies: Yes / Wait]");
+    expect(injected[0]!.text).toContain("No label yet:\n- q-2: Your move: Choose a milestone");
     await service.turnEnded("assistant-1");
     expect(injected).toHaveLength(2);
     expect(injected[1]!.text).toContain("no label yet for #7: n-4, q-2");

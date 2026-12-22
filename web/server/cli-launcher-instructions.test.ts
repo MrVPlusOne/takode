@@ -96,6 +96,27 @@ describe("buildCompanionInstructions", () => {
     expect(item.length).toBeLessThan(worker.length / 2);
   });
 
+  // The assistant only keeps the user's Threads list and pays for its context on every turn: beside its
+  // brief it gets how to link, whose messages it gets and which language to write in, nothing on
+  // quests, memory, leases, notifications or to-dos.
+  it("gives the assistant its brief and only the general sections its job uses", () => {
+    const assistant = buildCompanionInstructions({
+      sessionNum: 9,
+      machine: "This session runs on devbox.",
+      assistant: true,
+      extraInstructions: "# You are the assistant",
+    });
+    const headings = assistant.split("\n").filter((line) => /^#{1,2} /.test(line));
+    expect(headings).toEqual([
+      "## Session Identity",
+      "## Link Syntax",
+      "## Message Source Tags",
+      "## Reply Language",
+      "## Visible Text and Tool Calls",
+      "# You are the assistant",
+    ]);
+  });
+
   it("includes session identity only when a session number is supplied", () => {
     // The identity is launch data, not a shared example's session number.
     expect(buildCompanionInstructions({ sessionNum: 42 })).toContain("You are Takode session #42.");

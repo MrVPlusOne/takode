@@ -271,6 +271,13 @@ describe("ClaudeSdkAdapter launch env", () => {
     expect(options.allowedTools).toEqual(["Read", "Bash"]);
   });
 
+  it("limits the built-in tools only when asked", async () => {
+    const limited = await launchOptions({ tools: ["Read", "Bash"] });
+    expect(limited.options.tools).toEqual(["Read", "Bash"]);
+    const { options } = await launchOptions({});
+    expect(options).not.toHaveProperty("tools");
+  });
+
   it("resumes at the Revert point so Claude truncates its context", async () => {
     // The CLI receives --resume-session-at for the chosen assistant message.
     const { options } = await launchOptions({ cliSessionId: "cli-session-1", resumeSessionAt: "assistant-uuid-7" });

@@ -393,8 +393,8 @@ export function createSessionsRoutes(ctx: RouteContext) {
       session.leaderProfilePortraitId = chooseRandomLeaderProfilePortraitId(getSettings().leaderProfilePools);
       session.noAutoName = true; // Leaders handle multiple quests; autonamer would pick a misleading name
       markOrchestratorSession(session.sessionId, sessionConfig.launchOptions.backendType ?? "claude-sdk");
-    } else if (!sessionConfig.launchOptions.batchItem) {
-      // A batch item's brief says what it needs; the memory overview would only add to every item's start.
+    } else if (!sessionConfig.launchOptions.batchItem && !sessionConfig.launchOptions.assistant) {
+      // A batch item's and the assistant's brief says what they need; the memory overview would only add to their context.
       const bridgeSession = wsBridge.getSession(session.sessionId);
       if (bridgeSession) bridgeSession.pendingStartupMemoryCatalogInjection = true;
       wsBridge.persistSessionById(session.sessionId);

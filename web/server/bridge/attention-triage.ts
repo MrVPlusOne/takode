@@ -497,7 +497,7 @@ function againReason(
   // A thread's step judged while its work ran comes up once the work settles: the work may have
   // changed it, done it or undone it.
   if (triage.duringWork && !threadWorking(session, key)) {
-    return { why: "the work in its thread settled since your label: check its step still stands" };
+    return { why: "the work in its thread settled" };
   }
   // An open question's step can change without the question changing: a new overview arrives, or
   // the user says something in its thread without answering it there.
