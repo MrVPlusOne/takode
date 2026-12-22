@@ -5,7 +5,7 @@ description: Confirm the user's intent before doing any work. Invoke this skill 
 
 # Confirm
 
-Use this skill when the user explicitly invokes `/confirm`.
+Use this skill whenever the user includes `/confirm` anywhere in their message, even mid-sentence, even if it looks like conversational agreement (e.g. "/confirm Yes, do it"). The `/confirm` token is always a skill invocation, never conversational.
 
 The purpose is to eliminate ambiguity before execution begins.
 The pause is instruction-scoped: it applies to the request being confirmed, not to unrelated work that is already underway.

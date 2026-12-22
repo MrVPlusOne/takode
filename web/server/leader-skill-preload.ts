@@ -214,6 +214,11 @@ export function omitMarkdownSections(
   return { content: kept.join("\n"), omittedSections };
 }
 
+/** A skill's frontmatter says when to load it, which no longer matters once it is loaded. */
+function stripFrontmatter(markdown: string): string {
+  return markdown.replace(/^---\n[\s\S]*?\n---\n+/, "");
+}
+
 /** A command heading such as "`takode scan <session> [--from N]`" is listed by its command words alone. */
 function omittedSectionLabel(heading: string): string {
   const command = /^`([a-z][\w-]*(?: [a-z][\w-]*)*)/.exec(heading);
@@ -225,9 +230,7 @@ function renderLeaderSkillPreloadBundle(skillName: string, files: readonly Leade
   return [
     `Required leader skill preloaded: ${skillName}`,
     "",
-    "Use this content as already-loaded leader context and do not reread it unless checking freshness or debugging.",
-    "",
-    ...files.map((file) => file.content.trimEnd()),
+    ...files.map((file) => stripFrontmatter(file.content).trimEnd()),
     ...(omitted.length > 0
       ? [
           "",

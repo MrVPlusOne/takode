@@ -63,7 +63,9 @@ describe("leader skill preload builder", () => {
         const canonical = entry.generated ? renderQuestSkillTemplate(source, { questQuizzes }) : source;
         const expected = omitMarkdownSections(canonical, entry.omitSections ?? []);
         expect(file.content).toBe(expected.content);
-        expect(bundle.content).toContain(expected.content.trimEnd());
+        // Everything after the frontmatter, which only says when to load the skill.
+        expect(bundle.content).toContain(expected.content.replace(/^---\n[\s\S]*?\n---\n+/, "").trimEnd());
+        expect(bundle.content).not.toMatch(/^description: /m);
         // A renamed or deleted heading would silently stay preloaded (or the manifest would go stale),
         // so every omitted heading must still name exactly one section of its source.
         expect([...file.omittedSections].sort()).toEqual([...(entry.omitSections ?? [])].sort());

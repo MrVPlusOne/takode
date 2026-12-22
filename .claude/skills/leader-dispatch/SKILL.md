@@ -95,13 +95,13 @@ Use this shape as a menu, not a form:
 - **Proposed Quest**: title, tags when useful, and true follow-up relationship when relevant.
 - **Goal / Acceptance**: the single source of truth for the requested work and user-supplied, confirmed, or mandatory acceptance checks.
 - **Context / Evidence**: only details the user needs to approve, correct, or choose. Preserve useful source context in the quest without silently turning it into binding scope.
-- **Out Of Scope**: only likely misunderstanding boundaries.
+- **Out Of Scope**: only likely misunderstanding boundaries, and what must stay unchanged.
 - **Open Questions**: only questions that materially change the quest or dispatch.
 - **Journey**: phase list, with short notes only for non-standard phases or unusual handling.
 - **Scheduling**: worker choice or fresh-spawn intent; immediate dispatch vs explicit queueing.
 - **Check**: only when a signal applies (Extra Checks, below): what is checked, how it passes, who checks.
 
-Do not repeat the same scope as a separate quest description, `Scope`, `The worker should`, or default expected-output section. `quest-design` owns quest text discipline; this skill owns the dispatch decision: direct dispatch, pre-dispatch approval, or delayed approval via User Checkpoint.
+To dispatch an existing quest, link it instead of restating its scope; for quest text only, leave out Journey and Scheduling. Do not repeat the same scope as a separate quest description, `Scope`, `The worker should`, or default expected-output section. `quest-design` owns quest text discipline; this skill owns the dispatch decision: direct dispatch, pre-dispatch approval, or delayed approval via User Checkpoint.
 
 ## Dispatch Approval Rubric
 

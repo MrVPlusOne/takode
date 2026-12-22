@@ -5,14 +5,7 @@ description: "Cross-session orchestration for Takode. Use when you need to inter
 
 # Takode -- Cross-Session CLI Reference
 
-The `takode` CLI lets you interact with other sessions managed by the Companion server. Read-only commands work for all sessions. Mutation commands (send, rename, herd, spawn, interrupt) require the orchestrator role (`TAKODE_ROLE=orchestrator` env var).
-
-## Environment
-
-- `TAKODE_API_PORT` -- the Companion server port (used automatically by the CLI)
-- `COMPANION_SESSION_ID` -- your own session ID
-- The `takode` command is available at `~/.companion/bin/takode` (or on PATH)
-- Works with both **Claude Code** and **Codex** sessions
+The `takode` CLI (`~/.companion/bin/takode` if it is not on PATH) lets you interact with other sessions managed by the Companion server. Read-only commands work for all sessions. Mutation commands (send, rename, herd, spawn, interrupt) require the orchestrator role (`TAKODE_ROLE=orchestrator` env var).
 
 ## Sub-Skill Workflows
 
