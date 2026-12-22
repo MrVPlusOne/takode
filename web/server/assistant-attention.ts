@@ -59,6 +59,7 @@ export function labelAsks(
       ref: item.ref,
       why: item.why,
       ...(label ? { label: `${label.effort} | ${label.waits} | ${label.step}` } : {}),
+      ...(item.looks ? { looks: item.looks } : {}),
     });
   }
   if (!questions.length && !threads.length && !again.length) return { keys };

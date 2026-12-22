@@ -109,7 +109,7 @@ export const DEMO_SETTINGS = {
     claude: 8,
     codex: 5,
   },
-  assistantBackend: "claude",
+  assistantBackend: "auto",
   assistantContextLimitTokens: 256000,
   leaderProfilePortraits: [
     {

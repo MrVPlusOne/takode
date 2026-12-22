@@ -1629,9 +1629,11 @@ export function shouldNotifyHumanOnResult(
   deps: {
     isHerdedWorkerSession: (session: SessionLike) => boolean;
     isLeaderSession: (session: SessionLike) => boolean;
+    /** The assistant's routine turns are housekeeping nobody waits on, like a herded worker's. */
+    isAssistantSession?: (session: SessionLike) => boolean;
   },
 ): boolean {
-  if (deps.isHerdedWorkerSession(session)) {
+  if (deps.isHerdedWorkerSession(session) || deps.isAssistantSession?.(session)) {
     return turnTriggerSource === "user";
   }
   if (deps.isLeaderSession(session)) return false;
@@ -1657,6 +1659,7 @@ export function handleResultAttentionAndNotifications(
   const shouldNotifyHuman = shouldNotifyHumanOnResult(session, turnTriggerSource, {
     isHerdedWorkerSession: () => isHerdedWorker,
     isLeaderSession: (targetSession) => deps.getLauncherSessionInfo?.(targetSession.id)?.isOrchestrator === true,
+    isAssistantSession: (targetSession) => deps.getLauncherSessionInfo?.(targetSession.id)?.assistant === true,
   });
 
   if (shouldNotifyHuman) {

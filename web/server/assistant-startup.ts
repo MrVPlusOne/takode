@@ -8,10 +8,15 @@ import { archiveLibrarySession, createLibrarySession } from "./library-session-c
 import { setAssistantService } from "./routes/assistant.js";
 import { setLeaderQuestionListener, setLeaderUnreadResultListener } from "./bridge/session-notification-controller.js";
 import { reconsiderHeldResults, startResultAlertHold } from "./bridge/result-alert-hold.js";
-import { AssistantService, type AssistantLeaderInfo, type AssistantSessionLike } from "./assistant-service.js";
+import {
+  AssistantService,
+  type AssistantBackend,
+  type AssistantLeaderInfo,
+  type AssistantSessionLike,
+} from "./assistant-service.js";
 import { AssistantStore } from "./assistant-store.js";
 import { setAssistantHooks } from "./assistant-registry.js";
-import { getSettings } from "./settings-manager.js";
+import { getSettings, type AssistantBackendSetting } from "./settings-manager.js";
 import type { TopicService } from "./topic-service.js";
 import { ASSISTANT_MESSAGE_SOURCE } from "../shared/assistant-source.js";
 
@@ -56,8 +61,7 @@ export async function startAssistant(input: {
       const result = wsBridge.injectUserMessage(sessionId, text, { ...ASSISTANT_MESSAGE_SOURCE });
       return result !== "no_session" && result !== "dropped";
     },
-    createAssistant: async () => {
-      const backend = getSettings().assistantBackend ?? "claude";
+    createAssistant: async (backend) => {
       const { sessionId } = await createLibrarySession(
         {
           backend,
@@ -73,6 +77,9 @@ export async function startAssistant(input: {
       );
       return sessionId;
     },
+    assistantBackend: () => assistantBackendFor(getSettings().assistantBackend, launcher.listSessions()),
+    backendOf: (sessionId) => assistantBackendOf(launcher.getSession(sessionId)?.backendType),
+    archive: (sessionId) => archiveLibrarySession(sessionId),
     isAlive: (sessionId) => {
       const info = launcher.getSession(sessionId);
       return !!info && !info.archived;
@@ -105,6 +112,28 @@ export async function startAssistant(input: {
   addSessionSaveListener(reconsiderHeldResults);
   addSessionSaveListener((sessionId) => service.sessionSaved(sessionId));
   return service;
+}
+
+/**
+ * The backend the assistant runs on: the one Settings name, else (`auto`) the one most active
+ * leaders run on, so a user with only Codex set up gets a Codex assistant; Claude on a tie or with
+ * no leaders.
+ */
+export function assistantBackendFor(
+  setting: AssistantBackendSetting | undefined,
+  sessions: ReadonlyArray<{ isOrchestrator?: boolean; archived?: boolean; backendType?: string }>,
+): AssistantBackend {
+  if (setting === "claude" || setting === "codex") return setting;
+  const leaders = sessions.filter((session) => session.isOrchestrator && !session.archived);
+  const codex = leaders.filter((session) => assistantBackendOf(session.backendType) === "codex").length;
+  const claude = leaders.filter((session) => assistantBackendOf(session.backendType) === "claude").length;
+  return codex > claude ? "codex" : "claude";
+}
+
+/** The assistant backend a session's backend is; none for one the assistant can't run on (Antigravity). */
+function assistantBackendOf(backendType: string | undefined): AssistantBackend | undefined {
+  if (backendType === "codex") return "codex";
+  return backendType === "claude-sdk" || backendType === "claude" ? "claude" : undefined;
 }
 
 /**

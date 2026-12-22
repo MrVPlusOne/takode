@@ -7,7 +7,12 @@ import type { QuestmasterTask } from "../quest-types.js";
 import type { BrowserIncomingMessage } from "../session-types.js";
 import { AssistantStore } from "../assistant-store.js";
 import { TopicStore } from "../topic-store.js";
-import { AssistantService, type AssistantLeaderInfo, type AssistantSessionLike } from "../assistant-service.js";
+import {
+  AssistantService,
+  type AssistantBackend,
+  type AssistantLeaderInfo,
+  type AssistantSessionLike,
+} from "../assistant-service.js";
 
 export const NOW = Date.UTC(2026, 11, 21, 19, 0);
 export const DAY = 24 * 60 * 60 * 1000;
@@ -52,6 +57,10 @@ export async function setupAssistant(root: string, options: { assistantOrder?: b
   const stopped = new Set<string>();
   const relaunched: string[] = [];
   const archivedLeaders = new Set<string>();
+  const backends = new Map<string, AssistantBackend>();
+  let backend: AssistantBackend = "claude";
+  // Set to make starting the assistant fail with this error.
+  const startFailure: { error?: Error } = {};
   let assistantOrder = options.assistantOrder === true;
   const leaderInfo = (id: string) => {
     const leader = leaderIds.includes(id) ? LEADERS[id] : undefined;
@@ -67,11 +76,18 @@ export async function setupAssistant(root: string, options: { assistantOrder?: b
       injected.push({ sessionId, text });
       return true;
     },
-    createAssistant: async () => {
+    createAssistant: async (on) => {
+      if (startFailure.error) throw startFailure.error;
       const id = `assistant-${created.length + 1}`;
       created.push(id);
+      backends.set(id, on);
       sessions.set(id, { id, messageHistory: [], state: {} });
       return id;
+    },
+    assistantBackend: () => backend,
+    backendOf: (id) => backends.get(id),
+    archive: async (id) => {
+      sessions.delete(id);
     },
     isAlive: (id) => sessions.has(id),
     isBusy: (id) => busy.has(id),
@@ -89,6 +105,11 @@ export async function setupAssistant(root: string, options: { assistantOrder?: b
   return {
     ...{ store, threads, service, sessions, quests, injected, notices, created, busy, stopped, relaunched },
     archivedLeaders,
+    backends,
+    startFailure,
+    setBackend: (next: AssistantBackend) => {
+      backend = next;
+    },
     leader: sessions.get(leaderIds[0]!)!,
     setAssistantOrder: (on: boolean) => {
       assistantOrder = on;

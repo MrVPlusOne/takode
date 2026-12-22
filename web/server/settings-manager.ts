@@ -197,11 +197,15 @@ function normalizeBackupHost(value: unknown): BackupHostTarget | null {
   return typeof hostId === "string" && hostId && typeof path === "string" && path ? { hostId, path } : null;
 }
 
-/** Which backend the assistant runs on. */
-export type AssistantBackendSetting = "claude" | "codex";
+/**
+ * Which backend the assistant runs on: `auto` (the default) picks the one the leaders use, so a user
+ * with one backend set up never gets an assistant on the other.
+ */
+export type AssistantBackendSetting = "auto" | "claude" | "codex";
 
 function normalizeAssistantBackend(value: unknown): AssistantBackendSetting {
-  return value === "codex" ? "codex" : "claude";
+  // The retired Scribes' "leader" (the default, same as each leader's) is `auto`.
+  return value === "codex" || value === "claude" ? value : "auto";
 }
 
 /** Settings of the leaders' Scribes, retired for the assistant, as older files still hold them. */
@@ -376,7 +380,7 @@ let settings: CompanionSettings = {
   leaderProfilePools: DEFAULT_LEADER_PROFILE_POOLS,
   sessionDefaults: DEFAULT_SESSION_DEFAULTS,
   workerSlotLimits: DEFAULT_WORKER_SLOT_LIMITS,
-  assistantBackend: "claude",
+  assistantBackend: "auto",
   assistantContextLimitTokens: DEFAULT_ASSISTANT_CONTEXT_LIMIT_TOKENS,
   updatedAt: 0,
 };

@@ -255,12 +255,13 @@ describe("assistant service", () => {
     expect(injected[0]!.text).not.toContain("After.");
   });
 
-  it("sends a message again after a failed turn, waiting longer each time, and tells every leader once", async () => {
+  it("sends a message again after a failed turn, waiting longer each time, gives it up after three sends, and tells one leader", async () => {
     // A backend that fails at once (no login, an outage) is not sent its message over and over: each
-    // failure in a row doubles the wait, other news waits too, the leaders hear once after three, with
-    // their next delivery, and a finished turn ends it.
-    const { service, injected, notices } = await setup();
-    const notes = service.rideAlongNotes();
+    // failure in a row doubles the wait and other news waits too. A message that failed three times may
+    // be what fails, so the next is built from what is new; one leader hears (the one the user worked
+    // with last, not every leader), and a finished turn ends it.
+    const { service, injected, notices, sessions } = await setup();
+    sessions.get("other")!.messageHistory.push(userMessage("Anything new?", "q-9", Date.now()));
     service.resultArrived({ leaderId: "leader", threadKey: "q-1", kind: "answer", text: "First." });
     await vi.advanceTimersByTimeAsync(30_000);
     const request = injected.at(-1)!.text;
@@ -277,21 +278,80 @@ describe("assistant service", () => {
     await service.turnEnded("assistant-1", { unfinished: true });
     await vi.advanceTimersByTimeAsync(60_000);
     expect(injected).toHaveLength(3);
-    expect(notes.take("leader")).toBeNull();
-    await service.turnEnded("assistant-1", { unfinished: true });
-    expect(notes.take("leader")).toContain("had its last 3 turns fail");
-    expect(notes.take("other")).toContain("had its last 3 turns fail");
-    await vi.advanceTimersByTimeAsync(2 * 60_000);
-    await service.turnEnded("assistant-1", { unfinished: true });
-    expect(notes.take("leader")).toBeNull();
     expect(notices).toEqual([]);
+    await service.turnEnded("assistant-1", { unfinished: true });
+    expect(notices).toEqual([{ leaderId: "other", text: expect.stringContaining("had its last 3 turns fail") }]);
 
-    // A finished turn ends the wait: what waited goes at once.
+    // The third failure gave the message up: the next carries what is new since, not "First." again.
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    expect(injected).toHaveLength(4);
+    expect(injected[3]!.text).toContain("Second.");
+    expect(injected[3]!.text).not.toContain("First.");
+    await service.turnEnded("assistant-1", { unfinished: true });
+    expect(notices).toHaveLength(1);
+
+    // A finished turn ends the wait.
     await vi.advanceTimersByTimeAsync(4 * 60_000);
-    const sent = injected.length;
     await service.turnEnded("assistant-1");
-    expect(injected).toHaveLength(sent + 1);
-    expect(injected.at(-1)!.text).toContain("Second.");
+    expect(service.activity().text).not.toMatch(/failed/);
+  });
+
+  it("carries the newest threads' results first when many wait, and the rest with the next message", async () => {
+    // After a long pause one message must stay bounded: the newest 15 threads go (each with its
+    // newest 3 results), older threads with the next message.
+    const { service, injected, store } = await setup();
+    store.setPaused(true);
+    for (let thread = 1; thread <= 20; thread += 1) {
+      for (let result = 1; result <= 4; result += 1) {
+        service.resultArrived({
+          leaderId: "leader",
+          threadKey: `q-${thread}`,
+          kind: "answer",
+          text: `R${thread}.${result}`,
+        });
+        await vi.advanceTimersByTimeAsync(1_000);
+      }
+    }
+    store.setPaused(false);
+    service.changed();
+    await vi.advanceTimersByTimeAsync(0);
+    const first = injected.at(-1)!.text;
+    expect(first).toContain("R20.4");
+    expect(first).toContain("R6.2");
+    expect(first).not.toContain("R6.1");
+    expect(first).not.toContain("R5.4");
+    await service.turnEnded("assistant-1");
+    const second = injected.at(-1)!.text;
+    expect(second).toContain("R5.4");
+    expect(second).toContain("R1.2");
+    expect(second).not.toContain("R20.4");
+  });
+
+  it("reports a failed start like a failed turn, and starts on a new backend when the setting changes", async () => {
+    // A backend that can't start (Codex-only users on Claude) must not fail silently.
+    const { service, injected, notices, created, startFailure, setBackend, backends } = await setup();
+    startFailure.error = new Error("Claude is not logged in");
+    service.resultArrived({ leaderId: "leader", threadKey: "q-1", kind: "answer", text: "First." });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(service.activity().text).toMatch(/^Could not start; trying again at/);
+    await vi.advanceTimersByTimeAsync(30_000 + 60_000);
+    expect(notices).toEqual([
+      { leaderId: "leader", text: expect.stringContaining("could not start on claude (Claude is not logged in)") },
+    ]);
+    // Starting works again: what waited goes.
+    startFailure.error = undefined;
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    expect(created).toEqual(["assistant-1"]);
+    expect(injected.at(-1)!.text).toContain("First.");
+    await service.turnEnded("assistant-1");
+
+    // A backend change replaces the session with its next message.
+    setBackend("codex");
+    service.resultArrived({ leaderId: "leader", threadKey: "q-2", kind: "answer", text: "Second." });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(created).toEqual(["assistant-1", "assistant-2"]);
+    expect(backends.get("assistant-2")).toBe("codex");
+    expect(injected.at(-1)).toEqual({ sessionId: "assistant-2", text: expect.stringContaining("Second.") });
   });
 
   it("waits while paused and catches up when resumed", async () => {

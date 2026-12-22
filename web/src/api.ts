@@ -717,7 +717,7 @@ export interface AppSettings {
   sessionDefaults: SessionDefaultsSettings;
   workerSlotLimits: WorkerSlotLimits;
   /** Backend the assistant runs on. */
-  assistantBackend?: "claude" | "codex";
+  assistantBackend?: "auto" | "claude" | "codex";
   /** Context limit of the assistant in tokens: its conversation compacts before passing it. */
   assistantContextLimitTokens?: number;
   /** The user's lasting instructions for the assistant (saved through the assistant's own API). */
@@ -1392,7 +1392,7 @@ export const api = {
     shortcutSettings?: ShortcutSettings;
     sessionDefaults?: SessionDefaultsSettings;
     workerSlotLimits?: Partial<WorkerSlotLimits>;
-    assistantBackend?: "claude" | "codex";
+    assistantBackend?: "auto" | "claude" | "codex";
     assistantContextLimitTokens?: number;
   }) => put<AppSettings>("/settings", data),
   updateLeaderProfilePortrait: (sessionId: string, portraitId: string) =>

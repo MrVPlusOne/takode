@@ -97,7 +97,7 @@ describe("settings-manager", () => {
       shortcutSettings: undefined,
       sessionDefaults: DEFAULT_SESSION_DEFAULTS,
       workerSlotLimits: { claude: 8, codex: 5, antigravity: 8 },
-      assistantBackend: "claude",
+      assistantBackend: "auto",
       assistantContextLimitTokens: 256_000,
       updatedAt: expect.any(Number),
       codexLeaderRecycleThresholdTokensByModel: {},
@@ -897,7 +897,7 @@ describe("settings-manager", () => {
       shortcutSettings: undefined,
       sessionDefaults: DEFAULT_SESSION_DEFAULTS,
       workerSlotLimits: { claude: 8, codex: 5, antigravity: 8 },
-      assistantBackend: "claude",
+      assistantBackend: "auto",
       assistantContextLimitTokens: 256_000,
       updatedAt: 0,
       codexLeaderRecycleThresholdTokensByModel: {},
@@ -937,22 +937,22 @@ describe("settings-manager", () => {
     expect("leaderTopics" in getSettings()).toBe(false);
   });
 
-  it("runs the assistant on Claude unless Settings name Codex, carrying over the Scribes' setting", async () => {
-    // An unknown saved value falls back to the default; a Codex choice saved for the retired Scribes
-    // carries over, while their "same as the leader" means the default.
-    expect(getSettings().assistantBackend).toBe("claude");
+  it("runs the assistant on the leaders' backend unless Settings name one, carrying over the Scribes' setting", async () => {
+    // An unknown saved value falls back to the default; a backend chosen for the retired Scribes
+    // carries over, and their "same as the leader" is the default.
+    expect(getSettings().assistantBackend).toBe("auto");
     expect(updateSettings({ assistantBackend: "codex" }).assistantBackend).toBe("codex");
     // The save runs in the background: let it finish before the file is replaced.
     await _flushForTest();
     writeFileSync(settingsPath, JSON.stringify({ assistantBackend: "gemini" }), "utf-8");
     _resetForTest(settingsPath);
-    expect(getSettings().assistantBackend).toBe("claude");
+    expect(getSettings().assistantBackend).toBe("auto");
     writeFileSync(settingsPath, JSON.stringify({ scribeBackend: "codex" }), "utf-8");
     _resetForTest(settingsPath);
     expect(getSettings().assistantBackend).toBe("codex");
     writeFileSync(settingsPath, JSON.stringify({ scribeBackend: "leader" }), "utf-8");
     _resetForTest(settingsPath);
-    expect(getSettings().assistantBackend).toBe("claude");
+    expect(getSettings().assistantBackend).toBe("auto");
   });
 
   it("keeps the assistant within 256K of context unless Settings give another limit in range", async () => {

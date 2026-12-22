@@ -52,6 +52,11 @@ export interface AttentionTriage {
   label?: AttentionLabel;
   /** When the user last looked at it and left it unanswered: it stays put, and its row shows Later. */
   seenAt?: number;
+  /**
+   * How often the user looked at it and left it unanswered since its label, and since when: an ask
+   * looked at again and again may be too big as it stands, which the assistant can tell its leader.
+   */
+  looks?: { count: number; since: number };
   /** The last Not now: the item is in Later until something new arrives in it or it is brought back. */
   notNowAt?: number;
   /** How often the user put it off: twice tells the assistant its label may be wrong. */

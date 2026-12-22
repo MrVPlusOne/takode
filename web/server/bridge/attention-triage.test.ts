@@ -4,6 +4,7 @@ import {
   labelArrivedAt,
   labelAttentionItems,
   labelsLeft,
+  markAttentionItemsSeen,
   projectedAttentionTriage,
   putOffAttentionItem,
 } from "./attention-triage.js";
@@ -113,6 +114,40 @@ describe("attention triage", () => {
     const again = attentionLabelRequests(session, new Set(["q-2"]), 10_000);
     expect(again.unlabeled.map((item) => item.ref)).toEqual(["n-1", "q-4"]);
     expect(again.again).toEqual([expect.objectContaining({ ref: "q-3", why: "the user put it off 2 times" })]);
+  });
+
+  // An ask the user keeps looking at and leaving unanswered may be too big as it stands: after a few
+  // looks since its label it is judged again, with the count, which further looks update without
+  // making it a new occasion. A new label starts the count again.
+  it("asks to label an item again once the user keeps looking at it without answering", () => {
+    const session = leader();
+    question(session, "n-1", "q-1");
+    const d = deps();
+    labelAttentionItems(session, [line("n-1")], { through: 1_000, now: 1_000 }, d);
+    for (const at of [2_000, 3_000, 4_000]) markAttentionItemsSeen(session, ["n-1"], at - 500, d, at);
+    expect(attentionLabelRequests(session, new Set(), 10_000).again).toEqual([]);
+
+    markAttentionItemsSeen(session, ["n-1"], 4_500, d, 5_000);
+    const fourth = attentionLabelRequests(session, new Set(), 10_000).again;
+    expect(fourth).toEqual([
+      expect.objectContaining({
+        ref: "n-1",
+        why: "the user keeps looking at it without answering",
+        since: 2_000,
+        looks: { count: 4, since: 2_000 },
+      }),
+    ]);
+    markAttentionItemsSeen(session, ["n-1"], 5_500, d, 6_000);
+    expect(attentionLabelRequests(session, new Set(), 10_000).again[0]).toMatchObject({
+      why: fourth[0]!.why,
+      since: 2_000,
+      looks: { count: 5 },
+    });
+
+    labelAttentionItems(session, [line("n-1")], { through: 7_000, now: 7_000 }, d);
+    markAttentionItemsSeen(session, ["n-1"], 7_500, d, 8_000);
+    expect(session.state.leaderTriage["n-1"].looks).toEqual({ count: 1, since: 8_000 });
+    expect(attentionLabelRequests(session, new Set(), 10_000).again).toEqual([]);
   });
 
   // A finished quest's notice follows the answer holding the decision by a minute or two: it must

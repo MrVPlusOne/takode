@@ -523,6 +523,9 @@ beforeEach(() => {
   vi.spyOn(containerManager, "reseedGitAuth").mockImplementation(() => {});
 });
 
+// The settings response reads the assistant's saved instructions from its store.
+const noInstructions = { instructions: () => undefined };
+
 describe("PUT /api/settings: the assistant and the assistant order", () => {
   it("saves which backend the assistant runs on and rejects unknown ones", async () => {
     const res = await app.request("/api/settings", {
@@ -535,7 +538,7 @@ describe("PUT /api/settings: the assistant and the assistant order", () => {
     const bad = await app.request("/api/settings", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ assistantBackend: "leader" }),
+      body: JSON.stringify({ assistantBackend: "gemini" }),
     });
     expect(bad.status).toBe(400);
   });
@@ -546,7 +549,7 @@ describe("PUT /api/settings: the assistant and the assistant order", () => {
     // browser hears the change.
     const restart = vi.fn(async () => {});
     const labelBacklog = vi.fn();
-    setAssistantService({ restart, labelBacklog } as unknown as AssistantService);
+    setAssistantService({ restart, labelBacklog, store: noInstructions } as unknown as AssistantService);
     const update = vi.mocked(settingsManager.updateSettings);
     const saved = update.getMockImplementation()!;
     update.mockImplementationOnce((patch) => ({ ...saved(patch), assistantOrderEnabled: true }));
@@ -575,7 +578,7 @@ describe("PUT /api/settings: the assistant and the assistant order", () => {
     // The assistant keeps running; this limit is what bounds its cost. Backends read it only at
     // start, so a change restarts the running assistant; the same value does not.
     const restart = vi.fn(async () => {});
-    setAssistantService({ restart } as unknown as AssistantService);
+    setAssistantService({ restart, store: noInstructions } as unknown as AssistantService);
     const update = vi.mocked(settingsManager.updateSettings);
     const saved = update.getMockImplementation()!;
     update.mockImplementationOnce((patch) => ({

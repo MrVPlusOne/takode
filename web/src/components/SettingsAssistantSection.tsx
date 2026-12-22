@@ -22,7 +22,7 @@ export function SettingsAssistantSection({
   settings: AppSettings | null;
   hidden?: boolean;
 }) {
-  const [backend, setBackend] = useState<AssistantBackend>("claude");
+  const [backend, setBackend] = useState<AssistantBackend>("auto");
   const [contextLimit, setContextLimit] = useState(DEFAULT_ASSISTANT_CONTEXT_LIMIT_TOKENS);
   const [instructions, setInstructions] = useState<{ saved: string; draft: string } | null>(null);
   const [error, setError] = useState("");
@@ -44,7 +44,7 @@ export function SettingsAssistantSection({
     setError("");
     try {
       const res = await api.updateSettings(patch);
-      setBackend(res.assistantBackend ?? "claude");
+      setBackend(res.assistantBackend ?? "auto");
       setContextLimit(res.assistantContextLimitTokens ?? DEFAULT_ASSISTANT_CONTEXT_LIMIT_TOKENS);
     } catch (err: unknown) {
       setBackend(previous.backend);
@@ -69,14 +69,19 @@ export function SettingsAssistantSection({
       description="One agent keeps your Threads list in order across leaders (names, one-line summaries, what each item needs from you) and reminds leaders of what slips. It makes no technical decisions and acts on nothing for you."
       hidden={hidden}
     >
-      <SettingsRow label="Assistant backend" htmlFor="assistant-backend">
+      <SettingsRow
+        label="Assistant backend"
+        htmlFor="assistant-backend"
+        description="By default, the one most of your leaders use. A change starts a new assistant session with its next message."
+      >
         <select
           id="assistant-backend"
           value={backend}
           onChange={(event) => void save({ assistantBackend: event.target.value as AssistantBackend })}
           className="w-full px-3 py-2 text-sm bg-cc-input-bg border border-cc-border rounded-lg text-cc-fg focus:outline-none focus:border-cc-primary/60"
         >
-          <option value="claude">Claude (default)</option>
+          <option value="auto">Same as the leaders (default)</option>
+          <option value="claude">Claude</option>
           <option value="codex">Codex</option>
         </select>
       </SettingsRow>

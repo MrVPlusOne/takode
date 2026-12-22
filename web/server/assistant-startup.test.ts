@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { CliLauncher } from "./cli-launcher.js";
 import type { WsBridge } from "./ws-bridge.js";
 import { setLibrarySessionArchiver, setLibrarySessionCreator } from "./library-session-creator.js";
-import { retireScribes, startAssistant } from "./assistant-startup.js";
+import { assistantBackendFor, retireScribes, startAssistant } from "./assistant-startup.js";
 import { TopicStore } from "./topic-store.js";
 import type { TopicService } from "./topic-service.js";
 import { _resetForTest, updateSettings } from "./settings-manager.js";
@@ -11,7 +11,7 @@ import { setAssistantService } from "./routes/assistant.js";
 
 /**
  * The assistant starts here, in this machine's home, at low reasoning effort on the backend Settings
- * name, with the first news it gets; the leaders' Scribes still running are archived at server start.
+ * name (by default the leaders'), with the first news it gets; the leaders' Scribes still running are archived at server start.
  * Runs under the test suite's disposable HOME, so the stores it loads are empty.
  */
 
@@ -54,27 +54,41 @@ describe("startAssistant", () => {
     return bodies;
   }
 
-  it("starts the assistant here at low effort, whatever machine or backend the leaders use", async () => {
+  it("starts the assistant here at low effort on the leaders' backend, whatever machine they run on", async () => {
     const [created] = await assistantBody();
     expect(created!.internal).toEqual({ assistant: true });
     expect(created!.body).toMatchObject({
-      backend: "claude",
-      claudeReasoningEffort: "low",
+      backend: "codex",
+      codexReasoningEffort: "low",
       cwd: homedir(),
       fixedName: "Assistant",
-      permissionMode: "bypassPermissions",
+      permissionMode: "codex-full-access",
     });
     expect(created!.body).not.toHaveProperty("hostId");
   });
 
-  it("runs on Codex when Settings name it", async () => {
-    updateSettings({ assistantBackend: "codex" });
+  it("runs on Claude when Settings name it", async () => {
+    updateSettings({ assistantBackend: "claude" });
     const [created] = await assistantBody();
     expect(created!.body).toMatchObject({
-      backend: "codex",
-      codexReasoningEffort: "low",
-      permissionMode: "codex-full-access",
+      backend: "claude",
+      claudeReasoningEffort: "low",
+      permissionMode: "bypassPermissions",
     });
+  });
+});
+
+describe("assistantBackendFor", () => {
+  it("follows Settings, else the backend most active leaders use, else Claude", () => {
+    // A user with only Codex set up must get a Codex assistant without touching Settings.
+    const leader = (backendType: string, archived = false) => ({ isOrchestrator: true, backendType, archived });
+    const worker = { backendType: "codex" };
+    expect(assistantBackendFor("auto", [leader("codex"), leader("codex"), leader("claude-sdk")])).toBe("codex");
+    expect(assistantBackendFor("auto", [leader("codex"), leader("claude-sdk", true), worker])).toBe("codex");
+    expect(assistantBackendFor("auto", [leader("codex"), leader("claude-sdk")])).toBe("claude");
+    expect(assistantBackendFor("auto", [leader("codex"), leader("antigravity")])).toBe("codex");
+    expect(assistantBackendFor(undefined, [worker])).toBe("claude");
+    expect(assistantBackendFor("claude", [leader("codex")])).toBe("claude");
   });
 });
 

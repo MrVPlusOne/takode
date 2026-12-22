@@ -1123,7 +1123,7 @@ export function createSettingsRoutes(ctx: RouteContext) {
       ...(settings.shortcutSettings ? { shortcutSettings: settings.shortcutSettings } : {}),
       sessionDefaults: settings.sessionDefaults ?? DEFAULT_SESSION_DEFAULTS,
       workerSlotLimits: normalizeWorkerSlotLimits(settings.workerSlotLimits),
-      assistantBackend: settings.assistantBackend ?? "claude",
+      assistantBackend: settings.assistantBackend ?? "auto",
       assistantContextLimitTokens: normalizeAssistantContextLimit(settings.assistantContextLimitTokens),
       // Kept by the assistant itself, not in the settings file; shown and edited in its Settings section.
       assistantInstructions: getAssistantService()?.store.instructions()?.text ?? "",
@@ -1400,8 +1400,8 @@ export function createSettingsRoutes(ctx: RouteContext) {
     if (body.sendKeyScheme !== undefined && !isSendKeyScheme(body.sendKeyScheme)) {
       return c.json({ error: 'sendKeyScheme must be "enter" or "mod-enter"' }, 400);
     }
-    if (body.assistantBackend !== undefined && !["claude", "codex"].includes(body.assistantBackend as string)) {
-      return c.json({ error: 'assistantBackend must be "claude" or "codex"' }, 400);
+    if (body.assistantBackend !== undefined && !["auto", "claude", "codex"].includes(body.assistantBackend as string)) {
+      return c.json({ error: 'assistantBackend must be "auto", "claude" or "codex"' }, 400);
     }
     if (
       body.assistantContextLimitTokens !== undefined &&
@@ -1647,7 +1647,7 @@ export function createSettingsRoutes(ctx: RouteContext) {
       workerSlotLimits: body.workerSlotLimits
         ? normalizeWorkerSlotLimits({ ...getSettings().workerSlotLimits, ...body.workerSlotLimits })
         : undefined,
-      assistantBackend: body.assistantBackend as "claude" | "codex" | undefined,
+      assistantBackend: body.assistantBackend as "auto" | "claude" | "codex" | undefined,
       assistantContextLimitTokens: body.assistantContextLimitTokens as number | undefined,
       ...(normalizedServerSlug !== undefined ? { serverSlug: normalizedServerSlug } : {}),
       serverTimeZone: normalizedServerTimeZone,

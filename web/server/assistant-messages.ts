@@ -55,7 +55,8 @@ export interface LeaderChanges {
       board?: string;
     }>;
     threads: Array<{ ref: string; what: string }>;
-    again: Array<{ ref: string; why: string; label?: string }>;
+    /** `looks`: how often the user looked at it and left it unanswered since its label, and since when. */
+    again: Array<{ ref: string; why: string; label?: string; looks?: { count: number; since: number } }>;
   };
 }
 
@@ -168,7 +169,8 @@ function waitingLines(waiting: NonNullable<LeaderChanges["waiting"]>): string[] 
   if (waiting.again.length) {
     lines.push("", "Label these again:");
     for (const item of waiting.again) {
-      lines.push(`- ${item.ref}: ${item.why}${item.label ? `; your label was ${item.label}` : ""}`);
+      const looks = item.looks ? ` (looked at ${item.looks.count} times since ${shortTime(item.looks.since)})` : "";
+      lines.push(`- ${item.ref}: ${item.why}${looks}${item.label ? `; your label was ${item.label}` : ""}`);
     }
   }
   return lines;
@@ -246,10 +248,14 @@ export function putOffForUserNotice(putOff: { thread: string; by: string; why: s
  * service) or it stopped twice: thread names, lines and labels wait meanwhile.
  */
 export function assistantTroubleNotice(assistantNum: number | null, what: string): string {
-  const num = assistantNum ?? "<assistant>";
+  const who = assistantNum === null ? "The assistant" : `The assistant (#${assistantNum})`;
+  const look =
+    assistantNum === null
+      ? "Takode's server log has the error"
+      : `Look at what it did (\`takode peek ${assistantNum}\`)`;
   return [
-    `The assistant (#${num}) ${what}, so new threads stay unnamed and new results unlabelled in the user's list for now.`,
-    `Look at what it did (\`takode peek ${num}\`) and tell the user if it needs them (an expired login, an outage). No reply needed.`,
+    `${who} ${what}, so new threads stay unnamed and new results unlabelled in the user's list for now.`,
+    `${look} and tell the user if it needs them (an expired login, a backend that isn't set up, an outage); other leaders were not told. No reply needed.`,
   ].join("\n");
 }
 

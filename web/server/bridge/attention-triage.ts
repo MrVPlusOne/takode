@@ -32,6 +32,8 @@ const KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 const PASSED_MS = 60 * 60 * 1000;
 /** Put off this often since its label: the assistant is asked to label it again. */
 export const RELABEL_AFTER_NOT_NOW = 2;
+/** Looks at an ask, left unanswered, after which the assistant judges it again (it may be too big). */
+export const RELABEL_AFTER_LOOKS = 4;
 
 /**
  * The key an item is kept under: a question's notification ID, else the conversation its thread
@@ -214,6 +216,13 @@ function omitLaterUntil({ laterUntil: _until, ...rest }: StoredTriage): StoredTr
   return rest;
 }
 
+/** Looks counted from the item's label on: a new label starts the count again. */
+function nextLooks(triage: StoredTriage | undefined, now: number): NonNullable<StoredTriage["looks"]> {
+  const looks = triage?.looks;
+  const labelAt = triage?.label?.at ?? 0;
+  return looks && looks.since >= labelAt ? { ...looks, count: looks.count + 1 } : { count: 1, since: now };
+}
+
 /**
  * The user looked at these asks (a question's card, a Your move chip) and left them unanswered. It
  * never moves them: their rows show Later in plain sight from then on. A look that began (`since`)
@@ -232,7 +241,7 @@ export function markAttentionItemsSeen(
     const key = triageKey(ref);
     if (!key || (isQuestionTriageRef(key) && !openQuestion(session, key))) continue;
     if ((items[key]?.bringAt ?? 0) > since) continue;
-    items[key] = { ...items[key], seenAt: now };
+    items[key] = { ...items[key], seenAt: now, looks: nextLooks(items[key], now) };
     seen.push(ref);
   }
   if (seen.length) {
@@ -314,7 +323,7 @@ export interface AttentionLabelRequests {
    * thread got a new result or a message of the user's since, or one whose board links changed.
    * `since` tells this occasion of a reason from an earlier one (a second result after the first).
    */
-  again: Array<{ ref: string; why: string; label?: AttentionLabel; since?: number }>;
+  again: Array<{ ref: string; why: string; label?: AttentionLabel; since?: number; looks?: StoredTriage["looks"] }>;
 }
 
 /**
@@ -405,10 +414,16 @@ function againReason(
   triage: StoredTriage,
   now: number,
   news: ThreadNews | undefined,
-): { why: string; since?: number } | null {
+): { why: string; since?: number; looks?: StoredTriage["looks"] } | null {
   const label = triage.label!;
   if ((triage.notNowCount ?? 0) >= RELABEL_AFTER_NOT_NOW && (triage.notNowAt ?? 0) > label.at) {
     return { why: `the user put it off ${triage.notNowCount} times` };
+  }
+  // The count rides along apart from `why`, which tells this occasion from the next: a further look
+  // updates the count without asking again.
+  const looks = triage.looks;
+  if (looks && looks.count >= RELABEL_AFTER_LOOKS && looks.since >= label.at) {
+    return { why: "the user keeps looking at it without answering", since: looks.since, looks };
   }
   if (label.by !== undefined && label.by < now - PASSED_MS && label.at < label.by)
     return { why: "its time has passed" };

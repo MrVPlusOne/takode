@@ -37,7 +37,7 @@ function setup() {
   bridge.store = new SessionStore(mkdtempSync(join(tmpdir(), "attention-alerts-")));
   const leaders = new Set<string>(["leader"]);
   const herded = new Set<string>(["worker"]);
-  for (const id of ["leader", "worker", "solo"]) createClaudeSdkTestBackend(id).attach(bridge);
+  for (const id of ["leader", "worker", "solo", "assistant"]) createClaudeSdkTestBackend(id).attach(bridge);
   bridge.getSession("leader")!.state.isOrchestrator = true;
   // The browser shows the solo session; alerts from every session must still reach it.
   const browser = makeBrowserSocket("solo");
@@ -45,7 +45,10 @@ function setup() {
   browser.send.mockClear();
   const deps = {
     isHerdedWorkerSession: (session: any) => herded.has(session.id),
-    getLauncherSessionInfo: (sessionId: string) => ({ isOrchestrator: leaders.has(sessionId) }),
+    getLauncherSessionInfo: (sessionId: string) => ({
+      isOrchestrator: leaders.has(sessionId),
+      assistant: sessionId === "assistant",
+    }),
     broadcastToBrowsers: (session: any, msg: any) => bridge.broadcastToSession(session.id, msg),
     persistSession: (session: any) => bridge.persistSessionById(session.id),
     emitTakodeEvent: () => undefined,
@@ -110,6 +113,32 @@ describe("attention alerts", () => {
     handleResultAttentionAndNotifications(bridge.getSession("leader")!, result, "user", deps);
 
     expect(alertsSent(browser)).toEqual([{ session_id: "solo", kind: "result", thread_key: undefined }]);
+  });
+
+  it("leaves the assistant's routine turns silent, but answers the user's own message like any session", () => {
+    // The assistant is in no herd, so without its own rule every routine turn it ends would turn its
+    // row unread, play the result sound and send a phone alert (an error alert when the turn failed).
+    const { bridge, browser, deps } = setup();
+    const assistant = bridge.getSession("assistant")!;
+    const completed = vi.fn();
+    const failed = vi.fn();
+    const withAlerts = { ...deps, scheduleResultCompletedNotification: completed, scheduleErrorNotification: failed };
+
+    handleResultAttentionAndNotifications(assistant, { type: "result", is_error: false } as any, "system", withAlerts);
+    handleResultAttentionAndNotifications(
+      assistant,
+      { type: "result", is_error: true, result: "x" } as any,
+      "leader",
+      withAlerts,
+    );
+    expect(assistant.attentionReason ?? null).toBeNull();
+    expect(alertsSent(browser)).toEqual([]);
+    expect(completed).not.toHaveBeenCalled();
+    expect(failed).not.toHaveBeenCalled();
+
+    handleResultAttentionAndNotifications(assistant, { type: "result", is_error: false } as any, "user", withAlerts);
+    expect(alertsSent(browser)).toEqual([{ session_id: "assistant", kind: "result", thread_key: undefined }]);
+    expect(completed).toHaveBeenCalledTimes(1);
   });
 
   it("does not count a review on an already unread session as newly unread", () => {

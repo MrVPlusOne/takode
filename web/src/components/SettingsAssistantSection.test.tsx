@@ -23,11 +23,11 @@ describe("assistant settings", () => {
     mockSetInstructions.mockReset();
   });
 
-  it("runs on Claude by default and saves Codex when chosen", async () => {
+  it("runs on the leaders' backend by default and saves Codex when chosen", async () => {
     mockUpdateSettings.mockResolvedValue({ assistantBackend: "codex" });
-    render(<SettingsAssistantSection settings={{ assistantBackend: "claude" } as AppSettings} />);
+    render(<SettingsAssistantSection settings={{ assistantBackend: "auto" } as AppSettings} />);
     const select = screen.getByLabelText("Assistant backend");
-    expect(select).toHaveValue("claude");
+    expect(select).toHaveValue("auto");
     fireEvent.change(select, { target: { value: "codex" } });
     expect(mockUpdateSettings).toHaveBeenCalledWith({ assistantBackend: "codex" });
     await waitFor(() => expect(select).toHaveValue("codex"));

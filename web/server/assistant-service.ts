@@ -70,8 +70,14 @@ export interface AssistantServiceDeps {
   listQuests: () => Promise<QuestmasterTask[]>;
   /** Sends text to a session as an injected message; false when it could not be delivered. */
   inject: (sessionId: string, text: string) => boolean;
-  /** Starts the assistant's session; returns its ID. */
-  createAssistant: () => Promise<string>;
+  /** Starts the assistant's session on a backend; returns its ID. */
+  createAssistant: (backend: AssistantBackend) => Promise<string>;
+  /** The backend the assistant should run on now (Settings, or the one the leaders use). */
+  assistantBackend: () => AssistantBackend;
+  /** The backend a session runs on. */
+  backendOf: (sessionId: string) => AssistantBackend | undefined;
+  /** Archives an assistant session replaced by one on another backend. */
+  archive: (sessionId: string) => Promise<void>;
   isAlive: (sessionId: string) => boolean;
   /** Whether the assistant is working on a turn now. */
   isBusy: (sessionId: string) => boolean;
@@ -87,6 +93,8 @@ export interface AssistantServiceDeps {
   assistantOrder: () => boolean;
   now?: () => number;
 }
+
+export type AssistantBackend = "claude" | "codex";
 
 export type DeliveryResult = "sent" | "nothing" | "waiting" | "paused" | "busy";
 
@@ -127,6 +135,19 @@ const FAILURE_BACKOFF_MS = 30_000;
 const MAX_FAILURE_BACKOFF_MS = 30 * 60_000;
 /** Failed turns in a row after which the leaders are told, once until a turn finishes. */
 const FAILURES_BEFORE_NOTICE = 3;
+/**
+ * Sends of one message before it is given up: a message that keeps failing may be what fails (too
+ * long, or something in it), and must not keep every leader's news waiting behind it.
+ */
+const SENDS_PER_MESSAGE = 3;
+/**
+ * The most threads with new results one message carries, newest first; the rest go with the next.
+ * With the cap on results per thread (`RESULTS_PER_THREAD`), it bounds a message after a long pause.
+ */
+const MAX_RESULT_THREADS = 15;
+const RESULTS_PER_THREAD = 3;
+/** The most new threads to name, and settled threads to check for joins, per leader in one message. */
+const MAX_THREADS_PER_LEADER = 10;
 
 /** A message the assistant got and has not finished a turn on yet. */
 interface Delivery {
@@ -141,6 +162,8 @@ interface Delivery {
   unnamed: string[];
   /** What it asked the assistant to label, by leader (refs). */
   labels: Record<string, string[]>;
+  /** How many times it went (the first send and resends after failed turns). */
+  sends: number;
 }
 
 /** How the assistant's turn ended: an interrupted or failed turn did not do what it was asked. */
@@ -491,12 +514,18 @@ export class AssistantService {
       const resend = this.failing.resend;
       if (!this.deps.inject(assistant, retryMessage(resend.text))) return "busy";
       this.failing.resend = undefined;
-      this.awaiting = { ...resend, sentAt: this.now(), reminded: true };
+      this.awaiting = { ...resend, sentAt: this.now(), reminded: true, sends: resend.sends + 1 };
       return "sent";
     }
     const labelling = this.deps.assistantOrder();
     const askedAt = this.now();
-    const plans = await Promise.all(this.activeLeaders().map((leader) => this.leaderPlan(leader, labelling)));
+    const leaders = this.activeLeaders();
+    const resultThreads = newestResultThreads(
+      leaders.map((leader) => ({ leaderId: leader.sessionId, threads: this.store.resultsToLine(leader.sessionId) })),
+    );
+    const plans = await Promise.all(
+      leaders.map((leader) => this.leaderPlan(leader, labelling, resultThreads.get(leader.sessionId) ?? [])),
+    );
     const instructions = this.store.instructionsSent() ? undefined : this.store.instructions()?.text;
     const urgent = plans.some((plan) => plan.changes.newThreads?.length || plan.changes.instructions) || !!instructions;
     const news = plans.some(
@@ -536,6 +565,7 @@ export class AssistantService {
       reminded: false,
       unnamed: plans.flatMap((plan) => plan.newThreads.map((thread) => thread.key)),
       labels: Object.fromEntries(plans.map((plan) => [plan.leaderId, plan.labelRefs])),
+      sends: 1,
     };
     void this.store.flush();
     void this.threads.flush();
@@ -543,12 +573,20 @@ export class AssistantService {
     return "sent";
   }
 
-  /** What one leader has for the next message, and what sending it settles. */
-  private async leaderPlan(leader: AssistantLeaderInfo, labelling: boolean) {
+  /**
+   * What one leader has for the next message, and what sending it settles: `results` are the threads
+   * with new results this message carries (`newestResultThreads`); what doesn't fit goes next time.
+   */
+  private async leaderPlan(
+    leader: AssistantLeaderInfo,
+    labelling: boolean,
+    results: ReadonlyArray<{ key: string; at: number; results: PendingResult[] }>,
+  ) {
     const leaderId = leader.sessionId;
-    const newThreads = this.threads.loaded ? this.threads.threadsToName(leaderId) : [];
-    const joinChecks = this.threads.loaded ? this.threads.threadsToCheckForJoin(leaderId) : [];
-    const results = this.store.resultsToLine(leaderId);
+    const newThreads = this.threads.loaded ? this.threads.threadsToName(leaderId).slice(0, MAX_THREADS_PER_LEADER) : [];
+    const joinChecks = this.threads.loaded
+      ? this.threads.threadsToCheckForJoin(leaderId).slice(0, MAX_THREADS_PER_LEADER)
+      : [];
     const session = this.deps.getSession(leaderId);
     const asked = this.labelAsked.get(leaderId) ?? new Map<string, number>();
     const asks =
@@ -668,21 +706,41 @@ export class AssistantService {
 
   /**
    * The assistant's turn failed or was interrupted: its message goes again after 30 seconds, doubling
-   * with each failure in a row up to 30 minutes, and other updates wait as well. After three in a
-   * row the leaders are told once; the next finished turn ends it all.
+   * with each failure in a row up to 30 minutes, and other updates wait as well. A message that went
+   * SENDS_PER_MESSAGE times is given up: the next is built from what is new then, so one bad message
+   * can't hold every leader's news. After three failures in a row a leader is told once; the next
+   * finished turn ends it all.
    */
   private turnFailed(sessionId: string, delivery: Delivery | undefined): void {
+    const failed = delivery ?? this.failing?.resend;
+    let resend = failed;
+    if (failed && failed.sends >= SENDS_PER_MESSAGE) {
+      console.warn(
+        `[assistant] Gave up a message after ${failed.sends} failed sends; its news isn't sent again:\n${failed.text.slice(0, 2000)}`,
+      );
+      resend = undefined;
+    }
+    this.failed(resend, (count) => `had its last ${count} turns fail`, this.deps.sessionNum(sessionId));
+  }
+
+  /**
+   * Something failed (a turn, or starting the assistant): updates wait a growing time, with `resend`
+   * to send again first; after FAILURES_BEFORE_NOTICE in a row, one leader hears (`what`).
+   */
+  private failed(resend: Delivery | undefined, what: (count: number) => string, assistantNum: number | null): void {
     const previous = this.failing;
     const count = (previous?.count ?? 0) + 1;
     const wait = Math.min(FAILURE_BACKOFF_MS * 2 ** (count - 1), MAX_FAILURE_BACKOFF_MS);
     const tell = !previous?.told && count >= FAILURES_BEFORE_NOTICE;
-    const resend = delivery ?? previous?.resend;
     this.failing = { count, retryAt: this.now() + wait, ...(resend ? { resend } : {}), told: !!previous?.told || tell };
-    if (tell) {
-      const what = `had its last ${count} turns fail; Takode keeps retrying, up to every 30 minutes`;
-      for (const leader of this.activeLeaders()) {
-        this.noteForLeader(leader.sessionId, assistantTroubleNotice(this.deps.sessionNum(sessionId), what));
-      }
+    // One leader, the one the user worked with last: every leader telling the user the same outage is noise.
+    const leader = tell ? this.mostRecentLeader() : undefined;
+    if (leader) {
+      const notice = assistantTroubleNotice(
+        assistantNum,
+        `${what(count)}; Takode keeps retrying, up to every 30 minutes`,
+      );
+      this.deps.notifyLeader(leader, notice);
     }
     clearTimeout(this.retryTimer);
     this.retryTimer = setTimeout(() => {
@@ -693,17 +751,39 @@ export class AssistantService {
     this.deps.broadcastChanged();
   }
 
-  /** The assistant's session, started when it has none (or its session is gone); null when it can't start. */
+  /** The active leader whose conversation moved last. */
+  private mostRecentLeader(): string | undefined {
+    let newest: { leaderId: string; at: number } | undefined;
+    for (const leader of this.activeLeaders()) {
+      const at = lastMessageAt(this.deps.getSession(leader.sessionId)?.messageHistory ?? []);
+      if (!newest || at > newest.at) newest = { leaderId: leader.sessionId, at };
+    }
+    return newest?.leaderId;
+  }
+
+  /**
+   * The assistant's session, started when it has none (or its session is gone) on the backend it
+   * should run on; a session on another backend (the setting changed) is replaced. Null when it
+   * can't start: that counts as a failure, retried and reported like a failed turn.
+   */
   private async ensureAssistant(): Promise<string | null> {
     const existing = this.store.sessionId();
-    if (existing && this.deps.isAlive(existing)) return existing;
+    const backend = this.deps.assistantBackend();
+    if (existing && this.deps.isAlive(existing)) {
+      if (this.deps.backendOf(existing) === backend) return existing;
+      await this.deps
+        .archive(existing)
+        .catch((error) => console.warn(`[assistant] Could not archive the replaced assistant ${existing}:`, error));
+    }
     try {
-      const sessionId = await this.deps.createAssistant();
+      const sessionId = await this.deps.createAssistant(backend);
       this.store.setSessionId(sessionId);
       void this.store.flush();
       return sessionId;
     } catch (error) {
       console.warn("[assistant] Could not start the assistant:", error);
+      const reason = error instanceof Error ? error.message : String(error);
+      this.failed(this.failing?.resend, () => `could not start on ${backend} (${excerpt(reason, 200)})`, null);
       return null;
     }
   }
@@ -735,6 +815,12 @@ export class AssistantService {
     const alive = !!sessionId && this.deps.isAlive(sessionId);
     const base = alive ? { sessionId, sessionNum: this.deps.sessionNum(sessionId!) } : {};
     if (this.store.loaded && this.store.isPaused()) return { state: "paused", text: "Paused", ...base };
+    if (!alive && this.failing)
+      return {
+        state: "waiting",
+        text: `Could not start; trying again at ${shortClock(this.failing.retryAt)}`,
+        ...base,
+      };
     if (!alive) return { state: "not-started", text: "Starts with the first change it gets", ...base };
     if (this.deps.isBusy(sessionId!)) return { state: "working", text: "Working…", ...base };
     if (this.awaiting && this.now() - this.awaiting.sentAt < STALE_DELIVERY_MS) {
@@ -742,8 +828,11 @@ export class AssistantService {
       return { state: "waiting", text, ...base };
     }
     if (this.failing) {
-      const at = new Date(this.failing.retryAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-      return { state: "waiting", text: `Its last turn failed; trying again at ${at}`, ...base };
+      return {
+        state: "waiting",
+        text: `Its last turn failed; trying again at ${shortClock(this.failing.retryAt)}`,
+        ...base,
+      };
     }
     if (this.stalled) return { state: "waiting", text: "Stopped before finishing its last message", ...base };
     return { state: "idle", text: "Up to date", ...base };
@@ -858,6 +947,43 @@ export class AssistantService {
     const sessionId = this.store.loaded ? this.store.sessionId() : undefined;
     return sessionId ? this.deps.sessionNum(sessionId) : null;
   }
+}
+
+/**
+ * The threads with new results the next message carries, by leader: the newest MAX_RESULT_THREADS
+ * across all leaders, each with its newest RESULTS_PER_THREAD results (a thread's line is about where
+ * it stands now); older threads go with a later message. Each leader's keep their oldest-first order.
+ */
+function newestResultThreads<Thread extends { key: string; at: number; results: PendingResult[] }>(
+  leaders: ReadonlyArray<{ leaderId: string; threads: readonly Thread[] }>,
+): Map<string, Thread[]> {
+  const kept = new Set(
+    leaders
+      .flatMap(({ threads }) => threads)
+      .sort((a, b) => b.at - a.at)
+      .slice(0, MAX_RESULT_THREADS),
+  );
+  return new Map(
+    leaders.map(({ leaderId, threads }) => [
+      leaderId,
+      threads
+        .filter((thread) => kept.has(thread))
+        .map((thread) => ({ ...thread, results: thread.results.slice(-RESULTS_PER_THREAD) })),
+    ]),
+  );
+}
+
+/** When a conversation's newest message with a time was written; 0 when none has one. */
+function lastMessageAt(history: readonly unknown[]): number {
+  for (let index = history.length - 1; index >= 0; index -= 1) {
+    const at = (history[index] as { timestamp?: unknown } | undefined)?.timestamp;
+    if (typeof at === "number") return at;
+  }
+  return 0;
+}
+
+function shortClock(at: number): string {
+  return new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 }
 
 function excerpt(text: string, limit: number): string {

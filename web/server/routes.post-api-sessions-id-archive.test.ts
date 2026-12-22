@@ -859,4 +859,27 @@ describe("POST /api/sessions/:id/archive", () => {
       "leader-1",
     );
   });
+
+  // Takode archives each retired Scribe at server start; its leader was its herd owner, and an
+  // archive event would wake every active leader once for Takode's own housekeeping.
+  it("does not tell a retired Scribe's leader that Takode archived it", async () => {
+    launcher.getSession.mockReturnValue({
+      sessionId: "s1",
+      state: "connected",
+      cwd: "/test",
+      createdAt: Date.now(),
+      herdedBy: "leader-1",
+      scribeFor: "leader-1",
+      archived: false,
+    });
+
+    const res = await app.request("/api/sessions/s1/archive", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+
+    expect(res.status).toBe(200);
+    expect(bridge.emitTakodeEvent).not.toHaveBeenCalledWith("s1", "session_archived", expect.anything(), undefined);
+  });
 });

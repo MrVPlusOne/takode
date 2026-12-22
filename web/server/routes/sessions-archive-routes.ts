@@ -71,7 +71,8 @@ export function registerSessionsArchiveRoutes(api: Hono, deps: SessionsArchiveRo
               (session) => [session.sessionId, { reviewerOf: session.reviewerOf, herdedBy: session.herdedBy }] as const,
             ),
     );
-    if (archivedSessionInfo?.herdedBy) {
+    // A retired Scribe is archived by Takode itself (`retireScribes`): its leader has nothing to hear.
+    if (archivedSessionInfo?.herdedBy && !archivedSessionInfo.scribeFor) {
       wsBridge.emitTakodeEvent(
         id,
         "session_archived",
