@@ -75,6 +75,7 @@ export async function startBatchService(input: {
         pendingPermissions: session?.pendingPermissions.size ?? 0,
         ...(session ? promptSummary(session.pendingPermissions.values()) : {}),
         processRunning: info.state !== "exited",
+        queuedForSlot: input.leases.getWaitingResourceKeys(sessionId).length > 0,
         queuedInput: !!session && hasUndeliveredInput(session),
         lastProgressAt: session?.lastTurnProgressAt ?? 0,
         lastActivityAt: Math.max(

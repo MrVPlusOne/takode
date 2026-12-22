@@ -29,7 +29,7 @@ import {
 import type { BackgroundTaskInfo } from "./bridge/adapter-interface.js";
 import type { BatchStore } from "./batch-store.js";
 import { CouncilAnswers } from "./council-answers.js";
-import { ANSWER_ROUND_TASK, stalledMemberMessage } from "./council-messages.js";
+import { ANSWER_ROUND_TASK, LONG_COMMAND_ADVICE, stalledMemberMessage } from "./council-messages.js";
 import { CouncilRunner, newCouncilMembers } from "./council-runner.js";
 import type { ResourceLeaseManager } from "./resource-lease-manager.js";
 
@@ -87,6 +87,8 @@ export interface BatchSessionView {
   subagentsActiveAt?: number;
   /** A message to it waits to reach its backend, so a turn that ends now did not answer it. */
   queuedInput?: boolean;
+  /** It waits in line for a lease, or a command of its waits for a pool slot. */
+  queuedForSlot?: boolean;
 }
 
 export interface StartedItemSession {
@@ -337,6 +339,11 @@ export class BatchManager {
     if (!found) return false;
     const owner = found.batch.ownerSessionId;
     return callerId === owner || this.deps.leaderOf(owner) === callerId;
+  }
+
+  /** Whether a session is an item that waits in line for a lease or for its command's pool slot. */
+  queuedForSlot(sessionId: string): boolean {
+    return !!this.itemOf(sessionId) && this.deps.sessionView(sessionId)?.queuedForSlot === true;
   }
 
   /**
@@ -790,7 +797,7 @@ export class BatchManager {
       }
       this.deps.send(
         sessionId,
-        `${BATCH_MESSAGE_TAG} Your turn made no progress for 15 minutes (${detail}), so Takode stopped it. Continue your piece; if something blocks it, stop and report \`Blocked:\` with what you need.`,
+        `${BATCH_MESSAGE_TAG} Your turn made no progress for 15 minutes (${detail}), so Takode stopped it. Continue your piece. ${LONG_COMMAND_ADVICE} If something blocks it, stop and report \`Blocked:\` with what you need.`,
         BATCH_MESSAGE_SOURCE,
       );
       this.sendOwner(

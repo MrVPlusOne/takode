@@ -141,8 +141,12 @@ export function stoppedMemberMessage(id: string, title: string, member: CouncilB
   return `${COUNCIL_MESSAGE_TAG} ${title}: ${label(member)}${session} was stopped by hand, so the council waits for it. It goes on when whoever stopped it writes to it, or with \`takode council continue ${id} ${member}\`. \`takode council replace ${id} ${member}\` starts it afresh; \`takode council close ${id}\` ends the council. If you do not know what the user wants, ask them.`;
 }
 
+/** What a batch item or council member stopped for making no progress is told about long commands. */
+export const LONG_COMMAND_ADVICE =
+  "If a long command was running, run it in the background, or start it with its expected duration (`takode run --notify-after 40m -- <command>`, or `--notify-after` on `takode exec`), and it is not taken for stuck.";
+
 export function stalledMemberMessage(detail: string, round: CouncilAnswerKind): string {
-  return `${COUNCIL_MESSAGE_TAG} Your turn made no progress for 15 minutes (${detail}), so Takode stopped it. Continue, and hand in your ${COUNCIL_ANSWER_NAMES[round]} answer with ${handIn(round)}.`;
+  return `${COUNCIL_MESSAGE_TAG} Your turn made no progress for 15 minutes (${detail}), so Takode stopped it. ${LONG_COMMAND_ADVICE} Continue, and hand in your ${COUNCIL_ANSWER_NAMES[round]} answer with ${handIn(round)}.`;
 }
 
 /** "Gemini dropped out in round one (made no progress for 15 minutes twice)." for every missing member. */

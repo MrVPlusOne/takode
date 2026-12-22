@@ -685,6 +685,8 @@ describe("the owner's waits and stalls", () => {
     await settleAsync();
     await manager.onItemStalled(started[0]!, "Bash (16m): build");
     expect(sent.some((message) => message.to === started[0] && message.text.includes("made no progress"))).toBe(true);
+    // It is told how to run a long command without being taken for stuck again.
+    expect(sent.find((message) => message.to === started[0] && message.text.includes("--notify-after"))).toBeDefined();
     expect(item(manager, batch.id, "a").state).toBe("running");
 
     sessions.get(started[0]!)!.generating = true;

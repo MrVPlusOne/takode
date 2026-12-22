@@ -490,6 +490,28 @@ describe("a council member that is not stuck", () => {
     expect(item(council, "claude").sessionId).not.toBe(claude);
   });
 
+  it("is waited for while it is in line for a slot, and gets its own time afterwards", async () => {
+    // Others hold the slot, so neither asking it nor replacing it would help.
+    const council = await call(["claude", "codex"]);
+    const claude = item(council, "claude").sessionId!;
+    resumes.add(claude);
+    endTurn(claude, "Waiting for the build pool.");
+    sessions.get(claude)!.queuedForSlot = true;
+    for (let check = 0; check < 6; check += 1) {
+      now += 20 * MINUTE;
+      await tick();
+    }
+    expect(lastTo(claude)).not.toContain("still open");
+    sessions.get(claude)!.queuedForSlot = false;
+    now += 14 * MINUTE;
+    await tick();
+    expect(lastTo(claude)).not.toContain("still open");
+    now += 2 * MINUTE;
+    await tick();
+    expect(lastTo(claude)).toContain("a background command or a timer) is still open");
+    expect(item(council, "claude").sessionId).toBe(claude);
+  });
+
   it("does not wait forever for one that a recurring timer keeps waking", async () => {
     const council = await call(["claude", "codex"]);
     const claude = item(council, "claude").sessionId!;

@@ -24,6 +24,11 @@ export function batchItemOwner(sessionId: string): string | undefined {
   return manager?.itemOf(sessionId)?.batch.ownerSessionId;
 }
 
+/** Whether a session is a batch item waiting in line for a lease or for its command's pool slot. */
+export function batchItemQueuedForSlot(sessionId: string): boolean {
+  return manager?.queuedForSlot(sessionId) ?? false;
+}
+
 /** Whether `callerId` may send to or answer an item's session: its owner or the owner's leader. */
 export function mayDirectBatchItem(callerId: string, itemSessionId: string): boolean {
   return manager?.mayDirect(callerId, itemSessionId) ?? false;

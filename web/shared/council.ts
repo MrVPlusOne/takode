@@ -76,6 +76,8 @@ export interface CouncilMemberProgress {
   reminders?: number;
   /** Since when it has been idle, waiting for a command or timer of its own. */
   waitingSince?: number;
+  /** When it was last seen waiting in line for a lease or a pool slot, which is nobody's stall. */
+  queuedUntil?: number;
   /** Its last turn failed: it goes on in the same session, after `retryAt`. */
   failed?: { reason: string; retryAt: number };
   /** Turns that failed soon after they started, in a row, and all failed turns. */

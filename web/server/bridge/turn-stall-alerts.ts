@@ -45,6 +45,8 @@ export interface TurnStallDeps {
   hostOnline: (session: TurnStallSession) => boolean;
   /** The session's `takode exec` and `takode run` commands: their output is progress too. */
   commands: (sessionId: string) => readonly BackgroundTaskInfo[];
+  /** Whether a stall would stop its turn (batch items) although it only waits in line for a lease or pool slot. */
+  queuedForSlot?: (sessionId: string) => boolean;
   emit: (sessionId: string, data: TakodeTurnStalledEventData) => void;
 }
 
@@ -72,7 +74,8 @@ export function noteTurnProgress(session: TurnStallSession, msg: BrowserIncoming
  * runs, output from the turn's commands. The board's stall check covers idle
  * workers; this covers turns that look alive. A turn waiting on something else
  * (a person answering a permission request, the network, an offline host, a
- * compaction, or a command started with `--notify-after` within its estimate)
+ * compaction, a command started with `--notify-after` within its estimate, or, for
+ * a batch item, a command waiting in line for a lease or pool slot)
  * is not reported, and its 15 minutes start again when that wait ends.
  */
 export function sweepTurnStallAlerts(sessions: Iterable<TurnStallSession>, now: number, deps: TurnStallDeps): void {
@@ -111,6 +114,7 @@ function checkTurnStall(session: TurnStallSession, now: number, deps: TurnStallD
     !!session.state.claude_network_wait ||
     !!session.state.is_compacting ||
     !deps.hostOnline(session) ||
+    (session.toolStartTimes.size > 0 && deps.queuedForSlot?.(session.id) === true) ||
     commands.some((command) => command.startedAt + (command.expectedMs ?? 0) > now);
   if (waiting) {
     session.lastTurnProgressAt = now;

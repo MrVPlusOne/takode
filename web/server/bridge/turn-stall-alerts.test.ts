@@ -30,13 +30,14 @@ function session(overrides: Partial<TurnStallSession> = {}): TurnStallSession {
 function sweep(
   sessions: TurnStallSession[],
   now: number,
-  options: { commands?: BackgroundTaskInfo[]; herded?: boolean; hostOnline?: boolean } = {},
+  options: { commands?: BackgroundTaskInfo[]; herded?: boolean; hostOnline?: boolean; queued?: boolean } = {},
 ) {
   const emitted: Array<{ sessionId: string; data: TakodeTurnStalledEventData }> = [];
   sweepTurnStallAlerts(sessions, now, {
     herdedBy: () => (options.herded === false ? undefined : "leader"),
     hostOnline: () => options.hostOnline !== false,
     commands: () => options.commands ?? [],
+    queuedForSlot: () => options.queued === true,
     emit: (sessionId, data) => emitted.push({ sessionId, data }),
   });
   return emitted;
@@ -209,6 +210,18 @@ describe("sweepTurnStallAlerts", () => {
       expectedMs: 600 * MIN,
     };
     expect(sweep([inTool()], now, { commands: [earlier] })).toHaveLength(1);
+  });
+
+  // A batch item in line for a pool slot would be stopped for others' work. A place in line left by
+  // an earlier command cannot hide a hung model request, so it counts only while a tool call runs.
+  it("does not take a turn waiting in line for a slot for stuck", () => {
+    const now = START + 30 * MIN;
+    const inTool = session({ toolStartTimes: new Map([["t", START + MIN]]) });
+    expect(sweep([inTool], now, { queued: true })).toEqual([]);
+    expect(sweep([session()], now, { queued: true })).toHaveLength(1);
+    // Once it has its slot, it gets its own 15 minutes.
+    expect(sweep([inTool], now + 14 * MIN)).toEqual([]);
+    expect(sweep([inTool], now + 15 * MIN)).toHaveLength(1);
   });
 
   // A Codex worker waiting on its native sub-agents is busy while they work.

@@ -64,6 +64,8 @@ interface MemberView {
   lastActivityAt: number;
   /** A message to it has not reached its backend yet. */
   queuedInput?: boolean;
+  /** It waits in line for a lease or a pool slot. */
+  queuedForSlot?: boolean;
   processRunning: boolean;
   /** When the user or another session last wrote to it. */
   writtenToAt?: number;
@@ -211,10 +213,16 @@ export class CouncilRunner {
     }
     const sentAt = item.sentAt ?? item.startedAt ?? now;
     const turnEnded = (item.turnEndedAt ?? 0) >= sentAt;
-    const quietMs = now - Math.max(sentAt, item.turnEndedAt ?? 0, view.lastActivityAt);
+    const quietMs = now - Math.max(sentAt, item.turnEndedAt ?? 0, view.lastActivityAt, progress.queuedUntil ?? 0);
     if (turnEnded && item.turnFailed) return this.failedTurn(batch, item, progress, "its turn failed");
     if (!turnEnded && !view.processRunning && quietMs >= PROCESS_GONE_MS) {
       return this.failedTurn(batch, item, progress, "its process stopped before its turn ended");
+    }
+    if (view.queuedForSlot) {
+      // Others hold what it waits for: its own clocks start once it is through.
+      progress.queuedUntil = now;
+      delete progress.waitingSince;
+      return;
     }
     const ownWait = !!view.queuedInput || this.control.hasResumeSource(sessionId);
     if (ownWait) progress.waitingSince ??= now;

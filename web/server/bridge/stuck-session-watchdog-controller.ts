@@ -5,7 +5,7 @@ import type { Session } from "./ws-bridge-session.js";
 import { hostIsOnline } from "../remote-host/session-machine.js";
 import { getCodexTurnInRecovery } from "./codex-turn-queue.js";
 import { sweepTurnStallAlerts } from "./turn-stall-alerts.js";
-import { batchItemOwner, noteBatchItemStalled } from "../batch-registry.js";
+import { batchItemOwner, batchItemQueuedForSlot, noteBatchItemStalled } from "../batch-registry.js";
 import { execBackgroundTasks } from "../remote-host/host-exec.js";
 import type { TakodeTurnStalledEventData } from "../takode-event-types.js";
 import {
@@ -65,6 +65,7 @@ export function runWsBridgeStuckSessionWatchdogSweep(deps: StuckSessionWatchdogB
         return info?.archived ? undefined : (info?.herdedBy ?? batchItemOwner(sessionId));
       },
       commands: (sessionId) => execBackgroundTasks(sessionId)?.tasks ?? [],
+      queuedForSlot: batchItemQueuedForSlot,
       emit: (sessionId, data) => {
         if (!batchItemOwner(sessionId)) return emitTurnStalled(sessionId, data);
         noteBatchItemStalled(sessionId, data.runningTools?.join("; ") || "no tool call running");
