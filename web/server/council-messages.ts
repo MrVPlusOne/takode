@@ -3,6 +3,7 @@ import {
   COUNCIL_BACKEND_LABELS,
   COUNCIL_MESSAGE_TAG,
   type Council,
+  type CouncilAddition,
   type CouncilAnswerKind,
   type CouncilBackend,
   type CouncilRound,
@@ -67,16 +68,55 @@ export const ANSWER_ROUND_TASK = `---
 
 This is round one of an AI council. Answer the question above independently, then hand in your complete answer with ${handIn("answer")}.`;
 
-export function critiqueRoundMessage(others: readonly NamedAnswer[]): string {
+const addition = ({ text, member }: CouncilAddition) =>
+  member
+    ? `While the council was running, the session that called it wrote this to you alone; the other members do not have it:\n\n${text}`
+    : `While the council was running, the session that called it added this. It belongs to the question and counts as much as the brief:\n\n${text}`;
+
+/** The asker's brief with everything it added since, for a member that starts from it. */
+export function councilBrief(brief: string | undefined, additions: readonly CouncilAddition[] = []): string {
+  return [brief ?? "", ...additions.map(addition)].join("\n\n");
+}
+
+/** To a member at work on its answer when the caller adds something. */
+export function additionMessage(added: CouncilAddition, round: CouncilRound): string {
+  return `${COUNCIL_MESSAGE_TAG} ${addition(added)}\n\n---\n\nGo on with your ${COUNCIL_ANSWER_NAMES[round]} answer, and take this into account before you hand it in.`;
+}
+
+/** To a member whose final was in when the caller added something; the merger may be `merging` already. */
+export function reviseFinalMessage(added: CouncilAddition, merging: boolean): string {
+  return `${COUNCIL_MESSAGE_TAG} ${addition(added)}\n\n---\n\nYou had already handed in your final answer.${merging ? " Stop merging: the merge comes again after this." : ""} Go over your final with this in mind, change what it changes, and keep the rest. Then hand in the complete final again, closing section included, with ${handIn("critique")}, even if nothing changed.`;
+}
+
+/** Refuses a hand-in once, when the caller added something its author may not have read yet. */
+export function unreadAdditionError(texts: readonly string[]): string {
+  return `Not handed in yet. ${texts.join("\n\n")}\n\n(This may have reached you already.) If the answer you just handed in already does what this asks, run the same command again; otherwise revise it first.`;
+}
+
+/** Additions in a round's message, ahead of answers that may be older than they are. */
+function additionLines(additions: readonly CouncilAddition[]): string[] {
+  if (additions.length === 0) return [];
+  return [...additions.map(addition), "An answer below may have been written before that."];
+}
+
+export function critiqueRoundMessage(
+  others: readonly NamedAnswer[],
+  additions: readonly CouncilAddition[] = [],
+): string {
   return [
     `${COUNCIL_MESSAGE_TAG} Round two. ${others.length === 1 ? "The other member's answer follows" : "The other members' answers follow"}. Compare ${others.length === 1 ? "it" : "them"} with yours and think critically: where one is better, adopt it; where one is wrong or weak, say why; keep your own view where it holds up, and do not agree just to converge.`,
     `Then write your final answer: complete on its own, for a reader who never saw round one, well organized and easy to follow. End it with a short section headed exactly \`## ${CLOSING_HEADING}\` (in English, whatever language you write in): what changed after reading the others and every disagreement that remains. Hand it in with ${handIn("critique")}.`,
+    ...additionLines(additions),
     ...others.map(answerBlock),
   ].join("\n\n");
 }
 
 /** `finals` holds the merger's own only when it needs it back (a session that took over). */
-export function mergeRoundMessage(finals: readonly NamedAnswer[], missing: string[]): string {
+export function mergeRoundMessage(
+  finals: readonly NamedAnswer[],
+  missing: string[],
+  additions: readonly CouncilAddition[] = [],
+): string {
   return [
     `${COUNCIL_MESSAGE_TAG} Round three: you merge. Write one answer for the user from your own final and the others below, and hand it in with ${handIn("merge")}.`,
     [
@@ -87,6 +127,7 @@ export function mergeRoundMessage(finals: readonly NamedAnswer[], missing: strin
       '- Say in a line that several models answered independently and then critiqued each other. Do not credit each point to a model unless that helps the user. Write as one answer, never as one of the members, so without "I".',
       ...missing.map((line) => `- ${line} Say so near the top.`),
     ].join("\n"),
+    ...additionLines(additions),
     ...finals.map(answerBlock),
   ].join("\n\n");
 }
@@ -133,8 +174,9 @@ export function followUpMessage(question: string): string {
 
 /** Sent once to a member whose turn made no progress. */
 /** Sent to a member whose turn failed, or that was stopped by hand and may go on. */
-export function continueMessage(round: CouncilAnswerKind): string {
-  return `${COUNCIL_MESSAGE_TAG} Your last turn stopped before you handed in your ${COUNCIL_ANSWER_NAMES[round]} answer. Go on from where you were; your work so far is still here. Then hand in the complete answer with ${handIn(round)}.`;
+export function continueMessage(round: CouncilAnswerKind, additions: readonly CouncilAddition[] = []): string {
+  const added = additions.map((added) => `\n\n${addition(added)}`).join("");
+  return `${COUNCIL_MESSAGE_TAG} Your last turn stopped before you handed in your ${COUNCIL_ANSWER_NAMES[round]} answer. Go on from where you were; your work so far is still here. Then hand in the complete answer with ${handIn(round)}.${added}`;
 }
 
 /** Tells the asker that a member stays stopped because someone stopped it. */

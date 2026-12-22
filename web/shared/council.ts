@@ -87,6 +87,8 @@ export interface CouncilMemberProgress {
   stuck?: boolean;
   /** Someone stopped its turn by hand; it stays stopped until they write to it or the caller continues it. */
   stopped?: { at: number; told?: boolean };
+  /** What the caller added while it worked: its next hand-in is refused once with this, so it has surely seen it. */
+  unread?: string[];
 }
 
 export interface CouncilMember {
@@ -101,8 +103,16 @@ export interface CouncilMember {
     answeredAt?: number /** Why there is none. */;
     failed?: string;
   };
+  /** Its final from before the caller added something: it counts again when the member fails to revise it. */
+  earlierFinal?: CouncilAnswerMeta;
   /** The round it dropped out in, and why: the council goes on without it. */
   missing?: { round: CouncilRound; reason: string };
+}
+
+/** Something the caller added while the council ran: to the question, or for one member only. */
+export interface CouncilAddition {
+  text: string;
+  member?: CouncilBackend;
 }
 
 /** The council a batch runs; the batch's items are its members, keyed by backend. */
@@ -110,6 +120,8 @@ export interface Council {
   title: string;
   phase: CouncilPhase;
   members: Partial<Record<CouncilBackend, CouncilMember>>;
+  /** What the caller added while the council ran. */
+  additions?: CouncilAddition[];
   /** The member that merges, from the merge round on. */
   merger?: CouncilBackend;
   endedAt?: number;
@@ -117,6 +129,19 @@ export interface Council {
   failure?: string;
   /** The result has not been sent to the session that asked yet (it is busy). */
   resultPending?: boolean;
+}
+
+/**
+ * What an addition to a running council does for one member: it is at work and gets it `now`; its
+ * first answer is in, so it counts in its `final`; it `revises` the final it had handed in; it was
+ * `stopped` by hand and gets it when it goes on; or it had `dropped` out.
+ */
+export type CouncilAdditionEffect = "now" | "final" | "revises" | "stopped" | "dropped";
+
+/** Where the council was when something was added, and what that does for each member. */
+export interface CouncilAdditionResult {
+  round: CouncilRound;
+  members: Partial<Record<CouncilBackend, CouncilAdditionEffect>>;
 }
 
 /** A council as the API shows it. */
@@ -134,10 +159,12 @@ export interface CouncilView {
   /** Its members' sessions are archived; their answers stay readable. */
   closed?: boolean;
   merger?: CouncilBackend;
+  /** How many messages the caller added while it ran. */
+  additions?: number;
   members: CouncilMemberView[];
 }
 
-export interface CouncilMemberView extends Omit<CouncilMember, "current" | "asked"> {
+export interface CouncilMemberView extends Omit<CouncilMember, "current" | "asked" | "earlierFinal"> {
   backend: CouncilBackend;
   model?: string;
   effort?: string;

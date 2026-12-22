@@ -92,6 +92,7 @@ export async function handleSend(base: string, args: string[]): Promise<void> {
         archived?: boolean;
         isOrchestrator?: boolean;
         assistant?: boolean;
+        batchItem?: { batchId: string; itemKey: string; council?: boolean };
       };
       const targetId = targetSession.sessionId;
       if (targetSession.archived) {
@@ -99,6 +100,14 @@ export async function handleSend(base: string, args: string[]): Promise<void> {
           ? `#${targetSession.sessionNum ?? "?"} ${targetSession.name}`
           : `#${targetSession.sessionNum ?? sessionRef}`;
         err(`Cannot send to archived session ${label}.`);
+      }
+
+      if (targetSession.batchItem?.council) {
+        const { batchId: council, itemKey: member } = targetSession.batchItem;
+        err(
+          `Session ${sessionRef} is a member of AI council ${council}. ` +
+            `Use \`takode council add ${council} --member ${member}\` while it runs, or \`takode council ask ${council} ${member}\` once it is over.`,
+        );
       }
 
       // A peer leader is never herded and is usually mid-turn, so messages to it
@@ -140,6 +149,7 @@ export async function handleSend(base: string, args: string[]): Promise<void> {
       const msg = e instanceof Error ? e.message : String(e);
       // If error is from our own guards (herd check, running check), re-throw
       if (
+        msg.includes("AI council") ||
         msg.includes("not in your herd") ||
         msg.includes("currently working") ||
         msg.includes("archived session") ||
@@ -258,7 +268,7 @@ function parseThreadFlag(value: string | boolean): string {
 }
 
 /** `--forward u12,u14`: the user messages to pass on, by the IDs their tags show (`id:uN`). */
-function parseForwardFlag(value: string | boolean): string[] {
+export function parseForwardFlag(value: string | boolean): string[] {
   const ids = typeof value === "string" ? value.split(",").map((id) => id.trim()) : [];
   if (ids.length === 0 || ids.some((id) => !isCanonicalLeaderUserMessageId(id))) {
     err("--forward takes user message IDs as their tags show them, such as u12 or u12,u14.");

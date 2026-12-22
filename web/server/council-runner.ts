@@ -7,6 +7,9 @@ import {
   COUNCIL_MESSAGE_TAG,
   COUNCIL_BACKEND_LABELS,
   type Council,
+  type CouncilAddition,
+  type CouncilAdditionEffect,
+  type CouncilAdditionResult,
   type CouncilBackend,
   type CouncilAnswerKind,
   type CouncilMember,
@@ -17,8 +20,10 @@ import {
 import type { CouncilAnswers } from "./council-answers.js";
 import {
   ANSWER_ROUND_TASK,
+  additionMessage,
   answerInReply,
   continueMessage,
+  councilBrief,
   critiqueRoundMessage,
   followUpMessage,
   handInReminder,
@@ -27,7 +32,9 @@ import {
   missingLines,
   type NamedAnswer,
   resultMessage,
+  reviseFinalMessage,
   takeOverMessage,
+  unreadAdditionError,
 } from "./council-messages.js";
 
 /** A member that handed in but keeps its turn open (a command it left running) is stopped after this long. */
@@ -115,12 +122,22 @@ export class CouncilRunner {
   ) {}
 
   /** Keep the answer a member owes. Throws when it owes none, or another one. */
-  async handIn(batch: Batch, item: BatchItem, kind: CouncilAnswerKind, text: string): Promise<{ answer: string }> {
+  handIn(batch: Batch, item: BatchItem, kind: CouncilAnswerKind, text: string): Promise<{ answer: string }> {
+    return this.enqueue(batch, () => this.keep(batch, item, kind, text));
+  }
+
+  private async keep(batch: Batch, item: BatchItem, kind: CouncilAnswerKind, text: string) {
     const council = batch.council!;
     const key = item.key as CouncilBackend;
     const member = council.members[key]!;
     const due = this.owed(council, key);
     if (!due) throw new Error("No answer is due from you now: end your turn.");
+    if (member.current?.unread) {
+      const unread = member.current.unread;
+      delete member.current.unread;
+      await this.control.savedAndPump(batch);
+      throw new Error(unreadAdditionError(unread));
+    }
     if (kind !== due) {
       // Filed under the wrong name, a late final would pass for the merged answer.
       throw new Error(
@@ -133,6 +150,7 @@ export class CouncilRunner {
     const at = this.control.now();
     if (due === "reply") member.asked!.answeredAt = at;
     else member.answers[due] = { at, ms: at - (member.current?.since ?? item.startedAt ?? at), chars: text.length };
+    if (due === "critique") delete member.earlierFinal;
     await this.control.savedAndPump(batch);
     this.control.checkLater(batch, item, HAND_IN_GRACE_MS);
     return { answer: COUNCIL_ANSWER_NAMES[due] };
@@ -207,6 +225,8 @@ export class CouncilRunner {
     const now = this.control.now();
     const reply = answerInReply(this.control.lastReply(sessionId) ?? "", due);
     if (reply) {
+      // It answers in words because it cannot hand in, so it could not be told of an addition that way.
+      delete progress.unread;
       await this.handIn(batch, item, due, reply);
       await this.control.finish(batch, item, "done", reply);
       return;
@@ -287,6 +307,81 @@ export class CouncilRunner {
       await this.goOn(batch, item, due);
       await this.control.savedAndPump(batch);
     });
+  }
+
+  /**
+   * The caller adds something while the council runs: to the question, or with `only` for one
+   * member. Every message from now on carries it to whom it is for. A member at work also gets it
+   * at once; one whose final is in revises it, for which a council that is merging goes back a
+   * round. Only a message for the merger alone is about the merge itself.
+   */
+  add(batch: Batch, text: string, only?: CouncilBackend): Promise<CouncilAdditionResult> {
+    return this.enqueue(batch, async () => {
+      const council = batch.council!;
+      const round = council.phase;
+      if (!isCouncilRunning(round)) throw new Error("The council is over; ask members with `takode council ask`.");
+      if (round === "merge" && council.members[council.merger!]!.answers.merge) {
+        throw new Error(
+          "The merged answer is in and reaches you in a moment. Add to it yourself, or ask members with `takode council ask` then.",
+        );
+      }
+      if (only && council.members[only]!.missing) {
+        throw new Error(`${COUNCIL_BACKEND_LABELS[only]} dropped out of this council.`);
+      }
+      const added: CouncilAddition = { text, ...(only ? { member: only } : {}) };
+      council.additions = [...(council.additions ?? []), added];
+      const merger = council.merger;
+      if (round === "merge" && only !== merger) {
+        council.phase = "critique";
+        delete council.merger;
+      }
+      const members: CouncilAdditionResult["members"] = {};
+      for (const key of only ? [only] : keysOf(council))
+        members[key] = await this.addFor(batch, key, round, added, key === merger);
+      await this.control.savedAndPump(batch);
+      return { round, members };
+    });
+  }
+
+  private async addFor(
+    batch: Batch,
+    key: CouncilBackend,
+    round: CouncilRound,
+    added: CouncilAddition,
+    merging: boolean,
+  ): Promise<CouncilAdditionEffect> {
+    const member = batch.council!.members[key]!;
+    const item = itemOf(batch, key);
+    if (member.missing) return "dropped";
+    if (round === "answer" && member.answers.answer) return "final";
+    const revises = batch.council!.phase === "critique" && !!member.answers.critique;
+    if (revises) {
+      const stopped = member.current?.stopped;
+      member.earlierFinal = member.answers.critique;
+      delete member.answers.critique;
+      member.current = { since: this.control.now(), ...(stopped ? { stopped } : {}) };
+      if (!item.sessionId || item.state === "starting") {
+        // A fresh session was about to merge.
+        item.pendingMessage = await this.openingFor(batch, key, "critique");
+        return "revises";
+      }
+      if (item.state !== "running") {
+        this.control.queueRound(batch, item, reviseFinalMessage(added, merging));
+        return "revises";
+      }
+    }
+    const message = revises ? reviseFinalMessage(added, merging) : additionMessage(added, round);
+    if (item.state === "running") {
+      const progress = this.progressOf(member, item);
+      progress.unread = [...(progress.unread ?? []), message];
+      if (progress.stopped) return "stopped";
+      item.sentAt = this.control.now();
+      this.control.send(item.sessionId!, message, COUNCIL_MESSAGE_SOURCE);
+    } else if (item.pendingMessage) {
+      item.pendingMessage = `${item.pendingMessage}\n\n${message}`;
+    }
+    // Otherwise it has yet to start, or goes on after a failed turn: that message carries every addition.
+    return revises ? "revises" : "now";
   }
 
   /** Asks a member a follow-up after the council ended; its reply reaches the asker when it is handed in. */
@@ -401,6 +496,12 @@ export class CouncilRunner {
       member.asked!.failed ??= item.note ?? "its session failed";
       return true;
     }
+    if (due === "critique" && member.earlierFinal) {
+      // Its final from before the addition is worth more than none; the merger knows of the addition.
+      member.answers.critique = member.earlierFinal;
+      delete member.earlierFinal;
+      return true;
+    }
     if (!member.replaced) {
       await this.takeOver(batch, item, due);
       return true;
@@ -416,16 +517,22 @@ export class CouncilRunner {
     const key = item.key as CouncilBackend;
     const progress = this.progressOf(batch.council!.members[key]!, item);
     delete progress.failed;
+    delete progress.unread;
     const reached = this.control.lastProgressAt(item.sessionId!) >= progress.since;
-    this.control.queueRound(batch, item, reached ? continueMessage(due) : await this.messageFor(batch, key, due));
+    this.control.queueRound(
+      batch,
+      item,
+      reached ? continueMessage(due, additionsFor(batch.council!, key)) : await this.messageFor(batch, key, due),
+    );
   }
 
   /** The message that asks a member for an answer, as it was first sent. */
   private async messageFor(batch: Batch, key: CouncilBackend, due: CouncilAnswerKind): Promise<string> {
     const council = batch.council!;
-    if (due === "answer") return `${batch.preamble ?? ""}\n\n${ANSWER_ROUND_TASK}`;
-    if (due === "critique") return critiqueRoundMessage(others(await this.read(batch, "answer"), key));
-    if (due === "merge") return mergeRoundMessage(others(await this.finals(batch), key), missingLines(council));
+    const added = additionsFor(council, key);
+    if (due === "answer") return `${councilBrief(batch.preamble, added)}\n\n${ANSWER_ROUND_TASK}`;
+    if (due === "critique") return critiqueRoundMessage(others(await this.read(batch, "answer"), key), added);
+    if (due === "merge") return mergeRoundMessage(others(await this.finals(batch), key), missingLines(council), added);
     return followUpMessage(council.members[key]!.asked!.question);
   }
 
@@ -474,16 +581,21 @@ export class CouncilRunner {
   private async takeOver(batch: Batch, item: BatchItem, round: CouncilRound): Promise<void> {
     const key = item.key as CouncilBackend;
     const member = batch.council!.members[key]!;
-    let opening: string | undefined;
-    if (round !== "answer") {
-      const pool = round === "critique" ? await this.read(batch, "answer") : await this.finals(batch);
-      const own = pool.find((answer) => answer.member === key) ?? null;
-      opening = takeOverMessage(batch.preamble ?? "", own, await this.messageFor(batch, key, round));
-    }
-    await this.control.startOver(batch, item, opening);
+    await this.control.startOver(
+      batch,
+      item,
+      round === "answer" ? undefined : await this.openingFor(batch, key, round),
+    );
     // Only now: a server that stops before this finds the member not replaced yet, and does it again.
     member.replaced = true;
     member.current = { since: this.control.now() };
+  }
+
+  /** What a fresh session that joins after round one gets first. */
+  private async openingFor(batch: Batch, key: CouncilBackend, round: "critique" | "merge"): Promise<string> {
+    const pool = round === "critique" ? await this.read(batch, "answer") : await this.finals(batch);
+    const own = pool.find((answer) => answer.member === key) ?? null;
+    return takeOverMessage(batch.preamble ?? "", own, await this.messageFor(batch, key, round));
   }
 
   private end(batch: Batch, phase: "done" | "failed", failure?: string): void {
@@ -574,6 +686,11 @@ export function idleVerdict(member: {
 /** The council's members in the app's usual order, Claude first: it also merges when it can. */
 function keysOf(council: Council): CouncilBackend[] {
   return COUNCIL_BACKENDS.filter((backend) => council.members[backend]);
+}
+
+/** What the caller added that this member is to know of. */
+export function additionsFor(council: Council, key: CouncilBackend): CouncilAddition[] {
+  return (council.additions ?? []).filter((added) => !added.member || added.member === key);
 }
 
 function itemOf(batch: Batch, key: CouncilBackend): BatchItem {

@@ -23,6 +23,7 @@ let manager: BatchManager;
 let installed: CouncilBackend[];
 let history: BrowserIncomingMessage[];
 let broadcasts: BrowserIncomingMessage[];
+let sent: { to: string; text: string }[];
 
 const sessions: Record<string, { isOrchestrator?: boolean; cwd: string }> = {
   leader: { isOrchestrator: true, cwd: "/repo" },
@@ -36,6 +37,7 @@ beforeEach(async () => {
   installed = ["claude", "codex", "antigravity"];
   history = [];
   broadcasts = [];
+  sent = [];
   manager = new BatchManager({
     store: new BatchStore("test", root),
     councilAnswers: new CouncilAnswers(join(root, "councils")),
@@ -44,7 +46,7 @@ beforeEach(async () => {
     sessionLive: () => true,
     sessionNum: () => 7,
     startItemSession: async (_batch, item) => ({ sessionId: `${item.key}-session`, sessionNum: 100 }),
-    send: () => {},
+    send: (to, text) => void sent.push({ to, text }),
     sessionView: () => ({
       archived: false,
       generating: true,
@@ -72,6 +74,10 @@ beforeEach(async () => {
       refreshSessionConversation: () => {},
     },
     resolveId: (ref: string) => ref,
+    // Only `kept` is still stored.
+    imageStore: {
+      getOriginalPath: async (_id: string, imageId: string) => (imageId === "kept" ? "/img/kept.png" : null),
+    },
     // The caller is whoever the test names in its header, standing in for the agent token.
     authenticateTakodeCaller: (c: { req: { header: (name: string) => string | undefined } }) => {
       const callerId = c.req.header("x-caller");
@@ -133,6 +139,44 @@ describe("council routes", () => {
     expect((await post("/takode/councils", "leader", { ...question, thread: "t-99" })).status).toBe(404);
     const solo = await post("/takode/councils", "solo", { ...question, thread: undefined });
     expect((solo.body.council as CouncilView).threadKey).toBe("main");
+  });
+
+  it("adds the user's own message, with its image, to a running council", async () => {
+    const { body } = await post("/takode/councils", "leader", question);
+    const id = (body.council as CouncilView).id;
+    await manager._flushForTest();
+    history.push({
+      type: "user_message",
+      id: "m1",
+      content: "Cost matters most",
+      timestamp: 0,
+      leaderResponseCoverageVersion: 1,
+      leaderUserMessageId: "u4",
+      images: [
+        { imageId: "kept", media_type: "image/png" },
+        { imageId: "gone", media_type: "image/png" },
+      ],
+    } as unknown as BrowserIncomingMessage);
+    const added = await post(`/takode/councils/${id}/add`, "leader", {
+      message: "Weigh this first.",
+      forwardUserMessageIds: ["u4"],
+    });
+    expect(added.status).toBe(200);
+    const text = sent.at(-1)!.text;
+    expect(text).toMatch(/Weigh this first\..*Forwarded user message u4.*Cost matters most/s);
+    // Members read the caller's own copy, so sessions that join later can too.
+    expect(text).toMatch(/leader\/kept\./);
+    expect(text).toContain("1 image is no longer stored");
+    expect(sent.filter((message) => /Weigh this/.test(message.text))).toHaveLength(3);
+
+    const one = await post(`/takode/councils/${id}/add`, "leader", { member: "codex", message: "Only you" });
+    expect(one.body.added).toEqual({ round: "answer", members: { codex: "now" } });
+    expect(sent.at(-1)!.to).toBe("codex-session");
+
+    expect((await post(`/takode/councils/${id}/add`, "leader", { forwardUserMessageIds: ["u9"] })).status).toBe(400);
+    expect((await post(`/takode/councils/${id}/add`, "leader", {})).status).toBe(400);
+    expect((await post(`/takode/councils/${id}/add`, "solo", { message: "x" })).status).toBe(403);
+    expect((await post(`/takode/councils/${id}/add`, "leader", { member: "gpt", message: "x" })).status).toBe(404);
   });
 
   it("is not offered with a single backend, and says what to tell the user", async () => {

@@ -25,7 +25,9 @@ import {
 } from "../../shared/codex-reasoning-effort.js";
 import { installedBackends } from "../installed-backends.js";
 import { getSettings, updateSettings } from "../settings-manager.js";
+import { composeForwardedMessage } from "../forwarded-user-messages.js";
 import type { RouteContext } from "./context.js";
+import { sendImagesToSessionHost } from "./session-image-routes.js";
 
 /** Largest answer a member may hand in. */
 const MAX_ANSWER_BYTES = 2 * 1024 * 1024;
@@ -57,8 +59,14 @@ export function createCouncilRoutes(
       ...(council.endedAt ? { endedAt: council.endedAt } : {}),
       ...(batch.closedAt ? { closed: true } : {}),
       ...(council.merger ? { merger: council.merger } : {}),
+      ...(council.additions ? { additions: council.additions.length } : {}),
       members: batch.items.map((item) => {
-        const { current, asked: _asked, ...member } = council.members[item.key as CouncilBackend]!;
+        const {
+          current,
+          asked: _asked,
+          earlierFinal: _earlierFinal,
+          ...member
+        } = council.members[item.key as CouncilBackend]!;
         // Handing in ends a member's round, even while its turn closes.
         const working =
           isCouncilRunning(council.phase) &&
@@ -204,6 +212,26 @@ export function createCouncilRoutes(
     withManager(c, async (manager, caller, body) => ({
       council: view(await manager.continueMember(c.req.param("id"), text(body.member, "member"), caller)),
     })),
+  );
+
+  // The caller's own words, the user's forwarded messages, or both.
+  api.post("/takode/councils/:id/add", (c) =>
+    withManager(c, async (manager, caller, body) => {
+      const member = body.member === undefined ? "all" : text(body.member, "member");
+      const note = typeof body.message === "string" ? body.message : "";
+      const forward: unknown[] = Array.isArray(body.forwardUserMessageIds) ? body.forwardUserMessageIds : [];
+      if (forward.length === 0) return { added: await manager.addToCouncil(c.req.param("id"), member, note, caller) };
+      const { imageStore } = ctx;
+      const composed = await composeForwardedMessage(note, forward, {
+        senderHistory: ctx.wsBridge.getSession(caller.sessionId)?.messageHistory ?? [],
+        // Members run on the caller's machine and read its own copies, also sessions that join later.
+        copyImage: async (ref) => ((await imageStore?.getOriginalPath(caller.sessionId, ref.imageId)) ? ref : null),
+        attachmentPaths: async (refs) =>
+          imageStore ? sendImagesToSessionHost({ imageStore, launcher: ctx.launcher }, caller.sessionId, refs) : [],
+      });
+      if ("error" in composed) throw new BatchError(composed.error);
+      return { added: await manager.addToCouncil(c.req.param("id"), member, composed.deliveryContent, caller) };
+    }),
   );
 
   api.post("/takode/councils/:id/ask", (c) =>

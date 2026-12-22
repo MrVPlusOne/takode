@@ -215,6 +215,140 @@ describe("AI council rounds", () => {
     expect(await readFile(join(root, "councils", council.id, "codex-first.md"), "utf-8")).toBe("CODEX FIRST");
   });
 
+  it("takes an addition into round one: members at work get it at once, a finished one in its final", async () => {
+    const council = await call(["claude", "codex"]);
+    await answer(council, "claude", "Claude first");
+    const added = await manager.addToCouncil(council.id, "all", "Cost matters most.", asker);
+    expect(added).toEqual({ round: "answer", members: { claude: "final", codex: "now" } });
+    const codex = item(council, "codex").sessionId!;
+    expect(lastTo(codex)).toContain("Cost matters most.");
+    // Claude's first answer is in: it is not disturbed, and hears with round two.
+    expect(sent.some((message) => message.to === item(council, "claude").sessionId && /Cost/.test(message.text))).toBe(
+      false,
+    );
+
+    // Codex may have been about to hand in when it came, so its first try shows it the addition once more.
+    await expect(manager.handIn(codex, "answer", "Codex first")).rejects.toThrow(/Not handed in yet.*Cost matters/s);
+    expect(council.council!.members.codex!.answers.answer).toBeUndefined();
+    await answer(council, "codex", "Codex first, on cost");
+
+    expect(council.council!.phase).toBe("critique");
+    for (const key of ["claude", "codex"] as const) {
+      expect(lastTo(item(council, key).sessionId!)).toContain("Cost matters most.");
+      await answer(council, key, `${key} final`);
+    }
+    expect(council.council!.merger).toBe("claude");
+    expect(lastTo(item(council, "claude").sessionId!)).toMatch(/you merge.*Cost matters most\..*codex final/s);
+  });
+
+  it("has a member revise a final that was in, and merges only then", async () => {
+    const council = await call(["claude", "codex"]);
+    await answer(council, "claude", "Claude first");
+    await answer(council, "codex", "Codex first");
+    await answer(council, "codex", "Codex final");
+    const added = await manager.addToCouncil(council.id, "all", "Cost matters most.", asker);
+    expect(added).toEqual({ round: "critique", members: { claude: "now", codex: "revises" } });
+    await manager._flushForTest();
+    expect(lastTo(item(council, "codex").sessionId!)).toMatch(/Cost matters most\..*Go over your final/s);
+    await expect(manager.handIn(item(council, "claude").sessionId!, "critique", "x")).rejects.toThrow(/Not handed in/);
+    await answer(council, "claude", "Claude final");
+    expect(council.council!.phase).toBe("critique");
+    await answer(council, "codex", "Codex final, on cost");
+    expect(council.council!.phase).toBe("merge");
+    expect(lastTo(item(council, "claude").sessionId!)).toContain("Codex final, on cost");
+  });
+
+  it("goes back from the merge for revised finals, then merges again", async () => {
+    const council = await call(["claude", "codex"]);
+    for (const key of ["claude", "codex", "claude", "codex"] as const) await answer(council, key, `${key} old`);
+    expect(council.council!.phase).toBe("merge");
+    const claude = item(council, "claude").sessionId!;
+    const added = await manager.addToCouncil(council.id, "all", "Cost matters most.", asker);
+    expect(added).toEqual({ round: "merge", members: { claude: "revises", codex: "revises" } });
+    expect(council.council!.phase).toBe("critique");
+    await manager._flushForTest();
+    expect(lastTo(claude)).toContain("Stop merging");
+    expect(lastTo(item(council, "codex").sessionId!)).toMatch(/^(?!.*Stop merging).*Go over your final/s);
+    // A merged answer written before the addition is not taken, under any name.
+    await expect(manager.handIn(claude, "merge", "merged without it")).rejects.toThrow(/Cost matters most/);
+    await expect(manager.handIn(claude, "merge", "merged without it")).rejects.toThrow(/takes your "final" answer now/);
+    await answer(council, "claude", "Claude new");
+    await answer(council, "codex", "Codex new");
+    expect(council.council!.phase).toBe("merge");
+    expect(lastTo(claude)).toContain("Codex new");
+    await manager.handIn(claude, "merge", "Merged on cost");
+    // Too late now: the answer is on its way to the asker.
+    await expect(manager.addToCouncil(council.id, "all", "More", asker)).rejects.toThrow(/merged answer is in/);
+    endTurn(claude);
+    await tick();
+    expect(toAsker()).toHaveLength(1);
+    expect(toAsker()[0]!.text).toContain("Merged on cost");
+    await expect(manager.addToCouncil(council.id, "all", "More", asker)).rejects.toThrow(/council is over/);
+  });
+
+  it("counts a member's earlier final when it fails to revise it", async () => {
+    const council = await call(["claude", "codex"]);
+    for (const key of ["claude", "codex", "codex"] as const) await answer(council, key, `${key} old`);
+    await manager.addToCouncil(council.id, "all", "Cost matters most.", asker);
+    await manager._flushForTest();
+    await stall(council, "codex");
+    await stall(council, "codex");
+    expect(council.council!.members.codex!.replaced).toBeUndefined();
+    const claude = item(council, "claude").sessionId!;
+    await manager.handIn(claude, "critique", "x").catch(() => undefined);
+    await answer(council, "claude", "Claude final");
+    expect(council.council!.phase).toBe("merge");
+    expect(council.council!.members.codex!.missing).toBeUndefined();
+    expect(lastTo(claude)).toMatch(/may have been written before that.*codex old/s);
+  });
+
+  it("steers one member alone, and tells no other", async () => {
+    const council = await call(["claude", "codex"]);
+    const added = await manager.addToCouncil(council.id, "codex", "Look at the server side.", asker);
+    expect(added).toEqual({ round: "answer", members: { codex: "now" } });
+    expect(lastTo(item(council, "codex").sessionId!)).toMatch(/to you alone.*Look at the server side/s);
+    await manager.handIn(item(council, "codex").sessionId!, "answer", "x").catch(() => undefined);
+    for (const key of ["claude", "codex", "claude", "codex"] as const) await answer(council, key, `${key} text`);
+
+    // The merger alone: about the merge, so no final is revised.
+    const claude = item(council, "claude").sessionId!;
+    const merging = await manager.addToCouncil(council.id, "claude", "Keep it to one page.", asker);
+    expect(merging).toEqual({ round: "merge", members: { claude: "now" } });
+    expect(council.council!.phase).toBe("merge");
+    expect(sent.filter((message) => message.to === claude && /server side/.test(message.text))).toEqual([]);
+
+    // Another member's final: the merge waits for it and starts over with the revised one.
+    now += MINUTE;
+    await manager.addToCouncil(council.id, "codex", "Check the numbers.", asker);
+    await manager._flushForTest();
+    await tick();
+    expect(interrupted).toContain(claude);
+    expect(council.council!.phase).toBe("critique");
+    await answer(council, "codex", "Codex, numbers checked");
+    expect(council.council!.phase).toBe("merge");
+    expect(lastTo(claude)).toMatch(/Keep it to one page.*Codex, numbers checked/s);
+    await expect(manager.addToCouncil(council.id, "antigravity", "x", asker)).rejects.toThrow(/not in this council/);
+    await expect(
+      manager.addToCouncil(council.id, "all", "x", { sessionId: "stranger", isLeader: false }),
+    ).rejects.toThrow(/Only the owner/);
+  });
+
+  it("gives an addition to a fresh session, and to a member stopped by hand only when it goes on", async () => {
+    const council = await call(["claude", "codex"]);
+    const codex = item(council, "codex").sessionId!;
+    failTurn(codex, true);
+    const added = await manager.addToCouncil(council.id, "all", "Cost matters most.", asker);
+    expect(added.members).toEqual({ claude: "now", codex: "stopped" });
+    expect(sent.some((message) => message.to === codex && /Cost/.test(message.text))).toBe(false);
+    await manager.continueMember(council.id, "codex", asker);
+    await manager._flushForTest();
+    expect(lastTo(codex)).toContain("Cost matters most.");
+
+    await manager.replaceMember(council.id, "claude", asker);
+    await manager._flushForTest();
+    expect(lastTo(item(council, "claude").sessionId!)).toMatch(/THE BRIEF.*Cost matters most\..*round one/s);
+  });
+
   it("holds the result until the asker is idle", async () => {
     const council = await call(["claude", "codex"]);
     askerView.generating = true;

@@ -3,6 +3,9 @@ import { resolve } from "node:path";
 import {
   COUNCIL_BACKEND_LABELS,
   COUNCIL_BACKENDS,
+  COUNCIL_ANSWER_NAMES,
+  type CouncilAdditionEffect,
+  type CouncilAdditionResult,
   type CouncilBackend,
   type CouncilMemberView,
   type CouncilView,
@@ -20,8 +23,9 @@ import {
   parseFlags,
   readOptionTextFile,
 } from "./takode-core.js";
+import { parseForwardFlag } from "./takode-send.js";
 
-export const COUNCIL_HELP = `Usage: takode council <start|list|show|answer|ask|continue|replace|close|models|hand-in> ...
+export const COUNCIL_HELP = `Usage: takode council <start|list|show|answer|add|ask|continue|replace|close|models|hand-in> ...
 
 An AI council asks one question to the model of every installed backend (Claude, Codex,
 Antigravity): each answers alone, then reads the others and writes a final answer, and one merges
@@ -39,6 +43,12 @@ one, how to write the brief and how to check the result.
   answer <council> [--member <backend>] [--round answer] [--out <file>]
       The merged answer, or one member's final (--round answer: its first answer), in full. --out
       saves it to a file, to publish with takode report.
+  add <council> [--member <backend>] [--message <text> | --message-file <file|->] [--forward <uN,...>]
+      Add to the question while the council runs, for every member: something the user said since, or
+      a correction. With --member, only that member gets it, to steer it. --forward passes on the user's own messages, with their images and comments.
+      Members at work get it at once. A first answer that is in stays, and its author takes the
+      addition into account in its final; a final that is in is revised, also when the council was
+      merging already, which it then does again (a message to the merger alone is about the merge).
   ask <council> <backend|all> --message <text> | --message-file <file|->
       Ask members a follow-up once the council is over; their replies come to you.
   continue <council> <backend>                Let a member go on that someone stopped by hand. It stays stopped
@@ -114,6 +124,24 @@ export async function handleCouncil(base: string, args: string[]): Promise<void>
       if (!out) return print(answer, () => console.log(answer.text));
       await writeFile(resolve(out), `${answer.text}\n`, "utf-8");
       return console.log(`Saved ${answer.text.length.toLocaleString("en-US")} characters to ${resolve(out)}.`);
+    }
+    case "add": {
+      known("member", "message", "message-file", "forward");
+      const member = stringFlag(flags, "member");
+      // Never to everyone by accident.
+      if (flags.member !== undefined && !member) err("--member names the one member to write to");
+      const file = stringFlag(flags, "message-file");
+      const message = stringFlag(flags, "message") ?? (file ? await readOptionTextFile(file, "--message-file") : "");
+      const forward = flags.forward === undefined ? [] : parseForwardFlag(flags.forward);
+      if (!message.trim() && forward.length === 0) {
+        err("Usage: takode council add <council> --message <text> | --message-file <file|-> | --forward <uN,...>");
+      }
+      const { added } = (await apiPost(base, `/takode/councils/${councilRef(positionals)}/add`, {
+        ...(member ? { member: backendName(member) } : {}),
+        message,
+        ...(forward.length ? { forwardUserMessageIds: forward } : {}),
+      })) as { added: CouncilAdditionResult };
+      return print(added, () => printAdded(added, member !== undefined));
     }
     case "ask": {
       known("message", "message-file");
@@ -226,9 +254,31 @@ function modelLine(backend: CouncilBackend, models: CouncilModelSettings): strin
   return `${backend}: ${model || "worker default model"}, ${reasoningEffort ? `${reasoningEffort} effort` : "worker default effort"}`;
 }
 
+/** Says what an addition does to the answers members had finished, and that the rest have it. */
+function printAdded({ round, members }: CouncilAdditionResult, single: boolean): void {
+  const answer = COUNCIL_ANSWER_NAMES[round];
+  const meaning: Record<CouncilAdditionEffect, string> = {
+    now: `at work on its ${answer} answer; it gets this now and takes it into account before handing in`,
+    final: "its first answer is in and stays as it is; it takes this into account in its final answer",
+    revises: "its final answer is in; it revises it with this",
+    stopped: "stopped by hand and stays so; it gets this when it goes on",
+    dropped: "dropped out earlier, so it does not get this",
+  };
+  console.log(single ? "Sent to this member only." : "Added to the council's question; the later rounds have it too.");
+  for (const [member, effect] of Object.entries(members)) {
+    console.log(`- ${COUNCIL_BACKEND_LABELS[member as CouncilBackend]}: ${meaning[effect]}`);
+  }
+  if (round === "merge" && Object.values(members).includes("revises")) {
+    console.log("The council was merging: it goes back to round two for this, then merges again.");
+  }
+}
+
 function printCouncil(council: CouncilView): void {
   console.log(`${council.id}  ${council.title}  (${council.threadKey})${council.closed ? "  closed" : ""}`);
   console.log(`${councilProgressText(council)}${council.failure ? `: ${council.failure}` : ""}`);
+  if (council.additions) {
+    console.log(`Messages added while it ran: ${council.additions}`);
+  }
   for (const member of council.members) {
     const { answer, critique, merge } = member.answers;
     const parts = [

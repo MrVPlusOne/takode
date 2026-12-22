@@ -23,6 +23,7 @@ import {
   COUNCIL_MESSAGE_SOURCE,
   COUNCIL_MESSAGE_TAG,
   type CouncilBackend,
+  type CouncilAdditionResult,
   type CouncilAnswerKind,
   councilProgressText,
   isCouncilRunning,
@@ -30,8 +31,8 @@ import {
 import type { BackgroundTaskInfo } from "./bridge/adapter-interface.js";
 import type { BatchStore } from "./batch-store.js";
 import { CouncilAnswers } from "./council-answers.js";
-import { ANSWER_ROUND_TASK, LONG_COMMAND_ADVICE, stalledMemberMessage } from "./council-messages.js";
-import { CouncilRunner, newCouncilMembers } from "./council-runner.js";
+import { ANSWER_ROUND_TASK, councilBrief, LONG_COMMAND_ADVICE, stalledMemberMessage } from "./council-messages.js";
+import { additionsFor, CouncilRunner, newCouncilMembers } from "./council-runner.js";
 import type { ResourceLeaseManager } from "./resource-lease-manager.js";
 
 /** How often running items are checked, pool slots renewed and waiting reports sent. */
@@ -527,13 +528,32 @@ export class BatchManager {
     return { batch, item };
   }
 
+  /** Add something while the council runs, for every member or only one; says what that does for each. */
+  async addToCouncil(
+    councilId: string,
+    member: string,
+    text: string,
+    caller: BatchCaller,
+  ): Promise<CouncilAdditionResult> {
+    const { batch, item } =
+      member === "all"
+        ? { batch: this.openCouncil(councilId), item: null }
+        : this.councilMember(councilId, member, caller);
+    this.authorize(batch, caller);
+    if (!text.trim()) throw new BatchError("The message is empty");
+    return this.asBatchError(this.councils.add(batch, text.trim(), item?.key as CouncilBackend | undefined));
+  }
+
   /** Ask members of an ended council a follow-up; their replies reach the caller as they come. */
   async askMembers(councilId: string, member: string, question: string, caller: BatchCaller): Promise<string[]> {
     const batch = this.openCouncil(councilId);
     this.authorize(batch, caller);
     if (!question.trim()) throw new BatchError("The question is empty");
     if (isCouncilRunning(batch.council!.phase)) {
-      throw new BatchError("The council is still running; ask when you have its answer", 409);
+      throw new BatchError(
+        "The council is still running. Add something to its question with `takode council add`, or ask when you have its answer",
+        409,
+      );
     }
     const targets = this.select(batch, member === "all" ? "all" : [member]).filter(
       (item) =>
@@ -1554,7 +1574,10 @@ function dropPending(batch: Batch, items: BatchItem[]): void {
 
 /** The item's first message: the batch's preamble, then its own brief. */
 function briefText(batch: Batch, item: BatchItem): string {
-  return batch.preamble ? `${batch.preamble}\n\n${item.brief}` : item.brief;
+  const preamble = batch.council
+    ? councilBrief(batch.preamble, additionsFor(batch.council, item.key as CouncilBackend))
+    : batch.preamble;
+  return preamble ? `${preamble}\n\n${item.brief}` : item.brief;
 }
 
 /** Where Takode's archive keeps an item branch's commits. */

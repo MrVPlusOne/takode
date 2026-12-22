@@ -38,6 +38,21 @@ BRIEF
 
 Then go on with other work; leaders mark the thread `Thread Waiting`. You hear once, when the merged answer is ready. Takode wakes a member that makes no progress for 15 minutes, replaces it once if it gets stuck again, and otherwise goes on without it; the result names a member that is missing. A member whose turn fails goes on in its own session. One that the user stopped by hand stays stopped, and you are told: it goes on when they write to it, or with `takode council continue <council> <backend>` once you know they want that. A slow member that makes progress is left alone, because it is usually the one thinking longest: replace it by hand (`takode council replace <council> <backend>`) only when you see that it is going nowhere.
 
+### Adding something while it runs
+
+When the user says something that bears on the question, or you find the brief was wrong, pass it on instead of starting over:
+
+```bash
+takode council add <council> --forward u14                 # the user's own words, with images and comments
+takode council add <council> --message "The deadline is Friday, not next month."
+takode council add <council> --member codex --message "Look at the server side; the others cover the UI."
+```
+
+- Without `--member`, every member gets it as part of the question, and it counts when they critique each other and merge. With `--member`, only that member gets it, to steer it; use that sparingly, since the members' differences are the point.
+- Members at work get it at once. A first answer that is in stays, and its author takes the addition into account in its final. A final that is in is revised, even if the council was already merging, which adds another short round. The command says which applies to each member.
+- Once the merged answer is in, add small things to it yourself, or use `takode council ask`.
+- Start over (`takode council close`, then a new one) only when the question itself is a different one now.
+
 ## Check and publish
 
 The message with the merged answer also has how the other finals ended (what changed, what they still disagree on), and names a member whose part it could not show, for you to read. Before the user sees the answer:
