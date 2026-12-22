@@ -168,7 +168,7 @@ function SystemReminderChip({
 }
 
 function SystemReminderIcon({ kind }: { kind: SystemReminderViewModel["kind"] }) {
-  if (kind === "resource-lease") return <LockIcon />;
+  if (kind === "resource-lease" || kind === "memory-lock") return <LockIcon />;
   if (kind === "landing-queue") return <LandingIcon />;
   if (kind === "long-sleep-guard" || kind === "session-recovery" || kind === "memory-guard" || kind === "request-cut")
     return <WarningIcon />;

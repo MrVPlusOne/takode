@@ -16,7 +16,12 @@ import { COMMAND_STOPPED_MESSAGE_SOURCE, commandStoppedMessage } from "../../sha
 import { BATCH_MESSAGE_SOURCE } from "../../shared/batches.js";
 import { COUNCIL_MESSAGE_SOURCE, COUNCIL_MESSAGE_TAG } from "../../shared/council.js";
 import { formatWaitingCheck, THREAD_WAIT_CHECK_SOURCE } from "../../shared/thread-wait-check.js";
-import { formatMemoryCorrectionNotice, MEMORY_CORRECTION_MESSAGE_SOURCE } from "../../shared/memory-correction.js";
+import {
+  formatMemoryCorrectionNotice,
+  formatMemoryLockBrokenNotice,
+  MEMORY_CORRECTION_MESSAGE_SOURCE,
+  MEMORY_LOCK_MESSAGE_SOURCE,
+} from "../../shared/memory-correction.js";
 import { formatReplyLanguageReminder, REPLY_LANGUAGE_REMINDER_SOURCE } from "../../shared/reply-language-reminder.js";
 
 const revertToMessageMock = vi.hoisted(() => vi.fn(async () => ({})));
@@ -426,6 +431,25 @@ describe("MessageBubble standalone system reminder messages", () => {
 
     fireEvent.click(chip);
     expect(screen.getByText(/full-suite pool/)).toBeTruthy();
+  });
+
+  it("renders a broken memory lock as a chip naming who broke it", () => {
+    // Another session ran `memory lock release --force`: the chip says who, and the detail tells
+    // this session to acquire the lock again before it writes.
+    const msg = makeMessage({
+      content: formatMemoryLockBrokenNotice("#4233"),
+      agentSource: MEMORY_LOCK_MESSAGE_SOURCE,
+    });
+
+    render(<MessageBubble message={msg} showTimestamp={false} />);
+
+    const chip = screen.getByTestId("standalone-system-reminder-chip");
+    expect(chip.getAttribute("data-chip-kind")).toBe("memory-lock");
+    expect(chip.textContent).toContain("Memory lock broken");
+    expect(chip.textContent).toContain("by #4233");
+
+    fireEvent.click(chip);
+    expect(screen.getByText(/memory lock acquire/)).toBeTruthy();
   });
 
   it("renders a stopped-background-tasks notice as a chip counting what to resume", () => {

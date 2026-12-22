@@ -625,12 +625,28 @@ export async function acquireMemoryLock(input: MemoryLockAcquireInput = {}): Pro
   return readLockInfo(repo.root);
 }
 
-export async function releaseMemoryLock(options: MemoryRepoOptions = {}): Promise<MemoryLockInfo> {
+/**
+ * Release the repo lock. Only its holder (`lockHolder`) releases it: a session waiting for the lock
+ * that released it would leave the holder writing without one. `force` breaks another holder's
+ * lock for a real need (a holder stuck mid-write); the result names that holder in `broke`, so it
+ * can be told. Abandoned locks need no force: `acquireMemoryLock` takes them over.
+ */
+export async function releaseMemoryLock(
+  options: MemoryRepoOptions & { force?: boolean } = {},
+): Promise<MemoryLockInfo & { broke?: MemoryLockInfo }> {
   const repo = await ensureMemoryRepo(options);
-  const lockPath = memoryLockPath(repo.root);
-  await rm(lockPath, { recursive: true, force: true });
-  return readLockInfo(repo.root);
+  const lock = await readLockInfo(repo.root);
+  if (!lock.locked) return lock;
+  const caller = options.lockHolder?.trim() || undefined;
+  const mine = lock.session === caller;
+  if (!mine && !options.force) throw new Error(`${formatLockHolder(lock, caller)} ${RELEASE_REFUSED_HINT}`);
+  await rm(memoryLockPath(repo.root), { recursive: true, force: true });
+  const status = await readLockInfo(repo.root);
+  return mine ? status : { ...status, broke: lock };
 }
+
+const RELEASE_REFUSED_HINT =
+  "Only its holder releases it. Wait for it, or run `memory lock acquire`, which takes over an expired lock or one whose session has ended.";
 
 export async function memoryGitStatus(options: MemoryRepoOptions = {}): Promise<string> {
   const repo = await repoForRead(options);
@@ -1324,13 +1340,14 @@ export async function assertMemoryLockHolder(root: string, holder: string | unde
   }
   const caller = holder?.trim() || undefined;
   if (lock.session !== caller) {
-    const heldBy = lock.session ? `session ${lock.session}` : "a caller without a session";
-    const self = caller ? `session ${caller}` : "this caller";
-    throw new Error(
-      `The memory repo lock is held by ${heldBy} (owner ${lock.owner ?? "unknown"}), not by ${self}. ` +
-        "Wait for it to be released, then run `memory lock acquire`.",
-    );
+    throw new Error(`${formatLockHolder(lock, caller)} Wait for it to be released, then run \`memory lock acquire\`.`);
   }
+}
+
+function formatLockHolder(lock: MemoryLockInfo, caller: string | undefined): string {
+  const heldBy = lock.session ? `session ${lock.session}` : "a caller without a session";
+  const self = caller ? `session ${caller}` : "this caller";
+  return `The memory repo lock is held by ${heldBy} (owner ${lock.owner ?? "unknown"}), not by ${self}.`;
 }
 
 function validateMemoryCommitInput(input: MemoryCommitInput): void {

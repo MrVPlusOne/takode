@@ -141,7 +141,7 @@ export class WorkstreamMemoryService {
     return acquireMemoryLock(input);
   }
 
-  releaseLock(options?: MemoryRepoOptions) {
+  releaseLock(options?: MemoryRepoOptions & { force?: boolean }) {
     return releaseMemoryLock(options);
   }
 

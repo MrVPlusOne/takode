@@ -20,7 +20,12 @@ import { COMMAND_STOPPED_MESSAGE_SOURCE, COMMAND_STOPPED_MESSAGE_TAG } from "../
 import { COUNCIL_MESSAGE_SOURCE, COUNCIL_MESSAGE_TAG } from "../../shared/council.js";
 import { BATCH_MESSAGE_SOURCE, BATCH_MESSAGE_TAG } from "../../shared/batches.js";
 import { MEMORY_GUARD_MESSAGE_SOURCE, MEMORY_GUARD_MESSAGE_TAG } from "../../shared/memory-guard.js";
-import { MEMORY_CORRECTION_MESSAGE_SOURCE, MEMORY_CORRECTION_MESSAGE_TAG } from "../../shared/memory-correction.js";
+import {
+  MEMORY_CORRECTION_MESSAGE_SOURCE,
+  MEMORY_CORRECTION_MESSAGE_TAG,
+  MEMORY_LOCK_MESSAGE_SOURCE,
+  MEMORY_LOCK_MESSAGE_TAG,
+} from "../../shared/memory-correction.js";
 import { stripInlineMarkdown } from "../../shared/markdown-plain-text.js";
 import {
   ANSWER_AFTER_AHEAD_TAG,
@@ -52,6 +57,7 @@ export type SystemReminderKind =
   | "command-stopped"
   | "memory-guard"
   | "memory-correction"
+  | "memory-lock"
   | "stopped-background-tasks"
   | "request-cut"
   | "slack-updates"
@@ -105,6 +111,7 @@ export function isStandaloneReminderMessage(message: ReminderCandidate): boolean
     sourceId === COMMAND_STOPPED_MESSAGE_SOURCE.sessionId ||
     sourceId === MEMORY_GUARD_MESSAGE_SOURCE.sessionId ||
     sourceId === MEMORY_CORRECTION_MESSAGE_SOURCE.sessionId ||
+    sourceId === MEMORY_LOCK_MESSAGE_SOURCE.sessionId ||
     sourceId === STOPPED_BACKGROUND_TASKS_SOURCE.sessionId ||
     sourceId === CLAUDE_REQUEST_CUT_SOURCE.sessionId ||
     sourceId === SLACK_UPDATES_SOURCE.sessionId ||
@@ -153,6 +160,7 @@ export function buildSystemReminderViewModel(message: ReminderCandidate): System
   if (sourceId === COMMAND_STOPPED_MESSAGE_SOURCE.sessionId) return buildCommandStoppedReminder(message.content);
   if (sourceId === MEMORY_GUARD_MESSAGE_SOURCE.sessionId) return buildMemoryGuardReminder(message.content);
   if (sourceId === MEMORY_CORRECTION_MESSAGE_SOURCE.sessionId) return buildMemoryCorrectionReminder(message.content);
+  if (sourceId === MEMORY_LOCK_MESSAGE_SOURCE.sessionId) return buildMemoryLockReminder(message.content);
   if (sourceId === STOPPED_BACKGROUND_TASKS_SOURCE.sessionId)
     return buildStoppedBackgroundTasksReminder(message.content);
   if (sourceId === SLACK_UPDATES_SOURCE.sessionId) return buildSlackUpdatesReminder(message.content);
@@ -406,6 +414,23 @@ function buildMemoryCorrectionReminder(content: string): SystemReminderViewModel
     title: "Memory corrected",
     summary: notes.length > 0 ? notes.map((path) => path.slice(path.lastIndexOf("/") + 1)).join(", ") : firstLine,
     badge: "re-read",
+    tone: "attention",
+    detailFacts: [],
+    detailContent: body,
+  };
+}
+
+/** Another session broke this one's memory repo lock: it must acquire the lock again before writing. */
+function buildMemoryLockReminder(content: string): SystemReminderViewModel {
+  const body = content.startsWith(MEMORY_LOCK_MESSAGE_TAG)
+    ? content.slice(MEMORY_LOCK_MESSAGE_TAG.length).trimStart()
+    : content;
+  const by = body.split(" broke your memory repo lock", 1)[0] ?? "";
+  return {
+    kind: "memory-lock",
+    title: "Memory lock broken",
+    summary: by && by !== body ? `by ${by}` : (body.split(/\r?\n/, 1)[0] ?? ""),
+    badge: "re-acquire",
     tone: "attention",
     detailFacts: [],
     detailContent: body,

@@ -66,13 +66,15 @@ export interface MemoryCommandContext {
   describeSession?: (session: string) => MemoryUsageReader | undefined;
   /** Tell a session of a memory correction (now, or with its next input); false when it is archived or unknown. */
   notifySession?: (session: string, notice: MemoryCorrectionNotice) => boolean;
+  /** Tell a session another one broke its lock; false when it is archived or unknown. */
+  tellLockBroken?: (holder: string, by: string | undefined) => boolean;
 }
 
 /** Commands that change notes or the dates the catalog shows; injected catalogs are rescanned after them. */
 const CATALOG_CHANGING_COMMANDS = new Set(["write", "rm", "mv", "commit", "helpful", "verify"]);
 const VALUE_OPTIONS = new Set(["--root", "--server-id", "--server-slug", "--session-space"]);
 /** Flags that never take a value, so the next token stays positional. */
-const BOOLEAN_FLAGS = new Set(["--json", "--all", "--no-steal-stale", "--help", "--ignore-case"]);
+const BOOLEAN_FLAGS = new Set(["--json", "--all", "--no-steal-stale", "--help", "--ignore-case", "--force"]);
 /** Window for per-note use counts in `catalog show --all`. */
 const USAGE_COUNT_DAYS = 30;
 
@@ -250,6 +252,9 @@ Reading:
 
 Writing (hold the lock):
   lock status|acquire|release [--owner NAME] [--ttl-ms N]
+      Only the session holding the lock releases it; acquire takes over an expired or abandoned
+      one. release --force breaks another session's lock and tells it: only for a holder stuck
+      mid-write.
   write <path> --file <draft>|-
       Create or replace a note or folder README with the draft's full text (- reads stdin).
       Replacing needs your session to have read the note's current version with memory read.
@@ -545,9 +550,18 @@ async function executeMemoryCommand(
       return 0;
     }
     if (subcommand === "release") {
-      const status = await workstreamMemoryService.releaseLock(repoOptions());
-      if (jsonOutput) out(status);
-      else io.print("unlocked");
+      const status = await workstreamMemoryService.releaseLock({ ...repoOptions(), force: flag("force") });
+      const broke = status.broke;
+      const told = broke?.session ? (context.tellLockBroken?.(broke.session, context.session) ?? false) : false;
+      if (jsonOutput) out({ ...status, ...(broke ? { holderTold: told } : {}) });
+      else if (!broke) io.print("unlocked");
+      else {
+        const holder = broke.session ? `session ${broke.session}` : "a caller without a session";
+        io.print(
+          `Broke the lock of ${holder} (owner ${broke.owner ?? "unknown"}, taken ${broke.acquiredAt ?? "at an unknown time"}); ` +
+            (told ? "it was told." : "it could not be told (no live session)."),
+        );
+      }
       return 0;
     }
     throw new Error("lock subcommand must be status, acquire, or release");

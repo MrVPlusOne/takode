@@ -5,7 +5,11 @@ import * as treeGroupStore from "../tree-group-store.js";
 import type { RouteContext } from "./context.js";
 import { getServerId, getServerSlug } from "../settings-manager.js";
 import type { MemoryServerCommandRequest } from "../../shared/memory-command-transport.js";
-import { MEMORY_CORRECTION_MESSAGE_SOURCE } from "../../shared/memory-correction.js";
+import {
+  formatMemoryLockBrokenNotice,
+  MEMORY_CORRECTION_MESSAGE_SOURCE,
+  MEMORY_LOCK_MESSAGE_SOURCE,
+} from "../../shared/memory-correction.js";
 import { deliverMemoryCorrection } from "../memory-correction-delivery.js";
 
 interface MemoryIssueCounts {
@@ -205,6 +209,17 @@ export function createMemoryRoutes(ctx: RouteContext) {
           ctx.wsBridge.injectUserMessage(id, text, MEMORY_CORRECTION_MESSAGE_SOURCE),
         );
         if (delivery === "next_input") ctx.wsBridge.persistSessionById(id);
+        return true;
+      },
+      // At once: a holder mid-write must stop writing before another session takes the lock.
+      tellLockBroken: (holder, by) => {
+        const id = ctx.resolveId(holder);
+        const info = id ? ctx.launcher.getSession(id) : undefined;
+        if (!id || !info || info.archived) return false;
+        const byId = by ? ctx.resolveId(by) : undefined;
+        const byNum = byId ? ctx.launcher.getSession(byId)?.sessionNum : undefined;
+        const who = typeof byNum === "number" ? `#${byNum}` : "Another caller";
+        ctx.wsBridge.injectUserMessage(id, formatMemoryLockBrokenNotice(who), MEMORY_LOCK_MESSAGE_SOURCE);
         return true;
       },
       readTextFile: async (path) => {

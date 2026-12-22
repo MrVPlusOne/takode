@@ -33,6 +33,7 @@ import {
   PlaygroundCommandOverrunMessage,
   PlaygroundCommandStoppedMessage,
   PlaygroundMemoryCorrectionMessage,
+  PlaygroundMemoryLockBrokenMessage,
   PlaygroundMemoryGuardMessage,
   PlaygroundBatchReportMessage,
   PlaygroundStoppedBackgroundTasksMessage,
@@ -776,6 +777,9 @@ export function PlaygroundOverviewSections() {
           </Card>
           <Card label="Memory correction: a note this session read was corrected">
             <PlaygroundMemoryCorrectionMessage />
+          </Card>
+          <Card label="Memory lock: another session broke this one's lock">
+            <PlaygroundMemoryLockBrokenMessage />
           </Card>
           <Card label="Background tasks stopped with the process">
             <PlaygroundStoppedBackgroundTasksMessage />

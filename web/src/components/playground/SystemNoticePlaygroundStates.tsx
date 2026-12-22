@@ -5,7 +5,11 @@ import { COMMAND_OVERRUN_MESSAGE_SOURCE, commandOverrunMessage } from "../../../
 import { COMMAND_STOPPED_MESSAGE_SOURCE, commandStoppedMessage } from "../../../shared/command-stopped.js";
 import { BATCH_MESSAGE_SOURCE } from "../../../shared/batches.js";
 import { MEMORY_GUARD_MESSAGE_SOURCE } from "../../../shared/memory-guard.js";
-import { MEMORY_CORRECTION_MESSAGE_SOURCE } from "../../../shared/memory-correction.js";
+import {
+  formatMemoryLockBrokenNotice,
+  MEMORY_CORRECTION_MESSAGE_SOURCE,
+  MEMORY_LOCK_MESSAGE_SOURCE,
+} from "../../../shared/memory-correction.js";
 import { STOPPED_BACKGROUND_TASKS_SOURCE } from "../../../shared/injected-event-message.js";
 import {
   antigravityStalledRequestNotice,
@@ -276,6 +280,18 @@ export function PlaygroundMemoryCorrectionMessage() {
     agentSource: MEMORY_CORRECTION_MESSAGE_SOURCE,
   };
   return <MessageBubble message={message} sessionId="playground-memory-correction" showTimestamp={false} />;
+}
+
+/** Another session broke this worker's memory repo lock with `memory lock release --force`. */
+export function PlaygroundMemoryLockBrokenMessage() {
+  const message: ChatMessage = {
+    id: "playground-memory-lock",
+    role: "user",
+    content: formatMemoryLockBrokenNotice("#4233"),
+    timestamp: Date.now() - 5_000,
+    agentSource: MEMORY_LOCK_MESSAGE_SOURCE,
+  };
+  return <MessageBubble message={message} sessionId="playground-memory-lock" showTimestamp={false} />;
 }
 
 /** A worker's process ended with sub-agents and a command running, as the server words the notice. */

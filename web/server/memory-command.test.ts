@@ -178,6 +178,46 @@ describe("runMemoryCommand", () => {
     );
   });
 
+  // A session waiting for the lock once released the holder's lock, leaving the holder writing
+  // without one. Only the holder releases; --force breaks another's lock and the holder is told.
+  it("lets only the holder release the lock, and tells the holder when --force breaks it", async () => {
+    const told: { holder: string; by: string | undefined }[] = [];
+    const as = (session: string) => (args: string[]) =>
+      runMemoryCommand(args, {
+        defaults: { root },
+        session,
+        isSessionGone: () => false,
+        readTextFile: async () => "",
+        tellLockBroken: (holder, by) => {
+          told.push({ holder, by });
+          return true;
+        },
+      });
+    const holder = as("session-a");
+    const other = as("session-b");
+
+    expect((await holder(["lock", "acquire", "--owner", "a"])).exitCode).toBe(0);
+    const refused = await other(["lock", "release"]);
+    expect(refused.exitCode).toBe(1);
+    expect(refused.stderr).toContain("held by session session-a (owner a), not by session session-b");
+    expect(refused.stderr).toContain("Only its holder releases it");
+    expect((await holder(["lock", "status"])).stdout).toContain("locked: a");
+    expect(told).toEqual([]);
+
+    const forced = await other(["lock", "release", "--force"]);
+    expect(forced.exitCode).toBe(0);
+    expect(forced.stdout).toContain("Broke the lock of session session-a (owner a");
+    expect(forced.stdout).toContain("it was told");
+    expect(told).toEqual([{ holder: "session-a", by: "session-b" }]);
+    expect((await holder(["lock", "status"])).stdout).toBe("unlocked\n");
+
+    // The holder's own release needs no force and tells nobody; releasing nothing is fine.
+    expect((await holder(["lock", "acquire", "--owner", "a"])).exitCode).toBe(0);
+    expect((await holder(["lock", "release"])).stdout).toBe("unlocked\n");
+    expect((await other(["lock", "release"])).exitCode).toBe(0);
+    expect(told).toHaveLength(1);
+  });
+
   // Two sessions read a note; one saves an update; the other's later save from its stale
   // draft must be refused rather than silently undo that update. Reading again makes the
   // save go through, and a session's own commit (which re-stamps `updated:`) never counts

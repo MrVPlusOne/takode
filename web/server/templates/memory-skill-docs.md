@@ -82,7 +82,7 @@ Takode records every `memory read`, with your session and quest, so a Memory pha
    5. `memory commit --message "..." --source q-N --memory-id <path>` (one coherent update per commit). When the commit corrects what a note said (a fact was wrong, or a decision was reversed), add `--operation supersede` and make the message say what changed: sessions that read the old version in the last week are told, idle ones only with their next message, so a correction never wakes a session.
    6. `memory lock release`
 
-The lock belongs to the session that acquired it: only that session can write, remove, move or commit. If `memory lock acquire` reports the repo locked by another session, wait and retry. A lock whose holder session has ended, or that expired (10 minutes), is taken over by the next `memory lock acquire`.
+The lock belongs to the session that acquired it: only that session can write, remove, move, commit or release it. If `memory lock acquire` reports the repo locked by another session, wait and retry. A lock whose holder session has ended, or that expired (10 minutes), is taken over by the next `memory lock acquire`.
 
 `memory write` replaces a note only when your session has seen its current version, by reading it with `memory read` or by writing it. When another session changed the note after you read it, or you never read it, the write refuses and saves nothing, so you cannot silently undo someone else's update: run `memory read <path>`, merge your edits into that current text, and write again. (A note removed since you read it is refused once; write again only if it should still exist.) The server keeps what each session has read in memory, so after a server restart, read a note again before replacing it.
 
