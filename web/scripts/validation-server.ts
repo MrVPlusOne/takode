@@ -24,6 +24,7 @@ import {
   devServerSlot,
   findHeldSlot,
   VALIDATION_LISTEN_HOST,
+  presetValidationSettings,
   validationServerEnv,
 } from "../bin/validation-slots.js";
 import { homedir } from "node:os";
@@ -157,6 +158,7 @@ async function start(fresh: boolean): Promise<void> {
 
   if (fresh) await rm(res.home, { recursive: true, force: true });
   await mkdir(res.home, { recursive: true });
+  await presetValidationSettings(res.home);
   const testKey = await openAITestKey();
   const geminiKey = await geminiTestKey();
   const env = validationServerEnv(process.env, res, { openAI: testKey, gemini: geminiKey });

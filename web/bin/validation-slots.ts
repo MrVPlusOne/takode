@@ -1,3 +1,5 @@
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { apiGet, getBase } from "./takode-core.js";
 
 /**
@@ -63,6 +65,25 @@ export function validationServerEnv(
     COMPANION_HOST: VALIDATION_LISTEN_HOST,
     NODE_ENV: "development",
   };
+}
+
+/**
+ * Settings a slot's server starts with unless its HOME already set them: the Ink & Paper scenic
+ * background, the look the user has every day, so screenshots show what they see.
+ */
+export const VALIDATION_SETTING_DEFAULTS = { scenicBackground: "ink" } as const;
+
+/** Add `VALIDATION_SETTING_DEFAULTS` to the slot's settings file, keeping every value already there. */
+export async function presetValidationSettings(home: string): Promise<void> {
+  const path = join(home, ".companion", "settings.json");
+  let settings: Record<string, unknown> = {};
+  try {
+    settings = JSON.parse(await readFile(path, "utf-8"));
+  } catch {}
+  const merged = { ...VALIDATION_SETTING_DEFAULTS, ...settings };
+  if (JSON.stringify(merged) === JSON.stringify(settings)) return;
+  await mkdir(join(home, ".companion"), { recursive: true });
+  await writeFile(path, `${JSON.stringify(merged, null, 2)}\n`);
 }
 
 /** agent-browser session name of an `agent-browser` slot. */

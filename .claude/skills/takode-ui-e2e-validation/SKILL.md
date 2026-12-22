@@ -23,7 +23,7 @@ Validate Takode UI changes with `agent-browser`, scoped leases, an explicit stat
   - Browser-only inspection of an already-authorized server needs `agent-browser`.
 - Release leases promptly when validation is finished.
 - Close Agent Browser/browser resources you opened before releasing the lease, especially after screenshots or capture work. On macOS, when practical, verify stale `Google Chrome for Testing` capture state is not still holding a display-sleep assertion such as `PreventUserIdleDisplaySleep` / `NoDisplaySleepAssertion`.
-- Validate in dark theme. Use a mobile viewport at least `430x932` when checking mobile behavior.
+- Validate and take screenshots with the Ink & Paper scenic background on (Settings > Appearance), the look the user has every day: dark theme on desktop, light theme for phone-size checks (see `takode-mobile-ui-design`). `validation-server.ts start` turns Ink & Paper on in a slot that hasn't chosen a background. Use a mobile viewport at least `430x932` when checking mobile behavior.
 
 ## Workflow
 

@@ -175,7 +175,7 @@ If a stale assertion remains, first try `agent-browser close` while holding the 
 
 ## Theme And Viewports
 
-Dark theme is Takode's primary validation theme. If the app persists a different theme, switch to dark before taking acceptance screenshots.
+Validate with the Ink & Paper scenic background on, the user's everyday look: dark theme on desktop, light theme for phone-size checks (`takode-mobile-ui-design`). `validation-server.ts start` turns Ink & Paper on in a slot that hasn't chosen a background; if a slot shows another background or theme, switch before taking acceptance screenshots.
 
 Use at least:
 

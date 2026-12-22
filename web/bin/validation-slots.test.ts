@@ -1,5 +1,13 @@
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { agentBrowserSession, devServerSlot, validationServerEnv } from "./validation-slots.js";
+import {
+  agentBrowserSession,
+  devServerSlot,
+  presetValidationSettings,
+  validationServerEnv,
+} from "./validation-slots.js";
 
 describe("validation slot mapping", () => {
   // Parallel lease holders rely on this mapping to never share a port, a HOME
@@ -58,5 +66,29 @@ describe("validation server environment", () => {
     const env = validationServerEnv(inherited, devServerSlot(2), { openAI: null, gemini: null });
     expect(env.OPENAI_API_KEY).toBeUndefined();
     expect(env.GEMINI_API_KEY).toBeUndefined();
+  });
+});
+
+// Validation screenshots should show the user's everyday look (Ink & Paper), so a slot's server
+// starts with it; a value the slot's HOME already has (someone switched it) stays.
+describe("validation settings preset", () => {
+  it("sets the Ink & Paper background unless the slot already chose one", async () => {
+    const home = await mkdtemp(join(tmpdir(), "validation-home-"));
+    const settingsPath = join(home, ".companion", "settings.json");
+    try {
+      await presetValidationSettings(home);
+      expect(JSON.parse(await readFile(settingsPath, "utf-8"))).toEqual({ scenicBackground: "ink" });
+
+      await writeFile(settingsPath, JSON.stringify({ scenicBackground: "off", serverId: "x" }));
+      await presetValidationSettings(home);
+      expect(JSON.parse(await readFile(settingsPath, "utf-8"))).toEqual({ scenicBackground: "off", serverId: "x" });
+
+      await mkdir(join(home, ".companion"), { recursive: true });
+      await writeFile(settingsPath, JSON.stringify({ serverId: "y" }));
+      await presetValidationSettings(home);
+      expect(JSON.parse(await readFile(settingsPath, "utf-8"))).toEqual({ scenicBackground: "ink", serverId: "y" });
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
   });
 });
