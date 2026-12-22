@@ -83,3 +83,59 @@ it("publishes through the actual command with authenticated exact bytes and a co
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it("prints the report's Library link and how to link one of its sections", async () => {
+  // The answer beside a report links its sections, so the plain receipt hands the agent the link.
+  const root = await mkdtemp(join(tmpdir(), "report-command-"));
+  const server = createServer(async (req, res) => {
+    res.setHeader("content-type", "application/json");
+    if (req.url === "/api/takode/me") {
+      res.end(JSON.stringify({ sessionId: "host", isOrchestrator: true }));
+      return;
+    }
+    for await (const _chunk of req);
+    res.end(
+      JSON.stringify({
+        reportId: "report",
+        sessionId: "host",
+        threadKey: "q-42",
+        bytes: 20,
+        sha256: "a".repeat(64),
+        artifact: { id: "c0dec0de-1111-2222", title: "Game reproduction [S1]", version: 2 },
+      }),
+    );
+  });
+  try {
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const path = join(root, "report.md");
+    await writeFile(path, "# Game reproduction\n\nBody.\n");
+    const child = spawn(
+      process.execPath,
+      [
+        fileURLToPath(new URL("./takode.ts", import.meta.url)),
+        "report",
+        path,
+        "--thread",
+        "q-42",
+        "--port",
+        String((server.address() as AddressInfo).port),
+      ],
+      {
+        env: { ...process.env, COMPANION_SESSION_ID: "host", COMPANION_AUTH_TOKEN: "fixture-token" },
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
+    let stdout = "";
+    child.stdout.on("data", (data) => {
+      stdout += data;
+    });
+    const [code] = await once(child, "close");
+    expect(code).toBe(0);
+    expect(stdout).toContain("Library link: [Game reproduction \\[S1\\]](artifact:c0dec0de)");
+    expect(stdout).toContain("[label](<artifact:c0dec0de#Section heading>)");
+  } finally {
+    server.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});

@@ -41,7 +41,7 @@ If an implementation plan or user proposal conflicts with an existing design-pri
 | `takode-orchestration` | Global | `.claude/skills/takode-orchestration/` | Cross-session orchestration: CLI reference, quest journey, board, herd events |
 | `leader-dispatch` | Global | `.claude/skills/leader-dispatch/` | Leader dispatch workflow: worker selection, templates, discipline rules |
 | `leader-decision-communication` | Global | `.claude/skills/leader-decision-communication/` | Decision-first, plain-language leader prompts and status updates with a material-detail necessity filter |
-| `explain-clearly` | Global | `.claude/skills/explain-clearly/` | High-level preferences and anti-patterns for natural substantial explanations and informative artifacts |
+| `explain-clearly` | Global | `.claude/skills/explain-clearly/` | High-level preferences and anti-patterns for natural substantial explanations and informative artifacts, and for reports: the short version beside them, length, section links, one report per project |
 | `confirm` | Global | `.claude/skills/confirm/` | Confirmation workflow for instruction-scoped `/confirm` requests |
 | `quest-design` | Global | `.claude/skills/quest-design/` | Confirmation workflow before creating or refining quests |
 | `self-groom` | Global | `.claude/skills/self-groom/` | Multi-perspective self-review via parallel subagents |

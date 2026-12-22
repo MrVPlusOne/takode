@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createMarkdownReportRoutes } from "./markdown-reports.js";
 import { questSources } from "../quest-source-index.js";
 import type { RouteContext } from "./context.js";
+import type { ArtifactLibrary } from "../artifact-library.js";
 import type { BrowserIncomingMessage, SessionNotification } from "../session-types.js";
 import { SessionStore, type PersistedSession } from "../session-store.js";
 import { readMarkdownReportFile } from "../../bin/markdown-report-file.js";
@@ -20,7 +21,7 @@ import {
   prepareBoundedConversationSubscribe,
 } from "../bridge/browser-conversation-window-policy.js";
 
-function harness() {
+function harness(library: () => ArtifactLibrary | null = () => null) {
   const sessions = new Map([
     ["report-host", { sessionId: "report-host", isOrchestrator: true, archived: false }],
     ["report-worker", { sessionId: "report-worker", isOrchestrator: false, archived: false, herdedBy: "report-host" }],
@@ -48,7 +49,7 @@ function harness() {
       getSessionNotificationDeps: () => notificationDeps,
     },
   } as unknown as RouteContext;
-  const api = createMarkdownReportRoutes(ctx);
+  const api = createMarkdownReportRoutes(ctx, library);
   const post = (path: string, body: unknown, agent = false) =>
     api.request(path, {
       method: "POST",
@@ -57,6 +58,54 @@ function harness() {
     });
   return { ctx, host, sessions, persist, post, notificationDeps };
 }
+
+describe("the publication receipt's Library link", () => {
+  // The answer beside a report links it and its sections, so the receipt names the Library
+  // artifact the report was saved as once the Library has caught up.
+  function fakeLibrary(capture: "now" | "never") {
+    const marker = { id: "c0dec0de-1111", kind: "report", title: "Daily", version: 3, versionCount: 3 };
+    const lib = {
+      sessionSaved: vi.fn(),
+      // A Library still reading history at startup never gets to the new report in time.
+      idle: vi.fn(() => (capture === "now" ? Promise.resolve() : new Promise<void>(() => {}))),
+      store: { markersForMessage: () => [{ label: "", superseded: false, marker }] },
+    };
+    return lib as unknown as ArtifactLibrary;
+  }
+
+  it("includes the artifact the Library saved the report as", async () => {
+    const lib = fakeLibrary("now");
+    const h = harness(() => lib);
+    const response = await h.post(
+      "/takode/reports",
+      { content: "# Daily\n\nBody.", sourcePath: "/tmp/daily.md", threadKey: "q-42" },
+      true,
+    );
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ artifact: { id: "c0dec0de-1111", title: "Daily", version: 3 } });
+    expect(lib.sessionSaved).toHaveBeenCalledWith("report-host");
+  });
+
+  it("goes without it when the Library is busy, after a short wait", async () => {
+    vi.useFakeTimers();
+    try {
+      const h = harness(() => fakeLibrary("never"));
+      const pending = h.post(
+        "/takode/reports",
+        { content: "# Daily\n\nBody.", sourcePath: "/tmp/daily.md", threadKey: "q-42" },
+        true,
+      );
+      await vi.advanceTimersByTimeAsync(3_000);
+      const response = await pending;
+      expect(response.status).toBe(201);
+      const receipt = await response.json();
+      expect(receipt.reportId).toBeTruthy();
+      expect(receipt.artifact).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
 
 describe("Markdown report publication and human comments", () => {
   it("keeps live reports scoped to their selected thread and hydrates them once on reconnect", () => {

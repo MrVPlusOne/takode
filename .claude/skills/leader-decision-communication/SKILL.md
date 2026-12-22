@@ -55,6 +55,8 @@ Put the complete technical or safety packet in durable quest feedback or an arti
 
 The reference is not a substitute for the decision surface. The user must still see every option, its material tradeoffs, the recommendation, and the requested answer without opening the technical packet or understanding internal implementation.
 
+The same holds when the decisions sit in a result or report rather than a question: the short version beside the report carries each decision with its recommendation, as `explain-clearly` describes, never only their names with "see the report".
+
 Example:
 
 > Two things block the test run: the input bundle still needs preparation, which should take about 2–6 hours and use up to 200 GB, and the current worker expires too soon. I recommend preparing the bundle and reserving a replacement worker. Neither choice starts the test run. Reply **Bundle: yes/no** and **Replacement: yes/no**. Exact commands, checksums, and retry evidence are in the referenced phase note.

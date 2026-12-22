@@ -1,5 +1,6 @@
 import { apiPost } from "./takode-core.js";
 import { readMarkdownReportFile } from "./markdown-report-file.js";
+import { formatArtifactLink, shortArtifactId } from "../shared/artifact-library.js";
 
 export const REPORT_HELP = `Usage: takode report <markdown-file> --thread <q-N|t-N|main> [--worker <session>] [--json]
 
@@ -10,7 +11,10 @@ log, is refused. Workers publish into their own session with --thread main.
 Files above 2 MiB, invalid UTF-8, and empty files are rejected, never truncated.
 --worker names the worker whose checkout resolves the report's Takode file: links.
 Comments on the report come to your session, like any other comment.
-The receipt contains identity and size only; use takode read for saved content.
+Beside the report, write a short version the reader can act on without opening it (the
+explain-clearly skill), linking the report's sections it rests on.
+The receipt gives the report's Library link and how to link one of its sections; use
+takode read for saved content.
 A file that opens with \`slides: true\` front matter is a slide deck: Takode shows it one slide
 at a time (slides separated by --- lines), with a full-screen view. In each slide, a line
 \`Notes:\` starts its speaker notes, which show under the slide and are read aloud on Play.
@@ -43,12 +47,26 @@ export async function handleReport(base: string, args: string[]): Promise<void> 
     ...source,
     threadKey,
     ...(responsibleWorkerId ? { responsibleWorkerId } : {}),
-  })) as { reportId: string; sessionId: string; threadKey: string; bytes: number; sha256: string };
+  })) as {
+    reportId: string;
+    sessionId: string;
+    threadKey: string;
+    bytes: number;
+    sha256: string;
+    artifact?: { id: string; title: string; version: number };
+  };
   console.log(
     json
       ? JSON.stringify(receipt)
       : `Published report ${receipt.reportId} to ${receipt.threadKey} (${receipt.bytes} bytes). SHA-256 ${receipt.sha256}`,
   );
+  if (!json && receipt.artifact) {
+    const { id, title } = receipt.artifact;
+    console.log(
+      `Library link: ${formatArtifactLink(title, id)}. Link one of its sections with ` +
+        `[label](<artifact:${shortArtifactId(id)}#Section heading>), the heading as written.`,
+    );
+  }
   // Takode publishes a side quest's report in the thread where the user asked (see sideQuestOf).
   if (!json && receipt.threadKey !== threadKey.trim().toLowerCase()) {
     console.log(`${threadKey} is a side quest of ${receipt.threadKey}, so its report went there.`);

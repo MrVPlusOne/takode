@@ -291,8 +291,27 @@ export function formatArtifactLink(title: string, id: string, version?: number):
   return `[${label}](artifact:${shortArtifactId(id)}${version ? `:v${version}` : ""})`;
 }
 
-export function parseArtifactLinkHref(href: string | undefined | null): { id: string; version?: number } | null {
-  const match = /^artifact:([0-9a-f-]{4,36})(?::v(\d+))?$/i.exec(href?.trim() ?? "");
+/**
+ * Reads an artifact link. `#<heading>` after it names one section of a report
+ * (`artifact:<id>#How it works`), which the link opens at; Markdown percent-encodes the heading.
+ */
+export function parseArtifactLinkHref(
+  href: string | undefined | null,
+): { id: string; version?: number; section?: string } | null {
+  const match = /^artifact:([0-9a-f-]{4,36})(?::v(\d+))?(?:#(.*))?$/is.exec(href?.trim() ?? "");
   if (!match) return null;
-  return { id: match[1].toLowerCase(), ...(match[2] ? { version: Number(match[2]) } : {}) };
+  const section = match[3] ? decodeSection(match[3]) : "";
+  return {
+    id: match[1].toLowerCase(),
+    ...(match[2] ? { version: Number(match[2]) } : {}),
+    ...(section ? { section } : {}),
+  };
+}
+
+function decodeSection(encoded: string): string {
+  try {
+    return decodeURIComponent(encoded).trim();
+  } catch {
+    return encoded.trim();
+  }
 }

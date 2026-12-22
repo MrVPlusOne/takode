@@ -8,6 +8,7 @@ import { isNewWindowClick, openArtifactWindow } from "../utils/artifact-window.j
 import { LibraryIcon } from "./ArtifactInline.js";
 import { useHoverCardsSuppressed } from "./hover-card-suppression-context.js";
 import { ArtifactThumbnail } from "./library/ArtifactThumbnail.js";
+import { ReportSectionLink } from "./ReportSectionLink.js";
 
 /** Artifacts already looked up for link previews, by the ID in the link. */
 const previews = new Map<string, Promise<ArtifactDetail | null>>();
@@ -29,9 +30,21 @@ function loadPreview(id: string): Promise<ArtifactDetail | null> {
  * Inline link for `artifact:<id>` and `artifact:<id>:v<n>` hrefs: a small Library marker sets it
  * apart from web links. A mouse hovering it shows a card with the artifact's thumbnail, kind and
  * versions; clicking or tapping opens it in the Library, at the linked version, and the open-in-side
- * click puts it in the side column of the leader on screen.
+ * click puts it in the side column of the leader on screen. A link to one section of a report
+ * (`artifact:<id>#<heading>`) previews and opens that section instead (`ReportSectionLink`).
  */
-export function ArtifactInlineLink({
+export function ArtifactInlineLink(props: {
+  target: { id: string; version?: number; section?: string };
+  children: ReactNode;
+  className?: string;
+  stopPropagation?: boolean;
+}) {
+  const { section } = props.target;
+  if (section) return <ReportSectionLink {...props} target={{ ...props.target, section }} />;
+  return <WholeArtifactLink {...props} />;
+}
+
+function WholeArtifactLink({
   target,
   children,
   className,

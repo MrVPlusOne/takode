@@ -11,6 +11,9 @@ import { useStore } from "../store.js";
 import { MessageBubble } from "./MessageBubble.js";
 import { captureAnnotationSource, resolveAnnotationRange } from "./annotation-passages.js";
 import { ComposerAnnotations } from "./ComposerAnnotations.js";
+import { MarkdownContent } from "./MarkdownContent.js";
+import { useLibraryNav } from "../utils/library-nav.js";
+import { useReportSectionRequest } from "../utils/report-section-request.js";
 import { applySessionDraftWrite } from "../../server/bridge/session-drafts-controller.js";
 import { applySessionDraftsSnapshot, flushPendingDrafts, resetDraftSyncForTests } from "../draft-sync.js";
 
@@ -307,5 +310,88 @@ describe("saved Markdown reports", () => {
     render(<MessageBubble message={message} sessionId={report.source.sessionId} />);
     fireEvent.click(screen.getByRole("button", { name: "Full screen" }));
     expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe("Cache follow-ups");
+  });
+
+  describe("opening a report at one of its sections", () => {
+    // A report in the Library; section links name it by (a prefix of) its hex ID.
+    function renderLibraryReport() {
+      const report = makeMarkdownReportFixture();
+      report.content = [
+        "# Game reproduction",
+        "",
+        "Where it stands.",
+        "",
+        "## What the task is",
+        "",
+        "Frames only.",
+        "",
+        "## Five concrete examples",
+        "",
+        "Beamwright.",
+      ].join("\n");
+      const [message] = normalizeHistoryMessageToChatMessages(report, 0);
+      message.metadata = {
+        ...message.metadata,
+        artifacts: [{ id: "a1b2c3d4-0000", kind: "report", title: "Game reproduction", version: 2, versionCount: 2 }],
+      };
+      render(<MessageBubble message={message} sessionId={report.source.sessionId} />);
+    }
+
+    function scrolledHeadings(scrollIntoView: ReturnType<typeof vi.fn>) {
+      return scrollIntoView.mock.instances.map((element) => (element as unknown as HTMLElement).textContent);
+    }
+
+    function stubLayout() {
+      vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+        callback(0);
+        return 1;
+      });
+      // jsdom has no layout: a shown report must look rendered for links to find it.
+      vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+      const scrollIntoView = vi.fn();
+      Element.prototype.scrollIntoView = scrollIntoView;
+      return scrollIntoView;
+    }
+
+    it("opens the reading panel at the linked section when the conversation shows the report", () => {
+      // The short answer beside a report links the section a point rests on; the reader lands there
+      // in the report's full-screen view and closes it to return to the answer.
+      const scrollIntoView = stubLayout();
+      renderLibraryReport();
+      render(<MarkdownContent text={"Basis: [examples](<artifact:a1b2c3d4#five concrete examples>)"} />);
+      fireEvent.click(screen.getByRole("link", { name: /examples/ }));
+      const panel = screen.getByTestId("markdown-report-panel");
+      expect(panel).toBeTruthy();
+      expect(scrolledHeadings(scrollIntoView)).toEqual(["Five concrete examples"]);
+      expect(useLibraryNav.getState().artifactId).toBeNull();
+      vi.restoreAllMocks();
+    });
+
+    it("opens the Library with the section requested when the report is not on screen", () => {
+      // Another version than the one shown, so the conversation's card doesn't take it.
+      stubLayout();
+      renderLibraryReport();
+      render(<MarkdownContent text={"[examples](<artifact:a1b2c3d4:v1#Five concrete examples>)"} />);
+      fireEvent.click(screen.getByRole("link", { name: /examples/ }));
+      expect(screen.queryByTestId("markdown-report-panel")).toBeNull();
+      expect(useLibraryNav.getState()).toMatchObject({ artifactId: "a1b2c3d4", version: 1 });
+      expect(useReportSectionRequest.getState().request).toMatchObject({
+        artifactId: "a1b2c3d4",
+        section: "Five concrete examples",
+      });
+      useLibraryNav.setState({ artifactId: null, version: null });
+      vi.restoreAllMocks();
+    });
+
+    it("opens the reading panel at a section picked from the clipped card", () => {
+      const scrollIntoView = stubLayout();
+      vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(2000);
+      renderLibraryReport();
+      fireEvent.click(screen.getByTestId("report-card-sections"));
+      fireEvent.click(screen.getByRole("button", { name: "What the task is" }));
+      expect(screen.getByTestId("markdown-report-panel")).toBeTruthy();
+      expect(scrolledHeadings(scrollIntoView)).toEqual(["What the task is"]);
+      vi.restoreAllMocks();
+    });
   });
 });

@@ -1,5 +1,7 @@
 import { stripInlineMarkdown } from "../../shared/markdown-plain-text.js";
-import { useCallback, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { readingMinutes, reportSections } from "../../shared/report-sections.js";
+import { registerShownReport, scrollToReportSection } from "../utils/report-section-request.js";
 import { ArtifactMarkersContext, libraryMenuItems } from "./artifact-card-menu.js";
 import { CardMoreMenu, useCardExport } from "./CardMoreMenu.js";
 import { ArtifactPanel, ArtifactPanelButton } from "./ArtifactPanel.js";
@@ -73,10 +75,40 @@ function MarkdownReportBody({
   readOnly: boolean;
 }) {
   const [panelOpen, setPanelOpen] = useState(false);
+  // The section the panel was opened at (a section link or the card's Sections menu), until shown.
+  const [panelSection, setPanelSection] = useState<string | null>(null);
+  const panelContentRef = useRef<HTMLDivElement>(null);
   const source = message.metadata!.markdownReport!;
   const sharedReport = message.metadata?.sharedReport;
   const reportMarker = message.metadata?.artifacts?.find(
     (marker) => marker.kind === "report" || marker.kind === "deck",
+  );
+  const openAtSection = useCallback((section: string) => {
+    setPanelSection(section);
+    setPanelOpen(true);
+  }, []);
+  useEffect(() => {
+    const container = panelContentRef.current;
+    if (!panelOpen || !panelSection || !container) return;
+    setPanelSection(null);
+    requestAnimationFrame(() => scrollToReportSection(container, panelSection));
+  }, [panelOpen, panelSection]);
+  // Section links to this report open its panel here while the conversation shows it.
+  const articleRef = useRef<HTMLElement>(null);
+  const markerId = reportMarker?.id;
+  const markerVersion = reportMarker?.version;
+  useEffect(() => {
+    if (!markerId || markerVersion === undefined || readOnly) return;
+    return registerShownReport({
+      artifactId: markerId,
+      version: markerVersion,
+      element: () => articleRef.current,
+      openAt: openAtSection,
+    });
+  }, [markerId, markerVersion, readOnly, openAtSection]);
+  const outline = useMemo(
+    () => ({ sections: reportSections(message.content), minutes: readingMinutes(message.content) }),
+    [message.content],
   );
   // The Library's name for the report (the agent's or the user's), else its first heading or file name.
   const title = reportMarker?.title || reportTitleOf(message.content, source.sourcePath);
@@ -103,8 +135,17 @@ function MarkdownReportBody({
   return (
     <>
       {!readOnly && <ReadAloudPlayer messageId={message.id} />}
-      <ReportCard sessionId={feedSessionId} messageId={message.id} title={title}>
-        <article className="relative min-w-0 space-y-3" data-markdown-report-source={JSON.stringify(source)}>
+      <ReportCard
+        sessionId={feedSessionId}
+        messageId={message.id}
+        title={title}
+        outline={{ ...outline, onOpenSection: openAtSection }}
+      >
+        <article
+          ref={articleRef}
+          className="relative min-w-0 space-y-3"
+          data-markdown-report-source={JSON.stringify(source)}
+        >
           <div className="flex items-start gap-2 text-xs text-cc-muted">
             <div className="min-w-0 flex-1">
               <div className="font-medium text-cc-fg">
@@ -152,7 +193,7 @@ function MarkdownReportBody({
             data-markdown-report-source={JSON.stringify(source)}
             data-testid="markdown-report-panel"
           >
-            <ReportContent message={message} readOnly={readOnly} sectionJumpList />
+            <ReportContent message={message} readOnly={readOnly} sectionJumpList contentRef={panelContentRef} />
           </article>
         </ArtifactPanel>
       )}

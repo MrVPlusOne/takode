@@ -14,9 +14,16 @@ import { recordReportUnreadNotification } from "../bridge/session-notification-c
 import type { RouteContext } from "./context.js";
 import { sideQuestOf } from "../side-quest.js";
 import type { GuidedReviewMeta } from "../../shared/guided-review.js";
+import { getArtifactLibrary, type ArtifactLibrary } from "../artifact-library.js";
+
+/** How long publication waits for the Library to save the report, so the receipt can link it. */
+const LIBRARY_CAPTURE_WAIT_MS = 3_000;
 
 /** Publication accepts bytes already read by the authenticated agent; it never reads a server path. */
-export function createMarkdownReportRoutes(ctx: RouteContext) {
+export function createMarkdownReportRoutes(
+  ctx: RouteContext,
+  library: () => ArtifactLibrary | null = getArtifactLibrary,
+) {
   const api = new Hono();
   api.use("/takode/reports", bodyLimit({ maxSize: MAX_MARKDOWN_REPORT_BYTES * 6 + 8192 }));
   api.post("/takode/reports", async (c) => {
@@ -37,18 +44,19 @@ export function createMarkdownReportRoutes(ctx: RouteContext) {
         sessionId: body.sessionId,
         responsibleWorkerId: body.responsibleWorkerId,
       });
-      return "error" in receipt
-        ? c.json({ error: receipt.error }, receipt.status)
-        : c.json(
-            {
-              reportId: receipt.message.id,
-              sessionId: session.id,
-              threadKey: threadAddress(receipt.message.threadKey),
-              sha256: receipt.message.source.sha256,
-              bytes: Buffer.byteLength(receipt.message.content, "utf8"),
-            },
-            201,
-          );
+      if ("error" in receipt) return c.json({ error: receipt.error }, receipt.status);
+      const artifact = await libraryArtifactOf(library(), session.id, receipt.message.id);
+      return c.json(
+        {
+          reportId: receipt.message.id,
+          sessionId: session.id,
+          threadKey: threadAddress(receipt.message.threadKey),
+          sha256: receipt.message.source.sha256,
+          bytes: Buffer.byteLength(receipt.message.content, "utf8"),
+          ...(artifact ? { artifact } : {}),
+        },
+        201,
+      );
     } catch (error) {
       return c.json({ error: error instanceof Error ? error.message : "Invalid Markdown report." }, 400);
     }
@@ -131,6 +139,34 @@ export function publishSessionReport(
     );
   }
   return { message };
+}
+
+/**
+ * The Library artifact a just-published report was saved as, so the agent can link it and its
+ * sections from the answer beside it. The Library saves reports shortly after publication; when it
+ * takes longer than a moment (it is still reading history at startup), the receipt goes without.
+ */
+async function libraryArtifactOf(
+  lib: ArtifactLibrary | null,
+  sessionId: string,
+  messageId: string,
+): Promise<{ id: string; title: string; version: number } | undefined> {
+  if (!lib) return undefined;
+  lib.sessionSaved(sessionId);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const waited = await Promise.race([
+    lib.idle().then(() => true),
+    new Promise<false>((resolve) => {
+      timer = setTimeout(() => resolve(false), LIBRARY_CAPTURE_WAIT_MS);
+    }),
+  ]).catch((error: Error) => {
+    console.warn(`[markdown-reports] Library capture failed for ${messageId}:`, error.message);
+    return false;
+  });
+  clearTimeout(timer);
+  if (!waited) return undefined;
+  const marker = lib.store.markersForMessage(sessionId, messageId)[0]?.marker;
+  return marker ? { id: marker.id, title: marker.title, version: marker.version } : undefined;
 }
 
 function readThread(value: unknown): string {

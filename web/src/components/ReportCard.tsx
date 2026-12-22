@@ -1,5 +1,16 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useMessageExpansion } from "../hooks/use-message-expansion.js";
+import { ContextMenu, useMenuButton } from "./ContextMenu.js";
+
+/**
+ * What a clipped card shows of a report it can't show whole: about how long it takes to read, and
+ * its sections, each opening the report there.
+ */
+export interface ReportOutline {
+  sections: string[];
+  minutes: number;
+  onOpenSection: (section: string) => void;
+}
 
 /** Height of a clipped report: its header and first sections. */
 const CLIPPED_HEIGHT_PX = 320;
@@ -8,18 +19,21 @@ const CLIPPED_HEIGHT_PX = 320;
  * The frame of a published report in the feed: bordered so its boundary is
  * clear, clipped to its opening, and expandable in place. Short reports show
  * whole without a toggle. Whether the report is expanded is the session's state,
- * the same in every browser.
+ * the same in every browser. A clipped card also says how long the report is and
+ * lists its sections, so a reader can see its shape and go straight to one part.
  */
 export function ReportCard({
   sessionId,
   messageId,
   title,
+  outline,
   children,
 }: {
   sessionId?: string;
   messageId?: string;
   /** Shown in the pinned bar of an expanded report, so a reader deep inside it knows what it is. */
   title?: string;
+  outline?: ReportOutline;
   children: ReactNode;
 }) {
   const cardRef = useRef<HTMLDivElement>(null);
@@ -85,8 +99,50 @@ export function ReportCard({
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-cc-card to-transparent" />
         )}
       </div>
-      {clipped && <ReportToggle expanded={false} onClick={() => setExpanded(true)} />}
+      {clipped && (
+        <div className="mt-1 flex items-center gap-2">
+          <ReportToggle expanded={false} onClick={() => setExpanded(true)} />
+          {outline && <ReportOutlineControls outline={outline} />}
+        </div>
+      )}
     </div>
+  );
+}
+
+/** Reading time, and a menu of the report's sections when it has several. */
+function ReportOutlineControls({ outline }: { outline: ReportOutline }) {
+  const { menu, toggle, close } = useMenuButton();
+  return (
+    <>
+      <span className="text-[11px] text-cc-muted" data-testid="report-card-reading-time">
+        {outline.minutes} min read
+      </span>
+      {outline.sections.length >= 2 && (
+        <button
+          type="button"
+          onClick={toggle}
+          aria-expanded={!!menu}
+          title="Open the report at one of its sections"
+          className="ml-auto shrink-0 cursor-pointer rounded-md py-0.5 text-[11px] font-medium text-cc-primary hover:text-cc-primary-hover"
+          data-testid="report-card-sections"
+        >
+          {outline.sections.length} sections ▾
+        </button>
+      )}
+      {menu && (
+        <ContextMenu
+          {...menu}
+          onClose={close}
+          // Long reports have many sections: the menu scrolls instead of running off the screen.
+          widthClassName="w-fit min-w-[200px] max-h-[min(60vh,28rem)] overflow-y-auto!"
+          items={outline.sections.map((section) => ({
+            label: section,
+            testId: "report-card-section",
+            onClick: () => outline.onOpenSection(section),
+          }))}
+        />
+      )}
+    </>
   );
 }
 
@@ -96,6 +152,7 @@ function ReportToggle({ expanded, onClick }: { expanded: boolean; onClick: () =>
       type="button"
       aria-expanded={expanded}
       onClick={onClick}
+      data-testid="report-card-toggle"
       className={`shrink-0 cursor-pointer rounded-md text-[11px] font-medium text-cc-primary hover:text-cc-primary-hover ${expanded ? "py-1 pl-2" : "mt-1 py-0.5"}`}
     >
       {expanded ? "Show less" : "Show full report"}

@@ -149,4 +149,67 @@ describe("ReportCard", () => {
       expect(screen.getByRole("button", { name: "Show less" })).toBeInTheDocument();
     });
   });
+
+  describe("outline of a clipped report", () => {
+    // A clipped card says how long the report is and lists its sections, so the reader sees its
+    // shape and can open it at the part that matters without expanding it in the feed.
+    const outline = (onOpenSection = vi.fn()) => ({
+      sections: ["What the task is", "Five concrete examples", "Open decisions"],
+      minutes: 12,
+      onOpenSection,
+    });
+
+    it("shows the reading time and opens the report at a section picked from the menu", () => {
+      stubScrollHeight(2000);
+      const onOpenSection = vi.fn();
+      render(
+        <ReportCard outline={outline(onOpenSection)}>
+          <p>Body</p>
+        </ReportCard>,
+      );
+      expect(screen.getByTestId("report-card-reading-time")).toHaveTextContent("12 min read");
+      const sections = screen.getByRole("button", { name: "3 sections ▾" });
+      fireEvent.click(sections);
+      fireEvent.click(screen.getByText("Five concrete examples"));
+      expect(onOpenSection).toHaveBeenCalledWith("Five concrete examples");
+      // Picking a section closes the menu.
+      expect(screen.queryByText("Open decisions")).not.toBeInTheDocument();
+    });
+
+    it("toggles the sections menu from its button", () => {
+      stubScrollHeight(2000);
+      render(
+        <ReportCard outline={outline()}>
+          <p>Body</p>
+        </ReportCard>,
+      );
+      const sections = screen.getByTestId("report-card-sections");
+      fireEvent.click(sections);
+      expect(screen.getByText("Open decisions")).toBeInTheDocument();
+      fireEvent.click(sections);
+      expect(screen.queryByText("Open decisions")).not.toBeInTheDocument();
+    });
+
+    it("leaves out the menu for a report with one section, and the outline once expanded or short", () => {
+      stubScrollHeight(2000);
+      const { unmount } = render(
+        <ReportCard outline={{ ...outline(), sections: ["Only part"] }}>
+          <p>Body</p>
+        </ReportCard>,
+      );
+      expect(screen.getByTestId("report-card-reading-time")).toBeInTheDocument();
+      expect(screen.queryByTestId("report-card-sections")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Show full report" }));
+      expect(screen.queryByTestId("report-card-reading-time")).not.toBeInTheDocument();
+      unmount();
+
+      stubScrollHeight(200);
+      render(
+        <ReportCard outline={outline()}>
+          <p>Short</p>
+        </ReportCard>,
+      );
+      expect(screen.queryByTestId("report-card-reading-time")).not.toBeInTheDocument();
+    });
+  });
 });

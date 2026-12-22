@@ -15,6 +15,12 @@ import { writeClipboardText } from "../../utils/copy-utils.js";
 import { artifactApi } from "../../api/artifacts.js";
 import { useStore } from "../../store.js";
 import { useLibraryNav } from "../../utils/library-nav.js";
+import {
+  clearReportSectionRequest,
+  pendingSectionFor,
+  scrollToReportSection,
+  useReportSectionRequest,
+} from "../../utils/report-section-request.js";
 import { openTopicInPanel } from "../../utils/topic-panel.js";
 import { navigateToSessionMessageId, sessionMessageIdHash } from "../../utils/routing.js";
 import { newWindowClickLabel, openArtifactWindow, openInMainWindow } from "../../utils/artifact-window.js";
@@ -107,6 +113,16 @@ export function ArtifactViewer({
   useEffect(() => {
     if (standalone && detail) document.title = detail.title;
   }, [standalone, detail]);
+
+  // A section link that opened this artifact lands on its section once the content is shown.
+  const sectionRequest = useReportSectionRequest((state) => state.request);
+  useEffect(() => {
+    const section = pendingSectionFor(sectionRequest, detail?.id);
+    const container = contentRef.current;
+    if (!section || !container || loaded?.n !== shown) return;
+    clearReportSectionRequest();
+    requestAnimationFrame(() => scrollToReportSection(container, section));
+  }, [sectionRequest, detail?.id, loaded, shown]);
 
   const update = useCallback(
     (next: ArtifactDetail) => {

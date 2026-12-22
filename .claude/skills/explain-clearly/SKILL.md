@@ -1,6 +1,6 @@
 ---
 name: explain-clearly
-description: "Use when writing or revising substantial user-facing explanations or informative or educational artifacts such as multi-paragraph chat, documents, reports, slide narratives, tutorials, or explanatory HTML. Express the user's preference for natural, easy-to-follow, audience-aware, fresh-reader, concept-first, progressively layered writing, with visuals the reader can walk through wherever a picture explains better than text. Avoid templated or AI-ish prose, internal-workflow or audit framing, hidden-history dependence, irrelevant coding-agent language, unexplained details, and information dumping. Leave exact structure and techniques to judgment and narrower skills; skip for trivial replies, translation, raw code or data delivery, or internal work logs."
+description: "Use when writing or revising substantial user-facing explanations or informative or educational artifacts such as multi-paragraph chat, documents, reports, slide narratives, tutorials, or explanatory HTML. Also use when publishing a report: the short version beside it, report length, links to report sections, and updating one report per project. Express the user's preference for natural, easy-to-follow, audience-aware, fresh-reader, concept-first, progressively layered writing, with visuals the reader can walk through wherever a picture explains better than text. Avoid templated or AI-ish prose, internal-workflow or audit framing, hidden-history dependence, irrelevant coding-agent language, unexplained details, and information dumping. Leave exact structure and techniques to judgment and narrower skills; skip for trivial replies, translation, raw code or data delivery, or internal work logs."
 ---
 
 # Explain Clearly
@@ -15,6 +15,16 @@ Use these as high-level preferences, not a required workflow or template. Exerci
 - Lead with the core idea, answer, or mental model before secondary machinery unless the audience or task calls for a different order.
 - Layer secondary detail so it does not overwhelm the main point. Adapt the depth and presentation to the medium and context rather than applying one format recipe.
 - Assume the reader is a visual learner. In long reports, long answers and explanations, show what a picture explains better than text (a system and where it goes wrong, a concrete case happening, a flow, a timeline, what the user sees) as visuals the reader can walk through, and keep prose for arguments, tradeoffs and the rest. In Takode Markdown (answers, reports, guided reviews) the `visual-blocks` skill covers how; elsewhere, use what the medium supports.
+
+## Reports and the short version beside them
+
+A report (`takode report`) is for checking and for depth; the reader should rarely need it to move on. These are preferences, not a template.
+
+- **Give every report a short version beside it that lets the reader act without opening the report.** Say so plainly. Lead with the outcome. Give each decision the reader has to make your recommendation and reason, and a concrete case (a real run, a screenshot, something the reader said) when one exists; never invent one. Link the report section a point rests on, `[label](<artifact:<id>#Section heading>)`, so the reader previews it where they are and opens the report only for the points they doubt. `takode report` prints the report's link.
+- **Keep a report readable in one sitting.** Put what the reader must decide first, not at the end. Move raw evidence (tables of every run, logs, case-by-case walkthroughs) into appendix files linked from the report. Length follows the subject: a topic the reader wants to learn, such as how something works, deserves a moderate-length report that really explains it rather than a few sentences.
+- **Keep one report per long-running project.** Publish updates under the same title, which makes them versions of one report. Each version stands on its own, with one line on what changed since the previous version, named by its date. Never write only the changes: you can't know what the reader read, and a reader who only glanced at the last version must lose nothing.
+
+**Why:** the user rarely reads long reports in full and once let a decision wait days rather than read five reports written one after another; a short version that is enough to decide, with a way to check any point in place, keeps both their attention and the depth.
 
 ## Avoid
 
