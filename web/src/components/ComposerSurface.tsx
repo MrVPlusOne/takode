@@ -230,7 +230,7 @@ export function ComposerInputSurface({
             <div className="absolute inset-0 px-4 pt-3 pb-1 text-base sm:text-sm font-sans-ui text-cc-fg pointer-events-none overflow-y-auto whitespace-pre-wrap break-words">
               <span>{recordingCursorBefore}</span>
               <span
-                className="inline-block w-[2px] rounded-full animate-pulse mx-px"
+                className="inline-block w-[2px] rounded-full mx-px"
                 style={{ height: "1.15em", backgroundColor: "rgb(239 68 68 / 0.8)", verticalAlign: "text-bottom" }}
               />
               <span>{recordingCursorAfter}</span>

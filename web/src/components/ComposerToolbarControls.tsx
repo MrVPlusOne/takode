@@ -54,7 +54,7 @@ export function ComposerRecordingBar({
       </button>
       {preparing ? (
         <span data-testid="voice-preparing" role="status" className="flex min-w-0 items-center gap-1.5 text-cc-warning">
-          <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-cc-warning" />
+          <span className="cc-voice-blink h-2 w-2 shrink-0 rounded-full bg-current" />
           <span className="truncate">Preparing mic…</span>
         </span>
       ) : (
@@ -64,7 +64,7 @@ export function ComposerRecordingBar({
             className="flex shrink-0 items-center gap-1.5 text-cc-primary tabular-nums"
             aria-label={`Recording, ${elapsed}`}
           >
-            <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-cc-primary" />
+            <span className="cc-voice-blink h-2 w-2 shrink-0 rounded-full bg-current" />
             {elapsed}
           </span>
           {/* In a narrow composer (or with Stop showing) the meter gives way first, clipping its oldest
@@ -165,7 +165,7 @@ export function ComposerUndoRedoButtons({
 }) {
   const buttonClass = (enabled: boolean) =>
     `flex h-11 w-11 items-center justify-center rounded-lg transition-colors ${
-      enabled ? "text-cc-muted hover:bg-cc-hover hover:text-cc-fg cursor-pointer" : "text-cc-muted opacity-30"
+      enabled ? "text-cc-muted hover:bg-cc-hover hover:text-cc-fg cursor-pointer" : "text-cc-muted/30"
     }`;
   return (
     <div data-testid="composer-undo-redo" className="hidden items-center pointer-coarse:flex">

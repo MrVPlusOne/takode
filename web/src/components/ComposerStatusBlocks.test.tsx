@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ComposerStatusBlocks } from "./ComposerStatusBlocks.js";
 import { ComposerRecordingBar } from "./ComposerToolbarControls.js";
+import { VoiceInputIcon } from "./VoiceInputIcon.js";
 
 let mockAbsolutePath = "/workspace/project/web/src/components/Composer.tsx";
 
@@ -320,6 +324,48 @@ describe("ComposerRecordingBar level meter", () => {
     const bars = screen.getAllByTestId("voice-level-waveform-bar");
     expect(bars[bars.length - 1].getAttribute("data-current-sample")).toBe("true");
     expect(bars[bars.length - 1].getAttribute("data-clipping")).toBe("true");
+  });
+});
+
+describe("voice input takes no layers of its own", () => {
+  // iPhones draw an element with an opacity, transform or z-index, or an opacity animation, on a
+  // layer of its own, and what follows it on more of them: 52 for the composer while recording.
+  // Twice an iPhone then lost the composer's own two and drew its text with no box (Dec 2026).
+  // index.css keeps the composer one layer; what dictation shows in it must not split it again.
+  const LAYER_CLASS =
+    /^(animate-|(-?z|opacity)-|-?(translate|scale|rotate)-|transform|will-change|blur|backdrop|relative$|absolute$)/;
+  const layered = (container: HTMLElement) =>
+    [...container.querySelectorAll<HTMLElement>("*")]
+      .filter(
+        (element) =>
+          [...element.classList].some((name) => LAYER_CLASS.test(name)) ||
+          element.style.opacity !== "" ||
+          element.style.transform !== "",
+      )
+      .map((element) => element.outerHTML);
+  const noVsCode = { vscodeSelectionLabel: null, vscodeSelectionSummary: null, vscodeSelectionTitle: null };
+
+  it.each([
+    ["recording", <ComposerRecordingBar currentLevel={0.6} samples={[{ time: 0, level: 0.4 }]} onCancel={() => {}} />],
+    ["opening the microphone", <ComposerRecordingBar preparing currentLevel={0} samples={[]} onCancel={() => {}} />],
+    ["the blinking microphone", <VoiceInputIcon active />],
+    [
+      "transcribing",
+      <ComposerStatusBlocks
+        {...createStatusBlockProps({ ...noVsCode, isTranscribing: true, transcriptionPhase: "transcribing" })}
+      />,
+    ],
+  ])("while %s", (_state, element) => {
+    const { container } = render(element);
+    expect(container.querySelector(".cc-voice-blink")).not.toBeNull();
+    expect(layered(container)).toEqual([]);
+  });
+
+  it("the composer is one stacking context, over the feed and under the phone's side panels", () => {
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../index.css"), "utf8");
+    const zIndex = Number(/^\.composer-boundary \{\s*z-index: (\d+);/m.exec(css)?.[1]);
+    expect(zIndex).toBeGreaterThan(20);
+    expect(zIndex).toBeLessThan(30);
   });
 });
 

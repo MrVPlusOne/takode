@@ -54,6 +54,7 @@ const contextEvent = z
     theme: z.enum(["dark", "light"]),
     app: z.enum(["standalone", "tab"]),
     build: name.optional(),
+    browser: name.optional(),
     panes: z.record(name, count).optional(),
     keyboard: count.optional(),
   })
@@ -117,6 +118,13 @@ const events = [
         .optional(),
       visible: z.tuple([count, count]).optional(),
       total: count,
+    })
+    .strict(),
+  z
+    .object({
+      ...base,
+      k: z.literal("voice"),
+      phase: z.enum(["opening", "recording", "transcribing", "raw-text", "idle"]),
     })
     .strict(),
   z

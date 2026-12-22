@@ -13,6 +13,7 @@ import {
   requestVoiceCaptureStream,
   VOICE_LEVEL_HISTORY_MAX_SAMPLES,
   VOICE_LEVEL_HISTORY_SAMPLE_INTERVAL_MS,
+  VOICE_LEVEL_UPDATE_INTERVAL_MS,
   VOICE_LEVEL_HISTORY_WINDOW_MS,
   useVoiceInput,
 } from "./useVoiceInput.js";
@@ -1003,6 +1004,25 @@ describe("useVoiceInput — volume history", () => {
     act(() => frames.runNextFrame(VOICE_LEVEL_HISTORY_SAMPLE_INTERVAL_MS));
     expect(result.current.volumeHistory).toHaveLength(2);
     expect(result.current.volumeHistory[1].level).toBeGreaterThan(0);
+  });
+
+  it("changes the shown level at most 20 times a second", async () => {
+    // Every change renders the whole composer again, which at the display's rate (60 to 120 a
+    // second) went on for the whole of a long dictation.
+    const frames = mockAnimationFrames();
+    MockAudioContext.sampleAmplitude = 32;
+    const { result } = renderHook(() => useVoiceInput());
+    await act(async () => {
+      result.current.startRecording();
+    });
+
+    act(() => frames.runNextFrame(0));
+    const first = result.current.volumeLevel;
+    expect(first).toBeGreaterThan(0);
+    act(() => frames.runNextFrame(VOICE_LEVEL_UPDATE_INTERVAL_MS - 1));
+    expect(result.current.volumeLevel).toBe(first);
+    act(() => frames.runNextFrame(VOICE_LEVEL_UPDATE_INTERVAL_MS));
+    expect(result.current.volumeLevel).toBeGreaterThan(first);
   });
 
   it("clears rolling history when recording stops normally", async () => {

@@ -104,6 +104,38 @@ describe("UI log routes", () => {
     expect(await store.read({ since: 0, until: now + 1 })).toEqual([expect.objectContaining(order)]);
   });
 
+  // What voice input was doing and which browser drew the page: an iPhone losing part of the composer
+  // while dictating could not be told apart from this log before.
+  it("accepts voice input's phases and the browser's version", async () => {
+    const { post, store } = await fixture();
+    settings.diagnostics.uiLog = true;
+    const now = Date.now();
+    const voice = { k: "voice", phase: "transcribing" };
+    const context = {
+      k: "ctx",
+      device: "phone",
+      vw: 440,
+      vh: 894,
+      dpr: 3,
+      theme: "dark",
+      app: "standalone",
+      browser: "safari-27.3",
+    };
+    const response = await post("/ui-log/batches", {
+      client: CLIENT,
+      events: [
+        { seq: 1, t: now, ...context },
+        { seq: 2, t: now, ...voice },
+        { seq: 3, t: now, ...voice, phase: "what I said" },
+      ],
+    });
+    expect(await response.json()).toMatchObject({ stored: 2, rejected: 1 });
+    expect(await store.read({ since: 0, until: now + 1 })).toEqual([
+      expect.objectContaining(context),
+      expect.objectContaining(voice),
+    ]);
+  });
+
   it("stores steps and geometry apart, skips retried events, and joins them on read", async () => {
     const { post, app, directory } = await fixture();
     settings.diagnostics.uiLog = true;

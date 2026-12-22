@@ -34,7 +34,7 @@ export function VoiceRecordingStatus({
       {prefix}
       {showLevel && (
         <>
-          <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-cc-primary" />
+          <span className="cc-voice-blink h-2 w-2 shrink-0 rounded-full bg-current" />
           <span className="shrink-0 font-medium">Recording</span>
           <VoiceLevelWaveform currentLevel={currentLevel} samples={samples} className={waveformClassName} />
         </>
@@ -56,6 +56,10 @@ export function VoiceRecordingStatus({
   );
 }
 
+/**
+ * The level meter. It redraws many times a second for a whole dictation, so its bars are plain boxes
+ * that only repaint: positioned or see-through (opacity) bars each became a layer on an iPhone.
+ */
 export function VoiceLevelWaveform({
   currentLevel,
   samples,
@@ -86,27 +90,26 @@ export function VoiceLevelWaveform({
       role="img"
       aria-label="Current and recent input level"
       title="Current and recent input level"
-      className={`relative flex h-4 w-[72px] shrink-0 items-center gap-[1px] overflow-hidden rounded-[3px] border border-cc-primary/20 bg-cc-primary/5 px-[2px] py-[2px] sm:w-[112px] ${className}`}
+      className={`flex h-4 w-[72px] shrink-0 items-center gap-[1px] overflow-hidden rounded-[3px] border border-cc-primary/20 bg-cc-primary/5 bg-[linear-gradient(color-mix(in_srgb,var(--color-cc-primary)_20%,transparent),color-mix(in_srgb,var(--color-cc-primary)_20%,transparent))] bg-[length:calc(100%_-_4px)_1px] bg-center bg-no-repeat px-[2px] py-[2px] sm:w-[112px] ${className}`}
     >
       {paddedSamples.map((sample, index) => {
         const level = sample.level;
         const isClipping = level >= VOICE_LEVEL_CLIPPING_THRESHOLD;
+        const strength = sample.kind === "empty" ? 0.12 : Math.max(0.28, 0.38 + level * 0.62);
         return (
           <span
             key={`${sample.key}-${index}`}
             data-current-sample={sample.kind === "current" ? "true" : undefined}
             data-clipping={isClipping ? "true" : undefined}
             data-testid="voice-level-waveform-bar"
-            className="relative z-10 min-w-0 flex-1 rounded-full transition-[height,opacity] duration-75"
+            className="min-w-0 flex-1 rounded-full"
             style={{
               height: `${Math.max(2, Math.round(2 + level * 12))}px`,
-              opacity: sample.kind === "empty" ? 0.12 : Math.max(0.28, 0.38 + level * 0.62),
-              backgroundColor: isClipping ? "rgb(252 129 129)" : "rgb(174 86 48)",
+              backgroundColor: `rgb(${isClipping ? "252 129 129" : "174 86 48"} / ${strength})`,
             }}
           />
         );
       })}
-      <span className="pointer-events-none absolute left-[2px] right-[2px] top-1/2 h-px -translate-y-1/2 bg-cc-primary/20" />
     </div>
   );
 }

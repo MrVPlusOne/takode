@@ -175,6 +175,8 @@ const VOLUME_ATTACK = 0.42;
 const VOLUME_RELEASE = 0.14;
 export const VOICE_LEVEL_HISTORY_WINDOW_MS = 5_000;
 export const VOICE_LEVEL_HISTORY_SAMPLE_INTERVAL_MS = 125;
+/** How often the shown level changes: each change redraws the whole text box's component. */
+export const VOICE_LEVEL_UPDATE_INTERVAL_MS = 50;
 export const VOICE_LEVEL_HISTORY_MAX_SAMPLES = Math.ceil(
   VOICE_LEVEL_HISTORY_WINDOW_MS / VOICE_LEVEL_HISTORY_SAMPLE_INTERVAL_MS,
 );
@@ -386,6 +388,7 @@ export function useVoiceInput(options: UseVoiceInputOptions = {}): UseVoiceInput
     analyserRef.current = analyser;
     previousLevelRef.current = 0;
     const dataArray = new Uint8Array(analyser.fftSize);
+    let shownAt = Number.NEGATIVE_INFINITY;
     const poll = (timestamp: number = performance.now()) => {
       analyser.getByteTimeDomainData(dataArray);
       let sumSquares = 0;
@@ -396,7 +399,10 @@ export function useVoiceInput(options: UseVoiceInputOptions = {}): UseVoiceInput
       const rms = Math.sqrt(sumSquares / dataArray.length);
       const level = normalizeMeterLevel(rms, previousLevelRef.current);
       previousLevelRef.current = level;
-      setVolumeLevel(level);
+      if (timestamp - shownAt >= VOICE_LEVEL_UPDATE_INTERVAL_MS) {
+        shownAt = timestamp;
+        setVolumeLevel(level);
+      }
       if (shouldStoreVoiceLevelHistorySample(timestamp, lastHistorySampleTimeRef.current)) {
         lastHistorySampleTimeRef.current = timestamp;
         setVolumeHistory((history) => appendVoiceLevelHistorySample(history, { time: timestamp, level }));

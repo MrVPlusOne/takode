@@ -106,7 +106,7 @@ export function ComposerMetaToolbar({
           className={`flex items-center justify-center w-11 h-11 sm:w-8 sm:h-8 rounded-lg transition-colors ${
             !imageUploadDisabled
               ? "text-cc-muted hover:text-cc-fg hover:bg-cc-hover cursor-pointer"
-              : "text-cc-muted opacity-30 cursor-not-allowed"
+              : "text-cc-muted/30 cursor-not-allowed"
           }`}
           title={imageUploadTitle}
         >
@@ -136,7 +136,7 @@ export function ComposerMetaToolbar({
           aria-disabled={!voiceSupported || voiceButtonDisabled}
           className={`flex items-center justify-center w-11 h-11 sm:w-8 sm:h-8 rounded-lg transition-colors ${
             !voiceSupported || voiceButtonDisabled
-              ? "text-cc-muted opacity-30 cursor-not-allowed"
+              ? "text-cc-muted/30 cursor-not-allowed"
               : isPreparing
                 ? "text-cc-warning bg-cc-warning/10 cursor-wait"
                 : isRecording

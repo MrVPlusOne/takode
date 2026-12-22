@@ -1022,7 +1022,7 @@ describe("Composer basic rendering", () => {
     const voiceButton = screen.getAllByLabelText("Voice input")[0];
     expect(voiceButton.hasAttribute("disabled")).toBe(false);
     expect(voiceButton.getAttribute("aria-disabled")).toBe("false");
-    expect(voiceButton.className).not.toContain("opacity-30");
+    expect(voiceButton.className).not.toContain("text-cc-muted/30");
   });
 
   it("shows the full unavailable-voice explanation only after pressing the voice button", () => {

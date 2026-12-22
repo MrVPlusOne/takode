@@ -157,7 +157,7 @@ export function ComposerStatusBlocks({
       )}
       {isTranscribing && !isRecording && !cleaningEarlyText && (
         <div className="flex items-center gap-2 px-4 pt-2 text-[11px] text-cc-primary">
-          <span className="w-2 h-2 rounded-full bg-cc-primary animate-pulse" />
+          <span className="cc-voice-blink w-2 h-2 rounded-full bg-current" />
           <span>
             {transcriptionPhase === "preparing"
               ? "Preparing transcript..."

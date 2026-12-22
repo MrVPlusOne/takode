@@ -235,7 +235,7 @@ function describeStep(event: UiLogEvent): string {
               .map(([pane, width]) => `${pane}:${width}`)
               .join(" ")}`
           : ""
-      }${event.keyboard ? ` keyboard ${event.keyboard}` : ""}${event.build ? ` build ${event.build}` : ""}`;
+      }${event.keyboard ? ` keyboard ${event.keyboard}` : ""}${event.browser ? ` ${event.browser}` : ""}${event.build ? ` build ${event.build}` : ""}`;
     case "press": {
       const moved = event.up ? `, released on ${control(event.up)}` : "";
       const acted = event.action ? `, acted on ${control(event.action)}` : "";
@@ -264,6 +264,8 @@ function describeStep(event: UiLogEvent): string {
       const first = (items: string[]) => items.slice(0, 3).join(", ") + (items.length > 3 ? ", …" : "");
       return `list ${event.list} in the assistant order (${counts}): ${first(event.shown.map((entry) => entry.item))}; today's order: ${first(event.byType)}`;
     }
+    case "voice":
+      return `voice input ${event.phase}`;
     case "shift":
       return `changed without the user: ${event.what}${event.list ? ` list ${event.list}` : ""}${event.control ? ` ${control(event.control)}` : ""}${event.amount !== undefined ? ` (${event.amount})` : ""}${event.dy ? ` moved ${event.dy > 0 ? "down" : "up"} ${Math.abs(event.dy)} px` : ""}${event.sources && event.sources > 1 ? ` (${event.sources} elements)` : ""}`;
     case "scroll":

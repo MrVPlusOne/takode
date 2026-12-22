@@ -1533,6 +1533,30 @@ select {
   }
 }
 
+/* The composer draws as one layer. As a stacking context it is lifted over the painting and the feed
+   once, as a whole; without one, iOS lifted its bar, its box, its text and each of its buttons on
+   separate layers (52 while recording), and twice (December 2026) an iPhone lost the bar's and the
+   box's and kept drawing the rest, so the text floated with no box. What dictation shows inside it
+   takes no layer of its own either: no opacity, transform or z-index, and its lights blink by
+   colour (cc-voice-blink).
+   Below the phone's side panels and their dimming (30), above anything in the feed (20). */
+.composer-boundary {
+  z-index: 25;
+}
+
+/* The blinking light and microphone of voice input: a change of colour a few times a second, which
+   only repaints them. The usual pulse animates opacity, which gives them layers. */
+@media (prefers-reduced-motion: no-preference) {
+  .cc-voice-blink {
+    animation: cc-voice-blink 2s steps(5) infinite;
+  }
+}
+@keyframes cc-voice-blink {
+  50% {
+    color: color-mix(in srgb, currentColor 40%, transparent);
+  }
+}
+
 /* Reserve the compact input's 24px viewport, vertical padding (4px each side in the card,
    6px each side around it) and borders.
    Desktop expansion covers the feed instead of resizing its scroll container. */

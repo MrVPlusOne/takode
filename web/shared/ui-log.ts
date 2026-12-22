@@ -99,6 +99,8 @@ export interface UiContextEvent extends UiLogEventBase {
   app: "standalone" | "tab";
   /** The frontend build. */
   build?: string;
+  /** The browser and its version, such as `safari-27.3` (on an iPhone, the iOS version): some drawing bugs are the browser's. */
+  browser?: string;
   /** Open panes by name, with their widths. */
   panes?: Record<string, number>;
   /** Height the on-screen keyboard takes, when open. */
@@ -282,6 +284,16 @@ export interface UiCostEvent extends UiLogEventBase {
   span: number;
 }
 
+/** What voice input in the message box is doing, recorded when it changes. */
+export interface UiVoiceEvent extends UiLogEventBase {
+  k: "voice";
+  /**
+   * The microphone opening, recording, waiting for the transcript (uploading included), the raw
+   * transcript shown while it is cleaned up, or idle again.
+   */
+  phase: "opening" | "recording" | "transcribing" | "raw-text" | "idle";
+}
+
 /** The user marked a moment here. */
 export interface UiMarkEvent extends UiLogEventBase {
   k: "mark";
@@ -298,6 +310,7 @@ export type UiLogEvent =
   | UiShiftEvent
   | UiScrollEvent
   | UiPopupEvent
+  | UiVoiceEvent
   | UiViewEvent
   | UiSlowEvent
   | UiCostEvent

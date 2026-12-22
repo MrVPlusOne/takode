@@ -83,6 +83,7 @@ import {
 import type { VoiceResultTarget } from "../../shared/voice-results.js";
 import { claimOwnVoiceResult, insertVoiceText, replaceEarlyText, trackOwnVoiceRequest } from "../voice-results.js";
 import { showVoiceTextChange } from "./voice-text-swap.js";
+import { recordUiLogEvent } from "../utils/ui-log-sink.js";
 
 export { ReplyChip } from "./ReplyChip.js";
 
@@ -1630,6 +1631,21 @@ export function Composer({
   const hasActiveReplyContext = !!replyContext;
   // Once the user changes the raw text, the cleanup will leave it alone, so it stops looking provisional.
   const rawTextShown = earlyTextShown !== null && text.includes(earlyTextShown);
+  const voicePhase = isPreparing
+    ? "opening"
+    : isRecording
+      ? "recording"
+      : rawTextShown
+        ? "raw-text"
+        : isTranscribing
+          ? "transcribing"
+          : "idle";
+  const loggedVoicePhase = useRef<typeof voicePhase>("idle");
+  useEffect(() => {
+    if (loggedVoicePhase.current === voicePhase) return;
+    loggedVoicePhase.current = voicePhase;
+    recordUiLogEvent({ k: "voice", t: Date.now(), phase: voicePhase });
+  }, [voicePhase]);
   const placeholder =
     placeholderProp ??
     buildComposerPlaceholder({

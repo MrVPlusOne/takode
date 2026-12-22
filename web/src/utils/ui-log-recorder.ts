@@ -743,6 +743,12 @@ export function layoutShiftEvent(shift: LayoutShiftEntry, t: number): UiShiftEve
   };
 }
 
+/** The browser and version: Safari names its own as `Version/`, and on an iPhone freezes the iOS one. */
+function browserOf(userAgent: string): { browser?: string } {
+  const [, brand, version] = /(Firefox|Chrome|Version)\/(\d+(?:\.\d+)?)/.exec(userAgent) ?? [];
+  return brand ? { browser: `${brand === "Version" ? "safari" : brand.toLowerCase()}-${version}` } : {};
+}
+
 /** The device, window and layout now. */
 export function describeContext(win: Window, input?: "touch" | "mouse"): UiContextEvent {
   const panes: Record<string, number> = {};
@@ -768,6 +774,7 @@ export function describeContext(win: Window, input?: "touch" | "mouse"): UiConte
     theme: useStore.getState().darkMode ? "dark" : "light",
     app: standalone ? "standalone" : "tab",
     ...(build && UI_LOG_CONTROL_PATTERN.test(build) ? { build } : {}),
+    ...browserOf(win.navigator.userAgent),
     ...(Object.keys(panes).length ? { panes } : {}),
     ...(keyboard > 80 ? { keyboard } : {}),
   };
