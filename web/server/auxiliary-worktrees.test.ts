@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { cpSync, mkdtempSync, mkdirSync, writeFileSync, existsSync, rmSync, renameSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -50,7 +50,8 @@ beforeAll(() => {
   git(templateRepo, "-c", "init.templateDir=", "init", "-b", "main");
   git(templateRepo, "config", "user.name", "Fixture");
   git(templateRepo, "config", "user.email", "fixture@example.invalid");
-  writeFileSync(join(templateRepo, ".gitignore"), "environment/\n");
+  // .venv is a rebuildable environment; environment/ stands for ignored outputs worth keeping.
+  writeFileSync(join(templateRepo, ".gitignore"), "environment/\n.venv/\n");
   git(templateRepo, "add", ".gitignore");
   git(templateRepo, "commit", "-m", "Fixture base");
   vi.unstubAllEnvs();
@@ -88,8 +89,8 @@ describe("auxiliary checkout lifecycle", () => {
   it("persists multiple registrations and removes only clean temporary environments while preserving branches", async () => {
     const temporary = checkout();
     const retained = checkout("publication");
-    mkdirSync(join(temporary, "environment"));
-    writeFileSync(join(temporary, "environment", "cache"), "disposable dependency environment");
+    mkdirSync(join(temporary, ".venv"));
+    writeFileSync(join(temporary, ".venv", "cache"), "disposable dependency environment");
     await lifecycle.register("owner", temporary, "temporary");
     await lifecycle.register("owner", retained, "retained");
     // A fresh instance observes authoritative metadata after restart.
@@ -129,10 +130,26 @@ describe("auxiliary checkout lifecycle", () => {
     "active-subdirectory",
     "changed-identity",
     "corrupt-primary",
+    "ignored-output",
+    "hidden-change",
+    "running-process",
   ])("refuses unsafe %s cleanup without deleting the environment", async (reason) => {
     const path = checkout();
     await lifecycle.register("owner", path, "temporary");
+    let running: ChildProcess | undefined;
     if (reason === "dirty") writeFileSync(join(path, "untracked"), "keep");
+    if (reason === "ignored-output") {
+      mkdirSync(join(path, "environment"));
+      writeFileSync(join(path, "environment", "results.json"), "outputs nobody committed");
+    }
+    if (reason === "hidden-change") {
+      git(path, "update-index", "--skip-worktree", ".gitignore");
+      writeFileSync(join(path, ".gitignore"), "environment/\n.venv/\n# local edit\n");
+    }
+    if (reason === "running-process") {
+      running = spawn("sleep", ["60"], { cwd: path, stdio: "ignore" });
+      await new Promise((resolve) => running!.once("spawn", resolve));
+    }
     if (reason === "detached-ahead") {
       git(path, "checkout", "--detach");
       await lifecycle.register("owner", path, "temporary");
@@ -161,12 +178,87 @@ describe("auxiliary checkout lifecycle", () => {
         throw new Error("Unreadable ownership metadata");
       };
     owners[0].archived = true;
-    await lifecycle.cleanup("owner");
+    try {
+      await lifecycle.cleanup("owner");
+    } finally {
+      running?.kill();
+    }
     expect(existsSync(path)).toBe(true);
     expect((await registry.list("owner"))[0]).toMatchObject({
       cleanupStatus: "blocked",
       cleanupReason: expect.any(String),
+      // Only blocks caused by someone else are retried automatically.
+      cleanupBlock: {
+        dirty: "changes",
+        "detached-ahead": "commits",
+        locked: "error",
+        primary: "in-use",
+        "active-alias": "in-use",
+        "active-subdirectory": "in-use",
+        "changed-identity": "identity",
+        "corrupt-primary": "error",
+        "ignored-output": "changes",
+        "hidden-change": "changes",
+        "running-process": "in-use",
+      }[reason],
     });
+  });
+
+  // ext4 reuses freed inodes, so a checkout deleted and made again at the same path can look identical.
+  it("keeps a checkout made again at the registered path, which lacks the registration marker", async () => {
+    const path = checkout();
+    await lifecycle.register("owner", path, "temporary");
+    git(repo, "worktree", "remove", path);
+    git(repo, "worktree", "add", path, "auxiliary");
+    owners[0].archived = true;
+    await lifecycle.cleanup("owner");
+    expect(existsSync(path)).toBe(true);
+    expect((await registry.list("owner"))[0]).toMatchObject({ cleanupBlock: "identity" });
+  });
+
+  // Registrations from before markers still need their branch unchanged, the only guard they had.
+  it.each([
+    ["removes", false],
+    ["keeps", true],
+  ])("%s an unmarked older registration depending on a branch switch", async (_outcome, switched) => {
+    const path = checkout();
+    await lifecycle.register("owner", path, "temporary");
+    await registry.update(async (records) => {
+      delete records[0].marker;
+    });
+    if (switched) git(path, "checkout", "-b", "another-branch");
+    owners[0].archived = true;
+    await lifecycle.cleanup("owner");
+    expect(existsSync(path)).toBe(switched);
+  });
+
+  it("retries automatically only checkouts kept by another session, never ones kept for their own contents", async () => {
+    const inUse = checkout();
+    const dirty = checkout("dirty");
+    const older = checkout("older");
+    await lifecycle.register("owner", inUse, "temporary");
+    await lifecycle.register("owner", dirty, "temporary");
+    await lifecycle.register("owner", older, "temporary");
+    owners.push({ sessionId: "helper", cwd: inUse, archived: false });
+    writeFileSync(join(dirty, "untracked"), "keep");
+    writeFileSync(join(older, "untracked"), "keep");
+    owners[0].archived = true;
+    await lifecycle.cleanup("owner");
+    // A block recorded before kinds were recorded counts as needing a leader.
+    await registry.update(async (records) => {
+      const record = records.find((candidate) => candidate.worktreePath.endsWith("older"))!;
+      record.cleanupStatus = "blocked";
+      record.cleanupReason = "Worktree identity or branch changed since registration";
+      delete record.cleanupBlock;
+    });
+    // Someone else cleans the dirty checkout, and the helper finishes.
+    rmSync(join(dirty, "untracked"));
+    rmSync(join(older, "untracked"));
+    owners[1].archived = true;
+    await lifecycle.retryBlocked();
+    expect(existsSync(inUse)).toBe(false);
+    expect(existsSync(dirty)).toBe(true);
+    expect(existsSync(older)).toBe(true);
   });
 
   // Leaders and Scribes often run in a home directory that contains every managed checkout. Such a

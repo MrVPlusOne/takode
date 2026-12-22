@@ -1,104 +1,42 @@
-import { promisify } from "node:util";
-import { realpath, stat } from "node:fs/promises";
-import { relative, resolve } from "node:path";
 import type { AuxiliaryWorktreeRegistration, AuxiliaryWorktreeRegistry } from "./auxiliary-worktree-registry.js";
+import { pathContains, pathsOverlap } from "./auxiliary-worktree-host.js";
 import { onMachine } from "./remote-host/host-operations.js";
 import { hostIsOnline, machineFor } from "./remote-host/session-machine.js";
 import type { WorktreeTracker } from "./worktree-tracker.js";
 
-async function git(cwd: string, ...args: string[]): Promise<string> {
-  const { execFile } = await import("node:child_process");
-  const exec = promisify(execFile);
-  const env = { ...process.env };
-  for (const key of Object.keys(env)) {
-    if (
-      /^GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX)$/.test(
-        key,
-      )
-    )
-      delete env[key];
-  }
-  // Paths/refs are argv, never shell programs; Git failure is a cleanup veto.
-  const { stdout } = await exec("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-C", cwd, ...args], {
-    timeout: 30_000,
-    maxBuffer: 4 * 1024 * 1024,
-    env,
-  });
-  return stdout.trim();
-}
-
-export async function canonicalWorktreePath(path: string): Promise<string> {
-  try {
-    return await realpath(path);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return resolve(path);
-    throw error;
-  }
-}
-
-/** Whether `child` is `parent` or lies inside it. */
-export function pathContains(parent: string, child: string): boolean {
-  const rel = relative(resolve(parent), resolve(child));
-  return rel === "" || (rel !== ".." && !rel.startsWith("../") && !rel.startsWith("/"));
-}
-
-export function pathsOverlap(a: string, b: string): boolean {
-  return pathContains(a, b) || pathContains(b, a);
-}
+export { canonicalWorktreePath, pathContains, pathsOverlap } from "./auxiliary-worktree-host.js";
 
 /**
- * Whether two `identity` values name the same checkout. Only inode numbers count: device
- * numbers change when the disk is mounted again (a machine restart), while the checkout stays.
+ * Why cleanup kept a temporary checkout. "in-use" (another session, registration or process uses it)
+ * and "offline" (its machine) are about something else and go away on their own, so cleanup retries
+ * them after later archives. The others are about the checkout itself ("changes", "commits", a changed
+ * "identity", or an "error"); an archived session cannot change its checkout, so if one of these
+ * clears, someone else is working there, and only a leader's explicit retry removes it.
  */
-function sameIdentity(a: string, b: string): boolean {
+export type AuxiliaryCleanupBlock = "in-use" | "offline" | "changes" | "commits" | "identity" | "error";
+
+const RETRIED_BLOCKS: ReadonlySet<AuxiliaryCleanupBlock> = new Set(["in-use", "offline"]);
+
+class CleanupBlocked extends Error {
+  constructor(
+    readonly block: AuxiliaryCleanupBlock,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** Old registrations, made before checkouts got a marker, compare inode numbers and branch instead. */
+function sameLegacyIdentity(
+  record: AuxiliaryWorktreeRegistration,
+  current: { identity: string; branch: string | null },
+): boolean {
+  // Device numbers are left out: they change when a disk is mounted again.
   const inodes = (identity: string) => {
     const [, worktreeInode, , gitDirInode] = identity.split(":");
     return `${worktreeInode}:${gitDirInode}`;
   };
-  return inodes(a) === inodes(b);
-}
-
-export async function inspectAuxiliaryWorktree(path: string) {
-  const worktreePath = await realpath(path);
-  const root = await realpath(await git(worktreePath, "rev-parse", "--show-toplevel"));
-  if (root !== worktreePath) throw new Error("Register the worktree root, not a subdirectory");
-  const gitDir = await realpath(await git(worktreePath, "rev-parse", "--absolute-git-dir"));
-  const commonDir = await realpath(await git(worktreePath, "rev-parse", "--path-format=absolute", "--git-common-dir"));
-  if (gitDir === commonDir) throw new Error("The main repository cannot be registered as an auxiliary worktree");
-  const listing = await git(worktreePath, "worktree", "list", "--porcelain", "-z");
-  const first = listing.split("\0")[0];
-  if (!first.startsWith("worktree ")) throw new Error("Git worktree registry could not be resolved");
-  const repoRoot = await realpath(first.slice("worktree ".length));
-  const [worktreeStat, gitStat] = await Promise.all([
-    stat(worktreePath, { bigint: true }),
-    stat(gitDir, { bigint: true }),
-  ]);
-  const branch = await git(worktreePath, "rev-parse", "--abbrev-ref", "HEAD");
-  return {
-    worktreePath,
-    repoRoot,
-    gitDir,
-    identity: `${worktreeStat.dev}:${worktreeStat.ino}:${gitStat.dev}:${gitStat.ino}`,
-    branch: branch === "HEAD" ? null : branch,
-  };
-}
-
-/**
- * Host side: why a temporary checkout must stay, or null. Removing a checkout keeps every branch,
- * tag and remote ref, so only uncommitted changes and commits none of them hold (a detached HEAD's
- * own commits) would be lost. Commits on the checkout's branch stay with the branch, merged or not.
- */
-export async function auxiliaryWorktreeKeepReason(worktreePath: string): Promise<string | null> {
-  if (await git(worktreePath, "status", "--porcelain", "--untracked-files=all")) {
-    return "Worktree has uncommitted changes";
-  }
-  const unheld = await git(worktreePath, "rev-list", "--count", "HEAD", "--not", "--branches", "--tags", "--remotes");
-  return unheld === "0" ? null : "Worktree has commits that no branch, tag or remote holds";
-}
-
-/** Host side: remove a checkout. No --force and no branch deletion; Git also vetoes locked/dirty worktrees. */
-export async function removeAuxiliaryWorktree(repoRoot: string, worktreePath: string): Promise<void> {
-  await git(repoRoot, "worktree", "remove", "--", worktreePath);
+  return inodes(record.identity) === inodes(current.identity) && record.branch === current.branch;
 }
 
 interface WorktreeOwner {
@@ -185,6 +123,7 @@ export class AuxiliaryWorktreeLifecycle {
       );
       const record: AuxiliaryWorktreeRegistration = {
         ...inspected,
+        marker: await onMachine(hostId, "markAuxiliaryWorktree", inspected.gitDir),
         ...(hostId ? { hostId } : {}),
         sessionId,
         retention,
@@ -196,7 +135,12 @@ export class AuxiliaryWorktreeLifecycle {
       }
       // Registrations made before cleanup stopped using a base branch may still carry one.
       if (existing)
-        Object.assign(existing, record, { baseBranch: undefined, cleanupStatus: undefined, cleanupReason: undefined });
+        Object.assign(existing, record, {
+          baseBranch: undefined,
+          cleanupStatus: undefined,
+          cleanupReason: undefined,
+          cleanupBlock: undefined,
+        });
       else records.push(record);
       return record;
     });
@@ -229,11 +173,11 @@ export class AuxiliaryWorktreeLifecycle {
   }
 
   /**
-   * Run cleanup again for archived sessions' blocked temporary checkouts. What blocked one is often
-   * gone later, typically another session that worked inside it and has since been archived. Every
-   * check runs again, so this removes nothing the first attempt would have kept. Calls made while a
-   * retry runs share one more pass after it, so archiving many sessions at once checks each checkout
-   * at most twice.
+   * Retry archived sessions' temporary checkouts that cleanup kept only because of something else:
+   * another session, registration or process using them, or their machine being offline. Blocks
+   * recorded before cleanup recorded their kind are left for a leader's explicit retry. A cheap
+   * check outside the registration lock skips checkouts still in use. Calls made while a retry runs
+   * share one more pass after it, so archiving many sessions at once checks each at most twice.
    */
   retryBlocked(): Promise<void> {
     if (this.retrying) {
@@ -257,19 +201,23 @@ export class AuxiliaryWorktreeLifecycle {
         .filter((owner) => owner.archived)
         .map((owner) => owner.sessionId),
     );
-    const sessionIds = new Set(
-      (await this.registry.list())
-        .filter(
-          (record) =>
-            record.retention === "temporary" && record.cleanupStatus === "blocked" && archived.has(record.sessionId),
-        )
-        .map((record) => record.sessionId),
-    );
-    for (const sessionId of sessionIds) {
-      if (this.cleaning.has(sessionId)) continue;
-      await this.cleanup(sessionId).catch((error) =>
-        console.warn(`[worktrees] Retrying blocked auxiliary cleanup for ${sessionId} failed:`, error),
-      );
+    const records = await this.registry.list();
+    for (const record of records) {
+      if (
+        record.retention !== "temporary" ||
+        record.cleanupStatus !== "blocked" ||
+        !record.cleanupBlock ||
+        !RETRIED_BLOCKS.has(record.cleanupBlock) ||
+        !archived.has(record.sessionId) ||
+        this.cleaning.has(record.sessionId)
+      )
+        continue;
+      try {
+        if (await this.useBlock(record, records)) continue;
+        await this.cleanup(record.sessionId, { path: record.worktreePath, hostId: record.hostId });
+      } catch (error) {
+        console.warn(`[worktrees] Retrying auxiliary cleanup of ${record.worktreePath} failed:`, error);
+      }
     }
   }
 
@@ -295,9 +243,11 @@ export class AuxiliaryWorktreeLifecycle {
             await this.removeTemporary(record, records);
             record.cleanupStatus = "done";
             record.cleanupReason = undefined;
+            record.cleanupBlock = undefined;
           } catch (error) {
             record.cleanupStatus = "blocked";
             record.cleanupReason = error instanceof Error ? error.message : String(error);
+            record.cleanupBlock = error instanceof CleanupBlocked ? error.block : "error";
           }
         }
         return selected;
@@ -309,35 +259,52 @@ export class AuxiliaryWorktreeLifecycle {
 
   private async removeTemporary(record: AuxiliaryWorktreeRegistration, records: AuxiliaryWorktreeRegistration[]) {
     const host = record.hostId;
-    if (host && !hostIsOnline(host)) {
-      throw new Error("Its machine is offline; nothing was removed. Retry with takode worktree retry once it is back");
-    }
-    // Another checkout at the same path would be a different directory and Git dir. Switching
+    const use = await this.useBlock(record, records);
+    if (use) throw use;
+    // A different checkout at the same path has a new Git admin folder without this marker. Switching
     // branches inside the checkout is ordinary work; the keep checks below protect what it holds.
     const current = await onMachine(host, "inspectAuxiliaryWorktree", record.worktreePath);
     if (
-      !sameIdentity(current.identity, record.identity) ||
       current.gitDir !== record.gitDir ||
-      current.repoRoot !== record.repoRoot
+      current.repoRoot !== record.repoRoot ||
+      (record.marker ? current.marker !== record.marker : !sameLegacyIdentity(record, current))
     ) {
-      throw new Error("Worktree identity changed since registration");
+      throw new CleanupBlocked("identity", "Worktree identity changed since registration");
     }
-    if (
-      records.some(
-        (other) =>
-          other !== record &&
-          other.cleanupStatus !== "done" &&
-          sameMachine(other.hostId, host) &&
-          pathsOverlap(other.worktreePath, record.worktreePath),
-      )
-    ) {
-      throw new Error("Worktree has another session's ownership or retention registration");
+    const keep = await onMachine(host, "auxiliaryWorktreeKeepReason", record.worktreePath);
+    if (keep) throw new CleanupBlocked(keep.kind, keep.reason);
+    if (!this.owners().some((owner) => owner.sessionId === record.sessionId && owner.archived)) {
+      throw new Error("Session is no longer archived");
+    }
+    await onMachine(host, "removeAuxiliaryWorktree", record.repoRoot, record.worktreePath);
+  }
+
+  /**
+   * What keeps a checkout regardless of its contents: its machine is offline, or another session,
+   * registration or process uses it.
+   */
+  private async useBlock(
+    record: AuxiliaryWorktreeRegistration,
+    records: AuxiliaryWorktreeRegistration[],
+  ): Promise<CleanupBlocked | null> {
+    const host = record.hostId;
+    if (host && !hostIsOnline(host)) {
+      return new CleanupBlocked("offline", "Its machine is offline; nothing was removed");
+    }
+    const otherRegistration = records.some(
+      (other) =>
+        (other.sessionId !== record.sessionId || other.worktreePath !== record.worktreePath) &&
+        other.cleanupStatus !== "done" &&
+        sameMachine(other.hostId, host) &&
+        pathsOverlap(other.worktreePath, record.worktreePath),
+    );
+    if (otherRegistration) {
+      return new CleanupBlocked("in-use", "Worktree has another session's ownership or retention registration");
     }
     // Refresh the shared primary index; absent foreign sessions are not presumed retired.
-    const mappings = this.tracker.load(true);
-    for (const mapping of mappings.filter((candidate) => sameMachine(candidate.hostId, host))) {
+    for (const mapping of this.tracker.load(true).filter((candidate) => sameMachine(candidate.hostId, host))) {
       if (pathsOverlap(await onMachine(host, "canonicalWorktreePath", mapping.worktreePath), record.worktreePath)) {
-        throw new Error("Worktree is associated with a primary session");
+        return new CleanupBlocked("in-use", "Worktree is associated with a primary session");
       }
     }
     // A session works in the checkout when its directory is the checkout or inside it. One working in a
@@ -345,13 +312,14 @@ export class AuxiliaryWorktreeLifecycle {
     const primaryOwners = this.owners().filter((owner) => !owner.archived && sameMachine(owner.hostId, host));
     for (const owner of primaryOwners) {
       const cwd = await onMachine(host, "canonicalWorktreePath", owner.cwd);
-      if (pathContains(record.worktreePath, cwd)) throw new Error("Worktree is in use by an unarchived session");
+      if (pathContains(record.worktreePath, cwd)) {
+        return new CleanupBlocked("in-use", "Worktree is in use by an unarchived session");
+      }
     }
-    const keepReason = await onMachine(host, "auxiliaryWorktreeKeepReason", record.worktreePath);
-    if (keepReason) throw new Error(keepReason);
-    if (!this.owners().some((owner) => owner.sessionId === record.sessionId && owner.archived)) {
-      throw new Error("Session is no longer archived");
+    // Such as a dashboard or an evaluation started there, by any session or by the user.
+    if ((await onMachine(host, "processesInAuxiliaryWorktree", record.worktreePath)) > 0) {
+      return new CleanupBlocked("in-use", "A running process works in the worktree");
     }
-    await onMachine(host, "removeAuxiliaryWorktree", record.repoRoot, record.worktreePath);
+    return null;
   }
 }

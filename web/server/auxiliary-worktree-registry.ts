@@ -1,6 +1,16 @@
 import { mkdir, open, readFile, rename, unlink } from "node:fs/promises";
 import { dirname } from "node:path";
 import { randomUUID } from "node:crypto";
+import type { AuxiliaryCleanupBlock } from "./auxiliary-worktrees.js";
+
+const CLEANUP_BLOCKS: readonly AuxiliaryCleanupBlock[] = [
+  "in-use",
+  "offline",
+  "changes",
+  "commits",
+  "identity",
+  "error",
+];
 export interface AuxiliaryWorktreeRegistration {
   sessionId: string;
   /** Remote host the checkout lives on, where its checks and removal run; absent for this machine. */
@@ -9,6 +19,8 @@ export interface AuxiliaryWorktreeRegistration {
   repoRoot: string;
   gitDir: string;
   identity: string;
+  /** Token in the checkout's Git admin folder that identifies it; absent on registrations made before markers. */
+  marker?: string;
   branch: string | null;
   /** Set by registrations made when cleanup required a base branch; still protects that branch from retirement. */
   baseBranch?: string;
@@ -16,6 +28,8 @@ export interface AuxiliaryWorktreeRegistration {
   createdAt: number;
   cleanupStatus?: "pending" | "done" | "blocked" | "failed";
   cleanupReason?: string;
+  /** Kind of the last block; absent on blocks recorded before kinds were, which only a leader retries. */
+  cleanupBlock?: AuxiliaryCleanupBlock;
 }
 
 function parseRegistrations(value: unknown): AuxiliaryWorktreeRegistration[] {
@@ -34,7 +48,9 @@ function parseRegistrations(value: unknown): AuxiliaryWorktreeRegistration[] {
       !Number.isFinite(record.createdAt) ||
       (record.cleanupStatus !== undefined &&
         !["pending", "done", "blocked", "failed"].includes(record.cleanupStatus)) ||
-      (record.cleanupReason !== undefined && typeof record.cleanupReason !== "string")
+      (record.cleanupReason !== undefined && typeof record.cleanupReason !== "string") ||
+      (record.marker !== undefined && (typeof record.marker !== "string" || !record.marker)) ||
+      (record.cleanupBlock !== undefined && !CLEANUP_BLOCKS.includes(record.cleanupBlock))
     ) {
       throw new Error("Invalid auxiliary worktree metadata; cleanup refused");
     }

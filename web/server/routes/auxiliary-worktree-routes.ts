@@ -29,6 +29,13 @@ function publicRegistration(
     retention: record.retention,
     cleanupStatus: record.cleanupStatus ?? null,
     cleanupReason: record.cleanupReason ?? null,
+    // Whether cleanup retries this block after later archives, or only a leader's retry clears it.
+    cleanupRetry:
+      record.cleanupStatus !== "blocked"
+        ? null
+        : record.cleanupBlock && ["in-use", "offline"].includes(record.cleanupBlock)
+          ? "automatic"
+          : "leader",
   };
 }
 

@@ -2,8 +2,10 @@ import {
   auxiliaryWorktreeKeepReason,
   canonicalWorktreePath,
   inspectAuxiliaryWorktree,
+  markAuxiliaryWorktree,
+  processesInAuxiliaryWorktree,
   removeAuxiliaryWorktree,
-} from "../auxiliary-worktrees.js";
+} from "../auxiliary-worktree-host.js";
 import { prepareWorktreeSessionArtifacts } from "../cli-launcher-worktree.js";
 import { listDirectories, listFolderEntries } from "../directory-listing.js";
 import { deliverMcpOAuthCallback } from "../mcp-oauth-callback.js";
@@ -63,8 +65,9 @@ const operations = {
   // Auxiliary checkouts a session registered (`takode worktree register`): their checks and removal.
   inspectAuxiliaryWorktree: (path: string) => inspectAuxiliaryWorktree(path),
   canonicalWorktreePath: (path: string) => canonicalWorktreePath(path),
-  auxiliaryWorktreeKeepReason: (...args: Parameters<typeof auxiliaryWorktreeKeepReason>) =>
-    auxiliaryWorktreeKeepReason(...args),
+  markAuxiliaryWorktree: (gitDir: string) => markAuxiliaryWorktree(gitDir),
+  auxiliaryWorktreeKeepReason: (worktreePath: string) => auxiliaryWorktreeKeepReason(worktreePath),
+  processesInAuxiliaryWorktree: (worktreePath: string) => processesInAuxiliaryWorktree(worktreePath),
   removeAuxiliaryWorktree: (repoRoot: string, worktreePath: string) => removeAuxiliaryWorktree(repoRoot, worktreePath),
   // Tracks (`takode track`): the checkout of a track's integration branch on its machine.
   prepareTrackCheckout: (input: Parameters<typeof prepareTrackCheckout>[0]) => prepareTrackCheckout(input),

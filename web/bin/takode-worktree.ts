@@ -8,7 +8,8 @@ Session-associated auxiliary checkout retention; Git branches are preserved.
   register <path> --retention temporary|retained [--host <machine>] [--json]
       Register/update your own auxiliary checkout; registration does not create one.
       Temporary: removed after your session is archived once nothing would be lost (no
-      uncommitted changes, every commit held by a branch, tag or remote; branches stay).
+      uncommitted changes or ignored files other than environments and caches, every commit
+      held by a branch, tag or remote; branches stay) and nothing works in it.
       Retained: never removed by cleanup; for shared, long-running or user-kept checkouts.
       --host names the machine the checkout is on (default: your session's machine), for
       example one made with takode exec; give its absolute path there. Checks and cleanup run there.
@@ -20,7 +21,8 @@ Session-associated auxiliary checkout retention; Git branches are preserved.
       marking checkouts whose path no longer exists (unknown while their machine is offline).
   retry <path> --session <session> [--host <machine>] [--json]
       Leader-only selected retry for an archived session's temporary checkout.
-      Refuses changed identity, shared use, uncommitted changes, commits no ref holds, or Git failure.
+      Refuses changed identity, shared use, running processes, uncommitted changes, ignored files
+      other than environments and caches, commits no ref holds, or Git failure.
 `;
 
 interface Registration {
@@ -32,6 +34,7 @@ interface Registration {
   retention: "temporary" | "retained";
   cleanupStatus: string | null;
   cleanupReason: string | null;
+  cleanupRetry?: "automatic" | "leader" | null;
 }
 
 function print(record: Registration): void {
@@ -43,6 +46,8 @@ function print(record: Registration): void {
     console.log("  path no longer exists (unregister it, or archive cleanup drops it)");
   if (record.pathState === "unknown") console.log("  path not checked: its machine is offline");
   if (record.cleanupReason) console.log(`  reason=${formatInlineText(record.cleanupReason)}`);
+  if (record.cleanupRetry === "automatic") console.log("  cleanup tries again after later archives");
+  if (record.cleanupRetry === "leader") console.log("  only a leader's takode worktree retry removes it");
 }
 
 export async function handleWorktree(base: string, args: string[]): Promise<void> {
