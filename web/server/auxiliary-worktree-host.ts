@@ -8,6 +8,11 @@ import { join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 
 async function git(cwd: string, ...args: string[]): Promise<string> {
+  return gitWithBuffer(16 * 1024 * 1024, cwd, ...args);
+}
+
+/** `git` with room for `maxBuffer` bytes of output, for listings of every file in a large repository. */
+async function gitWithBuffer(maxBuffer: number, cwd: string, ...args: string[]): Promise<string> {
   const { execFile } = await import("node:child_process");
   const exec = promisify(execFile);
   const env = { ...process.env };
@@ -22,7 +27,7 @@ async function git(cwd: string, ...args: string[]): Promise<string> {
   // Paths/refs are argv, never shell programs; Git failure is a cleanup veto.
   const { stdout } = await exec("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-C", cwd, ...args], {
     timeout: 30_000,
-    maxBuffer: 16 * 1024 * 1024,
+    maxBuffer,
     env,
   });
   return stdout.trim();
@@ -122,8 +127,58 @@ const REBUILDABLE_IGNORED = new Set([
   ".DS_Store",
 ]);
 
-function rebuildable(path: string): boolean {
-  return path.split("/").some((part) => REBUILDABLE_IGNORED.has(part) || part.endsWith(".egg-info"));
+/** Compiled extensions and object files, which a build or install produces. */
+const COMPILED = /\.(so|pyd|o)$/;
+
+/**
+ * Whether an ignored path (relative to the checkout) holds only what a build or install recreates:
+ * a known environment or cache folder, a compiled extension, C or C++ that Cython generates from a
+ * sibling `.pyx`, or a match for one of the repository's own patterns.
+ */
+async function rebuildable(worktreePath: string, path: string, repoPatterns: RegExp[]): Promise<boolean> {
+  if (path.split("/").some((part) => REBUILDABLE_IGNORED.has(part) || part.endsWith(".egg-info"))) return true;
+  if (COMPILED.test(path)) return true;
+  const cython = /^(.*)\.(c|cpp)$/.exec(path);
+  if (cython && (await stat(join(worktreePath, `${cython[1]}.pyx`)).catch(() => null))) return true;
+  return repoPatterns.some((pattern) => pattern.test(path));
+}
+
+/**
+ * A repository's own rebuildable ignored files, such as generated sources, as globs relative to the
+ * checkout root (`*`, `?`, and `**` for any folders), set with
+ * `git config --add takode.rebuildableIgnored <glob>`. A glob naming a folder covers what is inside.
+ */
+async function repoRebuildablePatterns(worktreePath: string): Promise<RegExp[]> {
+  let configured: string;
+  try {
+    configured = await git(worktreePath, "config", "--get-all", "takode.rebuildableIgnored");
+  } catch (error) {
+    // Exit status 1 means the key is not set.
+    if ((error as { code?: number }).code === 1) return [];
+    throw error;
+  }
+  return configured
+    .split("\n")
+    .map((glob) => glob.trim())
+    .filter(Boolean)
+    .map(globRegExp);
+}
+
+function globRegExp(glob: string): RegExp {
+  let source = "";
+  for (let i = 0; i < glob.length; i++) {
+    const char = glob[i];
+    if (char === "*" && glob[i + 1] === "*") {
+      i++;
+      if (glob[i + 1] === "/") {
+        i++;
+        source += "(?:.*/)?";
+      } else source += ".*";
+    } else if (char === "*") source += "[^/]*";
+    else if (char === "?") source += "[^/]";
+    else source += char.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+  }
+  return new RegExp(`^${source}(?:/.*)?$`);
 }
 
 /** What a removal would lose, so it must not happen without someone deciding: uncommitted work or unheld commits. */
@@ -151,13 +206,25 @@ export async function auxiliaryWorktreeKeepReason(worktreePath: string): Promise
   )
     .split("\n")
     .filter((line) => line.startsWith("!! "))
-    .map((line) => line.slice(3).replace(/\/$/, ""))
-    .filter((path) => !rebuildable(path));
-  if (ignored.length > 0) {
-    const shown = ignored.slice(0, 3).join(", ");
+    .map((line) => line.slice(3));
+  const repoPatterns = ignored.length > 0 ? await repoRebuildablePatterns(worktreePath) : [];
+  const kept: string[] = [];
+  for (const entry of ignored) {
+    const path = entry.replace(/\/$/, "");
+    if (await rebuildable(worktreePath, path, repoPatterns)) continue;
+    // A folder not rebuildable as a whole may still hold only rebuildable files.
+    const files = entry.endsWith("/") ? await ignoredFilesIn(worktreePath, path) : null;
+    if (!files) {
+      kept.push(path);
+      continue;
+    }
+    for (const file of files) if (!(await rebuildable(worktreePath, file, repoPatterns))) kept.push(file);
+  }
+  if (kept.length > 0) {
+    const shown = kept.slice(0, 3).join(", ");
     return {
       kind: "changes",
-      reason: `Worktree has ignored files that are not rebuildable: ${shown}${ignored.length > 3 ? ` and ${ignored.length - 3} more` : ""}`,
+      reason: `Worktree has ignored files that are not rebuildable: ${shown}${kept.length > 3 ? ` and ${kept.length - 3} more` : ""}`,
     };
   }
   const unheld = await git(worktreePath, "rev-list", "--count", "HEAD", "--not", "--branches", "--tags", "--remotes");
@@ -166,10 +233,31 @@ export async function auxiliaryWorktreeKeepReason(worktreePath: string): Promise
     : { kind: "commits", reason: "Worktree has commits that no branch, tag or remote holds" };
 }
 
+/** The ignored files inside an ignored folder, or null when there are too many to list. */
+async function ignoredFilesIn(worktreePath: string, folder: string): Promise<string[] | null> {
+  try {
+    const listed = await git(
+      worktreePath,
+      "ls-files",
+      "-z",
+      "--others",
+      "--ignored",
+      "--exclude-standard",
+      "--",
+      `${folder}/`,
+    );
+    return listed.split("\0").filter(Boolean);
+  } catch (error) {
+    if ((error as { code?: string }).code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") return null;
+    throw error;
+  }
+}
+
 /** Whether a file Git was told not to look at (skip-worktree, assume-unchanged) differs from the index. */
 async function hasHiddenChanges(worktreePath: string): Promise<boolean> {
   // `ls-files -v` tags skip-worktree files "S" and assume-unchanged ones with a lowercase letter.
-  const hidden = (await git(worktreePath, "ls-files", "-v", "-z"))
+  // This lists every tracked file: tens of megabytes in a large repository.
+  const hidden = (await gitWithBuffer(512 * 1024 * 1024, worktreePath, "ls-files", "-v", "-z"))
     .split("\0")
     .filter((entry) => entry.startsWith("S ") || /^[a-z] /.test(entry))
     .map((entry) => entry.slice(2));
