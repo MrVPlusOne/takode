@@ -415,7 +415,10 @@ describe("SidebarThreadsMode in the assistant order", () => {
     ).toEqual(["Your turn", "To read", "Other"]);
     // The Scribe's step is q-2's second line; a done quest that is the user's move doesn't look idle.
     expect(within(rows[0]!).getByTestId("threads-mode-line").textContent).toBe("Reply to Feng");
-    expect(within(rows[0]!).getByTestId("threads-mode-step-mark")).toBeTruthy();
+    // A quick step someone waits on is a reply: its icon says so in the arrow's place, and the row's
+    // menu says what the icon means (a phone has no hover).
+    expect(within(rows[0]!).getByTestId("threads-mode-step-kind").dataset.kind).toBe("reply");
+    expect(within(rows[0]!).queryByTestId("threads-mode-step-mark")).toBeNull();
     expect(rows[0]!.dataset.uiKind).toBe("blocked:idle");
     // Each row says why it is where it is: someone waits on q-2's reply; q-4 is still being sorted;
     // the FYI says so.

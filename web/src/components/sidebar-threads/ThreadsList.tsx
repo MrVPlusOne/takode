@@ -24,6 +24,7 @@ import { resolveSessionNavigation } from "../../utils/session-navigation-resolve
 import { handleOpenInSideClick, openInSideOnScreen } from "../../utils/side-column.js";
 import { ALL_THREADS_KEY, MAIN_THREAD_KEY, normalizeThreadKey } from "../../utils/thread-projection.js";
 import { yourMoveMenuItems } from "../../utils/your-move.js";
+import { StepKindIcon, stepKindOf, stepKindText, type StepKind } from "./StepKind.js";
 import { attentionReason, laterChoices, type AttentionReason } from "../AttentionAssistantParts.js";
 import { ContextMenu, type ContextMenuItem } from "../ContextMenu.js";
 import { LeaderProfilePortraitImage } from "../LeaderProfilePortraitButton.js";
@@ -244,6 +245,7 @@ export function ThreadsList({
         {...(home ? { look: "home" as const } : {})}
         line={row.session ? undefined : lineOf(row.leader.leader.id, row.threadKey)}
         step={entry.place?.label && lane !== "fyi" ? entry.place.label.step : undefined}
+        {...(lane !== "fyi" && stepKindOf(entry.place?.label) ? { kind: stepKindOf(entry.place?.label)! } : {})}
         {...(entry.place ? { reason: laterPlanReason(entry) ?? attentionReason(entry.place) } : {})}
         {...(entry.place?.ref && lane && ORDER_SECTION_OF[lane] !== "else"
           ? {
@@ -281,6 +283,7 @@ export function ThreadsList({
           row={hoveredRow}
           line={lineOf(hoveredRow.leader.leader.id, hoveredRow.threadKey)}
           step={hoveredEntry?.place?.label?.step}
+          {...(stepKindOf(hoveredEntry?.place?.label) ? { kind: stepKindOf(hoveredEntry?.place?.label)! } : {})}
           anchorRect={hoverCard.hovered!.rect}
           onMouseEnter={hoverCard.keep}
           onMouseLeave={hoverCard.close}
@@ -293,7 +296,10 @@ export function ThreadsList({
           items={
             menu.later
               ? [...laterGoAheadItems(menu.entry), ...laterChoices(menu.entry.place)]
-              : rowMenuItems(menu.entry, () => leave(() => openListed(menu.entry, openAttentionItem)))
+              : [
+                  ...kindMenuLine(menu.entry),
+                  ...rowMenuItems(menu.entry, () => leave(() => openListed(menu.entry, openAttentionItem))),
+                ]
           }
           onClose={() => setMenu(null)}
         />
@@ -401,6 +407,17 @@ function ListHeader({ end }: { end: ReactNode }) {
       {end}
     </div>
   );
+}
+
+/**
+ * On a phone the step's icon has no hover: the row's menu (a long press) says what it means first, as
+ * a line that does nothing.
+ */
+function kindMenuLine(entry: ThreadListEntry<ThreadRow>): ContextMenuItem[] {
+  const kind = entry.lane !== "fyi" ? stepKindOf(entry.place?.label) : undefined;
+  return kind
+    ? [{ label: stepKindText(kind), onClick: () => {}, disabled: true, testId: "threads-mode-kind-line" }]
+    : [];
 }
 
 /** Opens a row from its menu: at what waits there, else the thread. */
@@ -613,6 +630,7 @@ export function ThreadRowButton({
   look = "panel",
   line,
   step,
+  kind,
   reason,
   onLater,
   laterShown = false,
@@ -638,6 +656,8 @@ export function ThreadRowButton({
   line?: ThreadNews;
   /** In the assistant order, the assistant's next step for the user: the second line, in the news line's place. */
   step?: string;
+  /** What kind of step it is (a result to glance at, a reply, an errand, a read): its icon replaces the arrow. */
+  kind?: StepKind;
   /** In the assistant order, why the row sits where it is ("Paused", "Reply owed", "FYI"), before the step. */
   reason?: AttentionReason;
   /**
@@ -735,7 +755,15 @@ export function ThreadRowButton({
           words get the row's width (Jiayi, Nov 3). */}
       <div className={`mt-0.5 flex min-w-0 items-center gap-2 text-cc-muted ${home ? "text-[12.5px]" : "text-[11px]"}`}>
         <span className={`flex shrink-0 ${home ? "w-4" : "w-5 justify-center"}`}>
-          {step ? <StepMarker /> : line && <UpdateMarker waiting={line.waiting} />}
+          {step ? (
+            kind ? (
+              <StepKindIcon kind={kind} />
+            ) : (
+              <StepMarker />
+            )
+          ) : (
+            line && <UpdateMarker waiting={line.waiting} />
+          )}
         </span>
         {reason && <ReasonPill reason={reason} />}
         <span className={`min-w-0 flex-1 truncate ${step ? "text-cc-fg/80" : ""}`} data-testid="threads-mode-line">

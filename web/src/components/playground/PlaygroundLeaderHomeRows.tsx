@@ -2,9 +2,9 @@
  * A leader's Home list as the Playground shows it: the Threads list's rows in Home's look (the quest
  * number before the title, larger words, on wide screens the phase, worker and time), in the
  * assistant order's three sections (the first section's name sharing its line with Recent | By
- * topic), each row's reason pill (a step only possible later says "from <time>") and its Later
- * button (in plain sight on a row the user opened and left, on hover otherwise), at phone and
- * desktop widths.
+ * topic), each row's step kind icon (look, reply, errand, read), its reason pill (a step only
+ * possible later says "from <time>") and its Later button (in plain sight on a row the user opened
+ * and left, on hover otherwise), at phone and desktop widths.
  */
 import type { LeaderThreadTabsProjectionTab } from "../../../shared/leader-thread-tabs-projection.js";
 import { LEADER_PROFILE_PORTRAITS } from "../../../shared/leader-profile-portraits.js";
@@ -14,6 +14,7 @@ import type { AttentionReason } from "../AttentionAssistantParts.js";
 import type { ThreadRow } from "../sidebar-threads/SidebarThreadsMode.js";
 import { HOME_LIST_CLASS, LaneLabel, ThreadRowButton, WaitingEndLine } from "../sidebar-threads/ThreadsList.js";
 import type { ThreadNews } from "../ThreadUpdate.js";
+import type { StepKind } from "../sidebar-threads/StepKind.js";
 
 const NOW = Date.now();
 const MINUTE = 60_000;
@@ -46,6 +47,8 @@ interface PreviewRow {
   row: ThreadRow;
   lane?: AttentionLane;
   step?: string;
+  /** The step's kind, shown as its icon. */
+  kind?: StepKind;
   line?: ThreadNews;
   waiting?: boolean;
   reason?: AttentionReason;
@@ -89,6 +92,7 @@ const ROWS: PreviewRow[] = [
     lane: "blocked",
     waiting: true,
     step: "Pick a threshold so the paused eval can continue",
+    kind: "reply",
     reason: { text: "Paused", tone: "blocked" },
     later: "shown",
   },
@@ -102,6 +106,7 @@ const ROWS: PreviewRow[] = [
     lane: "step",
     waiting: true,
     step: "Read what the reminder now says, then try filing a side quest",
+    kind: "read",
     later: "hover",
   },
   {
@@ -109,6 +114,7 @@ const ROWS: PreviewRow[] = [
     lane: "read",
     waiting: true,
     step: "Restart, then check on the iPhone that long transcripts no longer flicker",
+    kind: "look",
     later: "hover",
   },
   {
@@ -116,6 +122,7 @@ const ROWS: PreviewRow[] = [
     lane: "scheduled",
     waiting: true,
     step: "Leave the laptop open, plugged in and online",
+    kind: "errand",
     reason: { text: "from Tue 8 PM", tone: "quiet" },
   },
   {
@@ -123,6 +130,7 @@ const ROWS: PreviewRow[] = [
     lane: "later",
     waiting: true,
     step: "Skim the weekly quota numbers",
+    kind: "look",
     reason: { text: "Later", tone: "quiet" },
   },
   {
@@ -177,6 +185,7 @@ export function LeaderHomeRowsPreview({ width }: { width: number }) {
               waiting={!!preview.waiting}
               {...(preview.lane ? { lane: preview.lane } : {})}
               {...(preview.step ? { step: preview.step } : {})}
+              {...(preview.kind ? { kind: preview.kind } : {})}
               {...(preview.line ? { line: preview.line } : {})}
               {...(preview.reason ? { reason: preview.reason } : {})}
               {...(preview.later ? { onLater: () => {}, laterShown: preview.later === "shown" } : {})}

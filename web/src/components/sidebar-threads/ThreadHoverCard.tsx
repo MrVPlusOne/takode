@@ -1,3 +1,4 @@
+import { STEP_KIND, type StepKind } from "./StepKind.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "../conversation-portal.js";
 import { getQuestJourneyPhase, getQuestJourneyPresentation } from "../../../shared/quest-journey.js";
@@ -23,6 +24,7 @@ export function ThreadHoverCard({
   row,
   line,
   step,
+  kind,
   anchorRect,
   onMouseEnter,
   onMouseLeave,
@@ -32,6 +34,8 @@ export function ThreadHoverCard({
   line?: ThreadNews;
   /** In the assistant order, the assistant's next step for the user, in full. */
   step?: string;
+  /** What kind of step it is: its name heads the step instead of "Next step". */
+  kind?: StepKind;
   anchorRect: DOMRect;
   onMouseEnter: () => void;
   onMouseLeave: () => void;
@@ -108,7 +112,9 @@ export function ThreadHoverCard({
 
         {step && (
           <div className="border-t border-cc-border/50 px-4 py-2" data-testid="thread-hover-step">
-            <span className="text-[10px] uppercase tracking-wider text-cc-muted/70">Next step</span>
+            <span className="text-[10px] uppercase tracking-wider text-cc-muted/70">
+              {kind ? `Next step · ${STEP_KIND[kind].name}` : "Next step"}
+            </span>
             <p className="mt-0.5 break-words text-[12px] leading-relaxed text-cc-fg">{step}</p>
           </div>
         )}

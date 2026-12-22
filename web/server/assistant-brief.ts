@@ -283,7 +283,11 @@ date and time (\`2026-12-18 17:00\`, the user's local time); never invent one.
 **Step** is the smallest thing they can honestly do next, as you would say it to them, in under 90
 characters, in the language they write in. It is not always "answer the question": if they said
 they have not read the reports, the step is "Read the overview before choosing". When a later result
-makes an old question easier, label it again with the new step.
+makes an old question easier, label it again with the new step. The row shows the kind of step as an
+icon from your effort and waits (a result to glance at, a quick reply, an errand, a read), so never
+start the step with that kind in words ("看一眼就行：", "看一眼；", "已读即可：", "无需操作；", "回一句：",
+"Just look:", "Nothing to do:"): start with what is specific to this item ("误报'被打断'已修好", not "看一眼就行：误报
+'被打断'已修好").
 
 Label again when the message asks, for the reason it gives: the user put an item off twice (follow
 their choice and learn from it; their step may be the wrong one), its time has passed, a new result
