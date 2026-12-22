@@ -26,8 +26,8 @@ export const COUNCIL_HELP = `Usage: takode council <start|list|show|answer|ask|c
 An AI council asks one question to the model of every installed backend (Claude, Codex,
 Antigravity): each answers alone, then reads the others and writes a final answer, and one merges
 the finals. Takode moves the rounds on by itself and wakes you once, with the merged answer. Members
-are read-only and use no worker slots. The ai-council skill says when to call one, how to write the
-brief and how to check the result.
+think and report, change nothing, and use no worker slots. The ai-council skill says when to call
+one, how to write the brief and how to check the result.
 
   start --title "<short title>" --brief <file|-> --thread <q-N|t-N> [--members claude,codex]
         [--cwd <dir>] [--json]

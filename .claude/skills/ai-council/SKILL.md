@@ -22,7 +22,7 @@ Every member gets the same brief. Keep it short: it says what is asked and where
 - **The language** the user should get the answer in.
 - **No leaning of your own.** Leave out the option you favor. The conversation may show your earlier views; members treat them as one opinion to test.
 
-Members already know that they stay read-only, work independently and say what they checked, so the brief need not repeat it.
+Members already know that their job is to think and report without changing files or acting outside, that they work independently and say what they checked, so the brief need not repeat it.
 
 ## Call it
 

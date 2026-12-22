@@ -86,6 +86,7 @@ describe("buildCompanionInstructions", () => {
       "## Responding to Leaders",
       "## Porting Changes",
       "## Link Syntax",
+      "## Working Ahead",
     ]) {
       expect(item).not.toContain(heading);
       expect(worker).toContain(heading);
