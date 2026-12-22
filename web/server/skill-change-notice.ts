@@ -258,7 +258,8 @@ function addVersion(versions: readonly SkillVersion[], text: string, now: number
   return [...versions, { hash, since: now, text }];
 }
 
-function skillsLoadedByToolUse(toolName: string, input: Record<string, unknown> | undefined): string[] {
+/** The skills a tool call opens: the Skill tool, or a read or shell command naming their `SKILL.md`. */
+export function skillsLoadedByToolUse(toolName: string, input: Record<string, unknown> | undefined): string[] {
   if (toolName === "Skill" && typeof input?.skill === "string") return [input.skill];
   const names: string[] = [];
   for (const field of [input?.file_path, input?.command]) {

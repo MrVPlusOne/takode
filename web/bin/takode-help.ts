@@ -191,7 +191,7 @@ Options:
                     new result and a report) }] }] }
 `;
 
-const INFO_HELP = `Usage: takode info <session> [--json] [--details | --include <fields>]
+const INFO_HELP = `Usage: takode info <session> [--json] [--details | --include <fields>] [--instructions [<section>|all]]
 
 Show detailed metadata for a session, including backend, git, quest, and timer state.
 
@@ -201,6 +201,9 @@ Options:
   --include <fields>  With --json, include opt-in bulky fields:
                       injectedSystemPrompt, taskHistory, tools, mcpServers, keywords,
                       codexPendingDeliveryDetails, codexContextWindowDiagnostics
+  --instructions [<section>|all]
+                      What Takode told the session: an outline, one section, or everything,
+                      with the skills and phase briefs it opened
 `;
 
 const LEADER_CONTEXT_RESUME_HELP = `Usage: takode leader-context-resume <session> [--json]

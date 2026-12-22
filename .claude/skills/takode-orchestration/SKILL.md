@@ -168,7 +168,7 @@ Show detailed session metadata: identity, backend, working directory, git state,
 ```bash
 takode info 1
 takode info 1 --json
-takode info 1 --json --include injectedSystemPrompt
+takode info 1 --instructions            # what Takode told it: outline; add part of a heading for one section
 ```
 
 Human-readable output shows a structured overview with sections for identity (UUID, CLI session ID, PID), backend (type, model, version, permissions), working directory, git state (branch, ahead/behind, diff stats), roles, quest claim, metrics (turns, cost, context usage), MCP servers, and timestamps.

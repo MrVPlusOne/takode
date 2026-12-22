@@ -66,6 +66,7 @@ import { registerSessionPauseRoutes } from "./session-pause-routes.js";
 import { registerSessionLeaderProfileRoute } from "./session-leader-profile-route.js";
 import { registerLeaderProfileAnimalsOfferRoutes } from "./leader-profile-animals-offer-route.js";
 import { registerSessionReplacementRoutes } from "./session-replacement-routes.js";
+import { registerSessionInjectedInstructionsRoute } from "./session-injected-instructions-route.js";
 import { registerSessionNotificationContextRoute } from "./session-notification-context.js";
 import { registerSessionImageRoutes } from "./session-image-routes.js";
 import { registerSessionDirectoryRoutes } from "./session-directory-routes.js";
@@ -1324,14 +1325,7 @@ export function createSessionsRoutes(ctx: RouteContext) {
   });
   registerSessionNotificationContextRoute(api, { resolveId, wsBridge });
 
-  // Dedicated endpoint for the injected system prompt (fetched on-demand by Session Info panel)
-  api.get("/sessions/:id/system-prompt", (c) => {
-    const id = resolveId(c.req.param("id"));
-    if (!id) return c.json({ error: "Session not found" }, 404);
-    const session = launcher.getSession(id);
-    if (!session) return c.json({ error: "Session not found" }, 404);
-    return c.json({ prompt: session.injectedSystemPrompt ?? null });
-  });
+  registerSessionInjectedInstructionsRoute(api, { resolveId, launcher, wsBridge });
   api.patch("/sessions/:id/name", async (c) => {
     const id = resolveId(c.req.param("id"));
     if (!id) return c.json({ error: "Session not found" }, 404);

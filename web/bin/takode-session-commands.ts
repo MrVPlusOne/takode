@@ -1,3 +1,4 @@
+import { printSessionInstructions } from "./takode-info-instructions.js";
 import type { HerdSessionsResponse } from "../shared/herd-types.ts";
 import {
   renderLeaderContextResumeText,
@@ -28,7 +29,7 @@ import {
   type TakodeSessionInfo,
 } from "./takode-core.js";
 
-const INFO_USAGE = `Usage: takode info <session> [--json] [--details | --include <fields>]
+const INFO_USAGE = `Usage: takode info <session> [--json] [--details | --include <fields>] [--instructions [<section>|all]]
 
 Show detailed metadata for a session.
 
@@ -38,9 +39,12 @@ Options:
   --include <fields>  With --json, include opt-in bulky fields.
                       Supported: injectedSystemPrompt, taskHistory, tools, mcpServers, keywords,
                       codexPendingDeliveryDetails, codexContextWindowDiagnostics
+  --instructions [<section>|all]
+                      What Takode told the session: an outline, one section, or everything,
+                      with the skills and phase briefs it opened
 `;
 
-const INFO_ALLOWED_FLAGS = new Set(["json", "details", "include"]);
+const INFO_ALLOWED_FLAGS = new Set(["json", "details", "include", "instructions"]);
 
 function printCodexReasoningAuthority(data: TakodeSessionInfo): void {
   const requested = data.codexReasoningEffort?.trim() || "default";
@@ -478,6 +482,9 @@ export async function handleInfo(base: string, args: string[]): Promise<void> {
 
   const flags = parseFlags(args.slice(1));
   assertKnownFlags(flags, INFO_ALLOWED_FLAGS, INFO_USAGE);
+  if (flags.instructions !== undefined) {
+    return printSessionInstructions(base, sessionRef, flags.instructions === false ? true : flags.instructions);
+  }
   const jsonMode = flags.json === true;
   const jsonOptions = resolveSessionInfoJsonOptions(flags, { jsonMode });
   const data = await fetchSessionInfo(base, sessionRef, { auth: "optional" });
