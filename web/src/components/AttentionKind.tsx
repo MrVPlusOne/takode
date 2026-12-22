@@ -79,7 +79,7 @@ export function YourTurnIcon({ className = "h-3.5 w-3.5" }: { className?: string
 
 /**
  * A row's quiet "↩ Your turn · note" line: the thread is also the user's turn, named as the list and
- * the thread's chip name it (`YourTurnFace`). The attention lists put it under the row that already
+ * the thread's message box name it (`YourTurnFace`). The attention lists put it under the row that already
  * stands for the thread, and a leader's thread group lists under the thread's row.
  */
 export function YourTurnLine({ face, testId }: { face: Pick<YourTurnFace, "name" | "text">; testId: string }) {

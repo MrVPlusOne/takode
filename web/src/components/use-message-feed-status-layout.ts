@@ -2,9 +2,9 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type MutableRe
 import { useStore } from "../store.js";
 import { flushSync } from "react-dom";
 import { selectThreadStatus } from "../utils/thread-status-store.js";
-import { isAllThreadsKey, normalizeThreadKey } from "../utils/thread-projection.js";
-import { useThreadYourTurn } from "../utils/your-turn.js";
-import { visibleCurrentThreadStatuses, type FeedYourTurn } from "./MessageFeedThreadStatus.js";
+import { normalizeThreadKey } from "../utils/thread-projection.js";
+import { useShownYourTurn } from "../utils/your-turn.js";
+import { visibleCurrentThreadStatuses } from "./MessageFeedThreadStatus.js";
 import type { MessageFeedEndSlackProps } from "./MessageFeedEndSlack.js";
 import { useComposerScrollSpace } from "./ComposerFeedLayout.js";
 import { useWaitingWorkerPreviewTarget } from "./WaitingWorkerPreview.js";
@@ -39,34 +39,27 @@ export function useMessageFeedStatusLayout(sessionId: string, currentThreadKey: 
     () => visibleCurrentThreadStatuses(currentThreadStatus, normalizedThreadKey),
     [currentThreadStatus, normalizedThreadKey],
   );
-  // The thread's Your turn mark sits with its status, unless the thread is waiting on work: the
-  // user's step comes after the leader's result, so it shows on a Ready thread or one without status.
-  const yourTurnMark = useThreadYourTurn(sessionId, normalizedThreadKey);
-  const yourTurn = useMemo<FeedYourTurn | null>(
-    () =>
-      yourTurnMark && !isAllThreadsKey(normalizedThreadKey) && currentThreadStatus?.kind !== "waiting"
-        ? { sessionId, threadKey: normalizedThreadKey, mark: yourTurnMark }
-        : null,
-    [yourTurnMark, normalizedThreadKey, currentThreadStatus?.kind, sessionId],
+  // Your turn is a Ready thread's next step, so while it shows at the message box it stands in for the Ready chip.
+  const isYourTurn = useShownYourTurn(sessionId, normalizedThreadKey) !== null;
+  const footerThreadStatuses = useMemo(
+    () => (isYourTurn ? visibleThreadStatuses.filter((status) => status.kind !== "ready") : visibleThreadStatuses),
+    [isYourTurn, visibleThreadStatuses],
   );
   // The waiting worker's preview lives in the same feed footer as the thread status.
   const workerPreviewTarget = useWaitingWorkerPreviewTarget(sessionId, normalizedThreadKey, visibleThreadStatuses);
   const visibleThreadStatusContentSignature = useMemo(
     () =>
       [
-        ...visibleThreadStatuses.map((status) =>
+        ...footerThreadStatuses.map((status) =>
           [status.threadKey, status.kind, status.label, status.summary, status.messageId, status.updatedAt].join(
             "\u0001",
           ),
         ),
-        yourTurn
-          ? `your-turn\u0001${yourTurn.mark.messageId ?? yourTurn.mark.messageIdHash}\u0001${yourTurn.mark.note}\u0001${yourTurn.mark.snoozedUntil ?? ""}\u0001${yourTurn.mark.looksDone ?? ""}`
-          : "",
         workerPreviewTarget
           ? `worker-preview\u0001${workerPreviewTarget.sessions.map((session) => session.sessionId).join(",")}\u0001${workerPreviewTarget.waitingOnQuests.join(",")}\u0001${workerPreviewTarget.showActivity}`
           : "",
       ].join("\u0002"),
-    [visibleThreadStatuses, yourTurn, workerPreviewTarget],
+    [footerThreadStatuses, workerPreviewTarget],
   );
   const [floatingStatusHeight, setFloatingStatusHeight] = useState(0);
   const [floatingStatusRunwayHeight, setFloatingStatusRunwayHeight] = useState(0);
@@ -90,7 +83,7 @@ export function useMessageFeedStatusLayout(sessionId: string, currentThreadKey: 
   const threadStatusVisibilityRef = useRef<ReadonlyMap<string, ThreadStatusVisibility>>(new Map());
   const activeThreadStatusScopeRef = useRef<string | null>(null);
   const [, setThreadStatusMeasurementRevision] = useState(0);
-  const threadStatusVisible = visibleThreadStatuses.length > 0 || yourTurn !== null || workerPreviewTarget !== null;
+  const threadStatusVisible = footerThreadStatuses.length > 0 || workerPreviewTarget !== null;
   const previousVisibility = threadStatusVisibilityRef.current.get(statusScope);
   const appearanceEpoch =
     threadStatusVisible && (previousVisibility?.visible !== true || activeThreadStatusScopeRef.current !== statusScope)
@@ -196,10 +189,10 @@ export function useMessageFeedStatusLayout(sessionId: string, currentThreadKey: 
     setFloatingStatusRunwayHeight,
     handleThreadStatusLayoutContributionChange,
     visibleThreadStatuses,
+    footerThreadStatuses,
     workerPreviewTarget,
     visibleThreadStatusSignature,
     threadStatusLayoutKey,
-    yourTurn,
   };
 }
 

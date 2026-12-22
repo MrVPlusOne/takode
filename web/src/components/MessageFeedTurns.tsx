@@ -45,7 +45,7 @@ import {
 } from "./ReadyThreadResponseRows.js";
 import { getTurnSummaryDurationMs } from "./message-feed-turn-duration.js";
 import { InlineMessageTimingVisibilityContext } from "./MessageTimestamp.js";
-import { TurnThreadStatusFooter, type FeedYourTurn } from "./MessageFeedThreadStatus.js";
+import { TurnThreadStatusFooter } from "./MessageFeedThreadStatus.js";
 import type { WaitingWorkerTarget } from "./WaitingWorkerPreview.js";
 import type { QuestLinkSurface } from "./quest-link-surface.js";
 import { QuestCompletionSummaryCard } from "./QuestCompletionSummaryCard.js";
@@ -418,7 +418,7 @@ export const TurnEntries = memo(function TurnEntries({
   threadResponsePresentation,
   needsInputAnchorMessageIds,
   visibleThreadStatuses,
-  yourTurn = null,
+  footerThreadStatuses = visibleThreadStatuses,
   workerPreviewTarget = null,
   onThreadStatusLayoutContributionChange,
   hasOlderSections = false,
@@ -446,8 +446,8 @@ export const TurnEntries = memo(function TurnEntries({
   threadResponsePresentation?: ThreadResponsePresentation | null;
   needsInputAnchorMessageIds: ReadonlySet<string>;
   visibleThreadStatuses: LeaderThreadStatus[];
-  /** The thread's open Your turn mark, shown with its status. */
-  yourTurn?: FeedYourTurn | null;
+  /** The statuses its footer shows: without Ready while the thread is the user's move. */
+  footerThreadStatuses?: LeaderThreadStatus[];
   /** Worker the thread waits on; its live preview renders under the status footer. */
   workerPreviewTarget?: WaitingWorkerTarget | null;
   onThreadStatusLayoutContributionChange?: (height: number) => void;
@@ -496,7 +496,7 @@ export const TurnEntries = memo(function TurnEntries({
     return hosts;
   }, [threadQuestId, completedAt, roundChangesSlots, hasOlderSections, hasNewerSections, turns]);
   const readyThreadResponsePresentation = readyResponsePresentation(threadResponsePresentation, visibleThreadStatuses);
-  const hasThreadStatusFooter = visibleThreadStatuses.length > 0 || yourTurn !== null || workerPreviewTarget !== null;
+  const hasThreadStatusFooter = footerThreadStatuses.length > 0 || workerPreviewTarget !== null;
   const threadStatusFooterTurnId = useMemo(
     () => (hasThreadStatusFooter ? latestStatusHostTurnId(sections) : null),
     [sections, hasThreadStatusFooter],
@@ -637,8 +637,7 @@ export const TurnEntries = memo(function TurnEntries({
                 {endingCards}
                 {showThreadStatusFooter && (
                   <TurnThreadStatusFooter
-                    statuses={visibleThreadStatuses}
-                    yourTurn={yourTurn}
+                    statuses={footerThreadStatuses}
                     workerPreviewTarget={workerPreviewTarget}
                     currentThreadKey={currentThreadKey}
                     onSelectThread={onSelectThread}

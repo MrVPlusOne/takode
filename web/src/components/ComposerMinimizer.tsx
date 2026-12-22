@@ -85,6 +85,8 @@ export function ComposerMinimizer({
         }}
         onFocusCapture={(event) => {
           insideFocusEvent.current = event.nativeEvent;
+          // Answering a question in the box's top line writes no message, so the box keeps its size.
+          if ((event.target as HTMLElement).closest("[data-composer-top-line]")) return;
           onExpandedChange(true);
         }}
         onKeyDown={(event) => {

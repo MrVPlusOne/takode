@@ -16,8 +16,8 @@ import { SidebarTitleRow } from "../SidebarTitleRow.js";
 import { SidebarGlobalSearch } from "../SidebarGlobalSearch.js";
 import { Card, PlaygroundSectionGroup, Section } from "./shared.js";
 import { YourTurnNoteHeader } from "../YourTurnRows.js";
-import { TurnThreadStatusFooter } from "../MessageFeedThreadStatus.js";
-import type { LeaderThreadStatus } from "../../../shared/thread-status-marker.js";
+import { ComposerYourTurn } from "../ComposerYourTurn.js";
+import { PlaygroundComposerQuestions, PlaygroundMessageBox } from "./PlaygroundComposerTopLine.js";
 import { plainYourTurnFace } from "../../utils/attention-state.js";
 import type { YourTurnItem } from "../../utils/your-turn.js";
 import type { AttentionTriage } from "../../../shared/attention-triage.js";
@@ -150,23 +150,18 @@ const YOUR_TURN = {
   snoozed: [yourTurn("q-2415", "Pick which restart guard to keep", 20, 16)],
 };
 
+const YOUR_TURN_LINES = [
+  // As with the Assistant Order setting on: Not now beside Dismiss.
+  { threadKey: "q-3518", mark: YOUR_TURN.shown[0]!, standingPreview: { inLater: false, lookedAt: true } },
+  { threadKey: "q-3490", mark: YOUR_TURN.shown[1]! },
+  { threadKey: "q-2415", mark: YOUR_TURN.snoozed[0]! },
+];
+
 /**
  * A realistic cross-session queue: questions, an answer the leader marked urgent, a reminder that
  * came due, unread answers by thread (Main and two quests), a watched quest's result, and two
  * threads that are the user's turn.
  */
-function readyStatus(threadKey: string, summary: string): LeaderThreadStatus {
-  return {
-    kind: "ready",
-    label: "Thread Ready",
-    threadKey,
-    questId: threadKey,
-    summary,
-    messageId: `mock-ready-${threadKey}`,
-    timestamp: NOW,
-    updatedAt: NOW,
-  };
-}
 const QUEUE = buildNextAttentionQueue({
   needsInput: [
     prompt("playground-attention-leader", "n-1", "Make offline hosts obvious: pick a chip style", 59, "q-2428"),
@@ -510,38 +505,23 @@ export function PlaygroundNextAttentionSection() {
               ))}
             </div>
           </Card>
-          <Card label="Your turn at the bottom of a thread, in the Ready chip's place: the assistant's note, then its actions together at the end (with the Assistant Order setting, Not now beside Dismiss; on a phone they wrap under the note), evidence an agent saw that it looks done, and a menu with Dismiss and Remind me later; snoozed, it says when it comes back">
+          <Card label="The message box's top line. Your turn: the assistant's note in two rows at most, then Not now (with the Assistant Order setting; in the menu on a phone) and Dismiss; with evidence an agent saw that it looks done; put off, quiet and saying so; and its menu, with the note in full">
             <div className="max-w-xl space-y-4">
-              <TurnThreadStatusFooter
-                statuses={[readyStatus("q-3518", "Roadmap drafted; pick the first milestone")]}
-                yourTurn={{
-                  sessionId: "playground-attention-leader",
-                  threadKey: "q-3518",
-                  mark: YOUR_TURN.shown[0]!,
-                  // As with the Assistant Order setting on: Not now beside Dismiss.
-                  standingPreview: { inLater: false, lookedAt: true },
-                }}
-                currentThreadKey="q-3518"
-              />
-              <TurnThreadStatusFooter
-                statuses={[]}
-                yourTurn={{ sessionId: "playground-attention-leader", threadKey: "q-3490", mark: YOUR_TURN.shown[1]! }}
-                currentThreadKey="q-3490"
-              />
-              <TurnThreadStatusFooter
-                statuses={[readyStatus("q-2415", "Both guards compared")]}
-                yourTurn={{
-                  sessionId: "playground-attention-leader",
-                  threadKey: "q-2415",
-                  mark: YOUR_TURN.snoozed[0]!,
-                }}
-                currentThreadKey="q-2415"
-              />
+              {YOUR_TURN_LINES.map((line) => (
+                <PlaygroundMessageBox key={line.threadKey}>
+                  <ComposerYourTurn sessionId="playground-attention-leader" {...line} />
+                </PlaygroundMessageBox>
+              ))}
               <div className="w-72 rounded-lg border border-cc-border bg-cc-card py-1 shadow-lg">
                 <YourTurnNoteHeader mark={YOUR_TURN.shown[0]!} face={plainYourTurnFace(YOUR_TURN.shown[0]!)} />
                 <div className="px-3 py-1.5 text-[12px] text-cc-fg">Dismiss</div>
                 <div className="px-3 py-1.5 text-[12px] text-cc-fg">Remind me later ›</div>
               </div>
+            </div>
+          </Card>
+          <Card label="The message box's top line with open questions whose cards are off screen: one line however many there are, with the count and an arrow to the next; Answer unfolds the question's card, which scrolls inside a fixed share of the screen">
+            <div className="max-w-xl">
+              <PlaygroundComposerQuestions />
             </div>
           </Card>
           <Card label="Urgent answer in the feed (a leader marked it with [thread:main:A!:u1])">

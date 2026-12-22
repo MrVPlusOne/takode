@@ -41,6 +41,7 @@ import { NeedsInputResponseHistory } from "./NeedsInputResponseHistory.js";
 import { NeedsInputProceedLine } from "./NeedsInputProceedLine.js";
 import { NeedsInputSnoozeControl } from "./NeedsInputSnoozeControl.js";
 import { AttentionLaterControl, useAskLook } from "./AttentionLaterControl.js";
+import { questionInViewKey, useReportQuestionInView } from "../utils/question-in-view.js";
 
 const EMPTY_MESSAGES: ChatMessage[] = [];
 
@@ -58,6 +59,7 @@ export function NotificationMarker({
   showReplyAction = true,
   currentThreadKey,
   onSelectThread,
+  inComposer = false,
 }: {
   category: SessionNotification["category"];
   summary?: string;
@@ -69,6 +71,8 @@ export function NotificationMarker({
   showReplyAction?: boolean;
   currentThreadKey?: string;
   onSelectThread?: (threadKey: string) => void;
+  /** Unfolded in the message box, which stands in for the question's own card while that is off screen. */
+  inComposer?: boolean;
 }) {
   // A reply quote goes to the composer of the conversation the marker is in (main or side).
   const replyTarget = useComposerTarget(sessionId ?? "");
@@ -285,6 +289,10 @@ export function NotificationMarker({
     ) : null;
   const cardRef = useRef<HTMLDivElement>(null);
   useAskLook(cardRef, { leaderId: sessionId, askRef: notif?.id, active: openQuestion, skip: hasDraft });
+  useReportQuestionInView(
+    cardRef,
+    sessionId && notif && openQuestion && !inComposer ? questionInViewKey(sessionId, notif.id) : null,
+  );
   const voiceThreadKey = notif ? resolveNotificationOwnerThreadKey(notif) : MAIN_THREAD_KEY;
   const voiceThreadTitle = voiceThreadKey === MAIN_THREAD_KEY ? "Main Thread" : (notif?.questId ?? voiceThreadKey);
   const additionalField =

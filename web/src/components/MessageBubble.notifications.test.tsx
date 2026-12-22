@@ -103,6 +103,7 @@ function installIntersectionObserverMock() {
           {
             isIntersecting,
             intersectionRatio: isIntersecting ? 1 : 0,
+            intersectionRect: { height: isIntersecting ? 200 : 0 },
             target: observedTarget,
           } as IntersectionObserverEntry,
         ],

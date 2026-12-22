@@ -33,6 +33,7 @@ export function ComposerInputSurface({
   recordingCursorBefore,
   recordingCursorAfter,
   voiceCleaning = false,
+  headerLine,
   topChildren,
   bottomChildren,
   onUndo,
@@ -74,6 +75,8 @@ export function ComposerInputSurface({
    * transcript first).
    */
   voiceCleaning?: boolean;
+  /** The box's top line, shown collapsed or expanded. */
+  headerLine?: ReactNode;
   topChildren?: ReactNode;
   bottomChildren?: ReactNode;
   onUndo: () => void;
@@ -185,6 +188,7 @@ export function ComposerInputSurface({
           </div>
         )}
 
+        {headerLine}
         {expanded && voiceCleaning && <VoiceCleanupLabel />}
         <div hidden={!expanded}>{topChildren}</div>
 

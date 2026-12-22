@@ -84,6 +84,7 @@ import type { VoiceResultTarget } from "../../shared/voice-results.js";
 import { claimOwnVoiceResult, insertVoiceText, replaceEarlyText, trackOwnVoiceRequest } from "../voice-results.js";
 import { showVoiceTextChange } from "./voice-text-swap.js";
 import { recordUiLogEvent } from "../utils/ui-log-sink.js";
+import { ComposerTopLine } from "./ComposerYourTurn.js";
 
 export { ReplyChip } from "./ReplyChip.js";
 
@@ -1810,6 +1811,12 @@ export function Composer({
           recordingCursorBefore={preRecordingTextRef.current.before}
           recordingCursorAfter={preRecordingTextRef.current.after}
           voiceCleaning={rawTextShown}
+          headerLine={
+            // A box that starts a thread belongs to none yet.
+            !newThread && (
+              <ComposerTopLine sessionId={sessionId} threadKey={threadKey} onExpandBox={setComposerExpanded} />
+            )
+          }
           topChildren={
             <>
               <ComposerMenus

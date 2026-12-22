@@ -118,6 +118,7 @@ describe("on an iPhone", () => {
     field.focus();
     report(440, 894, 468, 300);
     expect(html.style.height).toBe("468px");
+    expect(html.style.getPropertyValue("--app-height")).toBe("468px");
     expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
     expect(document.body.style.transform).toBe("translateY(300px)");
     expect(visibleSpan()).toEqual({ top: 300, bottom: 768, height: 468 });

@@ -1,18 +1,14 @@
-import { useRef } from "react";
 import type { LeaderProfilePortrait } from "../../shared/leader-profile-portraits.js";
 import type { YourTurnMark } from "../../shared/your-turn.js";
 import { isTopicViewKey } from "../../shared/topic-thread-key.js";
 import { dismissYourTurn } from "../api/your-turn.js";
 import type { AttentionThreadTitles } from "../hooks/useAttentionThreadTitles.js";
-import { LEADER_LOG_LABEL, MAIN_THREAD_KEY, normalizeThreadKey } from "../utils/thread-projection.js";
-import { AttentionLaterControl, useAskLook, type AskStanding } from "./AttentionLaterControl.js";
+import { LEADER_LOG_LABEL, MAIN_THREAD_KEY } from "../utils/thread-projection.js";
 import type { YourTurnFace } from "../utils/attention-state.js";
-import { openYourTurn, useYourTurnFace, yourTurnMenuItems, type YourTurnItem } from "../utils/your-turn.js";
-import { useStore } from "../store.js";
+import { yourTurnMenuItems, type YourTurnItem } from "../utils/your-turn.js";
 import { AttentionRowButton, NextMark, withPlaceActions } from "./AttentionItemRows.js";
 import { YourTurnIcon, waitedText } from "./AttentionKind.js";
 import { assistantRowParts, type AssistantRowInfo } from "./AttentionAssistantParts.js";
-import { ContextMenu, useMenuButton } from "./ContextMenu.js";
 import { LeaderProfilePortraitImage } from "./LeaderProfilePortraitButton.js";
 import { NewThreadIcon } from "./library/library-icons.js";
 import { formatSnoozeUntil } from "./RemindLaterChoices.js";
@@ -104,7 +100,7 @@ export function YourTurnRow({
  * Evidence an agent saw outside Takode that the user may already have taken the step
  * (`takode your-turn looks-done`), shown with the mark so Dismiss beside it settles it in one tap.
  */
-function LooksDoneLine({ evidence, className }: { evidence: string; className: string }) {
+export function LooksDoneLine({ evidence, className }: { evidence: string; className: string }) {
   return (
     <span
       className={`block min-w-0 text-[10px] text-cc-muted ${className}`}
@@ -156,144 +152,14 @@ export function yourTurnThreadName(
   return title || "Thread";
 }
 
-/**
- * At the bottom of the thread while it is the user's turn, where the thread's status chip sits: the
- * assistant's note in full, with Dismiss right on the chip. The rest of the chip opens the note with
- * the message that asks, Dismiss and Remind me later. A snoozed mark says when it comes back instead
- * of offering Dismiss.
- */
-export function YourTurnStatusChip({
-  sessionId,
-  threadKey,
-  mark,
-  standingPreview,
-}: {
-  sessionId: string;
-  threadKey: string;
-  mark: YourTurnMark;
-  /** The Playground's stand-in for the assistant order's standing, which shows Not now or Bring back. */
-  standingPreview?: AskStanding;
-}) {
-  const { menu, toggle, close } = useMenuButton();
-  const face = useYourTurnFace(sessionId, threadKey, mark);
-  const snoozed = mark.snoozedUntil !== undefined && mark.snoozedUntil > Date.now();
-  const chipRef = useRef<HTMLDivElement>(null);
-  const askRef = normalizeThreadKey(threadKey);
-  // In the assistant order: the chip's look (it lets the row offer Later) and Not now beside Dismiss.
-  useAskLook(chipRef, { leaderId: sessionId, askRef, active: !snoozed });
-  return (
-    <div
-      ref={chipRef}
-      // Its own font and size: the thread status footer it sits in is monospace and tiny. The assistant's
-      // note takes the room and the actions sit together at the end; on a phone they wrap under the
-      // note to the right, within thumb reach (Jiayi, Dec 20: on the iPhone the note was squeezed
-      // into a narrow column beside four equal-looking cells).
-      className="flex max-w-full flex-wrap items-center gap-1 rounded-2xl border border-cc-border/60 bg-cc-card/80 p-1 font-sans-ui text-[12px] leading-snug shadow-[0_8px_20px_rgba(0,0,0,0.18)]"
-      data-thread-status-chip="your-turn"
-      data-testid="your-turn-status-chip"
-    >
-      <button
-        type="button"
-        onClick={toggle}
-        className="flex min-w-0 flex-1 basis-[15rem] cursor-pointer items-start gap-1.5 rounded-xl px-2 py-1 text-left hover:bg-cc-hover/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cc-primary/50"
-        aria-label={`${face.name}: ${face.text}`}
-        aria-expanded={!!menu}
-        title={face.meaning ?? "Your next step here. Clears when you reply or Dismiss it."}
-        data-testid="your-turn-chip"
-      >
-        <YourTurnIcon
-          className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${snoozed || face.quiet ? "text-cc-muted" : "text-cc-fg/75"}`}
-        />
-        <span className="min-w-0 whitespace-normal break-words">
-          <span className={`font-medium ${snoozed || face.quiet ? "text-cc-muted" : "text-cc-fg/85"}`}>
-            {face.name}
-            {face.reason && ` · ${face.reason.text}`}
-          </span>
-          <span className="text-cc-muted"> · </span>
-          <span className="text-cc-muted" data-testid="your-turn-status-note">
-            {face.text}
-          </span>
-          {mark.looksDone && (
-            <LooksDoneLine evidence={mark.looksDone} className="mt-0.5 whitespace-normal break-words" />
-          )}
-        </span>
-      </button>
-      <div
-        className="ml-auto flex shrink-0 flex-wrap items-stretch justify-end divide-x divide-cc-border/60 overflow-hidden rounded-full border border-cc-border/60 text-[11px]"
-        data-testid="your-turn-chip-actions"
-      >
-        {!snoozed && (
-          <AttentionLaterControl
-            leaderId={sessionId}
-            askRef={askRef}
-            arrivedAt={mark.setAt}
-            mark
-            variant="chip"
-            {...(standingPreview ? { standingOverride: standingPreview } : {})}
-          />
-        )}
-        {snoozed ? (
-          <span className="flex shrink-0 items-center px-2.5 py-1 text-cc-muted">
-            back {formatSnoozeUntil(mark.snoozedUntil!)}
-          </span>
-        ) : (
-          <button
-            type="button"
-            onClick={() => void dismissYourTurn(sessionId, threadKey).catch(() => {})}
-            className="flex shrink-0 cursor-pointer items-center gap-1 px-2.5 py-1 font-medium text-cc-fg/75 hover:bg-cc-hover/70 hover:text-cc-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cc-primary/50 max-sm:min-h-8"
-            aria-label="Dismiss: nothing more to do here"
-            title="Dismiss: done with it, or not doing it"
-            data-testid="your-turn-chip-dismiss"
-          >
-            <svg
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.75"
-              className="h-3 w-3"
-              aria-hidden="true"
-            >
-              <path d="M3.5 8.5 6.5 11.5 12.5 4.5" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            Dismiss
-          </button>
-        )}
-      </div>
-      {menu && (
-        <ContextMenu
-          x={menu.x}
-          y={menu.y}
-          anchor={menu.anchor}
-          onClose={close}
-          items={[
-            // The ask can sit far above the chip once work went on in the thread.
-            ...(mark.messageId || mark.messageIdHash
-              ? [
-                  {
-                    label: "Show the message that asks",
-                    onClick: () =>
-                      void openYourTurn({ ...mark, sessionId, threadKey }, useStore.getState().sdkSessions),
-                  },
-                ]
-              : []),
-            ...yourTurnMenuItems(sessionId, threadKey),
-          ]}
-          widthClassName="w-[min(18rem,calc(100vw-1.5rem))]"
-          header={<YourTurnNoteHeader mark={mark} face={face} />}
-        />
-      )}
-    </div>
-  );
-}
-
-/** What the chip's menu opens with: how long it has waited (or when it comes back) and the assistant's note. */
+/** What the menu of the message box's Your turn line opens with: how long it has waited (or when it comes back) and the assistant's note. */
 export function YourTurnNoteHeader({ mark, face }: { mark: YourTurnMark; face: YourTurnFace }) {
   const snoozed = mark.snoozedUntil !== undefined && mark.snoozedUntil > Date.now();
   const state = snoozed
     ? `back ${formatSnoozeUntil(mark.snoozedUntil!)}`
     : `waiting ${waitedText(Date.now() - mark.setAt)}`;
   return (
-    <div className="border-b border-cc-border/50 px-3 pb-2 pt-1" data-testid="your-turn-chip-note">
+    <div className="border-b border-cc-border/50 px-3 pb-2 pt-1" data-testid="composer-your-turn-menu-note">
       <div className="flex items-center gap-1 text-[10px] font-medium text-cc-muted">
         <YourTurnIcon className="h-3 w-3" />
         {face.name} · {state}

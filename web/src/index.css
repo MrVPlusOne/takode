@@ -1580,7 +1580,7 @@ select {
    Desktop expansion covers the feed instead of resizing its scroll container. */
 @media (hover: hover) and (pointer: fine) {
   .composer-dock {
-    height: calc(24px + 1.25rem + 3px);
+    height: calc(24px + 1.25rem + 3px + var(--composer-your-turn-height, 0px));
   }
   .composer-dock > .composer-boundary {
     position: absolute;

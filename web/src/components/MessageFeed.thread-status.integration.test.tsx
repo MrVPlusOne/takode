@@ -187,7 +187,7 @@ describe("thread status delivered with the thread's window", () => {
 // While a thread is the user's turn (the Scribe's mark), the mark stands in for the thread's Ready
 // chip at the bottom of the feed, with its note and Done. A thread still waiting on work keeps its
 // Waiting chip and shows no mark; All Threads, which mixes threads, shows neither.
-describe("Your turn at the bottom of the thread", () => {
+describe("the Ready chip of a thread that is the user's move", () => {
   const ready: LeaderThreadStatus = { ...waiting, kind: "ready", label: "Thread Ready", summary: "numbers in" };
   const readyLabel = "Thread Ready for thread:t-147: numbers in";
   const mark: YourTurnMark = { note: "Pick the context cap", setAt: Date.now() - 3_600_000 };
@@ -210,36 +210,20 @@ describe("Your turn at the bottom of the thread", () => {
     }));
   }
 
-  it("takes the Ready chip's place, and Ready comes back when the mark ends", () => {
+  // The mark itself shows at the message box (ComposerYourTurn), which the feed leaves the place to.
+  it("steps aside for the mark, and comes back when the mark ends", () => {
     act(() => handleMessage(SESSION_ID, serverThreadWindow({ [THREAD_KEY]: ready })));
     act(() => setYourTurn({ [THREAD_KEY]: mark }));
     render(<MessageFeed sessionId={SESSION_ID} threadKey="t-147" />);
-    expect(screen.getByTestId("your-turn-status-note")).toHaveTextContent("Pick the context cap");
-    expect(screen.getByTestId("your-turn-chip-dismiss")).toBeInTheDocument();
     expect(screen.queryByLabelText(readyLabel)).toBeNull();
-
     act(() => setYourTurn({}));
-    expect(screen.queryByTestId("your-turn-status-chip")).toBeNull();
     expect(screen.getByLabelText(readyLabel)).toBeInTheDocument();
   });
 
-  it("shows on a thread without a status", () => {
-    act(() => handleMessage(SESSION_ID, serverThreadWindow({})));
-    act(() => setYourTurn({ [THREAD_KEY]: mark }));
-    render(<MessageFeed sessionId={SESSION_ID} threadKey="t-147" />);
-    expect(screen.getByTestId("your-turn-status-chip")).toBeInTheDocument();
-  });
-
-  it("stays hidden while the thread is waiting on work, and in All Threads", () => {
+  it("leaves the Waiting chip alone", () => {
     act(() => handleMessage(SESSION_ID, serverThreadWindow({ [THREAD_KEY]: waiting })));
     act(() => setYourTurn({ [THREAD_KEY]: mark }));
-    const view = render(<MessageFeed sessionId={SESSION_ID} threadKey="t-147" />);
+    render(<MessageFeed sessionId={SESSION_ID} threadKey="t-147" />);
     expect(screen.getByLabelText(chipLabel)).toBeInTheDocument();
-    expect(screen.queryByTestId("your-turn-status-chip")).toBeNull();
-    view.unmount();
-
-    act(() => handleMessage(SESSION_ID, { type: "leader_thread_status", thread_key: THREAD_KEY, status: ready }));
-    render(<MessageFeed sessionId={SESSION_ID} threadKey="all" />);
-    expect(screen.queryByTestId("your-turn-status-chip")).toBeNull();
   });
 });

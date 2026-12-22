@@ -7,6 +7,8 @@ import { useStore } from "../store.js";
 import type { SdkSessionInfo } from "../types.js";
 import { isYourTurnShown, type YourTurnMark } from "../../shared/your-turn.js";
 import { normalizeThreadKey } from "../../shared/leader-projection.js";
+import { isAllThreadsKey } from "./thread-projection.js";
+import { selectThreadStatus } from "./thread-status-store.js";
 import { plainYourTurnFace, yourTurnFace, type YourTurnFace } from "./attention-state.js";
 import { threadForMessagesOf } from "./leader-threads.js";
 import {
@@ -85,13 +87,31 @@ export function useThreadYourTurn(sessionId: string | null | undefined, threadKe
   });
 }
 
-/** How a mark reads where it shows alone (its thread's chip, a thread list's row): as its row in the list does. */
+/** How a mark reads where it shows alone (its thread's message box, a thread list's row): as its row in the list does. */
 export function useYourTurnFace(leaderId: string, threadKey: string, mark: YourTurnMark): YourTurnFace {
   const ordered = useStore((s) => s.assistantOrderEnabled);
   const triage = useStore((s) =>
     ordered ? resolveLeaderThreadTabsProjection(s, leaderId).value?.triage?.[normalizeThreadKey(threadKey)] : undefined,
   );
   return ordered ? yourTurnFace(mark, triage) : plainYourTurnFace(mark);
+}
+
+/**
+ * The mark a thread's own view shows. Not while the thread waits on work: the user's step comes
+ * after the leader's result, so it shows on a Ready thread or one without status. All Threads
+ * mixes every thread and shows none.
+ */
+export function useShownYourTurn(
+  sessionId: string,
+  threadKey: string,
+): { sessionId: string; threadKey: string; mark: YourTurnMark } | null {
+  const key = normalizeThreadKey(threadKey);
+  const mark = useThreadYourTurn(sessionId, key);
+  const waiting = useStore((state) => selectThreadStatus(state, sessionId, key)?.kind === "waiting");
+  return useMemo(
+    () => (mark && !waiting && !isAllThreadsKey(key) ? { sessionId, threadKey: key, mark } : null),
+    [mark, waiting, key, sessionId],
+  );
 }
 
 /**

@@ -202,7 +202,7 @@ export function MessageFeed({
     setFloatingStatusRunwayHeight,
     handleThreadStatusLayoutContributionChange,
     visibleThreadStatuses,
-    yourTurn,
+    footerThreadStatuses,
     workerPreviewTarget,
     threadStatusLayoutKey,
   } = useMessageFeedStatusLayout(sessionId, normalizedThreadKey);
@@ -1835,6 +1835,7 @@ export function MessageFeed({
                         threadResponsePresentation={threadResponsePresentation}
                         needsInputAnchorMessageIds={needsInputAnchorMessageIds}
                         visibleThreadStatuses={visibleThreadStatuses}
+                        footerThreadStatuses={footerThreadStatuses}
                         workerPreviewTarget={workerPreviewTarget}
                         onThreadStatusLayoutContributionChange={handleThreadStatusLayoutContributionChange}
                         hasOlderSections={hasOlderSections}
@@ -1850,7 +1851,6 @@ export function MessageFeed({
                         }
                         pendingUploads={pendingUserUploads}
                         pendingCodexInputs={isCodexSession ? pendingCodexInputs : EMPTY_PENDING_CODEX_INPUTS}
-                        yourTurn={yourTurn}
                       />
                     </AnswerReferencesContext.Provider>
                   </MessageTimeLabelContext.Provider>

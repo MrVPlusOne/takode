@@ -48,7 +48,7 @@ export function installAppViewportSizing(win: Window): () => void {
   const root = win.document.getElementById("root");
 
   html.style.overflow = "hidden";
-  html.style.height = APP_HEIGHT;
+  setAppHeight(html, APP_HEIGHT);
   html.style.width = "100vw";
   body.style.height = "100%";
   body.style.width = "100%";
@@ -59,6 +59,12 @@ export function installAppViewportSizing(win: Window): () => void {
   }
 
   return isIos(win) ? makeRoomOnceTurned(win) : () => {};
+}
+
+/** `--app-height` is for sizes that are a share of the app's height; `dvh` misses the room made here. */
+function setAppHeight(html: HTMLElement, height: string) {
+  html.style.height = height;
+  html.style.setProperty("--app-height", height);
 }
 
 function makeRoomOnceTurned(win: Window): () => void {
@@ -91,7 +97,7 @@ function makeRoomOnceTurned(win: Window): () => void {
     if (open) win.scrollTo(0, 0); // iOS moves the page up to show the field, which has its place already.
     // The transform also makes dialogs and menus, which are fixed, fit the room instead of the screen.
     body.style.transform = open ? `translateY(${win.visualViewport?.offsetTop ?? 0}px)` : "";
-    html.style.height = open ? `${height}px` : APP_HEIGHT;
+    setAppHeight(html, open ? `${height}px` : APP_HEIGHT);
     if (height === (madeRoom ?? fullHeight)) return;
     madeRoom = open ? height : null;
     win.dispatchEvent(new Event("resize"));
