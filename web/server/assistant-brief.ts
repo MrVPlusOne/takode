@@ -217,9 +217,9 @@ a thread whose new results leave nothing to do as well, so the list knows it was
 
 Your label decides only what it takes, what waits on it and when. The list reads top to bottom: Your
 turn (a \`by\` close enough that putting it off risks missing it, then \`agent\` and \`person\`,
-then \`next\`; quick before the rest, the oldest first), To read (results that wait on nothing,
-newest first), and Other (a \`from\` still ahead, Later, what is still being worked on,
-\`fyi\`). Looking at an item never moves it; the user's Later does.
+then \`next\`; quick before the rest, the oldest first), To read (finished results they haven't
+read that wait on nothing, newest first), and Other (a mark with \`none\` once its result was read, a
+\`from\` still ahead, Later, what is still being worked on, \`fyi\`). Looking at an item never moves it; the user's Later does.
 
 **While work still runs in a thread** (its leader says Thread Waiting, unless its quest is in Memory),
 its step, result or Your move mark waits in Other as still being worked on, and comes up
@@ -274,7 +274,7 @@ date and time (\`2026-12-18 17:00\`, the user's local time); never invent one.
   around, so a 9 AM errand comes up the evening before), so when the step needs lead time
   (someone else must act, a long drive), give the moment by which they must start.
 - \`from <time>\`, or \`from <time> by <time>\`: the step can only be done at or around that time,
-  not now. Until shortly before then it waits in Everything else, so it doesn't sit on top for a day;
+  not now. Until shortly before then it waits in Other, so it doesn't sit on top for a day;
   then it comes up and their phone is reminded.
   Example: "keep the laptop open and online for Tuesday's 8:45 PM restart" is
   \`from 2026-12-22 20:00 by 2026-12-22 20:45\`, not \`by 2026-12-22 20:45\`: there is nothing to do

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { ATTENTION_LANES } from "../../shared/attention-order.js";
 import type { AssistantPlace } from "../utils/assistant-attention.js";
 import { assistantRowParts, attentionReason, laterChoices, placeMenuItems } from "./AttentionAssistantParts.js";
 
@@ -11,7 +12,7 @@ function place(lane: AssistantPlace["lane"], overrides: Partial<AssistantPlace> 
 
 describe("attentionReason", () => {
   // A row says why it sits where it is only where its section alone doesn't: what is held up in the
-  // blocked tier, a stated time, and which group of Everything else it is in.
+  // blocked tier, a stated time, and which group of Other it is in.
   it("names what holds a row where it is", () => {
     const label = (waits: "agent" | "person" | "next") => ({
       effort: "think" as const,
@@ -19,20 +20,23 @@ describe("attentionReason", () => {
       step: "Decide",
       at: NOW,
     });
-    expect(attentionReason(place("blocked", { paused: true, label: label("agent") }), NOW)).toEqual({
+    expect(attentionReason(place("blocked", { paused: true, label: label("agent") }), NOW)).toMatchObject({
       text: "Paused",
       tone: "blocked",
     });
     expect(attentionReason(place("blocked", { label: label("person") }), NOW)?.text).toBe("Reply owed");
-    expect(attentionReason(place("blocked", { label: label("agent") }), NOW)?.text).toBe("Blocking");
+    // An agent the assistant says is held up reads the same as work the board stopped: one name.
+    expect(attentionReason(place("blocked", { label: label("agent") }), NOW)?.text).toBe("Paused");
     const by = Date.parse("2026-12-21T15:00:00-08:00");
     expect(attentionReason(place("urgent", { label: { ...label("next"), by } }), NOW)?.text).toMatch(/^by \d/);
-    expect(attentionReason(place("urgent"), NOW)).toEqual({ text: "Urgent", tone: "urgent" });
+    expect(attentionReason(place("urgent"), NOW)).toMatchObject({ text: "Urgent", tone: "urgent" });
     expect(
-      (["arriving", "later", "waiting", "fyi"] as const).map((lane) => attentionReason(place(lane), NOW)?.text),
-    ).toEqual(["Sorting", "Later", "In progress", "FYI"]);
+      (["arriving", "optional", "later", "waiting", "fyi"] as const).map(
+        (lane) => attentionReason(place(lane), NOW)?.text,
+      ),
+    ).toEqual(["Sorting", "Optional", "Later", "In progress", "FYI"]);
     // A new question whose label is due, and a timed Later with its time.
-    expect(attentionReason(place("step", { sorting: true }), NOW)).toEqual({ text: "Sorting", tone: "quiet" });
+    expect(attentionReason(place("step", { sorting: true }), NOW)).toMatchObject({ text: "Sorting", tone: "quiet" });
     expect(attentionReason(place("later", { laterUntil: Date.parse("2026-12-21T17:00:00-08:00") }), NOW)?.text).toMatch(
       /^Until (\w{3} )?\d{1,2}(:\d{2})? (AM|PM)$/,
     );
@@ -47,9 +51,23 @@ describe("attentionReason", () => {
     expect(attentionReason(place("read"), NOW)).toBeUndefined();
   });
 
+  // Every label explains itself to someone who never saw it (Dec 22), beyond repeating its own words.
+  it("explains every label it can show", () => {
+    for (const lane of ATTENTION_LANES) {
+      const by = NOW + 3_600_000;
+      const label = { effort: "quick" as const, waits: "next" as const, step: "Decide", at: NOW, by, from: by };
+      for (const reason of [
+        attentionReason(place(lane), NOW),
+        attentionReason(place(lane, { label, laterUntil: by }), NOW),
+      ]) {
+        if (reason) expect(reason.meaning.length).toBeGreaterThan(reason.text.length + 10);
+      }
+    }
+  });
+
   it("gives an FYI row its news instead of a step", () => {
     const label = { effort: "fyi" as const, waits: "none" as const, step: "Plan posted", at: NOW };
-    expect(assistantRowParts({ place: place("fyi", { label }) }, NOW)).toEqual({ extra: "FYI" });
+    expect(assistantRowParts({ place: place("fyi", { label }) }, NOW)).toMatchObject({ extra: "FYI" });
     expect(assistantRowParts({ place: place("step", { label: { ...label, effort: "quick" } }) }, NOW)).toEqual({
       step: "Plan posted",
     });

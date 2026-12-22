@@ -1,6 +1,6 @@
 ---
 name: takode-desktop-ui-design
-description: "Use before designing, building or reviewing Takode UI for wide screens: side-by-side split views, list-and-detail panes, side panels, sidebars, several groups stacked in one panel, collapsible sections and groups (every fold is remembered), resizable dividers (every split view and stack of groups gets a draggable divider), button tooltips (every button explains itself on hover, and no tooltip repeats a visible label), and checking how the user really uses an area (takode ui stats, log and moments) before changing it."
+description: "Use before designing, building or reviewing Takode UI for wide screens: side-by-side split views, list-and-detail panes, side panels, sidebars, several groups stacked in one panel, collapsible sections and groups (every fold is remembered), resizable dividers (every split view and stack of groups gets a draggable divider), tooltips (every button, status label, icon, ring and coloured number explains itself on hover, and no tooltip repeats a visible label), and checking how the user really uses an area (takode ui stats, log and moments) before changing it."
 ---
 
 # Takode Desktop UI Design
@@ -50,13 +50,16 @@ A section or group that folds (sidebar groups and the archive, Overview and topi
 - The one exception: the leader portrait picker's pool groups are a server setting (`leaderProfileCollapsedPools`), because the user wanted them to match on every device. Leave them on the server.
 - Disclosures that belong to one item and reset on purpose (a message's details, a quest's Journey section, a list of pending changes to act on) are not sections and stay in component state.
 
-## Every button explains itself on hover
+## Every button, label and symbol explains itself on hover
 
 Resting the mouse on any button whose own words don't already say what it does shows a tooltip: what it does, and the keyboard shortcut when it has one. A tooltip must add something to what is on screen; one that repeats the label under the mouse is noise.
 
 **Why:** the user asked for it across the UI (November 2, 2026): icon buttons, such as the side column's header buttons, gave no hint of what they do. Browsers show a `title` late and unevenly, and never show an `aria-label`. On December 18, 2026 the user found the text-selection menu's items popping up tooltips that only repeated their own labels ("Comment" over "Comment") and asked for every such duplicate to go.
 
+**Labels and symbols too, not only buttons** (December 22, 2026): the user saw "Paused" on a thread row and could not tell what it meant or who put it there. Never assume the user knows a new label, icon, ring, dot or coloured number. Each one says, in plain words, what it means, and for a status also why it is there and what clears it: "Work has stopped here until you answer. Clears when you answer." If two labels read as the same thing to someone new, make them one ("Blocking" became "Paused"). Give every new one its explanation in the change that adds it, and its glossary entry when it is a concept.
+
 **How:**
+- On a label or symbol, put the explanation in its `title`; `AppTooltips` shows it. A phone has no hover: see "Every label and symbol explains itself" in the `takode-mobile-ui-design` skill. The Threads list's rows are the example (`attentionReason`, `sidebar-threads/RowMeanings.ts`).
 - Takode draws the tooltip itself (`AppTooltips` in `web/src/components/AppTooltips.tsx`), from the element's `title`, or, for a button with no text of its own (an icon), its `aria-label`. Name buttons the usual way; don't build another tooltip.
 - Give every icon-only button a `title` (or an `aria-label`). Put a shortcut in it with `getShortcutTitle` from `web/src/shortcuts.ts`. A button whose own words say what it does needs nothing more: don't give it a `title` that repeats them. A `title` on a text button should say something its words don't (a shortcut, what happens, why it is disabled).
 - `AppTooltips` itself drops a `title` that only repeats the element's visible text (`repeatsVisibleText`), unless that text is cut off (`truncate` or a line clamp), so a cut-off label, such as a long quest title in a menu, can still be read in full. So `title={label}` on an item that may be truncated is fine; that check is the guard against duplicates, and its tests are in `web/src/components/AppTooltips.test.tsx`.

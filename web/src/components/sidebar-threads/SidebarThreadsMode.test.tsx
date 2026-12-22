@@ -425,8 +425,27 @@ describe("SidebarThreadsMode in the assistant order", () => {
     const reasons = rows.slice(0, 3).map((row) => within(row).getByTestId("threads-mode-reason").textContent);
     expect(reasons).toEqual(["Reply owed", "Sorting", "FYI"]);
     expect(rows[0]!.textContent).toContain("Quest q-2");
-    // One line under the waiting threads, where today's order starts.
-    expect(within(list).getAllByTestId("threads-mode-pinned-end")).toHaveLength(1);
+    // Every label and symbol explains itself on hover: the section's name, the reason, the ring, the count.
+    for (const label of within(list).getAllByTestId("threads-mode-lane")) {
+      expect(label.querySelector("[title]")?.getAttribute("title")).toBeTruthy();
+    }
+    expect(within(rows[0]!).getByTestId("threads-mode-reason").title).toMatch(/waiting for a reply/);
+    expect(within(rows[0]!).getByTestId("threads-mode-row-status").closest("[title]")?.getAttribute("title")).toBe(
+      "Gray ring: nothing is going on here",
+    );
+    expect(within(rows[1]!).getByTestId("status-count-unread").title).toBe("1 result you haven't read");
+    // A phone has no hover: the row's menu says the same, folded under its first line.
+    fireEvent.contextMenu(rows[0]!, { clientX: 20, clientY: 30 });
+    fireEvent.click(screen.getByRole("button", { name: "What this row shows" }));
+    expect(screen.getAllByTestId("threads-mode-meaning").map((note) => note.textContent?.split(":")[0])).toEqual([
+      "Your turn",
+      "Reply owed",
+      "Quick reply",
+      "Gray ring",
+    ]);
+    // Other is one list: no line between what was put aside and the threads nothing waits in
+    // (Dec 22: the user saw no reason for it). Only the order without sections has a line.
+    expect(within(list).queryByTestId("threads-mode-pinned-end")).toBeNull();
   });
 
   it("offers Not now first in a waiting thread's menu", () => {
@@ -944,7 +963,8 @@ describe("SidebarThreadsMode as the one attention list", () => {
       within(document.querySelector("[data-context-menu]") as HTMLElement)
         .getAllByRole("button")
         .map((button) => button.textContent);
-    expect(labels().slice(0, 3)).toEqual(["Mute", "Remind me later", "Open"]);
+    // First the one line that explains the row's labels and symbols, folded.
+    expect(labels().slice(0, 4)).toEqual(["What this row shows", "Mute", "Remind me later", "Open"]);
     // The question's own Remind me later takes the thread's place.
     expect(labels().filter((label) => label === "Remind me later")).toHaveLength(1);
     unmount();
@@ -953,7 +973,7 @@ describe("SidebarThreadsMode as the one attention list", () => {
     renderList();
     row = screen.getAllByTestId("threads-mode-row").find((item) => item.dataset.threadKey === "q-1")!;
     fireEvent.contextMenu(row, { clientX: 20, clientY: 30 });
-    expect(labels().slice(0, 2)).toEqual(["Question: Ask n-1", "Question: Ask n-2"]);
+    expect(labels().slice(1, 3)).toEqual(["Question: Ask n-1", "Question: Ask n-2"]);
   });
 });
 

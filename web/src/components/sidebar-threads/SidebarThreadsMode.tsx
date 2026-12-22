@@ -39,6 +39,7 @@ import { StackedPanes } from "../StackedPanes.js";
 import type { ThreadGroupId } from "../ThreadTabGroups.js";
 import { orderThreads } from "../../utils/thread-list-order.js";
 import { AttentionCountMeta } from "../AttentionCount.js";
+import { countMeanings } from "./RowMeanings.js";
 import { ThreadsList, useRouteThread } from "./ThreadsList.js";
 
 /**
@@ -574,7 +575,7 @@ function LeaderRow({
           {leader.sessionNum != null ? ` · #${leader.sessionNum}` : ""}
         </span>
       </span>
-      <StatusCountDots counts={counts} />
+      <StatusCountDots counts={counts} meanings={countMeanings(counts, "leader")} />
     </button>
   );
   return confirmation ? (

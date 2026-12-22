@@ -13,7 +13,7 @@ import { useYourMoves, yourMoveMenuItems } from "../../utils/your-move.js";
 import { ContextMenu, type ContextMenuItem } from "../ContextMenu.js";
 import { NextChevron } from "../AttentionKind.js";
 import { formatSnoozeUntil } from "../RemindLaterChoices.js";
-import { WaitingEndLine, ThreadRowButton, waitingThreadRow } from "./ThreadsList.js";
+import { ThreadRowButton, waitingThreadRow } from "./ThreadsList.js";
 import type { LeaderThreadsInput, ThreadRow } from "./SidebarThreadsMode.js";
 
 /** What the line counts: muted questions, and snoozed questions, reminders and Your moves. */
@@ -36,7 +36,6 @@ export function ThreadsBacklog({
   leaders,
   leaderId,
   onOpen,
-  endLine,
 }: {
   owners: AttentionThreadOwners;
   leaders: readonly LeaderThreadsInput[];
@@ -44,8 +43,6 @@ export function ThreadsBacklog({
   leaderId?: string;
   /** Opens what a row points to (`go`), closing the card first when the list is one. */
   onOpen: (go: () => void) => void;
-  /** Draws the line where the other threads start after it (when nothing waits above it). */
-  endLine: boolean;
 }) {
   const { mutedEntries } = useGlobalNeedsInputEntries();
   const [folded, toggle] = useRememberedFold("threads:backlog", true);
@@ -130,7 +127,6 @@ export function ThreadsBacklog({
           ))}
         </div>
       )}
-      {endLine && <WaitingEndLine />}
     </div>
   );
 }

@@ -126,9 +126,7 @@ function verdictFor(held: Hold): "ring" | "quiet" | "wait" {
   // earlier label or a newer result puts it now. It waits for its label or the work's end. Judged
   // but still being worked on (not `ready`): it sounds when the work settles and it comes up.
   if ((!judged && place.working) || place.lane === "waiting") return "wait";
-  // FYI by its label stays quiet; FYI for want of a label (an interim note while the thread works)
-  // keeps waiting, and sounds if a label or the work's end takes it out of FYI.
-  if (place.lane === "fyi") return judged ? "quiet" : "wait";
+  if (place.lane === "fyi") return "quiet";
   // Still waiting for its label (`arriving`), or placed by the thread's earlier judgment: sound once
   // it is judged, or at HOLD_MAX_MS without a label.
   return judged || held.due ? "ring" : "wait";

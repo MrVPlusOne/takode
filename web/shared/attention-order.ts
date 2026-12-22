@@ -12,12 +12,14 @@ import type { AttentionEffort, AttentionLabel, AttentionTriage } from "./attenti
  *    person or an agent waiting); then ordinary next steps. Inside a tier, one-minute items first,
  *    then the one that has waited longest, so new arrivals join the end and never insert above the
  *    user's place.
- * 2. **To read:** results with nothing to unblock, newest first; then a new result still waiting for
- *    its label (at most `JUDGING_MS`), so it is reachable but moves only once.
- * 3. **Other:** a step that can only be done from a stated time on (the label's `from`), until
+ * 2. **To read:** finished results the user hasn't seen, with nothing to unblock, newest first; then a
+ *    new result still waiting for its label (at most `JUDGING_MS`), so it is reachable but moves only
+ *    once.
+ * 3. **Other:** nothing the user needs to look at now: an optional step in something they already read
+ *    (a Your move nobody waits on; until Dec 22 it sat in To read, looking like an unseen result); a step that can only be done from a stated time on (the label's `from`), until
  *    shortly before then; what the user put off (Later: until something new arrives there, or until a
  *    time, when it goes back to its place); what is still being worked on (a thread's step or result
- *    while agent work runs there, unless the assistant says it stands now, and a question its
+ *    while agent work runs there, unless the assistant says it stands now, and a question the
  *    assistant says waits on that work: `not-yet`); and FYI results; each row says which.
  *
  * Jiayi chose the sections, earliest-first inside a tier and no folding (Dec 21; diagnosis and a
@@ -30,6 +32,7 @@ export type AttentionLane =
   | "step"
   | "read"
   | "arriving"
+  | "optional"
   | "scheduled"
   | "later"
   | "waiting"
@@ -41,6 +44,7 @@ export const ATTENTION_LANES: readonly AttentionLane[] = [
   "step",
   "read",
   "arriving",
+  "optional",
   "scheduled",
   "later",
   "waiting",
@@ -58,6 +62,7 @@ export const ORDER_SECTION_OF: Record<AttentionLane, OrderSection> = {
   step: "turn",
   read: "read",
   arriving: "read",
+  optional: "else",
   scheduled: "else",
   later: "else",
   waiting: "else",
@@ -70,6 +75,13 @@ export const ORDER_SECTION_TITLE: Record<OrderSection, string> = {
   else: "Other",
 };
 
+/** What goes in each section, in a few plain words: shown where the user hovers its name. */
+export const ORDER_SECTION_MEANING: Record<OrderSection, string> = {
+  turn: "You need to do something here: answer, decide or take a step. Most pressing first.",
+  read: "Finished results you haven't seen yet. Nothing is held up by them. Newest first.",
+  else: "Nothing you need to look at now: optional, put off, still in progress, just so you know, or quiet.",
+};
+
 /** Each lane's name, where a row or a line names why it is where it is. */
 export const ATTENTION_LANE_TITLE: Record<AttentionLane, string> = {
   urgent: "Urgent",
@@ -77,6 +89,7 @@ export const ATTENTION_LANE_TITLE: Record<AttentionLane, string> = {
   step: "Next step",
   read: "To read",
   arriving: "Sorting",
+  optional: "Optional",
   scheduled: "Not yet",
   later: "Later",
   waiting: "Still being worked on",
@@ -364,10 +377,11 @@ function placeIn(facts: AttentionPlaceFacts, now: number): OrderedAttentionPlace
   // The board pausing a quest on it overrules any label.
   if (facts.paused) return inTier("blocked");
   if (facts.result && !label && !facts.watched && !facts.unlabelled) {
-    // Not judged yet: it waits for its label at the end of To read, then takes its place once.
-    if (now - facts.arrivedAt < JUDGING_MS) return at("arriving", facts.arrivedAt);
-    // No label in time: most likely an interim note while the thread still works.
-    return facts.working ? at("fyi", -facts.arrivedAt) : at("read", -facts.arrivedAt);
+    // Not judged yet, and work still runs there: most likely an interim note, so it waits with what is
+    // still being worked on. To read only holds finished results.
+    if (facts.working) return at("waiting", facts.since);
+    // Otherwise it waits for its label at the end of To read, then takes its place once.
+    return now - facts.arrivedAt < JUDGING_MS ? at("arriving", facts.arrivedAt) : at("read", -facts.arrivedAt);
   }
   if (label?.effort === "fyi") return at("fyi", -facts.arrivedAt);
   if (label?.waits === "not-yet" && facts.working) return at("waiting", facts.since);
@@ -382,9 +396,10 @@ function placeIn(facts: AttentionPlaceFacts, now: number): OrderedAttentionPlace
   if (facts.question && !label) {
     return { ...inTier("step"), ...(now - facts.arrivedAt < JUDGING_MS ? { sorting: true } : {}) };
   }
-  // Nothing waits on it: a result to read, or an optional check (a Your move nobody waits on).
-  // Everything else is the user's next step.
-  if ((facts.result && !label) || (!facts.question && label?.waits === "none")) return at("read", -facts.arrivedAt);
+  // Nothing waits on it: a result to read, or, once read, an optional step (a Your move nobody waits
+  // on). Everything else is the user's next step.
+  if (facts.result && (!label || label.waits === "none")) return at("read", -facts.arrivedAt);
+  if (!facts.question && label?.waits === "none") return at("optional", -facts.arrivedAt);
   return inTier("step");
 }
 

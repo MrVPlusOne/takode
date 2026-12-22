@@ -12,8 +12,9 @@ export interface AssistantRowInfo {
 export interface AssistantRowParts {
   /** The assistant's next step: the row's first line, in place of its own (not for FYI rows: they show the news). */
   step?: string;
-  /** Why the row sits where it is, when its section alone doesn't say (`attentionReason`). */
+  /** Why the row sits where it is, when its section alone doesn't say (`attentionReason`), and what that means. */
   extra?: string;
+  extraMeaning?: string;
 }
 
 export function assistantRowParts(assist: AssistantRowInfo | undefined, now = Date.now()): AssistantRowParts {
@@ -23,46 +24,91 @@ export function assistantRowParts(assist: AssistantRowInfo | undefined, now = Da
   const reason = attentionReason(place, now);
   return {
     ...(label && place.lane !== "fyi" ? { step: label.step } : {}),
-    ...(reason ? { extra: reason.text } : {}),
+    ...(reason ? { extra: reason.text, extraMeaning: reason.meaning } : {}),
   };
 }
 
 /** Why a place sits where it is, in a word or two, and how loudly a row says it. */
 export interface AttentionReason {
   text: string;
-  /** `urgent` and `blocked` stand out (something is held up); `quiet` names a group of Everything else. */
+  /** What `text` means for someone who never saw it: why it is there, and what clears it. */
+  meaning: string;
+  /** `urgent` and `blocked` stand out (something is held up); `quiet` names a group of Other. */
   tone: "urgent" | "blocked" | "quiet";
 }
 
 /**
  * The reason a row shows beside its step: a stated time or Urgent at the top, what is held up for
- * the blocked ("Paused", "Reply owed", "Blocking"), Sorting for a new item whose label is due, and
- * which kind of Everything else it is (a timed Later says until when, a step that can only be done
- * from a time says from when). Ordinary next steps and
- * results to read need none: their section says it.
+ * the blocked ("Paused", "Reply owed"), Sorting for a new item whose label is due, and which kind of
+ * Other it is (a timed Later says until when, a step that can only be done from a time says from
+ * when). Ordinary next steps and results to read need none: their section says it. Each explains
+ * itself where the user hovers it, or in the row's menu (Jiayi, Dec 22: never assume a new label is
+ * known). "Paused" covers work the board stopped and work the assistant says an agent stopped: they
+ * were "Paused" and "Blocking", two names for one thing.
  */
 export function attentionReason(place: AssistantPlace, now = Date.now()): AttentionReason | undefined {
   const label = place.label;
-  if (place.sorting) return { text: "Sorting", tone: "quiet" };
+  const by = label?.by ? formatBy(label.by, now) : undefined;
+  const quiet = (text: string, meaning: string): AttentionReason => ({ text, meaning, tone: "quiet" });
+  const sorting = quiet("Sorting", "Just arrived. The assistant is working out where it belongs, in a minute or two.");
+  if (place.sorting) return sorting;
   switch (place.lane) {
     case "urgent":
-      return { text: label?.by ? `by ${formatBy(label.by, now)}` : "Urgent", tone: "urgent" };
+      return by
+        ? {
+            text: `by ${by}`,
+            meaning: `Best done by ${by}, which is close. Clears when you deal with it.`,
+            tone: "urgent",
+          }
+        : {
+            text: "Urgent",
+            meaning: "Marked urgent, or a reminder you set has come due. Clears when you have read it.",
+            tone: "urgent",
+          };
     case "blocked":
-      if (place.paused) return { text: "Paused", tone: "blocked" };
-      if (label?.waits === "person") return { text: "Reply owed", tone: "blocked" };
-      return { text: "Blocking", tone: "blocked" };
+      return !place.paused && label?.waits === "person"
+        ? {
+            text: "Reply owed",
+            meaning: "Someone is waiting for a reply or review from you. Clears when you deal with it.",
+            tone: "blocked",
+          }
+        : {
+            text: "Paused",
+            meaning: "Work has stopped here until you answer. Clears when you answer.",
+            tone: "blocked",
+          };
     case "arriving":
-      return { text: "Sorting", tone: "quiet" };
-    case "scheduled":
-      return { text: label?.from ? `from ${formatBy(label.from, now)}` : "Not yet", tone: "quiet" };
-    case "later":
-      return { text: place.laterUntil ? `Until ${formatBy(place.laterUntil, now)}` : "Later", tone: "quiet" };
+      return sorting;
+    case "optional":
+      return quiet(
+        "Optional",
+        "You have read this, and nothing is held up. Do it if you like, or Dismiss it in the row's menu.",
+      );
+    case "scheduled": {
+      const from = label?.from ? formatBy(label.from, now) : undefined;
+      return quiet(
+        from ? `from ${from}` : "Not yet",
+        `You can't do this ${from ? `before ${from}` : "yet"}. It comes up by itself shortly before then.`,
+      );
+    }
+    case "later": {
+      const until = place.laterUntil ? formatBy(place.laterUntil, now) : undefined;
+      return until
+        ? quiet(
+            `Until ${until}`,
+            `Put off until ${until}. It comes back by itself then, or when something new arrives.`,
+          )
+        : quiet("Later", "Put off. It comes back when something new arrives, or with Bring back in the row's menu.");
+    }
     case "waiting":
-      return { text: "In progress", tone: "quiet" };
+      return quiet(
+        "In progress",
+        "Agents are still working here, so there is nothing to do yet. It moves up when they finish.",
+      );
     case "fyi":
-      return { text: "FYI", tone: "quiet" };
+      return quiet("FYI", "Just so you know: nothing to do or decide. Clears when you have read it.");
     default:
-      return label?.by ? { text: `by ${formatBy(label.by, now)}`, tone: "quiet" } : undefined;
+      return by ? quiet(`by ${by}`, `Best done by ${by}. It moves to the top when that gets close.`) : undefined;
   }
 }
 

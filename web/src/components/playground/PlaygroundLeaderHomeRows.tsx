@@ -10,9 +10,10 @@ import type { LeaderThreadTabsProjectionTab } from "../../../shared/leader-threa
 import { LEADER_PROFILE_PORTRAITS } from "../../../shared/leader-profile-portraits.js";
 import { ORDER_SECTION_OF, type AttentionLane } from "../../../shared/attention-order.js";
 import type { RecentSessionNode } from "../../utils/recent-sessions.js";
-import type { AttentionReason } from "../AttentionAssistantParts.js";
+import { attentionReason, type AttentionReason } from "../AttentionAssistantParts.js";
+import type { AssistantPlace } from "../../utils/assistant-attention.js";
 import type { ThreadRow } from "../sidebar-threads/SidebarThreadsMode.js";
-import { HOME_LIST_CLASS, LaneLabel, ThreadRowButton, WaitingEndLine } from "../sidebar-threads/ThreadsList.js";
+import { HOME_LIST_CLASS, LaneLabel, ThreadRowButton } from "../sidebar-threads/ThreadsList.js";
 import type { ThreadNews } from "../ThreadUpdate.js";
 import type { StepKind } from "../sidebar-threads/StepKind.js";
 
@@ -54,8 +55,6 @@ interface PreviewRow {
   reason?: AttentionReason;
   /** Its Later button: always shown (the user opened it and left), or on hover. */
   later?: "shown" | "hover";
-  /** The line under the waiting rows comes after this one. */
-  lastWaiting?: boolean;
 }
 
 function row(
@@ -81,6 +80,9 @@ function row(
 
 const sectionOf = (lane: AttentionLane | undefined) => (lane ? ORDER_SECTION_OF[lane] : undefined);
 
+const LABEL = { effort: "errand", waits: "next", step: "", at: NOW } as const;
+const reasonIn = (place: Omit<AssistantPlace, "since">) => attentionReason({ since: NOW, ...place }, NOW)!;
+
 const ROWS: PreviewRow[] = [
   {
     row: row(
@@ -93,7 +95,7 @@ const ROWS: PreviewRow[] = [
     waiting: true,
     step: "Pick a threshold so the paused eval can continue",
     kind: "reply",
-    reason: { text: "Paused", tone: "blocked" },
+    reason: reasonIn({ lane: "blocked", paused: true }),
     later: "shown",
   },
   {
@@ -123,7 +125,7 @@ const ROWS: PreviewRow[] = [
     waiting: true,
     step: "Leave the laptop open, plugged in and online",
     kind: "errand",
-    reason: { text: "from Tue 8 PM", tone: "quiet" },
+    reason: reasonIn({ lane: "scheduled", label: { ...LABEL, from: NOW + 26 * 60 * MINUTE } }),
   },
   {
     row: row("q-3655", "Cluster quota report", { group: "idle" }, 300),
@@ -131,7 +133,7 @@ const ROWS: PreviewRow[] = [
     waiting: true,
     step: "Skim the weekly quota numbers",
     kind: "look",
-    reason: { text: "Later", tone: "quiet" },
+    reason: reasonIn({ lane: "later" }),
   },
   {
     row: row(
@@ -143,8 +145,7 @@ const ROWS: PreviewRow[] = [
     lane: "fyi",
     waiting: true,
     line: { text: "Forwarded to the worker, will report back" },
-    reason: { text: "FYI", tone: "quiet" },
-    lastWaiting: true,
+    reason: reasonIn({ lane: "fyi" }),
   },
   {
     row: row(
@@ -195,7 +196,6 @@ export function LeaderHomeRowsPreview({ width }: { width: number }) {
               onHoverStart={() => {}}
               onHoverEnd={() => {}}
             />
-            {preview.lastWaiting && <WaitingEndLine />}
           </div>
         ))}
       </div>

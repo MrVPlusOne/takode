@@ -272,8 +272,9 @@ describe("orderAttentionPlaces", () => {
   });
 
   // A new result waits up to two minutes for its label at the end of To read, then takes its place
-  // once: To read, or FYI while its thread still works (most likely an interim note). Watched results
-  // and results no assistant labels never wait. A label of an earlier result keeps the row where it is
+  // once. While its thread still works it is most likely an interim note, so it waits with what is still
+  // being worked on: To read only holds finished results. Watched results and results no assistant
+  // labels never wait. A label of an earlier result keeps the row where it is
   // while the newer one waits, except an FYI one, which would hide a result that may need reading:
   // that result waits for its own label like a new one.
   it("places a new result once it is judged, or after two minutes", () => {
@@ -285,6 +286,7 @@ describe("orderAttentionPlaces", () => {
         result("judged", { ...fresh, label: label({ effort: "think", waits: "none", at: NOW }) }),
         result("unlabelled-idle"),
         result("unlabelled-working", { working: true }),
+        result("fresh-working", { ...fresh, working: true, since: NOW - 30_000 }),
         result("watched", { ...fresh, watched: true }),
         result("outside-leaders", { ...fresh, unlabelled: true }),
         result("earlier-label", { ...fresh, label: old }),
@@ -298,7 +300,8 @@ describe("orderAttentionPlaces", () => {
       "read:unlabelled-idle",
       "arriving:earlier-fyi",
       "arriving:judging",
-      "fyi:unlabelled-working",
+      "waiting:unlabelled-working",
+      "waiting:fresh-working",
     ]);
     // The two minutes are up: the unjudged result takes its place without a label.
     expect(order([result("judging", fresh)], NOW + JUDGING_MS)).toEqual(["read:judging"]);
@@ -306,16 +309,19 @@ describe("orderAttentionPlaces", () => {
     expect(orderAttentionPlaces([result("x", { ...fresh, label: old })], NOW)[0]).toMatchObject({ stale: true });
   });
 
-  // A Your move thread nobody waits on (an optional check) is something to read; one whose next step
-  // holds follow-on work is a step. A question labelled `none` is still the user's step to answer.
-  it("reads a Your move nobody waits on, keeps an optional question a step", () => {
+  // A Your move thread nobody waits on is optional and already read, so it is in Other: in To read it
+  // looked like a result the user hadn't seen (Dec 22). Its unread result is still something to read;
+  // a mark that holds follow-on work is a step, and so is a question, even one labelled `none`.
+  it("puts a Your move nobody waits on in Other once read, keeps an optional question a step", () => {
     expect(
       order([
         mark("optional-mark", { label: label({ effort: "think", waits: "none" }) }),
+        result("optional-unread", { label: label({ effort: "think", waits: "none", at: NOW }) }),
         mark("step-mark", { label: label({ effort: "think" }) }),
         question("optional-question", { label: label({ effort: "think", waits: "none" }) }),
       ]),
-    ).toEqual(["step:optional-question", "step:step-mark", "read:optional-mark"]);
+    ).toEqual(["step:optional-question", "step:step-mark", "read:optional-unread", "optional:optional-mark"]);
+    expect(ORDER_SECTION_OF.optional).toBe("else");
   });
 });
 

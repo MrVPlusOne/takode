@@ -215,6 +215,36 @@ describe("ThreadsList on a leader's Home", () => {
     expect(within(list).queryByTestId("threads-mode-pinned-end")).toBeNull();
   });
 
+  // What is muted or snoozed needs no look now, so its line is under Other, once; with nothing waiting,
+  // Other is still named, and Home's first line shares it.
+  it("keeps the Set aside line in Other, also when nothing waits", () => {
+    const muted = { id: "n-1", category: "needs-input", summary: "Ask", timestamp: 1, messageId: "m-1", done: false };
+    useStore.setState({
+      sdkSessions: [
+        { sessionId: "takode", state: "connected", cwd: "/r", createdAt: 1, isOrchestrator: true },
+      ] as never,
+      sessionNotifications: new Map([["takode", [{ ...muted, muted: true, threadKey: "q-1" }]]]) as never,
+    });
+    const other = () => screen.getAllByTestId("threads-mode-lane").at(-1)!;
+    const expectSetAsideInOther = () => {
+      expect(other().dataset.section).toBe("else");
+      const line = screen.getAllByTestId("threads-backlog");
+      expect(line).toHaveLength(1);
+      expect(other().compareDocumentPosition(line[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.queryByTestId("threads-mode-pinned-end")).toBeNull();
+    };
+    setUpAssistantOrder();
+    const { unmount } = renderHome();
+    expectSetAsideInOther();
+    unmount();
+    queue.items = [];
+    queue.assistant = { queue: [], places: new Map() };
+    renderHome();
+    expect(screen.getAllByTestId("threads-mode-lane")).toHaveLength(1);
+    expectSetAsideInOther();
+    expect(within(other()).getByTestId("header-end")).toBeTruthy();
+  });
+
   it("opens a waiting row at what waits there, as the Threads view does", () => {
     setUpAssistantOrder();
     renderHome();
@@ -339,12 +369,12 @@ describe("ThreadsBacklog on a leader's Home", () => {
     });
     const owners = threadOwnersOf(LEADERS);
     const { unmount } = render(
-      <ThreadsBacklog owners={owners} leaders={LEADERS} leaderId="takode" onOpen={() => {}} endLine={false} />,
+      <ThreadsBacklog owners={owners} leaders={LEADERS} leaderId="takode" onOpen={() => {}} />,
     );
     expect(screen.getByTestId("threads-backlog-toggle").textContent).toBe("Set aside: 1 muted");
     unmount();
     // The sessions panel's list holds both.
-    render(<ThreadsBacklog owners={owners} leaders={LEADERS} onOpen={() => {}} endLine={false} />);
+    render(<ThreadsBacklog owners={owners} leaders={LEADERS} onOpen={() => {}} />);
     expect(screen.getByTestId("threads-backlog-toggle").textContent).toBe("Set aside: 2 muted");
   });
 });

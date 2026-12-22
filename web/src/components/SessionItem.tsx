@@ -64,7 +64,14 @@ function waitingSessionStatusLabel(count: number): string {
 }
 
 /** Renders colored dot/icon+count indicators for running/permission/unread/waiting statuses. */
-export function StatusCountDots({ counts }: { counts: StatusCounts }) {
+export function StatusCountDots({
+  counts,
+  meanings,
+}: {
+  counts: StatusCounts;
+  /** What each number counts, shown where the user hovers it. */
+  meanings?: Partial<Record<"running" | "permission" | "unread", string>>;
+}) {
   // A new question or result pops its count once (Jiayi, Nov 3), where a newest time is given.
   const cues = {
     running: 0,
@@ -83,6 +90,7 @@ export function StatusCountDots({ counts }: { counts: StatusCounts }) {
               key={`${key}:${cues[key]}`}
               data-testid={`status-count-${key}`}
               className={`${text} cc-cue-pill flex items-center gap-0.5`}
+              title={meanings?.[key]}
               data-cue={cues[key] > 0 ? "" : undefined}
             >
               {counts[key]}

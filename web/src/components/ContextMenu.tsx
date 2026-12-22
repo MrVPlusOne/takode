@@ -19,12 +19,15 @@ const MENU_STYLES = {
   item: `w-full max-w-[calc(100vw-1rem)] sm:max-w-80 truncate px-2.5 py-1.5 text-left text-[11px] text-cc-fg hover:bg-cc-hover transition-colors cursor-pointer whitespace-nowrap ${TOUCH_MENU_ITEM_CLASS}`,
   disabledItem:
     "w-full max-w-72 whitespace-normal break-words px-2.5 py-1.5 text-left text-[11px] text-cc-muted font-mono-code leading-relaxed",
+  note: "w-full max-w-72 whitespace-normal break-words px-2.5 py-1.5 text-left text-[11px] leading-snug text-cc-muted pointer-coarse:px-4 pointer-coarse:text-[13px]",
 } as const;
 
 export interface ContextMenuItem {
   label: string;
   onClick: () => void;
   disabled?: boolean;
+  /** A line of plain explanation to read, not an action. */
+  note?: boolean;
   /** Names the item for tests and the UI log, which never records its label. */
   testId?: string;
   /** Nested submenu items -- renders as a hover-expanded child menu. */
@@ -157,7 +160,9 @@ export function ContextMenu({
         <div className="py-1">
           {header}
           {items.map((item, idx) =>
-            item.disabled ? (
+            item.note ? (
+              <MenuNote key={`${item.label}-${idx}`} item={item} />
+            ) : item.disabled ? (
               <div key={`${item.label}-${idx}`} className={MENU_STYLES.disabledItem}>
                 {item.label}
               </div>
@@ -208,6 +213,14 @@ export function ContextMenu({
       )}
     </div>,
     document.body,
+  );
+}
+
+function MenuNote({ item }: { item: ContextMenuItem }) {
+  return (
+    <div className={MENU_STYLES.note} data-testid={item.testId}>
+      {item.label}
+    </div>
   );
 }
 
@@ -264,6 +277,20 @@ function SubmenuItem({
     setSubStyle({ position: "fixed", left, top });
   }, [isOpen, inline, item.children?.length, onInlineOpen]);
 
+  const children = item.children?.map((child, ci) =>
+    child.note ? (
+      <MenuNote key={`${child.label}-${ci}`} item={child} />
+    ) : (
+      <button
+        key={`${child.label}-${ci}`}
+        onClick={() => onAction(child)}
+        className={`${MENU_STYLES.item} ${itemClassName ?? ""}`}
+        title={child.label}
+      >
+        {child.label}
+      </button>
+    ),
+  );
   return (
     <div
       ref={rowRef}
@@ -303,30 +330,12 @@ function SubmenuItem({
       </button>
       {isOpen && item.children && inline && (
         <div ref={subRef} className="flex flex-col pl-3" data-testid="context-submenu-inline">
-          {item.children.map((child, ci) => (
-            <button
-              key={`${child.label}-${ci}`}
-              onClick={() => onAction(child)}
-              className={`${MENU_STYLES.item} ${itemClassName ?? ""}`}
-              title={child.label}
-            >
-              {child.label}
-            </button>
-          ))}
+          {children}
         </div>
       )}
       {isOpen && item.children && !inline && (
         <div ref={subRef} className={MENU_STYLES.submenuContainer} style={subStyle} onMouseLeave={() => onClose()}>
-          {item.children.map((child, ci) => (
-            <button
-              key={`${child.label}-${ci}`}
-              onClick={() => onAction(child)}
-              className={`${MENU_STYLES.item} ${itemClassName ?? ""}`}
-              title={child.label}
-            >
-              {child.label}
-            </button>
-          ))}
+          {children}
         </div>
       )}
     </div>

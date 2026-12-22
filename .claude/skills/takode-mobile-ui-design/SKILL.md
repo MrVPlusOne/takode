@@ -1,6 +1,6 @@
 ---
 name: takode-mobile-ui-design
-description: "Use before designing, redesigning or reviewing Takode UI for phones: layout and placement of bars, tabs, strips and buttons, thumb reach, information density, chip rows versus dropdowns, touch gestures, long-press menus, sheets and popovers, mobile animation, presenting UI design options for the user to choose, and reading how the user really uses an area (the UI log: takode ui stats, log and moments) before changing it."
+description: "Use before designing, redesigning or reviewing Takode UI for phones: layout and placement of bars, tabs, strips and buttons, thumb reach, information density, chip rows versus dropdowns, touch gestures, long-press menus, sheets and popovers, explaining labels and symbols without hover, mobile animation, presenting UI design options for the user to choose, and reading how the user really uses an area (the UI log: takode ui stats, log and moments) before changing it."
 ---
 
 # Takode Mobile UI Design
@@ -56,6 +56,11 @@ The user runs Takode on a large iPhone (about 430 pt wide), mostly as the Home S
 - Numbers belong in search and secondary lines, for finding a quest someone just mentioned.
 - Colors must mean the same thing everywhere and in both themes. The Board button's dots must match the board's phase colors exactly.
 - Use the theme tokens, which have light and dark values. Raw shades tuned for dark theme turn faint or wrong in the user's light theme.
+
+**Every label and symbol explains itself.**
+- Never assume the user knows a new label, icon, ring, dot or coloured number (December 22, 2026: "Paused" on a thread row meant nothing to them). A phone has no hover, so what a desktop tooltip says must be reachable by touch: a row's long-press menu opens with "What this row shows", which lists every label and symbol on that row in plain words, with why it is there and what clears it.
+- Keep it to one folded line in the menu, so the actions stay where the thumb expects them.
+- Two labels that read as the same thing to someone new become one.
 
 **Fewer taps for common moves.**
 - Do not add a step that adds nothing. A status group holding a single tab should switch straight to it instead of opening a one-item list.

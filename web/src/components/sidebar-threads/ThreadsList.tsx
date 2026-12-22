@@ -4,6 +4,7 @@ import { Fragment, useEffect, useMemo, useState, type MouseEvent, type ReactNode
 import { UpdateMarker, type ThreadNews } from "../ThreadUpdate.js";
 import { isQuestThreadKey } from "../../../shared/thread-routing.js";
 import {
+  ORDER_SECTION_MEANING,
   ORDER_SECTION_OF,
   ORDER_SECTION_TITLE,
   type AttentionLane,
@@ -24,7 +25,8 @@ import { resolveSessionNavigation } from "../../utils/session-navigation-resolve
 import { handleOpenInSideClick, openInSideOnScreen } from "../../utils/side-column.js";
 import { ALL_THREADS_KEY, MAIN_THREAD_KEY, normalizeThreadKey } from "../../utils/thread-projection.js";
 import { yourMoveMenuItems } from "../../utils/your-move.js";
-import { StepKindIcon, stepKindOf, stepKindText, type StepKind } from "./StepKind.js";
+import { countMeanings, RING_MEANING, rowMeaningItems } from "./RowMeanings.js";
+import { StepKindIcon, stepKindOf, type StepKind } from "./StepKind.js";
 import { attentionReason, laterChoices, type AttentionReason } from "../AttentionAssistantParts.js";
 import { ContextMenu, type ContextMenuItem } from "../ContextMenu.js";
 import { LeaderProfilePortraitImage } from "../LeaderProfilePortraitButton.js";
@@ -223,16 +225,29 @@ export function ThreadsList({
   const hoveredEntry =
     hoverCard.hovered && !menu ? shown.find((entry) => entry.row.key === hoverCard.hovered!.key) : undefined;
   const hoveredRow = hoveredEntry?.row;
-  // What is muted or snoozed, folded into one quiet line under what waits.
-  const backlog = (endLine: boolean) => (
+  // What is muted or snoozed, folded into one quiet line where the threads nothing waits in start.
+  const backlog = (
     <ThreadsBacklog
       owners={owners}
       leaders={leaders}
       {...(homeLeader ? { leaderId: homeLeader } : {})}
       onOpen={leave}
-      endLine={endLine}
     />
   );
+  /** What every label and symbol on a row means, for its menu: on a phone they have no hover. */
+  const meaningItems = (entry: ThreadListEntry<ThreadRow>): ContextMenuItem[] => {
+    const { row, lane, place } = entry;
+    const section = sectionOf(entry);
+    const reason = reasonOf(entry);
+    const kind = lane !== "fyi" ? stepKindOf(place?.label) : undefined;
+    return rowMeaningItems({
+      ...(section ? { section } : {}),
+      ...(reason ? { reason } : {}),
+      ...(kind ? { kind } : {}),
+      ...(home ? {} : { ring: ringGroupOf(row) }),
+      counts: row.counts,
+    });
+  };
   const renderRow = (entry: ThreadListEntry<ThreadRow>) => {
     const { row, lane, thread } = entry;
     // Two questions (or an urgent answer) in one thread: the row opens the first, its count the second.
@@ -246,7 +261,7 @@ export function ThreadsList({
         line={row.session ? undefined : lineOf(row.leader.leader.id, row.threadKey)}
         step={entry.place?.label && lane !== "fyi" ? entry.place.label.step : undefined}
         {...(lane !== "fyi" && stepKindOf(entry.place?.label) ? { kind: stepKindOf(entry.place?.label)! } : {})}
-        {...(entry.place ? { reason: laterPlanReason(entry) ?? attentionReason(entry.place) } : {})}
+        {...(entry.place ? { reason: reasonOf(entry) } : {})}
         {...(entry.place?.ref && lane && ORDER_SECTION_OF[lane] !== "else"
           ? {
               onLater: (x: number, y: number) => setMenu({ entry, x, y, later: true }),
@@ -272,8 +287,15 @@ export function ThreadsList({
       />
     );
   };
-  // A Home's first line holds its switch and actions: beside the first lane's name when a lane leads.
-  const headerOnLane = !!home && waitingCount > 0 && !!shown[0]?.lane;
+  // With the assistant order on, every row is in one of its three sections: a row nothing waits in is in
+  // Other. Off, the list has no sections, and one line ends what waits.
+  const sectionOf = (entry: ThreadListEntry<ThreadRow>): OrderSection | null =>
+    assistantOrder ? (entry.lane ? ORDER_SECTION_OF[entry.lane] : "else") : null;
+  // Where the threads nothing waits in start; the muted and snoozed line leads them, so it is in Other too.
+  const firstRest = shown.findIndex((entry) => !inWaitingRun(entry));
+  const restStart = firstRest < 0 ? shown.length : firstRest;
+  // A Home's first line holds its switch and actions: beside the first section's name when there is one.
+  const headerOnLane = !!home && assistantOrder && shown.length > 0;
   const header = home && !headerOnLane && <ListHeader end={home.headerEnd} />;
   const homeEmpty = !!home && held.length === 0;
   return (
@@ -297,7 +319,7 @@ export function ThreadsList({
             menu.later
               ? [...laterGoAheadItems(menu.entry), ...laterChoices(menu.entry.place)]
               : [
-                  ...kindMenuLine(menu.entry),
+                  ...meaningItems(menu.entry),
                   ...rowMenuItems(menu.entry, () => leave(() => openListed(menu.entry, openAttentionItem))),
                 ]
           }
@@ -321,38 +343,28 @@ export function ThreadsList({
                 You're caught up.
               </p>
             )}
-            {waitingCount === 0 && backlog(shown.length > 0)}
             {shown.map((entry, index) => {
-              const { row, lane } = entry;
-              const previous = shown[index - 1];
-              const next = shown[index + 1];
-              const lastWaiting = inWaitingRun(entry) && !(next && inWaitingRun(next));
+              const section = sectionOf(entry);
               return (
-                <Fragment key={row.key}>
-                  {lane && ORDER_SECTION_OF[lane] !== (previous?.lane && ORDER_SECTION_OF[previous.lane]) && (
+                <Fragment key={entry.row.key}>
+                  {section && section !== (index > 0 ? sectionOf(shown[index - 1]!) : null) && (
                     <LaneLabel
-                      section={ORDER_SECTION_OF[lane]}
+                      section={section}
                       {...(home ? { look: "home" as const } : {})}
                       {...(headerOnLane && index === 0 ? { end: home!.headerEnd } : {})}
                     />
                   )}
-                  {renderRow(entry)}
-                  {lastWaiting && (
+                  {index === restStart && (
                     <>
-                      {backlog(false)}
-                      {index < shown.length - 1 &&
-                        // The threads nothing waits in belong to the third section, Other: named here
-                        // unless its label already leads what was put aside above (Jiayi, Dec 21).
-                        (lane && ORDER_SECTION_OF[lane] !== "else" ? (
-                          <LaneLabel section="else" {...(home ? { look: "home" as const } : {})} />
-                        ) : (
-                          <WaitingEndLine />
-                        ))}
+                      {backlog}
+                      {!assistantOrder && waitingCount > 0 && <WaitingEndLine />}
                     </>
                   )}
+                  {renderRow(entry)}
                 </Fragment>
               );
             })}
+            {restStart === shown.length && backlog}
             {shown.length < held.length && (
               <button
                 type="button"
@@ -373,9 +385,9 @@ export function ThreadsList({
 }
 
 /**
- * Whether a row belongs above the line that ends what waits: something waits there, or it still holds
- * a lane. The open thread's row keeps its lane after the user reads it (`useOpenRowHeld`), and with
- * nothing left waiting in it the line was drawn above it, splitting its lane in two (Jiayi, Dec 21).
+ * Whether a row comes before the threads nothing waits in: something waits there, or it still holds a
+ * lane. The open thread's row keeps its lane after the user reads it (`useOpenRowHeld`); with nothing
+ * left waiting in it, the rest was drawn as starting above it, splitting its lane in two (Jiayi, Dec 21).
  */
 function inWaitingRun(entry: ThreadListEntry<ThreadRow>): boolean {
   return !!entry.item || !!entry.lane;
@@ -409,17 +421,6 @@ function ListHeader({ end }: { end: ReactNode }) {
   );
 }
 
-/**
- * On a phone the step's icon has no hover: the row's menu (a long press) says what it means first, as
- * a line that does nothing.
- */
-function kindMenuLine(entry: ThreadListEntry<ThreadRow>): ContextMenuItem[] {
-  const kind = entry.lane !== "fyi" ? stepKindOf(entry.place?.label) : undefined;
-  return kind
-    ? [{ label: stepKindText(kind), onClick: () => {}, disabled: true, testId: "threads-mode-kind-line" }]
-    : [];
-}
-
 /** Opens a row from its menu: at what waits there, else the thread. */
 function openListed(entry: ThreadListEntry<ThreadRow>, openAttentionItem: (item: NextAttentionItem) => void): void {
   if (entry.item && opensAtItem(entry.row, entry.item)) return openAttentionItem(entry.item);
@@ -451,7 +452,17 @@ function laterPlanReason(entry: ThreadListEntry<ThreadRow>): AttentionReason | u
   if (entry.lane !== "later") return undefined;
   const question = threadQuestion(entry);
   const plan = question ? proceedPlanNote(question) : undefined;
-  return plan ? { text: plan, tone: "blocked" } : undefined;
+  if (!question || !plan) return undefined;
+  const meaning =
+    question.proceededAt !== undefined
+      ? "You put this off, and work went ahead with its suggested answer. Answer it to change that."
+      : "You put this off, but work goes ahead with its suggested answer then. Answer, or Wait for me in the row's menu, stops that.";
+  return { text: plan, meaning, tone: "blocked" };
+}
+
+/** Why a row sits where it is, for its pill. */
+function reasonOf(entry: ThreadListEntry<ThreadRow>): AttentionReason | undefined {
+  return laterPlanReason(entry) ?? (entry.place ? attentionReason(entry.place) : undefined);
 }
 
 /** Putting a question off doesn't stop its default: the Later button's menu says so, with Wait for me. */
@@ -600,7 +611,9 @@ export function LaneLabel({
       data-testid="threads-mode-lane"
       data-section={section}
     >
-      <span className="shrink-0">{ORDER_SECTION_TITLE[section]}</span>
+      <span className="shrink-0" title={ORDER_SECTION_MEANING[section]}>
+        {ORDER_SECTION_TITLE[section]}
+      </span>
       <span className="h-px flex-1 bg-cc-border/50" aria-hidden="true" />
       {end && <span className="flex shrink-0 items-center gap-1.5 font-normal">{end}</span>}
     </div>
@@ -610,7 +623,7 @@ export function LaneLabel({
 /** How a row is drawn: in the sessions panel and the count's card, or on a leader's Home. */
 export type RowLook = "panel" | "home";
 
-/** The line under the waiting threads, where the order by recency starts. */
+/** With the assistant order off, the line under the waiting threads, where the order by recency starts. */
 export function WaitingEndLine() {
   return <div className="mx-2 my-1 border-t border-cc-border/60" data-testid="threads-mode-pinned-end" />;
 }
@@ -681,12 +694,14 @@ export function ThreadRowButton({
   const home = look === "home";
   const longPress = useLongPress(onOpenMenu);
   // Only what waits for the user is counted; work going on shows in the ring (Jiayi, Nov 23).
-  const dots = <StatusCountDots counts={{ ...row.counts, running: 0 }} />;
+  // Its number explains itself on hover, except where it is a button: then the button says both.
+  const meanings = countMeanings(row.counts);
+  const dots = <StatusCountDots counts={{ ...row.counts, running: 0 }} {...(onOpenSecond ? {} : { meanings })} />;
   const counts: ReactNode = onOpenSecond ? (
     <span
       role="button"
       tabIndex={0}
-      title="Go to the next question here"
+      title={`${meanings.permission}. Go to the next one`}
       aria-label="Go to the next question here"
       className="-my-0.5 shrink-0 rounded-md px-0.5 py-0.5 hover:bg-cc-active"
       data-testid="threads-mode-row-next"
@@ -793,12 +808,16 @@ function HomeRowDetails({ row }: { row: ThreadRow }) {
       data-testid="home-row-details"
     >
       {stage ? (
-        <span style={stage.color ? { color: stage.color } : undefined} data-testid="home-row-phase">
+        <span
+          style={stage.color ? { color: stage.color } : undefined}
+          title="The step this quest is on: agents are working on it"
+          data-testid="home-row-phase"
+        >
           {stage.label}
         </span>
       ) : (
         running && (
-          <span className="text-cc-success" data-testid="home-row-phase">
+          <span className="text-cc-success" title="Agents are working here" data-testid="home-row-phase">
             Working
           </span>
         )
@@ -809,10 +828,18 @@ function HomeRowDetails({ row }: { row: ThreadRow }) {
   );
 }
 
+const PLAIN_THREAD_MEANING = "A plain thread: a conversation without a quest";
+
 /** A plain thread's mark, where a quest's number would be. */
 function PlainThreadMark() {
   return (
-    <span className="flex shrink-0 text-cc-muted" role="img" aria-label="Thread" data-testid="home-row-thread-mark">
+    <span
+      className="flex shrink-0 text-cc-muted"
+      role="img"
+      aria-label="Thread"
+      title={PLAIN_THREAD_MEANING}
+      data-testid="home-row-thread-mark"
+    >
       <NewThreadIcon className="h-3.5 w-3.5" />
     </span>
   );
@@ -829,6 +856,7 @@ function ReasonPill({ reason }: { reason: AttentionReason }) {
   return (
     <span
       className={`shrink-0 rounded px-1 text-[10px] font-medium leading-[15px] ${tone}`}
+      title={reason.meaning}
       data-testid="threads-mode-reason"
       data-tone={reason.tone}
     >
@@ -922,7 +950,7 @@ function ThreadStatusPortrait({ row }: { row: ThreadRow }) {
   const portrait = row.leader.leader.leaderProfilePortrait;
   const ring = ringGroupOf(row);
   const badge = !row.questId && !row.session && (
-    <span className="flex translate-x-1 translate-y-1 rounded-full bg-cc-bg p-px">
+    <span className="flex translate-x-1 translate-y-1 rounded-full bg-cc-bg p-px" title={PLAIN_THREAD_MEANING}>
       <NewThreadIcon className="h-2.5 w-2.5 text-cc-primary" />
     </span>
   );
@@ -930,6 +958,7 @@ function ThreadStatusPortrait({ row }: { row: ThreadRow }) {
     return (
       <span
         className={`relative h-5 w-5 shrink-0 rounded-full bg-cc-hover ${GROUP_RING[ring]}`}
+        title={RING_MEANING[ring]}
         data-testid="threads-mode-row-status"
         data-status={ring}
       >
@@ -938,12 +967,14 @@ function ThreadStatusPortrait({ row }: { row: ThreadRow }) {
     );
   }
   return (
-    <LeaderProfilePortraitImage
-      portrait={portrait}
-      size="sm"
-      statusRing={{ className: GROUP_RING[ring], status: ring }}
-      cornerBadge={badge || undefined}
-      testId="threads-mode-row-status"
-    />
+    <span className="flex shrink-0" title={RING_MEANING[ring]}>
+      <LeaderProfilePortraitImage
+        portrait={portrait}
+        size="sm"
+        statusRing={{ className: GROUP_RING[ring], status: ring }}
+        cornerBadge={badge || undefined}
+        testId="threads-mode-row-status"
+      />
+    </span>
   );
 }

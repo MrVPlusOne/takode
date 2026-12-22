@@ -30,6 +30,7 @@ export function UpdateMarker({ waiting = false }: { waiting?: boolean }) {
         className="flex h-3 w-3 shrink-0 items-center justify-center self-center"
         role="img"
         aria-label="In progress"
+        title="Work is going on here; the words say what it waits for"
         data-testid="thread-update-mark"
         data-waiting="true"
       >
@@ -38,16 +39,18 @@ export function UpdateMarker({ waiting = false }: { waiting?: boolean }) {
     );
   }
   return (
-    <svg
-      viewBox="0 0 16 16"
-      fill="none"
-      className="h-3 w-3 shrink-0 self-center text-cc-info"
-      role="img"
-      aria-label="Latest"
-      data-testid="thread-update-mark"
-    >
-      <path d="M3 4.5h10M3 8h10M3 11.5h6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-    </svg>
+    <span className="flex shrink-0 self-center" title="The latest news in this thread">
+      <svg
+        viewBox="0 0 16 16"
+        fill="none"
+        className="h-3 w-3 text-cc-info"
+        role="img"
+        aria-label="Latest"
+        data-testid="thread-update-mark"
+      >
+        <path d="M3 4.5h10M3 8h10M3 11.5h6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      </svg>
+    </span>
   );
 }
 

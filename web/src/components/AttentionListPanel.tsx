@@ -18,7 +18,12 @@ import {
   type AttentionGroup,
 } from "./AttentionItemRows.js";
 import type { AssistantRowInfo } from "./AttentionAssistantParts.js";
-import { ORDER_SECTION_OF, ORDER_SECTION_TITLE, ORDER_SECTIONS } from "../../shared/attention-order.js";
+import {
+  ORDER_SECTION_MEANING,
+  ORDER_SECTION_OF,
+  ORDER_SECTION_TITLE,
+  ORDER_SECTIONS,
+} from "../../shared/attention-order.js";
 import type { AssistantAttention } from "../utils/assistant-attention.js";
 import type { AttentionListOrder } from "../hooks/useOrderedAttention.js";
 import { NextChevron } from "./AttentionKind.js";
@@ -210,6 +215,7 @@ function assistantLaneGroups(items: readonly NextAttentionItem[], assistant: Ass
   return ORDER_SECTIONS.map((section) => ({
     id: section,
     title: ORDER_SECTION_TITLE[section],
+    meaning: ORDER_SECTION_MEANING[section],
     ariaLabel: `${ORDER_SECTION_TITLE[section]}: waiting on you`,
     items: items.filter((item) => sectionOf(item) === section),
   }));

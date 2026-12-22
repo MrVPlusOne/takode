@@ -183,6 +183,7 @@ export function AttentionItemRow({
           timestamp={item.timestamp}
           badge={yourMoveBadge}
           extra={parts.extra}
+          extraMeaning={parts.extraMeaning}
         />
         {note && <AttentionNote note={note} />}
         {item.yourMove && !stepShown && (
@@ -204,6 +205,7 @@ export function AttentionItemPlace({
   timestamp,
   badge,
   extra,
+  extraMeaning,
 }: {
   place: AttentionThreadPlace | null;
   sessionLabel?: string;
@@ -213,6 +215,8 @@ export function AttentionItemPlace({
   badge?: ReactNode;
   /** After the age, such as a stated time. */
   extra?: string;
+  /** What `extra` means, on hover. */
+  extraMeaning?: string;
 }) {
   const tail = [place ? sessionTag : null, timestamp > 0 ? formatRelativeTime(timestamp) : null, extra].filter(Boolean);
   const lead = place ? null : sessionLabel;
@@ -231,7 +235,7 @@ export function AttentionItemPlace({
         lead && <span className="min-w-0 truncate">{lead}</span>
       )}
       {tail.length > 0 && (
-        <span className="shrink-0">
+        <span className="shrink-0" title={extraMeaning}>
           {place || lead ? "· " : ""}
           {tail.join(" · ")}
         </span>
@@ -244,6 +248,8 @@ export function AttentionItemPlace({
 export interface AttentionGroup {
   id: string;
   title: string;
+  /** What goes under it, shown on hover. */
+  meaning?: string;
   ariaLabel: string;
   items: readonly NextAttentionItem[];
 }
@@ -349,7 +355,9 @@ export function AttentionItemSections({
             data-attention-section={group.id}
           >
             <div className="flex items-center justify-between bg-cc-hover/20 px-3 py-1.5">
-              <span className="text-[11px] font-medium text-cc-muted">{group.title}</span>
+              <span className="text-[11px] font-medium text-cc-muted" title={group.meaning}>
+                {group.title}
+              </span>
               <span className="text-[10px] text-cc-muted/70">{places.length}</span>
             </div>
             <div className="divide-y divide-cc-border/20">{places.map((place) => placeRow(place.items))}</div>
@@ -474,7 +482,11 @@ function AttentionPlaceRow({
               {name}
             </span>
             <span className="shrink-0 text-cc-info">· {newThingsText(items)}</span>
-            {tail && <span className="shrink-0">· {tail}</span>}
+            {tail && (
+              <span className="shrink-0" title={parts.extraMeaning}>
+                · {tail}
+              </span>
+            )}
           </span>
         ) : (
           <span
