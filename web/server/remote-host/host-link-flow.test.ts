@@ -98,6 +98,7 @@ describe("host link flow control", () => {
   });
 
   afterEach(async () => {
+    vi.unstubAllEnvs();
     await agent.stop();
     await rm(dir, { recursive: true, force: true });
   });
@@ -151,6 +152,8 @@ describe("host link flow control", () => {
   // A terminal cannot be paused, so of a flood nobody takes only the newest part is kept, with a
   // note where the rest was, and the terminal goes on working.
   it("skips the middle of a terminal's flood", async () => {
+    // A login zsh in the tests' empty home opens its first-run questions, which swallow input.
+    vi.stubEnv("SHELL", "/bin/sh");
     command({ kind: "spawn_terminal", procId: "tty", cwd: dir, cols: 80, rows: 24 });
     const printed = join(dir, "printed");
     const line = `seq 1 800000; touch ${printed}; exit\n`;
