@@ -357,7 +357,15 @@ describe("threadRows across leaders", () => {
 // follow in today's order.
 describe("SidebarThreadsMode in the assistant order", () => {
   const yourMove = (key: string, threadKey: string): NextAttentionItem =>
-    ({ kind: "your-move", key, sessionId: "takode", threadKey, label: key, timestamp: 50, mark: {} }) as never;
+    ({
+      kind: "your-move",
+      key,
+      sessionId: "takode",
+      threadKey,
+      label: key,
+      timestamp: 50,
+      mark: { note: key, setAt: 50 },
+    }) as never;
   const ref = { sessionId: "takode", ref: "q-2" };
 
   function setUpAssistantOrder() {
@@ -414,7 +422,7 @@ describe("SidebarThreadsMode in the assistant order", () => {
       within(list)
         .getAllByTestId("threads-mode-lane")
         .map((label) => label.textContent),
-    ).toEqual(["Your turn", "To read", "Other"]);
+    ).toEqual(["Your move", "To read", "Other"]);
     // The Scribe's step is q-2's second line; a done quest that is the user's move doesn't look idle.
     expect(within(rows[0]!).getByTestId("threads-mode-line").textContent).toBe("Reply to Feng");
     // A quick step someone waits on is a reply: its icon says so in the arrow's place, and the row's
@@ -422,10 +430,16 @@ describe("SidebarThreadsMode in the assistant order", () => {
     expect(within(rows[0]!).getByTestId("threads-mode-step-kind").dataset.kind).toBe("reply");
     expect(within(rows[0]!).queryByTestId("threads-mode-step-mark")).toBeNull();
     expect(rows[0]!.dataset.uiKind).toBe("blocked:idle");
-    // Each row says why it is where it is: someone waits on q-2's reply; q-4 is still being sorted;
-    // the FYI says so.
-    const reasons = rows.slice(0, 3).map((row) => within(row).getByTestId("threads-mode-reason").textContent);
-    expect(reasons).toEqual(["Reply owed", "Sorting", "FYI"]);
+    // Each row says why it is where it is: someone waits on q-2's reply, which presses, in words;
+    // q-4 still being sorted and the FYI as symbols, so their text gets the row's width (Dec 22).
+    expect(rows.slice(0, 3).map((row) => within(row).queryByTestId("threads-mode-reason")?.textContent)).toEqual([
+      "Reply owed",
+      undefined,
+      undefined,
+    ]);
+    const symbols = rows.slice(1, 3).map((row) => within(row).getByTestId("threads-mode-state"));
+    expect(symbols.map((symbol) => symbol.dataset.symbol)).toEqual(["sorting", "news"]);
+    expect(symbols[0]!.title).toMatch(/^Sorting: Just arrived/);
     expect(rows[0]!.textContent).toContain("Quest q-2");
     // Every label and symbol explains itself on hover: the section's name, the reason, the ring, the count.
     for (const label of within(list).getAllByTestId("threads-mode-lane")) {
@@ -440,7 +454,7 @@ describe("SidebarThreadsMode in the assistant order", () => {
     fireEvent.contextMenu(rows[0]!, { clientX: 20, clientY: 30 });
     fireEvent.click(screen.getByRole("button", { name: "What this row shows" }));
     expect(screen.getAllByTestId("threads-mode-meaning").map((note) => note.textContent?.split(":")[0])).toEqual([
-      "Your turn",
+      "Your move",
       "Reply owed",
       "Quick reply",
       "Gray ring",
@@ -604,13 +618,82 @@ describe("SidebarThreadsMode in the assistant order", () => {
       within(list)
         .getAllByTestId("threads-mode-lane")
         .map((label) => label.textContent),
-    ).toEqual(["Your turn", "Other"]);
+    ).toEqual(["Your move", "Other"]);
     const other = within(list)
       .getAllByTestId("threads-mode-lane")
       .find((label) => label.textContent === "Other")!;
+    // Dealt with, it says so where it stands: a check, dimmed, nothing to put off.
+    expect(rows[1]!.dataset.moved).toBe("held");
+    expect(within(rows[1]!).getByTestId("threads-mode-done").title).toMatch(/moves down when you leave/);
+    expect(within(rows[1]!).queryByTestId("threads-mode-later")).toBeNull();
     // Other (where the line was) comes after both rows, not between them.
     expect(rows[1]!.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     window.location.hash = "";
+  });
+});
+
+describe("a thread the user reads that leaves them an optional step", () => {
+  // The user's case (Dec 22): read, it stayed under To read with the eye and its old look, while its
+  // chip said Your move. Its row changes at once where it stands, and says the same as its chip.
+  it("changes its row in place, then shows it under Other as optional", () => {
+    const at = Date.now();
+    const label = { effort: "quick" as const, waits: "none" as const, step: "Draft a question to Eric?", at };
+    const mark = { sessionId: "takode", threadKey: "q-4", key: "ym-4", note: "Xbox assets: next step?", setAt: at - 5 };
+    const base = { sessionId: "takode", threadKey: "q-4", label: "" };
+    const unread = { ...base, kind: "unread", key: "u-4", timestamp: at - 9, yourMove: mark };
+    const move = { ...base, kind: "your-move", key: "ym-4", timestamp: at - 5, mark };
+    const show = (item: unknown, lane: AssistantPlace["lane"]) => {
+      const items = [item as NextAttentionItem];
+      queue.items = items;
+      const place: AssistantPlace = { lane, label, since: at, ref: { sessionId: "takode", ref: "q-4" } };
+      queue.assistant = {
+        queue: items,
+        places: new Map(items.map((shown) => [attentionPlaceKey(shown), place])),
+      };
+    };
+    const view = () => (
+      <SidebarThreadsMode
+        data={{ leaders: LEADERS, others: [] }}
+        currentSessionId="takode"
+        onOpened={() => {}}
+        otherSessions={() => null}
+      />
+    );
+    const row = () => screen.getAllByTestId("threads-mode-row").find((item) => item.dataset.threadKey === "q-4")!;
+    const sections = () => screen.getAllByTestId("threads-mode-lane").map((label) => label.textContent);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: at });
+    try {
+      show(unread, "read");
+      window.location.hash = "#/session/takode?thread=q-4";
+      const { rerender } = render(view());
+      expect(within(row()).getByTestId("threads-mode-step-kind").dataset.kind).toBe("look");
+      show(move, "optional");
+      rerender(view());
+      expect(sections()).toEqual(["To read", "Other"]);
+      expect(row().dataset.moved).toBe("held");
+      expect(within(row()).getByTestId("threads-mode-done")).toBeTruthy();
+      // Leaving it: it fades out where it stood, then stands under Other, its step now a reply.
+      act(() => {
+        window.location.hash = "#/session/takode?thread=q-1";
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+      });
+      expect(row().dataset.moved).toBe("leaving");
+      act(() => vi.advanceTimersByTime(400));
+      expect(row().dataset.moved).toBeUndefined();
+      expect(sections()).toEqual(["Other"]);
+      expect(within(row()).getByTestId("threads-mode-step-kind").dataset.kind).toBe("reply");
+      expect(within(row()).getByTestId("threads-mode-line").textContent).toBe("Draft a question to Eric?");
+      // Optional isn't written on the row, which took its room; the row's menu says it.
+      expect(within(row()).queryByTestId("threads-mode-reason")).toBeNull();
+      fireEvent.contextMenu(row(), { clientX: 20, clientY: 30 });
+      fireEvent.click(screen.getByRole("button", { name: "What this row shows" }));
+      expect(screen.getAllByTestId("threads-mode-meaning").map((note) => note.textContent)).toContainEqual(
+        expect.stringMatching(/^Optional: /),
+      );
+    } finally {
+      vi.useRealTimers();
+      window.location.hash = "";
+    }
   });
 });
 

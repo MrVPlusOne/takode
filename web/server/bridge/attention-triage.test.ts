@@ -267,6 +267,26 @@ describe("attention triage", () => {
     ]);
   });
 
+  // A marked thread's label given while its result was unread says what to do with the result. Once
+  // the user has read it, the assistant is asked what is left, along with other news only (`rides`):
+  // the rows already read right by rule. An unmarked thread has nothing left, and a new label ends it.
+  it("asks what is left once the user has read a marked thread's result", () => {
+    const session = leader();
+    session.state.leaderYourMove = { "q-1": { note: "Draft a question?", setAt: 1_000 } };
+    unread(session, "n-1", "q-1", 1_000);
+    unread(session, "n-2", "q-2", 1_000);
+    const lines = [line("q-1"), line("q-2")];
+    labelAttentionItems(session, lines, { through: 2_000, now: 2_000 }, deps());
+    expect(attentionLabelRequests(session, new Set(), 3_000).again).toEqual([]);
+    for (const notification of session.notifications) notification.done = true;
+    expect(attentionLabelRequests(session, new Set(), 3_000).again).toEqual([
+      expect.objectContaining({ ref: "q-1", why: "the user has read its result", rides: true }),
+    ]);
+    expect(projectedAttentionTriage(session)["q-1"]).not.toHaveProperty("beforeRead");
+    labelAttentionItems(session, [line("q-1")], { through: 4_000, now: 4_000 }, deps());
+    expect(attentionLabelRequests(session, new Set(), 5_000).again).toEqual([]);
+  });
+
   // A thread's step labelled while work ran there waits as still being worked on; once the work
   // settles, the assistant is asked whether the step still stands (the work may have changed, done
   // or undone it). A `ready` label stood during the work, and an fyi one waits on nothing, so neither

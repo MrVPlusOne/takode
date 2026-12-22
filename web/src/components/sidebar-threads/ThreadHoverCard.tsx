@@ -25,6 +25,7 @@ export function ThreadHoverCard({
   line,
   step,
   kind,
+  state,
   anchorRect,
   onMouseEnter,
   onMouseLeave,
@@ -34,8 +35,10 @@ export function ThreadHoverCard({
   line?: ThreadNews;
   /** In the assistant order, the assistant's next step for the user, in full. */
   step?: string;
-  /** What kind of step it is: its name heads the step instead of "Next step". */
+  /** What kind of step it is: its name heads the step, after the state's. */
   kind?: StepKind;
+  /** In the assistant order, what the list calls the thread's state, and what that means. */
+  state?: { name: string; meaning?: string };
   anchorRect: DOMRect;
   onMouseEnter: () => void;
   onMouseLeave: () => void;
@@ -113,9 +116,10 @@ export function ThreadHoverCard({
         {step && (
           <div className="border-t border-cc-border/50 px-4 py-2" data-testid="thread-hover-step">
             <span className="text-[10px] uppercase tracking-wider text-cc-muted/70">
-              {kind ? `Next step · ${STEP_KIND[kind].name}` : "Next step"}
+              {[state?.name ?? "Next step", kind && STEP_KIND[kind].name].filter(Boolean).join(" · ")}
             </span>
             <p className="mt-0.5 break-words text-[12px] leading-relaxed text-cc-fg">{step}</p>
+            {state?.meaning && <p className="mt-0.5 text-[11px] leading-snug text-cc-muted">{state.meaning}</p>}
           </div>
         )}
 

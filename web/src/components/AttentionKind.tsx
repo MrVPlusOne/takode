@@ -1,4 +1,5 @@
 import { isUrgentAttentionItem, type AttentionSection, type NextAttentionItem } from "../utils/next-attention.js";
+import type { YourMoveFace } from "../utils/attention-state.js";
 import { NotifyMeIcon } from "./NotifyMe.js";
 
 /**
@@ -77,48 +78,20 @@ export function YourMoveIcon({ className = "h-3.5 w-3.5" }: { className?: string
 }
 
 /**
- * A row's quiet "↩ Your move · note" line: the thread is also the user's move. The attention lists
- * put it under the row that already stands for the thread, and a leader's thread group lists under
- * the thread's row.
+ * A row's quiet "↩ Your move · note" line: the thread is also the user's move, named as the list and
+ * the thread's chip name it (`YourMoveFace`). The attention lists put it under the row that already
+ * stands for the thread, and a leader's thread group lists under the thread's row.
  */
-/**
- * The quiet "Your move" line a row carries when its thread is also the user's move. `prominent` (the
- * assistant order) shows it as a tinted badge: the user rarely noticed the quiet line.
- */
-export function YourMoveLine({
-  note,
-  testId,
-  prominent = false,
-}: {
-  note: string;
-  testId: string;
-  prominent?: boolean;
-}) {
+export function YourMoveLine({ face, testId }: { face: Pick<YourMoveFace, "name" | "text">; testId: string }) {
   return (
     <span
       className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px] text-cc-fg/75"
-      title={`Your move: ${note}`}
+      title={`${face.name}: ${face.text}`}
       data-testid={testId}
     >
-      {prominent ? <YourMoveBadge /> : <YourMoveIcon className="h-3 w-3 shrink-0" />}
-      {!prominent && <span className="shrink-0 font-medium">Your move</span>}
-      <span className="min-w-0 truncate">
-        {prominent ? "" : "· "}
-        {note}
-      </span>
-    </span>
-  );
-}
-
-/** A tinted "Your move" badge, for rows in the assistant order. */
-export function YourMoveBadge() {
-  return (
-    <span
-      className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-cc-primary/15 px-1.5 py-px text-[10px] font-semibold text-cc-primary"
-      data-testid="your-move-badge"
-    >
-      <YourMoveIcon className="h-2.5 w-2.5" />
-      Your move
+      <YourMoveIcon className="h-3 w-3 shrink-0" />
+      <span className="shrink-0 font-medium">{face.name}</span>
+      <span className="min-w-0 truncate">· {face.text}</span>
     </span>
   );
 }

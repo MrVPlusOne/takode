@@ -32,7 +32,7 @@ describe("takode attention list", () => {
     });
     const text = formatAttentionList([entry("blocked", "q-1"), entry("read", "q-2"), entry("fyi", "q-3")], now);
     expect(text.split("\n").filter((line) => line.endsWith(":"))).toEqual([
-      "Your turn · Blocked:",
+      "Your move · Blocked:",
       "To read:",
       "Other · FYI:",
     ]);

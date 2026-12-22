@@ -12,13 +12,13 @@ export const ATTENTION_HELP = `Usage: takode attention list [--leader <session>]
        takode attention later <ref> --why "<the user's words>" [--in <duration> | --at <time>] [--leader <session>]
 
 Everything waiting on the user, in the assistant order of their Needs attention
-list, read top to bottom. Your turn: urgent (a stated time close enough that
+list, read top to bottom. Your move: urgent (a stated time close enough that
 putting it off risks missing it, an urgent answer, a reminder that came due), blocked (work paused on it, a person or agent
 waiting), then ordinary next steps. To read: finished results the user hasn't read
 that unblock nothing, and new results still waiting for their label. Other: Optional
-(a Your move nobody waits on, once its result was read), Not yet (a step that
+(a marked step nobody waits on, once its result was read), Not yet (a step that
 can only be done from a stated time on, until shortly before then), Later (put
-off with Not now), Still being worked on (a thread's step or result while agent work
+off with Not now), In progress (a thread's step or result while agent work
 still runs there, unless the assistant says it stands now) and FYI
 (results that ask nothing). One line per place: what it is, where, the assistant's
 label and next step, how long it has waited, whether work is paused on it, and
@@ -96,7 +96,7 @@ async function putOffForUser(base: string, args: string[]): Promise<void> {
     );
 }
 
-/** The places under their section and lane headings ("Your turn · Blocked:"), one line each. */
+/** The places under their section and lane headings ("Your move · Blocked:"), one line each. */
 export function formatAttentionList(
   entries: ReadonlyArray<AttentionListEntry & { onlineWaitedMs?: number }>,
   now: number,

@@ -28,6 +28,7 @@ import { timeAgo } from "../utils/quest-helpers.js";
 import { isOtherColumnClick } from "../utils/side-column.js";
 import { isWaitingThreadStatus } from "../utils/leader-thread-tabs-resolver.js";
 import { ALL_THREADS_KEY, MAIN_THREAD_KEY, normalizeThreadKey } from "../utils/thread-projection.js";
+import { useYourMoveFace } from "../utils/your-move.js";
 import { BellIcon, YourMoveLine } from "./AttentionKind.js";
 import { NewThreadIcon } from "./library/library-icons.js";
 import { NotifyMeIcon } from "./NotifyMe.js";
@@ -524,7 +525,7 @@ export function ThreadTabListRow({ tab, context }: { tab: PrimaryThreadChip; con
             {summary && <span className="text-cc-muted"> — {summary}</span>}
           </span>
           {/* Among a long Idle list, a thread waiting on the user's next step stands out. */}
-          {yourMove && <YourMoveLine note={yourMove.note} testId="thread-tab-list-row-your-move" />}
+          {yourMove && <ThreadYourMoveLine leaderId={context.leaderId} threadKey={threadKey} mark={yourMove} />}
         </span>
       </button>
       {monitor && <NotifyMeIcon pending={Boolean(monitor.pendingResultId)} className="h-4 w-4" />}
@@ -678,6 +679,19 @@ function GroupHeading({ id, count, extra }: { id: ThreadGroupId; count: number; 
       {extra && <span className="ml-auto">{extra}</span>}
     </div>
   );
+}
+
+/** The thread's open mark under its row, named as the Threads list and the thread's chip name it. */
+function ThreadYourMoveLine({
+  leaderId,
+  threadKey,
+  mark,
+}: {
+  leaderId: string;
+  threadKey: string;
+  mark: YourMoveMark;
+}) {
+  return <YourMoveLine face={useYourMoveFace(leaderId, threadKey, mark)} testId="thread-tab-list-row-your-move" />;
 }
 
 /**

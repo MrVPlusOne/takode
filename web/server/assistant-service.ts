@@ -705,7 +705,9 @@ export class AssistantService {
     // along with other news, except in the backlog the assistant order starts with.
     const labelNews =
       !!asks.content &&
-      (this.backlog.has(leaderId) || asks.content.questions.length > 0 || asks.content.again.length > 0);
+      (this.backlog.has(leaderId) ||
+        asks.content.questions.length > 0 ||
+        asks.content.again.some((item) => !item.rides));
     const marks = this.openYourMoves(leaderId);
     const changes: LeaderChanges = {
       leader: { sessionNum: leader.sessionNum, name: leader.name },

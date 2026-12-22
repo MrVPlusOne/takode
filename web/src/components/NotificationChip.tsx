@@ -15,6 +15,7 @@ import { attentionListOrder, type AttentionListOrder } from "../hooks/useOrdered
 import { useTrackedNotifyMeEntries } from "../hooks/useNextAttention.js";
 import {
   attentionPlaceIndex,
+  attentionPlaceKey,
   buildAttentionBacklog,
   collectThreadReminders,
   countAttentionPlaces,
@@ -28,6 +29,7 @@ import {
   attentionTone,
 } from "./AttentionKind.js";
 import { AttentionListPanel } from "./AttentionListPanel.js";
+import { attentionStateName } from "../utils/attention-state.js";
 import { useYourMoves } from "../utils/your-move.js";
 import { LONG_PRESS_TARGET_CLASS, useLongPress } from "../hooks/useLongPress.js";
 
@@ -300,6 +302,9 @@ export function NotificationChip({
 
   const nextKind = next ? attentionKindOf(next.item) : null;
   const tone = nextKind ? attentionTone(nextKind) : null;
+  const nextPlace =
+    next && nextKind === "your-move" ? attention.assistant.places.get(attentionPlaceKey(next.item)) : null;
+  const nextName = nextPlace ? attentionStateName(nextPlace) : nextKind && ATTENTION_KIND_TITLE[nextKind];
   return (
     <>
       <div ref={chipRef} data-testid="session-attention-chip" className="pointer-events-auto relative inline-flex">
@@ -310,7 +315,7 @@ export function NotificationChip({
           onClick={activate}
           aria-label={
             next
-              ? `Go to the next item that needs attention in this session: ${ATTENTION_KIND_TITLE[nextKind!]}, ${place + 1} of ${total}. Right-click or long-press for the list.`
+              ? `Go to the next item that needs attention in this session: ${nextName}, ${place + 1} of ${total}. Right-click or long-press for the list.`
               : inboxLabel
           }
           title={

@@ -58,7 +58,7 @@ import { isCanonicalLeaderUserMessageId } from "../shared/leader-user-message-id
 import { isRootAgentHistoryMessage } from "./root-agent-feed-message.js";
 import { isActualHumanUserMessage } from "./user-message-classification.js";
 import { openYourMoveMarks } from "./bridge/your-move.js";
-import { projectedAttentionTriage } from "./bridge/attention-triage.js";
+import { projectedAttentionTriage, waitingTriageRefs } from "./bridge/attention-triage.js";
 import type { AttentionTriage } from "../shared/attention-triage.js";
 import { projectedYourMoveMark } from "../shared/your-move.js";
 import { isReminderOnlyThreadKey } from "../shared/thread-monitoring.js";
@@ -751,17 +751,38 @@ function compactStatusIdentities(value: LeaderThreadTabsProjectionValue): Leader
   };
 }
 
-function withoutSteps(triage: Record<string, AttentionTriage>): Record<string, AttentionTriage> {
+/** The labels with the steps of all but `kept` left out. */
+function withoutSteps(
+  triage: Record<string, AttentionTriage>,
+  kept?: ReadonlySet<string>,
+): Record<string, AttentionTriage> {
   return Object.fromEntries(
     Object.entries(triage).map(([ref, item]) => [
       ref,
-      item.label ? { ...item, label: { ...item.label, step: "" } } : item,
+      item.label && !kept?.has(ref) ? { ...item, label: { ...item.label, step: "" } } : item,
     ]),
   );
 }
 
-function compactValueToByteLimit(value: LeaderThreadTabsProjectionValue): LeaderThreadTabsProjectionValue {
-  if (serializedValueBytes(value) <= LEADER_THREAD_TABS_PROJECTION_MAX_VALUE_BYTES) return value;
+/** `waiting`: the triage refs something waits on the user in, the ones a row shows. */
+function compactValueToByteLimit(
+  value: LeaderThreadTabsProjectionValue,
+  waiting: ReadonlySet<string>,
+): LeaderThreadTabsProjectionValue {
+  const fits = (candidate: LeaderThreadTabsProjectionValue) =>
+    serializedValueBytes(candidate) <= LEADER_THREAD_TABS_PROJECTION_MAX_VALUE_BYTES;
+  if (fits(value)) return value;
+  // Most labels are of threads the user already dealt with. Theirs go first: a busy leader's rows
+  // lost every next step while such labels took the room (Dec 22).
+  if (value.triage) {
+    const waitingSteps = { ...value, triage: withoutSteps(value.triage, waiting) };
+    if (fits(waitingSteps)) return waitingSteps;
+    const waitingOnly = {
+      ...value,
+      triage: Object.fromEntries(Object.entries(value.triage).filter(([ref]) => waiting.has(ref))),
+    };
+    if (fits(waitingOnly)) return waitingOnly;
+  }
   // Labels only order the attention list (unlabelled items keep today's order): their steps go
   // before any tab text, then the labels themselves.
   if (value.triage && serializedValueBytes({ ...value, triage: {} }) <= LEADER_THREAD_TABS_PROJECTION_MAX_VALUE_BYTES) {
@@ -1022,7 +1043,7 @@ export function buildLeaderThreadTabsProjectionValue(
     };
   });
 
-  const value = compactValueToByteLimit({
+  const uncompacted: LeaderThreadTabsProjectionValue = {
     currentQuestStateVersion: 1,
     tabState,
     tabs,
@@ -1045,7 +1066,8 @@ export function buildLeaderThreadTabsProjectionValue(
     ),
     userInteractionAt: projectUserInteractionTimes(session, tabs, options.getQuestSource),
     triage: projectedAttentionTriage(session),
-  });
+  };
+  const value = compactValueToByteLimit(uncompacted, waitingTriageRefs(session));
   return withoutInvalidOptionalEntries(value, session.id);
 }
 

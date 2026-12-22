@@ -100,11 +100,13 @@ export function labelAttentionItems(
       ...(line.ready && !question ? { ready: true } : {}),
       ...(question ? {} : { through: Math.min(input.through, now) }),
     };
-    const { duringWork: _before, ...previous } = items[key] ?? {};
+    const { duringWork: _work, beforeRead: _read, ...previous } = items[key] ?? {};
+    const unread = !question && openResults(session).some((result) => yourMoveKey(ownerThread(result)) === key);
     items[key] = {
       ...previous,
       label,
       board: boardFacts(session, key),
+      ...(unread ? { beforeRead: true } : {}),
       // A thread's step judged while its work ran (held, not `ready`) is judged again once it settles.
       ...(!question && !label.ready && label.effort !== "fyi" && threadWorking(session, key)
         ? { duringWork: true }
@@ -335,8 +337,19 @@ export function projectedAttentionTriage(session: SessionLike): Record<string, A
       .filter(([key]) => !isQuestionTriageRef(key) || openQuestion(session, key))
       .sort(([, left], [, right]) => touchedAt(right) - touchedAt(left))
       .slice(0, ATTENTION_TRIAGE_MAX_ITEMS)
-      .map(([key, { board: _board, fromWoken: _woken, duringWork: _work, ...triage }]) => [key, triage]),
+      .map(([key, { board: _board, fromWoken: _woken, duringWork: _work, beforeRead: _read, ...triage }]) => [
+        key,
+        triage,
+      ]),
   );
+}
+
+/** The refs whose item waits on the user now: open questions, and threads with a result, a mark or a watched result. */
+export function waitingTriageRefs(session: SessionLike): Set<string> {
+  const threads = Object.keys(session.state?.leaderTriage ?? {}).filter(
+    (key) => !isQuestionTriageRef(key) && threadWaits(session, key),
+  );
+  return new Set([...openQuestions(session).map((question) => question.id), ...threads]);
 }
 
 /** The thread an item's work runs in: a question's own thread, or the thread itself. */
@@ -381,8 +394,16 @@ export interface AttentionLabelRequests {
    * Items to label again: put off twice since their label, past their stated time, a question whose
    * thread got a new result or a message of the user's since, or one whose board links changed.
    * `since` tells this occasion of a reason from an earlier one (a second result after the first).
+   * `rides`: worth asking only along with other news, not a turn of its own.
    */
-  again: Array<{ ref: string; why: string; label?: AttentionLabel; since?: number; looks?: StoredTriage["looks"] }>;
+  again: Array<{
+    ref: string;
+    why: string;
+    label?: AttentionLabel;
+    since?: number;
+    looks?: StoredTriage["looks"];
+    rides?: boolean;
+  }>;
 }
 
 /**
@@ -435,8 +456,15 @@ export function attentionLabelRequests(
 /**
  * `fromWoken`: the label's `from` whose time already brought the item up (and told the phone).
  * `duringWork`: a thread's label given while agent work ran there (not `ready`).
+ * `beforeRead`: a thread's label given while its result was unread, so it says what to do with the
+ * result rather than what is left after it.
  */
-type StoredTriage = AttentionTriage & { board?: string; fromWoken?: number; duringWork?: boolean };
+type StoredTriage = AttentionTriage & {
+  board?: string;
+  fromWoken?: number;
+  duringWork?: boolean;
+  beforeRead?: boolean;
+};
 
 /** What arrived in a question's thread: its newest result, and the user's newest message there. */
 interface ThreadNews {
@@ -477,7 +505,7 @@ function againReason(
   triage: StoredTriage,
   now: number,
   news: ThreadNews | undefined,
-): { why: string; since?: number; looks?: StoredTriage["looks"] } | null {
+): { why: string; since?: number; looks?: StoredTriage["looks"]; rides?: boolean } | null {
   const label = triage.label!;
   if ((triage.notNowCount ?? 0) >= RELABEL_AFTER_NOT_NOW && (triage.notNowAt ?? 0) > label.at) {
     return { why: `the user put it off ${triage.notNowCount} times` };
@@ -498,6 +526,12 @@ function againReason(
   // changed it, done it or undone it.
   if (triage.duringWork && !threadWorking(session, key)) {
     return { why: "the work in its thread settled" };
+  }
+  // The mark outlived its result: what is left may be a reply, something optional, or nothing. The rows
+  // already read right by rule (`stepKindOf`, the Optional lane), so it only refines them.
+  if (triage.beforeRead && openYourMoveMarks(session)[key]) {
+    const unread = openResults(session).some((result) => yourMoveKey(ownerThread(result)) === key);
+    if (!unread) return { why: "the user has read its result", since: label.at, rides: true };
   }
   // An open question's step can change without the question changing: a new overview arrives, or
   // the user says something in its thread without answering it there.

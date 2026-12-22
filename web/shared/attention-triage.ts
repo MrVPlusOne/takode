@@ -19,7 +19,7 @@ export interface AttentionLabel {
   /**
    * The earliest moment the step can be done, when it can only be done at or around a stated time
    * (keep the laptop on for Tuesday's restart): until shortly before then the item waits in
-   * Everything else instead of Your turn.
+   * Other instead of Your move.
    */
   from?: number;
   /**

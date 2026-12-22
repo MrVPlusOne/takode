@@ -110,13 +110,16 @@ export function AttentionLaterControl({
     "Out of Later, back to its place in Needs attention",
     () => run(bringAttentionItemToTop(leaderId, askRef)),
   );
+  // The chip's own name says Later, so there only the way back shows.
   let content: ReactNode;
   if (justPutOff) {
     content = (
       <>
-        <span className={textClass} data-testid="attention-moved-to-later">
-          Moved to Later
-        </span>
+        {variant === "card" && (
+          <span className={textClass} data-testid="attention-moved-to-later">
+            Moved to Later
+          </span>
+        )}
         {button("Undo", "attention-not-now-undo", "Back where it was", () =>
           run(undoPutOffAttentionItem(leaderId, askRef), () => setJustPutOff(false)),
         )}
@@ -125,7 +128,7 @@ export function AttentionLaterControl({
   } else if (standing.inLater) {
     content = (
       <>
-        <span className={textClass}>In Later</span>
+        {variant === "card" && <span className={textClass}>In Later</span>}
         {bringBack}
       </>
     );

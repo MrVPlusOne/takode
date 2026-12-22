@@ -2,15 +2,16 @@
  * A leader's Home list as the Playground shows it: the Threads list's rows in Home's look (the quest
  * number before the title, larger words, on wide screens the phase, worker and time), in the
  * assistant order's three sections (the first section's name sharing its line with Recent | By
- * topic), each row's step kind icon (look, reply, errand, read), its reason pill (a step only
- * possible later says "from <time>") and its Later button (in plain sight on a row the user opened
- * and left, on hover otherwise), at phone and desktop widths.
+ * topic), each row's step kind icon (look, reply, errand, read), its reason (words only for what
+ * presses or has a time, a symbol for the rest: a clock for put off, a green dot for in progress), a
+ * row just dealt with, and its Later button (in plain sight on a row the user opened and left, on
+ * hover otherwise), at phone and desktop widths.
  */
 import type { LeaderThreadTabsProjectionTab } from "../../../shared/leader-thread-tabs-projection.js";
 import { LEADER_PROFILE_PORTRAITS } from "../../../shared/leader-profile-portraits.js";
 import { ORDER_SECTION_OF, type AttentionLane } from "../../../shared/attention-order.js";
 import type { RecentSessionNode } from "../../utils/recent-sessions.js";
-import { attentionReason, type AttentionReason } from "../AttentionAssistantParts.js";
+import { attentionReason, type AttentionReason } from "../../utils/attention-state.js";
 import type { AssistantPlace } from "../../utils/assistant-attention.js";
 import type { ThreadRow } from "../sidebar-threads/SidebarThreadsMode.js";
 import { HOME_LIST_CLASS, LaneLabel, ThreadRowButton } from "../sidebar-threads/ThreadsList.js";
@@ -55,6 +56,8 @@ interface PreviewRow {
   reason?: AttentionReason;
   /** Its Later button: always shown (the user opened it and left), or on hover. */
   later?: "shown" | "hover";
+  /** Dealt with, and still in place only until the user leaves its thread. */
+  moved?: "held";
 }
 
 function row(
@@ -118,6 +121,23 @@ const ROWS: PreviewRow[] = [
     step: "Restart, then check on the iPhone that long transcripts no longer flicker",
     kind: "look",
     later: "hover",
+  },
+  {
+    row: row("q-3640", "Threads list words", { group: "idle" }, 4),
+    lane: "read",
+    waiting: true,
+    step: "Say whether the new words read well",
+    kind: "reply",
+    reason: reasonIn({ lane: "optional" }),
+    moved: "held",
+  },
+  {
+    row: row("q-3601", "Licensed game assets", { group: "idle" }, 95),
+    lane: "optional",
+    waiting: true,
+    step: "Say if a question to the asset owner should be drafted",
+    kind: "reply",
+    reason: reasonIn({ lane: "optional" }),
   },
   {
     row: row("q-3727", "Keep the laptop on for Tuesday's restart", { group: "idle" }, 60),
@@ -189,6 +209,7 @@ export function LeaderHomeRowsPreview({ width }: { width: number }) {
               {...(preview.kind ? { kind: preview.kind } : {})}
               {...(preview.line ? { line: preview.line } : {})}
               {...(preview.reason ? { reason: preview.reason } : {})}
+              {...(preview.moved ? { moved: preview.moved } : {})}
               {...(preview.later ? { onLater: () => {}, laterShown: preview.later === "shown" } : {})}
               current={false}
               onOpen={() => {}}

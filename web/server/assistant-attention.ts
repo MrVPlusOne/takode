@@ -66,6 +66,7 @@ export function labelAsks(
           }
         : {}),
       ...(item.looks ? { looks: item.looks } : {}),
+      ...(item.rides ? { rides: true } : {}),
     });
   }
   if (!questions.length && !threads.length && !again.length) return { keys };

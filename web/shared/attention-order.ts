@@ -7,7 +7,7 @@ import type { AttentionEffort, AttentionLabel, AttentionTriage } from "./attenti
  * unread item only carries its unread count. Only events move a place; the clock moves nothing but a
  * stated time and a new result's wait for its label.
  *
- * 1. **Your turn:** what a step of the user's moves forward, in three tiers: urgent (a close stated
+ * 1. **Your move:** what a step of the user's moves forward, in three tiers: urgent (a close stated
  *    time, a leader-marked urgent answer, a reminder that came due); blocked (work paused on it, a
  *    person or an agent waiting); then ordinary next steps. Inside a tier, one-minute items first,
  *    then the one that has waited longest, so new arrivals join the end and never insert above the
@@ -21,6 +21,9 @@ import type { AttentionEffort, AttentionLabel, AttentionTriage } from "./attenti
  *    time, when it goes back to its place); what is still being worked on (a thread's step or result
  *    while agent work runs there, unless the assistant says it stands now, and a question the
  *    assistant says waits on that work: `not-yet`); and FYI results; each row says which.
+ *
+ * A Your move mark's chip in its thread carries the section's name while its thread is in the first
+ * section, and its kind of Other (Optional, Later) while it is there (`utils/attention-state.ts`).
  *
  * Jiayi chose the sections, earliest-first inside a tier and no folding (Dec 21; diagnosis and a
  * three-model brainstorm: the old first split, "looked at or not", made New a gate the user had to
@@ -70,7 +73,7 @@ export const ORDER_SECTION_OF: Record<AttentionLane, OrderSection> = {
 };
 
 export const ORDER_SECTION_TITLE: Record<OrderSection, string> = {
-  turn: "Your turn",
+  turn: "Your move",
   read: "To read",
   else: "Other",
 };
@@ -92,7 +95,7 @@ export const ATTENTION_LANE_TITLE: Record<AttentionLane, string> = {
   optional: "Optional",
   scheduled: "Not yet",
   later: "Later",
-  waiting: "Still being worked on",
+  waiting: "In progress",
   fyi: "FYI",
 };
 
@@ -360,7 +363,7 @@ function placeIn(facts: AttentionPlaceFacts, now: number): OrderedAttentionPlace
     ...(label && !current ? { stale: true } : {}),
     place: [ATTENTION_LANES.indexOf(lane), ...order],
   });
-  // Inside a tier of Your turn: one-minute items first, then the one waiting longest.
+  // Inside a tier of Your move: one-minute items first, then the one waiting longest.
   const inTier = (lane: AttentionLane) => at(lane, label?.effort === "quick" ? 0 : 1, facts.since);
   const putOff = isPutOff(facts, now);
   // An urgent answer or a due reminder gets one turn on top: put off, it goes to Later like the rest.
@@ -388,7 +391,7 @@ function placeIn(facts: AttentionPlaceFacts, now: number): OrderedAttentionPlace
   if (label?.waits === "person" || label?.waits === "agent") return inTier("blocked");
   // A thread's step or result while agent work still runs there waits until the work settles,
   // unless the assistant says it stands now (`ready`): a finished part worth trying while the rest
-  // goes on. Jiayi (Dec 21) opened a course from Your turn to find it still being changed.
+  // goes on. Jiayi (Dec 21) opened a course from the first section to find it still being changed.
   if (facts.working && !facts.question && !facts.watched && !label?.ready) return at("waiting", facts.since);
   // A question not labelled yet is a next step, saying Sorting while its label is due (most come in
   // under a minute): one the board pauses work on is already blocked above, and guessing "blocked"

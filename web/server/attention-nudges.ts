@@ -191,7 +191,7 @@ export class AttentionNudges {
 }
 
 /**
- * A question for the user, or a result whose next step is theirs, in the list's Your turn section: not
+ * A question for the user, or a result whose next step is theirs, in the list's Your move section: not
  * something to read, put in Later, waiting on agents or for information, and no agent works on it now,
  * unless it pauses a quest or session: then it stalls that work whatever else runs in its thread.
  */

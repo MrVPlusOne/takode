@@ -1,5 +1,10 @@
-import { useRef } from "react";
-import { ATTENTION_LANES, type AttentionLane } from "../../../shared/attention-order.js";
+import { useEffect, useRef, useState } from "react";
+import {
+  ATTENTION_LANES,
+  ORDER_SECTION_OF,
+  ORDER_SECTIONS,
+  type AttentionLane,
+} from "../../../shared/attention-order.js";
 import type { AssistantPlace } from "../../utils/assistant-attention.js";
 import type { WaitingThread } from "../../utils/attention-threads.js";
 import type { NextAttentionItem } from "../../utils/next-attention.js";
@@ -18,12 +23,29 @@ export interface ThreadListEntry<Row> {
   row: Row;
   /** Its lane, for a thread that waits on the user. */
   lane?: AttentionLane;
-  /** Its first place in the attention list: the Scribe's label and where a Not now goes. */
+  /** Its first place in the attention list: the assistant's label and where a Not now goes. */
   place?: AssistantPlace;
   /** That place's first item: opening the row opens it, at the ask, as the attention list does. */
   item?: NextAttentionItem;
   /** Everything that waits in the thread, for its menu's actions and a second question. */
   thread?: WaitingThread;
+  /**
+   * The row is held where it was while it belongs further down: the user read, answered or put off
+   * what waited there. `leaving` once it is no longer held: it fades out here before it shows below.
+   */
+  moved?: "held" | "leaving";
+}
+
+const sectionRank = (lane: AttentionLane | undefined) => ORDER_SECTIONS.indexOf(lane ? ORDER_SECTION_OF[lane] : "else");
+
+/** `entry` shown in `lane`, the one it had when it began to be held; everything else about it stays live. */
+function heldIn<Row>(entry: ThreadListEntry<Row>, lane: AttentionLane | undefined): ThreadListEntry<Row> {
+  const { lane: live, moved: _moved, ...rest } = entry;
+  return {
+    ...rest,
+    ...(lane ? { lane } : {}),
+    ...(sectionRank(live) > sectionRank(lane) ? { moved: "held" as const } : {}),
+  };
 }
 
 /**
@@ -70,9 +92,8 @@ export function holdThreadEntries<Row extends { key: string }>(
     .filter((entry) => heldAt.has(entry.row.key))
     .map((entry) => {
       const { index, entry: before } = heldAt.get(entry.row.key)!;
-      // Only its place and lane hold: its words (news, the Scribe's step) stay live.
-      const { lane: _lane, ...live } = entry;
-      return { at: index, entry: { ...live, ...(before.lane ? { lane: before.lane } : {}) } };
+      // Only its place and lane hold: its words (news, the assistant's step) stay live.
+      return { at: index, entry: heldIn(entry, before.lane) };
     })
     .sort((a, b) => a.at - b.at)
     .map(({ entry }) => entry);
@@ -85,17 +106,21 @@ export function holdThreadEntries<Row extends { key: string }>(
   return kept;
 }
 
-/** `entries`, held as they were when `holding` turned on until it turns off (`holdThreadEntries`). */
+/**
+ * `entries`, held as they were `shown` when `holding` turned on (a row already held for being open
+ * included) until it turns off (`holdThreadEntries`).
+ */
 export function useHeldThreadEntries<Row extends { key: string }>(
   entries: ThreadListEntry<Row>[],
   holding: boolean,
+  shown: ThreadListEntry<Row>[] | null,
 ): ThreadListEntry<Row>[] {
   const held = useRef<ThreadListEntry<Row>[] | null>(null);
   if (!holding) {
     held.current = null;
     return entries;
   }
-  held.current ??= entries;
+  held.current ??= shown && !shown.some((entry) => entry.moved === "leaving") ? shown : entries;
   return holdThreadEntries(entries, held.current);
 }
 
@@ -123,12 +148,68 @@ export function useOpenRowHeld<Row extends { key: string }>(
   const pin = pinned.current;
   const at = pin ? entries.findIndex((entry) => entry.row.key === pin.key) : -1;
   if (!pin || at < 0) return entries;
-  const { lane: _lane, ...live } = entries[at]!;
   return placeInLane(
     entries.filter((_, index) => index !== at),
-    { ...live, lane: pin.lane },
+    { ...heldIn(liveLane(entries[at]!), pin.lane), lane: pin.lane },
     pin.rank,
   );
+}
+
+/** An entry with its own lane back, where an earlier hold replaced it (`place` keeps what it is now). */
+function liveLane<Row>(entry: ThreadListEntry<Row>): ThreadListEntry<Row> {
+  if (!entry.moved) return entry;
+  const { lane: _lane, ...rest } = entry;
+  return { ...rest, ...(entry.place ? { lane: entry.place.lane } : {}) };
+}
+
+/** How long a held row takes to fade once the user leaves it. */
+export const ROW_LEAVE_MS = 280;
+
+/**
+ * `entries` with the rows that were held in a section they had left (`moved`) fading out there for
+ * `leaveMs` once nothing holds them, before they show where they belong. A row jumping away at the
+ * moment the user left it gave no hint of what became of it.
+ */
+export function useLeavingRows<Row extends { key: string }>(
+  entries: ThreadListEntry<Row>[],
+  leaveMs: number,
+): ThreadListEntry<Row>[] {
+  const before = useRef<ThreadListEntry<Row>[]>([]);
+  const leaving = useRef(new Map<string, { lane: AttentionLane; rank: number; until: number }>());
+  const [, redraw] = useState(0);
+  const now = Date.now();
+  if (leaveMs > 0) {
+    before.current.forEach((entry, index) => {
+      if (entry.moved !== "held" || !entry.lane || leaving.current.has(entry.row.key)) return;
+      const current = entries.find((candidate) => candidate.row.key === entry.row.key);
+      if (!current || current.moved) return;
+      const rank = before.current.slice(0, index).filter((candidate) => candidate.lane === entry.lane).length;
+      leaving.current.set(entry.row.key, { lane: entry.lane, rank, until: now + leaveMs });
+    });
+  }
+  let result = entries;
+  for (const [key, { lane, rank, until }] of leaving.current) {
+    const at = result.findIndex((entry) => entry.row.key === key);
+    // Gone, held again, or its fade is over: back to where it belongs.
+    if (at < 0 || result[at]!.moved || until <= now) {
+      leaving.current.delete(key);
+      continue;
+    }
+    const entry = { ...result[at]!, lane, moved: "leaving" as const };
+    result = placeInLane(
+      result.filter((_, index) => index !== at),
+      entry,
+      rank,
+    );
+  }
+  const next = Math.min(...[...leaving.current.values()].map((row) => row.until));
+  useEffect(() => {
+    if (!Number.isFinite(next)) return;
+    const timer = setTimeout(() => redraw((count) => count + 1), Math.max(0, next - Date.now()) + 10);
+    return () => clearTimeout(timer);
+  }, [next]);
+  before.current = result;
+  return result;
 }
 
 /**

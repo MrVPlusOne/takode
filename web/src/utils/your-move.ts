@@ -7,6 +7,7 @@ import { useStore } from "../store.js";
 import type { SdkSessionInfo } from "../types.js";
 import { isYourMoveShown, type YourMoveMark } from "../../shared/your-move.js";
 import { normalizeThreadKey } from "../../shared/leader-projection.js";
+import { plainYourMoveFace, yourMoveFace, type YourMoveFace } from "./attention-state.js";
 import { threadForMessagesOf } from "./leader-threads.js";
 import {
   resolveLeaderThreadTabsProjection,
@@ -82,6 +83,15 @@ export function useThreadYourMove(sessionId: string | null | undefined, threadKe
     const marks = resolveLeaderThreadTabsProjection(s, sessionId).value?.yourMove;
     return marks?.[normalizeThreadKey(threadKey)] ?? null;
   });
+}
+
+/** How a mark reads where it shows alone (its thread's chip, a thread list's row): as its row in the list does. */
+export function useYourMoveFace(leaderId: string, threadKey: string, mark: YourMoveMark): YourMoveFace {
+  const ordered = useStore((s) => s.assistantOrderEnabled);
+  const triage = useStore((s) =>
+    ordered ? resolveLeaderThreadTabsProjection(s, leaderId).value?.triage?.[normalizeThreadKey(threadKey)] : undefined,
+  );
+  return ordered ? yourMoveFace(mark, triage) : plainYourMoveFace(mark);
 }
 
 /**

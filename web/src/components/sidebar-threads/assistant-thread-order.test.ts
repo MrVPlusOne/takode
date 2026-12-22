@@ -116,7 +116,7 @@ describe("useHeldThreadEntries", () => {
   it("holds the order from when holding started until it stops", () => {
     const first = [{ row: row("q-1") }, { row: row("q-2") }];
     const swapped = [{ row: row("q-2") }, { row: row("q-1") }];
-    const { result, rerender } = renderHook(({ entries, holding }) => useHeldThreadEntries(entries, holding), {
+    const { result, rerender } = renderHook(({ entries, holding }) => useHeldThreadEntries(entries, holding, null), {
       initialProps: { entries: first, holding: true },
     });
     rerender({ entries: swapped, holding: true });

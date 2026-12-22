@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { syncedProjectionEntryId } from "../../shared/synced-projection.js";
 import { LEADER_THREAD_TABS_PROJECTION } from "../../shared/leader-thread-tabs-projection.js";
@@ -66,6 +66,40 @@ describe("YourMoveStatusChip", () => {
     expect(screen.getByTestId("your-move-chip-note")).toHaveTextContent("Your move · waiting 1h");
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(...doneRequest));
+  });
+
+  // In the assistant order the chip says what the thread's row says: an optional step is Optional and
+  // one put off is Later, in the assistant's current words for the step (Dec 22: a row under To read
+  // beside a chip saying Your move about something optional confused the user).
+  it("names the thread as its row in the assistant order does", () => {
+    const at = mark.setAt + 1000;
+    const show = (triage: object) => {
+      const entryId = syncedProjectionEntryId(LEADER_THREAD_TABS_PROJECTION, "leader");
+      const value = useStore.getState().syncedProjectionValues.get(entryId) as object;
+      useStore.setState({
+        assistantOrderEnabled: true,
+        syncedProjectionValues: new Map([[entryId, { ...value, triage: { "topic:8df94bcb": triage } }]]) as never,
+      });
+    };
+    const label = { effort: "quick", waits: "none", step: "Say yes to order the scanner", at };
+    try {
+      show({ label });
+      const { rerender } = render(<YourMoveStatusChip sessionId="leader" threadKey="topic:8df94bcb" mark={mark} />);
+      const chip = () => screen.getByTestId("your-move-chip");
+      expect(chip()).toHaveTextContent("Optional · Say yes to order the scanner");
+      expect(chip().title).toMatch(/nothing is held up/);
+      act(() => show({ label: { ...label, waits: "next" } }));
+      expect(chip()).toHaveTextContent("Your move · Say yes to order the scanner");
+      act(() => show({ label, notNowAt: at + 1000 }));
+      expect(chip()).toHaveTextContent("Later · Say yes to order the scanner");
+      expect(screen.getByTestId("your-move-chip-actions")).toHaveTextContent(/^Bring backDismiss$/);
+      // Marked again since its label: the mark's note is the newer ask.
+      act(() => show({ label: { ...label, waits: "next", at: mark.setAt - 1000 } }));
+      rerender(<YourMoveStatusChip sessionId="leader" threadKey="topic:8df94bcb" mark={mark} />);
+      expect(chip()).toHaveTextContent("Your move · Decide whether to buy the scanner");
+    } finally {
+      useStore.setState({ assistantOrderEnabled: false });
+    }
   });
 
   // Once work went on in the thread, the message that asks can sit far above the chip: its menu

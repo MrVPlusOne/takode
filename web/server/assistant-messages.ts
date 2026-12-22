@@ -78,7 +78,14 @@ export interface LeaderChanges {
     }>;
     threads: Array<{ ref: string; what: string }>;
     /** `looks`: how often the user looked at it and left it unanswered since its label, and since when. */
-    again: Array<{ ref: string; why: string; label?: string; looks?: { count: number; since: number } }>;
+    again: Array<{
+      ref: string;
+      why: string;
+      label?: string;
+      looks?: { count: number; since: number };
+      /** Only refines a label: it goes along with other news and never starts a turn. */
+      rides?: boolean;
+    }>;
   };
 }
 

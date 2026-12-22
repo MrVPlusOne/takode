@@ -6,10 +6,11 @@ import { dismissYourMove } from "../api/your-move.js";
 import type { AttentionThreadTitles } from "../hooks/useAttentionThreadTitles.js";
 import { LEADER_LOG_LABEL, MAIN_THREAD_KEY, normalizeThreadKey } from "../utils/thread-projection.js";
 import { AttentionLaterControl, useAskLook, type AskStanding } from "./AttentionLaterControl.js";
-import { openYourMove, yourMoveMenuItems, type YourMoveItem } from "../utils/your-move.js";
+import type { YourMoveFace } from "../utils/attention-state.js";
+import { openYourMove, useYourMoveFace, yourMoveMenuItems, type YourMoveItem } from "../utils/your-move.js";
 import { useStore } from "../store.js";
 import { AttentionRowButton, NextMark, withPlaceActions } from "./AttentionItemRows.js";
-import { YourMoveBadge, YourMoveIcon, waitedText } from "./AttentionKind.js";
+import { YourMoveIcon, waitedText } from "./AttentionKind.js";
 import { assistantRowParts, type AssistantRowInfo } from "./AttentionAssistantParts.js";
 import { ContextMenu, useMenuButton } from "./ContextMenu.js";
 import { LeaderProfilePortraitImage } from "./LeaderProfilePortraitButton.js";
@@ -43,7 +44,7 @@ export function YourMoveRow({
 }: {
   item: YourMoveItem;
   isNext?: boolean;
-  /** In the assistant order: the tinted Your move badge, the assistant's step and Not now in the menu. */
+  /** In the assistant order: the assistant's step and Not now in the menu. */
   assist?: AssistantRowInfo;
 } & YourMoveRowProps) {
   const name = yourMoveThreadName(item, threads);
@@ -53,7 +54,7 @@ export function YourMoveRow({
     sessionTagFor?.(item),
     snoozed ? `back ${formatSnoozeUntil(item.snoozedUntil!)}` : `waiting ${waitedText(Date.now() - item.setAt)}`,
   ].filter(Boolean);
-  const parts = assistantRowParts(assist);
+  const parts = assistantRowParts(assist, item);
   if (parts.extra) meta.push(parts.extra);
   return (
     <div className="flex items-stretch" data-testid="your-move-row">
@@ -82,7 +83,6 @@ export function YourMoveRow({
               {isNext && <NextMark />}
             </span>
             <span className="mt-0.5 flex min-w-0 items-baseline gap-1 text-[10px] text-cc-muted">
-              {assist && <YourMoveBadge />}
               <span className="min-w-0 truncate font-medium text-cc-fg/70" title={name}>
                 {isTopicViewKey(item.threadKey) && (
                   <NewThreadIcon className="mr-1 inline h-3 w-3 align-[-1px] text-cc-primary" />
@@ -175,6 +175,7 @@ export function YourMoveStatusChip({
   standingPreview?: AskStanding;
 }) {
   const { menu, toggle, close } = useMenuButton();
+  const face = useYourMoveFace(sessionId, threadKey, mark);
   const snoozed = mark.snoozedUntil !== undefined && mark.snoozedUntil > Date.now();
   const chipRef = useRef<HTMLDivElement>(null);
   const askRef = normalizeThreadKey(threadKey);
@@ -195,17 +196,22 @@ export function YourMoveStatusChip({
         type="button"
         onClick={toggle}
         className="flex min-w-0 flex-1 basis-[15rem] cursor-pointer items-start gap-1.5 rounded-xl px-2 py-1 text-left hover:bg-cc-hover/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cc-primary/50"
-        aria-label={`Your move: ${mark.note}`}
+        aria-label={`${face.name}: ${face.text}`}
         aria-expanded={!!menu}
-        title="Dismiss or Remind me later"
+        title={face.meaning ?? "Your next step here. Clears when you reply or Dismiss it."}
         data-testid="your-move-chip"
       >
-        <YourMoveIcon className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${snoozed ? "text-cc-muted" : "text-cc-fg/75"}`} />
+        <YourMoveIcon
+          className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${snoozed || face.quiet ? "text-cc-muted" : "text-cc-fg/75"}`}
+        />
         <span className="min-w-0 whitespace-normal break-words">
-          <span className={`font-medium ${snoozed ? "text-cc-muted" : "text-cc-fg/85"}`}>Your move</span>
+          <span className={`font-medium ${snoozed || face.quiet ? "text-cc-muted" : "text-cc-fg/85"}`}>
+            {face.name}
+            {face.reason && ` · ${face.reason.text}`}
+          </span>
           <span className="text-cc-muted"> · </span>
           <span className="text-cc-muted" data-testid="your-move-status-note">
-            {mark.note}
+            {face.text}
           </span>
           {mark.looksDone && (
             <LooksDoneLine evidence={mark.looksDone} className="mt-0.5 whitespace-normal break-words" />
@@ -273,7 +279,7 @@ export function YourMoveStatusChip({
             ...yourMoveMenuItems(sessionId, threadKey),
           ]}
           widthClassName="w-[min(18rem,calc(100vw-1.5rem))]"
-          header={<YourMoveNoteHeader mark={mark} />}
+          header={<YourMoveNoteHeader mark={mark} face={face} />}
         />
       )}
     </div>
@@ -281,7 +287,7 @@ export function YourMoveStatusChip({
 }
 
 /** What the chip's menu opens with: how long it has waited (or when it comes back) and the assistant's note. */
-export function YourMoveNoteHeader({ mark }: { mark: YourMoveMark }) {
+export function YourMoveNoteHeader({ mark, face }: { mark: YourMoveMark; face: YourMoveFace }) {
   const snoozed = mark.snoozedUntil !== undefined && mark.snoozedUntil > Date.now();
   const state = snoozed
     ? `back ${formatSnoozeUntil(mark.snoozedUntil!)}`
@@ -290,9 +296,9 @@ export function YourMoveNoteHeader({ mark }: { mark: YourMoveMark }) {
     <div className="border-b border-cc-border/50 px-3 pb-2 pt-1" data-testid="your-move-chip-note">
       <div className="flex items-center gap-1 text-[10px] font-medium text-cc-muted">
         <YourMoveIcon className="h-3 w-3" />
-        Your move · {state}
+        {face.name} · {state}
       </div>
-      <div className="mt-0.5 text-[12px] text-cc-fg">{mark.note}</div>
+      <div className="mt-0.5 text-[12px] text-cc-fg">{face.text}</div>
       {mark.looksDone && <LooksDoneLine evidence={mark.looksDone} className="mt-1 whitespace-normal break-words" />}
     </div>
   );

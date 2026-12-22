@@ -1,6 +1,6 @@
 import { proceedPlanMenuItems, proceedPlanNote } from "../../utils/proceed-plan.js";
 import type { SessionNotification } from "../../types.js";
-import { Fragment, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { UpdateMarker, type ThreadNews } from "../ThreadUpdate.js";
 import { isQuestThreadKey } from "../../../shared/thread-routing.js";
 import {
@@ -27,7 +27,9 @@ import { ALL_THREADS_KEY, MAIN_THREAD_KEY, normalizeThreadKey } from "../../util
 import { yourMoveMenuItems } from "../../utils/your-move.js";
 import { countMeanings, RING_MEANING, rowMeaningItems } from "./RowMeanings.js";
 import { StepKindIcon, stepKindOf, type StepKind } from "./StepKind.js";
-import { attentionReason, laterChoices, type AttentionReason } from "../AttentionAssistantParts.js";
+import { laterChoices } from "../AttentionAssistantParts.js";
+import { askText, attentionReason, attentionStateName, type AttentionReason } from "../../utils/attention-state.js";
+import { ClockIcon } from "../RemindLaterChoices.js";
 import { ContextMenu, type ContextMenuItem } from "../ContextMenu.js";
 import { LeaderProfilePortraitImage } from "../LeaderProfilePortraitButton.js";
 import { NewThreadIcon } from "../library/library-icons.js";
@@ -37,7 +39,9 @@ import { SideQuestIcon } from "../SideQuestCue.js";
 import { questStage, ThreadHoverCard, useThreadHoverCard } from "./ThreadHoverCard.js";
 import { ThreadsBacklog } from "./ThreadsBacklog.js";
 import {
+  ROW_LEAVE_MS,
   useHeldThreadEntries,
+  useLeavingRows,
   useOpenRowHeld,
   waitingThreadEntries,
   type ThreadListEntry,
@@ -181,15 +185,21 @@ export function ThreadsList({
   const desktop = useDesktopShellLayout();
   const panelOpen = useStore((state) => state.sidebarOpen);
   const routeThread = useRouteThread();
+  const lastShown = useRef<ThreadListEntry<ThreadRow>[] | null>(null);
   const used = useHeldThreadEntries(
     entries,
     card || (assistantOrder && (pointerInside || !!menu || (!home && !desktop && panelOpen))),
+    assistantOrder ? lastShown.current : null,
   );
   // The open thread's row stays put until the user leaves it.
-  const held = useOpenRowHeld(
-    used,
-    assistantOrder && currentSessionId && routeThread ? threadRowKey(currentSessionId, routeThread) : null,
+  const held = useLeavingRows(
+    useOpenRowHeld(
+      used,
+      assistantOrder && currentSessionId && routeThread ? threadRowKey(currentSessionId, routeThread) : null,
+    ),
+    assistantOrder && !prefersReducedMotion() ? ROW_LEAVE_MS : 0,
   );
+  lastShown.current = held;
   const [allIdle, setAllIdle] = useState(false);
   const idle = held.filter((entry) => !isActiveEntry(entry));
   const quietShown = home ? HOME_QUIET_SHOWN : IDLE_SHOWN;
@@ -236,20 +246,26 @@ export function ThreadsList({
   );
   /** What every label and symbol on a row means, for its menu: on a phone they have no hover. */
   const meaningItems = (entry: ThreadListEntry<ThreadRow>): ContextMenuItem[] => {
-    const { row, lane, place } = entry;
+    const { row } = entry;
     const section = sectionOf(entry);
     const reason = reasonOf(entry);
-    const kind = lane !== "fyi" ? stepKindOf(place?.label) : undefined;
+    const { kind } = askOf(entry);
     return rowMeaningItems({
       ...(section ? { section } : {}),
       ...(reason ? { reason } : {}),
       ...(kind ? { kind } : {}),
+      ...(entry.moved ? { moved: true } : {}),
       ...(home ? {} : { ring: ringGroupOf(row) }),
       counts: row.counts,
     });
   };
   const renderRow = (entry: ThreadListEntry<ThreadRow>) => {
-    const { row, lane, thread } = entry;
+    const { row, lane, thread, moved } = entry;
+    const line = row.session ? undefined : lineOf(row.leader.leader.id, row.threadKey);
+    const ask = askOf(entry);
+    // Agents are at work there: the row says what they are doing, as every row in progress does; the
+    // step the user comes back for is on its hover card.
+    const working = entry.place?.lane === "waiting" && !!line?.waiting;
     // Two questions (or an urgent answer) in one thread: the row opens the first, its count the second.
     const targets = (thread?.items ?? []).filter((item) => item.kind === "needs-input" || isUrgentAttentionItem(item));
     return (
@@ -258,11 +274,11 @@ export function ThreadsList({
         waiting={!!entry.item}
         {...(lane ? { lane } : {})}
         {...(home ? { look: "home" as const } : {})}
-        line={row.session ? undefined : lineOf(row.leader.leader.id, row.threadKey)}
-        step={entry.place?.label && lane !== "fyi" ? entry.place.label.step : undefined}
-        {...(lane !== "fyi" && stepKindOf(entry.place?.label) ? { kind: stepKindOf(entry.place?.label)! } : {})}
+        line={line}
+        {...(working ? {} : ask)}
         {...(entry.place ? { reason: reasonOf(entry) } : {})}
-        {...(entry.place?.ref && lane && ORDER_SECTION_OF[lane] !== "else"
+        {...(moved ? { moved } : {})}
+        {...(entry.place?.ref && lane && ORDER_SECTION_OF[lane] !== "else" && !moved
           ? {
               onLater: (x: number, y: number) => setMenu({ entry, x, y, later: true }),
               laterShown: !!entry.place.lookedAt,
@@ -304,8 +320,7 @@ export function ThreadsList({
         <ThreadHoverCard
           row={hoveredRow}
           line={lineOf(hoveredRow.leader.leader.id, hoveredRow.threadKey)}
-          step={hoveredEntry?.place?.label?.step}
-          {...(stepKindOf(hoveredEntry?.place?.label) ? { kind: stepKindOf(hoveredEntry?.place?.label)! } : {})}
+          {...(hoveredEntry ? { ...askOf(hoveredEntry), ...stateOf(hoveredEntry) } : {})}
           anchorRect={hoverCard.hovered!.rect}
           onMouseEnter={hoverCard.keep}
           onMouseLeave={hoverCard.close}
@@ -398,7 +413,7 @@ function inWaitingRun(entry: ThreadListEntry<ThreadRow>): boolean {
  * the user there, or work goes on (a question, an unread result or a running quest is never hidden).
  */
 function isActiveEntry(entry: ThreadListEntry<ThreadRow>): boolean {
-  return !!entry.item || entry.row.group !== "idle";
+  return !!entry.item || !!entry.moved || entry.row.group !== "idle";
 }
 
 /**
@@ -460,7 +475,33 @@ function laterPlanReason(entry: ThreadListEntry<ThreadRow>): AttentionReason | u
   return { text: plan, meaning, tone: "blocked" };
 }
 
-/** Why a row sits where it is, for its pill. */
+/** What is asked of the user on a row, and its kind; nothing for FYI, which asks nothing. */
+function askOf(entry: ThreadListEntry<ThreadRow>): { step?: string; kind?: StepKind } {
+  const { place, item, thread } = entry;
+  if (!place || place.lane === "fyi") return {};
+  const mark = item?.kind === "your-move" ? item.mark : thread?.items.find((waiting) => waiting.yourMove)?.yourMove;
+  const step = askText(place.label, mark);
+  if (!step) return {};
+  // A mark on its own: the result it is about was read.
+  const kind = stepKindOf(place.label, { read: item?.kind === "your-move" });
+  return { step, ...(kind ? { kind } : {}) };
+}
+
+/** What a waiting row's state is called, and what that means, for its hover card. */
+function stateOf(entry: ThreadListEntry<ThreadRow>): { state?: { name: string; meaning?: string } } {
+  if (!entry.place) return {};
+  const reason = reasonOf(entry);
+  const name = attentionStateName(entry.place);
+  // A reason the row shows as words (Paused, a time) is said beside the state's name.
+  return {
+    state: {
+      name: reason && !reason.symbol && reason.text !== name ? `${name} · ${reason.text}` : name,
+      ...(reason ? { meaning: reason.meaning } : {}),
+    },
+  };
+}
+
+/** Why a row sits where it is, for its pill or symbol. */
 function reasonOf(entry: ThreadListEntry<ThreadRow>): AttentionReason | undefined {
   return laterPlanReason(entry) ?? (entry.place ? attentionReason(entry.place) : undefined);
 }
@@ -647,6 +688,7 @@ export function ThreadRowButton({
   reason,
   onLater,
   laterShown = false,
+  moved,
   current,
   onOpen,
   onOpenSecond,
@@ -681,6 +723,12 @@ export function ThreadRowButton({
    */
   onLater?: (x: number, y: number) => void;
   laterShown?: boolean;
+  /**
+   * What waited here was dealt with, and the row stays where it was only until the user leaves it: a
+   * check in the icon's place, dimmed, no Later (Jiayi, Dec 22: a row still looking unread after it was
+   * read confused). `leaving`: it is fading out.
+   */
+  moved?: "held" | "leaving";
   current: boolean;
   onOpen: (event: MouseEvent) => void;
   /** Set when two questions (or an urgent answer) wait there: the count opens the second. */
@@ -691,6 +739,10 @@ export function ThreadRowButton({
   onHoverEnd: () => void;
 }) {
   const quiet = row.group === "idle" && !waiting;
+  // Put off, or something unread stayed: it moved without being done, so no check.
+  const done = !!moved && reason?.symbol !== "clock" && row.counts.unread + row.counts.permission === 0;
+  // With nothing to do now, its words are as quiet as the other rows' news.
+  const asks = !!step && !!lane && ORDER_SECTION_OF[lane] !== "else" && !moved;
   const home = look === "home";
   const longPress = useLongPress(onOpenMenu);
   // Only what waits for the user is counted; work going on shows in the ring (Jiayi, Nov 23).
@@ -733,8 +785,9 @@ export function ThreadRowButton({
       style={longPress.pressStyle}
       className={`group/row w-full rounded-lg px-2 text-left transition-colors cursor-pointer ${home ? "py-2" : "py-1.5"} ${
         current ? "bg-cc-active" : "hover:bg-cc-hover"
-      }`}
+      } ${moved === "leaving" ? "thread-row-leaving" : moved ? "opacity-55" : ""}`}
       aria-current={current ? "page" : undefined}
+      data-moved={moved}
       data-testid="threads-mode-row"
       data-thread-key={row.threadKey}
       data-group={row.group}
@@ -770,7 +823,11 @@ export function ThreadRowButton({
           words get the row's width (Jiayi, Nov 3). */}
       <div className={`mt-0.5 flex min-w-0 items-center gap-2 text-cc-muted ${home ? "text-[12.5px]" : "text-[11px]"}`}>
         <span className={`flex shrink-0 ${home ? "w-4" : "w-5 justify-center"}`}>
-          {step ? (
+          {done ? (
+            <DoneMark />
+          ) : reason?.symbol && reason.symbol !== "none" ? (
+            <StateMark reason={reason} />
+          ) : step ? (
             kind ? (
               <StepKindIcon kind={kind} />
             ) : (
@@ -780,8 +837,8 @@ export function ThreadRowButton({
             line && <UpdateMarker waiting={line.waiting} />
           )}
         </span>
-        {reason && <ReasonPill reason={reason} />}
-        <span className={`min-w-0 flex-1 truncate ${step ? "text-cc-fg/80" : ""}`} data-testid="threads-mode-line">
+        {reason && !reason.symbol && !done && <ReasonPill reason={reason} />}
+        <span className={`min-w-0 flex-1 truncate ${asks ? "text-cc-fg/80" : ""}`} data-testid="threads-mode-line">
           {step ?? line?.text ?? row.label ?? (row.activityAt ? `Updated ${timeAgo(row.activityAt)}` : "")}
         </span>
         {onLater && <LaterButton onLater={onLater} shown={laterShown} />}
@@ -841,6 +898,68 @@ function PlainThreadMark() {
       data-testid="home-row-thread-mark"
     >
       <NewThreadIcon className="h-3.5 w-3.5" />
+    </span>
+  );
+}
+
+/** The system asks for less motion: rows move at once. */
+function prefersReducedMotion(): boolean {
+  return !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+}
+
+/** What the user dealt with here is done; the row moves down once they leave it. */
+export const DONE_MEANING = "Dealt with. The row moves down when you leave it.";
+
+function DoneMark() {
+  return (
+    <span className="flex shrink-0 self-center" title={DONE_MEANING} data-testid="threads-mode-done">
+      <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5 text-cc-muted" role="img" aria-label="Dealt with">
+        <path
+          d="M3.5 8.5 6.5 11.5 12.5 4.5"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </span>
+  );
+}
+
+/** A quiet row's state as a symbol, where its step's kind would be: the words are in its tooltip and menu. */
+function StateMark({ reason }: { reason: AttentionReason }) {
+  if (reason.symbol === "news") {
+    return (
+      <span
+        className="flex"
+        title={`${reason.text}: ${reason.meaning}`}
+        data-testid="threads-mode-state"
+        data-symbol="news"
+      >
+        <UpdateMarker />
+      </span>
+    );
+  }
+  return (
+    <span
+      className="flex h-3.5 w-3.5 shrink-0 items-center justify-center self-center text-cc-muted"
+      role="img"
+      aria-label={reason.text}
+      title={`${reason.text}: ${reason.meaning}`}
+      data-testid="threads-mode-state"
+      data-symbol={reason.symbol}
+    >
+      {reason.symbol === "working" ? (
+        <span className="h-1.5 w-1.5 rounded-full bg-cc-success" />
+      ) : reason.symbol === "clock" ? (
+        <ClockIcon />
+      ) : (
+        <svg viewBox="0 0 16 16" fill="currentColor" className="h-3.5 w-3.5" aria-hidden="true">
+          <circle cx="3.5" cy="8" r="1.2" />
+          <circle cx="8" cy="8" r="1.2" />
+          <circle cx="12.5" cy="8" r="1.2" />
+        </svg>
+      )}
     </span>
   );
 }

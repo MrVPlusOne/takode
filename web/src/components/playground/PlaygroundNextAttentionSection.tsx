@@ -18,6 +18,7 @@ import { Card, PlaygroundSectionGroup, Section } from "./shared.js";
 import { YourMoveNoteHeader } from "../YourMoveRows.js";
 import { TurnThreadStatusFooter } from "../MessageFeedThreadStatus.js";
 import type { LeaderThreadStatus } from "../../../shared/thread-status-marker.js";
+import { plainYourMoveFace } from "../../utils/attention-state.js";
 import type { YourMoveItem } from "../../utils/your-move.js";
 import type { AttentionTriage } from "../../../shared/attention-triage.js";
 import { assistantAttentionOrder } from "../../utils/assistant-attention.js";
@@ -537,7 +538,7 @@ export function PlaygroundNextAttentionSection() {
                 currentThreadKey="q-2415"
               />
               <div className="w-72 rounded-lg border border-cc-border bg-cc-card py-1 shadow-lg">
-                <YourMoveNoteHeader mark={YOUR_MOVE.shown[0]!} />
+                <YourMoveNoteHeader mark={YOUR_MOVE.shown[0]!} face={plainYourMoveFace(YOUR_MOVE.shown[0]!)} />
                 <div className="px-3 py-1.5 text-[12px] text-cc-fg">Dismiss</div>
                 <div className="px-3 py-1.5 text-[12px] text-cc-fg">Remind me later ›</div>
               </div>

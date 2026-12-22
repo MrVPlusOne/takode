@@ -391,6 +391,53 @@ describe("leader thread tabs projection derivation", () => {
     expect(value.tabs[0]).toHaveProperty("neverStartedScheduled", false);
   });
 
+  it("keeps the next steps of what waits on the user when a busy leader's value is too big", () => {
+    // Dec 22: #2851's labels, most of threads the user had dealt with, took the room, and every row of
+    // that leader lost its next step at once.
+    const keys = Array.from({ length: 50 }, (_, index) => `q-${index + 1}`);
+    const triage = Object.fromEntries(
+      keys.map((key, index) => [
+        key,
+        { label: { effort: "quick", waits: "next", step: `Step ${index} ${"界".repeat(100)}`, at: index + 1 } },
+      ]),
+    );
+    const build = (summaryLength: number) =>
+      buildLeaderThreadTabsProjectionValue(
+        makeSession({
+          state: {
+            isOrchestrator: true,
+            leaderOpenThreadTabs: {
+              version: 1,
+              orderedOpenThreadKeys: keys,
+              closedThreadTombstones: [],
+              updatedAt: 100,
+            },
+            leaderThreadStatuses: Object.fromEntries(
+              keys.map((key) => [key, { ...status(key, "ready"), questId: key, summary: "x".repeat(summaryLength) }]),
+            ),
+            leaderYourMove: { "q-1": { note: "Choose one", setAt: 1 } },
+            leaderTriage: triage,
+          } as unknown as Session["state"],
+          board: new Map(
+            keys.map((key, index) => [
+              key,
+              boardRow(key, "WORK", { title: "t".repeat(160), createdAt: index, updatedAt: index }),
+            ]),
+          ),
+        }),
+      );
+    const stepOf = (value: ReturnType<typeof build>, key: string) => value.triage?.[key]?.label?.step;
+    // The oldest label, of the one thread that waits, keeps its step at every size that fits labels.
+    const tight = [0, 60, 120, 180].map(build).filter((value) => !stepOf(value, "q-50"));
+    expect(tight.length).toBeGreaterThan(0);
+    for (const value of tight) {
+      expect(stepOf(value, "q-1")).toMatch(/^Step 0/);
+      expect(Buffer.byteLength(JSON.stringify(value), "utf8")).toBeLessThanOrEqual(
+        LEADER_THREAD_TABS_PROJECTION_MAX_VALUE_BYTES,
+      );
+    }
+  });
+
   it("sends a Your move mark's long result ID as its fingerprint, so browsers accept the value", () => {
     // Codex result IDs can run to 460 characters, past the 200 browsers accept, and one such mark
     // made browsers drop the leader's whole value: an empty Home on a colleague's Codex leaders.

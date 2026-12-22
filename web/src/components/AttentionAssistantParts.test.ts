@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { ATTENTION_LANES } from "../../shared/attention-order.js";
 import type { AssistantPlace } from "../utils/assistant-attention.js";
-import { assistantRowParts, attentionReason, laterChoices, placeMenuItems } from "./AttentionAssistantParts.js";
+import { attentionReason } from "../utils/attention-state.js";
+import { assistantRowParts, laterChoices, placeMenuItems } from "./AttentionAssistantParts.js";
 
 const NOW = Date.parse("2026-12-21T10:00:00-08:00");
 const ref = { sessionId: "leader", ref: "q-1" };
@@ -38,7 +39,7 @@ describe("attentionReason", () => {
     // A new question whose label is due, and a timed Later with its time.
     expect(attentionReason(place("step", { sorting: true }), NOW)).toMatchObject({ text: "Sorting", tone: "quiet" });
     expect(attentionReason(place("later", { laterUntil: Date.parse("2026-12-21T17:00:00-08:00") }), NOW)?.text).toMatch(
-      /^Until (\w{3} )?\d{1,2}(:\d{2})? (AM|PM)$/,
+      /^until (\w{3} )?\d{1,2}(:\d{2})? (AM|PM)$/,
     );
     // A step only possible from a later time says from when, as "from Tue 8 PM" (no ":00"; the day
     // and hour depend on the machine's time zone).
@@ -67,8 +68,10 @@ describe("attentionReason", () => {
 
   it("gives an FYI row its news instead of a step", () => {
     const label = { effort: "fyi" as const, waits: "none" as const, step: "Plan posted", at: NOW };
-    expect(assistantRowParts({ place: place("fyi", { label }) }, NOW)).toMatchObject({ extra: "FYI" });
-    expect(assistantRowParts({ place: place("step", { label: { ...label, effort: "quick" } }) }, NOW)).toEqual({
+    expect(assistantRowParts({ place: place("fyi", { label }) }, undefined, NOW)).toMatchObject({ extra: "FYI" });
+    expect(
+      assistantRowParts({ place: place("step", { label: { ...label, effort: "quick" } }) }, undefined, NOW),
+    ).toEqual({
       step: "Plan posted",
     });
   });

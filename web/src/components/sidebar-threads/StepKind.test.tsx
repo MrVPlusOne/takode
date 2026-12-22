@@ -10,6 +10,8 @@ import { StepKindIcon, stepKindOf, stepKindText } from "./StepKind.js";
 describe("stepKindOf", () => {
   it("reads the kind from the label's effort and what waits on it", () => {
     expect(stepKindOf({ effort: "quick", waits: "none" })).toBe("look");
+    // Read already, there is nothing left to glance at: what it still asks is a reply.
+    expect(stepKindOf({ effort: "quick", waits: "none" }, { read: true })).toBe("reply");
     expect(stepKindOf({ effort: "quick", waits: "next" })).toBe("reply");
     expect(stepKindOf({ effort: "quick", waits: "agent" })).toBe("reply");
     expect(stepKindOf({ effort: "errand", waits: "none" })).toBe("errand");

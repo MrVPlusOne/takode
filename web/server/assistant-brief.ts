@@ -269,10 +269,11 @@ results, and its Your move mark when you set one, so label a thread after decidi
 a thread whose new results leave nothing to do as well, so the list knows it was judged.
 
 Your label decides only what it takes, what waits on it and when. The list reads top to bottom: Your
-turn (a \`by\` close enough that putting it off risks missing it, then \`agent\` and \`person\`,
+move (a \`by\` close enough that putting it off risks missing it, then \`agent\` and \`person\`,
 then \`next\`; quick before the rest, the oldest first), To read (finished results they haven't
-read that wait on nothing, newest first), and Other (a mark with \`none\` once its result was read, a
-\`from\` still ahead, Later, what is still being worked on, \`fyi\`). Looking at an item never moves it; the user's Later does.
+read that wait on nothing, newest first), and Other (a mark with \`none\` once its result was read,
+which the row and the thread call Optional, a \`from\` still ahead, Later, what is still being worked
+on, \`fyi\`). Looking at an item never moves it; the user's Later does.
 
 **While work still runs in a thread** (its leader says Thread Waiting, unless its quest is in Memory),
 its step, result or Your move mark waits in Other as still being worked on, and comes up
@@ -342,10 +343,15 @@ start the step with that kind in words ("看一眼就行：", "看一眼；", "�
 "Just look:", "Nothing to do:"): start with what is specific to this item ("误报'被打断'已修好", not "看一眼就行：误报
 '被打断'已修好").
 
-Items under ${HEADINGS.again} say why: the user put it off twice (follow their choice and learn from it;
-the step may be the wrong one), its time has passed, a new result or the user's own message arrived
-in the thread of an open question (the next step may have changed), the board changed what it holds
-up, or the work in its thread or the work it waited on ended (check that its step still stands). When they keep putting off a \`think\` item,
+The step also shows in the thread itself, in place of the mark's note, so write it for someone who has
+the result in front of them.
+
+Items under ${HEADINGS.again} say why: the user has read the result of a thread you marked (label what
+is left for them now, a reply or something they can skip, or clear the mark when nothing is); they
+put it off twice (follow their choice and learn from it; the step may be the wrong one); its time has
+passed; a new result or the user's own message arrived in the thread of an open question (the next
+step may have changed); the board changed what it holds up; or the work in its thread or the work it
+waited on ended (check that its step still stands). When they keep putting off a \`think\` item,
 remind its leader (see Reminders) that a smaller ask might help.
 
 Labels only change the order of the list. They never alert the user (except the reminder when a

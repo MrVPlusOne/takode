@@ -204,7 +204,7 @@ describe("ThreadsList on a leader's Home", () => {
     const list = screen.getByTestId("threads-mode-threads");
     const lanes = within(list).getAllByTestId("threads-mode-lane");
     expect(lanes.map((lane) => lane.textContent?.replace("Changes", ""))).toEqual([
-      "Your turn",
+      "Your move",
       "To read",
       // The threads nothing waits in are the third section, named Other where the line was.
       "Other",

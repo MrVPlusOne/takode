@@ -281,6 +281,24 @@ html, body {
   border-radius: 8px;
 }
 
+/* A Threads row the user dealt with, folding away as they leave it (ROW_LEAVE_MS). */
+@keyframes threadRowLeave {
+  from {
+    opacity: 0.55;
+    max-height: 5rem;
+  }
+  to {
+    opacity: 0;
+    max-height: 0;
+    padding-block: 0;
+  }
+}
+.thread-row-leaving {
+  overflow: hidden;
+  pointer-events: none;
+  animation: threadRowLeave 280ms ease-in forwards;
+}
+
 @keyframes fadeIn {
   from { opacity: 0; }
   to { opacity: 1; }

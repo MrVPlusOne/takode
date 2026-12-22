@@ -16,12 +16,18 @@ export const STEP_KIND: Record<StepKind, { name: string; meaning: string }> = {
   read: { name: "Read first", meaning: "Read or weigh something before you decide" },
 };
 
-/** The kind of a label's step; none for FYI, which asks nothing. */
-export function stepKindOf(label: Pick<AttentionLabel, "effort" | "waits"> | undefined): StepKind | undefined {
+/**
+ * The kind of a label's step; none for FYI, which asks nothing. Once the user has `read` the result
+ * there is nothing left to glance at: what a quick step still asks is a reply.
+ */
+export function stepKindOf(
+  label: Pick<AttentionLabel, "effort" | "waits"> | undefined,
+  { read = false }: { read?: boolean } = {},
+): StepKind | undefined {
   if (!label) return undefined;
   switch (label.effort) {
     case "quick":
-      return label.waits === "none" ? "look" : "reply";
+      return label.waits === "none" && !read ? "look" : "reply";
     case "errand":
       return "errand";
     case "think":

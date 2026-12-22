@@ -1,5 +1,5 @@
 import { ORDER_SECTION_MEANING, ORDER_SECTION_TITLE, type OrderSection } from "../../../shared/attention-order.js";
-import type { AttentionReason } from "../AttentionAssistantParts.js";
+import type { AttentionReason } from "../../utils/attention-state.js";
 import type { ContextMenuItem } from "../ContextMenu.js";
 import type { ThreadCounts, ThreadRow } from "./SidebarThreadsMode.js";
 import { stepKindText, type StepKind } from "./StepKind.js";
@@ -43,13 +43,16 @@ export function rowMeaningItems(shown: {
   reason?: AttentionReason;
   kind?: StepKind;
   ring?: ThreadRow["group"];
+  /** Dealt with, and still where it was only until the user leaves it. */
+  moved?: boolean;
   counts: ThreadCounts;
 }): ContextMenuItem[] {
-  const { section, reason, kind, ring, counts } = shown;
+  const { section, reason, kind, ring, moved, counts } = shown;
   const meanings = countMeanings(counts);
   const notes = [
     section && `${ORDER_SECTION_TITLE[section]}: ${ORDER_SECTION_MEANING[section]}`,
     reason && `${reason.text}: ${reason.meaning}`,
+    moved && "Dimmed: dealt with. The row moves down when you leave it",
     kind && stepKindText(kind),
     ring && RING_MEANING[ring],
     counts.permission > 0 && `Yellow number: ${meanings.permission}`,

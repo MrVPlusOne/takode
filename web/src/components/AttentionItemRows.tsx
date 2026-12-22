@@ -17,7 +17,6 @@ import {
   ATTENTION_SECTION_TITLE,
   AttentionKindIcon,
   BellIcon,
-  YourMoveBadge,
   YourMoveLine,
   attentionKindOf,
   formatRelativeTime,
@@ -29,6 +28,7 @@ import { NewThreadIcon } from "./library/library-icons.js";
 import { LeaderProfilePortraitImage } from "./LeaderProfilePortraitButton.js";
 import { YourMoveRow } from "./YourMoveRows.js";
 import { assistantRowParts, placeMenuItems, type AssistantRowInfo } from "./AttentionAssistantParts.js";
+import { plainYourMoveFace } from "../utils/attention-state.js";
 import { dismissYourMove } from "../api/your-move.js";
 import type { YourMoveItem } from "../utils/your-move.js";
 import type { LeaderProfilePortrait } from "../../shared/leader-profile-portraits.js";
@@ -151,10 +151,8 @@ export function AttentionItemRow({
   assist?: AssistantRowInfo;
 }) {
   const label = attentionItemLabel(item);
-  const parts = assistantRowParts(assist);
-  // With the assistant's step shown, its Your move note would say the same: a badge marks it instead.
-  const stepShown = !!parts.step;
-  const yourMoveBadge = item.yourMove && stepShown ? <YourMoveBadge /> : null;
+  // In the assistant order the row leads with what is asked, and its section says whose move it is.
+  const parts = assistantRowParts(assist, item.yourMove);
   return (
     <AttentionRowButton
       name={label}
@@ -181,13 +179,12 @@ export function AttentionItemRow({
           sessionLabel={sessionLabel}
           sessionTag={sessionTag}
           timestamp={item.timestamp}
-          badge={yourMoveBadge}
           extra={parts.extra}
           extraMeaning={parts.extraMeaning}
         />
         {note && <AttentionNote note={note} />}
-        {item.yourMove && !stepShown && (
-          <YourMoveLine note={item.yourMove.note} testId="attention-your-move-line" prominent={!!assist} />
+        {item.yourMove && !assist && (
+          <YourMoveLine face={plainYourMoveFace(item.yourMove)} testId="attention-your-move-line" />
         )}
       </span>
     </AttentionRowButton>
@@ -203,7 +200,6 @@ export function AttentionItemPlace({
   sessionLabel,
   sessionTag,
   timestamp,
-  badge,
   extra,
   extraMeaning,
 }: {
@@ -211,8 +207,6 @@ export function AttentionItemPlace({
   sessionLabel?: string;
   sessionTag?: string;
   timestamp: number;
-  /** Before the line, such as a Your move badge. */
-  badge?: ReactNode;
   /** After the age, such as a stated time. */
   extra?: string;
   /** What `extra` means, on hover. */
@@ -225,7 +219,6 @@ export function AttentionItemPlace({
       className="mt-0.5 flex min-w-0 items-baseline gap-1 text-[10px] text-cc-muted"
       data-testid="attention-item-place"
     >
-      {badge}
       {place ? (
         <span className="min-w-0 truncate">
           <span className="font-medium text-cc-fg/70">{place.thread}</span>
@@ -423,9 +416,7 @@ function AttentionPlaceRow({
       : threadPlace.thread
     : (sessionLabel ?? "Latest result");
   const fullName = questId ? `${questId} ${name}` : name;
-  const parts = assistantRowParts(assist);
-  const stepShown = !!parts.step;
-  const yourMoveBadge = yourMove && stepShown ? <YourMoveBadge /> : null;
+  const parts = assistantRowParts(assist, yourMove);
   const tail = [sessionTag, newest.timestamp > 0 ? formatRelativeTime(newest.timestamp) : null, parts.extra]
     .filter(Boolean)
     .join(" · ");
@@ -477,7 +468,6 @@ function AttentionPlaceRow({
             className="mt-0.5 flex min-w-0 items-baseline gap-1 text-[10px] text-cc-muted"
             data-testid="attention-place-summary"
           >
-            {yourMoveBadge}
             <span className="min-w-0 truncate font-medium text-cc-fg/70" title={fullName}>
               {name}
             </span>
@@ -499,9 +489,7 @@ function AttentionPlaceRow({
           </span>
         )}
         {note && <AttentionNote note={note} />}
-        {yourMove && !stepShown && (
-          <YourMoveLine note={yourMove.note} testId="attention-your-move-line" prominent={!!assist} />
-        )}
+        {yourMove && !assist && <YourMoveLine face={plainYourMoveFace(yourMove)} testId="attention-your-move-line" />}
       </span>
     </AttentionRowButton>
   );
@@ -572,7 +560,7 @@ export function NextMark() {
 }
 
 /**
- * Adds "Dismiss Your move" to a row that carries the mark: it ends only the mark, so a wrong one is
+ * Adds "Dismiss the next step" to a row that carries the mark: it ends only the mark, so a wrong one is
  * fixed without marking unseen results read.
  */
 /** In the assistant order, Not now leads a row's menu. */
@@ -585,10 +573,10 @@ function withClearYourMove(items: ContextMenuItem[], mark: YourMoveItem | undefi
   return [
     ...items,
     {
-      label: "Dismiss Your move",
+      label: "Dismiss the next step",
       onClick: () =>
         void dismissYourMove(mark.sessionId, mark.threadKey).catch((error) =>
-          console.warn("[your-move] Dismiss Your move failed:", error),
+          console.warn("[your-move] Dismiss failed:", error),
         ),
     },
   ];
