@@ -155,6 +155,30 @@ describe("createArchivedWorktreeCleanupQueue", () => {
     );
   });
 
+  it("keeps a dirty worktree and says so when the archive must not force", async () => {
+    // Archived batch items: files that appeared after the item was checked stay, and the session shows why.
+    const mapping = { sessionId: "s1", repoRoot: "/repo", branch: "feat", worktreePath: "/repo-wt", createdAt: 1 };
+    const launcher = makeLauncher();
+    const tracker = makeTracker(mapping);
+    const pending = new Map<string, Promise<void>>();
+    vi.mocked(gitUtils.isWorktreeDirtyAsync).mockResolvedValue(true);
+    const queueCleanup = createArchivedWorktreeCleanupQueue({
+      launcher,
+      pendingWorktreeCleanups: pending,
+      worktreeTracker: tracker as any,
+      logger: { error: vi.fn(), log: vi.fn() },
+    });
+
+    queueCleanup("s1", { force: false });
+    await pending.get("s1");
+
+    expect(gitUtils.removeWorktreeAsync).not.toHaveBeenCalled();
+    expect(launcher.setWorktreeCleanupState).toHaveBeenLastCalledWith(
+      "s1",
+      expect.objectContaining({ status: "failed", error: "Worktree has uncommitted changes" }),
+    );
+  });
+
   it("surfaces and logs archive cleanup failures once", async () => {
     // A failed git worktree removal should be visible through session state and
     // backend logs without throwing from the archive request path.

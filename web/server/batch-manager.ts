@@ -134,7 +134,7 @@ export interface BatchManagerDeps {
   lastReply: (sessionId: string) => string | null;
   /** Whether something will start the session's next turn: a timer, a background job, a lease queue. */
   hasResumeSource: (sessionId: string) => boolean;
-  /** A worktree item's commit and uncommitted file count. */
+  /** A worktree item's commit and uncommitted file count; throws, or gives no count, when it cannot tell. */
   readCheckout: (item: BatchItem, sessionId: string) => Promise<{ commit?: string; uncommitted?: number } | null>;
   /**
    * Copy the session's full conversation, as its backend wrote it, to a lasting place (backends
@@ -143,11 +143,15 @@ export interface BatchManagerDeps {
   preserveTranscript: (sessionId: string, name: string) => Promise<string | undefined>;
   /** Delete the transcript copies of a batch that is dropped. */
   dropTranscripts?: (batchId: string) => Promise<void>;
-  /** Archive an item's session, keeping only `summary` of its stored conversation. */
+  /**
+   * Archive an item's session, keeping only `summary` of its stored conversation. Its worktree goes
+   * only when it holds no uncommitted files, unless `discardUncommitted`.
+   */
   retireSession: (
     sessionId: string,
     summary: string,
     source?: { sessionId: string; sessionLabel?: string },
+    discardUncommitted?: boolean,
   ) => Promise<void>;
   /**
    * Stop a finished item's process so it holds no memory while the owner reads its report; a later
@@ -241,7 +245,7 @@ export class BatchManager {
         finish: (batch, item, state, report) => this.finish(batch, item, state, report),
         queueRound: (_batch, item, message) => this.queueRound(item, message),
         startOver: (batch, item, opening) => this.startOver(batch, item, opening),
-        archive: (batch, item) => this.retire(batch, item, { keepUncommitted: false }),
+        archive: (batch, item) => this.retire(batch, item),
         askerCanHear: (batch) => this.ownerCanHear(batch),
         tellAsker: (batch, text) => this.sendOwner(batch, text),
         sessionLabel: (item) => (item.sessionNum != null ? `#${item.sessionNum}` : undefined),
@@ -655,7 +659,7 @@ export class BatchManager {
 
   /** Archive an item's session and queue the item for a fresh one, which gets `opening` (or its brief) first. */
   private async startOver(batch: Batch, item: BatchItem, opening?: string): Promise<void> {
-    if (item.sessionId && !item.archived) await this.retire(batch, item, { keepUncommitted: true });
+    if (item.sessionId && !item.archived) await this.retire(batch, item);
     if (item.sessionId) {
       this.itemsBySession.delete(item.sessionId);
       this.nudged.delete(item.sessionId);
@@ -677,8 +681,17 @@ export class BatchManager {
     return targets.map((item) => item.key);
   }
 
-  /** Record what the owner did with finished items; their sessions are then archived. */
-  async mark(batchId: string, keys: string[] | "all", decision: BatchItemDecision, caller: BatchCaller) {
+  /**
+   * Record what the owner did with finished items; their sessions are then archived. Uncommitted
+   * files in an item's worktree, or a worktree that cannot be checked, stop it unless `discard`.
+   */
+  async mark(
+    batchId: string,
+    keys: string[] | "all",
+    decision: BatchItemDecision,
+    caller: BatchCaller,
+    options: { discard?: boolean } = {},
+  ) {
     const batch = this.openBatch(batchId);
     this.authorize(batch, caller);
     const targets = this.select(batch, keys);
@@ -686,11 +699,20 @@ export class BatchManager {
     if (unfinished.length > 0) {
       throw new BatchError(`Not finished yet: ${unfinished.map((item) => item.key).join(", ")}`, 409);
     }
-    for (const item of targets) {
-      item.decision = decision;
-      // The owner saw any uncommitted files in the report before deciding.
-      if (!item.archived) await this.retire(batch, item, { keepUncommitted: false });
+    const open = targets.filter((item) => item.sessionId && !item.archived);
+    if (batch.defaults.worktree && !options.discard) {
+      for (const item of open) await this.recordCheckout(batch, item);
+      const kept = open.flatMap((item) => (item.uncommitted === 0 ? [] : [`${item.key} (${uncommittedText(item)})`]));
+      if (kept.length > 0) {
+        await this.saved(batch);
+        throw new BatchError(
+          `Nothing marked, since archiving would lose work: ${kept.join(", ")}. Commit or copy what you need, or add --discard to throw it away.`,
+          409,
+        );
+      }
     }
+    for (const item of targets) item.decision = decision;
+    for (const item of open) await this.retire(batch, item, options);
     dropPending(batch, targets);
     await this.saved(batch);
     return targets.map((item) => item.key);
@@ -709,8 +731,8 @@ export class BatchManager {
   }
 
   /**
-   * Stop what still runs and archive every item: the batch is over. An item with uncommitted
-   * files in its worktree is stopped, not archived, so its work stays; the result names them.
+   * Stop what still runs and archive every item: the batch is over. An item whose worktree has
+   * uncommitted files, or cannot be checked, is stopped, not archived, so its work stays.
    */
   async close(batchId: string, caller: BatchCaller | null, reason = "closed by the owner or its leader") {
     const batch = this.openBatch(batchId);
@@ -725,7 +747,7 @@ export class BatchManager {
     }
     for (const item of batch.items) {
       if (!FINISHED_ITEM_STATES.has(item.state)) await this.cancelItem(batch, item, reason);
-      else if (!item.archived && item.sessionId) await this.retire(batch, item, { keepUncommitted: true });
+      else if (!item.archived && item.sessionId) await this.retire(batch, item);
     }
     batch.closedAt = this.now();
     delete batch.pending;
@@ -966,7 +988,7 @@ export class BatchManager {
       await this.saved(batch);
       if (batch.closedAt || item.state !== "starting") {
         // Cancelled (or its batch closed) while its session was being made.
-        await this.retire(batch, item, { keepUncommitted: false });
+        await this.retire(batch, item);
         await this.saved(batch);
         return;
       }
@@ -1133,11 +1155,8 @@ export class BatchManager {
     delete item.pendingMessage;
     delete item.waitingForSlot;
     await this.releaseSlot(batch, item);
-    if (item.sessionId && wasStarted) {
-      await this.deps.interrupt(item.sessionId).catch(() => undefined);
-      await this.recordCheckout(batch, item);
-    }
-    if (item.sessionId && !item.archived) await this.retire(batch, item, { keepUncommitted: true });
+    if (item.sessionId && wasStarted) await this.deps.interrupt(item.sessionId).catch(() => undefined);
+    if (item.sessionId && !item.archived) await this.retire(batch, item);
   }
 
   private async recordCheckout(batch: Batch, item: BatchItem): Promise<void> {
@@ -1145,26 +1164,32 @@ export class BatchManager {
     const checkout = await this.deps.readCheckout(item, item.sessionId).catch(() => null);
     if (checkout?.commit) item.commit = checkout.commit;
     if (checkout?.uncommitted !== undefined) item.uncommitted = checkout.uncommitted;
+    else delete item.uncommitted;
   }
 
   /**
    * Archive an item's session, keeping its brief, its report, a lasting copy of its full transcript
-   * and (Takode's archive does it) its branch's commit under the archived ref. With
-   * `keepUncommitted`, an item with uncommitted files in its worktree is only stopped, so they stay.
+   * and (Takode's archive does it) its branch's commit under the archived ref. An item whose
+   * worktree has uncommitted files, or cannot be checked, is only stopped, unless `discard`.
    */
-  private async retire(batch: Batch, item: BatchItem, options: { keepUncommitted: boolean }): Promise<void> {
+  private async retire(batch: Batch, item: BatchItem, options: { discard?: boolean } = {}): Promise<void> {
     if (!item.sessionId) return;
-    if (options.keepUncommitted && (item.uncommitted ?? 0) > 0) {
-      await this.deps.stopSession?.(item.sessionId).catch(() => undefined);
-      const files = `${item.uncommitted} uncommitted file${item.uncommitted === 1 ? "" : "s"}`;
-      item.note = [item.note, `kept unarchived: ${files} in its worktree`].filter(Boolean).join("; ");
-      return;
+    if (batch.defaults.worktree && !options.discard) {
+      await this.recordCheckout(batch, item);
+      if (item.uncommitted !== 0) {
+        await this.deps.stopSession?.(item.sessionId).catch(() => undefined);
+        const earlier = item.note?.replace(/(; )?kept unarchived: .*$/, "");
+        item.note = [earlier, `kept unarchived: ${uncommittedText(item)}`].filter(Boolean).join("; ");
+        return;
+      }
     }
     item.transcript ??= await this.deps
       .preserveTranscript(item.sessionId, `${batch.id}/${item.key}-${item.attempt}`)
       .catch(() => undefined);
     if (batch.council) {
-      await this.archiveItem(batch, item, await this.councils.archiveNote(batch, item), COUNCIL_MESSAGE_SOURCE);
+      await this.archiveItem(batch, item, await this.councils.archiveNote(batch, item), {
+        source: COUNCIL_MESSAGE_SOURCE,
+      });
       return;
     }
     const summary = [
@@ -1177,17 +1202,17 @@ export class BatchManager {
     ]
       .filter(Boolean)
       .join(" ");
-    await this.archiveItem(batch, item, summary);
+    await this.archiveItem(batch, item, summary, options);
   }
 
   private async archiveItem(
     batch: Batch,
     item: BatchItem,
     summary: string,
-    source?: { sessionId: string; sessionLabel?: string },
+    options: { source?: { sessionId: string; sessionLabel?: string }; discard?: boolean },
   ): Promise<void> {
     try {
-      await this.deps.retireSession(item.sessionId!, summary, source);
+      await this.deps.retireSession(item.sessionId!, summary, options.source, options.discard);
       item.archived = true;
     } catch (error) {
       console.error(`[batches] Could not archive item ${item.key} of ${batch.id}:`, error);
@@ -1250,7 +1275,7 @@ export class BatchManager {
     const next = [
       `Full report: \`takode batch show ${batch.id} --item <key>\`.`,
       batch.defaults.worktree
-        ? `After merging or skipping a result: \`takode batch mark ${batch.id} <keys> merged|rejected\` (this archives the item).`
+        ? `After merging or skipping a result: \`takode batch mark ${batch.id} <keys> merged|rejected\` (this archives the item; uncommitted files stop it, unless you add --discard).`
         : `After using or skipping a result: \`takode batch mark ${batch.id} <keys> merged|rejected\` (this archives the item).`,
       `Send an item more: \`takode batch send ${batch.id} <keys> --message-file -\`; start one over: \`takode batch retry ${batch.id} <keys>\`.`,
     ];
@@ -1268,9 +1293,7 @@ export class BatchManager {
     const lines = [`## ${item.key}: ${item.state}${item.sessionNum != null ? ` (#${item.sessionNum}${ran})` : ""}`];
     if (item.note) lines.push(`Note: ${item.note}.`);
     if (batch.defaults.worktree && item.branch) {
-      const uncommitted = item.uncommitted
-        ? `; ${item.uncommitted} uncommitted file${item.uncommitted === 1 ? "" : "s"} left in its worktree`
-        : "";
+      const uncommitted = item.uncommitted === 0 ? "" : `; ${uncommittedText(item)}`;
       lines.push(
         `Branch \`${item.branch}\`${item.commit ? ` at ${item.commit.slice(0, 12)}` : ""}${item.baseCommit ? ` (started from ${item.baseCommit.slice(0, 12)})` : ""}${uncommitted}; merge it by its commit, which stays under ${archivedRef(item.branch)} once the item is archived.`,
       );
@@ -1456,6 +1479,12 @@ export class BatchManager {
   private assertLoaded(): void {
     if (!this.loaded) throw new BatchError("Batches are not loaded yet", 409);
   }
+}
+
+/** Why a worktree item's checkout must not go. */
+function uncommittedText(item: BatchItem): string {
+  if (item.uncommitted === undefined) return "its worktree could not be checked for uncommitted files";
+  return `${item.uncommitted} uncommitted file${item.uncommitted === 1 ? "" : "s"} in its worktree`;
 }
 
 /** Take items out of the reports still to be sent: the owner has them, or dealt with the items already. */

@@ -165,7 +165,9 @@ export async function removeWorktreeCheckout(
   },
 ): Promise<NonNullable<WorktreeCleanupResult>> {
   const dirty = await gitUtils.isWorktreeDirtyAsync(target.worktreePath);
-  if (dirty && !options.force) return { cleaned: false, dirty: true, path: target.worktreePath };
+  if (dirty && !options.force) {
+    return { cleaned: false, dirty: true, path: target.worktreePath, reason: "Worktree has uncommitted changes" };
+  }
   const shouldForceRemove = options.force || dirty;
   // Original archive force-removal remains independent of branch retention.
   const result = await gitUtils.removeWorktreeAsync(target.repoRoot, target.worktreePath, {

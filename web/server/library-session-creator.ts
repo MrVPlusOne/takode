@@ -23,7 +23,7 @@ export function createLibrarySession(
 }
 
 /** Archives a session the way the session API does; registered by the archive routes. */
-export type LibrarySessionArchiver = (sessionId: string) => Promise<unknown>;
+export type LibrarySessionArchiver = (sessionId: string, options?: { keepDirtyWorktree?: boolean }) => Promise<unknown>;
 
 let archiver: LibrarySessionArchiver | null = null;
 
@@ -31,7 +31,11 @@ export function setLibrarySessionArchiver(next: LibrarySessionArchiver): void {
   archiver = next;
 }
 
-export async function archiveLibrarySession(sessionId: string): Promise<void> {
+/** Archive a session. With `keepDirtyWorktree`, Git may refuse to remove its worktree over uncommitted files. */
+export async function archiveLibrarySession(
+  sessionId: string,
+  options?: { keepDirtyWorktree?: boolean },
+): Promise<void> {
   if (!archiver) throw new Error("Sessions cannot be archived yet.");
-  await archiver(sessionId);
+  await archiver(sessionId, options);
 }

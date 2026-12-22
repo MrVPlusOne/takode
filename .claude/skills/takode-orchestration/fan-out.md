@@ -27,10 +27,10 @@ An item never launches jobs, writes shared data, sends messages, pushes, opens p
 
 ## Work Through the Results
 
-- Each report names the item's branch and commit (or its outputs). Check a result before you merge or use it, as you would a helper's; merge by the commit, which stays reachable after archiving. Then record it: `takode batch mark <batch> <keys> merged|rejected`. That archives the item; Takode keeps its brief, its report and a copy of its full transcript, and its branch's commits under `refs/companion/archived/<branch>`.
+- Each report names the item's branch and commit (or its outputs). Check a result before you merge or use it, as you would a helper's; merge by the commit, which stays reachable after archiving. Then record it: `takode batch mark <batch> <keys> merged|rejected`. It refuses while an item's worktree has uncommitted files or cannot be checked: commit or copy what you need, or add `--discard` to throw them away. That archives the item; Takode keeps its brief, its report and a copy of its full transcript, and its branch's commits under `refs/companion/archived/<branch>`.
 - `takode batch show <batch>` lists every item; `--item <key>` shows one item's brief, full report and earlier attempts.
 - Answer a Blocked item, or give finished items a next round, in their own conversation: `takode batch send <batch> <keys> --message-file -`. Start failed items over in new sessions with `takode batch retry <batch> failed`.
-- `takode batch cancel <batch> <keys>` stops items; `takode batch close <batch>` stops what still runs and archives every item when the batch is over. Items with uncommitted work in their worktree are only stopped, not archived, so the work stays; the command names them, and the batch stays on the quest's card until you deal with them (commit and merge the work, or archive the item's session).
+- `takode batch cancel <batch> <keys>` stops items; `takode batch close <batch>` stops what still runs and archives every item when the batch is over. Items with uncommitted work in their worktree, or whose worktree cannot be checked, are only stopped, not archived, so the work stays; the command names them, and the batch stays on the quest's card until you deal with them (commit and merge the work, or archive the item's session).
 - While items run you are waiting on the batch: end your turn. A turn that only merged a finished item while others still run can end with a quiet marker.
 
 ## Report at Milestones

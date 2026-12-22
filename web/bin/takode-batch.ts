@@ -35,7 +35,9 @@ worker slots and never wake the leader; the owner merges or uses each result.
       report); rounds start as the batch's concurrency and pool allow.
   retry <batch> <keys|all|failed>             Start failed, blocked or cancelled items over in new sessions;
                                               earlier attempts stay in show --item.
-  mark <batch> <keys|all> merged|rejected     Record what you did with finished items; this archives them.
+  mark <batch> <keys|all> merged|rejected [--discard]
+      Record what you did with finished items; this archives them. Refused while an item's worktree
+      has uncommitted files, or cannot be checked, unless --discard throws them away.
   cancel <batch> <keys|all>                   Stop queued or running items.
   release <batch>                             Start the items waiting behind a --pilot.
   close <batch>                               Stop what still runs and archive every item (items with
@@ -179,11 +181,12 @@ export async function handleBatch(base: string, args: string[]): Promise<void> {
     case "mark": {
       const [ref, keys, decision] = positionals;
       if (!ref || !keys || (decision !== "merged" && decision !== "rejected")) {
-        err("Usage: takode batch mark <batch> <keys|all> merged|rejected");
+        err("Usage: takode batch mark <batch> <keys|all> merged|rejected [--discard]");
       }
       const result = (await apiPost(base, `/takode/batches/${encodeURIComponent(ref!)}/mark`, {
         keys: parseKeys(keys!),
         decision,
+        ...(flags.discard === true ? { discard: true } : {}),
       })) as { items: string[] };
       return print(result, () => console.log(`Marked ${decision}, archived: ${result.items.join(", ")}.`));
     }

@@ -98,6 +98,8 @@ export async function startBatchService(input: {
       const info = launcher.getSession(sessionId);
       if (!info?.cwd) return null;
       const machine = machineFor(info.hostId);
+      // A checkout that is gone holds nothing; an unreachable machine throws instead.
+      if (!(await machine.stat(info.cwd))) return { uncommitted: 0 };
       const head = await machine.exec(`${SERVER_GIT_CMD} rev-parse HEAD`, { cwd: info.cwd, timeout: 15_000 });
       const status = await machine.exec(`${SERVER_GIT_CMD} status --porcelain`, { cwd: info.cwd, timeout: 15_000 });
       return {
@@ -107,7 +109,7 @@ export async function startBatchService(input: {
     },
     preserveTranscript: (sessionId, name) => preserveTranscript(launcher, sessionId, name),
     dropTranscripts,
-    retireSession: async (sessionId, summary, source) => {
+    retireSession: async (sessionId, summary, source, discardUncommitted) => {
       const session = wsBridge.getSession(sessionId);
       if (session?.isGenerating) await wsBridge.interruptSession(sessionId, "system").catch(() => undefined);
       if (session) {
@@ -117,7 +119,7 @@ export async function startBatchService(input: {
         session.eventBuffer = [];
         wsBridge.persistSessionSync(sessionId);
       }
-      await archiveLibrarySession(sessionId);
+      await archiveLibrarySession(sessionId, { keepDirtyWorktree: !discardUncommitted });
     },
     // "system": a stop by the user or a leader means something else to a council (see `stoppedByHand`).
     interrupt: (sessionId) => wsBridge.interruptSession(sessionId, "system"),

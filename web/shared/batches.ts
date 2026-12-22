@@ -60,6 +60,7 @@ export interface BatchItemAttempt {
   report?: string;
   branch?: string;
   commit?: string;
+  /** Uncommitted files in its worktree when last checked; absent when that could not be told. */
   uncommitted?: number;
   transcript?: string;
   note?: string;

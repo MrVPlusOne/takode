@@ -53,7 +53,7 @@ export function registerSessionsArchiveRoutes(api: Hono, deps: SessionsArchiveRo
 
   // Shared helper: archive a single session (kill, cleanup, persist).
   // Used by both /archive and /archive-group endpoints.
-  async function archiveSingleSession(id: string, actorSessionId?: string) {
+  async function archiveSingleSession(id: string, actorSessionId?: string, options?: { keepDirtyWorktree?: boolean }) {
     // Emit herd event before killing -- the leader needs to know a worker was archived.
     const archivedSessionInfo = launcher.getSession(id);
     const archivedRelation = {
@@ -105,7 +105,7 @@ export function registerSessionsArchiveRoutes(api: Hono, deps: SessionsArchiveRo
 
     // Retire checkout environments independently of their Git branches.
     // Auxiliary cleanup applies its explicit retention and safety rules first.
-    const worktreeResult = queueArchivedWorktreeCleanup(id);
+    const worktreeResult = queueArchivedWorktreeCleanup(id, options?.keepDirtyWorktree ? { force: false } : undefined);
     await sessionStore.setArchived(id, true);
 
     // Cancel all session-scoped timers when archiving.
@@ -155,7 +155,7 @@ export function registerSessionsArchiveRoutes(api: Hono, deps: SessionsArchiveRo
     return worktreeResult;
   }
 
-  setLibrarySessionArchiver((sessionId) => archiveSingleSession(sessionId));
+  setLibrarySessionArchiver((sessionId, options) => archiveSingleSession(sessionId, undefined, options));
 
   api.post("/sessions/:id/archive", async (c) => {
     const id = resolveId(c.req.param("id"));

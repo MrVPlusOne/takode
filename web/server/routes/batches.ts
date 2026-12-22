@@ -176,7 +176,11 @@ export function createBatchRoutes(ctx: RouteContext, getManager: () => BatchMana
         }
         const keys = itemKeys(body.keys);
         if (keys === "failed") throw new BatchError("Name the items to mark, or all");
-        return { items: await manager.mark(c.req.param("id"), keys, body.decision, caller!) };
+        return {
+          items: await manager.mark(c.req.param("id"), keys, body.decision, caller!, {
+            discard: body.discard === true,
+          }),
+        };
       },
       { auth: true },
     ),

@@ -643,6 +643,59 @@ describe("the owner's decisions", () => {
     expect(stopped).toContain(started[0]);
   });
 
+  it("keeps an item whose checkout cannot be read, instead of taking it for clean", async () => {
+    // The item's machine was offline or Git timed out: its worktree may hold the only copy of its work.
+    let read: () => { commit: string; uncommitted: number } = () => ({ commit: "c0ffee", uncommitted: 0 });
+    const manager = harness({ readCheckout: async () => read() });
+    await manager.start();
+    const batch = await manager.create(input({ concurrency: 3 }), leader);
+    await settleAsync();
+    finish(started[0]!, "Done: a");
+    finish(started[1]!, "Failed: b");
+    await manager.sweep();
+    read = () => {
+      throw new Error("host offline");
+    };
+    await expect(manager.mark(batch.id, ["a"], "merged", owner)).rejects.toThrow(/a \(its worktree could not be/);
+    await manager.retry(batch.id, ["b"], owner);
+    await settleAsync();
+    await manager.close(batch.id, owner);
+    expect(retired).toEqual([]);
+    expect(item(manager, batch.id, "a").note).toContain("kept unarchived: its worktree could not be checked");
+    expect(manager.keptSessions(batch)).toHaveLength(4);
+  });
+
+  it("marks an item with uncommitted files only when told to discard them", async () => {
+    // The files may have appeared after its report, so they are counted again.
+    let uncommitted = 0;
+    const discarded: (boolean | undefined)[] = [];
+    const manager = harness({
+      readCheckout: async () => ({ commit: "c0ffee", uncommitted }),
+      retireSession: async (_sessionId, _summary, _source, discard) => {
+        discarded.push(discard);
+      },
+    });
+    await manager.start();
+    const batch = await manager.create(input({ concurrency: 3 }), leader);
+    await settleAsync();
+    finish(started[0]!, "Done: a");
+    finish(started[1]!, "Done: b");
+    await manager.sweep();
+    uncommitted = 2;
+    await expect(manager.mark(batch.id, ["a", "b"], "merged", owner)).rejects.toThrow(
+      /Nothing marked.*a \(2 uncommitted files in its worktree\), b/,
+    );
+    expect(discarded).toEqual([]);
+    expect(item(manager, batch.id, "a").decision).toBeUndefined();
+
+    await manager.mark(batch.id, ["a"], "rejected", owner, { discard: true });
+    expect(item(manager, batch.id, "a")).toMatchObject({ decision: "rejected", archived: true });
+    uncommitted = 0;
+    await manager.mark(batch.id, ["b"], "merged", owner);
+    // Without the flag, even a clean item's worktree is never removed by force.
+    expect(discarded).toEqual([true, undefined]);
+  });
+
   it("closes a batch: stops what runs, archives every item and starts nothing more", async () => {
     const manager = harness();
     await manager.start();
