@@ -19,11 +19,15 @@ export function isOpenWorkedAhead(notification: SessionNotification): boolean {
   return notification.category === "needs-input" && !notification.done && notification.proceededAt !== undefined;
 }
 
-/** Whether a leader's question concerns a row's quest: tagged with it, or linked to the row. */
+/**
+ * Whether a leader's question concerns a row's quest: tagged with it, linked to the row, or guarding it
+ * (a replacement keeps the quests the question it replaced guarded).
+ */
 function concernsRow(notification: SessionNotification, row: BoardRow): boolean {
   const id = notification.id.toLowerCase();
   return (
     notification.questId?.toLowerCase() === row.questId.toLowerCase() ||
+    (notification.guardedQuestIds ?? []).some((questId) => questId.toLowerCase() === row.questId.toLowerCase()) ||
     (row.openQuestions ?? []).includes(id) ||
     (row.waitForInput ?? []).includes(id)
   );

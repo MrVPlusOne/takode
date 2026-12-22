@@ -382,8 +382,13 @@ export function createTakodeRoutes(ctx: RouteContext) {
 
   // A leader's question in a quest's thread is recorded on that quest's row of its own board:
   // blocking questions put Work into User Checkpoint (board-user-checkpoint.ts).
-  const applyLeaderQuestionToBoard = (session: BridgeSession, notificationId: string, blocking: boolean) => {
-    const questId = session.notifications.find((entry) => entry.id === notificationId)?.questId;
+  const applyLeaderQuestionToBoard = (
+    session: BridgeSession,
+    notificationId: string,
+    blocking: boolean,
+    rowQuestId?: string,
+  ) => {
+    const questId = rowQuestId ?? session.notifications.find((entry) => entry.id === notificationId)?.questId;
     const row = questId ? session.board.get(questId) : undefined;
     if (!row || !addLeaderQuestionToBoardRow(row, notificationId, { blocking, now: Date.now() })) return;
     row.updatedAt = Date.now();
@@ -1653,11 +1658,17 @@ export function createTakodeRoutes(ctx: RouteContext) {
       ...(threadRouteResult.route ? { threadRoute: threadRouteResult.route } : {}),
     });
     const created = session.notifications.find((entry) => entry.id === result.notificationId);
-    // The replacement takes the old card's place and state; work that went ahead keeps going, so it doesn't block.
-    if (replaced && created && !result.reused) replaceQuestion(session, replaced, created, notificationPersistDeps);
+    // The replacement takes the old card's place, state and board links: it blocks where the old one
+    // blocked (a card still holding a question without a default), and work that went ahead keeps going.
+    const carriedLinks =
+      replaced && created && !result.reused ? replaceQuestion(session, replaced, created, notificationPersistDeps) : [];
     if (category === "needs-input" && !result.reused && launcher.getSession(id)?.isOrchestrator === true) {
-      const blocking = body.noCheckpoint !== true && created?.proceededAt === undefined;
-      applyLeaderQuestionToBoard(session, result.notificationId, blocking);
+      for (const link of carriedLinks)
+        applyLeaderQuestionToBoard(session, result.notificationId, link.blocking, link.questId);
+      if (!carriedLinks.some((link) => link.questId === created?.questId)) {
+        const blocking = body.noCheckpoint !== true && created?.proceededAt === undefined;
+        applyLeaderQuestionToBoard(session, result.notificationId, blocking);
+      }
     }
     return c.json({
       ok: true,

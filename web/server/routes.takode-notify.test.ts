@@ -1,4 +1,4 @@
-import { workedAheadBlockError } from "./bridge/worked-ahead.js";
+import { workedAheadBlockError, workedAheadBlockForWorker } from "./bridge/worked-ahead.js";
 import { vi, describe, it, expect, beforeEach } from "vitest";
 
 // Mock env-manager and git-utils modules before any imports
@@ -1185,6 +1185,103 @@ describe("Takode notify endpoint", () => {
     expect(workedAheadBlockError({ leader, questId: "q-1" })).toContain("Run the smoke on the shared pool?");
     // A closed question cannot be replaced.
     expect((await notify({ summary: "Again?", suggestedAnswers: ["Yes", "No"], replaces: "4" })).status).toBe(400);
+  });
+
+  it("keeps the landing block when a question that went ahead is replaced from another thread", async () => {
+    // (a) A t-5 question linked to q-1 as an open question, replaced in t-5; (b) a q-1 question with no
+    // row link, replaced from t-5. Both guards (named quest, and a worker landing without one) still block.
+    for (const variant of ["linked t-5 question", "q-1 question replaced from t-5"] as const) {
+      setupTakodeSessions();
+      const leader = bridge._sessions["orch-1"];
+      const linked = variant === "linked t-5 question";
+      leader.board.set("q-1", {
+        questId: "q-1",
+        worker: "worker-1",
+        status: "WORKING",
+        createdAt: 1,
+        updatedAt: 1,
+        ...(linked ? { openQuestions: ["n-4"] } : {}),
+      });
+      leader.notificationCounter = 4;
+      leader.notifications.push({
+        id: "n-4",
+        category: "needs-input",
+        summary: "Layout A or B?",
+        ...(linked ? { threadKey: "t-5" } : { threadKey: "q-1", questId: "q-1" }),
+        questionOnly: true,
+        timestamp: 1,
+        messageId: null,
+        done: false,
+        proceedAt: 2,
+        proceededAt: 3,
+        guardedQuestIds: ["q-1"],
+      });
+
+      const res = await app.request("/api/sessions/orch-1/notify", {
+        method: "POST",
+        headers: authHeaders("orch-1", "tok-1"),
+        body: JSON.stringify({
+          category: "needs-input",
+          threadKey: "t-5",
+          summary: "Layout B, then?",
+          suggestedAnswers: ["Yes", "No"],
+          replaces: "4",
+        }),
+      });
+
+      expect(res.status, variant).toBe(200);
+      expect(workedAheadBlockError({ leader, questId: "q-1" }), variant).toContain("Layout B, then?");
+      expect(workedAheadBlockForWorker([leader, { id: "worker-1" }], "worker-1"), variant).not.toBeNull();
+    }
+  });
+
+  it("keeps a quest blocked when the replaced card still held a question without a default", async () => {
+    setupTakodeSessions();
+    const leader = bridge._sessions["orch-1"];
+    leader.board.set("q-1", {
+      questId: "q-1",
+      worker: "worker-1",
+      status: "USER_CHECKPOINTING",
+      createdAt: 1,
+      updatedAt: 1,
+      waitForInput: ["n-4"],
+      autoCheckpoint: { checkpointIndex: 1 },
+      journey: { mode: "active", phaseIds: ["work", "user-checkpoint", "work", "memory"], activePhaseIndex: 1 },
+    });
+    leader.notificationCounter = 4;
+    leader.notifications.push({
+      id: "n-4",
+      category: "needs-input",
+      summary: "Two decisions",
+      threadKey: "q-1",
+      questId: "q-1",
+      questionOnly: true,
+      questions: [
+        { prompt: "Launch the job?", suggestedAnswers: ["Launch", "Wait"] },
+        { prompt: "Layout?", suggestedAnswers: ["A", "B"], defaultAnswer: "A" },
+      ],
+      timestamp: 1,
+      messageId: null,
+      done: false,
+      proceedAt: 2,
+      proceededAt: 3,
+      guardedQuestIds: ["q-1"],
+    });
+
+    const res = await app.request("/api/sessions/orch-1/notify", {
+      method: "POST",
+      headers: authHeaders("orch-1", "tok-1"),
+      body: JSON.stringify({
+        category: "needs-input",
+        threadKey: "q-1",
+        summary: "Launch the job?",
+        suggestedAnswers: ["Launch", "Wait"],
+        replaces: "4",
+      }),
+    });
+
+    expect(res.status).toBe(200);
+    expect(leader.board.get("q-1")).toMatchObject({ status: "USER_CHECKPOINTING", waitForInput: ["n-5"] });
   });
 
   it("rejects a default answer that is not a suggested answer, and a wait without a default", async () => {

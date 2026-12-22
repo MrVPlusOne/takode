@@ -5,7 +5,7 @@
  * landing block on the quests it guards, `worked-ahead.ts`), or that the user asked to wait.
  */
 
-import type { SessionNotification } from "../session-types.js";
+import type { BoardRow, SessionNotification } from "../session-types.js";
 import { markNotificationDone } from "./session-notification-controller.js";
 
 type SessionLike = Parameters<typeof markNotificationDone>[0];
@@ -18,13 +18,24 @@ export function replaceableQuestionError(session: SessionLike, replaces: string)
   return null;
 }
 
-/** Closes `old` in favor of `replacement`, which takes over its went-ahead state or hold. */
+/**
+ * Closes `old` in favor of `replacement`, which takes over its went-ahead state or hold. Returns the
+ * board rows `old` was linked to, and whether it held each in a User Checkpoint, so the caller links
+ * the replacement the same way (a card that still holds a question without a default keeps blocking).
+ */
 export function replaceQuestion(
   session: SessionLike,
   old: SessionNotification,
   replacement: SessionNotification,
   deps: Parameters<typeof markNotificationDone>[3],
-): void {
+): Array<{ questId: string; blocking: boolean }> {
+  const links = [...((session.board as Map<string, BoardRow> | undefined)?.values() ?? [])].flatMap((row) =>
+    (row.waitForInput ?? []).includes(old.id)
+      ? [{ questId: row.questId, blocking: true }]
+      : (row.openQuestions ?? []).includes(old.id)
+        ? [{ questId: row.questId, blocking: false }]
+        : [],
+  );
   replacement.replaces = old.id;
   if (old.proceededAt !== undefined) {
     replacement.proceededAt = old.proceededAt;
@@ -38,4 +49,5 @@ export function replaceQuestion(
   }
   old.replacedBy = replacement.id;
   markNotificationDone(session, old.id, true, deps);
+  return links;
 }

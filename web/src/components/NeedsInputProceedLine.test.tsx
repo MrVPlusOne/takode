@@ -75,6 +75,14 @@ describe("NeedsInputProceedLine", () => {
     expect(screen.getByRole("button", { name: "Stop and wait" })).toBeInTheDocument();
   });
 
+  // A replacement with a default of its own still names the earlier default: its own never went ahead.
+  it("names the earlier default on a replacement with a default of its own", () => {
+    renderLine({ ...question, defaultAnswer: "Not yet", proceededAt: PROCEED_AT, replaces: "n-2" });
+    expect(screen.getByTestId("needs-input-proceed-line")).toHaveTextContent(
+      "Went ahead with the earlier question's default",
+    );
+  });
+
   it("shows only that the agent waits once the user held it", () => {
     renderLine({ ...question, proceededAt: PROCEED_AT, proceedHeldAt: PROCEED_AT + 1 });
     expect(screen.getByTestId("needs-input-proceed-line")).toHaveTextContent("The agent waits for your answer");
