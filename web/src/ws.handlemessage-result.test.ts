@@ -429,14 +429,28 @@ describe("handleMessage: result", () => {
     hasFocusSpy.mockRestore();
   });
 
-  it("suppresses completion notifications for herded worker sessions", () => {
+  it.each([
+    ["herded worker", { herdedBy: "orch-1" }],
+    [
+      "batch item",
+      {
+        batchItem: {
+          batchId: "b-1",
+          batchName: "sweep",
+          itemKey: "one",
+          ownerSessionId: "s2",
+          questId: "q-1",
+          worktree: false,
+        },
+      },
+    ],
+    ["assistant", { assistant: true }],
+  ])("suppresses completion notifications for %s sessions", (_kind, relation) => {
     wsModule.connectSession("s1");
     fireMessage({ type: "session_init", session: makeSession("s1") });
     useStore
       .getState()
-      .setSdkSessions([
-        { sessionId: "s1", state: "connected", cwd: "/home/user", createdAt: Date.now(), herdedBy: "orch-1" },
-      ]);
+      .setSdkSessions([{ sessionId: "s1", state: "connected", cwd: "/home/user", createdAt: Date.now(), ...relation }]);
     fireMessage({
       type: "assistant",
       message: {

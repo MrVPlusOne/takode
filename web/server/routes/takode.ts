@@ -1,3 +1,4 @@
+import { asksAnAgent } from "../../shared/session-audience.js";
 import { describeClosestThreads, isUnknownThreadKey } from "../topic-views.js";
 import { resolveSentThread, sentThreadKey } from "./sent-thread.js";
 import { Hono } from "hono";
@@ -195,7 +196,7 @@ export function createTakodeRoutes(ctx: RouteContext) {
     return false;
   };
   const notificationRouteDeps = {
-    isHerdedWorkerSession: (session: BridgeSession) => !!launcher.getSession(session.id)?.herdedBy,
+    isHerdedWorkerSession: (session: BridgeSession) => asksAnAgent(launcher.getSession(session.id)),
     resolveQuestStartedFrom: async (questId: string) => (await wsBridge.resolveQuestStartedFrom?.(questId)) ?? null,
     getLauncherSessionInfo: (sessionId: string) => launcher.getSession(sessionId),
     broadcastToBrowsers: (session: BridgeSession, msg: unknown) => wsBridge.broadcastToSession(session.id, msg as any),

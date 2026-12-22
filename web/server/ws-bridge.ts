@@ -1,3 +1,4 @@
+import { asksAnAgent } from "../shared/session-audience.js";
 import { BrowserSocketSessionSwitches } from "./bridge/browser-socket-session-switches.js";
 import type { QuestStartedFrom } from "./quest-types.js";
 import { questThreadNote } from "./quest-source-hints.js";
@@ -824,6 +825,7 @@ export class WsBridge {
       recoverToolStartTimesFromHistory: (session) => this.recoverToolStartTimesFromHistory(session as Session),
       finalizeRecoveredDisconnectedTerminalTools: (session, reason) =>
         this.finalizeRecoveredDisconnectedTerminalTools(session as Session, reason),
+      getLauncherSessionInfo: (sessionId) => this.launcher?.getSession(sessionId),
       scheduleCodexToolResultWatchdogs: (session, reason) =>
         this.scheduleCodexToolResultWatchdogs(session as Session, reason),
       reconcileRestoredBoardState: (session) => this.reconcileRestoredBoardState(session as Session),
@@ -1247,8 +1249,9 @@ export class WsBridge {
     return isDuplicateCodexAssistantReplayController(session, msg);
   }
 
+  /** Its questions go to an agent rather than the user: a herded worker, a batch item, a council member. */
   private isHerdedWorkerSession(session: Session): boolean {
-    return !!this.launcher?.getSession(session.id)?.herdedBy;
+    return asksAnAgent(this.launcher?.getSession(session.id));
   }
 
   private formatVsCodeSelectionPrompt(selection: import("./session-types.js").VsCodeSelectionMetadata): string {

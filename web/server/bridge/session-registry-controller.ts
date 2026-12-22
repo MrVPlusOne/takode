@@ -1,3 +1,4 @@
+import { isInternalSession, type SessionAudienceInfo } from "../../shared/session-audience.js";
 import { readSessionDraftsState } from "../../shared/session-drafts.js";
 import { normalizePersistedBackendType } from "../session-types.js";
 import { sessionTag } from "../session-tag.js";
@@ -48,6 +49,7 @@ import {
   getNotificationStatusSnapshot,
   hasUnreadResult,
   normalizeStatusNumber,
+  restoredAttentionReason,
   setAttention,
 } from "./session-notification-controller.js";
 import type { AttentionReason, NotificationUrgency } from "./session-notification-controller.js";
@@ -600,6 +602,7 @@ export async function restorePersistedSessions(
     setLastUserMessageAt?: (sessionId: string, timestamp: number | undefined) => void;
     resumeRecoveryDeliveryTransfers?: (session: SessionLike) => Promise<void>;
     persistHistoryMetadataRepair?: (session: SessionLike, expectedFrozenCount: number) => Promise<void>;
+    getLauncherSessionInfo?: (sessionId: string) => SessionAudienceInfo | null | undefined;
   },
 ): Promise<number> {
   let count = 0;
@@ -637,7 +640,7 @@ export async function restorePersistedSessions(
         toolResults: new Map(),
         contextUsageHistory: Array.isArray(p.contextUsageHistory) ? p.contextUsageHistory : [],
         lastReadAt: typeof p.lastReadAt === "number" ? p.lastReadAt : 0,
-        attentionReason: p.attentionReason ?? null,
+        attentionReason: restoredAttentionReason(p, deps.getLauncherSessionInfo?.(p.id)),
         manualUnread: restoredManualUnread,
         taskHistory: Array.isArray(p.taskHistory) ? p.taskHistory : [],
         keywords: Array.isArray(p.keywords) ? p.keywords : [],
@@ -730,7 +733,7 @@ export async function restorePersistedSessions(
       processedClientMessageIds: Array.isArray(p.processedClientMessageIds) ? p.processedClientMessageIds : [],
       toolResults: new Map(Array.isArray(p.toolResults) ? p.toolResults : []),
       lastReadAt: typeof p.lastReadAt === "number" ? p.lastReadAt : 0,
-      attentionReason: p.attentionReason ?? null,
+      attentionReason: restoredAttentionReason(p, deps.getLauncherSessionInfo?.(p.id)),
       manualUnread: restoredManualUnread,
       taskHistory: Array.isArray(p.taskHistory) ? p.taskHistory : [],
       keywords: Array.isArray(p.keywords) ? p.keywords : [],
@@ -1627,15 +1630,12 @@ export function shouldNotifyHumanOnResult(
   session: SessionLike,
   turnTriggerSource: TurnTriggerSource,
   deps: {
-    isHerdedWorkerSession: (session: SessionLike) => boolean;
+    /** It works for another agent (`shared/session-audience.ts`). */
+    isInternalSession: (session: SessionLike) => boolean;
     isLeaderSession: (session: SessionLike) => boolean;
-    /** The assistant's routine turns are housekeeping nobody waits on, like a herded worker's. */
-    isAssistantSession?: (session: SessionLike) => boolean;
   },
 ): boolean {
-  if (deps.isHerdedWorkerSession(session) || deps.isAssistantSession?.(session)) {
-    return turnTriggerSource === "user";
-  }
+  if (deps.isInternalSession(session)) return turnTriggerSource === "user";
   if (deps.isLeaderSession(session)) return false;
   return true;
 }
@@ -1655,17 +1655,16 @@ export function handleResultAttentionAndNotifications(
     | "scheduleErrorNotification"
   >,
 ): void {
-  const isHerdedWorker = deps.isHerdedWorkerSession?.(session) ?? false;
+  const launcherInfo = deps.getLauncherSessionInfo?.(session.id);
   const shouldNotifyHuman = shouldNotifyHumanOnResult(session, turnTriggerSource, {
-    isHerdedWorkerSession: () => isHerdedWorker,
-    isLeaderSession: (targetSession) => deps.getLauncherSessionInfo?.(targetSession.id)?.isOrchestrator === true,
-    isAssistantSession: (targetSession) => deps.getLauncherSessionInfo?.(targetSession.id)?.assistant === true,
+    isInternalSession: () => isInternalSession(launcherInfo),
+    isLeaderSession: () => launcherInfo?.isOrchestrator === true,
   });
 
   if (shouldNotifyHuman) {
     const wasUnread = hasUnreadResult(session, null);
     setAttention(session, resultMsg.is_error ? "error" : "review", deps, {
-      allowHerdedWorker: isHerdedWorker && turnTriggerSource === "user",
+      userStarted: turnTriggerSource === "user",
     });
     if (!wasUnread && hasUnreadResult(session, null)) announceAttentionAlert(session, "result", undefined, deps);
   }

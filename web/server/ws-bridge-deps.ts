@@ -1969,7 +1969,7 @@ export function getGenerationLifecycleDeps(host: any) {
       getCurrentTurnTriggerSourceController(session, {
         isSystemSourceTag,
       }),
-    isHerdedWorker: (session: Session) => host.isHerdedWorkerSession(session),
+    isHerdedWorker: (session: Session) => !!readLauncherSession(host, session.id)?.herdedBy,
     resolveQuietTurn: (session: Session, turn: TakodeTurnEndEventData, turnStartedAt: number | null) =>
       resolveQuietTurnController(session, turn, turnStartedAt, {
         hasResumeSource: (sessionId) => sessionHasResumeSource(host, sessionId),

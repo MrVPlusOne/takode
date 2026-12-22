@@ -1,3 +1,4 @@
+import { asksAnAgent } from "../shared/session-audience.js";
 import { ServerShutdown } from "./server-shutdown.js";
 import { backfillActivityRecords } from "./activity-documents.js";
 import { serverWorkAdmission } from "./server-work-admission.js";
@@ -666,7 +667,7 @@ if (frontendRequired) backupService.start();
 function waitingUserQuestions() {
   return listWaitingUserQuestions(bridgeAny.sessions.values(), (sessionId) => {
     const info = launcher.getSession(sessionId);
-    return !!info && !info.archived && !info.herdedBy;
+    return !!info && !info.archived && !asksAnAgent(info);
   });
 }
 launcher.setStore(sessionStore);

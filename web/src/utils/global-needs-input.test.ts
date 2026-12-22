@@ -141,6 +141,20 @@ describe("getGlobalNeedsInputEntries", () => {
       ],
     ]);
     const sdkSessions = [sdk("leader", { isOrchestrator: true }), sdk("solo"), sdk("worker", { herdedBy: "leader" })];
+    // A batch item or council member asks its batch's owner.
+    sdkSessions.push(
+      sdk("item", {
+        batchItem: {
+          batchId: "b-1",
+          batchName: "sweep",
+          itemKey: "one",
+          ownerSessionId: "solo",
+          questId: "q-1",
+          worktree: false,
+        },
+      }),
+    );
+    sessionNotifications.set("item", [needsInputNotification({ id: "item-ask" })]);
 
     expect(
       entriesFor({ sdkSessions, sessionNotifications })

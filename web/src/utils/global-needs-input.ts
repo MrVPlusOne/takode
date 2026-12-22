@@ -1,3 +1,4 @@
+import { asksAnAgent } from "../../shared/session-audience.js";
 import type { SdkSessionInfo, SessionNotification } from "../types.js";
 
 export interface GlobalNeedsInputEntry {
@@ -60,13 +61,13 @@ export function getGlobalMutedNeedsInputEntries(state: GlobalNeedsInputState): G
 }
 
 /**
- * A herded session (worker or reviewer) asks its leader, not the user, so its
+ * A session that asks an agent (a herded worker or reviewer, a batch item, a council member), not the user: its
  * prompts stay out of the user's global attention: the bell and its list, the
  * browser-tab count and Next. This follows the current herd state, so a prompt
  * asked while the session was independent drops out once a leader herds it.
  */
-export function isLeaderDirected(session: Pick<SdkSessionInfo, "herdedBy">): boolean {
-  return !!session.herdedBy;
+export function isLeaderDirected(session: Pick<SdkSessionInfo, "herdedBy" | "batchItem">): boolean {
+  return asksAnAgent(session);
 }
 
 function getNeedsInputEntries(state: GlobalNeedsInputState, mode: "active" | "muted"): GlobalNeedsInputEntry[] {

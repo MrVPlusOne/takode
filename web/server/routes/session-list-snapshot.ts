@@ -1,3 +1,4 @@
+import { asksAnAgent } from "../../shared/session-audience.js";
 import { access as accessAsync } from "node:fs/promises";
 import { stripInternalLauncherSessionState, type CliLauncher } from "../cli-launcher.js";
 import {
@@ -146,7 +147,9 @@ export async function buildEnrichedSessionsSnapshotFromEntries(
         // Herded worker notifications route through the leader/board flow and
         // should not create direct user-facing sidebar markers for the worker.
         notificationSummary =
-          bridgeSession && !safeSession.herdedBy ? getNotificationStatusSnapshot(bridgeSession) : notificationSummary;
+          bridgeSession && !asksAnAgent(safeSession)
+            ? getNotificationStatusSnapshot(bridgeSession)
+            : notificationSummary;
         if (bridgeSession?.state?.is_worktree && !safeSession.archived && !heavyRepoModeEnabled) {
           scheduleWorktreeGitStateRefreshForSnapshot(wsBridge, s.sessionId);
         }

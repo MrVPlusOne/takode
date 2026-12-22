@@ -1,3 +1,4 @@
+import { isInternalSession, type SessionAudienceInfo } from "../../shared/session-audience.js";
 import { isTopicViewKey } from "../../shared/topic-thread-key.js";
 import { normalizeThreadTarget } from "../../shared/thread-routing.js";
 import type {
@@ -148,10 +149,18 @@ const EXACT_NEEDS_INPUT_RETRY_DEDUPE_WINDOW_MS = 5 * 60 * 1000;
 export function setAttention(
   session: SessionLike,
   reason: AttentionReason,
-  deps: PersistNotificationDeps & { isHerdedWorkerSession?: (session: SessionLike) => boolean },
-  options?: { allowHerdedWorker?: boolean },
+  deps: PersistNotificationDeps & {
+    isHerdedWorkerSession?: (session: SessionLike) => boolean;
+    getLauncherSessionInfo?: (sessionId: string) => SessionAudienceInfo | null | undefined;
+  },
+  /** The user's own message started the turn this is about, so it is theirs whatever the session is. */
+  options?: { userStarted?: boolean },
 ): void {
-  if (deps.isHerdedWorkerSession?.(session) && !options?.allowHerdedWorker) return;
+  if (!options?.userStarted) {
+    if (deps.isHerdedWorkerSession?.(session)) return;
+    // The assistant's questions are for the user; its results and errors are not.
+    if (reason !== "action" && isInternalSession(deps.getLauncherSessionInfo?.(session.id))) return;
+  }
   const current = session.attentionReason as AttentionReason | null;
   const pri = { action: 3, error: 2, review: 1 } as const;
   if (current && pri[current] >= pri[reason]) return;
@@ -251,6 +260,20 @@ export function clearAttention(session: SessionLike, deps: Pick<PersistNotificat
   if (session.attentionReason === null) return;
   session.attentionReason = null;
   deps.persistSession(session);
+}
+
+/**
+ * The attention mark a saved session comes back with. Sessions working for another agent once got
+ * unread marks from their own turns; those go, and only a mark on a turn the user started stays.
+ */
+export function restoredAttentionReason(
+  saved: { attentionReason?: AttentionReason | null; messageHistory?: BrowserIncomingMessage[] },
+  info: SessionAudienceInfo | null | undefined,
+): AttentionReason | null {
+  const reason = saved.attentionReason ?? null;
+  if (reason === null || reason === "action" || !isInternalSession(info)) return reason;
+  const lastInput = saved.messageHistory?.findLast((message) => message.type === "user_message");
+  return lastInput?.type === "user_message" && !lastInput.agentSource ? reason : null;
 }
 
 export function clearAttentionAndMarkRead(

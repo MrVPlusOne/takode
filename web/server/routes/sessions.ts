@@ -1,3 +1,4 @@
+import { asksAnAgent } from "../../shared/session-audience.js";
 import { registerSessionDeleteRoute } from "./sessions-delete-route.js";
 import { Hono } from "hono";
 import { streamSSE, type SSEStreamingApi } from "hono/streaming";
@@ -124,7 +125,7 @@ export function createSessionsRoutes(ctx: RouteContext) {
   const sessionUnreadDeps = {
     ...sessionAttentionDeps,
     isHerdedWorkerSession: (session: NonNullable<ReturnType<typeof wsBridge.getSession>>) =>
-      !!launcher.getSession(session.id)?.herdedBy,
+      asksAnAgent(launcher.getSession(session.id)),
   };
   const getSessionGitDeps = () => bridgeAny.getSessionGitStateDeps?.();
   const setDiffBaseBranch = (sessionId: string, branch: string): boolean => {

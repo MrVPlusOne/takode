@@ -13,7 +13,9 @@ import {
   handleResultAttentionAndNotifications,
   notifyUser,
   recordAnswerUnreadNotifications,
+  setAttention,
 } from "./bridge/session-registry-controller.js";
+import { restoredAttentionReason } from "./bridge/session-notification-controller.js";
 import { SessionStore } from "./session-store.js";
 import { WsBridge, type SocketData } from "./ws-bridge.js";
 import { createClaudeSdkTestBackend } from "./claude-sdk-test-helpers.js";
@@ -37,7 +39,8 @@ function setup() {
   bridge.store = new SessionStore(mkdtempSync(join(tmpdir(), "attention-alerts-")));
   const leaders = new Set<string>(["leader"]);
   const herded = new Set<string>(["worker"]);
-  for (const id of ["leader", "worker", "solo", "assistant"]) createClaudeSdkTestBackend(id).attach(bridge);
+  for (const id of ["leader", "worker", "solo", "assistant", "item", "member"])
+    createClaudeSdkTestBackend(id).attach(bridge);
   bridge.getSession("leader")!.state.isOrchestrator = true;
   // The browser shows the solo session; alerts from every session must still reach it.
   const browser = makeBrowserSocket("solo");
@@ -48,6 +51,11 @@ function setup() {
     getLauncherSessionInfo: (sessionId: string) => ({
       isOrchestrator: leaders.has(sessionId),
       assistant: sessionId === "assistant",
+      ...(herded.has(sessionId) ? { herdedBy: "leader" } : {}),
+      ...(sessionId === "item" ? { batchItem: { batchId: "b-1", key: "one", ownerSessionId: "solo" } } : {}),
+      ...(sessionId === "member"
+        ? { batchItem: { batchId: "b-2", key: "claude", ownerSessionId: "solo", council: true } }
+        : {}),
     }),
     broadcastToBrowsers: (session: any, msg: any) => bridge.broadcastToSession(session.id, msg),
     persistSession: (session: any) => bridge.persistSessionById(session.id),
@@ -115,30 +123,34 @@ describe("attention alerts", () => {
     expect(alertsSent(browser)).toEqual([{ session_id: "solo", kind: "result", thread_key: undefined }]);
   });
 
-  it("leaves the assistant's routine turns silent, but answers the user's own message like any session", () => {
-    // The assistant is in no herd, so without its own rule every routine turn it ends would turn its
-    // row unread, play the result sound and send a phone alert (an error alert when the turn failed).
+  it.each([
+    "assistant",
+    "item",
+    "member",
+    "worker",
+  ])("leaves the %s session's own turns silent, but answers the user's own message like any session", (id) => {
+    // The assistant, batch items and council members are in no herd, so when only herded workers were
+    // left out, every turn they ended turned a row unread, played the result sound and sent a phone
+    // alert (an error alert when the turn failed).
     const { bridge, browser, deps } = setup();
-    const assistant = bridge.getSession("assistant")!;
+    const session = bridge.getSession(id)!;
     const completed = vi.fn();
     const failed = vi.fn();
     const withAlerts = { ...deps, scheduleResultCompletedNotification: completed, scheduleErrorNotification: failed };
+    const done = { type: "result", is_error: false } as any;
 
-    handleResultAttentionAndNotifications(assistant, { type: "result", is_error: false } as any, "system", withAlerts);
-    handleResultAttentionAndNotifications(
-      assistant,
-      { type: "result", is_error: true, result: "x" } as any,
-      "leader",
-      withAlerts,
-    );
-    expect(assistant.attentionReason ?? null).toBeNull();
+    handleResultAttentionAndNotifications(session, done, "system", withAlerts);
+    handleResultAttentionAndNotifications(session, { ...done, is_error: true, result: "x" }, "leader", withAlerts);
+    // Recovery code marks an error outside a turn's end.
+    setAttention(session, "error", deps);
+    expect(session.attentionReason ?? null).toBeNull();
     expect(alertsSent(browser)).toEqual([]);
     expect(completed).not.toHaveBeenCalled();
     expect(failed).not.toHaveBeenCalled();
 
-    handleResultAttentionAndNotifications(assistant, { type: "result", is_error: false } as any, "user", withAlerts);
-    expect(alertsSent(browser)).toEqual([{ session_id: "assistant", kind: "result", thread_key: undefined }]);
-    expect(completed).toHaveBeenCalledTimes(1);
+    handleResultAttentionAndNotifications(session, done, "user", withAlerts);
+    expect(session.attentionReason).toBe("review");
+    expect(alertsSent(browser)).toEqual([{ session_id: id, kind: "result", thread_key: undefined }]);
   });
 
   it("does not count a review on an already unread session as newly unread", () => {
@@ -149,5 +161,26 @@ describe("attention alerts", () => {
     notifyUser(solo, "review", "Ready again", deps);
 
     expect(alertsSent(browser)).toEqual([{ session_id: "solo", kind: "result", thread_key: undefined }]);
+  });
+});
+
+describe("attention marks restored from disk", () => {
+  const agentInput = { type: "user_message", content: "brief", agentSource: { sessionId: "solo" } } as any;
+  const userInput = { type: "user_message", content: "hi" } as any;
+  const item = { batchItem: { batchId: "b-1", key: "one" } };
+
+  it("drops the marks internal sessions got from their own turns, and keeps every other", () => {
+    // Batch items, council members and the assistant were marked unread before their turns were kept
+    // from the user; those saved marks must not come back with the next start.
+    const saved = (attentionReason: any, ...messageHistory: any[]) => ({ attentionReason, messageHistory });
+
+    expect(restoredAttentionReason(saved("review", agentInput), item)).toBeNull();
+    expect(restoredAttentionReason(saved("error", userInput, agentInput), { assistant: true })).toBeNull();
+    // The user's own message started the marked turn.
+    expect(restoredAttentionReason(saved("review", agentInput, userInput), item)).toBe("review");
+    // A question still waits for its answer.
+    expect(restoredAttentionReason(saved("action", agentInput), item)).toBe("action");
+    // A session of the user's own.
+    expect(restoredAttentionReason(saved("review", agentInput), {})).toBe("review");
   });
 });

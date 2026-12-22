@@ -1,3 +1,4 @@
+import { asksAnAgent } from "../shared/session-audience.js";
 import { randomUUID } from "node:crypto";
 import { SESSION_ATTENTION_PROJECTION } from "../shared/session-attention-projection.js";
 import {
@@ -114,7 +115,7 @@ export class WsBridgeSyncedProjectionController {
     this.runtime.register(
       createSessionAttentionProjectionDefinition({
         getSession: deps.getSession,
-        isHerdedWorkerSession: (session) => !!deps.getLauncherSessionInfo(session.id)?.herdedBy,
+        isHerdedWorkerSession: (session) => asksAnAgent(deps.getLauncherSessionInfo(session.id)),
         authorizeSubscription,
       }),
     );

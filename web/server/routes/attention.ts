@@ -1,3 +1,4 @@
+import { asksAnAgent } from "../../shared/session-audience.js";
 import type { Context, Hono } from "hono";
 import {
   bringAttentionItemToTop,
@@ -222,7 +223,7 @@ export function attentionListSessions(
           sessionNum: info.sessionNum ?? null,
           name: sessionNames.getName(info.sessionId) ?? info.name ?? "",
           isLeader: session.state.isOrchestrator === true || info.isOrchestrator === true,
-          herded: !!info.herdedBy,
+          herded: asksAnAgent(info),
           session,
           titleOf: (threadKey: string) =>
             session.board?.get(threadKey)?.title ??

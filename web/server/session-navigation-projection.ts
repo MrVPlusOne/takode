@@ -1,3 +1,4 @@
+import { isInternalSession } from "../shared/session-audience.js";
 import {
   SESSION_NAVIGATION_ID_MAX_LENGTH,
   SESSION_NAVIGATION_PATH_MAX_LENGTH,
@@ -199,7 +200,7 @@ export function buildSessionNavigationProjectionValue<TSubscriber>(
     pausedInputQueueCount: nonNegativeInteger(pause?.queuedMessages.length),
     lastActivityAt: nonNegativeNullableNumber(deps.getLastActivityAt(session.id)),
     lastUserMessageAt: nonNegativeNullableNumber(deps.getLastUserMessageAt(session.id)),
-    lastAttentionAt: launcherInfo?.herdedBy ? null : lastAttentionAt(session),
+    lastAttentionAt: isInternalSession(launcherInfo) ? null : lastAttentionAt(session),
     lastMessagePreviewAt: nonNegativeNullableNumber(deps.getLastMessagePreviewAt(session.id)),
     claimedQuestId: boundedNullableText(state.claimedQuestId, SESSION_NAVIGATION_ID_MAX_LENGTH),
     claimedQuestTitle: boundedNullableText(state.claimedQuestTitle),

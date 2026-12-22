@@ -1,3 +1,4 @@
+import { isInternalSession } from "../shared/session-audience.js";
 import { normalizeThreadKey, rememberTopicViewMembers } from "./utils/thread-projection.js";
 import { compactionMarkerLabel } from "../shared/compaction-marker.js";
 import { useStore } from "./store.js";
@@ -317,7 +318,7 @@ function sendBrowserNotification(title: string, body: string, tag: string) {
 
 function shouldNotifyOnResult(sessionId: string, store: ReturnType<typeof useStore.getState>): boolean {
   const sdk = store.sdkSessions.find((s) => s.sessionId === sessionId);
-  if (sdk?.herdedBy) return false;
+  if (isInternalSession(sdk)) return false;
   if (!sdk?.isOrchestrator) return true;
 
   const messages = store.messages.get(sessionId) || [];
