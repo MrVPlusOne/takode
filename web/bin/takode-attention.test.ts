@@ -34,7 +34,7 @@ describe("takode attention list", () => {
     expect(text.split("\n").filter((line) => line.endsWith(":"))).toEqual([
       "Your turn · Blocked:",
       "To read:",
-      "Everything else · FYI:",
+      "Other · FYI:",
     ]);
   });
 

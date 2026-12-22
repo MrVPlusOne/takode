@@ -66,7 +66,7 @@ export const ORDER_SECTION_OF: Record<AttentionLane, OrderSection> = {
 export const ORDER_SECTION_TITLE: Record<OrderSection, string> = {
   turn: "Your turn",
   read: "To read",
-  else: "Everything else",
+  else: "Other",
 };
 
 /** Each lane's name, where a row or a line names why it is where it is. */

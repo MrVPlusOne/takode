@@ -203,11 +203,16 @@ describe("ThreadsList on a leader's Home", () => {
     expect(rowKeys()).toEqual(["q-1", "q-4", "topic:aa", "topic:bb", "q-2", "q-90"]);
     const list = screen.getByTestId("threads-mode-threads");
     const lanes = within(list).getAllByTestId("threads-mode-lane");
-    expect(lanes.map((lane) => lane.textContent?.replace("Changes", ""))).toEqual(["Your turn", "To read"]);
+    expect(lanes.map((lane) => lane.textContent?.replace("Changes", ""))).toEqual([
+      "Your turn",
+      "To read",
+      // The threads nothing waits in are the third section, named Other where the line was.
+      "Other",
+    ]);
     // The header's end shares the first section's line instead of taking a line of its own.
     expect(within(lanes[0]!).getByTestId("header-end")).toBeTruthy();
     expect(screen.queryByTestId("home-list-header")).toBeNull();
-    expect(within(list).getAllByTestId("threads-mode-pinned-end")).toHaveLength(1);
+    expect(within(list).queryByTestId("threads-mode-pinned-end")).toBeNull();
   });
 
   it("opens a waiting row at what waits there, as the Threads view does", () => {

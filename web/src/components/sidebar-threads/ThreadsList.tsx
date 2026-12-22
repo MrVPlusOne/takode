@@ -334,7 +334,14 @@ export function ThreadsList({
                   {lastWaiting && (
                     <>
                       {backlog(false)}
-                      {index < shown.length - 1 && <WaitingEndLine />}
+                      {index < shown.length - 1 &&
+                        // The threads nothing waits in belong to the third section, Other: named here
+                        // unless its label already leads what was put aside above (Jiayi, Dec 21).
+                        (lane && ORDER_SECTION_OF[lane] !== "else" ? (
+                          <LaneLabel section="else" {...(home ? { look: "home" as const } : {})} />
+                        ) : (
+                          <WaitingEndLine />
+                        ))}
                     </>
                   )}
                 </Fragment>
@@ -783,7 +790,7 @@ function PlainThreadMark() {
   );
 }
 
-/** Why a row sits where it is: amber when something is held up, quiet for the groups of Everything else. */
+/** Why a row sits where it is: amber when something is held up, quiet for the groups of Other. */
 function ReasonPill({ reason }: { reason: AttentionReason }) {
   const tone =
     reason.tone === "quiet"

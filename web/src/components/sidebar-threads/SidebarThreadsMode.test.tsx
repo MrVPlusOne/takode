@@ -412,7 +412,7 @@ describe("SidebarThreadsMode in the assistant order", () => {
       within(list)
         .getAllByTestId("threads-mode-lane")
         .map((label) => label.textContent),
-    ).toEqual(["Your turn", "To read", "Everything else"]);
+    ).toEqual(["Your turn", "To read", "Other"]);
     // The Scribe's step is q-2's second line; a done quest that is the user's move doesn't look idle.
     expect(within(rows[0]!).getByTestId("threads-mode-line").textContent).toBe("Reply to Feng");
     expect(within(rows[0]!).getByTestId("threads-mode-step-mark")).toBeTruthy();
@@ -459,7 +459,7 @@ describe("SidebarThreadsMode in the assistant order", () => {
     const rowOf = (key: string) => rows.find((item) => item.dataset.threadKey === key)!;
     const later = within(rowOf("q-2")).getByTestId("threads-mode-later");
     expect(later.className).not.toMatch(/(^| )hidden( |$)/);
-    // Not looked at: there only on hover. Main's FYI is in Everything else already and offers none.
+    // Not looked at: there only on hover. Main's FYI is in Other already and offers none.
     expect(within(rowOf("q-4")).getByTestId("threads-mode-later").className).toMatch(/(^| )hidden( |$)/);
     expect(within(rowOf("all")).queryByTestId("threads-mode-later")).toBeNull();
     fireEvent.click(later);
@@ -492,7 +492,7 @@ describe("SidebarThreadsMode in the assistant order", () => {
 
   // Jiayi (Dec 21): once the open thread's result was read, its row (held in its lane while it stays open)
   // had nothing waiting in it, and the line that ends what waits was drawn above it, splitting New.
-  it("keeps the line that ends what waits under the open thread's row after its item is read", () => {
+  it("keeps the start of Other under the open thread's row after its item is read", () => {
     const unreadInQ4 = { kind: "unread", key: "u-4", sessionId: "takode", threadKey: "q-4", label: "", timestamp: 60 };
     const moveInQ1 = yourMove("ym-1", "q-1");
     const setQueue = (items: NextAttentionItem[]) => {
@@ -524,10 +524,12 @@ describe("SidebarThreadsMode in the assistant order", () => {
       within(list)
         .getAllByTestId("threads-mode-lane")
         .map((label) => label.textContent),
-    ).toEqual(["Your turn"]);
-    const line = within(list).getByTestId("threads-mode-pinned-end");
-    // The line comes after both rows, not between them.
-    expect(rows[1]!.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    ).toEqual(["Your turn", "Other"]);
+    const other = within(list)
+      .getAllByTestId("threads-mode-lane")
+      .find((label) => label.textContent === "Other")!;
+    // Other (where the line was) comes after both rows, not between them.
+    expect(rows[1]!.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     window.location.hash = "";
   });
 });

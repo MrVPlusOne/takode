@@ -15,7 +15,7 @@ Everything waiting on the user, in the assistant order of their Needs attention
 list, read top to bottom. Your turn: urgent (a stated time close enough that
 putting it off risks missing it, an urgent answer, a reminder that came due), blocked (work paused on it, a person or agent
 waiting), then ordinary next steps. To read: results that unblock nothing, and
-new results still waiting for their label. Everything else: Not yet (a step that
+new results still waiting for their label. Other: Not yet (a step that
 can only be done from a stated time on, until shortly before then), Later (put
 off with Not now), Waiting on agents (the next step waits on work still running) and FYI
 (results that ask nothing). One line per place: what it is, where, the assistant's

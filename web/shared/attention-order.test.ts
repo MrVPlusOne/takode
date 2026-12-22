@@ -44,7 +44,7 @@ const order = (places: AttentionPlaceFacts[], now = NOW) =>
 
 describe("orderAttentionPlaces", () => {
   // The three sections top to bottom (Dec 21, the user's choice): Your turn in three tiers (urgent,
-  // blocked, next steps), To read, then Everything else (Later, Waiting on agents, FYI).
+  // blocked, next steps), To read, then Other (Later, Waiting on agents, FYI).
   it("reads top to bottom: urgent, blocked, next steps, to read, then Later, waiting and FYI", () => {
     const ordered = orderAttentionPlaces(
       [

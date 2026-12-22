@@ -215,7 +215,7 @@ a thread whose new results leave nothing to do as well, so the list knows it was
 Your label decides only what it takes, what waits on it and when. The list reads top to bottom: Your
 turn (a \`by\` close enough that putting it off risks missing it, then \`agent\` and \`person\`,
 then \`next\`; quick before the rest, the oldest first), To read (results that wait on nothing,
-newest first), and Everything else (a \`from\` still ahead, Later, \`not-yet\`, \`fyi\`). Looking at an item never moves it; the user's Later does.
+newest first), and Other (a \`from\` still ahead, Later, \`not-yet\`, \`fyi\`). Looking at an item never moves it; the user's Later does.
 
 **Effort** is what it takes from them, not how important it is.
 - \`quick\`: they can settle it in under a minute from the step alone: a yes or no, a choice between
