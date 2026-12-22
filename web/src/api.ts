@@ -21,6 +21,7 @@ import type { BackupHostTarget, BackupStatus } from "../shared/backup-status.js"
 import type { InputTraceReport } from "../shared/input-trace.js";
 import type { HerdSessionsResponse } from "../shared/herd-types.js";
 import type { SessionActivityPreview } from "../server/session-activity-preview.js";
+import type { BatchView } from "../shared/batches.js";
 import type { SessionHelpers } from "../shared/session-helpers.js";
 import { normalizeHistoryMessageToChatMessages } from "./utils/history-message-normalization.js";
 import {
@@ -1120,6 +1121,10 @@ export const api = {
     get<SessionActivityPreview>(`/sessions/${encodeURIComponent(sessionId)}/activity-preview`),
 
   getSessionHelpers: (sessionId: string) => get<SessionHelpers>(`/sessions/${encodeURIComponent(sessionId)}/helpers`),
+
+  /** A quest's open batches and their items, for the quest's batch rows. */
+  getQuestBatches: (questId: string) =>
+    get<{ batches: BatchView[] }>(`/batches?questId=${encodeURIComponent(questId)}`),
 
   starMessage: (sessionId: string, messageId: string, opts?: { historyIndex?: number }) =>
     put<{ ok: boolean; starredMessages: Record<string, StarredMessageRecord> }>(

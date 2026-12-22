@@ -218,6 +218,11 @@ export interface SdkSessionInfo extends SyncedProjectionRestEnvelopeFields {
    * and it uses no worker slot.
    */
   scribeFor?: string;
+  /**
+   * Set on an item of a batch (many similar pieces of a quest run for its owner): which batch and
+   * item. Herded by nobody, it uses no worker slot and stays out of the sessions panel.
+   */
+  batchItem?: import("./batch-item-instructions.js").BatchItemLink;
   /** Server-issued secret used to authenticate privileged REST calls from this session. */
   sessionAuthToken?: string;
   /** One-shot: resume-session-at UUID for revert (cleared after use) */
@@ -313,6 +318,7 @@ const PUBLIC_LAUNCHER_SESSION_FIELDS = [
   "memorySessionSpaceSlug",
   "reviewerOf",
   "scribeFor",
+  "batchItem",
   "containerId",
   "containerName",
   "containerImage",

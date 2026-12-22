@@ -631,6 +631,7 @@ function printBoardText(
     queueWarnings?: BoardQueueWarning[];
     workerSlotUsage?: { used: number; limit: number };
     includeDetails?: boolean;
+    batchLines?: Record<string, string[]>;
   },
 ): void {
   if (board.length === 0) {
@@ -672,6 +673,9 @@ function printBoardText(
     const nextAction = formatBoardRowNextAction(row, decisionContext);
 
     console.log(`${quest} ${title} ${owner} ${state} ${waitForDisplay} ${nextAction}`);
+    for (const line of opts?.batchLines?.[row.questId] ?? []) {
+      console.log(`${"".padEnd(qCol)} ${line}`);
+    }
     if (!includeDetails) continue;
     const journeyPathLine = formatBoardJourneyPathLine(row);
     if (journeyPathLine) {
@@ -688,6 +692,20 @@ function printBoardText(
     }
   }
   console.log("");
+}
+
+/** "batch figures: 28 items: 13 merged, 8 running, 0 failed" lines by quest; none when the server has no batches. */
+async function boardBatchLines(base: string): Promise<Record<string, string[]>> {
+  try {
+    const { batches } = (await apiGet(base, "/batches")) as {
+      batches: { questId: string; name: string; progressText: string }[];
+    };
+    const lines: Record<string, string[]> = {};
+    for (const batch of batches) (lines[batch.questId] ??= []).push(`batch ${batch.name}: ${batch.progressText}`);
+    return lines;
+  } catch {
+    return {};
+  }
 }
 
 /** Output board as JSON in `--json` mode, otherwise as human-readable text. */
@@ -707,9 +725,12 @@ function outputBoard(
     workerSlotUsage?: { used: number; limit: number };
     includeDetails?: boolean;
     includeCompletedSummary?: boolean;
+    /** Progress lines of each quest's open batches, shown under its row. */
+    batchLines?: Record<string, string[]>;
   },
 ): void {
   const {
+    batchLines,
     operation,
     resolvedSessionDeps,
     completedCount,
@@ -747,6 +768,7 @@ function outputBoard(
     queueWarnings,
     workerSlotUsage,
     includeDetails,
+    batchLines,
   });
   // Print completed items table when --all flag includes them
   if (completedBoard && completedBoard.length > 0) {
@@ -843,6 +865,7 @@ export async function handleBoard(base: string, args: string[]): Promise<void> {
     const resolvedSessionDeps = new Set(result.resolvedSessionDeps ?? []);
     outputBoard(result.board, flags.json === true, {
       resolvedSessionDeps,
+      batchLines: flags.json === true ? undefined : await boardBatchLines(base),
       completedCount: result.completedCount,
       completedBoard: includeCompleted ? result.completedBoard : undefined,
       rowSessionStatuses: result.rowSessionStatuses,

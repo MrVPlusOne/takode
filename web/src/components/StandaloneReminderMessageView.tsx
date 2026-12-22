@@ -24,6 +24,7 @@ import {
   RestartIcon,
   TerminalIcon,
   WarningIcon,
+  BatchIcon,
 } from "./InjectedMessageIcons.js";
 import { MarkdownContent } from "./MarkdownContent.js";
 import type { QuestLinkSurface } from "./quest-link-surface.js";
@@ -173,5 +174,6 @@ function SystemReminderIcon({ kind }: { kind: SystemReminderViewModel["kind"] })
   if (kind === "command-finished" || kind === "command-overrun" || kind === "command-stopped") return <TerminalIcon />;
   if (kind === "slack-updates" || kind === "reply-language") return <ChatIcon />;
   if (kind === "waiting-check") return <ClockIcon />;
+  if (kind === "batch") return <BatchIcon />;
   return <RestartIcon />;
 }

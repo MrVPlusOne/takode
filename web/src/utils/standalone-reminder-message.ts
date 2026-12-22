@@ -17,6 +17,7 @@ import {
 import { HOST_EXEC_MESSAGE_SOURCE, HOST_EXEC_MESSAGE_TAG } from "../../shared/host-exec.js";
 import { COMMAND_OVERRUN_MESSAGE_SOURCE, COMMAND_OVERRUN_MESSAGE_TAG } from "../../shared/command-overrun.js";
 import { COMMAND_STOPPED_MESSAGE_SOURCE, COMMAND_STOPPED_MESSAGE_TAG } from "../../shared/command-stopped.js";
+import { BATCH_MESSAGE_SOURCE, BATCH_MESSAGE_TAG } from "../../shared/batches.js";
 import { MEMORY_GUARD_MESSAGE_SOURCE, MEMORY_GUARD_MESSAGE_TAG } from "../../shared/memory-guard.js";
 import { MEMORY_CORRECTION_MESSAGE_SOURCE, MEMORY_CORRECTION_MESSAGE_TAG } from "../../shared/memory-correction.js";
 import { stripInlineMarkdown } from "../../shared/markdown-plain-text.js";
@@ -46,7 +47,8 @@ export type SystemReminderKind =
   | "request-cut"
   | "slack-updates"
   | "waiting-check"
-  | "reply-language";
+  | "reply-language"
+  | "batch";
 
 /** Color of a chip: good news, something that needs a look, or neutral system info. */
 export type SystemReminderTone = "success" | "attention" | "info";
@@ -95,7 +97,8 @@ export function isStandaloneReminderMessage(message: ReminderCandidate): boolean
     sourceId === CLAUDE_REQUEST_CUT_SOURCE.sessionId ||
     sourceId === SLACK_UPDATES_SOURCE.sessionId ||
     sourceId === THREAD_WAIT_CHECK_SOURCE.sessionId ||
-    sourceId === REPLY_LANGUAGE_REMINDER_SOURCE.sessionId
+    sourceId === REPLY_LANGUAGE_REMINDER_SOURCE.sessionId ||
+    sourceId === BATCH_MESSAGE_SOURCE.sessionId
   );
 }
 
@@ -141,6 +144,7 @@ export function buildSystemReminderViewModel(message: ReminderCandidate): System
   if (sourceId === CLAUDE_REQUEST_CUT_SOURCE.sessionId) return buildRequestCutReminder(message.content);
   if (sourceId === THREAD_WAIT_CHECK_SOURCE.sessionId) return buildWaitingCheckReminder(message.content);
   if (sourceId === REPLY_LANGUAGE_REMINDER_SOURCE.sessionId) return buildReplyLanguageReminder(message.content);
+  if (sourceId === BATCH_MESSAGE_SOURCE.sessionId) return buildBatchReminder(message.content);
   return null;
 }
 
@@ -281,6 +285,30 @@ function buildCommandOverrunReminder(content: string): SystemReminderViewModel {
  * "2 of your commands were stopped: ..."; the chip names the command and
  * machine, or the count, and the explanation and cancelled timers stay in the detail.
  */
+/**
+ * A batch's message to its owner (items finished, one waits or stalled, the deadline passed) or
+ * the note an archived item keeps. The chip keeps the first sentence ("figures: 2 items finished");
+ * the progress, reports and commands stay in the detail.
+ */
+function buildBatchReminder(content: string): SystemReminderViewModel {
+  const body = content.startsWith(BATCH_MESSAGE_TAG) ? content.slice(BATCH_MESSAGE_TAG.length).trimStart() : content;
+  const firstLine = stripInlineMarkdown(body.split(/\r?\n/, 1)[0] ?? "");
+  const sentenceEnd = firstLine.indexOf(". ");
+  const summary = (sentenceEnd >= 0 ? firstLine.slice(0, sentenceEnd) : firstLine).replace(/\.$/, "");
+  // An item that waits, stalled or did not finish well needs the owner's look; finished reports do not.
+  const needsLook =
+    /waits for|made no progress|deadline passed/.test(firstLine) || /^## .+: (blocked|failed)/m.test(body);
+  return {
+    kind: "batch",
+    title: "Batch",
+    summary,
+    badge: needsLook ? "look" : /all items have finished/.test(firstLine) ? "all done" : "update",
+    tone: needsLook ? "attention" : "info",
+    detailFacts: [],
+    detailContent: body,
+  };
+}
+
 function buildCommandStoppedReminder(content: string): SystemReminderViewModel {
   const body = content.startsWith(COMMAND_STOPPED_MESSAGE_TAG)
     ? content.slice(COMMAND_STOPPED_MESSAGE_TAG.length).trimStart()

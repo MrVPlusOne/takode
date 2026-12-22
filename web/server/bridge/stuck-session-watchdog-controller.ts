@@ -5,6 +5,7 @@ import type { Session } from "./ws-bridge-session.js";
 import { hostIsOnline } from "../remote-host/session-machine.js";
 import { getCodexTurnInRecovery } from "./codex-turn-queue.js";
 import { sweepTurnStallAlerts } from "./turn-stall-alerts.js";
+import { batchItemOwner, noteBatchItemStalled } from "../batch-registry.js";
 import { execBackgroundTasks } from "../remote-host/host-exec.js";
 import type { TakodeTurnStalledEventData } from "../takode-event-types.js";
 import {
@@ -58,12 +59,16 @@ export function runWsBridgeStuckSessionWatchdogSweep(deps: StuckSessionWatchdogB
   if (emitTurnStalled) {
     sweepTurnStallAlerts(all, deps.now, {
       hostOnline: (session) => onHostOnline(session as Session),
+      // A batch item is watched for its batch's owner, which hears through the batch.
       herdedBy: (sessionId) => {
         const info = deps.launcher?.getSession(sessionId);
-        return info?.archived ? undefined : info?.herdedBy;
+        return info?.archived ? undefined : (info?.herdedBy ?? batchItemOwner(sessionId));
       },
       commands: (sessionId) => execBackgroundTasks(sessionId)?.tasks ?? [],
-      emit: emitTurnStalled,
+      emit: (sessionId, data) => {
+        if (!batchItemOwner(sessionId)) return emitTurnStalled(sessionId, data);
+        noteBatchItemStalled(sessionId, data.runningTools?.join("; ") || "no tool call running");
+      },
     });
   }
   runStuckSessionWatchdogSweep(sessions, deps.now, {

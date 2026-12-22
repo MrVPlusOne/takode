@@ -46,6 +46,23 @@ export interface LandingQuestHandoffDeps {
  * or keeps the quest in Landing as bounced, with a Work and a Memory occurrence
  * added after it, and tells the leader, who routes the fix.
  */
+/**
+ * Retry the handoff's pending recordings every 2 minutes, and once soon after startup.
+ * Returns a function that stops the retries.
+ */
+export function scheduleLandingHandoffRetries(handoff: () => LandingQuestHandoff | null): () => void {
+  const retry = () =>
+    void handoff()
+      ?.retryPending()
+      .catch((error) => console.warn("[landing-handoff]", error));
+  const interval = setInterval(retry, 2 * 60_000);
+  const first = setTimeout(retry, 10_000);
+  return () => {
+    clearInterval(interval);
+    clearTimeout(first);
+  };
+}
+
 export class LandingQuestHandoff {
   private recording = new Set<string>();
 

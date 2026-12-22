@@ -1,62 +1,38 @@
-# Fan-out Inside One Owner
+# Fan-out as a Batch
 
-For a worker that owns a quest whose work splits into several similar one-off pieces: per-item reviews or proposals, rewrites, audits, per-item builds or designs. Run the pieces yourself as child runs instead of asking your leader for more workers. Child runs use no worker slots, never wake your leader, and their results come straight to you.
+For a worker that owns a quest whose work splits into several similar one-off pieces: per-item reviews or proposals, rewrites, audits, per-item builds or designs. Run the pieces as a **batch** instead of asking your leader for more workers. Takode starts each piece (an item) as a light session as the batch's concurrency and pool allow, sends you each finished item's report, and keeps a manifest. Items use no worker slots and wake your leader only for a prompt one raises.
 
-When a skill for the work's domain says how to run its pieces, follow that skill; this file covers the rest.
+When a skill for the work's domain says how to run its pieces, follow that skill; this file covers the rest. A handful of same-model pieces can still be your own sub-agents.
 
-## Choose How Each Piece Runs
+## Start a Batch
 
-| Piece | Run it as |
-|---|---|
-| A handful of same-model reviews, rewrites or audits | Your own sub-agents (Claude `Agent` calls, Codex native sub-agents) |
-| More pieces, or pieces for another model, one output file each | An agent CLI per piece, in a form you checked on this machine (below) |
-| One code change per piece | The same, each child working in its own worktree and committing to its own branch; you merge the branches |
+Your leader starts one for you, or lets you start your own within a budget it set (`takode batch budget q-N` shows it):
 
-When a piece needs a model you cannot run from this machine, ask your leader for a helper session for it.
+```bash
+takode batch create q-N --name figures --items items.jsonl --preamble rules.md \
+  --backend codex --model <model> --worktree --pool <pool> --concurrency 6
+```
 
-## Check One Piece Before a Wave
+- **Items** (`items.jsonl`): one JSON object per line, `{"key": "fig-07", "briefFile": "briefs/fig-07.md"}` (or `"brief"` inline), with `backend`, `model` or `effort` to override the batch's. Keys name the item in commands and its session. Keep briefs, outputs and other wave files outside your checkout.
+- **Brief and preamble.** Items never read this file; only their brief reaches them. Put shared rules in `--preamble` (every brief starts with it). Takode already tells each item to stay inside its folder or worktree, to make routine judgment calls but not to guess (it stops with a `Blocked:` report asking its question when the brief is unclear or lacks context in a way that would change the result materially), and to end with a report starting `Done:`, `Blocked:` or `Failed:`; add what your domain needs (what to read, what to produce, how to check it). Never ask an item for a step that needs the user's approval (see below).
+- **Where items work.** `--worktree` gives each item its own worktree and branch off your branch (as it is when each item starts), for code changes you merge. Otherwise give items a folder of their own with `--cwd`; they should write only the output files their brief names. Items run on your machine.
+- **Pace.** `--concurrency` caps how many run at once; `--pool` makes each running item hold a slot of that lease pool, so the batch shares the machine's budget with other work (your leader sizes the pool). Next rounds (`batch send`) wait for room the same way.
+- **Permissions.** Items run with the permission mode of your leader, as its workers do. A question or plan an item raises goes to your leader, who answers it (you can't); a tool permission prompt goes through your leader to the user. Unanswered for 30 minutes, the item fails and frees its slot.
+- **Pilot new briefs.** When the briefs are new (not ones that already worked in an earlier batch), add `--pilot 1` or `--pilot 2`: only those first items start, and their reports reach you as soon as they finish. Check that they understood the brief. If they did, `takode batch release <batch>` starts the rest; if not, cancel the waiting items, fix the brief and add them again (`takode batch add`), or correct the pilot items with a next round.
+- **When you hear.** `--wake each` (the default) sends reports as items finish, several in one message when you are busy. `--wake done` sends them once, when all have finished or `--deadline` passed. A Blocked item reaches you at once either way.
 
-An agent CLI can fail without saying so. On a machine that cannot run Codex's sandbox, `codex exec -s workspace-write` exits 0 and writes its output file while every command the child ran failed; `claude -p` outside a Takode session may not be logged in. So before starting a wave, run one real piece with the exact command the wave will use, and check that the work happened: the output file holds the deliverable, the piece's commit exists on its branch, and the log shows no sandbox or login error.
+## Steps That Need the User's Approval
 
-Checked on the DevBox in December 2026: `codex exec --dangerously-bypass-approvals-and-sandbox -m <model> -C <piece folder> -o <out-file> - < <brief-file>` works; `-s workspace-write` does not, and `claude -p` is not logged in. Add `--skip-git-repo-check` when the piece folder is not a Git checkout. Such a child runs without a sandbox, so its brief and its folder are its only bounds; the next section says what goes in the brief.
+An item never launches jobs, writes shared data, sends messages, pushes, opens pull requests, lands, spends more than a little on paid APIs or does anything that cannot be undone, even when a brief asks it to: it stops with a `Blocked:` report saying what should be done. Don't answer such a report with a go-ahead. Ask your leader for the user's approval (`takode notify needs-input`), and once you have it, do the step yourself.
 
-## What a Child May Do
+## Work Through the Results
 
-- **Produce files or branches only.** A child takes no step that needs the user's approval or reaches outside the machine: no job launches, writes to shared data, messages to people, pushes, pull requests or landing, and no paid API calls beyond what its brief needs. You take those steps yourself afterwards, under the usual approvals.
-- **No Takode commands, no leases.** A child's `takode` and `quest` commands act as you, or as whichever session's saved credentials its folder leads to, and removing environment variables does not stop that: a child taking `agent-browser` would share your one slot with every sibling, and the first one to release would free it under the others. Do steps that need an exclusive resource (a browser, a dev server) yourself, one piece at a time, or leave such pieces to workers.
-- **Write these limits into every brief as hard rules.** Children never read this file; only the brief reaches them, and only the brief's rules guard them: "Write only inside <its folder or worktree>. No job launches, shared-data writes, messages, pushes, pull requests, landing, `takode` or `quest` commands, or leases. If you would need any of them, or need to ask, stop and report instead."
-- **Never point a child at your own checkout or a shared track checkout.** Give a read-only piece the paths it should read, or a worktree at the base commit; a child working in your checkout could change your work and would act with your saved Takode credentials.
-
-## Pace Them With a Pool, Get Woken Once per Wave
-
-- **One pool slot per piece.** Your leader names the pool for the pieces (ask if it didn't; `takode lease status <pool>` shows its capacity, and an unconfigured pool has one slot). Only the command that starts a child takes it. A piece's own builds or tests use another pool or none: a piece holding a slot that waits for a second slot of the same pool deadlocks once the pieces hold every slot.
-- **Wave files outside your checkout.** Keep briefs, outputs, logs, the manifest and piece worktrees in a scratch folder outside your checkout, so none of it is ever committed.
-- **One background command per wave**, which waits for every piece and then marks the wave done:
-
-  ```bash
-  W=~/scratch/<job>/wave-1   # briefs/, out/, logs/, wt/
-  for brief in "$W"/briefs/*.md; do
-    name=$(basename "$brief" .md)
-    takode lease run <pool> --purpose "wave-1 $name" -- \
-      codex exec --dangerously-bypass-approvals-and-sandbox -m <model> -C <piece folder> \
-      -o "$W/out/$name.md" - <"$brief" >"$W/logs/$name.log" 2>&1 &
-  done
-  wait
-  touch "$W/done"
-  ```
-
-  Pass the brief on standard input (`-`) and give `--purpose` yourself: without it, `takode lease run` uses the command line as the slot's purpose and refuses one over 300 characters, which a brief passed as an argument soon is, and the whole wave then "finishes" at once with nothing done.
-
-  The wave takes about (pieces ÷ pool slots) × time per piece. Run it as `takode run --notify-after <estimate> -- bash wave.sh`. Claude: with `run_in_background: true` and a `timeout` above the expected time; the default 30 minutes kills a longer wave and leaves surviving children running without their slots. Codex: detached, with `takode timer create "Wave 1 done" --every 2m --wake-every <estimate in minutes ÷ 2> --check 'test -f <W>/done'`, so the timer wakes you about once per wave rather than every 20 minutes. Then check every output as in the one-piece check, and rerun failed pieces alone.
-- **Why waves.** Every background sub-agent or background task you start on its own starts a new turn of yours when it finishes: an owner that ran its pieces that way was woken 710 times in two days, mostly to do nothing. Use sub-agents for a handful of pieces and command-line children for more, unless your domain's skill says otherwise.
-- **Memory.** A wave is one process tree, so if the machine runs short of memory the memory guard stops the whole wave. Keep the pool modest on a shared machine such as the DevBox, and run large waves on a machine meant for heavy work.
-
-## Keep Each Piece Separate
-
-- Give each piece its own brief file and its own output file or branch, so a failed piece can be rerun alone. Keep a small manifest (piece, status, output) in the wave folder.
-- Code pieces: create each worktree in the wave folder (`git worktree add -b <branch> "$W/wt/<name>" <base commit>`) and register it right away (`takode worktree register <path> --retention temporary --base <your branch>`). Children commit on their branch; you merge each branch, then remove its worktree and `takode worktree unregister` it.
-- Check each result before merging it, as you would a helper's.
+- Each report names the item's branch and commit (or its outputs). Check a result before you merge or use it, as you would a helper's; merge by the commit, which stays reachable after archiving. Then record it: `takode batch mark <batch> <keys> merged|rejected`. That archives the item; Takode keeps its brief, its report and a copy of its full transcript, and its branch's commits under `refs/companion/archived/<branch>`.
+- `takode batch show <batch>` lists every item; `--item <key>` shows one item's brief, full report and earlier attempts.
+- Answer a Blocked item, or give finished items a next round, in their own conversation: `takode batch send <batch> <keys> --message-file -`. Start failed items over in new sessions with `takode batch retry <batch> failed`.
+- `takode batch cancel <batch> <keys>` stops items; `takode batch close <batch>` stops what still runs and archives every item when the batch is over. Items with uncommitted work in their worktree are only stopped, not archived, so the work stays; the command names them, and the batch stays on the quest's card until you deal with them (commit and merge the work, or archive the item's session).
+- While items run you are waiting on the batch: end your turn. A turn that only merged a finished item while others still run can end with a quiet marker.
 
 ## Report at Milestones
 
-Report to your leader when a wave starts, when results are merged, and when pieces fail, not once per piece. A turn that only merged a finished piece while others still run can end with a quiet marker. Running children show under you on the quest's Work card (agent programs, sub-agents, background commands), so the user can see what each is doing.
+Report to your leader when the batch starts, when results are merged, and when items fail, not once per item. The quest's card shows the batch's progress and its items, so the user can see what each is doing and open its conversation.

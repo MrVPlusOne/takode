@@ -3,6 +3,7 @@ import { MessageBubble } from "../MessageBubble.js";
 import { HOST_EXEC_MESSAGE_SOURCE } from "../../../shared/host-exec.js";
 import { COMMAND_OVERRUN_MESSAGE_SOURCE, commandOverrunMessage } from "../../../shared/command-overrun.js";
 import { COMMAND_STOPPED_MESSAGE_SOURCE, commandStoppedMessage } from "../../../shared/command-stopped.js";
+import { BATCH_MESSAGE_SOURCE } from "../../../shared/batches.js";
 import { MEMORY_GUARD_MESSAGE_SOURCE } from "../../../shared/memory-guard.js";
 import { MEMORY_CORRECTION_MESSAGE_SOURCE } from "../../../shared/memory-correction.js";
 import { STOPPED_BACKGROUND_TASKS_SOURCE } from "../../../shared/injected-event-message.js";
@@ -201,6 +202,41 @@ export function PlaygroundCommandStoppedMessage() {
     agentSource: COMMAND_STOPPED_MESSAGE_SOURCE,
   };
   return <MessageBubble message={message} sessionId="playground-command-stopped" showTimestamp={false} />;
+}
+
+/** A batch tells its owner about finished items; with a Blocked one, the chip asks for a look. */
+export function PlaygroundBatchReportMessage({ blocked = false }: { blocked?: boolean }) {
+  const content = blocked
+    ? [
+        "[Batch] figures: 1 item finished. 28 items: 13 merged, 2 done, 1 blocked, 8 running, 4 queued, 0 failed.",
+        "",
+        "## dna-bands: blocked (#4121, 22m)",
+        "Blocked: the band positions in the source data disagree with the figure caption; which is right?",
+        "",
+        "Full report: `takode batch show bt-playgrd1 --item <key>`.",
+      ]
+    : [
+        "[Batch] figures: 2 items finished. 28 items: 13 merged, 2 done, 8 running, 5 queued, 0 failed.",
+        "",
+        "## sickle-race: done (#4119, 14m)",
+        "Branch `jiayi-wt-4119` at 9b2e04c1d8aa (started from 4f1a9c2e7b3d).",
+        "Done: rebuilt the sickle-race figure with draggable controls; one commit on its branch.",
+        "",
+        "## pea-coat: done (#4120, 12m)",
+        "Branch `jiayi-wt-4120` at 0c7d1e93ab42 (started from 4f1a9c2e7b3d).",
+        "Done: the pea-coat figure now animates the cross; checked at phone width.",
+        "",
+        "Full report: `takode batch show bt-playgrd1 --item <key>`.",
+        "After merging or skipping a result: `takode batch mark bt-playgrd1 <keys> merged|rejected` (this archives the item).",
+      ];
+  const message: ChatMessage = {
+    id: blocked ? "playground-batch-blocked" : "playground-batch-report",
+    role: "user",
+    content: content.join("\n"),
+    timestamp: Date.now() - 6_000,
+    agentSource: { ...BATCH_MESSAGE_SOURCE, sessionLabel: "Batch figures" },
+  };
+  return <MessageBubble message={message} sessionId="playground-batch-owner" showTimestamp={false} />;
 }
 
 /** The memory guard killed a session's runaway build, as the server words it. */

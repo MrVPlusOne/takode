@@ -17,6 +17,7 @@ import { deliverWaitingCorrectionsAtTurnStart } from "./memory-correction-delive
 import { listSessionWaits, mergeBackgroundTasks } from "./bridge/board-stall-participants.js";
 import type { BackgroundTaskInfo, BackgroundTaskSnapshot } from "./bridge/adapter-interface.js";
 import { execBackgroundTasks } from "./remote-host/host-exec.js";
+import { batchBackgroundTasks } from "./batch-registry.js";
 import { buildLeaderSkillPreloadBundles } from "./leader-skill-preload.js";
 import type { PushoverNotifier } from "./pushover.js";
 import type { TrafficStatsSnapshot } from "./traffic-stats.js";
@@ -1369,7 +1370,8 @@ export function getQuestBoardCompletionDeps(host: any) {
 
 /**
  * A session's work in progress while it is idle: its Claude backend's background jobs and its running
- * `takode exec` commands. `notifyingOnly` keeps the jobs whose end starts the session's next turn: an
+ * `takode exec` commands, and the batches it owns that still have items to finish (their reports
+ * start its next turn). `notifyingOnly` keeps the jobs whose end starts the session's next turn: an
  * exec command runs under its caller's own background shell or terminal and sends no message.
  */
 export function sessionBackgroundTasks(
@@ -1377,9 +1379,27 @@ export function sessionBackgroundTasks(
   sessionId: string,
   options: { notifyingOnly?: boolean } = {},
 ): BackgroundTaskSnapshot | null {
+  const batches = batchBackgroundTasks(sessionId);
   return mergeBackgroundTasks(
     session?.claudeSdkAdapter?.getBackgroundTasks?.(),
     execBackgroundTasks(sessionId, options),
+    batches.length > 0 ? { tasks: batches, changedAt: Math.max(...batches.map((task) => task.activeAt ?? 0)) } : null,
+  );
+}
+
+/**
+ * Whether something will start the session's next turn by itself: a timer, a notifying background
+ * job (a batch it owns included), a lease queue, a landing run or the user's answer to a checkpoint.
+ */
+export function sessionHasResumeSource(host: any, sessionId: string): boolean {
+  return (
+    (host.timerManager?.listTimers(sessionId).length ?? 0) > 0 ||
+    listSessionWaits(sessionId, {
+      getLeaseWaits: (id) => host.resourceLeaseManager?.getLeaseWaits(id) ?? [],
+      getBackgroundTasks: (id) => sessionBackgroundTasks(host.sessions.get(id), id, { notifyingOnly: true }),
+      isLandingActive: (id) => host.landingQueue?.isLandingActive(id) ?? false,
+      listBoardSessions: () => host.sessions.values(),
+    }).length > 0
   );
 }
 
@@ -1954,14 +1974,7 @@ export function getGenerationLifecycleDeps(host: any) {
     resolveQuietTurn: (session: Session, turn: TakodeTurnEndEventData, turnStartedAt: number | null) =>
       resolveQuietTurnController(session, turn, turnStartedAt, {
         isScribe: isScribeSession,
-        hasResumeSource: (sessionId) =>
-          (host.timerManager?.listTimers(sessionId).length ?? 0) > 0 ||
-          listSessionWaits(sessionId, {
-            getLeaseWaits: (id) => host.resourceLeaseManager?.getLeaseWaits(id) ?? [],
-            getBackgroundTasks: (id) => sessionBackgroundTasks(host.sessions.get(id), id, { notifyingOnly: true }),
-            isLandingActive: (id) => host.landingQueue?.isLandingActive(id) ?? false,
-            listBoardSessions: () => host.sessions.values(),
-          }).length > 0,
+        hasResumeSource: (sessionId) => sessionHasResumeSource(host, sessionId),
       }),
   };
 }

@@ -5,7 +5,7 @@
  */
 export type LibrarySessionCreator = (
   body: Record<string, unknown>,
-  internal?: { scribeFor?: string },
+  internal?: { scribeFor?: string; batchItem?: import("./batch-item-instructions.js").BatchItemLink },
 ) => Promise<{ sessionId: string }>;
 
 let creator: LibrarySessionCreator | null = null;
@@ -16,7 +16,7 @@ export function setLibrarySessionCreator(next: LibrarySessionCreator): void {
 
 export function createLibrarySession(
   body: Record<string, unknown>,
-  internal?: { scribeFor?: string },
+  internal?: Parameters<LibrarySessionCreator>[1],
 ): Promise<{ sessionId: string }> {
   if (!creator) throw new Error("Sessions cannot be created yet.");
   return creator(body, internal);

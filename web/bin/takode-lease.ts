@@ -347,9 +347,14 @@ function printStatuses(statuses: LeaseStatusDetail[], deps: TakodeLeaseDeps, det
   }
 }
 
-/** A held slot's command: `takode exec x-12` or `takode lease run`. */
+/** A held slot's holder: `takode exec x-12`, an item of a batch, or `takode lease run`. */
 function formatHolder(holderId: string): string {
-  return holderId.startsWith("exec:") ? `takode exec ${holderId.slice("exec:".length)}` : "takode lease run";
+  if (holderId.startsWith("exec:")) return `takode exec ${holderId.slice("exec:".length)}`;
+  if (holderId.startsWith("batch:")) {
+    const [batchId, ...key] = holderId.slice("batch:".length).split(".");
+    return `batch ${batchId} item ${key.join(".")}`;
+  }
+  return "takode lease run";
 }
 
 function formatLeaseOwner(lease: LeaseDetail, deps: TakodeLeaseDeps): string {

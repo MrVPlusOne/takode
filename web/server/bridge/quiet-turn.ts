@@ -18,6 +18,7 @@ import { COMMAND_STOPPED_MESSAGE_SOURCE } from "../../shared/command-stopped.js"
 import { LANDING_QUEUE_MESSAGE_SOURCE } from "../../shared/landing-queue.js";
 import { LIBRARY_MESSAGE_SOURCE } from "../../shared/library-topics.js";
 import { MEMORY_CORRECTION_MESSAGE_SOURCE } from "../../shared/memory-correction.js";
+import { BATCH_MESSAGE_SOURCE } from "../../shared/batches.js";
 import type { ContentBlock, TakodeTurnEndEventData } from "../session-types.js";
 import { isSystemSourceTag, isTimerSourceTag } from "./adapter-browser-routing-source-tags.js";
 
@@ -130,7 +131,7 @@ function askedQuestion(session: QuietTurnSession, turnStartedAt: number | null):
 /**
  * Messages Takode itself sends: system notices, timer firings, `takode exec` command
  * completions and stops, commands running past their notify-after limit, landing-queue and lease
- * outcomes, Scribe requests and memory corrections.
+ * outcomes, Scribe requests, memory corrections and batch reports.
  */
 function isTakodeNoticeSource(agentSource: { sessionId: string } | undefined): boolean {
   if (!agentSource) return false;
@@ -143,6 +144,7 @@ function isTakodeNoticeSource(agentSource: { sessionId: string } | undefined): b
     agentSource.sessionId === LANDING_QUEUE_MESSAGE_SOURCE.sessionId ||
     agentSource.sessionId === LIBRARY_MESSAGE_SOURCE.sessionId ||
     agentSource.sessionId === MEMORY_CORRECTION_MESSAGE_SOURCE.sessionId ||
+    agentSource.sessionId === BATCH_MESSAGE_SOURCE.sessionId ||
     agentSource.sessionId.startsWith("resource-lease:")
   );
 }

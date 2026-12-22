@@ -35,7 +35,8 @@ export function buildSidebarVisibleSessions<TInput extends SidebarVisibleSession
   const sessionSetAttention = sessionAttention;
 
   const allSessionIds = new Set(
-    sdkSessions.filter((session) => session.hidden !== true).map((session) => session.sessionId),
+    // Batch items are opened from their quest's batch rows, not listed one by one.
+    sdkSessions.filter((session) => session.hidden !== true && !session.batchItem).map((session) => session.sessionId),
   );
 
   const allSessionList: SidebarSessionItem[] = Array.from(allSessionIds)

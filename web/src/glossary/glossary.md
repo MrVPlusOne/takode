@@ -33,6 +33,7 @@ In Claude Code or the Codex app you talk to one agent and watch it work. In Tako
 - **Memory**: the last phase: the worker records what future sessions should know and finishes the quest.
 - **Work Board**: a leader's list of active and queued quests, with each one's phase, worker and what it waits on. The Board button in the top bar opens it.
 - **Worktree**: a separate git checkout and branch for one worker, so parallel changes don't collide.
+- **Batch**: many similar small pieces of one quest (per-item reviews, rewrites, builds) run side by side for the quest's worker, which gets each piece's report and merges the results. The pieces are light sessions that don't wake the leader; the quest's chip counts finished pieces and its card lists each one, where you can open its conversation.
 - **Landing queue**: on a shared branch, waiting changes are tested together and landed, so workers are free as soon as they submit.
 - **Memory notes**: Git-tracked Markdown notes that later sessions read before related work. There is no hidden model memory.
 - **Timer**: a session's reminder to itself, once or repeating. A timer with a check runs a command on schedule and wakes the session only when the command says the awaited thing happened, plus every tenth check or so with its latest result, so a waiting agent costs nothing in between.

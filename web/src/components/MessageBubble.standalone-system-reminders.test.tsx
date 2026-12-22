@@ -13,6 +13,7 @@ import {
 import { formatSlackUpdatesNotice, SLACK_UPDATES_SOURCE } from "../../shared/slack-updates.js";
 import { COMMAND_OVERRUN_MESSAGE_SOURCE, commandOverrunMessage } from "../../shared/command-overrun.js";
 import { COMMAND_STOPPED_MESSAGE_SOURCE, commandStoppedMessage } from "../../shared/command-stopped.js";
+import { BATCH_MESSAGE_SOURCE } from "../../shared/batches.js";
 import { formatWaitingCheck, THREAD_WAIT_CHECK_SOURCE } from "../../shared/thread-wait-check.js";
 import { formatMemoryCorrectionNotice, MEMORY_CORRECTION_MESSAGE_SOURCE } from "../../shared/memory-correction.js";
 import { formatReplyLanguageReminder, REPLY_LANGUAGE_REMINDER_SOURCE } from "../../shared/reply-language-reminder.js";
@@ -285,6 +286,32 @@ describe("MessageBubble standalone system reminder messages", () => {
     chip = screen.getByTestId("standalone-system-reminder-chip");
     expect(chip.textContent).toContain("make bench");
     expect(chip.textContent).not.toContain("Your command");
+  });
+
+  it("renders a batch's message to its owner as a chip, calling for a look only when an item did not finish well", () => {
+    // Finished reports are routine news for the owner; a Blocked or failed item, or an item that
+    // waits or stalled, needs its look. The reports and commands stay in the detail.
+    const finished = makeMessage({
+      content:
+        "[Batch] figures: 2 items finished. 28 items: 2 done, 8 running, 18 queued, 0 failed.\n\n## a: done (#101, 14m)\nDone: drew a\n\n## b: done (#102, 12m)\nDone: drew b\n",
+      agentSource: { ...BATCH_MESSAGE_SOURCE, sessionLabel: "Batch figures" },
+    });
+    const { unmount } = render(<MessageBubble message={finished} showTimestamp={false} />);
+    let chip = screen.getByTestId("standalone-system-reminder-chip");
+    expect(chip.getAttribute("data-chip-kind")).toBe("batch");
+    expect(chip.getAttribute("data-chip-tone")).toBe("info");
+    expect(chip.textContent).toContain("figures: 2 items finished");
+    expect(chip.textContent).not.toContain("Done: drew a");
+    unmount();
+
+    const blocked = makeMessage({
+      content:
+        "[Batch] figures: 1 item finished. 28 items: 1 blocked, 0 failed.\n\n## c: blocked (#103, 3m)\nBlocked: no data\n",
+      agentSource: BATCH_MESSAGE_SOURCE,
+    });
+    render(<MessageBubble message={blocked} showTimestamp={false} />);
+    chip = screen.getByTestId("standalone-system-reminder-chip");
+    expect(chip.getAttribute("data-chip-tone")).toBe("attention");
   });
 
   it("renders commands Takode stopped as a chip naming the command or the count", () => {

@@ -36,10 +36,9 @@ import {
   getCompletedBoard as getCompletedBoardController,
 } from "../bridge/board-watchdog-controller.js";
 import { addLeaderQuestionToBoardRow } from "../bridge/board-user-checkpoint.js";
-import {
-  refreshGitInfoPublic as refreshGitInfoPublicController,
-  setDiffBaseBranch as setDiffBaseBranchController,
-} from "../bridge/session-git-state.js";
+import { registerTakodeBranchRoutes } from "./takode-branch-routes.js";
+import { batchItemOwner, mayDirectBatchItem } from "../batch-registry.js";
+import { BATCH_ITEM_NOTIFY_ERROR } from "../batch-item-instructions.js";
 import { buildBoardRowSessionStatuses as buildBoardRowSessionStatusesController } from "../board-row-session-status.js";
 import {
   type BrowserIncomingMessage,
@@ -269,29 +268,6 @@ export function createTakodeRoutes(ctx: RouteContext) {
       completion: import("../bridge/board-watchdog-controller.js").QuestCompletionUnread,
     ) => void recordQuestCompletionUnreadNotification(session, completion, notificationRouteDeps),
   };
-  const getSessionGitDeps = () => bridgeAny.getSessionGitStateDeps?.();
-  const setDiffBaseBranch = (sessionId: string, branch: string): boolean => {
-    const session = wsBridge.getSession(sessionId);
-    const deps = getSessionGitDeps();
-    if (session && deps) {
-      setDiffBaseBranchController(session as any, branch, deps);
-      return true;
-    }
-    return bridgeAny.setDiffBaseBranch?.(sessionId, branch) ?? false;
-  };
-  const refreshGitInfoPublic = async (
-    sessionId: string,
-    options: { broadcastUpdate?: boolean; notifyPoller?: boolean; force?: boolean } = {},
-  ): Promise<boolean> => {
-    const session = wsBridge.getSession(sessionId);
-    const deps = getSessionGitDeps();
-    if (session && deps) {
-      await refreshGitInfoPublicController(session as any, deps, options);
-      return true;
-    }
-    return (await bridgeAny.refreshGitInfoPublic?.(sessionId, options)) ?? false;
-  };
-
   const findMessageIndexById = (session: BridgeSession, messageId: string | null | undefined): number | undefined => {
     if (!messageId) return undefined;
     for (let i = session.messageHistory.length - 1; i >= 0; i--) {
@@ -1016,6 +992,10 @@ export function createTakodeRoutes(ctx: RouteContext) {
     }
     const agentSource = { sessionId: auth.callerId, ...(sessionLabel ? { sessionLabel } : {}) };
 
+    // A batch item takes messages only from its batch's owner and the owner's leader.
+    if (batchItemOwner(id) && !mayDirectBatchItem(auth.callerId, id)) {
+      return c.json({ error: "Session is a batch item — only its batch's owner or that owner's leader can send" }, 403);
+    }
     // Herd guard: if the target session is herded, only its leader can send messages.
     if (session.herdedBy) {
       if (auth.callerId !== session.herdedBy) {
@@ -1441,7 +1421,7 @@ export function createTakodeRoutes(ctx: RouteContext) {
     if (!id) return c.json({ error: "Session not found" }, 404);
     const workerInfo = launcher.getSession(id);
     if (!workerInfo) return c.json({ error: "Session not found" }, 404);
-    if (workerInfo.herdedBy !== auth.callerId) {
+    if (workerInfo.herdedBy !== auth.callerId && !mayDirectBatchItem(auth.callerId, id)) {
       return c.json({ error: "Only the leader who herded this session can view pending prompts" }, 403);
     }
     const session = wsBridge.getSession(id);
@@ -1498,7 +1478,7 @@ export function createTakodeRoutes(ctx: RouteContext) {
     // Herd guard: only the leader can answer
     const workerInfo = launcher.getSession(id);
     if (!workerInfo) return c.json({ error: "Session not found" }, 404);
-    if (!callerSessionId || workerInfo.herdedBy !== callerSessionId) {
+    if (!callerSessionId || (workerInfo.herdedBy !== callerSessionId && !mayDirectBatchItem(callerSessionId, id))) {
       return c.json({ error: "Only the leader who herded this session can answer" }, 403);
     }
 
@@ -1665,99 +1645,7 @@ export function createTakodeRoutes(ctx: RouteContext) {
     });
   });
 
-  // ─── Branch management ─────────────────────────────────────────────
-
-  /**
-   * Trigger a git info refresh for the caller's own session.
-   * Agents call this after git checkout / branch / rebase so the server
-   * picks up the new HEAD and recomputes ahead/behind stats.
-   */
-  api.post("/sessions/:id/refresh-branch", async (c) => {
-    const auth = authenticateTakodeCaller(c);
-    if ("response" in auth) return auth.response;
-
-    const id = resolveId(c.req.param("id"));
-    if (!id) return c.json({ error: "Session not found" }, 404);
-
-    const session = wsBridge.getSession(id);
-    if (!session) return c.json({ error: "Session not found in bridge" }, 404);
-
-    await refreshGitInfoPublic(id, { broadcastUpdate: true, notifyPoller: true, force: true });
-
-    const state = wsBridge.getSession(id)?.state;
-    return c.json({
-      ok: true,
-      gitBranch: state?.git_branch || null,
-      gitDefaultBranch: state?.git_default_branch || null,
-      diffBaseBranch: state?.diff_base_branch || null,
-      gitAhead: state?.git_ahead || 0,
-      gitBehind: state?.git_behind || 0,
-    });
-  });
-
-  /**
-   * Get branch info for the caller's session.
-   * Returns current branch, base branch, default branch, HEAD SHA, and ahead/behind counts.
-   */
-  api.get("/sessions/:id/branch/status", async (c) => {
-    const auth = authenticateTakodeCaller(c);
-    if ("response" in auth) return auth.response;
-
-    const id = resolveId(c.req.param("id"));
-    if (!id) return c.json({ error: "Session not found" }, 404);
-
-    const session = wsBridge.getSession(id);
-    if (!session) return c.json({ error: "Session not found in bridge" }, 404);
-
-    const state = session.state;
-    return c.json({
-      ok: true,
-      gitBranch: state.git_branch || null,
-      diffBaseBranch: state.diff_base_branch || null,
-      gitDefaultBranch: state.git_default_branch || null,
-      gitHeadSha: state.git_head_sha || null,
-      gitAhead: state.git_ahead || 0,
-      gitBehind: state.git_behind || 0,
-      totalLinesAdded: state.total_lines_added || 0,
-      totalLinesRemoved: state.total_lines_removed || 0,
-      diffStatsSkippedReason: state.diff_stats_skipped_reason || null,
-      gitStatusRefreshedAt: state.git_status_refreshed_at || null,
-      gitStatusRefreshError: state.git_status_refresh_error || null,
-      isWorktree: state.is_worktree || false,
-    });
-  });
-
-  /**
-   * Set the diff base branch for the caller's session.
-   * This is the same operation as changing it in the DiffPanel UI.
-   */
-  api.post("/sessions/:id/branch/set-base", async (c) => {
-    const auth = authenticateTakodeCaller(c);
-    if ("response" in auth) return auth.response;
-
-    const id = resolveId(c.req.param("id"));
-    if (!id) return c.json({ error: "Session not found" }, 404);
-
-    const session = wsBridge.getSession(id);
-    if (!session) return c.json({ error: "Session not found in bridge" }, 404);
-
-    const body = await c.req.json<{ branch?: string }>().catch(() => ({}) as { branch?: string });
-    const branch = body.branch?.trim();
-    if (!branch) return c.json({ error: "Missing 'branch' parameter" }, 400);
-    if (branch.length > 255) return c.json({ error: "Branch name too long (max 255)" }, 400);
-
-    const success = setDiffBaseBranch(id, branch);
-    if (!success) return c.json({ error: "Failed to set base branch" }, 500);
-
-    const state = wsBridge.getSession(id)?.state;
-    return c.json({
-      ok: true,
-      diffBaseBranch: state?.diff_base_branch || null,
-      gitBranch: state?.git_branch || null,
-      gitAhead: state?.git_ahead || 0,
-      gitBehind: state?.git_behind || 0,
-    });
-  });
+  registerTakodeBranchRoutes(api, ctx);
 
   // ─── Worker stream checkpoints ─────────────────────────────────────────
 
@@ -1822,6 +1710,9 @@ export function createTakodeRoutes(ctx: RouteContext) {
     // The caller can only notify for their own session
     if (id !== auth.callerId) {
       return c.json({ error: "Can only notify from your own session" }, 403);
+    }
+    if (batchItemOwner(id)) {
+      return c.json({ error: BATCH_ITEM_NOTIFY_ERROR }, 409);
     }
 
     const body = await c.req.json().catch(() => ({}));

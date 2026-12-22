@@ -60,6 +60,41 @@ describe("buildCompanionInstructions", () => {
     expect(result.includes("## Web Search")).toBe(backend === "antigravity");
   });
 
+  it("gives a batch item only the sections that help it do its piece", () => {
+    // A batch item reports to its owner and talks to nobody else, and its owner merges its branch:
+    // it keeps working rules (waiting, leases, machines) but not leader, user, draft or porting sections.
+    const worktree = { branch: "main-wt-9", repoRoot: "/repo", parentBranch: "main" };
+    const item = buildCompanionInstructions({
+      sessionNum: 9,
+      worktree,
+      batchItem: true,
+      extraInstructions: "## Batch Item",
+    });
+    const worker = buildCompanionInstructions({ sessionNum: 9, worktree });
+    for (const heading of [
+      "## Waiting",
+      "## Global Resource Leases",
+      "## Commands on Other Machines",
+      "## Batch Item",
+    ]) {
+      expect(item).toContain(heading);
+    }
+    for (const heading of [
+      "## User notifications",
+      "## Personal To-dos",
+      "## Worker Communication and Outcome Summaries",
+      "## Responding to Leaders",
+      "## Porting Changes",
+      "## Link Syntax",
+    ]) {
+      expect(item).not.toContain(heading);
+      expect(worker).toContain(heading);
+    }
+    expect(item).toContain("The owner of your batch merges your branch.");
+    expect(item).not.toContain(MESSAGE_DRAFT_INSTRUCTIONS);
+    expect(item.length).toBeLessThan(worker.length / 2);
+  });
+
   it("includes session identity only when a session number is supplied", () => {
     // The identity is launch data, not a shared example's session number.
     expect(buildCompanionInstructions({ sessionNum: 42 })).toContain("You are Takode session #42.");

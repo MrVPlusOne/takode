@@ -88,6 +88,7 @@ import { resolveSessionSpaceForCreate } from "./session-create-space.js";
 import { buildBrowserSessionDetail } from "./session-detail-response.js";
 import { treeGroupUpdates } from "../bridge/tree-group-updates.js";
 import { setLibrarySessionCreator } from "../library-session-creator.js";
+import { type BatchItemLink, buildBatchItemInstructions } from "../batch-item-instructions.js";
 import { readSessionHistory } from "../session-history-reader.js";
 
 export function createSessionsRoutes(ctx: RouteContext) {
@@ -391,7 +392,8 @@ export function createSessionsRoutes(ctx: RouteContext) {
       session.leaderProfilePortraitId = chooseRandomLeaderProfilePortraitId(getSettings().leaderProfilePools);
       session.noAutoName = true; // Leaders handle multiple quests; autonamer would pick a misleading name
       markOrchestratorSession(session.sessionId, sessionConfig.launchOptions.backendType ?? "claude-sdk");
-    } else {
+    } else if (!sessionConfig.launchOptions.batchItem) {
+      // A batch item's brief says what it needs; the memory overview would only add to every item's start.
       const bridgeSession = wsBridge.getSession(session.sessionId);
       if (bridgeSession) bridgeSession.pendingStartupMemoryCatalogInjection = true;
       wsBridge.persistSessionById(session.sessionId);
@@ -856,7 +858,7 @@ export function createSessionsRoutes(ctx: RouteContext) {
   const createSessionFromBody = async (
     body: any,
     recycledWorktreeInfo?: WorktreeSessionInfo,
-    internal: { scribeFor?: string } = {},
+    internal: { scribeFor?: string; batchItem?: BatchItemLink } = {},
   ): Promise<Awaited<ReturnType<CliLauncher["launch"]>>> => {
     const backendRaw = body.backend ?? "claude";
     const backend = parseBackendSelection(backendRaw);
@@ -875,6 +877,16 @@ export function createSessionsRoutes(ctx: RouteContext) {
     if (internal.scribeFor) {
       sessionConfig.launchOptions.scribeFor = internal.scribeFor;
       sessionConfig.launchOptions.extraInstructions = launcher.getScribeInstructions(internal.scribeFor);
+    }
+    // So does a batch item (also set only by the server).
+    if (internal.batchItem) {
+      const ownerNum = launcher.getSessionNum(internal.batchItem.ownerSessionId) ?? null;
+      sessionConfig.launchOptions.batchItem = internal.batchItem;
+      sessionConfig.launchOptions.extraInstructions = buildBatchItemInstructions({
+        ...internal.batchItem,
+        ownerNum,
+        backend,
+      });
     }
     const session = await launcher.launch(sessionConfig.launchOptions);
     await applySessionPostLaunch(session, sessionConfig);

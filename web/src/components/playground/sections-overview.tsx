@@ -33,6 +33,7 @@ import {
   PlaygroundCommandStoppedMessage,
   PlaygroundMemoryCorrectionMessage,
   PlaygroundMemoryGuardMessage,
+  PlaygroundBatchReportMessage,
   PlaygroundStoppedBackgroundTasksMessage,
   PlaygroundRequestCutMessage,
   PlaygroundStalledRequestMessage,
@@ -756,6 +757,10 @@ export function PlaygroundOverviewSections() {
           </Card>
           <Card label="Commands stopped after their caller went away, with watching timers cancelled">
             <PlaygroundCommandStoppedMessage />
+          </Card>
+          <Card label="Batch: finished items reported to the owner, and a Blocked item">
+            <PlaygroundBatchReportMessage />
+            <PlaygroundBatchReportMessage blocked />
           </Card>
           <Card label="Memory guard killed a runaway job">
             <PlaygroundMemoryGuardMessage />

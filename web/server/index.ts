@@ -86,6 +86,8 @@ import { TimerManager } from "./timer-manager.js";
 import { ResourceLeaseManager } from "./resource-lease-manager.js";
 import { ResourceLeaseStore } from "./resource-lease-store.js";
 import { LandingQueueManager } from "./landing-queue-manager.js";
+import { startBatchService } from "./batch-service.js";
+import { scheduleLandingHandoffRetries } from "./landing-quest-handoff.js";
 import { setLandingRunnerApiPort, startLandingRunner } from "./landing-runner-launcher.js";
 import { onMachine } from "./remote-host/host-operations.js";
 import { LandingQueueStore } from "./landing-queue-store.js";
@@ -1803,13 +1805,10 @@ await timerManager.startAll();
 // ── Global resource leases ─────────────────────────────────────────────────
 await resourceLeaseManager.startAll();
 await landingQueue.start();
+await startBatchService({ wsBridge, launcher, leases: resourceLeaseManager, serverId });
 // Landed changes whose commits could not be recorded yet (a host offline, a busy checkout) are retried,
 // and outcomes missed while the server was down are picked up.
-const landingHandoffRetry = setInterval(
-  () => void wsBridge.landingHandoff?.retryPending().catch((error) => console.warn("[landing-handoff]", error)),
-  2 * 60_000,
-);
-setTimeout(() => void wsBridge.landingHandoff?.retryPending().catch(() => undefined), 10_000);
+const stopLandingHandoffRetries = scheduleLandingHandoffRetries(() => wsBridge.landingHandoff);
 
 // Sessions archived before activity records existed get theirs built once, slowly, after startup settles.
 setTimeout(() => {
@@ -1912,7 +1911,7 @@ const shutdown = new ServerShutdown({
     backupService.destroy();
     resourceLeaseManager.destroy();
     landingQueue.destroy();
-    clearInterval(landingHandoffRetry);
+    stopLandingHandoffRetries();
     hostExec.releaseWaits();
     resourceLeaseManager.releaseWaits();
     serverWorkAdmission.track(codexWorkerV2RolloutService.destroy(), "Codex worker rollout shutdown");

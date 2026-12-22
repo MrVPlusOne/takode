@@ -1,3 +1,4 @@
+import { sessionTag } from "./session-tag.js";
 import { exec as execCb } from "node:child_process";
 import { promisify } from "node:util";
 
@@ -35,4 +36,19 @@ export function sanitizeSpawnArgsForLog(args: string[]): string {
     if (secretKeyPattern.test(key)) out[i + 1] = `${key}=***`;
   }
   return out.join(" ");
+}
+
+/** Log a Codex session's process tree, for diagnosing a stuck or vanished process. */
+export async function logCodexProcessSnapshot(sessionId: string, pid: number, reason: string): Promise<void> {
+  const lines = await captureProcessSnapshot(pid);
+  if (lines.length === 0) {
+    console.log(
+      `[cli-launcher] Codex process snapshot unavailable for session ${sessionTag(sessionId)} (reason=${reason}, pid=${pid})`,
+    );
+    return;
+  }
+  console.log(`[cli-launcher] Codex process snapshot for session ${sessionTag(sessionId)} (${reason}, pid=${pid}):`);
+  for (const line of lines) {
+    console.log(`[cli-launcher]   ${line}`);
+  }
 }

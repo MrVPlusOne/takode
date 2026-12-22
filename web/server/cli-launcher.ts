@@ -31,6 +31,7 @@ import { onMachine } from "./remote-host/host-operations.js";
 import { ensureQuestJourneyPhaseDataForCwd } from "./quest-journey-phases.js";
 import type { HostLinkManager, RemoteProcess, RemoteSpawnOptions } from "./remote-host/host-link-manager.js";
 import { LOCAL_HOST_ID, processHostOf, type HostRegistry } from "./remote-host/host-registry.js";
+import { buildBatchItemInstructions } from "./batch-item-instructions.js";
 import { machineSectionForHost } from "./remote-host/machines.js";
 import { withUserCodexDeveloperInstructions } from "./codex-user-config-carryover.js";
 import { deliverMcpOAuthCallbackOnMachine } from "./mcp-oauth-callback.js";
@@ -65,7 +66,7 @@ import { COMPANION_MEMORY_SPACE_SLUG_ENV, normalizeMemorySessionSpaceSlug } from
 import type { LaunchOptions, WorktreeSessionUpdate } from "./cli-launcher-options.js";
 import { CLAUDE_1M_CONTEXT_BETA, CLAUDE_1M_CONTEXT_TOKENS } from "../shared/session-defaults.js";
 import { ensureModelAuthority, resolveLaunchModelSelection } from "./cli-launcher-model-authority.js";
-import { captureProcessSnapshot, sanitizeSpawnArgsForLog } from "./cli-launcher-process-diagnostics.js";
+import { logCodexProcessSnapshot, sanitizeSpawnArgsForLog } from "./cli-launcher-process-diagnostics.js";
 import type { ModelProvenanceMigration } from "./model-identity-contract.js";
 import { normalizeCodexLeaderCompactionMode } from "../shared/codex-leader-compaction-mode.js";
 import { normalizeCodexMultiAgentVersion } from "../shared/codex-multi-agent-version.js";
@@ -257,6 +258,7 @@ export class CliLauncher {
       machine: machineSectionForHost(info.hostId) ?? undefined,
       extraInstructions,
       backend,
+      batchItem: !!info.batchItem,
     });
     if (backend !== "antigravity") return instructions;
     return withUserInstructions(instructions, userContentService.userInstructions("antigravity") ?? "");
@@ -269,6 +271,12 @@ export class CliLauncher {
   private relaunchExtraInstructions(info: SdkSessionInfo, backend: BackendType): string | undefined {
     if (info.isOrchestrator) return this.getOrchestratorGuardrails(backend);
     if (info.scribeFor) return this.getScribeInstructions(info.scribeFor);
+    if (info.batchItem)
+      return buildBatchItemInstructions({
+        ...info.batchItem,
+        ownerNum: this.sessions.get(info.batchItem.ownerSessionId)?.sessionNum ?? null,
+        backend,
+      });
     return info.codexWorkerV2Cutover?.oneShotExtraInstructions ?? undefined;
   }
 
@@ -750,6 +758,7 @@ export class CliLauncher {
       envSlug: options.envSlug,
       hidden: options.hidden === true,
       ...(options.scribeFor ? { scribeFor: options.scribeFor } : {}),
+      ...(options.batchItem ? { batchItem: options.batchItem } : {}),
       publicSessionNumber: options.publicSessionNumber !== false,
       parentSessionId: options.parentSessionId,
       isOrchestrator: options.isOrchestrator === true,
@@ -1406,7 +1415,7 @@ export class CliLauncher {
 
     info.pid = proc.pid;
     this.processes.set(sessionId, proc);
-    if (proc.pid) void this.logCodexProcessSnapshot(sessionId, proc.pid, "spawn");
+    if (proc.pid) void logCodexProcessSnapshot(sessionId, proc.pid, "spawn");
 
     // Pipe stderr for debugging (stdout is used for JSON-RPC)
     const stderr = proc.stderr;
@@ -1932,21 +1941,7 @@ export class CliLauncher {
   logCodexProcessSnapshotForSession(sessionId: string, reason: string): void {
     const info = this.sessions.get(sessionId);
     if (!info || info.backendType !== "codex" || !info.pid) return;
-    void this.logCodexProcessSnapshot(sessionId, info.pid, reason);
-  }
-
-  private async logCodexProcessSnapshot(sessionId: string, pid: number, reason: string): Promise<void> {
-    const lines = await captureProcessSnapshot(pid);
-    if (lines.length === 0) {
-      console.log(
-        `[cli-launcher] Codex process snapshot unavailable for session ${sessionTag(sessionId)} (reason=${reason}, pid=${pid})`,
-      );
-      return;
-    }
-    console.log(`[cli-launcher] Codex process snapshot for session ${sessionTag(sessionId)} (${reason}, pid=${pid}):`);
-    for (const line of lines) {
-      console.log(`[cli-launcher]   ${line}`);
-    }
+    void logCodexProcessSnapshot(sessionId, info.pid, reason);
   }
 
   private async pipeStream(

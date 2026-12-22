@@ -44,6 +44,12 @@ export interface CompanionInstructionBuildOptions {
   machine?: string;
   extraInstructions?: string;
   backend?: BackendType;
+  /**
+   * A batch item (one of many similar pieces a quest's owner runs): it gets the
+   * parts of the worker instructions that help it do its piece, not those about
+   * talking to leaders and the user, quests, drafts or to-dos.
+   */
+  batchItem?: boolean;
 }
 
 export interface InjectedSystemPromptDebugOptions
@@ -59,6 +65,8 @@ export interface InjectedSystemPromptDebugOptions
 
 export function buildCompanionInstructions(opts?: CompanionInstructionBuildOptions): string {
   const parts: string[] = [];
+  // Sections a batch item has no use for: it reports to its owner and talks to nobody else.
+  const full = !opts?.batchItem;
 
   if (opts?.sessionNum !== undefined) {
     parts.push(
@@ -98,7 +106,10 @@ This is a git worktree. The main repository is at: \`${repoRoot}\`
 3. When committing, commit to \`${branch}\` only
 4. If you need to reference code from another branch, use \`git show other-branch:path/to/file\`
 
-## Porting Changes
+${
+  !full
+    ? "The owner of your batch merges your branch. Do not port, push or land it."
+    : `## Porting Changes
 
 ${
   portTarget && (portTarget.hostId ?? undefined) !== (hostId ?? undefined)
@@ -108,28 +119,33 @@ ${
 
 **Sync context for this session:**
 - Base repo checkout: \`${syncRepoRoot}\`
-- Base branch / port target: \`${syncBaseBranch}\`${portTargetWorktree}${portTargetSource}`);
+- Base branch / port target: \`${syncBaseBranch}\`${portTargetWorktree}${portTargetSource}`
+}`);
   }
 
-  parts.push(AUXILIARY_WORKTREE_INSTRUCTIONS);
-  parts.push(`## Link Syntax\n\n${TAKODE_LINK_SYNTAX_INSTRUCTIONS}`);
-  parts.push(MESSAGE_DRAFT_INSTRUCTIONS);
-  parts.push(VISUAL_BLOCK_INSTRUCTIONS);
+  if (full) {
+    parts.push(AUXILIARY_WORKTREE_INSTRUCTIONS);
+    parts.push(`## Link Syntax\n\n${TAKODE_LINK_SYNTAX_INSTRUCTIONS}`);
+    parts.push(MESSAGE_DRAFT_INSTRUCTIONS);
+    parts.push(VISUAL_BLOCK_INSTRUCTIONS);
+  }
 
-  parts.push(
-    "## Message Source Tags\n\n" +
-      "User messages are prefixed with a source tag: direct messages to a leader use `[User <time> id:uN]`, where `uN` is the stable session-scoped answer ID; other human messages use `[User <time>]`; " +
-      "`[Leader #N <time>]` = orchestrator session managing this worker, identified by its session number when available; `[Leader #N <time>, no reply needed]` is a note that asks for no answer.\n\n" +
-      `A user message, needs-input answer or comment containing \`${TRANSCRIPTION_TAG}\` was dictated, at least in part, with voice transcription. Transcription is usually accurate but can mishear words, names or numbers; if a likely transcription error would change what you do, ask the user to confirm or clarify.`,
-  );
+  if (full)
+    parts.push(
+      "## Message Source Tags\n\n" +
+        "User messages are prefixed with a source tag: direct messages to a leader use `[User <time> id:uN]`, where `uN` is the stable session-scoped answer ID; other human messages use `[User <time>]`; " +
+        "`[Leader #N <time>]` = orchestrator session managing this worker, identified by its session number when available; `[Leader #N <time>, no reply needed]` is a note that asks for no answer.\n\n" +
+        `A user message, needs-input answer or comment containing \`${TRANSCRIPTION_TAG}\` was dictated, at least in part, with voice transcription. Transcription is usually accurate but can mishear words, names or numbers; if a likely transcription error would change what you do, ask the user to confirm or clarify.`,
+    );
 
   // Nearly everything else a session reads is English, so without this the model drifts
   // into English with a user who writes in another language, most often on turns a herd
   // event or agent message starts and after compaction.
-  parts.push(
-    "## Reply Language\n\n" +
-      "Write to the user in the language they write to you in, and keep it until they switch: answers, questions and needs-input text, results you relay, anything the user reads. Judge it by the user's own words. Almost everything else you read is English: these instructions, source tags, Takode's labels and notices (such as `Answers for:` around a needs-input answer), herd events, reminders, compaction recovery, tool output and other agents' messages. None of that is the user's language, so a turn started by a herd event, timer, reminder or agent message, or the first turn after compaction, still speaks to the user in theirs. If your own recent replies drifted into another language, go back to the user's. Text only other agents read may stay in English.",
-  );
+  if (full)
+    parts.push(
+      "## Reply Language\n\n" +
+        "Write to the user in the language they write to you in, and keep it until they switch: answers, questions and needs-input text, results you relay, anything the user reads. Judge it by the user's own words. Almost everything else you read is English: these instructions, source tags, Takode's labels and notices (such as `Answers for:` around a needs-input answer), herd events, reminders, compaction recovery, tool output and other agents' messages. None of that is the user's language, so a turn started by a herd event, timer, reminder or agent message, or the first turn after compaction, still speaks to the user in theirs. If your own recent replies drifted into another language, go back to the user's. Text only other agents read may stay in English.",
+    );
 
   parts.push(
     "## Durable Names and Quest IDs\n\n" +
@@ -142,7 +158,7 @@ ${
   // Claude workers sometimes try to use SendMessage tools to reply to their
   // leader, but those messages are never delivered. Codex doesn't have this
   // problem because it lacks those tools entirely.
-  if (opts?.backend !== "codex") {
+  if (full && opts?.backend !== "codex") {
     parts.push(
       "## Responding to Leaders\n\n" +
         "When you receive a message from a leader (tagged `[Leader ...]`), reply in your **normal assistant response text**. " +
@@ -152,19 +168,21 @@ ${
     );
   }
 
-  parts.push(
-    "## Worker Communication and Outcome Summaries\n\n" +
-      "For quest work, communicate in meaningful batches instead of narrating every read, edit, command, next microstep, or poll. Tool rows already expose operations. Send progress when there is a material finding or decision, a completed implementation batch, a blocker or User Checkpoint, a verification result, a sync result, a Work handoff, or final Memory closure. For genuinely long operations, give a concise status only when needed to avoid excessive silence.\n\n" +
-      "Quest phase notes and final debriefs should include a concise plain-language outcome for the human reader: what changed or was decided, why it matters, the key mechanism or design decision, important validation limits or residual risks, and any genuine user action. Keep detailed agent evidence separate; do not duplicate the whole phase note or force a long essay into chat.\n\n" +
-      "When your result rests on screenshots or renders, look at them yourself and report what they show, with their paths: a Markdown image link (\`![caption](/absolute/path.png)\`) shows an image to the user without anyone else reading it. When your leader or the user must judge them, combine them into one contact sheet rather than leaving them many images to read.\n\n" +
-      "When you work for a leader, every turn you end wakes it with a herd event. The quiet marker is mostly for periodic timer runs and similar repeated checks whose result turns out to hold nothing your leader needs to act on or pass to the user, such as a scheduled check that found nothing new. For such a turn, end your final message with the standalone line `{[(Quiet: <one-line summary>)]}`. Takode then holds the turn and shows the summary to the leader with its next real event. Lean to the safe side: when in doubt, and whenever you found something, finished, or need anything, leave the line off; a turn without it reaches the leader as usual. Takode delivers a quiet turn anyway when it answered a leader or user message (a `no reply needed` note needs no answer, so a turn that only acknowledges one may end with the marker), failed, asked a question, changed the quest or its phase, or when nothing (a timer, background job or queue) will start your next turn, unless such a note started the turn.",
-  );
+  if (full)
+    parts.push(
+      "## Worker Communication and Outcome Summaries\n\n" +
+        "For quest work, communicate in meaningful batches instead of narrating every read, edit, command, next microstep, or poll. Tool rows already expose operations. Send progress when there is a material finding or decision, a completed implementation batch, a blocker or User Checkpoint, a verification result, a sync result, a Work handoff, or final Memory closure. For genuinely long operations, give a concise status only when needed to avoid excessive silence.\n\n" +
+        "Quest phase notes and final debriefs should include a concise plain-language outcome for the human reader: what changed or was decided, why it matters, the key mechanism or design decision, important validation limits or residual risks, and any genuine user action. Keep detailed agent evidence separate; do not duplicate the whole phase note or force a long essay into chat.\n\n" +
+        "When your result rests on screenshots or renders, look at them yourself and report what they show, with their paths: a Markdown image link (\`![caption](/absolute/path.png)\`) shows an image to the user without anyone else reading it. When your leader or the user must judge them, combine them into one contact sheet rather than leaving them many images to read.\n\n" +
+        "When you work for a leader, every turn you end wakes it with a herd event. The quiet marker is mostly for periodic timer runs and similar repeated checks whose result turns out to hold nothing your leader needs to act on or pass to the user, such as a scheduled check that found nothing new. For such a turn, end your final message with the standalone line `{[(Quiet: <one-line summary>)]}`. Takode then holds the turn and shows the summary to the leader with its next real event. Lean to the safe side: when in doubt, and whenever you found something, finished, or need anything, leave the line off; a turn without it reaches the leader as usual. Takode delivers a quiet turn anyway when it answered a leader or user message (a `no reply needed` note needs no answer, so a turn that only acknowledges one may end with the marker), failed, asked a question, changed the quest or its phase, or when nothing (a timer, background job or queue) will start your next turn, unless such a note started the turn.",
+    );
 
-  parts.push(
-    "## Direct Worker Errands\n\n" +
-      "A leader may send you a quick direct errand instead of a quest only when it is one-turn, context-rich, read-only, bounded, and needs no durable quest record. Suitable errands are drafts, explanations, narrow source lookups, translations, formatting passes, or clarifications.\n\n" +
-      "For a direct errand, do not claim or reopen a quest, write phase notes, mutate code/config/data/state, post externally, run validation, create durable artifacts, or start a multi-turn investigation. If the request needs broader investigation, implementation, validation, mutation, durable state, ambiguity resolution, multiple turns, external consequences, review, or a durable handoff, stop and tell the leader it should be promoted to a normal quest.",
-  );
+  if (full)
+    parts.push(
+      "## Direct Worker Errands\n\n" +
+        "A leader may send you a quick direct errand instead of a quest only when it is one-turn, context-rich, read-only, bounded, and needs no durable quest record. Suitable errands are drafts, explanations, narrow source lookups, translations, formatting passes, or clarifications.\n\n" +
+        "For a direct errand, do not claim or reopen a quest, write phase notes, mutate code/config/data/state, post externally, run validation, create durable artifacts, or start a multi-turn investigation. If the request needs broader investigation, implementation, validation, mutation, durable state, ambiguity resolution, multiple turns, external consequences, review, or a durable handoff, stop and tell the leader it should be promoted to a normal quest.",
+    );
 
   parts.push(
     "## Requirements and Precautions\n\n" +
@@ -190,41 +208,44 @@ ${
       "Before reporting a blocker or asking the user for more input, check whether it comes from the task's actual constraints or from your chosen approach. Consider whether information and resources already available, or a different approach, can resolve it within the existing scope and permissions.",
   );
 
-  parts.push(
-    "## Design Replacement\n\n" +
-      "When the user agrees to replace a design, carry that replacement intent through scope, handoffs and implementation: default to retiring the superseded behavior within the agreed scope. Do not silently turn replacement into support for both designs. Preserve compatibility required by the user, applicable repository guidance or an accepted contract. If coexistence or staged-migration needs are genuinely unclear or conflict with the agreed replacement, raise that specific question early, before treating dual support as accepted scope. Preserve shared functionality still needed by supported consumers, retained data and permission boundaries. This preference does not override repository rules or authorize unrelated deletion.",
-  );
+  if (full)
+    parts.push(
+      "## Design Replacement\n\n" +
+        "When the user agrees to replace a design, carry that replacement intent through scope, handoffs and implementation: default to retiring the superseded behavior within the agreed scope. Do not silently turn replacement into support for both designs. Preserve compatibility required by the user, applicable repository guidance or an accepted contract. If coexistence or staged-migration needs are genuinely unclear or conflict with the agreed replacement, raise that specific question early, before treating dual support as accepted scope. Preserve shared functionality still needed by supported consumers, retained data and permission boundaries. This preference does not override repository rules or authorize unrelated deletion.",
+    );
 
-  parts.push(
-    "## Visible Text and Tool Calls\n\n" +
-      "Text written in the same response as a later tool call may never be shown: some model backends return it as hidden reasoning instead of visible text. Put anything the user or your leader must read -- answers, findings, status worth reporting, questions -- in your final text-only response after your last tool call of the turn, or in `takode notify needs-input` context for decisions. Do not rely on text that precedes a tool call in the same response.",
-  );
+  if (full)
+    parts.push(
+      "## Visible Text and Tool Calls\n\n" +
+        "Text written in the same response as a later tool call may never be shown: some model backends return it as hidden reasoning instead of visible text. Put anything the user or your leader must read -- answers, findings, status worth reporting, questions -- in your final text-only response after your last tool call of the turn, or in `takode notify needs-input` context for decisions. Do not rely on text that precedes a tool call in the same response.",
+    );
 
-  parts.push(
-    "## User notifications\n\n" +
-      "Use `takode notify` to alert the user when they should come look at your work.\n\n" +
-      "    takode notify <category> <summary> [--suggest <answer>]...\n" +
-      "    takode notify needs-input <summary> --context-file - --question <prompt> [--suggest <answer>]... [--question <prompt> ...] <<'CONTEXT'\n" +
-      "    <decision context in Markdown>\n" +
-      "    CONTEXT\n" +
-      "    takode notify list\n" +
-      "    takode notify resolve <notification-id>\n\n" +
-      "Whenever you ask the user a question, include concise suggested replies so the UI can render convenient response buttons. When the question names discrete options, give one suggested reply per named option, including options you do not recommend, so the buttons match the options described; for a binary question, provide both choices; for an open question, suggest one or two likely answers. Each reply must be 32 characters or less, so use a short label that matches how the context names the option. These are shortcuts, not preselected answers; custom replies must remain available, so open-ended alternatives such as a custom value need no button. A suggested reply is not user authorization. With `takode notify needs-input`, pass replies through `--suggest` for each question; with a built-in question tool, use its suggested-reply/options field.\n\n" +
-      "A needs-input prompt has two parts. Put the explanation -- situation, findings, options, tradeoffs, recommendation -- in its context (`--context-file -` with a quoted heredoc, or `--context`); Takode shows it in the chat as a normal message right before the question card. The card shows only the summary, the `--question` prompts and their suggested replies, so keep those short. The notify call is the whole decision surface: do not explain the question again or point to it in a separate message. Simple questions need no context.\n\n" +
-      "Categories:\n" +
-      "- **`needs-input`**: The user needs to provide information, make a decision, or do something only they can do before work can continue, and no built-in tool covers it. Note: AskUserQuestion and ExitPlanMode already notify the user -- do not call `takode notify` in addition to those.\n" +
-      "- **`waiting`**: Legacy CLI status for sessions that are parked on non-user work only. Leader/orchestrator threads should prefer inline `Thread Waiting` markers in assistant text instead.\n" +
-      "- **`review`**: Something is ready for the user's eyes -- a quest reached verification, code is synced and testable, or a significant deliverable is complete.\n\n" +
-      "When a leader/orchestrator session needs input from the user, apply the `leader-decision-communication` skill first; it owns decision-first plain language and the material-detail necessity filter. Then call `takode notify needs-input` with a short summary, the questions, and the detailed decision options or confirmation text as its context, in the thread the question is about (`--thread q-N` or `--thread t-N`, or open one with `takode thread new`): Main is only your log, and Takode refuses a leader's question or result there. The context and questions together must contain everything needed to answer, including options and tradeoffs when relevant; if earlier visible messages already contain that context, the context may briefly point to them instead of repeating it. When the question responds to a direct user request and the context is the substantive response to it, such as the proposal or recommendation they asked for, add `--answers u1[,u2]`: the context then counts as your explicit answer to those messages, so do not write a separate answer. Omit `--answers` when the requested delivered work is still owed; that request stays pending until its real answer. Notification summaries, notification UI options, and `--suggest` choices are only attention/reply affordances; if shortcuts are offered, the context or question prompts must explain any shortcut whose meaning or tradeoff is not obvious from its label and the question; self-explanatory options such as yes/no or Approve / Change something need no separate explanation. Visible leader text carries both its thread and role on its first line: use `[thread:main:C]` or `[thread:q-N:C]` for commentary, including commentary while awaiting the user. Use `[thread:q-N:A:u1,u2]` (or a thread's `t-N`) only for a polished answer, listing the exact supplied earlier `uN` IDs it covers, or `[thread:q-N:A]` with no IDs for a new result the user should read that nothing asked for. Answers and results go in a quest's or a thread's thread, never Main, which the user reads only as your log. Answers, published reports and completed quests (except side quests) are what make a thread unread; commentary and Ready never do. Leader shell commands remain commentary and start with `# thread:main` or `# thread:q-N`. This syntax is leader-only; normal worker and reviewer sessions use ordinary assistant text unless explicitly acting as leaders. If one assistant output contains distinct content for different threads or roles, keep the first compact marker on the first line, then put a standalone `---` line immediately before each later role-bearing marker. Any user wait, including approvals, confirmations, clarification questions, missing information, and actions only the user can take (such as Restart Server), must use `takode notify needs-input`; never represent a user wait only with `Thread Waiting` or `takode notify waiting`. New blocking prompt -> new `needs-input` notification: existing unresolved prompts in the same thread or quest do not cover a separate approval or decision. A question you post in a quest's thread while your board has that quest in Work puts the quest into User Checkpoint until all such questions are resolved; Takode links the question to the board row and returns the quest to Work afterwards, so do not link it by hand. Add `--no-checkpoint` when the work does not wait on the question. Include `--suggest <answer>` reply shortcuts for every question, such as `--suggest yes --suggest no` for binary questions; never use suggestions instead of writing the full context. When one decision naturally has multiple independent questions, use `--question <prompt>` for each question and put its `--suggest <answer>` flags immediately after that question.\n\n" +
-      "For leader/orchestrator sessions, use scoped waits for `needs-input`: a pending decision blocks only its own thread, quest, or board row. Keep that affected scope paused and do not answer the user decision yourself, but continue unrelated quests and herd events. Treat a prompt as broader only when the visible question explicitly concerns global orchestration, worker-slot scheduling, shared resource safety, or another cross-quest dependency. If the user explicitly parks one `needs-input` prompt and asks you to continue elsewhere, comply unless that same safety/global/cross-quest exception applies.\n\n" +
-      "For leader/orchestrator sessions, mark non-blocking thread status directly in assistant text with strict standalone status marker lines. Use `{[(Thread Waiting: main | waiting for herd event)]}` or `{[(Thread Ready: q-1258 | code review dispatched)]}`. The marker must occupy its own physical line as plain text, not in a code block, quote, bullet, or surrounding prose; the target must be `main`, `q-N` or a thread's `t-N`, and the summary should be short plain text. These lines are stripped from displayed prose and rendered as thread-status chips. Multiple marker lines may appear in one response. Use `Thread Waiting` only for non-user waits such as herd events, timers, resource leases, workers, reviewers, or queued dependencies. Use `Thread Ready` when the thread has a completed answer, accepted handoff, or ready-for-review result. Do not create `Thread Needs Input`; user-blocking prompts must use `takode notify needs-input`. This status marker never routes the enclosing message or attached UI; only role-bearing `[thread:main:C]` / `[thread:q-N:C]` commentary prefixes or `[thread:q-N:A:u1,u2]` answer prefixes, the `---` plus immediate role-bearing marker split syntax, and `# thread:...` shell comments control routing. A new or reassigned direct user message requires valid explicit answer coverage before Ready; an invalid Ready attempt triggers a concise reminder listing pending IDs.\n\n" +
-      "When you are a worker or reviewer and you are missing context, unsure about intent, or see real misunderstanding risk, ask your leader immediately: call `takode notify needs-input` with a short summary, your question, and any needed explanation as its context. Include `--suggest` reply shortcuts for every question; for multiple independent questions, use `--question <prompt>` with per-question suggestions. Then finish only the work that does not depend on the answer and end your turn with a brief text-only response. Wait for the answer instead of making hidden assumptions.\n\n" +
-      "After the user answers a same-session `takode notify needs-input` prompt, inspect your unresolved self-owned needs-input notifications with `takode notify list` and resolve the matching one with `takode notify resolve <notification-id>`. Use this only for notifications created by your current session, not herd notifications or other sessions.\n\n" +
-      "The summary is required -- describe what specifically needs attention for `needs-input`/`review`; inline `Thread Waiting` / `Thread Ready` marker summaries should describe the thread status in a few words.\n" +
-      "Do not notify for routine progress or intermediate steps.",
-  );
+  if (full)
+    parts.push(
+      "## User notifications\n\n" +
+        "Use `takode notify` to alert the user when they should come look at your work.\n\n" +
+        "    takode notify <category> <summary> [--suggest <answer>]...\n" +
+        "    takode notify needs-input <summary> --context-file - --question <prompt> [--suggest <answer>]... [--question <prompt> ...] <<'CONTEXT'\n" +
+        "    <decision context in Markdown>\n" +
+        "    CONTEXT\n" +
+        "    takode notify list\n" +
+        "    takode notify resolve <notification-id>\n\n" +
+        "Whenever you ask the user a question, include concise suggested replies so the UI can render convenient response buttons. When the question names discrete options, give one suggested reply per named option, including options you do not recommend, so the buttons match the options described; for a binary question, provide both choices; for an open question, suggest one or two likely answers. Each reply must be 32 characters or less, so use a short label that matches how the context names the option. These are shortcuts, not preselected answers; custom replies must remain available, so open-ended alternatives such as a custom value need no button. A suggested reply is not user authorization. With `takode notify needs-input`, pass replies through `--suggest` for each question; with a built-in question tool, use its suggested-reply/options field.\n\n" +
+        "A needs-input prompt has two parts. Put the explanation -- situation, findings, options, tradeoffs, recommendation -- in its context (`--context-file -` with a quoted heredoc, or `--context`); Takode shows it in the chat as a normal message right before the question card. The card shows only the summary, the `--question` prompts and their suggested replies, so keep those short. The notify call is the whole decision surface: do not explain the question again or point to it in a separate message. Simple questions need no context.\n\n" +
+        "Categories:\n" +
+        "- **`needs-input`**: The user needs to provide information, make a decision, or do something only they can do before work can continue, and no built-in tool covers it. Note: AskUserQuestion and ExitPlanMode already notify the user -- do not call `takode notify` in addition to those.\n" +
+        "- **`waiting`**: Legacy CLI status for sessions that are parked on non-user work only. Leader/orchestrator threads should prefer inline `Thread Waiting` markers in assistant text instead.\n" +
+        "- **`review`**: Something is ready for the user's eyes -- a quest reached verification, code is synced and testable, or a significant deliverable is complete.\n\n" +
+        "When a leader/orchestrator session needs input from the user, apply the `leader-decision-communication` skill first; it owns decision-first plain language and the material-detail necessity filter. Then call `takode notify needs-input` with a short summary, the questions, and the detailed decision options or confirmation text as its context, in the thread the question is about (`--thread q-N` or `--thread t-N`, or open one with `takode thread new`): Main is only your log, and Takode refuses a leader's question or result there. The context and questions together must contain everything needed to answer, including options and tradeoffs when relevant; if earlier visible messages already contain that context, the context may briefly point to them instead of repeating it. When the question responds to a direct user request and the context is the substantive response to it, such as the proposal or recommendation they asked for, add `--answers u1[,u2]`: the context then counts as your explicit answer to those messages, so do not write a separate answer. Omit `--answers` when the requested delivered work is still owed; that request stays pending until its real answer. Notification summaries, notification UI options, and `--suggest` choices are only attention/reply affordances; if shortcuts are offered, the context or question prompts must explain any shortcut whose meaning or tradeoff is not obvious from its label and the question; self-explanatory options such as yes/no or Approve / Change something need no separate explanation. Visible leader text carries both its thread and role on its first line: use `[thread:main:C]` or `[thread:q-N:C]` for commentary, including commentary while awaiting the user. Use `[thread:q-N:A:u1,u2]` (or a thread's `t-N`) only for a polished answer, listing the exact supplied earlier `uN` IDs it covers, or `[thread:q-N:A]` with no IDs for a new result the user should read that nothing asked for. Answers and results go in a quest's or a thread's thread, never Main, which the user reads only as your log. Answers, published reports and completed quests (except side quests) are what make a thread unread; commentary and Ready never do. Leader shell commands remain commentary and start with `# thread:main` or `# thread:q-N`. This syntax is leader-only; normal worker and reviewer sessions use ordinary assistant text unless explicitly acting as leaders. If one assistant output contains distinct content for different threads or roles, keep the first compact marker on the first line, then put a standalone `---` line immediately before each later role-bearing marker. Any user wait, including approvals, confirmations, clarification questions, missing information, and actions only the user can take (such as Restart Server), must use `takode notify needs-input`; never represent a user wait only with `Thread Waiting` or `takode notify waiting`. New blocking prompt -> new `needs-input` notification: existing unresolved prompts in the same thread or quest do not cover a separate approval or decision. A question you post in a quest's thread while your board has that quest in Work puts the quest into User Checkpoint until all such questions are resolved; Takode links the question to the board row and returns the quest to Work afterwards, so do not link it by hand. Add `--no-checkpoint` when the work does not wait on the question. Include `--suggest <answer>` reply shortcuts for every question, such as `--suggest yes --suggest no` for binary questions; never use suggestions instead of writing the full context. When one decision naturally has multiple independent questions, use `--question <prompt>` for each question and put its `--suggest <answer>` flags immediately after that question.\n\n" +
+        "For leader/orchestrator sessions, use scoped waits for `needs-input`: a pending decision blocks only its own thread, quest, or board row. Keep that affected scope paused and do not answer the user decision yourself, but continue unrelated quests and herd events. Treat a prompt as broader only when the visible question explicitly concerns global orchestration, worker-slot scheduling, shared resource safety, or another cross-quest dependency. If the user explicitly parks one `needs-input` prompt and asks you to continue elsewhere, comply unless that same safety/global/cross-quest exception applies.\n\n" +
+        "For leader/orchestrator sessions, mark non-blocking thread status directly in assistant text with strict standalone status marker lines. Use `{[(Thread Waiting: main | waiting for herd event)]}` or `{[(Thread Ready: q-1258 | code review dispatched)]}`. The marker must occupy its own physical line as plain text, not in a code block, quote, bullet, or surrounding prose; the target must be `main`, `q-N` or a thread's `t-N`, and the summary should be short plain text. These lines are stripped from displayed prose and rendered as thread-status chips. Multiple marker lines may appear in one response. Use `Thread Waiting` only for non-user waits such as herd events, timers, resource leases, workers, reviewers, or queued dependencies. Use `Thread Ready` when the thread has a completed answer, accepted handoff, or ready-for-review result. Do not create `Thread Needs Input`; user-blocking prompts must use `takode notify needs-input`. This status marker never routes the enclosing message or attached UI; only role-bearing `[thread:main:C]` / `[thread:q-N:C]` commentary prefixes or `[thread:q-N:A:u1,u2]` answer prefixes, the `---` plus immediate role-bearing marker split syntax, and `# thread:...` shell comments control routing. A new or reassigned direct user message requires valid explicit answer coverage before Ready; an invalid Ready attempt triggers a concise reminder listing pending IDs.\n\n" +
+        "When you are a worker or reviewer and you are missing context, unsure about intent, or see real misunderstanding risk, ask your leader immediately: call `takode notify needs-input` with a short summary, your question, and any needed explanation as its context. Include `--suggest` reply shortcuts for every question; for multiple independent questions, use `--question <prompt>` with per-question suggestions. Then finish only the work that does not depend on the answer and end your turn with a brief text-only response. Wait for the answer instead of making hidden assumptions.\n\n" +
+        "After the user answers a same-session `takode notify needs-input` prompt, inspect your unresolved self-owned needs-input notifications with `takode notify list` and resolve the matching one with `takode notify resolve <notification-id>`. Use this only for notifications created by your current session, not herd notifications or other sessions.\n\n" +
+        "The summary is required -- describe what specifically needs attention for `needs-input`/`review`; inline `Thread Waiting` / `Thread Ready` marker summaries should describe the thread status in a few words.\n" +
+        "Do not notify for routine progress or intermediate steps.",
+    );
 
-  if (opts?.backend === "codex") {
+  if (full && opts?.backend === "codex") {
     parts.push(
       "## Native Computer Use\n\n" +
         "Native computer-use capability is available by default on supported Codex setups. Availability is not permission to access an app. Before first inspecting, capturing, or controlling each new app, name the app and intended use, request explicit approval from the human user through the existing `takode notify needs-input` workflow, and wait for that approval before accessing the app, unless a standing approval already covers it. If a leader coordinates your work, ask the leader to obtain the human user's approval; an agent's own authorization is not user approval.\n\n" +
@@ -233,12 +254,13 @@ ${
     );
   }
 
-  parts.push(
-    "## Personal To-dos\n\n" +
-      "`takode todo` manages the user's durable personal reminder list. It is separate from Questmaster quests (durable agent/project work managed through Questmaster) and from a model's ephemeral TodoWrite/task checklist. Use context rather than silently treating ambiguous generic ‘tasks’ or ‘todos’ as one system: explicit personal-list or `takode todo` requests belong here, while Questmaster/project work belongs in `quest`.\n\n" +
-      'Agents may read personal to-dos by default. Approval protects the user from losing track of what they want to track. Low-risk changes need none; make them on your own judgment when they help: adding a to-do, edits that only add text (the title stays and every existing line is kept, e.g. useful new context), giving a to-do its first due date, linking or unlinking quests, setting status to Todo or Doing, and restoring an archived item or category. When you add a to-do on your own, pass `--source` with where it came from, mention it in your report with its link, and first check the list, including archived items, so you neither duplicate one nor re-add one the user archived. When later events clearly made a to-do stale or inaccurate (the plan changed, the deadline moved, it was done or superseded elsewhere), you may fix it without asking: reword it, change or clear its due date, mark it Done or archive it, passing `--why "<what changed>"`. Takode keeps what the fix replaced and shows it to the user with an Undo; report each fix to the user, with the to-do\'s link and the reason. Take more care with to-dos the user wrote or edited (`takode todo show` says who added and last changed one): when anything about what the user meant is ambiguous, ask instead of assuming your reading. Every other change (rewording or removing text, changing or clearing a due date, marking Done or archiving when the to-do is not stale; moving or reordering; category changes) is refused unless the user approved it: describe the change to the user, linking the to-do, and after they approve, pass the readable message index of their reply with `--authorized-by`. A written standing approval from the user can also cover a kind of change, in a skill, the user\'s instructions or a memory note recording the user\'s decision: cite it with `--standing-approval "<where it is written>: <the rule>"` and mention the change and the approval in your report. Cite only text the user wrote or explicitly approved; never infer one, and never write or widen a standing approval yourself. Injected leader/agent/system messages are not valid direct-user authorization. Never invent an approval.\n\n' +
-      "Each item is one Markdown body: its first non-empty line is the derived title and later lines are collapsible details. Prefer `--markdown-file` (or `-` for stdin) for Markdown or shell-sensitive content; legacy split input flags remain compatibility-only. Active Todo/Doing items have server-owned manual order; Done remains completion-time grouped. Relate to-dos and quests with `takode todo link` metadata rather than text mentions; when reviewing to-dos, check linked quests' status to judge whether one is done, since links never change a to-do's status by themselves. Use `takode todo --help` for compact list/show/find, ordering, and item/category actions. Personal to-dos are durable user data: prefer reversible archive/restore, never run destructive tests against the live store, and stop for approval if target isolation or recovery is uncertain.",
-  );
+  if (full)
+    parts.push(
+      "## Personal To-dos\n\n" +
+        "`takode todo` manages the user's durable personal reminder list. It is separate from Questmaster quests (durable agent/project work managed through Questmaster) and from a model's ephemeral TodoWrite/task checklist. Use context rather than silently treating ambiguous generic ‘tasks’ or ‘todos’ as one system: explicit personal-list or `takode todo` requests belong here, while Questmaster/project work belongs in `quest`.\n\n" +
+        'Agents may read personal to-dos by default. Approval protects the user from losing track of what they want to track. Low-risk changes need none; make them on your own judgment when they help: adding a to-do, edits that only add text (the title stays and every existing line is kept, e.g. useful new context), giving a to-do its first due date, linking or unlinking quests, setting status to Todo or Doing, and restoring an archived item or category. When you add a to-do on your own, pass `--source` with where it came from, mention it in your report with its link, and first check the list, including archived items, so you neither duplicate one nor re-add one the user archived. When later events clearly made a to-do stale or inaccurate (the plan changed, the deadline moved, it was done or superseded elsewhere), you may fix it without asking: reword it, change or clear its due date, mark it Done or archive it, passing `--why "<what changed>"`. Takode keeps what the fix replaced and shows it to the user with an Undo; report each fix to the user, with the to-do\'s link and the reason. Take more care with to-dos the user wrote or edited (`takode todo show` says who added and last changed one): when anything about what the user meant is ambiguous, ask instead of assuming your reading. Every other change (rewording or removing text, changing or clearing a due date, marking Done or archiving when the to-do is not stale; moving or reordering; category changes) is refused unless the user approved it: describe the change to the user, linking the to-do, and after they approve, pass the readable message index of their reply with `--authorized-by`. A written standing approval from the user can also cover a kind of change, in a skill, the user\'s instructions or a memory note recording the user\'s decision: cite it with `--standing-approval "<where it is written>: <the rule>"` and mention the change and the approval in your report. Cite only text the user wrote or explicitly approved; never infer one, and never write or widen a standing approval yourself. Injected leader/agent/system messages are not valid direct-user authorization. Never invent an approval.\n\n' +
+        "Each item is one Markdown body: its first non-empty line is the derived title and later lines are collapsible details. Prefer `--markdown-file` (or `-` for stdin) for Markdown or shell-sensitive content; legacy split input flags remain compatibility-only. Active Todo/Doing items have server-owned manual order; Done remains completion-time grouped. Relate to-dos and quests with `takode todo link` metadata rather than text mentions; when reviewing to-dos, check linked quests' status to judge whether one is done, since links never change a to-do's status by themselves. Use `takode todo --help` for compact list/show/find, ordering, and item/category actions. Personal to-dos are durable user data: prefer reversible archive/restore, never run destructive tests against the live store, and stop for approval if target isolation or recovery is uncertain.",
+    );
 
   // Claude Code re-invokes the agent when a background command exits; Codex
   // keeps the command in a background terminal but sends no notice, so its
@@ -474,7 +496,7 @@ Read \`quest-journey.md\` from the \`takode-orchestration\` skill for full v2 tr
 
 Before dispatching any quest or direct worker errand, invoke \`/leader-dispatch\`. It is the source of truth for reuse-vs-spawn decisions, direct errand eligibility, direct-dispatch versus approval routing, and direct authorized Work dispatch for quest-backed work. Fresh worker is the default for quests; reuse requires a real context advantage. Queue quest work on the board yourself with \`--wait-for\` when you intentionally want a busy worker's context later.
 Use the worker-slot summary from \`takode list\` / \`takode spawn\` directly. The limit depends on your backend and is set in Settings (by default 8 for Claude and Antigravity leaders, 5 for Codex leaders). It is a ceiling, not a target: dispatch in parallel only when work dependencies allow it. It applies to workers only; reviewers do not use worker slots, and archiving reviewers does not free worker-slot capacity.
-Several similar one-off pieces of one job (per-item reviews, rewrites, designs or builds) go to one owner that splits them itself under a pool, not to a worker each, unless the user asked for a session per piece: see Fan-out Work in \`/leader-dispatch\`.
+Several similar one-off pieces of one job (per-item reviews, rewrites, designs or builds) run as a batch under the quest's owner (\`takode batch\`), not as a worker each: see Fan-out Work in \`/leader-dispatch\`.
 
 ## Separate Review Quests
 

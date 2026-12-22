@@ -43,6 +43,7 @@ import type { BoardRowSessionStatus } from "../types.js";
 import { InlineThreadUpdate } from "./ThreadUpdate.js";
 import { useThreadNews } from "./home/HomeExtras.js";
 import { type HelperSession, useWorkerHelpers, WorkerHelperList } from "./WorkerHelpers.js";
+import { QuestBatchList, QuestBatchProgressChip, useQuestBatches } from "./QuestBatches.js";
 
 export type { QuestThreadBannerRow } from "../utils/session-quest-banner-row.js";
 
@@ -406,8 +407,14 @@ function QuestWorkerChips({ row }: { row?: QuestThreadBannerRow }) {
           ]}
         />
       )}
+      <QuestBatchesSection questId={row?.questId} />
     </>
   );
+}
+
+/** The quest's batches, polled only while mounted, which for the card means while it is open. */
+function QuestBatchesSection({ questId }: { questId?: string }) {
+  return <QuestBatchList batches={useQuestBatches(questId)} />;
 }
 
 /** Polls only while mounted, which for the card means while it is open. */
@@ -919,6 +926,8 @@ export function QuestThreadFeedChips({
   /** Session whose diff chip this holds, as on the strip it replaces. */
   diffSessionId?: string;
 }) {
+  // An unfinished quest's batches show their progress beside its phase.
+  const batches = useQuestBatches(row && !isDoneThreadRow(row) ? (row.questId ?? threadKey.toLowerCase()) : undefined);
   if (!row) return null;
   const done = isDoneThreadRow(row);
   const waitCondition = done ? null : waitConditionForBoardRow(row.boardRow);
@@ -991,6 +1000,7 @@ export function QuestThreadFeedChips({
           <span className="inline-flex items-center gap-1">
             {openQuestionCount > 0 && <QuestBannerOpenQuestionsPill count={openQuestionCount} />}
             {queued ? <span className="whitespace-nowrap px-1 text-[10px] text-cc-fg">Queued</span> : phaseChip()}
+            <QuestBatchProgressChip batches={batches} />
           </span>
         </QuestJourneyHoverTarget>
       </div>
