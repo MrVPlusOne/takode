@@ -8,11 +8,13 @@ credentials.
 Antigravity sessions always run on Copilot's Gemini models; their setup is in
 [Antigravity sessions](antigravity.md).
 
-With the settings below, the Claude model menu offers **Opus 5.5 (default),
-Sonnet 5.5 and Haiku 4.5**, and each of them works through Copilot. These
-models were tested with Claude Code 2.1.289 in October 2026. If your Copilot
-account has access to Fable and your Claude Code is 2.1.290 or newer, the menu
-also offers **Fable 5.2** (see [Fable](#fable)).
+With the settings below, the Claude model menu offers **Opus 5.6 (default),
+Opus 5.5, Sonnet 5.5 and Haiku 4.5**, and each of them works through Copilot.
+These models were tested with Claude Code 2.1.289 and 2.1.311 (Opus 5.6 in
+December 2026). If your Copilot account doesn't offer Opus 5.6 yet, Opus 5.5
+stays the default (see [Opus](#opus)). If your Copilot account has access to
+Fable and your Claude Code is 2.1.290 or newer, the menu also offers **Fable
+5.2** (see [Fable](#fable)).
 
 ## Requirements
 
@@ -57,11 +59,11 @@ with `gh` replaced by its full path:
 
 ```json
 {
-  "model": "claude-opus-5.5",
+  "model": "claude-opus-5.6",
   "apiKeyHelper": "gh auth token",
   "env": {
     "ANTHROPIC_BASE_URL": "https://api.githubcopilot.com",
-    "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5.5",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5.6",
     "ANTHROPIC_DEFAULT_FABLE_MODEL": "claude-fable-5.2",
     "ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-sonnet-5.5",
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
@@ -69,6 +71,7 @@ with `gh` replaced by its full path:
   "modelOverrides": {
     "claude-haiku-4-5": "claude-haiku-4.5"
   },
+  "modelPicker": { "options": [{ "model": "claude-opus-5.5", "label": "Opus 5.5" }] },
   "availableModels": ["opus", "fable", "sonnet", "haiku"]
 }
 ```
@@ -87,10 +90,12 @@ with `gh` replaced by its full path:
   Claude Code ignores it for this kind of endpoint. `modelOverrides` keeps
   Claude Code's knowledge of the real Haiku 4.5 while it sends Copilot's ID.
   Opus and Sonnet accept the effort setting, so pinning them through env works.
-- **`availableModels`** limits the model list to these four models. Takode
+- **`modelPicker`** adds Opus 5.5 to the model list after the Opus alias moved
+  to Opus 5.6, so sessions can still choose the earlier Opus.
+- **`availableModels`** limits the model list to these four families. Takode
   builds its Claude model menu from the list Claude Code reports. The setup
   script drops `fable` from it when your account can't use Fable (see
-  [Fable](#fable)), so the menu then shows the other three.
+  [Fable](#fable)), so the menu then shows the others.
 - **`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`** stops Claude Code from
   contacting Anthropic directly for telemetry, error reporting and update
   checks.
@@ -101,15 +106,26 @@ for streaming output, the launcher adds `--include-partial-messages` so Claude
 Code reports progress while it writes a reply. Takode shows each reply once it
 is complete, but uses this progress to tell a long reply from a stuck turn.
 
+## Opus
+
+The setup script asks Copilot which models your account can use (as in
+[Checking which models Copilot serves](#checking-which-models-copilot-serves)).
+When Copilot doesn't serve `claude-opus-5.6`, or the list can't be read, the
+script installs Opus 5.5 as the Opus model and the default instead, without
+the extra Opus 5.5 entry, and prints a note. Run the script again once your
+account offers Opus 5.6.
+
+Opus 5.6 always thinks: Copilot rejects requests that turn thinking off. Opus
+5.5 refuses them too, so the same settings work for both (see
+[Web search and WebFetch](#web-search-and-webfetch)).
+
 ## Fable
 
 Copilot offers Fable only to accounts that were granted access to it; in an
 organization's Copilot plan, an administrator grants that access.
 Access can take a few days to show up after approval.
 
-The setup script asks Copilot which models your account can use (as in
-[Checking which models Copilot serves](#checking-which-models-copilot-serves))
-and keeps Fable in the model list only when Copilot serves
+The setup script keeps Fable in the model list only when Copilot serves
 `claude-fable-5.2`. Copilot also turns away Fable 5.2 requests from Claude
 Code before 2.1.290 (`400 ... version 2.1.290 or newer is required`), so the
 script leaves Fable out for those releases too. Either way it prints a note,
@@ -141,7 +157,7 @@ Sessions on other providers keep their built-in tools.
   `web_search`.
 - **WebFetch** summarizes each page with Claude Code's small helper model.
   Without a Haiku model set, Claude Code uses the main model instead, and Opus
-  5.5 rejects that request (`"thinking.type.disabled" is not supported`).
+  5.5 and 5.6 reject that request (`"thinking.type.disabled" is not supported`).
   Takode sets `ANTHROPIC_DEFAULT_HAIKU_MODEL` to `claude-haiku-4-5` for the
   session, unless `ANTHROPIC_DEFAULT_HAIKU_MODEL` or
   `ANTHROPIC_SMALL_FAST_MODEL` is already set.
@@ -153,12 +169,13 @@ can use:
 
 ```bash
 printf 'Authorization: Bearer %s\n' "$(gh auth token)" |
-  curl -sS -H @- https://api.githubcopilot.com/models |
+  curl -sS -H @- -H 'Copilot-Integration-Id: copilot-developer-cli' https://api.githubcopilot.com/models |
   jq -r '.data[] | select(.id | startswith("claude")) | "\(.id)  \(.policy.state // "-")"'
 ```
 
 The token goes to `curl` as a header through standard input, so it doesn't
-show up in your shell history or process list. Models whose state isn't
+show up in your shell history or process list. Without the
+`Copilot-Integration-Id` header, Copilot lists only a few older GPT models. Models whose state isn't
 `enabled` must be enabled in your Copilot settings before they work.
 
 If a model's ID changes, update the matching entry in

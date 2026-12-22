@@ -15,8 +15,11 @@ afterEach(async () => {
 });
 
 /** Copilot model-list responses the fake `curl` can return; `null` makes the request fail. */
-const MODELS_WITH_FABLE = '{"data":[{"id":"claude-opus-5.5"},{"id":"claude-fable-5.2"},{"id":"claude-sonnet-5.5"}]}';
-const MODELS_WITHOUT_FABLE = '{"data":[{"id":"claude-opus-5.5"},{"id":"claude-sonnet-5.5"}]}';
+const MODELS_WITH_FABLE =
+  '{"data":[{"id":"claude-opus-5.6"},{"id":"claude-opus-5.5"},{"id":"claude-fable-5.2"},{"id":"claude-sonnet-5.5"}]}';
+const MODELS_WITHOUT_FABLE = '{"data":[{"id":"claude-opus-5.6"},{"id":"claude-opus-5.5"},{"id":"claude-sonnet-5.5"}]}';
+const MODELS_WITHOUT_NEWEST_OPUS =
+  '{"data":[{"id":"claude-opus-5.5"},{"id":"claude-fable-5.2"},{"id":"claude-sonnet-5.5"}]}';
 
 /**
  * Builds an isolated HOME plus fake `claude`, `gh` and `curl` binaries so the
@@ -139,12 +142,13 @@ describe("setup-claude-copilot.sh", () => {
     expect(curlLog.split("\n").filter((line) => line.startsWith("arg:"))).not.toContainEqual(
       expect.stringContaining(FAKE_TOKEN),
     );
+    // Without this header Copilot lists only legacy GPT models, so every check would fail.
+    expect(curlLog).toContain("arg:Copilot-Integration-Id: copilot-developer-cli");
 
-    // Not served, the list can't be read, or this Claude Code is too old for it:
-    // everything else matches the template, minus Fable.
+    // Not served, or this Claude Code is too old for it: everything else matches
+    // the template, minus Fable. (An unreadable list is covered with Opus below.)
     for (const [copilotModels, claudeVersion, note] of [
       [MODELS_WITHOUT_FABLE, "2.1.290", `doesn't offer ${fableModel}`],
-      [null, "2.1.290", "could not read Copilot's model list"],
       [MODELS_WITH_FABLE, "2.1.289", "only to Claude Code 2.1.290 or newer"],
     ] as const) {
       const fixture = await makeFixture({ copilotModels, claudeVersion });
@@ -156,6 +160,46 @@ describe("setup-claude-copilot.sh", () => {
         ...template,
         apiKeyHelper: `${fixture.bin}/gh auth token`,
         availableModels: template.availableModels.filter((alias: string) => alias !== "fable"),
+      });
+    }
+  });
+
+  it("keeps the older Opus as the default when the account's Copilot doesn't offer the newest one", async () => {
+    // A default model the account can't use would fail every request of every
+    // session that doesn't pick a model, so the older Opus takes its place and
+    // the menu's extra row for it goes away.
+    const template = JSON.parse(await readFile(TEMPLATE, "utf8"));
+    const newestOpus = template.env.ANTHROPIC_DEFAULT_OPUS_MODEL;
+    const olderOpus = template.modelPicker.options[0].model;
+    expect(template.model).toBe(newestOpus);
+    expect(olderOpus).not.toBe(newestOpus);
+
+    const served = await makeFixture();
+    expect(served.run().stdout).toContain("Opus 5.6 (default), Opus 5.5,");
+
+    for (const [copilotModels, note] of [
+      [MODELS_WITHOUT_NEWEST_OPUS, `doesn't offer ${newestOpus} yet`],
+      // An unreadable list is treated as offering neither, so Fable is left out too.
+      [null, "could not read Copilot's model list, so Fable is left out"],
+    ] as const) {
+      const fixture = await makeFixture({ copilotModels });
+      const result = fixture.run();
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stdout).toContain(note);
+      expect(result.stdout).toContain(
+        copilotModels === null ? "so Opus 5.5 stays the default" : "with Opus 5.5 (default), Fable 5.2,",
+      );
+      const { modelPicker: _row, ...rest } = template;
+      const installed = JSON.parse(await readFile(fixture.settings, "utf8"));
+      expect(installed).toEqual({
+        ...rest,
+        model: olderOpus,
+        apiKeyHelper: `${fixture.bin}/gh auth token`,
+        env: { ...template.env, ANTHROPIC_DEFAULT_OPUS_MODEL: olderOpus },
+        availableModels:
+          copilotModels === null
+            ? template.availableModels.filter((alias: string) => alias !== "fable")
+            : template.availableModels,
       });
     }
   });

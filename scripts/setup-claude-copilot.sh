@@ -13,7 +13,8 @@
 # Prerequisites:
 #   - Claude Code (`claude`) on PATH, version MIN_CLAUDE_VERSION or newer
 #   - GitHub CLI (`gh`) on PATH and signed in to an account with Copilot access
-#   - curl, to check whether that account's Copilot offers Fable (gated access)
+#   - curl, to check whether that account's Copilot offers Opus 5.6 and Fable
+#     (gated access)
 #
 # Safe to rerun: an existing file that would change is first copied to
 # <file>.bak-<timestamp>. Nothing else is modified, and the GitHub token is
@@ -90,19 +91,41 @@ version_at_least "$claude_version" "$MIN_CLAUDE_VERSION" ||
 
 "$gh_bin" auth token >/dev/null 2>&1 || fail "GitHub CLI is not signed in. Run: gh auth login"
 
-# Copilot offers Fable only to accounts granted gated access, and only to recent
-# Claude Code releases. List it only when both hold, so the model menu never
-# offers a model whose every request fails. The token goes to curl through
-# standard input, never on a command line.
+# Ask Copilot which models this account can use, so the model menu never
+# offers a model whose every request fails. Copilot lists its Claude models only
+# to clients that name themselves; without Copilot-Integration-Id it returns a
+# short legacy list. The token goes to curl through standard input, never on a
+# command line.
+opus_model="$(sed -n 's/.*"ANTHROPIC_DEFAULT_OPUS_MODEL": "\([^"]*\)".*/\1/p' "$TEMPLATE")"
+older_opus_model="$(sed -n 's/.*"modelPicker".*"model": "\([^"]*\)".*/\1/p' "$TEMPLATE")"
 fable_model="$(sed -n 's/.*"ANTHROPIC_DEFAULT_FABLE_MODEL": "\([^"]*\)".*/\1/p' "$TEMPLATE")"
 copilot_models="$("$gh_bin" auth token | sed 's/^/Authorization: Bearer /' |
-  curl -fsS --max-time 30 -H @- https://api.githubcopilot.com/models 2>/dev/null)" || copilot_models=""
+  curl -fsS --max-time 30 -H @- -H 'Copilot-Integration-Id: copilot-developer-cli' \
+    https://api.githubcopilot.com/models 2>/dev/null)" || copilot_models=""
+
+# The newest Opus is the default, with the one before it also in the menu. An
+# account whose Copilot doesn't offer the newest one yet keeps the older one as
+# its only Opus.
+opus_filter=""
+opus_models="Opus 5.6 (default), Opus 5.5"
+if [[ "$copilot_models" != *"\"id\":\"$opus_model\""* ]]; then
+  opus_filter="s/\"$opus_model\"/\"$older_opus_model\"/; /\"modelPicker\"/d"
+  opus_models="Opus 5.5 (default)"
+  if [[ -z "$copilot_models" ]]; then
+    echo "note: could not read Copilot's model list, so Opus 5.5 stays the default. Rerun this script to check again."
+  else
+    echo "note: your Copilot account doesn't offer $opus_model yet, so Opus 5.5 stays the default. Rerun this script once it does."
+  fi
+fi
+
+# Copilot offers Fable only to accounts granted gated access, and only to recent
+# Claude Code releases. List it only when both hold.
 fable_filter=""
-models="Opus 5.5 (default), Fable 5.2, Sonnet 5.5 and Haiku 4.5"
+models="$opus_models, Fable 5.2, Sonnet 5.5 and Haiku 4.5"
 if [[ "$copilot_models" != *"\"id\":\"$fable_model\""* ]] ||
   ! version_at_least "$claude_version" "$MIN_FABLE_CLAUDE_VERSION"; then
   fable_filter='s/"fable", //'
-  models="Opus 5.5 (default), Sonnet 5.5 and Haiku 4.5"
+  models="$opus_models, Sonnet 5.5 and Haiku 4.5"
   if [[ "$copilot_models" == *"\"id\":\"$fable_model\""* ]]; then
     echo "note: Copilot serves $fable_model only to Claude Code $MIN_FABLE_CLAUDE_VERSION or newer, so Fable is left out. Update Claude Code (claude update), then rerun this script."
   elif [[ -z "$copilot_models" ]]; then
@@ -116,7 +139,7 @@ mkdir -p "$INSTALL_DIR"
 chmod 700 "$INSTALL_DIR"
 
 # Use the absolute gh path: Takode may start Claude with a narrower PATH.
-sed -e "s|\"gh auth token\"|\"$gh_bin auth token\"|" -e "$fable_filter" "$TEMPLATE" >"$SETTINGS.new"
+sed -e "s|\"gh auth token\"|\"$gh_bin auth token\"|" -e "$opus_filter" -e "$fable_filter" "$TEMPLATE" >"$SETTINGS.new"
 install_file "$SETTINGS.new" "$SETTINGS" 600
 
 cat >"$LAUNCHER.new" <<EOF
