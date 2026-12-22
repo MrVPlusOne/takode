@@ -1178,6 +1178,21 @@ describe("Takode server-authoritative auth", () => {
     expect(launcher.unherdSession).toHaveBeenCalledWith("orch-1", "worker-1");
   });
 
+  it("never herds the assistant, which works for every leader", async () => {
+    setupTakodeSessions();
+    const known = launcher.getSession.getMockImplementation()!;
+    launcher.getSession.mockImplementation((id: string) =>
+      id === "worker-1" ? { ...known(id), assistant: true } : known(id),
+    );
+    const res = await app.request("/api/sessions/orch-1/herd", {
+      method: "POST",
+      headers: authHeaders("orch-1", "tok-1"),
+      body: JSON.stringify({ workerIds: ["worker-1"], force: true }),
+    });
+    expect(res.status).toBe(409);
+    expect(launcher.herdSessions).not.toHaveBeenCalled();
+  });
+
   it("passes force through herd requests and returns reassignment details", async () => {
     // Takode herd should return a stable response shape and preserve the
     // explicit force signal instead of silently upgrading ordinary herd requests.

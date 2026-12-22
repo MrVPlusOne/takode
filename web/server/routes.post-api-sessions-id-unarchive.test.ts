@@ -546,6 +546,21 @@ describe("POST /api/sessions/:id/unarchive", () => {
     );
   });
 
+  it("leaves an earlier assistant's conversation archived", async () => {
+    // Takode runs one assistant; a second one beside it would look like the real one and do nothing.
+    launcher.getSession.mockReturnValue({
+      sessionId: "s1",
+      state: "exited",
+      cwd: "/test",
+      assistant: true,
+    });
+    const res = await app.request("/api/sessions/s1/unarchive", {
+      method: "POST",
+    });
+    expect(res.status).toBe(409);
+    expect(launcher.setArchived).not.toHaveBeenCalled();
+  });
+
   it("loads the history of a session restored with search data only before relaunching it", async () => {
     // Regression: unarchiving an archived session nobody had opened since a restart relaunched it on the empty
     // history placeholder, so its new turns could not be saved.

@@ -2,8 +2,10 @@ import { useState } from "react";
 import { api } from "../api.js";
 import { useStore } from "../store.js";
 import { writeClipboardText } from "../utils/copy-utils.js";
+import { navigateToSession } from "../utils/routing.js";
 import { resolveSessionNavigation } from "../utils/session-navigation-resolver.js";
 import type { useSessionActions } from "../hooks/useSessionActions.js";
+import { AssistantMenu } from "./AssistantMenu.js";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu.js";
 import { ConfigureSessionModal } from "./ConfigureSessionModal.js";
 import { buildMoveToSubmenu } from "./SidebarContextMenu.js";
@@ -44,6 +46,19 @@ export function SessionContextMenu({
           const bridge = contextMenuBridge;
           const sessionInfo = resolveSessionNavigation(useStore.getState(), contextMenu.sessionId)?.sidebarItem;
           if (!sdk && !bridge) return null;
+          if (sdk?.assistant && !sdk.archived) {
+            return (
+              <AssistantMenu
+                sessionId={contextMenu.sessionId}
+                x={contextMenu.x}
+                y={contextMenu.y}
+                onClose={onClose}
+                {...(currentSessionId !== contextMenu.sessionId
+                  ? { onOpen: () => navigateToSession(contextMenu.sessionId) }
+                  : {})}
+              />
+            );
+          }
           const cliId = sdk?.cliSessionId || "";
           const isArchived = sdk?.archived === true;
           const isExited = sdk?.state === "exited";
@@ -175,21 +190,26 @@ export function SessionContextMenu({
                   },
                 ]
               : []),
-            isArchived
-              ? {
-                  label: "Unarchive",
-                  onClick: () => {
-                    const syntheticEvent = { stopPropagation: () => {} } as React.MouseEvent;
-                    void actions.handleUnarchiveSession(syntheticEvent, contextMenu.sessionId);
-                  },
-                }
-              : {
-                  label: "Archive",
-                  onClick: () => {
-                    const syntheticEvent = { stopPropagation: () => {} } as React.MouseEvent;
-                    actions.handleArchiveSession(syntheticEvent, contextMenu.sessionId);
-                  },
-                },
+            // An earlier assistant's conversation stays archived: Takode runs one assistant.
+            ...(isArchived && sdk?.assistant
+              ? []
+              : [
+                  isArchived
+                    ? {
+                        label: "Unarchive",
+                        onClick: () => {
+                          const syntheticEvent = { stopPropagation: () => {} } as React.MouseEvent;
+                          void actions.handleUnarchiveSession(syntheticEvent, contextMenu.sessionId);
+                        },
+                      }
+                    : {
+                        label: "Archive",
+                        onClick: () => {
+                          const syntheticEvent = { stopPropagation: () => {} } as React.MouseEvent;
+                          actions.handleArchiveSession(syntheticEvent, contextMenu.sessionId);
+                        },
+                      },
+                ]),
             // Archives the leader and all active herded workers in one action.
             ...(herdedWorkers.length > 0
               ? [

@@ -39,6 +39,7 @@ describe("startAssistant", () => {
       listSessions: () => [...sessions.values()],
     } as unknown as CliLauncher;
     const wsBridge = {
+      broadcastGlobal: vi.fn(),
       getSession: (id: string) => (id === "leader" ? { id, messageHistory: [], state: {} } : undefined),
       injectUserMessage: () => "sent",
     } as unknown as WsBridge;
@@ -116,7 +117,7 @@ describe("assistantBackendFor", () => {
 });
 
 describe("retireScribes", () => {
-  it("archives every leader's Scribe still running, and nothing else", async () => {
+  it("archives every leader's Scribe still running and a stray assistant, and nothing else", async () => {
     const archived: string[] = [];
     setLibrarySessionArchiver(async (sessionId) => {
       archived.push(sessionId);
@@ -128,8 +129,10 @@ describe("retireScribes", () => {
       { sessionId: "old-scribe", scribeFor: "active-leader", archived: true },
       { sessionId: "worker", herdedBy: "active-leader" },
       { sessionId: "assistant-1", assistant: true },
+      // Left by a crash between starting the new assistant and retiring this one.
+      { sessionId: "assistant-0", assistant: true },
     ];
-    await retireScribes({ listSessions: () => sessions } as unknown as CliLauncher);
-    expect(archived).toEqual(["scribe-of-active", "scribe-of-deleted"]);
+    await retireScribes({ listSessions: () => sessions } as unknown as CliLauncher, "assistant-1");
+    expect(archived).toEqual(["scribe-of-active", "scribe-of-deleted", "assistant-0"]);
   });
 });

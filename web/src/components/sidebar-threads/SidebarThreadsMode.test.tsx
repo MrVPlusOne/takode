@@ -8,7 +8,7 @@
  * sank below threads already read, so they join the questions on top, as on each leader's Home.
  */
 import { useHomeLinesCache } from "../home/HomeExtras.js";
-import { cleanup, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 // Today's attention queue, and with the Assistant Order setting on, its assistant order.
 const queue = vi.hoisted(() => ({
@@ -53,7 +53,9 @@ vi.mock("../../utils/routing.js", async (importOriginal) => ({
 }));
 import type { LeaderThreadTabsProjectionTab } from "../../../shared/leader-thread-tabs-projection.js";
 import { useStore } from "../../store.js";
+import { resetRememberedFoldsForTest } from "../../utils/remembered-folds.js";
 import type { RecentSessionNode } from "../../utils/recent-sessions.js";
+import type { CommonSessionItemProps } from "../ArchivedSessionSection.js";
 import { LEADER_THREAD_TABS_PROJECTION } from "../../../shared/leader-thread-tabs-projection.js";
 import {
   createLeaderThreadTabsProjectionTab,
@@ -446,6 +448,62 @@ describe("SidebarThreadsMode in the assistant order", () => {
     // Other is one list: no line between what was put aside and the threads nothing waits in
     // (Dec 22: the user saw no reason for it). Only the order without sections has a line.
     expect(within(list).queryByTestId("threads-mode-pinned-end")).toBeNull();
+  });
+
+  // The user (Dec 22) wants the assistant under Leaders here, always last. Folded, or scrolled out of
+  // the group's view, its row can't say the list isn't being kept up, so the group's header does.
+  it("keeps the assistant last under Leaders, and its trouble on the header while the row can't be seen", () => {
+    let report: (ratio: number) => void = () => {};
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(callback: (entries: Array<{ intersectionRatio: number }>) => void) {
+          report = (ratio) => callback([{ intersectionRatio: ratio }]);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const before = useStore.getState();
+    useStore.setState({
+      sdkSessions: [{ sessionId: "assistant-1", assistant: true, archived: false, createdAt: 1, state: "connected" }],
+      assistantStatus: { paused: true },
+    } as unknown as Partial<ReturnType<typeof useStore.getState>>);
+    try {
+      const onSelect = vi.fn();
+      render(
+        <SidebarThreadsMode
+          data={{ leaders: LEADERS, others: [] }}
+          currentSessionId={null}
+          onOpened={() => {}}
+          otherSessions={() => null}
+          sessionRowProps={{ onSelect } as unknown as CommonSessionItemProps}
+        />,
+      );
+      const place = screen.getByTestId("assistant-place");
+      expect(screen.getByTestId("threads-mode-leaders").lastElementChild).toBe(place);
+      expect(place.textContent).toContain("Paused");
+      expect(screen.queryByTestId("leaders-assistant-trouble")).toBeNull();
+      fireEvent.click(place);
+      expect(onSelect).toHaveBeenCalledWith("assistant-1");
+      act(() => report(0));
+      expect(screen.getByTestId("leaders-assistant-trouble").textContent).toContain("Assistant paused");
+      act(() => report(1));
+      expect(screen.queryByTestId("leaders-assistant-trouble")).toBeNull();
+      const header = screen
+        .getAllByTestId("stacked-pane-header")
+        .find((item) => item.textContent?.startsWith("Leaders"))!;
+      fireEvent.click(header);
+      expect(screen.queryByTestId("assistant-place")).toBeNull();
+      expect(header.textContent).toContain("Assistant paused");
+      act(() => useStore.setState({ assistantStatus: { paused: false } }));
+      expect(screen.queryByTestId("leaders-assistant-trouble")).toBeNull();
+    } finally {
+      resetRememberedFoldsForTest();
+      localStorage.removeItem("cc-folds");
+      vi.unstubAllGlobals();
+      useStore.setState({ sdkSessions: before.sdkSessions, assistantStatus: before.assistantStatus });
+    }
   });
 
   it("offers Not now first in a waiting thread's menu", () => {

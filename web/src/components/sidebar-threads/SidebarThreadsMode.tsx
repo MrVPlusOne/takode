@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { ThreadSummary } from "../../../shared/leader-threads.js";
 import type { LeaderThreadTabsProjectionTab } from "../../../shared/leader-thread-tabs-projection.js";
@@ -35,6 +35,7 @@ import { SessionArchiveConfirmation } from "../SessionArchiveConfirmation.js";
 import { LeaderProfilePortraitImage } from "../LeaderProfilePortraitButton.js";
 import { listedSpaces, useAnchoredPopover } from "../RecentSessionList.js";
 import { StatusCountDots } from "../SessionItem.js";
+import { AssistantPlace, AssistantTroubleMeta } from "../AssistantPlace.js";
 import { StackedPanes } from "../StackedPanes.js";
 import type { ThreadGroupId } from "../ThreadTabGroups.js";
 import { orderThreads } from "../../utils/thread-list-order.js";
@@ -420,7 +421,10 @@ export function SidebarThreadsMode({
   const routeThread = useRouteThread();
   const desktop = useDesktopShellLayout();
   // Folded, the group's header still says what waits there, as the attention count would.
-  const threadsFolded = useRememberedFolds().isFolded("stack:sidebar-threads:threads");
+  const folds = useRememberedFolds();
+  const threadsFolded = folds.isFolded("stack:sidebar-threads:threads");
+  const leadersFolded = folds.isFolded("stack:sidebar-threads:leaders", !desktop);
+  const [assistantInView, setAssistantInView] = useState(true);
   const open = (leaderId: string, event: MouseEvent) => {
     // Main named outright: a bare leader address restores the thread viewed last, not Home.
     const plain = () =>
@@ -445,6 +449,15 @@ export function SidebarThreadsMode({
           sessionRowProps={sessionRowProps}
         />
       ))}
+      {/* Always last, whatever the leaders' order (Jiayi, Dec 22). */}
+      {sessionRowProps && (
+        <AssistantPlace
+          amongLeaders
+          current={currentSessionId}
+          onOpen={sessionRowProps.onSelect}
+          onInView={setAssistantInView}
+        />
+      )}
     </div>
   );
   return (
@@ -468,7 +481,14 @@ export function SidebarThreadsMode({
         },
         // On the phone the leaders and other sessions start folded, so the threads get the height;
         // the user opens Leaders here to see every leader (Jiayi, Dec 20).
-        { id: "leaders", title: "Leaders", defaultWeight: 1, foldedByDefault: !desktop, children: leaderRows },
+        {
+          id: "leaders",
+          title: "Leaders",
+          defaultWeight: 1,
+          ...(leadersFolded || !assistantInView ? { meta: <AssistantTroubleMeta /> } : {}),
+          foldedByDefault: !desktop,
+          children: leaderRows,
+        },
         {
           id: "sessions",
           title: "Other sessions",

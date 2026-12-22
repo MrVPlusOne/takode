@@ -63,6 +63,8 @@ async function setup() {
     isRunning: () => false,
     relaunch: async () => {},
     notifyLeader: () => {},
+    isHeld: () => false,
+    release: async () => {},
     broadcastChanged: () => {},
     assistantOrder: () => true,
   });

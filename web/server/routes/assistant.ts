@@ -28,6 +28,15 @@ export function setAssistantService(service: AssistantService | null): void {
   activeService = service;
 }
 
+/**
+ * Why a session can't be archived or deleted when it is the assistant; undefined for any other. There
+ * is always one, so nothing but the assistant service retires it.
+ */
+export function assistantKeptReason(sessionId: string): string | undefined {
+  if (!activeService || activeService.activity().sessionId !== sessionId) return undefined;
+  return "Takode always keeps one assistant, so it can't be archived or deleted. Pause its updates, or start it fresh with a new conversation, from its menu in the sessions panel.";
+}
+
 class AssistantRouteError extends Error {
   constructor(
     message: string,
@@ -93,7 +102,8 @@ export function createAssistantRoutes(ctx: RouteContext, service: () => Assistan
   api.get("/assistant/status", (c) =>
     run(c, (svc) => ({
       activity: svc.activity(),
-      paused: svc.store.isPaused(),
+      paused: svc.isPaused(),
+      status: svc.status(),
       instructions: svc.store.instructions()?.text ?? "",
       leaderInstructions: svc.store.allLeaderInstructions().map(({ leaderId, text }) => ({
         leaderNum: ctx.launcher.getSessionNum?.(leaderId) ?? null,
@@ -130,11 +140,13 @@ export function createAssistantRoutes(ctx: RouteContext, service: () => Assistan
   api.post("/assistant/pause", (c) =>
     run(c, async (svc) => {
       const body = await c.req.json().catch(() => ({}));
-      svc.store.setPaused(body.paused === true);
-      if (body.paused !== true) svc.resumed();
-      return { paused: svc.store.isPaused() };
+      await svc.setPaused(body.paused === true);
+      return { paused: svc.isPaused() };
     }),
   );
+
+  /** Replaces its conversation with a new one; everything it keeps stays (`AssistantService.startFresh`). */
+  api.post("/assistant/start-fresh", (c) => run(c, async (svc) => ({ sessionId: (await svc.startFresh()) ?? null })));
 
   /** Names a thread the user started (`{ thread, name }`); a name the user gave it stays. */
   api.post("/assistant/name", (c) =>

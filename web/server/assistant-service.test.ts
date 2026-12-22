@@ -438,7 +438,7 @@ describe("assistant service", () => {
       }
     }
     store.setPaused(false);
-    service.resumed();
+    await service.setPaused(false);
     await vi.advanceTimersByTimeAsync(0);
     const first = injected.at(-1)!.text;
     expect(first).toContain("R20.4");
@@ -590,6 +590,94 @@ describe("assistant service", () => {
     stopped.add("assistant-1");
     await service.restart();
     expect(relaunched).toHaveLength(2);
+  });
+
+  it("starts fresh in a new session that has the instructions from its start and gets the unfinished message again", async () => {
+    // Only the conversation is replaced. The new session starts with the user's saved instructions, so
+    // no message repeats them; it does get what the old one had been sent and not finished, or that
+    // news would never be labelled.
+    const { service, injected, store, created, archived } = await setup();
+    store.setInstructions("Keep my list short.");
+    service.resultArrived({
+      leaderId: "leader",
+      threadKey: "q-1",
+      kind: "answer",
+      text: "T7 is live.",
+    });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(injected).toHaveLength(1);
+    expect(await service.startFresh()).toBe("assistant-2");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(archived).toEqual(["assistant-1"]);
+    expect(created).toEqual(["assistant-1", "assistant-2"]);
+    expect(injected).toHaveLength(2);
+    expect(injected[1]).toMatchObject({
+      sessionId: "assistant-2",
+      text: expect.stringContaining("T7 is live."),
+    });
+    expect(store.instructionsSent()).toBe(true);
+    expect(injected[1]!.text).not.toContain("Keep my list short.");
+    // The turn that archiving ended belongs to no assistant any more, so it isn't a failure.
+    await service.turnEnded("assistant-1", { unfinished: true });
+    expect(service.status()).toEqual({ paused: false });
+  });
+
+  it("starts fresh while failing or paused, and keeps the old session when it can't be archived", async () => {
+    // A failing assistant is the main reason to start fresh, so its waiting retry must not hold the new one.
+    const { service, injected, created, archiveFailure, store } = await setup();
+    service.resultArrived({
+      leaderId: "leader",
+      threadKey: "q-1",
+      kind: "answer",
+      text: "T7 is live.",
+    });
+    await vi.advanceTimersByTimeAsync(30_000);
+    await service.turnEnded("assistant-1", { unfinished: true });
+    expect(service.status()).toEqual({
+      paused: false,
+      failing: { retryAt: Date.now() + 30_000, started: true },
+    });
+    // Instructions the old session hasn't heard yet are still owed to it when it stays.
+    store.setInstructions("Keep my list short.");
+    archiveFailure.error = new Error("still running");
+    await expect(service.startFresh()).rejects.toThrow("still running");
+    expect(store.sessionId()).toBe("assistant-1");
+    expect(store.instructionsSent()).toBe(false);
+    archiveFailure.error = undefined;
+    await service.setPaused(true);
+    await service.startFresh();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(created).toHaveLength(2);
+    expect(service.status()).toEqual({ paused: true });
+    expect(injected).toHaveLength(1);
+    await service.setPaused(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(injected.at(-1)).toMatchObject({
+      sessionId: "assistant-2",
+      text: expect.stringContaining("T7 is live."),
+    });
+  });
+
+  it("says it isn't started when starting it is what fails, and counts a pause of its session as paused", async () => {
+    // Either pause stops its updates, so its place says Paused for both and Resume ends both.
+    const { service, startFailure, held } = await setup();
+    startFailure.error = new Error("not signed in");
+    service.resultArrived({
+      leaderId: "leader",
+      threadKey: "q-1",
+      kind: "answer",
+      text: "T7 is live.",
+    });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(service.status().failing).toMatchObject({ started: false });
+    startFailure.error = undefined;
+    await vi.advanceTimersByTimeAsync(30_000);
+    await service.turnEnded("assistant-1");
+    held.add("assistant-1");
+    expect(service.status()).toEqual({ paused: true });
+    await service.setPaused(false);
+    expect(held.size).toBe(0);
+    expect(service.status()).toEqual({ paused: false });
   });
 
   it("ignores turn ends of other sessions", async () => {

@@ -2,7 +2,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useStore } from "../store.js";
 import type { SdkSessionInfo } from "../types.js";
-import { requestUserContentFocus, type UserContentStatus } from "../user-content.js";
+import { USER_CONTENT_SECTION_ID, type UserContentStatus } from "../user-content.js";
+import { requestSettingsFocus } from "../utils/settings-focus.js";
 import { SettingsUserContentSection } from "./SettingsUserContentSection.js";
 
 /** A fake of GET /api/hosts and the user content routes, in the shapes the server answers with. */
@@ -97,7 +98,7 @@ describe("SettingsUserContentSection", () => {
     const scrollIntoView = vi.fn();
     Element.prototype.scrollIntoView = scrollIntoView;
     serve({ store, storeExists: false, storeEmpty: true, machines: [] });
-    requestUserContentFocus();
+    requestSettingsFocus(USER_CONTENT_SECTION_ID);
     render(<SettingsUserContentSection />);
 
     await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());

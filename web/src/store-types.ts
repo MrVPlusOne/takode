@@ -244,6 +244,8 @@ export interface AppState {
    * server's settings and kept current by its broadcasts. Off until known.
    */
   assistantOrderEnabled: boolean;
+  /** Whether the assistant is paused or failing (`AssistantPlace`); undefined until the server says. */
+  assistantStatus?: import("../shared/assistant-status.js").AssistantStatus;
   /** Painted landscape behind the conversation, or Off; loaded from the server's settings. */
   scenicBackground: import("../shared/scenic-background.js").ScenicBackground;
   /** Saves the choice on the server, which keeps one background for every browser. */

@@ -17,6 +17,7 @@ import { PlaygroundLongCodeBlockSection } from "./PlaygroundLongCodeBlockSection
 import { PlaygroundVisualBlocksSection } from "./PlaygroundVisualBlocksSection.js";
 import { PlaygroundArtifactLibrarySection } from "./PlaygroundArtifactLibrarySection.js";
 import { PlaygroundSessionAttentionStates } from "./PlaygroundSessionAttentionStates.js";
+import { PlaygroundAssistantPlace } from "./PlaygroundAssistantPlace.js";
 import { PlaygroundWaitingWorkers } from "./PlaygroundWaitingWorkers.js";
 import { PlaygroundFileLinkSection } from "./PlaygroundFileLinkSection.js";
 import { PlaygroundPendingImagePreviews } from "./PlaygroundPendingImagePreviews.js";
@@ -1763,6 +1764,8 @@ export function PlaygroundOverviewSections() {
       <PlaygroundSessionAttentionStates />
 
       <PlaygroundWaitingWorkers />
+
+      <PlaygroundAssistantPlace />
 
       <Section
         title="Session List Herd Groups"

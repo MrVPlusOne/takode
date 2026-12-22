@@ -16,6 +16,7 @@ import {
 } from "./assistant-service.js";
 import { AssistantStore } from "./assistant-store.js";
 import { setAssistantHooks } from "./assistant-registry.js";
+import { getPauseState } from "./session-pause.js";
 import { getSettings, type AssistantBackendSetting } from "./settings-manager.js";
 import type { TopicService } from "./topic-service.js";
 import { ASSISTANT_MESSAGE_SOURCE } from "../shared/assistant-source.js";
@@ -99,7 +100,13 @@ export async function startAssistant(input: {
     notifyLeader: (leaderId, text) => {
       wsBridge.injectUserMessage(leaderId, text, { ...ASSISTANT_MESSAGE_SOURCE });
     },
-    broadcastChanged: () => {},
+    isHeld: (sessionId) => !!getPauseState(wsBridge.getSession(sessionId)),
+    release: (sessionId) => wsBridge.unpauseSession(sessionId),
+    broadcastChanged: () =>
+      wsBridge.broadcastGlobal({
+        type: "assistant_status",
+        status: service.status(),
+      }),
     assistantOrder: () => getSettings().assistantOrderEnabled === true,
   });
   setAssistantHooks({
@@ -151,13 +158,16 @@ function assistantBackendOf(backendType: string | undefined): AssistantBackend |
 
 /**
  * Archives the leaders' Scribes still running: the assistant replaced them (Dec 2026). Their
- * conversations stay in the archive; what they left for the Threads list was carried over.
+ * conversations stay in the archive; what they left for the Threads list was carried over. So does
+ * an assistant session other than the current one (`assistantId`), left by a crash while it was being
+ * replaced: the sessions panel shows only one assistant.
  */
-export async function retireScribes(launcher: CliLauncher): Promise<void> {
+export async function retireScribes(launcher: CliLauncher, assistantId?: string): Promise<void> {
   for (const session of launcher.listSessions()) {
-    if (!session.scribeFor || session.archived) continue;
+    const stray = session.assistant && session.sessionId !== assistantId;
+    if ((!session.scribeFor && !stray) || session.archived) continue;
     await archiveLibrarySession(session.sessionId).catch((error) =>
-      console.error(`[assistant] Could not archive the retired Scribe ${session.sessionId}:`, error),
+      console.error(`[assistant] Could not archive the retired session ${session.sessionId}:`, error),
     );
   }
 }

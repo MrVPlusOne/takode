@@ -26,6 +26,7 @@ import { ThreadsCountButton } from "./AttentionCount.js";
 import { SessionItem } from "./SessionItem.js";
 import { ArchivedSessionSection, type CommonSessionItemProps } from "./ArchivedSessionSection.js";
 import { useStableCallbacks } from "../hooks/useStableCallbacks.js";
+import { AssistantPlace, useAssistantStatusUpdates } from "./AssistantPlace.js";
 import { SessionContextMenu } from "./SessionContextMenu.js";
 import { useSessionActions } from "../hooks/useSessionActions.js";
 import { SessionHoverCard } from "./SessionHoverCard.js";
@@ -118,6 +119,7 @@ export function Sidebar({
   const isQuestmasterPage = secondaryPage === "questmaster";
   const isMemoryPage = secondaryPage === "memory";
   const isDesktopLayout = useDesktopShellLayout();
+  useAssistantStatusUpdates();
   const shortcutPlatform = typeof navigator === "undefined" ? undefined : navigator.platform;
 
   const refreshTreeGroups = useCallback(async () => {
@@ -660,6 +662,8 @@ export function Sidebar({
       </div>
 
       <div className="px-3 py-2 border-t border-cc-border space-y-1.5">
+        {/* The Threads view keeps it under its leaders instead. */}
+        {!threadsView && <AssistantPlace current={currentSessionId} onOpen={handleSelectSession} />}
         <SidebarUsageBar />
         <div className="flex items-center justify-around">
           <button

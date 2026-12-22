@@ -1658,7 +1658,7 @@ const websocketHandlers: WebSocketHandler<SocketData> = {
 // Archive the leaders' retired Scribes now that sessions can be archived, and (with the assistant
 // order on) have the assistant label what waits on the user, since which items it was asked about
 // is not kept across restarts.
-void retireScribes(launcher)
+void retireScribes(launcher, assistant.store.sessionId())
   .then(() => assistant.labelBacklog())
   .catch((error) => console.error("[assistant] Startup work failed:", error));
 void archiveRetiredSideChats(launcher);

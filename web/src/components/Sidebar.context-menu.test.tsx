@@ -299,26 +299,23 @@ describe("Sidebar session context menu", () => {
     expect(mockWriteClipboardText).toHaveBeenCalledWith("#1147");
   });
 
-  it("offers no Rename for the assistant, which keeps its role name", () => {
+  it("keeps the assistant out of the sessions, in its own place with its own menu", async () => {
+    // It used to be a card among the sessions, with a session's Archive, Delete and Herd.
     mockState = createMockState({
-      sessions: new Map([
-        ["s1", makeSession("s1")],
-        ["s2", makeSession("s2", { model: "other-model" })],
-      ]),
-      sdkSessions: [makeSdkSession("s1", { assistant: true }), makeSdkSession("s2", { model: "other-model" })],
+      sessions: new Map([["s2", makeSession("s2", { model: "other-model" })]]),
+      sdkSessions: [
+        makeSdkSession("s1", { assistant: true, name: "Assistant" }),
+        makeSdkSession("s2", { model: "other-model" }),
+      ],
     });
 
     render(<Sidebar />);
-    fireEvent.contextMenu(screen.getByText("claude-sonnet-4-5-20250929").closest("button")!, {
-      clientX: 100,
-      clientY: 120,
-    });
-    expect(screen.getByText("Copy Session ID")).toBeInTheDocument();
-    expect(screen.queryByText("Rename")).not.toBeInTheDocument();
-
-    // Ordinary sessions keep it.
-    fireEvent.contextMenu(screen.getByText("other-model").closest("button")!, { clientX: 100, clientY: 160 });
-    expect(screen.getByText("Rename")).toBeInTheDocument();
+    const place = screen.getByTestId("assistant-place");
+    expect(screen.getAllByText("Assistant")).toHaveLength(1);
+    expect(screen.getByTestId("sidebar-session-scroller")).not.toContainElement(place);
+    fireEvent.contextMenu(place, { clientX: 100, clientY: 120 });
+    const items = [...document.querySelectorAll("[data-context-menu] button")].map((item) => item.textContent);
+    expect(items).toEqual(["Open conversation", "Pause updates", "Start fresh", "Assistant settings"]);
   });
 
   it("opens Configure Session from the session context menu", async () => {

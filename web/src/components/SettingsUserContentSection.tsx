@@ -1,17 +1,9 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRemoteHosts } from "../remote-hosts.js";
 import { useStore } from "../store.js";
-import {
-  askSessionToSetUp,
-  takeUserContentFocusRequest,
-  USER_CONTENT_FOCUS_EVENT,
-  useUserContentStatus,
-  waitingCount,
-} from "../user-content.js";
+import { askSessionToSetUp, USER_CONTENT_SECTION_ID, useUserContentStatus, waitingCount } from "../user-content.js";
+import { settingsFocusClass, useSettingsFocus } from "../utils/settings-focus.js";
 import { SettingsSubsection } from "./settings-controls.js";
-
-/** Anchor the one-time notice scrolls to. */
-export const USER_CONTENT_SECTION_ID = "settings-user-content";
 
 /**
  * Entry point for the user's own instructions and skills, which Takode keeps
@@ -27,30 +19,7 @@ export function SettingsUserContentSection({ hidden = false }: { hidden?: boolea
   const [sent, setSent] = useState("");
   const [error, setError] = useState("");
   /** Highlighted briefly after the one-time notice brought the user here. */
-  const [focused, setFocused] = useState(false);
-  const loaded = status !== null;
-
-  // Scroll once the section has its content, so later layout changes on the page cannot move it out of view.
-  useEffect(() => {
-    if (!loaded) return;
-    let again: ReturnType<typeof setTimeout> | undefined;
-    let unhighlight: ReturnType<typeof setTimeout> | undefined;
-    const focus = () => {
-      if (!takeUserContentFocusRequest()) return;
-      const scroll = () => document.getElementById(USER_CONTENT_SECTION_ID)?.scrollIntoView({ block: "start" });
-      scroll();
-      setFocused(true);
-      again = setTimeout(scroll, 400);
-      unhighlight = setTimeout(() => setFocused(false), 4000);
-    };
-    focus();
-    window.addEventListener(USER_CONTENT_FOCUS_EVENT, focus);
-    return () => {
-      window.removeEventListener(USER_CONTENT_FOCUS_EVENT, focus);
-      clearTimeout(again);
-      clearTimeout(unhighlight);
-    };
-  }, [loaded]);
+  const focused = useSettingsFocus(USER_CONTENT_SECTION_ID, status !== null);
 
   const machineName = (hostId: string | null) =>
     hostId === null
@@ -73,10 +42,7 @@ export function SettingsUserContentSection({ hidden = false }: { hidden?: boolea
   }
 
   return (
-    <div
-      id={USER_CONTENT_SECTION_ID}
-      className={`scroll-mt-28 rounded-lg transition-shadow ${focused ? "ring-2 ring-cc-primary/60" : ""}`}
-    >
+    <div id={USER_CONTENT_SECTION_ID} className={settingsFocusClass(focused)}>
       <SettingsSubsection
         title="Your Instructions and Skills"
         description="Takode can keep your instructions and skills once on this server's machine and give every machine's ~/.claude/CLAUDE.md, ~/.codex/AGENTS.md and skill folders the same copy, and Antigravity sessions get the instructions with Takode's own. An agent sets it up or migrates your existing files: it checks every machine, explains what it finds and asks you before replacing anything."

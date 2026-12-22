@@ -1175,6 +1175,9 @@ export function createTakodeRoutes(ctx: RouteContext) {
         notFound.push(String(ref));
       }
     }
+    if (resolved.some((id) => launcher.getSession(id)?.assistant)) {
+      return c.json({ error: "The assistant works for every leader, so it joins no herd." }, 409);
+    }
     const result =
       body.force === true
         ? launcher.herdSessions(orchId, resolved, { force: true })

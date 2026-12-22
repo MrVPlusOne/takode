@@ -5,16 +5,20 @@ import { useId, useState, type FormEvent, type ReactNode } from "react";
  * cards; subsections keep related controls together inside them.
  */
 export function SettingsSubsection({
+  id,
   title,
   description,
   hidden = false,
+  className = "",
   as: Tag = "section",
   onSubmit,
   children,
 }: {
+  id?: string;
   title: string;
   description?: ReactNode;
   hidden?: boolean;
+  className?: string;
   as?: "section" | "form";
   onSubmit?: (e: FormEvent) => void;
   children: ReactNode;
@@ -22,8 +26,9 @@ export function SettingsSubsection({
   return (
     <Tag
       {...(Tag === "form" ? { onSubmit } : {})}
+      id={id}
       hidden={hidden}
-      className="space-y-3 border-t border-cc-border/70 pt-4 first:border-t-0 first:pt-0"
+      className={`space-y-3 border-t border-cc-border/70 pt-4 first:border-t-0 first:pt-0 ${className}`}
     >
       <div>
         <h3 className="text-sm font-semibold text-cc-fg">{title}</h3>

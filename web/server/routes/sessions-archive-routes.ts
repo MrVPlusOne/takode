@@ -2,6 +2,7 @@ import type { Hono } from "hono";
 import { setLibrarySessionArchiver } from "../library-session-creator.js";
 import { recreateWorktreeIfMissing } from "../migration.js";
 import { containerManager } from "../container-manager.js";
+import { assistantKeptReason } from "./assistant.js";
 import { getActorSessionId, getArchiveSource } from "./sessions-helpers.js";
 import { broadcastSessionArchived } from "./session-lifecycle-broadcast.js";
 import type { RouteContext } from "./context.js";
@@ -160,6 +161,8 @@ export function registerSessionsArchiveRoutes(api: Hono, deps: SessionsArchiveRo
   api.post("/sessions/:id/archive", async (c) => {
     const id = resolveId(c.req.param("id"));
     if (!id) return c.json({ error: "Session not found" }, 404);
+    const kept = assistantKeptReason(id);
+    if (kept) return c.json({ error: kept }, 409);
     await c.req.json().catch(() => ({}));
 
     const actorId = getActorSessionId(authenticateCompanionCallerOptional(c));
@@ -185,7 +188,7 @@ export function registerSessionsArchiveRoutes(api: Hono, deps: SessionsArchiveRo
     const actorId = getActorSessionId(authenticateCompanionCallerOptional(c));
 
     // Find all non-archived herded workers.
-    const workers = launcher.getHerdedSessions(id).filter((s) => !s.archived);
+    const workers = launcher.getHerdedSessions(id).filter((s) => !s.archived && !assistantKeptReason(s.sessionId));
     const results: Array<{ sessionId: string; ok: boolean; error?: string }> = [];
 
     // Archive workers first, then the leader (avoids herd events to a dead leader)
@@ -228,6 +231,14 @@ export function registerSessionsArchiveRoutes(api: Hono, deps: SessionsArchiveRo
     if (!id) return c.json({ error: "Session not found" }, 404);
     const info = launcher.getSession(id);
     if (!info) return c.json({ error: "Session not found" }, 404);
+    if (info.assistant) {
+      return c.json(
+        {
+          error: "This is an earlier assistant's conversation. Takode runs one assistant at a time.",
+        },
+        409,
+      );
+    }
     if (deps.isAuxiliaryCleanupPending?.(id)) {
       return c.json({ error: "Auxiliary worktree cleanup is still running" }, 409);
     }

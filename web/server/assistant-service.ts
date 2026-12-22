@@ -11,6 +11,7 @@ import { leaderMessageThreadKey } from "../shared/leader-thread-response-routing
 import { isActualHumanUserMessage } from "./user-message-classification.js";
 import { isRootAgentHistoryMessage } from "./root-agent-feed-message.js";
 import { formatAnnotatedMessage } from "../shared/conversation-annotations.js";
+import type { AssistantStatus } from "../shared/assistant-status.js";
 import type { ThreadSummary } from "../shared/leader-threads.js";
 import type { LeaderThreadStatus } from "../shared/thread-status-marker.js";
 import type { RideAlongNotes } from "./herd-event-dispatcher.js";
@@ -79,7 +80,7 @@ export interface AssistantServiceDeps {
   assistantBackend: () => { backend: AssistantBackend; chosen: boolean };
   /** The backend a session runs on. */
   backendOf: (sessionId: string) => AssistantBackend | undefined;
-  /** Archives an assistant session replaced by one on another backend. */
+  /** Archives an assistant session that is being replaced. */
   archive: (sessionId: string) => Promise<void>;
   isAlive: (sessionId: string) => boolean;
   /** Whether the assistant is working on a turn now. */
@@ -90,7 +91,11 @@ export interface AssistantServiceDeps {
   relaunch: (sessionId: string) => Promise<unknown>;
   /** Tells a leader something at once (a ride-along note that waited too long). */
   notifyLeader: (leaderId: string, text: string) => void;
-  /** Tells browsers the threads' names or lines changed. */
+  /** Whether the session's own pause holds what it is sent (Session Info's Pause sources). */
+  isHeld: (sessionId: string) => boolean;
+  /** Ends that pause and sends what it held. */
+  release: (sessionId: string) => Promise<unknown>;
+  /** Tells browsers the threads' names or lines, or the assistant's status, changed. */
   broadcastChanged: () => void;
   /** Whether the assistant order setting is on: the assistant then labels what waits on the user. */
   assistantOrder: () => boolean;
@@ -228,6 +233,8 @@ export class AssistantService {
   private failedAlone = new Set<string>();
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private restartWhenIdle = false;
+  /** The session `startFresh` replaced: the turn its archiving ends is not a failure. */
+  private retired: string | undefined;
   /** When the waiting changes are due to go, the first of them that waits for the next message, and the first result. */
   private dueAt: number | undefined;
   private firstLaterAt: number | undefined;
@@ -391,11 +398,6 @@ export class AssistantService {
     if (settled && this.threads.threadsToCheckForJoin(leaderId).length) this.schedule("later");
   }
 
-  /** The user resumed the assistant: it hears at once what changed meanwhile. */
-  resumed(): void {
-    void this.deliver();
-  }
-
   /**
    * The user's instructions changed. They are part of what the assistant starts with, so it restarts
    * (`restart`) and a later compaction can't bring the old ones back. It also hears the change at once,
@@ -405,6 +407,15 @@ export class AssistantService {
   async instructionsChanged(): Promise<void> {
     await this.restart();
     await this.deliver();
+  }
+
+  /** Pauses or resumes its updates; resumed, it gets what changed meanwhile. */
+  async setPaused(paused: boolean): Promise<void> {
+    this.store.setPaused(paused);
+    const sessionId = this.store.sessionId();
+    if (!paused && sessionId && this.deps.isHeld(sessionId)) await this.deps.release(sessionId);
+    this.deps.broadcastChanged();
+    if (!paused) void this.deliver();
   }
 
   // ─── Notes for leaders ────────────────────────────────────────────────────
@@ -573,7 +584,7 @@ export class AssistantService {
 
   private async deliverNow(): Promise<DeliveryResult> {
     if (!this.store.loaded) return "nothing";
-    if (this.store.isPaused()) return "paused";
+    if (this.isPaused()) return "paused";
     const current = this.store.sessionId();
     if (current && this.deps.isAlive(current) && this.isWorking(current)) return "busy";
     if (this.failing && this.failing.retryAt > this.now()) return "waiting";
@@ -798,7 +809,7 @@ export class AssistantService {
    * left, it gets one reminder. Then whatever changed meanwhile is sent.
    */
   async turnEnded(sessionId: string, outcome: AssistantTurnOutcome = { unfinished: false }): Promise<void> {
-    if (!this.isAssistant(sessionId)) return;
+    if (!this.isAssistant(sessionId) || sessionId === this.retired) return;
     // Before anything is sent to it again, so its next message reaches the restarted process.
     if (this.restartWhenIdle) {
       this.restartWhenIdle = false;
@@ -929,6 +940,47 @@ export class AssistantService {
   }
 
   /**
+   * Replaces the assistant's conversation with an empty one: the old session is archived, and the
+   * new one starts at once, also while paused. Everything Takode keeps (the user's instructions, the
+   * list's lines and labels) stays: the new session starts with the instructions, and gets what the
+   * old one was sent and had not finished. Returns its session; undefined when it could not start,
+   * which is retried like any failure.
+   */
+  startFresh(): Promise<string | undefined> {
+    const next = this.chain.then(
+      () => this.replaceSession(),
+      () => this.replaceSession(),
+    );
+    this.chain = next;
+    return next;
+  }
+
+  private async replaceSession(): Promise<string | undefined> {
+    const old = this.store.sessionId();
+    if (old && this.deps.isAlive(old)) {
+      this.retired = old;
+      try {
+        await this.deps.archive(old);
+      } catch (error) {
+        this.retired = undefined;
+        throw error;
+      }
+    }
+    const unfinished = [this.awaiting?.settled, this.failing?.resend?.settled, ...this.setAside.splice(0)];
+    for (const settled of unfinished) if (settled) this.restore(settled);
+    this.awaiting = undefined;
+    this.failing = undefined;
+    this.stalled = undefined;
+    this.itemLimit = undefined;
+    this.restartWhenIdle = false;
+    clearTimeout(this.retryTimer);
+    const sessionId = (await this.ensureAssistant()) ?? undefined;
+    this.deps.broadcastChanged();
+    this.schedule("now");
+    return sessionId;
+  }
+
+  /**
    * Restarts the running assistant so a changed context limit, brief or user instruction applies at
    * once, since backends read them only when their process starts: now when idle, else when its turn ends.
    */
@@ -949,12 +1001,29 @@ export class AssistantService {
 
   // ─── Status ───────────────────────────────────────────────────────────────
 
+  /** What its place in the sessions panel says: whether the list is being kept up. */
+  status(): AssistantStatus {
+    const sessionId = this.store.loaded ? this.store.sessionId() : undefined;
+    const started = !!sessionId && this.deps.isAlive(sessionId);
+    return {
+      paused: this.isPaused(),
+      ...(this.failing ? { failing: { retryAt: this.failing.retryAt, started } } : {}),
+    };
+  }
+
+  /** Paused by the user, for the assistant or on its session: either way it gets nothing. */
+  isPaused(): boolean {
+    if (!this.store.loaded) return false;
+    const sessionId = this.store.sessionId();
+    return this.store.isPaused() || (!!sessionId && this.deps.isAlive(sessionId) && this.deps.isHeld(sessionId));
+  }
+
   /** What the assistant is doing, in one line. */
   activity(): AssistantActivity {
     const sessionId = this.store.loaded ? this.store.sessionId() : undefined;
     const alive = !!sessionId && this.deps.isAlive(sessionId);
     const base = alive ? { sessionId, sessionNum: this.deps.sessionNum(sessionId!) } : {};
-    if (this.store.loaded && this.store.isPaused()) return { state: "paused", text: "Paused", ...base };
+    if (this.isPaused()) return { state: "paused", text: "Paused", ...base };
     if (!alive && this.failing)
       return {
         state: "waiting",

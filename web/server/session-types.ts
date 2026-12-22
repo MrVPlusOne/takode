@@ -1394,6 +1394,10 @@ export type BrowserIncomingMessageBase =
   | { type: "session_stuck" }
   | { type: "session_unstuck" }
   | { type: "quest_list_updated"; quest?: QuestTitlePreview }
+  | {
+      type: "assistant_status";
+      status: import("../shared/assistant-status.js").AssistantStatus;
+    }
   | { type: "todo_state_updated"; revision: number; updatedAt: number }
   | { type: "settings_updated"; sessionDefaults?: SessionDefaultsSettings; assistantOrderEnabled?: boolean }
   | {

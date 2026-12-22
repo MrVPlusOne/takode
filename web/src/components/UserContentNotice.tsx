@@ -1,4 +1,5 @@
-import { requestUserContentFocus, useUserContentNotice } from "../user-content.js";
+import { USER_CONTENT_SECTION_ID, useUserContentNotice } from "../user-content.js";
+import { requestSettingsFocus } from "../utils/settings-focus.js";
 
 /**
  * One-time notice after an upgrade: Takode can now keep the user's
@@ -10,7 +11,7 @@ export function UserContentNotice() {
   if (!show) return null;
   function setUp() {
     // The section scrolls itself into view and highlights once Settings has rendered it.
-    requestUserContentFocus();
+    requestSettingsFocus(USER_CONTENT_SECTION_ID);
     window.location.hash = "#/settings";
   }
   return (

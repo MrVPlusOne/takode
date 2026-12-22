@@ -1786,6 +1786,11 @@ function handleParsedMessage(
       break;
     }
 
+    case "assistant_status": {
+      useStore.setState({ assistantStatus: data.status });
+      break;
+    }
+
     case "todo_state_updated": {
       window.dispatchEvent(
         new CustomEvent(TODO_STATE_UPDATED_EVENT, { detail: { revision: data.revision, updatedAt: data.updatedAt } }),

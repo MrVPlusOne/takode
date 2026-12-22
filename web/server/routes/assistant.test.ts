@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import type { RouteContext } from "./context.js";
 import type { TopicService } from "../topic-service.js";
 import { setTopicService } from "./topics.js";
-import { createAssistantRoutes } from "./assistant.js";
+import { assistantKeptReason, createAssistantRoutes, setAssistantService } from "./assistant.js";
 import { setupAssistant } from "../test-fixtures/assistant-service-fixture.js";
 
 /**
@@ -30,6 +30,7 @@ beforeEach(async () => {
 afterEach(async () => {
   vi.useRealTimers();
   setTopicService(null);
+  setAssistantService(null);
   await Promise.all(flushes.map((flush) => flush()));
   await rm(root, { recursive: true, force: true });
 });
@@ -168,5 +169,27 @@ describe("assistant routes", () => {
     expect((await (await app.request("/assistant/status")).json()).leaderInstructions).toEqual([
       { leaderNum: 9, text: "Drafts to post are my move." },
     ]);
+  });
+
+  it("starts it fresh in a new session, and names only the current one as kept", async () => {
+    // The archive and delete routes refuse what `assistantKeptReason` names: the assistant now, but
+    // not an earlier one, whose archived conversation the user may delete.
+    const { post, app, service, injected } = await setup();
+    setAssistantService(service);
+    await post("/assistant/instructions", { text: "Keep my list short." });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(injected).toHaveLength(1);
+    expect(assistantKeptReason("assistant-1")).toMatch(/always keeps one assistant/);
+    expect(assistantKeptReason("leader")).toBeUndefined();
+    expect((await post("/assistant/start-fresh", {})).body).toEqual({
+      sessionId: "assistant-2",
+    });
+    expect(assistantKeptReason("assistant-1")).toBeUndefined();
+    expect(assistantKeptReason("assistant-2")).toBeDefined();
+    const status = await (await app.request("/assistant/status")).json();
+    expect(status).toMatchObject({
+      status: { paused: false },
+      instructions: "Keep my list short.",
+    });
   });
 });

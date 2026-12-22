@@ -4,6 +4,7 @@ import type { AuxiliaryWorktreeLifecycle } from "../auxiliary-worktrees.js";
 import { containerManager } from "../container-manager.js";
 import * as gitUtils from "../git-utils.js";
 import * as treeGroupStore from "../tree-group-store.js";
+import { assistantKeptReason } from "./assistant.js";
 import { getActorSessionId, getArchiveSource } from "./sessions-helpers.js";
 import { broadcastSessionDeletedAndClose } from "./session-lifecycle-broadcast.js";
 import { cleanupWorktree } from "./worktree-cleanup.js";
@@ -19,6 +20,8 @@ export function registerSessionDeleteRoute(
   api.delete("/sessions/:id", async (c) => {
     const id = resolveId(c.req.param("id"));
     if (!id) return c.json({ error: "Session not found" }, 404);
+    const kept = assistantKeptReason(id);
+    if (kept) return c.json({ error: kept }, 409);
     if (pendingWorktreeCleanups.has(id) || auxiliary?.isCleaning(id)) {
       return c.json({ error: "Worktree cleanup is still running" }, 409);
     }

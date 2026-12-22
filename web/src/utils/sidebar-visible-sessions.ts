@@ -46,8 +46,9 @@ export function buildSidebarVisibleSessions<TInput extends SidebarVisibleSession
     })
     .sort((a, b) => b.createdAt - a.createdAt);
 
+  // The assistant has its own place in the panel (`AssistantPlace`), never among the sessions.
   const activeSessions = allSessionList.filter(
-    (session) => !session.archived && !session.cronJobId && session.reviewerOf === undefined,
+    (session) => !session.archived && !session.cronJobId && session.reviewerOf === undefined && !session.assistant,
   );
   const activeReviewers = allSessionList.filter((session) => !session.archived && session.reviewerOf !== undefined);
   const attachedReviewers = allSessionList.filter((session) => session.reviewerOf !== undefined && !session.cronJobId);

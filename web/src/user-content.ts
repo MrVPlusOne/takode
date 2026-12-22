@@ -64,23 +64,8 @@ export async function askSessionToSetUp(sessionId: string): Promise<void> {
   }
 }
 
-/** Set by the one-time notice so the section scrolls itself into view once Settings has rendered it. */
-let focusRequested = false;
-
-export const USER_CONTENT_FOCUS_EVENT = "takode:user-content-focus";
-
-export function requestUserContentFocus(): void {
-  focusRequested = true;
-  // A section that is already on screen (Settings was open) hears this instead of waiting for a mount.
-  window.dispatchEvent(new Event(USER_CONTENT_FOCUS_EVENT));
-}
-
-/** Whether the notice asked for the section; asking clears the request. */
-export function takeUserContentFocusRequest(): boolean {
-  const requested = focusRequested;
-  focusRequested = false;
-  return requested;
-}
+/** Anchor of the Settings section the one-time notice opens (`requestSettingsFocus`). */
+export const USER_CONTENT_SECTION_ID = "settings-user-content";
 
 /** Whether the app should show the one-time notice about setting this up. */
 export function useUserContentNotice(): { show: boolean; dismiss: () => void } {

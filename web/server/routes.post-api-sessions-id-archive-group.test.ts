@@ -158,6 +158,8 @@ import { access, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildOrchestratorSystemPrompt, createRoutes } from "./routes.js";
+import { setAssistantService } from "./routes/assistant.js";
+import type { AssistantService } from "./assistant-service.js";
 import { _resetModelCache } from "./routes/system.js";
 import { trafficStats } from "./traffic-stats.js";
 import { _resetServerLoggerForTest, createLogger, initServerLogger } from "./server-logger.js";
@@ -698,5 +700,40 @@ describe("POST /api/sessions/:id/archive-group", () => {
     expect(res.status).toBe(404);
     // Restore default mock
     launcher.resolveSessionId.mockImplementation((id: string) => id);
+  });
+});
+
+describe("the assistant can't be removed", () => {
+  // Takode always keeps one assistant, so archive and delete refuse it whoever asks (the UI, the CLI,
+  // a leader), and point to what the user probably wants instead.
+  it("refuses to archive or delete it, alone or with a herd", async () => {
+    setAssistantService({
+      activity: () => ({ sessionId: "assistant-1" }),
+    } as unknown as AssistantService);
+    try {
+      launcher.getSession.mockImplementation((id: string) => ({
+        sessionId: id,
+        state: "connected",
+        cwd: "/test",
+        ...(id === "leader-1" ? { isOrchestrator: true } : { assistant: true }),
+      }));
+      for (const [method, path] of [
+        ["POST", "/api/sessions/assistant-1/archive"],
+        ["DELETE", "/api/sessions/assistant-1"],
+      ] as const) {
+        const res = await app.request(path, { method });
+        expect(res.status).toBe(409);
+        expect((await res.json()).error).toMatch(/always keeps one assistant.*Pause its updates/);
+      }
+      launcher.getHerdedSessions.mockReturnValue([{ sessionId: "assistant-1" }]);
+      const group = await app.request("/api/sessions/leader-1/archive-group", {
+        method: "POST",
+      });
+      expect(await group.json()).toMatchObject({ ok: true, archived: 1 });
+      expect(launcher.kill).not.toHaveBeenCalledWith("assistant-1");
+      expect(launcher.removeSession).not.toHaveBeenCalled();
+    } finally {
+      setAssistantService(null);
+    }
   });
 });

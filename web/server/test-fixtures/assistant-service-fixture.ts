@@ -56,6 +56,11 @@ export async function setupAssistant(root: string, options: { assistantOrder?: b
   const busy = new Set<string>();
   const stopped = new Set<string>();
   const relaunched: string[] = [];
+  /** Sessions whose own pause holds what they are sent. */
+  const held = new Set<string>();
+  const archived: string[] = [];
+  /** Set to make archiving a session fail with this error. */
+  const archiveFailure: { error?: Error } = {};
   const archivedLeaders = new Set<string>();
   const backends = new Map<string, AssistantBackend>();
   let backend: { backend: AssistantBackend; chosen: boolean } = { backend: "claude", chosen: false };
@@ -87,7 +92,9 @@ export async function setupAssistant(root: string, options: { assistantOrder?: b
     assistantBackend: () => backend,
     backendOf: (id) => backends.get(id),
     archive: async (id) => {
+      if (archiveFailure.error) throw archiveFailure.error;
       sessions.delete(id);
+      archived.push(id);
     },
     isAlive: (id) => sessions.has(id),
     isBusy: (id) => busy.has(id),
@@ -96,6 +103,8 @@ export async function setupAssistant(root: string, options: { assistantOrder?: b
       relaunched.push(id);
     },
     notifyLeader: (leaderId, text) => notices.push({ leaderId, text }),
+    isHeld: (id) => held.has(id),
+    release: async (id) => held.delete(id),
     broadcastChanged: () => {},
     assistantOrder: () => assistantOrder,
     now: () => Date.now(),
@@ -107,6 +116,7 @@ export async function setupAssistant(root: string, options: { assistantOrder?: b
     archivedLeaders,
     backends,
     startFailure,
+    ...{ held, archived, archiveFailure },
     /** `chosen`: named in Settings, rather than picked from the leaders' backends (`auto`). */
     setBackend: (next: AssistantBackend, chosen = true) => {
       backend = { backend: next, chosen };

@@ -6,6 +6,7 @@ import {
   MAX_ASSISTANT_CONTEXT_LIMIT_TOKENS,
   MIN_ASSISTANT_CONTEXT_LIMIT_TOKENS,
 } from "../../shared/assistant-context-limit.js";
+import { ASSISTANT_SETTINGS_ID, settingsFocusClass, useSettingsFocus } from "../utils/settings-focus.js";
 import { NumberStepper, SettingsRow, SettingsSubsection } from "./settings-controls.js";
 
 type AssistantBackend = NonNullable<AppSettings["assistantBackend"]>;
@@ -26,6 +27,7 @@ export function SettingsAssistantSection({
   const [contextLimit, setContextLimit] = useState(DEFAULT_ASSISTANT_CONTEXT_LIMIT_TOKENS);
   const [instructions, setInstructions] = useState<{ saved: string; draft: string } | null>(null);
   const [error, setError] = useState("");
+  const focused = useSettingsFocus(ASSISTANT_SETTINGS_ID, settings !== null);
 
   useEffect(() => {
     if (settings?.assistantBackend) setBackend(settings.assistantBackend);
@@ -65,6 +67,8 @@ export function SettingsAssistantSection({
 
   return (
     <SettingsSubsection
+      id={ASSISTANT_SETTINGS_ID}
+      className={settingsFocusClass(focused)}
       title="Assistant"
       description="One agent keeps your Threads list in order across leaders (names, one-line summaries, what each item needs from you) and reminds leaders of what slips. It makes no technical decisions and acts on nothing for you."
       hidden={hidden}

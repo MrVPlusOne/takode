@@ -9,7 +9,7 @@ In Claude Code or the Codex app you talk to one agent and watch it work. In Tako
 - **Leader**: a session that runs work instead of doing it: it files quests, starts and briefs workers, checks their results and asks you when something needs your call.
 - **Worker**: an ordinary session doing one quest, usually in its own git worktree. The sidebar lists a leader's workers under it.
 - **Herd**: a leader's workers. The leader hears when they finish a turn or ask a question, and can message, interrupt or archive them.
-- **Assistant**: one helper agent for all your leaders that keeps your Threads list in order: it names the threads you start, writes each thread's one-line news, notes what each item needs from you and reminds leaders of what slips. It never does the work itself and never acts for you.
+- **Assistant**: one helper agent for all your leaders that keeps your Threads list in order: it names the threads you start, writes each thread's one-line news, notes what each item needs from you and reminds leaders of what slips. It never does the work itself and never acts for you. It has its own fixed row, last under Leaders in the Threads view and at the bottom of the sessions panel in the Sessions view, which says when it is Paused or Not updating (it failed and Takode is retrying), since your list isn't kept up then. There is always one: right-click the row (long-press on a phone) to pause its updates or start it fresh, which replaces only its conversation and keeps your instructions.
 - **Session space**: a separate area, such as work and personal, with its own sessions and memory.
 
 ## Talking to a leader
