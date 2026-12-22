@@ -19,6 +19,7 @@ describe("working-ahead chips", () => {
         question: "[Build the play judge next?](session:7:notification:3)",
         items: [{ prompt: "Build the play judge next?", defaultAnswer: "Build it" }],
         stillWaiting: [],
+        guardedQuestIds: [],
         waited: "31m",
         userStatus: "The user has been inactive for 40m.",
       }),

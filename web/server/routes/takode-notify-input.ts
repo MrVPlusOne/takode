@@ -26,12 +26,10 @@ export interface NotifyInput {
 
 type Result<T> = ({ ok: true } & T) | { ok: false; error: string };
 
-/** Words that make a question an approval, which silence never gives. */
-const APPROVAL_WORDS = /\b(approv\w*|authori[sz]\w*|sign[- ]?off)\b/i;
-
 /**
- * Why a question may not have a default answer, or null when it may: an approval or proposal question
- * (a proposed quest, a planned User Checkpoint, or approval wording) is never answered by silence.
+ * Why a question may not have a default answer, or null when it may: a question about a proposed quest,
+ * or asked in a planned User Checkpoint, is an approval, which silence never gives. Other approvals are
+ * the asker's to recognize (the instructions and the go-ahead message say so); no word list is kept.
  */
 export function defaultAnswerRefusal(
   input: NotifyInput,
@@ -47,10 +45,7 @@ export function defaultAnswerRefusal(
   const plannedCheckpoint =
     status === "USER_CHECKPOINTING" &&
     !(row?.autoCheckpoint && row.journey?.activePhaseIndex === row.autoCheckpoint.checkpointIndex);
-  const approvalWords = [input.summary, ...asked.flatMap((q) => [q.prompt, q.defaultAnswer ?? ""])].some((text) =>
-    APPROVAL_WORDS.test(text),
-  );
-  if (status !== "PROPOSED" && !plannedCheckpoint && !approvalWords) return null;
+  if (status !== "PROPOSED" && !plannedCheckpoint) return null;
   return "A default answer is not allowed on an approval or proposal question: silence never approves anything. Ask it without --default.";
 }
 

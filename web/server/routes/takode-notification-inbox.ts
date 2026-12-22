@@ -3,6 +3,7 @@ import { normalizeThreadTarget } from "../../shared/thread-routing.js";
 import type { Context, Hono } from "hono";
 import { holdNotificationProceed as holdNotificationProceedController } from "../bridge/session-notification-controller.js";
 import { questWorkerOf } from "../bridge/worked-ahead.js";
+import { repliedSince } from "../needs-input-proceed.js";
 import { WORKING_AHEAD_SOURCE, waitForUserMessage } from "../../shared/working-ahead.js";
 import { questionLink } from "./notification-question-link.js";
 import {
@@ -52,6 +53,23 @@ export function registerTakodeNotificationInboxRoutes(
       (entry) => entry.id === rawNotificationId && entry.category === "needs-input",
     );
     if (!notification) return c.json({ error: "Notification not found" }, 404);
+    // Work went ahead on its default: only the user's reply settles it, so an asker cannot lift the
+    // landing guard by resolving or replacing the question.
+    const info = ctx.launcher.getSession(id);
+    const replyOptions = { leader: info?.isOrchestrator === true, herdLeaderId: info?.herdedBy ?? undefined };
+    if (
+      notification.proceededAt !== undefined &&
+      !notification.done &&
+      !repliedSince(session.messageHistory, notification, replyOptions)
+    ) {
+      return c.json(
+        {
+          error:
+            "Work went ahead on this question's default, so it stays open until the user answers or replies in its thread. To make it easier, ask a shorter question beside it.",
+        },
+        409,
+      );
+    }
     const wasDone = notification.done;
     markNotificationDoneController(session, rawNotificationId, true, notificationPersistDeps);
     return c.json({ ok: true, notificationId: numericId, rawNotificationId, changed: !wasDone });

@@ -49,9 +49,15 @@ describe("NeedsInputProceedLine", () => {
   });
 
   it("after the agent went ahead, says nothing lands before the answer and offers Stop and wait", () => {
-    renderLine({ ...question, proceededAt: PROCEED_AT });
+    renderLine({ ...question, proceededAt: PROCEED_AT, guardedQuestIds: ["q-12"] });
     expect(screen.getByTestId("needs-input-proceed-line")).toHaveTextContent("nothing lands until you answer");
     expect(screen.getByRole("button", { name: "Stop and wait" })).toBeInTheDocument();
+  });
+
+  // A question tied to no quest cannot be guarded, so the card does not promise it.
+  it("promises nothing about landing when no quest is guarded", () => {
+    renderLine({ ...question, proceededAt: PROCEED_AT });
+    expect(screen.getByTestId("needs-input-proceed-line")).toHaveTextContent("your answer still counts");
   });
 
   it("shows only that the agent waits once the user held it", () => {

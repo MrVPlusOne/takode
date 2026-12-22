@@ -41,7 +41,9 @@ export function NeedsInputProceedLine({
   const text = held
     ? "The agent waits for your answer"
     : wentAhead
-      ? `Went ahead with ${answers} at ${formatSnoozeUntil(notification.proceededAt!)}; nothing lands until you answer`
+      ? `Went ahead with ${answers} at ${formatSnoozeUntil(notification.proceededAt!)}; ${
+          notification.guardedQuestIds?.length ? "nothing lands until you answer" : "your answer still counts"
+        }`
       : `Goes ahead with ${answers} at ${formatSnoozeUntil(notification.proceedAt)} if unanswered`;
   return (
     <div

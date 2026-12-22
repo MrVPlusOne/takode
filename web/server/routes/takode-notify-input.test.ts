@@ -16,7 +16,7 @@ describe("defaultAnswerRefusal", () => {
     expect(defaultAnswerRefusal(input({ suggestedAnswers: ["Approve", "No"] }), undefined)).toBeNull();
   });
 
-  it("refuses a default for a proposed quest, a planned User Checkpoint or approval wording", () => {
+  it("refuses a default for a proposed quest or a planned User Checkpoint", () => {
     expect(defaultAnswerRefusal(layout, { status: "PROPOSED" })).toContain("silence never approves");
     expect(
       defaultAnswerRefusal(layout, {
@@ -24,8 +24,6 @@ describe("defaultAnswerRefusal", () => {
         journey: { mode: "active", phaseIds: ["work", "user-checkpoint"], activePhaseIndex: 1 },
       }),
     ).not.toBeNull();
-    const approve = input({ suggestedAnswers: ["Approve", "Change"], defaultAnswer: "Approve" });
-    expect(defaultAnswerRefusal(approve, undefined)).not.toBeNull();
   });
 
   it("allows a default during a User Checkpoint Takode added", () => {

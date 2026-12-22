@@ -1,4 +1,4 @@
-import { workedAheadBlockError } from "../bridge/worked-ahead.js";
+import { workedAheadBlockError, workedAheadBlockForWorker } from "../bridge/worked-ahead.js";
 import { findAssignedBoardRowsForWorker } from "./work-evidence-context.js";
 import { Hono, type Context } from "hono";
 import { access, readFile } from "node:fs/promises";
@@ -85,11 +85,16 @@ export function createLandingQueueRoutes(ctx: RouteContext, bundleDir = join(hom
       const [assignment] = questId
         ? findAssignedBoardRowsForWorker({ ...ctx, workerSessionId: g.auth.callerId, questId })
         : [];
-      const aheadError = workedAheadBlockError({
-        leader: assignment ? ctx.wsBridge.getSession(assignment.leaderSessionId) : undefined,
-        worker: ctx.wsBridge.getSession(g.auth.callerId),
-        questId,
-      });
+      const aheadError = questId
+        ? workedAheadBlockError({
+            leader: assignment ? ctx.wsBridge.getSession(assignment.leaderSessionId) : undefined,
+            worker: ctx.wsBridge.getSession(g.auth.callerId),
+            questId,
+          })
+        : workedAheadBlockForWorker(
+            ctx.launcher.listSessions().flatMap((info) => ctx.wsBridge.getSession(info.sessionId) ?? []),
+            g.auth.callerId,
+          );
       if (aheadError) throw new LandingQueueError(409, aheadError);
       const preparationId = typeof body.preparationId === "string" ? body.preparationId : undefined;
       if (preparationId !== undefined && !/^[a-f0-9]{32}$/.test(preparationId))

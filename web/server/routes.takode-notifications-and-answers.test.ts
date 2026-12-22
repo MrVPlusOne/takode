@@ -975,6 +975,39 @@ describe("Takode notification inbox and answers", () => {
     expect(toWorker?.[1]).toContain('"Use B"');
   });
 
+  it("refuses an asker resolving a question that went ahead until the user replied in its thread", async () => {
+    // Resolving would lift the landing guard on work done ahead; only the user's reply settles it.
+    setupTakodeSessions();
+    bridge._sessions["orch-1"].notifications = [
+      {
+        id: "n-7",
+        category: "needs-input",
+        summary: "Layout A or B?",
+        threadKey: "q-12",
+        questId: "q-12",
+        timestamp: 1000,
+        messageId: null,
+        done: false,
+        proceedAt: 2000,
+        proceededAt: 2000,
+      },
+    ];
+    const resolve = () =>
+      app.request("/api/sessions/orch-1/notifications/needs-input/7/resolve", {
+        method: "POST",
+        headers: authHeaders("orch-1", "tok-1"),
+      });
+
+    expect((await resolve()).status).toBe(409);
+    bridge._sessions["orch-1"].messageHistory.push({
+      type: "user_message",
+      content: "Go with B",
+      timestamp: 3000,
+      threadKey: "q-12",
+    });
+    expect((await resolve()).status).toBe(200);
+  });
+
   it("marks notification as done via POST", async () => {
     setupTakodeSessions();
     bridge._sessions["orch-1"].notifications = [

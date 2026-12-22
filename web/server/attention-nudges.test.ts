@@ -33,7 +33,12 @@ function entry(overrides: Partial<AttentionListEntry> = {}): AttentionListEntry 
 
 async function setup(
   entries: AttentionListEntry[],
-  options: { onlineMs: number; active?: boolean; held?: (entry: AttentionListEntry) => boolean },
+  options: {
+    onlineMs: number;
+    active?: boolean;
+    held?: (entry: AttentionListEntry) => boolean;
+    acted?: (entry: AttentionListEntry, since: number) => boolean;
+  },
 ) {
   dir ??= await mkdtemp(join(tmpdir(), "attention-nudges-"));
   const clock = { now: T0 + 4 * 24 * HOUR };
@@ -42,6 +47,7 @@ async function setup(
     new AttentionNudges({
       listEntries: () => entries,
       ...(options.held ? { isHeld: options.held } : {}),
+      ...(options.acted ? { userActedSince: options.acted } : {}),
       presence: {
         onlineMsBetween: () => options.onlineMs,
         status: () => ({
@@ -94,6 +100,24 @@ describe("AttentionNudges", () => {
     clock.now += 25 * HOUR;
     expect(await nudges.check()).toBe(0);
     expect(deliver).toHaveBeenCalledTimes(2);
+  });
+
+  // Agent work in the thread (it leaves Your turn while working) never resets the count; the user acting
+  // there does.
+  it("resets a thread's count only when the user acts there", async () => {
+    const entries = [entry()];
+    let acted = false;
+    const { clock, makeNudges } = await setup(entries, { onlineMs: 3 * HOUR, acted: () => acted });
+    const nudges = makeNudges();
+    expect(await nudges.check()).toBe(1);
+    entries[0] = entry({ working: true });
+    clock.now += 30 * 60_000;
+    expect(await nudges.check()).toBe(0);
+    entries[0] = entry();
+    clock.now += 30 * 60_000;
+    expect(await nudges.check()).toBe(0);
+    acted = true;
+    expect(await nudges.check()).toBe(1);
   });
 
   // Items the user put in Later, or held with Wait for me, are left alone.

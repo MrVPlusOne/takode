@@ -6,8 +6,8 @@
  *
  * Checked every five minutes, and only while the user is not active, so what the leader prepares is
  * ready when they come back. Nudges are counted per thread, so a leader replacing the question does not
- * start the count again: at most one a day and two in all while the thread stays stalled; the count
- * starts over once nothing in the thread waits on the user. Items the user put in Later, or held with
+ * start the count again: at most one a day and two in all, and the count starts over only when the user
+ * acts in that thread (answers, replies, dismisses); agent work there never resets it. Items the user put in Later, or held with
  * Wait for me, are left alone. The record is kept in `~/.companion/attention-nudges.json` so restarts do
  * not repeat nudges.
  *
@@ -32,6 +32,8 @@ const RENUDGE_MS = 24 * 3_600_000;
 /** Nudges per thread while it stays stalled. */
 const MAX_NUDGES_PER_THREAD = 2;
 const CHECK_INTERVAL_MS = 5 * 60_000;
+/** Nudge records older than this are dropped. */
+const RECORD_KEEP_MS = 30 * 24 * 3_600_000;
 const DEFAULT_FILE = join(homedir(), ".companion", "attention-nudges.json");
 
 export interface StalledEntry {
@@ -52,6 +54,8 @@ export interface AttentionNudgesDeps {
   listEntries: () => AttentionListEntry[];
   /** Items the user asked to wait for (Wait for me on a question): never nudged. */
   isHeld?: (entry: AttentionListEntry) => boolean;
+  /** Whether the user acted in the item's thread since then (answered, replied, dismissed). */
+  userActedSince?: (entry: AttentionListEntry, since: number) => boolean;
   presence: Pick<UserPresence, "onlineMsBetween" | "status">;
   userStatusLine: () => string;
   /** Hands the nudge to whoever acts on it, by default the session the items wait in. */
@@ -104,18 +108,22 @@ export class AttentionNudges {
     try {
       const now = this.now();
       const nudged = await this.loadNudged();
-      // A thread with nothing waiting on the user any more starts its count over.
-      const waiting = new Set(this.waitingEntries(now).map(nudgeKey));
       let changed = false;
-      for (const key of nudged.keys()) {
-        if (waiting.has(key)) continue;
+      for (const [key, record] of nudged) {
+        if (now - record.at <= RECORD_KEEP_MS) continue;
         nudged.delete(key);
         changed = true;
       }
       const due = new Map<string, StalledEntry>();
       for (const item of this.stalledEntries(now)) {
         const key = nudgeKey(item.entry);
-        const record = nudged.get(key);
+        let record = nudged.get(key);
+        // Only the user acting in the thread starts its count over; agent work there never does.
+        if (record && this.deps.userActedSince?.(item.entry, record.at)) {
+          nudged.delete(key);
+          record = undefined;
+          changed = true;
+        }
         if (due.has(key) || (record && (record.count >= MAX_NUDGES_PER_THREAD || now - record.at < RENUDGE_MS)))
           continue;
         due.set(key, item);

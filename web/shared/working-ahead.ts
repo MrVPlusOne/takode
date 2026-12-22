@@ -58,6 +58,8 @@ export function proceedAheadMessage(input: {
   items: ProceedAheadItem[];
   /** Questions on the same card without a default: they still wait for the user. */
   stillWaiting: string[];
+  /** The quests whose work Takode keeps from landing while the question is open; none can be guarded when empty. */
+  guardedQuestIds: string[];
   /** How long it has been open. */
   waited: string;
   /** `describeUserStatus` of the user now. */
@@ -75,7 +77,11 @@ export function proceedAheadMessage(input: {
     `This is not the user's approval: their silence approves nothing. You may do only the reversible part of the default you named:`,
     defaults,
     ...waiting,
-    `Work ahead only in a branch or worktree, drafts, local experiments or a test environment the user's preferences allow. Until the user answers, never do ${NEVER_AHEAD}; prepare those instead. While the question is open, Takode refuses Work -> Memory, landing and completing its quest. If a worker does this work, pass these limits on. The question stays open: if the user answers differently, follow their answer and drop what was done ahead. Tell the user in a line what you are doing on the default.`,
+    `Work ahead only in a branch or worktree, drafts, local experiments or a test environment the user's preferences allow. Until the user answers, never do ${NEVER_AHEAD}; prepare those instead. ${
+      input.guardedQuestIds.length
+        ? `While the question is open, Takode refuses Work -> Memory, landing and completing ${input.guardedQuestIds.join(", ")}.`
+        : "No quest is tied to this question, so nothing stops a landing: do not land or complete anything that rests on the default yourself until the user answers."
+    } If a worker does this work, pass these limits on. The question stays open until the user answers it; you cannot resolve it yourself before they reply, so to make it easier ask a shorter question beside it. If the user answers differently, follow their answer and drop what was done ahead. Tell the user in a line what you are doing on the default.`,
     PREFERENCES_POINTER,
   ].join("\n");
 }
@@ -124,7 +130,7 @@ export function stalledAttentionMessage(items: StalledAttentionItem[], userStatu
     `${STALLED_ATTENTION_TAG} ${subject} waited on the user through hours of their online time, so they are probably hard to pick up rather than unseen. ${userStatus}`,
     ...lines,
     `Make each easier to move on, with safe steps only, and pick what fits:`,
-    `- Shrink the ask: three lines, a recommended default, and the one concrete example that decides it. Replace the old question (resolve it and ask anew) instead of adding to it; give the new one a default only where the answer would change reversible work alone.`,
+    `- Shrink the ask: three lines, a recommended default, and the one concrete example that decides it. Replace the old question (resolve it and ask anew) instead of adding to it; give the new one a default only where the answer would change reversible work alone. A question that already went ahead on its default stays open until the user answers it: ask the shorter one beside it.`,
     `- Split off what can be decided in a minute from what needs reading.`,
     `- Do the reversible part now when the answer would only change reversible work, and say so. Never do ${NEVER_AHEAD}.`,
     `- Bundle hands-on checks into one list with direct links to what changed, shortest first; draft any message the user must send.`,

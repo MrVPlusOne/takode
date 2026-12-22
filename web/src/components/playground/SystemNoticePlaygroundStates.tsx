@@ -359,6 +359,7 @@ export function PlaygroundProceedAheadMessage() {
       question: "[S1: two decisions left](session:2957:notification:3860)",
       items: [{ prompt: "Build the play judge next?", defaultAnswer: "Yes, build it" }],
       stillWaiting: ["Run a 3-task judged smoke on the shared pool?"],
+      guardedQuestIds: ["q-3592"],
       waited: "30m",
       userStatus: "The user has been inactive for 42m (last on phone); usually away 3 AM-10 AM.",
     }),

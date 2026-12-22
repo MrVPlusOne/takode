@@ -242,6 +242,7 @@ export async function handleNotify(base: string, args: string[]): Promise<void> 
       muted?: boolean;
       proceedAt?: number;
       proceedHeldAt?: number;
+      proceedHeldBy?: "user" | "reply";
       proceededAt?: number;
     }>;
     const needsInput = notifications.filter((entry) => entry.category === "needs-input");
@@ -482,7 +483,15 @@ function parseProceedAfter(value: string): number {
 }
 
 /** Where a question with a default answer stands, for `notify list`. */
-function proceedState(entry: { proceedAt?: number; proceedHeldAt?: number; proceededAt?: number }): string {
+function proceedState(entry: {
+  proceedAt?: number;
+  proceedHeldAt?: number;
+  proceedHeldBy?: "user" | "reply";
+  proceededAt?: number;
+}): string {
+  if (entry.proceedHeldAt !== undefined && entry.proceedHeldBy === "reply") {
+    return "held: someone replied in its thread before it went ahead; decide what the reply means";
+  }
   if (entry.proceedHeldAt !== undefined) return "held: the user asked you to wait for their answer; do not go ahead";
   if (entry.proceededAt !== undefined)
     return "went ahead with its default; nothing done ahead may land until it is answered";

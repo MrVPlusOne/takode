@@ -289,6 +289,7 @@ export function PlaygroundNeedsInputDefaultAnswerPreview() {
         defaultAnswer: "Deploy to beta",
         proceedAt: now - 10 * 60_000,
         proceededAt: now - 10 * 60_000,
+        guardedQuestIds: ["q-3688"],
       },
     ]);
     useStore.setState({ sessionNotifications: notifications });

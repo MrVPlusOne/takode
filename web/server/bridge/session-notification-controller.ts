@@ -1164,11 +1164,17 @@ export function setNotificationMuted(
  * not go ahead at `proceedAt`, or, once it went ahead, stops (the caller tells the asker and the worker).
  * Returns false when there is no such open question.
  */
-export function holdNotificationProceed(session: SessionLike, notifId: string, deps: NotificationMuteDeps): boolean {
+export function holdNotificationProceed(
+  session: SessionLike,
+  notifId: string,
+  deps: NotificationMuteDeps,
+  by: "user" | "reply" = "user",
+): boolean {
   const notif = session.notifications.find((entry: SessionNotification) => entry.id === notifId);
   if (!notif || notif.category !== "needs-input" || notif.done || notif.proceedAt === undefined) return false;
   if (notif.proceedHeldAt !== undefined) return true;
   notif.proceedHeldAt = Date.now();
+  notif.proceedHeldBy = by;
   touchNotificationStatus(session);
   deps.broadcastToBrowsers?.(session, buildNotificationUpdateMessage(session));
   deps.persistSession(session);
@@ -1185,9 +1191,10 @@ export function markNotificationProceeded(
   notif: SessionNotification,
   now: number,
   deps: NotificationDoneDeps,
-  options: { releaseCheckpoint: boolean },
+  options: { releaseCheckpoint: boolean; guardedQuestIds: string[] },
 ): string[] {
   notif.proceededAt = now;
+  if (options.guardedQuestIds.length > 0) notif.guardedQuestIds = options.guardedQuestIds;
   touchNotificationStatus(session);
   const changed: string[] = [];
   for (const row of options.releaseCheckpoint

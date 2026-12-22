@@ -3,27 +3,46 @@
  *
  * A question asked with a default answer goes ahead after its wait (`needs-input-proceed.ts`) and
  * stays open. While it is open, Work -> Memory, landing submissions and completing Memory refuse for
- * the quest it concerns: the leader's questions about that quest, and the worker's own questions.
- * Questions asked with `--no-checkpoint` and no default never went ahead, so they keep passing.
+ * the quest it guards: a leader's question about that quest (tagged with it, or linked to its board row
+ * as a User Checkpoint question or an open question), and any of the quest worker's own questions. Its
+ * asker cannot resolve it before the user replied (`takode notify resolve` refuses), so replacing it
+ * with a shorter question keeps the block. A question guarding no quest (asked in a thread no row
+ * links) cannot be guarded; the messages and the card then say so instead of promising it.
  */
 
 import type { BoardRow, SessionNotification } from "../session-types.js";
 
 type SessionLike = { id: string; notifications?: SessionNotification[]; board?: Map<string, BoardRow> };
 
-/** Open questions work went ahead of: the leader's about `questId`, and any of the worker's own. */
+/** A needs-input question that went ahead on its default and is still open. */
+export function isOpenWorkedAhead(notification: SessionNotification): boolean {
+  return notification.category === "needs-input" && !notification.done && notification.proceededAt !== undefined;
+}
+
+/** Whether a leader's question concerns a row's quest: tagged with it, or linked to the row. */
+function concernsRow(notification: SessionNotification, row: BoardRow): boolean {
+  const id = notification.id.toLowerCase();
+  return (
+    notification.questId?.toLowerCase() === row.questId.toLowerCase() ||
+    (row.openQuestions ?? []).includes(id) ||
+    (row.waitForInput ?? []).includes(id)
+  );
+}
+
+/** Open questions work went ahead of on a quest: the leader's about it, and any of the worker's own. */
 export function openWorkedAheadQuestions(input: {
   leader?: SessionLike;
   worker?: SessionLike;
   questId?: string;
 }): SessionNotification[] {
-  const open = (notification: SessionNotification) =>
-    notification.category === "needs-input" && !notification.done && notification.proceededAt !== undefined;
+  const row = input.questId ? input.leader?.board?.get(input.questId.toLowerCase()) : undefined;
   const questId = input.questId?.toLowerCase();
-  const leaderQuestions = questId
-    ? (input.leader?.notifications ?? []).filter((n) => open(n) && n.questId?.toLowerCase() === questId)
-    : [];
-  return [...leaderQuestions, ...(input.worker?.notifications ?? []).filter(open)];
+  const leaderQuestions = (input.leader?.notifications ?? []).filter(
+    (n) =>
+      isOpenWorkedAhead(n) &&
+      (row ? concernsRow(n, row) : questId !== undefined && n.questId?.toLowerCase() === questId),
+  );
+  return [...leaderQuestions, ...(input.worker?.notifications ?? []).filter(isOpenWorkedAhead)];
 }
 
 /** The refusal for an action on a quest whose work went ahead of an open question, or null when none is open. */
@@ -31,12 +50,46 @@ export function workedAheadBlockError(input: Parameters<typeof openWorkedAheadQu
   const open = openWorkedAheadQuestions(input);
   if (open.length === 0) return null;
   const names = open.map((n) => `"${n.summary ?? n.id}"`).join(", ");
-  return `Work went ahead of ${open.length === 1 ? "a question" : "questions"} the user has not answered yet (${names}). Until the answer arrives or the question is resolved, Takode refuses Work -> Memory, landing and completing the quest.`;
+  return `Work went ahead of ${open.length === 1 ? "a question" : "questions"} the user has not answered yet (${names}). Until the user answers, Takode refuses Work -> Memory, landing and completing the quest.`;
 }
 
-/** The worker of the quest a leader's question is about, when another session does that work. */
+/**
+ * The refusal for a landing that names no quest: any row the caller works on whose work went ahead of
+ * an open question, or the caller's own open questions that went ahead.
+ */
+export function workedAheadBlockForWorker(sessions: Iterable<SessionLike>, workerSessionId: string): string | null {
+  const all = [...sessions];
+  const worker = all.find((session) => session.id === workerSessionId);
+  for (const leader of all) {
+    for (const row of leader.board?.values() ?? []) {
+      if (row.worker !== workerSessionId) continue;
+      const error = workedAheadBlockError({ leader, worker, questId: row.questId });
+      if (error) return error;
+    }
+  }
+  return workedAheadBlockError({ worker });
+}
+
+/**
+ * The quests a question guards once it goes ahead: for a leader's question, the rows on its board it
+ * concerns; for a worker's own question, the rows it works on. Empty when nothing can be guarded.
+ */
+export function questsGuardedBy(
+  asker: SessionLike,
+  notification: SessionNotification,
+  sessions: Iterable<SessionLike>,
+): string[] {
+  const own = [...(asker.board?.values() ?? [])].filter((row) => concernsRow(notification, row));
+  if (own.length > 0) return own.map((row) => row.questId);
+  return [...sessions].flatMap((leader) =>
+    [...(leader.board?.values() ?? [])].filter((row) => row.worker === asker.id).map((row) => row.questId),
+  );
+}
+
+/** The worker of the quest a leader's question concerns, when another session does that work. */
 export function questWorkerOf(leader: SessionLike, notification: SessionNotification): string | undefined {
-  const worker = notification.questId ? leader.board?.get(notification.questId)?.worker : undefined;
+  const row = [...(leader.board?.values() ?? [])].find((candidate) => concernsRow(notification, candidate));
+  const worker = row?.worker;
   return worker && worker !== leader.id ? worker : undefined;
 }
 

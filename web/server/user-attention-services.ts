@@ -13,7 +13,8 @@ import { AttentionNudges } from "./attention-nudges.js";
 import { buildAttentionList } from "./attention-list.js";
 import { getSessionNotificationDeps } from "./ws-bridge-deps.js";
 import { isQuietHour, NeedsInputReminders, type WaitingQuestion } from "./needs-input-reminders.js";
-import { ProceedAhead } from "./needs-input-proceed.js";
+import { ProceedAhead, repliedSince } from "./needs-input-proceed.js";
+import { questsGuardedBy } from "./bridge/worked-ahead.js";
 import type { PushoverNotifier } from "./pushover.js";
 import { getQuest } from "./quest-store.js";
 import { attentionListSessions } from "./routes/attention.js";
@@ -94,6 +95,7 @@ export async function startUserAttentionServices(deps: {
     sessionNum: (sessionId) => launcher.getSessionNum(sessionId) ?? null,
     isLeader: (sessionId) => launcher.getSession(sessionId)?.isOrchestrator === true,
     herdedBy: (sessionId) => launcher.getSession(sessionId)?.herdedBy ?? undefined,
+    guardedQuests: (session, notification) => questsGuardedBy(session, notification, sessions()),
     userStatusLine,
     notificationDeps: {
       ...getSessionNotificationDeps(wsBridge),
@@ -117,6 +119,7 @@ export async function startUserAttentionServices(deps: {
     isHeld: (entry) =>
       entry.kind === "question" &&
       wsBridge.getSession(entry.sessionId)?.notifications.find((n) => n.id === entry.ref)?.proceedHeldAt !== undefined,
+    userActedSince: (entry, since) => userActedInThread(wsBridge.getSession(entry.sessionId), entry, since, launcher),
     presence: userPresence,
     userStatusLine,
     deliver: (sessionId, text) => void wsBridge.injectUserMessage(sessionId, text, STALLED_ATTENTION_SOURCE),
@@ -166,4 +169,31 @@ async function backfillPresence(
     await yieldToEventLoop();
   }
   presence.backfill(times);
+}
+
+/** Whether the user answered or dismissed something in the entry's thread, or wrote there, since `since`. */
+function userActedInThread(
+  session: ReturnType<WsBridge["getSession"]>,
+  entry: { sessionId: string; thread: string | null; ref: string | null },
+  since: number,
+  launcher: CliLauncher,
+): boolean {
+  if (!session) return false;
+  const thread = entry.thread ?? undefined;
+  const inThread = (n: { id: string; threadKey?: string; questId?: string }) =>
+    thread ? n.threadKey === thread || n.questId === thread : n.id === entry.ref;
+  if (session.notifications.some((n) => inThread(n) && (n.userDoneAt ?? 0) > since)) return true;
+  const info = launcher.getSession(entry.sessionId);
+  return repliedSince(
+    session.messageHistory,
+    {
+      id: "",
+      category: "needs-input",
+      timestamp: since,
+      messageId: null,
+      done: false,
+      ...(thread ? { threadKey: thread } : {}),
+    },
+    { leader: info?.isOrchestrator === true },
+  );
 }

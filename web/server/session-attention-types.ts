@@ -106,8 +106,12 @@ export interface SessionNotification {
   proceedAt?: number;
   /** The user tapped Wait for me: the asker waits for their answer instead. */
   proceedHeldAt?: number;
+  /** Why it was held: the user tapped Wait for me, or someone replied in its thread before it went ahead. */
+  proceedHeldBy?: "user" | "reply";
   /** When Takode told the asker to go ahead with the defaults. */
   proceededAt?: number;
+  /** The quests whose work may not land while it stays open after going ahead (`worked-ahead.ts`). */
+  guardedQuestIds?: string[];
   timestamp: number;
   /** Assistant message ID for jump-to-message links (null if no message was anchored) */
   messageId: string | null;

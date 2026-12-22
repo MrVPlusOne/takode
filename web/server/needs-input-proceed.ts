@@ -16,7 +16,13 @@ import { holdNotificationProceed, markNotificationProceeded } from "./bridge/ses
 import type { BrowserIncomingMessage, SessionNotification } from "./session-types.js";
 import { isActualHumanUserMessage } from "./user-message-classification.js";
 
-type SessionLike = { id: string; notifications?: SessionNotification[]; messageHistory?: BrowserIncomingMessage[] };
+type SessionLike = {
+  id: string;
+  notifications?: SessionNotification[];
+  messageHistory?: BrowserIncomingMessage[];
+  /** A Codex session's inputs not delivered yet: a reply waiting here counts too. */
+  pendingCodexInputs?: Array<{ content: string; timestamp: number; agentSource?: { sessionId: string } }>;
+};
 
 export interface ProceedAheadDeps {
   sessions: () => Iterable<SessionLike>;
@@ -26,6 +32,8 @@ export interface ProceedAheadDeps {
   isLeader: (sessionId: string) => boolean;
   /** The leader herding a worker session, whose messages count as replies to the worker's questions. */
   herdedBy: (sessionId: string) => string | undefined;
+  /** The quests whose work may not land while the question stays open (`questsGuardedBy`). */
+  guardedQuests: (session: SessionLike, notification: SessionNotification) => string[];
   /** `describeUserStatus` now. */
   userStatusLine: () => string;
   /** Deps for updating the notification and the board (`NotificationDoneDeps`). */
@@ -78,19 +86,22 @@ export class ProceedAhead {
   }
 
   private proceed(session: SessionLike, notification: SessionNotification, now: number): void {
-    const replied = repliedSince(session.messageHistory ?? [], notification, {
-      leader: this.deps.isLeader(session.id),
-      herdLeaderId: this.deps.herdedBy(session.id),
-    });
+    const replyOptions = { leader: this.deps.isLeader(session.id), herdLeaderId: this.deps.herdedBy(session.id) };
+    const pending = (session.pendingCodexInputs ?? []).map((input) => ({ ...input, type: "user_message" as const }));
+    const replied =
+      repliedSince(pending as never, notification, replyOptions) ||
+      repliedSince(session.messageHistory ?? [], notification, replyOptions);
     if (replied) {
-      holdNotificationProceed(session, notification.id, this.deps.notificationDeps);
+      holdNotificationProceed(session, notification.id, this.deps.notificationDeps, "reply");
       return;
     }
+    const guardedQuestIds = this.deps.guardedQuests(session, notification);
     const items = defaultItems(notification);
     const stillWaiting = (notification.questions ?? []).filter((q) => !q.defaultAnswer).map((q) => q.prompt);
     // Recorded first, so a failed delivery never repeats the message on the next check.
     markNotificationProceeded(session, notification, now, this.deps.notificationDeps, {
       releaseCheckpoint: stillWaiting.length === 0,
+      guardedQuestIds,
     });
     const summary = notification.summary?.trim() || "your question";
     const sessionNum = this.deps.sessionNum(session.id);
@@ -99,6 +110,7 @@ export class ProceedAhead {
         sessionNum === null ? `"${summary}"` : formatNotificationMarkdownLink(sessionNum, notification.id, summary),
       items,
       stillWaiting,
+      guardedQuestIds,
       waited: formatQuestJourneyDuration(now - notification.timestamp),
       userStatus: this.deps.userStatusLine(),
     });

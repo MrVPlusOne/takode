@@ -36,6 +36,7 @@ function setup(notification: SessionNotification, board = new Map<string, BoardR
     sessionNum: () => 7,
     isLeader: () => true,
     herdedBy: () => undefined,
+    guardedQuests: () => ["q-12"],
     userStatusLine: () => "The user has been inactive for 40m (last on phone).",
     notificationDeps: { persistSession, broadcastToBrowsers: vi.fn() },
     inject,
@@ -157,6 +158,25 @@ describe("ProceedAhead", () => {
     other.clock.now = T0 + 31 * MINUTE;
     other.proceed.check();
     expect(other.inject).toHaveBeenCalledTimes(1);
+  });
+
+  // A Codex leader's reply still waiting for delivery counts as a reply too, and the hold says why.
+  it("holds a question whose reply is still pending delivery", () => {
+    const run = setup(question());
+    (run.session as any).pendingCodexInputs = [{ content: "Not A", timestamp: T0 + 25 * MINUTE, threadKey: "q-12" }];
+    run.clock.now = T0 + 31 * MINUTE;
+    run.proceed.check();
+    expect(run.inject).not.toHaveBeenCalled();
+    expect(run.session.notifications[0]).toMatchObject({ proceedHeldBy: "reply" });
+  });
+
+  // The quests the question guards are recorded, and the message names them.
+  it("records and names the quests it guards", () => {
+    const run = setup(question());
+    run.clock.now = T0 + 31 * MINUTE;
+    run.proceed.check();
+    expect(run.session.notifications[0]!.guardedQuestIds).toEqual(["q-12"]);
+    expect(run.inject.mock.calls[0]![1]).toContain("Takode refuses Work -> Memory, landing and completing q-12");
   });
 
   // Only questions with a default are named; a single question uses the summary.
