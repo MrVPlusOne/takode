@@ -5,8 +5,16 @@
  */
 interface AssistantHooks {
   isAssistant: (sessionId: string) => boolean;
+  /** The user's lasting instructions for the assistant, as saved now: every launch puts them in its brief. */
+  userInstructions?: () => AssistantUserInstructions;
   /** `unfinished`: the turn was interrupted or failed rather than finished normally. */
   turnEnded: (sessionId: string, outcome: { unfinished: boolean }) => void;
+}
+
+/** The user's lasting instructions for the assistant: for all its work, and per leader for that leader's items. */
+export interface AssistantUserInstructions {
+  general?: string;
+  leaders: Array<{ leaderNum: number; text: string }>;
 }
 
 /** What a turn end says about whether the turn finished, as `turn_end` event data carries it. */
@@ -38,6 +46,11 @@ export function setAssistantHooks(next: AssistantHooks): void {
 
 export function isAssistantSession(sessionId: string): boolean {
   return hooks.isAssistant(sessionId);
+}
+
+/** The user's instructions the assistant starts with; none before the assistant service is set up. */
+export function assistantUserInstructions(): AssistantUserInstructions {
+  return hooks.userInstructions?.() ?? { leaders: [] };
 }
 
 /**

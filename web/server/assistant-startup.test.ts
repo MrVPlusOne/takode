@@ -7,7 +7,9 @@ import { assistantBackendFor, retireScribes, startAssistant } from "./assistant-
 import { TopicStore } from "./topic-store.js";
 import type { TopicService } from "./topic-service.js";
 import { _resetForTest, updateSettings } from "./settings-manager.js";
-import { setAssistantService } from "./routes/assistant.js";
+import { getAssistantService, setAssistantService } from "./routes/assistant.js";
+import { assistantUserInstructions } from "./assistant-registry.js";
+import { buildAssistantInstructions } from "./assistant-brief.js";
 
 /**
  * The assistant starts here, in this machine's home, at low reasoning effort on the backend Settings
@@ -29,6 +31,7 @@ describe("startAssistant", () => {
     });
     const sessions = new Map<string, Record<string, unknown>>([
       ["leader", { sessionId: "leader", isOrchestrator: true, backendType: "codex", hostId: "laptop" }],
+      ["gone", { sessionId: "gone", isOrchestrator: true, backendType: "codex", archived: true }],
     ]);
     const launcher = {
       getSession: (id: string) => sessions.get(id),
@@ -53,6 +56,26 @@ describe("startAssistant", () => {
     await service.deliver();
     return bodies;
   }
+
+  it("starts every process with the user's saved instructions, without archived leaders' ones", async () => {
+    // The launcher puts them in the assistant's brief, where a compaction can't drop them.
+    await assistantBody();
+    const store = getAssistantService()!.store;
+    store.setLeaderInstructions("leader", "Drafts to post are my move.");
+    store.setLeaderInstructions("gone", "Never shown.");
+    const saved = assistantUserInstructions();
+    expect(saved).toEqual({
+      general: "Keep my list short.",
+      leaders: [{ leaderNum: 7, text: "Drafts to post are my move." }],
+    });
+    const instructions = buildAssistantInstructions({ assistantOrder: true, userInstructions: saved });
+    expect(instructions).toMatch(
+      /\n## User instructions\n[^]*all your work:\*\*\n\nKeep my list short\.\n\n\*\*For #7's items:\*\*\n\nDrafts to post are my move\.\n$/,
+    );
+    expect(buildAssistantInstructions({ assistantOrder: true, userInstructions: { leaders: [] } })).not.toContain(
+      "\n## User instructions",
+    );
+  });
 
   it("starts the assistant here at low effort on the leaders' backend, whatever machine they run on", async () => {
     const [created] = await assistantBody();

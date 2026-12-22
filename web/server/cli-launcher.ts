@@ -1,5 +1,6 @@
 import { serverWorkAdmission } from "./server-work-admission.js";
 import { ASSISTANT_CLAUDE_TOOLS, buildAssistantInstructions } from "./assistant-brief.js";
+import { assistantUserInstructions } from "./assistant-registry.js";
 import { terminateKnownProcess } from "./cli-launcher-termination.js";
 import { recordCodexProcessTermination } from "./codex-close-diagnostics.js";
 import { randomUUID, createHash } from "node:crypto";
@@ -282,9 +283,12 @@ export class CliLauncher {
     return info.codexWorkerV2Cutover?.oneShotExtraInstructions ?? undefined;
   }
 
-  /** The assistant's brief; rebuilt for every launch so it is always current. */
+  /** The assistant's brief with the user's instructions for it; rebuilt for every launch so it is always current. */
   getAssistantInstructions(): string {
-    return buildAssistantInstructions({ assistantOrder: getSettings().assistantOrderEnabled === true });
+    return buildAssistantInstructions({
+      assistantOrder: getSettings().assistantOrderEnabled === true,
+      userInstructions: assistantUserInstructions(),
+    });
   }
 
   /**

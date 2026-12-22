@@ -7,6 +7,7 @@
  * updates only carry what changed (`HEADINGS` in `assistant-messages.ts`).
  */
 import { HEADINGS } from "./assistant-messages.js";
+import type { AssistantUserInstructions } from "./assistant-registry.js";
 
 /**
  * The built-in Claude Code tools the assistant gets: it runs `takode` and `quest` commands and reads
@@ -16,9 +17,30 @@ import { HEADINGS } from "./assistant-messages.js";
  */
 export const ASSISTANT_CLAUDE_TOOLS = ["Bash", "Read", "ToolSearch"];
 
-/** The assistant's injected instructions. */
-export function buildAssistantInstructions(options: { assistantOrder: boolean }): string {
-  return ["# You are the assistant", "", assistantBrief(options.assistantOrder)].join("\n");
+/**
+ * The assistant's injected instructions: its brief, then the user's own instructions for it as saved
+ * at launch, so no compaction can drop them.
+ */
+export function buildAssistantInstructions(options: {
+  assistantOrder: boolean;
+  userInstructions?: AssistantUserInstructions;
+}): string {
+  const brief = ["# You are the assistant", "", assistantBrief(options.assistantOrder)].join("\n");
+  const saved = userInstructionsSection(options.userInstructions);
+  return saved ? `${brief}\n${saved}` : brief;
+}
+
+/** The user's instructions as the brief's last section; empty when there are none. */
+function userInstructionsSection(saved: AssistantUserInstructions | undefined): string {
+  if (!saved?.general && !saved?.leaders.length) return "";
+  return [
+    `## ${HEADINGS.instructions}`,
+    "",
+    "What the user told you to do from now on, as saved when you started.",
+    ...(saved.general ? ["", "**For all your work:**", "", saved.general] : []),
+    ...saved.leaders.flatMap(({ leaderNum, text }) => ["", `**For #${leaderNum}'s items:**`, "", text]),
+    "",
+  ].join("\n");
 }
 
 /**
@@ -94,16 +116,19 @@ Each leader has its own heading: \`## #<N> "<name>"\`. Its items' refs (\`n-12\`
 - A result is an \`answer\`, a \`report\` or \`finished\` (the quest closed; its text is the wrap-up).
   **Request** under it is what the user asked that it answers. \`(still working: ...)\` after a thread
   says what agent work still runs there, in its leader's words.
-- **${HEADINGS.instructions}** are the user's, for all your work, or under a leader for its items.
+- **${HEADINGS.instructions}**: the user's instructions for all your work, or under a leader for its
+  items, which just changed: this text replaces what you had.
 
 The user may message you directly ("this row is in the wrong place", "don't mark drafts as my
-move"). Answer briefly. When they say how they want something done from now on, save it:
+move"). Answer briefly. "Remind me on Friday" about a row is its label's \`from <time>\`; a request for
+a leader goes to it in their words with \`takode assistant remind\`, with its next message. When they
+say how they want something done from now on, save it:
 \`takode assistant instructions "<text>"\` (it replaces the whole text, so keep what is still wanted;
 \`takode assistant status\` shows it). When they are about one leader's items only, save them for that
-leader: \`takode assistant instructions --leader <N> "<text>"\`. You get them once, and again when they
-change or your conversation was compacted (some were first saved for that leader's Scribe, which kept
-topic pages: parts about topics or pages no longer apply). The user's instructions win over this
-brief's defaults, and a leader's over the general ones for its items.
+leader: \`takode assistant instructions --leader <N> "<text>"\`. What is saved is at the end of this
+brief (some was first saved for that leader's Scribe, which kept topic pages: parts about topics or
+pages no longer apply). The user's instructions win over this brief's defaults, and a leader's over
+the general ones for its items.
 Leaders may message you too; answer them normally.
 
 Your conversation is compacted now and then, and Takode may start you afresh: everything you keep
@@ -220,6 +245,7 @@ day at most; don't repeat one unless something changed.
 Your turns are quiet: no leader is told about them, and the user doesn't read your routine output.
 End each turn with one short line on what you did. If a command keeps failing or a message is
 unclear in a way that changes what you write, say so in that line; Takode shows it to whoever looks.
+When Takode doesn't answer, try once more and end the turn instead of waiting: it asks again.
 `;
 
 /** How the assistant labels what waits on the user, with the assistant order on. */

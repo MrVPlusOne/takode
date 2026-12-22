@@ -78,6 +78,9 @@ export function createAssistantRoutes(ctx: RouteContext, service: () => Assistan
     }
     return leader;
   };
+  const instructionsChanged = (svc: AssistantService) => {
+    svc.instructionsChanged().catch((error) => console.warn("[assistant] Passing on new instructions failed:", error));
+  };
   const threads = () => {
     const topics = getTopicService();
     if (!topics?.store.loaded) throw new AssistantRouteError("Threads are not available yet.", 503);
@@ -113,12 +116,12 @@ export function createAssistantRoutes(ctx: RouteContext, service: () => Assistan
         const leader = await leaderOf(c, body);
         svc.store.setLeaderInstructions(leader.id, body.text);
         if (byAssistant) svc.store.markLeaderInstructionsSent(leader.id);
-        else svc.changed();
+        instructionsChanged(svc);
         return { instructions: svc.store.leaderInstructions(leader.id)?.text ?? "" };
       }
       svc.store.setInstructions(body.text);
       if (byAssistant) svc.store.markInstructionsSent();
-      else svc.changed();
+      instructionsChanged(svc);
       return { instructions: svc.store.instructions()?.text ?? "" };
     }),
   );
@@ -128,7 +131,7 @@ export function createAssistantRoutes(ctx: RouteContext, service: () => Assistan
     run(c, async (svc) => {
       const body = await c.req.json().catch(() => ({}));
       svc.store.setPaused(body.paused === true);
-      if (body.paused !== true) svc.changed();
+      if (body.paused !== true) svc.resumed();
       return { paused: svc.store.isPaused() };
     }),
   );

@@ -317,6 +317,7 @@ import { SessionStore } from "./session-store.js";
 import { configureMachineSettings } from "./remote-host/machine-settings.js";
 import { CliLauncher, type LaunchOptions } from "./cli-launcher.js";
 import { recordClaudeModelCatalog } from "./claude-model-catalog.js";
+import { setAssistantHooks } from "./assistant-registry.js";
 import { DEFAULT_ASSISTANT_CONTEXT_LIMIT_TOKENS } from "../shared/assistant-context-limit.js";
 import { nonLeaderAutoCompactTokenLimitForUsableCapacity } from "./codex-context-launch-diagnostics.js";
 import { HerdEventDispatcher } from "./herd-event-dispatcher.js";
@@ -661,6 +662,27 @@ describe("launch", () => {
     await launcher.launch({ cwd: "/tmp" });
     expect(sdkAdapterLaunches[0]!.options.tools).toEqual(["Bash", "Read", "ToolSearch"]);
     expect(sdkAdapterLaunches[1]!.options.tools).toBeUndefined();
+  });
+
+  it("launches the assistant with the user's instructions for it as saved now", async () => {
+    // Read at every launch, so a restart is enough to pass on changed ones.
+    let general = "Keep my list short.";
+    setAssistantHooks({
+      isAssistant: () => true,
+      turnEnded: () => {},
+      userInstructions: () => ({ general, leaders: [] }),
+    });
+    try {
+      const extraInstructions = launcher.getAssistantInstructions();
+      const { sessionId } = await launcher.launch({ cwd: "/tmp", assistant: true, extraInstructions });
+      expect(sdkAdapterLaunches[0]!.options.instructions).toContain("Keep my list short.");
+      general = "Drafts are never my move.";
+      await launcher.relaunch(sessionId);
+      expect(sdkAdapterLaunches[1]!.options.instructions).toContain("Drafts are never my move.");
+      expect(sdkAdapterLaunches[1]!.options.instructions).not.toContain("Keep my list short.");
+    } finally {
+      setAssistantHooks({ isAssistant: () => false, turnEnded: () => {} });
+    }
   });
 
   it("passes the permission mode to Claude when provided", async () => {

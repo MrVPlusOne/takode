@@ -49,8 +49,6 @@ export interface AssistantSessionLike {
     leaderThreadStatuses?: Record<string, LeaderThreadStatus>;
     leaderYourMove?: Record<string, LeaderYourMove>;
     leaderTriage?: Record<string, AttentionTriage>;
-    /** Compactions among its lifecycle events: the assistant's tell when its context was summarized. */
-    lifecycle_events?: ReadonlyArray<{ type: string; timestamp: number }>;
   };
   /** The leader's work board, by quest. */
   board?: Map<string, BoardRow>;
@@ -224,11 +222,6 @@ export class AssistantService {
    * through in smaller messages; reset by the next finished turn.
    */
   private itemLimit: number | undefined;
-  /**
-   * When the assistant's newest compaction began, as last seen; undefined until first looked at (the
-   * server start already sends the instructions again).
-   */
-  private compactionSeen: number | undefined;
   /** Messages of one item given up while failing, tried again once a turn finishes (`unsettle`). */
   private setAside: Settled[] = [];
   /** The items of messages that failed alone once: failing alone again drops them. */
@@ -398,9 +391,20 @@ export class AssistantService {
     if (settled && this.threads.threadsToCheckForJoin(leaderId).length) this.schedule("later");
   }
 
-  /** The user's instructions changed, or the user resumed the assistant: it hears at once. */
-  changed(): void {
+  /** The user resumed the assistant: it hears at once what changed meanwhile. */
+  resumed(): void {
     void this.deliver();
+  }
+
+  /**
+   * The user's instructions changed. They are part of what the assistant starts with, so it restarts
+   * (`restart`) and a later compaction can't bring the old ones back. It also hears the change at once,
+   * unless it saved them itself: what it already marked or labelled may need changing, and a Codex
+   * conversation takes new launch instructions only when it compacts.
+   */
+  async instructionsChanged(): Promise<void> {
+    await this.restart();
+    await this.deliver();
   }
 
   // ─── Notes for leaders ────────────────────────────────────────────────────
@@ -582,7 +586,6 @@ export class AssistantService {
       this.awaiting = { ...resend, sentAt: this.now(), reminded: true, sends: resend.sends + 1 };
       return "sent";
     }
-    this.noteCompaction(current);
     const labelling = this.deps.assistantOrder();
     const askedAt = this.now();
     const leaders = this.activeLeaders();
@@ -652,21 +655,6 @@ export class AssistantService {
     void this.threads.flush();
     this.deps.broadcastChanged();
     return "sent";
-  }
-
-  /**
-   * The assistant compacted its conversation since it was last looked at: the summary may have lost
-   * the user's instructions, so they go again with the next message, at once.
-   */
-  private noteCompaction(sessionId: string | undefined): void {
-    const events = sessionId ? (this.deps.getSession(sessionId)?.state.lifecycle_events ?? []) : [];
-    const latest = Math.max(
-      0,
-      ...events.filter((event) => event.type === "compaction").map((event) => event.timestamp),
-    );
-    const seen = this.compactionSeen;
-    this.compactionSeen = latest;
-    if (seen !== undefined && latest > seen) this.store.resendInstructions();
   }
 
   /**
@@ -941,13 +929,13 @@ export class AssistantService {
   }
 
   /**
-   * Restarts the running assistant so a changed context limit or brief applies at once, since
-   * backends read them only when their process starts: now when idle, else when its turn ends.
+   * Restarts the running assistant so a changed context limit, brief or user instruction applies at
+   * once, since backends read them only when their process starts: now when idle, else when its turn ends.
    */
   async restart(): Promise<void> {
     const sessionId = this.store.loaded ? this.store.sessionId() : undefined;
     if (!sessionId || !this.deps.isAlive(sessionId) || !this.deps.isRunning(sessionId)) return;
-    if (this.deps.isBusy(sessionId)) this.restartWhenIdle = true;
+    if (this.isWorking(sessionId)) this.restartWhenIdle = true;
     else await this.relaunch(sessionId);
   }
 

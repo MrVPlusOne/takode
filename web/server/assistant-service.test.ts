@@ -438,7 +438,7 @@ describe("assistant service", () => {
       }
     }
     store.setPaused(false);
-    service.changed();
+    service.resumed();
     await vi.advanceTimersByTimeAsync(0);
     const first = injected.at(-1)!.text;
     expect(first).toContain("R20.4");
@@ -504,47 +504,36 @@ describe("assistant service", () => {
     expect(injected.at(-1)!.text).toContain("T7 is live.");
   });
 
-  it("tells it the user's instructions once when they change, at once", async () => {
-    const { service, injected, store } = await setup();
+  it("restarts with changed instructions and hears them once, at once", async () => {
+    // It starts with the user's instructions in its brief, so a change restarts it: a compaction then
+    // finds the current ones. The message lets it fix what it already marked.
+    const { service, injected, store, relaunched } = await setup();
+    service.resultArrived({ leaderId: "leader", threadKey: "q-1", kind: "answer", text: "First." });
+    await vi.advanceTimersByTimeAsync(30_000);
     store.setInstructions("A draft I asked for is my move until I post it.");
-    service.changed();
-    await vi.advanceTimersByTimeAsync(0);
+    await service.instructionsChanged();
+    // A message is out: the restart waits for that turn, and the change goes to the restarted process.
+    expect(relaunched).toEqual([]);
+    expect(injected).toHaveLength(1);
+    await service.turnEnded("assistant-1");
+    expect(relaunched).toEqual(["assistant-1"]);
     expect(injected.at(-1)!.text).toContain('User instructions: "A draft I asked for is my move until I post it."');
     await service.turnEnded("assistant-1");
     expect(await service.deliver()).toBe("nothing");
-  });
-
-  it("tells it the user's instructions again after it compacts its conversation", async () => {
-    // A compaction summary may drop the instructions, which went only once per session.
-    const { service, injected, store, sessions } = await setup();
-    store.setInstructions("Keep my list short.");
-    store.setLeaderInstructions("other", "A draft to post counts as my move.");
-    await service.deliver();
-    await service.turnEnded("assistant-1");
-    expect(injected).toHaveLength(1);
-    service.resultArrived({ leaderId: "leader", threadKey: "q-1", kind: "answer", text: "First." });
-    await vi.advanceTimersByTimeAsync(30_000);
-    expect(injected.at(-1)!.text).not.toContain("Keep my list short.");
-    sessions.get("assistant-1")!.state.lifecycle_events = [{ type: "compaction", timestamp: Date.now() }];
-    await service.turnEnded("assistant-1");
-    const after = injected.at(-1)!.text;
-    expect(injected).toHaveLength(3);
-    expect(after).toContain("Keep my list short.");
-    expect(after).toContain("A draft to post counts as my move.");
-    // Once: the next message doesn't repeat them.
-    await service.turnEnded("assistant-1");
-    service.resultArrived({ leaderId: "leader", threadKey: "q-2", kind: "answer", text: "Second." });
-    await vi.advanceTimersByTimeAsync(30_000);
-    expect(injected.at(-1)!.text).not.toContain("Keep my list short.");
+    // What it saved itself it knows: it only restarts.
+    store.setInstructions("Drafts are never my move.");
+    store.markInstructionsSent();
+    await service.instructionsChanged();
+    expect(relaunched).toHaveLength(2);
+    expect(injected).toHaveLength(2);
   });
 
   it("tells it a leader's own instructions once, at once, under that leader's heading", async () => {
     // Saved for the leader's retired Scribe (the user's own words), they carry over for that leader's
-    // items, and go again to a new session.
+    // items. A new session starts with them, so it isn't sent them.
     const { service, injected, store } = await setup();
     store.setLeaderInstructions("other", "A draft for the user to post is the user's move.");
-    service.changed();
-    await vi.advanceTimersByTimeAsync(0);
+    await service.instructionsChanged();
     const text = injected.at(-1)!.text;
     expect(text).toContain(
       '## #9 "Data Leader"\n\nUser instructions: "A draft for the user to post is the user\'s move."',
@@ -552,8 +541,9 @@ describe("assistant service", () => {
     expect(text).not.toContain("Daily Leader");
     await service.turnEnded("assistant-1");
     expect(await service.deliver()).toBe("nothing");
+    store.setLeaderInstructions("other", "Drafts are never the user's move.");
     store.setSessionId("assistant-2");
-    expect(store.leaderInstructionsSent("other")).toBe(false);
+    expect(store.leaderInstructionsSent("other")).toBe(true);
   });
 
   it("passes its reminders to a leader with the leader's next delivery, a few a day at most", async () => {

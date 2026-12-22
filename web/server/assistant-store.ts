@@ -47,7 +47,7 @@ interface LeaderRecord {
   reminders?: { day: string; count: number };
   /** The user's lasting instructions for this leader's items (first saved for its retired Scribe). */
   instructions?: AssistantInstructions;
-  /** Save time of this leader's instructions the current session was sent. */
+  /** Save time of this leader's instructions the current session has (from its start or a message). */
   instructionsSentAt?: number;
 }
 
@@ -56,7 +56,7 @@ interface AssistantState {
   sessionId?: string;
   paused?: boolean;
   instructions?: AssistantInstructions;
-  /** Save time of the instructions the current session was sent. */
+  /** Save time of the instructions the current session has (from its start or a message). */
   instructionsSentAt?: number;
   /** The user's messages up to this time were sent to the assistant. */
   userSeenAt?: number;
@@ -133,12 +133,14 @@ export class AssistantStore {
     return this.s().sessionId;
   }
 
-  /** Sets the assistant's session; a new session has been sent no instructions yet. */
+  /** Sets the assistant's session; a new session started with the user's instructions in its brief. */
   setSessionId(sessionId: string | undefined): void {
     const state = this.s();
     if (state.sessionId === sessionId) return;
     state.sessionId = sessionId;
-    this.resendInstructions();
+    state.instructionsSentAt = state.instructions?.updatedAt;
+    for (const record of Object.values(state.leaders)) record.instructionsSentAt = record.instructions?.updatedAt;
+    this.dirty = true;
   }
 
   isPaused(): boolean {
@@ -160,18 +162,7 @@ export class AssistantStore {
     this.dirty = true;
   }
 
-  /**
-   * The user's instructions, general and per leader, go again with the next message: at each server
-   * start, since what a failing assistant set aside is not kept across a restart.
-   */
-  resendInstructions(): void {
-    const state = this.s();
-    state.instructionsSentAt = undefined;
-    for (const record of Object.values(state.leaders)) record.instructionsSentAt = undefined;
-    this.dirty = true;
-  }
-
-  /** Whether the current session has been sent the current instructions. */
+  /** Whether the current session has the current instructions. */
   instructionsSent(): boolean {
     const state = this.s();
     return !state.instructions || state.instructionsSentAt === state.instructions.updatedAt;
@@ -307,7 +298,7 @@ export class AssistantStore {
     this.dirty = true;
   }
 
-  /** Whether the current session has been sent this leader's current instructions. */
+  /** Whether the current session has this leader's current instructions. */
   leaderInstructionsSent(leaderId: string): boolean {
     const record = this.s().leaders[leaderId];
     return !record?.instructions || record.instructionsSentAt === record.instructions.updatedAt;

@@ -46,7 +46,6 @@ export async function startAssistant(input: {
   };
   const store = new AssistantStore(join(homedir(), ".companion", "library", input.serverId));
   await store.load(() => (topics.store.loaded ? topics.store.scribeCarryOver() : {}));
-  store.resendInstructions();
   await store.flush();
   const service = new AssistantService(store, topics.store, {
     getSession: (sessionId) => wsBridge.getSession(sessionId) as AssistantSessionLike | undefined,
@@ -105,6 +104,13 @@ export async function startAssistant(input: {
   });
   setAssistantHooks({
     isAssistant: (sessionId) => launcher.getSession(sessionId)?.assistant === true,
+    userInstructions: () => ({
+      general: store.instructions()?.text,
+      leaders: store.allLeaderInstructions().flatMap(({ leaderId, text }) => {
+        const leader = leaderInfo(leaderId);
+        return leader?.sessionNum != null && !leader.archived ? [{ leaderNum: leader.sessionNum, text }] : [];
+      }),
+    }),
     turnEnded: (sessionId, outcome) => {
       service.turnEnded(sessionId, outcome).catch((error) => console.error("[assistant] Turn end:", error));
     },

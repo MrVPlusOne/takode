@@ -80,17 +80,13 @@ describe("assistant store", () => {
     expect(reloaded.isPaused()).toBe(true);
     expect(reloaded.instructions()?.text).toBe("A draft I asked for is my move until I post it.");
     expect(reloaded.instructionsSent()).toBe(true);
-    // At each server start they go again (what a failing assistant set aside is not kept), the
-    // leaders' instructions too.
+    // A new session starts with the current ones, the leaders' too.
+    reloaded.setInstructions("Drafts are never my move.");
     reloaded.setLeaderInstructions("leader", "Drafts count as my move.");
-    reloaded.markLeaderInstructionsSent("leader");
-    reloaded.resendInstructions();
-    expect(reloaded.instructionsSent()).toBe(false);
     expect(reloaded.leaderInstructionsSent("leader")).toBe(false);
-    reloaded.markInstructionsSent();
-    // A new session has been sent nothing yet.
     reloaded.setSessionId("assistant-2");
-    expect(reloaded.instructionsSent()).toBe(false);
+    expect(reloaded.instructionsSent()).toBe(true);
+    expect(reloaded.leaderInstructionsSent("leader")).toBe(true);
     reloaded.setInstructions("");
     expect(reloaded.instructions()).toBeUndefined();
     expect(reloaded.instructionsSent()).toBe(true);
