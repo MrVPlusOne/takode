@@ -57,7 +57,7 @@ Operations that do not require `/quest-design`:
 - Ownership and already-approved workflow bookkeeping: `quest claim`, `quest later`, `quest inbox`, and board operations.
 - Routine progress bookkeeping after approved work: `quest complete`, `quest check`, `quest address`, and `quest feedback` entries that summarize completed work or address already-provided feedback.
 - Adding human or agent feedback to an existing quest.
-- Status transitions that are explicitly required by an already-confirmed workflow step, such as moving an assigned quest to `in_progress` after claim or reopening a completed quest to `refined` after the user has clearly provided rework feedback.
+- Status transitions that are explicitly required by an already-confirmed workflow step, such as reopening a completed quest after the user has clearly provided rework feedback.
 
 When in doubt about whether a change is quest creation/refinement or routine bookkeeping, invoke `/quest-design` before writing quest title, description, or tag changes.
 
@@ -169,7 +169,7 @@ For valuable nontrivial phase outcomes, a worker or reviewer may run `takode wor
 
 Keep final chat handoffs much shorter than the phase note. Treat the Questmaster phase feedback as the source of truth for detailed results, recommended next action, blockers, evidence, findings, and handoff facts. In chat, name the phase feedback index and include only the concise outcome or verdict plus urgent blockers, safety facts, or deltas the leader must see immediately. Narrow exceptions still belong in chat when they are the handoff itself: User Checkpoint packets for the leader to publish, Work's selected target plus ordered `Synced SHAs:` and target sync status, final Memory's required memory statement and completion status, urgent blockers or safety facts, and concise verdicts needed for routing.
 
-After a successful Work -> Memory transition, stop the Work turn so the leader can report the accepted outcome immediately. The transition must already have attached synchronized selected-target code SHAs as structured quest metadata, or accepted explicit `--no-code` evidence for genuine zero-git-tracked-change Work. Final Memory resumes under the Memory phase brief, may add only separate memory-repository commit metadata, and remains mandatory before the quest is technically complete; missing Work code evidence routes back to Work.
+After a successful Work -> Memory transition, stop the Work turn so the leader can report the accepted outcome immediately. The transition must already have recorded this Work's code evidence: synchronized selected-target SHAs, the landing entry of a change submitted to a landing queue, or explicit `--no-code` for genuine zero-git-tracked-change Work. Final Memory resumes under the Memory phase brief, may add only separate memory-repository commit metadata, and remains mandatory before the quest is technically complete; missing Work code evidence routes back to Work.
 
 ```bash
 # Tracked changes: use selected-target SHAs.
@@ -403,7 +403,7 @@ printf '%s\n' 'Sync summary: commit abc123 ...' 'Treat `foo $(bar)` as literal t
 |------|-------------|
 | `--items "i1,i2"` | Comma-separated User review checks for genuine remaining user attention. Omit this when no user action remains. |
 | `--items-file <path>` | Read User review checks from a file, or use `-` to read from stdin. Supports one item per line or a JSON array of strings / `{ "text": "..." }` objects. Omit this when no user action remains. |
-| `--no-code` | Local CLI reminder switch for zero-code / artifact-only handoffs; it suppresses port-noise reminders but does not persist quest metadata |
+| `--no-code` | States that no commits are attached; it cannot be combined with commit flags and does not persist quest metadata |
 | `--session <sid>` | Complete on behalf of a specific worker session. Leader sessions should use this when submitting a worker-owned quest for verification. |
 | `--commit <sha>` | Attach one code repo commit SHA (repeatable). In nominal active-v2 flow Work already used this on `takode board work-to-memory`; completion-time use is compatibility or audited recovery, not final Memory's first attachment. |
 | `--commits "s1,s2"` | Attach multiple code repo commit SHAs in order. Keep these separate from memory repo commits; nominal active-v2 Work attaches them before Memory. |
@@ -534,8 +534,7 @@ quest list --text "sidebar"
 quest grep "sidebar|overflow"
 
 # Claim and start working on a quest
-quest claim q-12
-quest transition q-12 --status in_progress
+quest claim q-12            # also moves it to in_progress
 quest transition q-12 --status in_progress --desc-file /tmp/quest-description.md --tldr-file /tmp/quest-tldr.md
 
 # Edit a quest's title and tags
@@ -547,16 +546,12 @@ quest edit q-12 --clear-follow-up-of
 # Add feedback with an image attachment; put full feedback first, then TLDR metadata
 quest feedback q-12 --text "Fixed with flex-wrap, see screenshot" --tldr "Mobile sidebar fix with screenshot" --image /tmp/screenshot.png
 
-# Mark done and submit optional User review checks
+# Mark done with the required debrief, and with User review checks when something is left for the user
+quest complete q-12 --debrief-file /tmp/final-debrief.md --debrief-tldr-file /tmp/final-debrief-tldr.md
 cat >/tmp/user-review-checks.txt <<'EOF'
 Sidebar fits on iPhone SE
 No horizontal scroll on mobile
 EOF
-quest complete q-12
-quest complete q-12 --items-file /tmp/user-review-checks.txt
-
-# Mark done and include required final debrief metadata
-quest complete q-12 --debrief-file /tmp/final-debrief.md --debrief-tldr-file /tmp/final-debrief-tldr.md
 quest complete q-12 --items-file /tmp/user-review-checks.txt --debrief-file /tmp/final-debrief.md --debrief-tldr-file /tmp/final-debrief-tldr.md
 
 # Acknowledge a review-pending done quest (move it out of inbox)
@@ -582,7 +577,7 @@ Quest quizzes are optional. Most quests do not need one: write a quiz when the u
 <!-- end if -->
 ## When assigned a quest
 
-When the user asks you to work on a quest — whether via the Companion "Assign" button or free-form text like "work on q-5" — follow this order:
+When the user asks you to work on a quest — in words like "work on q-5" — follow this order:
 
 1. **Read and verify**: `quest show q-N` — understand the compact scope index first. Prefer the plain-text form for normal reading and judgment; it is more scannable and token-efficient than `--json`. Use `quest show q-N --sections description,debrief,metadata,phases` for targeted detail, `quest show q-N --sections phase:<index>` for one full phase note, and `quest show q-N --full` only when the expensive full-detail output is really needed. Use `quest status q-N` for a compact next-action summary. Use `quest feedback list/latest/show` for indexed feedback inspection, and reserve `--json` for exact machine fields such as `commitShas` or legacy backup metadata from `quest history`. **Verify the title matches what you expect.** If the quest title/description doesn't match the task you were asked to work on, STOP — you may have the wrong quest ID. If the quest has a **Feedback** section, read it carefully — these are review comments from the human that must be addressed.
    - When you need to search across many quests or within quest comments for prior decisions, prefer `quest grep <pattern>` over manually scanning `quest show` output or relying on `quest list --text`.
@@ -599,8 +594,8 @@ When the user asks you to work on a quest — whether via the Companion "Assign"
    - Title: follow the Titles rule below; move details to the description.
    - Prefer the two-axis taxonomy over long-tail precedent. Use new tags only for rare, justified durable categories not covered by the default sets.
 4. **Work**: Implement the changes. Use TodoWrite for sub-step tracking if needed. If a reviewer or human review requires additional code changes, keep the same quest in Work, checkpoint the current worktree state when useful, and make the fixes in a separate follow-up commit so any separate review quest can inspect a clean incremental diff. Reviewers do not commit, and purely read-only follow-up review discussion does not reopen Work. **If there is human feedback**, inspect it with `quest feedback list q-N --author human --unaddressed`, address each entry, explain what you did in an agent feedback entry, then mark it with `quest address q-N <index>`. Prefer one consolidated feedback entry when the same update can both summarize the work and explain how human feedback was addressed, for example `quest feedback q-N --text "Summary: fixed the layout issue and addressed feedback #0 by adding flex-wrap"` for short replies, or `quest feedback q-N --text-file -` / `--text-file <path>` when your response includes copied logs or shell-like text. Add separate feedback entries only when the updates are materially different or separation makes the quest easier to read. Run `quest feedback list q-N --author human --unaddressed` to confirm no unaddressed entries remain.
-5. **Self-check**: Before submitting, verify everything you can yourself. While iterating, run focused tests for what you change. For tracked code/test changes, the current full automated gate is `cd web && bun --no-install run typecheck`, `cd web && bun --no-install run test`, and `cd web && bun --no-install run format:check`; run it where `/port-changes` says (for a shared remote branch: the landing queue's batch gate, after a `takode land test` check of the tests relevant to your change; otherwise once at the port gate), not also during Work iteration. `format:check` is the current lint/format-equivalent gate in this repo; there is no separate `lint` script right now. If a full run is infeasible, document the exception explicitly in your summary or handoff before submitting. Do not turn self-verifiable agent evidence into User review checks. **Verify all human feedback entries are marked addressed** by running `quest feedback list q-N --author human --unaddressed` and checking that it returns no entries.
-6. **Submit or hand off completion**: In Quest Journey v2, Work owns implementation, self-review, approved execution, validation, sync/push duties when authorized, iterative rework, and structured code commit evidence inside the approved envelope. Work then uses the worker-owned Work -> Memory transition with exactly one fresh evidence mode: synchronized selected-target SHAs through `--commit` / `--commits`, or `--no-code` only for genuine zero-git-tracked-change Work. A direct approved optional checkpoint before Memory may be skipped only by adding `--skip-optional-checkpoint <reason>` to that guarded command; required or taken checkpoints must first resume into later Work. Final Memory is mandatory for non-cancelled quests and normally completes the quest after Work-owned evidence is already attached, final debrief metadata is ready, User review checks are settled, and memory/metadata closure is complete. Do not invent final User review checks; complete with no `--items` when no user action remains. Worktree sessions must not enter Memory until changes are synced to the selected target and pushed when required. Read `memory-completion.md` for the detailed completion, final Memory, debrief, commit metadata, and User review check mechanics.
+5. **Self-check**: Before submitting, verify everything you can yourself. While iterating, run focused tests for what you change. For tracked code/test changes, run the repository's full automated gate (its own instructions name it: tests, type check, format or lint) where `/port-changes` says (for a shared remote branch: the landing queue's batch gate, after a `takode land test` check of the tests relevant to your change; otherwise once at the port gate), not also during Work iteration. If a full run is infeasible, document the exception explicitly in your summary or handoff before submitting. Do not turn self-verifiable agent evidence into User review checks. **Verify all human feedback entries are marked addressed** by running `quest feedback list q-N --author human --unaddressed` and checking that it returns no entries.
+6. **Submit or hand off completion**: In Quest Journey v2, Work owns implementation, self-review, approved execution, validation, sync/push duties when authorized, iterative rework, and structured code commit evidence inside the approved envelope. Work then uses the worker-owned Work -> Memory transition with exactly one fresh evidence mode: synchronized selected-target SHAs through `--commit` / `--commits`, `--landing-entry` for a change submitted to a landing queue, or `--no-code` only for genuine zero-git-tracked-change Work. A direct approved optional checkpoint before Memory may be skipped only by adding `--skip-optional-checkpoint <reason>` to that guarded command; required or taken checkpoints must first resume into later Work. Final Memory is mandatory for non-cancelled quests and normally completes the quest after Work-owned evidence is already attached, final debrief metadata is ready, User review checks are settled, and memory/metadata closure is complete. Do not invent final User review checks; complete with no `--items` when no user action remains. Worktree sessions must not enter Memory until changes are synced to the selected target and pushed when required, or submitted to its landing queue. Read `memory-completion.md` for the detailed completion, final Memory, debrief, commit metadata, and User review check mechanics.
 
 ## Tags
 
@@ -623,10 +618,9 @@ Run `quest tags` before creating or editing quest metadata to understand current
 
 ## Images
 
-Quests can have attached images at `~/.companion/questmaster/images/`.
-`quest show` displays file paths. Use the Read tool to view them.
+Quests can have attached images. `quest show` prints their file paths; view them with your image-reading tool.
 
-**Local/generated screenshots:** Prefer optimized `.takode-agent.` sibling images for agent-readable evidence. Takode's `agent-browser screenshot` wrapper preserves the original and returns an optimized sibling by default; use `--takode-original` or `TAKODE_AGENT_BROWSER_ORIGINAL=1` only when pixel-level precision/debugging requires the original. For other local/generated image files, run `quest optimize-image <path>` and use the returned sibling path. Do not recompress paths already containing `.takode-agent.`.
+**Local/generated screenshots:** Follow Image Reading in your session instructions, which says for your backend whether to read them directly or through a reduced `.takode-agent.` copy. Attach the original to a quest.
 
 **User-uploaded/chat/Questmaster images:** New uploads are already processed by the server image pipeline. Do not run `quest optimize-image` on those unless the path is an older unmarked image and there is concrete evidence it exceeds model image limits.
 
@@ -650,9 +644,9 @@ Read `memory-completion.md` when you are finalizing a quest, running final Memor
 - Final Memory is mandatory for every non-cancelled Quest Journey. It owns final User review check settlement, durable-state closure, final debrief metadata, quest metadata reconciliation, memory consistency checks, cleanup, and follow-up routing.
 - Every completed non-cancelled quest must include a final debrief and debrief TLDR. Completion without both is incomplete.
 - User review checks are optional human-owned checks only. Use them only for things the user still needs to inspect or do; empty User review checks are normal.
-- Code commits and memory commits are distinct. Work attaches synchronized selected-target code/docs/template commits through `takode board work-to-memory --commit/--commits`; final Memory may attach file-based memory commits with `quest complete --memory-commit/--memory-commits` but must not first-attach Work code SHAs.
+- Code commits and memory commits are distinct. Work attaches synchronized selected-target code/docs/template commits through `takode board work-to-memory --commit/--commits` (or the landing entry, whose commits Takode attaches when it lands); final Memory may attach file-based memory commits with `quest complete --memory-commit/--memory-commits` but must not first-attach Work code SHAs.
 - Docs, skills, prompts, templates, and other text-only tracked-file edits are commit-producing work when they create tracked changes. Do not use `--no-code` for these quests.
-- Worktree changes must be ported/synced to the selected target before Memory. Use the selected-target SHAs as structured Work-transition metadata; old stored commits do not replace fresh evidence for rework.
+- Worktree changes must be ported/synced to the selected target before Memory, except on a landing queue, where Work ends at `takode land submit`. Use the selected-target SHAs as structured Work-transition metadata; old stored commits do not replace fresh evidence for rework.
 
 ## Writing style
 
@@ -683,7 +677,7 @@ idea → refined → in_progress → done
                       └──────────┘  (rework from reviewed feedback)
 ```
 
-Use `quest complete` for final completion to `done` with review metadata when Memory closes the quest. In Quest Journey v2, Work transitions to Memory only after the request supplies synchronized selected-target code SHAs or explicit zero-code evidence; final Memory normally completes the quest after that Work-owned evidence is already structured metadata and debrief, memory, and User review checks are settled. Do not use `quest transition --status done` as a shortcut for completion handoff or first-attach Work code SHAs during Memory.
+Use `quest complete` for final completion to `done` with review metadata when Memory closes the quest. In Quest Journey v2, Work transitions to Memory only after the request supplies synchronized selected-target code SHAs, a landing entry or explicit zero-code evidence; final Memory normally completes the quest after that Work-owned evidence is already structured metadata and debrief, memory, and User review checks are settled. Do not use `quest transition --status done` as a shortcut for completion handoff or first-attach Work code SHAs during Memory.
 
 **Title rule for refined and later:** Whenever a quest is `refined`, `in_progress`, or `done`, its title must follow the Titles rule (3 to 7 words, subject first). If not, fix it first with `quest edit` before other updates.
 
@@ -703,8 +697,8 @@ Use `quest complete` for final completion to `done` with review metadata when Me
 - Metadata polish is mandatory before Work (same rules as above), then perform the accepted investigation, design, implementation, validation, or other deliverable.
 
 ### in_progress → done with review metadata
-- Confirm the accepted substantive result is complete, including implementation when the approved scope requires it, and run the required self-checks before handoff. For tracked code/test changes, the current full automated gate is `cd web && bun --no-install run typecheck`, `cd web && bun --no-install run test`, and `cd web && bun --no-install run format:check`, run where `/port-changes` says (the landing queue's gate for a shared remote branch, otherwise the port gate).
-- Worktree sessions must finish the selected-target sync workflow and attach target SHAs through the guarded Work -> Memory transition before final `quest complete`; the human verifies from the selected target, not the pre-port worker commit.
+- Confirm the accepted substantive result is complete, including implementation when the approved scope requires it, and run the required self-checks before handoff. For tracked code/test changes, that includes the repository's full automated gate, run where `/port-changes` says (the landing queue's gate for a shared remote branch, otherwise the port gate).
+- Worktree sessions must finish the selected-target sync workflow and attach target SHAs (or the landing entry) through the guarded Work -> Memory transition before final `quest complete`; the human verifies from the selected target, not the pre-port worker commit.
 - Docs, skills, prompts, templates, and other text-only tracked-file edits are commit-producing work when they produce tracked changes. Genuine zero-tracked-change Work uses the transition's explicit `--no-code` mode instead.
 - Final Memory is mandatory for every non-cancelled Quest Journey and owns final User review check settlement, durable-state closure, final debrief metadata, quest metadata reconciliation, memory consistency checks, separate memory-repository commit metadata, cleanup, and follow-up routing. It must route missing Work code evidence back to Work rather than first-attaching it.
 - Every completed non-cancelled quest must include final debrief metadata and debrief TLDR metadata. Use `--debrief-file` and `--debrief-tldr-file` on `quest complete`, `quest done`, or `quest transition --status done` as appropriate.

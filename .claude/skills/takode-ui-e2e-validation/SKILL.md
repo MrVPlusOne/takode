@@ -1,6 +1,6 @@
 ---
 name: takode-ui-e2e-validation
-description: "Use when validating Takode UI or E2E workflows in a browser, checking frontend behavior, using shared persistent validation state or isolated exceptions, gathering screenshot evidence, exercising Playground states, coordinating dev-server:companion or agent-browser leases, or documenting Quest Journey Execute evidence. This Takode project skill uses agent-browser for interactive validation and forbids stopping, killing, or replacing the live :3456 server."
+description: "Use when validating Takode UI or E2E workflows in a browser, checking frontend behavior, using shared persistent validation state or isolated exceptions, gathering screenshot evidence, exercising Playground states, coordinating dev-server:companion or agent-browser leases, or documenting browser evidence in a Work note. This Takode project skill uses agent-browser for interactive validation and forbids stopping, killing, or replacing the live :3456 server."
 ---
 
 # Takode UI/E2E Validation
@@ -35,11 +35,11 @@ Validate Takode UI changes with `agent-browser`, scoped leases, an explicit stat
    - Use isolated temp HOME/state only when destructive behavior, privacy, resetability, or misleading retained state makes sharing unsafe.
    - Use Playground/browser fixtures for frontend-only component states.
    - Use sanitized copied-live snapshots for bugs anchored to a specific live session/history.
-   - If the implementation is still in a worker worktree, remember that code location and state location are separate choices: run the worktree frontend/backend on alternate ports, then point it at the authorized persistent validation state when safe. If direct reuse is unsafe, try a sanitized copied persistent snapshot. Empty isolated state is the last fallback, not the default consequence of working before Port.
+   - If the implementation is still in a worker worktree, remember that code location and state location are separate choices: run the worktree frontend/backend on alternate ports, then point it at the authorized persistent validation state when safe. If direct reuse is unsafe, try a sanitized copied persistent snapshot. Empty isolated state is the last fallback, not the default consequence of working before landing.
 3. Before using shared persistent validation state, inventory the starting state: profile name or state location, URL/ports, known useful scenarios, owner/lease status, and anything you expect to preserve.
 4. If starting a server, use your `dev-server:companion` slot's ports through `scripts/validation-server.ts` (see **Lease Slots**). Keep `:3456` untouched.
 5. Open and operate the UI with `agent-browser`.
-6. Capture screenshots for important visual states and optimized evidence paths.
+6. Capture screenshots for important visual states and note the original file paths.
 7. End by deciding what state to retain or remove. Retain useful new scenarios by default; clean up only state that is clearly harmful, misleading, sensitive, destructive, or not useful. Close Agent Browser/browser resources and clean up only resources you own.
 8. Record what was validated, what passed or failed, state provenance, screenshots/artifacts, retained/removed state, and residual risk in the quest phase notes or final report.
 
@@ -107,14 +107,14 @@ Prefer screenshots first for Playground evidence. Use scoped or lower-depth snap
 
 ## Evidence Notes
 
-For Quest Journey Execute or Implement notes, include:
+In the Work note, include:
 
 - Profile/state strategy used: shared persistent validation state, isolated temp state, Playground/browser fixture, or sanitized copied-live snapshot.
 - Shared persistent state inventory when applicable: profile name or state location, URL/ports, reused scenarios/session IDs, and starting-state caveats.
 - URL and viewport(s) used.
 - Lease/resource decisions.
 - Concrete workflow steps and result.
-- Screenshot/artifact inventory, with optimized `.takode-agent.` paths when available.
+- Screenshot/artifact inventory, with the original paths (not the reduced `.takode-agent.` copies).
 - New state created and the cleanup/retention decision: what was removed, what was intentionally retained, whether Agent Browser/browser resources were closed, and why retained state is useful for future validation. Retention is the default for useful scenarios.
 - Any skipped checks and why they were not proportional or safe.
 

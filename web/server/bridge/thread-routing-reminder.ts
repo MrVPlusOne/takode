@@ -51,7 +51,7 @@ import { extractQuestThreadRemindersFromContent } from "./quest-thread-reminder.
 import { findLeaderUserMessageById } from "../leader-user-message-id.js";
 
 const THREAD_ROUTING_EXPECTED =
-  "Start visible leader text with [thread:main:C], [thread:q-N:C], or an answer marker such as [thread:main:A:u1] / [thread:q-N:A:u1,u2] (or [thread:q-N:A] for a result nobody asked for). Bash commands must start with # thread:main or # thread:q-N.";
+  "Start visible leader text with [thread:main:C], [thread:q-N:C], or an answer marker such as [thread:q-N:A:u1,u2] (or a thread's t-N, never Main; [thread:q-N:A] for a result nobody asked for). Bash commands must start with # thread:main or # thread:q-N.";
 
 export interface LeaderAssistantRouteResult {
   content: ContentBlock[];
@@ -777,7 +777,7 @@ export function buildMainAnswerReminderContent(kind: "result" | "request"): stri
     kind === "result"
       ? "You posted a new result in Main (`[thread:main:A]`). Main is only your log: the user's Home lists threads, so they won't see it there."
       : "You answered a request in Main. Main is only your log: the user's Home lists threads, so they see the answer only by opening the log.",
-    'Post what the user should read in the thread it is about (`[thread:q-N:A]`, `[thread:t-N:A]`), or open one first: `takode thread new "<subject>" --topic "<topic>"`. For a request still waiting in Main, hand it to that thread (`takode thread handoff <thread> --user uN`) and answer there. Commentary and shell commands in Main are fine: they are your log.',
+    'Post what the user should read in the thread it is about (`[thread:q-N:A]`, `[thread:t-N:A]`), or open one first: `takode thread new "<subject>"`. For a request still waiting in Main, hand it to that thread (`takode thread handoff <thread> --user uN`) and answer there. Commentary and shell commands in Main are fine: they are your log.',
   ].join("\n");
 }
 

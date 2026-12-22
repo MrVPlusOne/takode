@@ -40,11 +40,10 @@ Use `quest complete` for the final completion handoff to `done` with review meta
 
 Before completion:
 - Confirm the accepted substantive result is complete, including implementation when the approved scope requires it.
-- Run the required self-checks yourself before handoff. For tracked code/test changes, the current full automated gate is `cd web && bun --no-install run typecheck`, `cd web && bun --no-install run test`, and `cd web && bun --no-install run format:check`, run where `/port-changes` says (the landing queue's gate for a shared remote branch, otherwise the port gate); use focused tests while iterating.
-- `format:check` is the current lint/format-equivalent gate in this repo; there is no separate `lint` script right now.
+- Run the required self-checks yourself before handoff. For tracked code/test changes, that includes the repository's full automated gate (its own instructions name it), run where `/port-changes` says (the landing queue's gate for a shared remote branch, otherwise the port gate); use focused tests while iterating.
 - If a full run is infeasible, document the exception explicitly in your summary or handoff before asking for verification.
-- Worktree sessions must finish the full selected-target sync workflow before the guarded Work -> Memory transition or describing the work as accepted. Tracked Work uses `takode board work-to-memory ... --commit/--commits` with synchronized target SHAs; final Memory does not add them later.
-- If the quest produced zero git-tracked changes, Work must enter Memory with `takode board work-to-memory ... --no-code`. Complete it with no User review checks unless the user genuinely needs to inspect or do something after completion. Do not add placeholder sync notes, synced SHA lines, or automated-check results as checks. If you are using the final `quest complete` CLI locally and want its reminder to omit port noise, `quest complete ... --no-code` remains only a local reminder switch and does not persist quest metadata.
+- Worktree sessions must finish the full selected-target sync workflow before the guarded Work -> Memory transition or describing the work as accepted. Tracked Work uses `takode board work-to-memory ... --commit/--commits` with synchronized target SHAs; final Memory does not add them later. On a landing queue, Work instead ends at `takode land submit` and hands off with `--landing-entry` (Commit metadata, below).
+- If the quest produced zero git-tracked changes, Work must enter Memory with `takode board work-to-memory ... --no-code`. Complete it with no User review checks unless the user genuinely needs to inspect or do something after completion. Do not add placeholder sync notes, synced SHA lines, or automated-check results as checks.
 - Docs, skills, prompts, templates, and other text-only tracked-file edits are commit-producing work. If they produce git-tracked commits, Work must sync and attach them through the guarded transition like any code change. Do not use either transition-time or completion-time `--no-code` for these quests.
 
 ## Final Memory and debrief metadata
@@ -83,7 +82,7 @@ For genuine zero-git-tracked-change Work, the transition uses the mutually exclu
 takode board work-to-memory q-N --work-note <feedback-index> --no-code
 ```
 
-Final Memory verifies that tracked Work SHAs are already structured quest metadata. If they are missing, wrong, or only present in prose, route the assigned worker back to Work; do not first-attach them with completion-time `--commit` / `--commits`.
+Final Memory verifies that the quest carries its code evidence: tracked Work SHAs as structured metadata, a landing entry, or a no-code handoff. If none is there, or SHAs are wrong or only present in prose, route the assigned worker back to Work; do not first-attach them with completion-time `--commit` / `--commits`.
 
 Keep code commit metadata separate from memory commit metadata:
 - `--commit <sha>` / `--commits "s1,s2"` are code-repository metadata flags. The nominal v2 path uses them on `takode board work-to-memory`, not first during final Memory. Generic or legacy completion surfaces may still expose them for compatibility or audited recovery.
@@ -97,7 +96,7 @@ quest complete q-N --memory-commit <memory-sha> --debrief-file /tmp/final-debrie
 
 Omit `--memory-commit` when no memory-repository commit exists. Add `--items` only for genuine remaining User review checks. Because structured metadata and the dedicated Work line already carry exact code commit values, final debrief TLDRs, phase-note TLDRs, and routine user-facing summaries should not repeat raw hashes.
 
-Do not leave code commit info only in comments. Summary comments and quest feedback can describe synchronization, but the Work -> Memory transition must attach target SHAs as structured metadata before Memory begins.
+Do not leave code commit info only in comments. Summary comments and quest feedback can describe synchronization, but the Work -> Memory transition must attach target SHAs (or the landing entry) as structured metadata before Memory begins.
 
 When tracked sync is not required, keep the Journey explicit and still end in `memory`; do not invent a separate Port phase, fake port commentary, or synced-SHA placeholders.
 
@@ -130,7 +129,7 @@ All three items are required before submitting; skeptic reviewers may verify eac
    - Only add a second port-specific comment when the porting itself was exceptional and materially worth noting.
    - Avoid review-process timelines, duplicate near-identical comments, command-by-command narration, and excessive commit-by-commit detail unless that detail is essential to understand the result.
    - The goal: someone reading only the quest, not the session conversation, should understand what happened.
-   - Treat this as a required worker deliverable before you report back that the quest is ready.
+   - A quest in a Journey needs no separate summary: its current Work note is this summary.
 
 3. **User review checks are optional human-owned checks only.** When writing `quest complete --items "..."` or `quest complete --items-file ...`:
    - Do not include implementation details, tests, Work sync/push status, post-sync verification, Memory closure, or other automated verification results.

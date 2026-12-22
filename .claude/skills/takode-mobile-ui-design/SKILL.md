@@ -9,7 +9,7 @@ The user's preferences for Takode on a phone, and the reasons behind them, disti
 
 ## Who it is for
 
-The user runs Takode on a large iPhone (about 430 pt wide), mostly as the Home Screen app, in **light theme**, often one-handed with the **right thumb**, and often with voice input. Design and judge phone UI under those conditions. Dark theme is still the primary theme for validation, so check both.
+The user runs Takode on a large iPhone (about 430 pt wide), mostly as the Home Screen app, in **light theme**, often one-handed with the **right thumb**, and often with voice input. Design and judge phone UI under those conditions. Check phone sizes in light theme first, then dark.
 
 ## Preferences and why
 
@@ -64,7 +64,7 @@ The user runs Takode on a large iPhone (about 430 pt wide), mostly as the Home S
 
 **Fewer taps for common moves.**
 - Do not add a step that adds nothing. A status group holding a single tab should switch straight to it instead of opening a one-item list.
-- Shortcuts for repeated workflows are welcome. The user reviews tabs one by one, so the feed chip's long-press offers "close tab and go to next".
+- Shortcuts for repeated workflows are welcome. The user reviews tabs one by one.
 - Tapping a quest link in a message on a touch screen opens the preview sheet, with a large button on to the full view, because a full page is heavy for a quick look. Decide by the input of that tap (touch or mouse), not by device type.
 
 **Behave like a native app.**

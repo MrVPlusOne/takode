@@ -86,7 +86,7 @@ The lock belongs to the session that acquired it: only that session can write, r
 
 `memory write` replaces a note only when your session has seen its current version, by reading it with `memory read` or by writing it. When another session changed the note after you read it, or you never read it, the write refuses and saves nothing, so you cannot silently undo someone else's update: run `memory read <path>`, merge your edits into that current text, and write again. (A note removed since you read it is refused once; write again only if it should still exist.) The server keeps what each session has read in memory, so after a server restart, read a note again before replacing it.
 
-`memory commit` refuses a commit when a note it changes breaks a per-note rule: a description over 250 characters, a missing or unknown `type:`, a note at the repo root, or a file name used twice. Fix the note and commit again. Notes you did not change never block your commit.
+`memory commit` refuses a commit when `memory lint` shows an error for a note it changes or the folder holding it, such as a description over 250 characters, a missing or unknown `type:`, a note over the size limit, or a file name used twice. Fix it and commit again. Warnings and suggestions about notes you did not change never block your commit.
 
 ## Keeping the repo healthy
 

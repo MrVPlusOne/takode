@@ -43,7 +43,9 @@ describe("buildThreadRoutingReminderContent", () => {
     expect(content).toContain("Missing thread marker on visible leader text");
     expect(content).toContain("previous visible leader message");
     expect(content).toContain("`[thread:main:C]` / `[thread:q-N:C]`");
-    expect(content).toContain("`[thread:main:A:u1]` / `[thread:q-N:A:u1,u2]`");
+    // Answers never go in Main: another reminder corrects a leader that puts one there.
+    expect(content).toContain("`[thread:q-N:A:u1,u2]`");
+    expect(content).not.toContain("[thread:main:A");
     expect(content).toContain("standalone `---` line immediately before the next role-bearing marker");
     expect(content).toContain("One answer shared across tabs needs only one marker");
     expect(content).toContain("For distinct content or roles");
@@ -57,9 +59,13 @@ describe("buildThreadRoutingReminderContent", () => {
 
     expect(content).toContain("Missing thread marker on leader shell command");
     expect(content).toContain("previous leader shell command");
+    // Running it again could repeat a send or a publish.
+    expect(content).toContain("Don't rerun this one");
     expect(content).toContain("`# thread:main` or `# thread:q-N`");
     expect(content).toContain("`[thread:main:C]` / `[thread:q-N:C]`");
-    expect(content).toContain("`[thread:main:A:u1]` / `[thread:q-N:A:u1,u2]`");
+    // Answers never go in Main: another reminder corrects a leader that puts one there.
+    expect(content).toContain("`[thread:q-N:A:u1,u2]`");
+    expect(content).not.toContain("[thread:main:A");
     expect(content).toContain("standalone `---` line immediately before each later role-bearing marker");
     expect(content).not.toContain("previous leader response");
   });

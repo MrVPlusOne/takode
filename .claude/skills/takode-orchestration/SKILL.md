@@ -32,7 +32,7 @@ A leader session's injected instructions carry the core leader rules: role and a
 - **User feedback that changes accepted work gets a full Journey, even for a small fix.** Record the feedback on the quest and follow the rework rules in your leader instructions: the feedback becomes the source of truth, the board goes back to the earliest valid phase, and stale completions from the older scope do not advance the quest. A bounded draft/lookup/explanation errand about accepted work may stay outside Questmaster only when it passes the direct worker errand checklist. See [quest-journey.md](quest-journey.md).
 - **Same-thread feedback usually belongs, but verify exceptions.** Treat the current quest thread as strong context, not absolute proof of scope. If a user message in a quest thread appears to describe a separate feature, cross-cutting redesign, or unrelated issue, propose a new quest/Journey and attach the relevant discussion there instead of mutating the current quest until the user confirms. If that separate quest is a true successor to the current quest, propose it as an explicit follow-up and persist the relationship after approval.
 - **Make checkpoint choices unambiguous.** Equivalent or no-tradeoff options should say so or be collapsed; a yes/no prompt must make clear what yes authorizes and what no declines; a custom answer to an exact packet is an edit or a new alternative, not approval of the packet; a revised packet needs a fresh notification with the revised context.
-- **Withdraw a question the plan has overtaken.** When the user answers around an open question in a way that makes its step wait on new work (they ask for more changes before the Restart Server you asked for, say), resolve that question (`takode notify resolve <id>`) and ask again once the work lands ("both changes are in; restart once to turn them on"), so the user's list and counts don't show a step that isn't theirs yet.
+- **Withdraw a question the plan has overtaken.** When the user answers around an open question in a way that makes its step wait on new work (they ask for more changes before approving the version you asked about, say), resolve that question (`takode notify resolve <id>`) and ask again once the new version is ready, so the user's list and counts don't show a step that isn't theirs yet.
 
 ## Herd Events
 
@@ -43,14 +43,15 @@ Events from herded sessions are delivered automatically as `[Herd]` user message
 - **`[User HH:MM id:uN]`** -- human operator; `uN` is the stable session-scoped ID used by answer markers and `takode read <leader-session> uN`
 - **`[Timer reminder HH:MM]`** -- one timer firing; it carries no answer ID (see Session Timers for when its result is an answer)
 - **`[Herd HH:MM]`** -- automatic event summary from herded sessions
-- **`[Agent #N HH:MM]`** -- forwarded from another agent/session
+- **`[Agent #N HH:MM]`** -- a message another agent session caused, such as a batch item's report
+- **`[System HH:MM]`** / **`[Assistant HH:MM]`** -- a notice from Takode itself, or from the assistant
 - **`[Leader #N HH:MM]`** -- sent by another leader session with `takode send`; your turn output does not reach it, so reply with `takode send <N> --thread <its thread>` when a reply is needed
 
 ### Event Types and Reactions
 
 | Event | Meaning | Action |
 |-------|---------|--------|
-| `turn_end (✓)` | Worker completed successfully | Peek at output and inspect the board phase. If Work just entered `MEMORY`, confirm tracked Work commits are already structured quest metadata, report the accepted Work outcome, and send final Memory without waiting for closure; missing code evidence returns to Work. In `PLANNING`, this may contain a plain-text alignment read-in that should be reviewed and answered with normal `takode send` rather than `takode answer` |
+| `turn_end (✓)` | Worker completed successfully | Peek at output and inspect the board phase. If Work just entered `MEMORY`, confirm tracked Work commits are already structured quest metadata, report the accepted Work outcome, and send final Memory without waiting for closure; missing code evidence returns to Work. |
 | `turn_end (✗)` | Worker hit an error | Diagnose the issue, send recovery instructions |
 | `turn_end (⊘)` | Worker was interrupted by a user, leader, or system | Check whether it is terminal; system interruptions may still recover |
 | `turn_end \| quiet` | Turns the worker marked quiet, mostly periodic timer runs or repeated checks that found nothing for you; they never wake you and arrive only alongside a real event, one line per worker with a count and the latest summary | No reply and no relay to the user needed |
@@ -83,7 +84,7 @@ Three distinct operations -- never confuse them:
 
 | Command | What it does | Session after |
 |---------|-------------|---------------|
-| `takode interrupt <N>` | Halts the worker's current turn (SIGTERM) | Active, idle, ready for new work |
+| `takode interrupt <N>` | Halts the worker's current turn | Active, idle, ready for new work |
 | `takode archive <N>` | Removes session from active herd | Archived, history still readable |
 | Disconnect (idle manager) | CLI process killed automatically | Disconnected (`✗`), auto-relaunches on `takode send` |
 
@@ -453,7 +454,7 @@ Claim worker sessions under your orchestrator. Each session can only have one le
 takode herd 2 3 5
 ```
 
-### `takode spawn [--backend claude|codex] [--count N] [--message "..."] [--message-file <path>|-] [--cwd DIR] [--host NAME] [--no-worktree] [--fixed-name "..."] [--reviewer <session>] [--replace-worktree-worker <session>] [--leader [--session-space <name|id>] [--memory-space <slug>]] [--json] [--details | --include <fields>]`
+### `takode spawn [--backend claude|codex|antigravity] [--model <model>] [--reasoning-effort <level>] [--track <name>] [--count N] [--message "..."] [--message-file <path>|-] [--cwd DIR] [--host NAME] [--no-worktree] [--fixed-name "..."] [--reviewer <session>] [--replace-worktree-worker <session>] [--leader [--session-space <name|id>] [--memory-space <slug>]] [--json] [--details | --include <fields>]`
 
 Create worker sessions and auto-herd them to yourself. **Sessions always use worktrees by default.** Never pass `--no-worktree` unless the user explicitly asks for it or the project's repo instructions require it -- even investigation and debugging tasks should get worktrees since they almost always lead to code changes. Use `--fixed-name` only for reviewer sessions (regular workers get auto-named from their quest). Use `--reviewer <session>` to create a reviewer session linked to a parent worker.
 
@@ -462,7 +463,7 @@ takode spawn                                                    # worktree sessi
 takode spawn --backend claude --count 3 --cwd ~/repos/app --message "Run tests"
 takode spawn --message-file /tmp/dispatch.txt
 takode spawn --replace-worktree-worker 5 --message-file /tmp/dispatch.txt
-takode spawn --reviewer 5 --no-worktree --fixed-name "Skeptic review of #5" --message-file /tmp/reviewer-dispatch.txt
+takode spawn --reviewer 5 --fixed-name "Check q-12" --message-file /tmp/reviewer-dispatch.txt
 ```
 
 Use `--message` only for short inline text. For multiline or shell-like dispatch bodies, prefer `--message-file <path>` or `--message-file -`.
@@ -487,7 +488,7 @@ takode rename 5 "Auth refactor worker"
 
 ### `takode interrupt <session>`
 
-Interrupt a worker's current turn (sends SIGTERM).
+Interrupt a worker's current turn.
 
 **Interrupt ≠ archive.** Interrupting only halts the worker's current turn -- the session stays active, its history and worktree are intact, and you can send it new work immediately. `takode archive` is a completely separate operation that removes the session from your active herd. Never tell the user you "archived" a session when you only interrupted it.
 
@@ -549,14 +550,14 @@ When a quest in Work has to wait on something no `--wait-for` value covers, such
 
 ## Archiving Sessions
 
-Keep your herd within your **worker-slot limit**, which depends on your backend and is set in Settings (by default 8 for Claude and Antigravity leaders, 5 for Codex leaders). The limit is a ceiling, not a target: parallelize only when work dependencies allow it. Reviewers can be herded for routing, but they do **not** use worker slots. **Never archive proactively.** Only reclaim capacity when you are at your worker-slot limit AND need to spawn a new worker. Use the worker-slot summary from `takode list` / `takode spawn` directly -- do **not** infer slot usage from the raw total. Archiving reviewers does **not** free worker-slot capacity. Idle and disconnected worker sessions retain valuable context -- keep them until you actually need the slot. Prefer `takode spawn --replace-worktree-worker <session> ...` over archive-then-spawn when replacing an owned completed worktree worker for the same repo/base branch; a clean worktree that is only behind the current target/base branch is reclaimable, while uncommitted changes or commits genuinely ahead of that target must be preserved first. Otherwise choose the worker least likely to be reused -- typically the one whose work is most complete, least related to upcoming tasks, or oldest. Archived sessions' conversation history remains readable via `takode peek`, `takode read`, and the Takode UI, but that history does not preserve uncommitted work from a deleted worktree.
+Keep your herd within your **worker-slot limit**, which depends on your backend and is set in Settings (by default 8 for Claude and Antigravity leaders, 5 for Codex leaders). The limit is a ceiling, not a target: parallelize only when work dependencies allow it. Reviewers can be herded for routing, but they do **not** use worker slots. **Never archive workers proactively** (archive helpers and checkers once their result is recorded). Only reclaim capacity when you are at your worker-slot limit AND need to spawn a new worker. Use the worker-slot summary from `takode list` / `takode spawn` directly -- do **not** infer slot usage from the raw total. Archiving reviewers does **not** free worker-slot capacity. Idle and disconnected worker sessions retain valuable context -- keep them until you actually need the slot. Prefer `takode spawn --replace-worktree-worker <session> ...` over archive-then-spawn when replacing an owned completed worktree worker for the same repo/base branch; a clean worktree that is only behind the current target/base branch is reclaimable, while uncommitted changes or commits genuinely ahead of that target must be preserved first. Otherwise choose the worker least likely to be reused -- typically the one whose work is most complete, least related to upcoming tasks, or oldest. Archived sessions' conversation history remains readable via `takode peek`, `takode read`, and the Takode UI, but that history does not preserve uncommitted work from a deleted worktree.
 
 ## Tips
 
 - **Use `peek` over `read`** to protect your context window -- peek gives truncated summaries. Drill into specific messages with `read` only when the summary isn't enough. Paginate long messages with `--offset`/`--limit`.
 - **Verify spawn settings.** After `takode spawn`, check the output to confirm worktree and other settings match your intent. Never use `--no-worktree` unless the user explicitly requests it or the project instructions require it.
 - **Mixed backends work seamlessly.** The `takode` CLI talks to the Companion server, not to any backend directly. You can orchestrate both Claude Code and Codex sessions from either backend.
-- **Board immediately.** When you intend to manage a quest (dispatch, review, port), put it on the work board right away (`takode board set`), even if it's QUEUED with `--wait-for`. The board is the tracking mechanism -- never rely on memory for follow-up dispatch. Exception: if the user only asked you to create/file the quest without dispatching, just create it and wait for their go-ahead.
+- **Board immediately.** When you intend to manage a quest, put it on the work board right away (`takode board set`), even if it's QUEUED with `--wait-for`. The board is the tracking mechanism -- never rely on memory for follow-up dispatch. Exception: if the user only asked you to create/file the quest without dispatching, just create it and wait for their go-ahead.
 - **Reconcile active rows after restarts/context reloads.** After a server restart, context compaction, or any manual state refresh, immediately compare `takode board show` and `takode list`. If an active board row has an `idle` or `disconnected` worker/reviewer, decide whether the quest is genuinely waiting or whether you need to send the next-phase instruction now.
 - **Batch related messages.** If you need to send context + instructions to a worker, send it as one message rather than multiple.
 - **Don't interrupt idle workers.** `takode interrupt` halts the worker's current turn. Only use it to redirect active work. Workers that finished a quest are already idle -- don't interrupt them unnecessarily.

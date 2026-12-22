@@ -52,16 +52,21 @@ export function buildBatchItemInstructions(
       : null,
     "- Make routine judgment calls yourself, but do not guess where different readings would give materially different results. When your brief is unclear that way, leaves such a decision open that is not yours, or lacks context you need, stop before doing the piece a way it may not mean, and end your turn with a report that starts with `Blocked:` and asks your specific question. The same when something else stops you. Do not use a question tool or notify anyone: the owner answers in this conversation.",
     "- Your last message is your report to the owner. Start it with `Done:`, `Blocked:` or `Failed:`, then say what you produced (files, your commit), how you checked it, and anything the owner should know. Takode keeps this report and may later archive the rest of this conversation.",
-    `- You are finished when you end a turn with nothing of yours still running. ${waitingLine(input.backend)}`,
+    `- You are finished when you end a turn with nothing of yours still running. ${waitingLine(input.backend)}${needsTimerToWait(input.backend) ? " Without a timer, ending your turn finishes your piece." : ""}`,
   ]
     .filter((line) => line !== null)
     .join("\n");
 }
 
-/** How an item waits for a long command without being taken for finished, per backend. */
+/** Codex and Antigravity do not resume a session when its own background command ends. */
+function needsTimerToWait(backend: string | undefined): boolean {
+  return backend === "codex" || backend === "antigravity";
+}
+
+/** How an item or council member waits for a long command, per backend. */
 function waitingLine(backend: string | undefined): string {
-  if (backend === "codex" || backend === "antigravity") {
-    return "To wait for a long command, leave it running in the background, create a `takode timer` (with `--check` when a command can tell it is done) for when it should be done, and end your turn: the timer wakes you. Without a timer, ending your turn finishes your piece.";
+  if (needsTimerToWait(backend)) {
+    return "To wait for a long command, leave it running in the background, create a `takode timer` (with `--check` when a command can tell it is done) for when it should be done, and end your turn: the timer wakes you.";
   }
   return "To wait for a long command, run it in the background and end your turn: you continue when it ends.";
 }

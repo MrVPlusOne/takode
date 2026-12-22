@@ -535,8 +535,8 @@ describe("quest CLI verification inbox commands", () => {
   });
 });
 
-describe("quest CLI completion reminder", () => {
-  it("prints a summary-comment reminder after successful HTTP completion", async () => {
+describe("quest CLI completion", () => {
+  it("confirms a successful HTTP completion in one line", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "quest-complete-reminder-http-"));
 
     const server = createServer(async (req, res) => {
@@ -580,18 +580,8 @@ describe("quest CLI completion reminder", () => {
 
       expect(result.status).toBe(0);
       expect(result.stdout).toContain('Completed q-1 "Quest" with 1 user review checks');
-      expect(result.stdout).toContain("Reminder: keep one substantive user-oriented quest summary comment up to date");
-      expect(result.stdout).toContain(
-        'quest feedback q-1 --text "Summary: <what changed, why it matters, and what verification passed>"',
-      );
-      expect(result.stdout).toContain("Empty user review checks are normal when no user action remains");
-      expect(result.stdout).toContain("For long multi-topic summaries");
-      expect(result.stdout).toContain("add `--tldr`/`--tldr-file` second");
-      expect(result.stdout).toContain("Avoid review/rework timelines unless essential");
-      expect(result.stdout).toContain("Use `--commit/--commits` structured metadata for routine port info");
-      expect(result.stdout).toContain(
-        "including docs, skills, prompts, templates, and other text-only tracked-file commits",
-      );
+      // The line says what happened; the Work note and debrief are the quest's summary, so nothing more is asked.
+      expect(result.stdout.trim().split("\n")).toHaveLength(1);
     } finally {
       server.close();
       rmSync(tmp, { recursive: true, force: true });
@@ -645,65 +635,8 @@ describe("quest CLI completion reminder", () => {
       expect(seenBodies).toHaveLength(1);
       expect(seenBodies[0]).toMatchObject({ verificationItems: [] });
       expect(result.stdout).toContain('Completed q-1 "Quest" with 0 user review checks');
-      expect(result.stdout).toContain("Empty user review checks are normal when no user action remains");
       expect(result.stderr).not.toContain("Warning: quest submitted");
       expect(result.stderr).not.toContain("Consider adding --items");
-    } finally {
-      server.close();
-      rmSync(tmp, { recursive: true, force: true });
-    }
-  });
-
-  it("prints the no-code completion reminder only when --no-code is set", async () => {
-    const tmp = mkdtempSync(join(tmpdir(), "quest-complete-no-code-http-"));
-    const seenBodies: JsonObject[] = [];
-
-    const server = createServer(async (req, res) => {
-      if (req.method === "POST" && req.url === "/api/quests/q-1/complete") {
-        seenBodies.push(await readJson(req));
-        res.writeHead(200, { "content-type": "application/json" });
-        res.end(
-          JSON.stringify({
-            questId: "q-1",
-            title: "Quest",
-            status: "done",
-            verificationItems: [{ text: "Review artifact", checked: false }],
-          }),
-        );
-        return;
-      }
-      if (req.method === "POST" && req.url === "/api/quests/_notify") {
-        res.writeHead(200, { "content-type": "application/json" });
-        res.end(JSON.stringify({ ok: true }));
-        return;
-      }
-      res.writeHead(404, { "content-type": "application/json" });
-      res.end(JSON.stringify({ error: "not found" }));
-    });
-    server.listen(0);
-    await once(server, "listening");
-    const port = (server.address() as AddressInfo).port;
-
-    try {
-      const result = await runQuest(
-        ["complete", "q-1", "--items", "Review artifact", "--no-code"],
-        {
-          ...process.env,
-          COMPANION_AUTH_TOKEN: "env-token",
-          COMPANION_SESSION_ID: "session-env",
-          COMPANION_PORT: String(port),
-          HOME: tmp,
-        },
-        tmp,
-      );
-
-      expect(result.status).toBe(0);
-      expect(seenBodies[0]).toMatchObject({
-        verificationItems: [{ text: "Review artifact", checked: false }],
-      });
-      expect(result.stdout).toContain("You used `--no-code` for this local CLI handoff");
-      expect(result.stdout).toContain("Only use `--no-code` when the quest produced zero git-tracked changes");
-      expect(result.stdout).not.toContain("Use `--commit/--commits` structured metadata for routine port info");
     } finally {
       server.close();
       rmSync(tmp, { recursive: true, force: true });
@@ -836,7 +769,7 @@ describe("quest CLI completion reminder", () => {
 
   // Completion without session credentials used to write the store directly; it now goes
   // through the server like every write and must still print the same reminder.
-  it("prints the same summary-comment reminder on unauthenticated server completion", async () => {
+  it("confirms an unauthenticated server completion the same way", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "quest-complete-reminder-fallback-"));
 
     // Seed a minimal in_progress quest directly on disk; the write server reads the same HOME.
@@ -870,14 +803,8 @@ describe("quest CLI completion reminder", () => {
 
       expect(result.status).toBe(0);
       expect(result.stdout).toContain('Completed q-1 "Quest" with 1 user review checks');
-      expect(result.stdout).toContain("Reminder: keep one substantive user-oriented quest summary comment up to date");
-      expect(result.stdout).toContain(
-        'quest feedback q-1 --text "Summary: <what changed, why it matters, and what verification passed>"',
-      );
-      expect(result.stdout).toContain("For long multi-topic summaries");
-      expect(result.stdout).toContain("add `--tldr`/`--tldr-file` second");
-      expect(result.stdout).toContain("Avoid review/rework timelines unless essential");
-      expect(result.stdout).toContain("Use `--commit/--commits` structured metadata for routine port info");
+      // The line says what happened; the Work note and debrief are the quest's summary, so nothing more is asked.
+      expect(result.stdout.trim().split("\n")).toHaveLength(1);
     } finally {
       await server.stop();
       rmSync(tmp, { recursive: true, force: true });

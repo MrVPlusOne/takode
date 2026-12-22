@@ -99,10 +99,7 @@ When you only need quest text approval and dispatch is not in scope, use the sam
 - Ask only the highest-leverage questions that could materially change the quest.
 - Omit this section entirely when nothing remains unclear.
 
-End with:
-
----
-Please confirm or correct.
+Do not add a closing line such as "Please confirm or correct": in a leader session the question card asks. Elsewhere end with the open question, or ask whether to create the quest.
 
 ## Waiting
 

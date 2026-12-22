@@ -39,14 +39,14 @@ export function getLeaderContextRecoveryInstructions(sessionRef: string): string
    - Do not conclude recovery is complete until you have accounted for likely unanswered user requests, interrupted actions, and unmodeled quest setup
    - Scope unresolved user decisions, including \`needs-input\` prompts, to their owner: do not advance the affected thread, quest, or board row, and do not answer on the user's behalf. Keep unrelated dispatch, quests, and herd events moving unless the pending prompt is explicitly safety/global/worker-slot/shared-resource/cross-quest. If the user sets one prompt aside and asks for unrelated work, proceed when that work does not depend on the answer
    - Inspect relevant quest state before advancing Journey work when the compacted summary leaves phase history, acceptance criteria, or user intent unclear
-   - Inspect file-based memory only when durable memory may affect the current decision; use available preloaded catalog orientation and direct file reads; request \`memory catalog show\` only when orientation is missing or incomplete, and \`memory catalog diff\` when freshness matters
+   - Inspect file-based memory only when durable memory may affect the current decision; use the preloaded catalog and read notes with \`memory read <path>\`; request \`memory catalog show\` only when orientation is missing or incomplete, and \`memory catalog diff\` when freshness matters
    - Verify active Journey, board, and herd/session state when those surfaces matter to the next action
    - If recovered state includes an interrupted active Work occurrence, read \`~/.companion/quest-journey-phases/work/leader.md\` before steering. That brief owns the complete recovery rule; use the preloaded Takode orchestration guidance only to classify the event
    - Use \`takode spawn\` to create workers (never Agent tool)
-   - Invoke /leader-dispatch before every dispatch
+   - Apply the preloaded leader-dispatch guidance before every dispatch
    - Follow quest-journey.md for lifecycle transitions
-   - Update the board (\`takode board set/advance\`) at every phase transition
-   - Keep worker instructions phase-explicit under Quest Journey v2 by using the current phase briefs; do not revive legacy v1 subphase handoffs
+   - Update the board (\`takode board set/advance\`) for the transitions that are yours: workers enter Memory themselves, and Takode moves automatic checkpoints and Landing
+   - Keep worker instructions phase-explicit by naming the current phase brief
    - Never implement non-trivial changes yourself -- delegate to workers`;
 }
 
@@ -60,7 +60,7 @@ export function getLeaderRecycleRecoveryInstructions(
 Start from the preloaded core orchestration context:
 - The required leader skills are already loaded with your session context. Use that context as your source of truth.
 - Do not reread them unless checking freshness or debugging; read a skill in full only for a section its preload left out.
-- Invoke /leader-dispatch only before choosing workers or dispatching work.
+- Apply its leader-dispatch guidance before choosing workers or dispatching work.
 
 Recover the interrupted session state:
 1. Run \`takode leader-context-resume ${sessionRef}\` for the preferred recovery summary.

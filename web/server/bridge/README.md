@@ -30,11 +30,8 @@ interfaces rather than full bridge state.
     - mode-based auto-approve rules
     - human-review fallback path
 
-- [permission-response-controller.ts](./permission-response-controller.ts)
-  - Handles permission responses from browser back to the backend.
-
 - [permission-summaries.ts](./permission-summaries.ts)
-  - Formats permission request summaries (including Codex image drafts).
+  - Formats permission approval and denial summaries.
 
 ### Lifecycle & state
 
@@ -58,18 +55,12 @@ interfaces rather than full bridge state.
   - Indexes sessions by git branch for fast lookup.
 
 - [board-watchdog-controller.ts](./board-watchdog-controller.ts)
-  - Watches for stuck/stalled sessions and triggers recovery.
+  - Work board state and its stall and queue warnings (`stuck-session-watchdog-controller.ts` handles stuck sessions).
 
 ### Message processing
 
 - [claude-message-controller.ts](./claude-message-controller.ts)
   - Processes messages from the Claude CLI and translates them into session events.
-
-- [result-message-controller.ts](./result-message-controller.ts)
-  - Processes and emits final result messages for a turn.
-
-- [system-message-controller.ts](./system-message-controller.ts)
-  - Handles system-level messages (init, reconnect signals).
 
 - [quest-detector.ts](./quest-detector.ts)
   - Detects quest lifecycle signals from command text and tool result output.

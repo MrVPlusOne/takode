@@ -198,7 +198,7 @@ Use descriptive names:
 - `mobile-permission-banner-denied.png`
 - `playground-tool-block-streaming.png`
 
-Takode's `agent-browser screenshot` wrapper preserves the original screenshot and returns an optimized `.takode-agent.` sibling by default. Read the optimized copy yourself: it is reduced to at most 1920 px and WebP-compressed to fit model image limits. For screenshots produced by other local tools, run:
+Takode's `agent-browser screenshot` wrapper preserves the original screenshot and returns an optimized `.takode-agent.` sibling by default. Which of the two to read is in Image Reading in your session instructions; the copy is reduced to at most 1920 px and WebP-compressed to fit model image limits. When your backend needs a reduced copy of another tool's image, make it with:
 
 ```bash
 quest optimize-image /tmp/takode-q-N/example.png
@@ -271,7 +271,7 @@ At the end of testing, decide what happens to new state:
 
 ## Phase Note Template
 
-Use this structure for Implement or Execute notes when browser evidence matters:
+Use this structure in the Work note when browser evidence matters:
 
 ```markdown
 Validation method: agent-browser workflow using <shared persistent validation state | isolated temp state | Playground/browser fixture | sanitized copied-live snapshot>.
@@ -280,7 +280,7 @@ Resources: <leases held, owner handoff, whether an already-running authorized se
 URL/ports/viewports: <backend/frontend URLs and ports>; <desktop/mobile viewport sizes>; dark theme status.
 Scenarios: reused <labels/session IDs/quest IDs/routes>; created <new sessions/quests/state and labels>.
 Coverage: <workflow steps and expected result>.
-Evidence: <optimized screenshot paths or artifact inventory>.
+Evidence: <original screenshot paths or artifact inventory>.
 Cleanup/retention: <what was removed>; <what was retained and why>; <state handoff for the next tester>.
 Agent Browser cleanup: <browser closed/released>; <macOS display-sleep assertion check if screenshot/capture made it practical>.
 Skipped: <checks not run and why>.

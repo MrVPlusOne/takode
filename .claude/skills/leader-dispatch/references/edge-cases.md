@@ -26,14 +26,10 @@ Feedback addressing belongs to the authorized Work; a read-only understanding re
 Forward user screenshots into durable quest context:
 
 - If a quest exists, attach user-provided screenshots with `quest feedback ... --image <path>` before dispatching.
-- If no quest exists yet, preserve the image path in the quest once created or send it to the worker in a follow-up message. `takode spawn` does not support images.
+- If no quest exists yet, preserve the image path in the quest once created, or forward the message with its images after spawning: `takode send <worker> --forward uN`.
 - User-uploaded chat and Questmaster images already pass through Takode's image pipeline. Do not ask workers to recompress them unless an older unmarked path has concrete size or dimension evidence.
 
-For local/generated screenshots:
-
-- Prefer `.takode-agent.` optimized paths returned by `agent-browser screenshot`.
-- Use the original screenshot only when the worker needs precision/pixel debugging.
-- For other generated images, use `quest optimize-image <path>` and forward the optimized sibling.
+For local/generated screenshots, give the worker the original path; Image Reading in its session instructions says how its backend reads it.
 
 ## Worker/Reviewer File Links For Users
 

@@ -1212,7 +1212,7 @@ describe("explicit answer reminders", () => {
     const reminder = deps.injectUserMessage.mock.calls[0]?.[1] ?? "";
     expect(reminder).toContain("Needs-input notification reminder");
     expect(reminder).toContain("its context (`--context-file -`) may briefly point to the visible prompt");
-    expect(reminder).toContain("later explicit `[thread:main:A:u1]` or `[thread:q-N:A:u1]` answer");
+    expect(reminder).toContain("later explicit `[thread:q-N:A:u1]` answer");
     expect(reminder).not.toContain("Publish or revise the covering thread response");
   });
 

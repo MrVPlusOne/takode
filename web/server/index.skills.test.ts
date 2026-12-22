@@ -156,11 +156,14 @@ describe("index startup skill registration", () => {
   it("documents executable full-gate commands using the no-install package runner", async () => {
     // Omitting `run` selects Bun's built-in test runner instead of this repo's
     // Vitest script; omitting --no-install permits unintended dependency setup.
-    for (const filename of ["CLAUDE.md", "AGENTS.md", "web/server/templates/quest-skill-docs.md"]) {
+    for (const filename of ["CLAUDE.md", "AGENTS.md"]) {
       const source = await readFile(join(REPO_ROOT, filename), "utf-8");
       for (const script of ["typecheck", "test", "format:check"]) {
         expect(source).toContain(`bun --no-install run ${script}`);
       }
     }
+    // The generated quest skill is used in every repository, so it names no repository's commands.
+    const questSkill = await readFile(join(REPO_ROOT, "web/server/templates/quest-skill-docs.md"), "utf-8");
+    expect(questSkill).not.toContain("bun --no-install run");
   });
 });

@@ -97,22 +97,6 @@ export function latestAgentSummaryFeedback(quest: QuestmasterTask): IndexedFeedb
   return null;
 }
 
-export function latestHumanFeedback(quest: QuestmasterTask): IndexedFeedbackEntry | null {
-  const entries = questFeedbackEntries(quest);
-  for (let index = entries.length - 1; index >= 0; index -= 1) {
-    const entry = entries[index];
-    if (entry?.author === "human") return entry;
-  }
-  return null;
-}
-
-export function hasAgentSummaryAfterLatestHumanFeedback(quest: QuestmasterTask): boolean {
-  const latestHuman = latestHumanFeedback(quest);
-  if (!latestHuman) return true;
-  const latestSummary = latestAgentSummaryFeedback(quest);
-  return !!latestSummary && latestSummary.ts > latestHuman.ts;
-}
-
 export function completionHygieneWarnings(
   quest: QuestmasterTask,
   items: QuestVerificationItem[],
@@ -125,11 +109,6 @@ export function completionHygieneWarnings(
       `unaddressed human feedback remains at ${formatFeedbackIndices(unaddressed)}; address it with quest address ${quest.questId} <index>.`,
     );
   }
-  if (!hasAgentSummaryAfterLatestHumanFeedback(quest)) {
-    warnings.push(
-      `latest human feedback is newer than the latest agent summary; refresh the consolidated Summary: feedback comment before handoff.`,
-    );
-  }
   if (commitShas.length === 0 && !quest.commitShas?.length && questContainsCommitLikeText(quest)) {
     warnings.push(
       `commit-like SHA text exists in quest comments/description, but no structured --commit/--commits metadata was provided.`,
@@ -140,7 +119,7 @@ export function completionHygieneWarnings(
     .filter(({ item }) => SELF_VERIFIABLE_RE.test(item.text));
   if (selfVerifiableItems.length > 0) {
     warnings.push(
-      `user review check(s) ${selfVerifiableItems.map(({ index }) => index).join(", ")} look self-verifiable; put automated verification results in phase docs, review evidence, or the consolidated Summary: feedback comment, and reserve user review checks for things the user needs to inspect.`,
+      `user review check(s) ${selfVerifiableItems.map(({ index }) => index).join(", ")} look self-verifiable; put automated verification results in the phase notes, and reserve user review checks for things the user needs to inspect.`,
     );
   }
   const implementationDetailItems = items
@@ -148,7 +127,7 @@ export function completionHygieneWarnings(
     .filter(({ item }) => IMPLEMENTATION_DETAIL_RE.test(item.text));
   if (implementationDetailItems.length > 0) {
     warnings.push(
-      `user review check(s) ${implementationDetailItems.map(({ index }) => index).join(", ")} look like implementation details or port metadata; put them in phase docs, Port notes, the consolidated Summary: feedback comment, and use structured --commit/--commits metadata for synced SHAs.`,
+      `user review check(s) ${implementationDetailItems.map(({ index }) => index).join(", ")} look like implementation details or port metadata; put them in the phase notes, and use structured --commit/--commits metadata for synced SHAs.`,
     );
   }
   return warnings;

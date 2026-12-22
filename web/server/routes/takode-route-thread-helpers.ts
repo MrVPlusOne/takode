@@ -37,4 +37,4 @@ export function normalizeNotifyThreadRoute(
 export const LEADER_NOTIFY_IN_MAIN_ERROR =
   "Leaders don't ask or report in Main: Main is your log, and the user's Home lists threads, not Main. " +
   "Ask in the thread it is about (--thread q-N or --thread t-N), or open one first: " +
-  'takode thread new "<subject>" --topic "<topic>", then takode notify ... --thread t-N.';
+  'takode thread new "<subject>", then takode notify ... --thread t-N.';

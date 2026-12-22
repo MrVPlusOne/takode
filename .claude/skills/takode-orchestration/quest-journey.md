@@ -44,7 +44,7 @@ A new quest, with its own thread, pays off for work that runs in parallel with t
 
 **Only the quest's own deliverable.** Continue a quest only for work that continues, fixes or refines what that quest set out to deliver: work someone reading the quest's title would expect there. Touching the same screen, files or topic does not make work part of an earlier quest. New work that builds on an earlier quest is a follow-up quest (`quest create --follow-up-of q-N`), not a round of it. Reusing a worker never requires reusing its quest: file the new quest and dispatch it to the worker that has the relevant context.
 
-**Reopening is narrower still.** Reopen a quest that reached Memory or completed only to fix or refine what it delivered recently, or to build what its own accepted scope still lacks (such as a quest closed before its build). A new capability is a new quest, even in the same area and even when the user asks for it in the quest's thread. Do not reopen a quest whose title names a whole area (a screen, a workspace, a subsystem): such a title lets every change in the area pass as a round, which is how one quest reached 22 rounds. File each piece of work there as its own quest; grouping an area's quests is what topics are for.
+**Reopening is narrower still.** Reopen a quest that reached Memory or completed only to fix or refine what it delivered recently, or to build what its own accepted scope still lacks (such as a quest closed before its build). A new capability is a new quest, even in the same area and even when the user asks for it in the quest's thread. Do not reopen a quest whose title names a whole area (a screen, a workspace, a subsystem): such a title lets every change in the area pass as a round, which is how one quest reached 22 rounds. File each piece of work there as its own quest.
 
 File a separate quest when the work:
 - runs in parallel with the current quest, for example by another worker while this one continues;
@@ -167,12 +167,6 @@ takode board work-to-memory q-12 --work-note 3 --no-code
 Use `takode board propose --summary ... --phases work,memory` when pre-dispatch approval should be durable on the board. Use `QUEUED --wait-for ...` for pre-active scheduling/dependency waits, and `--wait-for #N` on a row in Work only for a helper session the worker waits on (Helper Sessions in `leader-dispatch`). Use `--wait-for-input` only for active/proposed rows intentionally paused on a same-session needs-input notification; Takode links your quest-thread questions to Work rows by itself (see Automatic User Checkpoints).
 
 Legacy v1 phase IDs are rejected for new active rows and revisions. Existing persisted legacy rows, completed historical runs, phase notes, and timings remain readable exactly as stored so they can finish without a rewrite.
-
-## Startup Cutover
-
-Server startup reseeds only v2 live phase directories, removes obsolete live v1 phase directories, and installs/symlinks current skills. It does not rewrite persisted board rows merely to adopt v2. Existing legacy rows finish through compatibility readers; new rows use v2 only.
-
-Existing sessions adopt v2 only after server restart plus relaunch/recycle with regenerated injected instructions. Rereading a phase file alone is not enough.
 
 ## Phase Documentation
 

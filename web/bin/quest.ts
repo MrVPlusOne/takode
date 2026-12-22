@@ -1025,27 +1025,8 @@ async function cmdComplete(): Promise<void> {
     await reportLandingParked(quest.questId, parked);
   } else {
     console.log(`Completed ${quest.questId} "${quest.title}" with ${items.length} user review checks`);
-    console.log(formatCompletionReminder(quest.questId, { noCode }));
   }
   warnAll(tldrWarningsForWrite("debrief", debriefOptions.debrief, debriefOptions.debriefTldr));
-}
-
-function formatCompletionReminder(questId: string, options: { noCode: boolean }): string {
-  const summaryLine =
-    `Reminder: keep one substantive user-oriented quest summary comment up to date with ` +
-    `\`quest feedback ${questId} --text "Summary: <what changed, why it matters, and what verification passed>"\`` +
-    ` before reporting that the quest is ready. Use \`--text-file <path>\` or \`--text-file -\`` +
-    ` when that summary includes copied logs, backticks, or other shell-like text. For long multi-topic summaries, write the full \`--text\`/\`--text-file\` body first and add \`--tldr\`/\`--tldr-file\` second, with each major topic preserved in concise scan text instead of incidental raw details. Put implementation details, automated verification results, Code Review, Execute, Port, push, and post-port evidence in phase docs, review verdicts, Port notes, commit metadata, and the debrief, not in \`quest complete --items\`. Empty user review checks are normal when no user action remains. Avoid review/rework timelines unless essential. Every completed non-cancelled quest must also have final debrief metadata and debrief TLDR metadata; use \`--debrief-file\` plus \`--debrief-tldr-file\` on completion, or treat the handoff as incomplete until a leader or final Memory phase can supply both.`;
-  if (options.noCode) {
-    return (
-      summaryLine +
-      " You used `--no-code` for this local CLI handoff, so do not add port commentary or synced SHA placeholders. Only use `--no-code` when the quest produced zero git-tracked changes; it does not relax the final debrief and debrief TLDR requirement."
-    );
-  }
-  return (
-    summaryLine +
-    " Use `--commit/--commits` structured metadata for routine port info, including docs, skills, prompts, templates, and other text-only tracked-file commits; only add a second prose port comment when the port was exceptional."
-  );
 }
 
 async function cmdDone(): Promise<void> {

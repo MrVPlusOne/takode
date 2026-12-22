@@ -28,10 +28,9 @@ Use the same source model for read-only implementation follow-ups. When the user
 ## Examples
 
 Reusable guidance:
-- Code reviewers should inspect the quest record, define relevant review aspects, cover landing risk, and judge phase documentation quality.
 - Workers should communicate at meaningful quest milestones and keep concise user-facing outcome summaries separate from detailed phase evidence.
 - Work assignees should follow approved scope, monitor and stop conditions, resource leases, cleanup, artifact retention, and phase documentation requirements; when tracked changes exist, they also own selected-target sync, post-sync verification, and guarded transition-time SHA attachment before Memory.
-- Memory-focused phase instructions can standardize catalog-first reading, direct file inspection, and `memory catalog diff` as a freshness check when relevant.
+- Memory-focused phase instructions can standardize catalog-first reading, `memory read`, and `memory catalog diff` as a freshness check when relevant.
 
 Leader-specific deltas:
 - The exact accepted commit range or artifact set to review.
@@ -46,7 +45,7 @@ Before landing orchestration guidance:
 
 1. Identify the surface future agents actually load: project skill source, phase brief source, live installed phase brief, generated prompt, or shared doc.
 2. Update that surface, not only a leader handoff or a tracked doc that is not loaded.
-3. Avoid new project skills under legacy `.codex/skills`. Use `.claude/skills` for canonical Claude-facing project skills and `.agents/skills` only when a distinct non-Claude source is needed.
+3. Avoid new project skills under legacy `.codex/skills`. Put the canonical source in `.claude/skills/<slug>/` and give a project skill a relative link in `.agents/skills/<slug>`, since Codex reads only that folder; a real folder there is only for a distinct non-Claude source.
 4. Add or update a focused test or smoke check when discovery, symlinking, generated prompts, or live phase-brief sync could drift.
 
 If a proposed change only rephrases existing phase guidance without reducing handoff burden, fixing discoverability, or clarifying responsibility, leave it out.

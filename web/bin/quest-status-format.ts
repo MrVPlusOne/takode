@@ -91,8 +91,7 @@ function suggestNextQuestAction(quest: QuestmasterTask): string {
   if (unaddressed.length > 0) return `address human feedback ${formatFeedbackIndices(unaddressed)}`;
   if (quest.status === "idea") return "refine the quest before dispatch";
   if (quest.status === "refined") return "claim the quest before implementation";
-  if (quest.status === "in_progress")
-    return "implement and add a consolidated Summary: feedback comment before handoff";
+  if (quest.status === "in_progress") return "finish the Work and refresh its Work note before handoff";
   if (hasQuestReviewMetadata(quest)) {
     return isQuestReviewInboxUnread(quest)
       ? "human review inbox triage"

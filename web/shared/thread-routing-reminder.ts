@@ -208,7 +208,7 @@ export function buildThreadRoutingReminderContent(input: ThreadRoutingReminderIn
       return [
         THREAD_ROUTING_REMINDER_HEADER,
         `${reason} on visible leader text. The text may remain routed for audit, but it cannot satisfy a pending user-answer requirement.`,
-        "Use `[thread:main:C]` or `[thread:q-N:C]` for commentary and `[thread:main:A:u1]` or `[thread:q-N:A:u1,u2]` for an answer to explicit user-message IDs, or `[thread:q-N:A]` with no IDs for a new result nobody asked for.",
+        "Use `[thread:main:C]` or `[thread:q-N:C]` for commentary and `[thread:q-N:A:u1,u2]` (or a thread's `t-N`, never Main) for an answer to explicit user-message IDs, or `[thread:q-N:A]` with no IDs for a new result nobody asked for.",
         "One answer shared across tabs needs only one marker. For distinct content or roles, keep the first compact marker, then put a standalone `---` line immediately before each later role-bearing marker.",
         "Leader shell commands remain commentary and use `# thread:main` or `# thread:q-N` as the first non-empty command line.",
       ].join("\n");
@@ -216,7 +216,7 @@ export function buildThreadRoutingReminderContent(input: ThreadRoutingReminderIn
     return [
       THREAD_ROUTING_REMINDER_HEADER,
       `${reason} on visible leader text. The previous visible leader message was not assigned to a thread.`,
-      "Resend visible leader text with `[thread:main:C]` / `[thread:q-N:C]` for commentary or `[thread:main:A:u1]` / `[thread:q-N:A:u1,u2]` for an explicit answer (`[thread:q-N:A]` with no IDs for a new result nobody asked for).",
+      "Resend visible leader text with `[thread:main:C]` / `[thread:q-N:C]` for commentary or `[thread:q-N:A:u1,u2]` (or a thread's `t-N`, never Main) for an explicit answer (`[thread:q-N:A]` with no IDs for a new result nobody asked for).",
       "One answer shared across tabs needs only one marker. For distinct content or roles, keep the first role-bearing marker, then put a standalone `---` line immediately before the next role-bearing marker.",
       "For leader shell commands, use `# thread:main` or `# thread:q-N` as the first non-empty command line.",
     ].join("\n");
@@ -226,8 +226,8 @@ export function buildThreadRoutingReminderContent(input: ThreadRoutingReminderIn
     return [
       THREAD_ROUTING_REMINDER_HEADER,
       `${reason} on leader shell command. The previous leader shell command was not assigned to a thread.`,
-      "Rerun leader shell commands with `# thread:main` or `# thread:q-N` as the first non-empty command line.",
-      "For visible leader text, use `[thread:main:C]` / `[thread:q-N:C]` for commentary or `[thread:main:A:u1]` / `[thread:q-N:A:u1,u2]` for an explicit answer (`[thread:q-N:A]` with no IDs for a new result nobody asked for).",
+      "Start later leader shell commands with `# thread:main` or `# thread:q-N` as the first non-empty command line. Don't rerun this one for the marker, and don't tell the user about it.",
+      "For visible leader text, use `[thread:main:C]` / `[thread:q-N:C]` for commentary or `[thread:q-N:A:u1,u2]` (or a thread's `t-N`, never Main) for an explicit answer (`[thread:q-N:A]` with no IDs for a new result nobody asked for).",
       "One answer shared across tabs needs only one marker. For distinct content or roles, put a standalone `---` line immediately before each later role-bearing marker.",
     ].join("\n");
   }
@@ -235,9 +235,9 @@ export function buildThreadRoutingReminderContent(input: ThreadRoutingReminderIn
   return [
     THREAD_ROUTING_REMINDER_HEADER,
     `${reason}. The previous leader output was not assigned to a thread, but the output type is unavailable.`,
-    "If it was visible leader text, resend it with `[thread:main:C]` / `[thread:q-N:C]` for commentary or `[thread:main:A:u1]` / `[thread:q-N:A:u1,u2]` for an explicit answer (`[thread:q-N:A]` with no IDs for a new result nobody asked for).",
+    "If it was visible leader text, resend it with `[thread:main:C]` / `[thread:q-N:C]` for commentary or `[thread:q-N:A:u1,u2]` (or a thread's `t-N`, never Main) for an explicit answer (`[thread:q-N:A]` with no IDs for a new result nobody asked for).",
     "One answer shared across tabs needs only one marker. For distinct content or roles, use a standalone `---` line immediately before each later role-bearing marker.",
-    "If it was a leader shell command, rerun it with `# thread:main` or `# thread:q-N` as the first non-empty command line.",
+    "If it was a leader shell command, don't rerun it; start later ones with `# thread:main` or `# thread:q-N` as the first non-empty command line.",
   ].join("\n");
 }
 

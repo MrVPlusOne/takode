@@ -74,7 +74,7 @@ Quest Journey phases are guided by the canonical phase briefs in `~/.companion/q
 # and rerun after pulling dependency changes
 bun install --cwd web --frozen-lockfile
 
-# Dev server (Hono backend on :3456 + Vite HMR on :5174)
+# Dev server (Hono backend on :3457 + Vite HMR on :5174; :3456 is the live production server)
 make dev
 
 # Shared resource coordination
@@ -95,7 +95,7 @@ cd web && bun --no-install run typecheck
 cd web && bun --no-install run build && bun --no-install run start
 
 # Offline injected system prompt inspection, no live server required
-cd web && bun --no-install -e 'import { buildInjectedSystemPromptForDebug } from "./server/cli-launcher-instructions.ts"; console.log(buildInjectedSystemPromptForDebug({ sessionNum: 1, backend: "claude", isOrchestrator: true }))'
+cd web && bun --no-install -e 'import { buildInjectedSystemPromptForDebug } from "./server/cli-launcher-instructions.ts"; console.log(buildInjectedSystemPromptForDebug({ sessionNum: 1, backend: "claude-sdk", isOrchestrator: true }))'
 ```
 
 ## Dependency and Install Policy
@@ -134,7 +134,7 @@ cd web && bun --no-install run format:check
 
 - All new backend (`web/server/`) and frontend (`web/src/`) code **must** include tests when possible.
 - Do not add unit tests solely to lock down static instruction wording, including copied sentences, keyword checklists, or prompt snapshots. Test instruction assembly, selection, delivery, and machine-interpreted syntax; wording-specific assertions require a concrete regression rationale. Wording-only changes may rely on meaningful existing coverage and careful review instead of a new test.
-- Tests use Vitest. Server tests live alongside source files (e.g. `routes.test.ts` next to `routes.ts`).
+- Tests use Vitest. Server tests live alongside source files (e.g. `timer-manager.test.ts` next to `timer-manager.ts`).
 - Keep path-dependent tests portable: derive host-dependent expectations from the runtime environment or a controlled fixture root instead of hardcoding a developer's home or checkout path. Fixed synthetic paths are valid test data. Keep test writes and cleanup under isolated temporary roots, never real home or durable user-data directories.
 - A husky pre-commit hook runs staged formatting, the staged file line-limit guard, and typecheck automatically before each commit. It does not run the full test suite. A commit-msg hook rejects AI attribution lines (`Co-Authored-By: Claude`, `Generated with Claude Code` and the like). Both run only in a clone where the root `bun install --frozen-lockfile` has set Git's hooks path. Husky sets the relative `.husky/_`, which worktrees cannot resolve, so a clone with worktrees needs `git config core.hooksPath <main checkout>/.husky/_`; worktrees then run the main checkout's hook scripts.
 - For tracked code/test changes, the current full automated gate before merge, Port push, or final acceptance is:
@@ -176,7 +176,7 @@ All UI components used in the message/chat flow **must** be represented in the P
 
 ```
 Browser (React) ←→ WebSocket ←→ Hono Server (Bun) ←→ Agent SDK (stdio)  ←→ Claude Code CLI
-     :5174              /ws/browser/:id        :3456   ←→ JSON-RPC (stdio) ←→ codex app-server
+     :5174              /ws/browser/:id        :3457   ←→ JSON-RPC (stdio) ←→ codex app-server
 ```
 
 1. Browser sends a "create session" REST call to the server
@@ -189,19 +189,19 @@ Claude's former native `--sdk-url` WebSocket backend is retired; see [Claude bac
 
 ### All code lives under `web/`
 
-- **`web/server/`** — Hono + Bun backend (runs on port 3456)
+- **`web/server/`** — Hono + Bun backend (port 3456 in production, 3457 in development)
 
   **Core runtime:**
   - `index.ts` — Server bootstrap, Bun.serve with browser and terminal WebSocket upgrades
   - `ws-bridge.ts` — Session-level state machine and WebSocket message router. Orchestrates bridge subsystems, broadcasts canonical session updates.
   - `bridge/` — Extracted bridge controllers (see details below). Each handles a focused concern (permissions, lifecycle, transport, recovery) and operates on narrow interfaces rather than full bridge state.
-  - `service.ts` — Shared service container wiring server-wide dependencies.
+  - `service.ts` — Installs, starts and stops Takode as a system service (launchd or systemd).
 
   **CLI launchers** (split by backend and concern):
   - `cli-launcher.ts` — Core process lifecycle: launch, kill, relaunch Claude (via the SDK adapter) and Codex. Resumes the backend session ID for recovery.
   - `cli-launcher-codex.ts` — Codex-specific process lifecycle and spawn logic.
-  - `cli-launcher-instructions.ts` — Generates per-session CLAUDE.md / system instructions injected at launch.
-  - `cli-launcher-worktree.ts` — Worktree setup: guardrails injection, git exclude, settings symlinks (all async).
+  - `cli-launcher-instructions.ts` — Builds the per-session instructions injected into the system prompt at launch.
+  - `cli-launcher-worktree.ts` — Worktree setup: git exclude, settings symlinks, removal of guardrail files older versions wrote (all async).
 
   **Backend adapters:**
   - `claude-sdk-adapter.ts` / `codex-adapter.ts` — Protocol adapters (Claude Agent SDK and Codex JSON-RPC) normalized into the bridge's common event format.
@@ -216,7 +216,7 @@ Claude's former native `--sdk-url` WebSocket backend is retired; see [Claude bac
   - `session-store.ts` — JSON file persistence to `~/.companion/sessions/`. Debounced async writes.
   - `session-types.ts` — All TypeScript types for CLI messages, browser messages, session state, permissions.
   - `session-names.ts` / `session-namer.ts` / `session-namer-arbitration.ts` — Auto-naming pipeline with conflict arbitration.
-  - `session-tag.ts` — Session tagging (leader/worker/reviewer roles, custom labels).
+  - `session-tag.ts` — Formats session IDs for log lines.
   - `session-search.ts` — Full-text session search across messages and metadata.
   - `session-payload-metrics.ts` — Token and payload size tracking per session.
 
@@ -231,7 +231,7 @@ Claude's former native `--sdk-url` WebSocket backend is retired; see [Claude bac
   - `quest-store.ts` / `quest-types.ts` / `quest-integration.ts` / `quest-list-filters.ts` / `quest-grep.ts` — Quest persistence, lifecycle integration, filtering, and search.
 
   **Orchestration & herd:**
-  - `takode-integration.ts` / `takode-messages.ts` — Takode orchestration integration and event/message handling.
+  - `takode-integration.ts` / `takode-messages.ts` — Installs the CLI wrappers into `~/.companion/bin`; message reading for the `takode` commands.
   - `herd-event-dispatcher.ts` / `herd-change-handler.ts` / `herd-activity-formatter.ts` — Cross-session herd event dispatch and formatting.
 
   **Cron & timers:**
@@ -244,7 +244,7 @@ Claude's former native `--sdk-url` WebSocket backend is retired; see [Claude bac
 
   **Infrastructure:**
   - `user-attention-services.ts` — The user's attention: overdue to-do alerts, follow-up reminders, presence (`user-presence.ts`: activity by device, online time, usual away hours, announced absences for `takode user`), going ahead on unanswered questions with a default answer (`needs-input-proceed.ts`) and nudges for items stalled on the user (`attention-nudges.ts`); see `shared/working-ahead.ts`.
-  - `idle-manager.ts` — Idle-time monitoring and automatic session cleanup.
+  - `idle-manager.ts` — Stops the longest-idle sessions once a machine runs more than its keep-alive count.
   - `relaunch-queue.ts` — Queued relaunch coordination to prevent concurrent relaunches.
   - `container-manager.ts` — Optional containerized session runtime.
   - `env-manager.ts` — CRUD for environment profiles stored in `~/.companion/envs/`.
@@ -252,23 +252,22 @@ Claude's former native `--sdk-url` WebSocket backend is retired; see [Claude bac
   - `server-logger.ts` — Buffered async logging with periodic flush.
   - `perf-tracer.ts` — Lightweight performance tracing utilities.
   - `pushover.ts` — Push notification delivery.
-  - `traffic-stats.ts` / `usage-limits.ts` — Traffic analytics and usage limit enforcement.
+  - `traffic-stats.ts` / `usage-limits.ts` — Traffic analytics and the account's reported usage limits.
   - `sleep-inhibitor.ts` — Prevents OS sleep during active sessions.
-  - `ripgrep.ts` / `fs-search.ts` — Server-side file search via ripgrep.
-  - `migration.ts` — Data migration utilities for session/settings schema changes.
+  - `ripgrep.ts` — Finds the ripgrep binary that server-side file search (`routes/filesystem.ts`) runs.
+  - `migration.ts` — The `takode export` / `takode import` archives.
   - `skill-symlink.ts` — Links Takode's global skills into the global skill directories at startup and removes global links to project-only repo skills.
 
   **Bridge controllers** (`bridge/` -- extracted from `ws-bridge.ts`):
 
   *Transport:*
-  - `browser-transport-controller.ts` — Browser WebSocket transport, history sync hashing, session tagging.
+  - `browser-transport-controller.ts` — Browser WebSocket transport and history sync hashing.
   - `adapter-browser-routing-controller.ts` — Routes browser messages to the active backend adapter (with permission-pipeline handling).
   - `adapter-interface.ts` — Shared `AdapterSessionMeta` interface and base adapter contract.
 
   *Permissions:*
   - `permission-pipeline.ts` — Permission request normalization, hard denies, mode-based auto-approve, human-review fallback.
-  - `permission-response-controller.ts` — Handles permission responses from browser back to backend.
-  - `permission-summaries.ts` — Formats permission request summaries (including Codex image drafts).
+  - `permission-summaries.ts` — Formats permission approval and denial summaries.
 
   *Lifecycle & state:*
   - `generation-lifecycle.ts` — Turn lifecycle state machine: running/idle transitions, interruption, turn event emission.
@@ -276,15 +275,13 @@ Claude's former native `--sdk-url` WebSocket backend is retired; see [Claude bac
   - `session-git-state.ts` — Reads git state (branch, status) for a session's worktree.
   - `context-usage.ts` — Context window token usage tracking.
   - `branch-session-index.ts` — Indexes sessions by git branch for fast lookup.
-  - `board-watchdog-controller.ts` — Watches for stuck/stalled sessions and triggers recovery.
+  - `board-watchdog-controller.ts` — Work board state and its stall and queue warnings (`stuck-session-watchdog-controller.ts` handles stuck sessions).
 
   *Message processing:*
-  - `claude-message-controller.ts` — Processes Claude CLI messages into session events.
-  - `result-message-controller.ts` — Processes and emits final result messages for a turn.
-  - `system-message-controller.ts` — Handles system-level messages (init, reconnect signals).
+  - `claude-message-controller.ts` — Processes Claude messages, including system and turn-result messages, into session events.
   - `quest-detector.ts` — Detects quest lifecycle signals in session output.
 
-  *Codex-specific:*
+  *Backend-specific:*
   - `codex-adapter-browser-message-controller.ts` — Routes browser messages to the Codex adapter.
   - `codex-recovery-orchestrator.ts` — Resume/recovery snapshots for Codex turns after failures.
   - `codex-turn-queue.ts` — Queues and drains Codex turns across reconnects.
@@ -371,7 +368,7 @@ Git worktrees are the preferred isolation model for this project. Container supp
 - **Server history is authoritative.** Current-build browsers receive server-authored bounded state through `history_window_sync` and `thread_window_sync`; explicit `history_sync` remains the one-shot full-history/hash-recovery path. Each authoritative window or recovery snapshot replaces the state it owns rather than merging an assumed-complete browser corpus. The server's `session.messageHistory` is the single source of truth.
 - **Resume replay must be idempotent for history-backed messages.** CLI `--resume` and reconnect replay can resend historical `assistant`, `result`, `compact_marker`, and `tool_result_preview` payloads. Any server path that appends to `session.messageHistory` for replayable messages must deduplicate against existing history first; otherwise replay artifacts become permanently persisted hot-tail growth and later inflate `history_sync`/session-store costs.
 - **`messageHistory` is browser-only.** The server's `session.messageHistory` array is used to compose bounded browser history/thread windows, live replay support, and explicit full-history recovery. It is never sent to the CLI. Compaction only affects the CLI's internal context — changes to `messageHistory` (like appending compact markers) don't interfere with Claude Code's session.
-- **CLI protocol types can diverge from TypeScript definitions.** The CLI sometimes sends fields in unexpected formats (e.g. compaction summary as a plain `string` instead of `ContentBlock[]`). Always handle both forms defensively and update the types in `session-types.ts` to match observed behavior. Protocol recordings in `~/.companion/recordings/` are the ground truth.
+- **CLI protocol types can diverge from TypeScript definitions.** The CLI sometimes sends fields in unexpected formats (e.g. compaction summary as a plain `string` instead of `ContentBlock[]`). Always handle both forms defensively and update the types in `session-types.ts` to match observed behavior. A protocol recording (Raw Protocol Recordings, above) is the ground truth.
 - **Backend tool failures must not become session failures.** Treat model-backend tool-call or router failures from Codex or Claude Code, such as Codex `write_stdin failed`, as scoped tool-call/data-plane failures. Surface failed tool output or a scoped diagnostic, preserve raw logs for debugging, clear turn/generation state coherently, and keep pending delivery plus later user/leader input deliverable. Do not convert recognized tool failures into top-level session failures unless the backend itself is unrecoverable; if a failure may leave stale turn state or pending delivery, use it as an explicit recovery signal.
 - **Network outages pause turns instead of failing them.** A model request that never reached the API (offline, DNS, refused/reset connection, timeout) must not surface as a permanent feed error or a failed herd turn. Claude turns keep running in a transient `claude_network_wait` state and resume with a hidden continuation, at most 5 per outage, after Claude's own in-turn retries (launched with `CLAUDE_CODE_MAX_RETRIES=15` unless set) give up (`bridge/claude-network-wait.ts`); Codex uses its persistent outage recovery for the `model_backend_stream_error` family. Errors with an HTTP status and configuration failures (SSL, proxy tunnel) stay visible.
 - **Use `process.execPath` in tests**, not `"bun"`. Bun may not be on the default PATH (e.g. installed in `~/.bun/bin`). `process.execPath` resolves to whatever runtime is executing the tests.
@@ -392,7 +389,7 @@ Git worktrees are the preferred isolation model for this project. Container supp
 - **Backend liveness follows the adapter's process.** The Claude SDK and Codex adapters own their stdio processes. When an adapter reports a disconnect or init error, the bridge cancels pending permissions, settles the turn and requests a throttled relaunch, stopping after repeated consecutive failures; idle-limit kills are not relaunched. The launcher reports a Claude session `starting` until its process spawns and `exited` when it fails to start or ends unexpectedly, keeping the saved session ID for resume, so cron, liveness checks and lists never see a dead backend as connected. `keep_alive` heartbeats are not activity, so stuck-turn detection still fires. Browser sockets get 10s `ws.ping()` heartbeats.
 - **Agent visuals never run with Takode's authority and never get to hang it.** A ```visual block renders in a sandboxed, opaque-origin frame (`VisualBlock.tsx`). Chrome runs all of a page's sandboxed frames in one shared process and Safari runs them in the page's own process, so `visual-frame-supervisor.ts` loads frames one at a time, stops a visual that hangs, crashes, keeps the processor busy or slows the page, and unloads the rest to end a frozen shared process; a device then shows that visual as a server-drawn still picture with Run (`visual-stop-memory.ts`). Where frames would share the page's process, a visual's scripts never run inside Takode: it shows as the still picture the server's headless Chrome (`visual-renderer.ts`, memory-capped) drew, and Open runs it in its own browser tab, a public `/visual-page` shell with an opaque origin that reads the visual from the URL's fragment (`visual-page.ts`; in the iPhone Home Screen app it hands the page to Safari). Every visual document starts with a content security policy that loads nothing from outside except Takode's helpers and the sites its `external:` header lists, and its frame script makes `prefers-color-scheme` follow Takode's theme. Each visual keeps a script-free still picture under its live frame (`visual-still-cache.ts`), loaded well ahead of the viewport, so scrolling never shows a blank or a redraw; viewport margins are measured against the scrolling feed, since the window's margin is clipped away. Plain-text surfaces (copy, read aloud, search) use the visual's `alt:` text.
 - **Browsers receive completed text, not live deltas.** `broadcastToBrowsers` drops answer and thinking `content_block_delta` stream events, so messages appear once complete, and the browser keeps no live-text state. Backends keep streaming them to the server because they count as turn activity for the stuck-turn watchdog and Codex replay safety; stream boundaries, tool progress and Codex reasoning previews still reach browsers.
-  - **Worktree setup must be fully async.** Creating a new worktree session involves file I/O (guardrails injection, git exclude, settings symlinks) and git commands (`update-index --skip-worktree`). On NFS, synchronous versions of these operations can block the event loop for 10+ seconds, stalling every backend and browser connection. All worktree setup methods in `cli-launcher.ts` (`injectWorktreeGuardrails`, `addWorktreeGitExclude`, `symlinkProjectSettings`) must use async I/O.
+  - **Worktree setup must be fully async.** Creating a new worktree session involves file I/O (git exclude, settings symlinks) and git commands (`update-index --skip-worktree`). On NFS, synchronous versions of these operations can block the event loop for 10+ seconds, stalling every backend and browser connection. All worktree setup in `cli-launcher-worktree.ts` must use async I/O.
 
 ## Browser Exploration
 
@@ -404,7 +401,7 @@ For normal Takode E2E/browser validation, default to the authorized shared persi
 
 Always use the `agent-browser` CLI command to explore the browser.
 E2E UI testing requires the real `agent-browser` program and a headless Chrome on the machine the session runs on. If either is missing, flag it to the user and offer to install it; install only with the user's approval (workers ask their leader). The `takode-ui-e2e-validation` skill has the checks and install commands.
-When running E2E tests, use the dark theme, as it is the primary theme of this app.
+Use the themes the `takode-ui-e2e-validation` skill names: dark on desktop, light for phone-size checks.
 When running E2E tests, use a viewport at least as large as a normal iPhone Pro/Max screen (for example `430x932`).
 
 ## Pull Requests
@@ -420,7 +417,7 @@ When submitting a pull request:
 Use this flow from the repository root:
 
 ```bash
-# 1) Create a branch
+# 1) Create a branch (a Takode worktree session never switches its own branch: make the PR branch in an additional worktree and register it)
 git checkout -b fix/short-description (commitzen)
 
 # 2) Commit using commitzen format

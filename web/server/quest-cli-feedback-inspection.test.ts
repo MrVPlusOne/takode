@@ -351,7 +351,6 @@ describe("quest CLI feedback inspection", () => {
       expect(result.status).toBe(0);
       expect(parsed).toMatchObject({ questId: "q-5", status: "done" });
       expect(result.stderr).toContain("unaddressed human feedback remains at #1");
-      expect(result.stderr).toContain("latest human feedback is newer than the latest agent summary");
       expect(result.stderr).toContain("commit-like SHA text exists");
       expect(result.stderr).toContain("user review check(s) 0 look self-verifiable");
       expect(result.stderr).toContain("reserve user review checks for things the user needs to inspect");

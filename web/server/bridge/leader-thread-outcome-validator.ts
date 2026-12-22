@@ -828,7 +828,7 @@ function buildPendingResponseReminderContent(
       ? []
       : [
           "Takode checked these IDs just before sending this reminder. Before answering, look at your latest answer: if it already lists one of them (`[thread:...:A:<id>]`) and Takode has not said that answer was rejected, this reminder crossed with it: do not answer that ID again, and reply with commentary carrying the thread outcome instead.",
-          "Answer with `[thread:main:A:u1]` or `[thread:q-N:A:u1,u2]`, listing the exact earlier IDs covered by that answer.",
+          "Answer in the thread that owns the request with `[thread:q-N:A:u1,u2]` (or its `t-N`), listing the exact earlier IDs covered by that answer. A request still in Main goes to its thread first (`takode thread handoff <thread> --user uN`).",
           'The answer must stand on its own where each listed ID is shown: if its result already went out in an answer to other IDs, state that result again briefly instead of pointing to it ("the full answer is above").',
         ]),
     ...(firstPendingId
@@ -900,7 +900,7 @@ function buildNeedsInputPromptReminderContent(missing: TouchedThread[]): string 
     "Needs-input notification reminder: this leader response appears to ask for a blocking user decision, but no fresh same-thread `takode notify needs-input` notification was created.",
     `Blocking prompt detected for: ${formatThreadLabels(missing)}.`,
     "This is about a missing same-thread needs-input notification after routed leader output; it is not diagnosing missing `[thread:...]` visible-text markers or `# thread:...` shell-command markers.",
-    "Create the fresh same-thread needs-input notification with the question; its context (`--context-file -`) may briefly point to the visible prompt instead of repeating it. After the user answers, use a later explicit `[thread:main:A:u1]` or `[thread:q-N:A:u1]` answer.",
+    "Create the fresh same-thread needs-input notification with the question; its context (`--context-file -`) may briefly point to the visible prompt instead of repeating it. After the user answers, use a later explicit `[thread:q-N:A:u1]` answer (or a thread's `t-N`).",
     "Existing unresolved needs-input prompts do not cover a new approval or decision prompt.",
   ].join("\n");
 }
