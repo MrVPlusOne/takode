@@ -64,16 +64,13 @@ import { BackupService } from "./backup/backup-service.js";
 import { hostLinkRunner } from "./backup/backup-host-sync.js";
 import { createBackupRoutes } from "./routes/backup.js";
 import { PushoverNotifier } from "./pushover.js";
-import { isQuietHour, NeedsInputReminders } from "./needs-input-reminders.js";
-import { todoStore } from "./todo-store.js";
 import { prepareChatImages, prepareLibraryThumbnail } from "./chat-image-preparation.js";
 import { ArtifactLibrary, setArtifactLibrary, type LibrarySessionLike } from "./artifact-library.js";
 import { ArtifactLibraryStore } from "./artifact-library-store.js";
 import { ArtifactThumbnails, setArtifactThumbnails } from "./artifact-thumbnails.js";
 import { archiveScribesOfArchivedLeaders, startLibraryTopics } from "./topic-service-startup.js";
 import { archiveRetiredSideChats } from "./retired-side-chats.js";
-import { overdueTodosIn, TodoOverdueAlerts } from "./todo-overdue-alerts.js";
-import { normalizeNeedsInputReminderSettings } from "../shared/needs-input-reminder-settings.js";
+import { startUserAttentionServices } from "./user-attention-services.js";
 import { listWaitingUserQuestions } from "./bridge/session-notification-controller.js";
 import { createUserActivityRoutes } from "./routes/user-activity.js";
 import { WebPushChannel, webPushSubject } from "./web-push.js";
@@ -646,28 +643,14 @@ wsBridge.resolveQuestTitle = async (questId) => (await getQuest(questId))?.title
 wsBridge.resolveQuestStatus = async (questId) => (await getQuest(questId))?.status ?? null;
 wsBridge.resolveQuestStartedFrom = async (questId) => (await getQuest(questId))?.relationships?.startedFrom ?? null;
 
-// ── Phone alerts for overdue to-dos, and follow-up reminders for questions and to-dos left waiting ──
-const reminderSettings = () => normalizeNeedsInputReminderSettings(getSettings().needsInputReminders);
-const todoOverdueAlerts = new TodoOverdueAlerts({
-  listOverdueTodos: async () => overdueTodosIn((await todoStore.snapshot()).items, Date.now()),
-  isQuietHour: (at) => isQuietHour(at, reminderSettings()),
-  isEnabled: () => getSettings().pushoverEventFilters?.overdueTodos !== false,
-  send: (alert) => void pushoverNotifier.sendReminder(alert),
+// ── Overdue to-dos, follow-up reminders, the user's presence, going ahead and stalled-item nudges ──
+const userAttention = await startUserAttentionServices({
+  launcher,
+  wsBridge,
+  sessionStore,
+  pushoverNotifier,
+  waitingUserQuestions,
 });
-todoOverdueAlerts.start();
-const needsInputReminders = new NeedsInputReminders({
-  getSettings: reminderSettings,
-  getWaitingQuestions: waitingUserQuestions,
-  getLastUserMessageAt: () =>
-    launcher.listSessions().reduce((latest, info) => Math.max(latest, info.lastUserMessageAt ?? 0), 0),
-  describe: async (question) =>
-    (question.questId && (await getQuest(question.questId))?.title) ||
-    sessionNames.getName(question.sessionId) ||
-    question.sessionId.slice(0, 8),
-  getOverdueTodos: () => todoOverdueAlerts.listAlerted(),
-  send: (alert) => void pushoverNotifier.sendReminder(alert),
-});
-needsInputReminders.start();
 
 // ── Backups of the coordinator's data to the destinations chosen in Settings ──
 const backupTargets = () => ({ repoUrl: getSettings().backupRepoUrl ?? "", host: getSettings().backupHost ?? null });
@@ -1500,7 +1483,7 @@ setArtifactThumbnails(
   }),
 );
 app.route("/api", createHostRoutes(hostRegistry, hostLinks, thisMachine, hostPort));
-app.route("/api", createUserActivityRoutes(needsInputReminders));
+app.route("/api", createUserActivityRoutes(userAttention));
 app.route(
   "/api",
   createBackupRoutes(backupService, {
@@ -1550,6 +1533,7 @@ app.route(
       webPush: webPushAvailable ? webPush : undefined,
       messageDeliveries,
       hostExec,
+      userAttention,
     },
     perfTracer,
     resourceLeaseManager,
@@ -1906,8 +1890,7 @@ const shutdown = new ServerShutdown({
     idleManager.stop();
     sleepInhibitor.stop();
     pushoverNotifier.destroy();
-    needsInputReminders.destroy();
-    todoOverdueAlerts.destroy();
+    userAttention.destroy();
     backupService.destroy();
     resourceLeaseManager.destroy();
     landingQueue.destroy();

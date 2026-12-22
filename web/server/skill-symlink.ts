@@ -80,6 +80,7 @@ export const GLOBAL_SKILL_SLUGS = [
   "self-improvement",
   "guided-review",
   "visual-blocks",
+  "work-autonomously",
 ];
 
 export interface SkillSymlinkRoots {

@@ -207,6 +207,7 @@ export function createRoutes(
     messageDeliveries?: import("../message-delivery-tracker.js").MessageDeliveryTracker;
     hostExec?: import("../remote-host/host-exec.js").HostExec;
     webPush?: import("../web-push.js").WebPushChannel;
+    userAttention?: import("../user-attention-services.js").UserAttentionServices;
   },
   perfTracer?: PerfTracer,
   resourceLeaseManager?: import("../resource-lease-manager.js").ResourceLeaseManager,

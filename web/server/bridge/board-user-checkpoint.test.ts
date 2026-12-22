@@ -6,6 +6,7 @@ import {
   endUserCheckpointByHand,
   findUserCheckpointQuestsForWorker,
   isWorkAfterAutomaticCheckpoint,
+  releaseQuestionLinkFromBoardRow,
   removeResolvedQuestionFromBoardRow,
   restorePlannedCheckpointLeftOpen,
 } from "./board-user-checkpoint.js";
@@ -255,5 +256,37 @@ describe("automatic User Checkpoint", () => {
 
     expect(findUserCheckpointQuestsForWorker(boards, "worker-1")).toEqual(["q-1"]);
     expect(findUserCheckpointQuestsForWorker(boards, "worker-2")).toEqual([]);
+  });
+});
+
+// Going ahead on a question's default answer: the question stays open but stops blocking the row.
+describe("releaseQuestionLinkFromBoardRow", () => {
+  it("resumes Work from a checkpoint Takode added and keeps the question open", () => {
+    const row = workingRow(["work", "memory"]);
+    addLeaderQuestionToBoardRow(row, "n-3", { blocking: true, now: T0 });
+
+    expect(releaseQuestionLinkFromBoardRow(row, "n-3", T0 + 30 * 60_000)).toBe(true);
+
+    expect(row.status).toBe("WORKING");
+    expect(row.waitForInput).toBeUndefined();
+    expect(row.openQuestions).toEqual(["n-3"]);
+    expect(row.journey).toMatchObject({ activePhaseIndex: 2, currentPhaseId: "work" });
+  });
+
+  it("stays in the checkpoint while another blocking question is open", () => {
+    const row = workingRow(["work", "memory"]);
+    addLeaderQuestionToBoardRow(row, "n-3", { blocking: true, now: T0 });
+    addLeaderQuestionToBoardRow(row, "n-4", { blocking: true, now: T0 });
+
+    releaseQuestionLinkFromBoardRow(row, "n-3", T0 + 1000);
+
+    expect(row.status).toBe("USER_CHECKPOINTING");
+    expect(row.waitForInput).toEqual(["n-4"]);
+    expect(row.openQuestions).toEqual(["n-3"]);
+  });
+
+  it("does nothing for a question the row does not wait on", () => {
+    const row = workingRow(["work", "memory"]);
+    expect(releaseQuestionLinkFromBoardRow(row, "n-9", T0)).toBe(false);
   });
 });

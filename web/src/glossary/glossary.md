@@ -55,6 +55,10 @@ In Claude Code or the Codex app you talk to one agent and watch it work. In Tako
 - **Bring back**: in the assistant order, takes an item out of Later, back to its place in the list.
 - **Notify Me**: a quest's menu option to be told when it finishes.
 - **Remind me later**: hides a question or result from the attention list until the time you pick.
+- **Default answer**: on a question whose answer only changes work that can be undone, the answer the agent goes ahead with if you haven't replied after about 30 minutes; the card shows it and when. **Wait for me** keeps the agent waiting instead, and your answer still counts after it went ahead.
+- **Stalled for you**: something that waited on you through about two hours of your time in Takode, or that you put off twice. Its leader is asked once a day to make it easier, for example by shortening the question or doing the part that can be undone.
+- **Away**: tell any leader you're leaving and when you'll be back, and every session knows; agents keep the safe work going and have a short list ready when you return.
+- **Work preferences**: a note in each space's memory of how you want each kind of work handled, such as what agents may do ahead without asking. Tell any agent to change it; agents say when they act on one.
 
 ## Places on screen
 

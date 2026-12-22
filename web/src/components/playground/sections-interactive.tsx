@@ -30,6 +30,7 @@ import {
   PlaygroundNeedsInputRecordingPreview,
   PlaygroundNeedsInputPendingCommentsPreview,
   PlaygroundNeedsInputAdditionalCommentsPreview,
+  PlaygroundNeedsInputDefaultAnswerPreview,
   PlaygroundNeedsInputReplyPendingPreview,
   PlaygroundNeedsInputTranscriptionFailurePreview,
 } from "./NeedsInputAnswerPreviews.js";
@@ -906,6 +907,13 @@ export function PlaygroundInteractiveSections() {
               <p className="mb-1">Every question is answered and the user added a remark beyond them.</p>
               <p className="text-cc-muted">The remark goes after the answers, under "Additional comments".</p>
               <PlaygroundNeedsInputAdditionalCommentsPreview />
+            </div>
+          </Card>
+          <Card label="needs-input with a default answer">
+            <div className="text-cc-fg text-sm">
+              <p className="mb-1">The agent goes ahead with the reversible default if nobody answers in time.</p>
+              <p className="text-cc-muted">Waiting with Wait for me, held by the user, and already gone ahead.</p>
+              <PlaygroundNeedsInputDefaultAnswerPreview />
             </div>
           </Card>
           <Card label="needs-input with structured questions">

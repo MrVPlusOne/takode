@@ -35,7 +35,8 @@ import {
 import { randomUUID } from "node:crypto";
 import type { PhoneAlertSubject } from "../phone-alert-status.js";
 import { leaderTurnObservedHistoryLength } from "./thread-routing-reminder.js";
-import { removeResolvedQuestionFromBoardRow } from "./board-user-checkpoint.js";
+import { releaseQuestionLinkFromBoardRow, removeResolvedQuestionFromBoardRow } from "./board-user-checkpoint.js";
+import { DEFAULT_PROCEED_AFTER_MS } from "../../shared/working-ahead.js";
 import { markdownToPlainText } from "../../shared/markdown-plain-text.js";
 import { needsInputContextMessageId } from "../../shared/notification-link.js";
 import type { QuestStartedFrom } from "../quest-types.js";
@@ -91,6 +92,10 @@ type NotifyUserOptions = {
   answerUserMessageIds?: string[];
   suggestedAnswers?: string[];
   questions?: NeedsInputNotificationQuestion[];
+  /** For a single question without `questions`: the suggested answer to go ahead with when nobody answers. */
+  defaultAnswer?: string;
+  /** How long a question with a default answer waits before the asker goes ahead (`DEFAULT_PROCEED_AFTER_MS`). */
+  proceedAfterMs?: number;
   threadRoute?: ThreadRouteMetadata;
   suppressThreadTabPromotion?: boolean;
 };
@@ -484,6 +489,11 @@ export function notifyUser(
   const context = category === "needs-input" && options.context ? options.context : undefined;
   const answerUserMessageIds =
     context && isLeaderSession && options.answerUserMessageIds?.length ? options.answerUserMessageIds : undefined;
+  const defaultAnswer = category === "needs-input" && !questions ? options.defaultAnswer : undefined;
+  const proceedAt =
+    defaultAnswer || questions?.some((question) => question.defaultAnswer)
+      ? timestamp + (options.proceedAfterMs ?? DEFAULT_PROCEED_AFTER_MS)
+      : undefined;
 
   const existingNeedsInput =
     category === "needs-input"
@@ -493,6 +503,7 @@ export function notifyUser(
           context,
           suggestedAnswers,
           questions,
+          defaultAnswer,
           candidateThreadRoute,
           timestamp,
         )
@@ -591,6 +602,8 @@ export function notifyUser(
       ...(createdContextMessage ? { contextMessageId: createdContextMessage.message.id } : {}),
       ...(suggestedAnswers ? { suggestedAnswers } : {}),
       ...(questions ? { questions } : {}),
+      ...(defaultAnswer ? { defaultAnswer } : {}),
+      ...(proceedAt !== undefined ? { proceedAt } : {}),
       timestamp,
       messageId: anchoredMessageId,
       done: false,
@@ -621,6 +634,8 @@ export function notifyUser(
         ...(context ? { context } : {}),
         ...(suggestedAnswers ? { suggestedAnswers } : {}),
         ...(questions ? { questions } : {}),
+        ...(defaultAnswer ? { defaultAnswer } : {}),
+        ...(proceedAt !== undefined ? { proceedAt } : {}),
         ...(anchorIndex !== undefined ? { msg_index: anchorIndex } : {}),
         threadKey: threadRoute.threadKey,
         ...(threadRoute.questId ? { questId: threadRoute.questId } : {}),
@@ -1144,6 +1159,46 @@ export function setNotificationMuted(
   return true;
 }
 
+/**
+ * Wait for me: the user wants to answer a question with a default answer themselves, so its asker does
+ * not go ahead at `proceedAt`. Returns false when there is no such open question.
+ */
+export function holdNotificationProceed(session: SessionLike, notifId: string, deps: NotificationMuteDeps): boolean {
+  const notif = session.notifications.find((entry: SessionNotification) => entry.id === notifId);
+  if (!notif || notif.category !== "needs-input" || notif.done || notif.proceedAt === undefined) return false;
+  if (notif.proceedHeldAt !== undefined || notif.proceededAt !== undefined) return true;
+  notif.proceedHeldAt = Date.now();
+  touchNotificationStatus(session);
+  deps.broadcastToBrowsers?.(session, buildNotificationUpdateMessage(session));
+  deps.persistSession(session);
+  return true;
+}
+
+/**
+ * Records that the asker was told to go ahead with a question's default answers. The question stays
+ * open, but no longer holds a board row in User Checkpoint. Returns the quest IDs whose rows changed.
+ */
+export function markNotificationProceeded(
+  session: SessionLike,
+  notif: SessionNotification,
+  now: number,
+  deps: NotificationDoneDeps,
+): string[] {
+  notif.proceededAt = now;
+  touchNotificationStatus(session);
+  const changed: string[] = [];
+  for (const row of (session.board as Map<string, BoardRow> | undefined)?.values() ?? []) {
+    if (releaseQuestionLinkFromBoardRow(row, notif.id, now)) changed.push(row.questId);
+  }
+  deps.broadcastToBrowsers?.(session, buildNotificationUpdateMessage(session));
+  if (changed.length > 0) {
+    deps.broadcastBoard?.(session, getSortedBoardRows(session), getSortedCompletedBoardRows(session));
+    deps.invalidateLeaderThreadTabsForQuestIds?.(changed);
+  }
+  deps.persistSession(session);
+  return changed;
+}
+
 export function setNotificationMutedBySessionId(
   sessions: Map<string, SessionLike>,
   sessionId: string,
@@ -1405,6 +1460,7 @@ function findExactActiveNeedsInputNotification(
   context: string | undefined,
   suggestedAnswers: string[] | undefined,
   questions: NeedsInputNotificationQuestion[] | undefined,
+  defaultAnswer: string | undefined,
   threadRoute: ThreadRouteMetadata,
   timestamp: number,
 ): SessionNotification | null {
@@ -1419,6 +1475,7 @@ function findExactActiveNeedsInputNotification(
       if (!sameThreadRoute(notificationRoute, threadRoute)) return false;
       return (
         stringArraysEqual(notification.suggestedAnswers, suggestedAnswers) &&
+        notification.defaultAnswer === defaultAnswer &&
         questionsEqual(notification.questions, questions) &&
         notificationContextText(session, notification) === context
       );
@@ -1497,7 +1554,10 @@ function questionsEqual(
   return normalizedLeft.every((leftQuestion, index) => {
     const rightQuestion = normalizedRight[index];
     if (!rightQuestion || leftQuestion.prompt !== rightQuestion.prompt) return false;
-    return stringArraysEqual(leftQuestion.suggestedAnswers, rightQuestion.suggestedAnswers);
+    return (
+      stringArraysEqual(leftQuestion.suggestedAnswers, rightQuestion.suggestedAnswers) &&
+      leftQuestion.defaultAnswer === rightQuestion.defaultAnswer
+    );
   });
 }
 

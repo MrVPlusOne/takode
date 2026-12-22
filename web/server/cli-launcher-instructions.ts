@@ -1,3 +1,4 @@
+import { WORK_PREFERENCES_NOTE } from "../shared/working-ahead.js";
 import { AUXILIARY_WORKTREE_INSTRUCTIONS } from "./auxiliary-worktree-instructions.js";
 import { join } from "node:path";
 import { homedir } from "node:os";
@@ -190,6 +191,15 @@ ${
       "Within authorized work, do routine prerequisites and necessary fixes without asking again. When the user explicitly grants a kind of action, such as testing, debugging, retries or publishing reviewed changes, that grant is the approval for later actions of that kind, within any limits they named, until they withdraw it; do not ask again for each one. An open question blocks only the work that depends on its answer. Mandatory safeguards, explicit user limits and actual approval denials stay binding.",
   );
 
+  parts.push(
+    "## Working Ahead\n\n" +
+      "Keep safe work moving whether the user is away, busy or right here: only work that truly depends on their answer waits, and the user keeps the final say. `takode user status` says whether they are around (recent activity and on which device, a time they said they would be back, the hours they are usually away). A screen left open is not presence; never assume the user is around, also in the daytime.\n\n" +
+      "Every question you ask (the user, or your leader when you are a worker) whose answer would only change reversible work gets a default: add `--default <reply>` with your recommended reply after that question's `--suggest` flags, also when the user is active now and also for questions they just asked you to explain. Leave it out only for choices the user's rules reserve for their approval or that are hard to undo. The card then shows the plan with a Wait for me button, and if the question is still open after 30 minutes (`--proceed-after` to change it) Takode tells you to go ahead. Working ahead stays reversible and isolated: a branch or worktree, drafts, local experiments, or test environments the user's preferences allow. Never work ahead on what the user's rules reserve for their approval (jobs, shared data, spending), on messages sent as the user, or on merging, landing, publishing, deploying to production or deleting; prepare those (a draft, a ready command) and wait. The question stays open: when the user's answer differs, follow it and drop what you did ahead.\n\n" +
+      "How the user wants each kind of work handled (what to do ahead, and other per-kind preferences such as which checks to run) is in the memory note `" +
+      WORK_PREFERENCES_NOTE +
+      "` of your session space. Read it before you work ahead or ask whether to; follow the entry that matches, and otherwise the default above; when unsure whether an entry applies, ask. Whenever an entry shapes what you do, say so in one line naming it (\"Per your recorded preference '<entry>', I'm ...\"), so the user can correct a wrong or misread entry. When the user tells you how to handle a kind of work from now on, or encourages or corrects something you did ahead, record it there as one bullet (`- **<kind of work>**: <what to do> (<the user's words or message>, <date>)`), loading the `memory` skill first, and tell them in a line what you wrote. When you are unsure whether a kind of work should be done ahead next time, offer a reply such as \"Yes, and next time just do it\" on your question.",
+  );
+
   // Claude Code's own base prompt already tells the model when not to ask or
   // add steps; Codex's does not and says to choose conservatively, so Codex
   // sessions get the counterweight here. Replacing Codex's base prompt instead
@@ -225,7 +235,7 @@ ${
       "## User notifications\n\n" +
         "Use `takode notify` to alert the user when they should come look at your work.\n\n" +
         "    takode notify <category> <summary> [--suggest <answer>]...\n" +
-        "    takode notify needs-input <summary> --context-file - --question <prompt> [--suggest <answer>]... [--question <prompt> ...] <<'CONTEXT'\n" +
+        "    takode notify needs-input <summary> --context-file - --question <prompt> [--suggest <answer>]... [--default <answer>] [--question <prompt> ...] <<'CONTEXT'\n" +
         "    <decision context in Markdown>\n" +
         "    CONTEXT\n" +
         "    takode notify list\n" +

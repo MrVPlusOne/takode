@@ -239,3 +239,78 @@ export function PlaygroundNeedsInputAdditionalCommentsPreview() {
     />
   );
 }
+
+const DEFAULT_ANSWER_SESSION = "playground-default-answer-notify";
+
+/**
+ * Questions with a default answer the agent goes ahead with if nobody answers: one still waiting
+ * (with Wait for me), one the user held, and one the agent already went ahead on. Seeded straight
+ * into the store so nothing syncs.
+ */
+export function PlaygroundNeedsInputDefaultAnswerPreview() {
+  useEffect(() => {
+    const { sessionNotifications } = useStore.getState();
+    const now = Date.now();
+    const base = { category: "needs-input" as const, timestamp: now - 10 * 60_000, done: false };
+    const notifications = new Map(sessionNotifications);
+    notifications.set(DEFAULT_ANSWER_SESSION, [
+      {
+        ...base,
+        id: "n-default-1",
+        messageId: "playground-default-msg-1",
+        summary: "S1: two decisions left",
+        questions: [
+          { prompt: "Run a 3-task judged smoke on the shared pool?", suggestedAnswers: ["Yes, run it", "Not yet"] },
+          {
+            prompt: "Build the play judge next?",
+            suggestedAnswers: ["Yes, build it", "Not yet"],
+            defaultAnswer: "Yes, build it",
+          },
+        ],
+        proceedAt: now + 20 * 60_000,
+      },
+      {
+        ...base,
+        id: "n-default-2",
+        messageId: "playground-default-msg-2",
+        summary: "Use the grid layout for the course list?",
+        suggestedAnswers: ["Grid", "List"],
+        defaultAnswer: "Grid",
+        proceedAt: now + 20 * 60_000,
+        proceedHeldAt: now - 60_000,
+      },
+      {
+        ...base,
+        id: "n-default-3",
+        timestamp: now - 40 * 60_000,
+        messageId: "playground-default-msg-3",
+        summary: "Deploy chapter 3 to the beta site?",
+        suggestedAnswers: ["Deploy to beta", "Wait"],
+        defaultAnswer: "Deploy to beta",
+        proceedAt: now - 10 * 60_000,
+        proceededAt: now - 10 * 60_000,
+      },
+    ]);
+    useStore.setState({ sessionNotifications: notifications });
+    return () => useStore.setState({ sessionNotifications });
+  }, []);
+
+  return (
+    <div className="space-y-2">
+      {[
+        ["n-default-1", "S1: two decisions left"],
+        ["n-default-2", "Use the grid layout for the course list?"],
+        ["n-default-3", "Deploy chapter 3 to the beta site?"],
+      ].map(([id, summary], index) => (
+        <NotificationMarker
+          key={id}
+          category="needs-input"
+          summary={summary}
+          sessionId={DEFAULT_ANSWER_SESSION}
+          messageId={`playground-default-msg-${index + 1}`}
+          notificationId={id}
+        />
+      ))}
+    </div>
+  );
+}

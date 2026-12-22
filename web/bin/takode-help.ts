@@ -24,6 +24,8 @@ import { TOPIC_HELP } from "./takode-topic.js";
 import { SCRIBE_HELP } from "./takode-scribe.js";
 import { YOUR_MOVE_HELP } from "./takode-your-move.js";
 import { ATTENTION_HELP } from "./takode-attention.js";
+import { NOTIFY_HELP } from "./takode-notify-command.js";
+import { USER_HELP } from "./takode-user-command.js";
 import { THREAD_HANDOFF_HELP } from "./takode-thread-handoff.js";
 import {
   BOARD_ADVANCE_HELP,
@@ -408,62 +410,6 @@ const REFRESH_BRANCH_HELP = `Usage: takode refresh-branch <session> [--json]
 Refresh git branch info for a session after checkout, rebase, or other branch changes.
 `;
 
-const NOTIFY_HELP = `Usage: takode notify <category> <summary> [--thread <q-N|t-N> | --quest <q-N>] [--suggest <answer>]... [--json]
-       takode notify needs-input <summary> [--context <markdown> | --context-file <path|->] [--answers <u1,u2>] [--no-checkpoint] [--thread <q-N|t-N> | --quest <q-N>] --question <prompt> [--suggest <answer>]... [--question <prompt> ...] [--json]
-       takode notify list [--json]
-       takode notify resolve <notification-id> [--json]
-
-Categories:
-  needs-input  User decision or information required
-  waiting      Non-attention waiting or WIP status
-  review       Ready for user review
-  waiting      Transient non-user wait marker; not listed or resolved
-
-Options:
-  --context <markdown> Decision context, shown in the chat as a normal message before the question card
-  --context-file <path|-> Read the decision context from a file, or '-' for stdin
-  --answers <u1,u2>   Leaders only: earlier user messages the context answers
-  --no-checkpoint     Leaders only: a quest question the work does not wait on (no User Checkpoint)
-  --suggest <answer>  Suggested answer for needs-input notifications (repeat for each quick reply)
-  --question <prompt> Add a separate needs-input question; following --suggest flags apply to that question
-
-A needs-input prompt has two parts. The context (--context or --context-file,
-Markdown, optional) explains the situation, findings, options, tradeoffs and
-recommendation; it appears in the chat as a normal message right before the
-question card. The question card shows only the summary, the --question prompts
-and their suggested replies. This call is the whole decision surface: do not
-explain the question again in a separate message. Simple questions need no
-context. Use --context-file - with a quoted heredoc for multiline or
-shell-sensitive text.
-
-Leaders only: when the context responds to earlier user messages, name them with
---answers u12[,u13] so the context counts as your explicit answer to them. Use
-it only when the context is the substantive response to that request, not when
-requested delivered work is still owed.
-
-Leaders only: a question in a quest's thread, while your board has that quest in
-Work, puts the quest into User Checkpoint until all such questions are resolved;
-Takode links the question to the board row and returns the quest to Work after
-the last one is resolved. Add --no-checkpoint when the work does not wait on the
-question: it then shows as an open question without pausing Work. To stop an
-already-posted question blocking, run takode board set q-N --clear-wait-for-input
-(or --wait-for-input with the questions that should still block); it stays open.
-A planned User Checkpoint left that way, or with board set --status WORKING,
-while its questions are open is not used up: Takode resumes the Work after it
-and puts the planned checkpoint back after that Work.
-
-Whenever you ask the user a question, include concise suggested replies with
---suggest so the UI can render convenient response buttons. When the question
-names discrete options, give one reply per named option, including options you
-do not recommend, so the buttons match the options described. For a binary
-question, provide both choices; for an open question, suggest one or two likely
-answers. Each reply must be 32 characters or less, so use a short label that
-matches how the context names the option. These are shortcuts, not preselected
-answers or authorization; custom replies must remain available, so open-ended
-alternatives such as a custom value need no button. With multiple --question
-flags, provide replies after each question.
-`;
-
 const WORKER_STREAM_HELP = `Usage: takode worker-stream [--text <report> | --text-file <path|->] [--json]
 
 With text, preserve an optional report as phase-scoped agent feedback for your current Work
@@ -610,6 +556,9 @@ export function printCommandHelp(command: string, argv: string[]): boolean {
       return true;
     case "your-move":
       console.log(YOUR_MOVE_HELP);
+      return true;
+    case "user":
+      console.log(USER_HELP);
       return true;
     case "attention":
       console.log(ATTENTION_HELP);
@@ -895,6 +844,7 @@ Commands:
   scribe        The leader's Scribe that keeps topic pages: status, instructions, pause
   your-move     Threads whose next step is the user's, across leaders; clear one once it's settled, list cleared ones
   attention     Everything waiting on the user, in the assistant order of their Needs attention list
+  user          Whether the user is around (status), and an absence they announced (away, back)
   spawn    Create and auto-herd new worker sessions
   tasks    Show a session task outline (available to all sessions)
   timers   Inspect pending timers for a session

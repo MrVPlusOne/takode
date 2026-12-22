@@ -92,6 +92,7 @@ describe("takode notify self-resolution workflow", () => {
           );
           return;
         }
+        const withDefault = !!body.defaultAnswer || JSON.stringify(body.questions ?? []).includes("defaultAnswer");
         res.end(
           JSON.stringify({
             ok: true,
@@ -99,6 +100,12 @@ describe("takode notify self-resolution workflow", () => {
             anchoredMessageId: "asst-1",
             notificationId: 7,
             rawNotificationId: "n-7",
+            ...(withDefault
+              ? {
+                  proceedAt: new Date(2026, 11, 21, 16, 10).getTime(),
+                  userStatus: "The user has been inactive for 48m (last on desktop).",
+                }
+              : {}),
           }),
         );
         return;
@@ -390,6 +397,51 @@ describe("takode notify self-resolution workflow", () => {
         { prompt: "When?", suggestedAnswers: ["now"] },
       ],
     });
+  });
+
+  it("passes default answers and the wait, and tells the asker when it goes ahead", async () => {
+    // --default after a question's --suggest flags names the answer to go ahead with; the receipt
+    // says when, whether the user is around, and where the user's work preferences are.
+    const result = await runTakode(
+      [
+        "notify",
+        "needs-input",
+        "Two decisions",
+        "--question",
+        "Run the smoke on the shared pool?",
+        "--suggest",
+        "Yes",
+        "--suggest",
+        "Not yet",
+        "--question",
+        "Build the play judge?",
+        "--suggest",
+        "Build it",
+        "--suggest",
+        "Not yet",
+        "--default",
+        "Build it",
+        "--proceed-after",
+        "45m",
+        "--port",
+        String(port),
+      ],
+      { ...process.env, COMPANION_SESSION_ID: "worker-7", COMPANION_AUTH_TOKEN: "auth-7" },
+    );
+
+    expect(result.status).toBe(0);
+    expect(requestBodies[0]).toEqual({
+      category: "needs-input",
+      summary: "Two decisions",
+      questions: [
+        { prompt: "Run the smoke on the shared pool?", suggestedAnswers: ["Yes", "Not yet"] },
+        { prompt: "Build the play judge?", suggestedAnswers: ["Build it", "Not yet"], defaultAnswer: "Build it" },
+      ],
+      proceedAfterMs: 45 * 60_000,
+    });
+    expect(result.stdout).toContain("The user has been inactive for 48m (last on desktop).");
+    expect(result.stdout).toContain("Unanswered by 4:10 PM, Takode tells you to go ahead with the default");
+    expect(result.stdout).toContain("memory read preferences/work-preferences.md");
   });
 
   it("sends decision context from stdin and inline text", async () => {

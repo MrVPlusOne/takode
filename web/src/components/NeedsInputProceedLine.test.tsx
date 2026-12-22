@@ -1,0 +1,74 @@
+// @vitest-environment jsdom
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import "@testing-library/jest-dom";
+import type { SessionNotification } from "../types.js";
+
+const mockHoldNotificationProceed = vi.fn();
+
+vi.mock("../api.js", () => ({
+  api: { holdNotificationProceed: (...args: unknown[]) => mockHoldNotificationProceed(...args) },
+}));
+
+import { useStore } from "../store.js";
+import { defaultAnswerLabels, NeedsInputProceedLine } from "./NeedsInputProceedLine.js";
+
+const PROCEED_AT = new Date(2026, 11, 21, 16, 10).getTime();
+
+const question: SessionNotification = {
+  id: "n-3",
+  category: "needs-input",
+  summary: "Build the play judge next?",
+  suggestedAnswers: ["Build it", "Not yet"],
+  defaultAnswer: "Build it",
+  proceedAt: PROCEED_AT,
+  timestamp: PROCEED_AT - 30 * 60_000,
+  messageId: null,
+  done: false,
+};
+
+function renderLine(notification: SessionNotification) {
+  useStore.setState({ sessionNotifications: new Map([["s1", [notification]]]) });
+  return render(<NeedsInputProceedLine sessionId="s1" notification={notification} />);
+}
+
+beforeEach(() => {
+  mockHoldNotificationProceed.mockReset();
+});
+
+// The card says what the agent goes ahead with and when, and Wait for me keeps it waiting instead.
+describe("NeedsInputProceedLine", () => {
+  it("shows the plan and holds it on Wait for me", async () => {
+    mockHoldNotificationProceed.mockResolvedValue({ ok: true, notification: { ...question, proceedHeldAt: 1 } });
+    renderLine(question);
+
+    expect(screen.getByTestId("needs-input-proceed-line")).toHaveTextContent("Goes ahead with “Build it” at");
+    fireEvent.click(screen.getByRole("button", { name: "Wait for me" }));
+
+    await waitFor(() => expect(mockHoldNotificationProceed).toHaveBeenCalledWith("s1", "n-3"));
+    await waitFor(() => expect(useStore.getState().sessionNotifications.get("s1")?.[0]?.proceedHeldAt).toBe(1));
+  });
+
+  it("says the user's answer still counts after the agent went ahead", () => {
+    renderLine({ ...question, proceededAt: PROCEED_AT });
+    expect(screen.getByTestId("needs-input-proceed-line")).toHaveTextContent("your answer still counts");
+    expect(screen.queryByRole("button", { name: "Wait for me" })).toBeNull();
+  });
+
+  it("shows nothing for a question without a default", () => {
+    const { container } = renderLine({ ...question, defaultAnswer: undefined, proceedAt: undefined });
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("names the question of each default when there are several", () => {
+    expect(
+      defaultAnswerLabels({
+        ...question,
+        defaultAnswer: undefined,
+        questions: [
+          { prompt: "Run the smoke?", suggestedAnswers: ["Yes", "No"] },
+          { prompt: "Build the judge?", suggestedAnswers: ["Build it", "No"], defaultAnswer: "Build it" },
+        ],
+      }),
+    ).toEqual(["“Build it” (question 2)"]);
+  });
+});

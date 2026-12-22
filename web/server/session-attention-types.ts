@@ -97,6 +97,17 @@ export interface SessionNotification {
   contextMessageId?: string;
   suggestedAnswers?: string[];
   questions?: NeedsInputNotificationQuestion[];
+  /** For a single question without `questions`: the suggested answer the asker goes ahead with. */
+  defaultAnswer?: string;
+  /**
+   * When the asker goes ahead with the default answers if the question is still open
+   * (`server/needs-input-proceed.ts`). The question stays open after that; a later answer wins.
+   */
+  proceedAt?: number;
+  /** The user tapped Wait for me: the asker waits for their answer instead. */
+  proceedHeldAt?: number;
+  /** When Takode told the asker to go ahead with the defaults. */
+  proceededAt?: number;
   timestamp: number;
   /** Assistant message ID for jump-to-message links (null if no message was anchored) */
   messageId: string | null;

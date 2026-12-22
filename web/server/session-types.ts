@@ -996,6 +996,8 @@ export interface ThreadOutcomeReminderSatisfaction {
 export interface NeedsInputNotificationQuestion {
   prompt: string;
   suggestedAnswers?: string[];
+  /** One of its suggested answers the asker goes ahead with when nobody answers (`proceedAt`). */
+  defaultAnswer?: string;
 }
 
 export interface QuestLifecycleEventSnapshot {

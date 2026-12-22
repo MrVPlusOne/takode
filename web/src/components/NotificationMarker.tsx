@@ -38,6 +38,7 @@ import {
 } from "./NeedsInputAdditionalComments.js";
 import { usePendingReplyComments } from "./NeedsInputIncludeComments.js";
 import { NeedsInputResponseHistory } from "./NeedsInputResponseHistory.js";
+import { NeedsInputProceedLine } from "./NeedsInputProceedLine.js";
 import { NeedsInputSnoozeControl } from "./NeedsInputSnoozeControl.js";
 import { AttentionLaterControl, useAskLook } from "./AttentionLaterControl.js";
 
@@ -271,6 +272,8 @@ export function NotificationMarker({
   );
   const openQuestion = isAction && !!sessionId && !!notif && !isDone;
   // In the assistant order: Not now beside Remind me later, and the card's look (see AttentionLaterControl).
+  const proceedLine =
+    isAction && sessionId && notif ? <NeedsInputProceedLine sessionId={sessionId} notification={notif} /> : null;
   const snoozeControl =
     isAction && sessionId && notif ? (
       <>
@@ -452,6 +455,7 @@ export function NotificationMarker({
               {questionViews.length === 1 && additionalField}
               {questionViews.length === 1 && (
                 <div className={`${NEEDS_INPUT_ACTION_ROW_CLASS} pt-0.5`} data-testid="notification-answer-footer">
+                  {proceedLine}
                   {replyOptions}
                   {snoozeControl}
                   {replyButton}
@@ -468,6 +472,7 @@ export function NotificationMarker({
           {questionViews.length > 1 && additionalField}
           {questionViews.length > 1 && (
             <div className={NEEDS_INPUT_ACTION_ROW_CLASS}>
+              {proceedLine}
               {replyOptions}
               {snoozeControl}
               {replyButton}

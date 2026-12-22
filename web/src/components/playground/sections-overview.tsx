@@ -38,6 +38,8 @@ import {
   PlaygroundRequestCutMessage,
   PlaygroundStalledRequestMessage,
   PlaygroundWaitingCheckMessage,
+  PlaygroundProceedAheadMessage,
+  PlaygroundStalledAttentionMessage,
   PlaygroundReplyLanguageMessage,
   PlaygroundLandingQueueMessage,
   PlaygroundSessionRecoveryMessage,
@@ -779,6 +781,12 @@ export function PlaygroundOverviewSections() {
           </Card>
           <Card label="Waiting check: threads a leader should settle">
             <PlaygroundWaitingCheckMessage />
+          </Card>
+          <Card label="No answer yet: going ahead on a question's default">
+            <PlaygroundProceedAheadMessage />
+          </Card>
+          <Card label="Stalled for the user: make waiting items easier to move on">
+            <PlaygroundStalledAttentionMessage />
           </Card>
           <Card label="Reply language: the session wrote in another language than the user's">
             <PlaygroundReplyLanguageMessage />

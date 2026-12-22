@@ -234,6 +234,24 @@ describe("formatHerdEventBatch", () => {
     expect(result).toContain("Read: takode read 5 18");
   });
 
+  it("names a worker question's default answer and when the worker goes ahead with it", () => {
+    // The leader should know the worker will act on the default if nobody answers in time.
+    const events = [
+      makeEvent({
+        event: "notification_needs_input",
+        data: {
+          summary: "Pick the layout",
+          suggestedAnswers: ["grid", "list"],
+          defaultAnswer: "grid",
+          proceedAt: new Date(2026, 11, 21, 16, 10).getTime(),
+        },
+      }),
+    ];
+    const result = formatHerdEventBatch(events);
+    expect(result).toContain("Suggestions: grid, list (default: grid)");
+    expect(result).toContain("Unanswered by 4:10 PM, the worker goes ahead with the default.");
+  });
+
   it("tells the leader which question the user dismissed and whether it ended a User Checkpoint", () => {
     const result = formatHerdEventBatch([
       makeEvent({

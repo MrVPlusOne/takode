@@ -180,39 +180,55 @@ export function registerAttentionRoutes(api: Hono, ctx: RouteContext) {
 
   /**
    * Every place waiting on the user, in the assistant order: `?leader=<session>` for one leader's,
-   * `?stale=1` for places waiting a day or more.
+   * `?stale=1` for places waiting a day or more, `?stalled=1` for those stalled on the user (oldest first).
    */
   api.get("/attention", (c) => {
-    if (getSettings().assistantOrderEnabled !== true) return c.json({ error: ORDER_OFF }, 409);
+    const stalledOnly = c.req.query("stalled") === "1";
+    // Stalled items are nudged whatever the order setting; only the ordered list needs it.
+    if (!stalledOnly && getSettings().assistantOrderEnabled !== true) return c.json({ error: ORDER_OFF }, 409);
     const leader = c.req.query("leader");
     const leaderId = leader ? resolveId(leader) : null;
     if (leader && !leaderId) return c.json({ error: `No session "${leader}"` }, 404);
-    const sessions: AttentionListSession[] = ctx.launcher
-      .listSessions()
-      .filter((info) => !info.archived && !info.hidden && (!leaderId || info.sessionId === leaderId))
-      .flatMap((info) => {
-        const session = wsBridge.getSession(info.sessionId);
-        if (!session) return [];
-        return [
-          {
-            sessionId: info.sessionId,
-            sessionNum: info.sessionNum ?? null,
-            name: sessionNames.getName(info.sessionId) ?? info.name ?? "",
-            isLeader: session.state.isOrchestrator === true || info.isOrchestrator === true,
-            herded: !!info.herdedBy,
-            session,
-            titleOf: (threadKey: string) =>
-              session.board?.get(threadKey)?.title ??
-              session.completedBoard?.get(threadKey)?.title ??
-              getTopicService()?.store?.thread(threadKey)?.name ??
-              "",
-          },
-        ];
-      });
     const now = Date.now();
-    const entries = buildAttentionList(sessions, now).filter(
+    if (stalledOnly) {
+      // What waits on the user through hours of their online time, or put off twice (`attention-nudges.ts`).
+      const nudges = ctx.options?.userAttention?.attentionNudges;
+      if (!nudges) return c.json({ error: "Stalled items are not tracked on this server" }, 409);
+      const stalled = nudges.stalledEntries(now).filter(({ entry }) => !leaderId || entry.sessionId === leaderId);
+      return c.json({ entries: stalled.map(({ entry, onlineMs }) => ({ ...entry, onlineWaitedMs: onlineMs })) });
+    }
+    const entries = buildAttentionList(attentionListSessions(ctx, leaderId), now).filter(
       (entry) => c.req.query("stale") !== "1" || now - entry.since >= STALE_MS,
     );
     return c.json({ entries });
   });
+}
+
+/** Every live, visible session as the Needs attention list reads it; `leaderId` keeps one leader's. */
+export function attentionListSessions(
+  ctx: Pick<RouteContext, "launcher" | "wsBridge">,
+  leaderId?: string | null,
+): AttentionListSession[] {
+  return ctx.launcher
+    .listSessions()
+    .filter((info) => !info.archived && !info.hidden && (!leaderId || info.sessionId === leaderId))
+    .flatMap((info) => {
+      const session = ctx.wsBridge.getSession(info.sessionId);
+      if (!session) return [];
+      return [
+        {
+          sessionId: info.sessionId,
+          sessionNum: info.sessionNum ?? null,
+          name: sessionNames.getName(info.sessionId) ?? info.name ?? "",
+          isLeader: session.state.isOrchestrator === true || info.isOrchestrator === true,
+          herded: !!info.herdedBy,
+          session,
+          titleOf: (threadKey: string) =>
+            session.board?.get(threadKey)?.title ??
+            session.completedBoard?.get(threadKey)?.title ??
+            getTopicService()?.store?.thread(threadKey)?.name ??
+            "",
+        },
+      ];
+    });
 }

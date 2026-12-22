@@ -254,13 +254,21 @@ function formatSingleEvent(evt: TakodeEvent, nowTs: number, options?: FormatBatc
               : "(invalid question)";
           actions.push(`Question ${index + 1}: ${prompt}`);
           if (Array.isArray(question?.suggestedAnswers) && question.suggestedAnswers.length > 0) {
+            const fallback = question.defaultAnswer ? ` (default: ${truncate(question.defaultAnswer, 32)})` : "";
             actions.push(
-              `  Suggestions: ${question.suggestedAnswers.map((answer) => truncate(answer, 32)).join(", ")}`,
+              `  Suggestions: ${question.suggestedAnswers.map((answer) => truncate(answer, 32)).join(", ")}${fallback}`,
             );
           }
         });
       } else if (Array.isArray(evt.data.suggestedAnswers) && evt.data.suggestedAnswers.length > 0) {
-        actions.push(`Suggestions: ${evt.data.suggestedAnswers.map((answer) => truncate(answer, 32)).join(", ")}`);
+        const fallback = evt.data.defaultAnswer ? ` (default: ${truncate(evt.data.defaultAnswer, 32)})` : "";
+        actions.push(
+          `Suggestions: ${evt.data.suggestedAnswers.map((answer) => truncate(answer, 32)).join(", ")}${fallback}`,
+        );
+      }
+      if (typeof evt.data.proceedAt === "number") {
+        const at = new Date(evt.data.proceedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+        actions.push(`Unanswered by ${at}, the worker goes ahead with the default.`);
       }
       actions.push(`Answer: takode answer ${evt.sessionNum}${answerTarget} <response>`);
       if (typeof evt.data.msg_index === "number") {

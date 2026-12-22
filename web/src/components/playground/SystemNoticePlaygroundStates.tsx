@@ -16,6 +16,12 @@ import { stoppedBackgroundTasksNotice } from "../../../shared/stopped-background
 import { formatSlackUpdatesNotice, SLACK_UPDATES_SOURCE } from "../../../shared/slack-updates.js";
 import { formatWaitingCheck, THREAD_WAIT_CHECK_SOURCE } from "../../../shared/thread-wait-check.js";
 import {
+  PROCEED_AHEAD_SOURCE,
+  proceedAheadMessage,
+  STALLED_ATTENTION_SOURCE,
+  stalledAttentionMessage,
+} from "../../../shared/working-ahead.js";
+import {
   formatReplyLanguageReminder,
   REPLY_LANGUAGE_REMINDER_SOURCE,
 } from "../../../shared/reply-language-reminder.js";
@@ -342,6 +348,56 @@ export function PlaygroundWaitingCheckMessage() {
     agentSource: THREAD_WAIT_CHECK_SOURCE,
   };
   return <MessageBubble message={message} sessionId="playground-waiting-check" showTimestamp={false} />;
+}
+
+/** Nobody answered a question with a default within its time: the asker goes ahead on the reversible part. */
+export function PlaygroundProceedAheadMessage() {
+  const message: ChatMessage = {
+    id: "playground-proceed-ahead",
+    role: "user",
+    content: proceedAheadMessage({
+      question: "[S1: two decisions left](session:2957:notification:3860)",
+      items: [{ prompt: "Build the play judge next?", defaultAnswer: "Yes, build it" }],
+      waited: "30m",
+      userStatus: "The user has been inactive for 42m (last on phone); usually away 3 AM-10 AM.",
+    }),
+    timestamp: Date.now() - 6_000,
+    agentSource: PROCEED_AHEAD_SOURCE,
+  };
+  return <MessageBubble message={message} sessionId="playground-proceed-ahead" showTimestamp={false} />;
+}
+
+/** Things that sat on the user through hours of their online time: the leader is asked to make them easier. */
+export function PlaygroundStalledAttentionMessage() {
+  const message: ChatMessage = {
+    id: "playground-stalled-attention",
+    role: "user",
+    content: stalledAttentionMessage(
+      [
+        {
+          thread: "q-3592",
+          title: "S1: two decisions left",
+          kind: "question",
+          waited: "4d 22h",
+          onlineWaited: "21h",
+          notNowCount: 0,
+          step: "read the Vulkan and crop notes, then choose how to run the smoke",
+        },
+        {
+          thread: "q-3688",
+          title: "Two physics short films",
+          kind: "your-move",
+          waited: "13h",
+          onlineWaited: "3h",
+          notNowCount: 2,
+        },
+      ],
+      "The user has been inactive for 25m (last on desktop).",
+    ),
+    timestamp: Date.now() - 5_000,
+    agentSource: STALLED_ATTENTION_SOURCE,
+  };
+  return <MessageBubble message={message} sessionId="playground-stalled-attention" showTimestamp={false} />;
 }
 
 /** A leader that drifted into English with a user who writes Chinese, reminded with its next input. */

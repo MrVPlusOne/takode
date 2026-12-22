@@ -8,7 +8,7 @@ import {
 import { apiGet, apiPost, err, parseFlags } from "./takode-core.js";
 import { waited } from "./takode-your-move.js";
 
-export const ATTENTION_HELP = `Usage: takode attention list [--leader <session>] [--stale] [--json]
+export const ATTENTION_HELP = `Usage: takode attention list [--leader <session>] [--stale | --stalled] [--json]
        takode attention later <ref> --why "<the user's words>" [--in <duration> | --at <time>] [--leader <session>]
 
 Everything waiting on the user, in the assistant order of their Needs attention
@@ -24,6 +24,9 @@ Only while the assistant order is on (Settings > Notifications).
 
   --leader <session>   Only one leader's places
   --stale              Only places waiting a day or more
+  --stalled            Only questions and Your move results stalled on the user: waiting through
+                       two hours of their online time, or put off twice (oldest first; works with the
+                       assistant order off too). Their leaders get one nudge a day about them.
   --json               Machine-readable entries
 
 later (leaders only, and only on the user's word): when the user tells a leader
@@ -49,9 +52,10 @@ export async function handleAttention(base: string, args: string[]): Promise<voi
   const query = new URLSearchParams();
   if (typeof flags.leader === "string") query.set("leader", flags.leader);
   if (flags.stale === true) query.set("stale", "1");
+  if (flags.stalled === true) query.set("stalled", "1");
   const suffix = query.size ? `?${query}` : "";
   const { entries } = (await apiGet(base, `/attention${suffix}`, { auth: "optional" })) as {
-    entries: AttentionListEntry[];
+    entries: Array<AttentionListEntry & { onlineWaitedMs?: number }>;
   };
   if (flags.json === true) {
     console.log(JSON.stringify(entries, null, 2));
@@ -86,7 +90,10 @@ async function putOffForUser(base: string, args: string[]): Promise<void> {
 }
 
 /** The places under their section and lane headings ("Your turn · Blocked:"), one line each. */
-export function formatAttentionList(entries: readonly AttentionListEntry[], now: number): string {
+export function formatAttentionList(
+  entries: ReadonlyArray<AttentionListEntry & { onlineWaitedMs?: number }>,
+  now: number,
+): string {
   if (entries.length === 0) return "Nothing is waiting on the user.";
   const lines: string[] = [];
   let lane: AttentionLane | null = null;
@@ -102,7 +109,7 @@ export function formatAttentionList(entries: readonly AttentionListEntry[], now:
   return lines.join("\n");
 }
 
-function entryLine(entry: AttentionListEntry, now: number): string {
+function entryLine(entry: AttentionListEntry & { onlineWaitedMs?: number }, now: number): string {
   const where = [`#${entry.sessionNum ?? "?"}`, entry.thread].filter(Boolean).join(" ");
   const what =
     entry.kind === "question" ? `question "${entry.title}"` : `${entry.kind} "${entry.title || entry.thread}"`;
@@ -111,6 +118,7 @@ function entryLine(entry: AttentionListEntry, now: number): string {
     : "";
   const extras = [
     `waiting ${waited(now - entry.since)}`,
+    entry.onlineWaitedMs !== undefined ? `${waited(entry.onlineWaitedMs)} of it while the user was online` : null,
     entry.paused ? "work paused on it" : null,
     entry.notNowCount ? `put off ${entry.notNowCount}x` : null,
     entry.laterUntil ? `in Later until ${shortTime(entry.laterUntil)}` : null,

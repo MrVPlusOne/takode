@@ -39,6 +39,11 @@ import { addLeaderQuestionToBoardRow } from "../bridge/board-user-checkpoint.js"
 import { registerTakodeBranchRoutes } from "./takode-branch-routes.js";
 import { batchItemOwner, mayDirectBatchItem } from "../batch-registry.js";
 import { BATCH_ITEM_NOTIFY_ERROR } from "../batch-item-instructions.js";
+import { isPersistentNotifyCategory, parseNotifyInput } from "./takode-notify-input.js";
+import {
+  refreshGitInfoPublic as refreshGitInfoPublicController,
+  setDiffBaseBranch as setDiffBaseBranchController,
+} from "../bridge/session-git-state.js";
 import { buildBoardRowSessionStatuses as buildBoardRowSessionStatusesController } from "../board-row-session-status.js";
 import {
   type BrowserIncomingMessage,
@@ -300,123 +305,6 @@ export function createTakodeRoutes(ctx: RouteContext) {
     }
     const numericId = parseNotificationNumericId(trimmed.toLowerCase());
     return numericId !== null ? `n-${numericId}` : null;
-  };
-
-  const normalizeSuggestedAnswerSet = (
-    value: unknown,
-    label: string,
-  ): { ok: true; answers: string[] } | { ok: false; error: string } => {
-    if (value === undefined || value === null) return { ok: true, answers: [] };
-    if (!Array.isArray(value)) return { ok: false, error: `${label} must be an array of strings` };
-    if (value.length === 0) return { ok: true, answers: [] };
-
-    const seen = new Set<string>();
-    const answers: string[] = [];
-    for (const entry of value) {
-      if (typeof entry !== "string") return { ok: false, error: `${label} must be strings` };
-      const answer = entry.trim().replace(/\s+/g, " ");
-      if (!answer) return { ok: false, error: `${label} entries must be nonempty` };
-      if (answer.length > 32) return { ok: false, error: `${label} entries must be 32 characters or less` };
-      const key = answer.toLocaleLowerCase();
-      if (seen.has(key)) return { ok: false, error: `${label} entries must be unique` };
-      seen.add(key);
-      answers.push(answer);
-    }
-    return { ok: true, answers };
-  };
-
-  type TakodeNotifyCategory = "needs-input" | "review" | "waiting";
-
-  const isPersistentNotifyCategory = (category: TakodeNotifyCategory): category is "needs-input" | "review" =>
-    category === "needs-input" || category === "review";
-
-  const normalizeSuggestedAnswers = (
-    value: unknown,
-    category: TakodeNotifyCategory,
-  ): { ok: true; answers: string[] } | { ok: false; error: string } => {
-    const result = normalizeSuggestedAnswerSet(value, "suggestedAnswers");
-    if (!result.ok) return result;
-    if (result.answers.length > 0 && category !== "needs-input") {
-      return { ok: false, error: "suggestedAnswers are only supported for needs-input notifications" };
-    }
-    return result;
-  };
-
-  const NEEDS_INPUT_CONTEXT_MAX_CHARS = 20_000;
-
-  const normalizeNeedsInputContext = (
-    value: unknown,
-    category: TakodeNotifyCategory,
-  ): { ok: true; context?: string } | { ok: false; error: string } => {
-    if (value === undefined || value === null) return { ok: true };
-    if (typeof value !== "string") return { ok: false, error: "context must be a string" };
-    if (category !== "needs-input") {
-      return { ok: false, error: "context is only supported for needs-input notifications" };
-    }
-    const context = value.trim();
-    if (!context) return { ok: false, error: "context must be nonempty when provided" };
-    if (context.length > NEEDS_INPUT_CONTEXT_MAX_CHARS) {
-      return { ok: false, error: `context must be ${NEEDS_INPUT_CONTEXT_MAX_CHARS} characters or less` };
-    }
-    return { ok: true, context };
-  };
-
-  /** Shape-check `answers`; ownership and visibility are proven by the normal turn-end answer settlement. */
-  const normalizeNeedsInputAnswers = (
-    value: unknown,
-    context: string | undefined,
-    isLeader: boolean,
-  ): { ok: true; answers: string[] } | { ok: false; error: string } => {
-    if (value === undefined || value === null) return { ok: true, answers: [] };
-    if (!Array.isArray(value) || value.length === 0 || !value.every(isCanonicalLeaderUserMessageId)) {
-      return { ok: false, error: "answers must be a nonempty list of user-message IDs such as u12" };
-    }
-    if (new Set(value).size !== value.length) return { ok: false, error: "answers must not repeat an ID" };
-    if (!isLeader) return { ok: false, error: "answers is only supported for leader sessions" };
-    if (!context) return { ok: false, error: "answers requires context: the context is the answer" };
-    return { ok: true, answers: [...value] };
-  };
-
-  const normalizeNeedsInputQuestions = (
-    value: unknown,
-    category: TakodeNotifyCategory,
-  ): { ok: true; questions: NeedsInputNotificationQuestion[] } | { ok: false; error: string } => {
-    if (value === undefined || value === null) return { ok: true, questions: [] };
-    if (!Array.isArray(value)) return { ok: false, error: "questions must be an array" };
-    if (value.length === 0) return { ok: true, questions: [] };
-    if (category !== "needs-input") {
-      return { ok: false, error: "questions are only supported for needs-input notifications" };
-    }
-    if (value.length > 5) return { ok: false, error: "questions may include at most 5 prompts" };
-
-    const seen = new Set<string>();
-    const questions: NeedsInputNotificationQuestion[] = [];
-    for (const entry of value) {
-      if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
-        return { ok: false, error: "questions entries must be objects" };
-      }
-      const prompt =
-        typeof (entry as { prompt?: unknown }).prompt === "string" ? (entry as { prompt: string }).prompt : "";
-      const normalizedPrompt = prompt.trim().replace(/\s+/g, " ");
-      if (!normalizedPrompt) return { ok: false, error: "questions entries require a nonempty prompt" };
-      if (normalizedPrompt.length > 240) {
-        return { ok: false, error: "questions prompts must be 240 characters or less" };
-      }
-      const promptKey = normalizedPrompt.toLocaleLowerCase();
-      if (seen.has(promptKey)) return { ok: false, error: "questions prompts must be unique" };
-      seen.add(promptKey);
-
-      const answersResult = normalizeSuggestedAnswerSet(
-        (entry as { suggestedAnswers?: unknown }).suggestedAnswers,
-        "question suggestedAnswers",
-      );
-      if (!answersResult.ok) return answersResult;
-      questions.push({
-        prompt: normalizedPrompt,
-        ...(answersResult.answers.length ? { suggestedAnswers: answersResult.answers } : {}),
-      });
-    }
-    return { ok: true, questions };
   };
 
   const buildSelfNeedsInputNotifications = (session: BridgeSession) => {
@@ -1716,38 +1604,10 @@ export function createTakodeRoutes(ctx: RouteContext) {
     }
 
     const body = await c.req.json().catch(() => ({}));
-    const category = body.category;
-    if (category !== "needs-input" && category !== "review" && category !== "waiting") {
-      return c.json({ error: 'category must be "needs-input", "review", or "waiting"' }, 400);
-    }
-    const rawSummary = typeof body.summary === "string" ? body.summary.trim() : "";
-    if (!rawSummary) {
-      return c.json({ error: "summary is required" }, 400);
-    }
-    const summary = rawSummary;
-    const suggestedAnswersResult = normalizeSuggestedAnswers(body.suggestedAnswers, category);
-    if (!suggestedAnswersResult.ok) {
-      return c.json({ error: suggestedAnswersResult.error }, 400);
-    }
-    const questionsResult = normalizeNeedsInputQuestions(body.questions, category);
-    if (!questionsResult.ok) {
-      return c.json({ error: questionsResult.error }, 400);
-    }
-    const contextResult = normalizeNeedsInputContext(body.context, category);
-    if (!contextResult.ok) {
-      return c.json({ error: contextResult.error }, 400);
-    }
-    const answersResult = normalizeNeedsInputAnswers(
-      body.answers,
-      contextResult.context,
-      launcher.getSession(id)?.isOrchestrator === true,
-    );
-    if (!answersResult.ok) {
-      return c.json({ error: answersResult.error }, 400);
-    }
-    if (questionsResult.questions.length > 0 && suggestedAnswersResult.answers.length > 0) {
-      return c.json({ error: "Use per-question suggestedAnswers inside questions when questions are provided" }, 400);
-    }
+    const parsed = parseNotifyInput(body, launcher.getSession(id)?.isOrchestrator === true);
+    if (!parsed.ok) return c.json({ error: parsed.error }, 400);
+    const input = parsed.input;
+    const { category, summary } = input;
     const threadRouteResult = normalizeNotifyThreadRoute(body);
     if (!threadRouteResult.ok) {
       return c.json({ error: threadRouteResult.error }, 400);
@@ -1773,12 +1633,15 @@ export function createTakodeRoutes(ctx: RouteContext) {
       return c.json({ error: LEADER_NOTIFY_IN_MAIN_ERROR, code: "LEADER_NOTIFY_IN_MAIN" }, 400);
     }
     const result = notifyUserController(session, category, summary, notificationRouteDeps, {
-      ...(contextResult.context ? { context: contextResult.context } : {}),
-      ...(answersResult.answers.length ? { answerUserMessageIds: answersResult.answers } : {}),
-      suggestedAnswers: suggestedAnswersResult.answers,
-      questions: questionsResult.questions,
+      ...(input.context ? { context: input.context } : {}),
+      ...(input.answers.length ? { answerUserMessageIds: input.answers } : {}),
+      suggestedAnswers: input.suggestedAnswers,
+      questions: input.questions,
+      ...(input.defaultAnswer ? { defaultAnswer: input.defaultAnswer } : {}),
+      ...(input.proceedAfterMs !== undefined ? { proceedAfterMs: input.proceedAfterMs } : {}),
       ...(threadRouteResult.route ? { threadRoute: threadRouteResult.route } : {}),
     });
+    const created = session.notifications.find((entry) => entry.id === result.notificationId);
     if (category === "needs-input" && !result.reused && launcher.getSession(id)?.isOrchestrator === true) {
       applyLeaderQuestionToBoard(session, result.notificationId, body.noCheckpoint !== true);
     }
@@ -1789,8 +1652,13 @@ export function createTakodeRoutes(ctx: RouteContext) {
       notificationId: parseNotificationNumericId(result.notificationId),
       rawNotificationId: result.notificationId,
       ...(result.reused ? { reused: true } : {}),
-      ...(suggestedAnswersResult.answers.length ? { suggestedAnswers: suggestedAnswersResult.answers } : {}),
-      ...(questionsResult.questions.length ? { questions: questionsResult.questions } : {}),
+      ...(input.suggestedAnswers.length ? { suggestedAnswers: input.suggestedAnswers } : {}),
+      ...(input.questions.length ? { questions: input.questions } : {}),
+      ...(created?.proceedAt !== undefined && !created.proceededAt ? { proceedAt: created.proceedAt } : {}),
+      // Whether the user is around, read where the asker decides whether to wait.
+      ...(category === "needs-input" && ctx.options?.userAttention
+        ? { userStatus: ctx.options.userAttention.userStatusLine() }
+        : {}),
     });
   });
 

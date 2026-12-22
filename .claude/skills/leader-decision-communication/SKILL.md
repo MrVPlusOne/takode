@@ -84,6 +84,7 @@ Before publishing, ask:
 - Can the user decide without understanding internal implementation?
 - If the decision is visual, are the screenshots shown inline?
 - Is the recommendation explicit, and is the requested answer easy to copy or select?
+- If an answer would only change reversible work, is the recommended reply its `--default`, so the work goes ahead safely when the user can't answer (Working Ahead in the session instructions)?
 - Does every visible detail pass the necessity filter?
 - Are all material tradeoffs and safety boundaries still present?
 - If approval binds to a durable packet, is the exact record unambiguous?

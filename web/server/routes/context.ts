@@ -61,6 +61,8 @@ export interface RouteContext {
     codexSidecarRegistry?: import("../codex-sidecar-auth.js").CodexSidecarRegistry;
     checkFrontendAvailability?: FrontendAvailabilityChecker;
     messageDeliveries?: import("../message-delivery-tracker.js").MessageDeliveryTracker;
+    /** The user's presence, going ahead on unanswered questions and stalled-item nudges. */
+    userAttention?: import("../user-attention-services.js").UserAttentionServices;
     /** `takode exec`: commands sessions run on any machine with a Takode node. */
     hostExec?: import("../remote-host/host-exec.js").HostExec;
   };

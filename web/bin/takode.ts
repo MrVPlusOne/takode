@@ -54,7 +54,6 @@ import {
   handleArchive,
   handleHerd,
   handleInterrupt,
-  handleNotify,
   handlePause,
   handlePending,
   handlePhases,
@@ -67,6 +66,8 @@ import {
   handleUnherd,
   handleWorkerStream,
 } from "./takode-orchestration-commands.js";
+import { handleNotify } from "./takode-notify-command.js";
+import { handleUser } from "./takode-user-command.js";
 import { handleSend } from "./takode-send.js";
 import { handlePermission } from "./takode-permission-commands.js";
 import { handleReconnect } from "./takode-reconnect.js";
@@ -120,6 +121,7 @@ try {
     ["scribe", {}],
     ["your-move", { allowSessionlessRead: true }],
     ["attention", { allowSessionlessRead: true }],
+    ["user", {}],
     ["info", { allowSessionlessRead: true }],
     ["leader-context-resume", {}],
     ["file-resolve", {}],
@@ -231,6 +233,9 @@ try {
       break;
     case "attention":
       await handleAttention(base, args);
+      break;
+    case "user":
+      await handleUser(base, args);
       break;
     case "scribe":
       await handleScribe(base, args);

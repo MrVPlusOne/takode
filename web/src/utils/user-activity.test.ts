@@ -27,6 +27,8 @@ describe("installUserActivityReporter", () => {
     userInput("pointerdown");
     userInput("keydown");
     expect(report).toHaveBeenCalledTimes(1);
+    // The report names the kind of device, so agents know where the user was last active.
+    expect(report).toHaveBeenCalledWith("desktop");
 
     vi.advanceTimersByTime(USER_ACTIVITY_REPORT_INTERVAL_MS);
     userInput("keydown");

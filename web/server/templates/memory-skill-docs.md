@@ -142,7 +142,7 @@ Use this when lint shows structure warnings across the repo (for example legacy 
    - a subject with more than 25 notes becomes several sibling folders with a shared name prefix (`codex-recovery`, `codex-launch-config`);
    - a subject with fewer than 5 notes joins the closest related folder;
    - put each note where a reader would look first; evidence and reference notes go with the decision or knowledge they support.
-5. Write all moves into one plan file and apply them with `memory mv --plan <file>`. Keep file names unchanged.
+5. Write all moves into one plan file and apply them with `memory mv --plan <file>`. Keep file names unchanged. Leave `preferences/work-preferences.md` where it is, even alone in its folder: Takode's instructions name that path in every space.
 6. Write a `README.md` description for every new folder.
 7. Rewrite every description in the touched folders that is not a "Read when/before/for…" routing line (lint does not check this), or that is over 250 characters. When the old description summarizes findings, read the top of the body so the new line stays accurate.
 8. Run `memory lint --all` until it shows no errors and no structure warnings: no legacy type folders, every folder within 5-25 entries with a README description, no references to missing notes. Then `memory commit --operation repair` (more than one commit is fine) and release the lock.

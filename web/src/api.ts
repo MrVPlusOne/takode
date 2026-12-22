@@ -1405,7 +1405,7 @@ export const api = {
   unsubscribeWebPush: (endpoint: string) =>
     del<{ ok: boolean; subscriptionCount: number }>("/web-push/subscriptions", { endpoint }),
   testWebPush: (endpoint: string) => post<{ ok: boolean }>("/web-push/test", { endpoint }),
-  reportUserActivity: () => post<{ ok: boolean }>("/user-activity"),
+  reportUserActivity: (device: "phone" | "tablet" | "desktop") => post<{ ok: boolean }>("/user-activity", { device }),
   reportInputTrace: (report: InputTraceReport) =>
     post<{ ok: boolean; eventCount: number }>("/diagnostics/input-trace", report),
 

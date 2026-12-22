@@ -21,6 +21,12 @@ import { BATCH_MESSAGE_SOURCE, BATCH_MESSAGE_TAG } from "../../shared/batches.js
 import { MEMORY_GUARD_MESSAGE_SOURCE, MEMORY_GUARD_MESSAGE_TAG } from "../../shared/memory-guard.js";
 import { MEMORY_CORRECTION_MESSAGE_SOURCE, MEMORY_CORRECTION_MESSAGE_TAG } from "../../shared/memory-correction.js";
 import { stripInlineMarkdown } from "../../shared/markdown-plain-text.js";
+import {
+  PROCEED_AHEAD_SOURCE,
+  PROCEED_AHEAD_TAG,
+  STALLED_ATTENTION_SOURCE,
+  STALLED_ATTENTION_TAG,
+} from "../../shared/working-ahead.js";
 import { SLACK_UPDATES_SOURCE, SLACK_UPDATES_TAG } from "../../shared/slack-updates.js";
 import { CLAUDE_REQUEST_CUT_SOURCE, parseClaudeRequestCutNotice } from "../../shared/claude-request-cut.js";
 import { THREAD_WAIT_CHECK_SOURCE, THREAD_WAIT_CHECK_TAG } from "../../shared/thread-wait-check.js";
@@ -48,7 +54,9 @@ export type SystemReminderKind =
   | "slack-updates"
   | "waiting-check"
   | "reply-language"
-  | "batch";
+  | "batch"
+  | "proceed-ahead"
+  | "stalled-attention";
 
 /** Color of a chip: good news, something that needs a look, or neutral system info. */
 export type SystemReminderTone = "success" | "attention" | "info";
@@ -98,7 +106,9 @@ export function isStandaloneReminderMessage(message: ReminderCandidate): boolean
     sourceId === SLACK_UPDATES_SOURCE.sessionId ||
     sourceId === THREAD_WAIT_CHECK_SOURCE.sessionId ||
     sourceId === REPLY_LANGUAGE_REMINDER_SOURCE.sessionId ||
-    sourceId === BATCH_MESSAGE_SOURCE.sessionId
+    sourceId === BATCH_MESSAGE_SOURCE.sessionId ||
+    sourceId === PROCEED_AHEAD_SOURCE.sessionId ||
+    sourceId === STALLED_ATTENTION_SOURCE.sessionId
   );
 }
 
@@ -145,6 +155,8 @@ export function buildSystemReminderViewModel(message: ReminderCandidate): System
   if (sourceId === THREAD_WAIT_CHECK_SOURCE.sessionId) return buildWaitingCheckReminder(message.content);
   if (sourceId === REPLY_LANGUAGE_REMINDER_SOURCE.sessionId) return buildReplyLanguageReminder(message.content);
   if (sourceId === BATCH_MESSAGE_SOURCE.sessionId) return buildBatchReminder(message.content);
+  if (sourceId === PROCEED_AHEAD_SOURCE.sessionId) return buildProceedAheadReminder(message.content);
+  if (sourceId === STALLED_ATTENTION_SOURCE.sessionId) return buildStalledAttentionReminder(message.content);
   return null;
 }
 
@@ -446,6 +458,41 @@ function buildWaitingCheckReminder(content: string): SystemReminderViewModel {
     title: "Waiting check",
     summary: threads.length > 0 ? threads.join(", ") : (body.split(/\r?\n/, 1)[0] ?? ""),
     badge: "settle",
+    tone: "attention",
+    detailFacts: [],
+    detailContent: body,
+  };
+}
+
+/** Nobody answered a question with a default answer: the chip names the question; the agent goes ahead. */
+function buildProceedAheadReminder(content: string): SystemReminderViewModel {
+  const body = content.startsWith(PROCEED_AHEAD_TAG) ? content.slice(PROCEED_AHEAD_TAG.length).trimStart() : content;
+  const question = /^Nobody has answered \[([^\]]+)\]\(|^Nobody has answered "([^"]+)"/.exec(body);
+  return {
+    kind: "proceed-ahead",
+    title: "No answer yet",
+    summary: question?.[1] ?? question?.[2] ?? body.split(/\r?\n/, 1)[0] ?? "",
+    badge: "go ahead",
+    tone: "attention",
+    detailFacts: [],
+    detailContent: body,
+  };
+}
+
+/** Things stalled on the user: the chip names the first, and how many more. */
+function buildStalledAttentionReminder(content: string): SystemReminderViewModel {
+  const body = content.startsWith(STALLED_ATTENTION_TAG)
+    ? content.slice(STALLED_ATTENTION_TAG.length).trimStart()
+    : content;
+  const titles = [...body.matchAll(/^- (?:\S+ )?"(.+?)" \((?:question|result for the user to act on)\)/gm)].map(
+    (match) => match[1]!,
+  );
+  const more = titles.length > 1 ? ` and ${titles.length - 1} more` : "";
+  return {
+    kind: "stalled-attention",
+    title: "Stalled for the user",
+    summary: titles.length > 0 ? `${titles[0]}${more}` : (body.split(/\r?\n/, 1)[0] ?? ""),
+    badge: "make it easier",
     tone: "attention",
     detailFacts: [],
     detailContent: body,

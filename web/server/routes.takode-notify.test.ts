@@ -1092,6 +1092,56 @@ describe("Takode notify endpoint", () => {
     });
   });
 
+  it("records default answers and when the asker goes ahead without an answer", async () => {
+    // A question with a default answer carries the time its asker goes ahead (30 minutes unless
+    // proceedAfterMs says otherwise); the response returns it so the CLI can tell the asker.
+    setupTakodeSessions();
+    const before = Date.now();
+    const res = await app.request("/api/sessions/orch-1/notify", {
+      method: "POST",
+      headers: authHeaders("orch-1", "tok-1"),
+      body: JSON.stringify({
+        category: "needs-input",
+        summary: "Two decisions left",
+        threadKey: "q-1",
+        questions: [
+          { prompt: "Run the smoke on the shared pool?", suggestedAnswers: ["Yes", "Not yet"] },
+          {
+            prompt: "Build the play judge next?",
+            suggestedAnswers: ["Build it", "Not yet"],
+            defaultAnswer: "Build it",
+          },
+        ],
+        proceedAfterMs: 10 * 60_000,
+      }),
+    });
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { proceedAt: number };
+    expect(body.proceedAt).toBeGreaterThanOrEqual(before + 10 * 60_000);
+    expect(bridge._sessions["orch-1"].notifications[0]).toMatchObject({
+      questions: [
+        { prompt: "Run the smoke on the shared pool?" },
+        { prompt: "Build the play judge next?", defaultAnswer: "Build it" },
+      ],
+      proceedAt: body.proceedAt,
+    });
+  });
+
+  it("rejects a default answer that is not a suggested answer, and a wait without a default", async () => {
+    setupTakodeSessions();
+    const notify = (payload: Record<string, unknown>) =>
+      app.request("/api/sessions/orch-1/notify", {
+        method: "POST",
+        headers: authHeaders("orch-1", "tok-1"),
+        body: JSON.stringify({ category: "needs-input", summary: "Pick one", threadKey: "q-1", ...payload }),
+      });
+
+    expect((await notify({ suggestedAnswers: ["A", "B"], defaultAnswer: "C" })).status).toBe(400);
+    expect((await notify({ suggestedAnswers: ["A", "B"], proceedAfterMs: 60_000 })).status).toBe(400);
+    expect(bridge._sessions["orch-1"].notifications).toHaveLength(0);
+  });
+
   it("writes needs-input context as a routed feed message that anchors a question-only card", async () => {
     // The context is shown as ordinary assistant text before the card, so it must
     // be a real root history message on the prompt's thread, and the card itself

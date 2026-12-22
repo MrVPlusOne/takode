@@ -40,6 +40,12 @@ export const notificationApi = {
       { durationMs },
     ),
 
+  /** Wait for me: the asker of a question with a default answer waits for the user instead of going ahead. */
+  holdNotificationProceed: (sessionId: string, notifId: string) =>
+    post<{ ok: boolean; notification: SessionNotification }>(
+      `/sessions/${encodeURIComponent(sessionId)}/notifications/${encodeURIComponent(notifId)}/hold-proceed`,
+    ),
+
   sendNeedsInputResponse: (
     sessionId: string,
     notifId: string,

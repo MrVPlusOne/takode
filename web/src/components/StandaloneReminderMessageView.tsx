@@ -16,6 +16,7 @@ import { playScenicMoment } from "../scenic/scenic-moments.js";
 import { HighlightedText } from "./HighlightedText.js";
 import { InjectedMessageChip, InjectedMessageRow } from "./InjectedMessageChip.js";
 import {
+  BellIcon,
   BookIcon,
   ChatIcon,
   ClockIcon,
@@ -173,7 +174,8 @@ function SystemReminderIcon({ kind }: { kind: SystemReminderViewModel["kind"] })
   if (kind === "skills-changed" || kind === "instructions-changed") return <BookIcon />;
   if (kind === "command-finished" || kind === "command-overrun" || kind === "command-stopped") return <TerminalIcon />;
   if (kind === "slack-updates" || kind === "reply-language") return <ChatIcon />;
-  if (kind === "waiting-check") return <ClockIcon />;
+  if (kind === "waiting-check" || kind === "proceed-ahead") return <ClockIcon />;
+  if (kind === "stalled-attention") return <BellIcon />;
   if (kind === "batch") return <BatchIcon />;
   return <RestartIcon />;
 }

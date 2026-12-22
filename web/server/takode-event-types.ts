@@ -178,6 +178,9 @@ export interface TakodeNotificationNeedsInputEventData {
   context?: string;
   suggestedAnswers?: string[];
   questions?: NeedsInputNotificationQuestion[];
+  /** For a single question: the answer the worker goes ahead with at `proceedAt` if still unanswered. */
+  defaultAnswer?: string;
+  proceedAt?: number;
   notificationId?: string;
   messageId?: string | null;
   msg_index?: number;

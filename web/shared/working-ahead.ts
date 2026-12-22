@@ -1,0 +1,102 @@
+/**
+ * Working ahead: agents keep safe work moving while the user is away or busy, and the user keeps the
+ * final say. Two Takode messages drive it:
+ *
+ * - **No answer yet** (`server/needs-input-proceed.ts`): a question asked with a default answer
+ *   (`takode notify needs-input --default`) is still open when its time to proceed comes, so Takode
+ *   wakes the session that asked it to do the reversible part the default allows. The question stays
+ *   open; a later answer wins.
+ * - **Stalled for the user** (`server/attention-nudges.ts`): something waiting on the user sat through
+ *   hours of their online time, or they put it off twice, so Takode asks its leader to make it easier
+ *   to move on.
+ *
+ * How the user wants each kind of work handled (what to do ahead, and other per-kind preferences such
+ * as which checks to run) is one note in the memory of each session space (`WORK_PREFERENCES_NOTE`),
+ * which agents read before deciding and keep up to date as the user says.
+ */
+
+/** The memory note with the user's per-kind work preferences, in every session space's memory. */
+export const WORK_PREFERENCES_NOTE = "preferences/work-preferences.md";
+
+/** How long a question with a default answer waits for the user before the asker goes ahead. */
+export const DEFAULT_PROCEED_AFTER_MS = 30 * 60_000;
+
+export const PROCEED_AHEAD_SOURCE = { sessionId: "system:proceed-ahead", sessionLabel: "No answer yet" } as const;
+export const PROCEED_AHEAD_TAG = "[No answer yet]";
+
+export const STALLED_ATTENTION_SOURCE = {
+  sessionId: "system:stalled-attention",
+  sessionLabel: "Stalled for the user",
+} as const;
+export const STALLED_ATTENTION_TAG = "[Stalled for the user]";
+
+/** Pointer every working-ahead message ends with, so the agent reads the user's preferences at the decision. */
+const PREFERENCES_POINTER =
+  `Check the user's preferences first (\`memory read ${WORK_PREFERENCES_NOTE}\`; none recorded means the default) ` +
+  `and say in one line which preference you followed, if any, so the user can correct it.`;
+
+export interface ProceedAheadItem {
+  /** The question, or the notification's summary for a single unnamed question. */
+  prompt: string;
+  defaultAnswer: string;
+}
+
+/** The text of a No answer yet message, which the session that asked acts on. */
+export function proceedAheadMessage(input: {
+  /** The question's link, such as `[Pick a layout](session:12:notification:3)`, or its summary. */
+  question: string;
+  items: ProceedAheadItem[];
+  /** How long it has been open. */
+  waited: string;
+  /** `describeUserStatus` of the user now. */
+  userStatus: string;
+}): string {
+  const defaults = input.items.map((item) => `- ${item.prompt} -> "${item.defaultAnswer}"`).join("\n");
+  return [
+    `${PROCEED_AHEAD_TAG} Nobody has answered ${input.question} in ${input.waited}. ${input.userStatus}`,
+    `Go ahead with the default you named:`,
+    defaults,
+    `Do only the reversible part: work in a branch or worktree, drafts, local experiments or a test environment the user's preferences allow. Do not merge, land, publish, deploy to production, delete, launch jobs, spend beyond the user's limits or send anything as the user; prepare those instead. The question stays open: if the user answers differently, follow their answer and drop what you did ahead. Tell the user in a line what you are doing on the default.`,
+    PREFERENCES_POINTER,
+  ].join("\n");
+}
+
+export interface StalledAttentionItem {
+  /** Where it is, such as `q-12` or `t-3`, or null for a question outside threads. */
+  thread: string | null;
+  /** The question or the thread's title. */
+  title: string;
+  /** Question, or the user's move on a result. */
+  kind: "question" | "your-move";
+  /** How long it has waited, by the clock and in the user's online time. */
+  waited: string;
+  onlineWaited: string;
+  /** How often the user put it off with Not now. */
+  notNowCount: number;
+  /** The Scribe's note on the next step, when there is one. */
+  step?: string;
+}
+
+/** The text of a Stalled for the user message, which the leader acts on. */
+export function stalledAttentionMessage(items: StalledAttentionItem[], userStatus: string): string {
+  const lines = items.map((item) => {
+    const where = item.thread ? `${item.thread} ` : "";
+    const what = item.kind === "question" ? "question" : "result for the user to act on";
+    const putOff = item.notNowCount ? `, put off ${item.notNowCount}x` : "";
+    const step = item.step ? ` Next step: ${item.step}.` : "";
+    return `- ${where}"${item.title}" (${what}): waiting ${item.waited}, ${item.onlineWaited} of it while the user was online${putOff}.${step}`;
+  });
+  const subject = items.length === 1 ? "This has" : `These ${items.length} have`;
+  return [
+    `${STALLED_ATTENTION_TAG} ${subject} waited on the user through hours of their online time, so they are probably hard to pick up rather than unseen. ${userStatus}`,
+    ...lines,
+    `Make each easier to move on, with safe steps only, and pick what fits:`,
+    `- Shrink the ask: three lines, a recommended default, and the one concrete example that decides it. Replace the old question (resolve it and ask anew) instead of adding to it.`,
+    `- Split off what can be decided in a minute from what needs reading.`,
+    `- Do the reversible part now when the answer would only change reversible work, and say so.`,
+    `- Bundle hands-on checks into one list with direct links to what changed, shortest first; draft any message the user must send.`,
+    `- Or ask in one line whether it still matters.`,
+    `The user must end up with less to read, not more. If nothing would help, leave it; you hear about each item at most once a day.`,
+    PREFERENCES_POINTER,
+  ].join("\n");
+}

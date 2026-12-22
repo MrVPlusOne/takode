@@ -52,6 +52,7 @@ If an implementation plan or user proposal conflicts with an existing design-pri
 | `self-improvement` | Global | `.claude/skills/self-improvement/` | Turn a correction or repeated mistake into a proposed quest for an instruction, skill, prompt or code change |
 | `guided-review` | Global | `.claude/skills/guided-review/` | Only when the user asks for a code review they will read: write, publish and share a guided review (`takode review`), a walkthrough of a git range with inline questions and code from git |
 | `visual-blocks` | Global | `.claude/skills/visual-blocks/` | Visual-first long reports, answers and explanations, and any answer, report or guided review where a picture beats prose: deciding what to draw before any markup, the ```visual block, drawing the subject itself in HTML and SVG with numbered marks, Takode's optional visual kit (`kit.md`) and theme colours, the Mermaid and chart helpers, and `takode visual preview` with its content check before publishing |
+| `work-autonomously` | Global | `.claude/skills/work-autonomously/` | Away mode: the away agreement before the user leaves (`takode user away`), working ahead safely within their permissions and per-kind work preferences, and one short agenda on return |
 | `takode-orchestration-design` | Project | `.claude/skills/takode-orchestration-design/` | Placement rubric for Takode leader/worker/reviewer orchestration guidance and phase instruction design |
 | `takode-cli-design` | Project | `.claude/skills/takode-cli-design/`, `.agents/skills/takode-cli-design/` | Progressive Takode CLI output design: compact defaults, explicit detail/include paths, bulky-field guardrails, and no opaque IDs or hashes for agents unless they need the exact value |
 | `takode-injected-message-design` | Project | `.claude/skills/takode-injected-message-design/`, `.agents/skills/takode-injected-message-design/` | Design guardrails for Takode injected messages and reminders: interrupted-generation skip decisions, and the feed rule that Takode-injected messages render as collapsed chips through one shared component while conversation stays in bubbles |
@@ -241,6 +242,7 @@ Claude's former native `--sdk-url` WebSocket backend is retired; see [Claude bac
   - `transcription.ts` / `transcription-enhancer.ts` — Speech-to-text and transcript post-processing.
 
   **Infrastructure:**
+  - `user-attention-services.ts` — The user's attention: overdue to-do alerts, follow-up reminders, presence (`user-presence.ts`: activity by device, online time, usual away hours, announced absences for `takode user`), going ahead on unanswered questions with a default answer (`needs-input-proceed.ts`) and nudges for items stalled on the user (`attention-nudges.ts`); see `shared/working-ahead.ts`.
   - `idle-manager.ts` — Idle-time monitoring and automatic session cleanup.
   - `relaunch-queue.ts` — Queued relaunch coordination to prevent concurrent relaunches.
   - `container-manager.ts` — Optional containerized session runtime.

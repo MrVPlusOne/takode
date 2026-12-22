@@ -1,6 +1,7 @@
 import { getTopicService } from "./topics.js";
 import { normalizeThreadTarget } from "../../shared/thread-routing.js";
 import type { Context, Hono } from "hono";
+import { holdNotificationProceed as holdNotificationProceedController } from "../bridge/session-notification-controller.js";
 import {
   getUserVisibleSessionNotifications,
   markAllNotificationsDone as markAllNotificationsDoneController,
@@ -112,6 +113,18 @@ export function registerTakodeNotificationInboxRoutes(
       changed: wasMuted !== muted,
       notification,
     });
+  });
+
+  /** Wait for me: the asker of a question with a default answer waits for the user instead of going ahead. */
+  api.post("/sessions/:id/notifications/:notifId/hold-proceed", (c) => {
+    const id = resolveId(c.req.param("id"));
+    const session = id ? wsBridge.getSession(id) : undefined;
+    if (!session) return c.json({ error: "Session not found" }, 404);
+    const notifId = c.req.param("notifId");
+    if (!holdNotificationProceedController(session, notifId, notificationPersistDeps)) {
+      return c.json({ error: "No open question that would go ahead" }, 404);
+    }
+    return c.json({ ok: true, notification: session.notifications.find((entry) => entry.id === notifId) });
   });
 
   api.post("/sessions/:id/notifications/:notifId/snooze", async (c) => {

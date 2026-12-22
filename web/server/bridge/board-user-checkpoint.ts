@@ -137,6 +137,22 @@ export function restorePlannedCheckpointLeftOpen(existing: BoardRow | undefined,
   return true;
 }
 
+/**
+ * The asker went ahead with a question's default answers (`needs-input-proceed.ts`): the question stays
+ * open for the user but no longer blocks. Once no blocking question is left, a checkpoint Takode added
+ * resumes its Work, and a planned one resumes too and is put back after that Work, as when a leader ends
+ * it by hand. Returns whether the row changed.
+ */
+export function releaseQuestionLinkFromBoardRow(row: BoardRow, notificationId: string, now: number): boolean {
+  const id = notificationId.trim().toLowerCase();
+  if (!(row.waitForInput ?? []).includes(id)) return false;
+  const before = structuredClone(row);
+  row.waitForInput = removeIds(row.waitForInput, [id]);
+  keepQuestionsOpen(row, [id]);
+  if (!restorePlannedCheckpointLeftOpen(before, row, now)) syncAutomaticUserCheckpoint(row, now);
+  return true;
+}
+
 /** Keeps questions open as non-blocking: dropping a question's link never resolves it. */
 export function keepQuestionsOpen(row: BoardRow, notificationIds: string[]): void {
   row.openQuestions = addIds(row.openQuestions, notificationIds);

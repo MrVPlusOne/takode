@@ -1,3 +1,4 @@
+import { deviceKindOf } from "./device-kind.js";
 import { useEffect, useSyncExternalStore } from "react";
 import {
   UI_LOG_BATCH_SIZE,
@@ -744,12 +745,6 @@ export function layoutShiftEvent(shift: LayoutShiftEntry, t: number): UiShiftEve
 
 /** The device, window and layout now. */
 export function describeContext(win: Window, input?: "touch" | "mouse"): UiContextEvent {
-  // A phone or tablet: a finger is the main pointer, or the browser says it is a mobile device.
-  const coarse =
-    (win.matchMedia?.("(pointer: coarse)").matches ?? false) ||
-    win.navigator.maxTouchPoints > 0 ||
-    /iPhone|iPad|Android/.test(win.navigator.userAgent);
-  const shortSide = Math.min(win.screen?.width ?? win.innerWidth, win.screen?.height ?? win.innerHeight);
   const panes: Record<string, number> = {};
   for (const pane of PANES) {
     const element = win.document.querySelector(`[data-testid="${pane}"]`);
@@ -765,7 +760,7 @@ export function describeContext(win: Window, input?: "touch" | "mouse"): UiConte
   return {
     k: "ctx",
     t: Date.now(),
-    device: coarse ? (shortSide < 600 ? "phone" : "tablet") : "desktop",
+    device: deviceKindOf(win),
     ...(input ? { input } : {}),
     vw: Math.round(win.innerWidth),
     vh: Math.round(win.innerHeight),
