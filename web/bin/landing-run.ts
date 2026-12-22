@@ -24,6 +24,7 @@ import {
   installDependencies,
   probeFails,
   runGate,
+  type GateResult,
   type GateRunOptions,
   type LandingGateConfig,
 } from "./landing-gate.js";
@@ -109,7 +110,7 @@ export async function runLanding(options: LandingRunOptions): Promise<{ runId?: 
 
   const outcomes = new Map<string, LandingEntryOutcome>();
   const bounce = (entry: LandingEntry, reason: string, details?: string) => {
-    log(`Bounced ${entry.id}${entry.questId ? ` (${entry.questId})` : ""}: ${reason}`);
+    log(`Bounced ${entry.id}${entry.questId ? ` (${entry.questId})` : ""}: ${reason}${details ? `\n${details}` : ""}`);
     outcomes.set(entry.id, { entryId: entry.id, outcome: "bounced", reason, ...(details ? { details } : {}) });
   };
   const flaky = new Set<string>();
@@ -191,12 +192,7 @@ export async function runLanding(options: LandingRunOptions): Promise<{ runId?: 
           : await time("isolate", () =>
               findCulprit(options.landingDir, stack.stacked, gateOptions, setPhase, gate.probe!),
             );
-      const details = [
-        `Gate step "${gate.failedStep}" has new failures:`,
-        ...gate.newFailures.slice(0, 30).map((id) => `- ${id}`),
-        "",
-        gate.excerpt,
-      ].join("\n");
+      const details = gateFailureDetails(gate);
       bounce(
         stack.stacked[culprit]!.entry,
         stack.stacked.length === 1
@@ -464,4 +460,30 @@ async function syncBaseCheckout(options: LandingRunOptions, remoteRef: string, t
   } catch (error) {
     options.log(`Could not fast-forward the base checkout: ${(error as Error).message}`);
   }
+}
+
+/**
+ * What a gate failure tells the change's owner, most useful first, because the message keeps only
+ * its start when it is long: the failing tests with the first line of their error, the tests that
+ * failed and then passed on rerun, where the report was kept, then the output around the failure.
+ */
+export function gateFailureDetails(gate: GateResult): string {
+  const failures = gate.newFailures
+    .slice(0, 30)
+    .map((id) => `- ${id}${gate.errors?.[id] ? `: ${gate.errors[id]}` : ""}`);
+  const more = gate.newFailures.length > 30 ? [`- ...and ${gate.newFailures.length - 30} more`] : [];
+  return [
+    `Gate step "${gate.failedStep}" has new failures:`,
+    ...failures,
+    ...more,
+    ...(gate.flaky.length
+      ? ["", `Failed, then passed on rerun (not blamed): ${gate.flaky.slice(0, 10).join("; ")}`]
+      : []),
+    ...(gate.preexisting.length
+      ? [`Also failing on the base (not blamed): ${gate.preexisting.slice(0, 10).join("; ")}`]
+      : []),
+    ...(gate.reportDir ? [`Vitest report kept in ${gate.reportDir} on the machine that ran the gate.`] : []),
+    "",
+    gate.excerpt,
+  ].join("\n");
 }

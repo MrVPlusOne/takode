@@ -16,6 +16,7 @@ import { constants as osConstants, homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { bunCommandArgs, bunCommandEnv } from "../shared/bun-command-launch.js";
 import {
+  keepStart,
   landingLeaseKey,
   FULL_SUITE_POOL_PREFIX,
   LANDING_CHECK_SESSION_PREFIX,
@@ -38,7 +39,7 @@ import {
   type GateRunOptions,
 } from "./landing-gate.js";
 import { checkLandingMachine, removeGateCheckout } from "./landing-machine-check.js";
-import { runLanding, type LandingRunApi } from "./landing-run.js";
+import { gateFailureDetails, runLanding, type LandingRunApi } from "./landing-run.js";
 import { apiDelete, apiGet, apiPost, getCallerSessionId } from "./takode-core.js";
 import { landMachine } from "./takode-land-machine.js";
 
@@ -321,8 +322,7 @@ async function landTest(base: string, flags: Flags): Promise<void> {
   console.log("");
   console.log(result.ok ? `PASSED: ${summary}` : `FAILED: ${summary}`);
   if (!result.ok) {
-    console.log(result.newFailures.map((id) => `- ${id}`).join("\n"));
-    console.log(result.excerpt);
+    console.log(gateFailureDetails(result));
     process.exitCode = 1;
   } else {
     console.log("Next: `takode land submit` (add your quest ID and --preparation if you use port tracking).");
@@ -881,7 +881,7 @@ async function landResume(base: string, flags: Flags): Promise<void> {
     `Your worktree now has the ${entry.commits.length} commit(s) of ${entry.id} (tip ${entry.tip.slice(0, 10)}).`,
   );
   console.log(`It ${entry.state === "bounced" ? "bounced" : "was withdrawn"}: ${entry.reason ?? "no reason recorded"}`);
-  if (entry.details) console.log(["", "```", entry.details.slice(-3000), "```"].join("\n"));
+  if (entry.details) console.log(["", "```", keepStart(entry.details, 3000), "```"].join("\n"));
   console.log("");
   console.log(
     `Next: rebase onto origin/${entry.target.branch}, fix it, rerun \`takode land test\` and \`takode land submit${entry.questId ? ` ${entry.questId}` : ""}\`.`,
@@ -1004,8 +1004,7 @@ async function landGate(base: string, flags: Flags): Promise<void> {
     return;
   }
   console.log(`FAILED in step ${result.failedStep}: ${timings}.`);
-  console.log(result.newFailures.map((id) => `- ${id}`).join("\n"));
-  console.log(result.excerpt);
+  console.log(gateFailureDetails(result));
   process.exitCode = 1;
 }
 

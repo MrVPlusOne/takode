@@ -367,3 +367,13 @@ export function landingTargetFromKey(key: string): LandingTarget {
 export function landingLeaseKey(target: LandingTarget): string {
   return `port:${landingQueueKey(target)}`;
 }
+
+/**
+ * Bounce details lead with what failed (the failing tests, then the output around the failure),
+ * so a long one keeps its start and says it was cut.
+ */
+export function keepStart(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const note = "\n... (cut; the landing log has the rest)";
+  return text.slice(0, max - note.length) + note;
+}

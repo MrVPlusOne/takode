@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LandingEntry, LandingGateConfig, LandingPushPlan, LandingRunReport } from "../shared/landing-queue.js";
 import { git } from "./landing-git.js";
-import { runLanding, type LandingRunApi } from "./landing-run.js";
+import { keepStart } from "../shared/landing-queue.js";
+import { gateFailureDetails, runLanding, type LandingRunApi } from "./landing-run.js";
 
 // Every test drives dozens of real git processes in disposable repositories.
 vi.setConfig({ testTimeout: 60_000 });
@@ -327,5 +328,34 @@ describe("landing run", () => {
     const { report } = await land([stacked]);
     const bounced = outcome(report, stacked);
     expect(bounced.outcome === "bounced" && bounced.reason).toContain("is not on origin/main");
+  });
+});
+
+// A bounce once showed only reporter dots: its details were cut from the start, which dropped the
+// failing tests. Details lead with the failures and their errors, then what passed on rerun and
+// where the report is, then the output; a long one keeps that start.
+describe("gate failure details", () => {
+  it("leads with the failing tests and keeps them when cut", () => {
+    const details = gateFailureDetails({
+      ok: false,
+      failedStep: "tests",
+      newFailures: ["src/a.test.ts > adds numbers"],
+      errors: { "src/a.test.ts > adds numbers": "AssertionError: expected 1 to be 2" },
+      flaky: ["src/b.test.ts > slow"],
+      preexisting: [],
+      reportDir: "/tmp/takode-landing-vitest-x",
+      excerpt: "x".repeat(10_000),
+      timings: {},
+    });
+    expect(details.split("\n").slice(0, 2)).toEqual([
+      'Gate step "tests" has new failures:',
+      "- src/a.test.ts > adds numbers: AssertionError: expected 1 to be 2",
+    ]);
+    expect(details).toContain("Failed, then passed on rerun (not blamed): src/b.test.ts > slow");
+    expect(details).toContain("Vitest report kept in /tmp/takode-landing-vitest-x");
+    const cut = keepStart(details, 3000);
+    expect(cut.length).toBe(3000);
+    expect(cut).toContain("adds numbers: AssertionError");
+    expect(cut.endsWith("... (cut; the landing log has the rest)")).toBe(true);
   });
 });

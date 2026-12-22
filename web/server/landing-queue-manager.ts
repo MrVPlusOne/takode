@@ -23,6 +23,7 @@ import {
   type LandingRunReport,
   type LandingTarget,
   LANDING_QUEUE_MESSAGE_TAG,
+  keepStart,
 } from "../shared/landing-queue.js";
 import { LandingGateStore } from "./landing-gate-store.js";
 import { LandingMachineChecks } from "./landing-machine-checks.js";
@@ -1015,7 +1016,7 @@ export class LandingQueueManager {
       } else {
         entry.state = "bounced";
         entry.reason = outcome.reason;
-        if (outcome.details) entry.details = outcome.details.slice(-MAX_DETAILS);
+        if (outcome.details) entry.details = keepStart(outcome.details, MAX_DETAILS);
       }
       resolved.push(entry);
     }
@@ -1093,7 +1094,7 @@ export class LandingQueueManager {
       `${LANDING_QUEUE_MESSAGE_TAG} Your change${quest} bounced from ${where} and did not land.`,
       "",
       `Reason: ${entry.reason}`,
-      ...(entry.details ? ["", "```", entry.details.slice(-3000), "```"] : []),
+      ...(entry.details ? ["", "```", keepStart(entry.details, 3000), "```"] : []),
       ...extras,
       "",
       `Fix it (or rebase onto origin/${entry.target.branch}), rerun \`takode land test\`, re-prepare and seal if you use port tracking, then \`takode land submit\` again. \`takode land resume ${entry.id}\` restores the change in a worktree that no longer has it.`,

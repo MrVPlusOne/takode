@@ -13,7 +13,8 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { LandingGateConfig, LandingGateStep } from "../shared/landing-queue.js";
 
 export type { LandingGateConfig, LandingGateStep };
@@ -34,6 +35,14 @@ export interface StepResult {
   failures?: string[];
   /** Test files the vitest step's report lists. */
   testFiles?: number;
+  /** First line of each failing test's error, by failure ID. */
+  errors?: Record<string, string>;
+  /** How the command ended when it failed: "exit code 1", "killed by SIGKILL". */
+  exit?: string;
+  /** For a vitest run that stopped without a report: what its progress file shows. */
+  stopped?: { failed: string[]; running: string[] };
+  /** Where a failing vitest step's report and progress file were kept. */
+  reportDir?: string;
 }
 
 /** What a later probe needs to check whether a commit still has a gate failure. */
@@ -52,8 +61,12 @@ export interface GateResult {
   newFailures: string[];
   flaky: string[];
   preexisting: string[];
-  /** Failing output for the change's owner. */
+  /** Failing output for the change's owner, around the failure. */
   excerpt: string;
+  /** First line of each new failure's error, by failure ID, when the report had it. */
+  errors?: Record<string, string>;
+  /** Where the failing step's Vitest report was kept. */
+  reportDir?: string;
   probe?: GateProbe;
   /** Seconds per step, for logs and overhead measurements. */
   timings: Record<string, number>;
@@ -105,7 +118,7 @@ export async function runGate(options: GateRunOptions): Promise<GateResult> {
     const first = await timed(step.name, () => runStep(options.dir, step, options, selected ?? undefined));
     if (selected && first.testFiles === 0) {
       // A mistyped or non-test path must not pass as "no failures" (nor as a failure the base shares).
-      return fail(result, step, [`${step.name} (no test files match ${selected.join(", ")})`], first.tail, { step });
+      return fail(result, step, [`${step.name} (no test files match ${selected.join(", ")})`], first, { step });
     }
     if (first.ok) continue;
     options.log(`Step ${step.name} failed; checking whether the failure is new.`);
@@ -119,8 +132,7 @@ export async function runGate(options: GateRunOptions): Promise<GateResult> {
       const still = rerun.failures ?? (rerun.ok ? [] : first.failures);
       result.flaky.push(...first.failures.filter((id) => !still.includes(id)));
       if (still.length === 0) continue;
-      if (!options.baselineDir)
-        return fail(result, step, still, rerun.tail, { step, files: scopeOf(still), ids: still });
+      if (!options.baselineDir) return fail(result, step, still, rerun, { step, files: scopeOf(still), ids: still });
       options.phase?.(`gate: checking ${describeScope(scopeOf(still))} on the baseline`);
       const baseDir = await timed("baseline checkout", options.baselineDir);
       const base = await timed(`${step.name} baseline`, () => runStep(baseDir, step, options, scopeOf(still)));
@@ -138,12 +150,19 @@ export async function runGate(options: GateRunOptions): Promise<GateResult> {
         fresh = fresh.filter((id) => confirmed.has(id));
       }
       if (fresh.length === 0) continue;
-      return fail(result, step, fresh, rerun.tail, { step, files: scopeOf(fresh), ids: fresh });
+      return fail(result, step, fresh, rerun, { step, files: scopeOf(fresh), ids: fresh });
     }
     if (step.kind === "vitest" && first.failures === undefined) {
       // Without a readable report the run itself broke (for example the runner could not
-      // start); never excuse that by comparing with a baseline that may break the same way.
-      return fail(result, step, [`${step.name} (no test report)`], first.tail, { step });
+      // start, or was killed); never excuse that by comparing with a baseline that may break
+      // the same way. The progress file still names what failed and what was running.
+      const stopped = first.stopped;
+      const names = [
+        `${step.name} (the run stopped before Vitest wrote its report${first.exit ? `: ${first.exit}` : ""})`,
+        ...(stopped?.failed ?? []),
+        ...(stopped?.running ?? []).map((file) => `${file} > (still running when the run stopped)`),
+      ];
+      return fail(result, step, names, first, { step });
     }
     if (step.kind === "vitest") {
       // A readable report, no failing test and no recognizable unhandled error: rerun the whole step (or selection) once.
@@ -153,7 +172,7 @@ export async function runGate(options: GateRunOptions): Promise<GateResult> {
         continue;
       }
     }
-    if (!options.baselineDir) return fail(result, step, [step.name], first.tail, { step, baseLines: [] });
+    if (!options.baselineDir) return fail(result, step, [step.name], first, { step, baseLines: [] });
     const baseDir = await timed("baseline checkout", options.baselineDir);
     const base = await timed(`${step.name} baseline`, () => runStep(baseDir, step, options, selected ?? undefined));
     const fresh = base.ok ? first.lines : newLines(first.lines, base.lines);
@@ -161,7 +180,7 @@ export async function runGate(options: GateRunOptions): Promise<GateResult> {
       result.preexisting.push(`${step.name} (same failure output on the baseline)`);
       continue;
     }
-    return fail(result, step, [step.name], first.tail, { step, baseLines: base.ok ? [] : base.lines });
+    return fail(result, step, [step.name], first, { step, baseLines: base.ok ? [] : base.lines });
   }
   return result;
 }
@@ -187,8 +206,32 @@ export async function probeFails(dir: string, probe: GateProbe, options: GateRun
   return newLines(result.lines, probe.baseLines ?? []).length > 0;
 }
 
-function fail(result: GateResult, step: LandingGateStep, fresh: string[], tail: string, probe: GateProbe) {
-  return { ...result, ok: false, failedStep: step.name, newFailures: fresh, excerpt: tail, probe };
+function fail(result: GateResult, step: LandingGateStep, fresh: string[], run: StepResult, probe: GateProbe) {
+  const errors = Object.fromEntries(fresh.flatMap((id) => (run.errors?.[id] ? [[id, run.errors[id]]] : [])));
+  return {
+    ...result,
+    ok: false,
+    failedStep: step.name,
+    newFailures: fresh,
+    excerpt: failureExcerpt(run.output ?? run.tail),
+    ...(Object.keys(errors).length ? { errors } : {}),
+    ...(run.reportDir ? { reportDir: run.reportDir } : {}),
+    probe,
+  };
+}
+
+/**
+ * The part of a failed step's output that shows the failure: Vitest's failure section when it
+ * printed one, otherwise the last lines that are more than reporter dots (a dot reporter's
+ * progress says nothing about what failed).
+ */
+export function failureExcerpt(output: string, maxLines = 120): string {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: strips terminal colors
+  const lines = output.split("\n").map((line) => line.replace(/\u001b\[[0-9;]*m/g, "").trimEnd());
+  const section = lines.findIndex((line) => /^⎯+ (Failed Tests|Failed Suites|Unhandled Errors?)\b/.test(line.trim()));
+  if (section >= 0) return lines.slice(section, section + maxLines).join("\n");
+  const meaningful = lines.filter((line) => line.trim() && !/^[\s·×↓*-]+$/.test(line));
+  return meaningful.slice(-maxLines).join("\n");
 }
 
 export async function runStep(
@@ -200,32 +243,95 @@ export async function runStep(
   if (step.kind !== "vitest") return runCommand(dir, step.cwd, [...step.run, ...(files ?? [])], options);
   const reportDir = await mkdtemp(join(tmpdir(), "takode-landing-vitest-"));
   const reportPath = join(reportDir, "report.json");
+  const progressPath = join(reportDir, "progress.jsonl");
+  let keep = false;
   try {
     const result = await runCommand(
       dir,
       step.cwd,
-      [...step.run, "--reporter=dot", "--reporter=json", `--outputFile=${reportPath}`, ...(files ?? [])],
-      options,
+      [
+        ...step.run,
+        "--reporter=dot",
+        "--reporter=json",
+        `--reporter=${PROGRESS_REPORTER}`,
+        `--outputFile=${reportPath}`,
+        ...(files ?? []),
+      ],
+      { ...options, env: { ...(options.env ?? process.env), TAKODE_GATE_PROGRESS: progressPath } },
     );
-    const report = await readVitestReport(reportPath, await resolvedPath(resolve(dir, step.cwd ?? ".")));
-    if (!report) return result;
-    return { ...result, ...report, failures: [...report.failures, ...unhandledErrorIds(result.output ?? "")] };
+    // A failing run's report stays for reading; Vitest prints its path.
+    keep = !result.ok;
+    const stepDir = await resolvedPath(resolve(dir, step.cwd ?? "."));
+    const report = await readVitestReport(reportPath, stepDir);
+    const kept = keep ? { reportDir } : {};
+    if (!report) return { ...result, ...kept, stopped: await readGateProgress(progressPath, stepDir) };
+    return {
+      ...result,
+      ...report,
+      ...kept,
+      failures: [...report.failures, ...unhandledErrorIds(result.output ?? "")],
+    };
   } finally {
-    await rm(reportDir, { recursive: true, force: true });
+    if (!keep) await rm(reportDir, { recursive: true, force: true });
   }
+}
+
+/** The reporter that records each test file's start and end as the run goes (see the file). */
+const PROGRESS_REPORTER = join(dirname(fileURLToPath(import.meta.url)), "landing-vitest-progress.mjs");
+
+/**
+ * What a run's progress file shows: failing tests (`file > name`) and the files that started but
+ * never ended. Empty when the file is missing (the reporter never loaded).
+ */
+export async function readGateProgress(
+  progressPath: string,
+  stepDir: string,
+): Promise<{ failed: string[]; running: string[] }> {
+  let text = "";
+  try {
+    text = await readFile(progressPath, "utf-8");
+  } catch {
+    return { failed: [], running: [] };
+  }
+  const root = await resolvedPath(stepDir);
+  const failed: string[] = [];
+  const running = new Set<string>();
+  for (const line of text.split("\n")) {
+    let record: { event?: string; file?: string; failed?: { name: string; error?: string }[]; error?: string };
+    try {
+      record = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (!record.file) continue;
+    const name = relative(root, await resolvedPath(record.file));
+    if (record.event === "start") running.add(name);
+    if (record.event !== "end") continue;
+    running.delete(name);
+    for (const test of record.failed ?? [])
+      failed.push(`${name} > ${test.name}${test.error ? ` (${test.error})` : ""}`);
+    if (!record.failed?.length && record.error) failed.push(`${name} > (file) (${record.error})`);
+  }
+  return { failed, running: [...running] };
 }
 
 /** Failing test IDs and test file count from a Vitest JSON report, or undefined when it is missing or unreadable. */
 export async function readVitestReport(
   reportPath: string,
   stepDir: string,
-): Promise<{ failures: string[]; testFiles: number } | undefined> {
+): Promise<{ failures: string[]; testFiles: number; errors: Record<string, string> } | undefined> {
   try {
     const report = JSON.parse(await readFile(reportPath, "utf-8")) as {
-      testResults?: { name: string; status: string; assertionResults?: { fullName: string; status: string }[] }[];
+      testResults?: {
+        name: string;
+        status: string;
+        message?: string;
+        assertionResults?: { fullName: string; status: string; failureMessages?: string[] }[];
+      }[];
     };
     if (!Array.isArray(report.testResults)) return undefined;
     const failures: string[] = [];
+    const errors: Record<string, string> = {};
     // Test runners report resolved paths (on macOS every temp path is under the
     // /var -> /private/var symlink), so IDs compare resolved paths on both sides;
     // otherwise a checkout reached through a symlink gets IDs that never match.
@@ -233,13 +339,31 @@ export async function readVitestReport(
     for (const file of report.testResults) {
       const name = relative(root, await resolvedPath(file.name));
       const failed = (file.assertionResults ?? []).filter((test) => test.status === "failed");
-      for (const test of failed) failures.push(`${name} > ${test.fullName}`);
-      if (failed.length === 0 && file.status === "failed") failures.push(`${name} > (file)`);
+      for (const test of failed) {
+        const id = `${name} > ${test.fullName}`;
+        failures.push(id);
+        const error = firstLine(test.failureMessages?.[0]);
+        if (error) errors[id] = error;
+      }
+      if (failed.length === 0 && file.status === "failed") {
+        failures.push(`${name} > (file)`);
+        const error = firstLine(file.message);
+        if (error) errors[`${name} > (file)`] = error;
+      }
     }
-    return { failures, testFiles: report.testResults.length };
+    return { failures, testFiles: report.testResults.length, errors };
   } catch {
     return undefined;
   }
+}
+
+function firstLine(text: string | undefined): string | undefined {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: strips terminal colors
+  const line = text
+    ?.split("\n")
+    .map((part) => part.replace(/\u001b\[[0-9;]*m/g, "").trim())
+    .find(Boolean);
+  return line ? line.slice(0, 300) : undefined;
 }
 
 function filesOf(ids: string[]): string[] {
@@ -341,14 +465,14 @@ async function runCommand(
     child.stdout.on("data", collect);
     child.stderr.on("data", collect);
     child.on("error", reject);
-    child.on("close", (code) => {
+    child.on("close", (code, signal) => {
       activeCommands.delete(child);
       const lines = output.split("\n");
       resolvePromise({
         ok: code === 0,
         tail: lines.slice(-80).join("\n"),
         lines: code === 0 ? [] : normalize(output, dirs),
-        ...(code === 0 ? {} : { output }),
+        ...(code === 0 ? {} : { output, exit: signal ? `killed by ${signal}` : `exit code ${code}` }),
       });
     });
   });

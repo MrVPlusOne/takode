@@ -11,7 +11,9 @@ import { probeFails, runGate, type GateRunOptions, type LandingGateConfig } from
  * "flaky" | "fails-twice" } }), runs only the positional files when given, writes
  * a Vitest-shaped JSON report to --outputFile and exits 1 on failures. "flaky"
  * fails the first run and "fails-twice" the first two; `{"__crash__": true}`
- * exits without a report, like a runner that could not start. `__unhandled__`
+ * exits without a report, like a runner that could not start; `{"__killed__": {...}}` writes
+ * the progress file the gate's reporter would (ended files with their failures, started files)
+ * and dies by SIGKILL before reporting, like a run the memory guard stopped. `__unhandled__`
  * lists unhandled errors printed the way Vitest prints them: `{ message, file?,
  * when }`, where `file` names the test file Vitest blames (the error shows only
  * when that file runs), and `when` is "always", "first" (first run only) or
@@ -25,6 +27,17 @@ const output = args.find((a) => a.startsWith("--outputFile="))?.slice("--outputF
 const only = args.filter((a) => !a.startsWith("-"));
 const spec = JSON.parse(readFileSync("fake-tests.json", "utf8"));
 if (spec.__crash__) { console.error("runner crashed before reporting"); process.exit(1); }
+if (spec.__killed__) {
+  const progress = process.env.TAKODE_GATE_PROGRESS;
+  const { ended = {}, running = [] } = spec.__killed__;
+  for (const [file, failed] of Object.entries(ended)) {
+    writeFileSync(progress, JSON.stringify({ event: "start", file: join(process.cwd(), file) }) + "\\n", { flag: "a" });
+    writeFileSync(progress, JSON.stringify({ event: "end", file: join(process.cwd(), file), state: failed.length ? "failed" : "passed", failed: failed.map((name) => ({ name, error: "AssertionError: expected 1 to be 2" })) }) + "\\n", { flag: "a" });
+  }
+  for (const file of running) writeFileSync(progress, JSON.stringify({ event: "start", file: join(process.cwd(), file) }) + "\\n", { flag: "a" });
+  for (let i = 0; i < 200; i++) process.stdout.write("·\\n");
+  process.kill(process.pid, "SIGKILL");
+}
 const testResults = [];
 let failed = 0;
 let unhandled = 0;
@@ -55,7 +68,7 @@ for (const [file, tests] of Object.entries(spec)) {
       writeFileSync(marker, "x".repeat(runs + 1));
     }
     if (status === "failed") failed++;
-    return { fullName: name, status };
+    return { fullName: name, status, ...(status === "failed" ? { failureMessages: ["AssertionError: expected " + name + " to pass\\n    at test.ts:1:1"] } : {}) };
   });
   testResults.push({ name: join(process.cwd(), file), status: assertionResults.some((t) => t.status === "failed") ? "failed" : "passed", assertionResults });
 }
@@ -242,8 +255,37 @@ describe("landing gate rerun-and-compare", () => {
     await tests(baseline, { __crash__: true } as never);
     const result = await runGate(options());
     expect(result.ok).toBe(false);
-    expect(result.newFailures).toEqual(["tests (no test report)"]);
+    expect(result.newFailures).toEqual(["tests (the run stopped before Vitest wrote its report: exit code 1)"]);
     expect(result.excerpt).toContain("runner crashed before reporting");
+  });
+
+  // A bounce once held only the dot reporter's output: the run died before Vitest wrote its
+  // report, so nobody knew which test failed and the worker reran the whole suite. The gate's
+  // progress reporter names the tests that failed before the run died and the files still running,
+  // and the excerpt leaves out the dots.
+  it("names failed and still-running tests when the run dies before its report", async () => {
+    await tests(candidate, {
+      __killed__: { ended: { "a.test.ts": [], "b.test.ts": ["adds numbers"] }, running: ["c.test.ts"] },
+    } as never);
+    const result = await runGate(options());
+    expect(result.ok).toBe(false);
+    expect(result.newFailures).toEqual([
+      "tests (the run stopped before Vitest wrote its report: killed by SIGKILL)",
+      "b.test.ts > adds numbers (AssertionError: expected 1 to be 2)",
+      "c.test.ts > (still running when the run stopped)",
+    ]);
+    expect(result.excerpt).not.toContain("·");
+  });
+
+  // Each new failure carries the first line of its error, and the failing run's report is kept.
+  it("gives each new failure its first error line and keeps the failing report", async () => {
+    await tests(candidate, { "a.test.ts": { one: "fail" } });
+    await tests(baseline, { "a.test.ts": { one: "pass" } });
+    const result = await runGate(options());
+    expect(result.newFailures).toEqual(["a.test.ts > one"]);
+    expect(result.errors).toEqual({ "a.test.ts > one": "AssertionError: expected one to pass" });
+    expect(result.reportDir).toBeTruthy();
+    await rm(result.reportDir!, { recursive: true, force: true });
   });
 
   it("compares a failing command step's output with the baseline's", async () => {
