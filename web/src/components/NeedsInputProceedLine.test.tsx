@@ -60,6 +60,21 @@ describe("NeedsInputProceedLine", () => {
     expect(screen.getByTestId("needs-input-proceed-line")).toHaveTextContent("your answer still counts");
   });
 
+  // A replacement without a default of its own still shows that work went ahead and offers Stop and wait.
+  it("shows the went-ahead state a replacement carries", () => {
+    renderLine({
+      ...question,
+      defaultAnswer: undefined,
+      proceededAt: PROCEED_AT,
+      guardedQuestIds: ["q-12"],
+      replaces: "n-2",
+    });
+    expect(screen.getByTestId("needs-input-proceed-line")).toHaveTextContent(
+      "Went ahead with the earlier question's default",
+    );
+    expect(screen.getByRole("button", { name: "Stop and wait" })).toBeInTheDocument();
+  });
+
   it("shows only that the agent waits once the user held it", () => {
     renderLine({ ...question, proceededAt: PROCEED_AT, proceedHeldAt: PROCEED_AT + 1 });
     expect(screen.getByTestId("needs-input-proceed-line")).toHaveTextContent("The agent waits for your answer");

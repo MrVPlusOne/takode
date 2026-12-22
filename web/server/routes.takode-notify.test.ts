@@ -1,3 +1,4 @@
+import { workedAheadBlockError } from "./bridge/worked-ahead.js";
 import { vi, describe, it, expect, beforeEach } from "vitest";
 
 // Mock env-manager and git-utils modules before any imports
@@ -1126,6 +1127,64 @@ describe("Takode notify endpoint", () => {
       ],
       proceedAt: body.proceedAt,
     });
+  });
+
+  it("replaces a question that went ahead: the old card closes and the new one keeps the landing block", async () => {
+    // A stalled question made shorter must not leave the user two cards for one decision, nor lift the
+    // guard on work done ahead of it.
+    setupTakodeSessions();
+    const leader = bridge._sessions["orch-1"];
+    leader.board.set("q-1", {
+      questId: "q-1",
+      worker: "worker-1",
+      status: "WORKING",
+      createdAt: 1,
+      updatedAt: 1,
+      openQuestions: ["n-4"],
+    });
+    leader.notificationCounter = 4;
+    leader.notifications.push({
+      id: "n-4",
+      category: "needs-input",
+      summary: "S1: two decisions left",
+      questId: "q-1",
+      threadKey: "q-1",
+      questionOnly: true,
+      timestamp: 1,
+      messageId: null,
+      done: false,
+      proceedAt: 2,
+      proceededAt: 3,
+      guardedQuestIds: ["q-1"],
+    });
+    const notify = (payload: Record<string, unknown>) =>
+      app.request("/api/sessions/orch-1/notify", {
+        method: "POST",
+        headers: authHeaders("orch-1", "tok-1"),
+        body: JSON.stringify({ category: "needs-input", threadKey: "q-1", ...payload }),
+      });
+
+    const res = await notify({
+      summary: "Run the smoke on the shared pool?",
+      suggestedAnswers: ["Run it", "Not yet"],
+      replaces: "4",
+    });
+
+    expect(res.status).toBe(200);
+    const [old, replacement] = leader.notifications;
+    expect(old).toMatchObject({ id: "n-4", done: true, replacedBy: "n-5" });
+    expect(replacement).toMatchObject({
+      id: "n-5",
+      replaces: "n-4",
+      proceededAt: 3,
+      guardedQuestIds: ["q-1"],
+      done: false,
+    });
+    // It keeps the work going (no new User Checkpoint) and still holds the quest from landing.
+    expect(leader.board.get("q-1")).toMatchObject({ status: "WORKING", openQuestions: ["n-5"] });
+    expect(workedAheadBlockError({ leader, questId: "q-1" })).toContain("Run the smoke on the shared pool?");
+    // A closed question cannot be replaced.
+    expect((await notify({ summary: "Again?", suggestedAnswers: ["Yes", "No"], replaces: "4" })).status).toBe(400);
   });
 
   it("rejects a default answer that is not a suggested answer, and a wait without a default", async () => {

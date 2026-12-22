@@ -55,6 +55,8 @@ export interface ProceedAheadItem {
 export function proceedAheadMessage(input: {
   /** The question's link, such as `[Pick a layout](session:12:notification:3)`, or its summary. */
   question: string;
+  /** Its ID for `--replaces`, such as `3`. */
+  questionId: string;
   items: ProceedAheadItem[];
   /** Questions on the same card without a default: they still wait for the user. */
   stillWaiting: string[];
@@ -81,7 +83,7 @@ export function proceedAheadMessage(input: {
       input.guardedQuestIds.length
         ? `While the question is open, Takode refuses Work -> Memory, landing and completing ${input.guardedQuestIds.join(", ")}.`
         : "No quest is tied to this question, so nothing stops a landing: do not land or complete anything that rests on the default yourself until the user answers."
-    } If a worker does this work, pass these limits on. The question stays open until the user answers it; you cannot resolve it yourself before they reply, so to make it easier ask a shorter question beside it. If the user answers differently, follow their answer and drop what was done ahead. Tell the user in a line what you are doing on the default.`,
+    } If a worker does this work, pass these limits on. The question stays open until the user answers it; you cannot resolve it yourself before they reply. To make it easier, replace it with a shorter one in one step (\`takode notify needs-input ... --replaces ${input.questionId}\`): the old card closes and the new one keeps the landing block. If the user answers differently, follow their answer and drop what was done ahead. Tell the user in a line what you are doing on the default.`,
     PREFERENCES_POINTER,
   ].join("\n");
 }
@@ -130,7 +132,7 @@ export function stalledAttentionMessage(items: StalledAttentionItem[], userStatu
     `${STALLED_ATTENTION_TAG} ${subject} waited on the user through hours of their online time, so they are probably hard to pick up rather than unseen. ${userStatus}`,
     ...lines,
     `Make each easier to move on, with safe steps only, and pick what fits:`,
-    `- Shrink the ask: three lines, a recommended default, and the one concrete example that decides it. Replace the old question (resolve it and ask anew) instead of adding to it; give the new one a default only where the answer would change reversible work alone. A question that already went ahead on its default stays open until the user answers it: ask the shorter one beside it.`,
+    `- Shrink the ask: three lines, a recommended default, and the one concrete example that decides it. Replace the old question in one step instead of adding to it (\`takode notify needs-input ... --replaces <its ID>\`): its card closes, and the new one keeps its place and any landing block. Give the new one a default only where the answer would change reversible work alone.`,
     `- Split off what can be decided in a minute from what needs reading.`,
     `- Do the reversible part now when the answer would only change reversible work, and say so. Never do ${NEVER_AHEAD}.`,
     `- Bundle hands-on checks into one list with direct links to what changed, shortest first; draft any message the user must send.`,

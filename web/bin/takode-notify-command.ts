@@ -16,7 +16,7 @@ import {
 } from "./takode-core.js";
 
 export const NOTIFY_HELP = `Usage: takode notify <category> <summary> [--thread <q-N|t-N> | --quest <q-N>] [--suggest <answer>]... [--json]
-       takode notify needs-input <summary> [--context <markdown> | --context-file <path|->] [--answers <u1,u2>] [--no-checkpoint] [--thread <q-N|t-N> | --quest <q-N>] --question <prompt> [--suggest <answer>]... [--default <answer>] [--question <prompt> ...] [--proceed-after <duration>] [--json]
+       takode notify needs-input <summary> [--context <markdown> | --context-file <path|->] [--answers <u1,u2>] [--no-checkpoint] [--thread <q-N|t-N> | --quest <q-N>] --question <prompt> [--suggest <answer>]... [--default <answer>] [--question <prompt> ...] [--proceed-after <duration>] [--replaces <id>] [--json]
        takode notify list [--muted] [--json]
        takode notify mute <notification-id> [--json]
        takode notify unmute <notification-id> [--json]
@@ -36,6 +36,8 @@ Options:
   --question <prompt> Add a separate needs-input question; following --suggest flags apply to that question
   --default <answer>  One of the question's --suggest answers to go ahead with if nobody answers
   --proceed-after <duration>  How long to wait for an answer before going ahead (default 30m; 0 starts now)
+  --replaces <id>     Replace one of your open questions: its card closes and the new one takes its place,
+                      keeping its state (work that went ahead on its default stays held from landing)
 
 A needs-input prompt has two parts. The context (--context or --context-file,
 Markdown, optional) explains the situation, findings, options, tradeoffs and
@@ -51,7 +53,9 @@ answer you will go ahead with (--default, after that question's --suggest
 flags). The card shows the plan and a Wait for me button; if the question is
 still open after 30 minutes (or --proceed-after), Takode tells you to do the
 reversible part on the default. The question stays open and a later answer
-wins. Never give a default for anything the user's rules reserve for their
+wins, and you cannot resolve it yourself before the user replies: to make it
+easier, replace it with a shorter one (--replaces <id>). Never give a default
+on an approval or a proposal, or for anything the user's rules reserve for their
 approval.
 
 Leaders only: when the context responds to earlier user messages, name them with
@@ -93,6 +97,8 @@ function parseNotifyCreateArgs(args: string[]): {
   /** For a single question without --question: the answer to go ahead with when nobody answers. */
   defaultAnswer?: string;
   proceedAfterMs?: number;
+  /** An open question of this session that the new one replaces (its card closes). */
+  replaces?: string;
   threadKey?: string;
   questId?: string;
   noCheckpoint: boolean;
@@ -108,12 +114,21 @@ function parseNotifyCreateArgs(args: string[]): {
   let currentQuestion: { prompt: string; suggestedAnswers: string[]; defaultAnswer?: string } | null = null;
   let defaultAnswer: string | undefined;
   let proceedAfterMs: number | undefined;
+  let replaces: string | undefined;
   const summaryParts: string[] = [];
 
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     if (arg === "--json") {
       jsonMode = true;
+      continue;
+    }
+    if (arg === "--replaces") {
+      const value = args[i + 1];
+      if (value === undefined || value.startsWith("--"))
+        err("--replaces requires the ID of your open question to replace.");
+      replaces = value;
+      i += 1;
       continue;
     }
     if (arg === "--no-checkpoint") {
@@ -216,6 +231,7 @@ function parseNotifyCreateArgs(args: string[]): {
     questions,
     ...(defaultAnswer ? { defaultAnswer } : {}),
     ...(proceedAfterMs !== undefined ? { proceedAfterMs } : {}),
+    ...(replaces ? { replaces } : {}),
     ...(threadKey ? { threadKey } : {}),
     ...(questId ? { questId } : {}),
     noCheckpoint,
@@ -423,6 +439,10 @@ export async function handleNotify(base: string, args: string[]): Promise<void> 
   }
   if (parsed.defaultAnswer) payload.defaultAnswer = parsed.defaultAnswer;
   if (parsed.proceedAfterMs !== undefined) payload.proceedAfterMs = parsed.proceedAfterMs;
+  if (parsed.replaces) {
+    if (category !== "needs-input") err("--replaces is only supported for needs-input notifications.");
+    payload.replaces = parsed.replaces;
+  }
   if ((parsed.defaultAnswer || parsed.proceedAfterMs !== undefined) && category !== "needs-input") {
     err("--default and --proceed-after are only supported for needs-input notifications.");
   }

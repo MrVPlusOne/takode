@@ -357,6 +357,7 @@ export function PlaygroundProceedAheadMessage() {
     role: "user",
     content: proceedAheadMessage({
       question: "[S1: two decisions left](session:2957:notification:3860)",
+      questionId: "3860",
       items: [{ prompt: "Build the play judge next?", defaultAnswer: "Yes, build it" }],
       stillWaiting: ["Run a 3-task judged smoke on the shared pool?"],
       guardedQuestIds: ["q-3592"],

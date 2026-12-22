@@ -423,6 +423,8 @@ describe("takode notify self-resolution workflow", () => {
         "Build it",
         "--proceed-after",
         "45m",
+        "--replaces",
+        "3",
         "--port",
         String(port),
       ],
@@ -438,6 +440,7 @@ describe("takode notify self-resolution workflow", () => {
         { prompt: "Build the play judge?", suggestedAnswers: ["Build it", "Not yet"], defaultAnswer: "Build it" },
       ],
       proceedAfterMs: 45 * 60_000,
+      replaces: "3",
     });
     expect(result.stdout).toContain("The user has been inactive for 48m (last on desktop).");
     expect(result.stdout).toContain("Unanswered by 4:10 PM, Takode tells you to go ahead with the default");

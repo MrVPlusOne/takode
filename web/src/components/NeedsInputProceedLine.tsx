@@ -20,7 +20,8 @@ export function NeedsInputProceedLine({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const defaults = defaultAnswerLabels(notification);
-  if (notification.done || notification.proceedAt === undefined || defaults.length === 0) return null;
+  const carried = defaults.length === 0 && notification.proceededAt !== undefined;
+  if (notification.done || notification.proceedAt === undefined || (defaults.length === 0 && !carried)) return null;
 
   const hold = async () => {
     setBusy(true);
@@ -35,7 +36,8 @@ export function NeedsInputProceedLine({
     }
   };
 
-  const answers = defaults.join(", ");
+  // A replacement carries the earlier question's went-ahead state without a default of its own.
+  const answers = carried ? "the earlier question's default" : defaults.join(", ");
   const wentAhead = notification.proceededAt !== undefined;
   const held = notification.proceedHeldAt !== undefined;
   const text = held

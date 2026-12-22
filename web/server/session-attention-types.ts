@@ -112,6 +112,10 @@ export interface SessionNotification {
   proceededAt?: number;
   /** The quests whose work may not land while it stays open after going ahead (`worked-ahead.ts`). */
   guardedQuestIds?: string[];
+  /** The open question it replaced (`takode notify needs-input --replaces`), whose state it carries. */
+  replaces?: string;
+  /** The question that replaced it; it closed then. */
+  replacedBy?: string;
   timestamp: number;
   /** Assistant message ID for jump-to-message links (null if no message was anchored) */
   messageId: string | null;

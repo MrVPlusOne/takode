@@ -64,8 +64,7 @@ export function registerTakodeNotificationInboxRoutes(
     ) {
       return c.json(
         {
-          error:
-            "Work went ahead on this question's default, so it stays open until the user answers or replies in its thread. To make it easier, ask a shorter question beside it.",
+          error: `Work went ahead on this question's default, so it stays open until the user answers or replies in its thread. To make it easier, replace it with a shorter one: takode notify needs-input ... --replaces ${numericId}`,
         },
         409,
       );

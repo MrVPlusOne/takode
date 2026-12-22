@@ -17,6 +17,7 @@ describe("working-ahead chips", () => {
       agentSource: WORKING_AHEAD_SOURCE,
       content: proceedAheadMessage({
         question: "[Build the play judge next?](session:7:notification:3)",
+        questionId: "3",
         items: [{ prompt: "Build the play judge next?", defaultAnswer: "Build it" }],
         stillWaiting: [],
         guardedQuestIds: [],

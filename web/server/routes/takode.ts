@@ -40,6 +40,7 @@ import { registerTakodeBranchRoutes } from "./takode-branch-routes.js";
 import { batchItemOwner, mayDirectBatchItem } from "../batch-registry.js";
 import { BATCH_ITEM_NOTIFY_ERROR } from "../batch-item-instructions.js";
 import { defaultAnswerRefusal, isPersistentNotifyCategory, parseNotifyInput } from "./takode-notify-input.js";
+import { replaceableQuestionError, replaceQuestion } from "../bridge/replace-question.js";
 import {
   refreshGitInfoPublic as refreshGitInfoPublicController,
   setDiffBaseBranch as setDiffBaseBranchController,
@@ -1615,6 +1616,13 @@ export function createTakodeRoutes(ctx: RouteContext) {
 
     const session = wsBridge.getSession(id);
     if (!session) return c.json({ error: "Session not found" }, 404);
+    const replaces = normalizeNeedsInputNotificationId(body.replaces);
+    if (body.replaces !== undefined && (!replaces || category !== "needs-input")) {
+      return c.json({ error: "replaces must name one of this session's open questions (n-N)" }, 400);
+    }
+    const replaceError = replaces ? replaceableQuestionError(session, replaces) : null;
+    if (replaceError) return c.json({ error: replaceError }, 400);
+    const replaced = replaces ? session.notifications.find((entry) => entry.id === replaces) : undefined;
     const routedQuestId = threadRouteResult.route?.questId;
     const defaultRefusal = defaultAnswerRefusal(input, routedQuestId ? session.board.get(routedQuestId) : undefined);
     if (defaultRefusal) return c.json({ error: defaultRefusal }, 400);
@@ -1645,8 +1653,11 @@ export function createTakodeRoutes(ctx: RouteContext) {
       ...(threadRouteResult.route ? { threadRoute: threadRouteResult.route } : {}),
     });
     const created = session.notifications.find((entry) => entry.id === result.notificationId);
+    // The replacement takes the old card's place and state; work that went ahead keeps going, so it doesn't block.
+    if (replaced && created && !result.reused) replaceQuestion(session, replaced, created, notificationPersistDeps);
     if (category === "needs-input" && !result.reused && launcher.getSession(id)?.isOrchestrator === true) {
-      applyLeaderQuestionToBoard(session, result.notificationId, body.noCheckpoint !== true);
+      const blocking = body.noCheckpoint !== true && created?.proceededAt === undefined;
+      applyLeaderQuestionToBoard(session, result.notificationId, blocking);
     }
     return c.json({
       ok: true,

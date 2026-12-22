@@ -108,6 +108,7 @@ export class ProceedAhead {
     const text = proceedAheadMessage({
       question:
         sessionNum === null ? `"${summary}"` : formatNotificationMarkdownLink(sessionNum, notification.id, summary),
+      questionId: notification.id.replace(/^n-/, ""),
       items,
       stillWaiting,
       guardedQuestIds,
