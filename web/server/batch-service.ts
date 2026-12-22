@@ -267,6 +267,9 @@ async function findTranscript(launcher: CliLauncher, sessionId: string): Promise
     command = `ls -1d ${home}/sessions/*/*/*/*${id}*.jsonl 2>/dev/null | head -1`;
   } else if (info.backendType === "claude-sdk" || !info.backendType) {
     command = `ls -1d "$HOME"/.claude/projects/*/${id}.jsonl 2>/dev/null | head -1`;
+  } else if (info.backendType === "antigravity") {
+    // agy keeps each conversation under its id, the full log (with tool output) beside a shorter one.
+    command = `ls -1d "$HOME"/.gemini/antigravity-cli/brain/${id}/.system_generated/logs/transcript_full.jsonl 2>/dev/null | head -1`;
   } else {
     return undefined;
   }
