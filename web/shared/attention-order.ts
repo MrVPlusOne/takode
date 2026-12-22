@@ -115,6 +115,11 @@ export interface AttentionPlaceFacts {
   /** A Later until a time (`AttentionTriage.laterUntil`): past it, the place is back where it belongs. */
   laterUntil?: number;
   bringAt?: number;
+  /**
+   * When the label's `by` makes the place urgent, counted in hours the user is around (`urgentFrom`,
+   * computed by the server, which knows their usual away hours); absent, the plain clock window.
+   */
+  urgentAt?: number;
   /** A leader-marked urgent answer or a reminder that came due: urgent, whatever its label says. */
   pressing?: boolean;
   /** A quest or session waits on it. */
@@ -178,6 +183,7 @@ export function attentionPlaceFacts(place: {
     ...(seenAt !== undefined ? { seenAt } : {}),
     ...(triage?.notNowAt !== undefined ? { notNowAt: triage.notNowAt } : {}),
     ...(triage?.laterUntil !== undefined ? { laterUntil: triage.laterUntil } : {}),
+    ...(triage?.urgentAt !== undefined ? { urgentAt: triage.urgentAt } : {}),
     ...(triage?.bringAt !== undefined ? { bringAt: triage.bringAt } : {}),
     ...(kind === "urgent" || kind === "reminder" ? { pressing: true } : {}),
     ...(triage?.paused || (place.noAssistant && kind === "question") ? { paused: true } : {}),
@@ -229,6 +235,64 @@ const NOW_WINDOW_MS: Record<AttentionEffort, number> = {
 };
 /** A step that can only be done from a stated time on comes up this long before it. */
 export const FROM_LEAD_MS = 10 * 60_000;
+
+/**
+ * When the user is around, for counting a stated time's lead in hours they can act: the hours of the
+ * day they are usually away (in the local time of the machine computing it, `toHour` exclusive,
+ * wrapping past midnight) and a declared absence.
+ */
+export interface UserAvailability {
+  usualAway?: { fromHour: number; toHour: number } | null;
+  away?: { since: number; until: number } | null;
+}
+
+/** How far back the lead is counted at most; past it, the plain clock window applies. */
+const AVAILABILITY_SEARCH_MS = 7 * 24 * 3_600_000;
+
+/**
+ * From when `by` makes a place urgent: `NOW_WINDOW_MS` for its effort before it, counting only time
+ * the user is around (`availability`), so an errand due at 9 AM after a night away turns urgent the
+ * evening before rather than at 6 AM while they sleep. Without availability, the plain clock window.
+ */
+export function urgentFrom(
+  label: Pick<AttentionLabel, "by" | "effort">,
+  availability?: UserAvailability | null,
+): number | undefined {
+  if (label.by === undefined) return undefined;
+  let need = NOW_WINDOW_MS[label.effort];
+  const plain = label.by - need;
+  if (need <= 0 || (!availability?.usualAway && !availability?.away)) return plain;
+  // Walk back from `by` an hour (or the part of one) at a time, spending the lead on time around.
+  let end = label.by;
+  while (label.by - end < AVAILABILITY_SEARCH_MS) {
+    const hour = new Date(end - 1);
+    hour.setMinutes(0, 0, 0);
+    const start = hour.getTime();
+    if (!isUsualAwayHour(hour.getHours(), availability.usualAway)) {
+      for (const [from, to] of aroundParts(start, end, availability.away)) {
+        if (to - from >= need) return to - need;
+        need -= to - from;
+      }
+    }
+    end = start;
+  }
+  return plain;
+}
+
+/** The parts of `[start, end)` outside a declared absence, latest first. */
+function aroundParts(start: number, end: number, away: UserAvailability["away"]): Array<[number, number]> {
+  if (!away || away.until <= start || away.since >= end) return [[start, end]];
+  const parts: Array<[number, number]> = [];
+  if (away.until < end) parts.push([away.until, end]);
+  if (away.since > start) parts.push([start, away.since]);
+  return parts;
+}
+
+function isUsualAwayHour(hour: number, usualAway: UserAvailability["usualAway"]): boolean {
+  if (!usualAway) return false;
+  const { fromHour, toHour } = usualAway;
+  return fromHour < toHour ? hour >= fromHour && hour < toHour : hour >= fromHour || hour < toHour;
+}
 /** A stated time this far past is no longer a reason for urgency (the assistant is asked to relabel it). */
 const PASSED_GRACE_MS = 3_600_000;
 
@@ -290,7 +354,7 @@ function placeIn(facts: AttentionPlaceFacts, now: number): OrderedAttentionPlace
   // out of urgent and come back; a Later until a time the user chose wins over it (the menu says when
   // that time is past the deadline).
   const timedLater = putOff && facts.laterUntil !== undefined;
-  if ((facts.pressing && !putOff) || (label && isDueSoon(label, now) && !timedLater)) {
+  if ((facts.pressing && !putOff) || (label && isDueSoon(label, now, facts.urgentAt) && !timedLater)) {
     return at("urgent", label?.by ?? Number.MAX_SAFE_INTEGER, facts.since);
   }
   if (putOff) return at("later", -facts.notNowAt!);
@@ -319,9 +383,9 @@ function placeIn(facts: AttentionPlaceFacts, now: number): OrderedAttentionPlace
   return inTier("step");
 }
 
-function isDueSoon(label: AttentionLabel, now: number): boolean {
+function isDueSoon(label: AttentionLabel, now: number, urgentAt: number | undefined): boolean {
   if (label.by === undefined || isNotYetPossible(label, now)) return false;
-  return label.by >= now - PASSED_GRACE_MS && label.by - now <= NOW_WINDOW_MS[label.effort];
+  return label.by >= now - PASSED_GRACE_MS && now >= (urgentAt ?? urgentFrom(label)!);
 }
 
 /** The label says the step can only be done from a time that is still more than `FROM_LEAD_MS` away. */

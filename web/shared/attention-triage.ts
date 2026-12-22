@@ -80,6 +80,8 @@ export interface AttentionTriage {
   bringAt?: number;
   /** Projected: a quest on the leader's board waits on this question. */
   paused?: boolean;
+  /** Projected: when the label's `by` makes it urgent, counted in hours the user is around (`urgentFrom`). */
+  urgentAt?: number;
   /** Projected: agent work is running in the item's thread (Thread Waiting, or its quest on the board). */
   working?: boolean;
 }
@@ -115,6 +117,7 @@ function isAttentionTriage(value: unknown): value is AttentionTriage {
     (triage.notNowBeforeAt === undefined || isNonNegativeNumber(triage.notNowBeforeAt)) &&
     (triage.bringAt === undefined || isNonNegativeNumber(triage.bringAt)) &&
     (triage.paused === undefined || typeof triage.paused === "boolean") &&
+    (triage.urgentAt === undefined || isNonNegativeNumber(triage.urgentAt)) &&
     (triage.working === undefined || typeof triage.working === "boolean")
   );
 }

@@ -5,6 +5,7 @@
  * (`needs-input-proceed.ts`), and nudges for things stalled on the user (`attention-nudges.ts`).
  */
 
+import { setUserAvailability } from "./bridge/attention-triage.js";
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 import { normalizeNeedsInputReminderSettings } from "../shared/needs-input-reminder-settings.js";
 import {
@@ -83,6 +84,11 @@ export async function startUserAttentionServices(deps: {
   const userPresence = new UserPresence({ getLastUserMessageAt: lastUserMessageAt });
   await userPresence.load();
   const userStatusLine = () => describeUserStatus(userPresence.status(), Date.now());
+  // The attention order counts a stated time's lead in hours the user is usually around.
+  setUserAvailability(() => {
+    const { usualAway, away } = userPresence.status();
+    return usualAway || away ? { usualAway, away: away ? { since: away.since, until: away.until } : null } : null;
+  });
   const backfillTimer = userPresence.needsBackfill()
     ? setTimeout(() => {
         backfillPresence(userPresence, deps).catch((error) => console.error("[user-presence] Backfill failed:", error));

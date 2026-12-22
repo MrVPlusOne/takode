@@ -16,7 +16,7 @@ import { threadAddress } from "../../shared/topic-thread-key.js";
 import { isRootAgentHistoryMessage } from "../root-agent-feed-message.js";
 import type { BoardRow, SessionNotification } from "../session-types.js";
 import { isActualHumanUserMessage } from "../user-message-classification.js";
-import { FROM_LEAD_MS } from "../../shared/attention-order.js";
+import { FROM_LEAD_MS, urgentFrom, type UserAvailability } from "../../shared/attention-order.js";
 import { getUserVisibleSessionNotifications } from "./session-notification-controller.js";
 import { openYourMoveMarks, yourMoveKey } from "./your-move.js";
 
@@ -25,6 +25,13 @@ type SessionLike = any;
 interface TriageDeps {
   /** Also republishes the session's projections, where browsers read the labels. */
   persistSession: (session: SessionLike) => void;
+}
+
+let userAvailability: () => UserAvailability | null = () => null;
+
+/** Where the projection reads when the user is around (their usual away hours, a declared absence). */
+export function setUserAvailability(source: () => UserAvailability | null): void {
+  userAvailability = source;
 }
 
 /** Thread entries nothing touched for this long are dropped. */
@@ -294,6 +301,12 @@ function updateTriage(
  */
 export function projectedAttentionTriage(session: SessionLike): Record<string, AttentionTriage> {
   const items: Record<string, StoredTriage> = { ...session.state?.leaderTriage };
+  // A stated time's urgency counted in hours the user is around: only the server knows their habits.
+  const availability = userAvailability();
+  for (const [key, item] of Object.entries(items)) {
+    if (!availability || item.label?.by === undefined) continue;
+    items[key] = { ...item, urgentAt: urgentFrom(item.label, availability)! };
+  }
   const work = (key: string, thread: string | null) => {
     const paused = isQuestionTriageRef(key) && boardFacts(session, key).startsWith("pauses ");
     const working = !!thread && threadWorking(session, thread);

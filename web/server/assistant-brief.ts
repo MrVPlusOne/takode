@@ -252,7 +252,8 @@ colleague's reply. Set no Your move mark for such a step: mark the thread when t
 date and time (\`2026-12-18 17:00\`, the user's local time); never invent one.
 - \`by <time>\` (or just the time): the latest moment acting still helps: a meeting, a training cut,
   "before tonight's run". The item rises to the top only when putting it off would risk missing it
-  (an hour ahead for quick, three for an errand, six for think), so when the step needs lead time
+  (an hour ahead for quick, three for an errand, six for think, counted in hours they are usually
+  around, so a 9 AM errand comes up the evening before), so when the step needs lead time
   (someone else must act, a long drive), give the moment by which they must start.
 - \`from <time>\`, or \`from <time> by <time>\`: the step can only be done at or around that time,
   not now. Until shortly before then it waits in Everything else, so it doesn't sit on top for a day;

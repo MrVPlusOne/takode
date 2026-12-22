@@ -3,6 +3,7 @@ import {
   attentionPlaceFacts,
   FROM_LEAD_MS,
   JUDGING_MS,
+  urgentFrom,
   ORDER_SECTION_OF,
   orderAttentionPlaces,
   type AttentionPlaceFacts,
@@ -312,5 +313,39 @@ describe("attentionPlaceFacts", () => {
     });
     expect(orderAttentionPlaces([thread], NOW)[0]).toMatchObject({ lane: "step", label: { effort: "think" } });
     expect(orderAttentionPlaces([thread], NOW)[0]!.stale).toBeUndefined();
+  });
+});
+
+describe("urgentFrom", () => {
+  // Local times, so the test holds in any time zone: the hours are the machine's own.
+  const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
+  const nights = { usualAway: { fromHour: 3, toHour: 10 } };
+
+  // The lead (3 h for an errand) counts only hours the user is usually around: an errand due at 9 AM
+  // after a night away (3-10 AM) turns urgent at midnight, not at 6 AM while they sleep.
+  it("counts the lead in hours the user is usually around", () => {
+    const errand = { effort: "errand" as const, by: at(22, 9) };
+    expect(urgentFrom(errand)).toBe(at(22, 6));
+    expect(urgentFrom(errand, nights)).toBe(at(22, 0));
+    // A time well inside their day is unchanged.
+    expect(urgentFrom({ effort: "errand", by: at(22, 17) }, nights)).toBe(at(22, 14));
+    // A quick ask due at 10:30 AM: half an hour around that morning, the other half the night before.
+    expect(urgentFrom({ effort: "quick", by: at(22, 10, 30) }, nights)).toBe(at(22, 2, 30));
+  });
+
+  // A declared absence counts as away too.
+  it("skips a declared absence", () => {
+    const away = { since: at(22, 12), until: at(22, 16) };
+    expect(urgentFrom({ effort: "errand", by: at(22, 17) }, { away })).toBe(at(22, 10));
+    // With the night away as well: 4-5 PM, 10-11 AM, then 2-3 AM.
+    const longer = { since: at(22, 11), until: at(22, 16) };
+    expect(urgentFrom({ effort: "errand", by: at(22, 17) }, { ...nights, away: longer })).toBe(at(22, 2));
+  });
+
+  // The order uses the time the server computed, when it gave one.
+  it("makes a place urgent from the given time", () => {
+    const errand = question("errand", { label: label({ effort: "errand", by: at(22, 9) }), urgentAt: at(22, 0) });
+    expect(order([errand], at(21, 23, 59))).toEqual(["step:errand"]);
+    expect(order([errand], at(22, 0))).toEqual(["urgent:errand"]);
   });
 });

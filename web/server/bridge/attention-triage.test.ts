@@ -7,7 +7,9 @@ import {
   markAttentionItemsSeen,
   projectedAttentionTriage,
   putOffAttentionItem,
+  setUserAvailability,
 } from "./attention-triage.js";
+import { urgentFrom } from "../../shared/attention-order.js";
 
 // A leader session as the triage code reads it: its state, questions, unread results, marks and board.
 function leader() {
@@ -254,5 +256,30 @@ describe("attention triage", () => {
     expect(attentionLabelRequests(session, new Set(), 5_000).again).toEqual([
       expect.objectContaining({ ref: "n-2", why: "the work it waited on finished" }),
     ]);
+  });
+});
+
+describe("urgency in hours the user is around", () => {
+  // The projection carries when a stated time makes an item urgent, counted in the hours the user is
+  // usually around (only the server knows them); without that knowledge it carries nothing and the
+  // order uses the clock window.
+  it("projects urgentAt from the user's availability", () => {
+    const session = leader();
+    question(session, "n-1", "q-7");
+    const by = new Date(2026, 11, 22, 9).getTime();
+    labelAttentionItems(session, [{ ...line("n-1"), effort: "errand", by }], { through: 1_000, now: 2_000 }, deps());
+    expect(projectedAttentionTriage(session)["n-1"]).not.toHaveProperty("urgentAt");
+    const availability = { usualAway: { fromHour: 3, toHour: 10 } };
+    setUserAvailability(() => availability);
+    try {
+      expect(projectedAttentionTriage(session)["n-1"]?.urgentAt).toBe(
+        urgentFrom({ effort: "errand", by }, availability),
+      );
+      expect(projectedAttentionTriage(session)["n-1"]?.urgentAt).toBe(new Date(2026, 11, 22, 0).getTime());
+      // Never stored: it follows the user's habits as they change.
+      expect(session.state.leaderTriage["n-1"]).not.toHaveProperty("urgentAt");
+    } finally {
+      setUserAvailability(() => null);
+    }
   });
 });
