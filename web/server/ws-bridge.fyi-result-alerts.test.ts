@@ -216,6 +216,22 @@ describe("result sounds with the assistant order", () => {
     expect(alertsSent(browser)).toEqual([]);
   });
 
+  // Labelled as a step that can only be done from a later time: nothing to do now, so no sound.
+  it("keeps quiet a result labelled as only possible from a later time", async () => {
+    const { bridge, browser, leader, answer } = setup();
+    answer("q-1", "a1");
+    vi.advanceTimersByTime(30_000);
+    labelAttentionItems(
+      leader,
+      [{ ref: "q-1", effort: "errand", waits: "next", from: Date.now() + 20 * 3_600_000, step: "Keep it on" }],
+      { through: Date.now(), now: Date.now() },
+      { persistSession: () => bridge.persistSessionById("leader") },
+    );
+    vi.advanceTimersByTime(HOLD_MAX_MS);
+    await settle();
+    expect(alertsSent(browser)).toEqual([]);
+  });
+
   it("drops the sound of a result read before its label", async () => {
     const { bridge, browser, leader, answer, label } = setup();
 

@@ -2,8 +2,9 @@
  * A leader's Home list as the Playground shows it: the Threads list's rows in Home's look (the quest
  * number before the title, larger words, on wide screens the phase, worker and time), in the
  * assistant order's three sections (the first section's name sharing its line with Recent | By
- * topic), each row's reason pill and its Later button (in plain sight on a row the user opened and
- * left, on hover otherwise), at phone and desktop widths.
+ * topic), each row's reason pill (a step only possible later says "from <time>") and its Later
+ * button (in plain sight on a row the user opened and left, on hover otherwise), at phone and
+ * desktop widths.
  */
 import type { LeaderThreadTabsProjectionTab } from "../../../shared/leader-thread-tabs-projection.js";
 import { LEADER_PROFILE_PORTRAITS } from "../../../shared/leader-profile-portraits.js";
@@ -109,6 +110,13 @@ const ROWS: PreviewRow[] = [
     waiting: true,
     step: "Restart, then check on the iPhone that long transcripts no longer flicker",
     later: "hover",
+  },
+  {
+    row: row("q-3727", "Keep the laptop on for Tuesday's restart", { group: "idle" }, 60),
+    lane: "scheduled",
+    waiting: true,
+    step: "Leave the laptop open, plugged in and online",
+    reason: { text: "from Tue 8 PM", tone: "quiet" },
   },
   {
     row: row("q-3655", "Cluster quota report", { group: "idle" }, 300),

@@ -14,7 +14,8 @@ import type { AttentionEffort, AttentionLabel, AttentionTriage } from "./attenti
  *    user's place.
  * 2. **To read:** results with nothing to unblock, newest first; then a new result still waiting for
  *    its label (at most `JUDGING_MS`), so it is reachable but moves only once.
- * 3. **Everything else:** what the user put off (Later: until something new arrives there, or until a
+ * 3. **Everything else:** a step that can only be done from a stated time on (the label's `from`), until
+ *    shortly before then; what the user put off (Later: until something new arrives there, or until a
  *    time, when it goes back to its place), steps waiting on agent work still running
  *    (the assistant's `not-yet`), and FYI results; each row says which.
  *
@@ -22,7 +23,16 @@ import type { AttentionEffort, AttentionLabel, AttentionTriage } from "./attenti
  * three-model brainstorm: the old first split, "looked at or not", made New a gate the user had to
  * clear by opening every item, and pushed work paused on a decision below things nobody waited on).
  */
-export type AttentionLane = "urgent" | "blocked" | "step" | "read" | "arriving" | "later" | "waiting" | "fyi";
+export type AttentionLane =
+  | "urgent"
+  | "blocked"
+  | "step"
+  | "read"
+  | "arriving"
+  | "scheduled"
+  | "later"
+  | "waiting"
+  | "fyi";
 
 export const ATTENTION_LANES: readonly AttentionLane[] = [
   "urgent",
@@ -30,6 +40,7 @@ export const ATTENTION_LANES: readonly AttentionLane[] = [
   "step",
   "read",
   "arriving",
+  "scheduled",
   "later",
   "waiting",
   "fyi",
@@ -46,6 +57,7 @@ export const ORDER_SECTION_OF: Record<AttentionLane, OrderSection> = {
   step: "turn",
   read: "read",
   arriving: "read",
+  scheduled: "else",
   later: "else",
   waiting: "else",
   fyi: "else",
@@ -64,6 +76,7 @@ export const ATTENTION_LANE_TITLE: Record<AttentionLane, string> = {
   step: "Next step",
   read: "To read",
   arriving: "Sorting",
+  scheduled: "Not yet",
   later: "Later",
   waiting: "Waiting on agents",
   fyi: "FYI",
@@ -203,13 +216,19 @@ export interface AttentionListEntry {
   yourMove?: string;
 }
 
-/** How close a stated time must be to make the place urgent. */
+/**
+ * How close a stated time must be to make the place urgent: about as long as the step takes, with room
+ * to get to it, so putting it off now would risk missing the time. Until Dec 21 an errand or a read was
+ * urgent a whole day ahead, above work stopped on the user right now.
+ */
 const NOW_WINDOW_MS: Record<AttentionEffort, number> = {
-  quick: 3 * 3_600_000,
-  errand: 24 * 3_600_000,
-  think: 24 * 3_600_000,
-  fyi: 24 * 3_600_000,
+  quick: 3_600_000,
+  errand: 3 * 3_600_000,
+  think: 6 * 3_600_000,
+  fyi: 0,
 };
+/** A step that can only be done from a stated time on comes up this long before it. */
+export const FROM_LEAD_MS = 10 * 60_000;
 /** A stated time this far past is no longer a reason for urgency (the assistant is asked to relabel it). */
 const PASSED_GRACE_MS = 3_600_000;
 
@@ -275,6 +294,8 @@ function placeIn(facts: AttentionPlaceFacts, now: number): OrderedAttentionPlace
     return at("urgent", label?.by ?? Number.MAX_SAFE_INTEGER, facts.since);
   }
   if (putOff) return at("later", -facts.notNowAt!);
+  // A step that can only be done from a stated time on waits quietly until shortly before then.
+  if (label && isNotYetPossible(label, now)) return at("scheduled", label.from!);
   // The board pausing a quest on it overrules any label.
   if (facts.paused) return inTier("blocked");
   if (facts.result && !label && !facts.watched && !facts.unlabelled) {
@@ -299,7 +320,13 @@ function placeIn(facts: AttentionPlaceFacts, now: number): OrderedAttentionPlace
 }
 
 function isDueSoon(label: AttentionLabel, now: number): boolean {
-  return label.by !== undefined && label.by >= now - PASSED_GRACE_MS && label.by - now <= NOW_WINDOW_MS[label.effort];
+  if (label.by === undefined || isNotYetPossible(label, now)) return false;
+  return label.by >= now - PASSED_GRACE_MS && label.by - now <= NOW_WINDOW_MS[label.effort];
+}
+
+/** The label says the step can only be done from a time that is still more than `FROM_LEAD_MS` away. */
+export function isNotYetPossible(label: Pick<AttentionLabel, "from">, now: number): boolean {
+  return label.from !== undefined && now < label.from - FROM_LEAD_MS;
 }
 
 function comparePlaceTuples(a: readonly (number | string)[], b: readonly (number | string)[]): number {

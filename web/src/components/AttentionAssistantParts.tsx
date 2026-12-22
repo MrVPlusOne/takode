@@ -37,7 +37,8 @@ export interface AttentionReason {
 /**
  * The reason a row shows beside its step: a stated time or Urgent at the top, what is held up for
  * the blocked ("Paused", "Reply owed", "Blocking"), Sorting for a new item whose label is due, and
- * which kind of Everything else it is (a timed Later says until when). Ordinary next steps and
+ * which kind of Everything else it is (a timed Later says until when, a step that can only be done
+ * from a time says from when). Ordinary next steps and
  * results to read need none: their section says it.
  */
 export function attentionReason(place: AssistantPlace, now = Date.now()): AttentionReason | undefined {
@@ -52,6 +53,8 @@ export function attentionReason(place: AssistantPlace, now = Date.now()): Attent
       return { text: "Blocking", tone: "blocked" };
     case "arriving":
       return { text: "Sorting", tone: "quiet" };
+    case "scheduled":
+      return { text: label?.from ? `from ${formatBy(label.from, now)}` : "Not yet", tone: "quiet" };
     case "later":
       return { text: place.laterUntil ? `Until ${formatBy(place.laterUntil, now)}` : "Later", tone: "quiet" };
     case "waiting":
@@ -122,7 +125,9 @@ export function laterChoices(place: AssistantPlace | undefined, now = Date.now()
 function formatBy(at: number, now: number): string {
   const date = new Date(at);
   const sameDay = new Date(now).toDateString() === date.toDateString();
-  return sameDay
+  const text = sameDay
     ? date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
     : date.toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" });
+  // "Tue 8 PM", not "Tue 8:00 PM": the pill is small.
+  return text.replace(":00 ", " ");
 }

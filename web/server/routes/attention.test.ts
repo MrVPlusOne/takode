@@ -172,6 +172,29 @@ describe("attention routes", () => {
     ]);
   });
 
+  // A step only possible from a later time (`from`): the label keeps it, and the list puts the item
+  // in Everything else ("scheduled") until shortly before then.
+  it("keeps a label's from and lists the item as not yet possible", async () => {
+    const { app, send, leader } = await setup();
+    const from = Date.now() + 20 * 3_600_000;
+    const saved = await send("/assistant/triage", {
+      leader: "7",
+      lines: [
+        { ref: "q-8", effort: "errand", waits: "next", from, by: from + 45 * 60_000, step: "Keep the laptop on" },
+      ],
+    });
+    expect(await saved.json()).toMatchObject({ saved: ["q-8"] });
+    expect(leader.state.leaderTriage["q-8"].label).toMatchObject({ from, by: from + 45 * 60_000 });
+    const entries = (await (await app.request("/attention")).json()).entries;
+    expect(entries.find((entry: { ref: string }) => entry.ref === "q-8")).toMatchObject({ lane: "scheduled" });
+    // fyi never takes a time.
+    const fyi = await send("/assistant/triage", {
+      leader: "7",
+      lines: [{ ref: "q-8", effort: "fyi", waits: "none", from, step: "Note" }],
+    });
+    expect((await fyi.json()).skipped).toHaveLength(1);
+  });
+
   it("refuses malformed labels", async () => {
     const { send } = await setup();
     const response = await send("/assistant/triage", {

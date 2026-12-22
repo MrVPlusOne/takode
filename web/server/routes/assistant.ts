@@ -186,7 +186,7 @@ export function createAssistantRoutes(ctx: RouteContext, service: () => Assistan
 
   /**
    * Labels what a leader's questions and threads need from the user (`takode assistant triage`):
-   * `{ leader, lines: [{ ref, effort, waits, by?, step }] }`. Lines about an item that changed are
+   * `{ leader, lines: [{ ref, effort, waits, by?, from?, step }] }`. Lines about an item that changed are
    * skipped with the reason.
    */
   api.post("/assistant/triage", (c) =>
@@ -199,7 +199,7 @@ export function createAssistantRoutes(ctx: RouteContext, service: () => Assistan
       const lines = Array.isArray(body.lines) ? body.lines : null;
       if (!lines?.length || !lines.every(isTriageLine)) {
         throw new AssistantRouteError(
-          `Each line is <ref> | <${ATTENTION_EFFORTS.join("|")}> | <${ATTENTION_WAITS.join("|")}> | <by or -> | <step, ${ATTENTION_STEP_MAX_LENGTH} characters at most>.`,
+          `Each line is <ref> | <${ATTENTION_EFFORTS.join("|")}> | <${ATTENTION_WAITS.join("|")}> | <- | by-time | from <time> [by <time>]> | <step, ${ATTENTION_STEP_MAX_LENGTH} characters at most>.`,
         );
       }
       const deps = { persistSession: () => ctx.wsBridge.persistSessionById(leader.id) };

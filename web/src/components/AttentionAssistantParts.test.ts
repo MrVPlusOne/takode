@@ -34,7 +34,13 @@ describe("attentionReason", () => {
     // A new question whose label is due, and a timed Later with its time.
     expect(attentionReason(place("step", { sorting: true }), NOW)).toEqual({ text: "Sorting", tone: "quiet" });
     expect(attentionReason(place("later", { laterUntil: Date.parse("2026-12-21T17:00:00-08:00") }), NOW)?.text).toMatch(
-      /^Until \d/,
+      /^Until (\w{3} )?\d{1,2}(:\d{2})? (AM|PM)$/,
+    );
+    // A step only possible from a later time says from when, as "from Tue 8 PM" (no ":00"; the day
+    // and hour depend on the machine's time zone).
+    const from = Date.parse("2026-12-22T20:00:00-08:00");
+    expect(attentionReason(place("scheduled", { label: { ...label("next"), from } }), NOW)?.text).toMatch(
+      /^from [A-Z][a-z]{2} \d{1,2} (AM|PM)$/,
     );
     // Ordinary steps and results to read: their section says it.
     expect(attentionReason(place("step", { label: label("next") }), NOW)).toBeUndefined();

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   attentionPlaceFacts,
+  FROM_LEAD_MS,
   JUDGING_MS,
   ORDER_SECTION_OF,
   orderAttentionPlaces,
@@ -181,6 +182,47 @@ describe("orderAttentionPlaces", () => {
     expect(
       order([result("due", { ...fresh, label: label({ effort: "think", by: NOW + HOUR, at: NOW - HOUR }) })]),
     ).toEqual(["urgent:due"]);
+  });
+
+  // A stated time makes a place urgent only when putting it off now would risk missing it: about as
+  // long as the step takes. Until Dec 21 an errand was urgent a whole day ahead, so "keep the laptop
+  // on for Tuesday's restart" sat above a quest paused on the user all Monday evening.
+  it("makes a stated time urgent only as far ahead as the step takes", () => {
+    expect(
+      order([
+        question("errand-tomorrow", { label: label({ effort: "errand", by: NOW + 20 * HOUR }) }),
+        question("errand-soon", { label: label({ effort: "errand", by: NOW + 2 * HOUR }) }),
+        question("quick-later", { label: label({ by: NOW + 90 * 60_000 }) }),
+        question("think-tonight", { label: label({ effort: "think", by: NOW + 5 * HOUR }) }),
+        question("paused", { label: label({ waits: "agent" }), paused: true }),
+      ]),
+    ).toEqual([
+      "urgent:errand-soon",
+      "urgent:think-tonight",
+      "blocked:paused",
+      "step:quick-later",
+      "step:errand-tomorrow",
+    ]);
+  });
+
+  // A step that can only be done from a stated time on (the label's `from`) waits in Everything else,
+  // saying from when, until shortly before then; then its `by` decides as usual.
+  it("keeps a step that can only be done later out of Your turn until shortly before its time", () => {
+    const restart = question("restart", {
+      label: label({ effort: "errand", from: NOW + 23 * HOUR, by: NOW + 23 * HOUR + 45 * 60_000 }),
+    });
+    const ordered = orderAttentionPlaces(
+      [restart, question("paused", { label: label({ waits: "agent" }), paused: true })],
+      NOW,
+    );
+    expect(ordered.map((entry) => `${entry.lane}:${entry.key}`)).toEqual(["blocked:paused", "scheduled:restart"]);
+    expect(ORDER_SECTION_OF[ordered[1]!.lane]).toBe("else");
+    expect(order([restart], NOW + 23 * HOUR - FROM_LEAD_MS - 1)).toEqual(["scheduled:restart"]);
+    expect(order([restart], NOW + 23 * HOUR - FROM_LEAD_MS)).toEqual(["urgent:restart"]);
+    // Without a by, it comes up as an ordinary step.
+    expect(order([question("later-step", { label: label({ from: NOW + HOUR }) })], NOW + HOUR)).toEqual([
+      "step:later-step",
+    ]);
   });
 
   // The user's Restart Server case: a step that waits on agent work in progress sits in Waiting on

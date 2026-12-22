@@ -12,11 +12,12 @@ export const ATTENTION_HELP = `Usage: takode attention list [--leader <session>]
        takode attention later <ref> --why "<the user's words>" [--in <duration> | --at <time>] [--leader <session>]
 
 Everything waiting on the user, in the assistant order of their Needs attention
-list, read top to bottom. Your turn: urgent (a stated time close, an urgent
-answer, a reminder that came due), blocked (work paused on it, a person or agent
+list, read top to bottom. Your turn: urgent (a stated time close enough that
+putting it off risks missing it, an urgent answer, a reminder that came due), blocked (work paused on it, a person or agent
 waiting), then ordinary next steps. To read: results that unblock nothing, and
-new results still waiting for their label. Everything else: Later (put off with
-Not now), Waiting on agents (the next step waits on work still running) and FYI
+new results still waiting for their label. Everything else: Not yet (a step that
+can only be done from a stated time on, until shortly before then), Later (put
+off with Not now), Waiting on agents (the next step waits on work still running) and FYI
 (results that ask nothing). One line per place: what it is, where, the assistant's
 label and next step, how long it has waited, whether work is paused on it, and
 how often the user put it off.
@@ -118,7 +119,7 @@ function entryLine(entry: AttentionListEntry & { onlineWaitedMs?: number }, now:
   const what =
     entry.kind === "question" ? `question "${entry.title}"` : `${entry.kind} "${entry.title || entry.thread}"`;
   const label = entry.label
-    ? ` · ${entry.label.effort}, waits ${entry.label.waits}${entry.label.by ? `, by ${shortTime(entry.label.by)}` : ""}: ${entry.label.step}`
+    ? ` · ${entry.label.effort}, waits ${entry.label.waits}${entry.label.from ? `, from ${shortTime(entry.label.from)}` : ""}${entry.label.by ? `, by ${shortTime(entry.label.by)}` : ""}: ${entry.label.step}`
     : "";
   const extras = [
     `waiting ${waited(now - entry.since)}`,

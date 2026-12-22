@@ -30,8 +30,9 @@ For the assistant (items belong to one leader: --leader <N> names it):
                                                            <q-N|t-N> | <one plain line>
   takode assistant triage --leader <N> --file <path>|-     Label what waits on the user, one item per line:
                                                            <ref> | <quick|errand|think|fyi> |
-                                                           <person|agent|next|none|not-yet> | <by or -> | <step>
-                                                           (ref: a question's n-N, or q-N, t-N, main)
+                                                           <person|agent|next|none|not-yet> | <when> | <step>
+                                                           (ref: a question's n-N, or q-N, t-N, main;
+                                                           when: -, a by-time, from <time> [by <time>])
   takode assistant your-move --leader <N> <thread> "<note>"
                                                            The thread's newest result leaves the next step
                                                            to the user: mark it, with a few words on what
@@ -213,11 +214,13 @@ export function parseHomeLineInput(text: string): Array<{ key: string; text: str
   return lines;
 }
 
-const TRIAGE_FORMAT = `<ref> | <${ATTENTION_EFFORTS.join("|")}> | <${ATTENTION_WAITS.join("|")}> | <by or -> | <step>`;
+const TRIAGE_FORMAT = `<ref> | <${ATTENTION_EFFORTS.join("|")}> | <${ATTENTION_WAITS.join("|")}> | <when> | <step>`;
+const WHEN_FORMAT = "- , a time (by), from <time>, or from <time> by <time>";
 
 /**
- * `takode assistant triage` input, one item per line (blank lines and bullets allowed). `by` is a local
- * date and time (`2026-12-18 17:00`); a bare date means the end of that day.
+ * `takode assistant triage` input, one item per line (blank lines and bullets allowed). `<when>` is
+ * `-`, a by-time, `from <time>` or `from <time> by <time>`; a time is a local date and time
+ * (`2026-12-18 17:00`), and a bare date means the end of that day (for `from`, its start).
  */
 export function parseTriageInput(text: string): AttentionTriageLine[] {
   const lines: AttentionTriageLine[] = [];
@@ -233,24 +236,41 @@ export function parseTriageInput(text: string): AttentionTriageLine[] {
     if (!ATTENTION_EFFORTS.includes(effort as AttentionEffort)) fail(`Unknown effort "${effort}"`);
     if (!ATTENTION_WAITS.includes(waits as AttentionWaits)) fail(`Unknown waits "${waits}"`);
     if (step.length > ATTENTION_STEP_MAX_LENGTH) fail(`The step is over ${ATTENTION_STEP_MAX_LENGTH} characters`);
-    const at = by && by !== "-" ? parseTriageTime(by) : undefined;
-    if (at === null) fail(`Cannot read the time "${by}" (use 2026-12-18 17:00, or - for none)`);
+    const when = parseTriageWhen(by ?? "-");
+    if (!when) fail(`Cannot read the time "${by}" (use ${WHEN_FORMAT}; times like 2026-12-18 17:00)`);
     lines.push({
       ref: ref!,
       effort: effort as AttentionEffort,
       waits: waits as AttentionWaits,
       step,
-      ...(at !== undefined && at !== null ? { by: at } : {}),
+      ...(when!.by !== undefined ? { by: when!.by } : {}),
+      ...(when!.from !== undefined ? { from: when!.from } : {}),
     });
   }
   if (lines.length === 0) err(`No lines given. Each line is ${TRIAGE_FORMAT}.`);
   return lines;
 }
 
-/** A local date and time, or a bare date as the end of that day; null when unreadable. */
-function parseTriageTime(value: string): number | null {
+/** The `<when>` column: `-`, a by-time, `from <time>` or `from <time> by <time>`; null when unreadable. */
+function parseTriageWhen(value: string): { by?: number; from?: number } | null {
+  const text = value.trim();
+  if (text === "-" || text === "") return {};
+  if (!/^from\s/i.test(text)) {
+    const by = parseTriageTime(text.replace(/^by\s+/i, ""), "end");
+    return by === null ? null : { by };
+  }
+  const [fromText, byText] = text.replace(/^from\s+/i, "").split(/\s+by\s+/i);
+  const from = parseTriageTime(fromText!.trim(), "start");
+  const by = byText === undefined ? undefined : parseTriageTime(byText.trim(), "end");
+  if (from === null || by === null || (by !== undefined && by < from)) return null;
+  return { from, ...(by !== undefined ? { by } : {}) };
+}
+
+/** A local date and time, or a bare date as the start or end of that day; null when unreadable. */
+function parseTriageTime(value: string, bareDate: "start" | "end"): number | null {
   const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
-  const parsed = new Date(dateOnly ? `${value}T23:59` : value.replace(/^(\d{4}-\d{2}-\d{2}) /, "$1T")).getTime();
+  const time = bareDate === "start" ? "00:00" : "23:59";
+  const parsed = new Date(dateOnly ? `${value}T${time}` : value.replace(/^(\d{4}-\d{2}-\d{2}) /, "$1T")).getTime();
   return Number.isFinite(parsed) ? parsed : null;
 }
 

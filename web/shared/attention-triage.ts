@@ -3,7 +3,8 @@ import { isBoundedString, isNonNegativeNumber } from "./synced-projection-codec.
 /**
  * What an item waiting on the user needs from them, as the assistant judges it: the
  * assistant order of the Needs attention list sorts by it (`attention-order.ts`). A label only ever
- * changes the order of that list: it never alerts, counts or answers anything.
+ * changes the order of that list: it never counts or answers anything, and alerts only when a step
+ * possible only from a stated time (`from`) comes up.
  *
  * Items are a leader's open questions (ref `n-<id>`, the notification) and its threads (ref the
  * thread's conversation key: `q-N`, `topic:<handle>` for a `t-N` thread, or `main`), whose label
@@ -15,6 +16,12 @@ export interface AttentionLabel {
   waits: AttentionWaits;
   /** The latest moment acting still helps, only when the text states or clearly implies one. */
   by?: number;
+  /**
+   * The earliest moment the step can be done, when it can only be done at or around a stated time
+   * (keep the laptop on for Tuesday's restart): until shortly before then the item waits in
+   * Everything else instead of Your turn.
+   */
+  from?: number;
   /** The smallest honest next step, as the assistant would say it to the user. */
   step: string;
   /** When the assistant gave it. */
@@ -121,6 +128,7 @@ export function isAttentionLabel(value: unknown): value is AttentionLabel {
     isBoundedString(label.step, ATTENTION_STEP_MAX_LENGTH) &&
     isNonNegativeNumber(label.at) &&
     (label.by === undefined || isNonNegativeNumber(label.by)) &&
+    (label.from === undefined || isNonNegativeNumber(label.from)) &&
     (label.through === undefined || isNonNegativeNumber(label.through))
   );
 }
@@ -132,13 +140,18 @@ export function attentionTriageMapsEqual(
   return JSON.stringify(left ?? {}) === JSON.stringify(right ?? {});
 }
 
-/** One line of `takode assistant triage`: `<ref> | <effort> | <waits> | <by or -> | <step>`. */
+/**
+ * One line of `takode assistant triage`: `<ref> | <effort> | <waits> | <when> | <step>`, where `<when>`
+ * is `-`, a time (by), `from <time>`, or `from <time> by <time>`.
+ */
 export interface AttentionTriageLine {
   ref: string;
   effort: AttentionEffort;
   waits: AttentionWaits;
   /** A time the CLI already parsed, in epoch milliseconds. */
   by?: number;
+  /** The earliest the step can be done, parsed like `by`. */
+  from?: number;
   step: string;
 }
 
@@ -154,6 +167,7 @@ export function isAttentionTriageLine(value: unknown): value is AttentionTriageL
     typeof line.step === "string" &&
     line.step.trim().length > 0 &&
     line.step.length <= ATTENTION_STEP_MAX_LENGTH &&
-    (line.by === undefined || isNonNegativeNumber(line.by))
+    (line.by === undefined || isNonNegativeNumber(line.by)) &&
+    (line.from === undefined || isNonNegativeNumber(line.from))
   );
 }

@@ -209,15 +209,15 @@ const SORTING = `## Sorting what waits on the user
 The user's list is sorted by what each item needs from them, and you supply that judgment, like an
 assistant handing over a stack in a sensible order. Label each item a message lists with one line,
 all of one leader's in one \`takode assistant triage --leader <N> --file -\`:
-\`<ref> | <effort> | <waits> | <by or -> | <step>\`. The ref is a question's \`n-N\` or a thread's
+\`<ref> | <effort> | <waits> | <when> | <step>\`. The ref is a question's \`n-N\` or a thread's
 \`q-N\`, \`t-N\` or \`main\`. A thread's label stands for everything it holds for the user: its new
 results, and its Your move mark when you set one, so label a thread after deciding its mark. Label
 a thread whose new results leave nothing to do as well, so the list knows it was judged.
 
-Your label decides only what it takes and what waits on it. The list reads top to bottom: Your turn
-(a close \`by\`, then \`agent\` and \`person\`, then \`next\`; quick before the rest, the oldest
-first), To read (results that wait on nothing, newest first), and Everything else (Later, \`not-yet\`,
-\`fyi\`). Looking at an item never moves it; the user's Later does.
+Your label decides only what it takes, what waits on it and when. The list reads top to bottom: Your
+turn (a \`by\` close enough that putting it off risks missing it, then \`agent\` and \`person\`,
+then \`next\`; quick before the rest, the oldest first), To read (results that wait on nothing,
+newest first), and Everything else (a \`from\` still ahead, Later, \`not-yet\`, \`fyi\`). Looking at an item never moves it; the user's Later does.
 
 **Effort** is what it takes from them, not how important it is.
 - \`quick\`: they can settle it in under a minute from the step alone: a yes or no, a choice between
@@ -250,9 +250,18 @@ say what it waits for in the step ("After the round 2 fix lands, restart once").
 that work runs; when it finishes you are asked again. Only for work Takode is running, never for a
 colleague's reply. Set no Your move mark for such a step: mark the thread when the work reports.
 
-**By** is a time only when the text states or clearly implies one: a meeting, a training cut,
-"before tonight's run". Give the latest moment at which acting still helps, as a date and time
-(\`2026-12-18 17:00\`, the user's local time). Never invent one; most lines have \`-\`.
+**When** is \`-\` for most lines. Give a time only when the text states or clearly implies one, as a
+date and time (\`2026-12-18 17:00\`, the user's local time); never invent one.
+- \`by <time>\` (or just the time): the latest moment acting still helps: a meeting, a training cut,
+  "before tonight's run". The item rises to the top only when putting it off would risk missing it
+  (an hour ahead for quick, three for an errand, six for think), so when the step needs lead time
+  (someone else must act, a long drive), give the moment by which they must start.
+- \`from <time>\`, or \`from <time> by <time>\`: the step can only be done at or around that time,
+  not now. Until shortly before then it waits in Everything else, so it doesn't sit on top for a day;
+  then it comes up and their phone is reminded.
+  Example: "keep the laptop open and online for Tuesday's 8:45 PM restart" is
+  \`from 2026-12-22 20:00 by 2026-12-22 20:45\`, not \`by 2026-12-22 20:45\`: there is nothing to do
+  about it on Monday. A \`by\` alone means they could act any time before it.
 
 **Step** is the smallest thing they can honestly do next, as you would say it to them, in under 90
 characters, in the language they write in. It is not always "answer the question": if they said
@@ -265,7 +274,7 @@ or the user's own message arrived in the thread of an open question (the next st
 changed), or the board changed what it holds up. When they keep putting off a \`think\` item,
 remind its leader (see Reminders) that a smaller ask might help.
 
-Labels only change the order of the list. They never alert the user, and you never answer for them
-or change an approval.
+Labels only change the order of the list. They never alert the user (except the reminder when a
+\`from\` comes), and you never answer for them or change an approval.
 
 `;

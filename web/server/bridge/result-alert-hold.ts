@@ -8,7 +8,7 @@
  * A held thread is decided again whenever its leader session is saved (a label, a read, a change of
  * work all save it) and once HOLD_MAX_MS after it arrived:
  * - read meanwhile: nothing sounds;
- * - FYI by its label, or put off (Later): it stays quiet;
+ * - FYI by its label, put off (Later), or labelled as only possible from a later time: it stays quiet;
  * - not labelled while its thread works (in FYI, or kept in place by the thread's earlier label): it
  *   keeps waiting, and sounds once a label or the work's end places it outside FYI;
  * - anywhere else: it sounds once it has a label of its own (not the thread's earlier one), or at
@@ -119,7 +119,8 @@ function verdictFor(held: Hold): "ring" | "quiet" | "wait" {
   // sounds as it did before the assistant order. Its tab closed: it is not in the list at all.
   if (!place) return "ring";
   const judged = !!place.label && !place.labelStale;
-  if (place.lane === "later") return "quiet";
+  // Put off, or labelled as a step that can only be done from a later time: nothing to do now.
+  if (place.lane === "later" || (place.lane === "scheduled" && judged)) return "quiet";
   // Not judged while its thread still works: most likely an interim note, wherever the thread's
   // earlier label or a newer result puts it now. It waits for its label or the work's end.
   if (!judged && place.working) return "wait";

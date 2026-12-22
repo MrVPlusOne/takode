@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { attentionPlaceRefs, putOffForUser } from "./attention-later.js";
 import { wakeDueLaterItems } from "./bridge/attention-triage.js";
+import { FROM_LEAD_MS } from "../shared/attention-order.js";
 
 /**
  * A leader puts something off for the user (`takode attention later`): what a ref stands for, and a
@@ -75,6 +76,33 @@ describe("putOffForUser and wakeDueLaterItems", () => {
     expect(wakeDueLaterItems([session], 5_000, { persistSession: () => {}, scheduleNotification })).toBe(1);
     expect(scheduleNotification).not.toHaveBeenCalled();
     expect(session.state.leaderTriage["q-8"].laterUntil).toBeUndefined();
+  });
+
+  // A step only possible from a stated time (the label's `from`) comes up shortly before then, and the
+  // phone is told once; not for a label given after its time came, nor one the user put off since.
+  it("tells the phone once when a label's from comes", () => {
+    const session = leaderSession({}, [question("n-1", "q-7")]);
+    const from = 100 * 60_000;
+    session.state.leaderTriage = {
+      "n-1": { label: { effort: "errand", waits: "next", step: "Keep the laptop on", at: 1_000, from } },
+    };
+    const scheduleNotification = vi.fn();
+    const deps = { persistSession: () => {}, scheduleNotification };
+    expect(wakeDueLaterItems([session], from - FROM_LEAD_MS - 1, deps)).toBe(0);
+    expect(wakeDueLaterItems([session], from - FROM_LEAD_MS, deps)).toBe(1);
+    expect(scheduleNotification).toHaveBeenCalledWith("leader", "question", "Reminder: ask n-1", {
+      skipReadCheck: true,
+      threadKey: "q-7",
+      notificationId: "n-1",
+    });
+    expect(session.state.leaderTriage["n-1"].bringAt).toBeUndefined();
+    expect(wakeDueLaterItems([session], from + 60_000, deps)).toBe(0);
+    // Put off since its label: the user chose; no reminder.
+    session.state.leaderTriage["n-1"] = {
+      label: { effort: "errand", waits: "next", step: "x", at: 1_000, from: from * 2 },
+      notNowAt: 2_000,
+    };
+    expect(wakeDueLaterItems([session], from * 2, deps)).toBe(0);
   });
 
   it("does nothing where nothing waits", () => {

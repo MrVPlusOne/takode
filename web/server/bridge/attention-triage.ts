@@ -16,6 +16,7 @@ import { threadAddress } from "../../shared/topic-thread-key.js";
 import { isRootAgentHistoryMessage } from "../root-agent-feed-message.js";
 import type { BoardRow, SessionNotification } from "../session-types.js";
 import { isActualHumanUserMessage } from "../user-message-classification.js";
+import { FROM_LEAD_MS } from "../../shared/attention-order.js";
 import { getUserVisibleSessionNotifications } from "./session-notification-controller.js";
 import { openYourMoveMarks, yourMoveKey } from "./your-move.js";
 
@@ -72,7 +73,10 @@ export function labelAttentionItems(
       continue;
     }
     // FYI drops an item to the bottom: never for something the user owes an answer or a step.
-    if (line.effort === "fyi" && (question || openYourMoveMarks(session)[key] || line.by !== undefined)) {
+    if (
+      line.effort === "fyi" &&
+      (question || openYourMoveMarks(session)[key] || line.by !== undefined || line.from !== undefined)
+    ) {
       skipped.push({
         ref: line.ref,
         why: "fyi is only for results that ask nothing (not a question, a Your move or a stated time)",
@@ -85,6 +89,7 @@ export function labelAttentionItems(
       step: line.step,
       at: now,
       ...(line.by !== undefined ? { by: line.by } : {}),
+      ...(line.from !== undefined ? { from: line.from } : {}),
       ...(question ? {} : { through: Math.min(input.through, now) }),
     };
     items[key] = { ...items[key], label, board: boardFacts(session, key) };
@@ -154,7 +159,8 @@ export function bringAttentionItemToTop(session: SessionLike, ref: string, deps:
 
 /**
  * Items whose timed Later came due go back to their place in the list (brought back, as Bring back
- * does), and the phone is told, as for a snoozed question. Runs in the bridge's 30 s sweep; items
+ * does), and items whose label's `from` is close (a step only possible from then) come up from
+ * Everything else; either way the phone is told, as for a snoozed question. Runs in the bridge's 30 s sweep; items
  * that came due while the server was down wake on its first sweep.
  */
 export function wakeDueLaterItems(
@@ -174,11 +180,14 @@ export function wakeDueLaterItems(
   for (const session of sessions) {
     const items: Record<string, StoredTriage> | undefined = session.state?.leaderTriage;
     if (!items || deps.getLauncherSessionInfo?.(session.id)?.archived) continue;
-    const due = Object.keys(items).filter((key) => (items[key]!.laterUntil ?? Infinity) <= now);
+    const later = Object.keys(items).filter((key) => (items[key]!.laterUntil ?? Infinity) <= now);
+    const coming = Object.keys(items).filter((key) => !later.includes(key) && fromComesUp(items[key]!, now));
+    const due = [...later, ...coming];
     if (!due.length) continue;
     session.state.leaderTriage = {
       ...items,
-      ...Object.fromEntries(due.map((key) => [key, { ...omitLaterUntil(items[key]!), bringAt: now }])),
+      ...Object.fromEntries(later.map((key) => [key, { ...omitLaterUntil(items[key]!), bringAt: now }])),
+      ...Object.fromEntries(coming.map((key) => [key, { ...items[key]!, fromWoken: items[key]!.label!.from }])),
     };
     deps.persistSession(session);
     // One alert per thread, for what still waits: its question first, else the thread itself.
@@ -210,6 +219,17 @@ function threadWaits(session: SessionLike, thread: string): boolean {
     !!openYourMoveMarks(session)[thread] ||
     !!session.state?.threadMonitoring?.threads?.[thread]?.pending
   );
+}
+
+/**
+ * The label's `from` has come within `FROM_LEAD_MS` and hasn't brought the item up yet. Not for a
+ * label given once its time had already come, nor an item the user put off since it was labelled.
+ */
+function fromComesUp(item: StoredTriage, now: number): boolean {
+  const from = item.label?.from;
+  if (from === undefined || item.fromWoken === from || now < from - FROM_LEAD_MS) return false;
+  if (item.label!.at >= from - FROM_LEAD_MS) return false;
+  return (item.notNowAt ?? 0) <= item.label!.at;
 }
 
 function omitLaterUntil({ laterUntil: _until, ...rest }: StoredTriage): StoredTriage {
@@ -292,7 +312,7 @@ export function projectedAttentionTriage(session: SessionLike): Record<string, A
       .filter(([key]) => !isQuestionTriageRef(key) || openQuestion(session, key))
       .sort(([, left], [, right]) => touchedAt(right) - touchedAt(left))
       .slice(0, ATTENTION_TRIAGE_MAX_ITEMS)
-      .map(([key, { board: _board, ...triage }]) => [key, triage]),
+      .map(([key, { board: _board, fromWoken: _woken, ...triage }]) => [key, triage]),
   );
 }
 
@@ -373,7 +393,8 @@ export function attentionLabelRequests(
 }
 
 /** A triage entry as the server keeps it: with what the board said of the item when it was labelled. */
-type StoredTriage = AttentionTriage & { board?: string };
+/** `fromWoken`: the label's `from` whose time already brought the item up (and told the phone). */
+type StoredTriage = AttentionTriage & { board?: string; fromWoken?: number };
 
 /** What arrived in a question's thread: its newest result, and the user's newest message there. */
 interface ThreadNews {
