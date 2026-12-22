@@ -217,6 +217,8 @@ export interface Session {
   compactionMemoryCatalog?: import("./memory-catalog-prelude.js").CompactionMemoryCatalogState;
   /** Message history indices of user messages received during the current turn (for turn_end herd events) */
   userMessageIdsThisTurn: number[];
+  /** The turn, by its start, in which the model has begun its answer (see `message-progress.ts`). */
+  modelAnsweringTurn?: number | null;
   /** Synthetic quest-thread attachment reminders queued from leader assistant output for delivery after result. */
   questThreadRemindersThisTurn?: import("./quest-thread-reminder.js").QuestThreadReminderInjection[];
   /** Thread/quest route associated with the currently active turn, when known. */

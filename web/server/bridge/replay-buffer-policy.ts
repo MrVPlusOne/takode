@@ -59,10 +59,15 @@ export function isHistoryBackedEvent(msg: ReplayableBrowserIncomingMessage): boo
   );
 }
 
-/** Transient retry/wait presentation; reconnecting browsers get the current value from the session snapshot. */
-const TRANSIENT_SESSION_KEYS = new Set(["codex_stream_retry", "claude_network_wait", "claude_api_retry"]);
+/** Transient presentation of a running turn; reconnecting browsers get the current value from the session snapshot. */
+const TRANSIENT_SESSION_KEYS = new Set([
+  "codex_stream_retry",
+  "claude_network_wait",
+  "claude_api_retry",
+  "leader_message_progress",
+]);
 
-function isTransientRetryUpdate(update: object): boolean {
+function isTransientUpdate(update: object): boolean {
   const keys = Object.keys(update);
   return keys.length === 1 && TRANSIENT_SESSION_KEYS.has(keys[0]!);
 }
@@ -72,7 +77,7 @@ export function shouldBufferForReplayWithContext(
   context?: { isLeaderSession?: boolean },
 ): msg is ReplayableBrowserIncomingMessage {
   if (NON_REPLAYABLE_BROWSER_EVENT_TYPES.has(msg.type)) return false;
-  if (msg.type === "session_update" && isTransientRetryUpdate(msg.session)) return false;
+  if (msg.type === "session_update" && isTransientUpdate(msg.session)) return false;
   if (context?.isLeaderSession === true && isTopLevelTextStreamDelta(msg)) return false;
   return true;
 }

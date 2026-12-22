@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useNow } from "../hooks/useNow.js";
 import { api } from "../api.js";
 import { useStore } from "../store.js";
 import type { SessionActivityPreview } from "../../server/session-activity-preview.js";
@@ -271,15 +272,6 @@ function useSessionActivityPreview(sessionId: string, live: boolean): SessionAct
     };
   }, [live, sessionId]);
   return loaded?.sessionId === sessionId ? loaded.preview : null;
-}
-
-function useNow(intervalMs: number): number {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), intervalMs);
-    return () => clearInterval(timer);
-  }, [intervalMs]);
-  return now;
 }
 
 export function WaitingWorkerPreviewPanel({

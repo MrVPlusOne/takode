@@ -75,6 +75,7 @@ import {
 import { AssistantMessageMenu, UserMessageMenu } from "./MessageActionMenus.js";
 import { ReadAloudMessageContext, ReadAloudPlayer } from "./ReadAloudPlayer.js";
 import { MessageSentAtContext } from "./inline-local-images.js";
+import { MessageProgressPill } from "./MessageProgressPill.js";
 import { MessageTimeLabel, isValidMessageTimestamp } from "./MessageTimestamp.js";
 import { MessageTimeShownByWrapperContext } from "./message-time-labels.js";
 import { ContinuedInLinks } from "./QuestForkLinks.js";
@@ -1024,6 +1025,14 @@ function UserMessage({
       )}
       {/* Holds the menu's place so the bubble does not shift sideways when the message lands. */}
       {!readOnly && message.pendingState && <span aria-hidden="true" className="w-[22px] shrink-0" />}
+      {!readOnly && sessionId && !message.pendingState && (
+        <MessageProgressPill
+          sessionId={sessionId}
+          messageId={message.id}
+          sentAt={message.timestamp}
+          threadKey={currentThreadKey}
+        />
+      )}
       {lightboxSelection && (
         <Lightbox
           src={lightboxSelection.src}

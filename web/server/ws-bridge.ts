@@ -285,6 +285,7 @@ import {
   trackUserMessageForTurn as trackUserMessageForTurnLifecycle,
 } from "./bridge/generation-lifecycle.js";
 import { runWsBridgeStuckSessionWatchdogSweep } from "./bridge/stuck-session-watchdog-controller.js";
+import { updateMessageProgress } from "./bridge/message-progress.js";
 import { noteTurnProgress } from "./bridge/turn-stall-alerts.js";
 import { buildTurnToolSummary as buildTurnToolSummaryController } from "./bridge/turn-tool-summary.js";
 import {
@@ -1931,6 +1932,17 @@ export class WsBridge {
     noteTurnProgress(session, msg);
     if (!options?.skipGlobalActivity) maybeBroadcastGlobalSessionActivityUpdate(this, session, msg);
     broadcastToBrowsersController(session, msg, this.getBrowserTransportDeps(), options);
+    this.refreshMessageProgress(session, msg);
+  }
+
+  /** After `msg`, or after the user's message joined a turn, says what the leader is doing about it. */
+  refreshMessageProgress(session: Session, msg: BrowserIncomingMessage | null = null): void {
+    updateMessageProgress(session, msg, backendConnectedController(session), (progress) =>
+      this.broadcastToBrowsers(session, {
+        type: "session_update",
+        session: { leader_message_progress: progress },
+      }),
+    );
   }
 
   private refreshBrowserConversation(session: Session): void {

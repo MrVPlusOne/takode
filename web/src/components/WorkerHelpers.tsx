@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { useNow } from "../hooks/useNow.js";
 import { api } from "../api.js";
 import { formatQuestJourneyDuration } from "../../shared/quest-journey.js";
 import type { SessionHelper } from "../../shared/session-helpers.js";
@@ -113,15 +114,6 @@ function programLabel(helper: SessionHelper): string {
   if (helper.kind === "subagent") return "sub-agent";
   if (helper.kind === "command") return "command";
   return helper.program;
-}
-
-function useNow(intervalMs: number): number {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), intervalMs);
-    return () => clearInterval(timer);
-  }, [intervalMs]);
-  return now;
 }
 
 /**

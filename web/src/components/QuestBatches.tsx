@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
+import { useNow } from "../hooks/useNow.js";
 import { api } from "../api.js";
 import { type BatchItemView, type BatchView, itemWaitLabel } from "../../shared/batches.js";
 import { formatQuestJourneyDuration } from "../../shared/quest-journey.js";
@@ -198,14 +199,4 @@ function BatchIcon() {
       <rect x="7" y="7" width="4.5" height="4.5" rx="1" opacity="0.45" />
     </svg>
   );
-}
-
-function useNow(intervalMs: number): number {
-  const [now, setNow] = useState(Date.now);
-  const interval = useRef(intervalMs);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), interval.current);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
 }

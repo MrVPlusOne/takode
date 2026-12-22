@@ -1,3 +1,4 @@
+import type { MessageProgress } from "../shared/message-progress.js";
 import type { BackendReconnectProgress, CodexProviderRetryState } from "./codex-outbound-turn-types.js";
 
 /** Server-owned backend lifecycle and transient recovery presentation. */
@@ -34,6 +35,8 @@ export interface BackendSessionState {
    * restored from disk.
    */
   claude_api_retry?: { attempt: number; maxRetries: number | null; status: number | null } | null;
+  /** What a leader is doing about the user's messages it hasn't answered yet; never restored from disk. */
+  leader_message_progress?: MessageProgress[] | null;
   /**
    * Base64 image data in the Claude session's own context since its last
    * compaction; Takode compacts before a turn once it passes a budget

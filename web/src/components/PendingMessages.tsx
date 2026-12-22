@@ -8,6 +8,7 @@ import { MessageBubble, rendersAsUserBubble } from "./MessageBubble.js";
 import { isPeerLeaderMessage, useIsLeaderSession } from "./PeerLeaderMessage.js";
 import type { QuestLinkSurface } from "./quest-link-surface.js";
 import { buildMinuteBoundaryLabelMap, getFooterFeedBlockId, getPendingCodexFeedBlockId } from "./message-feed-utils.js";
+import { BubbleStatusPill } from "./BubbleStatusPill.js";
 import { MinuteBoundaryTimestamp } from "./MinuteBoundaryTimestamp.js";
 
 type PendingStatus = "sending" | "offline" | "queued" | "delivering" | "failed";
@@ -106,10 +107,7 @@ function pendingFadeClass(status: PendingStatus, ownBubble: boolean): string {
     : "[&_[data-testid=user-message-bubble]>*]:opacity-55";
 }
 
-/**
- * Sits across the message's lower edge: beside the menu slot for user bubbles,
- * under the icon for left-side event cards.
- */
+/** The pending message's state and actions. */
 function PendingStatusPill({ item, side }: { item: PendingInputItem; side: "left" | "right" }) {
   const failed = item.status === "failed";
   const label =
@@ -123,35 +121,24 @@ function PendingStatusPill({ item, side }: { item: PendingInputItem; side: "left
             ? "Delivering…"
             : item.error || "Not delivered";
   return (
-    <div
-      className={`absolute -bottom-2.5 z-20 flex max-w-[calc(100%-3rem)] text-[11px] leading-4 ${
-        side === "right" ? "right-[34px] justify-end" : "left-9"
-      }`}
-      data-testid="pending-input-status"
-    >
-      <span
-        className={`flex min-w-0 items-center gap-1.5 rounded-full border bg-cc-card px-2 py-0.5 shadow-sm ${
-          failed ? "border-cc-error/30 text-cc-error" : "border-cc-border text-cc-muted"
-        }`}
-      >
-        {failed ? <AlertIcon /> : <ClockIcon />}
-        <span className="truncate">{label}</span>
-        {item.onRetry && (
-          <StatusAction label="Retry" title="Try delivering this message again" onClick={item.onRetry} primary />
-        )}
-        {item.onCancel && (
-          <StatusAction
-            label={failed && item.cancelRestores ? "Edit" : "Cancel"}
-            title={
-              item.cancelRestores
-                ? "Cancel delivery and put this message back in the composer"
-                : "Cancel delivery of this message"
-            }
-            onClick={item.onCancel}
-          />
-        )}
-      </span>
-    </div>
+    <BubbleStatusPill testId="pending-input-status" side={side} failed={failed}>
+      {failed ? <AlertIcon /> : <ClockIcon />}
+      <span className="truncate">{label}</span>
+      {item.onRetry && (
+        <StatusAction label="Retry" title="Try delivering this message again" onClick={item.onRetry} primary />
+      )}
+      {item.onCancel && (
+        <StatusAction
+          label={failed && item.cancelRestores ? "Edit" : "Cancel"}
+          title={
+            item.cancelRestores
+              ? "Cancel delivery and put this message back in the composer"
+              : "Cancel delivery of this message"
+          }
+          onClick={item.onCancel}
+        />
+      )}
+    </BubbleStatusPill>
   );
 }
 

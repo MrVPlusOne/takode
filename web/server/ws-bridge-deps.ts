@@ -1565,17 +1565,22 @@ export function getBrowserRoutingDeps(host: any) {
       queuedInterruptSource?: InterruptSource | null,
       userMessageHistoryIndex?: number,
       activeTurnRoute?: import("./session-types.js").ActiveTurnRoute | null,
-    ) =>
-      markRunningFromUserDispatchLifecycle(
+    ) => {
+      const turnTarget = markRunningFromUserDispatchLifecycle(
         generationDeps,
         targetSession as Session,
         reason,
         queuedInterruptSource,
         userMessageHistoryIndex,
         activeTurnRoute,
-      ),
-    trackUserMessageForTurn: (targetSession: unknown, historyIndex: number, turnTarget: UserDispatchTurnTarget) =>
-      trackUserMessageForTurnLifecycle(targetSession as Session, historyIndex, turnTarget),
+      );
+      host.refreshMessageProgress(targetSession as Session);
+      return turnTarget;
+    },
+    trackUserMessageForTurn: (targetSession: unknown, historyIndex: number, turnTarget: UserDispatchTurnTarget) => {
+      trackUserMessageForTurnLifecycle(targetSession as Session, historyIndex, turnTarget);
+      host.refreshMessageProgress(targetSession as Session);
+    },
     setGenerating: (targetSession: unknown, generating: boolean, reason: string) =>
       setGeneratingLifecycle(generationDeps, targetSession as Session, generating, reason),
     broadcastStatusChange: (targetSession: unknown, status: "idle" | "running" | "compacting" | "reverting" | null) => {

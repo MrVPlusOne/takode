@@ -5,6 +5,8 @@ import { api } from "../api.js";
 import { useStore } from "../store.js";
 import type { ActiveTurnRoute, SdkSessionInfo, SessionState } from "../types.js";
 import { ActivityDot } from "./LoadingIndicators.js";
+import { messageProgressInViewKey } from "./MessageProgressPill.js";
+import { useInView } from "../utils/in-view.js";
 import { NotificationChip } from "./NotificationChip.js";
 import { useSecondaryFeed } from "./secondary-feed.js";
 import { RecentlyViewedChip } from "./RecentlyViewed.js";
@@ -88,7 +90,10 @@ export function ElapsedTimer({
     return () => clearInterval(interval);
   }, [streamingStartedAt, sessionStatus, streamingPausedDuration, streamingPauseStartedAt]);
 
-  const showTimer = sessionStatus === "running" && (elapsed > 0 || !!streamRetry || !!networkWait || !!apiRetry);
+  // "Active here" repeats the line under the message the leader is working on.
+  const saidUnderMessage = useInView(messageProgressInViewKey(sessionId, currentThreadKey));
+  const inTrouble = isStuck || !!streamingPauseStartedAt || !!streamRetry || !!networkWait || !!apiRetry;
+  const showTimer = sessionStatus === "running" && (inTrouble || (elapsed > 0 && !saidUnderMessage));
 
   useLayoutEffect(() => {
     if (!onVisibleHeightChange) return;
