@@ -268,8 +268,10 @@ function placeIn(facts: AttentionPlaceFacts, now: number): OrderedAttentionPlace
   const putOff = isPutOff(facts, now);
   // An urgent answer or a due reminder gets one turn on top: put off, it goes to Later like the rest.
   // A stated time keeps counting while a newer result waits for its label, so the row doesn't drop
-  // out of urgent and come back.
-  if ((facts.pressing && !putOff) || (label && isDueSoon(label, now))) {
+  // out of urgent and come back; a Later until a time the user chose wins over it (the menu says when
+  // that time is past the deadline).
+  const timedLater = putOff && facts.laterUntil !== undefined;
+  if ((facts.pressing && !putOff) || (label && isDueSoon(label, now) && !timedLater)) {
     return at("urgent", label?.by ?? Number.MAX_SAFE_INTEGER, facts.since);
   }
   if (putOff) return at("later", -facts.notNowAt!);

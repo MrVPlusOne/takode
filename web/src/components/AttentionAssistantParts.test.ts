@@ -74,4 +74,13 @@ describe("laterChoices", () => {
     expect(laterChoices({ lane: "step", since: NOW }, NOW)).toEqual([]);
     vi.unstubAllGlobals();
   });
+
+  // A chosen time keeps the item out of Urgent even past its deadline, so those times say so.
+  it("says which preset times are past the item's deadline", () => {
+    const label = { effort: "think" as const, waits: "next" as const, step: "Decide", at: NOW, by: NOW + 60 * 60_000 };
+    const [, remind] = laterChoices(place("urgent", { label }), NOW);
+    const labels = remind!.children!.map((child) => child.label);
+    expect(labels[0]).not.toContain("after its deadline");
+    expect(labels.at(-1)).toContain("after its deadline");
+  });
 });

@@ -166,6 +166,14 @@ describe("orderAttentionPlaces", () => {
     expect(order([timed], NOW + HOUR)).toEqual(["step:timed"]);
   });
 
+  // The user chose the time: a due-soon deadline doesn't pull the place back into Urgent before it
+  // (Not now without a time still does, as above).
+  it("keeps a timed Later over a deadline coming close", () => {
+    const due = question("due", { label: label({ by: NOW + HOUR }), notNowAt: NOW - HOUR, laterUntil: NOW + 3 * HOUR });
+    expect(order([due])).toEqual(["later:due"]);
+    expect(order([due], NOW + 3 * HOUR)).toEqual(["step:due"]);
+  });
+
   // A stated time keeps the place urgent while a newer result waits for its label, so the row
   // doesn't drop out of urgent and come back once relabelled.
   it("keeps a thread urgent by its earlier label's time while a newer result is judged", () => {

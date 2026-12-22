@@ -81,12 +81,16 @@ async function putOffForUser(base: string, args: string[]): Promise<void> {
     ...(typeof flags.leader === "string" ? { leader: flags.leader } : {}),
     ...(typeof flags.in === "string" ? { in: flags.in } : {}),
     ...(typeof flags.at === "string" ? { at: flags.at } : {}),
-  })) as { until?: number; untilText?: string };
+  })) as { until?: number; untilText?: string; deadlineText?: string };
   console.log(
     result.until
       ? `${ref} is in Later until ${result.untilText ?? shortTime(result.until)}, then back in its place.`
       : `${ref} is in Later until something new arrives there.`,
   );
+  if (result.deadlineText)
+    console.log(
+      `That is after its deadline (${result.deadlineText}); it stays out of Urgent until then. Tell the user.`,
+    );
 }
 
 /** The places under their section and lane headings ("Your turn · Blocked:"), one line each. */

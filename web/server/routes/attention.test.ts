@@ -255,6 +255,18 @@ describe("attention routes", () => {
     expect((await send("/attention/later", { ref: "q-8" })).status).toBe(400);
   });
 
+  // A chosen time past the item's deadline keeps it out of Urgent until then, so the leader hears so
+  // and can tell the user.
+  it("names the deadline when a Later goes past it", async () => {
+    const { send, leader } = await setup();
+    const by = Date.now() + 3_600_000;
+    leader.state.leaderTriage = { "q-8": { label: { effort: "think", waits: "next", step: "Decide", at: 1, by } } };
+    const late = await (await send("/attention/later", { ref: "q-8", why: "tomorrow", in: "3h" })).json();
+    expect(late).toMatchObject({ deadline: by, deadlineText: expect.any(String) });
+    const early = await (await send("/attention/later", { ref: "q-8", why: "soon", in: "30m" })).json();
+    expect(early).not.toHaveProperty("deadline");
+  });
+
   // A thread goes whole: the question that holds its place and the answer behind it, so the thread
   // doesn't stay in the list once the question is put off (the leader posted an answer, then asked).
   it("puts a whole thread off: its question and its unread answer", async () => {

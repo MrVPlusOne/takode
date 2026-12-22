@@ -92,7 +92,8 @@ export function placeMenuItems(place: AssistantPlace | undefined): ContextMenuIt
 
 /**
  * A row's Later button: the ways to put it off. Until something new arrives (Not now), or Remind me
- * later at a time, when it goes back to its place and the phone is told. None outside leaders.
+ * later at a time, when it goes back to its place and the phone is told; a time past the item's
+ * deadline says so, since the chosen time keeps it out of Urgent. None outside leaders.
  */
 export function laterChoices(place: AssistantPlace | undefined, now = Date.now()): ContextMenuItem[] {
   const ref = place?.ref;
@@ -106,10 +107,14 @@ export function laterChoices(place: AssistantPlace | undefined, now = Date.now()
     {
       label: "Remind me later",
       onClick: () => {},
-      children: itemRemindPresets(new Date(now)).map((preset) => ({
-        label: preset.label,
-        onClick: () => putOff(now + preset.durationMs),
-      })),
+      children: itemRemindPresets(new Date(now)).map((preset) => {
+        const by = place?.label?.by;
+        const late = by !== undefined && now + preset.durationMs > by;
+        return {
+          label: late ? `${preset.label} (after its deadline, ${formatBy(by, now)})` : preset.label,
+          onClick: () => putOff(now + preset.durationMs),
+        };
+      }),
     },
   ];
 }

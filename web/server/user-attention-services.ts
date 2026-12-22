@@ -2,8 +2,7 @@
  * Server services about the user's attention, started together at server start: phone alerts for
  * overdue to-dos, follow-up reminders for questions left waiting, whether the user is around
  * (`user-presence.ts`), going ahead on questions with a default answer when nobody answers
- * (`needs-input-proceed.ts`), and nudges for things stalled on the user (`attention-nudges.ts`), which
- * the assistant passes on to their leaders as reminders.
+ * (`needs-input-proceed.ts`), and nudges for things stalled on the user (`attention-nudges.ts`).
  */
 
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
@@ -23,7 +22,6 @@ import { ProceedAhead, repliedSince } from "./needs-input-proceed.js";
 import { questsGuardedBy } from "./bridge/worked-ahead.js";
 import type { PushoverNotifier } from "./pushover.js";
 import { getQuest } from "./quest-store.js";
-import { getAssistantService } from "./routes/assistant.js";
 import { attentionListSessions } from "./routes/attention.js";
 import * as sessionNames from "./session-names.js";
 import type { SessionStore } from "./session-store.js";
@@ -137,13 +135,9 @@ export async function startUserAttentionServices(deps: {
       wsBridge.getSession(entry.sessionId)?.notifications.find((n) => n.id === entry.ref)?.proceedHeldAt !== undefined,
     userActedSince: (entry, since) => userActedInThread(wsBridge.getSession(entry.sessionId), entry, since, launcher),
     presence: userPresence,
-    // A leader's items go to the assistant, which reminds the leader; a session asking on its own
-    // (or a leader while the assistant is paused or not running) is asked itself.
-    deliver: (sessionId, items) => {
-      const leader = launcher.getSession(sessionId)?.isOrchestrator === true;
-      if (leader && getAssistantService()?.stalledOnUser(sessionId, items)) return;
-      stalledToSession(sessionId, items);
-    },
+    // Straight to the session, the leader included: a nudge handed to the assistant was counted before
+    // any leader had it, and lost on a restart.
+    deliver: stalledToSession,
   });
   attentionNudges.start();
 

@@ -8,10 +8,15 @@ import { AttentionNudges } from "./attention-nudges.js";
 const T0 = 1_800_000_000_000;
 const HOUR = 3_600_000;
 let dir: string | null = null;
+/** Every instance a test made: their saves finish before the directory is removed. */
+let made: AttentionNudges[] = [];
 
 afterEach(async () => {
-  if (dir) await rm(dir, { recursive: true, force: true });
+  await Promise.all(made.map((nudges) => nudges.flush()));
+  made = [];
+  const removing = dir;
   dir = null;
+  if (removing) await rm(removing, { recursive: true, force: true });
 });
 
 function entry(overrides: Partial<AttentionListEntry> = {}): AttentionListEntry {
@@ -42,8 +47,8 @@ async function setup(
   dir ??= await mkdtemp(join(tmpdir(), "attention-nudges-"));
   const clock = { now: T0 + 4 * 24 * HOUR };
   const deliver = vi.fn();
-  const makeNudges = () =>
-    new AttentionNudges({
+  const makeNudges = () => {
+    const nudges = new AttentionNudges({
       listEntries: () => entries,
       ...(options.held ? { isHeld: options.held } : {}),
       ...(options.acted ? { userActedSince: options.acted } : {}),
@@ -61,6 +66,9 @@ async function setup(
       filePath: join(dir!, "nudges.json"),
       now: () => clock.now,
     });
+    made.push(nudges);
+    return nudges;
+  };
   return { clock, deliver, makeNudges };
 }
 
@@ -151,6 +159,21 @@ describe("AttentionNudges", () => {
     ];
     const { makeNudges } = await setup(entries, { onlineMs: 5 * HOUR });
     expect(makeNudges().stalledEntries()).toEqual([]);
+  });
+
+  // A question that pauses a quest stalls that work whatever else runs in its thread (a 5-day-old
+  // card that paused its quest was never nudged because the thread was also working), while Later and
+  // Wait for me still leave it alone.
+  it("nudges a question that pauses work even while its thread is working", async () => {
+    const pausing = entry({ lane: "blocked", paused: true, working: true });
+    const later = entry({ ref: "n-4", thread: "q-13", paused: true, working: true, laterUntil: T0 + 30 * 24 * HOUR });
+    const held = entry({ ref: "n-5", thread: "q-14", lane: "blocked", paused: true, working: true });
+    const { makeNudges } = await setup([pausing, later, held], { onlineMs: 5 * HOUR, held: (e) => e.ref === "n-5" });
+    expect(
+      makeNudges()
+        .stalledEntries()
+        .map(({ entry }) => entry.ref),
+    ).toEqual(["n-3"]);
   });
 
   // While the user is active, nudges wait for a quiet moment.

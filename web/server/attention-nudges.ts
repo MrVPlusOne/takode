@@ -1,9 +1,9 @@
 /**
  * Nudges for things stalled on the user: a question or a result the user must act on that sat through
  * hours of the user's online time, or that they put off with Not now twice, is probably hard to pick
- * up rather than unseen. Takode then hands it to whoever acts on it (the `deliver` dependency): a
- * leader's items go to the assistant, which reminds that leader; a session asking on its own is asked
- * to make it easier to move on, with safe steps only (`stalledAttentionMessage`).
+ * up rather than unseen. Takode then asks the session it waits in, the leader or a session asking on
+ * its own, to make it easier to move on, with safe steps only (`stalledAttentionMessage`). It goes
+ * to that session directly, so a nudge counts only once the session has it.
  *
  * Checked every five minutes, and only while the user is not active, so what the leader prepares is
  * ready when they come back. Nudges are counted per thread, so a leader replacing the question does not
@@ -192,11 +192,12 @@ export class AttentionNudges {
 
 /**
  * A question for the user, or a result whose next step is theirs, in the list's Your turn section: not
- * something to read, put in Later, waiting on agents or for information, and no agent works on it now.
+ * something to read, put in Later, waiting on agents or for information, and no agent works on it now,
+ * unless it pauses a quest or session: then it stalls that work whatever else runs in its thread.
  */
 function isUsersMove(entry: AttentionListEntry, now: number): boolean {
   if (entry.kind !== "question" && entry.kind !== "your-move") return false;
-  if (ORDER_SECTION_OF[entry.lane] !== "turn" || entry.working) return false;
+  if (ORDER_SECTION_OF[entry.lane] !== "turn" || (entry.working && !entry.paused)) return false;
   if (entry.laterUntil !== undefined && entry.laterUntil > now) return false;
   return entry.label?.waits !== "not-yet";
 }

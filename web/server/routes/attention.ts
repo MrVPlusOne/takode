@@ -144,15 +144,17 @@ export function registerAttentionRoutes(api: Hono, ctx: RouteContext) {
         ...(until !== undefined ? { until } : {}),
       });
     }
-    // The time in the server's time zone, the user's, as the leader will tell them.
-    const untilText =
-      until !== undefined
-        ? new Date(until).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" })
-        : undefined;
+    // Times in the server's time zone, the user's, as the leader will tell them.
+    const timeText = (at: number) =>
+      new Date(at).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" });
+    // The chosen time keeps it out of Urgent even past its deadline, so the leader says so.
+    const deadline = triage.label?.by;
+    const pastDeadline = until !== undefined && deadline !== undefined && until > deadline;
     return c.json({
       ok: true,
       notNowCount: triage.notNowCount ?? 1,
-      ...(until !== undefined ? { until, untilText } : {}),
+      ...(until !== undefined ? { until, untilText: timeText(until) } : {}),
+      ...(pastDeadline ? { deadline, deadlineText: timeText(deadline) } : {}),
     });
   });
 
