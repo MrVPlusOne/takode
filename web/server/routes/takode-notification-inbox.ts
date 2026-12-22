@@ -1,7 +1,10 @@
 import { getAssistantService } from "./assistant.js";
 import { normalizeThreadTarget } from "../../shared/thread-routing.js";
 import type { Context, Hono } from "hono";
-import { holdNotificationProceed as holdNotificationProceedController } from "../bridge/session-notification-controller.js";
+import {
+  holdNotificationProceed as holdNotificationProceedController,
+  markQuestionSeen,
+} from "../bridge/session-notification-controller.js";
 import { questWorkerOf } from "../bridge/worked-ahead.js";
 import { repliedSince } from "../needs-input-proceed.js";
 import { WORKING_AHEAD_SOURCE, waitForUserMessage } from "../../shared/working-ahead.js";
@@ -133,6 +136,16 @@ export function registerTakodeNotificationInboxRoutes(
       changed: wasMuted !== muted,
       notification,
     });
+  });
+
+  /** The user's browser showed them a question for a moment, so the phone need not ring for it. */
+  api.post("/sessions/:id/notifications/:notifId/seen", (c) => {
+    const id = resolveId(c.req.param("id"));
+    const session = id ? wsBridge.getSession(id) : undefined;
+    if (!session) return c.json({ error: "Session not found" }, 404);
+    return markQuestionSeen(session, c.req.param("notifId"), notificationPersistDeps)
+      ? c.json({ ok: true })
+      : c.json({ error: "No such open question" }, 404);
   });
 
   /** Wait for me: the asker of a question with a default answer waits for the user instead of going ahead. */

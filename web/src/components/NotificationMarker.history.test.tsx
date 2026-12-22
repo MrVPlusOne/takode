@@ -141,7 +141,7 @@ describe("Completed needs-input cards", () => {
     // Expanding history and reopening the notification are distinct controls.
     update({ ...notification, done: true });
     render(card());
-    fireEvent.click(screen.getByRole("button", { name: "Mark unhandled" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reopen" }));
     expect(api.markNotificationDone).toHaveBeenCalledWith(SESSION, "n-1", false);
     expect(screen.queryByTestId("notification-answer-actions")).not.toBeInTheDocument();
     update(notification);

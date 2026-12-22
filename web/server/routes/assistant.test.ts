@@ -124,6 +124,22 @@ describe("assistant routes", () => {
     expect(leader.state.leaderYourTurn).toBeUndefined();
   });
 
+  // An ask made only in an answer's text: the leader is told to ask it, unless a question there already
+  // does (or the user settled it, as for a mark), so the assistant can't nag about what is handled.
+  it("tells a leader of an ask only in its text, but not when a question already asks it", async () => {
+    const { post, leader, service } = await setup();
+    const answer = { id: "n-3", category: "review", timestamp: 1, messageId: "m-1", threadKey: "q-1", done: true };
+    leader.notifications = [answer] as never;
+    const unasked = { leader: "7", thread: "q-1", ask: "Publish it?" };
+    expect(await post("/assistant/unasked", unasked)).toEqual({ status: 200, body: { told: true } });
+    expect((await post("/assistant/unasked", unasked)).body).toEqual({ told: false });
+    expect(service.rideAlongNotes().take("leader")).toContain("Publish it?");
+
+    const question = { ...answer, id: "n-4", category: "needs-input", messageId: null, done: false };
+    leader.notifications = [answer, question] as never;
+    expect((await post("/assistant/unasked", unasked)).status).toBe(400);
+  });
+
   it("names a thread by its address, but keeps a name the user gave it", async () => {
     const { post, threads } = await setup();
     const thread = threads.startThread({ space: "Acme", name: "The sidebar is slow to", leaderId: "leader" });

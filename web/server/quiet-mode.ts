@@ -6,7 +6,7 @@
  * `maySound` is the one question every alert asks before it makes a sound, for computers and phones
  * alike: the bridge drops the sound it would send browsers (`attention_alert`), and the phone alerts
  * (`pushover.ts`) wait. A phone cannot be told to show an alert silently, so what still needs the user
- * comes as one alert when quiet mode ends, unless they are in Takode then. Nothing else changes:
+ * comes as one alert when quiet mode ends, or once they leave Takode if they are in it then. Nothing else changes:
  * results and questions arrive, count and show as usual.
  *
  * Kept in `~/.companion/quiet-mode.json`, so a restart during the night stays quiet.

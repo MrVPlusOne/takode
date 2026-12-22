@@ -1,5 +1,5 @@
 import { Hono, type Context } from "hono";
-import { setYourTurn, YourTurnError } from "../bridge/your-turn.js";
+import { setYourTurn, unsettledResult, yourTurnKey, YourTurnError } from "../bridge/your-turn.js";
 import { labelArrivedAt, labelAttentionItems } from "../bridge/attention-triage.js";
 import { recordLabelLatency } from "../assistant-label-latency.js";
 import {
@@ -195,6 +195,28 @@ export function createAssistantRoutes(ctx: RouteContext, service: () => Assistan
       } catch (error) {
         if (error instanceof YourTurnError) throw new AssistantRouteError(error.message);
         throw error;
+      }
+    }),
+  );
+
+  /**
+   * A thread's newest result asks the user for one reply only in its text: `{ leader, thread, ask }`.
+   * Its leader is told soon to ask it as a question. Refused, as a mark is, when the user already
+   * settled it or a question there asks it.
+   */
+  api.post("/assistant/unasked", (c) =>
+    run(c, async (svc) => {
+      const body = await c.req.json().catch(() => ({}));
+      const leader = await leaderOf(c, body);
+      const key = typeof body.thread === "string" ? yourTurnKey(body.thread) : null;
+      if (!key) throw new AssistantRouteError("Name the thread.");
+      if (typeof body.ask !== "string") throw new AssistantRouteError("Say what it asks.");
+      try {
+        const result = unsettledResult(leader, key);
+        const resultId = result?.messageId ?? String(result?.timestamp ?? "");
+        return { told: svc.remindUnasked(leader.id, { thread: threadAddress(key), ask: body.ask, resultId }) };
+      } catch (error) {
+        throw new AssistantRouteError(error instanceof Error ? error.message : String(error));
       }
     }),
   );

@@ -1,7 +1,7 @@
 /**
  * What the user does with an item of the assistant order, on every device: `ref` is a question's
- * notification ID or the item's thread. None of it reads, answers or uncounts anything, and nothing
- * alerts later.
+ * notification ID or the item's thread. None of it reads or answers anything; a question in
+ * Later is quiet until it comes back (`server/bridge/question-later.ts`).
  */
 
 /**

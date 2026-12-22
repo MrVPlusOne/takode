@@ -212,7 +212,7 @@ describe("needs-input answer drafts", () => {
     act(() => handleMessage(SESSION_ID, notificationUpdate(true, 2)));
     expect(useStore.getState().needsInputDrafts.get(SESSION_ID)).toBeUndefined();
 
-    // Reopening (Mark unhandled) starts from an empty card rather than the stale draft.
+    // Reopening (Reopen) starts from an empty card rather than the stale draft.
     act(() => handleMessage(SESSION_ID, notificationUpdate(false, 3)));
     expect(answerFields().map((field) => field.value)).toEqual(["", ""]);
   });

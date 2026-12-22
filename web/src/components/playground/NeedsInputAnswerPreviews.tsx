@@ -1,10 +1,13 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useStore } from "../../store.js";
 import { ADDITIONAL_COMMENTS_KEY } from "../../utils/notification-questions.js";
+import { AttentionLaterControl, type AskStanding } from "../AttentionLaterControl.js";
 import { NotificationMarker } from "../NotificationMarker.js";
+import { SECONDARY_BUTTON_CLASS } from "../RemindLaterChoices.js";
 import {
   NEEDS_INPUT_ANSWER_TEXTAREA_CLASS,
   NEEDS_INPUT_CARD_CLASS,
+  NEEDS_INPUT_QUIET_CARD_CLASS,
   NEEDS_INPUT_SEND_BUTTON_CLASS,
   NeedsInputRecordingStatus,
   NeedsInputSendButton,
@@ -124,6 +127,37 @@ export function PlaygroundNeedsInputReplyPendingPreview() {
       <div className="mt-2 flex justify-end">
         <NeedsInputSendButton label="Reply" pending disabled={false} onClick={() => undefined} />
       </div>
+    </div>
+  );
+}
+
+/**
+ * Later on a question's card, with the assistant order on: one button that opens the ways to put it
+ * off, then a card already in Later, which is quiet (no amber) until it comes back.
+ */
+export function PlaygroundNeedsInputLaterPreview() {
+  const [until] = useState(() => Date.now() + 3 * 3_600_000);
+  const row = (title: string, quiet: boolean, standing: AskStanding) => (
+    <div className={`rounded-lg p-3 ${quiet ? NEEDS_INPUT_QUIET_CARD_CLASS : NEEDS_INPUT_CARD_CLASS}`}>
+      <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs font-medium">
+        <span className={`min-w-0 flex-1 truncate ${quiet ? "text-cc-muted" : "text-cc-attention"}`}>{title}</span>
+        <AttentionLaterControl
+          leaderId="playground-later"
+          askRef="n-later"
+          arrivedAt={0}
+          variant="card"
+          standingOverride={standing}
+        />
+        <button type="button" className={SECONDARY_BUTTON_CLASS}>
+          Dismiss
+        </button>
+      </div>
+    </div>
+  );
+  return (
+    <div className="mt-2 space-y-2">
+      {row("Publish the release notes?", false, { inLater: false, lookedAt: true })}
+      {row("Pick a name for the export", true, { inLater: true, lookedAt: true, triage: { laterUntil: until } })}
     </div>
   );
 }

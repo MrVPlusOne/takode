@@ -572,6 +572,21 @@ describe("assistant service", () => {
     expect(service.remind("leader", ["next day"])).toBe(true);
   });
 
+  // An ask left in an answer's text shows the user no question anywhere, so its leader hears within a
+  // minute, outside the few reminders a day, once per result, taking along notes already waiting.
+  it("tells a leader soon, and once, of an ask only in a result's text", async () => {
+    const { service, notices } = await setup();
+    for (const line of ["one", "two", "three"]) service.remind("leader", [line]);
+    const unasked = { thread: "q-9", ask: "Publish it?", resultId: "m-1" };
+    expect(service.remindUnasked("leader", unasked)).toBe(true);
+    expect(service.remindUnasked("leader", unasked)).toBe(false);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(notices).toHaveLength(1);
+    expect(notices[0]!.text).toContain("three");
+    expect(notices[0]!.text).toContain("q-9 asks the user something only in its text: Publish it?");
+    expect(service.remindUnasked("leader", { ...unasked, resultId: "m-2" })).toBe(true);
+  });
+
   it("restarts the running assistant for new settings: now when idle, at its turn end when busy", async () => {
     const { service, relaunched, busy, stopped } = await setup();
     await service.restart();

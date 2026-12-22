@@ -14,6 +14,7 @@ import {
 import { leaderMessageThreadKey } from "../../shared/leader-thread-response-routing.js";
 import { threadAddress } from "../../shared/topic-thread-key.js";
 import { isRootAgentHistoryMessage } from "../root-agent-feed-message.js";
+import type { PhoneAlertOptions } from "../phone-alert-status.js";
 import type { BoardRow, SessionNotification } from "../session-types.js";
 import { isActualHumanUserMessage } from "../user-message-classification.js";
 import { FROM_LEAD_MS, urgentFrom, type UserAvailability } from "../../shared/attention-order.js";
@@ -124,7 +125,7 @@ export function labelAttentionItems(
 /**
  * Not now: the item goes to Later until something new arrives in it or the user brings it back, or
  * with `until`, until then (`wakeDueLaterItems` brings it back to its place and tells the phone). It
- * stays unread, unanswered and counted. `by`: a leader did it for the user, with the user's words.
+ * stays unread and unanswered; a question there is quiet meanwhile (`question-later.ts`). `by`: a leader did it for the user, with the user's words.
  * Returns the item's triage, or null for a ref that names nothing.
  */
 export function putOffAttentionItem(
@@ -191,7 +192,7 @@ export function wakeDueLaterItems(
       sessionId: string,
       category: "question" | "completed",
       detail: string,
-      options?: { skipReadCheck?: boolean; notificationId?: string; threadKey?: string },
+      options?: PhoneAlertOptions,
     ) => void;
   },
 ): number {
@@ -223,7 +224,13 @@ export function wakeDueLaterItems(
         session.id,
         question ? "question" : "completed",
         `Reminder: ${question?.summary || threadAddress(thread)}`,
-        { skipReadCheck: true, threadKey: thread, ...(question ? { notificationId: question.id } : {}) },
+        {
+          // The user picked Later's time, so it rings then; a label's `from` is the assistant's reading.
+          ...(later.includes(key) ? { alarm: true } : {}),
+          skipReadCheck: true,
+          threadKey: thread,
+          ...(question ? { notificationId: question.id } : {}),
+        },
       );
     }
     woken += due.length;

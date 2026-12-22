@@ -975,6 +975,24 @@ describe("Takode notification inbox and answers", () => {
     expect(toWorker?.[1]).toContain('"Use B"');
   });
 
+  // The browser reports a question the user saw, so their phone doesn't ring for it after they leave.
+  it("stops a question's phone ring once the user has seen it", async () => {
+    setupTakodeSessions();
+    const question = {
+      id: "n-7",
+      category: "needs-input",
+      timestamp: 1000,
+      messageId: null,
+      done: false,
+      ringDue: true,
+    };
+    bridge._sessions["orch-1"].notifications = [question];
+    const seen = await app.request("/api/sessions/orch-1/notifications/n-7/seen", { method: "POST" });
+    expect(seen.status).toBe(200);
+    expect(question).not.toHaveProperty("ringDue");
+    expect((await app.request("/api/sessions/orch-1/notifications/n-9/seen", { method: "POST" })).status).toBe(404);
+  });
+
   it("refuses an asker resolving a question that went ahead until the user replied in its thread", async () => {
     // Resolving would lift the landing guard on work done ahead; only the user's reply settles it.
     setupTakodeSessions();

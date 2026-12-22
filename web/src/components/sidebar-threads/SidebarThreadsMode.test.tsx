@@ -1095,6 +1095,22 @@ describe("SidebarThreadsMode as the one attention list", () => {
     expect(queue.open).toHaveBeenCalledWith(queue.items[1]);
   });
 
+  // One way to put a question off, as on its card: Later replaces both its snooze and Not now.
+  it("offers a question's row one Later in the assistant order", () => {
+    const item = question("n-1", "takode", "q-1", 5);
+    queue.items = [item];
+    const place = { lane: "blocked", since: 5, ref: { sessionId: "takode", ref: "n-1" } } as AssistantPlace;
+    queue.assistant = { queue: [item], places: new Map([[attentionPlaceKey(item), place]]) };
+    renderList();
+    const row = screen.getAllByTestId("threads-mode-row").find((entry) => entry.dataset.threadKey === "q-1")!;
+    fireEvent.contextMenu(row, { clientX: 20, clientY: 30 });
+    expect(screen.queryByRole("button", { name: /Remind me later|Not now/ })).toBeNull();
+    const menu = document.querySelector("[data-context-menu]") as HTMLElement;
+    fireEvent.click(within(menu).getByRole("button", { name: /^Later/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Until something new arrives" }));
+    expect(putOffAttentionItem).toHaveBeenCalledWith("takode", "n-1", undefined);
+  });
+
   it("starts a waiting row's menu with the actions of what waits there, each item's own when there are two", () => {
     queue.items = [question("n-1", "takode", "q-1", 5)];
     const { unmount } = renderList();

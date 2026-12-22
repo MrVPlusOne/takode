@@ -27,6 +27,7 @@ import { MarkdownContent } from "./MarkdownContent.js";
 import {
   NEEDS_INPUT_ACTION_ROW_CLASS,
   NEEDS_INPUT_CARD_CLASS,
+  NEEDS_INPUT_QUIET_CARD_CLASS,
   NeedsInputAnswerField,
   NeedsInputSendButton,
   NeedsInputSuggestedAnswers,
@@ -40,7 +41,9 @@ import { usePendingReplyComments } from "./NeedsInputIncludeComments.js";
 import { NeedsInputResponseHistory } from "./NeedsInputResponseHistory.js";
 import { NeedsInputProceedLine } from "./NeedsInputProceedLine.js";
 import { NeedsInputSnoozeControl } from "./NeedsInputSnoozeControl.js";
-import { AttentionLaterControl, useAskLook } from "./AttentionLaterControl.js";
+import { isQuietQuestion } from "../../shared/quiet-question.js";
+import { AttentionLaterControl, useAskLook, useAskStanding } from "./AttentionLaterControl.js";
+import { useQuestionSeen } from "../hooks/use-question-seen.js";
 import { questionInViewKey, useReportQuestionInView } from "../utils/question-in-view.js";
 
 const EMPTY_MESSAGES: ChatMessage[] = [];
@@ -132,13 +135,7 @@ export function NotificationMarker({
   useEffect(() => {
     if (isDone && hasDraft) clearAnswers();
   }, [clearAnswers, hasDraft, isDone]);
-  const toggleLabel = isReview
-    ? isDone
-      ? "Mark as not reviewed"
-      : "Mark as reviewed"
-    : isDone
-      ? "Mark unhandled"
-      : "Mark handled";
+  const toggleLabel = isReview ? (isDone ? "Mark as not reviewed" : "Mark as reviewed") : isDone ? "Reopen" : "Dismiss";
 
   const toggleDone = useCallback(
     (e: MouseEvent) => {
@@ -275,19 +272,24 @@ export function NotificationMarker({
     />
   );
   const openQuestion = isAction && !!sessionId && !!notif && !isDone;
-  // In the assistant order: Not now beside Remind me later, and the card's look (see AttentionLaterControl).
   const proceedLine =
     isAction && sessionId && notif ? <NeedsInputProceedLine sessionId={sessionId} notification={notif} /> : null;
-  const snoozeControl =
-    isAction && sessionId && notif ? (
-      <>
-        <NeedsInputSnoozeControl sessionId={sessionId} notification={notif} />
-        {openQuestion && notif.snoozedUntil === undefined && (
-          <AttentionLaterControl leaderId={sessionId} askRef={notif.id} arrivedAt={notif.timestamp} variant="card" />
-        )}
-      </>
-    ) : null;
+  // One way to put a question off: Later in the assistant order, Remind me later without it.
+  const inAssistantOrder = useAskStanding(sessionId, notif?.id, notif?.timestamp ?? 0) !== null;
+  const laterControl =
+    !isAction || !sessionId || !notif ? null : inAssistantOrder && notif.snoozedUntil === undefined ? (
+      openQuestion && (
+        <AttentionLaterControl leaderId={sessionId} askRef={notif.id} arrivedAt={notif.timestamp} variant="card" />
+      )
+    ) : (
+      <NeedsInputSnoozeControl sessionId={sessionId} notification={notif} />
+    );
   const cardRef = useRef<HTMLDivElement>(null);
+  useQuestionSeen(cardRef, {
+    sessionId,
+    notificationId: notif?.id,
+    due: openQuestion && notif?.ringDue === true,
+  });
   useAskLook(cardRef, { leaderId: sessionId, askRef: notif?.id, active: openQuestion, skip: hasDraft });
   useReportQuestionInView(
     cardRef,
@@ -320,7 +322,10 @@ export function NotificationMarker({
         isDone
           ? `border border-cc-border bg-cc-hover/30 text-cc-muted ${isAction ? "" : "opacity-60"}`
           : isAction
-            ? `${NEEDS_INPUT_CARD_CLASS} text-cc-attention`
+            ? // Muted, snoozed or in Later, it asks for nothing until it comes back, here too.
+              notif && isQuietQuestion(notif)
+              ? `${NEEDS_INPUT_QUIET_CARD_CLASS} text-cc-fg/75`
+              : `${NEEDS_INPUT_CARD_CLASS} text-cc-attention`
             : isReview
               ? "border border-emerald-500/20 bg-emerald-500/5 text-cc-muted"
               : "border border-cc-border/60 bg-cc-hover/20 text-cc-muted"
@@ -465,7 +470,7 @@ export function NotificationMarker({
                 <div className={`${NEEDS_INPUT_ACTION_ROW_CLASS} pt-0.5`} data-testid="notification-answer-footer">
                   {proceedLine}
                   {replyOptions}
-                  {snoozeControl}
+                  {laterControl}
                   {replyButton}
                   <NeedsInputSendButton
                     label="Reply"
@@ -482,7 +487,7 @@ export function NotificationMarker({
             <div className={NEEDS_INPUT_ACTION_ROW_CLASS}>
               {proceedLine}
               {replyOptions}
-              {snoozeControl}
+              {laterControl}
               {replyButton}
               <NeedsInputSendButton
                 label="Reply"

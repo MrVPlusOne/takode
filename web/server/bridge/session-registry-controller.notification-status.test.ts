@@ -490,19 +490,19 @@ describe("session notification status metadata", () => {
     );
   });
 
-  it("tags explicit needs-input Pushover schedules with their notification id and thread", () => {
+  // A question's ring waits for the user to leave Takode (`question-rings.ts`), so it is marked due
+  // instead of scheduled; a review is scheduled at once, and the scheduler holds it.
+  it("marks a question's phone ring due, and schedules a review with its thread", () => {
     const session = makeSession();
     const deps = makeDeps();
 
     notifyUser(session, "needs-input", "Approve deploy", deps);
     notifyUser(session, "review", "Quest done", deps, { threadRoute: { threadKey: "q-7", questId: "q-7" } });
 
-    // The thread lets a tapped phone alert open the exact tab; Main is named, not left implicit.
-    expect(deps.scheduleNotification).toHaveBeenCalledWith("s1", "question", "Approve deploy", {
-      skipReadCheck: true,
-      notificationId: "n-1",
-      threadKey: "main",
-    });
+    expect(session.notifications[0]).toMatchObject({ id: "n-1", ringDue: true });
+    expect(session.notifications[1].ringDue).toBeUndefined();
+    expect(deps.scheduleNotification).toHaveBeenCalledTimes(1);
+    // The thread lets a tapped phone alert open the exact tab.
     expect(deps.scheduleNotification).toHaveBeenCalledWith("s1", "completed", "Quest done", {
       skipReadCheck: true,
       threadKey: "q-7",
@@ -906,13 +906,6 @@ describe("session notification status metadata", () => {
       questId: "q-968",
       messageId: session.messageHistory[1].id,
     });
-    // The phone alert links to the same anchor, so tapping it scrolls to the question.
-    expect(deps.scheduleNotification).toHaveBeenCalledWith(
-      "s1",
-      "question",
-      "Need q-968 input",
-      expect.objectContaining({ notificationId: "n-1", threadKey: "q-968", messageId: session.messageHistory[1].id }),
-    );
     expect(deps.broadcastToBrowsers).toHaveBeenCalledWith(
       session,
       expect.objectContaining({

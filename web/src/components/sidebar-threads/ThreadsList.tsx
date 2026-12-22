@@ -28,7 +28,7 @@ import { ALL_THREADS_KEY, MAIN_THREAD_KEY, normalizeThreadKey } from "../../util
 import { yourTurnMenuItems } from "../../utils/your-turn.js";
 import { countMeanings, RING_MEANING, rowMeaningItems } from "./RowMeanings.js";
 import { StepKindIcon, stepKindOf, type StepKind } from "./StepKind.js";
-import { laterChoices } from "../AttentionAssistantParts.js";
+import { laterChoices, laterMenuItem } from "../AttentionAssistantParts.js";
 import { askText, attentionReason, attentionStateName, type AttentionReason } from "../../utils/attention-state.js";
 import { ClockIcon } from "../RemindLaterChoices.js";
 import { ContextMenu, type ContextMenuItem } from "../ContextMenu.js";
@@ -550,7 +550,16 @@ export function rowMenuItems(entry: ThreadListEntry<ThreadRow>, open: () => void
     unread: row.counts.unread > 0,
     open,
   });
-  // An item's own Remind me later (a question's snooze) takes the thread's place.
+  // A question is put off one way, the same as on its card: Later, until news or a time.
+  const later = threadQuestion(entry) && place?.lane !== "later" ? laterMenuItem(place) : undefined;
+  if (later) {
+    const other = (action: ContextMenuItem) => action.label !== "Remind me later" && action.label !== "Not now";
+    const own = actions.map((action) =>
+      action.children ? { ...action, children: action.children.filter(other) } : action,
+    );
+    return [...own.filter(other), later, ...threadItems.filter(other)];
+  }
+  // An item's own Remind me later takes the thread's place.
   const itemRemind = actions.some((action) => action.label === "Remind me later");
   return [...actions, ...threadItems.filter((action) => !(itemRemind && action.label === "Remind me later"))];
 }

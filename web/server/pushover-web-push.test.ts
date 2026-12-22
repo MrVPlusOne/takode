@@ -43,9 +43,9 @@ describe("PushoverNotifier with Web Push", () => {
     });
     afterEach(() => setQuietMode(null));
 
-    const end = async (userHere = false) => {
+    const end = async () => {
       quiet = false;
-      notifier.releaseHeld({ userHere });
+      notifier.releaseHeld();
       await vi.advanceTimersByTimeAsync(0);
     };
 
@@ -61,13 +61,13 @@ describe("PushoverNotifier with Web Push", () => {
       await end();
       expect(webPush.alerts).toEqual([
         expect.objectContaining({
-          title: "While it was quiet: 1 question, 1 update",
+          title: "Waiting for you: 1 question, 1 update",
           body: "My Server — Training leader, Takode",
         }),
       ]);
     });
 
-    it("sends a single one as itself, and none when the user is in Takode or dealt with it", async () => {
+    it("sends a single one as itself, none that is dealt with, and one the user may see in Takode after they leave", async () => {
       makeNotifier();
       ask("a", "n-1");
       await vi.advanceTimersByTimeAsync(60_000);
@@ -79,12 +79,17 @@ describe("PushoverNotifier with Web Push", () => {
       quiet = true;
       ask("b", "n-2");
       await vi.advanceTimersByTimeAsync(60_000);
-      await end(true);
+      const left = Date.now() + 5 * 60_000;
+      notifier.mayRingAt = (now) => Math.max(now, left);
+      await end();
+      expect(webPush.alerts).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      expect(webPush.alerts).toHaveLength(2);
       quiet = true;
       ask("c", "n-3", () => false);
       await vi.advanceTimersByTimeAsync(60_000);
       await end();
-      expect(webPush.alerts).toHaveLength(1);
+      expect(webPush.alerts).toHaveLength(2);
     });
 
     it("leaves an alert that is not due yet when it ends to its own time", async () => {
@@ -358,5 +363,58 @@ describe("PushoverNotifier with Web Push", () => {
     expect(body.get("message")).toBe("A, B");
     expect(body.get("url")).toBe("https://takode.example/#/attention");
     expect(body.get("html")).toBe("0");
+  });
+
+  // While the user is in Takode every alert waits; one settled meanwhile never fires. A reminder at a
+  // time they chose (`alarm`) keeps its time.
+  it("holds an alert until the phone may ring, but not a reminder the user set", async () => {
+    makeNotifier();
+    let left = Date.now() + 10 * 60_000;
+    notifier.mayRingAt = (now) => Math.max(now, left);
+    notifier.scheduleNotification("sess-1", "permission", "Bash: ls", "req-1");
+    notifier.scheduleNotification("sess-2", "permission", "Bash: rm", "req-2");
+    notifier.scheduleNotification("sess-3", "question", "Reminder: ship it?", undefined, {
+      notificationId: "n-1",
+      alarm: true,
+    });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(webPush.alerts.map((alert) => alert.subjects)).toEqual([
+      [{ kind: "question", sessionId: "sess-3", notificationId: "n-1" }],
+    ]);
+    notifier.cancelPermission("sess-2", "req-2");
+    // Still in Takode when the first wait ends: it waits again.
+    left += 5 * 60_000;
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(webPush.alerts).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(webPush.alerts.slice(1).map((alert) => alert.subjects)).toEqual([
+      [{ kind: "permission", sessionId: "sess-1", requestId: "req-1" }],
+    ]);
+  });
+
+  it("sends one question with its text and link, and several as one alert", async () => {
+    makeNotifier();
+    const first = {
+      sessionId: "sess-1",
+      notificationId: "n-1",
+      summary: "Ship it?",
+      threadKey: "q-1",
+      messageId: "m-1",
+    };
+    await notifier.sendQuestions([first]);
+    await notifier.sendQuestions([first, { sessionId: "sess-2", notificationId: "n-2", summary: "Which name?" }]);
+    expect(webPush.alerts).toEqual([
+      expect.objectContaining({
+        title: "Takode needs input",
+        body: "My Server — Refactor auth\nShip it?",
+        url: "/#/session/sess-1/msg/m-1?thread=q-1",
+      }),
+      expect.objectContaining({
+        title: "2 questions waiting for you",
+        body: "Ship it?, Which name?",
+        url: "/#/attention",
+      }),
+    ]);
+    expect(webPush.alerts[1]!.subjects).toHaveLength(2);
   });
 });

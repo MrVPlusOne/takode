@@ -10,7 +10,7 @@ import {
 import { THREAD_READ_DWELL_MS } from "../hooks/use-thread-read-on-screen.js";
 import { useStore } from "../store.js";
 import { resolveLeaderThreadTabsProjection } from "../utils/leader-thread-tabs-resolver.js";
-import { SECONDARY_BUTTON_CLASS } from "./RemindLaterChoices.js";
+import { ClockIcon, formatSnoozeUntil, RemindLaterChoices, SECONDARY_BUTTON_CLASS } from "./RemindLaterChoices.js";
 
 /** Where the user stands with an ask: put off to Later, or looked at and left. */
 export interface AskStanding {
@@ -52,9 +52,10 @@ export function useAskStanding(
 }
 
 /**
- * Not now and Bring back where the user decides about an ask: on its question card beside Remind me
- * later, and on its Your turn chip beside Dismiss. Not now confirms in place ("Moved to Later ·
- * Undo"); an ask already in Later offers Bring back.
+ * Later and Bring back where the user decides about an ask. A question's card has one Later button,
+ * which opens the ways to put it off: until something new arrives, or until a time. A Your turn chip
+ * has Not now (until something new) beside Dismiss. Either then offers Undo;
+ * an ask already in Later offers Bring back.
  */
 export function AttentionLaterControl({
   leaderId,
@@ -75,6 +76,7 @@ export function AttentionLaterControl({
   const live = useAskStanding(leaderId, askRef, arrivedAt, { mark });
   const standing = standingOverride ?? live;
   const [justPutOff, setJustPutOff] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (!standing || !leaderId || !askRef) return null;
   const run = (request: Promise<void>, after?: () => void) => {
@@ -128,8 +130,51 @@ export function AttentionLaterControl({
   } else if (standing.inLater) {
     content = (
       <>
-        {variant === "card" && <span className={textClass}>In Later</span>}
+        {variant === "card" && (
+          <span className={textClass}>
+            In Later
+            {standing.triage?.laterUntil !== undefined && ` until ${formatSnoozeUntil(standing.triage.laterUntil)}`}
+          </span>
+        )}
         {bringBack}
+      </>
+    );
+  } else if (variant === "card") {
+    const putOff = (until?: number) =>
+      run(putOffAttentionItem(leaderId, askRef, until), () => {
+        setChoosing(false);
+        setJustPutOff(true);
+      });
+    content = (
+      <>
+        <button
+          type="button"
+          aria-expanded={choosing}
+          className={`${buttonClass} inline-flex items-center gap-1`}
+          title="Put it off: it goes to Later and stays quiet until it comes back"
+          data-testid="needs-input-later"
+          onClick={(event) => {
+            event.stopPropagation();
+            setChoosing((open) => !open);
+          }}
+        >
+          <ClockIcon />
+          Later
+        </button>
+        {choosing && (
+          <div
+            className="order-last flex basis-full flex-col items-end gap-1 font-normal"
+            onClick={(event) => event.stopPropagation()}
+          >
+            {button(
+              "Until something new arrives",
+              "needs-input-later-until-news",
+              "Quiet until something new comes in this thread",
+              () => putOff(),
+            )}
+            <RemindLaterChoices busy={false} onChoose={(durationMs) => putOff(Date.now() + durationMs)} />
+          </div>
+        )}
       </>
     );
   } else {

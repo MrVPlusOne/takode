@@ -59,9 +59,16 @@ describe("putOffForUser and wakeDueLaterItems", () => {
     expect(wakeDueLaterItems([session], 5_000, { persistSession, scheduleNotification })).toBe(2);
     expect(session.state.leaderTriage["n-1"]).toMatchObject({ notNowAt: 1_000, bringAt: 5_000 });
     expect(session.state.leaderTriage["n-1"].laterUntil).toBeUndefined();
-    // One alert for the thread: its question.
+    // One alert for the thread: its question. It rings at the time the user picked (`alarm`), also
+    // while they are in Takode.
     expect(scheduleNotification.mock.calls.map(([, category, detail, options]) => [category, detail, options])).toEqual(
-      [["question", "Reminder: ask n-1", { skipReadCheck: true, threadKey: "q-7", notificationId: "n-1" }]],
+      [
+        [
+          "question",
+          "Reminder: ask n-1",
+          { alarm: true, skipReadCheck: true, threadKey: "q-7", notificationId: "n-1" },
+        ],
+      ],
     );
     // Woken once.
     expect(wakeDueLaterItems([session], 9_000, { persistSession, scheduleNotification })).toBe(0);

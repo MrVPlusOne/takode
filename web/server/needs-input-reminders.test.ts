@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_NEEDS_INPUT_REMINDER_SETTINGS } from "../shared/needs-input-reminder-settings.js";
 import {
-  ATTENTION_LIST_PATH,
+  isQuietHour,
   NeedsInputReminders,
   TODOS_PAGE_PATH,
-  isQuietHour,
   type OverdueTodo,
   type WaitingQuestion,
 } from "./needs-input-reminders.js";
+import { ATTENTION_LIST_PATH } from "./phone-alert-text.js";
 
 /**
  * Follow-up reminder rules: first reminder after the inactivity time, doubling gaps,

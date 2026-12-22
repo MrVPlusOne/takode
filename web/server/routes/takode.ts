@@ -1,3 +1,4 @@
+import type { PhoneAlertOptions } from "../phone-alert-status.js";
 import { asksAnAgent } from "../../shared/session-audience.js";
 import { describeClosestThreads, isUnknownThreadKey } from "../topic-views.js";
 import { resolveSentThread, sentThreadKey } from "./sent-thread.js";
@@ -211,7 +212,7 @@ export function createTakodeRoutes(ctx: RouteContext) {
       sessionId: string,
       category: "question" | "completed",
       detail: string,
-      options?: { skipReadCheck?: boolean; notificationId?: string; threadKey?: string; messageId?: string },
+      options?: PhoneAlertOptions,
     ) => pushoverNotifier?.scheduleNotification(sessionId, category, detail, undefined, options),
     cancelScheduledNotification: (sessionId: string, notificationId: string) =>
       pushoverNotifier?.cancelNotification(sessionId, notificationId),

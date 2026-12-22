@@ -56,36 +56,56 @@ const posted = (action: string) =>
     .map(([, init]) => JSON.parse((init as { body: string }).body));
 
 describe("AttentionLaterControl", () => {
-  it("puts an ask off with Not now, confirms in place, and takes it back with Undo", async () => {
+  it("puts an ask off with Not now on its chip, and takes it back with Undo", async () => {
     publishTriage({});
-    render(<AttentionLaterControl leaderId="leader" askRef="n-4" arrivedAt={ARRIVED} variant="card" />);
+    render(<AttentionLaterControl leaderId="leader" askRef="q-4" arrivedAt={ARRIVED} variant="chip" />);
     fireEvent.click(screen.getByRole("button", { name: "Not now" }));
-    expect(await screen.findByTestId("attention-moved-to-later")).toHaveTextContent("Moved to Later");
-    expect(posted("not-now")).toEqual([{ ref: "n-4" }]);
-    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    // The chip's own name turns into Later, so here only the way back shows.
+    const undo = await screen.findByRole("button", { name: "Undo" });
+    expect(screen.queryByTestId("attention-moved-to-later")).toBeNull();
+    expect(posted("not-now")).toEqual([{ ref: "q-4" }]);
+    fireEvent.click(undo);
     await waitFor(() => expect(screen.getByRole("button", { name: "Not now" })).toBeInTheDocument());
-    expect(posted("not-now")).toEqual([{ ref: "n-4" }, { ref: "n-4", undo: true }]);
+    expect(posted("not-now")).toEqual([{ ref: "q-4" }, { ref: "q-4", undo: true }]);
   });
 
-  // In Later it offers only Bring back; looked at and left, only Not now (a look never moves an ask,
+  // A question's card has one button for putting it off, with both ways behind it: it used to show
+  // Not now and Remind me later side by side.
+  it("offers one Later on a question's card, until something new or until a time", async () => {
+    publishTriage({});
+    render(<AttentionLaterControl leaderId="leader" askRef="n-4" arrivedAt={ARRIVED} variant="card" />);
+    fireEvent.click(screen.getByRole("button", { name: "Later" }));
+    fireEvent.click(screen.getByRole("button", { name: "Until something new arrives" }));
+    expect(await screen.findByTestId("attention-moved-to-later")).toHaveTextContent("Moved to Later");
+    expect(posted("not-now")).toEqual([{ ref: "n-4" }]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Later" }));
+    const before = Date.now();
+    fireEvent.click(screen.getByRole("button", { name: "1 hour" }));
+    await waitFor(() => expect(posted("not-now")).toHaveLength(3));
+    expect(posted("not-now")[2].until - before).toBeGreaterThanOrEqual(3_600_000);
+  });
+
+  // In Later it offers only Bring back; looked at and left, only Later (a look never moves an ask,
   // so there is nothing to bring back). Not a leader, or the order off: nothing at all.
-  it("offers Bring back for an ask in Later, Not now otherwise, and nothing outside the order", () => {
+  it("offers Bring back for an ask in Later, Later otherwise, and nothing outside the order", () => {
     publishTriage({ "n-4": { notNowAt: ARRIVED + 1 } });
     const { rerender } = render(
       <AttentionLaterControl leaderId="leader" askRef="n-4" arrivedAt={ARRIVED} variant="card" />,
     );
     expect(screen.getByText("In Later")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Not now" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Later" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Bring back" }));
     expect(posted("bring-to-top")).toEqual([{ ref: "n-4" }]);
 
     act(() => publishTriage({ "n-4": { seenAt: ARRIVED + 1 } }));
     rerender(<AttentionLaterControl leaderId="leader" askRef="n-4" arrivedAt={ARRIVED} variant="card" />);
-    expect(screen.getByRole("button", { name: "Not now" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Later" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Bring back" })).toBeNull();
 
     act(() => useStore.setState({ assistantOrderEnabled: false }));
-    expect(screen.queryByRole("button", { name: "Not now" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Later" })).toBeNull();
   });
 });
 

@@ -3,12 +3,14 @@
  *
  * Sends delayed notifications when attention-requiring events (permission requests,
  * questions, completions, errors) remain unresolved. Supports batching, cancellation,
- * and per-session rate limiting. In quiet mode (`quiet-mode.ts`) due alerts wait, and what still
- * needs the user when it ends comes as one alert (`releaseHeld`).
+ * and per-session rate limiting. One due while the user is in Takode
+ * (`phone-ring-rule.ts`) or in quiet mode (`quiet-mode.ts`) is held; what still needs the user when
+ * the phone may ring again comes as one alert (`releaseHeld`). A leader's or session's questions come
+ * through `question-rings.ts`, which decides when they ring and sends them with `sendQuestions`.
  */
 
+import { ATTENTION_LIST_PATH, nameList } from "./phone-alert-text.js";
 import type { PhoneAlertSubject } from "./phone-alert-status.js";
-import { ATTENTION_LIST_PATH } from "./needs-input-reminders.js";
 import { maySound } from "./quiet-mode.js";
 import type { WebPushDelivery } from "./web-push.js";
 
@@ -77,6 +79,15 @@ export interface PushoverScheduleOptions {
   monitoredResult?: { threadKey: string; resultId: string; messageId?: string; isPending: () => boolean };
   /** Rechecked after the delay instead of the session read time: the alert fires only while this holds. */
   isStillOpen?: () => boolean;
+  /** A reminder at a time the user chose: it rings then, also while they are in Takode. */
+  alarm?: boolean;
+}
+
+/** A question to ring for (`sendQuestions`). */
+export interface QuestionAlert extends AlertLinkTarget {
+  sessionId: string;
+  notificationId: string;
+  summary: string;
 }
 
 /** The thread and message a tapped alert opens. */
@@ -107,7 +118,8 @@ interface PendingNotification {
   skipReadCheck?: boolean;
   monitoredResult?: PushoverScheduleOptions["monitoredResult"];
   isStillOpen?: () => boolean;
-  /** Due during quiet mode: it waits for `releaseHeld`. */
+  alarm?: boolean;
+  /** Due, but the phone may not ring yet: it waits for `releaseHeld`. */
   held?: boolean;
 }
 
@@ -161,8 +173,14 @@ export class PushoverNotifier {
   private opts: PushoverNotifierOpts;
   /** Pending notifications keyed by session/event, and by thread for monitored results. */
   private pending = new Map<string, PendingNotification>();
+  private releaseTimer: ReturnType<typeof setTimeout> | null = null;
   private cooldowns = new Map<string, SessionCooldown>();
   private globalLastSent = 0;
+  /**
+   * The earliest moment the phone may ring (`phoneMayRingAt`), set once the server knows whether the
+   * user is around; until then it always may.
+   */
+  mayRingAt: (now: number) => number = (now) => now;
 
   constructor(opts: PushoverNotifierOpts) {
     this.opts = opts;
@@ -237,6 +255,7 @@ export class PushoverNotifier {
       }
       if (detail && requestId) existing.requestDetails[requestId] = detail;
       if (detail && notificationId) existing.notificationDetails[notificationId] = detail;
+      if (options?.alarm) existing.alarm = true;
       if (notificationId) existing.notificationTargets[notificationId] = alertLinkTarget(options);
       // Extend the batch window, but don't exceed the configured delay from original creation
       const maxFireAt = existing.createdAt + settings.pushoverDelaySeconds * 1000;
@@ -270,6 +289,7 @@ export class PushoverNotifier {
       skipReadCheck: options?.skipReadCheck,
       monitoredResult,
       isStillOpen: options?.isStillOpen,
+      ...(options?.alarm ? { alarm: true } : {}),
     };
     this.pending.set(key, pending);
   }
@@ -324,8 +344,8 @@ export class PushoverNotifier {
   }
 
   /**
-   * Send a reminder about all waiting questions right away on every channel. It belongs
-   * to no single session, so the delay, event filters and per-session limits do not apply;
+   * Send an alert right away on every channel, such as a reminder about all waiting questions. It
+   * belongs to no single session, so the delay, event filters and per-session limits do not apply;
    * Web Push still skips devices that are viewing Takode.
    */
   async sendReminder(alert: {
@@ -336,7 +356,7 @@ export class PushoverNotifier {
   }): Promise<void> {
     // Whoever sends one waits for quiet mode to end; this only keeps a new sender from ringing in it.
     if (!maySound()) return;
-    console.log(`[pushover] Sending reminder: ${alert.title}`);
+    console.log(`[pushover] Sending: ${alert.title}`);
     if (this.opts.webPush?.hasSubscriptions()) {
       void this.opts.webPush.sendAlert({
         title: alert.title,
@@ -351,23 +371,71 @@ export class PushoverNotifier {
     }
   }
 
+  /** Whether a phone or tablet set up for alerts shows Takode now. */
+  isPhoneViewing(): boolean {
+    return this.opts.webPush?.isAnyViewing?.() ?? false;
+  }
+
+  /** Whether questions ring the phone at all: a channel is set up and Needs user input alerts are on. */
+  questionsRing(): boolean {
+    return this.hasAnyChannel() && this.isEventEnabled("question", this.opts.getSettings());
+  }
+
   /**
-   * Quiet mode ended: what became due during it and still needs the user is sent, several as one alert
-   * that opens the attention list. Nothing is sent when the user is in Takode, where they see it.
+   * Rings for questions right away: one with its text, opening at it; several as one alert that opens
+   * the attention list. When they may ring is `question-rings.ts`'s decision.
    */
-  releaseHeld(options: { userHere: boolean }): void {
-    const held = [...this.pending].filter(([, pending]) => pending.held);
-    for (const [key] of held) this.pending.delete(key);
-    if (options.userHere) return;
-    const wanted = held.filter(([, pending]) => this.isStillWanted(pending));
-    if (wanted.length === 1) {
-      const [key, pending] = wanted[0]!;
-      this.pending.set(key, { ...pending, held: false });
-      void this.fire(key);
+  async sendQuestions(questions: readonly QuestionAlert[]): Promise<void> {
+    const [first] = questions;
+    if (!first) return;
+    if (questions.length > 1) {
+      return this.sendReminder({
+        title: `${questions.length} questions waiting for you`,
+        body: nameList([...new Set(questions.map((question) => question.summary))]),
+        path: ATTENTION_LIST_PATH,
+        subjects: questions.map(questionSubject),
+      });
+    }
+    const name = this.opts.getSessionName(first.sessionId) ?? first.sessionId.slice(0, 8);
+    return this.sendReminder({
+      title: EVENT_TITLE.question,
+      body: `${this.opts.getServerName()} — ${name}\n${first.summary}`,
+      path: this.buildDeepLinkPath(first.sessionId, first),
+      subjects: [questionSubject(first)],
+    });
+  }
+
+  /**
+   * Rings for held alerts that may ring now and still need the user, several as one alert that opens
+   * the attention list; the rest wait on. Called again when the next one may ring, and when quiet mode
+   * ends, which has no time to wait for.
+   */
+  releaseHeld(): void {
+    if (this.releaseTimer) clearTimeout(this.releaseTimer);
+    this.releaseTimer = null;
+    if (!maySound()) return;
+    const now = Date.now();
+    const due: Array<[string, PendingNotification]> = [];
+    let next = Infinity;
+    for (const [key, pending] of [...this.pending]) {
+      if (!pending.held) continue;
+      const ringAt = this.ringAt(pending, now);
+      if (ringAt > now) {
+        next = Math.min(next, ringAt);
+        continue;
+      }
+      this.pending.delete(key);
+      if (this.isStillWanted(pending)) due.push([key, pending]);
+    }
+    if (next < Infinity) this.releaseTimer = setTimeout(() => this.releaseHeld(), next - now);
+    const [first] = due;
+    if (!first) return;
+    if (due.length === 1) {
+      this.pending.set(first[0], { ...first[1], held: false });
+      void this.fire(first[0]);
       return;
     }
-    if (wanted.length === 0) return;
-    const pendings = wanted.map(([, pending]) => pending);
+    const pendings = due.map(([, pending]) => pending);
     const asking = pendings.filter((pending) => EVENT_CATEGORY[pending.eventType] === "needs-input");
     const questions = asking.reduce((sum, pending) => sum + pendingItemCount(pending), 0);
     const results = pendings.length - asking.length;
@@ -379,7 +447,7 @@ export class PushoverNotifier {
       ...new Set(pendings.map(({ sessionId }) => this.opts.getSessionName(sessionId) ?? sessionId.slice(0, 8))),
     ];
     void this.sendReminder({
-      title: `While it was quiet: ${counts.join(", ")}`,
+      title: `Waiting for you: ${counts.join(", ")}`,
       body: `${this.opts.getServerName()} — ${names.join(", ")}`,
       path: ATTENTION_LIST_PATH,
       subjects: pendings.flatMap((pending) => this.getAlertSubjects(pending) ?? []),
@@ -401,6 +469,7 @@ export class PushoverNotifier {
     for (const pending of this.pending.values()) {
       clearTimeout(pending.timer);
     }
+    if (this.releaseTimer) clearTimeout(this.releaseTimer);
     this.pending.clear();
     this.cooldowns.clear();
   }
@@ -408,9 +477,11 @@ export class PushoverNotifier {
   private async fire(key: string): Promise<void> {
     const pending = this.pending.get(key);
     if (!pending) return;
-    if (!maySound()) {
+    const now = Date.now();
+    if (!maySound() || this.ringAt(pending, now) > now) {
       // Kept in place, so answering, reading and newer events of its kind still cancel or join it.
       pending.held = true;
+      this.releaseHeld();
       return;
     }
     this.pending.delete(key);
@@ -473,6 +544,11 @@ export class PushoverNotifier {
       const url = this.opts.getBaseUrl().replace(/\/+$/, "") + path;
       await this.sendToApi(settings, title, message, EVENT_PRIORITY[eventType], url, !pending.monitoredResult);
     }
+  }
+
+  /** When this alert may ring, leaving quiet mode aside; a reminder at a time the user chose rings then. */
+  private ringAt(pending: PendingNotification, now: number): number {
+    return pending.alarm ? now : this.mayRingAt(now);
   }
 
   /** Whether a due alert still needs the user and its kind is on. */
@@ -633,6 +709,10 @@ export class PushoverNotifier {
 /** How many questions or requests one alert is about; at least one. */
 function pendingItemCount(pending: PendingNotification): number {
   return Math.max(1, pending.requestIds.length + pending.notificationIds.length);
+}
+
+function questionSubject({ sessionId, notificationId }: QuestionAlert): PhoneAlertSubject {
+  return { kind: "question", sessionId, notificationId };
 }
 
 function alertLinkTarget(options: PushoverScheduleOptions | undefined): AlertLinkTarget {

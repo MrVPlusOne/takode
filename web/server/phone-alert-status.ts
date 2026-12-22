@@ -8,10 +8,11 @@
  * alerts are never retracted by a later push (see `web-push.ts`).
  */
 
+import { isQuietQuestion } from "../shared/quiet-question.js";
 import type { SessionNotification } from "./session-types.js";
 
 export type PhoneAlertSubject =
-  /** A needs-input question; waiting until answered, dismissed or muted (snoozing mutes). */
+  /** A needs-input question; waiting until answered, dismissed, muted (snoozing mutes) or put in Later. */
   | { kind: "question"; sessionId: string; notificationId: string }
   /** A permission request or AskUserQuestion; waiting until it is answered. */
   | { kind: "permission"; sessionId: string; requestId: string }
@@ -19,6 +20,16 @@ export type PhoneAlertSubject =
   | { kind: "notify-me"; sessionId: string; threadKey: string; resultId: string }
   /** A finished turn, review or error; waiting until the session is read after `since`. */
   | { kind: "unread"; sessionId: string; since: number };
+
+/** What a session's notification passes along when it schedules its phone alert (`pushover.ts`). */
+export interface PhoneAlertOptions {
+  skipReadCheck?: boolean;
+  notificationId?: string;
+  threadKey?: string;
+  messageId?: string;
+  /** A reminder at a time the user chose: it rings then, wherever they are. */
+  alarm?: boolean;
+}
 
 /** The parts of a live session the subjects are checked against. */
 export interface PhoneAlertSession {
@@ -50,7 +61,7 @@ function isSubjectSettled(subject: unknown, lookup: PhoneAlertLookup): boolean {
   switch (s.kind) {
     case "question": {
       const notification = session?.notifications?.find((n) => n.id === s.notificationId);
-      return !notification || notification.done || !!notification.muted;
+      return !notification || notification.done || isQuietQuestion(notification);
     }
     case "permission":
       return !session?.pendingPermissions?.has(String(s.requestId));

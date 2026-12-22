@@ -84,7 +84,7 @@ describe("ToolBlock takode notify rendering", () => {
 
     expect(screen.getByText(/TAKODE_API_PORT=3455 takode notify needs-input/)).toBeTruthy();
     expect(screen.queryByText("Needs input")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Mark handled" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
   });
 
   it("keeps needs-input notify commands normal even when a matching notification exists", () => {
@@ -114,7 +114,7 @@ describe("ToolBlock takode notify rendering", () => {
     );
 
     expect(screen.getByText(/TAKODE_API_PORT=3455 takode notify needs-input/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Mark unhandled" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reopen" })).toBeNull();
     expect(screen.queryByText("Needs input")).toBeNull();
   });
 

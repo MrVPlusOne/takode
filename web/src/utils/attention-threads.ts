@@ -128,9 +128,11 @@ export function attentionThreadCount(
   byType: readonly NextAttentionItem[],
   owners: AttentionThreadOwners,
 ): AttentionThreadCount | null {
-  const top = byType[0];
+  // A question in Later asks for nothing until it comes back.
+  const waiting = byType.filter((item) => item.kind !== "needs-input" || !item.entry.notification.later);
+  const top = waiting[0];
   if (!top) return null;
-  const threads = waitingThreads(byType, owners);
+  const threads = waitingThreads(waiting, owners);
   const questionThreads = threads.filter((thread) => thread.items.some((item) => item.kind === "needs-input")).length;
   const kind = attentionKindOf(top);
   return {

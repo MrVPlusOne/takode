@@ -17,7 +17,8 @@ import { stripInlineMarkdown } from "../shared/markdown-plain-text.js";
 import { isTodoOverdue } from "../shared/todo-due.js";
 import { deriveTodoMarkdown } from "../shared/todo-markdown.js";
 import type { TodoItem } from "../shared/todo-types.js";
-import { nameList, TODOS_PAGE_PATH, type OverdueTodo, type ReminderAlert } from "./needs-input-reminders.js";
+import { TODOS_PAGE_PATH, type OverdueTodo, type ReminderAlert } from "./needs-input-reminders.js";
+import { nameList } from "./phone-alert-text.js";
 
 export interface TodoOverdueAlertsDeps {
   listOverdueTodos: () => Promise<OverdueTodo[]>;

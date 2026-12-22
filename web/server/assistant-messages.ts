@@ -250,6 +250,15 @@ export function remindersNotice(assistantNum: number | null, lines: readonly str
   ].join("\n");
 }
 
+/** For a leader: its newest result in a thread asks the user something only in the text. */
+export function unaskedNotice(assistantNum: number | null, thread: string, ask: string): string {
+  return [
+    `The assistant (#${assistantNum ?? "?"}) noticed that your newest result in ${thread} asks the user something only in its text: ${ask}`,
+    "",
+    `If one reply settles it, ask it now with \`takode notify needs-input ... --thread ${thread}\`, saying what to look at first when there is something. Skip it when it is already settled or was only an offer. No reply needed.`,
+  ].join("\n");
+}
+
 /** For a leader: the assistant joined one of its threads onto the earlier conversation it continues. */
 export function threadJoinedNotice(
   thread: { key: string; name: string },

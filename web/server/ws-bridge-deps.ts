@@ -60,6 +60,7 @@ import type {
 } from "./session-types.js";
 import { TOOL_RESULT_PREVIEW_LIMIT, assertNever, formatVsCodeSelectionPrompt } from "./session-types.js";
 import type { QuestJourneyState } from "./session-types.js";
+import type { PhoneAlertOptions } from "./phone-alert-status.js";
 import { loadFullHistory } from "./session-history-reader.js";
 import type { CodexResumeSnapshot, CodexResumeTurnSnapshot, CodexSessionMeta } from "./codex-adapter.js";
 import type { ClaudeModelSwitchOutcome, ClaudeSdkSessionMeta } from "./claude-sdk-adapter.js";
@@ -612,7 +613,7 @@ export function getSessionNotificationDeps(host: any) {
       sessionId: string,
       category: "question" | "completed",
       detail: string,
-      options?: { skipReadCheck?: boolean; notificationId?: string; threadKey?: string; messageId?: string },
+      options?: PhoneAlertOptions,
     ) => host.pushoverNotifier?.scheduleNotification(sessionId, category, detail, undefined, options),
     cancelScheduledNotification: (sessionId: string, notificationId: string) =>
       host.pushoverNotifier?.cancelNotification(sessionId, notificationId),
@@ -639,6 +640,7 @@ function notifyMonitoredThreadResult(host: any, session: Session, threadKey: str
       : session.board.get(threadKey)?.title || session.completedBoard.get(threadKey)?.title || threadKey;
   host.pushoverNotifier.scheduleNotification(session.id, "monitored-result", `${title}\n${result.summary}`, undefined, {
     notificationId: `monitor:${threadKey}:${result.id}`,
+    ...(result.reminder ? { alarm: true } : {}),
     monitoredResult: {
       threadKey,
       resultId: result.id,

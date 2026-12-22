@@ -24,7 +24,7 @@ const EVENT_TYPE_OPTIONS: Array<{
   {
     key: "needsInput",
     label: "Needs user input",
-    description: "Questions and permission requests.",
+    description: "Questions you haven't seen, and permission requests.",
   },
   {
     key: "review",
@@ -94,7 +94,7 @@ export function SettingsPhoneAlertRules({
   return (
     <SettingsSubsection
       title="Phone Alert Rules"
-      description="Which events send a phone alert, and how long to wait first. Applies to Web Push and Pushover."
+      description="Your phone rings when you're not in Takode: 5 minutes after your last tap, key press or message on any device, and never while a phone shows Takode. A question you already saw doesn't ring, and Quiet mode silences all of it. Choose what may ring; this applies to Web Push and Pushover."
       hidden={hidden}
     >
       <div className="rounded-lg border border-cc-border overflow-hidden">
@@ -124,7 +124,11 @@ export function SettingsPhoneAlertRules({
         ))}
       </div>
 
-      <SettingsRow label="Delay" htmlFor="phone-alert-delay" description="Wait this long before sending (5-300s).">
+      <SettingsRow
+        label="Delay"
+        htmlFor="phone-alert-delay"
+        description="Wait at least this long before ringing, so what you settle right away never rings (5-300s)."
+      >
         <NumberStepper
           id="phone-alert-delay"
           label="delay"

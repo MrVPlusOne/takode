@@ -89,3 +89,10 @@ export function laterChoices(place: AssistantPlace | undefined, now = Date.now()
     },
   ];
 }
+
+/** The same choices as one Later entry of a row's menu; undefined outside leaders. */
+export function laterMenuItem(place: AssistantPlace | undefined): ContextMenuItem | undefined {
+  const choices = laterChoices(place);
+  if (choices.length === 0) return undefined;
+  return { label: "Later", onClick: () => {}, children: choices.flatMap((choice) => choice.children ?? [choice]) };
+}

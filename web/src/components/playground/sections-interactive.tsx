@@ -28,6 +28,7 @@ import { PlaygroundQuestSessionAutocompletePreview } from "./PlaygroundComposerA
 import { PlaygroundContextCommands } from "./PlaygroundContextCommands.js";
 import {
   PlaygroundNeedsInputRecordingPreview,
+  PlaygroundNeedsInputLaterPreview,
   PlaygroundNeedsInputPendingCommentsPreview,
   PlaygroundNeedsInputAdditionalCommentsPreview,
   PlaygroundNeedsInputDefaultAnswerPreview,
@@ -893,6 +894,13 @@ export function PlaygroundInteractiveSections() {
               <p className="mb-1">Reply was pressed on a slow connection.</p>
               <p className="text-cc-muted">The button shows it is waiting until the server answers.</p>
               <PlaygroundNeedsInputReplyPendingPreview />
+            </div>
+          </Card>
+          <Card label="needs-input put off with Later">
+            <div className="text-cc-fg text-sm">
+              <p className="mb-1">Later goes until something new arrives, or until a time.</p>
+              <p className="text-cc-muted">In Later the question is quiet everywhere until it comes back.</p>
+              <PlaygroundNeedsInputLaterPreview />
             </div>
           </Card>
           <Card label="needs-input with pending comments">

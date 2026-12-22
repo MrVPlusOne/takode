@@ -150,6 +150,16 @@ export interface SessionNotification {
    * question), unlike Takode or an agent resolving it: the user dealing with its thread.
    */
   userDoneAt?: number;
+  /**
+   * A question whose phone ring is still to come (`server/question-rings.ts`): set when it is asked of
+   * the user, gone once it rang, or once they saw it or put it off.
+   */
+  ringDue?: true;
+  /**
+   * The user put it in Later: it keeps its row there but asks for nothing (no amber, counts, badge,
+   * ring or reminders) until it comes back. Kept in step with the leader's triage by the server.
+   */
+  later?: true;
   /** Muted unresolved needs-input prompts stay answerable but leave active attention counts. */
   muted?: boolean;
   mutedAt?: number;

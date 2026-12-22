@@ -38,6 +38,10 @@ For the assistant (items belong to one leader: --leader <N> names it):
                                                            The thread's newest result leaves the next step
                                                            to the user: mark it, with a few words on what
                                                            they wanted to come back for
+  takode assistant unasked --leader <N> <thread> "<ask>"   The thread's newest result asks the user for
+                                                           one reply (a go-ahead, a pick, a fact) only in
+                                                           its text, with no question: its leader is told
+                                                           to ask it
   takode assistant join <thread> <earlier>                 A thread that continues an earlier conversation
                                                            of its leader (t-N, or a quest's thread, q-N):
                                                            join it on, so the two read as one
@@ -111,6 +115,16 @@ export async function handleAssistant(base: string, args: string[]): Promise<voi
       const note = need(positionals[1], usage);
       await apiPost(base, "/assistant/your-turn", { leader: leader(), thread, note });
       console.log(`Marked ${thread} as the user's turn: "${note}".`);
+      return;
+    }
+    case "unasked": {
+      const usage = 'takode assistant unasked --leader <N> <q-N|t-N|main> "<what it asks>"';
+      const thread = need(positionals[0], usage);
+      const ask = need(positionals[1], usage);
+      const { told } = (await apiPost(base, "/assistant/unasked", { leader: leader(), thread, ask })) as {
+        told: boolean;
+      };
+      console.log(told ? `Told the leader to ask it in ${thread}.` : `The leader already heard about ${thread}.`);
       return;
     }
     case "triage": {

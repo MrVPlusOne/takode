@@ -114,6 +114,8 @@ describe("needs-input snooze", () => {
     });
     expect(session.attentionReason).toBe("action");
     expect(deps.scheduleNotification).toHaveBeenCalledWith("s1", "question", "Pick a plan", {
+      // The user chose the time, so it rings then wherever they are.
+      alarm: true,
       skipReadCheck: true,
       notificationId: "n-1",
       threadKey: "q-7",

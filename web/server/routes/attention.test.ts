@@ -112,7 +112,11 @@ async function setup() {
       getSession: () => ({ memorySessionSpaceSlug: "Acme", isOrchestrator: true }),
       listSessions: () => [{ sessionId: "leader", sessionNum: 7, name: "Daily Leader", isOrchestrator: true }],
     },
-    wsBridge: { getSession: (id: string) => (id === "leader" ? leader : undefined), persistSessionById: vi.fn() },
+    wsBridge: {
+      getSession: (id: string) => (id === "leader" ? leader : undefined),
+      persistSessionById: vi.fn(),
+      broadcastToSession: vi.fn(),
+    },
   } as unknown as RouteContext;
   const app = new Hono();
   app.route(
@@ -243,6 +247,21 @@ describe("attention routes", () => {
     await send("/sessions/leader/attention/bring-to-top", { ref: "n-1" });
     expect(await laneOf("n-1")).toBe("blocked");
     expect((await send("/sessions/leader/attention/seen", { refs: [] })).status).toBe(400);
+  });
+
+  // Later means quiet: the question keeps its place under Later, but its flag takes it out of the amber
+  // counts, badge, rings and reminders, until it is brought back.
+  it("quiets a question while it is in Later", async () => {
+    const { app, send, leader } = await setup();
+    const question = leader.notifications.find((n) => n.id === "n-1")! as { later?: true; ringDue?: true };
+    question.ringDue = true;
+    await send("/sessions/leader/attention/not-now", { ref: "n-1" });
+    expect(question.later).toBe(true);
+    expect(question.ringDue).toBeUndefined();
+    const entries = (await (await app.request("/attention")).json()).entries as Array<{ lane: string; ref: string }>;
+    expect(entries.find((entry) => entry.ref === "n-1")?.lane).toBe("later");
+    await send("/sessions/leader/attention/bring-to-top", { ref: "n-1" });
+    expect(question.later).toBeUndefined();
   });
 
   // A leader puts something off for the user who asked it to (`takode attention later`), quoting

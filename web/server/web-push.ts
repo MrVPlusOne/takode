@@ -43,6 +43,8 @@ export interface WebPushDelivery {
   hasSubscriptions(): boolean;
   /** Sends to every subscribed device that is not currently viewing Takode. */
   sendAlert(alert: WebPushAlert): Promise<void>;
+  /** Whether Takode is on the screen of a subscribed device now. */
+  isAnyViewing?(): boolean;
 }
 
 interface WebPushStoreFile {
@@ -139,6 +141,10 @@ export class WebPushChannel implements WebPushDelivery {
   isViewing(endpoint: string): boolean {
     const state = this.presence.get(endpoint);
     return !!state?.visible && this.now() - state.at <= WEB_PUSH_PRESENCE_TTL_MS;
+  }
+
+  isAnyViewing(): boolean {
+    return (this.store?.subscriptions ?? []).some((s) => this.isViewing(s.endpoint));
   }
 
   async sendAlert(alert: WebPushAlert): Promise<void> {

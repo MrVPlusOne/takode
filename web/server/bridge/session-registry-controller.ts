@@ -1,3 +1,4 @@
+import type { PhoneAlertOptions } from "../phone-alert-status.js";
 import { isInternalSession, type SessionAudienceInfo } from "../../shared/session-audience.js";
 import { readSessionDraftsState } from "../../shared/session-drafts.js";
 import { normalizePersistedBackendType } from "../session-types.js";
@@ -137,7 +138,7 @@ export interface SessionRegistryDeps {
     sessionId: string,
     category: "question" | "completed",
     detail: string,
-    options?: { skipReadCheck?: boolean; notificationId?: string; threadKey?: string; messageId?: string },
+    options?: PhoneAlertOptions,
   ) => void;
   scheduleCompletedNotification?: (sessionId: string, detail: string) => void;
   scheduleResultCompletedNotification?: (sessionId: string) => void;

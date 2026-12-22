@@ -277,6 +277,8 @@ export function threadAttention(items: readonly NextAttentionItem[]): ThreadAtte
   for (const item of items) {
     if (item.kind === "needs-input") {
       const { notification } = item.entry;
+      // In Later it asks for nothing: no yellow ring or number.
+      if (notification.later) continue;
       if (item.timestamp >= entry.permissionAt)
         entry.question = notification.questions?.[0]?.prompt ?? notification.summary;
       entry.permission++;

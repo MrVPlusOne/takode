@@ -40,6 +40,12 @@ export const notificationApi = {
       { durationMs },
     ),
 
+  /** The user has seen this question, so the phone need not ring for it. */
+  markQuestionSeen: (sessionId: string, notifId: string) =>
+    post<{ ok: boolean }>(
+      `/sessions/${encodeURIComponent(sessionId)}/notifications/${encodeURIComponent(notifId)}/seen`,
+    ),
+
   /** Wait for me: the asker of a question with a default answer waits for the user instead of going ahead. */
   holdNotificationProceed: (sessionId: string, notifId: string) =>
     post<{ ok: boolean; notification: SessionNotification }>(

@@ -1412,7 +1412,7 @@ describe("MessageFeed - message rendering", () => {
 
     expect(screen.getByText("Please confirm deployment.")).toBeTruthy();
     expect(screen.getByText("Confirm deployment?")).toBeTruthy();
-    expect(screen.getByLabelText("Mark unhandled")).toBeTruthy();
+    expect(screen.getByLabelText("Reopen")).toBeTruthy();
   });
 
   it("renders system messages in the feed", () => {

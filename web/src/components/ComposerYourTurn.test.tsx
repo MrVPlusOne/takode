@@ -224,6 +224,10 @@ describe("several open questions and a mark", () => {
     wait();
     expect(line()).toBeNull();
     expect(screen.getByTestId("composer-your-turn")).toBeInTheDocument();
+    // Later on its card: quiet here as everywhere, until the server says it is back.
+    act(() => ask(question("n-1", "Which ending?", { later: true })));
+    expect(line()).toBeNull();
+    expect(screen.getByTestId("composer-your-turn")).toBeInTheDocument();
   });
 });
 

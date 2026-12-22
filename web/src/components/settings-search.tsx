@@ -193,7 +193,7 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
       },
       {
         id: "phone-delay",
-        text: "Phone alert delay seconds before sending",
+        text: "Phone alert delay seconds before ringing away not in Takode seen",
         subsection: "phone-alerts",
       },
       {

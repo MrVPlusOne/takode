@@ -1,3 +1,4 @@
+import { isQuietQuestion } from "../../shared/quiet-question.js";
 import { getShortcutTitle } from "../shortcuts.js";
 import { useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -47,8 +48,8 @@ function useNotifications(sessionId: string) {
     () => all.filter((n) => isActionableSessionNotification(n) && n.category === "needs-input" && !n.done),
     [all],
   );
-  const active = useMemo(() => open.filter((n) => !n.muted), [open]);
-  const muted = useMemo(() => open.filter((n) => n.muted), [open]);
+  const active = useMemo(() => open.filter((n) => !isQuietQuestion(n)), [open]);
+  const muted = useMemo(() => open.filter((n) => isQuietQuestion(n)), [open]);
   return { active, muted };
 }
 
@@ -91,11 +92,13 @@ function useNotificationSummary(sessionId: string): NotificationStatusSnapshot {
   );
 }
 
-function getNotificationBreakdown(notifications: ReadonlyArray<Pick<SessionNotification, "category" | "muted">>) {
+function getNotificationBreakdown(
+  notifications: ReadonlyArray<Pick<SessionNotification, "category" | "muted" | "later">>,
+) {
   let needsInput = 0;
   let review = 0;
   for (const notification of notifications) {
-    if (notification.category === "needs-input" && notification.muted) continue;
+    if (notification.category === "needs-input" && isQuietQuestion(notification)) continue;
     if (notification.category === "needs-input") needsInput += 1;
     else if (notification.category === "review") review += 1;
   }
@@ -110,7 +113,7 @@ function getSummaryBreakdown(summary: NotificationStatusSnapshot) {
 }
 
 function getEffectiveNotificationBreakdown(
-  notifications: ReadonlyArray<Pick<SessionNotification, "category" | "muted">>,
+  notifications: ReadonlyArray<Pick<SessionNotification, "category" | "muted" | "later">>,
   summary: NotificationStatusSnapshot,
 ) {
   if (isClearedNotificationStatus(summary)) return { needsInput: 0, review: 0, waiting: 0 };

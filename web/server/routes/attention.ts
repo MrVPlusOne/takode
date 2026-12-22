@@ -1,5 +1,6 @@
 import { asksAnAgent } from "../../shared/session-audience.js";
 import type { Context, Hono } from "hono";
+import { refreshQuestionsInLater } from "../bridge/session-notification-controller.js";
 import {
   bringAttentionItemToTop,
   markAttentionItemsSeen,
@@ -58,6 +59,16 @@ export function registerAttentionRoutes(api: Hono, ctx: RouteContext) {
     return [num == null ? "" : `#${num}`, name].filter(Boolean).join(" ") || "A leader";
   };
 
+  /** Saves a leader's triage, first updating the questions its Later quiets. */
+  const triageDeps = (session: { id: string }) => ({
+    persistSession: () => {
+      refreshQuestionsInLater(session, {
+        broadcastToBrowsers: (_s, message) => wsBridge.broadcastToSession(session.id, message),
+      });
+      wsBridge.persistSessionById(session.id);
+    },
+  });
+
   /** The leader session and the body of a request on its items, or the response refusing it. */
   const leaderRequest = async (c: Context) => {
     const id = resolveId(c.req.param("id") ?? "");
@@ -65,8 +76,7 @@ export function registerAttentionRoutes(api: Hono, ctx: RouteContext) {
     if (!session?.state.isOrchestrator) return { refused: c.json({ error: "Leader session not found" }, 404) };
     if (getSettings().assistantOrderEnabled !== true) return { refused: c.json({ error: ORDER_OFF }, 409) };
     const body = await c.req.json().catch(() => ({}));
-    const deps = { persistSession: () => wsBridge.persistSessionById(session.id) };
-    return { session, body, deps };
+    return { session, body, deps: triageDeps(session) };
   };
 
   /** Not now on `ref`: to Later until something new arrives there, or until `until`. */
@@ -131,7 +141,7 @@ export function registerAttentionRoutes(api: Hono, ctx: RouteContext) {
       if ("error" in parsed) return c.json({ error: parsed.error }, 400);
       until = parsed.at;
     }
-    const deps = { persistSession: () => wsBridge.persistSessionById(session.id) };
+    const deps = triageDeps(session);
     const by = { sessionId: auth.callerId, why: why.trim() };
     const triage = putOffForUser(session, ref.trim(), { ...(until !== undefined ? { until } : {}), by }, deps);
     if (!triage) return c.json({ error: "Nothing waits there" }, 404);

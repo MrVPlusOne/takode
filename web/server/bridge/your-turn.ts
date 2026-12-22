@@ -77,21 +77,8 @@ export function setYourTurn(
   }
   const now = input.now ?? Date.now();
   const marks: Record<string, LeaderYourTurn> = session.state.leaderYourTurn ?? {};
-  const result = newestResult(session, key);
+  const result = unsettledResult(session, key);
   const previous = marks[key];
-  if (previous?.endedAt && previous.endedBy !== "scribe" && result && previous.messageId === result.messageId) {
-    const told = previous.clearedBy ? ` (an agent cleared it: "${previous.clearedBy.why}")` : "";
-    throw new YourTurnError(`The user already dealt with this thread's newest result${told}; leave it unmarked.`);
-  }
-  if (result && userRespondedSince(session.messageHistory ?? [], key, result.timestamp)) {
-    throw new YourTurnError("The user already replied in this thread after its newest result; leave it unmarked.");
-  }
-  // A question waiting in the thread already holds the user's attention, and answering it ends a
-  // mark anyway (Dec 11: the assistant marked q-3490 "log in, or choose rebuild or skip" while that very
-  // question was open).
-  if (hasOpenQuestion(session, key)) {
-    throw new YourTurnError("A question in this thread already waits for the user's answer; leave it unmarked.");
-  }
   // Only the note changes: keep the original time (the row says how long it has waited), the snooze
   // and evidence that it looks done, all about the same result.
   const same = previous && !previous.endedAt && previous.messageId === result?.messageId ? previous : undefined;
@@ -105,6 +92,30 @@ export function setYourTurn(
   session.state.leaderYourTurn = pruned({ ...marks, [key]: mark }, now);
   deps.persistSession(session);
   return mark;
+}
+
+/**
+ * The thread's newest result, whose next step the assistant judged to be the user's. Throws when the
+ * user already settled it (they replied, or its mark was ended) or a question in the thread already
+ * asks them: the assistant works a few minutes behind.
+ */
+export function unsettledResult(session: SessionLike, key: string): { messageId?: string; timestamp: number } | null {
+  const result = newestResult(session, key);
+  const previous: LeaderYourTurn | undefined = session.state.leaderYourTurn?.[key];
+  if (previous?.endedAt && previous.endedBy !== "scribe" && result && previous.messageId === result.messageId) {
+    const told = previous.clearedBy ? ` (an agent cleared it: "${previous.clearedBy.why}")` : "";
+    throw new YourTurnError(`The user already dealt with this thread's newest result${told}; leave it.`);
+  }
+  if (result && userRespondedSince(session.messageHistory ?? [], key, result.timestamp)) {
+    throw new YourTurnError("The user already replied in this thread after its newest result; leave it.");
+  }
+  // A question waiting in the thread already holds the user's attention, and answering it ends a
+  // mark anyway (Dec 11: the assistant marked a thread "log in, or choose rebuild or skip" while that
+  // very question was open).
+  if (hasOpenQuestion(session, key)) {
+    throw new YourTurnError("A question in this thread already waits for the user's answer; leave it.");
+  }
+  return result;
 }
 
 /** Ends a thread's open mark. Returns whether one was open. */

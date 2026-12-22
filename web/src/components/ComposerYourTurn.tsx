@@ -1,12 +1,12 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { isPutOff } from "../../shared/attention-order.js";
+import { isQuietQuestion } from "../../shared/quiet-question.js";
 import type { YourTurnMark } from "../../shared/your-turn.js";
 import { putOffAttentionItem } from "../api/attention.js";
 import { dismissYourTurn } from "../api/your-turn.js";
 import { useStore } from "../store.js";
 import type { SessionNotification } from "../types.js";
-import { resolveLeaderThreadTabsProjection } from "../utils/leader-thread-tabs-resolver.js";
 import { resolveNotificationOwnerThreadKey } from "../utils/notification-thread.js";
+import { useQuestionSeen } from "../hooks/use-question-seen.js";
 import { useQuestionsOffScreen } from "../utils/question-in-view.js";
 import { normalizeThreadKey } from "../utils/thread-projection.js";
 import { openYourTurn, useShownYourTurn, useYourTurnFace, yourTurnMenuItems } from "../utils/your-turn.js";
@@ -212,23 +212,17 @@ function useDockHeight(root: RefObject<HTMLElement | null>) {
 
 /**
  * The thread's open questions in the order they were asked: all of them, and those still pending,
- * without the ones the user put off (Remind me later, Not now, muted).
+ * without the ones the user put off (Later, Remind me later, muted).
  */
 function useThreadQuestions(sessionId: string, threadKey: string) {
   const key = normalizeThreadKey(threadKey);
   const notifications = useStore((s) => s.sessionNotifications?.get(sessionId) ?? NO_NOTIFICATIONS);
-  const triage = useStore((s) =>
-    s.assistantOrderEnabled ? resolveLeaderThreadTabsProjection(s, sessionId).value?.triage : undefined,
-  );
   return useMemo(() => {
     const open = notifications.filter(
       (n) => n.category === "needs-input" && !n.done && resolveNotificationOwnerThreadKey(n) === key,
     );
-    const pending = open.filter(
-      (n) => !n.muted && !isPutOff({ ...triage?.[n.id], arrivedAt: n.timestamp }, Date.now()),
-    );
-    return { open, pending };
-  }, [notifications, triage, key]);
+    return { open, pending: open.filter((n) => !isQuietQuestion(n)) };
+  }, [notifications, key]);
 }
 
 /**
@@ -319,6 +313,7 @@ export function ComposerQuestionLine({
   onNext: () => void;
 }) {
   useDockHeight(root);
+  useQuestionSeen(root, { sessionId, notificationId: question.id, due: question.ringDue === true });
   const name = count > 1 ? `Question ${position} of ${count}` : "Question";
   return (
     <div

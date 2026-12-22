@@ -34,7 +34,7 @@ import {
   leaderResponseMessageIsAssociatedWithThread,
 } from "../../shared/leader-thread-response-routing.js";
 import { randomUUID } from "node:crypto";
-import type { PhoneAlertSubject } from "../phone-alert-status.js";
+import type { PhoneAlertOptions, PhoneAlertSubject } from "../phone-alert-status.js";
 import { leaderTurnObservedHistoryLength } from "./thread-routing-reminder.js";
 import { releaseQuestionLinkFromBoardRow, removeResolvedQuestionFromBoardRow } from "./board-user-checkpoint.js";
 import { DEFAULT_PROCEED_AFTER_MS } from "../../shared/working-ahead.js";
@@ -42,6 +42,8 @@ import { markdownToPlainText } from "../../shared/markdown-plain-text.js";
 import { needsInputContextMessageId } from "../../shared/notification-link.js";
 import type { QuestStartedFrom } from "../quest-types.js";
 import { findSideQuestSource, indexLeaderRequests } from "../side-quest.js";
+import { isQuietQuestion } from "../../shared/quiet-question.js";
+import { syncQuestionsInLater } from "./question-later.js";
 import { topicThreadLabel } from "../topic-views.js";
 
 type SessionLike = any;
@@ -82,7 +84,7 @@ type NotifyUserDeps = PersistNotificationDeps & {
     sessionId: string,
     category: "question" | "completed",
     detail: string,
-    options?: { skipReadCheck?: boolean; notificationId?: string; threadKey?: string; messageId?: string },
+    options?: PhoneAlertOptions,
   ) => void;
 };
 
@@ -322,6 +324,8 @@ export function deriveNotificationStatusUpdatedAt(
 }
 
 function touchNotificationStatus(session: SessionLike): void {
+  // Something new in a question's thread ends its Later, so every change settles it first.
+  syncQuestionsInLater(session);
   session.notificationStatusVersion = normalizeStatusNumber(session.notificationStatusVersion, 0) + 1;
   session.notificationStatusUpdatedAt = Date.now();
 }
@@ -413,7 +417,7 @@ export function getNotificationStatusSnapshot(session: SessionLike): Notificatio
     if (notification.done) continue;
     activeNotificationCount += 1;
     if (notification.category === "needs-input") {
-      if (notification.muted) {
+      if (isQuietQuestion(notification)) {
         mutedNeedsInputNotificationCount += 1;
         activeNotificationCount -= 1;
         continue;
@@ -649,6 +653,7 @@ export function notifyUser(
     },
     threadRoute,
   );
+  if (category === "needs-input" && !deps.isHerdedWorkerSession?.(session)) notif.ringDue = true;
   if (options.replacing) carryQuestionState(options.replacing, notif);
   // When it goes ahead, if it still may: not once the user held it or work already went ahead.
   const pendingProceedAt =
@@ -707,10 +712,10 @@ export function notifyUser(
     setAttention(session, reason, deps);
   }
 
-  if (category === "needs-input" || category === "review") {
-    deps.scheduleNotification?.(session.id, category === "needs-input" ? "question" : "completed", summary, {
+  // A question rings the phone through `question-rings.ts`, once the user is not in Takode to see it.
+  if (category === "review") {
+    deps.scheduleNotification?.(session.id, "completed", summary, {
       skipReadCheck: true,
-      ...(category === "needs-input" ? { notificationId: notif.id } : {}),
       threadKey: threadRoute.threadKey,
       ...(anchoredMessageId ? { messageId: anchoredMessageId } : {}),
     });
@@ -1185,6 +1190,7 @@ export function setNotificationMuted(
     notif.muted = true;
     notif.mutedAt = Date.now();
     delete notif.snoozedUntil;
+    delete notif.ringDue;
   } else {
     delete notif.muted;
     delete notif.mutedAt;
@@ -1209,6 +1215,8 @@ export function setNotificationMuted(
  */
 export function carryQuestionState(old: SessionNotification, replacement: SessionNotification): void {
   replacement.replaces = old.id;
+  // The same decision asked more simply: it doesn't ring again when the user already saw or heard of it.
+  if (!old.ringDue) delete replacement.ringDue;
   if (old.proceededAt !== undefined) {
     replacement.proceededAt = old.proceededAt;
     replacement.proceedAt ??= old.proceedAt;
@@ -1301,6 +1309,7 @@ export function snoozeNotification(
   notif.muted = true;
   notif.mutedAt = Date.now();
   notif.snoozedUntil = until;
+  delete notif.ringDue;
   deps.cancelScheduledNotification?.(session.id, notifId);
   touchNotificationStatus(session);
   deps.broadcastToBrowsers?.(session, buildNotificationUpdateMessage(session));
@@ -1342,6 +1351,7 @@ export function wakeDueSnoozedNotifications(
       setAttention(session, "action", deps);
       for (const notif of due) {
         deps.scheduleNotification?.(session.id, "question", notif.summary ?? "Needs input", {
+          alarm: true,
           skipReadCheck: true,
           notificationId: notif.id,
           threadKey: notificationThreadRoute(notif).threadKey,
@@ -1356,29 +1366,64 @@ export function wakeDueSnoozedNotifications(
 }
 
 /**
- * Every open, unmuted (so also unsnoozed) needs-input question waiting for the user, for follow-up
- * reminders. `isAddressedToUser` leaves out sessions the global attention list leaves out: archived
+ * The user's browser showed them a question: its phone ring is no longer due. Returns false when there
+ * is no such open question.
+ */
+export function markQuestionSeen(
+  session: SessionLike,
+  notifId: string,
+  deps: Pick<PersistNotificationDeps, "persistSession">,
+): boolean {
+  const notif = session.notifications.find((entry: SessionNotification) => entry.id === notifId);
+  if (!notif || notif.category !== "needs-input" || notif.done) return false;
+  if (!notif.ringDue) return true;
+  delete notif.ringDue;
+  deps.persistSession(session);
+  return true;
+}
+
+/**
+ * After the user put something in Later or brought it back: updates its questions' `later` flag and
+ * what browsers show of it.
+ */
+export function refreshQuestionsInLater(session: SessionLike, deps: BrowserNotificationDeps): void {
+  const waiting = () => session.notifications.filter((n: SessionNotification) => !n.done && !isQuietQuestion(n)).length;
+  const before = waiting();
+  if (!syncQuestionsInLater(session)) return;
+  touchNotificationStatus(session);
+  deps.broadcastToBrowsers?.(session, buildNotificationUpdateMessage(session));
+  if (waiting() > before) setAttention(session, "action", { persistSession: () => {}, ...deps });
+  else clearActionAttentionIfNoNotifications(session, deps);
+}
+
+/**
+ * Every open needs-input question waiting for the user, not muted, snoozed or in Later: the app-icon
+ * badge, phone rings and follow-up reminders. `isAddressedToUser` leaves out sessions the global attention list leaves out: archived
  * ones, and herded workers, whose questions are for their leader.
  */
 export function listWaitingUserQuestions(
   sessions: Iterable<SessionLike>,
   isAddressedToUser: (sessionId: string) => boolean,
-  now = Date.now(),
-): Array<{ key: string; sessionId: string; questId?: string; askedAt: number; subject: PhoneAlertSubject }> {
+): Array<{
+  key: string;
+  sessionId: string;
+  questId?: string;
+  askedAt: number;
+  subject: PhoneAlertSubject;
+  notification: SessionNotification;
+}> {
   const waiting = [];
   for (const session of sessions) {
     if (!isAddressedToUser(session.id)) continue;
     for (const notif of (session.notifications ?? []) as SessionNotification[]) {
-      if (notif.category !== "needs-input" || notif.done || notif.muted) continue;
-      // In the user's Later until a time (`takode attention later --in`, Later > Remind me later): like
-      // a snooze, nothing follows it up until then, when it comes back with its own alert.
-      if ((session.state?.leaderTriage?.[notif.id]?.laterUntil ?? 0) > now) continue;
+      if (notif.category !== "needs-input" || notif.done || isQuietQuestion(notif)) continue;
       waiting.push({
         key: `${session.id}:${notif.id}`,
         sessionId: session.id as string,
         questId: notif.questId,
         askedAt: notif.timestamp,
         subject: { kind: "question" as const, sessionId: session.id as string, notificationId: notif.id },
+        notification: notif,
       });
     }
   }
@@ -1470,7 +1515,7 @@ export function markAllNotificationsDoneBySessionId(
 export function clearActionAttentionIfNoNotifications(session: SessionLike, deps: BrowserNotificationDeps): void {
   if (session.pendingPermissions.size > 0) return;
   const hasOpenNeedsInput = session.notifications.some(
-    (notif: SessionNotification) => !notif.done && !notif.muted && notif.category === "needs-input",
+    (notif: SessionNotification) => !notif.done && !isQuietQuestion(notif) && notif.category === "needs-input",
   );
   if (!hasOpenNeedsInput && session.attentionReason === "action") {
     session.attentionReason = null;

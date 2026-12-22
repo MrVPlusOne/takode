@@ -1,8 +1,8 @@
 /**
  * Follow-up phone reminders for questions and overdue to-dos the user has left waiting.
  *
- * Each needs-input question already gets one phone alert when it is asked, and each
- * overdue to-do one when it passes its due date. If the user then stays away from
+ * Each needs-input question rings the phone once if the user is not in Takode to see it
+ * (`question-rings.ts`), and each overdue to-do once when it passes its due date. If the user then stays away from
  * Takode, this sends one summary of everything still waiting after a stretch of
  * inactivity, repeating with doubling gaps, capped per local day and held back
  * during quiet hours. Any user activity starts the cycle over.
@@ -14,8 +14,9 @@
 
 import type { NeedsInputReminderSettings } from "../shared/needs-input-reminder-settings.js";
 import type { PhoneAlertSubject } from "./phone-alert-status.js";
+import { ATTENTION_LIST_PATH, nameList } from "./phone-alert-text.js";
 
-/** One open, unmuted question addressed to the user. */
+/** One open question addressed to the user that they have seen or that already rang, not muted or in Later. */
 export interface WaitingQuestion {
   /** Stable per question, such as `<sessionId>:<notificationId>`. */
   key: string;
@@ -58,13 +59,10 @@ export interface NeedsInputRemindersDeps<Q extends WaitingQuestion> {
   now?: () => number;
 }
 
-/** Opens the attention list, the Threads list (see `ATTENTION_LIST_HASH` in the frontend routing). */
-export const ATTENTION_LIST_PATH = "/#/attention";
 /** Opens the To-dos & Timers page. */
 export const TODOS_PAGE_PATH = "/#/scheduled";
 
 const CHECK_INTERVAL_MS = 60_000;
-const MAX_NAMES = 5;
 
 export class NeedsInputReminders<Q extends WaitingQuestion = WaitingQuestion> {
   private readonly deps: NeedsInputRemindersDeps<Q>;
@@ -171,12 +169,6 @@ export class NeedsInputReminders<Q extends WaitingQuestion = WaitingQuestion> {
       ...(!overdue && subjects.length === questions.length ? { subjects } : {}),
     };
   }
-}
-
-/** Up to five names, then how many more. */
-export function nameList(names: string[]): string {
-  const shown = names.slice(0, MAX_NAMES).join(", ");
-  return names.length > MAX_NAMES ? `${shown}, and ${names.length - MAX_NAMES} more` : shown;
 }
 
 /** Whether `at` falls in quiet hours, which may wrap past midnight (23 to 9). */

@@ -254,7 +254,7 @@ describe("Source-owned proposal and notification presentation", () => {
     expect(useStore.getState().sessionNotifications.get(SESSION_ID)?.[0]).toBe(notification);
 
     // Display relocation never changes the authoritative notification action ID.
-    fireEvent.click(screen.getByRole("button", { name: done ? "Mark unhandled" : "Mark handled" }));
+    fireEvent.click(screen.getByRole("button", { name: done ? "Reopen" : "Dismiss" }));
     expect(markNotificationDone).toHaveBeenCalledWith(SESSION_ID, "n-870", !done);
   });
 });

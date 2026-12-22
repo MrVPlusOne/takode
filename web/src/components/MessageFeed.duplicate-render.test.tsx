@@ -404,7 +404,7 @@ describe("MessageFeed duplicate rendering regression", () => {
     render(<MessageFeed sessionId={sid} />);
 
     expect(screen.queryByTestId("attention-ledger-row")).toBeNull();
-    expect(screen.getAllByRole("button", { name: /Mark handled|Mark unhandled/ })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /Dismiss|Reopen/ })).toHaveLength(1);
     expect(screen.getAllByText("Pick the dispatch order")).toHaveLength(1);
   });
 
@@ -1003,7 +1003,7 @@ describe("MessageFeed duplicate rendering regression", () => {
     expect(screen.getAllByText("approve Worker Stream follow-up quest")).toHaveLength(1);
     expect(screen.getByText(/takode notify needs-input/)).toBeTruthy();
     expect(screen.queryByText("Needs input")).toBeNull();
-    expect(screen.getAllByRole("button", { name: /Mark handled|Mark unhandled/ })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /Dismiss|Reopen/ })).toHaveLength(1);
   });
 
   it("keeps one DOM row for an attached Main message across authoritative thread-window remounts", () => {

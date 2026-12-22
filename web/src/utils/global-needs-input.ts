@@ -81,11 +81,13 @@ function getNeedsInputEntries(state: GlobalNeedsInputState, mode: "active" | "mu
       mode === "active"
         ? sdkSession && allowsActiveNeedsInput(sdkSession)
         : sdkSession && allowsMutedNeedsInput(sdkSession);
-    if (!sdkSession || sdkSession.archived || !allowed || isLeaderDirected(sdkSession)) continue;
+    if (!sdkSession || sdkSession.archived || isLeaderDirected(sdkSession)) continue;
     const label = getSessionLabel(sessionId, sdkSession);
 
     for (const notification of notifications) {
       if (notification.done || notification.category !== "needs-input") continue;
+      // One in Later isn't counted as active, but keeps its row in the list.
+      if (!allowed && !(mode === "active" && notification.later)) continue;
       if (mode === "active" && notification.muted) continue;
       if (mode === "muted" && !notification.muted) continue;
       entries.push({
@@ -101,8 +103,9 @@ function getNeedsInputEntries(state: GlobalNeedsInputState, mode: "active" | "mu
   return entries;
 }
 
+/** Questions asking for an answer now: the tab title and app badge. Ones in Later are left out. */
 export function countGlobalNeedsInputNotifications(state: GlobalNeedsInputState): number {
-  return getGlobalNeedsInputEntries(state).length;
+  return getGlobalNeedsInputEntries(state).filter(({ notification }) => !notification.later).length;
 }
 
 /** The quest a question belongs to: the quest thread it was asked in, else the quest it names. */

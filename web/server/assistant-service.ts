@@ -22,6 +22,7 @@ import {
   putOffForUserNotice,
   reminderMessage,
   remindersNotice,
+  unaskedNotice,
   retryMessage,
   threadJoinedNotice,
   threadUnjoinedNotice,
@@ -138,6 +139,8 @@ const REMINDER_LINES_MAX = 5;
 const REMINDER_MAX = 200;
 /** Notes for a leader wait for its next herd delivery; when none comes this long, they go on their own. */
 const NOTES_WAIT_MAX_MS = 2 * 60 * 60_000;
+/** ...except that a leader is told soon of an ask nothing shows the user as a question. */
+const UNASKED_WAIT_MS = 60_000;
 /** After a failed turn, the next message waits this long, doubling with each failure in a row. */
 const FAILURE_BACKOFF_MS = 30_000;
 const MAX_FAILURE_BACKOFF_MS = 30 * 60_000;
@@ -250,7 +253,9 @@ export class AssistantService {
   private cursors = new Map<string, number>();
   private boardLinks = new Map<string, string>();
   /** Notes waiting for each leader's next herd delivery, and the timer that sends them anyway. */
-  private notes = new Map<string, { blocks: string[]; timer: ReturnType<typeof setTimeout> }>();
+  private notes = new Map<string, { blocks: string[]; timer: ReturnType<typeof setTimeout>; dueAt: number }>();
+  /** The result each thread's leader was last told asks only in its text (`remindUnasked`). */
+  private unaskedTold = new Map<string, string>();
   private readonly now: () => number;
 
   constructor(
@@ -443,6 +448,22 @@ export class AssistantService {
     return true;
   }
 
+  /**
+   * A result asks the user something one reply would settle only in its text, so nothing shows them a
+   * question: its leader is told at once to ask it. `resultId` is the result; one is told once. Returns
+   * whether it was told now.
+   */
+  remindUnasked(leaderId: string, unasked: { thread: string; ask: string; resultId: string }): boolean {
+    const ask = unasked.ask.replace(/\s+/g, " ").trim();
+    if (!ask) throw new Error("Say what it asks, in a few words.");
+    if (ask.length > REMINDER_MAX) throw new Error(`Keep it to one line (${REMINDER_MAX} characters at most).`);
+    const key = `${leaderId}:${unasked.thread}`;
+    if (this.unaskedTold.get(key) === unasked.resultId) return false;
+    this.unaskedTold.set(key, unasked.resultId);
+    this.noteForLeader(leaderId, unaskedNotice(this.assistantNum(), unasked.thread, ask), UNASKED_WAIT_MS);
+    return true;
+  }
+
   /** Another agent cleared one of the leader's Your turn marks: the leader hears with its next delivery. */
   noteYourTurnCleared(leaderId: string, cleared: Parameters<typeof yourTurnClearedNotice>[0]): void {
     this.noteForLeader(leaderId, yourTurnClearedNotice(cleared));
@@ -483,22 +504,23 @@ export class AssistantService {
 
   /**
    * A note for a leader waits for the leader's next herd delivery and rides along with it, like a
-   * worker's quiet turn; when none comes within NOTES_WAIT_MAX_MS, it goes on its own. Kept in
-   * memory: a restart drops notes still waiting.
+   * worker's quiet turn; when none comes within `waitMs`, it goes on its own, with the others waiting.
+   * Kept in memory: a restart drops notes still waiting.
    */
-  private noteForLeader(leaderId: string, text: string): void {
+  private noteForLeader(leaderId: string, text: string, waitMs = NOTES_WAIT_MAX_MS): void {
     const waiting = this.notes.get(leaderId);
-    if (waiting) {
+    if (waiting && waiting.dueAt <= this.now() + waitMs) {
       waiting.blocks.push(text);
       return;
     }
+    if (waiting) clearTimeout(waiting.timer);
     const timer = setTimeout(() => {
       const blocks = this.notes.get(leaderId)?.blocks;
       this.notes.delete(leaderId);
       if (blocks?.length) this.deps.notifyLeader(leaderId, blocks.join("\n\n"));
-    }, NOTES_WAIT_MAX_MS);
+    }, waitMs);
     timer.unref?.();
-    this.notes.set(leaderId, { blocks: [text], timer });
+    this.notes.set(leaderId, { blocks: [...(waiting?.blocks ?? []), text], timer, dueAt: this.now() + waitMs });
   }
 
   /** The leaders' waiting notes, for the herd dispatcher to add to their next delivery. */

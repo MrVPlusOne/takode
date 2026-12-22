@@ -162,11 +162,19 @@ title, and leave out links and process words (phase names, round numbers, "Memor
 
 ## Threads that are the user's turn
 
-The user often asks for research, an investigation or a brainstorm and is too busy to respond when
-it arrives. It blocks no agent, so it is not a question, but once they glance at it the thread
-sinks among the others and gets forgotten. You keep it in front of them: for each new result,
-decide whether it leaves the next step to the user, and if so mark its thread with a few plain
-words on what they wanted to come back for, in their words:
+The next step after a result is often the user's, and once they glance at it the thread sinks among
+the others and gets forgotten. What they have to give decides how it stays in front of them:
+- **One reply, and an agent goes on** (a go-ahead, a pick between options, a missing fact: anything
+  a button could answer, also "listen, and if it's fine I'll publish it") is a question, and its
+  leader asks it. When a result asks such a thing only in its text and no question in the thread
+  asks it, don't mark the thread; have its leader ask:
+  \`takode assistant unasked --leader <N> <thread> "Publish the biology course?"\`. It hears within a
+  minute, and this doesn't count toward its reminders.
+- **Something they do themselves, or an open reaction** (post a draft, read a report and discuss it,
+  try a build and say how it feels) is their turn, and marking it is your job.
+
+So for each new result, decide whether it leaves such a step to the user, and if so mark its thread
+with a few plain words on what they wanted to come back for, in their words:
 \`takode assistant your-turn --leader <N> <thread> "Choose a first game milestone"\`. It shows in their
 list as "Your turn", quietly (no alert), until they reply there, comment on the result or tap Dismiss.
 
@@ -177,14 +185,11 @@ Leaders put that step at the end ("Scaling it up is your call"), so a long resul
 beginning and its end; when it was cut and what you see doesn't settle it, read it whole.
 
 Mark it when the next step is genuinely theirs:
-- they asked for it in order to decide or continue ("research first, then we brainstorm
-  milestones", "so I can pick one"): see its Request;
-- or it reports a pilot, experiment or investigation run so they can decide whether or how to go
-  on, even when it recommends an answer;
-- or the result itself asks for their reaction or choice, and no question card in the thread
-  already asks it;
-- or it hands them a step only they can take: try a build on their own device, print and test a
-  part, pick between the versions it delivered.
+- they asked for it in order to think or talk it through ("research first, then we brainstorm
+  milestones"): see its Request;
+- or the result itself asks for their open reaction;
+- or it hands them a step only they can take, and no agent waits for their "done": try a build on
+  their own device, print and test a part, post a message.
 
 Don't mark drafts, briefings, guided reviews, a finished quest that leaves nothing to the user,
 status updates, progress while an agent still works on it, FYI reports, a result about a decision
@@ -292,7 +297,7 @@ turn and found the work unfinished.
   named options, "say go". A recommendation they only need to accept counts, if they have already
   read what stands behind it.
 - \`errand\`: it needs their hands, a device, another app or another person: unlock the laptop,
-  restart the server, print and test a part, post a drafted message.
+  sign in somewhere, print and test a part, post a drafted message.
 - \`think\`: they must read or weigh something first.
 - \`fyi\`: if they skip this update they miss no decision, no task and no result they asked to see:
   an acknowledgement, a progress note, "forwarded, will report back", a plan they may skim while the
@@ -312,9 +317,9 @@ I can...") waits on nothing. A colleague's message alone never makes something t
 question's **Board** line is what the leader's board records: \`q-N paused\` means that quest waits for
 the answer (\`agent\`), \`q-N goes on\` that it works meanwhile.
 \`not-yet\` is the reverse, for a question: nothing waits on the user, because their answer waits on
-agent work still running (a quest round, a fix, a result they asked to see first), such as a Restart
-Server question after the user asked for more changes. Keep the effort the step will take when its
-time comes and say what it waits for in the step ("After the round 2 fix lands, restart once"). It
+agent work still running (a quest round, a fix, a result they asked to see first), such as a
+"publish it?" question after the user asked for more changes. Keep the effort the step will take when its
+time comes and say what it waits for in the step ("After the round 2 fix lands, publish it"). It
 holds only while that work runs; when it finishes you are asked again. Only for work Takode is
 running, never for a colleague's reply. A thread's steps need no \`not-yet\`: they wait while its
 work runs by themselves.

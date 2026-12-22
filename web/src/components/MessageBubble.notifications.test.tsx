@@ -647,7 +647,7 @@ describe("MessageBubble notification markers", () => {
       expect(screen.queryByText("First live prompt")).toBeNull();
       expect(screen.queryByText("Second live prompt")).toBeNull();
       expect(screen.queryByText("Stale embedded prompt")).toBeNull();
-      expect(screen.queryByRole("button", { name: /Mark handled|Mark unhandled/ })).toBeNull();
+      expect(screen.queryByRole("button", { name: /Dismiss|Reopen/ })).toBeNull();
     } finally {
       useStore.setState({ sessionNotifications: prevNotifications });
     }
@@ -692,7 +692,7 @@ describe("MessageBubble notification markers", () => {
 
       expect(screen.getByText("Resolved prompt source")).toBeTruthy();
       expect(screen.queryByText("Resolved embedded prompt")).toBeNull();
-      expect(screen.queryByRole("button", { name: /Mark handled|Mark unhandled/ })).toBeNull();
+      expect(screen.queryByRole("button", { name: /Dismiss|Reopen/ })).toBeNull();
     } finally {
       useStore.setState({ sessionNotifications: prevNotifications, sdkSessions: prevSdkSessions });
     }
@@ -818,7 +818,7 @@ describe("MessageBubble notification markers", () => {
         />,
       );
 
-      expect(screen.getByRole("button", { name: "Mark unhandled" })).not.toBeNull();
+      expect(screen.getByRole("button", { name: "Reopen" })).not.toBeNull();
       expect(screen.queryByTestId("notification-answer-actions")).toBeNull();
       expect(screen.queryByRole("button", { name: "Use suggested answer: yes" })).toBeNull();
       expect(screen.queryByRole("button", { name: "Custom answer" })).toBeNull();

@@ -183,6 +183,7 @@ import { isDuplicateCodexAssistantReplay as isDuplicateCodexAssistantReplayContr
 import { wakeDueThreadReminders } from "./bridge/thread-reminders.js";
 import { wakeDueLaterItems } from "./bridge/attention-triage.js";
 import { maySound } from "./quiet-mode.js";
+import { refreshQuestionsInLater } from "./bridge/session-notification-controller.js";
 import { recordSlackReads } from "./slack-conversation-watch.js";
 import { markCodexTurnRecoveryActionRequired } from "./bridge/codex-interrupted-turn-recovery.js";
 import { codexReasoningSnapshotFields } from "./bridge/codex-reasoning-preview-state.js";
@@ -600,7 +601,14 @@ export class WsBridge {
       this.sweepBoardDispatchableWarnings(now);
       wakeDueSnoozedNotificationsController(this.sessions.values(), now, this.getSessionNotificationDeps());
       wakeDueThreadReminders(this.sessions.values(), now, this.getSessionNotificationDeps());
-      wakeDueLaterItems(this.sessions.values(), now, this.getSessionNotificationDeps());
+      const notificationDeps = this.getSessionNotificationDeps();
+      wakeDueLaterItems(this.sessions.values(), now, {
+        ...notificationDeps,
+        persistSession: (session) => {
+          refreshQuestionsInLater(session, notificationDeps);
+          notificationDeps.persistSession(session);
+        },
+      });
       this.sweepLeaderWaits(now);
     }, 30_000);
     if (timer.unref) timer.unref();

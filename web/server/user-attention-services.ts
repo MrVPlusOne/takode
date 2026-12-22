@@ -1,5 +1,6 @@
 /**
- * Server services about the user's attention, started together at server start: phone alerts for
+ * Server services about the user's attention, started together at server start: when the phone may
+ * ring (`phone-ring-rule.ts`) and its rings for new questions (`question-rings.ts`), phone alerts for
  * overdue to-dos, follow-up reminders for questions left waiting, whether the user is around
  * (`user-presence.ts`), going ahead on questions with a default answer when nobody answers
  * (`needs-input-proceed.ts`), nudges for things stalled on the user (`attention-nudges.ts`), and
@@ -22,7 +23,9 @@ import { getSessionNotificationDeps } from "./ws-bridge-deps.js";
 import { isQuietHour, NeedsInputReminders, type WaitingQuestion } from "./needs-input-reminders.js";
 import { ProceedAhead, repliedSince } from "./needs-input-proceed.js";
 import { questsGuardedBy } from "./bridge/worked-ahead.js";
+import { phoneMayRingAt, type RingFacts } from "./phone-ring-rule.js";
 import type { PushoverNotifier } from "./pushover.js";
+import { QuestionRings } from "./question-rings.js";
 import { getQuest } from "./quest-store.js";
 import { attentionListSessions } from "./routes/attention.js";
 import * as sessionNames from "./session-names.js";
@@ -35,7 +38,7 @@ import { describeUserStatus, UserPresence } from "./user-presence.js";
 import { isActualHumanUserMessage } from "./user-message-classification.js";
 import type { CliLauncher } from "./cli-launcher.js";
 import type { WsBridge } from "./ws-bridge.js";
-import type { BoardRow } from "./session-types.js";
+import type { BoardRow, SessionNotification } from "./session-types.js";
 
 /** Past messages are read into a new presence record this long after start, off the busy startup. */
 const BACKFILL_DELAY_MS = 60_000;
@@ -55,8 +58,10 @@ export async function startUserAttentionServices(deps: {
   wsBridge: WsBridge;
   sessionStore: SessionStore;
   pushoverNotifier: PushoverNotifier;
-  /** Open, unmuted questions waiting for the user. */
-  waitingUserQuestions: () => Array<WaitingQuestion & { sessionId: string; questId?: string }>;
+  /** Open questions waiting for the user, not muted or in Later. */
+  waitingUserQuestions: () => Array<
+    WaitingQuestion & { sessionId: string; questId?: string; notification: SessionNotification }
+  >;
 }): Promise<UserAttentionServices> {
   const { launcher, wsBridge, pushoverNotifier } = deps;
   const sessions = () => (wsBridge as unknown as { sessions: Map<string, any> }).sessions.values();
@@ -76,7 +81,11 @@ export async function startUserAttentionServices(deps: {
   todoOverdueAlerts.start();
   const needsInputReminders = new NeedsInputReminders({
     getSettings: reminderSettings,
-    getWaitingQuestions: deps.waitingUserQuestions,
+    // One whose own ring is still to come is not followed up yet.
+    getWaitingQuestions: () => {
+      const waiting = deps.waitingUserQuestions();
+      return pushoverNotifier.questionsRing() ? waiting.filter(({ notification }) => !notification.ringDue) : waiting;
+    },
     // The end of quiet mode sends what it held back (`releaseHeld`), so the follow-ups count from there.
     getLastUserMessageAt: () => Math.max(lastUserMessageAt(), quietMode.lastEndedAt()),
     isQuiet: () => !maySound(),
@@ -93,9 +102,44 @@ export async function startUserAttentionServices(deps: {
   await userPresence.load();
   quietMode.onChange((quiet) => {
     wsBridge.broadcastGlobal({ type: "quiet_mode_updated", quiet });
-    if (!quiet) pushoverNotifier.releaseHeld({ userHere: userPresence.status().active });
+    if (!quiet) pushoverNotifier.releaseHeld();
   });
   const userStatusLine = () => describeUserStatus(userPresence.status(), Date.now());
+
+  const ringFacts = (): RingFacts => ({
+    lastActiveAt: userPresence.status().lastActiveAt,
+    viewing: pushoverNotifier.isPhoneViewing(),
+  });
+  pushoverNotifier.mayRingAt = (now) => phoneMayRingAt(ringFacts(), now);
+  const questionRings = new QuestionRings({
+    dueQuestions: () =>
+      deps
+        .waitingUserQuestions()
+        .filter(({ notification }) => notification.ringDue)
+        .map(({ sessionId, askedAt, notification }) => ({
+          sessionId,
+          notificationId: notification.id,
+          summary: notification.summary ?? "",
+          askedAt,
+          ...(notification.threadKey ? { threadKey: notification.threadKey } : {}),
+          ...(notification.messageId ? { messageId: notification.messageId } : {}),
+        })),
+    facts: ringFacts,
+    delayMs: () => getSettings().pushoverDelaySeconds * 1_000,
+    isEnabled: () => pushoverNotifier.questionsRing(),
+    send: (questions) => void pushoverNotifier.sendQuestions(questions),
+    markRung: (questions) => {
+      for (const { sessionId, notificationId } of questions) {
+        const session = wsBridge.getSession(sessionId);
+        const question = session?.notifications.find((n) => n.id === notificationId);
+        if (!session || !question) continue;
+        delete question.ringDue;
+        wsBridge.persistSessionById(sessionId);
+      }
+    },
+  });
+  questionRings.start();
+
   // The attention order counts a stated time's lead in hours the user is usually around.
   setUserAvailability(() => {
     const { usualAway, away } = userPresence.status();
@@ -166,6 +210,7 @@ export async function startUserAttentionServices(deps: {
     destroy: () => {
       if (backfillTimer) clearTimeout(backfillTimer);
       needsInputReminders.destroy();
+      questionRings.destroy();
       todoOverdueAlerts.destroy();
       proceedAhead.destroy();
       attentionNudges.destroy();
