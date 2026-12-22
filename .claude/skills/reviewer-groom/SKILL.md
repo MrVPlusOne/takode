@@ -72,8 +72,7 @@ You own straightforward quest hygiene fixes during reviewer-groom. If the
 evidence is clear and the fix is available through the Quest CLI, fix it
 directly instead of sending it back through leader -> worker -> reviewer. This
 includes marking clearly resolved human feedback addressed with `quest address`,
-adding or refreshing a consolidated summary with `quest feedback add`, checking
-User review checks you personally verified with `quest check`, and correcting
+adding or refreshing a consolidated summary with `quest feedback add`, and correcting
 obvious structured metadata omissions when the current handoff supports it.
 Challenge TLDRs or routine user-facing summaries that repeat raw commits/hashes
 when structured commit metadata, a dedicated `Synced SHAs:` line, the full body,

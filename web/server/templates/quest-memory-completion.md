@@ -147,14 +147,7 @@ All three items are required before submitting; skeptic reviewers may verify eac
 
 ## Checking off User review checks
 
-When you review a done quest and confirm a User review check, check it off:
-
-1. Run `quest show q-N` to see the User review checks.
-2. For each item you can confirm is working, run `quest check q-N <index>` using the 0-based index.
-3. Run `quest show q-N` again to confirm the item is now checked (`[x]`).
-4. Add feedback explaining what you verified and how: `quest feedback q-N --text "Verified item 0: ..."`; combine related verified items into one concise comment when that is clearer than several near-duplicate entries.
-
-Do not add User review checks for agent-owned evidence just to have something to check. If a historical check is already self-verified by evidence, you may check it off and mention the evidence; future checklists should avoid that item type.
+User review checks are the user's to tick. Do not tick one yourself, also when you verified it, unless the user asks you to: say in quest feedback what you verified and how. Do not add User review checks for agent-owned evidence just to have something to check.
 
 ## Reviewer-owned quest hygiene
 
@@ -164,7 +157,6 @@ When you are reviewing another agent's quest, directly fix straightforward quest
 - Use `quest feedback latest/list/show` to inspect whether a summary can be refreshed. When the worker report and diff give enough evidence, add or refresh a user-oriented summary with `quest feedback add q-N --text "Summary: ..."` for short single-topic content, or `quest feedback add q-N --text-file /tmp/summary.md --tldr-file /tmp/summary-tldr.md` for long multi-topic content so the TLDR preserves the major topics from the full summary without spending scan space on incidental raw details.
 - For Quest Journey work, check phase documentation quality before accepting: phase relevance, useful full detail, TLDR completeness where appropriate, focus on conclusions/evidence/risks/handoff facts instead of incidental raw details, and correct phase association when the phase-scoped primitive is available.
 - Challenge TLDRs or routine user-facing summaries that repeat raw commits/hashes when structured commit metadata, a dedicated `Synced SHAs:` line, the full body, or verification sections already carry those identifiers.
-- Use `quest check q-N <index>` when you personally verified a User review check.
 - Report every hygiene fix you made in your ACCEPT/CHALLENGE output.
 
 Still escalate substantive failures and ambiguity. Do not guess about user intent, do not hide missing or dishonest work behind bookkeeping, and do not perform unsupported quest mutations just to avoid a challenge.

@@ -105,8 +105,6 @@ the fix in your verdict. Examples:
   --text "Summary: ..."` for short single-topic content, or write the full body
   first and use `quest feedback add <quest_id> --text-file /tmp/summary.md
   --tldr-file /tmp/summary-tldr.md` for long multi-topic content.
-- If a User review check is already self-verified by evidence you
-  inspected, check it with `quest check <quest_id> <index>`.
 
 Only **CHALLENGE** on hygiene when the issue is ambiguous, unsupported by
 evidence, not fixable with available Quest CLI commands, or tied to a
@@ -135,7 +133,7 @@ critical worker misunderstanding.
    - Items like "synced commit was pushed", "post-port typecheck passed", "tests pass", "typecheck clean", "no regressions", "code compiles", "Code Review passed", or "Port completed" should NOT be in the checklist -- they are implementation details, Journey evidence, or checks the agent can verify itself
    - Implementation details, synced SHAs, port status, automated verification results, Execute evidence, Code Review, Port, push, post-port verification, and Memory closure belong in phase docs, review verdicts, artifacts, Port notes, the consolidated `Summary:` quest feedback comment, debriefs, and structured commit metadata, not in final User review checks
    - Only items requiring post-completion user attention belong: UI appearance, UX feel, behavioral verification in browser, edge cases needing manual testing
-   - If an item is self-verifiable and you have verified it, check it with `quest check <quest_id> <index>` yourself and mention that hygiene fix in the verdict
+   - User review checks are the user's to tick: say in the verdict what you verified, and never tick one yourself
    - If the checklist needs rewriting or you cannot verify the item yourself, CHALLENGE: "User review check #N ('tests pass') can be verified by the agent -- remove it and only keep checks requiring post-completion user attention"
 
 ### Step 3: Deliver Verdict
