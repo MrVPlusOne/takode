@@ -7,7 +7,7 @@ import { access, open } from "node:fs/promises";
 import { delimiter, resolve } from "node:path";
 import { INSTALLED_CLI_WRAPPER_MARKER } from "../server/cli-wrapper-paths.js";
 import { optimizeAgentImageFile } from "../server/image-optimizer.js";
-import { AGENT_BROWSER_LEASE, agentBrowserSession, findHeldSlot } from "./validation-slots.js";
+import { AGENT_BROWSER_LEASE, agentBrowserSession, findHeldSlot, reducedMotion } from "./validation-slots.js";
 
 const TAKODE_ORIGINAL_FLAG = "--takode-original";
 const SCREENSHOT_COMMAND = "screenshot";
@@ -27,13 +27,16 @@ const GLOBAL_OPTIONS_WITH_VALUES = new Set([
 ]);
 
 async function main(): Promise<void> {
-  const args = process.argv.slice(2);
   const delegate = await findDelegate();
   if (!delegate) {
     console.error("agent-browser: real agent-browser binary not found on PATH (only Takode wrappers)");
     process.exit(127);
   }
-  const env = await slotSessionEnv(args);
+  const slotted = await slotSessionEnv(process.argv.slice(2));
+  const { args, env } =
+    slotted.slot === null
+      ? { args: process.argv.slice(2), env: slotted.env }
+      : reducedMotion(process.argv.slice(2), slotted.env);
 
   const screenshotIndex = findScreenshotCommandIndex(args);
   if (screenshotIndex === null) {
@@ -145,15 +148,17 @@ async function isTakodeWrapper(path: string): Promise<boolean> {
  * Parallel lease holders must not share a browser, so a caller holding an
  * agent-browser slot drives that slot's session unless it chose one itself.
  */
-async function slotSessionEnv(args: string[]): Promise<NodeJS.ProcessEnv> {
+async function slotSessionEnv(args: string[]): Promise<{ env: NodeJS.ProcessEnv; slot: number | null }> {
   const choseSession = args.some((arg) => arg === "--session" || arg.startsWith("--session="));
-  if (choseSession || process.env.AGENT_BROWSER_SESSION) return process.env;
+  if (choseSession || process.env.AGENT_BROWSER_SESSION) return { env: process.env, slot: null };
   try {
     const slot = await findHeldSlot(AGENT_BROWSER_LEASE);
-    return slot === null ? process.env : { ...process.env, AGENT_BROWSER_SESSION: agentBrowserSession(slot) };
+    return slot === null
+      ? { env: process.env, slot }
+      : { env: { ...process.env, AGENT_BROWSER_SESSION: agentBrowserSession(slot) }, slot };
   } catch (err) {
     console.error(`agent-browser: could not look up your agent-browser lease slot: ${(err as Error).message}`);
-    return process.env;
+    return { env: process.env, slot: null };
   }
 }
 

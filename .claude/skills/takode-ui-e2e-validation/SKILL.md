@@ -23,7 +23,9 @@ Validate Takode UI changes with `agent-browser`, scoped leases, an explicit stat
   - Browser-only inspection of an already-authorized server needs `agent-browser`.
 - Release leases promptly when validation is finished.
 - Close Agent Browser/browser resources you opened before releasing the lease, especially after screenshots or capture work. On macOS, when practical, verify stale `Google Chrome for Testing` capture state is not still holding a display-sleep assertion such as `PreventUserIdleDisplaySleep` / `NoDisplaySleepAssertion`.
-- Validate and take screenshots with the Ink & Paper scenic background on (Settings > Appearance), the look the user has every day: dark theme on desktop, light theme for phone-size checks (see `takode-mobile-ui-design`). `validation-server.ts start` turns Ink & Paper on in a slot that hasn't chosen a background. Use a mobile viewport at least `430x932` when checking mobile behavior.
+- Validate and take screenshots with the Ink & Paper scenic background on (Settings > Appearance), the look the user has every day: dark theme on desktop, light theme for phone-size checks (see `takode-mobile-ui-design`). `validation-server.ts start` turns Ink & Paper on in a slot that hasn't chosen a background.
+- Load pages with reduced motion unless the check is about motion: headless Chrome here paints in software, and the moving painting kept about 6 CPUs busy for as long as a page stayed open; with reduced motion it is one still frame in the same colours. Takode's `agent-browser` wrapper starts your slot's browser with reduced motion; set `TAKODE_BROWSER_MOTION=1` (then `agent-browser close` and reopen) to check motion. Close the browser with `agent-browser close` when you are done.
+- Use a mobile viewport at least `430x932` when checking mobile behavior.
 
 ## Workflow
 

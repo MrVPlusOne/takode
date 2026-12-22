@@ -175,7 +175,7 @@ If a stale assertion remains, first try `agent-browser close` while holding the 
 
 ## Theme And Viewports
 
-Validate with the Ink & Paper scenic background on, the user's everyday look: dark theme on desktop, light theme for phone-size checks (`takode-mobile-ui-design`). `validation-server.ts start` turns Ink & Paper on in a slot that hasn't chosen a background; if a slot shows another background or theme, switch before taking acceptance screenshots.
+Validate with the Ink & Paper scenic background on, the user's everyday look: dark theme on desktop, light theme for phone-size checks (`takode-mobile-ui-design`). `validation-server.ts start` turns Ink & Paper on in a slot that hasn't chosen a background; if a slot shows another background or theme, switch before taking acceptance screenshots. Slot browsers start with reduced motion, so the painting is a still frame in the same colours (moving, it kept about 6 CPUs busy in headless Chrome); for a check about motion, set `TAKODE_BROWSER_MOTION=1` and reopen the browser. Close it with `agent-browser close` when done.
 
 Use at least:
 

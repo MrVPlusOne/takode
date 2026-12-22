@@ -105,3 +105,31 @@ export async function findHeldSlot(resourceKey: string): Promise<number | null> 
   };
   return response.resource.leases.find((lease) => lease.ownerSessionId === sessionId)?.slot ?? null;
 }
+
+/** Chrome switch that makes pages see `prefers-reduced-motion: reduce`. */
+export const REDUCED_MOTION_ARG = "--force-prefers-reduced-motion";
+
+/**
+ * Validation browsers (a caller holding an agent-browser slot) start with reduced motion: headless
+ * Chrome here paints in software, and Takode's living scenic painting kept about 4.5 CPUs busy for
+ * as long as a page stayed open. With reduced motion the painting is one still frame in the same
+ * colours. The switch joins the caller's own `--args` (or AGENT_BROWSER_ARGS); setting
+ * TAKODE_BROWSER_MOTION=1 leaves motion on for a check that is about motion. It takes effect when
+ * the slot's browser starts.
+ */
+export function reducedMotion(args: string[], env: NodeJS.ProcessEnv): { args: string[]; env: NodeJS.ProcessEnv } {
+  if (env.TAKODE_BROWSER_MOTION === "1") return { args, env };
+  const index = args.findIndex((arg) => arg === "--args" || arg.startsWith("--args="));
+  if (index >= 0) {
+    const next = [...args];
+    if (args[index] === "--args") {
+      if (index + 1 < args.length) next[index + 1] = `${args[index + 1]},${REDUCED_MOTION_ARG}`;
+    } else next[index] = `${args[index]},${REDUCED_MOTION_ARG}`;
+    return { args: next, env };
+  }
+  const inherited = env.AGENT_BROWSER_ARGS?.trim();
+  return {
+    args,
+    env: { ...env, AGENT_BROWSER_ARGS: inherited ? `${inherited},${REDUCED_MOTION_ARG}` : REDUCED_MOTION_ARG },
+  };
+}

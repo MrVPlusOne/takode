@@ -6,6 +6,8 @@ import {
   agentBrowserSession,
   devServerSlot,
   presetValidationSettings,
+  REDUCED_MOTION_ARG,
+  reducedMotion,
   validationServerEnv,
 } from "./validation-slots.js";
 
@@ -90,5 +92,26 @@ describe("validation settings preset", () => {
     } finally {
       await rm(home, { recursive: true, force: true });
     }
+  });
+});
+
+// Headless Chrome here paints in software; Takode's living scenic painting kept about 4.5 CPUs busy
+// in a validation browser left open. Slot browsers start with reduced motion (a still painting),
+// joined to the caller's own browser args, unless TAKODE_BROWSER_MOTION=1 asks for motion.
+describe("validation browser reduced motion", () => {
+  it("adds the switch to the caller's args or to AGENT_BROWSER_ARGS", () => {
+    expect(reducedMotion(["open", "x"], {}).env.AGENT_BROWSER_ARGS).toBe(REDUCED_MOTION_ARG);
+    expect(reducedMotion(["open", "x"], { AGENT_BROWSER_ARGS: "--no-sandbox" }).env.AGENT_BROWSER_ARGS).toBe(
+      `--no-sandbox,${REDUCED_MOTION_ARG}`,
+    );
+    expect(reducedMotion(["--args", "--blink-settings=primaryHoverType=2", "open", "x"], {}).args).toEqual([
+      "--args",
+      `--blink-settings=primaryHoverType=2,${REDUCED_MOTION_ARG}`,
+      "open",
+      "x",
+    ]);
+    expect(reducedMotion(["--args=--a", "open"], {}).args[0]).toBe(`--args=--a,${REDUCED_MOTION_ARG}`);
+    const motion = reducedMotion(["open", "x"], { TAKODE_BROWSER_MOTION: "1" });
+    expect(motion).toEqual({ args: ["open", "x"], env: { TAKODE_BROWSER_MOTION: "1" } });
   });
 });
