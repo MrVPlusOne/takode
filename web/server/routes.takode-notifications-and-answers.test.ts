@@ -163,8 +163,8 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildOrchestratorSystemPrompt, createRoutes } from "./routes.js";
 import { _resetModelCache } from "./routes/system.js";
-import { setTopicService } from "./routes/topics.js";
-import type { TopicService } from "./topic-service.js";
+import { setAssistantService } from "./routes/assistant.js";
+import type { AssistantService } from "./assistant-service.js";
 import { trafficStats } from "./traffic-stats.js";
 import { _resetServerLoggerForTest, createLogger, initServerLogger } from "./server-logger.js";
 import * as serverLoggerModule from "./server-logger.js";
@@ -1117,7 +1117,7 @@ describe("Takode notification inbox and answers", () => {
     // Reading a thread's last answer moves it out of the Threads menu's Active section; a thread
     // with another unread answer stays active, and quest threads never settle this way.
     const threadRead = vi.fn();
-    setTopicService({ threadRead } as unknown as TopicService);
+    setAssistantService({ threadRead } as unknown as AssistantService);
     try {
       setupTakodeSessions();
       const review = (id: string, threadKey: string) => ({
@@ -1148,7 +1148,7 @@ describe("Takode notification inbox and answers", () => {
       await markDone("n-2");
       expect(threadRead).toHaveBeenCalledWith("orch-1", "topic:0a1b2c3d");
     } finally {
-      setTopicService(null);
+      setAssistantService(null);
     }
   });
 

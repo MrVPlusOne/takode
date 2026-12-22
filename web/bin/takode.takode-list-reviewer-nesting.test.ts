@@ -226,7 +226,7 @@ describe("takode list reviewer nesting", () => {
 
   // A Scribe is in the herd but is not a worker: it is labelled so the leader doesn't reuse it for
   // quest work, counted on its own, and left out of worker-slot usage like reviewers.
-  it("shows worker-slot usage separately from the raw session total, with the Scribe labelled", async () => {
+  it("shows worker-slot usage separately from the raw session total, with the assistant labelled", async () => {
     const server = createServer((req, res) => {
       const method = req.method || "";
       const url = req.url || "";
@@ -293,17 +293,16 @@ describe("takode list reviewer nesting", () => {
               herdedBy: "leader-slot-summary",
             },
             {
-              sessionId: "scribe-a",
+              sessionId: "assistant-a",
               sessionNum: 13,
-              name: "Scribe",
+              name: "Assistant",
               state: "idle",
               archived: false,
               cwd: "/home/user",
               createdAt: Date.now() - 15_000,
               lastActivityAt: Date.now() - 9_000,
               cliConnected: true,
-              herdedBy: "leader-slot-summary",
-              scribeFor: "leader-slot-summary",
+              assistant: true,
             },
           ]),
         );
@@ -319,17 +318,20 @@ describe("takode list reviewer nesting", () => {
     const port = (server.address() as AddressInfo).port;
 
     try {
-      const result = await runTakode(["list", "--port", String(port)], {
+      const result = await runTakode(["list", "--active", "--port", String(port)], {
         ...process.env,
         COMPANION_SESSION_ID: "leader-slot-summary",
         COMPANION_AUTH_TOKEN: "auth-slot-summary",
       });
 
+      // The assistant is in no herd and uses no worker slot; --active shows it, labelled.
       expect(result.status).toBe(0);
-      expect(result.stdout).toContain("4 session(s) shown (2 workers, 1 reviewer, 1 scribe)");
-      expect(result.stdout).toMatch(/#13 +○ Scribe \[scribe: keeps topic pages, not for quest work\]/);
+      expect(result.stdout).toContain("5 session(s) shown (3 workers, 1 reviewer, the assistant)");
+      expect(result.stdout).toMatch(
+        /#13 +○ Assistant \[assistant: keeps the Threads list in order, not for quest work\]/,
+      );
       expect(result.stdout).toContain(
-        "Worker slots used: 2/8. Reviewers and Scribes do not use worker slots, and archiving them will not free worker-slot capacity.",
+        "Worker slots used: 2/8. Reviewers do not use worker slots, and archiving them will not free worker-slot capacity.",
       );
     } finally {
       server.close();

@@ -127,8 +127,8 @@ export async function handleSend(base: string, args: string[]): Promise<void> {
         );
       }
 
-      // Check herd membership
-      if (!isPeerLeader) {
+      // Check herd membership: the assistant is in no herd, and any leader may write to it.
+      if (!isPeerLeader && !isAssistant) {
         const herdList = (await apiGet(base, `/sessions/${encodeURIComponent(callerSessionId)}/herd`)) as Array<{
           sessionId: string;
         }>;

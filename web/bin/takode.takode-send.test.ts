@@ -306,9 +306,9 @@ describe("takode send", () => {
     }
   });
 
-  it("sends to a busy Scribe without --correction but still guards a busy worker", async () => {
-    // A Scribe is woken for every change in its leader's work, so it is usually mid-turn; a leader's
-    // message to it must go through. A busy worker still needs --correction.
+  it("sends to the busy assistant without --correction but still guards a busy worker", async () => {
+    // The assistant is woken for every change in the leaders' work, so it is often mid-turn; a
+    // leader's message to it must go through. A busy worker still needs --correction.
     const messageCalls: string[] = [];
     const server = createServer(async (req, res) => {
       const method = req.method || "";
@@ -319,11 +319,11 @@ describe("takode send", () => {
       };
 
       if (url === "/api/takode/me") return json({ sessionId: "leader-a", isOrchestrator: true });
-      if (url === "/api/sessions/scribe-1") {
-        return json({ sessionId: "scribe-1", sessionNum: 31, isGenerating: true, scribeFor: "leader-a" });
+      if (url === "/api/sessions/assistant-1") {
+        return json({ sessionId: "assistant-1", sessionNum: 31, isGenerating: true, assistant: true });
       }
       if (url === "/api/sessions/worker-1") return json({ sessionId: "worker-1", sessionNum: 32, isGenerating: true });
-      if (url === "/api/sessions/leader-a/herd") return json([{ sessionId: "scribe-1" }, { sessionId: "worker-1" }]);
+      if (url === "/api/sessions/leader-a/herd") return json([{ sessionId: "worker-1" }]);
       if (url === "/api/takode/sessions") return json([{ sessionId: "leader-a", sessionNum: 21, name: "Leader A" }]);
       if (method === "POST" && url.endsWith("/message")) {
         messageCalls.push(url);
@@ -339,15 +339,15 @@ describe("takode send", () => {
     const env = { ...process.env, COMPANION_SESSION_ID: "leader-a", COMPANION_AUTH_TOKEN: "auth-leader-a" };
 
     try {
-      const toScribe = await runTakode(
-        ["send", "scribe-1", "keep the two newest reports", "--port", String(port)],
+      const toAssistant = await runTakode(
+        ["send", "assistant-1", "keep the two newest reports", "--port", String(port)],
         env,
       );
-      expect(toScribe.status).toBe(0);
+      expect(toAssistant.status).toBe(0);
       const toWorker = await runTakode(["send", "worker-1", "another task", "--port", String(port)], env);
       expect(toWorker.status).not.toBe(0);
       expect(toWorker.stderr + toWorker.stdout).toContain("currently working");
-      expect(messageCalls).toEqual(["/api/sessions/scribe-1/message"]);
+      expect(messageCalls).toEqual(["/api/sessions/assistant-1/message"]);
     } finally {
       server.close();
     }
