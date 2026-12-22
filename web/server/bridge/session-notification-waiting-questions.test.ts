@@ -51,4 +51,24 @@ describe("listWaitingUserQuestions", () => {
       },
     ]);
   });
+
+  // A question in the user's Later until a time is held like a snooze: no follow-ups until then
+  // (the Later sweep alerts for it when the time comes); one in Later until news still counts.
+  it("leaves out a question in a timed Later until its time", () => {
+    const sessions = [
+      {
+        id: "leader",
+        state: {
+          leaderTriage: {
+            "n-1": { notNowAt: 1_000, laterUntil: 10_000 },
+            "n-2": { notNowAt: 1_000 },
+          },
+        },
+        notifications: [notif("n-1"), notif("n-2")],
+      },
+    ];
+    const keys = (now: number) => listWaitingUserQuestions(sessions, () => true, now).map((q) => q.key);
+    expect(keys(5_000)).toEqual(["leader:n-2"]);
+    expect(keys(10_000)).toEqual(["leader:n-1", "leader:n-2"]);
+  });
 });

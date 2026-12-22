@@ -804,6 +804,26 @@ describe("Takode notification inbox and answers", () => {
     expect(resolved.status).toBe(409);
   });
 
+  it("brings a snoozed question out of the user's Later, so it wakes into its own place", async () => {
+    // The user put the question in Later, then chose Remind me later on it: when the snooze ends it
+    // must come back where it belongs, not into Later with a phone alert.
+    setupTakodeSessions();
+    const session = bridge._sessions["worker-1"];
+    session.state.isOrchestrator = true;
+    session.notifications = [
+      { id: "n-7", category: "needs-input", summary: "Snooze me", timestamp: 1000, messageId: null, done: false },
+    ];
+    session.state.leaderTriage = { "n-7": { notNowAt: 2000, notNowCount: 1 } };
+
+    const res = await app.request("/api/sessions/worker-1/notifications/n-7/snooze", {
+      method: "POST",
+      body: JSON.stringify({ durationMs: 15 * 60_000 }),
+    });
+
+    expect(res.status).toBe(200);
+    expect(session.state.leaderTriage["n-7"].bringAt).toBeGreaterThan(2000);
+  });
+
   it("clears linked board wait-for-input state when a needs-input notification is resolved", async () => {
     setupTakodeSessions();
     bridge._sessions["orch-1"].notifications = [

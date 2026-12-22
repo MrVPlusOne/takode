@@ -1,27 +1,49 @@
-import { ATTENTION_LANE_TITLE, type AttentionLane, type AttentionListEntry } from "../shared/attention-order.js";
-import { apiGet, err, parseFlags } from "./takode-core.js";
+import {
+  ATTENTION_LANE_TITLE,
+  ORDER_SECTION_OF,
+  ORDER_SECTION_TITLE,
+  type AttentionLane,
+  type AttentionListEntry,
+} from "../shared/attention-order.js";
+import { apiGet, apiPost, err, parseFlags } from "./takode-core.js";
 import { waited } from "./takode-your-move.js";
 
 export const ATTENTION_HELP = `Usage: takode attention list [--leader <session>] [--stale] [--json]
+       takode attention later <ref> --why "<the user's words>" [--in <duration> | --at <time>] [--leader <session>]
 
 Everything waiting on the user, in the assistant order of their Needs attention
-list: Now (a stated time close, an urgent answer, a reminder that came due), New
-(not looked at yet, paused work first), then what they looked at and left under
-Quick, Errands and Think, Later (put off with Not now), Waiting on agents (the
-next step waits on work still running) and FYI (results that ask nothing). One
-line per place: what it is, where, the Scribe's label and next step, how long it
-has waited, whether work is paused on it, and how often the user put it off.
+list, read top to bottom. Your turn: urgent (a stated time close, an urgent
+answer, a reminder that came due), blocked (work paused on it, a person or agent
+waiting), then ordinary next steps. To read: results that unblock nothing, and
+new results still waiting for their label. Everything else: Later (put off with
+Not now), Waiting on agents (the next step waits on work still running) and FYI
+(results that ask nothing). One line per place: what it is, where, the Scribe's
+label and next step, how long it has waited, whether work is paused on it, and
+how often the user put it off.
 Only while the assistant order is on (Settings > Notifications).
 
   --leader <session>   Only one leader's places
   --stale              Only places waiting a day or more
   --json               Machine-readable entries
 
-Scribes label places with \`takode scribe triage\`; nothing here changes them.`;
+later (leaders only, and only on the user's word): when the user tells a leader
+"later", "not now" or "remind me tomorrow" about something waiting on them, the
+leader puts it in the user's Later for them. <ref> is the place's ref from the list:
+a question's notification ID (n-N), or a thread (q-N, t-N, main), which goes whole:
+its questions, unread results and Your move. --why quotes the user's words; the item
+keeps who put it off and why, and another leader's item tells that leader.
+Without a time it stays in Later until something new arrives there, like the user's
+own Later > Until something new arrives. With --in 2h, --in 1d or --at 9am (the
+server's time zone) it stays until then, then goes back to its place in the list
+and the phone is told, like Later > Remind me later. Nothing is marked read.
+--leader defaults to the calling leader.
 
-/** `takode attention list`. */
+Scribes label places with \`takode scribe triage\`; list changes nothing.`;
+
+/** `takode attention list` and `takode attention later`. */
 export async function handleAttention(base: string, args: string[]): Promise<void> {
   const [subcommand, ...rest] = args;
+  if (subcommand === "later") return putOffForUser(base, rest);
   if (subcommand !== "list") err(ATTENTION_HELP);
   const flags = parseFlags(rest);
   const query = new URLSearchParams();
@@ -38,7 +60,32 @@ export async function handleAttention(base: string, args: string[]): Promise<voi
   console.log(formatAttentionList(entries, Date.now()));
 }
 
-/** The places under their lane headings, one line each. */
+async function putOffForUser(base: string, args: string[]): Promise<void> {
+  const usage =
+    'Usage: takode attention later <ref> --why "<the user\'s words>" [--in <duration> | --at <time>] [--leader <session>]';
+  const flags = parseFlags(args);
+  const ref = args.find((arg, index) => !arg.startsWith("--") && !args[index - 1]?.startsWith("--"));
+  if (!ref || typeof flags.why !== "string" || !flags.why.trim()) err(usage);
+  if (flags.in !== undefined && flags.at !== undefined) err("Give --in or --at, not both.");
+  for (const flag of ["in", "at", "leader"] as const) {
+    if (flags[flag] !== undefined && typeof flags[flag] !== "string") err(usage);
+  }
+  // Times are read on the server, in its time zone, as `takode timer --at` is.
+  const result = (await apiPost(base, "/attention/later", {
+    ref,
+    why: flags.why,
+    ...(typeof flags.leader === "string" ? { leader: flags.leader } : {}),
+    ...(typeof flags.in === "string" ? { in: flags.in } : {}),
+    ...(typeof flags.at === "string" ? { at: flags.at } : {}),
+  })) as { until?: number; untilText?: string };
+  console.log(
+    result.until
+      ? `${ref} is in Later until ${result.untilText ?? shortTime(result.until)}, then back in its place.`
+      : `${ref} is in Later until something new arrives there.`,
+  );
+}
+
+/** The places under their section and lane headings ("Your turn · Blocked:"), one line each. */
 export function formatAttentionList(entries: readonly AttentionListEntry[], now: number): string {
   if (entries.length === 0) return "Nothing is waiting on the user.";
   const lines: string[] = [];
@@ -46,7 +93,9 @@ export function formatAttentionList(entries: readonly AttentionListEntry[], now:
   for (const entry of entries) {
     if (entry.lane !== lane) {
       lane = entry.lane;
-      lines.push(`${lines.length ? "\n" : ""}${ATTENTION_LANE_TITLE[lane]}:`);
+      const section = ORDER_SECTION_TITLE[ORDER_SECTION_OF[lane]];
+      const title = section === ATTENTION_LANE_TITLE[lane] ? section : `${section} · ${ATTENTION_LANE_TITLE[lane]}`;
+      lines.push(`${lines.length ? "\n" : ""}${title}:`);
     }
     lines.push(`- ${entryLine(entry, now)}`);
   }
@@ -64,6 +113,7 @@ function entryLine(entry: AttentionListEntry, now: number): string {
     `waiting ${waited(now - entry.since)}`,
     entry.paused ? "work paused on it" : null,
     entry.notNowCount ? `put off ${entry.notNowCount}x` : null,
+    entry.laterUntil ? `in Later until ${shortTime(entry.laterUntil)}` : null,
     entry.yourMove ? `Your move: ${entry.yourMove}` : null,
     entry.ref ? `ref ${entry.ref}` : null,
   ].filter(Boolean);

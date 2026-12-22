@@ -4,9 +4,12 @@
  * alerts later.
  */
 
-/** Not now: the item goes to Later until something new arrives in it. */
-export function putOffAttentionItem(sessionId: string, ref: string): Promise<void> {
-  return post(sessionId, "not-now", { ref }, "Could not put it off");
+/**
+ * Not now: the item goes to Later until something new arrives in it, or with `until` until then,
+ * when it goes back to its place and the phone is told.
+ */
+export function putOffAttentionItem(sessionId: string, ref: string, until?: number): Promise<void> {
+  return post(sessionId, "not-now", { ref, ...(until !== undefined ? { until } : {}) }, "Could not put it off");
 }
 
 /** Undo of the last Not now: back where it was. */
@@ -14,7 +17,7 @@ export function undoPutOffAttentionItem(sessionId: string, ref: string): Promise
   return post(sessionId, "not-now", { ref, undo: true }, "Could not undo it");
 }
 
-/** Bring to top: back in New, out of Later, for one more look. */
+/** Bring back: out of Later, back to its place in the list. */
 export function bringAttentionItemToTop(sessionId: string, ref: string): Promise<void> {
   return post(sessionId, "bring-to-top", { ref }, "Could not bring it to the top");
 }

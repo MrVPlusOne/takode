@@ -126,7 +126,7 @@ export function useHeldAttentionOrder(
         // On opening, in order; later, just after the place it follows now, ahead of anything later.
         place = {
           rank: opening ? previous + 1 : previous + 1e-3,
-          lane: order.assistant.places.get(key)?.lane ?? "new",
+          lane: order.assistant.places.get(key)?.lane ?? "read",
         };
         seen.set(key, place);
       }
@@ -175,7 +175,7 @@ function orderRecord(order: AttentionListOrder, shown: readonly NextAttentionIte
   const places = (items: readonly NextAttentionItem[]) =>
     [...new Set(items.map(attentionPlaceKey))].filter((key) => UI_LOG_ID_PATTERN.test(key)).slice(0, ORDER_RECORD_MAX);
   return {
-    shown: places(shown).map((item) => ({ item, lane: order.assistant.places.get(item)?.lane ?? "new" })),
+    shown: places(shown).map((item) => ({ item, lane: order.assistant.places.get(item)?.lane ?? "read" })),
     byType: places(order.byType),
   };
 }

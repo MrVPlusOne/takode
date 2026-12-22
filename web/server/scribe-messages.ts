@@ -336,6 +336,14 @@ export function yourMoveClearedNotice(cleared: {
   return `${cleared.by} cleared the Your move mark on ${cleared.thread}${title} ("${cleared.note}"): "${cleared.why}". Nothing to do unless the user still needs to come back to it.`;
 }
 
+/** For a leader whose item another leader put off for the user (`takode attention later`). */
+export function putOffForUserNotice(putOff: { thread: string; by: string; why: string; until?: number }): string {
+  const until = putOff.until
+    ? `until ${new Date(putOff.until).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" })}`
+    : "until something new arrives there";
+  return `${putOff.by} put ${putOff.thread} in the user's Later, ${until}: "${putOff.why}". Nothing to do; it comes back by itself.`;
+}
+
 /** For the leader, once, when its Scribe's turns keep failing (often its login or the model service). */
 export function failureNotice(scribeNum: number | null, failures: number, retryAt: number): string {
   const scribe = `#${scribeNum ?? "?"}`;

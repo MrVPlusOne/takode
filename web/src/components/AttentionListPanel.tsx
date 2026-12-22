@@ -18,7 +18,7 @@ import {
   type AttentionGroup,
 } from "./AttentionItemRows.js";
 import type { AssistantRowInfo } from "./AttentionAssistantParts.js";
-import { ATTENTION_LANE_TITLE, ATTENTION_LANES } from "../../shared/attention-order.js";
+import { ORDER_SECTION_OF, ORDER_SECTION_TITLE, ORDER_SECTIONS } from "../../shared/attention-order.js";
 import type { AssistantAttention } from "../utils/assistant-attention.js";
 import type { AttentionListOrder } from "../hooks/useOrderedAttention.js";
 import { NextChevron } from "./AttentionKind.js";
@@ -205,13 +205,17 @@ export function AttentionListPanel({
   return inline ? panel : createPortal(panel, document.body);
 }
 
-/** The assistant order's lanes, each with its items in queue order. */
+/** The assistant order's sections, each with its items in queue order. */
 function assistantLaneGroups(items: readonly NextAttentionItem[], assistant: AssistantAttention): AttentionGroup[] {
-  return ATTENTION_LANES.map((lane) => ({
-    id: lane,
-    title: ATTENTION_LANE_TITLE[lane],
-    ariaLabel: `${ATTENTION_LANE_TITLE[lane]}: waiting on you`,
-    items: items.filter((item) => assistant.places.get(attentionPlaceKey(item))?.lane === lane),
+  const sectionOf = (item: NextAttentionItem) => {
+    const lane = assistant.places.get(attentionPlaceKey(item))?.lane;
+    return lane ? ORDER_SECTION_OF[lane] : undefined;
+  };
+  return ORDER_SECTIONS.map((section) => ({
+    id: section,
+    title: ORDER_SECTION_TITLE[section],
+    ariaLabel: `${ORDER_SECTION_TITLE[section]}: waiting on you`,
+    items: items.filter((item) => sectionOf(item) === section),
   }));
 }
 
@@ -236,7 +240,7 @@ function NotNowNextButton({ order }: { order: AttentionListOrder }) {
     <button
       type="button"
       onClick={order.onNotNowAndNext}
-      aria-label="Not now: move the item you opened behind the rest of its group, then go to the next"
+      aria-label="Not now: move the item you opened to Later, then go to the next"
       data-testid="attention-not-now-next"
       className="inline-flex items-center gap-1 rounded-full border border-cc-border px-2 py-0.5 text-[11px] font-medium text-cc-fg transition-colors hover:bg-cc-hover cursor-pointer"
     >

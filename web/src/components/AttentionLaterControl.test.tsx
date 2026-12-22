@@ -10,8 +10,8 @@ import { useStore } from "../store.js";
 import { AttentionLaterControl, useAskLook } from "./AttentionLaterControl.js";
 
 /**
- * Not now and Bring to top where the user decides about an ask (its question card, its Your move
- * chip), and the look that drops it from New once they leave it (attention order v2, Dec 19).
+ * Not now and Bring back where the user decides about an ask (its question card, its Your move
+ * chip), and the look recorded once they leave it (its row then shows Later in plain sight).
  */
 
 const ARRIVED = Date.now() - 60_000;
@@ -67,22 +67,22 @@ describe("AttentionLaterControl", () => {
     expect(posted("not-now")).toEqual([{ ref: "n-4" }, { ref: "n-4", undo: true }]);
   });
 
-  // In Later it offers only Bring to top; looked at and left, both. Not a leader, or the order off:
-  // nothing at all.
-  it("offers Bring to top for an ask in Later or one looked at, and nothing outside the order", () => {
+  // In Later it offers only Bring back; looked at and left, only Not now (a look never moves an ask,
+  // so there is nothing to bring back). Not a leader, or the order off: nothing at all.
+  it("offers Bring back for an ask in Later, Not now otherwise, and nothing outside the order", () => {
     publishTriage({ "n-4": { notNowAt: ARRIVED + 1 } });
     const { rerender } = render(
       <AttentionLaterControl leaderId="leader" askRef="n-4" arrivedAt={ARRIVED} variant="card" />,
     );
     expect(screen.getByText("In Later")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Not now" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Bring to top" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bring back" }));
     expect(posted("bring-to-top")).toEqual([{ ref: "n-4" }]);
 
     act(() => publishTriage({ "n-4": { seenAt: ARRIVED + 1 } }));
     rerender(<AttentionLaterControl leaderId="leader" askRef="n-4" arrivedAt={ARRIVED} variant="card" />);
     expect(screen.getByRole("button", { name: "Not now" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Bring to top" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Bring back" })).toBeNull();
 
     act(() => useStore.setState({ assistantOrderEnabled: false }));
     expect(screen.queryByRole("button", { name: "Not now" })).toBeNull();

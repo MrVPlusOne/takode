@@ -1,7 +1,12 @@
 import { Fragment, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { UpdateMarker, type ThreadNews } from "../ThreadUpdate.js";
 import { isQuestThreadKey } from "../../../shared/thread-routing.js";
-import { ATTENTION_LANE_TITLE, type AttentionLane } from "../../../shared/attention-order.js";
+import {
+  ORDER_SECTION_OF,
+  ORDER_SECTION_TITLE,
+  type AttentionLane,
+  type OrderSection,
+} from "../../../shared/attention-order.js";
 import { useNextAttention } from "../../hooks/useNextAttention.js";
 import { useDesktopShellLayout } from "../../hooks/useDesktopShellLayout.js";
 import { useAttentionThreadTitles, type AttentionThreadTitles } from "../../hooks/useAttentionThreadTitles.js";
@@ -17,6 +22,7 @@ import { resolveSessionNavigation } from "../../utils/session-navigation-resolve
 import { handleOpenInSideClick, openInSideOnScreen } from "../../utils/side-column.js";
 import { ALL_THREADS_KEY, MAIN_THREAD_KEY, normalizeThreadKey } from "../../utils/thread-projection.js";
 import { yourMoveMenuItems } from "../../utils/your-move.js";
+import { attentionReason, laterChoices, type AttentionReason } from "../AttentionAssistantParts.js";
 import { ContextMenu, type ContextMenuItem } from "../ContextMenu.js";
 import { LeaderProfilePortraitImage } from "../LeaderProfilePortraitButton.js";
 import { NewThreadIcon } from "../library/library-icons.js";
@@ -158,7 +164,13 @@ export function ThreadsList({
     );
   }, [rows, waiting, assistantOrder, assistant, leaders, sdkSessions, titles]);
   // A thread row's menu (right-click, or long-press on touch).
-  const [menu, setMenu] = useState<{ entry: ThreadListEntry<ThreadRow>; x: number; y: number } | null>(null);
+  // `later`: the row's Later button opened it, with only the ways to put the row off.
+  const [menu, setMenu] = useState<{
+    entry: ThreadListEntry<ThreadRow>;
+    x: number;
+    y: number;
+    later?: boolean;
+  } | null>(null);
   // Rows hold still while the list is in use, so a new arrival or a Scribe's label never moves a row
   // under the pointer: the card the whole time it is open, the docked list and a Home in the assistant
   // order while the mouse is over it or its menu is open, or on a phone while the panel is open.
@@ -231,7 +243,14 @@ export function ThreadsList({
         {...(lane ? { lane } : {})}
         {...(home ? { look: "home" as const } : {})}
         line={row.session ? undefined : lineOf(row.leader.leader.id, row.threadKey)}
-        step={entry.place?.label?.step}
+        step={entry.place?.label && lane !== "fyi" ? entry.place.label.step : undefined}
+        {...(entry.place ? { reason: attentionReason(entry.place) } : {})}
+        {...(entry.place?.ref && lane && ORDER_SECTION_OF[lane] !== "else"
+          ? {
+              onLater: (x: number, y: number) => setMenu({ entry, x, y, later: true }),
+              laterShown: !!entry.place.lookedAt,
+            }
+          : {})}
         current={!row.session && row.leader.leader.id === currentSessionId && routeThread === row.threadKey}
         onOpen={(event) => {
           hoverCard.close();
@@ -271,7 +290,11 @@ export function ThreadsList({
         <ContextMenu
           x={menu.x}
           y={menu.y}
-          items={rowMenuItems(menu.entry, () => leave(() => openListed(menu.entry, openAttentionItem)))}
+          items={
+            menu.later
+              ? laterChoices(menu.entry.place)
+              : rowMenuItems(menu.entry, () => leave(() => openListed(menu.entry, openAttentionItem)))
+          }
           onClose={() => setMenu(null)}
         />
       )}
@@ -311,9 +334,9 @@ export function ThreadsList({
               const lastWaiting = inWaitingRun(entry) && !(next && inWaitingRun(next));
               return (
                 <Fragment key={row.key}>
-                  {lane && lane !== previous?.lane && (
+                  {lane && ORDER_SECTION_OF[lane] !== (previous?.lane && ORDER_SECTION_OF[previous.lane]) && (
                     <LaneLabel
-                      lane={lane}
+                      section={ORDER_SECTION_OF[lane]}
                       {...(home ? { look: "home" as const } : {})}
                       {...(headerOnLane && index === 0 ? { end: home!.headerEnd } : {})}
                     />
@@ -409,7 +432,7 @@ export function opensAtItem(
 /**
  * A row's menu: first the actions of what waits there (Mute, Cancel snooze, Acknowledge, Stop
  * tracking, Dismiss a Your move; each item's own in a submenu when there are several), then Not now
- * and Bring to top, then the thread's own actions.
+ * or Bring back, then the thread's own actions.
  */
 export function rowMenuItems(entry: ThreadListEntry<ThreadRow>, open: () => void): ContextMenuItem[] {
   const { row, place, thread } = entry;
@@ -526,19 +549,27 @@ function sessionNodeOf({ sessionId, name }: { sessionId: string; name: string })
 }
 
 /**
- * A lane's name over its first thread, small and quiet, with a hairline to the row's end, or to what
- * the line holds at its end (a Home's switch and actions on its first line).
+ * A section's name over its first thread, small and quiet, with a hairline to the row's end, or to
+ * what the line holds at its end (a Home's switch and actions on its first line).
  */
-export function LaneLabel({ lane, look = "panel", end }: { lane: AttentionLane; look?: RowLook; end?: ReactNode }) {
+export function LaneLabel({
+  section,
+  look = "panel",
+  end,
+}: {
+  section: OrderSection;
+  look?: RowLook;
+  end?: ReactNode;
+}) {
   return (
     <div
       className={`flex items-center gap-2 px-2 font-medium text-cc-muted/80 ${
         look === "home" ? "pt-2 text-[11px]" : "pt-1.5 text-[10px]"
       }`}
       data-testid="threads-mode-lane"
-      data-lane={lane}
+      data-section={section}
     >
-      <span className="shrink-0">{ATTENTION_LANE_TITLE[lane]}</span>
+      <span className="shrink-0">{ORDER_SECTION_TITLE[section]}</span>
       <span className="h-px flex-1 bg-cc-border/50" aria-hidden="true" />
       {end && <span className="flex shrink-0 items-center gap-1.5 font-normal">{end}</span>}
     </div>
@@ -568,6 +599,9 @@ export function ThreadRowButton({
   look = "panel",
   line,
   step,
+  reason,
+  onLater,
+  laterShown = false,
   current,
   onOpen,
   onOpenSecond,
@@ -590,6 +624,16 @@ export function ThreadRowButton({
   line?: ThreadNews;
   /** In the assistant order, the Scribe's next step for the user: the second line, in the news line's place. */
   step?: string;
+  /** In the assistant order, why the row sits where it is ("Paused", "Reply owed", "FYI"), before the step. */
+  reason?: AttentionReason;
+  /**
+   * In the assistant order, the row's Later button, which opens the ways to put it off at (x, y).
+   * Shown on hover, and in plain sight once the user has looked at the ask and left it (`laterShown`):
+   * put-off was there all along but unused (Not now 0 times in 927 showings, Dec 18-21), and an ask
+   * kept on top by the order must be easy to set aside (Jiayi, Dec 21).
+   */
+  onLater?: (x: number, y: number) => void;
+  laterShown?: boolean;
   current: boolean;
   onOpen: (event: MouseEvent) => void;
   /** Set when two questions (or an urgent answer) wait there: the count opens the second. */
@@ -638,7 +682,7 @@ export function ThreadRowButton({
       }}
       onMouseLeave={onHoverEnd}
       style={longPress.pressStyle}
-      className={`w-full rounded-lg px-2 text-left transition-colors cursor-pointer ${home ? "py-2" : "py-1.5"} ${
+      className={`group/row w-full rounded-lg px-2 text-left transition-colors cursor-pointer ${home ? "py-2" : "py-1.5"} ${
         current ? "bg-cc-active" : "hover:bg-cc-hover"
       }`}
       aria-current={current ? "page" : undefined}
@@ -679,9 +723,11 @@ export function ThreadRowButton({
         <span className={`flex shrink-0 ${home ? "w-4" : "w-5 justify-center"}`}>
           {step ? <StepMarker /> : line && <UpdateMarker waiting={line.waiting} />}
         </span>
-        <span className={`min-w-0 truncate ${step ? "text-cc-fg/80" : ""}`} data-testid="threads-mode-line">
+        {reason && <ReasonPill reason={reason} />}
+        <span className={`min-w-0 flex-1 truncate ${step ? "text-cc-fg/80" : ""}`} data-testid="threads-mode-line">
           {step ?? line?.text ?? row.label ?? (row.activityAt ? `Updated ${timeAgo(row.activityAt)}` : "")}
         </span>
+        {onLater && <LaterButton onLater={onLater} shown={laterShown} />}
       </div>
     </button>
   );
@@ -726,6 +772,62 @@ function PlainThreadMark() {
   return (
     <span className="flex shrink-0 text-cc-muted" role="img" aria-label="Thread" data-testid="home-row-thread-mark">
       <NewThreadIcon className="h-3.5 w-3.5" />
+    </span>
+  );
+}
+
+/** Why a row sits where it is: amber when something is held up, quiet for the groups of Everything else. */
+function ReasonPill({ reason }: { reason: AttentionReason }) {
+  const tone =
+    reason.tone === "quiet"
+      ? "border border-cc-border text-cc-muted"
+      : reason.tone === "urgent"
+        ? "bg-cc-error/15 text-cc-error"
+        : "bg-cc-warning/15 text-cc-warning";
+  return (
+    <span
+      className={`shrink-0 rounded px-1 text-[10px] font-medium leading-[15px] ${tone}`}
+      data-testid="threads-mode-reason"
+      data-tone={reason.tone}
+    >
+      {reason.text}
+    </span>
+  );
+}
+
+/**
+ * Later, at the end of a waiting row's second line: on hover, or always once the user has looked at
+ * the ask and left it. A span acting as a button, since the row itself is one.
+ */
+function LaterButton({ onLater, shown }: { onLater: (x: number, y: number) => void; shown: boolean }) {
+  const open = (target: HTMLElement) => {
+    const rect = target.getBoundingClientRect();
+    onLater(rect.left, rect.bottom);
+  };
+  return (
+    <span
+      role="button"
+      tabIndex={0}
+      title="Put this off: until something new arrives, or until a time"
+      // On touch it is larger, and its tap area reaches past its border sideways and down to the
+      // row's bottom edge, at the row's right end where the right thumb is, without moving the row.
+      // Never up into the first line (its "next question here" count) or down into the next row.
+      className={`relative -my-0.5 shrink-0 rounded-md border border-cc-border px-1.5 text-[10.5px] leading-[16px] text-cc-muted hover:bg-cc-active hover:text-cc-fg pointer-coarse:px-2.5 pointer-coarse:text-[12px] pointer-coarse:leading-[18px] pointer-coarse:after:absolute pointer-coarse:after:-inset-x-2 pointer-coarse:after:top-0 pointer-coarse:after:-bottom-1 pointer-coarse:after:content-[''] ${
+        shown ? "" : "hidden group-hover/row:inline-block group-focus-within/row:inline-block"
+      }`}
+      data-testid="threads-mode-later"
+      onClick={(event) => {
+        event.stopPropagation();
+        open(event.currentTarget);
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        event.stopPropagation();
+        open(event.currentTarget);
+      }}
+    >
+      Later
     </span>
   );
 }

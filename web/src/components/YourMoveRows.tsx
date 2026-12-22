@@ -169,14 +169,14 @@ export function YourMoveStatusChip({
   sessionId: string;
   threadKey: string;
   mark: YourMoveMark;
-  /** The Playground's stand-in for the assistant order's standing, which shows Not now and Bring to top. */
+  /** The Playground's stand-in for the assistant order's standing, which shows Not now or Bring back. */
   standingPreview?: AskStanding;
 }) {
   const { menu, toggle, close } = useMenuButton();
   const snoozed = mark.snoozedUntil !== undefined && mark.snoozedUntil > Date.now();
   const chipRef = useRef<HTMLDivElement>(null);
   const askRef = normalizeThreadKey(threadKey);
-  // In the assistant order: the chip's look (after Bring to top) and Not now beside Dismiss.
+  // In the assistant order: the chip's look (it lets the row offer Later) and Not now beside Dismiss.
   useAskLook(chipRef, { leaderId: sessionId, askRef, active: !snoozed });
   return (
     <div

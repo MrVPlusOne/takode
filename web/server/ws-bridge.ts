@@ -180,6 +180,7 @@ import {
 } from "./bridge/session-registry-controller.js";
 import { isDuplicateCodexAssistantReplay as isDuplicateCodexAssistantReplayController } from "./bridge/codex-assistant-replay-dedup.js";
 import { wakeDueThreadReminders } from "./bridge/thread-reminders.js";
+import { wakeDueLaterItems } from "./bridge/attention-triage.js";
 import { recordSlackReads } from "./slack-conversation-watch.js";
 import { markCodexTurnRecoveryActionRequired } from "./bridge/codex-interrupted-turn-recovery.js";
 import { codexReasoningSnapshotFields } from "./bridge/codex-reasoning-preview-state.js";
@@ -649,6 +650,7 @@ export class WsBridge {
       this.sweepBoardDispatchableWarnings(now);
       wakeDueSnoozedNotificationsController(this.sessions.values(), now, this.getSessionNotificationDeps());
       wakeDueThreadReminders(this.sessions.values(), now, this.getSessionNotificationDeps());
+      wakeDueLaterItems(this.sessions.values(), now, this.getSessionNotificationDeps());
       this.sweepLeaderWaits(now);
     }, 30_000);
     if (timer.unref) timer.unref();

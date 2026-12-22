@@ -1,8 +1,9 @@
 import { bringAttentionItemToTop, putOffAttentionItem } from "../api/attention.js";
 import type { AssistantPlace } from "../utils/assistant-attention.js";
 import type { ContextMenuItem } from "./ContextMenu.js";
+import { itemRemindPresets } from "./RemindLaterChoices.js";
 
-/** Rows in the assistant order show the Scribe's next step, and take Not now and Bring to top from their menu. */
+/** Rows in the assistant order show the Scribe's next step and why they sit where they are, and take Not now from their menu. */
 export interface AssistantRowInfo {
   place: AssistantPlace;
 }
@@ -11,7 +12,7 @@ export interface AssistantRowInfo {
 export interface AssistantRowParts {
   /** The Scribe's next step: the row's first line, in place of its own (not for FYI rows: they show the news). */
   step?: string;
-  /** After the row's second line: work paused on it, waiting on agents, a stated time. */
+  /** Why the row sits where it is, when its section alone doesn't say (`attentionReason`). */
   extra?: string;
 }
 
@@ -19,46 +20,98 @@ export function assistantRowParts(assist: AssistantRowInfo | undefined, now = Da
   const place = assist?.place;
   if (!place) return {};
   const label = place.label;
-  const extra = [
-    place.paused ? "paused" : null,
-    place.lane === "waiting" ? "waits on agents" : null,
-    label?.by ? `by ${formatBy(label.by, now)}` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const reason = attentionReason(place, now);
   return {
     ...(label && place.lane !== "fyi" ? { step: label.step } : {}),
-    ...(extra ? { extra } : {}),
+    ...(reason ? { extra: reason.text } : {}),
   };
 }
 
-/** Groups an item leaves by Bring to top: it was looked at, put off or waits on agents. */
-const BROUGHT_BACK_FROM = new Set<AssistantPlace["lane"]>(["quick", "errand", "think", "later", "waiting"]);
+/** Why a place sits where it is, in a word or two, and how loudly a row says it. */
+export interface AttentionReason {
+  text: string;
+  /** `urgent` and `blocked` stand out (something is held up); `quiet` names a group of Everything else. */
+  tone: "urgent" | "blocked" | "quiet";
+}
 
 /**
- * Not now and Bring to top for a row's menu, first in it: Not now unless the item is in Later
- * already, Bring to top once it has dropped from New. None outside leaders (nothing to put off).
+ * The reason a row shows beside its step: a stated time or Urgent at the top, what is held up for
+ * the blocked ("Paused", "Reply owed", "Blocking"), Sorting for a new item whose label is due, and
+ * which kind of Everything else it is (a timed Later says until when). Ordinary next steps and
+ * results to read need none: their section says it.
+ */
+export function attentionReason(place: AssistantPlace, now = Date.now()): AttentionReason | undefined {
+  const label = place.label;
+  if (place.sorting) return { text: "Sorting", tone: "quiet" };
+  switch (place.lane) {
+    case "urgent":
+      return { text: label?.by ? `by ${formatBy(label.by, now)}` : "Urgent", tone: "urgent" };
+    case "blocked":
+      if (place.paused) return { text: "Paused", tone: "blocked" };
+      if (label?.waits === "person") return { text: "Reply owed", tone: "blocked" };
+      return { text: "Blocking", tone: "blocked" };
+    case "arriving":
+      return { text: "Sorting", tone: "quiet" };
+    case "later":
+      return { text: place.laterUntil ? `Until ${formatBy(place.laterUntil, now)}` : "Later", tone: "quiet" };
+    case "waiting":
+      return { text: "After agents", tone: "quiet" };
+    case "fyi":
+      return { text: "FYI", tone: "quiet" };
+    default:
+      return label?.by ? { text: `by ${formatBy(label.by, now)}`, tone: "quiet" } : undefined;
+  }
+}
+
+/**
+ * Not now first in a row's menu ("Later: until something new"), or Bring back for what is already in
+ * Later. None outside leaders (nothing to put off). Looking at something never moves it, so nothing
+ * else needs bringing back.
  */
 export function placeMenuItems(place: AssistantPlace | undefined): ContextMenuItem[] {
   const ref = place?.ref;
   if (!place || !ref) return [];
   const failed = (what: string) => (error: unknown) => console.warn(`[attention] ${what} failed:`, error);
-  const items: ContextMenuItem[] = [];
-  if (place.lane !== "later") {
-    items.push({
+  if (place.lane === "later") {
+    return [
+      {
+        label: "Bring back",
+        onClick: () => void bringAttentionItemToTop(ref.sessionId, ref.ref).catch(failed("Bring back")),
+        testId: "attention-bring-to-top",
+      },
+    ];
+  }
+  return [
+    {
       label: "Not now",
       onClick: () => void putOffAttentionItem(ref.sessionId, ref.ref).catch(failed("Not now")),
       testId: "attention-not-now",
-    });
-  }
-  if (BROUGHT_BACK_FROM.has(place.lane)) {
-    items.push({
-      label: "Bring to top",
-      onClick: () => void bringAttentionItemToTop(ref.sessionId, ref.ref).catch(failed("Bring to top")),
-      testId: "attention-bring-to-top",
-    });
-  }
-  return items;
+    },
+  ];
+}
+
+/**
+ * A row's Later button: the ways to put it off. Until something new arrives (Not now), or Remind me
+ * later at a time, when it goes back to its place and the phone is told. None outside leaders.
+ */
+export function laterChoices(place: AssistantPlace | undefined, now = Date.now()): ContextMenuItem[] {
+  const ref = place?.ref;
+  if (!ref) return [];
+  const putOff = (until?: number) =>
+    void putOffAttentionItem(ref.sessionId, ref.ref, until).catch((error: unknown) =>
+      console.warn("[attention] Later failed:", error),
+    );
+  return [
+    { label: "Until something new arrives", onClick: () => putOff(), testId: "attention-later-until-news" },
+    {
+      label: "Remind me later",
+      onClick: () => {},
+      children: itemRemindPresets(new Date(now)).map((preset) => ({
+        label: preset.label,
+        onClick: () => putOff(now + preset.durationMs),
+      })),
+    },
+  ];
 }
 
 function formatBy(at: number, now: number): string {

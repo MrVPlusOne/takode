@@ -351,7 +351,7 @@ export function threadListRowMenuItems(input: {
   questId?: string;
   unread: boolean;
   open: () => void;
-  /** In the assistant order: the thread's place in the attention list, whose Not now and Bring to top come first. */
+  /** In the assistant order: the thread's place in the attention list, whose Not now or Bring back comes first. */
   place?: AssistantPlace;
 }): ContextMenuItem[] {
   const { leaderId, threadKey, questId, unread, open, place } = input;

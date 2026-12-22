@@ -363,16 +363,26 @@ describe("SidebarThreadsMode in the assistant order", () => {
     const places = new Map<string, AssistantPlace>([
       [
         attentionPlaceKey(moveInQ2),
-        { lane: "now", since: 50, label: { effort: "quick", waits: "person", step: "Reply to Feng", at: 51 }, ref },
+        {
+          lane: "blocked",
+          since: 50,
+          label: { effort: "quick", waits: "person", step: "Reply to Feng", at: 51 },
+          ref,
+          // The user opened it and left it: its row shows Later.
+          lookedAt: true,
+        },
       ],
-      // Not labelled yet: New, with its news line.
-      [attentionPlaceKey(unreadInQ4 as never), { lane: "new", since: 60 }],
+      // Not labelled yet: sorting at the end of To read, with its news line.
+      [
+        attentionPlaceKey(unreadInQ4 as never),
+        { lane: "arriving", since: 60, ref: { sessionId: "takode", ref: "q-4" } },
+      ],
       [attentionPlaceKey(moveInMain), { lane: "fyi", since: 50 }],
     ]);
     queue.assistant = { queue: [moveInQ2, unreadInQ4, moveInMain], places };
   }
 
-  it("lists waiting threads in the attention list's lanes and order, then the rest in today's order", () => {
+  it("lists waiting threads in the attention list's sections and order, then the rest in today's order", () => {
     setUpAssistantOrder();
     render(
       <SidebarThreadsMode
@@ -399,11 +409,15 @@ describe("SidebarThreadsMode in the assistant order", () => {
       within(list)
         .getAllByTestId("threads-mode-lane")
         .map((label) => label.textContent),
-    ).toEqual(["Now", "New", "FYI"]);
+    ).toEqual(["Your turn", "To read", "Everything else"]);
     // The Scribe's step is q-2's second line; a done quest that is the user's move doesn't look idle.
     expect(within(rows[0]!).getByTestId("threads-mode-line").textContent).toBe("Reply to Feng");
     expect(within(rows[0]!).getByTestId("threads-mode-step-mark")).toBeTruthy();
-    expect(rows[0]!.dataset.uiKind).toBe("now:idle");
+    expect(rows[0]!.dataset.uiKind).toBe("blocked:idle");
+    // Each row says why it is where it is: someone waits on q-2's reply; q-4 is still being sorted;
+    // the FYI says so.
+    const reasons = rows.slice(0, 3).map((row) => within(row).getByTestId("threads-mode-reason").textContent);
+    expect(reasons).toEqual(["Reply owed", "Sorting", "FYI"]);
     expect(rows[0]!.textContent).toContain("Quest q-2");
     // One line under the waiting threads, where today's order starts.
     expect(within(list).getAllByTestId("threads-mode-pinned-end")).toHaveLength(1);
@@ -425,6 +439,36 @@ describe("SidebarThreadsMode in the assistant order", () => {
     expect(putOffAttentionItem).toHaveBeenCalledWith("takode", "q-2");
   });
 
+  // Later in plain sight (u2178: snoozing must be easy to find for anyone): on a row the user opened
+  // and left it shows without hover; its menu offers only the ways to put it off, Until something new
+  // arrives first.
+  it("shows Later on a row the user looked at and left, with Until something new arrives first", () => {
+    setUpAssistantOrder();
+    render(
+      <SidebarThreadsMode
+        data={{ leaders: LEADERS, others: [] }}
+        currentSessionId={null}
+        onOpened={() => {}}
+        otherSessions={() => null}
+      />,
+    );
+    const rows = screen.getAllByTestId("threads-mode-row");
+    const rowOf = (key: string) => rows.find((item) => item.dataset.threadKey === key)!;
+    const later = within(rowOf("q-2")).getByTestId("threads-mode-later");
+    expect(later.className).not.toMatch(/(^| )hidden( |$)/);
+    // Not looked at: there only on hover. Main's FYI is in Everything else already and offers none.
+    expect(within(rowOf("q-4")).getByTestId("threads-mode-later").className).toMatch(/(^| )hidden( |$)/);
+    expect(within(rowOf("all")).queryByTestId("threads-mode-later")).toBeNull();
+    fireEvent.click(later);
+    const untilNews = screen.getByRole("button", { name: "Until something new arrives" });
+    const remind = screen.getByRole("button", { name: /Remind me later/ });
+    expect(untilNews.compareDocumentPosition(remind) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Only the ways to put it off: the row's other actions stay in its menu.
+    expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Until something new arrives" }));
+    expect(putOffAttentionItem).toHaveBeenCalledWith("takode", "q-2", undefined);
+  });
+
   // A waiting row opens at what waits there (its question, its first unread result), as the bell's
   // list does, rather than wherever the thread was left (attention order v2).
   it("opens a waiting thread at its first item", () => {
@@ -443,7 +487,7 @@ describe("SidebarThreadsMode in the assistant order", () => {
     expect(queue.open).toHaveBeenCalledWith(expect.objectContaining({ key: "ym-2" }));
   });
 
-  // Jiayi (Dec 21): once the open thread's result was read, its row (held in New while it stays open)
+  // Jiayi (Dec 21): once the open thread's result was read, its row (held in its lane while it stays open)
   // had nothing waiting in it, and the line that ends what waits was drawn above it, splitting New.
   it("keeps the line that ends what waits under the open thread's row after its item is read", () => {
     const unreadInQ4 = { kind: "unread", key: "u-4", sessionId: "takode", threadKey: "q-4", label: "", timestamp: 60 };
@@ -452,10 +496,10 @@ describe("SidebarThreadsMode in the assistant order", () => {
       queue.items = items;
       queue.assistant = {
         queue: items,
-        places: new Map(items.map((item) => [attentionPlaceKey(item), { lane: "new", since: item.timestamp }])),
+        places: new Map(items.map((item) => [attentionPlaceKey(item), { lane: "step", since: item.timestamp }])),
       };
     };
-    // q-4 opened second in New, under q-1.
+    // q-4 opened second among the next steps, under q-1.
     setQueue([moveInQ1, unreadInQ4 as never]);
     window.location.hash = "#/session/takode?thread=q-4";
     const view = () => (
@@ -477,9 +521,9 @@ describe("SidebarThreadsMode in the assistant order", () => {
       within(list)
         .getAllByTestId("threads-mode-lane")
         .map((label) => label.textContent),
-    ).toEqual(["New"]);
+    ).toEqual(["Your turn"]);
     const line = within(list).getByTestId("threads-mode-pinned-end");
-    // The line comes after both rows of New, not between them.
+    // The line comes after both rows, not between them.
     expect(rows[1]!.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     window.location.hash = "";
   });

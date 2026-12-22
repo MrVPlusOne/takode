@@ -31,6 +31,7 @@ import {
   failureNotice,
   looseEndsNotice,
   yourMoveClearedNotice,
+  putOffForUserNotice,
   threadJoinedNotice,
   threadUnjoinedNotice,
   updateMessage,
@@ -604,6 +605,11 @@ export class TopicService {
    */
   noteYourMoveCleared(leaderId: string, cleared: Parameters<typeof yourMoveClearedNotice>[0]): void {
     this.noteForLeader(leaderId, yourMoveClearedNotice(cleared));
+  }
+
+  /** Another leader put one of this leader's items off for the user: the leader hears with its next delivery. */
+  notePutOffForUser(leaderId: string, putOff: Parameters<typeof putOffForUserNotice>[0]): void {
+    this.noteForLeader(leaderId, putOffForUserNotice(putOff));
   }
 
   /**

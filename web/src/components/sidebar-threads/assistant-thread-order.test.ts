@@ -44,13 +44,13 @@ describe("waitingThreadEntries", () => {
   });
 
   it("lists waiting threads first in the queue's order and lane, then the rest in today's order", () => {
-    // Today's order: q-1, q-2, q-3, q-4. The assistant order puts q-3 first (Now), then q-1's two results.
+    // Today's order: q-1, q-2, q-3, q-4. The assistant order puts q-3 first (urgent), then q-1's two results.
     const rows = ["q-1", "q-2", "q-3", "q-4"].map((key) => row(key));
     const items = [unread("a", "lead", "q-3"), unread("b", "lead", "q-1"), unread("c", "lead", "q-1")];
     const places = new Map<string, AssistantPlace>([
-      [attentionPlaceKey(items[0]!), place("now", "Answer today")],
+      [attentionPlaceKey(items[0]!), place("urgent", "Answer today")],
       // q-1's two results are one place.
-      [attentionPlaceKey(items[1]!), place("think")],
+      [attentionPlaceKey(items[1]!), place("later")],
     ]);
     const entries = waitingThreadEntries(
       rows,
@@ -59,9 +59,9 @@ describe("waitingThreadEntries", () => {
       (thread) => row(thread.key),
     );
     expect(entries.map((entry) => [entry.row.key, entry.lane ?? null, entry.item?.key ?? null])).toEqual([
-      ["q-3", "now", "a"],
+      ["q-3", "urgent", "a"],
       // Its two results are one row, opened at its first.
-      ["q-1", "think", "b"],
+      ["q-1", "later", "b"],
       ["q-2", null, null],
       ["q-4", null, null],
     ]);
@@ -88,17 +88,17 @@ describe("holdThreadEntries", () => {
   });
 
   it("keeps each row's place and lane while held, with its words live", () => {
-    const held = [entry("q-1", "quick"), entry("q-2", "errand"), entry("q-3")];
-    // A Scribe's label moved q-2 up into Now, and q-3 got a result in Think.
+    const held = [entry("q-1", "step"), entry("q-2", "read"), entry("q-3")];
+    // A Scribe's label moved q-2 up to urgent, and q-3 got a result in Later.
     const now = [
-      { ...entry("q-2", "now"), place: place("now", "new step") },
-      entry("q-1", "quick"),
-      entry("q-3", "think"),
+      { ...entry("q-2", "urgent"), place: place("urgent", "new step") },
+      entry("q-1", "step"),
+      entry("q-3", "later"),
     ];
     const shown = holdThreadEntries(now, held);
     expect(shown.map((item) => [item.row.key, item.lane ?? null])).toEqual([
-      ["q-1", "quick"],
-      ["q-2", "errand"],
+      ["q-1", "step"],
+      ["q-2", "read"],
       ["q-3", null],
     ]);
     expect(shown[1]!.place?.label?.step).toBe("new step");
@@ -134,48 +134,48 @@ describe("useOpenRowHeld", () => {
       row: row(key),
       ...(lane ? { lane } : {}),
     });
-    const before = [entry("q-1", "new"), entry("q-2", "new"), entry("q-3", "quick")];
+    const before = [entry("q-1", "blocked"), entry("q-2", "blocked"), entry("q-3", "step")];
     const { result, rerender } = renderHook(({ entries, open }) => useOpenRowHeld(entries, open), {
       initialProps: { entries: before, open: null as string | null },
     });
     rerender({ entries: before, open: "q-1" });
-    // Read: q-1 drops into Quick in the live order.
-    const after = [entry("q-2", "new"), entry("q-3", "quick"), entry("q-1", "quick")];
+    // Its question answered, q-1 moves down to the next steps in the live order.
+    const after = [entry("q-2", "blocked"), entry("q-3", "step"), entry("q-1", "step")];
     rerender({ entries: after, open: "q-1" });
     expect(result.current.map((item) => [item.row.key, item.lane])).toEqual([
-      ["q-1", "new"],
-      ["q-2", "new"],
-      ["q-3", "quick"],
+      ["q-1", "blocked"],
+      ["q-2", "blocked"],
+      ["q-3", "step"],
     ]);
     rerender({ entries: after, open: "q-2" });
     expect(result.current.map((item) => item.row.key)).toEqual(["q-2", "q-3", "q-1"]);
   });
 
   // Jiayi (Dec 20): the open thread's row, held at its old index in the whole list, ended up among
-  // Think's rows once a row above it left, and the list named its FYI group a second time there.
+  // another lane's rows once a row above it left, and the list named its FYI group a second time there.
   it("keeps the open row inside its own lane's run, so each lane is named once", () => {
     const entry = (key: string, lane?: AssistantPlace["lane"]): ThreadListEntry<Row> => ({
       row: row(key),
       ...(lane ? { lane } : {}),
     });
-    const before = [entry("q-1", "new"), entry("q-2", "errand"), entry("q-3", "fyi"), entry("q-4", "think")];
+    const before = [entry("q-1", "blocked"), entry("q-2", "read"), entry("q-3", "fyi"), entry("q-4", "later")];
     const { result, rerender } = renderHook(({ entries, open }) => useOpenRowHeld(entries, open), {
       initialProps: { entries: before, open: "q-3" as string | null },
     });
-    // q-1 is answered and q-4 moves up into Think; q-5 arrives in FYI.
-    const after = [entry("q-2", "errand"), entry("q-4", "think"), entry("q-5", "fyi"), entry("q-3", "fyi")];
+    // q-1 is answered and q-4 moves up into Later; q-5 arrives in FYI.
+    const after = [entry("q-2", "read"), entry("q-4", "later"), entry("q-5", "fyi"), entry("q-3", "fyi")];
     rerender({ entries: after, open: "q-3" });
     expect(result.current.map((item) => [item.row.key, item.lane])).toEqual([
-      ["q-2", "errand"],
-      ["q-4", "think"],
-      // First in FYI, as when opened, not at index 2 between Errands and Think.
+      ["q-2", "read"],
+      ["q-4", "later"],
+      // First in FYI, as when opened, not at index 2 between To read and Later.
       ["q-3", "fyi"],
       ["q-5", "fyi"],
     ]);
     // Its lane emptied of other rows: it goes where FYI comes in the lane order, before rows nothing waits in.
-    rerender({ entries: [entry("q-2", "errand"), entry("q-3", "quick"), entry("q-9")], open: "q-3" });
+    rerender({ entries: [entry("q-2", "read"), entry("q-3", "step"), entry("q-9")], open: "q-3" });
     expect(result.current.map((item) => [item.row.key, item.lane ?? null])).toEqual([
-      ["q-2", "errand"],
+      ["q-2", "read"],
       ["q-3", "fyi"],
       ["q-9", null],
     ]);

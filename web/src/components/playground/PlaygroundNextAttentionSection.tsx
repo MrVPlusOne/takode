@@ -385,16 +385,16 @@ function InteractiveAttentionList() {
 
 /**
  * The Scribes' labels for the realistic queue, as a leader's tab projection carries them: a
- * question that needs reading, a one-line decision (the Your move roadmap), an errand with a stated
- * time today, and an unread thread judged before its newest answer (so it sorts as new again).
+ * question a quest is paused on, a one-line decision (the Your move roadmap), an errand with a stated
+ * time today, and an unread thread judged before its newest answer (it keeps that judgment's place).
  */
 const PLAYGROUND_TRIAGE: Record<string, AttentionTriage> = {
-  // Not looked at yet, a quest paused on it: top of New.
+  // A quest paused on it: Your turn, blocked.
   "n-1": {
     label: { effort: "think", waits: "agent", step: "Compare the three chip styles in the report", at: NOW },
     paused: true,
   },
-  // Looked at and left: Quick.
+  // A one-line decision: a quick next step.
   "q-3518": { label: { effort: "quick", waits: "next", step: "Say which milestone goes first", at: NOW } },
   // Its step waits on a quest round still running: Waiting on agents.
   "q-3490": {
@@ -413,7 +413,7 @@ const PLAYGROUND_TRIAGE: Record<string, AttentionTriage> = {
   },
 };
 
-/** The same list in the assistant order (the setting on): lanes, each row's next step and Not now. */
+/** The same list in the assistant order (the setting on): sections, each row's next step and Not now. */
 function AssistantOrderList() {
   const assistant = assistantAttentionOrder(
     QUEUE,
@@ -481,7 +481,7 @@ export function PlaygroundNextAttentionSection() {
     <PlaygroundSectionGroup groupId="overview">
       <Section
         title="Attention List, Phone Top Bar and Desktop Navigation"
-        description="What needs the user across sessions is one list, the sessions panel's Threads view: every thread something waits on the user in first (one row per thread, in the attention order and, with the Assistant Order setting, its lanes), a quiet folded Set aside line for muted and snoozed threads, then a line and every other thread. A count opens that same list as a card under it, alone: beside ≡ while the desktop panel is closed or folded, in the panel's view row while it shows Spaces or Recent, at the top bar's right on phones, and nowhere while the docked panel already shows Threads. The count is the bell and one number in one colour: while a question waits it counts the threads with a question (amber), otherwise every waiting thread (red when an urgent answer leads, blue for results, plain for Your move only); with only muted or snoozed things it is a quiet bell. A row opens its thread at what waits there; with two questions in one thread its count opens the second. Right-click or long-press a row for the actions of what waits there (Mute, Cancel snooze, Acknowledge, Stop tracking, Dismiss a Your move), then Not now and Bring to top, then the thread's own. The Next Item Across Sessions shortcut walks the same order. Each session's Next chip keeps its own list of that session (below). On desktop the sidebar header carries Back and Forward, which walk browser history and fade when there is no step, and Recently viewed, which lists the sessions and leader tabs viewed in this browser, newest first."
+        description="What needs the user across sessions is one list, the sessions panel's Threads view: every thread something waits on the user in first (one row per thread, in the attention order and, with the Assistant Order setting, its three sections with each row's reason and a Later button), a quiet folded Set aside line for muted and snoozed threads, then a line and every other thread. A count opens that same list as a card under it, alone: beside ≡ while the desktop panel is closed or folded, in the panel's view row while it shows Spaces or Recent, at the top bar's right on phones, and nowhere while the docked panel already shows Threads. The count is the bell and one number in one colour: while a question waits it counts the threads with a question (amber), otherwise every waiting thread (red when an urgent answer leads, blue for results, plain for Your move only); with only muted or snoozed things it is a quiet bell. A row opens its thread at what waits there; with two questions in one thread its count opens the second. Right-click or long-press a row for the actions of what waits there (Mute, Cancel snooze, Acknowledge, Stop tracking, Dismiss a Your move), then Not now (or Bring back from Later), then the thread's own. The Next Item Across Sessions shortcut walks the same order. Each session's Next chip keeps its own list of that session (below). On desktop the sidebar header carries Back and Forward, which walk browser history and fade when there is no step, and Recently viewed, which lists the sessions and leader tabs viewed in this browser, newest first."
       >
         <div className="grid gap-4" data-testid="playground-next-attention">
           <Card label="Attention count (the bell and one number in one colour: amber counts threads with a question, red leads with an urgent answer, blue counts every waiting thread, plain for Your move only; the bell alone when only muted or snoozed things remain). Joined to ≡ on desktop, on its own in the panel's view row, and the phone's larger square">
@@ -509,7 +509,7 @@ export function PlaygroundNextAttentionSection() {
               ))}
             </div>
           </Card>
-          <Card label="Your move at the bottom of a thread, in the Ready chip's place: the Scribe's note, then its actions together at the end (with the Assistant Order setting, Not now and Bring to top beside Dismiss; on a phone they wrap under the note), evidence an agent saw that it looks done, and a menu with Dismiss and Remind me later; snoozed, it says when it comes back">
+          <Card label="Your move at the bottom of a thread, in the Ready chip's place: the Scribe's note, then its actions together at the end (with the Assistant Order setting, Not now beside Dismiss; on a phone they wrap under the note), evidence an agent saw that it looks done, and a menu with Dismiss and Remind me later; snoozed, it says when it comes back">
             <div className="max-w-xl space-y-4">
               <TurnThreadStatusFooter
                 statuses={[readyStatus("q-3518", "Roadmap drafted; pick the first milestone")]}
@@ -517,7 +517,7 @@ export function PlaygroundNextAttentionSection() {
                   sessionId: "playground-attention-leader",
                   threadKey: "q-3518",
                   mark: YOUR_MOVE.shown[0]!,
-                  // As with the Assistant Order setting on: Not now and Bring to top beside Dismiss.
+                  // As with the Assistant Order setting on: Not now beside Dismiss.
                   standingPreview: { inLater: false, lookedAt: true },
                 }}
                 currentThreadKey="q-3518"
@@ -551,7 +551,7 @@ export function PlaygroundNextAttentionSection() {
           <Card label="A session's Next chip list with Next (click Next to walk it)">
             <InteractiveAttentionList />
           </Card>
-          <Card label="A session's list in the assistant order (Settings > Notifications): Now, New (not looked at yet, paused work first), what was looked at under Quick, Errands and Think, then Waiting on agents and FYI; each row's next step, paused, the Your move badge, Not now and Bring to top in the row's menu and Not now beside Next">
+          <Card label="A session's list in the assistant order (Settings > Notifications): Your turn (urgent, blocked, next steps), To read, then Everything else (Later, waiting on agents, FYI); each row's next step and why it sits there, the Your move badge, Not now or Bring back in the row's menu and Not now beside Next">
             <AssistantOrderList />
           </Card>
           <Card label="Phone width: an unread thread that is also Your move shows once, under Unread, with a Your move line (long-press for Dismiss Your move); a read one sits in Your move">

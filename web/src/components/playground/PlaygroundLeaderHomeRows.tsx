@@ -1,13 +1,15 @@
 /**
- * A leader's Home list as the Playground shows it: the Threads list's rows in Home's look (a status
- * ring instead of the portrait, the quest number before the title, larger words, on wide screens the
- * phase, worker and time), the first lane's name sharing its line with Recent | By topic, at phone
- * and desktop widths.
+ * A leader's Home list as the Playground shows it: the Threads list's rows in Home's look (the quest
+ * number before the title, larger words, on wide screens the phase, worker and time), in the
+ * assistant order's three sections (the first section's name sharing its line with Recent | By
+ * topic), each row's reason pill and its Later button (in plain sight on a row the user opened and
+ * left, on hover otherwise), at phone and desktop widths.
  */
 import type { LeaderThreadTabsProjectionTab } from "../../../shared/leader-thread-tabs-projection.js";
 import { LEADER_PROFILE_PORTRAITS } from "../../../shared/leader-profile-portraits.js";
-import type { AttentionLane } from "../../../shared/attention-order.js";
+import { ORDER_SECTION_OF, type AttentionLane } from "../../../shared/attention-order.js";
 import type { RecentSessionNode } from "../../utils/recent-sessions.js";
+import type { AttentionReason } from "../AttentionAssistantParts.js";
 import { HomeViewSwitch } from "../home/HomeExtras.js";
 import type { ThreadRow } from "../sidebar-threads/SidebarThreadsMode.js";
 import { HOME_LIST_CLASS, LaneLabel, ThreadRowButton, WaitingEndLine } from "../sidebar-threads/ThreadsList.js";
@@ -46,6 +48,9 @@ interface PreviewRow {
   step?: string;
   line?: ThreadNews;
   waiting?: boolean;
+  reason?: AttentionReason;
+  /** Its Later button: always shown (the user opened it and left), or on hover. */
+  later?: "shown" | "hover";
   /** The line under the waiting rows comes after this one. */
   lastWaiting?: boolean;
 }
@@ -71,7 +76,22 @@ function row(
   };
 }
 
+const sectionOf = (lane: AttentionLane | undefined) => (lane ? ORDER_SECTION_OF[lane] : undefined);
+
 const ROWS: PreviewRow[] = [
+  {
+    row: row(
+      "q-3592",
+      "Settle the S1 safety threshold",
+      { group: "needs-input", counts: { permission: 1, unread: 0, running: 0 } },
+      5760,
+    ),
+    lane: "blocked",
+    waiting: true,
+    step: "Pick a threshold so the paused eval can continue",
+    reason: { text: "Paused", tone: "blocked" },
+    later: "shown",
+  },
   {
     row: row(
       "q-3668",
@@ -79,15 +99,36 @@ const ROWS: PreviewRow[] = [
       { group: "new-results", counts: { permission: 0, unread: 1, running: 0 } },
       540,
     ),
-    lane: "new",
+    lane: "step",
     waiting: true,
     step: "Read what the reminder now says, then try filing a side quest",
+    later: "hover",
   },
   {
     row: row("q-3623", "Voice transcription latency", { group: "idle" }, 1),
-    lane: "errand",
+    lane: "read",
     waiting: true,
     step: "Restart, then check on the iPhone that long transcripts no longer flicker",
+    later: "hover",
+  },
+  {
+    row: row("q-3655", "Cluster quota report", { group: "idle" }, 300),
+    lane: "later",
+    waiting: true,
+    step: "Skim the weekly quota numbers",
+    reason: { text: "Later", tone: "quiet" },
+  },
+  {
+    row: row(
+      "q-3671",
+      "Scribe label latency",
+      { group: "in-progress", counts: { permission: 0, unread: 1, running: 1 } },
+      3,
+    ),
+    lane: "fyi",
+    waiting: true,
+    line: { text: "Forwarded to the worker, will report back" },
+    reason: { text: "FYI", tone: "quiet" },
     lastWaiting: true,
   },
   {
@@ -120,9 +161,9 @@ export function LeaderHomeRowsPreview({ width }: { width: number }) {
       <div className={HOME_LIST_CLASS}>
         {ROWS.map((preview, index) => (
           <div key={preview.row.key}>
-            {preview.lane && preview.lane !== ROWS[index - 1]?.lane && (
+            {preview.lane && sectionOf(preview.lane) !== sectionOf(ROWS[index - 1]?.lane) && (
               <LaneLabel
-                lane={preview.lane}
+                section={ORDER_SECTION_OF[preview.lane]}
                 look="home"
                 {...(index === 0 ? { end: <HomeViewSwitch value="recent" onChange={() => {}} /> } : {})}
               />
@@ -134,6 +175,8 @@ export function LeaderHomeRowsPreview({ width }: { width: number }) {
               {...(preview.lane ? { lane: preview.lane } : {})}
               {...(preview.step ? { step: preview.step } : {})}
               {...(preview.line ? { line: preview.line } : {})}
+              {...(preview.reason ? { reason: preview.reason } : {})}
+              {...(preview.later ? { onLater: () => {}, laterShown: preview.later === "shown" } : {})}
               current={false}
               onOpen={() => {}}
               onOpenMenu={() => {}}

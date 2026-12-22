@@ -1,21 +1,24 @@
 /**
  * With Assistant Order on, a leader's new result sounds only once its Scribe has labelled it, and
  * not at all while it sits in FYI (Jiayi, Dec 21: FYI results are a weak unread; the sound should
- * come only when a thread becomes something to read). A result is FYI either at once, while its
- * thread still has work running and no label, or when the Scribe labels it `fyi` about half a
- * minute after it arrived; the sound waits for that label.
+ * come only when a thread becomes something to read). The list holds a new result in `arriving`
+ * until its label (about half a minute) or JUDGING_MS; it is FYI when the Scribe labels it `fyi`, or
+ * when no label came and its thread still has work running. The sound waits for that judgment.
  *
  * A held thread is decided again whenever its leader session is saved (a label, a read, a change of
  * work all save it) and once HOLD_MAX_MS after it arrived:
  * - read meanwhile: nothing sounds;
  * - FYI by its label, or put off (Later): it stays quiet;
- * - FYI while unlabelled and its thread works: it keeps waiting, and sounds if it later leaves FYI;
- * - anywhere else: it sounds once it has a label, or at HOLD_MAX_MS without one (a busy Scribe can
- *   take minutes, and a result that needs reading should not wait that long).
+ * - not labelled while its thread works (in FYI, or kept in place by the thread's earlier label): it
+ *   keeps waiting, and sounds once a label or the work's end places it outside FYI;
+ * - anywhere else: it sounds once it has a label of its own (not the thread's earlier one), or at
+ *   HOLD_MAX_MS without one (a busy Scribe can take minutes, and a result that needs reading should
+ *   not wait that long).
  *
  * Holds live in memory: one held through a server restart never sounds, as alerts lost in a
  * reconnect gap don't.
  */
+import { JUDGING_MS } from "../../shared/attention-order.js";
 import { buildAttentionList } from "../attention-list.js";
 import type { SessionNotification } from "../session-types.js";
 import { setResultAlertHold } from "./session-notification-controller.js";
@@ -23,8 +26,8 @@ import { yourMoveKey } from "./your-move.js";
 
 type SessionLike = any;
 
-/** How long a result's sound waits for its label at most. */
-export const HOLD_MAX_MS = 2 * 60_000;
+/** How long a result's sound waits for its label at most: as long as the list holds it in `arriving`. */
+export const HOLD_MAX_MS = JUDGING_MS;
 
 interface Hold {
   session: SessionLike;
@@ -115,9 +118,17 @@ function verdictFor(held: Hold): "ring" | "quiet" | "wait" {
   // An open question there holds the thread's place, and already sounded for itself; the result
   // sounds as it did before the assistant order. Its tab closed: it is not in the list at all.
   if (!place) return "ring";
+  const judged = !!place.label && !place.labelStale;
   if (place.lane === "later") return "quiet";
-  if (place.lane === "fyi") return place.label ? "quiet" : "wait";
-  return place.label || held.due ? "ring" : "wait";
+  // Not judged while its thread still works: most likely an interim note, wherever the thread's
+  // earlier label or a newer result puts it now. It waits for its label or the work's end.
+  if (!judged && place.working) return "wait";
+  // FYI by its label stays quiet; FYI for want of a label (an interim note while the thread works)
+  // keeps waiting, and sounds if a label or the work's end takes it out of FYI.
+  if (place.lane === "fyi") return judged ? "quiet" : "wait";
+  // Still waiting for its label (`arriving`), or placed by the thread's earlier judgment: sound once
+  // it is judged, or at HOLD_MAX_MS without a label.
+  return judged || held.due ? "ring" : "wait";
 }
 
 function release(held: Hold): void {

@@ -10,7 +10,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addSessionSaveListener } from "./artifact-library.js";
-import { labelAttentionItems } from "./bridge/attention-triage.js";
+import { labelAttentionItems, putOffAttentionItem } from "./bridge/attention-triage.js";
 import {
   HOLD_MAX_MS,
   reconsiderHeldResults,
@@ -154,6 +154,42 @@ describe("result sounds with the assistant order", () => {
     expect(alertsSent(browser)).toEqual([{ kind: "result", thread_key: "q-1" }]);
   });
 
+  // An interim note in a thread its Scribe judged earlier stays in that judgment's place while its own
+  // label is due; while the thread works it keeps waiting past HOLD_MAX_MS, as an FYI would.
+  it("keeps an interim result quiet in a working thread its Scribe judged earlier", async () => {
+    const { browser, leader, answer, label, setWorking } = setup();
+    answer("q-1", "a1");
+    vi.advanceTimersByTime(30_000);
+    label("q-1", "think");
+    await settle();
+    expect(alertsSent(browser)).toEqual([{ kind: "result", thread_key: "q-1" }]);
+    // The user read it; the thread's earlier label stays.
+    for (const notification of leader.notifications) notification.done = true;
+
+    vi.advanceTimersByTime(60_000);
+    setWorking("q-1", true);
+    answer("q-1", "a2");
+    vi.advanceTimersByTime(HOLD_MAX_MS);
+    await settle();
+    expect(alertsSent(browser)).toHaveLength(1);
+    setWorking("q-1", false);
+    await settle();
+    expect(alertsSent(browser)).toHaveLength(2);
+  });
+
+  // A second result within the first one's two minutes, while the thread works: the hold of the first
+  // doesn't ring at its due time for want of a label.
+  it("keeps quiet at the first result's due time when a second arrives while the thread works", async () => {
+    const { browser, answer, setWorking } = setup();
+    setWorking("q-1", true);
+    answer("q-1", "a1");
+    vi.advanceTimersByTime(90_000);
+    answer("q-1", "a2");
+    vi.advanceTimersByTime(HOLD_MAX_MS);
+    await settle();
+    expect(alertsSent(browser)).toEqual([]);
+  });
+
   it("sounds an unlabelled result at the latest after HOLD_MAX_MS when it isn't FYI", async () => {
     const { browser, answer } = setup();
 
@@ -164,6 +200,20 @@ describe("result sounds with the assistant order", () => {
     vi.advanceTimersByTime(1);
     await settle();
     expect(alertsSent(browser)).toEqual([{ kind: "result", thread_key: "q-1" }]);
+  });
+
+  // Put off (Later) before its label came: the user already chose not to deal with it now.
+  it("keeps a result quiet that the user put off before its label", async () => {
+    const { bridge, browser, leader, answer, label } = setup();
+
+    answer("q-1", "a1");
+    vi.advanceTimersByTime(10_000);
+    putOffAttentionItem(leader, "q-1", { persistSession: () => bridge.persistSessionById("leader") });
+    await settle();
+    label("q-1", "think");
+    vi.advanceTimersByTime(HOLD_MAX_MS);
+    await settle();
+    expect(alertsSent(browser)).toEqual([]);
   });
 
   it("drops the sound of a result read before its label", async () => {

@@ -447,8 +447,10 @@ your message lists with one line, all of them in one \`takode scribe triage --fi
 results, and its Your move mark when you set one, so label a thread after deciding its mark. Label
 a thread whose new results leave nothing to do as well, so the list knows it was judged.
 
-Takode files what the user has seen by itself: an ask they looked at and left drops below new ones,
-Not now puts it in Later. Your label decides only what it takes and what waits on it.
+Your label decides only what it takes and what waits on it. The list reads top to bottom: Your turn
+(a close \`by\`, then \`agent\` and \`person\`, then \`next\`; quick before the rest, the oldest
+first), To read (results that wait on nothing, newest first), and Everything else (Later, \`not-yet\`,
+\`fyi\`). Looking at an item never moves it; the user's Later does.
 
 **Effort** is what it takes from them, not how important it is.
 - \`quick\`: they can settle it in under a minute from the step alone: a yes or no, a choice between
@@ -459,7 +461,8 @@ Not now puts it in Later. Your label decides only what it takes and what waits o
 - \`think\`: they must read or weigh something first.
 - \`fyi\`: if they skip this update they miss no decision, no task and no result they asked to see:
   an acknowledgement, a progress note, "forwarded, will report back", a plan they may skim while the
-  work runs. It goes to the bottom of the list. Only for a thread's new results, always with \`none\`;
+  work runs, an interim finding while the quest goes on and its real result is still to come. It goes
+  to the bottom of the list. Only for a thread's new results, always with \`none\`;
   never for a question, a thread you mark as their move or anything with a time. An answer or report
   they asked for is never \`fyi\`, even when it leaves nothing to do (\`quick | none\`, or
   \`think | none\` for a long one). When torn, not \`fyi\`.
@@ -467,8 +470,9 @@ A short question is not always quick, and suggested replies never make it quick:
 changes in the report?" is think until they have read the report. When torn, choose think.
 
 **Waits** is what is held up: \`agent\` (a worker or your leader is paused on it), \`next\` (nothing
-is paused, but follow-on work will not start), \`person\` (the user promised someone a reply or
-review, or asked for this draft to send them), \`none\` (optional, or for their information). An
+is paused, but follow-on work will not start), \`person\` (the user themselves promised someone a
+reply or review, or asked for this draft to send them; a guess that someone may be waiting is not
+enough), \`none\` (optional, or for their information). An
 offer your leader only makes ("if you want, I can...") waits on nothing. A colleague's message
 alone never makes something the user's task. A question's **Board** line says what the leader's
 board records: a quest paused until the user answers is \`agent\`.

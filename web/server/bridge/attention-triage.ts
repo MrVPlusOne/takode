@@ -96,42 +96,128 @@ export function labelAttentionItems(
 }
 
 /**
- * Not now: the item goes to Later until something new arrives in it or the user brings it back. It
- * stays unread, unanswered and counted, and nothing alerts later. Returns the item's triage, or null
- * for a ref that names nothing.
+ * Not now: the item goes to Later until something new arrives in it or the user brings it back, or
+ * with `until`, until then (`wakeDueLaterItems` brings it back to its place and tells the phone). It
+ * stays unread, unanswered and counted. `by`: a leader did it for the user, with the user's words.
+ * Returns the item's triage, or null for a ref that names nothing.
  */
 export function putOffAttentionItem(
   session: SessionLike,
   ref: string,
   deps: TriageDeps,
   now = Date.now(),
+  options: { until?: number; by?: AttentionTriage["putOffBy"] } = {},
 ): AttentionTriage | null {
-  return updateTriage(session, ref, deps, now, (previous) => ({
-    ...previous,
-    notNowAt: now,
-    notNowCount: (previous.notNowCount ?? 0) + 1,
-    ...(previous.notNowAt !== undefined ? { notNowBeforeAt: previous.notNowAt } : {}),
-  }));
+  return updateTriage(
+    session,
+    ref,
+    deps,
+    now,
+    ({ laterUntil, laterUntilBefore: _before, putOffBy: _by, ...previous }) => ({
+      ...previous,
+      notNowAt: now,
+      notNowCount: (previous.notNowCount ?? 0) + 1,
+      ...(previous.notNowAt !== undefined ? { notNowBeforeAt: previous.notNowAt } : {}),
+      // Undo restores the Later this one replaced, with its time.
+      ...(laterUntil !== undefined ? { laterUntilBefore: laterUntil } : {}),
+      ...(options.until !== undefined ? { laterUntil: options.until } : {}),
+      ...(options.by ? { putOffBy: options.by } : {}),
+    }),
+  );
 }
 
 /** Undo of the last Not now ("Moved to Later · Undo"): the item goes back where it was. */
 export function undoPutOff(session: SessionLike, ref: string, deps: TriageDeps, now = Date.now()) {
-  return updateTriage(session, ref, deps, now, ({ notNowAt: _at, notNowBeforeAt, notNowCount, ...rest }) => ({
-    ...rest,
-    ...(notNowBeforeAt !== undefined ? { notNowAt: notNowBeforeAt } : {}),
-    ...(notNowCount && notNowCount > 1 ? { notNowCount: notNowCount - 1 } : {}),
+  return updateTriage(
+    session,
+    ref,
+    deps,
+    now,
+    ({ notNowAt: _at, notNowBeforeAt, notNowCount, laterUntil: _until, laterUntilBefore, putOffBy: _by, ...rest }) => ({
+      ...rest,
+      ...(notNowBeforeAt !== undefined ? { notNowAt: notNowBeforeAt } : {}),
+      ...(notNowBeforeAt !== undefined && laterUntilBefore !== undefined ? { laterUntil: laterUntilBefore } : {}),
+      ...(notNowCount && notNowCount > 1 ? { notNowCount: notNowCount - 1 } : {}),
+    }),
+  );
+}
+
+/** Bring back: out of Later, back to its place in the list. */
+export function bringAttentionItemToTop(session: SessionLike, ref: string, deps: TriageDeps, now = Date.now()) {
+  return updateTriage(session, ref, deps, now, ({ laterUntil: _until, ...previous }) => ({
+    ...previous,
+    bringAt: now,
   }));
 }
 
-/** Bring to top: back in New, out of Later, for one more look. */
-export function bringAttentionItemToTop(session: SessionLike, ref: string, deps: TriageDeps, now = Date.now()) {
-  return updateTriage(session, ref, deps, now, (previous) => ({ ...previous, bringAt: now }));
+/**
+ * Items whose timed Later came due go back to their place in the list (brought back, as Bring back
+ * does), and the phone is told, as for a snoozed question. Runs in the bridge's 30 s sweep; items
+ * that came due while the server was down wake on its first sweep.
+ */
+export function wakeDueLaterItems(
+  sessions: Iterable<SessionLike>,
+  now: number,
+  deps: TriageDeps & {
+    getLauncherSessionInfo?: (sessionId: string) => { archived?: boolean } | null | undefined;
+    scheduleNotification?: (
+      sessionId: string,
+      category: "question" | "completed",
+      detail: string,
+      options?: { skipReadCheck?: boolean; notificationId?: string; threadKey?: string },
+    ) => void;
+  },
+): number {
+  let woken = 0;
+  for (const session of sessions) {
+    const items: Record<string, StoredTriage> | undefined = session.state?.leaderTriage;
+    if (!items || deps.getLauncherSessionInfo?.(session.id)?.archived) continue;
+    const due = Object.keys(items).filter((key) => (items[key]!.laterUntil ?? Infinity) <= now);
+    if (!due.length) continue;
+    session.state.leaderTriage = {
+      ...items,
+      ...Object.fromEntries(due.map((key) => [key, { ...omitLaterUntil(items[key]!), bringAt: now }])),
+    };
+    deps.persistSession(session);
+    // One alert per thread, for what still waits: its question first, else the thread itself.
+    const alerted = new Set<string>();
+    for (const key of [...due].sort((a, b) => Number(isQuestionTriageRef(b)) - Number(isQuestionTriageRef(a)))) {
+      const question = isQuestionTriageRef(key)
+        ? ((session.notifications ?? []) as SessionNotification[]).find((n) => n.id === key && !n.done)
+        : undefined;
+      if (isQuestionTriageRef(key) && !question) continue;
+      const thread = question ? (yourMoveKey(ownerThread(question)) ?? "main") : key;
+      if (alerted.has(thread) || (!question && !threadWaits(session, thread))) continue;
+      alerted.add(thread);
+      deps.scheduleNotification?.(
+        session.id,
+        question ? "question" : "completed",
+        `Reminder: ${question?.summary || threadAddress(thread)}`,
+        { skipReadCheck: true, threadKey: thread, ...(question ? { notificationId: question.id } : {}) },
+      );
+    }
+    woken += due.length;
+  }
+  return woken;
+}
+
+/** Whether anything besides a question waits on the user in a thread: an unread result, a watched one, a Your move. */
+function threadWaits(session: SessionLike, thread: string): boolean {
+  return (
+    openResults(session).some((result) => yourMoveKey(ownerThread(result)) === thread) ||
+    !!openYourMoveMarks(session)[thread] ||
+    !!session.state?.threadMonitoring?.threads?.[thread]?.pending
+  );
+}
+
+function omitLaterUntil({ laterUntil: _until, ...rest }: StoredTriage): StoredTriage {
+  return rest;
 }
 
 /**
- * The user looked at these asks (a question's card, a Your move chip) and left them unanswered: each
- * drops from New into its effort group. A look that began (`since`) before the item was brought to
- * the top doesn't count, so Bring to top pressed while looking keeps it on top.
+ * The user looked at these asks (a question's card, a Your move chip) and left them unanswered. It
+ * never moves them: their rows show Later in plain sight from then on. A look that began (`since`)
+ * before the item was brought back doesn't count.
  */
 export function markAttentionItemsSeen(
   session: SessionLike,
@@ -447,7 +533,13 @@ function ownerThread(notification: SessionNotification): string {
 }
 
 function touchedAt(triage: AttentionTriage): number {
-  return Math.max(triage.label?.at ?? 0, triage.notNowAt ?? 0, triage.seenAt ?? 0, triage.bringAt ?? 0);
+  return Math.max(
+    triage.label?.at ?? 0,
+    triage.notNowAt ?? 0,
+    triage.seenAt ?? 0,
+    triage.bringAt ?? 0,
+    triage.laterUntil ?? 0,
+  );
 }
 
 /** Drops answered questions and threads nothing touched for `KEPT_MS`. */

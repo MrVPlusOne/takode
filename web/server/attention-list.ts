@@ -58,10 +58,19 @@ export function buildAttentionList(sessions: readonly AttentionListSession[], no
     ),
     now,
   );
-  return ordered.map(({ key, lane, label }) => {
+  return ordered.map(({ key, lane, label, stale }) => {
     const place = byKey.get(key)!;
     const paused = place.triage?.paused || (place.entry.kind === "question" && place.entry.ref === null);
-    return { ...place.entry, lane, ...(label ? { label } : {}), ...(paused ? { paused: true } : {}) };
+    const laterUntil = lane === "later" ? place.triage?.laterUntil : undefined;
+    return {
+      ...place.entry,
+      lane,
+      ...(label ? { label } : {}),
+      ...(stale ? { labelStale: true } : {}),
+      ...(paused ? { paused: true } : {}),
+      ...(place.triage?.working ? { working: true } : {}),
+      ...(laterUntil ? { laterUntil } : {}),
+    };
   });
 }
 
@@ -79,7 +88,7 @@ function sessionPlaces(source: AttentionListSession, now: number): Place[] {
   if (!source.herded) {
     for (const notification of visible) {
       if (notification.category !== "needs-input" || notification.muted) continue;
-      const thread = isLeader ? ownerKey(notification) : null;
+      const thread = isLeader ? notificationThread(notification) : null;
       if (thread) questionThreads.add(thread);
       places.push({
         key: `question:${source.sessionId}:${notification.id}`,
@@ -128,7 +137,7 @@ function sessionPlaces(source: AttentionListSession, now: number): Place[] {
 
   for (const notification of visible) {
     if (notification.category !== "review") continue;
-    const thread = ownerKey(notification);
+    const thread = notificationThread(notification);
     if (notification.urgent) {
       places.push({
         key: `urgent:${source.sessionId}:${notification.id}`,
@@ -139,8 +148,11 @@ function sessionPlaces(source: AttentionListSession, now: number): Place[] {
           title: notification.summary ?? source.titleOf(thread),
           ref: thread,
           since: notification.timestamp,
+          ...notNow(triage[thread]),
         },
         arrivedAt: notification.timestamp,
+        // Its thread's triage, as browsers read it: Later applies to an urgent answer too.
+        ...(triage[thread] ? { triage: triage[thread] } : {}),
       });
       continue;
     }
@@ -169,6 +181,7 @@ function sessionPlaces(source: AttentionListSession, now: number): Place[] {
   return places;
 }
 
-function ownerKey(notification: SessionNotification): string {
+/** The thread a leader's notification belongs to in the attention list. */
+export function notificationThread(notification: SessionNotification): string {
   return yourMoveKey(notification.threadKey?.trim() || notification.questId || "main") ?? "main";
 }

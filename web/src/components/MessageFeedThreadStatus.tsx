@@ -12,7 +12,7 @@ export interface FeedYourMove {
   sessionId: string;
   threadKey: string;
   mark: YourMoveMark;
-  /** The Playground's stand-in for the assistant order, which shows Not now and Bring to top. */
+  /** The Playground's stand-in for the assistant order, which shows Not now or Bring back. */
   standingPreview?: AskStanding;
 }
 

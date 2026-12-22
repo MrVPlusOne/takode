@@ -40,9 +40,9 @@ const quick = (at: number): AttentionTriage => ({
 });
 
 describe("assistantAttentionOrder", () => {
-  // The same items as today's queue, moved by the Scribes' labels and the user's looks: a question
-  // the user looked at and left drops into its effort group below what is new, an FYI result goes to
-  // the bottom, and a thread's unread answers stay together in reading order.
+  // The same items as today's queue, ordered by the Scribes' labels: the question a worker is paused
+  // on first (the user's look never moves it, it only lets its row offer Later), then the user's next
+  // step, an FYI result at the bottom, and a thread's unread answers together in reading order.
   it("moves places into their groups and keeps a thread's answers together", () => {
     const byType = buildNextAttentionQueue({
       needsInput: [question("n-1", "q-1", NOW - HOUR)],
@@ -66,21 +66,27 @@ describe("assistantAttentionOrder", () => {
       NOW,
     );
     expect(assistant.queue.map((item) => item.key)).toEqual([
+      "needs-input:leader:n-1",
       "unread:leader:n-3",
       "unread:leader:n-2",
-      "needs-input:leader:n-1",
       "unread:leader:n-4",
     ]);
-    expect([...assistant.places.values()].map((place) => place.lane)).toEqual(["new", "think", "fyi"]);
+    expect([...assistant.places.values()].map((place) => place.lane)).toEqual(["blocked", "step", "fyi"]);
     expect(assistant.places.get("thread:leader:q-2")).toMatchObject({
-      lane: "new",
+      lane: "step",
       ref: { sessionId: "leader", ref: "q-2" },
       since: NOW - 3 * HOUR,
     });
-    expect(assistant.places.get("needs-input:leader:n-1")).toMatchObject({ ref: { sessionId: "leader", ref: "n-1" } });
+    expect(assistant.places.get("needs-input:leader:n-1")).toMatchObject({
+      ref: { sessionId: "leader", ref: "n-1" },
+      lookedAt: true,
+    });
+    // An unread result counts as looked at only once read, when it leaves the list.
+    expect(assistant.places.get("thread:leader:q-2")?.lookedAt).toBeUndefined();
   });
 
-  // Next walks the assistant order: its cursor holds places in that order, not today's.
+  // Next walks the assistant order: its cursor holds places in that order, not today's (quick
+  // before think inside the next steps, although the question came first in today's).
   it("places items so Next walks the assistant order", () => {
     const byType = buildNextAttentionQueue({
       needsInput: [question("n-1", "q-1", NOW - HOUR)],
@@ -98,7 +104,7 @@ describe("assistantAttentionOrder", () => {
   });
 
   // Outside leaders (an ordinary session's question) nothing is labelled or put off: it holds that
-  // session up, so it is new and paused.
+  // session up, so it is blocked and paused.
   it("gives no ref to items outside leaders", () => {
     const entry = { ...question("n-9", "main", NOW), sessionId: "worker" };
     const assistant = assistantAttentionOrder(
@@ -106,11 +112,28 @@ describe("assistantAttentionOrder", () => {
       leaders({}),
       NOW,
     );
-    expect([...assistant.places.values()]).toEqual([{ lane: "new", since: NOW, paused: true }]);
+    expect([...assistant.places.values()]).toEqual([{ lane: "blocked", since: NOW, paused: true }]);
+  });
+
+  // A leader's new question its Scribe hasn't labelled yet waits among the next steps, sorting;
+  // a timed Later carries its time to the row.
+  it("marks a new unlabelled question as sorting and a timed Later with its time", () => {
+    const assistant = assistantAttentionOrder(
+      buildNextAttentionQueue({ needsInput: [question("n-1", "q-1", NOW - 30_000)], notifyMe: [], unread: [] }),
+      leaders({}),
+      NOW,
+    );
+    expect(assistant.places.get("needs-input:leader:n-1")).toMatchObject({ lane: "step", sorting: true });
+    const later = assistantAttentionOrder(
+      buildNextAttentionQueue({ needsInput: [question("n-1", "q-1", NOW - HOUR)], notifyMe: [], unread: [] }),
+      leaders({ "n-1": { notNowAt: NOW - 60_000, laterUntil: NOW + HOUR } }),
+      NOW,
+    );
+    expect(later.places.get("needs-input:leader:n-1")).toMatchObject({ lane: "later", laterUntil: NOW + HOUR });
   });
 
   // A finished quest's notice comes a minute or two after the answer holding the decision: the
-  // answer's fresh label keeps its lane and step instead of the thread sorting as new again.
+  // answer's fresh label keeps its lane and step instead of the thread waiting for a label again.
   it("keeps a thread's label through a finished quest's notice after its answer", () => {
     const byType = buildNextAttentionQueue({
       needsInput: [],
@@ -124,7 +147,7 @@ describe("assistantAttentionOrder", () => {
       NOW,
     );
     expect(assistant.places.get("thread:leader:q-2")).toMatchObject({
-      lane: "new",
+      lane: "step",
       label: { step: "Read the report" },
     });
   });

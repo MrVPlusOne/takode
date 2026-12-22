@@ -50,7 +50,7 @@ export const ATTENTION_WAITS: readonly AttentionWaits[] = ["person", "agent", "n
  */
 export interface AttentionTriage {
   label?: AttentionLabel;
-  /** When the user last looked at it and left it unanswered: it drops from New into its effort group. */
+  /** When the user last looked at it and left it unanswered: it stays put, and its row shows Later. */
   seenAt?: number;
   /** The last Not now: the item is in Later until something new arrives in it or it is brought back. */
   notNowAt?: number;
@@ -58,7 +58,13 @@ export interface AttentionTriage {
   notNowCount?: number;
   /** The Not now before the last one, which Undo restores. */
   notNowBeforeAt?: number;
-  /** Bring to top: back in New until the user's next look. */
+  /** A Later until a time: in Later until then, then back in its place (and the phone is told). */
+  laterUntil?: number;
+  /** The time of the Later the last one replaced, which Undo restores. */
+  laterUntilBefore?: number;
+  /** A leader put it off for the user (`takode attention later`): which session, and the user's words. */
+  putOffBy?: { sessionId: string; why: string };
+  /** Bring back: out of Later, back to its place. */
   bringAt?: number;
   /** Projected: a quest on the leader's board waits on this question. */
   paused?: boolean;

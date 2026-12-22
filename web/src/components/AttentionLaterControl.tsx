@@ -43,15 +43,18 @@ export function useAskStanding(
   const seenAt = mark ? Math.max(triage?.seenAt ?? 0, arrivedAt) : triage?.seenAt;
   return {
     triage,
-    inLater: isPutOff({ notNowAt: triage?.notNowAt, bringAt: triage?.bringAt, arrivedAt }),
+    inLater: isPutOff(
+      { notNowAt: triage?.notNowAt, bringAt: triage?.bringAt, laterUntil: triage?.laterUntil, arrivedAt },
+      Date.now(),
+    ),
     lookedAt: isLookedAt({ seenAt, bringAt: triage?.bringAt, arrivedAt }),
   };
 }
 
 /**
- * Not now and Bring to top where the user decides about an ask: on its question card beside Remind
- * me later, and on its Your move chip beside Dismiss. Not now confirms in place ("Moved to Later ·
- * Undo"); an ask already in Later offers Bring to top, as does one the user looked at and left.
+ * Not now and Bring back where the user decides about an ask: on its question card beside Remind me
+ * later, and on its Your move chip beside Dismiss. Not now confirms in place ("Moved to Later ·
+ * Undo"); an ask already in Later offers Bring back.
  */
 export function AttentionLaterControl({
   leaderId,
@@ -101,10 +104,10 @@ export function AttentionLaterControl({
       {label}
     </button>
   );
-  const bringToTop = button(
-    "Bring to top",
+  const bringBack = button(
+    "Bring back",
     "attention-bring-to-top-here",
-    "Back to the top of Needs attention for one more look",
+    "Out of Later, back to its place in Needs attention",
     () => run(bringAttentionItemToTop(leaderId, askRef)),
   );
   let content: ReactNode;
@@ -123,17 +126,15 @@ export function AttentionLaterControl({
     content = (
       <>
         <span className={textClass}>In Later</span>
-        {bringToTop}
+        {bringBack}
       </>
     );
   } else {
-    content = (
-      <>
-        {button("Not now", "attention-not-now-here", "Move it to Later in Needs attention; it stays unanswered", () =>
-          run(putOffAttentionItem(leaderId, askRef), () => setJustPutOff(true)),
-        )}
-        {standing.lookedAt && bringToTop}
-      </>
+    content = button(
+      "Not now",
+      "attention-not-now-here",
+      "Move it to Later in Needs attention; it stays unanswered",
+      () => run(putOffAttentionItem(leaderId, askRef), () => setJustPutOff(true)),
     );
   }
   return (

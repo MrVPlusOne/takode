@@ -1,7 +1,9 @@
 import {
   attentionPlaceFacts,
+  isLookedAt,
   orderAttentionPlaces,
   type AttentionLane,
+  type AttentionPlaceFacts,
   type AttentionPlaceKind,
 } from "../../shared/attention-order.js";
 import type { AttentionLabel, AttentionTriage } from "../../shared/attention-triage.js";
@@ -20,8 +22,8 @@ import {
 
 /**
  * The attention queue in the assistant order (`shared/attention-order.ts`): the same items as
- * today's order (`buildNextAttentionQueue`), each place moved to its lane by the leaders' Scribe
- * labels, a thread's items kept together in reading order. Counts, colours and alerts don't change:
+ * today's order (`buildNextAttentionQueue`), each place in its lane by what the board knows and the
+ * leaders' Scribe labels, a thread's items kept together in reading order. Counts, colours and alerts don't change:
  * they come from today's queue.
  */
 export interface AssistantAttention {
@@ -37,8 +39,17 @@ export interface AssistantPlace {
   /** When it began waiting on the user. */
   since: number;
   notNowCount?: number;
+  /** In Later until this time (a timed Later), then back in its place. */
+  laterUntil?: number;
+  /** A new question its Scribe has not labelled yet: its row says Sorting. */
+  sorting?: boolean;
   /** A quest or session waits on it. */
   paused?: boolean;
+  /**
+   * The user looked at its ask and left it unanswered: it stays where it is, and its row offers Later
+   * in plain sight, since an ask the user keeps leaving may be one to put off.
+   */
+  lookedAt?: boolean;
   /** The leader and ref a Not now goes to; absent where Not now can't apply (outside leaders). */
   ref?: { sessionId: string; ref: string };
 }
@@ -115,12 +126,20 @@ export function assistantAttentionOrder(
       since: info.since,
       ...(entry.label ? { label: entry.label } : {}),
       ...(info.triage?.notNowCount ? { notNowCount: info.triage.notNowCount } : {}),
+      ...(entry.lane === "later" && info.triage?.laterUntil ? { laterUntil: info.triage.laterUntil } : {}),
+      ...(entry.sorting ? { sorting: true } : {}),
       ...(facts.get(entry.key)?.paused ? { paused: true } : {}),
+      ...(lookedAt(facts.get(entry.key), info.triage) ? { lookedAt: true } : {}),
       ...(info.ref ? { ref: info.ref } : {}),
     });
     groups.get(entry.key)!.forEach((item, index) => items.push(placedAttentionItem(item, [...entry.place, index])));
   }
   return { queue: items, places };
+}
+
+/** The user really looked at its ask (its card or chip stayed on screen) and left it: not just a mark set after a read. */
+function lookedAt(facts: AttentionPlaceFacts | undefined, triage: AttentionTriage | undefined): boolean {
+  return !!facts && !facts.result && isLookedAt({ ...facts, seenAt: triage?.seenAt });
 }
 
 /** A leader item's ref for labels and Not now: a question's notification ID, else its thread. */

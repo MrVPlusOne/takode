@@ -187,22 +187,22 @@ describe("ThreadsList on a leader's Home", () => {
     };
     queue.items = [workerAsks, unreadInQ4, otherLeaders];
     const places = new Map<string, AssistantPlace>([
-      [attentionPlaceKey(workerAsks), { lane: "now", since: 40 } as AssistantPlace],
-      [attentionPlaceKey(otherLeaders as never), { lane: "now", since: 50 } as AssistantPlace],
-      [attentionPlaceKey(unreadInQ4 as never), { lane: "new", since: 60 } as AssistantPlace],
+      [attentionPlaceKey(workerAsks), { lane: "blocked", since: 40 } as AssistantPlace],
+      [attentionPlaceKey(otherLeaders as never), { lane: "blocked", since: 50 } as AssistantPlace],
+      [attentionPlaceKey(unreadInQ4 as never), { lane: "read", since: 60 } as AssistantPlace],
     ]);
     queue.assistant = { queue: [workerAsks, otherLeaders, unreadInQ4], places };
   }
 
-  it("lists only this leader's threads: what waits first in the assistant's lanes, then the rest, then Home's older quests", () => {
+  it("lists only this leader's threads: what waits first in the assistant's sections, then the rest, then Home's older quests", () => {
     setUpAssistantOrder();
     renderHome();
     // The worker's question counts in takode's q-1; the other leader's q-3 is not on this Home.
     expect(rowKeys()).toEqual(["q-1", "q-4", "topic:aa", "topic:bb", "q-2", "q-90"]);
     const list = screen.getByTestId("threads-mode-threads");
     const lanes = within(list).getAllByTestId("threads-mode-lane");
-    expect(lanes.map((lane) => lane.textContent?.replace("Recent | By topic", ""))).toEqual(["Now", "New"]);
-    // Recent | By topic shares the first lane's line instead of taking a line of its own.
+    expect(lanes.map((lane) => lane.textContent?.replace("Recent | By topic", ""))).toEqual(["Your turn", "To read"]);
+    // Recent | By topic shares the first section's line instead of taking a line of its own.
     expect(within(lanes[0]!).getByTestId("header-end")).toBeTruthy();
     expect(screen.queryByTestId("home-list-header")).toBeNull();
     expect(within(list).getAllByTestId("threads-mode-pinned-end")).toHaveLength(1);

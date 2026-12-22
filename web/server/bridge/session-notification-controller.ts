@@ -1234,12 +1234,16 @@ export function wakeDueSnoozedNotifications(
 export function listWaitingUserQuestions(
   sessions: Iterable<SessionLike>,
   isAddressedToUser: (sessionId: string) => boolean,
+  now = Date.now(),
 ): Array<{ key: string; sessionId: string; questId?: string; askedAt: number; subject: PhoneAlertSubject }> {
   const waiting = [];
   for (const session of sessions) {
     if (!isAddressedToUser(session.id)) continue;
     for (const notif of (session.notifications ?? []) as SessionNotification[]) {
       if (notif.category !== "needs-input" || notif.done || notif.muted) continue;
+      // In the user's Later until a time (`takode attention later --in`, Later > Remind me later): like
+      // a snooze, nothing follows it up until then, when it comes back with its own alert.
+      if ((session.state?.leaderTriage?.[notif.id]?.laterUntil ?? 0) > now) continue;
       waiting.push({
         key: `${session.id}:${notif.id}`,
         sessionId: session.id as string,

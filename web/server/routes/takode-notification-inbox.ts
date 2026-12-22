@@ -9,6 +9,7 @@ import {
   snoozeNotification as snoozeNotificationController,
 } from "../bridge/session-registry-controller.js";
 import { cancelThreadReminder, setThreadReminder } from "../bridge/thread-reminders.js";
+import { bringAttentionItemToTop } from "../bridge/attention-triage.js";
 import { acknowledgeMonitoredResultsRead } from "../thread-monitoring.js";
 import type { RouteContext } from "./context.js";
 import { reportNeedsInputDismissals, snapshotNeedsInputForDismissal } from "./notification-dismissal-events.js";
@@ -132,6 +133,10 @@ export function registerTakodeNotificationInboxRoutes(
     if (notification.done) return c.json({ error: "Cannot snooze a resolved notification" }, 409);
 
     snoozeNotificationController(session, notifId, Date.now() + durationMs, notificationPersistDeps);
+    // A question in the user's Later: when the snooze ends it comes back to its place, not to Later.
+    if (session.state.leaderTriage?.[notifId]?.notNowAt !== undefined) {
+      bringAttentionItemToTop(session, notifId, { persistSession: () => wsBridge.persistSessionById(session.id) });
+    }
     return c.json({ ok: true, notification });
   });
 

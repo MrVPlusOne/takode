@@ -192,7 +192,7 @@ export function PlaygroundThreadTabGroupsSection() {
           <Card label="Desktop">
             <LeaderFrame width={1000} />
           </Card>
-          <Card label="Home: the Threads list for this leader alone, same order (here the assistant order's lanes), rows and menus; no portrait or status mark, the quest number (or a plain thread's bubble) before the title, a running thread's phase in words at the right, the first lane's name sharing its line with Recent | By topic. Phone">
+          <Card label="Home: the Threads list for this leader alone, same order (here the assistant order's three sections, each row's reason pill and its Later button, shown on a row the user opened and left), rows and menus; no portrait or status mark, the quest number (or a plain thread's bubble) before the title, a running thread's phase in words at the right, the first section's name sharing its line with Recent | By topic. Phone">
             <LeaderHomeRowsPreview width={430} />
           </Card>
           <Card label="Home on a wide screen: two-line rows as a card, with a running quest's phase and worker and the time at the right">
