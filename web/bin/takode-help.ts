@@ -494,25 +494,40 @@ const TIMER_HELP = `Usage: takode timer <create|list|cancel> ...
 Session-scoped timers for the current session.
 
 Subcommands:
-  create <title> [--desc <description> | --desc-file <path|->] [--thread main|q-N] --in|--at|--every <spec> [--check <command> [--host <machine>] [--wake-every <N>]]
+  create <title> [--desc <description> | --desc-file <path|->] [--thread main|q-N] --in|--at|--every <spec>|--when <event> [--check <command> [--host <machine>]] [--remind-after <time>]
   list
   cancel <timer-id>
 
 ${TIMER_CREATE_GUIDANCE}
 `;
 
-const TIMER_CREATE_HELP = `Usage: takode timer create <title> [--desc <description> | --desc-file <path|->] [--thread main|q-N] --in|--at|--every <spec> [--check <command> [--host <machine>] [--wake-every <N>]]
+const TIMER_CREATE_HELP = `Usage: takode timer create <title> [--desc <description> | --desc-file <path|->] [--thread main|q-N] --in|--at|--every <spec>|--when <event> [--check <command> [--host <machine>]] [--remind-after <time>]
 
 Create a session-scoped timer.
 
-Checks (with --every, at least 1m):
+Events (--when, instead of a time; the server watches, and you are woken once, when it happens):
+  live:q-N            The quest is finished and the running Takode server has its landed change. Use this to do
+                      something after a restart: a restart alone does not prove the change is in.
+  restart             The next start of the Takode server, whatever it brings.
+  done:q-N            The quest is done or cancelled (one that lands through the queue is done once landed).
+  idle:#N             The session ended its turn with nothing left that would start its next one (no timer,
+                      background job, queue place or undelivered message).
+  online:<machine>    The machine is connected (takode host list names them).
+  Several events (live:q-1,q-2 or --when repeated) wake you when all hold together. One that already holds
+  creates no timer. If one can no longer happen, such as a cancelled quest going live, you are woken and told.
+
+Checks (with --every, at least 1m), for anything else a command can test:
   --check <command>   Run this at each tick instead of waking you. Exit 0 wakes you and ends the timer;
                       any other result waits for the next tick. It runs once now: a check that cannot run
                       is refused, and one that already passes creates no timer.
   --host <machine>    Machine the check runs on (default: this session's machine, in its folder).
-  --wake-every <N>    Also wake you with the latest result after N checks that did not pass (default 10).
   Checks run in your login shell like takode exec and are stopped after 2 minutes. They run as your session,
-  so a check may call takode or quest (takode host list, quest status q-N).
+  so a check may call takode or quest.
+
+Reminders (with --check or --when):
+  --remind-after <time>  Also wake you if nothing has happened after this long (6h, 2d), then after twice as long
+                      each time. A check without it first reminds after 10 checks, so you can confirm it tests
+                      what you want; events have no reminders unless you ask.
 
 ${TIMER_CREATE_GUIDANCE}
 
@@ -521,7 +536,9 @@ Examples:
   takode timer create "Deploy reminder" --at 3pm
   takode timer create "Refresh context" --desc "Summarize new blockers since the last run." --every 10m
   takode timer create "Wave 1 at Harbor" --every 5m --host cobalt --check 'grep -q "harbor: passed" ~/logs/build.log' --desc "Launch the GPT-5.6 run on wave 1."
-  takode timer create "Cobalt load high" --every 10m --host cobalt --check 'awk "{exit !(\\$1 > 60)}" /proc/loadavg' --wake-every 12
+  takode timer create "Cobalt load high" --every 10m --host cobalt --check 'awk "{exit !(\\$1 > 60)}" /proc/loadavg' --remind-after 6h
+  takode timer create "Check the fix live" --when live:q-12 --desc "Open a long thread and confirm it no longer jumps."
+  takode timer create "Copy the build to the laptop" --when done:q-12,online:laptop --remind-after 1d
 `;
 
 const TIMER_LIST_HELP = `Usage: takode timer list

@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import { readdir, readFile, writeFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { homedir } from "node:os";
-import type { SessionTimer, SessionTimerFile } from "./timer-types.js";
+import type { SessionTimer, SessionTimerFile, TimerReminder } from "./timer-types.js";
 
 // ─── Paths ──────────────────────────────────────────────────────────────────
 
@@ -52,7 +52,25 @@ function splitOnce(text: string, divider: string): { title: string; description:
   return { title, description };
 }
 
-function normalizeTimer(sessionId: string, timer: SessionTimer | (SessionTimer & { prompt?: unknown })): SessionTimer {
+/**
+ * Timers saved before reminders went by time counted checks instead
+ * (`check.wakeEvery`): their next reminder keeps the time it would have come.
+ */
+function migrateCheckReminder(timer: SessionTimer): SessionTimer {
+  const check = timer.check as (SessionTimer["check"] & { wakeEvery?: number }) | undefined;
+  if (!check || check.wakeEvery === undefined) return timer;
+  const { wakeEvery, ...rest } = check;
+  const intervalMs = timer.intervalMs ?? 0;
+  const checksLeft = Math.max(1, wakeEvery - check.checksSinceWake);
+  const reminder: TimerReminder = {
+    afterMs: wakeEvery * intervalMs,
+    at: (timer.nextFireAt ?? Date.now()) + (checksLeft - 1) * intervalMs,
+  };
+  return { ...timer, check: rest, reminder: timer.reminder ?? reminder };
+}
+
+function normalizeTimer(sessionId: string, saved: SessionTimer | (SessionTimer & { prompt?: unknown })): SessionTimer {
+  const timer = migrateCheckReminder(saved);
   const { prompt: _legacyPrompt, ...rest } = timer as SessionTimer & { prompt?: unknown };
   const title = typeof timer.title === "string" ? timer.title.trim() : "";
   const description = typeof timer.description === "string" ? timer.description.trim() : undefined;

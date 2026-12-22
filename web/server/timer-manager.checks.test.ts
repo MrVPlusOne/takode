@@ -2,8 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { SessionTimerFile, TimerCheckResult } from "./timer-types.js";
 
 // Timers with a check: the server runs the check at each tick instead of
-// waking the session, and wakes it only when the check passes or after
-// `wakeEvery` checks that did not (so a wrong check cannot keep it asleep).
+// waking the session, and wakes it only when the check passes or a reminder is
+// due (so a wrong check cannot keep it asleep).
 
 const mockFiles = new Map<string, SessionTimerFile>();
 
@@ -91,22 +91,26 @@ describe("TimerManager timer checks", () => {
     expect(timer.check).toMatchObject({
       host: "devbox",
       cwd: "/repo",
-      wakeEvery: 10,
       checksSinceWake: 0,
       lastResult: { exitCode: 1, output: "running 3/16\n" },
     });
+    // By default the first reminder comes with the tenth check.
+    expect(timer.reminder).toEqual({ afterMs: 50 * MINUTE, at: START + 50 * MINUTE });
     expect(manager.listTimers("s1")).toHaveLength(1);
     // Creation itself never wakes the session; the CLI prints the first result.
     expect(bridge.injectUserMessage).not.toHaveBeenCalled();
   });
 
-  it("refuses checks without --every, faster than a minute, or with a bad --wake-every", async () => {
+  it("refuses checks without --every, faster than a minute, or with a bad --remind-after", async () => {
     await expect(manager.createTimer("s1", { title: "x", in: "5m", check: "true" })).rejects.toThrow("--every");
     await expect(manager.createTimer("s1", { title: "x", every: "30s", check: "true" })).rejects.toThrow(
       "at most every minute",
     );
-    await expect(manager.createTimer("s1", { title: "x", every: "5m", check: "true", wakeEvery: 0 })).rejects.toThrow(
-      "--wake-every",
+    await expect(
+      manager.createTimer("s1", { title: "x", every: "5m", check: "true", remindAfter: "30s" }),
+    ).rejects.toThrow("at least 1m");
+    await expect(manager.createTimer("s1", { title: "x", every: "5m", remindAfter: "1h" })).rejects.toThrow(
+      "goes with --check or --when",
     );
     expect(checks.runner.run).not.toHaveBeenCalled();
   });
@@ -134,8 +138,8 @@ describe("TimerManager timer checks", () => {
     expect(next.id).toBe("t1");
   });
 
-  it("checks quietly at each tick and wakes with the latest result every wakeEvery checks", async () => {
-    await manager.createTimer("s1", { title: "Run done", every: "5m", check: "./mon.sh", wakeEvery: 3 });
+  it("checks quietly at each tick, and reminds with the latest result after twice as long each time", async () => {
+    await manager.createTimer("s1", { title: "Run done", every: "5m", check: "./mon.sh", remindAfter: "15m" });
 
     await tick(5);
     await tick(5);
@@ -152,6 +156,7 @@ describe("TimerManager timer checks", () => {
     expect(source).toEqual({ sessionId: "timer:t1", sessionLabel: "Timer t1" });
     expect(content).toContain("[⏰ Timer t1 reminder] Run done");
     expect(content).toContain("has not passed in 3 checks");
+    expect(content).toContain("next reminder comes in 30m");
     expect(content).toContain("Latest result: exit 1");
     expect(content).toContain("running 9/16");
 
@@ -159,6 +164,13 @@ describe("TimerManager timer checks", () => {
     const [timer] = manager.listTimers("s1");
     expect(timer!.check!.checksSinceWake).toBe(0);
     expect(timer!.fireCount).toBe(1);
+
+    // Doubled: the next reminder comes six checks later, not three, and the one after that twelve later.
+    for (let checked = 0; checked < 5; checked++) await tick(5);
+    expect(bridge.injectUserMessage).toHaveBeenCalledTimes(1);
+    await tick(5);
+    expect(bridge.injectUserMessage).toHaveBeenCalledTimes(2);
+    expect(manager.listTimers("s1")[0]!.reminder!.afterMs).toBe(60 * MINUTE);
   });
 
   it("wakes the session and ends the timer when the check passes", async () => {
@@ -185,8 +197,8 @@ describe("TimerManager timer checks", () => {
     expect(mockFiles.get("s1")!.timers).toEqual([]);
   });
 
-  it("counts a check that could not run as not passed and shows why at the periodic wake", async () => {
-    await manager.createTimer("s1", { title: "x", every: "5m", check: "true", wakeEvery: 1 });
+  it("counts a check that could not run as not passed and shows why at the reminder", async () => {
+    await manager.createTimer("s1", { title: "x", every: "5m", check: "true", remindAfter: "5m" });
     checks.results.push({ exitCode: null, output: "", error: "Host cobalt is offline" });
     await tick(5);
 

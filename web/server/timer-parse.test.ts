@@ -187,8 +187,18 @@ describe("resolveTimerSchedule", () => {
     const result = resolveTimerSchedule({ title: "test", at: "3pm" });
     expect(result.type).toBe("at");
     expect(result.originalSpec).toBe("3pm");
-    const date = new Date(result.nextFireAt);
+    const date = new Date(result.nextFireAt!);
     expect(date.getHours()).toBe(15);
+  });
+
+  it("resolves an event wait (--when), which has no fire time, and refuses mixing it with a time", () => {
+    expect(resolveTimerSchedule({ title: "test", when: ["live:q-1,q-2", "restart"] })).toEqual({
+      type: "event",
+      nextFireAt: null,
+      originalSpec: "live:q-1,live:q-2,restart",
+      conditions: [{ event: "live", target: "q-1" }, { event: "live", target: "q-2" }, { event: "restart" }],
+    });
+    expect(() => resolveTimerSchedule({ title: "test", when: ["restart"], in: "5m" })).toThrow("Only one of");
   });
 
   it("resolves recurring (--every)", () => {

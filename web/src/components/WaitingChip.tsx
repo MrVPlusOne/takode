@@ -7,7 +7,8 @@ import { api } from "../api.js";
 import type { SessionTimer } from "../types.js";
 import type { SessionWait } from "../../shared/session-waits.js";
 import { WaitKindIcon, waitKindLabel } from "./WaitKindIcon.js";
-import { TimerCheckDetails } from "./TimerCheckDetails.js";
+import { compareTimersForDisplay } from "../../shared/timer-events.js";
+import { formatWaitingSince, timerWaitLabel, TimerWaitDetails } from "./TimerWaitDetails.js";
 
 const EMPTY_TIMERS: SessionTimer[] = [];
 const EMPTY_WAITS: SessionWait[] = [];
@@ -60,7 +61,7 @@ function formatElapsed(startedAt: number): string {
 // ─── Shared hooks ────────────────────────────────────────────────────────────
 
 /**
- * Everything the session waits on: its timers, soonest first, and the waits the
+ * Everything the session waits on: its timers (event waits, then soonest first), and the waits the
  * server reports (the user's answer, background jobs, a landing run, lease queues),
  * in their display order. Re-renders every second while anything is listed, so
  * countdowns and job run times stay current.
@@ -77,11 +78,10 @@ function useSessionWaiting(sessionId: string) {
     return () => clearInterval(interval);
   }, [listed]);
 
-  // Sort by nextFireAt ascending (soonest first). Called before any early return
-  // so hook count stays stable across renders.
-  const timersSoonestFirst = useMemo(() => [...timers].sort((a, b) => a.nextFireAt - b.nextFireAt), [timers]);
+  // Called before any early return so hook count stays stable across renders.
+  const sortedTimers = useMemo(() => [...timers].sort(compareTimersForDisplay), [timers]);
 
-  return { timers: timersSoonestFirst, waits };
+  return { timers: sortedTimers, waits };
 }
 
 // ─── Waiting list popover ────────────────────────────────────────────────────
@@ -161,17 +161,19 @@ function TimerRow({ timer, sessionId }: { timer: SessionTimer; sessionId: string
             )}
           </div>
         )}
-        {timer.check && <TimerCheckDetails check={timer.check} />}
+        <TimerWaitDetails timer={timer} />
         <div className="flex items-center gap-2 text-[11px] text-cc-muted">
           <span className="font-mono">{timer.id}</span>
           {typeLabel && <span>{typeLabel}</span>}
-          <span>{formatRelativeTime(timer.nextFireAt)}</span>
+          <span>
+            {timer.nextFireAt === null ? formatWaitingSince(timer.createdAt) : formatRelativeTime(timer.nextFireAt)}
+          </span>
         </div>
       </div>
       <button
         onClick={() => void cancel.run(() => api.cancelTimer(sessionId, timer.id))}
         aria-busy={cancel.pending || undefined}
-        className="text-cc-muted hover:text-red-400 opacity-0 group-hover:opacity-100 focus:opacity-100 aria-busy:opacity-100 transition-opacity shrink-0 text-xs pt-0.5 cursor-pointer"
+        className="text-cc-muted hover:text-red-400 opacity-0 pointer-coarse:opacity-100 group-hover:opacity-100 focus:opacity-100 aria-busy:opacity-100 transition-opacity shrink-0 text-xs pt-0.5 cursor-pointer"
         title={cancel.error ?? "Cancel timer"}
       >
         ✕
@@ -266,6 +268,11 @@ export function WaitingPopover({
 
 // ─── Waiting chip (floating pill) ────────────────────────────────────────────
 
+/** A timer's chip text: what it waits for, or the time left on a plain timer. */
+function timerChipText(timer: SessionTimer): string {
+  return timerWaitLabel(timer) ?? `in ${formatCompactRelativeTime(timer.nextFireAt ?? Date.now())}`;
+}
+
 /** The chip's text for its leading wait: a main part that may truncate and a short suffix that stays. */
 function chipText(wait: SessionWait): { main: string; suffix?: string } {
   if (wait.kind === "answer") return { main: "Your answer", suffix: wait.questId };
@@ -277,7 +284,7 @@ function chipText(wait: SessionWait): { main: string; suffix?: string } {
 /**
  * Glassmorphic floating pill matching the Purring indicator style, naming what the
  * session waits on with that wait's icon: the leading server-reported wait, else the
- * soonest timer, plus a count of the rest. Tapping lists them all. Renders nothing
+ * first timer (what it waits for, or its countdown), plus a count of the rest. Tapping lists them all. Renders nothing
  * when the session waits on nothing.
  */
 export function WaitingChip({ sessionId }: { sessionId: string }) {
@@ -292,7 +299,7 @@ export function WaitingChip({ sessionId }: { sessionId: string }) {
   if (count === 0) return null;
   const lead = waits[0];
   const kind = lead?.kind ?? "timer";
-  const { main, suffix } = lead ? chipText(lead) : { main: `in ${formatCompactRelativeTime(timers[0].nextFireAt)}` };
+  const { main, suffix } = lead ? chipText(lead) : { main: timerChipText(timers[0]) };
 
   return (
     <>

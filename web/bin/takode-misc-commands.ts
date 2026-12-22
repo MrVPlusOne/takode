@@ -1,3 +1,4 @@
+import { describeDoneSteps, describeMissingSteps, TIMER_EVENT_FORMS } from "../shared/timer-events.js";
 import {
   apiDelete,
   apiGet,
@@ -132,11 +133,12 @@ export async function handleTimer(base: string, args: string[]): Promise<void> {
       const title = args[1];
       if (!title) {
         err(
-          "Usage: takode timer create <title> [--desc <description> | --desc-file <path|->] [--thread main|q-N] --in|--at|--every <spec> [--check <command> [--host <machine>] [--wake-every <N>]]",
+          "Usage: takode timer create <title> [--desc <description> | --desc-file <path|->] [--thread main|q-N] --in|--at|--every <spec>|--when <event> [--check <command> [--host <machine>]] [--remind-after <time>]",
         );
       }
 
-      const body: Record<string, string | number> = { title };
+      const body: Record<string, string | string[]> = { title };
+      const when: string[] = [];
       let descriptionFile: string | undefined;
       for (let i = 2; i < args.length; i++) {
         if (args[i] === "--in" && args[i + 1]) {
@@ -157,10 +159,18 @@ export async function handleTimer(base: string, args: string[]): Promise<void> {
           body.check = value;
         } else if (args[i] === "--host" && args[i + 1]) {
           body.host = args[++i];
+        } else if (args[i] === "--when") {
+          const value = args[++i];
+          if (!value) err(`--when takes ${TIMER_EVENT_FORMS}`);
+          when.push(value);
+        } else if (args[i] === "--remind-after") {
+          const value = args[++i];
+          if (!value) err("--remind-after requires a length of time, e.g. 6h");
+          body.remindAfter = value;
         } else if (args[i] === "--wake-every") {
-          const value = Number(args[++i]);
-          if (!Number.isInteger(value) || value < 1) err("--wake-every requires a whole number of checks, e.g. 10");
-          body.wakeEvery = value;
+          err(
+            "--wake-every is gone: use --remind-after <time>, e.g. --remind-after 6h; each reminder doubles the wait.",
+          );
         } else if (args[i] === "--thread") {
           const target = args[++i] ? normalizeThreadTarget(args[i]) : null;
           if (!target) err("--thread requires main, q-N or t-N");
@@ -168,16 +178,18 @@ export async function handleTimer(base: string, args: string[]): Promise<void> {
         }
       }
 
-      if (!body.in && !body.at && !body.every) {
+      if (when.length > 0) body.when = when;
+      if (!body.in && !body.at && !body.every && !body.when) {
         err(
-          "Usage: takode timer create <title> [--desc <description> | --desc-file <path|->] [--thread main|q-N] --in|--at|--every <spec> [--check <command> [--host <machine>] [--wake-every <N>]]\n" +
-            "  e.g. --in 30m, --at 3pm, --every 10m\n" +
+          "Usage: takode timer create <title> [--desc <description> | --desc-file <path|->] [--thread main|q-N] --in|--at|--every <spec>|--when <event> [--check <command> [--host <machine>]] [--remind-after <time>]\n" +
+            "  e.g. --in 30m, --at 3pm, --every 10m, --when restart\n" +
             `  ${TIMER_CREATE_GUIDANCE}`,
         );
       }
 
-      if ((body.host !== undefined || body.wakeEvery !== undefined) && body.check === undefined) {
-        err("--host and --wake-every apply to a timer with a --check.");
+      if (body.host !== undefined && body.check === undefined) err("--host applies to a timer with a --check.");
+      if (body.remindAfter !== undefined && body.check === undefined && !body.when) {
+        err("--remind-after applies to a timer with a --check or --when.");
       }
 
       if (descriptionFile !== undefined) {
@@ -194,18 +206,29 @@ export async function handleTimer(base: string, args: string[]): Promise<void> {
         console.log(t.check.lastResult.output.trim() || "(no output)");
         break;
       }
-      console.log(
-        `Created timer ${t.id} (${t.type}): "${formatInlineText(t.title)}" -- next fire at ${formatTimerNextFire(t.nextFireAt)}`,
-      );
+      if (t.waitsFor && !describeMissingSteps(t.waitsFor)) {
+        console.log(`Already so, and no timer was created: ${describeDoneSteps(t.waitsFor)}.`);
+        break;
+      }
+      const next =
+        t.nextFireAt === null
+          ? `waits for ${describeMissingSteps(t.waitsFor ?? [])}`
+          : `next fire at ${formatTimerNextFire(t.nextFireAt)}`;
+      console.log(`Created timer ${t.id} (${t.type}): "${formatInlineText(t.title)}" -- ${next}`);
       if (t.check) {
         const first = t.check.lastResult;
         console.log(
-          `Check on ${t.check.host}: wakes you when it exits 0, and with its latest result every ${t.check.wakeEvery} checks that do not.`,
+          `Check on ${t.check.host}: wakes you when it exits 0, and until then with its latest result as a reminder.`,
         );
         if (first) {
           console.log(`First check: exit ${first.exitCode}. Output:`);
           console.log(first.output.trim() || "(no output)");
         }
+      }
+      if (t.reminder) {
+        console.log(
+          `First reminder if nothing has happened: ${formatTimerNextFire(t.reminder.at)}, then after twice as long each time.`,
+        );
       }
       if (t.threadKey) console.log(`Thread: ${t.threadKey}`);
       if (t.description) console.log(`Description: ${formatInlineText(t.description)}`);
@@ -235,7 +258,7 @@ export async function handleTimer(base: string, args: string[]): Promise<void> {
       err(
         "Usage: takode timer <subcommand>\n\n" +
           "Subcommands:\n" +
-          "  create <title> [--desc <description> | --desc-file <path|->] [--thread main|q-N] --in|--at|--every <spec> [--check <command> [--host <machine>] [--wake-every <N>]]   Create a timer\n" +
+          "  create <title> [--desc <description> | --desc-file <path|->] [--thread main|q-N] --in|--at|--every <spec>|--when <event> [--check <command> [--host <machine>]] [--remind-after <time>]   Create a timer\n" +
           "  list                                       List active timers\n" +
           "  cancel <timer-id>                          Cancel a timer\n\n" +
           `${TIMER_CREATE_GUIDANCE}\n\n` +
@@ -244,6 +267,7 @@ export async function handleTimer(base: string, args: string[]): Promise<void> {
           '  takode timer create "Deploy reminder" --at 3pm\n' +
           '  takode timer create "Refresh context" --desc "Summarize new blockers since the last run." --every 10m\n' +
           `  takode timer create "Wave 1 at Harbor" --every 5m --host cobalt --check 'grep -q "harbor: passed" ~/logs/build.log'\n` +
+          '  takode timer create "Check the fix live" --desc "Open a long thread and scroll." --when live:q-12\n' +
           "  takode timer list\n" +
           "  takode timer cancel t1",
       );

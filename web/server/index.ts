@@ -80,7 +80,7 @@ import { PRPoller } from "./pr-poller.js";
 import { RecorderManager } from "./recorder.js";
 import { CronScheduler } from "./cron-scheduler.js";
 import { matchWebSocketRoute } from "./websocket-routes.js";
-import { TimerManager } from "./timer-manager.js";
+import { createTimerManager } from "./timer-service.js";
 import { ResourceLeaseManager } from "./resource-lease-manager.js";
 import { ResourceLeaseStore } from "./resource-lease-store.js";
 import { LandingQueueManager } from "./landing-queue-manager.js";
@@ -319,16 +319,12 @@ const prPoller = new PRPoller(wsBridge);
 const recorder = new RecorderManager();
 const imageStore = new ImageStore();
 const cronScheduler = new CronScheduler(launcher, wsBridge);
-const timerManager = new TimerManager(wsBridge, {
-  // A check runs on the session's own machine, in its folder, unless another machine is named.
-  target: async (sessionId, host) => {
-    const session = launcher.getSession(sessionId);
-    const own = session?.hostId ?? LOCAL_HOST_ID;
-    const machine = await hostExec.findMachine(host ?? own);
-    if (!machine) throw new Error(`No machine named ${host ?? own}`);
-    return { host: machine.name, ...(machine.id === own && session?.cwd ? { cwd: session.cwd } : {}) };
-  },
-  run: ({ sessionId, ...input }) => hostExec.check({ ...input, env: launcher.getSessionIdentityEnv(sessionId) }),
+const coordinatorStartedAt = Date.now();
+const timerManager = createTimerManager({
+  launcher,
+  wsBridge,
+  later: () => ({ hostExec, hostLinks, checkout: serverCheckout, checkoutDir: packageRoot, runningCommit }),
+  serverStartedAt: coordinatorStartedAt,
 });
 const resourceLeaseManager = new ResourceLeaseManager(wsBridge, new ResourceLeaseStore(serverId));
 const hostRegistry = HostRegistry.forServer(serverId);
@@ -362,7 +358,6 @@ const serverCheckout = createServerCheckout({
   installDependencies: () => installDependencies(packageRoot),
   previousBuild,
 });
-const coordinatorStartedAt = Date.now();
 // After the user's Restart Server, hosts that opted in are updated to this
 // server's commit right away; otherwise only while none of their sessions is in a turn.
 hostLinks.immediateUpdates = await takeHostUpdateRequest(sessionStore.directory).catch((error) => {

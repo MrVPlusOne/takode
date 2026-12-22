@@ -1,3 +1,4 @@
+import { parseTimerConditions, timerConditionSpec, type TimerCondition } from "../shared/timer-events.js";
 import type { TimerCreateInput, SessionTimer } from "./timer-types.js";
 
 // ─── Duration Parsing ────────────────────────────────────────────────────────
@@ -102,17 +103,29 @@ export function parseWallClock(spec: string): number {
 
 /**
  * Parse a TimerCreateInput into resolved schedule parameters.
- * Validates that exactly one of in/at/every is provided.
+ * Validates that exactly one of in/at/every/when is provided.
  */
 export function resolveTimerSchedule(input: TimerCreateInput): {
   type: SessionTimer["type"];
-  nextFireAt: number;
+  nextFireAt: number | null;
   intervalMs?: number;
   originalSpec: string;
+  /** The events to wait for, with `when`. */
+  conditions?: TimerCondition[];
 } {
-  const specCount = [input.in, input.at, input.every].filter(Boolean).length;
-  if (specCount === 0) throw new Error("One of --in, --at, or --every must be provided");
-  if (specCount > 1) throw new Error("Only one of --in, --at, or --every can be provided");
+  const specCount = [input.in, input.at, input.every, input.when].filter(Boolean).length;
+  if (specCount === 0) throw new Error("One of --in, --at, --every or --when must be provided");
+  if (specCount > 1) throw new Error("Only one of --in, --at, --every or --when can be provided");
+
+  if (input.when) {
+    const conditions = parseTimerConditions(input.when);
+    return {
+      type: "event",
+      nextFireAt: null,
+      originalSpec: conditions.map(timerConditionSpec).join(","),
+      conditions,
+    };
+  }
 
   if (input.in) {
     const ms = parseDuration(input.in);

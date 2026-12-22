@@ -2,7 +2,8 @@ import { backendLabel } from "../utils/backend-identity.js";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, type ActiveTimerSession } from "../api.js";
 import { SessionInlineLink } from "./SessionInlineLink.js";
-import { TimerCheckDetails } from "./TimerCheckDetails.js";
+import { usePendingAction } from "../hooks/usePendingAction.js";
+import { formatWaitingSince, TimerWaitDetails } from "./TimerWaitDetails.js";
 
 function formatRelativeTime(epochMs: number): string {
   const diffMs = epochMs - Date.now();
@@ -27,7 +28,14 @@ function getSessionLabel(session: ActiveTimerSession): string {
   return session.name?.trim() || session.sessionId.slice(0, 8);
 }
 
-function TimerRow({ timer }: { timer: ActiveTimerSession["timers"][number] }) {
+function TimerRow({
+  timer,
+  onCancelled,
+}: {
+  timer: ActiveTimerSession["timers"][number];
+  onCancelled: () => Promise<void>;
+}) {
+  const cancel = usePendingAction("Cancel failed.");
   const scheduleLabel = describeTimer(timer);
 
   return (
@@ -38,15 +46,29 @@ function TimerRow({ timer }: { timer: ActiveTimerSession["timers"][number] }) {
           {timer.description && (
             <p className="text-xs leading-relaxed text-cc-muted whitespace-pre-wrap">{timer.description}</p>
           )}
-          {timer.check && <TimerCheckDetails check={timer.check} />}
+          <TimerWaitDetails timer={timer} />
         </div>
         <div className="shrink-0 text-right">
-          <div className="text-sm font-mono-code text-cc-fg">next in {formatRelativeTime(timer.nextFireAt)}</div>
+          <div className="text-sm font-mono-code text-cc-fg">
+            {timer.nextFireAt === null
+              ? formatWaitingSince(timer.createdAt)
+              : `next in ${formatRelativeTime(timer.nextFireAt)}`}
+          </div>
           {scheduleLabel && <div className="mt-1 text-[11px] text-cc-muted">{scheduleLabel}</div>}
         </div>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-cc-muted">
         <span>{timer.id}</span>
+        <button
+          type="button"
+          data-testid="active-timer-cancel"
+          onClick={() => void cancel.run(() => api.cancelTimer(timer.sessionId, timer.id).then(onCancelled))}
+          aria-busy={cancel.pending || undefined}
+          title={cancel.error ?? "Cancel this timer and tell its session"}
+          className="underline underline-offset-2 hover:text-cc-error transition-colors cursor-pointer aria-busy:opacity-60"
+        >
+          {cancel.error ? "Cancel failed, try again" : "Cancel"}
+        </button>
       </div>
     </div>
   );
@@ -152,7 +174,7 @@ export function ActiveTimersPage({ embedded = false }: { embedded?: boolean }) {
                 </div>
                 <div className="space-y-3">
                   {session.timers.map((timer) => (
-                    <TimerRow key={`${session.sessionId}:${timer.id}`} timer={timer} />
+                    <TimerRow key={`${session.sessionId}:${timer.id}`} timer={timer} onCancelled={refresh} />
                   ))}
                 </div>
               </section>

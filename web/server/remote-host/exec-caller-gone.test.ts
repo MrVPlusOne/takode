@@ -38,7 +38,7 @@ function timer(id: string, createdAt: number, host?: string, check = "grep -q DO
     intervalMs: 300_000,
     createdAt,
     fireCount: 0,
-    ...(host ? { check: { command: check, host, wakeEvery: 10, checksSinceWake: 0 } } : {}),
+    ...(host ? { check: { command: check, host, checksSinceWake: 0 } } : {}),
   };
 }
 

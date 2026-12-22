@@ -296,8 +296,8 @@ permission mode still applies to its `takode exec` call.
 A timer's check (`takode timer create ... --every 5m --check '<command>'`)
 runs the same way at each tick, on the session's own machine (in its folder)
 or the machine named with `--host`, so a waiting session is woken only when
-the check exits 0, or with its latest result every `--wake-every` checks (10
-by default). Checks are not recorded as jobs, are stopped after 2 minutes,
+the check exits 0, or with its latest result at its reminders (after 10 checks,
+or `--remind-after <time>`, then after twice as long each time). Checks are not recorded as jobs, are stopped after 2 minutes,
 and are refused on machines with commands turned off; a check that cannot run
 counts as not passed and shows why. Unlike a `takode exec` command, a check
 is the session's own command run on its behalf, so it carries the session's

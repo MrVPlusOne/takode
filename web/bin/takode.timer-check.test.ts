@@ -8,8 +8,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, it } from "vitest";
 
-// `takode timer create --check`: the CLI forwards the check, machine and wake
-// count to the server and prints the first check's result, or that the check
+// `takode timer create --check` and `--when`: the CLI forwards the check, machine and reminder
+// time to the server and prints the first check's result, or that the check
 // already passes and no timer was made. Runs the real CLI against a fake server.
 
 let root: string;
@@ -17,11 +17,13 @@ let server: Server;
 let port: number;
 let bodies: Array<Record<string, unknown>>;
 let firstExitCode: number;
+let eventHolds: boolean;
 
 beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), "takode-timer-check-"));
   bodies = [];
   firstExitCode = 1;
+  eventHolds = false;
   server = createServer(async (req, res) => {
     res.setHeader("content-type", "application/json");
     let raw = "";
@@ -32,6 +34,25 @@ beforeEach(async () => {
       return;
     }
     bodies.push(body);
+    if (body.when) {
+      const steps = eventHolds
+        ? [{ text: "q-12 is live", done: true }]
+        : [
+            { text: "q-12 landed", done: true },
+            { text: "your next Restart Server", done: false },
+          ];
+      const waitsFor = [{ event: "live", target: "q-12", steps }];
+      const timer = {
+        id: "t5",
+        title: body.title,
+        type: "event",
+        originalSpec: "live:q-12",
+        nextFireAt: null,
+        waitsFor,
+      };
+      res.end(JSON.stringify({ timer }));
+      return;
+    }
     res.end(
       JSON.stringify({
         timer: {
@@ -45,7 +66,6 @@ beforeEach(async () => {
           check: {
             command: body.check,
             host: body.host ?? "devbox",
-            wakeEvery: body.wakeEvery ?? 10,
             checksSinceWake: 0,
             lastResult: { at: Date.now(), exitCode: firstExitCode, output: firstExitCode ? "2/16 done\n" : "DONE\n" },
           },
@@ -81,14 +101,14 @@ async function takode(args: string[]) {
 
 const create = ["timer", "create", "Run done", "--every", "5m"];
 
-it("sends the check, machine and wake count and prints the first result", async () => {
-  const result = await takode([...create, "--host", "cobalt", "--check", "grep -q DONE b.log", "--wake-every", "4"]);
+it("sends the check, machine and reminder time and prints the first result", async () => {
+  const result = await takode([...create, "--host", "cobalt", "--check", "grep -q DONE b.log", "--remind-after", "6h"]);
   expect(result.code, result.stderr).toBe(0);
   expect(bodies).toEqual([
-    { title: "Run done", every: "5m", host: "cobalt", check: "grep -q DONE b.log", wakeEvery: 4 },
+    { title: "Run done", every: "5m", host: "cobalt", check: "grep -q DONE b.log", remindAfter: "6h" },
   ]);
   expect(result.stdout).toContain("Created timer t4");
-  expect(result.stdout).toContain("every 4 checks that do not");
+  expect(result.stdout).toContain("wakes you when it exits 0");
   expect(result.stdout).toContain("First check: exit 1. Output:\n2/16 done");
 });
 
@@ -101,8 +121,24 @@ it("says so when the check already passes", async () => {
   expect(result.stdout).not.toContain("Created timer");
 });
 
-it("rejects check options without a check, and a bad wake count, before calling the server", async () => {
-  expect((await takode([...create, "--wake-every", "3"])).stderr).toContain("apply to a timer with a --check");
-  expect((await takode([...create, "--check", "true", "--wake-every", "0"])).stderr).toContain("whole number");
+it("sends events and says what is still missing, or that it already holds", async () => {
+  const event = ["timer", "create", "Check it live", "--when", "live:q-12", "--when", "restart"];
+  const waiting = await takode(event);
+  expect(waiting.code, waiting.stderr).toBe(0);
+  expect(bodies).toEqual([{ title: "Check it live", when: ["live:q-12", "restart"] }]);
+  expect(waiting.stdout).toContain("Created timer t5");
+  expect(waiting.stdout).toContain("waits for your next Restart Server");
+
+  eventHolds = true;
+  const held = await takode(event);
+  expect(held.stdout).toContain("no timer was created: q-12 is live.");
+  expect(held.stdout).not.toContain("Created timer");
+});
+
+it("rejects options without what they apply to, and the retired --wake-every, before calling the server", async () => {
+  expect((await takode([...create, "--host", "cobalt"])).stderr).toContain("applies to a timer with a --check");
+  expect((await takode([...create, "--remind-after", "6h"])).stderr).toContain("--check or --when");
+  // Sessions that learned the old option are told what replaced it.
+  expect((await takode([...create, "--check", "true", "--wake-every", "9"])).stderr).toContain("use --remind-after");
   expect(bodies).toEqual([]);
 });

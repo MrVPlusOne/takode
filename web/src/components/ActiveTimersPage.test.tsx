@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockListActiveTimers = vi.fn();
+const mockCancelTimer = vi.fn();
 
 vi.mock("../api.js", () => ({
   api: {
     listActiveTimers: (...args: unknown[]) => mockListActiveTimers(...args),
+    cancelTimer: (...args: unknown[]) => mockCancelTimer(...args),
   },
 }));
 
@@ -145,6 +147,45 @@ describe("ActiveTimersPage", () => {
     render(<ActiveTimersPage embedded />);
 
     expect(await screen.findByRole("link", { name: "Build Fixer" })).toHaveAttribute("href", "#/session/s1");
+  });
+
+  it("shows what an event wait still needs, and cancels it from the page", async () => {
+    const session = {
+      sessionId: "s1",
+      sessionNum: 42,
+      name: "Build Fixer",
+      backendType: "claude",
+      state: "idle",
+      cliConnected: true,
+      cwd: "/repo/build",
+      gitBranch: "fix/build",
+      timers: [
+        {
+          id: "t3",
+          sessionId: "s1",
+          title: "Copy the build",
+          description: "",
+          type: "event",
+          originalSpec: "online:laptop",
+          nextFireAt: null,
+          createdAt: 1_699_999_900_000,
+          fireCount: 0,
+          waitsFor: [{ event: "online", target: "laptop", steps: [{ text: "laptop to come online", done: false }] }],
+        },
+      ],
+    };
+    mockListActiveTimers.mockResolvedValueOnce([session]).mockResolvedValue([]);
+    mockCancelTimer.mockResolvedValue(undefined);
+
+    render(<ActiveTimersPage embedded />);
+
+    expect(await screen.findByText("Waiting for laptop to come online")).toBeInTheDocument();
+    expect(screen.getByText(/^since /)).toBeInTheDocument();
+    expect(screen.queryByText(/next in/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(mockCancelTimer).toHaveBeenCalledWith("s1", "t3"));
+    expect(await screen.findByText("No active timers across sessions.")).toBeInTheDocument();
   });
 
   it("shows API failures inline", async () => {

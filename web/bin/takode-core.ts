@@ -1,3 +1,4 @@
+import { describeDoneSteps, describeMissingSteps, type TimerConditionState } from "../shared/timer-events.js";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { CodexMultiAgentVersion } from "../shared/codex-multi-agent-version.ts";
@@ -784,7 +785,7 @@ export type SessionTimerDetail = {
   title: string;
   description: string;
   originalSpec: string;
-  nextFireAt: number;
+  nextFireAt: number | null;
   fireCount: number;
   intervalMs?: number;
   createdAt?: number;
@@ -792,22 +793,25 @@ export type SessionTimerDetail = {
   check?: {
     command: string;
     host: string;
-    wakeEvery: number;
     checksSinceWake: number;
     lastResult?: { at: number; exitCode: number | null; output: string; error?: string };
   };
+  waitsFor?: TimerConditionState[];
+  reminder?: { afterMs: number; at: number };
 };
 
 export const TIMER_CREATE_GUIDANCE =
   "Guidance: keep the timer title short and scannable. Use the description only for extra detail. " +
   "For recurring timers, keep the description general so it does not go stale across repeated firings. " +
   "Leader timers use the current active thread; pass --thread main|q-N when no active thread is known or to choose another destination. " +
-  "When a recurring timer's point is to see whether something happened (a job finished, a log reached a stage), give it a --check " +
-  "that exits 0 once it has: the server runs it at each tick and wakes you only then, or with its latest result every --wake-every checks. " +
+  "To wait for something Takode knows about, use --when: a quest's change running on the server, the next server restart, a quest done, a session finished, a machine online. " +
+  "When a recurring timer's point is to see whether something else happened (a job finished, a log reached a stage), give it a --check " +
+  "that exits 0 once it has: the server runs it at each tick and wakes you only then, or with its latest result at its reminders. " +
   "Keep plain timers for clock times, judgment calls and checks only you can do.";
 
 /** A delay timer's spec ("in 152h") counts from its creation, so it is shown as "once" to avoid reading as a countdown. */
 export function formatTimerScheduleLabel(timer: Pick<SessionTimerDetail, "type" | "originalSpec">): string {
+  if (timer.type === "event") return `when ${timer.originalSpec}`;
   return timer.type === "recurring"
     ? `every ${timer.originalSpec}`
     : timer.type === "delay"
@@ -834,12 +838,8 @@ export function formatTimerNextFire(epoch: number): string {
 
 export function printTimerRows(timers: SessionTimerDetail[]): void {
   for (const timer of timers) {
-    const parts = [
-      `  ${timer.id}`,
-      formatTimerScheduleLabel(timer),
-      `fires=${timer.fireCount}`,
-      `next=${formatTimerNextFire(timer.nextFireAt)}`,
-    ];
+    const parts = [`  ${timer.id}`, formatTimerScheduleLabel(timer), `fires=${timer.fireCount}`];
+    if (timer.nextFireAt !== null) parts.push(`next=${formatTimerNextFire(timer.nextFireAt)}`);
     if (timer.threadKey) parts.push(`thread=${timer.threadKey}`);
     if (timer.lastFiredAt) parts.push(`last=${formatTimestampCompact(timer.lastFiredAt)}`);
     console.log(`${parts.join("  ")}  "${formatInlineText(timer.title)}"`);
@@ -853,9 +853,15 @@ export function printTimerRows(timers: SessionTimerDetail[]): void {
         : `${last.error ? `could not run (${last.error})` : `exit ${last.exitCode}`} at ${formatTimestampCompact(last.at)}`;
       console.log(
         `      check on ${timer.check.host}: ${formatInlineText(timer.check.command)}  ` +
-          `(last: ${outcome}; ${timer.check.checksSinceWake}/${timer.check.wakeEvery} checks before the next wake)`,
+          `(last: ${outcome}; ${timer.check.checksSinceWake} checks since the last wake)`,
       );
     }
+    if (timer.waitsFor) {
+      const happened = describeDoneSteps(timer.waitsFor);
+      console.log(`      ${happened ? `${happened}; ` : ""}waiting for ${describeMissingSteps(timer.waitsFor)}`);
+    }
+    if (timer.reminder)
+      console.log(`      reminder if nothing has happened: ${formatTimerNextFire(timer.reminder.at)}`);
   }
 }
 

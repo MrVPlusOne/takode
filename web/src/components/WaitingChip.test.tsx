@@ -39,6 +39,7 @@ const { api } = await import("../api.js");
 
 beforeEach(() => {
   resetStore();
+  localStorage.clear();
   vi.clearAllMocks();
 });
 
@@ -184,9 +185,9 @@ describe("WaitingChip", () => {
     expect(screen.getByText("Session Timers")).toBeInTheDocument();
   });
 
-  it("shows a timer's check with its machine, latest result and remaining quiet checks", () => {
-    // A timer with a check runs it on schedule without waking the session; the list shows
-    // its latest output so the user can see progress without waking anyone.
+  it("says how a check last went, with its command and output on request", () => {
+    // The user reads what is waited for in plain words; the shell command and its output only
+    // matter when the check looks wrong, so they open with Show check.
     resetStore({
       sessionTimers: new Map([
         [
@@ -198,22 +199,68 @@ describe("WaitingChip", () => {
               check: {
                 command: "cat w1.status; grep -q passed w1.status",
                 host: "cobalt",
-                wakeEvery: 10,
                 checksSinceWake: 7,
                 lastResult: { at: Date.now() - 120_000, exitCode: 1, output: "old line\nbaking 227/337\n" },
               },
+              reminder: { afterMs: 3_000_000, at: Date.now() + 1_500_000 },
             }),
           ],
         ],
       ]),
     });
     render(<WaitingChip sessionId="s1" />);
+    // The chip names what the check watches for instead of counting down to its next run.
+    expect(screen.getByTestId("waiting-chip")).toHaveTextContent("Check the build status");
     fireEvent.click(screen.getByRole("button"));
-    const check = screen.getByTestId("timer-check");
-    expect(check).toHaveTextContent("Checks on cobalt: cat w1.status; grep -q passed w1.status");
-    expect(check).toHaveTextContent("Last check 2m ago: not yet (exit 1)");
-    expect(check).toHaveTextContent("or after 3 more checks");
-    expect(check).toHaveTextContent("baking 227/337");
+    const wait = screen.getByTestId("timer-wait");
+    expect(wait).toHaveTextContent("Checks cobalt every 5m: not yet, checked 2m ago");
+    expect(wait).toHaveTextContent("Reminds the session in 25m if nothing has happened");
+    expect(wait).not.toHaveTextContent("grep");
+
+    fireEvent.click(screen.getByRole("button", { name: "Show check" }));
+    expect(wait).toHaveTextContent("cat w1.status; grep -q passed w1.status");
+    expect(wait).toHaveTextContent("baking 227/337");
+  });
+
+  it("names the event a timer waits for, on the chip and step by step in the list", () => {
+    // An event wait leads the chip even when a plain timer is due soon: it says what the session is
+    // really waiting for, while a countdown says nothing about it.
+    resetStore({
+      sessionTimers: new Map([
+        [
+          "s1",
+          [
+            makeTimer({ id: "t1", nextFireAt: Date.now() + 60_000 }),
+            makeTimer({
+              id: "t2",
+              title: "Check batches live",
+              type: "event",
+              originalSpec: "live:q-3704",
+              nextFireAt: null,
+              waitsFor: [
+                {
+                  event: "live",
+                  target: "q-3704",
+                  steps: [
+                    { text: "q-3704 landed", done: true },
+                    { text: "your next Restart Server", done: false },
+                  ],
+                },
+              ],
+            }),
+          ],
+        ],
+      ]),
+    });
+    render(<WaitingChip sessionId="s1" />);
+    expect(screen.getByText("q-3704 live")).toBeInTheDocument();
+    expect(screen.getByText("· +1")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button"));
+    const wait = screen.getByTestId("timer-wait");
+    expect(wait).toHaveTextContent("q-3704 landed");
+    expect(wait).toHaveTextContent("Waiting for your next Restart Server");
+    expect(screen.getByText(/^since /)).toBeInTheDocument();
   });
 
   it("closes the timer list when the chip is tapped again", () => {

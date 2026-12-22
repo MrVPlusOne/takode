@@ -40,7 +40,7 @@ function timerOn(host: string, id: string, createdAt: number): SessionTimer {
     intervalMs: 300_000,
     createdAt,
     fireCount: 0,
-    check: { command: "test -f done", host, wakeEvery: 10, checksSinceWake: 0 },
+    check: { command: "test -f done", host, checksSinceWake: 0 },
   };
 }
 

@@ -36,6 +36,32 @@ describe("timer-store", () => {
       expect(result).toEqual({ sessionId: id, nextId: 1, timers: [] });
     });
 
+    it("turns a check's old count of quiet checks into a reminder at the same moment", async () => {
+      // Timers created before reminders went by time saved `check.wakeEvery`: this one was to wake the
+      // session at its 10th check and has made 7, so three more ticks remain.
+      const id = testId("wake-every");
+      createdIds.push(id);
+      const nextFireAt = Date.now() + 60_000;
+      const legacy = {
+        id: "t1",
+        title: "Run done",
+        description: "",
+        type: "recurring",
+        originalSpec: "5m",
+        intervalMs: 300_000,
+        nextFireAt,
+        createdAt: 1,
+        fireCount: 0,
+        check: { command: "true", host: "devbox", wakeEvery: 10, checksSinceWake: 7 },
+      };
+      await saveTimers({ sessionId: id, nextId: 2, timers: [legacy] } as unknown as SessionTimerFile);
+
+      const [timer] = (await loadTimers(id)).timers;
+      expect(timer!.check).toEqual({ command: "true", host: "devbox", checksSinceWake: 7 });
+      expect(timer!.reminder).toEqual({ afterMs: 3_000_000, at: nextFireAt + 600_000 });
+      expect(timer!.nextFireAt).toBe(nextFireAt);
+    });
+
     it("loads saved timers", async () => {
       const id = testId("load");
       createdIds.push(id);

@@ -28,7 +28,7 @@ export function PlaygroundTimerStates() {
   return (
     <Section
       title="Waiting Chip + List"
-      description="Floating glassmorphic chip (like Purring indicator) naming what the session waits on, with that wait's icon: the leading server-reported wait (the user's answer, a background job with its run time, a landing run, a queue place), else the soonest timer, plus a count of the rest. Tapping lists them all, timers with their cancel controls."
+      description="Floating glassmorphic chip (like Purring indicator) naming what the session waits on, with that wait's icon: the leading server-reported wait (the user's answer, a background job with its run time, a landing run, a queue place), else the first timer (the event or check it waits for, or a countdown), plus a count of the rest. Tapping lists them all, timers with their cancel controls."
     >
       <div className="max-w-3xl space-y-4">
         <Card label="Waiting chip (floating pill)">
@@ -79,8 +79,56 @@ export function PlaygroundTimerStates() {
                           fireCount: 0,
                         },
                         {
+                          // An event wait: the change has landed, and the session is woken once
+                          // the server restarts onto it.
+                          id: "t5",
+                          sessionId: "playground-timers",
+                          title: "Check batches on the live server",
+                          description: "Run one small real batch and read the results.",
+                          type: "event" as const,
+                          originalSpec: "live:q-3704",
+                          nextFireAt: null,
+                          createdAt: now - 900_000,
+                          fireCount: 0,
+                          waitsFor: [
+                            {
+                              event: "live" as const,
+                              target: "q-3704",
+                              steps: [
+                                { text: "q-3704 landed", done: true },
+                                { text: "your next Restart Server", done: false },
+                              ],
+                            },
+                          ],
+                        },
+                        {
+                          // Two events that must hold together, with a reminder.
+                          id: "t6",
+                          sessionId: "playground-timers",
+                          title: "Copy the build to the laptop",
+                          description: "",
+                          type: "event" as const,
+                          originalSpec: "idle:#4285,online:laptop",
+                          nextFireAt: null,
+                          createdAt: now - 600_000,
+                          fireCount: 0,
+                          reminder: { afterMs: 21_600_000, at: now + 21_000_000 },
+                          waitsFor: [
+                            {
+                              event: "idle" as const,
+                              target: "#4285",
+                              steps: [{ text: "#4285 to finish its work", done: false }],
+                            },
+                            {
+                              event: "online" as const,
+                              target: "laptop",
+                              steps: [{ text: "laptop to come online", done: false }],
+                            },
+                          ],
+                        },
+                        {
                           // A timer with a check: the server runs it at each tick and wakes
-                          // the session only when it passes, or after 10 checks that do not.
+                          // the session only when it passes, or at its reminders.
                           id: "t4",
                           sessionId: "playground-timers",
                           title: "Wave 1 at Harbor",
@@ -94,10 +142,10 @@ export function PlaygroundTimerStates() {
                           check: {
                             command: "cat ~/runs/w1.status; grep -q harbor-passed ~/runs/w1.status",
                             host: "cobalt-agent-host",
-                            wakeEvery: 10,
                             checksSinceWake: 6,
                             lastResult: { at: now - 180_000, exitCode: 1, output: "baking 227/337 images\n" },
                           },
+                          reminder: { afterMs: 3_000_000, at: now + 1_200_000 },
                         },
                       ],
                     ],
@@ -121,10 +169,10 @@ export function PlaygroundTimerStates() {
               </div>
             </div>
             <p className="text-[10px] text-cc-muted">
-              Click "Seed timer data" first: the chip shows the soonest timer's countdown and "+3" for the others; t4
-              has a check with its latest result. "Add job + queue waits" makes the background job lead, with its run
-              time, and "+5". Click the chip to list every wait, timers with untruncated prompt text and cancel
-              controls.
+              Click "Seed timer data" first: the chip names the event t5 waits for and shows "+5" for the others; t4 has
+              a check, whose command and output open with Show check. "Add job + queue waits" makes the background job
+              lead, with its run time, and "+7". Click the chip to list every wait, timers with untruncated prompt text
+              and cancel controls.
             </p>
           </div>
         </Card>

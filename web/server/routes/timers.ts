@@ -3,6 +3,7 @@ import * as sessionNames from "../session-names.js";
 import type { RouteContext } from "./context.js";
 import { normalizeThreadRoute } from "../thread-routing-metadata.js";
 import { threadAddress } from "../../shared/topic-thread-key.js";
+import { compareTimersForDisplay } from "../../shared/timer-events.js";
 import type { TimerCreateInput } from "../timer-types.js";
 
 export function createTimerRoutes(ctx: RouteContext) {
@@ -19,7 +20,7 @@ export function createTimerRoutes(ctx: RouteContext) {
     const activeTimers = sessions
       .filter((session) => !session.archived)
       .map((session) => {
-        const timers = [...ctx.timerManager!.listTimers(session.sessionId)].sort((a, b) => a.nextFireAt - b.nextFireAt);
+        const timers = [...ctx.timerManager!.listTimers(session.sessionId)].sort(compareTimersForDisplay);
         if (timers.length === 0) return null;
 
         const bridgeSession = wsBridge.getSession(session.sessionId);
@@ -40,7 +41,7 @@ export function createTimerRoutes(ctx: RouteContext) {
         };
       })
       .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
-      .sort((a, b) => a.timers[0]!.nextFireAt - b.timers[0]!.nextFireAt);
+      .sort((a, b) => compareTimersForDisplay(a.timers[0]!, b.timers[0]!));
 
     return c.json(activeTimers);
   });

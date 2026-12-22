@@ -633,7 +633,7 @@ describe("Codex active-turn steering", () => {
       });
       for (let occurrence = 0; occurrence < (recurring ? 2 : 1); occurrence++) {
         adapter.sendBrowserMessage.mockClear();
-        const scheduledFireAt = timer.nextFireAt;
+        const scheduledFireAt = timer.nextFireAt!;
         fireTimes.push(scheduledFireAt);
         const sweep = await manager.sweepDueTimersNow(scheduledFireAt);
         await flushAsync();
