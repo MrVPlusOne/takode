@@ -847,7 +847,8 @@ describe("MessageFeed - floating status pill", () => {
       fireEvent.click(chip);
 
       const detail = screen.getByTestId("codex-turn-recovery-detail");
-      expect(detail.parentElement).toBe(document.body);
+      // Outside the feed, which would clip it (inside the wrapper every hover preview has).
+      expect(detail.closest("[data-hover-preview]")?.parentElement).toBe(document.body);
       expect(detail).toHaveClass("fixed", "overflow-y-auto");
       expect(detail).toHaveStyle({
         left: "8px",
@@ -1011,7 +1012,8 @@ describe("MessageFeed - floating status pill", () => {
       fireEvent.click(chip);
 
       const detail = screen.getByTestId("codex-provider-retry-detail");
-      expect(detail.parentElement).toBe(document.body);
+      // Outside the feed, which would clip it (inside the wrapper every hover preview has).
+      expect(detail.closest("[data-hover-preview]")?.parentElement).toBe(document.body);
       expect(detail).toHaveClass("fixed", "overflow-y-auto");
       expect(detail).toHaveStyle({
         left: "8px",

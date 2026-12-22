@@ -19,7 +19,7 @@ export function subscribeHoverPreviews(listener: (open: number) => void): () => 
  * Around everything that opens because the mouse rests on something else: a link's card, a cut-off
  * line's full text. Tooltips keep out of its way (`AppTooltips`): what the mouse rested on shows the
  * preview and no tooltip as well, and a control inside the preview explains itself only once the mouse
- * moves onto it. Jiayi, Dec 22: tooltips kept landing on previews, fixed for some links and not for
+ * moves onto it. Why: tooltips kept landing on previews, fixed for some links and not for
  * others. `hover-previews.test.ts` fails on a hover layer without it.
  */
 export function HoverPreview({ children }: { children: ReactNode }) {
