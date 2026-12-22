@@ -4,7 +4,6 @@
  * and bells, the order inside groups, title colors for finished and waiting quests, canonical
  * titles, and the Board button in the top bar.
  */
-import { rememberTopicList } from "../utils/leader-topics.js";
 import { showTopBarSession, topBarHelpersRef } from "../utils/top-bar-slots.js";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
@@ -251,9 +250,6 @@ describe("WorkBoardBar tab groups", () => {
       ],
       sessionBoards: new Map([[leaderA, [{ questId: "q-3", title: "Quest 3", status: "WORKING", updatedAt: 3 }]]]),
     });
-    for (const leader of [leaderA, leaderB]) {
-      rememberTopicList(leader, [{ id: "t1", name: "Relay", activityAt: 1, questIds: ["q-1"] } as never]);
-    }
     const helpers = document.createElement("div");
     document.body.append(helpers);
     topBarHelpersRef(helpers);

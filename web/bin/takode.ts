@@ -27,7 +27,6 @@ import {
 import { handleFileResolve } from "./takode-file-resolve.js";
 import { handleActivity } from "./takode-activity.js";
 import { handleArtifact } from "./takode-artifact.js";
-import { handleTopic } from "./takode-topic.js";
 import { handleAssistant } from "./takode-assistant.js";
 import { handleYourMove } from "./takode-your-move.js";
 import { handleAttention } from "./takode-attention.js";
@@ -118,7 +117,6 @@ try {
     ["search", { allowSessionlessRead: true }],
     ["activity", { allowSessionlessRead: true }],
     ["artifact", { allowSessionlessRead: true }],
-    ["topic", {}],
     ["assistant", { allowSessionlessRead: true }],
     ["your-move", { allowSessionlessRead: true }],
     ["attention", { allowSessionlessRead: true }],
@@ -226,9 +224,6 @@ try {
       break;
     case "artifact":
       await handleArtifact(base, args);
-      break;
-    case "topic":
-      await handleTopic(base, args);
       break;
     case "your-move":
       await handleYourMove(base, args);

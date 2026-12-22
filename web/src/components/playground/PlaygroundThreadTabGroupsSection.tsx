@@ -5,7 +5,7 @@
  */
 import { useState } from "react";
 import { getQuestJourneyPhase } from "../../../shared/quest-journey.js";
-import type { ThreadSummary } from "../../../shared/library-topics.js";
+import type { ThreadSummary } from "../../../shared/leader-threads.js";
 import { getQuestPhaseAccentValue, getQuestPhaseThreadTabTitleColorValue } from "../../utils/quest-phase-theme.js";
 import type { ChatMessage, SessionNotification } from "../../types.js";
 import { LeaderBoardButton } from "../leader-workboard-controls.js";
@@ -73,14 +73,9 @@ const QUESTS: PrimaryThreadChip[] = [
 const THREADS: ThreadSummary[] = [
   playgroundThread("0a1b2c3d", "Phone can't reach Takode over Tailscale", 1),
   playgroundThread("1b2c3d4e", "Rocq vs Lean as a proof RL environment", 6),
-  playgroundThread("4e5f6a7b", "Name for the daily summary", 12, {
-    topic: { id: "topic-briefing", name: "Daily briefing" },
-  }),
+  playgroundThread("4e5f6a7b", "Name for the daily summary", 12),
   playgroundThread("2c3d4e5f", "Why the old draft came back", 50, { settledAt: NOW - 40 * MINUTE }),
-  playgroundThread("3d4e5f6a", "Answer times on wrapped lines", 90, {
-    settledAt: NOW - 80 * MINUTE,
-    topic: { id: "topic-feed", name: "Feed polish" },
-  }),
+  playgroundThread("3d4e5f6a", "Answer times on wrapped lines", 90, { settledAt: NOW - 80 * MINUTE }),
 ];
 const NOTIFICATIONS = [
   notification("n-1", "review", "topic:1b2c3d4e"),

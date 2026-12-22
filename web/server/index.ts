@@ -820,7 +820,6 @@ const artifactLibrary = new ArtifactLibrary(
     spaceFor: (sessionId) =>
       launcher.getSession(sessionId)?.memorySessionSpaceSlug ?? launcher.getMemorySessionSpaceSlug(),
     refreshConversation: (sessionId) => wsBridge.refreshSessionConversation(sessionId),
-    onNewVersion: (version) => topicService.artifactSaved(version),
     onImagesShown: (sessionId, images) => prepareChatImages(sessionId, images, wsBridge),
     onFigureSaved: prepareLibraryThumbnail,
   },
@@ -1683,11 +1682,10 @@ const websocketHandlers: WebSocketHandler<SocketData> = {
   },
 };
 
-// Archive the leaders' retired Scribes now that sessions can be archived, give topics (and so
-// threads) to leaders that have none, and (with the assistant order on) have the assistant label
-// what waits on the user, since which items it was asked about is not kept across restarts.
+// Archive the leaders' retired Scribes now that sessions can be archived, and (with the assistant
+// order on) have the assistant label what waits on the user, since which items it was asked about
+// is not kept across restarts.
 void retireScribes(launcher)
-  .then(() => topicService.startLeaderTopics())
   .then(() => assistant.labelBacklog())
   .catch((error) => console.error("[assistant] Startup work failed:", error));
 void archiveRetiredSideChats(launcher);

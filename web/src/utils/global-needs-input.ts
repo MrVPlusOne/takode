@@ -1,5 +1,6 @@
 import { asksAnAgent } from "../../shared/session-audience.js";
 import type { SdkSessionInfo, SessionNotification } from "../types.js";
+import { resolveNotificationOwnerThreadKey } from "./notification-thread.js";
 
 export interface GlobalNeedsInputEntry {
   sessionId: string;
@@ -102,4 +103,11 @@ function getNeedsInputEntries(state: GlobalNeedsInputState, mode: "active" | "mu
 
 export function countGlobalNeedsInputNotifications(state: GlobalNeedsInputState): number {
   return getGlobalNeedsInputEntries(state).length;
+}
+
+/** The quest a question belongs to: the quest thread it was asked in, else the quest it names. */
+export function questOf(entry: GlobalNeedsInputEntry): string | null {
+  const threadKey = resolveNotificationOwnerThreadKey(entry.notification);
+  if (/^q-\d+$/.test(threadKey)) return threadKey;
+  return entry.notification.questId ?? null;
 }

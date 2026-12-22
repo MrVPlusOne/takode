@@ -1,14 +1,12 @@
-import { useMemo, useState, type ReactNode } from "react";
-import { HomeViewSwitch, type HomeView } from "./home/HomeExtras.js";
+import { useMemo, type ReactNode } from "react";
 import { useHomeExtraRows } from "./home/home-threads.js";
-import { topicApi } from "../api/topics.js";
+import { threadApi } from "../api/threads.js";
 import { useRecentSessionNodes } from "../hooks/useRecentSessionNodes.js";
 import { useStore } from "../store.js";
-import { rememberThreads } from "../utils/leader-topics.js";
+import { rememberThreads } from "../utils/leader-threads.js";
 import type { RecentSessionNode } from "../utils/recent-sessions.js";
 import { navigateToSessionThread } from "../utils/routing.js";
 import { resolveSessionNavigation } from "../utils/session-navigation-resolver.js";
-import { openTopicsInSide } from "../utils/side-column.js";
 import { ALL_THREADS_KEY, MAIN_THREAD_KEY } from "../utils/thread-projection.js";
 import { Composer } from "./Composer.js";
 import { useComposerOverlayLift, useComposerScrollSpace } from "./ComposerFeedLayout.js";
@@ -22,7 +20,7 @@ import { homeComposerDraftKey } from "../draft-sync-bridge.js";
 
 /**
  * A leader's Home, where its Main conversation was: its threads (the Threads list for this leader
- * alone), then links to the leader log and the topics, over a message box that starts a new thread,
+ * alone), then a link to the leader log, over a message box that starts a new thread,
  * which then opens here. Main's own messages are in the leader log; anything the user should read
  * lives in a thread.
  */
@@ -77,11 +75,10 @@ export function LeaderHomePage({ leaderId, onMoveToSide }: { leaderId: string; o
 }
 
 /**
- * A Home's threads, then links to the leader log and the topics. What is clicked there opens in the
- * main view, also from a Home in the side column. Its list is the Threads list scoped to the leader
- * (Jiayi, Dec 20: one order, one row and one row menu wherever threads are listed), with the leader's
- * older finished quests and moved threads, and Recent | By topic, which every visit opens in Recent
- * (a topic lookup on one leader's Home had carried over to another's).
+ * A Home's threads, then a link to the leader log. What is clicked there opens in the main view, also
+ * from a Home in the side column. Its list is the Threads list scoped to the leader (Jiayi, Dec 20:
+ * one order, one row and one row menu wherever threads are listed), with the leader's older finished
+ * quests and moved threads.
  */
 export function LeaderHomeContent({
   leaderId,
@@ -91,14 +88,13 @@ export function LeaderHomeContent({
   leaderId: string;
   /** A message box under it starts threads, which the empty Home points to. */
   composerBelow?: boolean;
-  /** Shown after Recent | By topic on the list's first line. */
+  /** Shown at the end of the list's first line. */
   actions?: ReactNode;
 }) {
   const nodes = useLeaderListed(leaderId);
   const { leaders } = useThreadsModeData(nodes, true, leaderId);
   const extraRows = useHomeExtraRows(leaders.find((input) => input.node.leader.id === leaderId));
   const currentSessionId = useStore((state) => state.currentSessionId);
-  const [view, setView] = useState<HomeView>("recent");
   return (
     <>
       <ThreadsList
@@ -108,13 +104,7 @@ export function LeaderHomeContent({
         home={{
           leaderId,
           extraRows,
-          byTopic: view === "topic",
-          headerEnd: (
-            <>
-              <HomeViewSwitch value={view} onChange={setView} />
-              {actions}
-            </>
-          ),
+          headerEnd: actions,
           empty: (
             <p className="px-1 py-6 text-center text-[13px] text-cc-muted" data-testid="leader-home-empty">
               {composerBelow ? "No threads yet. Write below to start one." : "No threads yet."}
@@ -131,14 +121,6 @@ export function LeaderHomeContent({
         >
           Leader log
         </button>
-        <button
-          type="button"
-          className="hover:text-cc-fg"
-          onClick={() => openTopicsInSide()}
-          data-testid="leader-home-topics"
-        >
-          Browse topics
-        </button>
       </div>
     </>
   );
@@ -152,7 +134,7 @@ export function NewThreadComposer({ leaderId }: { leaderId: string }) {
   const newThread = useMemo(
     () => ({
       start: async (text: string) => {
-        const { thread } = await topicApi.startThread(
+        const { thread } = await threadApi.startThread(
           leaderId,
           threadNameFromMessage(text),
           undefined,

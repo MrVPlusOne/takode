@@ -65,7 +65,7 @@ import { Sidebar } from "./components/Sidebar.js";
 import { SidebarFoldStrip, useElementHeight, useSidebarDropDown } from "./components/SidebarFold.js";
 import { useDrawerSwipeClose } from "./hooks/useDrawerSwipeClose.js";
 import { ChatView } from "./components/ChatView.js";
-import { SideColumnDock } from "./components/library/TopicSidePanel.js";
+import { SideColumnDock } from "./components/side-column/SideColumnDock.js";
 import { CodexSubagentInspector } from "./components/CodexSubagentInspector.js";
 import { TopBar } from "./components/TopBar.js";
 import { SERVER_TODO_ITEM_SUMMARIES, watchTodoItemSummaries } from "./components/todo-item-summaries.js";

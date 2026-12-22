@@ -17,12 +17,12 @@ vi.mock("../api.js", () => ({
     updateSettings: vi.fn().mockResolvedValue({}),
   },
 }));
-vi.mock("../api/topics.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../api/topics.js")>();
+vi.mock("../api/threads.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../api/threads.js")>();
   return {
     ...actual,
-    topicApi: {
-      ...actual.topicApi,
+    threadApi: {
+      ...actual.threadApi,
       threads: vi.fn().mockResolvedValue({ threads: [] }),
       homeLines: vi.fn().mockResolvedValue({ lines: {} }),
     },

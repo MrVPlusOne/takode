@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { ThreadMonitoringEntry } from "../../shared/thread-monitoring.js";
 import { fetchThreadMonitoring } from "../api/thread-monitoring.js";
@@ -7,8 +7,6 @@ import { useGlobalNeedsInputEntries } from "./useGlobalNeedsInputEntries.js";
 import { useStore } from "../store.js";
 import { buildNextAttentionQueue, collectUnreadAttention } from "../utils/next-attention.js";
 import { useAttentionNavigator, type AttentionNavigator } from "./useAttentionNavigator.js";
-import { useQuestTopicsOf } from "../utils/leader-topics.js";
-import { isQuestThreadKey, isTopicThreadKey } from "../../shared/thread-routing.js";
 import { useYourMoves } from "../utils/your-move.js";
 import { useOrderedAttention, type OrderedAttention } from "./useOrderedAttention.js";
 
@@ -40,31 +38,6 @@ export function useNextAttention(): AttentionNavigator & OrderedAttention {
   );
   const ordered = useOrderedAttention(byType);
   return { ...ordered, ...useAttentionNavigator("global", ordered.queue) };
-}
-
-/** The Library topic of a leader's quest thread, as known; null when it has none (or is Main). */
-export type AttentionTopicOf = (sessionId: string, threadKey: string | null) => { id: string; name: string } | null;
-
-/**
- * The Library topic of attention items' threads, looked up per leader for the quests of `items`,
- * for the session list, which names it as a small tag before a row's thread. Null for Main, a
- * thread outside topics, or a topic not known yet.
- */
-export function useAttentionTopicOf(
-  items: ReadonlyArray<{ sessionId: string; threadKey: string | null }>,
-): AttentionTopicOf {
-  const topicOfQuest = useQuestTopicsOf(
-    items.flatMap((item) =>
-      item.threadKey && isQuestThreadKey(item.threadKey) ? [{ leaderId: item.sessionId, questId: item.threadKey }] : [],
-    ),
-  );
-  return useCallback(
-    (sessionId, threadKey) =>
-      threadKey && (isQuestThreadKey(threadKey) || isTopicThreadKey(threadKey))
-        ? (topicOfQuest(sessionId, threadKey) ?? null)
-        : null,
-    [topicOfQuest],
-  );
 }
 
 /**

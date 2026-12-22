@@ -239,11 +239,11 @@ html.dark.scenic {
   --scenic-deep-bubble: color-mix(in oklab, var(--color-cc-user-bubble) 96%, white);
 }
 
-html.scenic :is([data-testid="topic-side-panel"], .turn-container > :not(:first-child)) [data-testid="user-message-bubble"] {
+html.scenic :is([data-testid="side-column-panel"], .turn-container > :not(:first-child)) [data-testid="user-message-bubble"] {
   --color-cc-user-bubble: var(--scenic-deep-bubble);
 }
 
-html.scenic [data-testid="topic-side-panel"] :is(.turn-container > :first-child:has([data-testid="user-message-bubble"]), [data-pending-status])
+html.scenic [data-testid="side-column-panel"] :is(.turn-container > :first-child:has([data-testid="user-message-bubble"]), [data-pending-status])
   [data-testid="message-time-label"]:not([data-hidden]) {
   background: var(--scenic-deep-bubble);
 }
@@ -284,7 +284,7 @@ html.scenic .turn-container > :has(+ :not(:empty)) > [data-turn-toggle] {
 
 /* The sessions panel and the side column show the same painting, faded behind the page colour. */
 html.scenic [data-testid="app-sidebar-shell"] > aside,
-html.scenic [data-testid="topic-side-panel"] {
+html.scenic [data-testid="side-column-panel"] {
   background-image: linear-gradient(var(--scenic-panel-veil), var(--scenic-panel-veil)), var(--scenic-plate);
   background-size: cover;
   background-position: center bottom;

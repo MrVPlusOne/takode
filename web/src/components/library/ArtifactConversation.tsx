@@ -2,11 +2,11 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useShallow } from "zustand/react/shallow";
 import { ARTIFACT_KIND_LABELS, type ArtifactDetail, type ArtifactSession } from "../../../shared/artifact-library.js";
 import type { AnnotationArtifact } from "../../../shared/conversation-annotations.js";
-import { topicApi } from "../../api/topics.js";
+import { threadApi } from "../../api/threads.js";
 import { sideComposerDraftKey } from "../../draft-sync-bridge.js";
 import { useTextSelection } from "../../hooks/useTextSelection.js";
 import { useStore } from "../../store.js";
-import { rememberThreads, useArtifactThread } from "../../utils/leader-topics.js";
+import { rememberThreads, useArtifactThread } from "../../utils/leader-threads.js";
 import { setRememberedFolded, useRememberedFold } from "../../utils/remembered-folds.js";
 import { holdSessionConnection } from "../../ws.js";
 import type { AnnotationEditorState, SdkSessionInfo } from "../../types.js";
@@ -422,7 +422,7 @@ function NewArtifactThread({
   const newThread = useMemo(
     () => ({
       start: async (text: string) => {
-        const { thread } = await topicApi.startThread(leaderId, artifact.title, startedFrom, text.slice(0, 400), {
+        const { thread } = await threadApi.startThread(leaderId, artifact.title, startedFrom, text.slice(0, 400), {
           id: artifact.id,
           title: artifact.title,
         });

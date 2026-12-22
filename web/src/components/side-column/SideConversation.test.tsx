@@ -31,7 +31,7 @@ vi.mock("../../hooks/use-unread-messages-seen.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../hooks/use-unread-messages-seen.js")>()),
   useUnreadMessagesSeen: () => {},
 }));
-vi.mock("../../utils/leader-topics.js", () => ({ useKnownThreadOfKey: () => null }));
+vi.mock("../../utils/leader-threads.js", () => ({ useKnownThreadOfKey: () => null }));
 vi.mock("../library/TopicConversation.js", () => ({ useStandaloneTopicConversation: () => null }));
 
 import { SideConversation } from "./SideConversation.js";

@@ -3,7 +3,6 @@ import { PlaygroundNotifyMe } from "./PlaygroundNotifyMe.js";
 import { MessageFeed } from "../MessageFeed.js";
 import { WaitingChip } from "../WaitingChip.js";
 import { useStore } from "../../store.js";
-import { seedLeaderTopics } from "../../utils/leader-topics.js";
 import type { ChatMessage, LeaderThreadResponseProjection } from "../../types.js";
 import type { SessionAttentionPreview } from "../../hooks/useSessionAttention.js";
 import { Card, Section } from "./shared.js";
@@ -39,11 +38,6 @@ const ATTENTION_PREVIEW: SessionAttentionPreview = {
 
 function seedNotificationData() {
   const now = Date.now();
-  // The session list names each row's topic, as the leader's Library has filed its quests.
-  seedLeaderTopics("playground-notifs", {
-    "q-2416": { id: "host-links", name: "Host links and remote machines" },
-    "q-2419": { id: "leader-threads", name: "Leader threads, tabs and search" },
-  });
   useStore.setState({
     sessionNotifications: new Map([
       [
@@ -442,7 +436,7 @@ export function PlaygroundNotificationInboxSection() {
               unread results, newest first in each kind) and wraps at the end, and its label shows the next item&apos;s
               position, like &quot;1/4 · Next&quot;, with the icon tinted by its kind. Right-click or long-press opens
               the session&apos;s list right away: the same sections and rows as the top bar&apos;s Needs attention list
-              (Questions, Urgent, Reminders, Unread by topic, Notify Me), without the session number, each row naming
+              (Questions, Urgent, Reminders, Unread by thread, Notify Me), without the session number, each row naming
               its topic, and the next row marked. It opens above the chip inside the feed, never wider than the feed.
               Tapping a row opens it; right-click or long-press a row (not the chip) for its own menu. Here steps only
               move the position; in a session they jump to each item, as does the Next Item in This Session shortcut.

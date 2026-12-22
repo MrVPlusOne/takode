@@ -5,12 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("../api.js", () => ({ api: {} }));
 
 import { useStore } from "../store.js";
-import {
-  rememberThreads,
-  rememberTopicList,
-  resetLeaderTopicsForTest,
-  threadDestinationOf,
-} from "../utils/leader-topics.js";
+import { rememberThreads, resetLeaderThreadsForTest, threadDestinationOf } from "../utils/leader-threads.js";
 import { useSideColumnStore } from "../utils/side-column.js";
 import { MessageThreadHeader, useMessageThreadLinkKey } from "./MessageThreadHeader.js";
 import { MessageTopicLabel } from "./MessageTopicLabel.js";
@@ -19,8 +14,7 @@ import { StartedQuestsContext } from "./QuestForkLinks.js";
 /**
  * A user's message shown in a view it doesn't belong to names the quest thread it belongs to, at
  * the top left of its bubble (Jiayi's ask: a message she wrote in Main and that moved into a quest
- * showed no sign of it). Tapping the label opens that quest's thread at the message. Topics are
- * tags, so the label names the quest, not its topic.
+ * showed no sign of it). Tapping the label opens that quest's thread at the message.
  */
 
 /** A message written in Main and handed off to q-7. */
@@ -33,7 +27,7 @@ const MOVED = {
 };
 
 afterEach(() => {
-  resetLeaderTopicsForTest();
+  resetLeaderThreadsForTest();
   useSideColumnStore.setState({ items: [], focus: undefined, focusAt: undefined });
   useStore.setState({ quests: [] } as never);
   vi.restoreAllMocks();
@@ -83,19 +77,16 @@ describe("MessageTopicLabel", () => {
   });
 });
 
-describe("a message written in a topic's own thread", () => {
-  it("is named by its topic in its thread header, and opens the topic's page beside", async () => {
-    // Seen in All, a message written in a topic's conversation (from before topics became tags)
-    // names the topic instead of the raw `thread:topic:<handle>` key. Its first version re-rendered
-    // forever (a new object per store read).
-    rememberTopicList("l1", [{ id: "aaaaaaaa-1111", name: "Relay", questIds: ["q-7", "q-9"], activityAt: 1 } as never]);
+describe("a message written in a thread", () => {
+  it("names a Library topic's old conversation as an earlier thread, and opens it at the message", async () => {
+    // Seen in All, a message written in a topic's conversation (topics are retired) shows no raw
+    // `thread:topic:<handle>` key; it opens that conversation as a thread's.
     render(<MessageThreadHeader threadKey="topic:aaaaaaaa" message={{ sessionId: "l1", id: "m-2" }} />);
     const label = await screen.findByTestId("message-topic-label");
-    expect(label.textContent).toContain("Relay");
+    expect(label.textContent).toBe("Earlier thread");
     fireEvent.click(label.querySelector("button")!);
-    expect(useSideColumnStore.getState().items).toEqual([
-      expect.objectContaining({ kind: "topic", topicId: "aaaaaaaa-1111" }),
-    ]);
+    await waitFor(() => expect(window.location.hash).toBe("#/session/l1/msg/m-2?thread=topic%3Aaaaaaaaa"));
+    expect(useSideColumnStore.getState().items).toEqual([]);
   });
 
   it("is named by its thread when the user started it, and opens the thread at it", async () => {

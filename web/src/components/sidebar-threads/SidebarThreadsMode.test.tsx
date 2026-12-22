@@ -26,7 +26,10 @@ vi.mock("../../hooks/useNextAttention.js", async (importOriginal) => ({
     open: queue.open,
   }),
 }));
-vi.mock("../library/topic-questions.js", () => ({ questOf: (entry: { questId?: string }) => entry.questId ?? null }));
+vi.mock("../../utils/global-needs-input.js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  questOf: (entry: { questId?: string }) => entry.questId ?? null,
+}));
 // Home's news lines (`GET /topics/home-lines`), per leader: q-1 has the Scribe's line, q-4 none.
 type HomeLineResponse = { text: string; at: number; source: string };
 const homeLines = vi.hoisted(() =>
@@ -37,9 +40,9 @@ const homeLines = vi.hoisted(() =>
     }),
   ),
 );
-vi.mock("../../api/topics.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../api/topics.js")>();
-  return { ...actual, topicApi: { ...actual.topicApi, homeLines } };
+vi.mock("../../api/threads.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../api/threads.js")>();
+  return { ...actual, threadApi: { ...actual.threadApi, homeLines } };
 });
 const putOffAttentionItem = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock("../../api/attention.js", () => ({ putOffAttentionItem }));

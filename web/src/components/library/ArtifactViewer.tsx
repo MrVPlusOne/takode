@@ -9,19 +9,15 @@ import {
 import { isSlideDeck } from "../../../shared/slides.js";
 import { exportContent, saveUrl, type ExportFormat } from "../../utils/artifact-export.js";
 import { DownloadButton, useCardExport } from "../CardMoreMenu.js";
-import type { QuestTopicMap } from "../../../shared/library-topics.js";
-import { topicApi } from "../../api/topics.js";
 import { writeClipboardText } from "../../utils/copy-utils.js";
 import { artifactApi } from "../../api/artifacts.js";
 import { useStore } from "../../store.js";
-import { useLibraryNav } from "../../utils/library-nav.js";
 import {
   clearReportSectionRequest,
   pendingSectionFor,
   scrollToReportSection,
   useReportSectionRequest,
 } from "../../utils/report-section-request.js";
-import { openTopicInPanel } from "../../utils/topic-panel.js";
 import { navigateToSessionMessageId, sessionMessageIdHash } from "../../utils/routing.js";
 import { newWindowClickLabel, openArtifactWindow, openInMainWindow } from "../../utils/artifact-window.js";
 import { closeSecondaryPage } from "../../utils/secondary-view.js";
@@ -32,7 +28,7 @@ import { ArtifactConversation, ArtifactSideChatButton } from "./ArtifactConversa
 /**
  * One artifact shown large, in the Library or in a leader's side column: its newest version (or the
  * one linked or stepped to), each version's date, a star, renaming, its short ID with Copy link (for
- * mentioning it to a leader), its topic, and a link to the message the version came from. It has a
+ * mentioning it to a leader), and a link to the message the version came from. It has a
  * side chat (`ArtifactConversation`), opened from its button or by commenting on its text: with the
  * session the version came from, or another session tied to it that the chat's title bar switches to.
  */
@@ -249,7 +245,6 @@ export function ArtifactViewer({
             threadKey={source.threadKey}
             standalone={standalone}
           />
-          {!standalone && <TopicLink threadKey={detail.threadKey} />}
           <IdChip detail={detail} version={detail.versions.length > 1 ? version.n : undefined} />
         </div>
       </div>
@@ -401,44 +396,6 @@ function IdChip({ detail, version }: { detail: ArtifactDetail; version?: number 
         {copied === "link" ? "Link copied" : "Copy link"}
       </button>
     </span>
-  );
-}
-
-/**
- * "Topic: T7 run ›" when the artifact's quest is filed under a topic: opens the topic in the panel
- * of the leader whose artifacts are shown (or of the leader on screen).
- */
-function TopicLink({ threadKey }: { threadKey: string }) {
-  const [topic, setTopic] = useState<QuestTopicMap[string] | null>(null);
-  const scopedLeader = useLibraryNav((state) => state.leaderId);
-  const leaderOnScreen = useStore((state) => {
-    const id = state.currentSessionId;
-    return id && state.sdkSessions.some((session) => session.sessionId === id && session.isOrchestrator) ? id : null;
-  });
-  const leaderId = scopedLeader ?? leaderOnScreen;
-  useEffect(() => {
-    if (!threadKey.startsWith("q-")) return;
-    let cancelled = false;
-    topicApi
-      .questMap("", [threadKey])
-      .then((response) => !cancelled && setTopic(response.map[threadKey] ?? null))
-      .catch((error: Error) => console.warn("[library] Could not look up the artifact's topic:", error.message));
-    return () => {
-      cancelled = true;
-    };
-  }, [threadKey]);
-  if (!topic || !leaderId) return null;
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        closeSecondaryPage();
-        openTopicInPanel(leaderId, topic.id);
-      }}
-      className="text-left text-[13px] text-cc-primary hover:underline"
-    >
-      Topic: {topic.name} ›
-    </button>
   );
 }
 

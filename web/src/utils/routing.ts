@@ -5,7 +5,7 @@ import type { ChatMessage, SdkSessionInfo } from "../types.js";
 import { ALL_THREADS_KEY, MAIN_THREAD_KEY, normalizeThreadKey, threadViewShows } from "./thread-projection.js";
 import type { QuestLinkTarget } from "./quest-link-target.js";
 import { parseArtifactWindowHash } from "./artifact-window.js";
-import { threadDestinationOf, threadForMessagesOf } from "./leader-topics.js";
+import { threadDestinationOf, threadForMessagesOf } from "./leader-threads.js";
 import { clickedPaneFeedFor } from "./pane-jump.js";
 
 export type Route =

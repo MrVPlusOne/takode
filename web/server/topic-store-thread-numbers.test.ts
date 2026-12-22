@@ -44,7 +44,6 @@ describe("thread numbers", () => {
     expect([first.address, second.address]).toEqual(["t-1", "t-2"]);
     expect(store.thread("t-2")?.id).toBe(second.id);
     expect(store.thread("T-1")?.id).toBe(first.id);
-    expect(store.resolve("t-1")?.id).toBe(first.id);
     expect(store.thread("t-3")).toBeUndefined();
     expect(threadAddress(second.key)).toBe("t-2");
 
@@ -75,7 +74,7 @@ describe("thread numbers", () => {
     // The cursor moves with every leader save; rewriting the whole topics file for it alone kept
     // the server busy. Messages that record nothing are safe to read again after a restart.
     const store = await newStore();
-    store.enableLeader("leader-a");
+    store.startThread({ space: "Acme", name: "First", leaderId: "leader-a" });
     await store.flush();
     const saved = async () => JSON.parse(await readFile(join(root, "topics.json"), "utf-8")).cursors["leader-a"];
     store.setCursor("leader-a", 5);

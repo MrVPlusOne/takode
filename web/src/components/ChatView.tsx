@@ -2,10 +2,10 @@ import { useMemo, useState, useEffect, useRef, useCallback, useLayoutEffect } fr
 import { ComposerThreadContext } from "./composer-target.js";
 import { useLeaderNavigation } from "../utils/top-bar-slots.js";
 import { LeaderHomePage, NewThreadComposer } from "./LeaderHomePage.js";
-import { SideColumnPhoneSheet } from "./library/TopicSidePanel.js";
+import { SideColumnPhoneSheet } from "./side-column/SideColumnDock.js";
 import { lastThreadShownOf, openInSide, showMainView } from "../utils/side-column.js";
-import { useTopicSheetOpen } from "../utils/topic-panel.js";
-import { loadLeaderNamesOnce, useKnownThreadOfKey, useKnownTopicOfKey } from "../utils/leader-topics.js";
+import { useSideSheetOpen } from "../utils/side-column-open.js";
+import { loadLeaderNamesOnce, useKnownThreadOfKey } from "../utils/leader-threads.js";
 import { useReadyThreadDestination } from "../utils/ready-thread-destination.js";
 import { ChatFocusMark } from "./ChatFocusMark.js";
 import { chatFocusHandlers, focusChat, MAIN_CHAT, useChatFocused, useChatFocusMarked } from "../utils/chat-focus.js";
@@ -315,7 +315,7 @@ function isAvailableLeaderThread(
   openThreadKeys: ReadonlyArray<string> = [],
 ): boolean {
   const normalized = normalizeThreadKey(threadKey);
-  // A topic thread on its own (a thread the user started, with no quest yet) is not a tab.
+  // A thread on its own (one the user started, with no quest yet) is not a tab.
   if (normalized === MAIN_THREAD_KEY || normalized === ALL_THREADS_KEY || isTopicViewKey(normalized)) return true;
   return (
     rows.some((row) => row.threadKey === normalized) ||
@@ -345,7 +345,7 @@ function restorableSelectedThreadKey({
   if (!threadKey) return null;
   const normalized = normalizeThreadKey(threadKey);
   if (normalized === MAIN_THREAD_KEY || normalized === ALL_THREADS_KEY) return normalized;
-  // A topic's conversation is a place of its own, not a tab: it stays restorable while its topic does.
+  // A thread's conversation is a place of its own, not a tab: it stays restorable while the thread does.
   if (isTopicViewKey(normalized)) return normalized;
   if (!shouldPersistLeaderThreadTab(normalized)) return null;
   if (openThreadTabKeys.includes(normalized)) return normalized;
@@ -504,13 +504,13 @@ export function ChatView({
   const desktopShell = useDesktopShellLayout();
   // Leaders: the status row under the top bar, the Board button in it.
   const leaderNav = useLeaderNavigation(sessionId) && !preview;
-  // A topic leader's Main is its Home: no conversation of its own (Main's messages are in the
+  // A leader's Main is its Home: no conversation of its own (Main's messages are in the
   // leader log), but what needs the user and a place to start a thread.
   const homePage = leaderNav && isLeaderSession && normalizeThreadKey(selectedThreadKey) === MAIN_THREAD_KEY;
   // Its leader log (All threads) is for checking what happened: writing there starts a thread too.
   const leaderLog = leaderNav && isLeaderSession && normalizeThreadKey(selectedThreadKey) === ALL_THREADS_KEY;
-  // On a phone the open topic panel starts right under the tabs: the thread's strips step aside.
-  const phoneTopicsOpen = useTopicSheetOpen() && !desktopShell && !preview;
+  // On a phone the open side column starts right under the tabs: the thread's strips step aside.
+  const phoneSideSheetOpen = useSideSheetOpen() && !desktopShell && !preview;
 
   useLayoutEffect(() => {
     if (!isLeaderSession) return;
@@ -565,7 +565,7 @@ export function ChatView({
     sessionId,
     isLeaderSession && !preview && isTopicViewKey(selectedThreadKey) ? selectedThreadKey : "",
   );
-  // A `topic:<handle>` address names a thread or a topic: learn the leader's names to tell which.
+  // A `topic:<handle>` address names a thread: learn the leader's threads to name it.
   const topicKeyOnScreen = isLeaderSession && !preview && isTopicViewKey(selectedThreadKey);
   useEffect(() => {
     if (topicKeyOnScreen) loadLeaderNamesOnce(sessionId);
@@ -582,21 +582,9 @@ export function ChatView({
     noteThreadMerged(sessionId, selectedThreadKey, selectedThreadDestination);
     navigateToSessionThread(sessionId, selectedThreadDestination, true);
   }, [selectedThreadDestination, selectedThreadKey, sessionId]);
-  // Topics are tags, not places to write: an address of a topic's former conversation (a link, an
-  // old history entry) opens the topic's page beside the leader's Home.
-  const addressedTopic = useKnownTopicOfKey(
-    sessionId,
-    isLeaderSession && !preview && isTopicViewKey(selectedThreadKey) && !selectedThread ? selectedThreadKey : "",
-  );
-  useEffect(() => {
-    if (!addressedTopic) return;
-    openInSide({ kind: "topic", topicId: addressedTopic.id, leaderId: sessionId });
-    // Named in the address, so the topic's key, still the saved selection, doesn't come back.
-    navigateToSessionThread(sessionId, MAIN_THREAD_KEY, true, sessionId, { preserveMainThreadRoute: true });
-  }, [addressedTopic, sessionId]);
   const feedThreadKey = selectedThreadKey;
-  // The side column, one for the app, follows the conversation on screen (its Topics, what a new
-  // thread is about). Effects run only while this view is shown, not while it is kept hidden.
+  // The side column, one for the app, follows the conversation on screen (what a new thread is
+  // about). Effects run only while this view is shown, not while it is kept hidden.
   useEffect(() => (preview ? undefined : showMainView(sessionId, feedThreadKey)), [feedThreadKey, preview, sessionId]);
   // The main view is one of the chats on screen; one of them is focused (chat-focus.ts). Opening
   // a conversation here focuses it, except when the view returns Home because its conversation
@@ -838,7 +826,7 @@ export function ChatView({
         }
       : undefined;
   const questStripRef = useRef<HTMLDivElement | null>(null);
-  const phoneTopicTopRef = useRef<HTMLDivElement | null>(null);
+  const phoneSheetTopRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     locallySelectedRouteThreadKeyRef.current = null;
@@ -1117,12 +1105,12 @@ export function ChatView({
               <div className="flex min-h-0 flex-1 flex-col">
                 <div className="flex min-h-0 flex-1">
                   <div className="flex min-w-0 flex-1 flex-col">
-                    {!preview && !phoneTopicsOpen && selectedThread && (
+                    {!preview && !phoneSideSheetOpen && selectedThread && (
                       <div ref={questStripRef} className="contents">
                         <ThreadStrip thread={selectedThread} onMoveToSide={moveSelectedToSide} />
                       </div>
                     )}
-                    {!preview && !phoneTopicsOpen && showQuestThreadBanner && (
+                    {!preview && !phoneSideSheetOpen && showQuestThreadBanner && (
                       <div ref={questStripRef} className="contents">
                         <QuestThreadBanner
                           row={selectedThreadRow}
@@ -1135,7 +1123,7 @@ export function ChatView({
                         />
                       </div>
                     )}
-                    {!preview && !phoneTopicsOpen && !showQuestThreadBanner && sessionQuestBannerRow && (
+                    {!preview && !phoneSideSheetOpen && !showQuestThreadBanner && sessionQuestBannerRow && (
                       <QuestThreadBanner
                         row={sessionQuestBannerRow}
                         threadKey={sessionQuestBannerRow.threadKey}
@@ -1147,8 +1135,8 @@ export function ChatView({
                     {!preview && sessionMetadataKnown && !isLeaderSession && !sessionQuestBannerRow && (
                       <SessionDiffBanner sessionId={sessionId} />
                     )}
-                    {/* Where the phone topic panel starts: just under the thread strip. */}
-                    <div ref={phoneTopicTopRef} aria-hidden="true" />
+                    {/* Where the phone side column starts: just under the thread strip. */}
+                    <div ref={phoneSheetTopRef} aria-hidden="true" />
                     {homePage ? (
                       <LeaderHomePage leaderId={sessionId} onMoveToSide={moveSelectedToSide} />
                     ) : (
@@ -1300,7 +1288,7 @@ export function ChatView({
         <SideColumnPhoneSheet
           leaderId={isLeaderSession ? sessionId : (herdedBy ?? null)}
           threadKey={feedThreadKey}
-          phoneTopRef={phoneTopicTopRef}
+          phoneTopRef={phoneSheetTopRef}
         />
       )}
     </div>

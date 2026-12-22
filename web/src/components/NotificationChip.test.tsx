@@ -67,7 +67,7 @@ vi.mock("../api.js", () => ({
 
 import { ATTENTION_NEXT_IN_SESSION_EVENT, NotificationChip } from "./NotificationChip.js";
 import { resetAttentionCursorsForTest } from "../hooks/useAttentionNavigator.js";
-import { resetLeaderTopicsForTest, seedLeaderTopics } from "../utils/leader-topics.js";
+import { resetLeaderThreadsForTest } from "../utils/leader-threads.js";
 
 /** The chip's list, named for one session (the top bar's list is "Everything that needs attention"). */
 const LIST_NAME = "What needs attention here";
@@ -126,7 +126,7 @@ describe("NotificationChip", () => {
     mockRequestScrollToMessage.mockClear();
     mockSetExpandAllInTurn.mockClear();
     mockSetSessionNotifications.mockClear();
-    resetLeaderTopicsForTest();
+    resetLeaderThreadsForTest();
   });
 
   afterEach(() => {
@@ -305,22 +305,16 @@ describe("NotificationChip", () => {
     }
   });
 
-  it("lists this session's items like the top bar's list, naming each row's topic and not the session", () => {
+  it("lists this session's items like the top bar's list, without naming the session", () => {
     // Jiayi found the old list hard to read next to the top bar's Needs attention list. It now has
-    // the same sections and rows; every row is this leader's, so none names the session number,
-    // and each names the Library topic it belongs to instead, as a small tag (unread answers are
-    // grouped by thread since Nov 2).
+    // the same sections and rows; every row is this leader's, so none names the session number
+    // (unread answers are grouped by thread since Nov 2).
     setNotificationSummary("s1", {
       notificationUrgency: "needs-input",
       activeNotificationCount: 1,
       notificationStatusVersion: 1,
     });
     mockStoreState.sdkSessions[0].sessionNum = 2851;
-    seedLeaderTopics("s1", {
-      "q-7": { id: "hosts", name: "Host links" },
-      "q-5": { id: "release", name: "Releases" },
-      "q-6": { id: "review", name: "Code review" },
-    });
     setNotifications("s1", [
       {
         id: "ask",
@@ -364,14 +358,12 @@ describe("NotificationChip", () => {
 
     const question = within(list).getByRole("region", { name: "Questions for you" });
     expect(within(question).getByTestId("attention-item-row")).toHaveAttribute("data-attention-next", "true");
-    expect(within(question).getByTestId("attention-item-topic")).toHaveTextContent("Host links");
-    expect(within(question).getByTestId("attention-item-place")).toHaveTextContent(/^Host links›q-7/);
-    // Unread answers are one row per thread, named by it, its topic a tag.
+    expect(within(question).getByTestId("attention-item-place")).toHaveTextContent(/^q-7/);
+    // Unread answers are one row per thread, named by it.
     const unread = within(list).getByRole("region", { name: "Unread results" });
     expect(within(unread).getByTestId("attention-place-row")).toHaveTextContent(/^q-6 Review/);
-    expect(within(unread).getByTestId("attention-item-topic")).toHaveTextContent("Code review");
     const notifyMe = within(list).getByRole("region", { name: "Notify Me results" });
-    expect(within(notifyMe).getByTestId("attention-item-topic")).toHaveTextContent("Releases");
+    expect(within(notifyMe).queryByText(/#2851/)).toBeNull();
   });
 
   it("keeps muted questions in the collapsed Muted questions section, which Next skips", () => {

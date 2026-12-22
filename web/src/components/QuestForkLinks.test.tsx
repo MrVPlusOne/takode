@@ -12,7 +12,7 @@ import type { BrowserIncomingMessage, QuestmasterTask, SessionState } from "../t
 import { createWsMessageHandler } from "../ws-handlers.js";
 import { MessageFeed } from "./MessageFeed.js";
 import { ContinuedInLinks, StartedQuestsProvider } from "./QuestForkLinks.js";
-import { rememberThreads } from "../utils/leader-topics.js";
+import { rememberThreads } from "../utils/leader-threads.js";
 
 const sendToSession = vi.hoisted(() => vi.fn(() => true));
 vi.mock("../ws.js", () => ({ sendToSession }));

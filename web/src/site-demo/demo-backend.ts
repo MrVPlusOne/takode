@@ -531,14 +531,12 @@ export class DemoBackend {
         );
         return { artifacts, total: artifacts.length, kinds: {}, spaces: ["Pocket Ledger"], space: null };
       },
-      "/topics": () => ({ topics: [], changes: [], leaders: [], spaces: [], suggestions: [], scribe: null }),
       "/topics/threads": () => ({ threads: this.threadList() }),
       "/topics/home-lines": () => ({
         lines: Object.fromEntries(
           this.threads.flatMap((t) => (t.news ? [[t.key, { text: t.news, at: t.createdAt, source: "leader" }]] : [])),
         ),
       }),
-      "/topics/quest-map": () => ({ enabled: false, map: {}, topics: {} }),
       "/todos/item-summaries": () => ({ items: {}, proposalItems: {}, revision: 0 }),
       "/glossary/opened": () => ({ opened: true }),
       "/leader-profile/animals-offer": () => ({ show: false }),

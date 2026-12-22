@@ -12,7 +12,7 @@ import { leaderMessageThreadKey } from "../shared/leader-thread-response-routing
 import { isActualHumanUserMessage } from "./user-message-classification.js";
 import { isRootAgentHistoryMessage } from "./root-agent-feed-message.js";
 import { formatAnnotatedMessage } from "../shared/conversation-annotations.js";
-import type { ThreadSummary } from "../shared/library-topics.js";
+import type { ThreadSummary } from "../shared/leader-threads.js";
 import type { LeaderThreadStatus } from "../shared/thread-status-marker.js";
 import type { RideAlongNotes } from "./herd-event-dispatcher.js";
 import type { AssistantStore, PendingResult } from "./assistant-store.js";

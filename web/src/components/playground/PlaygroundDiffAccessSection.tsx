@@ -9,7 +9,6 @@ import type { BoardRowData } from "../BoardTable.js";
 import { DiffChipButton, SessionChangesChip, SessionDiffBanner } from "../DiffChip.js";
 import { DiffTabView } from "../DiffTabView.js";
 import { QuestThreadBanner, type QuestThreadBannerRow } from "../QuestThreadBanner.js";
-import { HomeViewSwitch } from "../home/HomeExtras.js";
 import type { SdkSessionInfo } from "../../types.js";
 import { Card, PlaygroundSectionGroup, Section } from "./shared.js";
 
@@ -248,7 +247,6 @@ export function PlaygroundDiffAccessSection() {
                   className="flex items-center justify-end gap-1.5 rounded-lg border border-cc-border px-2 py-1.5"
                   data-testid="playground-diff-main"
                 >
-                  <HomeViewSwitch value="recent" onChange={noop} />
                   <SessionChangesChip
                     sessionId={LEADER_ID}
                     threadKey="main"

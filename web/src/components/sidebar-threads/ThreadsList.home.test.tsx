@@ -23,14 +23,17 @@ vi.mock("../../hooks/useNextAttention.js", async (importOriginal) => ({
     open: queue.open,
   }),
 }));
-vi.mock("../library/topic-questions.js", () => ({ questOf: (entry: { questId?: string }) => entry.questId ?? null }));
+vi.mock("../../utils/global-needs-input.js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  questOf: (entry: { questId?: string }) => entry.questId ?? null,
+}));
 const homeLines = vi.hoisted(() => vi.fn(async () => ({ lines: {} })));
-vi.mock("../../api/topics.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../api/topics.js")>();
+vi.mock("../../api/threads.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../api/threads.js")>();
   return {
     ...actual,
-    topicApi: {
-      ...actual.topicApi,
+    threadApi: {
+      ...actual.threadApi,
       homeLines,
       list: vi.fn(() => new Promise(() => {})),
       questMap: vi.fn(() => new Promise(() => {})),
@@ -157,8 +160,7 @@ function renderHome(options: Partial<HomeListOptions> = {}) {
       home={{
         leaderId: "takode",
         extraRows: [olderQuest("q-90", 2)],
-        byTopic: false,
-        headerEnd: <span data-testid="header-end">Recent | By topic</span>,
+        headerEnd: <span data-testid="header-end">Changes</span>,
         empty: <p data-testid="home-empty">No threads yet.</p>,
         ...options,
       }}
@@ -201,8 +203,8 @@ describe("ThreadsList on a leader's Home", () => {
     expect(rowKeys()).toEqual(["q-1", "q-4", "topic:aa", "topic:bb", "q-2", "q-90"]);
     const list = screen.getByTestId("threads-mode-threads");
     const lanes = within(list).getAllByTestId("threads-mode-lane");
-    expect(lanes.map((lane) => lane.textContent?.replace("Recent | By topic", ""))).toEqual(["Your turn", "To read"]);
-    // Recent | By topic shares the first section's line instead of taking a line of its own.
+    expect(lanes.map((lane) => lane.textContent?.replace("Changes", ""))).toEqual(["Your turn", "To read"]);
+    // The header's end shares the first section's line instead of taking a line of its own.
     expect(within(lanes[0]!).getByTestId("header-end")).toBeTruthy();
     expect(screen.queryByTestId("home-list-header")).toBeNull();
     expect(within(list).getAllByTestId("threads-mode-pinned-end")).toHaveLength(1);
@@ -288,16 +290,6 @@ describe("ThreadsList on a leader's Home", () => {
     expect(screen.getAllByTestId("threads-mode-row")).toHaveLength(50);
   });
 
-  it("lists the threads by topic when asked, with its first line and no lanes", () => {
-    setUpAssistantOrder();
-    renderHome({ byTopic: true });
-    expect(screen.getByTestId("idle-by-topic")).toBeTruthy();
-    expect(within(screen.getByTestId("home-list-header")).getByTestId("header-end")).toBeTruthy();
-    expect(screen.queryByTestId("threads-mode-lane")).toBeNull();
-    // Topics aren't loaded here: every thread is under No topic, waiting and running ones always shown.
-    expect(rowKeys().slice(0, 2)).toEqual(["q-1", "q-4"]);
-  });
-
   it("says when the leader has no threads", () => {
     render(
       <ThreadsList
@@ -307,7 +299,6 @@ describe("ThreadsList on a leader's Home", () => {
         home={{
           leaderId: "empty",
           extraRows: [],
-          byTopic: false,
           headerEnd: null,
           empty: <p data-testid="home-empty" />,
         }}

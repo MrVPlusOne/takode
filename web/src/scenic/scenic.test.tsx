@@ -460,9 +460,9 @@ describe("message sheets", () => {
       ),
     );
     expect(bubbles?.body).toContain("--color-cc-user-bubble: var(--scenic-deep-bubble)");
-    expect(bubbles?.selectors[0]).toContain('[data-testid="topic-side-panel"]');
+    expect(bubbles?.selectors[0]).toContain('[data-testid="side-column-panel"]');
     expect(bubbles?.selectors[0]).toContain(".turn-container > :not(:first-child)");
-    expect(bodiesFor(/topic-side-panel"\][\s\S]*message-time-label/)).toContain("var(--scenic-deep-bubble)");
+    expect(bodiesFor(/side-column-panel"\][\s\S]*message-time-label/)).toContain("var(--scenic-deep-bubble)");
   });
 
   it("makes the sheet from each theme's own paper, by day and by night", () => {

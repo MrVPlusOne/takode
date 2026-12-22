@@ -41,9 +41,9 @@ story.onEnded(() => toPage({ takodeDemo: "ended" }));
 
 // The app reads the transport and the store when it loads, so it loads after the fakes are in.
 async function start() {
-  // The topic pages column needs a project's Library; the demo has none, so it starts closed.
-  const { setTopicPanelOpen } = await import("../utils/topic-panel.js");
-  setTopicPanelOpen(false);
+  // The demo puts nothing in the side column, so it starts collapsed.
+  const { setSideColumnOpen } = await import("../utils/side-column-open.js");
+  setSideColumnOpen(false);
   const [{ StrictMode, createElement }, { createRoot }, { default: App }, { AppErrorBoundary }, { useStore }] =
     await Promise.all([
       import("react"),

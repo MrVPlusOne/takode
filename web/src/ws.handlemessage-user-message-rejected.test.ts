@@ -240,7 +240,7 @@ describe("pending copy of a sent message", () => {
 // says the leader's threads changed, and a browser that has them reloads them.
 describe("leader_threads_changed", () => {
   it("reloads the leader's threads when this browser has them, and leaves other leaders alone", async () => {
-    const topics = await import("./utils/leader-topics.js");
+    const topics = await import("./utils/leader-threads.js");
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ threads: [] }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     topics.rememberThreads("leader-a", [

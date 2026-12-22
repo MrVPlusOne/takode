@@ -7,8 +7,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 const unjoinThread = vi.hoisted(() => vi.fn());
-vi.mock("../api/topics.js", () => ({
-  topicApi: {
+vi.mock("../api/threads.js", () => ({
+  threadApi: {
     unjoinThread,
     threads: vi.fn(() => new Promise(() => {})),
     // The strip loads its thread's news line (its update) from Home's lines.
@@ -17,7 +17,7 @@ vi.mock("../api/topics.js", () => ({
 }));
 import type { ChatMessage } from "../types.js";
 import type { Turn } from "../hooks/use-feed-model.js";
-import { rememberThreads } from "../utils/leader-topics.js";
+import { rememberThreads } from "../utils/leader-threads.js";
 import { joinedThreadStarts } from "./MessageFeedTurns.js";
 import { JoinedThreadMarker } from "./ThreadJoinMarker.js";
 import { ThreadStrip } from "./ThreadStrip.js";

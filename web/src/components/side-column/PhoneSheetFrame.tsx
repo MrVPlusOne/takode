@@ -1,13 +1,13 @@
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 
 /**
- * The topic panel's frame on a phone: a page that slides in from the right, where the panel sits
+ * The side column's frame on a phone: a page that slides in from the right, where the column sits
  * on desktop. It covers the screen from `top` (just under the thread strip) down, so the top bar
- * and the tabs stay usable and the page keeps following the tab on screen. It slides out when
+ * and the tabs stay usable It slides out when
  * closed (`open` false), then calls `onHidden`; swiping it to the right closes it too, like going
  * back on iOS.
  */
-export function PhoneTopicFrame({
+export function PhoneSheetFrame({
   open,
   top,
   onClose,
@@ -77,8 +77,8 @@ export function PhoneTopicFrame({
         style={{ transform, transition }}
         className="absolute inset-0 flex flex-col overflow-hidden border-l border-cc-border bg-cc-bg shadow-2xl"
         role="dialog"
-        aria-label="Topics"
-        data-testid="topic-side-panel"
+        aria-label="Side column"
+        data-testid="side-column-panel"
         data-variant="sheet"
         {...swipe}
       >

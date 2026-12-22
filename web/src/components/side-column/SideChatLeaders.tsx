@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from "react";
-import { topicApi } from "../../api/topics.js";
+import { useRef, useState } from "react";
 import { useOutsidePress } from "../../hooks/useOutsidePress.js";
 import { useStore } from "../../store.js";
 import { startNewSideChat } from "../../utils/side-column.js";
@@ -25,29 +24,13 @@ export function LeaderName({ sessionId }: { sessionId: string }) {
 }
 
 /**
- * The leaders a thread can be started with: those with topics started that are not archived, the
- * main view's first, then the rest by when the user last wrote to them. Read when `enabled`.
+ * The leaders a thread can be started with: every leader that is not archived, the main view's
+ * first, then the rest by when the user last wrote to them.
  */
-function useSideChatLeaders(mainLeaderId: string | null, enabled: boolean): string[] | null {
-  const [topicsOn, setTopicsOn] = useState<string[] | null>(null);
-  useEffect(() => {
-    if (!enabled) return;
-    let cancelled = false;
-    topicApi
-      .list("all")
-      .then((all) => {
-        if (!cancelled) setTopicsOn(all.leaders.filter((leader) => leader.enabled).map((leader) => leader.sessionId));
-      })
-      .catch((error: Error) => console.warn("[side-column] Could not load the leaders:", error.message));
-    return () => {
-      cancelled = true;
-    };
-  }, [enabled]);
+function useSideChatLeaders(mainLeaderId: string | null): string[] {
   const sessions = useStore((state) => state.sdkSessions);
-  if (!topicsOn) return null;
   const others = sessions
     .filter((session) => session.isOrchestrator && !session.archived && session.sessionId !== mainLeaderId)
-    .filter((session) => topicsOn.includes(session.sessionId))
     .sort((a, b) => (b.lastUserMessageAt ?? 0) - (a.lastUserMessageAt ?? 0))
     .map((session) => session.sessionId);
   return mainLeaderId ? [mainLeaderId, ...others] : others;
@@ -63,7 +46,7 @@ export function SideChatLeaderMenu({ mainLeaderId }: { mainLeaderId: string | nu
   const triggerRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   useOutsidePress([listRef, triggerRef], () => setOpen(false), open);
-  const leaders = useSideChatLeaders(mainLeaderId, open);
+  const leaders = useSideChatLeaders(mainLeaderId);
   const mainLeader = useLeaderCard(mainLeaderId ?? "");
   const start = (leaderId: string) => {
     setOpen(false);
@@ -109,8 +92,7 @@ export function SideChatLeaderMenu({ mainLeaderId }: { mainLeaderId: string | nu
           onKeyDown={(event) => event.key === "Escape" && setOpen(false)}
         >
           <div className="px-3 pb-1 pt-1.5 text-[11px] font-medium text-cc-muted">New thread with</div>
-          {!leaders && <div className="px-3 py-1.5 text-[12px] text-cc-muted">Loading…</div>}
-          {leaders?.map((leaderId) => (
+          {leaders.map((leaderId) => (
             <button
               key={leaderId}
               type="button"

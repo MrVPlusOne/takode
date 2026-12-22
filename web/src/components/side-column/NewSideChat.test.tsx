@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 const startThread = vi.hoisted(() => vi.fn());
-vi.mock("../../api/topics.js", () => ({ topicApi: { startThread } }));
+vi.mock("../../api/threads.js", () => ({ threadApi: { startThread } }));
 type NewThread = { start: (text: string) => Promise<string | null>; started: (threadKey: string) => void };
 const composer = vi.hoisted(() => ({
   props: null as null | { newThread: NewThread; draftKey: string; threadKey: string },

@@ -11,7 +11,7 @@
 import { messageThreadKeys } from "../shared/message-threads.js";
 import { questsOfThread } from "./thread-requests.js";
 import { normalizeThreadKey } from "../shared/leader-projection.js";
-import type { ThreadSummary } from "../shared/library-topics.js";
+import type { ThreadSummary } from "../shared/leader-threads.js";
 import { broadcastNotificationRefresh } from "./bridge/session-notification-controller.js";
 import type { BrowserIncomingMessage, ThreadAttachmentMarker, ThreadRef } from "./session-types.js";
 import { buildThreadAttachmentSelection, messageIdForThreadAttachment } from "./thread-routing-metadata.js";

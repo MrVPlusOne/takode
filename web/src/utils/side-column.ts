@@ -1,8 +1,8 @@
 import { create } from "zustand";
-import { setTopicPanelOpen, setTopicSheetOpen } from "./topic-panel.js";
+import { setSideColumnOpen, setSideSheetOpen } from "./side-column-open.js";
 import { readDisplayedLeaderThreadKey } from "./thread-viewport.js";
 import { ALL_THREADS_KEY, MAIN_THREAD_KEY, normalizeThreadKey } from "./thread-projection.js";
-import { threadForMessagesOf } from "./leader-topics.js";
+import { threadForMessagesOf } from "./leader-threads.js";
 import { useStore } from "../store.js";
 import { sideComposerDraftKey } from "../draft-sync-bridge.js";
 import type { ConversationAnnotation } from "../../shared/conversation-annotations.js";
@@ -16,17 +16,14 @@ import { sideConversationFeedKey, sideSessionFeedKey } from "../components/secon
 import { noteClickedPaneFeed, type ClickedPaneFeed } from "./pane-jump.js";
 
 /**
- * What the side column holds besides the topic page it follows: things the user put there to keep
- * beside the main conversation (Logseq's right sidebar). One column for the whole app: what the
+ * What the side column holds: things the user put there to keep beside the main conversation (Logseq's right sidebar). One column for the whole app: what the
  * user put there stays when the main view switches to another leader or a worker's session (Jiayi,
  * Nov 1, 2026), and each conversation in it names its own leader. Newest first, shown by kind in
  * the column's tabs (`SideTab`), where one item at a time is open and fills the tab (remembered
  * folds, `sideFoldId`). Remembered in this browser: local UI state, like the column's width.
  */
 export type SideItem =
-  /** A topic's page, of its leader. */
-  | { id: string; kind: "topic"; topicId: string; leaderId: string }
-  /** A conversation of a leader: a quest's thread, a topic's conversation, or a thread. */
+  /** A conversation of a leader: a quest's thread or a thread. */
   | { id: string; kind: "conversation"; threadKey: string; leaderId: string }
   /**
    * A thread being started with a leader: its first message starts the thread. `startedFrom` is
@@ -54,14 +51,11 @@ export type SideItem =
 
 export type SideItemInput = SideItem extends infer Item ? (Item extends SideItem ? Omit<Item, "id"> : never) : never;
 
-/** The topic page the column follows (the topic of the main view's tab, or its leader's topic list). */
-export const HOME_ITEM = "home";
-
 export interface SideColumnState {
   items: SideItem[];
   /** The tab on screen; when it holds nothing now, the column shows its first tab. */
   tab?: SideTab;
-  /** The item opened last (an item's ID or HOME_ITEM). */
+  /** The item opened last. */
   focus?: string;
   /** When it was opened, so opening it again focuses it again. */
   focusAt?: number;
@@ -85,7 +79,7 @@ function stored(): SideColumnState {
         chatHeight: _height,
         ...parsed
       } = JSON.parse(raw) as SideColumnState & { oneAtATime?: boolean; used?: string[]; chatHeight?: number };
-      return { ...parsed, items: Array.isArray(parsed.items) ? parsed.items.map(asSideTarget) : [] };
+      return { ...parsed, items: Array.isArray(parsed.items) ? kept(parsed.items).map(asSideTarget) : [] };
     } catch (error) {
       console.warn("[side-column] Ignoring unreadable side column state:", error);
       return { items: [] };
@@ -112,7 +106,9 @@ export function mergeLeaderColumns(raw: string | null): SideColumnState {
   for (const [columnId, column] of Object.entries(columns)) {
     for (const old of column?.items ?? []) {
       const kind = old.kind;
-      const owned = kind === "conversation" || kind === "new-chat" || kind === "topic";
+      // Topic pages put there before topics were retired are left out.
+      if (kind === "topic") continue;
+      const owned = kind === "conversation" || kind === "new-chat";
       const item = {
         ...old,
         ...(owned && typeof old.leaderId !== "string" ? { leaderId: columnId } : {}),
@@ -129,6 +125,11 @@ export function mergeLeaderColumns(raw: string | null): SideColumnState {
   return { items: kept };
 }
 
+/** Items of kinds the column still has: topic pages put there before topics were retired are dropped. */
+function kept(items: unknown[]): SideItem[] {
+  return items.filter((item): item is SideItem => (item as { kind?: unknown })?.kind !== "topic");
+}
+
 export const useSideColumnStore = create<SideColumnState>(() => stored());
 
 function update(change: (column: SideColumnState) => SideColumnState): void {
@@ -137,18 +138,14 @@ function update(change: (column: SideColumnState) => SideColumnState): void {
   setLocalStorageItem(STORAGE_KEY, JSON.stringify(next));
 }
 
-/** The leader an item belongs to: a conversation's, a thread being started's, a topic's or a Home's; none for others. */
+/** The leader an item belongs to: a conversation's, a thread being started's or a Home's; none for others. */
 export function sideItemLeader(item: SideItemInput): string | null {
-  return item.kind === "conversation" || item.kind === "new-chat" || item.kind === "topic" || item.kind === "home"
-    ? item.leaderId
-    : null;
+  return item.kind === "conversation" || item.kind === "new-chat" || item.kind === "home" ? item.leaderId : null;
 }
 
 function sameTarget(a: SideItemInput, b: SideItemInput): boolean {
   if (a.kind !== b.kind) return false;
   switch (a.kind) {
-    case "topic":
-      return a.topicId === (b as typeof a).topicId && a.leaderId === (b as typeof a).leaderId;
     case "conversation":
       return (
         a.threadKey.toLowerCase() === (b as typeof a).threadKey.toLowerCase() && a.leaderId === (b as typeof a).leaderId
@@ -176,7 +173,7 @@ function asSideTarget<Item extends SideItem | SideItemInput>(input: Item): Item 
 
 /**
  * The kinds of what was put in the column (Jiayi, Nov 6: a quest's page in among the chats read as
- * one more chat): its chats, quest pages, and other pages (artifacts, Homes, pinned topic pages).
+ * one more chat): its chats, quest pages, and other pages (artifacts, Homes).
  */
 export type SideGroup = "chats" | "quests" | "pages";
 
@@ -184,22 +181,21 @@ export type SideGroup = "chats" | "quests" | "pages";
 export const SIDE_GROUPS: readonly SideGroup[] = ["chats", "quests", "pages"];
 
 /**
- * A tab of the column: a group of what was put there, or the topic page the column follows. The
- * column shows one tab at a time, which fills it, so the column itself never scrolls (Jiayi, Nov 14:
- * the column scrolled as a whole and its open chat scrolled inside it, and a scrolled column hid the
- * chat's top).
+ * A tab of the column: a group of what was put there. The column shows one tab at a time, which
+ * fills it, so the column itself never scrolls (Jiayi, Nov 14: the column scrolled as a whole and its
+ * open chat scrolled inside it, and a scrolled column hid the chat's top).
  */
-export type SideTab = SideGroup | "topic";
+export type SideTab = SideGroup;
 
 /** The group an item shows in. */
 export function sideItemGroup(item: Pick<SideItem, "kind">): SideGroup {
   return isChatItem(item) ? "chats" : item.kind === "quest" ? "quests" : "pages";
 }
 
-/** The tab an item of the column (or the topic page it follows, HOME_ITEM) shows in. */
-export function sideTabOf(id: string): SideTab {
+/** The tab an item of the column shows in. */
+export function sideTabOf(id: string): SideTab | undefined {
   const item = useSideColumnStore.getState().items.find((candidate) => candidate.id === id);
-  return item ? sideItemGroup(item) : "topic";
+  return item ? sideItemGroup(item) : undefined;
 }
 
 /** Shows a tab of the column. */
@@ -207,7 +203,7 @@ export function selectSideTab(tab: SideTab): void {
   if (useSideColumnStore.getState().tab !== tab) update((column) => ({ ...column, tab }));
 }
 
-/** The remembered fold of an item of the column, or of the topic page it follows (HOME_ITEM). */
+/** The remembered fold of an item of the column. */
 export function sideFoldId(itemId: string): string {
   return `side:${itemId}`;
 }
@@ -257,10 +253,10 @@ function keepOneOpenPerTab(): void {
   }
 }
 
-/** Opens an item (or the topic page, HOME_ITEM) in its tab, and shows that tab. */
+/** Opens an item in its tab, and shows that tab. */
 export function focusSideItem(id: string): void {
-  if (id !== HOME_ITEM) unfoldSideItem(id);
-  update((column) => ({ ...column, tab: sideTabOf(id), focus: id, focusAt: Date.now() }));
+  unfoldSideItem(id);
+  update((column) => ({ ...column, tab: sideTabOf(id) ?? column.tab, focus: id, focusAt: Date.now() }));
 }
 
 /**
@@ -297,16 +293,9 @@ function openInSideFrom(pane: string | null, opened: SideItemInput): string {
     };
   });
   focusSideItem(id);
-  setTopicPanelOpen(true);
-  setTopicSheetOpen(true);
+  setSideColumnOpen(true);
+  setSideSheetOpen(true);
   return id;
-}
-
-/** Shows the main view's leader's topics (the column's Topic tab). */
-export function openTopicsInSide(): void {
-  focusSideItem(HOME_ITEM);
-  setTopicPanelOpen(true);
-  setTopicSheetOpen(true);
 }
 
 /**
@@ -395,7 +384,7 @@ function newId(): string {
 }
 
 /**
- * What a thread started now with a leader is about: the quest or topic thread the main view shows
+ * What a thread started now with a leader is about: the quest or thread the main view shows
  * when that is the leader on screen (a quest from any leader's view, since every leader knows
  * quests); none from Main or All.
  */
@@ -485,7 +474,7 @@ function leaderOfSession(sessionId: string | null): string | null {
   return session?.herdedBy ?? null;
 }
 
-/** The leader the column's leader-dependent sections (Topics) follow: the main view's. */
+/** The leader the column's leader-dependent buttons (New thread, Artifacts) follow: the main view's. */
 export function mainViewLeader(): string | null {
   return leaderOfSession(useMainViewStore.getState().sessionId);
 }
@@ -512,8 +501,8 @@ export interface OpenInSideEvent {
 let paneClick: { itemId: string | null; event: OpenInSideEvent } | null = null;
 
 /**
- * Records that a click is happening in a side column's pane (its item, or null for the topic page
- * it follows), for the click's own handlers: a link there opens in that pane, and the open-in-side
+ * Records that a click is happening in a side column's pane (its item, or null outside one), for
+ * the click's own handlers: a link there opens in that pane, and the open-in-side
  * click opens it in the main view instead. Called in the capture phase; forgotten once the click
  * is handled.
  */

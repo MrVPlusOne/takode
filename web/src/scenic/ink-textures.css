@@ -116,7 +116,7 @@ html.scenic-ink :is(
 }
 
 /* The side panels: the faded painting, as everywhere scenic, with the mounting silk laid over it. */
-:root.scenic.scenic-ink body :is([data-testid="app-sidebar-shell"] > aside, [data-testid="topic-side-panel"]) {
+:root.scenic.scenic-ink body :is([data-testid="app-sidebar-shell"] > aside, [data-testid="side-column-panel"]) {
   background-color: var(--color-cc-sidebar);
   background-image:
     var(--tex-ling), linear-gradient(var(--scenic-panel-veil), var(--scenic-panel-veil)), var(--scenic-plate);

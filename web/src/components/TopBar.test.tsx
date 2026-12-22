@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import { rememberTopicList } from "../utils/leader-topics.js";
 import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import type { LeaderWorkboardView } from "../store-types.js";
@@ -987,20 +986,18 @@ describe("TopBar", () => {
     expect(screen.queryByTitle("Current mode: Plan")).not.toBeInTheDocument();
   });
 
-  // Desktop leaders with Library topics on lose the tab row: the conversation fills two places in
+  // Desktop leaders have no tab row: the conversation fills two places in
   // the top bar (its navigation after the name, Next and Working on before the bell), Working on
   // replaces the Board button, and model and access move to the name's tooltip.
   it("gives a leader the Overview place, with no Board button, and keeps its model and access", () => {
     // Navigation is a breadcrumb under the bar, so the bar has room again for the model and access
     // (Jiayi's ask with the breadcrumb's own band); Working on, which holds the board, replaces Board.
     window.innerWidth = 1280;
-    // Its own session ID: the topics cache is module state that outlives a test.
     resetStore({
       currentSessionId: "topics-leader",
       sessions: new Map([["topics-leader", { cwd: "/repo", model: "claude-opus-5.5", permissionMode: "acceptEdits" }]]),
       sdkSessions: [{ sessionId: "topics-leader", createdAt: 1, isOrchestrator: true, name: "Leader Session" }],
     });
-    rememberTopicList("topics-leader", [{ id: "t1", name: "Relay", activityAt: 1, questIds: ["q-1"] } as never]);
 
     render(<TopBar />);
 
@@ -1016,13 +1013,12 @@ describe("TopBar", () => {
       currentSessionId: "topics-leader",
       sdkSessions: [{ sessionId: "topics-leader", createdAt: 1, isOrchestrator: true, name: "Leader Session" }],
     });
-    rememberTopicList("topics-leader", [{ id: "t1", name: "Relay", activityAt: 1, questIds: ["q-1"] } as never]);
 
     render(<TopBar />);
 
     expect(screen.getByTestId("topbar-thread-helpers")).toBeInTheDocument();
     expect(screen.queryByTestId("topbar-workboard-button")).toBeNull();
-    expect(screen.getByTestId("topbar-topics-button")).toBeInTheDocument();
+    expect(screen.getByTestId("topbar-side-column-button")).toBeInTheDocument();
   });
 
   it("does not let stale bridge role state revive the Board button for a canonical worker row", () => {

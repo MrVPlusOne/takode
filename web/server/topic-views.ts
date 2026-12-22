@@ -92,7 +92,6 @@ export function topicOfViewForLeader(
   thread?: {
     handle: string;
     startedFrom?: string;
-    topicName?: string;
     byLeader?: boolean;
     artifact?: { id: string; title: string };
   };
@@ -101,7 +100,6 @@ export function topicOfViewForLeader(
   const topic = handle && source ? source.topicOf(handle) : null;
   if (!topic || !source) return null;
   const quests = [...source.questsOf(topic.id)].sort((a, b) => Number(b.slice(2)) - Number(a.slice(2)));
-  const under = topic.thread?.topicId ? source.topicOf(topicHandle(topic.thread.topicId)) : null;
   return {
     name: topic.name,
     questIds: quests.slice(0, limit),
@@ -111,7 +109,6 @@ export function topicOfViewForLeader(
           thread: {
             handle: topicHandle(topic.id),
             ...(topic.thread.startedFrom ? { startedFrom: topic.thread.startedFrom } : {}),
-            ...(under ? { topicName: under.name } : {}),
             ...(topic.thread.byLeader ? { byLeader: true } : {}),
             ...(topic.thread.artifact ? { artifact: topic.thread.artifact } : {}),
           },

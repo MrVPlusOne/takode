@@ -20,7 +20,6 @@ import { REPORT_HELP } from "./takode-report.js";
 import { REVIEW_HELP } from "./takode-review.js";
 import { VISUAL_HELP } from "./takode-visual.js";
 import { ARTIFACT_HELP } from "./takode-artifact.js";
-import { TOPIC_HELP } from "./takode-topic.js";
 import { ASSISTANT_HELP } from "./takode-assistant.js";
 import { YOUR_MOVE_HELP } from "./takode-your-move.js";
 import { ATTENTION_HELP } from "./takode-attention.js";
@@ -346,7 +345,7 @@ Show or manually control Codex Goal state for a Codex-backed session.
 Use --text-file - with a quoted heredoc to avoid a temporary file.
 `;
 
-const THREAD_HELP = `Usage: takode thread new "<name>" [--from <index>] [--topic "<topic>"] [--json]
+const THREAD_HELP = `Usage: takode thread new "<name>" [--from <index>] [--json]
        takode thread attach <quest-id|t-N> --message <index> [more-indices...] [--json]
        takode thread attach <quest-id|t-N> --range <start-end> [--json]
        takode thread attach <quest-id|t-N> --turn <turn> [--json]
@@ -567,9 +566,6 @@ export function printCommandHelp(command: string, argv: string[]): boolean {
       return true;
     case "artifact":
       console.log(ARTIFACT_HELP);
-      return true;
-    case "topic":
-      console.log(TOPIC_HELP);
       return true;
     case "assistant":
       console.log(ASSISTANT_HELP);
@@ -863,7 +859,6 @@ Commands:
   review        Publish a guided review of a git range (questions first, then a tour)
   visual        Preview a visual block at phone and desktop size before publishing it
   artifact      List and read saved artifacts (drafts, reports, figures, visuals, reviews) and their versions
-  topic         Library topics: file quests by subject and read topic pages
   assistant     The assistant that keeps the Threads list in order: status, instructions, pause
   your-move     Threads whose next step is the user's, across leaders; clear one once it's settled, list cleared ones
   attention     Everything waiting on the user, in the assistant order of their Needs attention list

@@ -116,17 +116,16 @@ function topicTag(threadKey: string | undefined): string {
   const topic = topicOfViewForLeader(threadKey);
   if (!topic) return "";
   const quests = [...topic.questIds, ...(topic.more ? [`${topic.more} more`] : [])].join(", ");
-  // A thread the user started (New thread) is not a topic: the leader may file it under a topic and
-  // starts quests from it. The assistant names it (Nov 1; leaders used to, prompted by this tag).
+  // A thread the user started (New thread) is not a topic: the leader starts quests from it. The
+  // assistant names it (Nov 1; leaders used to, prompted by this tag).
   if (topic.thread) {
     const from = topic.thread.startedFrom ? `; started from ${threadAddress(topic.thread.startedFrom)}` : "";
-    const under = topic.thread.topicName ? `; filed under topic "${topic.thread.topicName}"` : "";
     const opened = topic.thread.byLeader ? "; you opened it" : "";
     // Started from an artifact's view: the user asks about that artifact (its comments name it too).
     const artifact = topic.thread.artifact
       ? `; about ${formatArtifactLink(topic.thread.artifact.title, topic.thread.artifact.id)}`
       : "";
-    return `[user thread: "${topic.name}"${opened}${artifact}${from}${under}] `;
+    return `[user thread: "${topic.name}"${opened}${artifact}${from}] `;
   }
   return `[topic: "${topic.name}"${quests ? `; quests: ${quests}` : ""}] `;
 }

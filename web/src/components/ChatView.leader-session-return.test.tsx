@@ -174,7 +174,7 @@ vi.mock("./MessageFeed.js", () => ({
     </div>
   ),
 }));
-// A topic leader's Main is its Home, drawn instead of a feed; it stands in for the Main view here,
+// A leader's Main is its Home, drawn instead of a feed; it stands in for the Main view here,
 // since these tests are about which place is selected, not what the place shows.
 vi.mock("./LeaderHomePage.js", () => ({
   LeaderHomePage: ({ leaderId, onMoveToSide }: { leaderId: string; onMoveToSide?: (keepHere: boolean) => void }) => (
@@ -242,8 +242,8 @@ vi.mock("./ModelProvenanceMigrationBanner.js", () => ({ ModelProvenanceMigration
 vi.mock("./session-participant-status.js", () => ({ useParticipantSessionStatusDotProps: () => ({}) }));
 
 import { ChatView } from "./ChatView.js";
-import { topicApi } from "../api/topics.js";
-import { resetLeaderTopicsForTest } from "../utils/leader-topics.js";
+import { threadApi } from "../api/threads.js";
+import { resetLeaderThreadsForTest } from "../utils/leader-threads.js";
 import { useSideColumnStore } from "../utils/side-column.js";
 import { getViewHistory } from "../utils/view-history.js";
 
@@ -278,10 +278,9 @@ function navigate(hash: string) {
 }
 
 beforeEach(() => {
-  // Topics are module state: a leader whose topics an earlier test loaded would keep them, and so
-  // would the topic routes an earlier test mocked (a leader with topics shows Home for Main).
+  // Threads are module state: a leader whose threads an earlier test loaded would keep them.
   vi.restoreAllMocks();
-  resetLeaderTopicsForTest();
+  resetLeaderThreadsForTest();
   mockState = createMockState();
   installChatViewLeaderProjection(mockState, LEADER_SESSION_ID, [QUEST_ID]);
   installChatViewLeaderProjection(mockState, OTHER_SESSION_ID, []);
@@ -293,22 +292,9 @@ beforeEach(() => {
   history.replaceState(null, "", `#/session/${LEADER_SESSION_ID}?thread=${QUEST_ID}`);
 });
 
-/** The leader's topic t1 ("Library") holding QUEST_ID, as the topic routes answer. */
-function mockLibraryTopic() {
-  const library = { id: "t1", name: "Library", questIds: [QUEST_ID, "q-1945"], activityAt: 1 };
-  vi.spyOn(topicApi, "questMap").mockResolvedValue({
-    enabled: true,
-    map: { [QUEST_ID]: { id: "t1", name: "Library" } },
-    topics: { t1: library },
-  });
-  vi.spyOn(topicApi, "list").mockResolvedValue({
-    topics: [library],
-    changes: [],
-    leaders: [],
-    spaces: [],
-    suggestions: [],
-  } as never);
-  vi.spyOn(topicApi, "threads").mockResolvedValue({ threads: [] } as never);
+/** The leader's threads, as the thread routes answer: none. */
+function mockLeaderThreads() {
+  vi.spyOn(threadApi, "threads").mockResolvedValue({ threads: [] });
 }
 
 function latestViewportThreadEntryId(sessionId: string, threadKey: string): string | undefined {
@@ -449,29 +435,28 @@ describe("ChatView passive leader-session returns", () => {
   });
 });
 
-describe("ChatView topics as tags", () => {
-  it("opens the address of a topic's former conversation as Home, with the topic's page beside", async () => {
-    // Topics are tags nobody writes in: a link or history entry naming a topic's conversation
-    // (`topic:<handle>` of a topic, not a thread) leads to the leader's Home and the topic's page.
-    mockLibraryTopic();
+describe("ChatView quest strips and old topic addresses", () => {
+  it("opens the address of a Library topic's old conversation as a conversation, with nothing beside", async () => {
+    // Topics are retired: a link or history entry naming a topic's conversation (`topic:<handle>` of
+    // a topic, not a thread) opens that conversation like a thread's, and no topic page.
+    mockLeaderThreads();
     useSideColumnStore.setState({ items: [], focus: undefined, focusAt: undefined });
     navigate(`#/session/${LEADER_SESSION_ID}?thread=${topicViewKey("t1")}`);
     render(<RouteAwareChatView />);
-    await waitFor(() => expect(screen.getByTestId("message-feed")).toHaveAttribute("data-home", "true"));
-    expect(useSideColumnStore.getState().items).toEqual([
-      expect.objectContaining({ kind: "topic", topicId: "t1", leaderId: LEADER_SESSION_ID }),
-    ]);
+    await waitFor(() =>
+      expect(screen.getByTestId("message-feed")).toHaveAttribute("data-thread-key", topicViewKey("t1")),
+    );
+    expect(useSideColumnStore.getState().items).toEqual([]);
   });
 
   it("keeps a quest's strip to its name and actions, its state in the feed's chips", async () => {
-    // Topics stay off the strip (no room); the quest's phase and worker float in its feed, since a
+    // The quest's phase and worker float in its feed, since a
     // thread is no longer tied to one quest or worker. No × either: threads don't close.
-    mockLibraryTopic();
+    mockLeaderThreads();
     const view = render(<RouteAwareChatView />);
     await waitFor(() => expect(screen.getByTestId("message-feed")).toHaveAttribute("data-thread-key", QUEST_ID));
     const strip = screen.getByTestId("quest-thread-banner");
     expect(strip.querySelector('[data-testid="quest-thread-meta-strip"]')).toBeNull();
-    expect(screen.queryByTestId("thread-topic-tag")).toBeNull();
     expect(screen.queryByRole("button", { name: "Back to Home" })).toBeNull();
     expect(screen.getByTestId("message-feed").querySelector('[data-testid="quest-thread-feed-chips"]')).not.toBeNull();
     view.unmount();
@@ -526,11 +511,11 @@ describe("ChatView topics as tags", () => {
     useSideColumnStore.setState({ items: [], focus: undefined, focusAt: undefined });
   });
 
-  it("opens a thread the Scribe joined onto another as that conversation", async () => {
+  it("opens a thread the assistant joined onto another as that conversation", async () => {
     // A joined thread leaves the lists; its address (an old link, the side column) opens the
     // earlier conversation it continues, and its messages read there.
-    mockLibraryTopic();
-    vi.spyOn(topicApi, "threads").mockResolvedValue({
+    mockLeaderThreads();
+    vi.spyOn(threadApi, "threads").mockResolvedValue({
       threads: [
         {
           id: "aa11",
@@ -559,10 +544,10 @@ describe("ChatView topics as tags", () => {
 });
 
 describe("ChatView Home and leader log", () => {
-  it("shows a topic leader's Home for Main, and its message boxes start threads there and in the log", async () => {
+  it("shows a leader's Home for Main, and its message boxes start threads there and in the log", async () => {
     // Jiayi (threads checkpoint, option A): Home replaces Main's conversation, Main's own messages are
     // read only in the leader log, and writing in either starts a new thread.
-    mockLibraryTopic();
+    mockLeaderThreads();
     navigate(`#/session/${LEADER_SESSION_ID}?thread=main`);
     render(<RouteAwareChatView />);
     await waitFor(() => expect(screen.getByTestId("message-feed")).toHaveAttribute("data-home", "true"));

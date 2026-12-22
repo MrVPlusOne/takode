@@ -1,4 +1,4 @@
-import type { ThreadSummary } from "../../shared/library-topics.js";
+import type { ThreadSummary } from "../../shared/leader-threads.js";
 import { NewThreadIcon } from "./library/library-icons.js";
 import { useThreadNews } from "./home/HomeExtras.js";
 import { InlineThreadUpdate } from "./ThreadUpdate.js";

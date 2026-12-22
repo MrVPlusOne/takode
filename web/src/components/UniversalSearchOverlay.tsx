@@ -13,7 +13,7 @@ import { navigateToSession, navigateToSessionThread } from "../utils/routing.js"
 import { useArchivedSessionMatches } from "./universal-search-archived-sessions.js";
 import { scopedGetItem, scopedSetItem } from "../utils/scoped-storage.js";
 import { isAllThreadsKey } from "../utils/thread-projection.js";
-import { useTopicKeyNamer } from "../utils/leader-topics.js";
+import { useThreadKeyNamer } from "../utils/leader-threads.js";
 import { searchThreadRows, useAllThreadRows } from "./sidebar-threads/thread-search.js";
 import { compareSearchRanks, rankSearchFields, type SearchRank } from "../../shared/search-utils.js";
 import {
@@ -207,16 +207,16 @@ function localMessageScopeLabel(
   sessionNum: number | null,
   scope: MessageSearchScopeKind,
   currentThreadKey?: string | null,
-  topicKeyName?: { name: string; thread: boolean },
+  threadName?: string,
 ): string {
   const sessionLabel = typeof sessionNum === "number" ? `#${sessionNum}` : "current session";
   if (scope === "session") {
     return typeof sessionNum === "number" ? `Searching in session ${sessionLabel}` : "Searching in current session";
   }
   if (scope === "leader_all_tabs") return `Searching in ${sessionLabel} across tabs`;
-  // A topic conversation or user thread reads by its name, as the server's label does.
-  const threadLabel = topicKeyName
-    ? `${topicKeyName.thread ? "Thread" : "Topic"} "${topicKeyName.name}"`
+  // A thread reads by its name, as the server's label does.
+  const threadLabel = threadName
+    ? `Thread "${threadName}"`
     : currentThreadKey && currentThreadKey !== "main"
       ? `thread ${currentThreadKey}`
       : "Main";
@@ -331,14 +331,14 @@ export function UniversalSearchOverlay({
     leaderOnScreen,
     currentThreadKey,
   });
-  const topicKeyNamer = useTopicKeyNamer();
-  const currentTopicKeyName =
+  const threadKeyNamer = useThreadKeyNamer();
+  const currentThreadName =
     leaderOnScreen && currentSessionId && currentThreadKey
-      ? topicKeyNamer(currentSessionId, currentThreadKey)
+      ? threadKeyNamer(currentSessionId, currentThreadKey)
       : undefined;
   // Read by the search effect, which shouldn't search again when the name arrives.
-  const currentTopicKeyNameRef = useRef(currentTopicKeyName);
-  currentTopicKeyNameRef.current = currentTopicKeyName;
+  const currentThreadNameRef = useRef(currentThreadName);
+  currentThreadNameRef.current = currentThreadName;
   const messageScopeLabel =
     remoteState.mode === "messages" && remoteState.scopeLabel
       ? remoteState.scopeLabel
@@ -346,7 +346,7 @@ export function UniversalSearchOverlay({
           searchLeader?.sessionNum ?? null,
           effectiveMessageScope,
           currentThreadKey,
-          currentTopicKeyName,
+          currentThreadName,
         );
   const archivedSessionMatches = useArchivedSessionMatches(
     debouncedQuery,
@@ -585,7 +585,7 @@ export function UniversalSearchOverlay({
         sessionByIdRef.current.get(searchLeaderId ?? "")?.sessionNum ?? null,
         effectiveMessageScope,
         currentThreadKey,
-        currentTopicKeyNameRef.current,
+        currentThreadNameRef.current,
       );
       if (!searchLeaderId) {
         setRemoteState({

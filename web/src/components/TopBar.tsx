@@ -14,8 +14,8 @@ import { resolveSessionNavigation } from "../utils/session-navigation-resolver.j
 import { hasUnreadSessionAttention } from "../utils/session-attention-status.js";
 import { questLabel, questOwnsSessionName } from "../utils/quest-helpers.js";
 import { getShortcutTitle } from "../shortcuts.js";
-import { LeaderTopicsTopBarButton } from "./leader-workboard-controls.js";
-import { setTopicSheetOpen, useTopicSheetOpen } from "../utils/topic-panel.js";
+import { SideColumnTopBarButton } from "./leader-workboard-controls.js";
+import { setSideSheetOpen, useSideSheetOpen } from "../utils/side-column-open.js";
 import { SessionContextMenu, type SessionMenuTarget } from "./SessionContextMenu.js";
 import { LONG_PRESS_TARGET_CLASS, useLongPress } from "../hooks/useLongPress.js";
 import { SessionArchiveConfirmation } from "./SessionArchiveConfirmation.js";
@@ -157,7 +157,7 @@ export function TopBar({
     leaderProfilePortrait,
     paused,
   } = useStore(useShallow(getCurrentTopBarSessionState));
-  const topicSheetOpen = useTopicSheetOpen();
+  const sideSheetOpen = useSideSheetOpen();
   const [infoOpen, setInfoOpen] = useState(false);
   const [configureSessionId, setConfigureSessionId] = useState<string | null>(null);
   const [sessionMenu, setSessionMenu] = useState<SessionMenuTarget | null>(null);
@@ -485,7 +485,7 @@ export function TopBar({
         {leaderView && <div ref={topBarHelpersRef} className="flex items-center" data-testid="topbar-thread-helpers" />}
         {/* Phones open the side column's sheet here; desktop keeps the column beside the conversation. */}
         {currentSessionId && isSessionView && compact && (
-          <LeaderTopicsTopBarButton open={topicSheetOpen} onToggle={() => setTopicSheetOpen(!topicSheetOpen)} />
+          <SideColumnTopBarButton open={sideSheetOpen} onToggle={() => setSideSheetOpen(!sideSheetOpen)} />
         )}
         {/* Search and Quests live in the sessions panel; needs input and Notify Me in the attention list. */}
         {/* What needs the user on a phone: a count that drops the Threads list down under the top bar. */}

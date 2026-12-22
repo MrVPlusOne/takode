@@ -4,7 +4,6 @@ import { useStore } from "../store.js";
 import {
   closeSideItem,
   goSidePane,
-  HOME_ITEM,
   handleOpenInSideClick,
   isOtherColumnClick,
   lastThreadShownOf,
@@ -18,7 +17,6 @@ import {
   openSessionInSide,
   openSessionMessageInSide,
   openInSide,
-  openTopicsInSide,
   replaceSideItem,
   selectSideTab,
   showMainView,
@@ -28,7 +26,7 @@ import {
   useSideColumnStore,
   wantsSideClick,
 } from "./side-column.js";
-import { useTopicPanel } from "./topic-panel.js";
+import { useSideColumnOpenState } from "./side-column-open.js";
 import { navigateToSessionMessageId } from "./routing.js";
 import { sideConversationFeedKey, sideSessionFeedKey } from "../components/secondary-feed.js";
 import { isRememberedFolded, resetRememberedFoldsForTest, setRememberedFolded } from "./remembered-folds.js";
@@ -44,7 +42,7 @@ afterEach(() => {
     focusAt: undefined,
     tab: undefined,
   });
-  useTopicPanel.setState({ open: true, sheet: false, focus: null });
+  useSideColumnOpenState.setState({ open: true, sheet: false });
   useStore.setState({ currentSessionId: null, sdkSessions: [] } as never);
   localStorage.clear();
   resetRememberedFoldsForTest();
@@ -71,8 +69,8 @@ describe("side column items", () => {
     expect(useSideColumnStore.getState().focus).toBe(again);
     expect(isRememberedFolded(sideFoldId(again))).toBe(false);
     // Opening something shows the column, collapsed on desktop or closed on a phone.
-    expect(useTopicPanel.getState().open).toBe(true);
-    expect(useTopicPanel.getState().sheet).toBe(true);
+    expect(useSideColumnOpenState.getState().open).toBe(true);
+    expect(useSideColumnOpenState.getState().sheet).toBe(true);
     // Remembered for the next visit.
     expect(JSON.parse(localStorage.getItem("cc-side-column")!).items).toHaveLength(2);
   });
@@ -86,12 +84,11 @@ describe("side column items", () => {
 
   it("removes items freely, leaving the others as they were", () => {
     const first = openInSide({ kind: "conversation", threadKey: "q-1", leaderId: "l1" });
-    const second = openInSide({ kind: "topic", topicId: "t1", leaderId: "l1" });
+    const second = openInSide({ kind: "artifact", artifactId: "a1" });
     closeSideItem(second);
     expect(items().map((item) => item.id)).toEqual([first]);
     closeSideItem(first);
     expect(items()).toEqual([]);
-    expect(HOME_ITEM).toBe("home");
   });
 
   it("keeps one new thread per leader, turning it into its conversation once started", () => {
@@ -111,34 +108,32 @@ describe("side column items", () => {
 describe("one item at a time in each tab", () => {
   it("opens one item of a tab at a time, shows its tab, and leaves the other tabs as they are", () => {
     // Jiayi (Nov 2): side chats open one at a time. Since the column's tabs (Nov 14) every tab
-    // works so, its open item filling it, and opening something shows its tab. The topic page is
-    // its own tab and always open.
+    // works so, its open item filling it, and opening something shows its tab.
     const open = () =>
-      [...items().map((item) => item.id), HOME_ITEM].filter((id) => !isRememberedFolded(sideFoldId(id)));
+      items()
+        .map((item) => item.id)
+        .filter((id) => !isRememberedFolded(sideFoldId(id)));
     const tab = () => useSideColumnStore.getState().tab;
     const a = openInSide({ kind: "conversation", threadKey: "q-1", leaderId: "l1" });
     expect(tab()).toBe("chats");
-    const page = openInSide({ kind: "topic", topicId: "t1", leaderId: "l1" });
+    const page = openInSide({ kind: "artifact", artifactId: "a1" });
     expect(tab()).toBe("pages");
     const b = openInSide({ kind: "conversation", threadKey: "q-2", leaderId: "l1" });
-    // Opening b folded a; the page and the topic page stay open on their tabs.
-    expect(open()).toEqual([b, page, HOME_ITEM]);
+    // Opening b folded a; the page stays open on its tab.
+    expect(open()).toEqual([b, page]);
     unfoldSideItem(a);
-    expect(open()).toEqual([page, a, HOME_ITEM]);
+    expect(open()).toEqual([page, a]);
     // A new thread and another session's conversation are chats too.
     const chat = openInSide({ kind: "new-chat", leaderId: "l1", startedFrom: null });
-    expect(open()).toEqual([chat, page, HOME_ITEM]);
-    // A Home is a page: it folds the pinned topic page, not the chat.
+    expect(open()).toEqual([chat, page]);
+    // A Home is a page: it folds the artifact, not the chat.
     const home = openInSide({ kind: "home", leaderId: "l2" });
-    expect(open()).toEqual([home, chat, HOME_ITEM]);
+    expect(open()).toEqual([home, chat]);
     const session = openInSide({ kind: "session", sessionId: "worker-1" });
-    expect(open()).toEqual([session, home, HOME_ITEM]);
+    expect(open()).toEqual([session, home]);
     expect(tab()).toBe("chats");
     unfoldSideItem(page);
-    expect(open()).toEqual([session, page, HOME_ITEM]);
-    // The topic page shows on its own tab.
-    openTopicsInSide();
-    expect(tab()).toBe("topic");
+    expect(open()).toEqual([session, page]);
     selectSideTab("pages");
     expect(tab()).toBe("pages");
   });
@@ -146,10 +141,10 @@ describe("one item at a time in each tab", () => {
   it("brings back the tab that was on screen after a reload", async () => {
     // The tab is saved with the column (local UI state), so a reload shows the same tab.
     openInSide({ kind: "conversation", threadKey: "q-1", leaderId: "l1" });
-    selectSideTab("topic");
+    selectSideTab("quests");
     vi.resetModules();
     const fresh = await import("./side-column.js");
-    expect(fresh.useSideColumnStore.getState().tab).toBe("topic");
+    expect(fresh.useSideColumnStore.getState().tab).toBe("quests");
     expect(fresh.useSideColumnStore.getState().items).toHaveLength(1);
   });
 
@@ -158,7 +153,7 @@ describe("one item at a time in each tab", () => {
     // with retired settings, which go: the switch, the chats' use order and their shared height.
     const saved = [
       { id: "a", kind: "conversation", threadKey: "q-1", leaderId: "l1" },
-      { id: "p", kind: "topic", topicId: "t1", leaderId: "l1" },
+      { id: "p", kind: "artifact", artifactId: "a1" },
       { id: "h", kind: "home", leaderId: "l2" },
       { id: "b", kind: "session", sessionId: "worker-1" },
       { id: "c", kind: "new-chat", leaderId: "l1", startedFrom: null },
@@ -176,6 +171,9 @@ describe("one item at a time in each tab", () => {
     expect(focused.open).toEqual(["p", "b"]);
     for (const retired of ["oneAtATime", "used", "chatHeight"]) expect(focused.state).not.toHaveProperty(retired);
     expect((await load({ items: saved, focus: "h" })).open).toEqual(["a", "h"]);
+    // A topic page put there before topics were retired is left out.
+    const withTopic = await load({ items: [{ id: "t", kind: "topic", topicId: "t1", leaderId: "l1" }, ...saved] });
+    expect(withTopic.state.items.map((item) => item.id)).toEqual(saved.map((item) => item.id));
   });
 });
 
@@ -208,7 +206,7 @@ describe("closing chats one at a time", () => {
   });
 
   it("opens a neighbour when no other chat was used, and nothing once none is left", () => {
-    const page = openInSide({ kind: "topic", topicId: "t1", leaderId: "l1" });
+    const page = openInSide({ kind: "artifact", artifactId: "a1" });
     const chat = openInSide({ kind: "new-chat", leaderId: "l1", startedFrom: null });
     const other = openInSide({ kind: "new-chat", leaderId: "l2", startedFrom: null });
     expect(openChats()).toEqual([other, page]);
@@ -331,7 +329,7 @@ describe("opening in the side", () => {
     }
   });
 
-  it("starts a thread about the quest or topic on screen; another leader's only about a quest", () => {
+  it("starts a thread about the quest or thread on screen; another leader's only about a quest", () => {
     const cases: Array<[string, string, string | null]> = [
       ["l1", "q-7", "q-7"],
       ["l1", "topic:aaaa0001", "topic:aaaa0001"],

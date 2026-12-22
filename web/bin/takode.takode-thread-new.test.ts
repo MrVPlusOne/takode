@@ -58,7 +58,6 @@ describe("takode thread new", () => {
             thread: {
               key: "topic:88beef00",
               name: body.name,
-              ...(body.topic ? { topic: { id: "t1", name: body.topic } } : {}),
             },
           }),
         );
@@ -84,11 +83,11 @@ describe("takode thread new", () => {
     await once(server, "close");
   });
 
-  it("opens a thread for the calling leader, under a topic, and says how to write and ask there", async () => {
-    const result = await runTakode(["thread", "new", "Faster eval sweeps", "--topic", "T7 run"], port);
+  it("opens a thread for the calling leader and says how to write and ask there", async () => {
+    const result = await runTakode(["thread", "new", "Faster eval sweeps"], port);
     expect(result.status).toBe(0);
-    expect(calls).toEqual([{ leader: "leader-1", name: "Faster eval sweeps", topic: "T7 run" }]);
-    expect(result.stdout).toContain('Started the thread "Faster eval sweeps" (topic:88beef00) under "T7 run".');
+    expect(calls).toEqual([{ leader: "leader-1", name: "Faster eval sweeps" }]);
+    expect(result.stdout).toContain('Started the thread "Faster eval sweeps" (topic:88beef00).');
     expect(result.stdout).toContain("[thread:topic:88beef00:A]");
     expect(result.stdout).toContain("--thread topic:88beef00");
   });
@@ -113,7 +112,7 @@ describe("takode thread new", () => {
   });
 
   it("needs a name", async () => {
-    const result = await runTakode(["thread", "new", "--topic", "T7 run"], port);
+    const result = await runTakode(["thread", "new", "--from", "12"], port);
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain("Usage: takode thread new");
     expect(calls).toEqual([]);

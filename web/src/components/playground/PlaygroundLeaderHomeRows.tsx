@@ -10,7 +10,6 @@ import { LEADER_PROFILE_PORTRAITS } from "../../../shared/leader-profile-portrai
 import { ORDER_SECTION_OF, type AttentionLane } from "../../../shared/attention-order.js";
 import type { RecentSessionNode } from "../../utils/recent-sessions.js";
 import type { AttentionReason } from "../AttentionAssistantParts.js";
-import { HomeViewSwitch } from "../home/HomeExtras.js";
 import type { ThreadRow } from "../sidebar-threads/SidebarThreadsMode.js";
 import { HOME_LIST_CLASS, LaneLabel, ThreadRowButton, WaitingEndLine } from "../sidebar-threads/ThreadsList.js";
 import type { ThreadNews } from "../ThreadUpdate.js";
@@ -162,11 +161,7 @@ export function LeaderHomeRowsPreview({ width }: { width: number }) {
         {ROWS.map((preview, index) => (
           <div key={preview.row.key}>
             {preview.lane && sectionOf(preview.lane) !== sectionOf(ROWS[index - 1]?.lane) && (
-              <LaneLabel
-                section={ORDER_SECTION_OF[preview.lane]}
-                look="home"
-                {...(index === 0 ? { end: <HomeViewSwitch value="recent" onChange={() => {}} /> } : {})}
-              />
+              <LaneLabel section={ORDER_SECTION_OF[preview.lane]} look="home" />
             )}
             <ThreadRowButton
               row={preview.row}

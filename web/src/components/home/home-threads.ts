@@ -3,7 +3,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useStore } from "../../store.js";
 import type { BoardRowData } from "../BoardTable.js";
 import { threadRowKey } from "../../utils/attention-threads.js";
-import { useMovedThreads, type MovedThread } from "../../utils/leader-topics.js";
+import { useMovedThreads, type MovedThread } from "../../utils/leader-threads.js";
 import { normalizeThreadKey } from "../../utils/thread-projection.js";
 import type { LeaderThreadsInput, ThreadRow } from "../sidebar-threads/SidebarThreadsMode.js";
 

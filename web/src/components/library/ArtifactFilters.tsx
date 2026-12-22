@@ -1,11 +1,9 @@
-import { useEffect, useRef, useState } from "react";
-import type { TopicSummary } from "../../../shared/library-topics.js";
-import { topicApi } from "../../api/topics.js";
+import { useRef, useState } from "react";
 import { useOutsidePress } from "../../hooks/useOutsidePress.js";
 
 /**
  * The gallery's search and filters behind one button at the top right, so they take no room until
- * wanted: search, date and topic. (Starred has its own toggle beside the button.) The button looks pressed while any filter is on, and a
+ * wanted: search and date. (Starred has its own toggle beside the button.) The button looks pressed while any filter is on, and a
  * line under the kind tabs says what is filtered.
  */
 
@@ -21,14 +19,12 @@ export interface ArtifactFilters {
   query: string;
   dateRange: DateRange;
   starred: boolean;
-  /** Only artifacts made in this topic's quests. */
-  topic: { id: string; name: string; questIds: string[] } | null;
 }
 
-export const EMPTY_FILTERS: ArtifactFilters = { query: "", dateRange: "any", starred: false, topic: null };
+export const EMPTY_FILTERS: ArtifactFilters = { query: "", dateRange: "any", starred: false };
 
 export function filtersActive(filters: ArtifactFilters): boolean {
-  return !!filters.query.trim() || filters.dateRange !== "any" || filters.starred || !!filters.topic;
+  return !!filters.query.trim() || filters.dateRange !== "any" || filters.starred;
 }
 
 export function sinceFor(range: DateRange): number | undefined {
@@ -44,34 +40,14 @@ export function sinceFor(range: DateRange): number | undefined {
 export function ArtifactFilterButton({
   filters,
   onChange,
-  topicSource,
 }: {
   filters: ArtifactFilters;
   onChange: (filters: ArtifactFilters) => void;
-  /** Where the topic choices come from: the leader's topics, or the space's. */
-  topicSource: { space: string; leaderId: string | null };
 }) {
   const [open, setOpen] = useState(false);
-  const [topics, setTopics] = useState<TopicSummary[] | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   useOutsidePress([menuRef, buttonRef], () => setOpen(false), open);
-
-  useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    topicApi
-      .list(topicSource.space, topicSource.leaderId)
-      .then((response) => !cancelled && setTopics(response.topics))
-      .catch((error: Error) => {
-        // Topics are optional here: without them the menu just has no topic choice.
-        console.warn("[library] Could not load topics for the filter menu:", error.message);
-        if (!cancelled) setTopics([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [open, topicSource.space, topicSource.leaderId]);
 
   // Starred has its own toggle beside this button; the menu holds the rest.
   const active = filtersActive({ ...filters, starred: false });
@@ -137,27 +113,6 @@ export function ArtifactFilterButton({
               ))}
             </div>
           </div>
-          {topics && topics.length > 0 && (
-            <label className="block">
-              <span className="mb-1 block text-[11px] uppercase tracking-wide text-cc-muted">Topic</span>
-              <select
-                aria-label="Topic"
-                value={filters.topic?.id ?? ""}
-                onChange={(event) => {
-                  const topic = topics.find((candidate) => candidate.id === event.target.value);
-                  update({ topic: topic ? { id: topic.id, name: topic.name, questIds: topic.questIds } : null });
-                }}
-                className="takode-native-select w-full rounded-lg border border-cc-border bg-cc-bg px-2 py-1.5 text-[13px] text-cc-fg"
-              >
-                <option value="">Any topic</option>
-                {topics.map((topic) => (
-                  <option key={topic.id} value={topic.id}>
-                    {topic.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
           {active && (
             <div className="flex justify-end">
               <button

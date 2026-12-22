@@ -65,7 +65,7 @@ vi.mock("../utils/view-history.js", async (importOriginal) => ({
 import { useStore } from "../store.js";
 import { threadRouteFromHash } from "../utils/routing.js";
 import { ChatView } from "./ChatView.js";
-import { SideColumnDock } from "./library/TopicSidePanel.js";
+import { SideColumnDock } from "./side-column/SideColumnDock.js";
 import { THREAD_READ_DWELL_MS } from "../hooks/use-thread-read-on-screen.js";
 import { KeptConversationViews } from "./KeptConversationViews.js";
 import { readDisplayedLeaderThreadKey } from "../utils/thread-viewport.js";

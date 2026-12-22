@@ -5,7 +5,7 @@ import { resolveLeaderThreadTabsProjection } from "../utils/leader-thread-tabs-r
 import type { NextAttentionItem } from "../utils/next-attention.js";
 import { buildCanonicalQuestTitleIndex } from "../utils/quest-title-index.js";
 import { isTopicViewKey } from "../../shared/topic-thread-key.js";
-import { loadLeaderNamesOnce, useTopicKeyNamer } from "../utils/leader-topics.js";
+import { loadLeaderNamesOnce, useThreadKeyNamer } from "../utils/leader-threads.js";
 
 /** Title of a session's thread tab: `(sessionId, threadKey) => title`. */
 export type ThreadTitleFor = (sessionId: string, threadKey: string) => string | undefined;
@@ -46,18 +46,18 @@ export function useAttentionThreadTitles(
     () => buildCanonicalQuestTitleIndex({ quests: quests ?? [], questDetails, questTitlePreviews }),
     [questDetails, questTitlePreviews, quests],
   );
-  const topicKeyName = useTopicKeyNamer();
+  const threadKeyName = useThreadKeyNamer();
   const titleFor = useMemo<ThreadTitleFor>(
     () => (sessionId, threadKey) => {
       const key = threadKey.toLowerCase();
-      // A topic conversation or user thread is named by itself; a tab made for it may carry the
+      // A thread is named by itself; a tab made for it may carry the
       // title of a question asked there instead.
-      if (isTopicViewKey(key)) return topicKeyName(sessionId, key)?.name;
+      if (isTopicViewKey(key)) return threadKeyName(sessionId, key);
       const tabs = resolveLeaderThreadTabsProjection(state, sessionId);
       const tab = tabs.projectionState === "accepted" ? tabs.value.tabs.find((entry) => entry.threadKey === key) : null;
       return tab?.title || questTitles.get(key);
     },
-    [questTitles, state, topicKeyName],
+    [questTitles, state, threadKeyName],
   );
   const missing = useMemo(() => {
     const ids = new Set<string>();

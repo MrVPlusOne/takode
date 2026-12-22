@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * The side column: what the user put there (side chats, other conversations, quest and topic pages),
- * on tabs by kind and newest first in each, then a tab for the topic page it follows. One tab fills
+ * The side column: what the user put there (side chats, other conversations, quest pages and other
+ * pages), on tabs by kind and newest first in each. One tab fills
  * the column at a time, and one item at a time is open in a tab, so the column itself never scrolls.
  * It tells the server which conversations it shows and starts side chats from what's on screen.
  */
@@ -18,12 +18,6 @@ vi.mock("../../ws.js", () => ({
     return () => held.count.set(sessionId, held.count.get(sessionId)! - 1);
   },
 }));
-vi.mock("../library/TopicSidePanel.js", () => ({
-  TopicSidePanel: ({ pinnedTopicId }: { pinnedTopicId?: string }) => (
-    <div data-testid="mock-topic-page">{pinnedTopicId ?? "followed"}</div>
-  ),
-  useQuestTopic: () => ({ id: "t1", name: "Relay" }),
-}));
 vi.mock("./SideConversation.js", () => ({
   SideConversation: ({ threadKey, leaderId }: { threadKey: string; leaderId: string }) => (
     <div data-testid="mock-conversation" data-leader={leaderId}>
@@ -38,13 +32,6 @@ vi.mock("./NewSideChat.js", () => ({
     </div>
   ),
 }));
-// The leaders a side chat can be with: those with topics on (l3's are off).
-const noTopicList = () => Promise.reject(new Error("No topic list in this test"));
-const topicList = vi.hoisted(() => vi.fn());
-vi.mock("../../api/topics.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../api/topics.js")>();
-  return { ...actual, topicApi: { ...actual.topicApi, list: topicList } };
-});
 vi.mock("../library/ArtifactViewer.js", () => ({
   ArtifactViewer: ({ id, version }: { id: string; version?: number }) => (
     <div data-testid="mock-artifact">{`${id} v${version ?? "latest"}`}</div>
@@ -74,22 +61,16 @@ vi.mock("./thread-names.js", () => ({
   }),
 }));
 const threads = vi.hoisted(() => ({ list: [] as unknown[] }));
-vi.mock("../../utils/leader-topics.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../utils/leader-topics.js")>()),
+vi.mock("../../utils/leader-threads.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../utils/leader-threads.js")>()),
   useLeaderThreads: () => threads.list,
 }));
-import {
-  closeSideItem,
-  openInSide,
-  openTopicsInSide,
-  replaceSideItem,
-  useSideColumnStore,
-} from "../../utils/side-column.js";
-import { rememberThreads } from "../../utils/leader-topics.js";
+import { closeSideItem, openInSide, replaceSideItem, useSideColumnStore } from "../../utils/side-column.js";
+import { rememberThreads } from "../../utils/leader-threads.js";
 import { useLibraryNav } from "../../utils/library-nav.js";
 import { markLeaderThreadDisplayed } from "../../utils/thread-viewport.js";
 import { showMainView } from "../../utils/side-column.js";
-import { useTopicPanel } from "../../utils/topic-panel.js";
+import { useSideColumnOpenState } from "../../utils/side-column-open.js";
 import { useStore } from "../../store.js";
 import { isRememberedFolded, setRememberedFolded } from "../../utils/remembered-folds.js";
 import { SideColumn } from "./SideColumn.js";
@@ -106,15 +87,11 @@ afterEach(() => {
     tab: undefined,
   });
   useChatFocusStore.setState({ focused: MAIN_CHAT, sideChats: [] });
-  useTopicPanel.setState({ open: true, sheet: false, focus: null });
+  useSideColumnOpenState.setState({ open: true, sheet: false });
   localStorage.clear();
   threads.list = [];
   rememberThreads("l1", []);
-  topicList.mockReset();
-  topicList.mockImplementation(noTopicList);
 });
-
-topicList.mockImplementation(noTopicList);
 
 /** Whether an element is on screen: not on a hidden tab, nor a folded item's kept page. */
 const shown = (element: HTMLElement) => element.closest("[style*='display: none']") === null;
@@ -126,7 +103,7 @@ const activeTab = () =>
   screen.queryAllByTestId("side-tab").find((tab) => tab.getAttribute("aria-selected") === "true")?.dataset.tab;
 const showTab = (tab: string) =>
   fireEvent.click(screen.getAllByTestId("side-tab").find((element) => element.dataset.tab === tab)!);
-/** The id of the item at a row of the column (Topics last, with no item). */
+/** The id of the item at a row of the column. */
 const rowsId = (index: number) => useSideColumnStore.getState().items[index]!.id;
 /** The server's answer to a request for a conversation's newest window, as it lands in the store. */
 const landThreadWindow = (sessionId: string, threadKey: string) =>
@@ -146,7 +123,7 @@ const landThreadWindow = (sessionId: string, threadKey: string) =>
 const openBodies = () => screen.getAllByTestId("side-item-body").filter(shown);
 
 describe("SideColumn", () => {
-  it("keeps what was put there when the main view switches leader; the Topic tab follows the main view", () => {
+  it("keeps what was put there when the main view switches leader", () => {
     // Jiayi (Nov 1): one column across leaders. A chat put on the side to follow its next update
     // stays when the main view switches to another leader or to a worker's session.
     const view = render(<SideColumn leaderId="l1" threadKey="main" variant="docked" />);
@@ -154,12 +131,11 @@ describe("SideColumn", () => {
       openInSide({ kind: "conversation", threadKey: "q-1", leaderId: "l1" });
     });
     view.rerender(<SideColumn leaderId="l2" threadKey="main" variant="docked" />);
-    expect(tabs()).toEqual(["chats", "topic"]);
+    // One tab: no tab bar.
+    expect(tabs()).toEqual([]);
     expect(rows().map((row) => row.textContent)).toEqual([expect.stringContaining("q-1")]);
     expect(within(openBodies()[0]!).getByTestId("mock-conversation").dataset.leader).toBe("l1");
-    // A worker's session with no leader: no Topic tab, so no tabs at all; the chat still there.
     view.rerender(<SideColumn leaderId={null} threadKey="main" variant="docked" />);
-    expect(tabs()).toEqual([]);
     expect(rows().map((row) => row.textContent)).toEqual([expect.stringContaining("q-1")]);
   });
 
@@ -204,10 +180,10 @@ describe("SideColumn", () => {
   });
 
   it("turns a merged thread into its conversation in place, and drops another pane already showing it", () => {
-    // A thread the Scribe joined onto an earlier one stays where the user had it in the column;
+    // A thread the assistant joined onto an earlier one stays where the user had it in the column;
     // the earlier thread's own pane goes, so the conversation shows once, where the user was reading.
     openInSide({ kind: "conversation", threadKey: "topic:aaaa0002", leaderId: "l1" });
-    openInSide({ kind: "topic", topicId: "t9", leaderId: "l1" });
+    openInSide({ kind: "artifact", artifactId: "a9" });
     openInSide({ kind: "conversation", threadKey: "topic:aaaa0003", leaderId: "l1" });
     const chat = useSideColumnStore.getState().items[0]!.id;
     rememberThreads("l1", [
@@ -226,15 +202,15 @@ describe("SideColumn", () => {
     render(<SideColumn leaderId="l1" threadKey="main" variant="docked" />);
     expect(useSideColumnStore.getState().items).toEqual([
       expect.objectContaining({ id: chat, kind: "conversation", threadKey: "topic:aaaa0002" }),
-      expect.objectContaining({ kind: "topic", topicId: "t9" }),
+      expect.objectContaining({ kind: "artifact", artifactId: "a9" }),
     ]);
   });
 
-  it("shows the topic page it follows alone, with no tabs and no row, while nothing else is there", () => {
+  it("says how to use it while nothing is there, with no tabs and no row", () => {
     render(<SideColumn leaderId="l1" threadKey="q-1" variant="docked" />);
     expect(tabs()).toEqual([]);
     expect(rows()).toEqual([]);
-    expect(screen.getByTestId("mock-topic-page").textContent).toBe("followed");
+    expect(screen.getByTestId("side-column-empty").textContent).toContain("keep it beside the conversation");
   });
 
   it("shows one tab at a time, filling the column, which never scrolls as a whole", () => {
@@ -244,13 +220,13 @@ describe("SideColumn", () => {
     render(<SideColumn leaderId="l1" threadKey="q-1" variant="docked" />);
     act(() => {
       openInSide({ kind: "conversation", threadKey: "q-2", leaderId: "l1" });
-      openInSide({ kind: "topic", topicId: "t9", leaderId: "l1" });
+      openInSide({ kind: "artifact", artifactId: "a9" });
     });
-    expect(tabs()).toEqual(["chats", "pages", "topic"]);
-    // What was opened last shows: the pinned topic page, on the Pages tab.
+    expect(tabs()).toEqual(["chats", "pages"]);
+    // What was opened last shows: the artifact, on the Pages tab.
     expect(activeTab()).toBe("pages");
-    expect(rows().map((row) => row.textContent)).toEqual(["Topic"]);
-    expect(within(openBodies()[0]!).getByTestId("mock-topic-page").textContent).toBe("t9");
+    expect(rows().map((row) => row.textContent)).toEqual(["Artifact"]);
+    expect(within(openBodies()[0]!).getByTestId("mock-artifact").textContent).toBe("a9 vlatest");
     showTab("chats");
     expect(rows().map((row) => row.textContent)).toEqual(["q-2 name of q-2"]);
     expect(within(openBodies()[0]!).getByTestId("mock-conversation").textContent).toBe("q-2");
@@ -263,11 +239,10 @@ describe("SideColumn", () => {
     ).toEqual(["chats"]);
     const section = screen.getAllByTestId("side-section").filter(shown)[0]!;
     expect(section.className).toContain("flex-1");
-    showTab("topic");
-    expect(rows()).toEqual([]);
-    expect(within(openBodies()[0]!).getByTestId("mock-topic-page").textContent).toBe("followed");
+    showTab("pages");
+    expect(within(openBodies()[0]!).getByTestId("mock-artifact").textContent).toBe("a9 vlatest");
     // The tab is remembered with the column.
-    expect(useSideColumnStore.getState().tab).toBe("topic");
+    expect(useSideColumnStore.getState().tab).toBe("pages");
   });
 
   it("removes an item with its ×, and moves a conversation to the main view", () => {
@@ -280,7 +255,7 @@ describe("SideColumn", () => {
     expect(useSideColumnStore.getState().items).toEqual([]);
     expect(window.location.hash).toContain("thread=q-2");
     act(() => {
-      openInSide({ kind: "topic", topicId: "t9", leaderId: "l1" });
+      openInSide({ kind: "new-chat", leaderId: "l1", startedFrom: null });
     });
     fireEvent.click(within(rows()[0]!).getByTestId("side-item-close"));
     expect(useSideColumnStore.getState().items).toEqual([]);
@@ -330,9 +305,9 @@ describe("SideColumn", () => {
     expect(labels()).toEqual(["Open in the main view", "Remove from the side column"]);
     fireEvent.click(screen.getAllByRole("button", { name: "Remove from the side column" }).at(-1)!);
     expect(useSideColumnStore.getState().items).toEqual([]);
-    // A topic stays in the column, so its menu only removes it.
+    // A new thread stays in the column, so its menu only removes it.
     act(() => {
-      openInSide({ kind: "topic", topicId: "t9", leaderId: "l1" });
+      openInSide({ kind: "new-chat", leaderId: "l1", startedFrom: null });
     });
     fireEvent.contextMenu(rows()[0]!, { clientX: 5, clientY: 5 });
     expect(labels()).toEqual(["Remove from the side column"]);
@@ -451,13 +426,6 @@ describe("SideColumn", () => {
   it("starts a side chat with another leader, chosen beside New side chat", async () => {
     // Jiayi (Oct 31): reading Daily Leader's page, they wanted a side chat with the Takode leader.
     // The plain button still starts one with this page's leader; the menu beside it picks another.
-    topicList.mockResolvedValue({
-      leaders: [
-        { sessionId: "l1", enabled: true },
-        { sessionId: "l2", enabled: true },
-        { sessionId: "l3", enabled: false },
-      ],
-    });
     useStore.setState({
       sdkSessions: [
         {
@@ -481,7 +449,7 @@ describe("SideColumn", () => {
         {
           sessionId: "l3",
           sessionNum: 3,
-          name: "Off",
+          name: "Data",
           isOrchestrator: true,
           state: "connected",
           cwd: "/",
@@ -511,8 +479,8 @@ describe("SideColumn", () => {
       );
       fireEvent.click(screen.getByTestId("side-new-chat-leader"));
       const choices = await screen.findAllByTestId("side-new-chat-leader-row");
-      // This page's leader first; leaders with topics off, archived leaders and workers are not offered.
-      expect(choices.map((row) => row.textContent)).toEqual(["#1 Dailythis page", "#2 Takode"]);
+      // This page's leader first; archived leaders and workers are not offered.
+      expect(choices.map((row) => row.textContent)).toEqual(["#1 Dailythis page", "#2 Takode", "#3 Data"]);
       fireEvent.click(choices[1]!);
       expect(screen.queryByTestId("side-new-chat-leaders")).toBeNull();
       const chat = within(openBodies()[0]!).getByTestId("mock-new-chat");
@@ -878,7 +846,7 @@ describe("SideColumn", () => {
     render(<SideColumn leaderId="l1" threadKey="q-1" variant="docked" />);
     act(() => {
       openInSide({ kind: "conversation", threadKey: "q-3", leaderId: "l1" });
-      openInSide({ kind: "topic", topicId: "t9", leaderId: "l1" });
+      openInSide({ kind: "artifact", artifactId: "a9" });
       openInSide({ kind: "conversation", threadKey: "q-2", leaderId: "l1" });
     });
     const open = () => rows().map((row) => row.dataset.open);
@@ -909,7 +877,7 @@ describe("SideColumn", () => {
     expect(focusedChat()).toBe(sideChatId(newer!.id));
     const chats = () =>
       screen.getAllByTestId("side-section").map((section) => section.querySelector("[data-chat-focused]"));
-    expect(chats().map((chat) => chat?.getAttribute("data-chat-focused"))).toEqual(["true", "false", undefined]);
+    expect(chats().map((chat) => chat?.getAttribute("data-chat-focused"))).toEqual(["true", "false"]);
 
     act(() => focusChat(MAIN_CHAT));
     fireEvent.wheel(within(openBodies()[0]!).getByTestId("mock-conversation"));
@@ -931,7 +899,9 @@ describe("SideColumn", () => {
     const press = (key: string) => fireEvent.keyDown(document.body, { key, altKey: true });
     fireEvent.click(within(openBodies()[0]!).getByTestId("mock-conversation"));
     act(() => void openInSide({ kind: "artifact", artifactId: "0f1e2d3c", title: "Report" }));
-    expect(activeTab()).toBe("pages");
+    // Its one tab shows with no tab bar.
+    const storedTab = () => useSideColumnStore.getState().tab;
+    expect(storedTab()).toBe("pages");
     expect(focusedChat()).toBe(sideChatId(pane));
     expect(screen.getByTestId("mock-artifact").closest("[data-chat-focused]")?.getAttribute("data-chat-focused")).toBe(
       "true",
@@ -939,7 +909,7 @@ describe("SideColumn", () => {
 
     // The browser never gets them: `fireEvent` returns false when the default was prevented.
     expect(press("ArrowLeft")).toBe(false);
-    expect(activeTab()).toBe("chats");
+    expect(storedTab()).toBe("chats");
     expect(within(openBodies()[0]!).getByTestId("mock-conversation").textContent).toBe("q-2");
     expect(focusedChat()).toBe(sideChatId(pane));
     // Nowhere further back: the main view still doesn't move.
@@ -954,7 +924,7 @@ describe("SideColumn", () => {
   });
 
   it("keeps the main view focused on a phone, where the sheet is the one view on screen", () => {
-    useTopicPanel.setState({ sheet: true });
+    useSideColumnOpenState.setState({ sheet: true });
     render(<SideColumn leaderId="l1" threadKey="main" variant="sheet" />);
     act(() => {
       openInSide({ kind: "conversation", threadKey: "q-2", leaderId: "l1" });
@@ -966,17 +936,17 @@ describe("SideColumn", () => {
   it("collapses on desktop and closes on a phone", () => {
     const view = render(<SideColumn leaderId="l1" threadKey="q-1" variant="docked" />);
     fireEvent.click(screen.getByRole("button", { name: "Collapse the side column" }));
-    expect(useTopicPanel.getState().open).toBe(false);
+    expect(useSideColumnOpenState.getState().open).toBe(false);
     view.unmount();
-    useTopicPanel.setState({ sheet: true });
+    useSideColumnOpenState.setState({ sheet: true });
     render(<SideColumn leaderId="l1" threadKey="q-1" variant="sheet" />);
     fireEvent.click(screen.getByRole("button", { name: "Close the side column" }));
-    expect(useTopicPanel.getState().sheet).toBe(false);
+    expect(useSideColumnOpenState.getState().sheet).toBe(false);
   });
 
   describe("the column's tabs", () => {
     // Jiayi (Nov 14, choosing tabs over a fitted or one-at-a-time column): each kind of thing put in
-    // the column has its tab (Chats, Quests, Pages), shown while it holds something, then Topic.
+    // the column has its tab (Chats, Quests, Pages), shown while it holds something.
     const note = (id: string, threadKey: string, category: "needs-input" | "review", timestamp = 1) => ({
       id,
       category,
@@ -994,7 +964,7 @@ describe("SideColumn", () => {
       } as never),
     );
 
-    it("puts chats, quest pages and other pages on tabs of their own, each with how many, then Topic", () => {
+    it("puts chats, quest pages and other pages on tabs of their own, each with how many", () => {
       render(<SideColumn leaderId="l1" threadKey="main" variant="docked" />);
       act(() => {
         openInSide({ kind: "artifact", artifactId: "a-1", title: "Report" });
@@ -1003,12 +973,7 @@ describe("SideColumn", () => {
         openInSide({ kind: "home", leaderId: "l2" });
         openInSide({ kind: "conversation", threadKey: "q-1", leaderId: "l1" });
       });
-      expect(screen.getAllByTestId("side-tab").map((tab) => tab.textContent)).toEqual([
-        "Chats2",
-        "Quests1",
-        "Pages2",
-        "Topic",
-      ]);
+      expect(screen.getAllByTestId("side-tab").map((tab) => tab.textContent)).toEqual(["Chats2", "Quests1", "Pages2"]);
       // Both chats have their rows; the one opened last is open.
       expect(rows()).toHaveLength(2);
       expect(openBodies().map((body) => within(body).getByTestId("mock-conversation").textContent)).toEqual(["q-1"]);
@@ -1031,11 +996,13 @@ describe("SideColumn", () => {
       act(() => {
         openInSide({ kind: "conversation", threadKey: "q-1", leaderId: "l1" });
         openInSide({ kind: "conversation", threadKey: "q-2", leaderId: "l1" });
+        openInSide({ kind: "artifact", artifactId: "a-1" });
       });
       render(<SideColumn leaderId="l1" threadKey="main" variant="docked" />);
+      showTab("chats");
       // On the Chats tab its rows show these cues themselves.
       expect(screen.queryByTestId("side-tab-questions")).toBeNull();
-      showTab("topic");
+      showTab("pages");
       expect(screen.getByTestId("side-tab-questions")).toBeTruthy();
       expect(screen.getByTestId("side-tab-unread").textContent).toBe("2 new");
       expect(screen.queryByTestId("side-tab-running")).toBeNull();
@@ -1077,9 +1044,11 @@ describe("SideColumn", () => {
       render(<SideColumn leaderId="l1" threadKey="main" variant="docked" />);
       act(() => {
         openInSide({ kind: "conversation", threadKey: "q-1", leaderId: "l2" });
+        openInSide({ kind: "artifact", artifactId: "a-1" });
       });
+      showTab("chats");
       expect(held.count.get("l2")).toBe(1);
-      showTab("topic");
+      showTab("pages");
       expect(screen.getByTestId("mock-conversation").textContent).toBe("q-1");
       expect(shown(screen.getByTestId("mock-conversation"))).toBe(false);
       expect(held.count.get("l2")).toBe(0);
@@ -1091,12 +1060,12 @@ describe("SideColumn", () => {
     it("opens a new thread on the Chats tab, ready to type", () => {
       act(() => {
         openInSide({ kind: "conversation", threadKey: "q-1", leaderId: "l1" });
+        openInSide({ kind: "artifact", artifactId: "a-1" });
       });
-      act(() => openTopicsInSide());
       const focusComposer = vi.spyOn(useStore.getState(), "focusComposer");
       try {
         render(<SideColumn leaderId="l1" threadKey="main" variant="docked" />);
-        expect(activeTab()).toBe("topic");
+        expect(activeTab()).toBe("pages");
         fireEvent.click(screen.getByTestId("side-new-chat"));
         expect(activeTab()).toBe("chats");
         expect(rows()[0]!.textContent).toContain("New thread");
@@ -1115,8 +1084,9 @@ describe("SideColumn", () => {
       });
       expect(activeTab()).toBe("pages");
       fireEvent.click(within(rows()[0]!).getByTestId("side-item-close"));
-      expect(tabs()).toEqual(["chats", "topic"]);
-      expect(activeTab()).toBe("chats");
+      // One tab left: no tab bar, and its item shows.
+      expect(tabs()).toEqual([]);
+      expect(rows().map((row) => row.textContent)).toEqual([expect.stringContaining("q-1")]);
     });
   });
 });

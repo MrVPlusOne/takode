@@ -1,18 +1,13 @@
 /**
  * What a leader's Home and the Threads list add to their rows: a line of news under each row (the
- * assistant's, or a stand-in from what agents wrote), and Home's list by topic (with each topic's "where
- * it stands") as an alternative to its plain order.
+ * assistant's, or a stand-in from what agents wrote).
  */
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect } from "react";
 import { create } from "zustand";
-import type { TopicBrief } from "../../../shared/library-topics.js";
-import { topicHandle } from "../../../shared/topic-thread-key.js";
 import type { LeaderThreadStatus } from "../../../shared/thread-status-marker.js";
-import { topicApi } from "../../api/topics.js";
+import { threadApi } from "../../api/threads.js";
 import { useStore } from "../../store.js";
-import { useLeaderTopicBriefs, loadLeaderNamesOnce } from "../../utils/leader-topics.js";
 import { normalizeThreadKey } from "../../utils/thread-projection.js";
-import { TopicIcon } from "../library/library-icons.js";
 import type { ThreadNews } from "../ThreadUpdate.js";
 
 /**
@@ -53,7 +48,7 @@ export function useLeadersHomeLines(
     });
     const load = () => {
       for (const { leaderId, questIds } of requests) {
-        topicApi
+        threadApi
           .homeLines(leaderId, questIds)
           // Kept even when the view has gone meanwhile: the next visit shows it.
           .then((response) => {
@@ -113,141 +108,4 @@ export function useThreadNews(leaderId: string | undefined, threadKey: string): 
   const quests = /^q-\d+$/.test(key) ? [key] : [];
   const lineOf = useLeadersHomeLines(leaderId ? [{ leaderId, questIds: quests }] : [], !!leaderId);
   return leaderId ? lineOf(leaderId, key) : undefined;
-}
-
-export type HomeView = "recent" | "topic";
-
-/** Recent | By topic, for Home's list. */
-export function HomeViewSwitch({ value, onChange }: { value: HomeView; onChange: (view: HomeView) => void }) {
-  return (
-    <span
-      className="inline-flex overflow-hidden rounded-md border border-cc-border/70 text-[11px] normal-case tracking-normal"
-      role="group"
-      aria-label="List threads"
-    >
-      {(["recent", "topic"] as const).map((view) => (
-        <button
-          key={view}
-          type="button"
-          onClick={() => onChange(view)}
-          className={`px-2 py-0.5 @xl:w-[4.75rem] @xl:px-0 ${value === view ? "bg-cc-hover text-cc-fg" : "text-cc-muted hover:bg-cc-hover/50"}`}
-          aria-pressed={value === view}
-          data-testid={`home-view-${view}`}
-        >
-          {view === "recent" ? "Recent" : "By topic"}
-        </button>
-      ))}
-    </span>
-  );
-}
-
-interface TopicGroup<Item> {
-  id: string | null;
-  name: string;
-  summary?: string;
-  items: Item[];
-}
-
-/** The topic a thread is filed under, from the leader's topic list. */
-function topicOfKey(
-  briefs: Readonly<Record<string, TopicBrief>>,
-  threadKey: string,
-): (TopicBrief & { id: string }) | null {
-  const key = normalizeThreadKey(threadKey);
-  for (const [id, brief] of Object.entries(briefs)) {
-    if (brief.questIds.includes(key)) return { id, ...brief };
-    if (key.startsWith("topic:") && brief.threads?.some((thread) => `topic:${topicHandle(thread.handle)}` === key))
-      return { id, ...brief };
-  }
-  return null;
-}
-
-/**
- * Home's list by topic: each topic with where it stands and its threads in the list's order;
- * topics in the order of their first thread, threads under no topic last. A topic shows every
- * thread with something going on (`isActive`: something waits on the user, or work runs) and quiet
- * ones up to `perTopic`, the rest behind "N more" (Jiayi, Nov 2: a topic showed its first three
- * threads only, so running quests hid behind a finished one).
- */
-export function ThreadsByTopic<Item>({
-  leaderId,
-  items,
-  threadKeyOf,
-  isActive,
-  renderRow,
-  perTopic = 3,
-}: {
-  leaderId: string;
-  /** In the list's order. */
-  items: readonly Item[];
-  threadKeyOf: (item: Item) => string;
-  isActive: (item: Item) => boolean;
-  renderRow: (item: Item) => ReactNode;
-  perTopic?: number;
-}) {
-  useEffect(() => loadLeaderNamesOnce(leaderId), [leaderId]);
-  const briefs = useLeaderTopicBriefs(leaderId);
-  const [open, setOpen] = useState<Record<string, boolean>>({});
-  const groups = useMemo(() => {
-    const byTopic = new Map<string | null, TopicGroup<Item>>();
-    for (const item of items) {
-      const topic = topicOfKey(briefs, threadKeyOf(item));
-      const id = topic?.id ?? null;
-      const group = byTopic.get(id) ?? {
-        id,
-        name: topic?.name ?? "No topic",
-        ...(topic?.summary ? { summary: topic.summary } : {}),
-        items: [],
-      };
-      group.items.push(item);
-      byTopic.set(id, group);
-    }
-    // Map order is first-seen order, which is the list's order.
-    return [...byTopic.values()].sort((a, b) => (a.id === null ? 1 : b.id === null ? -1 : 0));
-  }, [items, briefs, threadKeyOf]);
-  return (
-    <div className="pb-1" data-testid="idle-by-topic">
-      {groups.map((group) => {
-        const key = group.id ?? "none";
-        const shown = open[key] ? group.items : shownBeforeMore(group.items, perTopic, isActive);
-        return (
-          <div key={key} className="mt-1 first:mt-0" data-testid="idle-topic">
-            <div className="flex min-w-0 items-baseline gap-2 px-2 pt-2">
-              {group.id && <TopicIcon className="h-3.5 w-3.5 shrink-0 self-center text-cc-primary" />}
-              <span className="shrink-0 text-[13px] font-medium text-cc-fg">{group.name}</span>
-              <span className="text-[11px] tabular-nums text-cc-muted">{group.items.length}</span>
-            </div>
-            {group.summary && (
-              <p className="truncate px-2 pl-[1.875rem] text-[12px] text-cc-muted" data-testid="idle-topic-summary">
-                {group.summary}
-              </p>
-            )}
-            {shown.map((item) => renderRow(item))}
-            {shown.length < group.items.length && (
-              <button
-                type="button"
-                onClick={() => setOpen((previous) => ({ ...previous, [key]: true }))}
-                className="w-full rounded-lg px-2 py-1 text-left text-[12px] text-cc-muted hover:bg-cc-hover"
-              >
-                {group.items.length - shown.length} more
-              </button>
-            )}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-/**
- * Items shown before "N more" (a topic of By topic): every one with something going on
- * (`isActive`), quiet ones up to `quiet`.
- */
-export function shownBeforeMore<Item>(
-  items: readonly Item[],
-  quiet: number,
-  isActive: (item: Item) => boolean,
-): Item[] {
-  let quietLeft = quiet;
-  return items.filter((item) => isActive(item) || quietLeft-- > 0);
 }

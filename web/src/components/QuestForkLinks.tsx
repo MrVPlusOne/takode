@@ -14,7 +14,7 @@ import { navigateToSessionMessageId } from "../utils/routing.js";
 import { normalizeThreadKey } from "../utils/thread-projection.js";
 import { formatMessageTimestamp } from "./MessageTimestamp.js";
 import { QuestInlineLink } from "./QuestInlineLink.js";
-import { NewThreadIcon, TopicIcon } from "./library/library-icons.js";
+import { NewThreadIcon } from "./library/library-icons.js";
 import { useThreadPlace } from "./side-column/thread-names.js";
 
 /** Forks this page has already listed, per leader session; a quest listed later is new to the user. */
@@ -274,7 +274,7 @@ export function ThreadMessageLink({
       : undefined,
   );
   const time = formatMessageTimestamp(target.timestamp);
-  const PlaceIcon = place.kind === "thread" ? NewThreadIcon : place.kind === "topic" ? TopicIcon : null;
+  const PlaceIcon = place.kind === "thread" ? NewThreadIcon : null;
   return (
     <button
       type="button"

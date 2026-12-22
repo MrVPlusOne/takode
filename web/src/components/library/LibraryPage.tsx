@@ -24,7 +24,7 @@ import { setLocalStorageItem } from "../../utils/scoped-storage.js";
 
 /**
  * The Library: the gallery of everything agents made for the user, opened when wanted (from a
- * leader's topic panel for that leader's artifacts, from an artifact link, or from a message's
+ * leader's Artifacts button for that leader's artifacts, from an artifact link, or from a message's
  * Library line); the scope menu switches to a whole space or all of them.
  *
  * Artifacts are a gallery of large thumbnails, one kind at a time (Figures by default, All last),
@@ -38,7 +38,7 @@ type KindTab = ArtifactKind | "all";
 const KIND_TABS: readonly KindTab[] = [...ARTIFACT_KINDS, "all"];
 
 export function LibraryPage() {
-  const { artifactId, leaderId, topic: requestedTopic, version: requestedVersion } = useLibraryNav();
+  const { artifactId, leaderId, version: requestedVersion } = useLibraryNav();
   const currentSpace = useCurrentSessionSpace();
   const leaderLabel = useSessionLabel(leaderId);
   const [space, setSpace] = useState<string | null>(null);
@@ -78,7 +78,6 @@ export function LibraryPage() {
           since: sinceFor(filters.dateRange),
           starred: filters.starred,
           query: filters.query,
-          threads: filters.topic?.questIds,
           offset,
           limit: PAGE_SIZE,
         })
@@ -95,14 +94,6 @@ export function LibraryPage() {
     },
     [leaderId, effectiveSpace, kind, filters],
   );
-
-  // Opened from a topic page: show everything made in that topic, then forget the request.
-  useEffect(() => {
-    if (!requestedTopic) return;
-    setFilters({ ...EMPTY_FILTERS, topic: requestedTopic });
-    setKindState("all");
-    useLibraryNav.setState({ topic: null });
-  }, [requestedTopic]);
 
   useEffect(() => {
     const timer = setTimeout(() => fetchPage(0), filters.query ? 200 : 0);
@@ -185,11 +176,7 @@ export function LibraryPage() {
           />
           <span className="hidden sm:inline">Starred</span>
         </button>
-        <ArtifactFilterButton
-          filters={filters}
-          onChange={setFilters}
-          topicSource={{ space: effectiveSpace, leaderId }}
-        />
+        <ArtifactFilterButton filters={filters} onChange={setFilters} />
       </div>
     </div>
   );
@@ -289,7 +276,6 @@ function ActiveFilters({
 }) {
   const parts = [
     filters.query.trim() ? `“${filters.query.trim()}”` : null,
-    filters.topic ? filters.topic.name : null,
     filters.dateRange !== "any"
       ? { day: "Today", week: "Last 7 days", month: "Last 30 days" }[filters.dateRange]
       : null,

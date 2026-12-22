@@ -1,12 +1,12 @@
 import { useEffect, useMemo, type MouseEvent, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
-import type { ThreadSummary } from "../../../shared/library-topics.js";
+import type { ThreadSummary } from "../../../shared/leader-threads.js";
 import type { LeaderThreadTabsProjectionTab } from "../../../shared/leader-thread-tabs-projection.js";
 import { useNextAttention } from "../../hooks/useNextAttention.js";
 import { useDesktopShellLayout } from "../../hooks/useDesktopShellLayout.js";
 import { useStore } from "../../store.js";
 import { homeComposerDraftKey } from "../../draft-sync-bridge.js";
-import { useLeadersThreads } from "../../utils/leader-topics.js";
+import { useLeadersThreads } from "../../utils/leader-threads.js";
 import { useCancelledQuestIds } from "../../utils/cancelled-quests.js";
 import {
   currentLeaderThreadStatus,

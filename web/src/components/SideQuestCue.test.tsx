@@ -14,7 +14,7 @@ import {
 } from "../test-fixtures/leader-thread-tabs-projection.js";
 import { QuestThreadBanner } from "./QuestThreadBanner.js";
 import { useSideQuestOf } from "./SideQuestCue.js";
-import { rememberThreads, resetLeaderTopicsForTest } from "../utils/leader-topics.js";
+import { rememberThreads, resetLeaderThreadsForTest } from "../utils/leader-threads.js";
 
 /** The header as ChatView wires it for the leader's selected quest tab. */
 function LeaderQuestHeader({ questId }: { questId: string }) {
@@ -47,7 +47,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  resetLeaderTopicsForTest();
+  resetLeaderThreadsForTest();
 });
 
 describe("side quest mark in the quest header", () => {

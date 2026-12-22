@@ -190,10 +190,10 @@ export function WorkBoardDotsIcon({ dots, large }: { dots: readonly BoardPhaseDo
 
 /**
  * On phones, a leader's side column beside the Board button: opens and closes it as a sheet over the
- * conversation (whatever was put there, then the leader's topics). Same 36 px square as the Board
+ * conversation (whatever was put there). Same 36 px square as the Board
  * button. Desktop shows the column, or its rail, beside the conversation.
  */
-export function LeaderTopicsTopBarButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+export function SideColumnTopBarButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   const label = open ? "Close the side column" : "Open the side column";
   const tone = open
     ? "border-cc-primary/50 bg-cc-primary/12 text-cc-fg"
@@ -203,7 +203,7 @@ export function LeaderTopicsTopBarButton({ open, onToggle }: { open: boolean; on
       type="button"
       onClick={onToggle}
       className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cc-primary/70 focus-visible:ring-inset ${tone}`}
-      data-testid="topbar-topics-button"
+      data-testid="topbar-side-column-button"
       aria-pressed={open}
       aria-label={label}
       title={label}

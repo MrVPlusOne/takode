@@ -68,7 +68,7 @@ import { TODO_STATE_UPDATED_EVENT } from "./todo-events.js";
 import { indexCodexSubagentToolResults } from "./utils/codex-subagent-tool-results.js";
 import { recordLiveAnswerArrival } from "./utils/live-answer-arrivals.js";
 import { handleQuestListUpdated, handleSessionQuestClaimed } from "./ws-quest-handlers.js";
-import { reloadLeaderThreads } from "./utils/leader-topics.js";
+import { reloadLeaderThreads } from "./utils/leader-threads.js";
 import { applyKeyedListDelta } from "../shared/keyed-list-delta.js";
 import { heldTreeGroupsHash } from "./utils/held-snapshot-parts.js";
 import { receiveSyncedList } from "./utils/synced-lists.js";

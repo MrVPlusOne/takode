@@ -1,5 +1,4 @@
 import { apiGet, apiPost, err, parseFlags, readOptionTextFile } from "./takode-core.js";
-import { need } from "./takode-topic.js";
 import {
   ATTENTION_EFFORTS,
   ATTENTION_STEP_MAX_LENGTH,
@@ -253,4 +252,9 @@ function parseTriageTime(value: string): number | null {
   const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
   const parsed = new Date(dateOnly ? `${value}T23:59` : value.replace(/^(\d{4}-\d{2}-\d{2}) /, "$1T")).getTime();
   return Number.isFinite(parsed) ? parsed : null;
+}
+
+function need(value: string | undefined, usage: string): string {
+  if (!value) err(`Usage: ${usage}`);
+  return value;
 }

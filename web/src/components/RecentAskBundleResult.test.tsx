@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { RecentAskBundle } from "../api.js";
 import { RecentAskBundleResult } from "./RecentAskBundleResult.js";
-import { rememberThreads } from "../utils/leader-topics.js";
+import { rememberThreads } from "../utils/leader-threads.js";
 
 describe("RecentAskBundleResult", () => {
   it.each([

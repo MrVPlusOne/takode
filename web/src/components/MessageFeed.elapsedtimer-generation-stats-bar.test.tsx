@@ -138,7 +138,7 @@ import {
 } from "./MessageFeed.js";
 import { FeedEntries, FeedFooter } from "./MessageFeedEntries.js";
 import { formatActiveReasoningStatusText } from "./MessageFeedStatus.js";
-import { rememberThreads } from "../utils/leader-topics.js";
+import { rememberThreads } from "../utils/leader-threads.js";
 import { MessageBubble } from "./MessageBubble.js";
 
 function makeMessage(overrides: Partial<ChatMessage> & { role: ChatMessage["role"] }): ChatMessage {

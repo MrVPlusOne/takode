@@ -13,8 +13,8 @@ import { joinThread } from "../thread-join.js";
 import type { LeaderThreadStatus } from "../../shared/thread-status-marker.js";
 
 /**
- * The topics API on a disposable store with mocked quests: a leader files a quest under a topic,
- * the leaders' threads, and each thread's line of news (the assistant's when written).
+ * The leaders' threads API on a disposable store with mocked quests: starting and listing threads,
+ * undoing a join, and each thread's line of news (the assistant's when written).
  */
 
 vi.mock("../quest-store.js", () => {
@@ -68,11 +68,7 @@ async function setup(leaderThreadStatuses?: Record<string, LeaderThreadStatus>) 
   const service = new TopicService(store, {
     getSession: (id) =>
       leaderThreadStatuses && id === "leader" ? { id, messageHistory: [], state: { leaderThreadStatuses } } : undefined,
-    getLeaderInfo: () => undefined,
-    listLeaders: () => [],
-    leaderOf: () => undefined,
-    listQuests: async () => [],
-    broadcastChanged: () => {},
+    isLeader: (id) => id === "leader",
   });
   // The assistant's lines and its notes for leaders.
   const lines = new AssistantStore(root);
@@ -122,168 +118,19 @@ async function setup(leaderThreadStatuses?: Record<string, LeaderThreadStatus>) 
   return { app, store, service, lines, unjoined, ctx, send, setCaller: (id: string | null) => (caller = id) };
 }
 
-describe("topic routes", () => {
-  it("files a leader's quest under a topic and tells quest create the leader's topics", async () => {
-    const { app, store, send, setCaller } = await setup();
-    setCaller("leader");
-    store.enableLeader("leader");
-    const filed = await (await send("/topics/assign", "POST", { questId: "q-1", topic: "T7 run" })).json();
-    expect(filed).toMatchObject({ created: true, topic: { name: "T7 run", space: "Acme", nameSource: "agent" } });
-
-    const status = await (await app.request("/topics/caller-status")).json();
-    expect(status).toEqual({ enabled: true, space: "Acme", topics: ["T7 run"] });
-
-    // A quest the leader just created has no leader recorded until it is dispatched: its filing is
-    // still the leader's event.
-    await send("/topics/assign", "POST", { questId: "q-2", topic: "T7 run" });
-    const filed2 = store.pendingEvents(filed.topic.id).find((event) => event.questId === "q-2");
-    expect(filed2).toMatchObject({ kind: "quest_filed", leaderId: "leader" });
-  });
-
-  it("moves several quests in one request as one change", async () => {
-    const { app, store, send, setCaller } = await setup();
-    store.assign({ questId: "q-1", space: "Acme", name: "T7 run", by: "agent", byAgent: false });
-    store.assign({ questId: "q-2", space: "Acme", name: "Twin", by: "agent", byAgent: false });
-    setCaller("leader");
-    const moved = await (
-      await send("/topics/move", "POST", { questIds: ["q-1", "q-2"], topic: "Long context" })
-    ).json();
-    expect(moved).toMatchObject({ name: "Long context", questIds: ["q-1", "q-2"] });
-    setCaller(null);
-    const { changes } = await (await app.request("/topics?space=Acme")).json();
-    expect(changes).toEqual([
-      expect.objectContaining({
-        text: 'Moved q-1 and q-2 to "Long context" from "T7 run" (1) and "Twin" (1)',
-        byAgent: false,
-      }),
-    ]);
-    // A quest that doesn't exist fails the whole request, naming it.
-    const missing = await send("/topics/move", "POST", { questIds: ["q-1", "q-9"], topic: "T7 run" });
-    expect(missing.status).toBe(404);
-    expect((await missing.json()).error).toContain("q-9");
-    expect(store.topicOfQuest("q-1")?.name).toBe("Long context");
-  });
-
-  it("lets the user dismiss changes from the panel without undoing them", async () => {
-    const { app, store, send, setCaller } = await setup();
-    const { topic } = store.assign({ questId: "q-1", space: "Acme", name: "T7 run", by: "user", byAgent: false });
-    const { topic: twin } = store.assign({ questId: "q-2", space: "Acme", name: "Twin", by: "agent", byAgent: false });
-    store.merge(twin.id, topic.id, true, "Folded");
-    setCaller(null);
-    const before = await (await app.request("/topics?space=Acme")).json();
-    expect(before.changes).toHaveLength(1);
-    expect((await send("/topics/changes/dismiss", "POST", { ids: [before.changes[0].id] })).status).toBe(200);
-    expect((await (await app.request("/topics?space=Acme")).json()).changes).toEqual([]);
-    expect(store.topicOfQuest("q-2")?.name).toBe("T7 run");
-    expect((await send("/topics/changes/dismiss", "POST", {})).status).toBe(400);
-  });
-
-  it("counts a topic's quests' own changes as activity, for topics older than their events", async () => {
-    // Events exist only since topics were turned on; a quest that finished before that still says
-    // when its topic was last active.
-    const { app, store, setCaller } = await setup();
-    store.assign({ questId: "q-1", space: "Acme", name: "T7 run", by: "agent", byAgent: false, leaderId: "leader" });
-    setCaller("leader");
-    const listed = (await (await app.request("/topics?leader=leader")).json()).topics[0];
-    expect(listed).toMatchObject({ name: "T7 run", latestActivity: { text: "q-1 finished", questId: "q-1" } });
-    expect(listed.activityAt).toBeGreaterThan(Date.now());
-  });
-
-  it("gives the page each finished quest's one-line wrap-up for its quest log", async () => {
-    const { app, store, setCaller } = await setup();
-    const { topic } = store.assign({ questId: "q-1", space: "Acme", name: "T7 run", by: "agent", byAgent: false });
-    setCaller("leader");
-    const detail = await (await app.request(`/topics/${topic.id}`)).json();
-    expect(detail.quests).toEqual([
-      expect.objectContaining({
-        questId: "q-1",
-        status: "done",
-        completedAt: expect.any(Number),
-        wrapUp: "Launched; not tried on an iPhone.",
-      }),
-    ]);
-  });
-  // Jiayi (Nov 2): the page listed open quests as "in progress" only; each carries its news line,
-  // as Home shows it: the assistant's line for it, else a stand-in. A finished quest has none
-  // (its wrap-up is in the quest log).
-  it("gives each open quest its line of news, the assistant's when written", async () => {
-    const { app, store, lines, setCaller } = await setup();
-    const { topic } = store.assign({ questId: "q-2", space: "Acme", name: "T7 run", by: "agent", byAgent: false });
-    store.assign({ questId: "q-1", space: "Acme", name: "T7 run", by: "agent", byAgent: false });
-    setCaller("leader");
-    const quests = async () =>
-      Object.fromEntries(
-        (
-          (await (await app.request(`/topics/${topic.id}`)).json()).quests as Array<{ questId: string; news?: string }>
-        ).map((quest) => [quest.questId, quest.news]),
-      );
-    // q-2 has no agent note yet, so no stand-in either.
-    expect(await quests()).toEqual({ "q-1": undefined, "q-2": undefined });
-    lines.setHomeLines("other", [{ key: "q-2", text: "Older line." }]);
-    vi.useFakeTimers({ now: Date.now() + 1000, toFake: ["Date"] });
-    lines.setHomeLines("leader", [{ key: "q-2", text: "The twin reached 0.32." }]);
-    lines.setHomeLines("leader", [{ key: "q-1", text: "Not shown: q-1 is done." }]);
-    vi.useRealTimers();
-    expect(await quests()).toEqual({ "q-1": undefined, "q-2": "The twin reached 0.32." });
-  });
-
-  it("keeps the user's requests for one page", async () => {
-    const { app, store, send, setCaller } = await setup();
-    const { topic } = store.assign({
-      questId: "q-1",
-      space: "Acme",
-      name: "Daily briefing",
-      by: "agent",
-      byAgent: false,
-      leaderId: "leader",
-    });
-    setCaller("leader");
-    const saved = await send(`/topics/${topic.id}/instructions`, "POST", {
-      text: "Keep links to the two newest reports.",
-    });
-    expect(saved.status).toBe(200);
-    expect((await (await app.request(`/topics/${topic.id}`)).json()).instructions).toBe(
-      "Keep links to the two newest reports.",
-    );
-  });
-
-  it("shows a leader's panel the topics of its own quests", async () => {
-    const { app, store } = await setup();
-    store.assign({ questId: "q-1", space: "Acme", name: "T7 run", by: "agent", byAgent: false });
-    store.assign({ questId: "q-2", space: "Acme", name: "Seeded QA", by: "agent", byAgent: false });
-    const everything = await (await app.request("/topics?space=Acme")).json();
-    expect(everything.topics.map((topic: { name: string }) => topic.name).sort()).toEqual(["Seeded QA", "T7 run"]);
-    const own = await (await app.request("/topics?leader=leader")).json();
-    expect(own.topics.map((topic: { name: string }) => topic.name)).toEqual(["T7 run"]);
-  });
-
-  // New thread: the user starts a thread on purpose, a lightweight conversation of the leader that
-  // is not a topic. It joins a topic when filed there, or by following the first quest started
-  // from it.
-  it("starts, lists and files a leader's threads, and lets a quest started from one pull it along", async () => {
-    const { app, store, send } = await setup();
-    const refused = await send("/topics/threads", "POST", { leader: "leader", name: "Quick question" });
+describe("leader thread routes", () => {
+  it("starts and lists a leader's threads, and only a leader's", async () => {
+    const { app, send } = await setup();
+    const refused = await send("/topics/threads", "POST", { leader: "worker", name: "Quick question" });
     expect(refused.status).toBe(404);
 
-    store.enableLeader("leader");
     const { thread } = await (
       await send("/topics/threads", "POST", { leader: "leader", name: "Quick question", startedFrom: "Q-2" })
     ).json();
     expect(thread).toMatchObject({ name: "Quick question", leaderId: "leader", startedFrom: "q-2" });
-    expect((await (await app.request("/topics?leader=leader")).json()).topics).toEqual([]);
     const [listed] = (await (await app.request("/topics/threads?leader=leader")).json()).threads;
     // The Threads view orders idle threads by interaction: with no message yet, its creation.
     expect(listed.interactionAt).toBe(listed.createdAt);
-
-    // q-1 was started from a message in the thread: filing it pulls the thread into its topic.
-    const quest = (await import("../quest-store.js")) as unknown as { getQuest: (id: string) => Promise<unknown> };
-    const q1 = (await quest.getQuest("q-1")) as { relationships?: unknown };
-    q1.relationships = { startedFrom: { sessionId: "leader", messageId: "m", threadKey: thread.key, timestamp: 1 } };
-    await send("/topics/assign", "POST", { questId: "q-1", topic: "T7 run" });
-    const [filed] = (await (await app.request("/topics/threads?leader=leader")).json()).threads;
-    expect(filed.topic).toMatchObject({ name: "T7 run" });
-    const own = await (await app.request("/topics?leader=leader")).json();
-    expect(own.topics[0]).toMatchObject({ name: "T7 run", threads: [{ name: "Quick question" }] });
   });
 
   it("lists each thread with its current status, however old", async () => {
@@ -291,7 +138,6 @@ describe("topic routes", () => {
     // status from the leader's saved statuses, not only recent ones.
     const statuses: Record<string, LeaderThreadStatus> = {};
     const { store, send, app } = await setup(statuses);
-    store.enableLeader("leader");
     const { thread } = await (await send("/topics/threads", "POST", { leader: "leader", name: "Old question" })).json();
     statuses[thread.key] = {
       kind: "ready",
@@ -310,7 +156,6 @@ describe("topic routes", () => {
     // Questions asked from an artifact's view go to a thread tied to that artifact: the view finds
     // it again in the leader's thread list, and the leader is told which artifact it is about.
     const { app, store, send } = await setup();
-    store.enableLeader("leader");
     const artifact = { id: "c0a3178d-6b34-436f-9c7b-640c4510a376", title: "The Rocq proof eval, explained" };
     const { thread } = await (
       await send("/topics/threads", "POST", { leader: "leader", name: artifact.title, startedFrom: "q-2", artifact })
@@ -326,21 +171,14 @@ describe("topic routes", () => {
   });
 
   // Jiayi: a leader's proposals and questions with no home went to Main, so they showed up in
-  // whatever topic was on screen. A leader opens a thread for them instead, filed under a topic.
-  it("lets a leader open a thread of its own, filed under a topic, and leaves none behind for an unknown topic", async () => {
-    const { app, store, send, setCaller } = await setup();
-    store.enableLeader("leader");
-    store.assign({ questId: "q-2", space: "Acme", name: "T7 run", by: "agent", byAgent: false });
+  // whatever was on screen. A leader opens a thread for them instead.
+  it("lets a leader open a thread of its own", async () => {
+    const { send, setCaller } = await setup();
     setCaller("leader");
     const { thread } = await (
-      await send("/topics/threads", "POST", { leader: "leader", name: "Faster eval sweeps", topic: "T7 run" })
+      await send("/topics/threads", "POST", { leader: "leader", name: "Faster eval sweeps" })
     ).json();
-    expect(thread).toMatchObject({ name: "Faster eval sweeps", startedBy: "leader", topic: { name: "T7 run" } });
-
-    const refused = await send("/topics/threads", "POST", { leader: "leader", name: "Stray", topic: "No such topic" });
-    expect(refused.status).toBe(404);
-    const threads = (await (await app.request("/topics/threads?leader=leader")).json()).threads;
-    expect(threads.map((entry: { name: string }) => entry.name)).toEqual(["Faster eval sweeps"]);
+    expect(thread).toMatchObject({ name: "Faster eval sweeps", startedBy: "leader" });
 
     // The user starting one (the browser, not the leader) is not the leader's.
     setCaller(null);
@@ -352,7 +190,6 @@ describe("topic routes", () => {
   // makes it a thread of its own again, and the leader hears of it.
   it("lets the user undo a join", async () => {
     const { store, ctx, unjoined, send } = await setup();
-    store.enableLeader("leader");
     const earlier = store.startThread({ space: "Acme", name: "Composer sits low", leaderId: "leader" });
     const later = store.startThread({ space: "Acme", name: "Composer a bit high", leaderId: "leader" });
     joinThread(ctx.wsBridge, store, {
@@ -370,7 +207,6 @@ describe("topic routes", () => {
   // Home shows a line of news per thread: the assistant's once written, a stand-in before that.
   it("shows the assistant's lines for a leader's threads, which win over the stand-ins", async () => {
     const { app, store, lines: assistantLines } = await setup();
-    store.enableLeader("leader");
     const lines = async () => (await (await app.request("/topics/home-lines?leader=leader&quests=q-1")).json()).lines;
     // q-1 is done with a debrief summary: its stand-in.
     expect((await lines())["q-1"]).toMatchObject({ text: "Launched; not tried on an iPhone.", source: "debrief" });
@@ -396,7 +232,6 @@ describe("topic routes", () => {
         updatedAt: timestamp,
       }) as const;
     const { app, store, lines: assistantLines } = await setup(statuses);
-    store.enableLeader("leader");
     const thread = store.startThread({ space: "Acme", name: "Relay", leaderId: "leader" });
     const lines = async () => (await (await app.request("/topics/home-lines?leader=leader&quests=q-1")).json()).lines;
     // The assistant's line about the last finished result.

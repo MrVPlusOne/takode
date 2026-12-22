@@ -2,7 +2,7 @@ import { BellIcon } from "../AttentionKind.js";
 import { THREAD_GROUP_DOT } from "../ThreadTabGroups.js";
 import type { SideTab } from "../../utils/side-column.js";
 
-const TAB_LABELS: Record<SideTab, string> = { chats: "Chats", quests: "Quests", pages: "Pages", topic: "Topic" };
+const TAB_LABELS: Record<SideTab, string> = { chats: "Chats", quests: "Quests", pages: "Pages" };
 
 /** What waits in the side chats, for the Chats tab while another tab is on screen. */
 export interface ChatsCue {

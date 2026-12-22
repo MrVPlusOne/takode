@@ -7,7 +7,7 @@ import { useStore } from "../store.js";
 import type { SdkSessionInfo } from "../types.js";
 import { isYourMoveShown, type YourMoveMark } from "../../shared/your-move.js";
 import { normalizeThreadKey } from "../../shared/leader-projection.js";
-import { threadForMessagesOf } from "./leader-topics.js";
+import { threadForMessagesOf } from "./leader-threads.js";
 import {
   resolveLeaderThreadTabsProjection,
   type LeaderThreadTabsProjectionSource,

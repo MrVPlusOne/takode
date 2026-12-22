@@ -9,7 +9,7 @@ import { useUnreadMessagesSeen } from "../../hooks/use-unread-messages-seen.js";
 import { useThreadReadOnScreen } from "../../hooks/use-thread-read-on-screen.js";
 import { useThreadViewed } from "../../hooks/use-thread-viewed.js";
 import { leaderResultsThreadKey, useThreadResultsRead } from "../../hooks/use-thread-results-read.js";
-import { useKnownThreadOfKey } from "../../utils/leader-topics.js";
+import { useKnownThreadOfKey } from "../../utils/leader-threads.js";
 import { isTopicViewKey } from "../../../shared/topic-thread-key.js";
 import { ComposerFeedLayout } from "../ComposerFeedLayout.js";
 import { Composer } from "../Composer.js";

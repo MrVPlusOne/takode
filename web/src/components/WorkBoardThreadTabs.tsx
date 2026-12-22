@@ -28,14 +28,14 @@ import { THREAD_MONITORING_PROJECTION } from "../../shared/thread-monitoring.js"
 import { getSyncedProjectionValue } from "../store-synced-projections.js";
 import { useCancelledQuestIds } from "../utils/cancelled-quests.js";
 import { plainThreadChip, ThreadGroupBar } from "./ThreadTabGroups.js";
-import { useLeaderThreads } from "../utils/leader-topics.js";
+import { useLeaderThreads } from "../utils/leader-threads.js";
 import { openInSide } from "../utils/side-column.js";
 import { resolveNotificationOwnerThreadKey } from "../utils/notification-thread.js";
 import { useDesktopShellLayout } from "../hooks/useDesktopShellLayout.js";
 import { useGlobalNeedsInputEntries } from "../hooks/useGlobalNeedsInputEntries.js";
 import { openAttentionItem } from "../hooks/useNextAttention.js";
 import type { GlobalNeedsInputEntry } from "../utils/global-needs-input.js";
-import { questOf } from "./library/topic-questions.js";
+import { questOf } from "../utils/global-needs-input.js";
 import type { BoardPhaseDot } from "./leader-board-summary.js";
 import { LeaderBoardButton } from "./leader-workboard-controls.js";
 import { threadMenuItems } from "../utils/attention-item-menu.js";

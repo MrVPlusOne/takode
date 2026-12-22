@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { topicApi } from "../api/topics.js";
-import { reloadLeaderThreads } from "../utils/leader-topics.js";
+import { threadApi } from "../api/threads.js";
+import { reloadLeaderThreads } from "../utils/leader-threads.js";
 import { useThreadPlace } from "./side-column/thread-names.js";
 
 /**
@@ -24,7 +24,7 @@ export function JoinedThreadMarker({
   const [undoing, setUndoing] = useState(false);
   const undo = () => {
     setUndoing(true);
-    topicApi
+    threadApi
       .unjoinThread(sessionId, joinedFrom)
       .then(() => reloadLeaderThreads(sessionId))
       .catch((error: Error) => {

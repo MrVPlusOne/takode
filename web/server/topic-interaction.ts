@@ -3,9 +3,6 @@ import {
   leaderResponseAssociatedThreadKeys,
 } from "../shared/leader-thread-response-routing.js";
 import { isCanonicalLeaderUserMessageId } from "../shared/leader-user-message-id.js";
-import type { TopicSummary } from "../shared/library-topics.js";
-import { topicViewKey } from "../shared/topic-thread-key.js";
-import type { QuestmasterTask } from "./quest-types.js";
 import { isRootAgentHistoryMessage } from "./root-agent-feed-message.js";
 import type { BrowserIncomingMessage } from "./session-types.js";
 import { isActualHumanUserMessage } from "./user-message-classification.js";
@@ -40,22 +37,4 @@ export function threadInteractionTimes(
     }
   }
   return into;
-}
-
-/**
- * A topic's interaction time in one leader: its own thread's and its quests' (`threadTimes`), a
- * quest finishing there (a result to review), and the topic's creation, as a new session counts.
- */
-export function topicInteractionAt(
-  topic: Pick<TopicSummary, "id" | "createdAt" | "questIds">,
-  threadTimes: ReadonlyMap<string, number>,
-  quests: ReadonlyMap<string, QuestmasterTask>,
-): number {
-  let at = Math.max(topic.createdAt, threadTimes.get(topicViewKey(topic.id)) ?? 0);
-  for (const questId of topic.questIds) {
-    at = Math.max(at, threadTimes.get(questId) ?? 0);
-    const quest = quests.get(questId);
-    if (quest?.status === "done") at = Math.max(at, (quest as { statusChangedAt?: number }).statusChangedAt ?? 0);
-  }
-  return at;
 }

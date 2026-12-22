@@ -4,7 +4,7 @@ import { leaderMessageThreadKey } from "../../shared/leader-thread-response-rout
 import { navigateToSessionMessageId } from "../utils/routing.js";
 import { isAllThreadsKey, normalizeThreadKey, threadViewShows } from "../utils/thread-projection.js";
 import { isTopicViewKey } from "../../shared/topic-thread-key.js";
-import { useThreadDestination } from "../utils/leader-topics.js";
+import { useThreadDestination } from "../utils/leader-threads.js";
 import { TopicThreadLabel } from "./MessageTopicLabel.js";
 
 /**

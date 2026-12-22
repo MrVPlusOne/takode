@@ -34,7 +34,7 @@ describe("user message source tag", () => {
     );
   });
 
-  it("names a thread the user started as theirs, with where it started and the topic it is filed under", () => {
+  it("names a thread the user started as theirs, with where it started, and no longer the topic it was filed under", () => {
     setTopicViewSource({
       topicOf: (handle) =>
         handle === "55badbba"
@@ -52,7 +52,7 @@ describe("user message source tag", () => {
       /\[thread:topic:55badbba\] \[user thread: "Quick question: how do…"; started from q-12\] $/,
     );
     expect(buildAdapterUserMessageSourcePrefix(leader(), 0, info, undefined, "hi", "topic:66cafe00", "u2")).toMatch(
-      /\[thread:topic:66cafe00\] \[user thread: "Draft collapse bug"; filed under topic "Library and topics"\] $/,
+      /\[thread:topic:66cafe00\] \[user thread: "Draft collapse bug"\] $/,
     );
   });
 

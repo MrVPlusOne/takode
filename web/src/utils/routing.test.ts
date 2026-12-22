@@ -39,7 +39,7 @@ import {
 import { useStore } from "../store.js";
 import { rememberTopicViewMembers } from "./thread-projection.js";
 
-import { rememberThreads } from "./leader-topics.js";
+import { rememberThreads } from "./leader-threads.js";
 describe("parseHash", () => {
   it("returns home for empty string", () => {
     expect(parseHash("")).toEqual({ page: "home" });

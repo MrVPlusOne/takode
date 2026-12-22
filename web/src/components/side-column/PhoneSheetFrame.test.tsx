@@ -2,10 +2,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { PhoneTopicFrame } from "./PhoneTopicFrame.js";
+import { PhoneSheetFrame } from "./PhoneSheetFrame.js";
 
 /**
- * The phone topic page closes when swiped to the right, the side it came from; a mostly vertical
+ * The phone side column closes when swiped to the right, the side it came from; a mostly vertical
  * drag is a scroll, not a dismissal.
  */
 function swipe(target: Element, from: [number, number], to: [number, number]) {
@@ -18,17 +18,17 @@ function swipe(target: Element, from: [number, number], to: [number, number]) {
 function renderFrame() {
   const onClose = vi.fn();
   render(
-    <PhoneTopicFrame open top={120} onClose={onClose} onHidden={() => {}} frameRef={createRef()}>
+    <PhoneSheetFrame open top={120} onClose={onClose} onHidden={() => {}} frameRef={createRef()}>
       <p>Page</p>
-    </PhoneTopicFrame>,
+    </PhoneSheetFrame>,
   );
   return onClose;
 }
 
-describe("PhoneTopicFrame", () => {
+describe("PhoneSheetFrame", () => {
   it("closes the page on a swipe to the right, but not on a vertical scroll", () => {
     const onClose = renderFrame();
-    const frame = screen.getByTestId("topic-side-panel");
+    const frame = screen.getByTestId("side-column-panel");
     swipe(frame, [40, 400], [60, 700]);
     expect(onClose).not.toHaveBeenCalled();
     swipe(frame, [40, 400], [40 + window.innerWidth * 0.5, 410]);

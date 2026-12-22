@@ -3,69 +3,28 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { CliLauncher } from "./cli-launcher.js";
 import type { WsBridge } from "./ws-bridge.js";
-import { listQuests } from "./quest-store.js";
 import { addSessionSaveListener } from "./artifact-library.js";
 import { setTopicService } from "./routes/topics.js";
-import { TopicService, type TopicLeaderInfo, type TopicSessionLike } from "./topic-service.js";
+import { TopicService, type TopicSessionLike } from "./topic-service.js";
 import { TopicStore } from "./topic-store.js";
 import { setTopicViewSource } from "./topic-views.js";
-import { machineFor } from "./remote-host/session-machine.js";
 
 /** How long a burst of thread changes is gathered into one notice to the browsers. */
 const THREAD_NOTICE_DELAY_MS = 300;
 
 /**
- * Starts the Library's topics and the leaders' threads: loads the store beside the artifact library
- * and reads saved sessions of leaders.
+ * Starts the leaders' threads: loads their store beside the artifact library and reads saved
+ * sessions of leaders as they are saved.
  */
 export async function startLibraryTopics(input: {
   serverId: string;
   wsBridge: WsBridge;
   launcher: CliLauncher;
-  sessionName: (sessionId: string) => string | undefined;
 }): Promise<TopicService> {
   const { wsBridge, launcher } = input;
-  const leaderInfo = (sessionId: string): TopicLeaderInfo | undefined => {
-    const info = launcher.getSession(sessionId);
-    if (!info) return undefined;
-    return {
-      sessionId,
-      sessionNum: launcher.getSessionNum(sessionId) ?? null,
-      name: input.sessionName(sessionId) || sessionId.slice(0, 8),
-      space: info.memorySessionSpaceSlug ?? launcher.getMemorySessionSpaceSlug(),
-      isOrchestrator: info.isOrchestrator === true,
-      archived: info.archived === true,
-    };
-  };
-  /** The machine a leader runs on, and how a home-relative path there reads. */
-  const leaderMachine = (leaderId: string) => {
-    const hostId = launcher.getSession(leaderId)?.hostId || undefined;
-    const home = hostId ? launcher.remoteHosts?.links.homeDir(hostId) : homedir();
-    return {
-      machine: machineFor(hostId),
-      expand: (path: string) => (path.startsWith("~/") && home ? `${home}${path.slice(1)}` : path),
-    };
-  };
   const service = new TopicService(new TopicStore(join(homedir(), ".companion", "library", input.serverId)), {
     getSession: (sessionId) => wsBridge.getSession(sessionId) as TopicSessionLike | undefined,
-    getLeaderInfo: leaderInfo,
-    listLeaders: () =>
-      launcher
-        .listSessions()
-        .filter((session) => session.isOrchestrator)
-        .flatMap((session) => leaderInfo(session.sessionId) ?? []),
-    listQuests,
-    leaderOf: (sessionId) => {
-      const info = launcher.getSession(sessionId);
-      if (!info) return undefined;
-      return info.isOrchestrator ? sessionId : info.herdedBy;
-    },
-    broadcastChanged: () => {},
-    // A page's images load from its leader's machine (a remote host's too), so they are checked there.
-    fileModifiedAt: async (leaderId, path) => {
-      const where = leaderMachine(leaderId);
-      return (await where.machine.stat(where.expand(path)))?.mtimeMs ?? null;
-    },
+    isLeader: (sessionId) => launcher.getSession(sessionId)?.isOrchestrator === true,
   });
   await service.store.load();
   // Open Threads menus reload a leader's threads when they change (a join, a rename),

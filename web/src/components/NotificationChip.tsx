@@ -12,7 +12,7 @@ import { THREAD_MONITORING_PROJECTION } from "../../shared/thread-monitoring.js"
 import { getSyncedProjectionValue } from "../store-synced-projections.js";
 import { useSessionAttention, type SessionAttentionPreview } from "../hooks/useSessionAttention.js";
 import { attentionListOrder, type AttentionListOrder } from "../hooks/useOrderedAttention.js";
-import { useAttentionTopicOf, useTrackedNotifyMeEntries } from "../hooks/useNextAttention.js";
+import { useTrackedNotifyMeEntries } from "../hooks/useNextAttention.js";
 import {
   attentionPlaceIndex,
   buildAttentionBacklog,
@@ -237,7 +237,7 @@ export const ATTENTION_NEXT_IN_SESSION_EVENT = "takode:attention-next-in-session
 /**
  * Floating attention chip: a one-tap "next" button for this session. Each tap
  * opens the next item that needs the user here (questions, urgent answers,
- * reminders, unread answers by topic, then Notify Me results), walking the whole
+ * reminders, unread answers by thread, then Notify Me results), walking the whole
  * list and wrapping at the end; the label shows the next item's position.
  * Long-press (phone) or right-click (desktop) opens the session's list, which
  * reads like the top bar's Needs attention list. With nothing to step through
@@ -433,11 +433,6 @@ function SessionAttentionList({
       reminders,
     });
   }, [muted, sessionId, source, tracked, yourMoves]);
-  const listed = useMemo(
-    () => [...queue, ...backlog.muted, ...backlog.tracked, ...backlog.reminders],
-    [backlog, queue],
-  );
-  const topicOf = useAttentionTopicOf(listed);
   const position = useChipListPosition(chip);
   return (
     <AttentionListPanel
@@ -450,7 +445,7 @@ function SessionAttentionList({
       onClose={onClose}
       onNext={onNext}
       onOpen={onOpen}
-      session={{ topicFor: (item) => topicOf(item.sessionId, item.threadKey)?.name, position }}
+      session={{ position }}
       order={order}
     />
   );

@@ -25,7 +25,7 @@ import {
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu.js";
 import { NotifyMeIcon } from "./NotifyMe.js";
 import { ClockIcon, formatSnoozeUntil } from "./RemindLaterChoices.js";
-import { NewThreadIcon, TopicIcon } from "./library/library-icons.js";
+import { NewThreadIcon } from "./library/library-icons.js";
 import { LeaderProfilePortraitImage } from "./LeaderProfilePortraitButton.js";
 import { YourMoveRow } from "./YourMoveRows.js";
 import { assistantRowParts, placeMenuItems, type AssistantRowInfo } from "./AttentionAssistantParts.js";
@@ -137,7 +137,6 @@ export function AttentionItemRow({
   threads,
   isNext = false,
   note,
-  topic,
   assist,
 }: {
   item: NextAttentionItem;
@@ -148,8 +147,6 @@ export function AttentionItemRow({
   isNext?: boolean;
   /** A one-line note on it, such as why it matters now (the assistant's, in a leader's overview). */
   note?: string;
-  /** The Library topic its thread is filed under, named before the thread (a session's own list). */
-  topic?: string | null;
   /** In the assistant order: why it sits here, and Not now. */
   assist?: AssistantRowInfo;
 }) {
@@ -184,7 +181,6 @@ export function AttentionItemRow({
           sessionLabel={sessionLabel}
           sessionTag={sessionTag}
           timestamp={item.timestamp}
-          topic={topic}
           badge={yourMoveBadge}
           extra={parts.extra}
         />
@@ -198,16 +194,14 @@ export function AttentionItemRow({
 }
 
 /**
- * The row's second line: the topic and thread tab (or session) first, then the short session tag
- * and age, which never truncate. Like the breadcrumb, a topic comes before its thread ("Topic ›
- * q-12 Title"); a thread named like its topic (the topic's own conversation) shows the name once.
+ * The row's second line: the thread tab (or session) first, then the short session tag and age,
+ * which never truncate.
  */
 export function AttentionItemPlace({
   place,
   sessionLabel,
   sessionTag,
   timestamp,
-  topic,
   badge,
   extra,
 }: {
@@ -215,7 +209,6 @@ export function AttentionItemPlace({
   sessionLabel?: string;
   sessionTag?: string;
   timestamp: number;
-  topic?: string | null;
   /** Before the line, such as a Your move badge. */
   badge?: ReactNode;
   /** After the age, such as a stated time. */
@@ -223,23 +216,12 @@ export function AttentionItemPlace({
 }) {
   const tail = [place ? sessionTag : null, timestamp > 0 ? formatRelativeTime(timestamp) : null, extra].filter(Boolean);
   const lead = place ? null : sessionLabel;
-  const topicName = topic && place && topic !== place.thread ? topic : null;
   return (
     <span
       className="mt-0.5 flex min-w-0 items-baseline gap-1 text-[10px] text-cc-muted"
       data-testid="attention-item-place"
     >
       {badge}
-      {topicName && (
-        <span
-          className="inline-flex min-w-0 max-w-[45%] shrink-0 items-baseline gap-1"
-          data-testid="attention-item-topic"
-        >
-          <TopicIcon className="h-3 w-3 shrink-0 self-center text-cc-primary" />
-          <span className="truncate font-medium text-cc-fg/70">{topicName}</span>
-          <span aria-hidden="true">›</span>
-        </span>
-      )}
       {place ? (
         <span className="min-w-0 truncate">
           <span className="font-medium text-cc-fg/70">{place.thread}</span>
@@ -291,7 +273,6 @@ export function AttentionItemSections({
   threads,
   nextKey,
   noteFor,
-  topicFor,
   portraitFor,
   assistFor,
 }: {
@@ -303,8 +284,6 @@ export function AttentionItemSections({
   nextKey?: string | null;
   /** A one-line note per item (a place takes its first item's). */
   noteFor?: (item: NextAttentionItem) => string | undefined;
-  /** The topic to name as a small tag on a row's second line (the session list's rows). */
-  topicFor?: (item: NextAttentionItem) => string | null | undefined;
   /** A leader's portrait, for the rows of threads across sessions. */
   portraitFor?: (item: NextAttentionItem) => LeaderProfilePortrait | undefined;
   /** In the assistant order: each place's reason line and Not now. */
@@ -336,7 +315,6 @@ export function AttentionItemSections({
           sessionTag={sessionTagFor?.(first)}
           sessionLabel={sessionLabelFor?.(first)}
           portrait={portraitFor?.(first)}
-          topic={topicFor?.(first)}
           threads={threads}
           isNext={items.some((item) => item.key === nextKey)}
           note={noteFor?.(first)}
@@ -354,7 +332,6 @@ export function AttentionItemSections({
         threads={threads}
         isNext={first.key === nextKey}
         note={noteFor?.(first)}
-        topic={topicFor?.(first)}
         assist={assist}
       />
     );
@@ -409,7 +386,6 @@ function AttentionPlaceRow({
   sessionLabel,
   sessionTag,
   portrait,
-  topic,
   threads,
   isNext,
   note,
@@ -421,8 +397,6 @@ function AttentionPlaceRow({
   sessionTag?: string;
   /** The leader's portrait, in the list across sessions. */
   portrait?: LeaderProfilePortrait;
-  /** Its Library topic, a small tag on the second line (the session list's rows). */
-  topic?: string | null;
   threads?: AttentionThreadTitles;
   isNext: boolean;
   note?: string;
@@ -507,16 +481,6 @@ function AttentionPlaceRow({
             className="mt-0.5 flex min-w-0 items-baseline gap-1 text-[10px] text-cc-muted"
             data-testid="attention-place-summary"
           >
-            {topic && topic !== name && (
-              <span
-                className="inline-flex min-w-0 max-w-[35%] shrink-0 items-baseline gap-1"
-                data-testid="attention-item-topic"
-              >
-                <TopicIcon className="h-3 w-3 shrink-0 self-center text-cc-primary" />
-                <span className="truncate font-medium text-cc-fg/70">{topic}</span>
-                <span aria-hidden="true">·</span>
-              </span>
-            )}
             <span className="shrink-0 text-cc-info">{newThingsText(items)}</span>
             <span className="min-w-0 truncate">· {attentionItemLabel(newest)}</span>
             <span className="shrink-0">{tail}</span>

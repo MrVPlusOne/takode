@@ -12,7 +12,7 @@ import { useComposerOverlayLift } from "./ComposerFeedLayout.js";
 import { formatElapsed, formatTokens } from "./message-feed-utils.js";
 import { getFeedViewportScale } from "./message-feed-viewport-anchor.js";
 import { normalizeThreadKey, threadViewShows } from "../utils/thread-projection.js";
-import { useTopicKeyNamer } from "../utils/leader-topics.js";
+import { useThreadKeyNamer } from "../utils/leader-threads.js";
 import { getRecoverableSessionConnectionPresentation } from "../utils/recoverable-session-connection.js";
 
 const FLOATING_FEED_CHIP_CLASS =
@@ -48,7 +48,7 @@ export function ElapsedTimer({
   const apiRetry = useStore((s) => s.sessions?.get(sessionId)?.claude_api_retry ?? null);
   const backendType = useStore((s) => s.sessions?.get(sessionId)?.backend_type);
   const activeTurnRoute = useStore((s) => s.activeTurnRoutes?.get(sessionId));
-  const topicKeyName = useTopicKeyNamer();
+  const threadKeyName = useThreadKeyNamer();
   const bridgeIsOrchestrator = useStore((s) => s.sessions?.get(sessionId)?.isOrchestrator === true);
   const bridgeClaimedQuestId = useStore((s) => s.sessions?.get(sessionId)?.claimedQuestId ?? null);
   const sdkIsOrchestrator = useStore(
@@ -143,7 +143,7 @@ export function ElapsedTimer({
                 claimedQuestId: bridgeClaimedQuestId ?? sdkClaimedQuestId,
                 reviewedQuestId,
                 threadName: activeTurnRoute?.threadKey
-                  ? topicKeyName(sessionId, activeTurnRoute.threadKey)?.name
+                  ? threadKeyName(sessionId, activeTurnRoute.threadKey)
                   : undefined,
               });
   const retryDetail = networkWait

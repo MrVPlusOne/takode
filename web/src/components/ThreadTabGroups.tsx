@@ -3,7 +3,7 @@
  * In progress and Idle for whether work goes on, so a thread can be in two groups. Every thread is a
  * member: a quest's, and the leader's other threads alike. The status row
  * under the top bar (`ThreadGroupBar`) is the leader's navigation; its Home lists the same threads
- * in one list instead (the Threads list for that leader, `LeaderHomePage`). Topics are tags on a thread, not places.
+ * in one list instead (the Threads list for that leader, `LeaderHomePage`).
  */
 import {
   createContext,
@@ -16,7 +16,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import type { ThreadSummary } from "../../shared/library-topics.js";
+import type { ThreadSummary } from "../../shared/leader-threads.js";
 import { isTopicViewKey } from "../../shared/topic-thread-key.js";
 import { isYourMoveShown, type YourMoveMark } from "../../shared/your-move.js";
 import { threadStatusKey, type LeaderThreadStatus } from "../../shared/thread-status-marker.js";
@@ -162,7 +162,7 @@ export function plainThreadChip(
     blueNudge: unread,
     completed: !!thread.settledAt && !questions && !unread,
     running: writing || isWaitingThreadStatus(thread.status),
-    stateLabel: thread.topic ? `Thread · ${thread.topic.name}` : "Thread",
+    stateLabel: "Thread",
     groupChangedAt: thread.interactionAt ?? thread.activityAt,
     canClose: false,
     updatedAt: thread.activityAt,

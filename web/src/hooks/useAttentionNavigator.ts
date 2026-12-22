@@ -21,7 +21,7 @@ import {
   type Route,
 } from "../utils/routing.js";
 import { MAIN_THREAD_KEY } from "../utils/thread-projection.js";
-import { threadForMessagesOf } from "../utils/leader-topics.js";
+import { threadForMessagesOf } from "../utils/leader-threads.js";
 import { openYourMove } from "../utils/your-move.js";
 
 export interface NextAttentionLanding {

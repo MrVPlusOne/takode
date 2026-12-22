@@ -2,12 +2,11 @@ import { useContext, useEffect } from "react";
 import { leaderMessageThreadKey, leaderResponseOwnerThreadKey } from "../../shared/leader-thread-response-routing.js";
 import { isTopicViewKey } from "../../shared/topic-thread-key.js";
 import type { ChatMessage } from "../types.js";
-import { loadLeaderNamesOnce, useKnownThreadOfKey, useKnownTopicOfKey } from "../utils/leader-topics.js";
-import { openInSide } from "../utils/side-column.js";
+import { loadLeaderNamesOnce, useKnownThreadOfKey } from "../utils/leader-threads.js";
 import { useQuestRecord } from "./QuestSummaryCard.js";
 import { navigateToSessionMessageId } from "../utils/routing.js";
 import { normalizeThreadKey } from "../utils/thread-projection.js";
-import { NewThreadIcon, TopicIcon } from "./library/library-icons.js";
+import { NewThreadIcon } from "./library/library-icons.js";
 import { StartedQuestsContext } from "./QuestForkLinks.js";
 
 /**
@@ -29,13 +28,13 @@ export function MessageTopicLabel({
   currentThreadKey?: string;
 }) {
   const home = useHome(message, currentThreadKey);
-  // A message written in a topic's thread is named by its thread header (`MessageThreadHeader`).
+  // A message written in a thread is named by its thread header (`MessageThreadHeader`).
   if (!sessionId || !home || !currentThreadKey || isTopicViewKey(home)) return null;
   return <TopicLabel sessionId={sessionId} messageId={message.id} questId={home} view={currentThreadKey} />;
 }
 
 /**
- * The quest or topic thread a message belongs to, unless the view on screen is that thread or the
+ * The quest or thread a message belongs to, unless the view on screen is that thread or the
  * message's "Continued in" row names it.
  */
 function useHome(message: Pick<ChatMessage, "id" | "metadata">, currentThreadKey?: string): string | null {
@@ -53,40 +52,29 @@ function useHome(message: Pick<ChatMessage, "id" | "metadata">, currentThreadKey
   return started?.some((quest) => normalizeThreadKey(quest.questId) === thread) ? null : thread;
 }
 
-/** A message written in a topic's own thread, seen elsewhere (in All, or another view). */
+/** A message written in a thread, seen elsewhere (in All, or another view): it opens the thread there. */
 export function TopicThreadLabel({
   sessionId,
   messageId,
   topicKey,
-  view,
 }: {
   sessionId: string;
   messageId: string;
   topicKey: string;
   view: string;
 }) {
-  const topic = useKnownTopicOfKey(sessionId, topicKey);
-  // A thread the user started shares the key form; it reads by its own name and opens itself.
   const thread = useKnownThreadOfKey(sessionId, topicKey);
   useEffect(() => {
-    if (!topic && !thread) loadLeaderNamesOnce(sessionId);
-  }, [sessionId, topic, thread]);
-  if (thread) {
-    return (
-      <TopicLabelButton
-        thread
-        name={thread.name}
-        title={`Written in the thread ${thread.name}: open it at this message`}
-        onClick={() => navigateToSessionMessageId(sessionId, messageId, { threadKey: thread.key })}
-      />
-    );
-  }
-  // Written in a topic's conversation, from before topics became tags: the topic's page opens beside.
+    if (!thread) loadLeaderNamesOnce(sessionId);
+  }, [sessionId, thread]);
+  // A Library topic's old conversation shares the key form; it opens as a conversation like a thread.
+  const name = thread?.name ?? "Earlier thread";
   return (
     <TopicLabelButton
-      name={topic?.name ?? "Topic"}
-      title={topic ? `Written in the topic ${topic.name}: open its page` : "Written in a topic"}
-      onClick={() => topic && openInSide({ kind: "topic", topicId: topic.id, leaderId: sessionId })}
+      thread
+      name={name}
+      title={`Written in the thread ${name}: open it at this message`}
+      onClick={() => navigateToSessionMessageId(sessionId, messageId, { threadKey: thread?.key ?? topicKey })}
     />
   );
 }
@@ -113,7 +101,7 @@ function TopicLabel({
   );
 }
 
-/** The label itself: a small topic (or thread) link at the top left of a message bubble. */
+/** The label itself: a small thread (or quest) link at the top left of a message bubble. */
 export function TopicLabelButton({
   name,
   title,
@@ -139,11 +127,7 @@ export function TopicLabelButton({
         className="inline-flex min-w-0 items-center gap-1 text-[11px] leading-none text-cc-primary hover:underline"
         title={title}
       >
-        {quest ? null : thread ? (
-          <NewThreadIcon className="h-3 w-3 shrink-0" />
-        ) : (
-          <TopicIcon className="h-3 w-3 shrink-0" />
-        )}
+        {quest ? null : thread ? <NewThreadIcon className="h-3 w-3 shrink-0" /> : null}
         <span className="min-w-0 truncate">{name}</span>
       </button>
     </div>

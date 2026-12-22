@@ -13,8 +13,8 @@ vi.mock("../hooks/useGlobalNeedsInputEntries.js", () => ({
 const openAttentionItem = vi.hoisted(() => vi.fn());
 vi.mock("../hooks/useNextAttention.js", () => ({ openAttentionItem }));
 const threads = vi.hoisted(() => ({ list: [] as unknown[] }));
-vi.mock("../utils/leader-topics.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../utils/leader-topics.js")>()),
+vi.mock("../utils/leader-threads.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../utils/leader-threads.js")>()),
   useLeaderThreads: () => threads.list,
 }));
 import { useStore } from "../store.js";

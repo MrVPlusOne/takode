@@ -112,7 +112,6 @@ import {
   postQuestStatusMutation,
 } from "./quest-status-mutation.js";
 import { createQuestServerClient } from "./quest-server-client.js";
-import { fileQuestUnderTopic } from "./quest-topic.js";
 import { COMPANION_MEMORY_SPACE_SLUG_ENV } from "../server/memory-session-space.js";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -813,7 +812,6 @@ async function cmdCreate(): Promise<void> {
     "source-message",
     "own-thread",
     "handoff",
-    "topic",
     "image",
     "images",
     "json",
@@ -897,8 +895,6 @@ async function cmdCreate(): Promise<void> {
       console.log(`Use this exact quest ID for follow-up commands: ${quest.questId}`);
     }
     if (!directCodex) {
-      const topic = option("topic");
-      if (topic) await fileQuestUnderTopic(questServer, quest.questId, topic);
       // A quest that took the request needs no note; any other says what it is (side quest or own).
       const tookRequest =
         handoff && (await handOffWhenOnBoard(sourceMessageCli, quest.questId, handoff.userMessageIds));
@@ -1315,7 +1311,6 @@ async function cmdEdit(): Promise<void> {
     "clear-follow-up-of",
     "source-message",
     "own-thread",
-    "topic",
     "json",
   ]);
   const id = positional(0);
@@ -1357,27 +1352,11 @@ async function cmdEdit(): Promise<void> {
     tags === undefined &&
     sessionSpaceSlug === undefined &&
     relationships === undefined &&
-    Object.keys(sourceMessage).length === 0 &&
-    option("topic") === undefined
+    Object.keys(sourceMessage).length === 0
   ) {
     die(
       "At least one of --title/--title-file, --desc/--desc-file, --tldr/--tldr-file, --tags, --session-space, --follow-up-of, --clear-follow-up-of, --source-message or --own-thread is required",
     );
-  }
-
-  if (
-    option("topic") !== undefined &&
-    Object.keys(sourceMessage).length === 0 &&
-    title === undefined &&
-    description === undefined &&
-    tldr === undefined &&
-    tags === undefined &&
-    sessionSpaceSlug === undefined &&
-    relationships === undefined
-  ) {
-    if (directCodex) die("--topic needs a Takode-managed session");
-    await fileQuestUnderTopic(questServer, id, option("topic")!);
-    return;
   }
 
   try {
@@ -1411,8 +1390,6 @@ async function cmdEdit(): Promise<void> {
     // Recording the source of a finished quest may withdraw its unread completion: say what happened.
     const sourceNote = response?.headers.get(QUEST_SOURCE_NOTE_HEADER);
     if (sourceNote && !jsonOutput) console.log(sourceNote);
-    const topic = option("topic");
-    if (topic && !directCodex) await fileQuestUnderTopic(questServer, quest.questId, topic);
     warnAll(tldrWarningsForWrite("description", description, normalizedTldr));
   } catch (e) {
     die((e as Error).message);

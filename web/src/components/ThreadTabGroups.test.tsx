@@ -5,7 +5,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import type { ThreadSummary } from "../../shared/library-topics.js";
+import type { ThreadSummary } from "../../shared/leader-threads.js";
 import type { SessionNotification } from "../types.js";
 import { ThreadGroupBar, groupThreads, plainThreadChip, readOnScreen } from "./ThreadTabGroups.js";
 import type { PrimaryThreadChip } from "./WorkBoardThreadTabs.js";
@@ -164,11 +164,8 @@ describe("plainThreadChip", () => {
     expect(plainThreadChip(thread, [], true).running).toBe(true);
   });
 
-  it("names its topic as a tag in the list's meta line", () => {
+  it("says Thread in the list's meta line", () => {
     expect(plainThreadChip(thread, []).stateLabel).toBe("Thread");
-    expect(plainThreadChip({ ...thread, topic: { id: "t", name: "Remote access" } }, []).stateLabel).toBe(
-      "Thread · Remote access",
-    );
   });
 });
 

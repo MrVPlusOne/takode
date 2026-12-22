@@ -2,10 +2,8 @@ import { createContext, useContext } from "react";
 import type { StartedQuest } from "../api/started-quests.js";
 import type { ChatMessage } from "../types.js";
 import { isUserBoundaryEntry, type Turn } from "../hooks/use-feed-model.js";
-import { useQuestTopic } from "../utils/leader-topics.js";
 import { navigateToSessionMessageId } from "../utils/routing.js";
 import { normalizeThreadKey } from "../utils/thread-projection.js";
-import { TopicIcon } from "./library/library-icons.js";
 import { continuedQuestOf, StartedQuestsContext } from "./QuestForkLinks.js";
 import { QuestInlineLink } from "./QuestInlineLink.js";
 import { useQuestRecord } from "./QuestSummaryCard.js";
@@ -21,11 +19,11 @@ const STRIP_WRAPPER =
   "sticky top-[calc(0px-var(--feed-top-pad,1rem))] z-30 sm:top-[calc(0px-var(--feed-top-pad,1.5rem))] mt-2 bg-cc-bg pb-1";
 
 /**
- * A leader's Main names the quest each request went to with the topic conversation's design
- * (Jiayi's pick, Oct 29): an inline strip "📖 Topic › q-N title · status" above a request that moved
+ * A leader's Main names the quest each request went to (Jiayi's pick, Oct 29): an inline strip
+ * "q-N title · status" above a request that moved
  * into a quest, sticking to the top while that part of Main is read; a "Main" strip where Main's own
  * conversation resumes, so the pinned strip never names a quest the conversation left. The request
- * itself then carries no topic label or "Continued in" row for that quest.
+ * itself then carries no quest label or "Continued in" row for that quest.
  */
 
 /** Whether the feed draws Main's quest strips: then the strips, not the requests, name their quests. */
@@ -64,9 +62,8 @@ export function mainQuestStrips(
   });
 }
 
-/** The strip: the quest a request went to, with its topic, or "Main" where Main's conversation resumes. */
-export function MainQuestStrip({ sessionId, quest }: { sessionId: string; quest: StartedQuest | null }) {
-  const topic = useQuestTopic(sessionId, quest?.questId ?? "");
+/** The strip: the quest a request went to, or "Main" where Main's conversation resumes. */
+export function MainQuestStrip({ quest }: { sessionId: string; quest: StartedQuest | null }) {
   const record = useQuestRecord(quest?.questId ?? null);
   const status = record ? (record.status === "done" ? "Done" : record.status.replace("_", " ")) : "";
   return (
@@ -81,15 +78,6 @@ export function MainQuestStrip({ sessionId, quest }: { sessionId: string; quest:
           <span className="font-medium text-cc-fg">Main</span>
         ) : (
           <>
-            {topic && (
-              <>
-                <TopicIcon className="h-3.5 w-3.5 shrink-0 text-cc-primary" />
-                <span className="min-w-0 max-w-[35%] shrink truncate text-cc-muted">{topic.name}</span>
-                <span aria-hidden="true" className="shrink-0 text-cc-muted">
-                  ›
-                </span>
-              </>
-            )}
             {/* The quest ID is a real quest link; the rest of the strip continues in the quest. */}
             <span className="shrink-0 font-mono-code">
               <QuestInlineLink questId={quest.questId} surface="chat-feed" />

@@ -26,8 +26,7 @@ import { openYourMove, type YourMoveItem } from "../utils/your-move.js";
 import { YourMoveRow, type YourMoveRowProps } from "./YourMoveRows.js";
 
 /**
- * The feed's Next chip's list, for one session: no session numbers, each row names its topic, placed
- * by the chip. (Across sessions, the attention list is the Threads list, `ThreadsList`.) `inline`
+ * The feed's Next chip's list, for one session: no session numbers, placed by the chip. (Across sessions, the attention list is the Threads list, `ThreadsList`.) `inline`
  * renders in place for the Playground.
  */
 export function AttentionListPanel({
@@ -55,9 +54,8 @@ export function AttentionListPanel({
   onClose: () => void;
   onNext: () => void;
   onOpen: (item: NextAttentionItem) => void;
-  /** The topic each row names, and where the panel goes (beside its chip). */
+  /** Where the panel goes (beside its chip). */
   session: {
-    topicFor: (item: NextAttentionItem) => string | null | undefined;
     position: { className: string; style: CSSProperties };
   };
   /** Thread titles, for the Playground, which has no real quests. */
@@ -80,7 +78,6 @@ export function AttentionListPanel({
   const rowProps: BacklogRowProps = {
     sessionLabelFor: () => undefined,
     sessionTagFor: () => undefined,
-    topicFor: session.topicFor,
     threads,
   };
 
@@ -175,7 +172,6 @@ export function AttentionListPanel({
           nextKey={nextKey}
           sessionLabelFor={rowProps.sessionLabelFor}
           sessionTagFor={rowProps.sessionTagFor}
-          topicFor={rowProps.topicFor}
           threads={rowProps.threads}
         />
         {backlog && (
@@ -253,7 +249,6 @@ function NotNowNextButton({ order }: { order: AttentionListOrder }) {
 interface BacklogRowProps {
   sessionLabelFor: (item: NextAttentionItem) => string | undefined;
   sessionTagFor: (item: NextAttentionItem) => string | undefined;
-  topicFor?: (item: NextAttentionItem) => string | null | undefined;
   threads: AttentionThreadTitles;
 }
 
@@ -303,7 +298,6 @@ function BacklogSection({
                 onOpen={onOpen}
                 sessionLabel={rowProps.sessionLabelFor(item)}
                 sessionTag={rowProps.sessionTagFor(item)}
-                topic={rowProps.topicFor?.(item)}
                 threads={rowProps.threads}
               />
             ))}

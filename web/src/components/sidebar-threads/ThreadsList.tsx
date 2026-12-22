@@ -27,7 +27,7 @@ import { attentionReason, laterChoices, type AttentionReason } from "../Attentio
 import { ContextMenu, type ContextMenuItem } from "../ContextMenu.js";
 import { LeaderProfilePortraitImage } from "../LeaderProfilePortraitButton.js";
 import { NewThreadIcon } from "../library/library-icons.js";
-import { ThreadsByTopic, useLeadersHomeLines } from "../home/HomeExtras.js";
+import { useLeadersHomeLines } from "../home/HomeExtras.js";
 import { StatusCountDots } from "../SessionItem.js";
 import { SideQuestIcon } from "../SideQuestCue.js";
 import { questStage, ThreadHoverCard, useThreadHoverCard } from "./ThreadHoverCard.js";
@@ -65,9 +65,7 @@ export interface HomeListOptions {
    * status row's latest 50, and threads that became a conversation Home doesn't list.
    */
   extraRows: readonly ThreadRow[];
-  /** The list by topic instead of in its order. */
-  byTopic: boolean;
-  /** At the right end of the list's first line: Recent | By topic, and what else Home offers there. */
+  /** At the right end of the list's first line: what Home offers there. */
   headerEnd: ReactNode;
   /** Shown instead of the list while the leader has no threads. */
   empty: ReactNode;
@@ -272,7 +270,7 @@ export function ThreadsList({
     );
   };
   // A Home's first line holds its switch and actions: beside the first lane's name when a lane leads.
-  const headerOnLane = !!home && !home.byTopic && waitingCount > 0 && !!shown[0]?.lane;
+  const headerOnLane = !!home && waitingCount > 0 && !!shown[0]?.lane;
   const header = home && !headerOnLane && <ListHeader end={home.headerEnd} />;
   const homeEmpty = !!home && held.length === 0;
   return (
@@ -308,17 +306,6 @@ export function ThreadsList({
       >
         {homeEmpty ? (
           home.empty
-        ) : home?.byTopic ? (
-          <>
-            {header}
-            <ThreadsByTopic
-              leaderId={home.leaderId}
-              items={held}
-              threadKeyOf={rowThreadKey}
-              isActive={isActiveEntry}
-              renderRow={(entry) => <Fragment key={entry.row.key}>{renderRow(entry)}</Fragment>}
-            />
-          </>
         ) : (
           <>
             {header}
@@ -371,11 +358,6 @@ export function ThreadsList({
   );
 }
 
-/** A row's thread, for By topic. */
-function rowThreadKey(entry: ThreadListEntry<ThreadRow>): string {
-  return entry.row.threadKey;
-}
-
 /**
  * Whether a row belongs above the line that ends what waits: something waits there, or it still holds
  * a lane. The open thread's row keeps its lane after the user reads it (`useOpenRowHeld`), and with
@@ -386,7 +368,7 @@ function inWaitingRun(entry: ThreadListEntry<ThreadRow>): boolean {
 }
 
 /**
- * Whether a row always shows, before "N older" and in each topic before "N more": something waits on
+ * Whether a row always shows, before "N older": something waits on
  * the user there, or work goes on (a question, an unread result or a running quest is never hidden).
  */
 function isActiveEntry(entry: ThreadListEntry<ThreadRow>): boolean {

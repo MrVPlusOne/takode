@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * A leader's Home, where its Main conversation was: its threads (the Threads list for this leader
- * alone, plus its older finished quests and moved threads), links to the leader log and the topics,
+ * alone, plus its older finished quests and moved threads), a link to the leader log,
  * over a message box whose first message starts a new thread with the leader, which then opens in
  * the main view. How the list orders and draws its rows is in `ThreadsList.home.test.tsx`.
  */
@@ -9,8 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 const startThread = vi.hoisted(() => vi.fn());
 const homeLines = vi.hoisted(() => vi.fn());
-vi.mock("../api/topics.js", () => ({
-  topicApi: {
+vi.mock("../api/threads.js", () => ({
+  threadApi: {
     startThread,
     homeLines,
     list: vi.fn(() => new Promise(() => {})),
@@ -41,9 +41,8 @@ import {
   createLeaderThreadTabsProjectionTab,
   createLeaderThreadTabsProjectionValue,
 } from "../test-fixtures/leader-thread-tabs-projection.js";
-import { rememberThreads, resetLeaderTopicsForTest } from "../utils/leader-topics.js";
+import { rememberThreads, resetLeaderThreadsForTest } from "../utils/leader-threads.js";
 import { useSideColumnStore } from "../utils/side-column.js";
-import { useTopicPanel } from "../utils/topic-panel.js";
 import { useHomeLinesCache } from "./home/HomeExtras.js";
 import { LeaderHomePage } from "./LeaderHomePage.js";
 import { SideHome } from "./side-column/SideHome.js";
@@ -79,7 +78,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  resetLeaderTopicsForTest();
+  resetLeaderThreadsForTest();
   cleanup();
   useStore.setState({
     sdkSessions: [],
@@ -94,15 +93,14 @@ afterEach(() => {
 });
 
 describe("LeaderHomePage", () => {
-  it("says so when the leader has no threads yet, and links to the leader log and the topics", () => {
+  it("says so when the leader has no threads yet, and links to the leader log", () => {
     leader("l1");
     render(<LeaderHomePage leaderId="l1" />);
     expect(screen.getByTestId("leader-home-empty").textContent).toBe("No threads yet. Write below to start one.");
     fireEvent.click(screen.getByTestId("leader-home-log"));
     expect(navigateToSessionThread).toHaveBeenCalledWith("l1", "all");
-    // Topics are browsed beside: the side column opens on their list.
-    fireEvent.click(screen.getByTestId("leader-home-topics"));
-    expect(useTopicPanel.getState().open).toBe(true);
+    // Topics are retired: no way to browse them.
+    expect(screen.queryByTestId("leader-home-topics")).toBeNull();
   });
 
   it("keeps its list and links on the element a scenic background gives a sheet", () => {
@@ -129,23 +127,10 @@ describe("LeaderHomePage", () => {
     });
     render(<LeaderHomePage leaderId="l1" />);
     await expect(composer.props!.newThread.start("Is the eval stalled?")).resolves.toBe("topic:bbbb0001");
-    // From Home, so it started from no quest or topic.
+    // From Home, so it started from no quest or thread.
     expect(startThread).toHaveBeenCalledWith("l1", "named: Is the eval stalled?", undefined, "Is the eval stalled?");
     composer.props!.newThread.started("topic:bbbb0001");
     expect(navigateToSessionThread).toHaveBeenCalledWith("l1", "topic:bbbb0001");
-  });
-
-  it("opens in Recent on every visit, By topic one press away", () => {
-    // Jiayi (Dec 20): a topic lookup on one leader's Home left the next leader's Home in By topic,
-    // since the choice was remembered for the whole browser.
-    leader("l1", ["q-4"]);
-    const { unmount } = render(<LeaderHomePage leaderId="l1" />);
-    fireEvent.click(screen.getByTestId("home-view-topic"));
-    expect(screen.getByTestId("idle-by-topic")).toBeTruthy();
-    unmount();
-    render(<LeaderHomePage leaderId="l1" />);
-    expect(screen.getByTestId("home-view-recent").getAttribute("aria-pressed")).toBe("true");
-    expect(screen.queryByTestId("idle-by-topic")).toBeNull();
   });
 
   it("offers Move to side on the list's first line, where the board strip had it", () => {

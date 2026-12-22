@@ -1,6 +1,6 @@
 import type { LeaderThreadTabsProjectionTab } from "../../shared/leader-thread-tabs-projection.js";
 import { attentionKindOf, type AttentionKind } from "../components/AttentionKind.js";
-import { questOf } from "../components/library/topic-questions.js";
+import { questOf } from "./global-needs-input.js";
 import type { NextAttentionItem } from "./next-attention.js";
 import { ALL_THREADS_KEY, MAIN_THREAD_KEY, normalizeThreadKey } from "./thread-projection.js";
 

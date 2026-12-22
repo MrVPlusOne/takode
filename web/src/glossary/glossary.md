@@ -18,7 +18,6 @@ In Claude Code or the Codex app you talk to one agent and watch it work. In Tako
 - **Thread**: one conversation with a leader about one subject, addressed as t-1, t-2 and so on. Threads never need closing.
 - **Quest thread**: a thread whose request became a quest, so the conversation and the work stay together. Usually one quest per thread.
 - **Side quest**: a quick quest a leader files to help answer something you asked in a thread. Its result comes back as an answer in that thread, which waits for it, so you need not open the side quest; writing in the side quest's own thread makes it an ordinary quest.
-- **Topic**: a broad area of work that quests were filed under. Topic pages in the Library show what was last written about each area; they are no longer kept up to date.
 - **Answer and commentary**: answers are what the leader writes for you and make a thread unread. Commentary is its working notes, folded into the turn's activity once the leader moves on.
 - **Question card**: how a session asks you to decide something, with suggested replies to tap. Its explanation is the message just above it.
 
@@ -64,8 +63,8 @@ In Claude Code or the Codex app you talk to one agent and watch it work. In Tako
 ## Places on screen
 
 - **Sessions panel**: the sidebar. Sessions lists leaders (with their workers) and other sessions by when you used them, and Threads lists every leader's threads, what waits on you first. The counts button beside New opens the Session Spaces menu, where Edit adds, renames, reorders and deletes spaces.
-- **Side column**: on wide screens, a temporary workspace beside the conversation. Dock a thread you are waiting on, keep working, and its answer or question appears right there. Its tabs show one kind at a time: Chats, Quests and Pages for what you put there, and Topic for the topic page. In each tab one item is open at a time and fills the column; opening another folds it.
-- **Library**: reports, slide decks, figures, drafts and topic pages that leaders and workers made.
+- **Side column**: on wide screens, a temporary workspace beside the conversation. Dock a thread you are waiting on, keep working, and its answer or question appears right there. Its tabs show one kind at a time: Chats, Quests and Pages. In each tab one item is open at a time and fills the column; opening another folds it.
+- **Library**: reports, slide decks, figures and drafts that leaders and workers made.
 - **Section link**: a link in an answer to one section of a report. Hovering or tapping it shows that section where you are reading; clicking it, or Open in report, opens the report there.
 - **Universal Search**: finds threads by name, sessions, quests and messages, including everything you wrote.
 - **Message box**: where you type to a session; threads in the side column, comments and answers to questions use the same box. It shows basic Markdown and quest and session links as you type, while sending exactly the text you typed. Cmd/Ctrl+click a link to open it. Settings > Appearance > Message Box switches it to plain text.
@@ -83,8 +82,8 @@ In Claude Code or the Codex app you talk to one agent and watch it work. In Tako
 
 - **Ask for something new**: type it on a leader's Home. A thread starts, gets a name, and becomes a quest's thread if the leader files one.
 - **See what needs you**: the top of the Threads view (or the bell beside ≡) for every leader, or a leader's Needs you group for that leader.
-- **Catch up on a leader**: read the news lines on its Home, or switch Home to By topic.
+- **Catch up on a leader**: read the news lines on its Home.
 - **Wait without stopping**: move the thread you are waiting on into the side column, keep working, and close it once unblocked; Unread brings it back when it finishes.
 - **Listen on the go**: turn on Voiceback, the headphones button in the message box, and each new answer or question in the session on screen is read aloud as it arrives, one after another; answers are marked read. It stays on in every session, even after a reload, until you turn it off, and the screen stays on meanwhile.
 - **Steer a quest**: reply in its thread and the leader passes it on to the worker, or open the worker session and talk to it directly.
-- **Find something from last week**: the sessions panel's Threads view, a topic page's finished quests, or Universal Search, or just ask a leader to search for you.
+- **Find something from last week**: the sessions panel's Threads view or Universal Search, or just ask a leader to search for you.

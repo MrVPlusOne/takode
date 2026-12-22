@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useStore } from "../../store.js";
-import { topicApi } from "../../api/topics.js";
-import { rememberThreads } from "../../utils/leader-topics.js";
+import { threadApi } from "../../api/threads.js";
+import { rememberThreads } from "../../utils/leader-threads.js";
 import { newSideChatDraftKey, replaceSideItem, type SideItem } from "../../utils/side-column.js";
 import { ComposerFeedLayout } from "../ComposerFeedLayout.js";
 import { Composer } from "../Composer.js";
@@ -29,7 +29,7 @@ export function NewSideChat({ item }: { item: Extract<SideItem, { kind: "new-cha
   const newThread = useMemo(
     () => ({
       start: async (text: string) => {
-        const { thread } = await topicApi.startThread(
+        const { thread } = await threadApi.startThread(
           leaderId,
           threadNameFromMessage(text),
           origin ?? undefined,

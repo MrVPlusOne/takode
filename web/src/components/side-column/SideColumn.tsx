@@ -5,7 +5,6 @@ import { useRememberedFolds } from "../../utils/remembered-folds.js";
 import { useStore } from "../../store.js";
 import {
   closeSideItem,
-  HOME_ITEM,
   notePaneClick,
   isChatItem,
   isConversationItem,
@@ -24,8 +23,8 @@ import {
   isOtherColumnClick,
   useOtherColumnClickLabel,
 } from "../../utils/side-column.js";
-import { setTopicPanelOpen, setTopicSheetOpen } from "../../utils/topic-panel.js";
-import { loadLeaderNamesOnce, useKnownThreadOfKey, useThreadDestinations } from "../../utils/leader-topics.js";
+import { setSideColumnOpen, setSideSheetOpen } from "../../utils/side-column-open.js";
+import { loadLeaderNamesOnce, useKnownThreadOfKey, useThreadDestinations } from "../../utils/leader-threads.js";
 import { useReadyThreadDestination } from "../../utils/ready-thread-destination.js";
 import { navigateToSession, navigateToSessionThread, openQuestOverlayRouteAware } from "../../utils/routing.js";
 import { resolveNotificationOwnerThreadKey } from "../../utils/notification-thread.js";
@@ -33,9 +32,7 @@ import { MAIN_THREAD_KEY, normalizeThreadKey } from "../../utils/thread-projecti
 import { isLeaderThreadRunning } from "../../utils/leader-thread-tabs-resolver.js";
 import { isTopicViewKey } from "../../../shared/topic-thread-key.js";
 import { noteThreadMerged } from "../../utils/thread-viewport.js";
-import { useKnownTopicBrief } from "../../utils/leader-topics.js";
-import { CollapseIcon, GalleryIcon, NewThreadIcon, TopicIcon } from "../library/library-icons.js";
-import { TopicSidePanel } from "../library/TopicSidePanel.js";
+import { CollapseIcon, GalleryIcon, NewThreadIcon } from "../library/library-icons.js";
 import { ThreadOriginName } from "./thread-names.js";
 import { useQuestRecord } from "../QuestSummaryCard.js";
 import { getQuestLeaderSessionId } from "../../utils/quest-helpers.js";
@@ -76,10 +73,9 @@ const KEPT_MOUNTED = 3;
 
 /**
  * The side column (Logseq's right sidebar): what the user put beside the conversation, each item
- * with its own leader, and the main view's leader's topics. One tab fills it at a time (Jiayi's
- * choice, Nov 14): Chats (threads, other conversations), Quests (quest pages) and Pages (artifacts,
- * Homes, pinned topic pages), each newest first and shown while it holds something, then Topic (the
- * topic page of the thread on screen, else the list). A tab lists its items as rows, and the one
+ * with its own leader. One tab fills it at a time (Jiayi's choice, Nov 14): Chats (threads, other
+ * conversations), Quests (quest pages) and Pages (artifacts, Homes), each newest first and shown
+ * while it holds something. A tab lists its items as rows, and the one
  * open item fills what the rows leave, scrolling on its own: the column itself never scrolls. It
  * used to, with its open chat scrolling inside it, and a scrolled column hid the chat's top. One
  * column for the whole app: what is in it stays when the main view switches leader or session
@@ -90,9 +86,9 @@ export function SideColumn({
   threadKey,
   variant,
 }: {
-  /** The main view's leader, whose topics the column shows; none for a session without a leader. */
+  /** The main view's leader, whom New thread and Artifacts are for; none for a session without a leader. */
   leaderId: string | null;
-  /** The thread on screen in the main view: the topic page follows it. */
+  /** The thread on screen in the main view: a new thread started from the column is about it. */
   threadKey: string;
   variant: "docked" | "sheet";
 }) {
@@ -100,15 +96,12 @@ export function SideColumn({
   const folds = useRememberedFolds();
   useSidePaneBackForward(variant === "docked");
   const groups = SIDE_GROUPS.map((group) => ({ group, items: items.filter((item) => sideItemGroup(item) === group) }));
-  const tabs: SideTab[] = [
-    ...groups.filter((entry) => entry.items.length > 0).map((entry) => entry.group),
-    ...(leaderId ? (["topic"] as const) : []),
-  ];
-  const tab = chosenTab && tabs.includes(chosenTab) ? chosenTab : (tabs[0] ?? "topic");
+  const tabs: SideTab[] = groups.filter((entry) => entry.items.length > 0).map((entry) => entry.group);
+  const tab = chosenTab && tabs.includes(chosenTab) ? chosenTab : tabs[0];
   const tabOfId = new Map<string, SideTab>(items.map((item) => [item.id, sideItemGroup(item)]));
-  const isOpen = (id: string) => id === HOME_ITEM || !folds.isFolded(sideFoldId(id));
+  const isOpen = (id: string) => !folds.isFolded(sideFoldId(id));
   // On screen: open, in the tab on screen.
-  const isShown = (id: string) => isOpen(id) && (tabOfId.get(id) ?? "topic") === tab;
+  const isShown = (id: string) => isOpen(id) && tabOfId.get(id) === tab;
   // Opening an item folds the others of its tab (`unfoldSideItem`).
   const toggle = (id: string) => (isOpen(id) ? folds.toggle(sideFoldId(id)) : unfoldSideItem(id));
   // Opening a conversation beside the main view focuses it, as opening a window does.
@@ -123,14 +116,14 @@ export function SideColumn({
   // instant and keeps its place), and so do the last few folded pages. A folded conversation
   // unmounts: its feed and live messages are what folding saves, and it reopens where it was left.
   const conversationIds = new Set(items.filter(isConversationItem).map((item) => item.id));
-  const openIds = [...items.map((item) => item.id).filter(isOpen), ...(leaderId ? [HOME_ITEM] : [])];
+  const openIds = items.map((item) => item.id).filter(isOpen);
   const keptRef = useRef<string[]>([]);
   keptRef.current = [
     ...openIds,
     ...keptRef.current.filter((id) => !openIds.includes(id) && !conversationIds.has(id) && tabOfId.has(id)),
   ].slice(0, openIds.length + KEPT_MOUNTED);
   const kept = keptRef.current;
-  const close = () => (variant === "sheet" ? setTopicSheetOpen(false) : setTopicPanelOpen(false));
+  const close = () => (variant === "sheet" ? setSideSheetOpen(false) : setSideColumnOpen(false));
   useEffect(() => {
     if (leaderId) loadLeaderNamesOnce(leaderId);
   }, [leaderId]);
@@ -169,16 +162,13 @@ export function SideColumn({
     };
   }, []);
 
-  /**
-   * One item of a tab: its row (none for the topic page, which is its tab's only content), then,
-   * while open, its body filling what the tab's rows leave.
-   */
-  const itemSection = (entry: SideItem | null) => {
-    const id = entry?.id ?? HOME_ITEM;
+  /** One item of a tab: its row, then, while open, its body filling what the tab's rows leave. */
+  const itemSection = (entry: SideItem) => {
+    const id = entry.id;
     const open = isOpen(id);
-    const conversation = !!entry && isChatItem(entry);
-    // A page (a quest's details, an artifact, a Home, a pinned topic page) gets a page's quiet bar.
-    const row = !entry ? null : conversation ? (
+    const conversation = isChatItem(entry);
+    // A page (a quest's details, an artifact, a Home) gets a page's quiet bar.
+    const row = conversation ? (
       <SideItemRow mainLeaderId={leaderId} item={entry} open={open} onOpen={() => toggle(id)} />
     ) : (
       <PageItemRow item={entry} open={open} onOpen={() => toggle(id)} />
@@ -186,19 +176,17 @@ export function SideColumn({
     // On a phone the sheet is the single view on screen, always focused: its panes use the main
     // view's id. On a desktop each pane is a chat of its own, a page too, so a chat that a link in it
     // turned into a page keeps the focus its Back and Forward act on. A Home is a switcher for the
-    // main view, and the topic page opens what is clicked in it elsewhere: neither takes focus.
-    const chatId = !entry || entry.kind === "home" ? undefined : variant === "sheet" ? MAIN_CHAT : sideChatId(id);
+    // main view: it takes no focus.
+    const chatId = entry.kind === "home" ? undefined : variant === "sheet" ? MAIN_CHAT : sideChatId(id);
     const content = (
       <>
-        {row && (
-          <div className="shrink-0">
-            {/* The focused chat's mark, in the header row so it stays in view while the pane scrolls. */}
-            <span className="hidden group-data-[chat-focused=true]/chat:block">
-              <ChatFocusMark />
-            </span>
-            {row}
-          </div>
-        )}
+        <div className="shrink-0">
+          {/* The focused chat's mark, in the header row so it stays in view while the pane scrolls. */}
+          <span className="hidden group-data-[chat-focused=true]/chat:block">
+            <ChatFocusMark />
+          </span>
+          {row}
+        </div>
         {kept.includes(id) && (
           <Activity mode={open ? "visible" : "hidden"}>
             {/* A link clicked here opens in this pane; the open-in-side click opens it in the main view. */}
@@ -207,9 +195,9 @@ export function SideColumn({
               data-testid="side-item-body"
               data-item={id}
               // A Home is a switcher for the main view: what is clicked there opens there, not in its pane.
-              onClickCapture={(event) => entry?.kind !== "home" && notePaneClick(entry?.id ?? null, event)}
+              onClickCapture={(event) => entry.kind !== "home" && notePaneClick(entry.id, event)}
             >
-              <SideItemBody mainLeaderId={leaderId} threadKey={threadKey} item={entry} variant={variant} />
+              <SideItemBody item={entry} />
             </div>
           </Activity>
         )}
@@ -234,7 +222,6 @@ export function SideColumn({
     ...groups
       .filter((entry) => entry.items.length > 0)
       .map(({ group, items: groupItems }) => ({ tab: group as SideTab, content: groupItems.map(itemSection) })),
-    ...(leaderId ? [{ tab: "topic" as const, content: itemSection(null) }] : []),
   ];
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="side-column">
@@ -290,6 +277,12 @@ export function SideColumn({
           chats={chats.items}
           counts={Object.fromEntries(groups.map((entry) => [entry.group, entry.items.length]))}
         />
+      )}
+      {panes.length === 0 && (
+        <p className="px-4 py-6 text-[13px] text-cc-muted" data-testid="side-column-empty">
+          Put a thread, quest or artifact here to keep it beside the conversation: use the side-column button on it, or
+          start a new thread.
+        </p>
       )}
       {panes.map((pane) => (
         <Activity key={pane.tab} mode={pane.tab === tab ? "visible" : "hidden"}>
@@ -396,7 +389,7 @@ function SideChatFocus({
   );
 }
 
-/** A chat's title row in the stack (or the Topics section's): its status, its name, and its actions. */
+/** A chat's title row in the stack: its status, its name, and its actions. */
 function SideItemRow({
   mainLeaderId,
   item,
@@ -404,15 +397,14 @@ function SideItemRow({
   onOpen,
 }: {
   mainLeaderId: string | null;
-  item: SideItem | null;
+  item: SideItem;
   open: boolean;
   onOpen: () => void;
 }) {
-  // A conversation reads as its leader's: its names, unread answers and portrait; the Topics section
-  // as the main view's leader's.
-  const owner = (item ? sideItemLeader(item) : null) ?? mainLeaderId ?? "";
+  // A conversation reads as its leader's: its names, unread answers and portrait.
+  const owner = sideItemLeader(item) ?? mainLeaderId ?? "";
   // The thread whose status the row shows: its conversation's.
-  const statusKey = item?.kind === "conversation" ? item.threadKey : null;
+  const statusKey = item.kind === "conversation" ? item.threadKey : null;
   const unreadIn = useOpenIn(owner, statusKey, "review");
   const questionsIn = useOpenIn(owner, statusKey, "needs-input");
   const unread = unreadIn.count;
@@ -425,10 +417,10 @@ function SideItemRow({
   // conversation now: the pane turns into it in place, once its messages are here to show.
   const becameQuest = useReadyThreadDestination(
     owner,
-    useThreadDestinations(owner).get(item?.kind === "conversation" ? item.threadKey.toLowerCase() : ""),
+    useThreadDestinations(owner).get(item.kind === "conversation" ? item.threadKey.toLowerCase() : ""),
   );
   useEffect(() => {
-    if (!item || !becameQuest) return;
+    if (!becameQuest) return;
     // The pane keeps its place in the conversation the thread merged into.
     if (item.kind === "conversation") noteThreadMerged(owner, item.threadKey, becameQuest);
     replaceSideItem(item.id, { kind: "conversation", threadKey: becameQuest, leaderId: owner });
@@ -466,7 +458,7 @@ function SideItemRow({
         >
           <SideItemIcon leaderId={owner} item={item} group={group} />
           {/* Whose conversation it is (Jiayi, Nov 1): the leader's portrait, as Threads view rows show. */}
-          {(item?.kind === "conversation" || item?.kind === "new-chat") && <LeaderIcon leaderId={owner} />}
+          {(item.kind === "conversation" || item.kind === "new-chat") && <LeaderIcon leaderId={owner} />}
           <span className={`min-w-0 truncate ${open ? "text-cc-fg" : "text-cc-fg/80"}`}>
             <SideItemTitle leaderId={owner} item={item} />
           </span>
@@ -503,7 +495,7 @@ function SideItemRow({
 }
 
 /**
- * A page's bar in the stack (a quest's details, an artifact, a Home, a pinned topic page): quieter
+ * A page's bar in the stack (a quest's details, an artifact, a Home): quieter
  * and slimmer than a chat's title row, with no status or portrait, since the page under it carries
  * its own title and status (Jiayi, Nov 6: pages were framed like chats). Open, it names only the
  * kind of page (a quest by its number); folded, it adds the page's name. Like a chat's row, it folds
@@ -565,8 +557,6 @@ function PageName({ item, full }: { item: SideItem; full: boolean }) {
       );
     case "artifact":
       return full ? <span className="text-cc-fg/80">{item.title ?? "Artifact"}</span> : <>Artifact</>;
-    case "topic":
-      return full ? <PinnedTopicName leaderId={item.leaderId} topicId={item.topicId} /> : <>Topic</>;
     case "home":
       return <HomeTitle leaderId={item.leaderId} />;
     default:
@@ -579,15 +569,9 @@ function QuestTitle({ questId }: { questId: string }) {
   return <>{useQuestRecord(questId)?.title ?? ""}</>;
 }
 
-function PinnedTopicName({ leaderId, topicId }: { leaderId: string; topicId: string }) {
-  const topic = useKnownTopicBrief(leaderId, topicId);
-  return <span className="text-cc-fg/80">{topic?.name ?? "Topic"}</span>;
-}
-
 function PageIcon({ item }: { item: SideItem }) {
   const className = "h-3.5 w-3.5 shrink-0";
   if (item.kind === "artifact") return <LibraryIcon className={className} />;
-  if (item.kind === "topic") return <TopicIcon className={className} />;
   if (item.kind === "home") return <HomeIcon className={className} />;
   return <QuestPageIcon className={className} />;
 }
@@ -624,7 +608,7 @@ function LeaderIcon({ leaderId }: { leaderId: string }) {
 /**
  * Where an item moves out of the column, and how: a conversation to the main view, an artifact to
  * the Library; it then leaves the column, unless `go` is asked to keep it (the other-column click,
- * Shift by default), so the same chat can be read at two places at once. None for items that stay (new chats, topics).
+ * Shift by default), so the same chat can be read at two places at once. None for items that stay (new chats).
  */
 function sideItemMoveOut(item: SideItem): { label: string; go: (keepHere: boolean) => void } | null {
   const moveOut =
@@ -692,33 +676,8 @@ function ItemActions({ item }: { item: SideItem | null }) {
   );
 }
 
-function SideItemBody({
-  mainLeaderId,
-  threadKey,
-  item,
-  variant,
-}: {
-  mainLeaderId: string | null;
-  threadKey: string;
-  item: SideItem | null;
-  variant: "docked" | "sheet";
-}): ReactNode {
-  if (!item)
-    return mainLeaderId ? (
-      <TopicSidePanel leaderId={mainLeaderId} threadKey={threadKey} variant={variant} inColumn />
-    ) : null;
+function SideItemBody({ item }: { item: SideItem }): ReactNode {
   switch (item.kind) {
-    case "topic":
-      return (
-        <TopicSidePanel
-          leaderId={item.leaderId}
-          // Another leader's topic page doesn't follow the main view's thread.
-          threadKey={item.leaderId === mainLeaderId ? threadKey : "main"}
-          variant={variant}
-          inColumn
-          pinnedTopicId={item.topicId}
-        />
-      );
     case "conversation":
       return <SideConversation leaderId={item.leaderId} threadKey={item.threadKey} />;
     case "new-chat":
@@ -738,9 +697,8 @@ function SideItemBody({
   }
 }
 
-/** A chat's title, or the Topics section's name (the page under it names its topic). */
-function SideItemTitle({ leaderId, item }: { leaderId: string; item: SideItem | null }) {
-  if (!item) return <>Topics</>;
+/** A chat's title. */
+function SideItemTitle({ leaderId, item }: { leaderId: string; item: SideItem }) {
   switch (item.kind) {
     case "conversation":
       return <SideConversationTitle leaderId={leaderId} threadKey={item.threadKey} />;
@@ -835,23 +793,10 @@ function SideSessionTitle({ sessionId }: { sessionId: string }) {
   );
 }
 
-function SideItemIcon({
-  leaderId,
-  item,
-  group = "idle",
-}: {
-  leaderId: string;
-  item: SideItem | null;
-  group?: ThreadGroupId;
-}) {
-  const key = item?.kind === "conversation" ? item.threadKey.toLowerCase() : "";
-  const thread = useKnownThreadOfKey(leaderId, isTopicViewKey(key) ? key : "");
+function SideItemIcon({ leaderId, item, group = "idle" }: { leaderId: string; item: SideItem; group?: ThreadGroupId }) {
   const className = "h-3.5 w-3.5 shrink-0";
-  // The Topics section (pages have `PageIcon`).
-  if (!item || !isChatItem(item)) return <TopicIcon className={`${className} text-cc-primary`} />;
   if (item.kind === "session") return <SessionIcon className={`${className} text-cc-muted`} />;
   if (item.kind === "new-chat") return <NewThreadIcon className={`${className} text-cc-primary`} />;
-  if (isTopicViewKey(key) && !thread) return <TopicIcon className={`${className} text-cc-primary`} />;
   // A quest's conversation or a thread: its status group's dot, the same rule and colors as the
   // status row's. An idle thread is grey like an idle quest, not the thread icon, which said nothing
   // of its state (Jiayi, Nov 10). A quest's lifecycle (done, Memory) is not a status here; a
