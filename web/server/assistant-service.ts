@@ -907,6 +907,11 @@ export class AssistantService {
     this.failing = { count, retryAt: this.now() + wait, ...(resend ? { resend } : {}), told: !!previous?.told || tell };
     // One leader, the one the user worked with last: every leader telling the user the same outage is noise.
     const leader = tell ? this.mostRecentLeader() : undefined;
+    if (tell) {
+      // Nudges taken before it started failing would wait behind it: they go to their leaders.
+      for (const [leaderId, items] of this.stalledItems) this.deps.stalledToLeader(leaderId, items);
+      this.stalledItems.clear();
+    }
     if (leader) {
       const notice = assistantTroubleNotice(
         assistantNum,
@@ -942,8 +947,9 @@ export class AssistantService {
     const existing = this.store.sessionId();
     const { backend, chosen } = this.deps.assistantBackend();
     if (existing && this.deps.isAlive(existing)) {
-      // Leaders coming and going don't replace a working assistant; a backend named in Settings does.
-      if (!chosen || this.deps.backendOf(existing) === backend) return existing;
+      // Leaders coming and going don't replace a working assistant; a backend named in Settings, or
+      // the leaders' backend while this one keeps failing, does.
+      if ((!chosen && !this.failing) || this.deps.backendOf(existing) === backend) return existing;
       await this.deps
         .archive(existing)
         .catch((error) => console.warn(`[assistant] Could not archive the replaced assistant ${existing}:`, error));

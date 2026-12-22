@@ -49,6 +49,7 @@ export async function startAssistant(input: {
   };
   const store = new AssistantStore(join(homedir(), ".companion", "library", input.serverId));
   await store.load(() => (topics.store.loaded ? topics.store.scribeCarryOver() : {}));
+  store.resendInstructions();
   await store.flush();
   const service = new AssistantService(store, topics.store, {
     getSession: (sessionId) => wsBridge.getSession(sessionId) as AssistantSessionLike | undefined,

@@ -434,12 +434,17 @@ describe("assistant service", () => {
     expect(injected.at(-1)).toEqual({ sessionId: "assistant-2", text: expect.stringContaining("Second.") });
     await service.turnEnded("assistant-2");
 
-    // With no backend named in Settings, leaders coming and going don't replace a working assistant.
+    // With no backend named in Settings, leaders coming and going don't replace a working assistant,
+    // but one that keeps failing moves to the leaders' backend.
     setBackend("claude", false);
     service.resultArrived({ leaderId: "leader", threadKey: "q-3", kind: "answer", text: "Third." });
     await vi.advanceTimersByTimeAsync(30_000);
     expect(created).toEqual(["assistant-1", "assistant-2"]);
     expect(injected.at(-1)).toEqual({ sessionId: "assistant-2", text: expect.stringContaining("Third.") });
+    await service.turnEnded("assistant-2", { unfinished: true });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(created).toEqual(["assistant-1", "assistant-2", "assistant-3"]);
+    expect(backends.get("assistant-3")).toBe("claude");
   });
 
   it("passes items stalled on the user to their leader's part of the next message, and none while paused", async () => {
@@ -507,6 +512,24 @@ describe("assistant service", () => {
     await service.turnEnded("assistant-1", { unfinished: true });
     expect(stalledToLeader).toEqual([{ leaderId: "leader", threads: ["q-2"] }]);
     expect(store.isPaused()).toBe(false);
+  });
+
+  it("hands queued stalled items to their leaders once the assistant can't start three times", async () => {
+    // Taken before the first failure, with no message yet to give up: the failure notice frees them.
+    const { service, stalledToLeader, startFailure } = await setup();
+    startFailure.error = new Error("Not logged in");
+    const item = {
+      thread: "q-4",
+      title: "Pick one",
+      kind: "question" as const,
+      waited: "1d",
+      onlineWaited: "3h",
+      notNowCount: 0,
+    };
+    expect(service.stalledOnUser("other", [item])).toBe(true);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    expect(stalledToLeader).toEqual([{ leaderId: "other", threads: ["q-4"] }]);
   });
 
   it("waits while paused and catches up when resumed", async () => {

@@ -138,9 +138,7 @@ export class AssistantStore {
     const state = this.s();
     if (state.sessionId === sessionId) return;
     state.sessionId = sessionId;
-    state.instructionsSentAt = undefined;
-    for (const record of Object.values(state.leaders)) record.instructionsSentAt = undefined;
-    this.dirty = true;
+    this.resendInstructions();
   }
 
   isPaused(): boolean {
@@ -159,6 +157,17 @@ export class AssistantStore {
   setInstructions(text: string): void {
     const clean = text.trim().slice(0, INSTRUCTIONS_MAX);
     this.s().instructions = clean ? { text: clean, updatedAt: this.now() } : undefined;
+    this.dirty = true;
+  }
+
+  /**
+   * The user's instructions, general and per leader, go again with the next message: at each server
+   * start, since what a failing assistant set aside is not kept across a restart.
+   */
+  resendInstructions(): void {
+    const state = this.s();
+    state.instructionsSentAt = undefined;
+    for (const record of Object.values(state.leaders)) record.instructionsSentAt = undefined;
     this.dirty = true;
   }
 
