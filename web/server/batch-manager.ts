@@ -378,6 +378,7 @@ export class BatchManager {
           );
           return {
             taskId: `batch:${batch.id}`,
+            ...(batch.council ? { council: true as const } : {}),
             description: batch.council
               ? `AI council "${batch.council.title}": ${councilProgressText({ ...batch.council, members: Object.values(batch.council.members) })}`
               : `batch ${batch.name}: ${formatBatchProgress(batchProgress(batch))}`,

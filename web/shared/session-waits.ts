@@ -12,7 +12,13 @@ export type SessionWait =
   /** The user's answer on a quest held in User Checkpoint. */
   | { kind: "answer"; questId: string }
   /** A background job of the agent's, or a `takode exec` command it is running. */
-  | { kind: "job"; description: string; startedAt: number }
+  | {
+      kind: "job";
+      description: string;
+      startedAt: number;
+      /** It is an AI council, which has its own card in the thread it was asked in. */
+      council?: true;
+    }
   /** An active landing-queue run of the session's change. */
   | { kind: "landing" }
   /** A place in a resource-lease queue. */
@@ -95,7 +101,9 @@ function isSessionWait(value: unknown): value is SessionWait {
   const keys = Object.keys(wait).length;
   if (wait.kind === "answer") return keys === 2 && isBoundedText(wait.questId);
   if (wait.kind === "job") {
-    return keys === 3 && isBoundedText(wait.description) && isNonNegativeNumber(wait.startedAt);
+    return (
+      keys === (wait.council === true ? 4 : 3) && isBoundedText(wait.description) && isNonNegativeNumber(wait.startedAt)
+    );
   }
   if (wait.kind === "landing") return keys === 1;
   if (wait.kind === "queue") {

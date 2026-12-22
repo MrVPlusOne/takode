@@ -88,6 +88,49 @@ describe("WaitingChip", () => {
     expect(screen.queryByText("Check the build status")).toBeNull();
   });
 
+  it("shows a leader's thread only its own timers, and Main those of no thread", () => {
+    // A council or timer of one thread used to show in every thread of its leader.
+    resetStore({
+      sessionTimers: new Map([
+        [
+          "s1",
+          [
+            makeTimer({ id: "t1", title: "Quest timer", threadKey: "q-7" }),
+            makeTimer({ id: "t2", title: "Unassociated timer" }),
+            makeTimer({ id: "t3", title: "Main timer", threadKey: "main" }),
+          ],
+        ],
+      ]),
+      sdkSessions: [{ sessionId: "s1", waits: [{ kind: "queue", resource: "dev-server", position: 1 }] }],
+    });
+    const listed = (leaderThreadKey?: string) => {
+      const view = render(<WaitingPopover sessionId="s1" leaderThreadKey={leaderThreadKey} onClose={() => {}} />);
+      const rows = screen.queryAllByTestId("waiting-row").map((row) => row.querySelector("p")!.textContent);
+      view.unmount();
+      return rows.sort();
+    };
+    expect(listed("q-7")).toEqual(["Quest timer"]);
+    expect(listed("main")).toEqual(["Main timer", "Unassociated timer", "dev-server"]);
+    expect(listed()).toHaveLength(4);
+    const { container } = render(<WaitingChip sessionId="s1" leaderThreadKey="q-8" />);
+    expect(container.innerHTML).toBe("");
+  });
+
+  it("never shows an AI council, which has its own card", () => {
+    const council: SessionWait = { kind: "job", description: 'AI council "Next"', startedAt: 0, council: true };
+    resetStore({ sdkSessions: [{ sessionId: "s1", waits: [council] }] });
+    const { container, rerender } = render(<WaitingChip sessionId="s1" />);
+    expect(container.innerHTML).toBe("");
+    rerender(<WaitingChip sessionId="s1" leaderThreadKey="main" />);
+    expect(container.innerHTML).toBe("");
+    resetStore({
+      sdkSessions: [{ sessionId: "s1", waits: [council, { kind: "job", description: "Build", startedAt: 0 }] }],
+    });
+    rerender(<WaitingChip sessionId="s1" leaderThreadKey="main" />);
+    expect(screen.getByText("Build")).toBeInTheDocument();
+    expect(screen.queryByText(/\+/)).toBeNull();
+  });
+
   it("shows the soonest timer plus a count of the others", () => {
     resetStore({
       sessionTimers: new Map([

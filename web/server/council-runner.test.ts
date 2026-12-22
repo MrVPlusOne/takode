@@ -814,6 +814,8 @@ describe("a council around its rounds", () => {
     const council = await call(["claude", "codex"]);
     expect(manager.list({ includeClosed: true })).toEqual([]);
     await expect(manager.cancel(council.id, "all", asker)).rejects.toThrow(/takode council/);
+    // Marked, so the chip above the message box can leave it to the council's own card.
+    expect(manager.backgroundTasks(ASKER)[0]!.council).toBe(true);
     expect(manager.backgroundTasks(ASKER)[0]!.description).toBe(
       'AI council "Where next": Round 1 of 3: answering, 0 of 2 done',
     );

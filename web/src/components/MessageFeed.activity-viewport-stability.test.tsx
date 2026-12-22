@@ -1794,7 +1794,7 @@ describe("composer overlay scroll reachability", () => {
           {
             id: "t4",
             sessionId: sid,
-            threadKey: "main",
+            threadKey: "q-4091",
             title: "Recheck the relay",
             description: "",
             type: "delay",

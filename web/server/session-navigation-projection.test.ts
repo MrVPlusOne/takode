@@ -87,6 +87,7 @@ describe("session navigation projection", () => {
       getPendingTimerCount: () => 2,
       getWaits: () => [
         { kind: "job", description: "Run full gate", startedAt: 10 },
+        { kind: "job", description: "AI council", startedAt: 11, council: true },
         { kind: "queue", resource: "agent-browser", position: 2 },
       ],
       getBackendConnected: () => true,
@@ -127,6 +128,7 @@ describe("session navigation projection", () => {
       pendingTimerCount: 2,
       waits: [
         { kind: "job", description: "Run full gate", startedAt: 10 },
+        { kind: "job", description: "AI council", startedAt: 11, council: true },
         { kind: "queue", resource: "agent-browser", position: 2 },
       ],
       paused: true,

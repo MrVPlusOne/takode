@@ -290,7 +290,12 @@ export function listSessionWaits(
   return [
     ...checkpointQuests.map((questId): SessionWait => ({ kind: "answer", questId })),
     ...(deps.getBackgroundTasks?.(sessionId)?.tasks ?? []).map(
-      (job): SessionWait => ({ kind: "job", description: job.description.trim(), startedAt: job.startedAt }),
+      (job): SessionWait => ({
+        kind: "job",
+        description: job.description.trim(),
+        startedAt: job.startedAt,
+        ...(job.council ? { council: true } : {}),
+      }),
     ),
     ...(deps.isLandingActive?.(sessionId) ? [{ kind: "landing" } as const] : []),
     ...(deps.getLeaseWaits?.(sessionId) ?? []).map(

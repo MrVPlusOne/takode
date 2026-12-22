@@ -18,6 +18,14 @@ import { getRecoverableSessionConnectionPresentation } from "../utils/recoverabl
 const FLOATING_FEED_CHIP_CLASS =
   "relative inline-flex max-w-[min(18rem,calc(100vw-2.75rem))] items-center gap-1.5 overflow-hidden rounded-[18px] border border-cc-border bg-cc-card/95 px-2.5 py-1 text-[11px] text-cc-muted font-mono-code shadow-[0_10px_30px_rgba(0,0,0,0.22)] backdrop-blur-md";
 
+function useIsLeaderSession(sessionId: string): boolean {
+  return useStore(
+    (s) =>
+      s.sessions?.get(sessionId)?.isOrchestrator === true ||
+      s.sdkSessions?.find((session) => session.sessionId === sessionId)?.isOrchestrator === true,
+  );
+}
+
 export function ElapsedTimer({
   sessionId,
   latestIndicatorVisible = false,
@@ -49,11 +57,7 @@ export function ElapsedTimer({
   const backendType = useStore((s) => s.sessions?.get(sessionId)?.backend_type);
   const activeTurnRoute = useStore((s) => s.activeTurnRoutes?.get(sessionId));
   const threadKeyName = useThreadKeyNamer();
-  const bridgeIsOrchestrator = useStore((s) => s.sessions?.get(sessionId)?.isOrchestrator === true);
   const bridgeClaimedQuestId = useStore((s) => s.sessions?.get(sessionId)?.claimedQuestId ?? null);
-  const sdkIsOrchestrator = useStore(
-    (s) => s.sdkSessions?.find((session) => session.sessionId === sessionId)?.isOrchestrator === true,
-  );
   const sdkReviewerOf = useStore(
     (s) => s.sdkSessions?.find((session) => session.sessionId === sessionId)?.reviewerOf ?? null,
   );
@@ -62,7 +66,7 @@ export function ElapsedTimer({
   );
   const reviewedQuestId = useStore((s) => findReviewedQuestId(sessionId, s.sdkSessions ?? [], s.sessions ?? new Map()));
   const isStuck = useStore((s) => s.sessionStuck.get(sessionId) ?? false);
-  const isLeaderSession = bridgeIsOrchestrator || sdkIsOrchestrator;
+  const isLeaderSession = useIsLeaderSession(sessionId);
   const [elapsed, setElapsed] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
   const measuredFloatingRowRef = useRef<{ sessionId: string; height: number } | null>(null);
@@ -602,6 +606,7 @@ export function FeedStatusPill({
   onSelectThread?: (threadKey: string) => void;
 }) {
   const secondary = useSecondaryFeed();
+  const isLeaderSession = useIsLeaderSession(sessionId);
   const leftStackRef = useRef<HTMLDivElement>(null);
   const rightStackRef = useRef<HTMLDivElement>(null);
   const [activityVisibleHeight, setActivityVisibleHeight] = useState(0);
@@ -670,8 +675,10 @@ export function FeedStatusPill({
         style={composerOverlayLift}
         className="pointer-events-none absolute bottom-2 right-2 z-10 flex flex-row items-end gap-1.5 sm:bottom-3 sm:right-3"
       >
-        {/* Session-wide chips belong to the main feed, not a conversation in the side column. */}
-        {!secondary && <WaitingChip sessionId={sessionId} />}
+        {/* These chips belong to the main feed, not a conversation in the side column. */}
+        {!secondary && (
+          <WaitingChip sessionId={sessionId} leaderThreadKey={isLeaderSession ? currentThreadKey : undefined} />
+        )}
         {/* The session's Next chip, at the feed's lower right on phones and desktop alike. */}
         {!secondary && <NotificationChip sessionId={sessionId} />}
       </div>

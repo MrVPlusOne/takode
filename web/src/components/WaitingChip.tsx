@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { createPortal } from "./conversation-portal.js";
 import { useOutsidePress } from "../hooks/useOutsidePress.js";
 import { usePendingAction } from "../hooks/usePendingAction.js";
@@ -8,6 +8,7 @@ import type { SessionTimer } from "../types.js";
 import type { SessionWait } from "../../shared/session-waits.js";
 import { WaitKindIcon, waitKindLabel } from "./WaitKindIcon.js";
 import { compareTimersForDisplay } from "../../shared/timer-events.js";
+import { isAllThreadsKey, MAIN_THREAD_KEY, threadViewShows } from "../utils/thread-projection.js";
 import { formatWaitingSince, timerWaitLabel, TimerWaitDetails } from "./TimerWaitDetails.js";
 
 const EMPTY_TIMERS: SessionTimer[] = [];
@@ -61,14 +62,21 @@ function formatElapsed(startedAt: number): string {
 // ─── Shared hooks ────────────────────────────────────────────────────────────
 
 /**
- * Everything the session waits on: its timers (event waits, then soonest first), and the waits the
- * server reports (the user's answer, background jobs, a landing run, lease queues),
- * in their display order. Re-renders every second while anything is listed, so
- * countdowns and job run times stay current.
+ * What the chip and its list show: the session's timers (event waits, then soonest first), and the
+ * waits the server reports (the user's answer, background jobs, a landing run, lease queues), in
+ * their display order. AI councils are left out: each has a card in its own thread. In a leader's
+ * thread only that thread's timers show; Main holds the waits and timers that belong to no thread.
+ * Re-renders every second while anything is listed, so countdowns and job run times stay current.
  */
-function useSessionWaiting(sessionId: string) {
-  const timers = useStore((s) => s.sessionTimers?.get(sessionId) ?? EMPTY_TIMERS);
-  const waits = useStore((s) => s.sdkSessions.find((session) => session.sessionId === sessionId)?.waits ?? EMPTY_WAITS);
+function useSessionWaiting(sessionId: string, leaderThreadKey: string | undefined) {
+  const allTimers = useStore((s) => s.sessionTimers?.get(sessionId) ?? EMPTY_TIMERS);
+  const allWaits = useStore(
+    (s) => s.sdkSessions.find((session) => session.sessionId === sessionId)?.waits ?? EMPTY_WAITS,
+  );
+  const inView = (threadKey: string) =>
+    leaderThreadKey === undefined || isAllThreadsKey(leaderThreadKey) || threadViewShows(leaderThreadKey, threadKey);
+  const timers = allTimers.filter((timer) => inView(timer.threadKey ?? MAIN_THREAD_KEY));
+  const waits = inView(MAIN_THREAD_KEY) ? allWaits.filter((wait) => wait.kind !== "job" || !wait.council) : EMPTY_WAITS;
 
   const [, setTick] = useState(0);
   const listed = timers.length + waits.length;
@@ -78,10 +86,7 @@ function useSessionWaiting(sessionId: string) {
     return () => clearInterval(interval);
   }, [listed]);
 
-  // Called before any early return so hook count stays stable across renders.
-  const sortedTimers = useMemo(() => [...timers].sort(compareTimersForDisplay), [timers]);
-
-  return { timers: sortedTimers, waits };
+  return { timers: timers.sort(compareTimersForDisplay), waits };
 }
 
 // ─── Waiting list popover ────────────────────────────────────────────────────
@@ -189,15 +194,18 @@ function TimerRow({ timer, sessionId }: { timer: SessionTimer; sessionId: string
  */
 export function WaitingPopover({
   sessionId,
+  leaderThreadKey,
   onClose,
   anchor,
 }: {
   sessionId: string;
+  /** The thread shown, in a leader session. */
+  leaderThreadKey?: string;
   onClose: () => void;
   /** The chip that opens and closes this popover. Presses on it are left to its own toggle. */
   anchor?: HTMLElement | null;
 }) {
-  const { timers, waits } = useSessionWaiting(sessionId);
+  const { timers, waits } = useSessionWaiting(sessionId, leaderThreadKey);
   const popoverRef = useRef<HTMLDivElement>(null);
   const count = timers.length + waits.length;
   const heading = waits.length > 0 ? "Waiting on" : "Session Timers";
@@ -285,10 +293,10 @@ function chipText(wait: SessionWait): { main: string; suffix?: string } {
  * Glassmorphic floating pill matching the Purring indicator style, naming what the
  * session waits on with that wait's icon: the leading server-reported wait, else the
  * first timer (what it waits for, or its countdown), plus a count of the rest. Tapping lists them all. Renders nothing
- * when the session waits on nothing.
+ * when there is nothing to show (see `useSessionWaiting`). Narrow on phones, where it shares its row.
  */
-export function WaitingChip({ sessionId }: { sessionId: string }) {
-  const { timers, waits } = useSessionWaiting(sessionId);
+export function WaitingChip({ sessionId, leaderThreadKey }: { sessionId: string; leaderThreadKey?: string }) {
+  const { timers, waits } = useSessionWaiting(sessionId, leaderThreadKey);
   const [popoverOpen, setPopoverOpen] = useState(false);
   const chipRef = useRef<HTMLButtonElement>(null);
 
@@ -309,7 +317,7 @@ export function WaitingChip({ sessionId }: { sessionId: string }) {
         data-testid="waiting-chip"
         data-wait-kind={kind}
         aria-label={`Waiting on ${count === 1 ? "1 thing" : `${count} things`}`}
-        className="pointer-events-auto relative inline-flex max-w-[min(18rem,calc(100vw-2.75rem))] items-center gap-1.5 overflow-hidden rounded-[18px] border border-white/8 bg-[linear-gradient(135deg,rgba(255,255,255,0.08),rgba(255,255,255,0.02))] px-2.5 py-1 text-[11px] text-cc-muted font-mono-code shadow-[0_10px_30px_rgba(0,0,0,0.28)] backdrop-blur-md cursor-pointer hover:border-white/15 transition-colors"
+        className="pointer-events-auto relative inline-flex max-w-[8.5rem] sm:max-w-[18rem] items-center gap-1.5 overflow-hidden rounded-[18px] border border-white/8 bg-[linear-gradient(135deg,rgba(255,255,255,0.08),rgba(255,255,255,0.02))] px-2.5 py-1 text-[11px] text-cc-muted font-mono-code shadow-[0_10px_30px_rgba(0,0,0,0.28)] backdrop-blur-md cursor-pointer hover:border-white/15 transition-colors"
       >
         <span className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(255,255,255,0.10),transparent_55%)]" />
         <WaitKindIcon kind={kind} className="relative h-3 w-3 shrink-0 text-emerald-500" />
@@ -318,7 +326,14 @@ export function WaitingChip({ sessionId }: { sessionId: string }) {
         {count > 1 && <span className="relative shrink-0">· +{count - 1}</span>}
       </button>
 
-      {popoverOpen && <WaitingPopover sessionId={sessionId} onClose={closePopover} anchor={chipRef.current} />}
+      {popoverOpen && (
+        <WaitingPopover
+          sessionId={sessionId}
+          leaderThreadKey={leaderThreadKey}
+          onClose={closePopover}
+          anchor={chipRef.current}
+        />
+      )}
     </>
   );
 }
