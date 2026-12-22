@@ -51,7 +51,6 @@ async function setup(options: { other?: boolean } = {}) {
     inject: () => true,
     createAssistant: async () => "assistant",
     assistantBackend: () => ({ backend: "claude", chosen: false }),
-    stalledToLeader: () => {},
     backendOf: () => "claude",
     archive: async () => {},
     isAlive: () => true,

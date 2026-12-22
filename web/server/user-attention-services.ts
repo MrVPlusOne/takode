@@ -43,8 +43,6 @@ export interface UserAttentionServices {
   attentionNudges: AttentionNudges;
   /** `describeUserStatus` now. */
   userStatusLine: () => string;
-  /** Asks the session stalled items wait in to make them easier to move on (`stalledAttentionMessage`). */
-  stalledToSession: (sessionId: string, items: StalledAttentionItem[]) => void;
   destroy: () => void;
 }
 
@@ -146,7 +144,6 @@ export async function startUserAttentionServices(deps: {
     userPresence,
     attentionNudges,
     userStatusLine,
-    stalledToSession,
     destroy: () => {
       if (backfillTimer) clearTimeout(backfillTimer);
       needsInputReminders.destroy();

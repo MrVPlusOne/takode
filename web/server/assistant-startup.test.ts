@@ -47,7 +47,6 @@ describe("startAssistant", () => {
       launcher,
       topics: { store: threads } as unknown as TopicService,
       sessionName: () => "Leader",
-      stalledToLeader: () => {},
     });
     // New instructions go at once, and start the assistant to hear them.
     service.store.setInstructions("Keep my list short.");

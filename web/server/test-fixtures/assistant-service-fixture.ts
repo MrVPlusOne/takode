@@ -59,8 +59,6 @@ export async function setupAssistant(root: string, options: { assistantOrder?: b
   const archivedLeaders = new Set<string>();
   const backends = new Map<string, AssistantBackend>();
   let backend: { backend: AssistantBackend; chosen: boolean } = { backend: "claude", chosen: false };
-  /** Stalled items the assistant handed back to their leader. */
-  const stalledToLeader: Array<{ leaderId: string; threads: Array<string | null> }> = [];
   // Set to make starting the assistant fail with this error.
   const startFailure: { error?: Error } = {};
   let assistantOrder = options.assistantOrder === true;
@@ -87,7 +85,6 @@ export async function setupAssistant(root: string, options: { assistantOrder?: b
       return id;
     },
     assistantBackend: () => backend,
-    stalledToLeader: (leaderId, items) => stalledToLeader.push({ leaderId, threads: items.map((item) => item.thread) }),
     backendOf: (id) => backends.get(id),
     archive: async (id) => {
       sessions.delete(id);
@@ -110,7 +107,6 @@ export async function setupAssistant(root: string, options: { assistantOrder?: b
     archivedLeaders,
     backends,
     startFailure,
-    stalledToLeader,
     /** `chosen`: named in Settings, rather than picked from the leaders' backends (`auto`). */
     setBackend: (next: AssistantBackend, chosen = true) => {
       backend = { backend: next, chosen };

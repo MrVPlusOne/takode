@@ -832,7 +832,6 @@ const topicService = await startLibraryTopics(leaderServices);
 const assistant = await startAssistant({
   ...leaderServices,
   topics: topicService,
-  stalledToLeader: userAttention.stalledToSession,
 });
 void artifactLibrary.backfill();
 
