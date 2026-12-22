@@ -127,16 +127,24 @@ const REBUILDABLE_IGNORED = new Set([
   ".DS_Store",
 ]);
 
-/** Compiled extensions and object files, which a build or install produces. */
-const COMPILED = /\.(so|pyd|o)$/;
+/** Compiled extensions, object files and Python bytecode, which a build, install or run produces. */
+const COMPILED = /\.(so|pyd|o|pyc)$/;
 
 /**
  * Whether an ignored path (relative to the checkout) holds only what a build or install recreates:
- * a known environment or cache folder, a compiled extension, C or C++ that Cython generates from a
- * sibling `.pyx`, or a match for one of the repository's own patterns.
+ * a compiled extension, C or C++ that Cython generates from a sibling `.pyx`, a match for one of the
+ * repository's own patterns, or, for an entry Git reports whole (`byName`), a known environment or
+ * cache by its name. Files inside another ignored folder are not judged by such names, since an
+ * output folder may hold its own `build` or `.cache`.
  */
-async function rebuildable(worktreePath: string, path: string, repoPatterns: RegExp[]): Promise<boolean> {
-  if (path.split("/").some((part) => REBUILDABLE_IGNORED.has(part) || part.endsWith(".egg-info"))) return true;
+async function rebuildable(
+  worktreePath: string,
+  path: string,
+  repoPatterns: RegExp[],
+  byName: boolean,
+): Promise<boolean> {
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  if (byName && (REBUILDABLE_IGNORED.has(name) || name.endsWith(".egg-info"))) return true;
   if (COMPILED.test(path)) return true;
   const cython = /^(.*)\.(c|cpp)$/.exec(path);
   if (cython && (await stat(join(worktreePath, `${cython[1]}.pyx`)).catch(() => null))) return true;
@@ -147,6 +155,8 @@ async function rebuildable(worktreePath: string, path: string, repoPatterns: Reg
  * A repository's own rebuildable ignored files, such as generated sources, as globs relative to the
  * checkout root (`*`, `?`, and `**` for any folders), set with
  * `git config --add takode.rebuildableIgnored <glob>`. A glob naming a folder covers what is inside.
+ * A glob whose first folder is a bare wildcard, such as `*` or one starting with `**`, would cover
+ * any output, so it is ignored.
  */
 async function repoRebuildablePatterns(worktreePath: string): Promise<RegExp[]> {
   let configured: string;
@@ -157,11 +167,14 @@ async function repoRebuildablePatterns(worktreePath: string): Promise<RegExp[]> 
     if ((error as { code?: number }).code === 1) return [];
     throw error;
   }
-  return configured
+  const globs = configured
     .split("\n")
     .map((glob) => glob.trim())
-    .filter(Boolean)
-    .map(globRegExp);
+    .filter(Boolean);
+  const tooBroad = globs.filter((glob) => /^[*?]+$/.test(glob.split("/")[0]));
+  if (tooBroad.length > 0)
+    console.warn(`[worktrees] Ignoring too broad takode.rebuildableIgnored: ${tooBroad.join(", ")}`);
+  return globs.filter((glob) => !tooBroad.includes(glob)).map(globRegExp);
 }
 
 function globRegExp(glob: string): RegExp {
@@ -211,14 +224,14 @@ export async function auxiliaryWorktreeKeepReason(worktreePath: string): Promise
   const kept: string[] = [];
   for (const entry of ignored) {
     const path = entry.replace(/\/$/, "");
-    if (await rebuildable(worktreePath, path, repoPatterns)) continue;
+    if (await rebuildable(worktreePath, path, repoPatterns, true)) continue;
     // A folder not rebuildable as a whole may still hold only rebuildable files.
     const files = entry.endsWith("/") ? await ignoredFilesIn(worktreePath, path) : null;
     if (!files) {
       kept.push(path);
       continue;
     }
-    for (const file of files) if (!(await rebuildable(worktreePath, file, repoPatterns))) kept.push(file);
+    for (const file of files) if (!(await rebuildable(worktreePath, file, repoPatterns, false))) kept.push(file);
   }
   if (kept.length > 0) {
     const shown = kept.slice(0, 3).join(", ");

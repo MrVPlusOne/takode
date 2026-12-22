@@ -233,6 +233,22 @@ describe("auxiliary checkout lifecycle", () => {
       );
   });
 
+  // Neither a folder name inside an output folder nor a catch-all repo glob may excuse real outputs.
+  it.each(["nested-build", "bare-wildcard-glob"])("keeps ignored outputs despite a %s", async (reason) => {
+    const path = checkout();
+    mkdirSync(join(path, "environment", "build"), { recursive: true });
+    writeFileSync(join(path, "environment", "build", "report.json"), "results");
+    if (reason === "bare-wildcard-glob") {
+      git(repo, "config", "--add", "takode.rebuildableIgnored", "**/report.json");
+      git(repo, "config", "--add", "takode.rebuildableIgnored", "*");
+    }
+    await lifecycle.register("owner", path, "temporary");
+    owners[0].archived = true;
+    await lifecycle.cleanup("owner");
+    expect(existsSync(path)).toBe(true);
+    expect((await registry.list("owner"))[0].cleanupReason).toContain("environment/build/report.json");
+  });
+
   // ext4 reuses freed inodes, so a checkout deleted and made again at the same path can look identical.
   it("keeps a checkout made again at the registered path, which lacks the registration marker", async () => {
     const path = checkout();
