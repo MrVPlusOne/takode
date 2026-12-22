@@ -92,6 +92,7 @@ export interface UiContextEvent extends UiLogEventBase {
   /** Whether the last input was a finger or a mouse. */
   input?: "touch" | "mouse";
   vw: number;
+  /** Negative at times: iOS 27 sizes the page wrongly once the phone was turned (`app-viewport.ts`). */
   vh: number;
   dpr: number;
   theme: "dark" | "light";
@@ -105,6 +106,10 @@ export interface UiContextEvent extends UiLogEventBase {
   panes?: Record<string, number>;
   /** Height the on-screen keyboard takes, when open. */
   keyboard?: number;
+  /** The visual viewport's height and offset from the top, when it is not the whole page. */
+  visible?: [height: number, top: number];
+  /** The app's height while Takode, not the browser, makes room for the keyboard. */
+  room?: number;
 }
 
 /** A press: the control under the finger or mouse when it went down and when it came up, and what followed. */

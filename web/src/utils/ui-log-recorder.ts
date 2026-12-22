@@ -1,3 +1,4 @@
+import { roomMade } from "./app-viewport.js";
 import { deviceKindOf } from "./device-kind.js";
 import { useEffect, useSyncExternalStore } from "react";
 import {
@@ -758,6 +759,7 @@ export function describeContext(win: Window, input?: "touch" | "mouse"): UiConte
     if (width > 0) panes[pane] = Math.round(width);
   }
   const viewport = win.visualViewport;
+  const room = roomMade();
   const keyboard = viewport ? Math.round(win.innerHeight - viewport.height - viewport.offsetTop) : 0;
   const build = getBuildCompatibilitySnapshot().frontendBuildId?.toLowerCase();
   const standalone =
@@ -777,6 +779,10 @@ export function describeContext(win: Window, input?: "touch" | "mouse"): UiConte
     ...browserOf(win.navigator.userAgent),
     ...(Object.keys(panes).length ? { panes } : {}),
     ...(keyboard > 80 ? { keyboard } : {}),
+    ...(viewport && Math.abs(viewport.height - win.innerHeight) >= 1
+      ? { visible: [Math.round(viewport.height), Math.round(viewport.offsetTop)] as [number, number] }
+      : {}),
+    ...(room === null ? {} : { room }),
   };
 }
 

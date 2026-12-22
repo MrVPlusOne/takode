@@ -49,7 +49,7 @@ const contextEvent = z
     device: z.enum(["phone", "tablet", "desktop"]),
     input: z.enum(["touch", "mouse"]).optional(),
     vw: count,
-    vh: count,
+    vh: pixels,
     dpr: z.number().positive().max(10),
     theme: z.enum(["dark", "light"]),
     app: z.enum(["standalone", "tab"]),
@@ -57,6 +57,8 @@ const contextEvent = z
     browser: name.optional(),
     panes: z.record(name, count).optional(),
     keyboard: count.optional(),
+    visible: z.tuple([pixels, pixels]).optional(),
+    room: count.optional(),
   })
   .strict();
 

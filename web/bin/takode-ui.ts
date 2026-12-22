@@ -235,7 +235,7 @@ function describeStep(event: UiLogEvent): string {
               .map(([pane, width]) => `${pane}:${width}`)
               .join(" ")}`
           : ""
-      }${event.keyboard ? ` keyboard ${event.keyboard}` : ""}${event.browser ? ` ${event.browser}` : ""}${event.build ? ` build ${event.build}` : ""}`;
+      }${event.keyboard ? ` keyboard ${event.keyboard}` : ""}${event.visible ? ` visible ${event.visible[0]} from ${event.visible[1]}` : ""}${event.room ? ` room made ${event.room}` : ""}${event.browser ? ` ${event.browser}` : ""}${event.build ? ` build ${event.build}` : ""}`;
     case "press": {
       const moved = event.up ? `, released on ${control(event.up)}` : "";
       const acted = event.action ? `, acted on ${control(event.action)}` : "";

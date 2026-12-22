@@ -18,11 +18,10 @@
  * One set of listeners on the document, so a new field needs nothing. A surface that positions
  * itself (a dialog that does not scroll) has to fit the visible height on its own.
  */
+import { isTypedIn, KEYBOARD_MIN_PX, visibleSpan } from "./app-viewport.js";
 import { isTouchDevice } from "./mobile.js";
 import { noteUiScroll } from "./ui-log-sink.js";
 
-/** A page this much shorter than before typing has the keyboard over it; browser bars take less. */
-const KEYBOARD_MIN_PX = 120;
 /** Room kept between the field, or its buttons, and the edge of what is visible. */
 const MARGIN_PX = 10;
 /** Buttons this far below a field still belong to it. */
@@ -32,8 +31,6 @@ const END_SHIFT_PX = 40;
 /** The part of a tall field shown when nothing says where its caret is. */
 const LINE_PX = 44;
 
-const FIELD_SELECTOR =
-  'textarea, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"], input:not([type="button"], [type="checkbox"], [type="color"], [type="file"], [type="radio"], [type="range"], [type="reset"], [type="submit"])';
 /** What a field and its buttons sit in: buttons outside it finish something else. */
 const GROUP_SELECTOR = 'form, section, li, [role="dialog"], [data-message-id], [data-typing-group]';
 const ACTION_SELECTOR = 'button, [role="button"], input[type="submit"]';
@@ -81,7 +78,7 @@ export function installKeepTypingInView(): () => void {
   };
 
   const onFocusIn = (event: FocusEvent) => {
-    const field = event.target instanceof HTMLElement && event.target.matches(FIELD_SELECTOR) ? event.target : null;
+    const field = isTypedIn(event.target as Element | null) ? (event.target as HTMLElement) : null;
     if (!field || !isTouchDevice()) return;
     const pressed = press && field.contains(press.target) && performance.now() - press.at < 1000 ? press : null;
     typing = {
@@ -262,11 +259,4 @@ function typedLine({ field, pressedAt }: Typing): Span {
 function spanOf(element: HTMLElement): Span {
   const { top, bottom } = element.getBoundingClientRect();
   return { top, bottom };
-}
-
-/** The part of the page above the keyboard, in the coordinates of `getBoundingClientRect`. */
-function visibleSpan(): Span & { height: number } {
-  const top = window.visualViewport?.offsetTop ?? 0;
-  const height = window.visualViewport?.height ?? window.innerHeight;
-  return { top, bottom: top + height, height };
 }
