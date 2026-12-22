@@ -307,7 +307,7 @@ limit (`ulimit -v`) applies per process and breaks programs that reserve large
 address ranges. A node too old to enforce it refuses the option.
 
 Turn **Agents may run commands here** off for a machine in
-**Settings → Hosts** to refuse new commands on it. The calling session's own
+**Settings → Hosts** to refuse new commands, and copies, on it. The calling session's own
 permission mode still applies to its `takode exec` call.
 
 A timer's check (`takode timer create ... --every 5m --check '<command>'`)
@@ -378,6 +378,42 @@ start while the outer one keeps running. When a worker on the work board sits
 idle in such a wait, the board's stall alert names the pool, how long the
 worker has waited and that its own commands hold the pool.
 
+## Copying files between machines
+
+`takode cp` copies a file or a folder between a session's machine and another
+one with a Takode node, or between two others:
+
+```bash
+takode cp cobalt-agent-host:~/run/results.tar .
+takode cp ./scripts cobalt-agent-host:work/
+```
+
+The copy goes through the coordinator in parts of 256 KB, compressed when that
+helps. All copies with a machine, and `takode exec logs`, share a few parts at
+a time (fewer when the link is slow), so a large copy uses the link's speed
+without holding up its sessions. Each part is asked for again when the link or
+the coordinator was away, for up to 5 minutes. The file is written next to its
+target under a temporary name that only the user can read, and put in place
+once its size and SHA-256 match; a source that changes during the copy fails
+it. Pipes and devices are refused, as are files that give no size, such as
+those in `/proc`.
+
+A folder travels as one uncompressed tar file, which takes that much temporary
+space on both machines, and is unpacked next to its target before it is moved
+there. When the target folder is there already, the copy is refused unless it
+is told what to do: `--merge` unpacks into it, leaving its other files, and
+`--replace` puts the copy in its place. The last line says which happened.
+
+An interrupted copy starts no further step, stops the ones that run on both
+machines and removes its temporary files, or names the ones it could not
+remove. The step that puts a folder in its place is the exception: it is one
+script on the target machine that moves the old folder aside, moves the new one
+in and only then deletes the old one. Once sent, it is let finish, and if it
+fails, nothing is deleted and the folders it can have left are named. The target
+is therefore always the whole old folder or the whole new one. A merge writes
+into the folder itself, so an interrupted one can leave some files new and
+others old, and says so.
+
 ## What crosses a host link
 
 One connection per machine carries everything its sessions do, so nothing may
@@ -386,10 +422,9 @@ gone. The node therefore keeps process output until there is room for it (at
 most 512 KB on the way at once, shared fairly between processes), and keeps
 commands' output on its own disk. A terminal that prints more than the link can
 carry shows a note where it skipped the middle. Files the coordinator reads for
-previews, and the output `takode exec logs` asks for, cross in parts of 256 KB,
-a few at a time (fewer when the link is slow). A side that was itself held up
-(a suspended laptop, a stalled server) reads what arrived meanwhile before it
-judges the other one silent.
+previews, copies, and the output `takode exec logs` asks for cross in parts of
+256 KB, as above. A side that was itself held up (a suspended laptop, a stalled
+server) reads what arrived meanwhile before it judges the other one silent.
 
 ## Telling agents about a machine
 

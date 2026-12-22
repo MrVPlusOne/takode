@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { performFileRequest } from "./file-parts.js";
 
-/** The machine's side of reading and writing files in parts. */
+/** The machine's side of `takode cp`; whole copies are covered by its own tests. */
 describe("file parts", () => {
   let dir: string;
 

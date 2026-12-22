@@ -359,6 +359,24 @@ export class HostExec {
     return this.deps.resolveHost(nameOrId);
   }
 
+  /** Files on the machines, for `takode cp`. */
+  get files(): HostLinkManager["files"] {
+    return this.deps.links.files;
+  }
+
+  /** The machine to copy files on, which must allow commands; throws why it cannot be used now. */
+  async machineForFiles(nameOrId: string, signal?: AbortSignal): Promise<{ id: string; name: string }> {
+    const machine = await this.machine(nameOrId);
+    await this.waitOutDrop(machine, signal);
+    const unusable = this.unusable(machine, null);
+    if (unusable) throw unusable;
+    if (this.deps.links.supports(machine.id, "on_demand")) return machine;
+    throw new HostExecError(
+      404,
+      `The Takode node on ${machine.name} cannot copy files yet; it updates itself once its sessions are idle`,
+    );
+  }
+
   async start(input: ExecStartInput): Promise<ExecJob> {
     const { requestId, sessionId } = input;
     if (!requestId) return this.startNew(input);

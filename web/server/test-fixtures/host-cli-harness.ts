@@ -8,13 +8,14 @@ import { HostExec } from "../remote-host/host-exec.js";
 import { HostLinkManager } from "../remote-host/host-link-manager.js";
 import type { RouteContext } from "../routes/context.js";
 import { createHostExecRoutes } from "../routes/host-exec.js";
+import { createHostFilesRoutes } from "../routes/host-files.js";
 import { FakeHostLink } from "./fake-host-link.js";
 
 const HOST_ID = "host-1";
 
 /**
  * A server and one other machine, `cobalt`, in one process, for running the
- * `takode exec` commands against the real routes over HTTP. A
+ * `takode exec` and `takode cp` commands against the real routes over HTTP. A
  * real node answers over an in-memory link. Both machines are this one; the
  * other machine's files are in a folder of its own.
  */
@@ -24,6 +25,8 @@ export class HostCliHarness {
   disabled = false;
   /** Sees every request before the server does; a thrown error or a response takes its place. */
   onRequest: ((path: string, init?: RequestInit) => void | Response | Promise<void | Response>) | null = null;
+  /** Called when a request was answered, before the command sees the answer. */
+  onAnswer: ((path: string) => void) | null = null;
   exec!: HostExec;
   private manager!: HostLinkManager;
   private agent!: HostAgent;
@@ -34,7 +37,11 @@ export class HostCliHarness {
     idleTimeout: HTTP_IDLE_TIMEOUT_SECONDS,
     fetch: (request, server) => this.app.fetch(requestForApp(request, server)),
   });
-  private readonly saved = { id: process.env.COMPANION_SESSION_ID, token: process.env.COMPANION_AUTH_TOKEN };
+  private readonly saved = {
+    temporary: process.env.TMPDIR,
+    id: process.env.COMPANION_SESSION_ID,
+    token: process.env.COMPANION_AUTH_TOKEN,
+  };
 
   private constructor(
     /** This machine's folder for the test, with an empty folder `here`. */
@@ -57,6 +64,9 @@ export class HostCliHarness {
     const harness = new HostCliHarness(dir, await realpath(await mkdtemp(join(homedir(), "host-cli-"))));
     await mkdir(join(harness.home, "data"));
     await mkdir(join(dir, "here"));
+    // Of its own, so tests see only their own temporary files.
+    await mkdir(join(dir, "tmp"));
+    process.env.TMPDIR = join(dir, "tmp");
     process.env.COMPANION_SESSION_ID = "session-a";
     process.env.COMPANION_AUTH_TOKEN = "token";
     harness.startServer();
@@ -65,7 +75,10 @@ export class HostCliHarness {
     const send = fetch;
     vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
       const answer = await harness.onRequest?.(new URL(url).pathname, init);
-      return answer ?? send(url, init);
+      if (answer) return answer;
+      const response = await send(url, init);
+      harness.onAnswer?.(new URL(url).pathname);
+      return response;
     });
     return harness;
   }
@@ -87,7 +100,7 @@ export class HostCliHarness {
       wsBridge: { getSession: () => null },
       options: { hostExec: this.exec },
     } as unknown as RouteContext;
-    this.app = new Hono().route("/api", createHostExecRoutes(ctx));
+    this.app = new Hono().route("/api", createHostExecRoutes(ctx)).route("/api", createHostFilesRoutes(ctx));
   }
 
   startNode(reconnectDelayMs = 50): void {
@@ -126,6 +139,7 @@ export class HostCliHarness {
     await this.http.stop(true);
     await this.agent.stop();
     for (const [name, value] of [
+      ["TMPDIR", this.saved.temporary],
       ["COMPANION_SESSION_ID", this.saved.id],
       ["COMPANION_AUTH_TOKEN", this.saved.token],
     ] as const) {

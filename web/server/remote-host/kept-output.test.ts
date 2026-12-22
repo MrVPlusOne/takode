@@ -60,7 +60,8 @@ describe("kept command output", () => {
     expect(decode(ends.head) + middle + decode(ends.tail)).toBe(all);
   });
 
-  // Output without line breaks (such as base64) is cut anywhere but inside a character.
+  // Output without line breaks (such as base64) is cut anywhere but inside a character, and its
+  // note points to takode cp, since that is how files were moved before.
   it("cuts output without line breaks at whole characters", async () => {
     const output = outputs.open("a");
     output.write(Buffer.from("字".repeat(20_000)));
@@ -69,6 +70,7 @@ describe("kept command output", () => {
     expect(`${head}${tail}`).toMatch(/^字+$/);
     const shown = describeLogEnds({ ...ends, head, tail }, "x-1");
     expect(shown).toContain(`[... bytes ${head.length + 1}-${60_000 - tail.length} not shown`);
+    expect(shown).toContain("takode cp");
   });
 
   // Line and tail lookups agree with splitting the text, whatever its last line looks like.

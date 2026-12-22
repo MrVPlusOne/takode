@@ -76,6 +76,7 @@ import { handleTrack } from "./takode-track.js";
 import { handleBatch } from "./takode-batch.js";
 import { handleCouncil } from "./takode-council.js";
 import { handleHost } from "./takode-host-commands.js";
+import { handleCp } from "./takode-cp.js";
 import { handleExec } from "./takode-exec.js";
 import { handleRun } from "./takode-run.js";
 import { handleBundle } from "./takode-bundle-commands.js";
@@ -171,6 +172,7 @@ try {
     ["openai-test-key", {}],
     ["gemini-test-key", {}],
     ["exec", {}],
+    ["cp", {}],
     ["run", {}],
   ]);
   if (!command || command === "-h" || command === "--help") {
@@ -394,6 +396,9 @@ try {
       break;
     case "exec":
       await handleExec(base, [...args, ...passthrough]);
+      break;
+    case "cp":
+      await handleCp(base, args);
       break;
     case "run":
       await handleRun(base, [...args, ...passthrough]);

@@ -138,7 +138,7 @@ export function describeLogEnds(ends: LogEnds, id: string): string {
   if (!head.endsWith("\n")) {
     const from = ends.head.length + 1;
     const to = ends.bytes - ends.tail.length;
-    return `${head}\n[... bytes ${from}-${to} not shown; just those: \`takode exec logs ${id} --bytes ${from}-${to}\`; ${all} ...]\n${tail}`;
+    return `${head}\n[... bytes ${from}-${to} not shown; just those: \`takode exec logs ${id} --bytes ${from}-${to}\`; ${all}. To copy a file from another machine, use \`takode cp\` ...]\n${tail}`;
   }
   const from = countOutputLines(ends.head) + 1;
   const to = ends.lines - countOutputLines(ends.tail);

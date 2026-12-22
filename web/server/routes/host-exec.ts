@@ -76,8 +76,10 @@ export function createHostExecRoutes(ctx: RouteContext) {
       });
       return c.json({ job }, 201);
     } catch (error) {
-      if (error instanceof HostExecError) return c.json({ error: error.message }, error.status);
-      throw error;
+      if (!(error instanceof HostExecError)) throw error;
+      // A caller that repeats its request until the machine is back is told to with 503.
+      const retry = error.status === 409 && body.waitForHost === true;
+      return c.json({ error: error.message }, retry ? 503 : error.status);
     }
   });
 
