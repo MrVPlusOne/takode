@@ -1,6 +1,7 @@
 import { accessSync, constants, existsSync, statSync } from "node:fs";
 import { inheritedLaunchEnv } from "./cli-launcher-env.js";
 import { raiseOomScore } from "./remote-host/oom-score.js";
+import { onSessionCpus } from "./session-cpus.js";
 
 /** A login shell running in a pseudo-terminal, on this machine or on a remote host. */
 export interface TerminalProcess {
@@ -39,17 +40,19 @@ export function spawnLocalTerminal(cwd: string, cols: number, rows: number, outp
     exited = true;
     output.onExit(code);
   };
-  const proc = Bun.spawn([resolveShell(), "-l"], {
-    cwd,
-    env: { ...inheritedLaunchEnv(process.env), TERM: "xterm-256color" },
-    terminal: {
-      cols,
-      rows,
-      data: (_terminal, data) => {
-        if (!exited) output.onData(data);
+  const startShell = () =>
+    Bun.spawn([resolveShell(), "-l"], {
+      cwd,
+      env: { ...inheritedLaunchEnv(process.env), TERM: "xterm-256color" },
+      terminal: {
+        cols,
+        rows,
+        data: (_terminal, data) => {
+          if (!exited) output.onData(data);
+        },
       },
-    },
-  });
+    });
+  const proc = onSessionCpus(startShell);
   // At once, before it is likely to start anything: the commands typed into it inherit the score.
   raiseOomScore(proc.pid).catch((error) =>
     console.warn(`[terminal] Could not raise the OOM score of shell ${proc.pid}:`, error),

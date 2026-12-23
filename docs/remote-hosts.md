@@ -487,6 +487,27 @@ their session's process tree (daemons whose parent exited, such as a `tmux`
 server) and commands run with `sudo`, which the node may not kill, are covered
 only by the OOM score.
 
+## CPUs kept free for the server
+
+On the coordinator's own Linux machine, everything Takode starts for sessions
+(agent CLIs, `takode exec` commands, terminals, landing runs, the Chrome that
+draws visuals) shares all but two of the CPUs the machine or container may use,
+or all but one of fewer than eight. Builds and tests of several sessions used to
+take every CPU, and the server, which works on one thread, waited for one. In a
+container with a CPU quota it is worse: once the quota is used up, every process
+in it stops for the rest of the 100 ms, whatever its priority.
+
+- A process starts with its CPU affinity set to those CPUs, and what it starts
+  inherits it (`session-cpus.ts`). That needs no rights and no cgroup. `nproc`
+  and tools that follow the affinity then see fewer CPUs, which suits their
+  number of threads.
+- The CPUs are always the same ones, one thread of each core first, so several
+  servers on a machine don't add up to more. The server's and node's log name
+  them when they start.
+- Processes started before the node last started, and those of programs outside
+  Takode, are not limited. A process may also undo it for itself.
+- Other hosts are left alone: no server runs there. macOS has no such setting.
+
 ## Keeping it running
 
 Neither the tunnel nor `takode node` restarts by itself after a reboot. Run each

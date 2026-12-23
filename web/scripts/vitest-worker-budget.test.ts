@@ -4,16 +4,8 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  confineToTestCpus,
-  cpuLimit,
-  expandCpuList,
-  parseCpuList,
-  readUsageMicros,
-  sampleBusyCpus,
-  testCpus,
-  workersFor,
-} from "./vitest-worker-budget";
+import { confineToTestCpus, readUsageMicros, sampleBusyCpus, testCpus, workersFor } from "./vitest-worker-budget";
+import { cpuLimit, expandCpuList, parseCpuList } from "../server/machine-cpus";
 
 // The worker budget reads Linux /proc and /sys files. Each test builds a fake
 // root with only the files a scenario needs, so the cases cover cgroup v2, v1,

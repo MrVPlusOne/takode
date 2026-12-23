@@ -53,6 +53,7 @@ import {
   readCheckoutCommit,
   switchCheckoutToCommit,
 } from "../server/remote-host/host-update.js";
+import { keepCpusFreeForServer } from "../server/session-cpus.js";
 import { nodeCodeFingerprint } from "../server/remote-host/node-code.js";
 import { findCrowdedDirectories } from "../server/remote-host/crowded-directory-check.js";
 import { WORKTREES_BASE } from "../server/worktrees-base.js";
@@ -122,6 +123,8 @@ async function main(): Promise<void> {
     proxy.stop();
     process.exit(NODE_RESTART_EXIT_CODE);
   };
+  // Where the coordinator runs too, its server must not wait for a CPU behind what sessions run.
+  if (sharedCheckout) await keepCpusFreeForServer((message) => console.log(`[takode node] ${message}`));
   agent = new HostAgent({
     coordinatorUrl,
     token,

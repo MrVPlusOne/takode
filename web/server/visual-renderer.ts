@@ -18,6 +18,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { buildVisualDocument, parseVisualBlock, visualSourceHash, type VisualTheme } from "../shared/visual-block.js";
 import { readPhysFootprint } from "./process-footprint.js";
+import { onSessionCpus } from "./session-cpus.js";
 import { createChromeProfile, removeChromeProfile } from "./visual-chrome-profiles.js";
 
 export interface VisualRenderRequest {
@@ -667,25 +668,27 @@ async function accountHome(): Promise<string | null> {
 async function launchChrome(explicit?: string): Promise<ChromeConnection> {
   const chromePath = await findChrome(explicit);
   const profile = await createChromeProfile();
-  const child: ChildProcess = spawn(
-    chromePath,
-    [
-      "--headless=new",
-      "--remote-debugging-port=0",
-      `--user-data-dir=${profile}`,
-      "--no-first-run",
-      "--no-default-browser-check",
-      "--hide-scrollbars",
-      "--mute-audio",
-      // Never touch the user's credential store: on macOS a Chrome that looks for its
-      // keychain (none under a disposable HOME) pops up "Keychain Not Found" dialogs.
-      "--use-mock-keychain",
-      "--password-store=basic",
-      // A visual that hogs memory crashes its own page instead of growing without bound.
-      "--js-flags=--max-old-space-size=512",
-      "about:blank",
-    ],
-    { stdio: "ignore" },
+  const child: ChildProcess = onSessionCpus(() =>
+    spawn(
+      chromePath,
+      [
+        "--headless=new",
+        "--remote-debugging-port=0",
+        `--user-data-dir=${profile}`,
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--hide-scrollbars",
+        "--mute-audio",
+        // Never touch the user's credential store: on macOS a Chrome that looks for its
+        // keychain (none under a disposable HOME) pops up "Keychain Not Found" dialogs.
+        "--use-mock-keychain",
+        "--password-store=basic",
+        // A visual that hogs memory crashes its own page instead of growing without bound.
+        "--js-flags=--max-old-space-size=512",
+        "about:blank",
+      ],
+      { stdio: "ignore" },
+    ),
   );
   // Chrome must not outlive the server, however the server stops.
   const killOnExit = () => {

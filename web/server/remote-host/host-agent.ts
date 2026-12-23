@@ -17,6 +17,7 @@ import { performFileRequest } from "./file-parts.js";
 import { KeptOutputs, type KeptOutput } from "./kept-output.js";
 import { findAgentHelperProcesses } from "../agent-helper-processes.js";
 import { MemoryGuard, terminalMemoryKillNotice, type MemoryGuardOptions } from "./memory-guard.js";
+import { onSessionCpus } from "../session-cpus.js";
 import { raiseOomScore } from "./oom-score.js";
 import { Caffeinate } from "../caffeinate.js";
 import { REMOTE_HOST_ENV } from "../../shared/remote-host-env.js";
@@ -667,11 +668,8 @@ export class HostAgent {
     let child: ChildProcess;
     try {
       // The leader of its own session and process group, so a kill can find what it started.
-      child = start(program, programArgs, {
-        ...(cwd ? { cwd } : {}),
-        env,
-        ...(command.group ? { detached: true } : {}),
-      });
+      const options = { ...(cwd ? { cwd } : {}), env, ...(command.group ? { detached: true } : {}) };
+      child = onSessionCpus(() => start(program, programArgs, options));
     } catch (error) {
       this.emit(command.procId, { kind: "error", message: errorMessage(error) });
       this.emit(command.procId, { kind: "exit", code: null, signal: null });

@@ -105,6 +105,7 @@ import { hostPortFor, hostPortGate, mainPortHostRefusal } from "./remote-host/ho
 import { configureMachineSettings } from "./remote-host/machine-settings.js";
 import { createUpdateBundle, readCheckoutCommit } from "./remote-host/host-update.js";
 import { nodeCodeFingerprint } from "./remote-host/node-code.js";
+import { keepCpusFreeForServer } from "./session-cpus.js";
 import { STOPPED_BACKGROUND_TASKS_SOURCE } from "../shared/injected-event-message.js";
 import { configureRemoteMachines, hostIsOnline } from "./remote-host/session-machine.js";
 import { configureMachines } from "./remote-host/machines.js";
@@ -500,6 +501,7 @@ userContentService.start({
   links: hostLinks,
   listHostIds: async () => (await hostRegistry.list()).map((host) => host.id),
 });
+await keepCpusFreeForServer((message) => console.log(`[server] ${message}`));
 // This machine's own node, which runs local sessions so they outlive server restarts.
 const localNode = new LocalNode({
   serverId,

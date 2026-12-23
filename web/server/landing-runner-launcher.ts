@@ -8,6 +8,7 @@ import type { LandingTarget } from "../shared/landing-queue.js";
 import { bunCommandArgs, bunCommandEnv } from "../shared/bun-command-launch.js";
 import { REMOTE_HOST_ENV } from "../shared/remote-host-env.js";
 import { getEnrichedPath } from "./path-resolver.js";
+import { onSessionCpus } from "./session-cpus.js";
 
 /** The Takode CLI of the code this process runs, so a runner matches its machine's build. */
 const TAKODE_CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "bin", "takode.ts");
@@ -65,18 +66,20 @@ export async function startLandingRunner(
   // Like every process a node starts for a coordinator on another machine, it must not answer from local files.
   if (options.forRemoteCoordinator) env[REMOTE_HOST_ENV] = "1";
   try {
-    const child = spawn(
-      process.execPath,
-      bunCommandArgs(TAKODE_CLI, [
-        ...["land", "run", "--foreground", "--branch", input.target.branch, "--log", logPath],
-        ...(input.check ? ["--check", input.check] : []),
-      ]),
-      {
-        cwd: input.baseCheckout,
-        detached: true,
-        stdio: ["ignore", log.fd, log.fd],
-        env: bunCommandEnv(env, input.baseCheckout),
-      },
+    const child = onSessionCpus(() =>
+      spawn(
+        process.execPath,
+        bunCommandArgs(TAKODE_CLI, [
+          ...["land", "run", "--foreground", "--branch", input.target.branch, "--log", logPath],
+          ...(input.check ? ["--check", input.check] : []),
+        ]),
+        {
+          cwd: input.baseCheckout,
+          detached: true,
+          stdio: ["ignore", log.fd, log.fd],
+          env: bunCommandEnv(env, input.baseCheckout),
+        },
+      ),
     );
     await Promise.race([
       once(child, "spawn"),
