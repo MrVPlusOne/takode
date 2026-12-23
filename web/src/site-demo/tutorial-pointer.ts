@@ -27,6 +27,13 @@ const HINTS: Record<PointerTarget, () => Hint | null> = {
         onBorder: true,
       },
     ),
+  request: () =>
+    hint(
+      around(
+        textElement(/^Five bug reports from/),
+        (el) => getComputedStyle(el).backgroundColor !== "rgba(0, 0, 0, 0)",
+      ),
+    ),
   tabs: () => {
     const strip = buttonWithText(/^(Home)$/)?.closest('[role="tablist"]');
     const tabs = [...(strip?.querySelectorAll('[role="tab"]') ?? [])].filter(
@@ -95,6 +102,14 @@ export function pointAt(target: PointerTarget): void {
   };
   place();
   setTimeout(() => ring.remove(), RING_MS);
+}
+
+/** Where a part of the screen is, in the app's own pixels; null while it isn't shown. */
+export function placeOf(target: PointerTarget): { x: number; y: number; width: number; height: number } | null {
+  const found = HINTS[target]();
+  if (!found) return null;
+  const { x, y, width, height } = found.at[0].getBoundingClientRect();
+  return { x, y, width, height };
 }
 
 /** Scrolls the conversation to its newest message once the view has settled. */

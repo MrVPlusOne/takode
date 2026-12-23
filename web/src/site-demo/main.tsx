@@ -3,12 +3,13 @@ import "./page-environment.js";
 import { setLocalStorageItem } from "../utils/scoped-storage.js";
 import { DemoBackend, installDemoBackend } from "./demo-backend.js";
 import { createPocketLedgerStory } from "./pocket-ledger.js";
-import { pointAt, settleFeed } from "./tutorial-pointer.js";
+import { placeOf, pointAt, settleFeed } from "./tutorial-pointer.js";
 
 /**
  * The landing page's demo: the real Takode app, served by a stand-in server that plays a
  * scripted day of work on a made-up project. The page around it (site/demo/takode-demo.js)
- * picks chapters, pauses it off screen and switches day and night through `postMessage`.
+ * picks chapters, pauses it off screen, moves in for close-ups and switches day and night through
+ * `postMessage`.
  */
 type FromPage =
   | { takodeDemo: "goto"; chapter: number; play: boolean }
@@ -22,20 +23,21 @@ const params = new URLSearchParams(location.search);
 setLocalStorageItem("cc-color-theme", params.get("theme") === "dark" ? "dark" : "light");
 const backend = new DemoBackend("pocket-ledger");
 installDemoBackend(backend);
+const toPage = (message: Record<string, unknown>) => {
+  if (window.parent !== window) window.parent.postMessage({ ...message, takodeDemo: message.takodeDemo }, "*");
+};
 const story = createPocketLedgerStory(backend, {
   press: (label) => {
     const button = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label);
     button?.click();
   },
   point: pointAt,
+  closeUp: (target) => toPage({ takodeDemo: "closeup", place: target && placeOf(target) }),
 });
 // A worker's preview arrives a moment after its thread opens; keep the newest messages in view.
 addEventListener("hashchange", () => settleFeed());
 story.goto(0);
 
-const toPage = (message: Record<string, unknown>) => {
-  if (window.parent !== window) window.parent.postMessage({ ...message, takodeDemo: message.takodeDemo }, "*");
-};
 story.onChapter((chapter) => toPage({ takodeDemo: "chapter", chapter }));
 story.onEnded(() => toPage({ takodeDemo: "ended" }));
 

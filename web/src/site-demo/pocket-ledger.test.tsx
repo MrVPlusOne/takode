@@ -93,6 +93,33 @@ describe("the landing page demo", () => {
     story.pause();
   });
 
+  it("moves in on the request once it is sent, and back out before the leader answers", () => {
+    vi.useFakeTimers();
+    try {
+      const backend = new DemoBackend("pocket-ledger");
+      const views: Array<string | null> = [];
+      const closeUp = (target: string | null) => {
+        // A close-up shows the request in its own thread, not half typed on Home.
+        if (target) expect(backend.threads.at(-1)?.name).toBe("Tester bug reports");
+        else if (views.at(-1)) expect(backend.board.some((row) => row.questId === "q-22")).toBe(false);
+        views.push(target);
+      };
+      const story = createPocketLedgerStory(backend, { press: () => {}, point: () => {}, closeUp });
+      let chapter = 0;
+      story.onChapter((next) => (chapter = next));
+      story.goto(0, { play: true });
+      while (chapter === 0) vi.advanceTimersByTime(100);
+      expect(views).toEqual([null, "request", null]);
+      // Jumping to another chapter in the middle of a close-up also moves back out.
+      story.goto(0, { play: true });
+      while (views.at(-1) !== "request") vi.advanceTimersByTime(100);
+      story.goto(3);
+      expect(views.at(-1)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("publishes a guided review the way the server prepares one", () => {
     const review = accentReview(Date.now(), "pocket-ledger", "q-25");
     // Every changed line is in a stop or a summary, with one decision for the user.

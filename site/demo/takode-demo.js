@@ -39,6 +39,19 @@
     host.appendChild(frame);
     const send = (message) => ready && frame.contentWindow.postMessage({ ...message }, "*");
 
+    // Wide screens show the app small, so a close-up brings its text to reading size; on a phone the
+    // app is at reading size already, and nothing moves.
+    const moveIn = (place) => {
+      const { clientWidth: width, clientHeight: height } = host;
+      const scale = place ? Math.min(1.75, (0.9 * width) / place.width, (0.8 * height) / place.height) : 1;
+      const within = (at, size, length) =>
+        Math.min(0, Math.max(length * (1 - scale), length / 2 - scale * (at + size / 2)));
+      frame.style.transform =
+        scale > 1.15
+          ? `translate(${within(place.x, place.width, width)}px, ${within(place.y, place.height, height)}px) scale(${scale})`
+          : "";
+    };
+
     const show = (index) => {
       [...chips.children].forEach((li, j) => {
         li.classList.toggle("on", j === index);
@@ -80,6 +93,7 @@
         play();
       }
       if (message.takodeDemo === "chapter") show(message.chapter);
+      if (message.takodeDemo === "closeup") moveIn(message.place);
       if (message.takodeDemo === "ended") {
         host.classList.add("ended");
         onEnded?.();

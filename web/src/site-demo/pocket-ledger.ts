@@ -17,6 +17,7 @@ export type DecisionChoice = "everywhere" | "report";
 /** What the tutorial points at: the parts of the screen the captions name. */
 export type PointerTarget =
   | "composer"
+  | "request"
   | "tabs"
   | "worker"
   | "question"
@@ -29,6 +30,8 @@ export type PointerTarget =
 export interface StoryUi {
   press: (label: string) => void;
   point: (target: PointerTarget) => void;
+  /** Moves the page's view of the app in on a part of the screen, or back out with null. */
+  closeUp: (target: PointerTarget | null) => void;
 }
 
 const LEADER = "pocket-ledger";
@@ -69,6 +72,8 @@ interface StoryState {
   press: (label: string) => void;
   /** Briefly rings the part of the screen the chapter's caption talks about. */
   point: (target: PointerTarget) => void;
+  /** Moves in on a part of the screen, or back out with null. */
+  closeUp: (target: PointerTarget | null) => void;
   requestUserU?: string;
   decisionId?: string;
 }
@@ -141,10 +146,13 @@ const STEPS: Step[] = [
       s.view(s.thread);
     },
   },
+  // One message with five bugs in it is what the day turns on, so it fills the view long enough to read.
+  { chapter: "ask", wait: 700, run: (s) => s.closeUp("request") },
+  { chapter: "ask", wait: 5000, run: (s) => s.closeUp(null) },
   // 2. It files a quest for each and starts workers, noting what waits for what.
   {
     chapter: "plan",
-    wait: 2600,
+    wait: 900,
     run: (s) => {
       const b = s.backend;
       b.completeBoardRow("q-21");
@@ -351,7 +359,7 @@ export interface PocketLedgerStory {
 
 export function createPocketLedgerStory(
   backend: DemoBackend,
-  ui: StoryUi = { press: () => {}, point: () => {} },
+  ui: StoryUi = { press: () => {}, point: () => {}, closeUp: () => {} },
 ): PocketLedgerStory {
   const chapterListeners = new Set<(chapter: number) => void>();
   const answeredListeners = new Set<(choice: DecisionChoice) => void>();
@@ -387,6 +395,7 @@ export function createPocketLedgerStory(
       // Fast-forwarding to a chapter replays steps without touching the screen.
       press: (label) => !fastForward && ui.press(label),
       point: (target) => !fastForward && ui.point(target),
+      closeUp: (target) => !fastForward && ui.closeUp(target),
       thread: "main",
     };
   };
@@ -454,6 +463,7 @@ export function createPocketLedgerStory(
       clearTimers();
       paused = false;
       waitingForAnswer = false;
+      ui.closeUp(null);
       reset();
       next = 0;
       fastForward = true;
