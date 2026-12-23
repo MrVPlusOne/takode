@@ -1,3 +1,4 @@
+import { observeScreen } from "./screen-preview.js";
 import type {
   ActiveCodexReasoningPreview,
   ActiveTurnRoute,
@@ -1265,6 +1266,9 @@ export async function handleCodexAdapterBrowserMessage(
     msg = routedMsg;
     outgoing = routedMsg;
     const content: ContentBlock[] = routedMsg.message.content || [];
+    if (!msg.parent_tool_use_id) {
+      observeScreen(session, content, routedMsg.threadKey ?? session.activeTurnRoute?.threadKey ?? "main", timestamp);
+    }
     const now = Date.now();
     for (const block of content) {
       if (

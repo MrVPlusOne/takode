@@ -7,6 +7,8 @@
  */
 import type { ScenicBackground } from "../../../shared/scenic-background.js";
 import { ScenicBackdrop } from "../../scenic/ScenicBackdrop.js";
+import { useState } from "react";
+import { ScreenPicture } from "../ScreenPreview.js";
 import type { MomentKind } from "../../scenic/ink-alive/ink-alive-director.js";
 import { SCENIC_INK_MOMENT_EVENT } from "../../scenic/ink-alive/ink-alive-gl.js";
 import { SCENIC_STYLES } from "../../scenic/scenic-styles.js";
@@ -27,6 +29,7 @@ const INK_MOMENTS: Array<{ kind: MomentKind; label: string }> = [
 ];
 
 export function PlaygroundScenicSection() {
+  const [pictureAt, setPictureAt] = useState<number | null>(null);
   const value = useStore((state) => state.scenicBackground);
   const options: Array<{ value: ScenicBackground; label: string }> = [
     { value: "off", label: "Off" },
@@ -66,6 +69,11 @@ export function PlaygroundScenicSection() {
           className="relative isolate mt-4 h-[420px] overflow-hidden rounded-xl border border-cc-border bg-cc-bg"
         >
           <ScenicBackdrop />
+          {pictureAt && (
+            <div className="absolute top-2 inset-x-2 z-20">
+              <ScreenPicture label="Browser" src="/scenic/ink-day.v1.webp" timestamp={pictureAt} />
+            </div>
+          )}
           {/* A stand-in for the conversation's feed: the celebration finds the card's feed by it. */}
           <div data-testid="message-feed-scroll-container" className="relative h-full overflow-y-auto px-4 py-8">
             <div data-feed-content-root="true" className="mx-auto max-w-xl text-sm leading-relaxed text-cc-fg">
@@ -86,6 +94,14 @@ export function PlaygroundScenicSection() {
         </div>
         <button type="button" onClick={finishPlaygroundQuest} className={`mt-2 ${PLAYGROUND_BUTTON}`}>
           Finish the quest now
+        </button>
+        <button
+          type="button"
+          data-testid="playground-screen-preview"
+          className={`mt-2 ml-2 ${PLAYGROUND_BUTTON}`}
+          onClick={() => setPictureAt(pictureAt ? null : Date.now())}
+        >
+          {pictureAt ? "End screen preview" : "Show screen preview"}
         </button>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <LandingDemo />

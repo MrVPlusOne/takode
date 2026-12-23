@@ -1,4 +1,5 @@
 import { usesSdkAdapter } from "../backend-type.js";
+import { clearScreen } from "./screen-preview.js";
 import { sessionTag } from "../session-tag.js";
 import type { ActiveCodexReasoningPreview, ActiveTurnRoute, TakodeTurnEndEventData } from "../session-types.js";
 import {
@@ -545,6 +546,7 @@ export function setGenerating<S extends GenerationLifecycleSession>(
 ): void {
   if (session.isGenerating === generating) return;
   session.isGenerating = generating;
+  clearScreen(session);
   if (generating) {
     clearRecentAskVisibleResponseBoundaries(session);
     session.generationStartedAt = Date.now();

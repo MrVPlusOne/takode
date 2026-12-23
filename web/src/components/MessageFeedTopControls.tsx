@@ -32,6 +32,7 @@ export function MessageFeedTopControls({
   onDismissSubagent,
   showCodexSubagents = true,
   dayPill,
+  screenPreview,
   questChips,
   onTopRoomChange,
   belowPinnedStrip = false,
@@ -46,6 +47,7 @@ export function MessageFeedTopControls({
   showCodexSubagents?: boolean;
   /** The feed's day pill (`MessageFeedDayPill`), which renders nothing when it has no day to show. */
   dayPill?: ReactNode;
+  screenPreview?: ReactNode;
   /**
    * A leader's quest thread: its quest's phase, worker and waits, floating at the feed's top right
    * (Jiayi, Nov 1: the right edge covers less, and the phase chip ends the group there).
@@ -95,7 +97,7 @@ export function MessageFeedTopControls({
     return () => observer.disconnect();
   }, [belowPinnedStrip, hasRow, onTopRoomChange]);
 
-  if (!hasRow && !dayPill) return null;
+  if (!hasRow && !dayPill && !screenPreview) return null;
   // Desktop has room for the pill beside the Codex subagent control; a phone does not. Quest chips
   // can be as wide as the pill's place, so the pill goes under them.
   const pillOnOwnLine = !hasRow || hasLiveActivity || !!questChips || (hasCodexSubagents && !desktop);
@@ -137,6 +139,9 @@ export function MessageFeedTopControls({
       data-testid="message-feed-top-overlay"
     >
       {row}
+      {screenPreview && (
+        <div className={hasRow ? "absolute inset-x-0 top-full mt-1" : "absolute inset-x-0 top-0"}>{screenPreview}</div>
+      )}
       {dayPill && (
         <div className={`flex justify-center ${pillOnOwnLine ? "" : "absolute inset-0 items-center"}`}>{dayPill}</div>
       )}

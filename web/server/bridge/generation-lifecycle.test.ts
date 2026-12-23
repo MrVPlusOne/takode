@@ -20,6 +20,7 @@ import {
   type StuckWatchdogDeps,
 } from "./generation-lifecycle.js";
 import { deriveActiveTurnRoute } from "./browser-transport-controller.js";
+import { currentPicture, observeScreen, watchScreen } from "./screen-preview.js";
 import type { SessionNotification } from "../session-types.js";
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
@@ -120,6 +121,36 @@ function setupWithQueuedTurns(
 }
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
+
+it.each(["result", "cli_disconnect", "interrupt"])("clears the visible screen on %s", (reason) => {
+  // A stopped/crashed worker cannot send a final close-tab notification.
+  // Readers of the leader thread must still lose the picture immediately.
+  const session = makeSession();
+  const deps = makeDeps();
+  const changed = vi.fn();
+  const stop = watchScreen(session, changed);
+  setGenerating(deps, session, true, "start");
+  observeScreen(
+    session,
+    [
+      { type: "tool_use", id: "open", name: "mcp:node_repl:js", input: {} },
+      {
+        type: "tool_result",
+        tool_use_id: "open",
+        content: JSON.stringify({
+          _meta: { "codex/toolSurface": { kind: "browserUse", screenshot: { url: "data:image/jpeg;base64,YWJj" } } },
+        }),
+      },
+    ],
+    "main",
+    Date.now(),
+  );
+  expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({ id: "open" }));
+  setGenerating(deps, session, false, reason);
+  expect(changed).toHaveBeenLastCalledWith(null);
+  expect(currentPicture(session)).toBeNull();
+  stop();
+});
 
 describe("recent ask streamed response lifecycle", () => {
   it("clears ephemeral streamed-response boundaries at turn start and end", () => {

@@ -108,6 +108,8 @@ import { MessageFeedCenteredState } from "./MessageFeedCenteredState.js";
 import { useCodexSafeFeedModel } from "../hooks/use-codex-safe-feed-model.js";
 import { useMessageFeedStatusContentBottomSync, useMessageFeedStatusLayout } from "./use-message-feed-status-layout.js";
 import { MessageFeedDayPill } from "./MessageFeedDayPill.js";
+import { ScreenPreview } from "./ScreenPreview.js";
+import { autoSelectedSessionId } from "./WaitingWorkerPreview.js";
 import { cancelLatestLanding, useLatestLandingAboveStatus } from "./message-feed-latest-landing.js";
 import { MessageFeedEndSlack } from "./MessageFeedEndSlack.js";
 import { useMessageFeedViewportPersistence } from "./use-message-feed-viewport-persistence.js";
@@ -208,6 +210,9 @@ export function MessageFeed({
     workerPreviewTarget,
     threadStatusLayoutKey,
   } = useMessageFeedStatusLayout(sessionId, normalizedThreadKey);
+  const screenWorker = workerPreviewTarget?.sessions.some((s) => s.status === "running")
+    ? autoSelectedSessionId(workerPreviewTarget.sessions)
+    : null;
   const savedScrollPos = readSavedPosition();
   const savedViewportRestoreKey = getSavedViewportRestoreKey(viewportKey, savedScrollPos);
   const selectedFeedWindow = useStore((s) => s.threadWindows?.get(sessionId)?.get(normalizedThreadKey) ?? null);
@@ -1761,6 +1766,17 @@ export function MessageFeed({
       showCodexSubagents={showCodexSubagentControl}
       questChips={questChips}
       onTopRoomChange={setTopRoom}
+      screenPreview={
+        screenWorker ? (
+          <ScreenPreview key={screenWorker} sessionId={screenWorker} />
+        ) : isCodexSession && currentSessionStatus === "running" ? (
+          <ScreenPreview
+            key={sessionId}
+            sessionId={sessionId}
+            threadKey={isLeaderSession ? normalizedThreadKey : undefined}
+          />
+        ) : null
+      }
       dayPill={
         unreadAboveIndicator ?? (
           <MessageFeedDayPill
