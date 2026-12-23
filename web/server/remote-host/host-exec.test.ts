@@ -364,7 +364,7 @@ describe("HostExec", () => {
     const go = join(dir, "go");
     const started = await run(
       exec,
-      `head -c 3000000 /dev/urandom | base64 -w0; while [ ! -e ${go} ]; do sleep 0.1; done; echo; echo end`,
+      `head -c 3000000 /dev/urandom | base64 | tr -d '\\n'; while [ ! -e ${go} ]; do sleep 0.1; done; echo; echo end`,
     );
     // While it runs, too, its progress and output so far can be read.
     await waitFor(async () => ((await exec.readOutput(started.id))?.bytes ?? 0) === 4_000_000, 20_000);
@@ -406,14 +406,15 @@ describe("HostExec", () => {
     connectHost();
     await waitFor(() => manager.status(HOST_ID).online);
     const exec = createExec();
-    const job = await finished(exec, (await run(exec, "seq 1 1000000")).id);
+    // Not a million: macOS's seq prints that as 1e+06, twice.
+    const job = await finished(exec, (await run(exec, "seq 1 999999")).id);
     const chunks: Buffer[] = [];
     for await (const chunk of (await exec.readLog(job.id))!.stream) {
       if (chunks.length === 2) links.at(-1)!.drop();
       chunks.push(chunk as Buffer);
     }
     const lines = Buffer.concat(chunks).toString().trimEnd().split("\n");
-    expect(lines).toHaveLength(1_000_000);
+    expect(lines).toHaveLength(999_999);
     expect(lines.every((line, index) => line === String(index + 1))).toBe(true);
     expect(links.length).toBeGreaterThan(1);
   });

@@ -14,14 +14,15 @@ describe("takode exec logs", () => {
   let id: string;
   let written: string;
   let errors: string[];
-  const all = Array.from({ length: 1_000_000 }, (_, index) => `${index + 1}\n`).join("");
+  // Up to 999999: macOS's seq prints a million as 1e+06, twice.
+  const all = Array.from({ length: 999_999 }, (_, index) => `${index + 1}\n`).join("");
   /** Called with each piece the command writes. */
   let onWrite: (() => void) | null;
 
   beforeEach(async () => {
     harness = await HostCliHarness.start();
     const input = { sessionId: "session-a", sessionNum: 4, questId: null, host: "cobalt" };
-    id = (await harness.exec.start({ ...input, command: "seq 1 1000000" })).id;
+    id = (await harness.exec.start({ ...input, command: "seq 1 999999" })).id;
     await waitFor(async () => (await harness.exec.wait(id, 500))?.status === "exited");
     process.exitCode = 0;
     written = "";
@@ -59,7 +60,7 @@ describe("takode exec logs", () => {
     const kept = join(homedir(), ".companion", "exec-output", `${jobs[0].procId}.log`);
     onWrite = () => rmSync(kept, { force: true });
     await expect(logs()).rejects.toThrow(
-      /^Only \d+ of 6888896 bytes of the log came; the rest is --bytes \d+-6888896: cobalt no longer has the output/,
+      /^Only \d+ of 6888888 bytes of the log came; the rest is --bytes \d+-6888888: cobalt no longer has the output/,
     );
     expect(all.startsWith(written)).toBe(true);
   });
@@ -94,14 +95,14 @@ describe("takode exec logs", () => {
   it("shows the kept ends of a log on an offline machine and fails", async () => {
     await harness.stopNode();
     await logs();
-    expect(written).toMatch(/^1\n2\n[^]*not shown[^]*\n1000000\n$/);
+    expect(written).toMatch(/^1\n2\n[^]*not shown[^]*\n999999\n$/);
     expect(errors.join()).toContain("is on cobalt, which is offline now; this is only the start and end of it");
     expect(process.exitCode).toBe(1);
 
     process.exitCode = 0;
     written = "";
     await logs("--tail", "2");
-    expect(written).toBe("999999\n1000000\n");
+    expect(written).toBe("999998\n999999\n");
     expect(process.exitCode).toBe(0);
   });
 

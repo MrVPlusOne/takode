@@ -107,7 +107,8 @@ describe("host link flow control", () => {
   // flood waits: a session's output and a command's exit are never stuck behind it. All of the
   // flood arrives, in order, once the coordinator keeps up.
   it("keeps little output on the way and lets other processes through", async () => {
-    shell("flood", "seq 1 1000000");
+    // Not a million: macOS's seq prints that as 1e+06, twice.
+    shell("flood", "seq 1 999999");
     await waitFor(() => outputOf("flood").length > 256 * 1024);
     await settle();
     expect(outputOf("flood").length).toBeLessThan(600 * 1024);
@@ -119,8 +120,8 @@ describe("host link flow control", () => {
 
     await drain("flood");
     const lines = outputOf("flood").toString().trimEnd().split("\n");
-    expect(lines).toHaveLength(1_000_000);
-    expect(lines.at(-1)).toBe("1000000");
+    expect(lines).toHaveLength(999_999);
+    expect(lines.at(-1)).toBe("999999");
   });
 
   // After a drop, what was sent but not received is sent again, paced as before, and nothing goes

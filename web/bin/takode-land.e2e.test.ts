@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { createServer, type Server } from "node:http";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
+import { getPriority, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Hono } from "hono";
@@ -380,10 +380,12 @@ describe("takode land end to end", () => {
 
   it("runs a worker's check on the landing machine, with its output and result here and nothing left there", async () => {
     const worker = await workerWith("far-worker", "far.txt");
-    // The gate says where it runs and which commit it has, and fails for a change with a `bad` file.
+    // The gate says where it runs and at what priority (macOS's `nice` cannot say), and fails for a
+    // change with a `bad` file.
+    const priority = `$("${process.execPath}" -e 'console.log(require("os").getPriority())')`;
     await writeFile(
       join(worker, "gate.sh"),
-      'echo run >> "$GATE_COUNT"\necho "gating in $PWD at $(nice)"\n[ ! -e bad ]\n',
+      `echo run >> "$GATE_COUNT"\necho "gating in $PWD at ${priority}"\n[ ! -e bad ]\n`,
     );
     await git(worker, ["add", "."]);
     await git(worker, ["commit", "--quiet", "-m", "gate that reports"]);
@@ -392,7 +394,7 @@ describe("takode land end to end", () => {
     const landingHome = join(home, ".companion", "landing");
 
     // Without a chosen machine nothing changes: the check runs in the worker's own worktree.
-    expect((await land("test", "--no-tests")).out).toContain(`gating in ${worker} at 0`);
+    expect((await land("test", "--no-tests")).out).toContain(`gating in ${worker} at ${getPriority()}\n`);
 
     expect((await land("machine", "set", "here", "--checkout", base, "--quick", "--test-cpus", "0")).out).toContain(
       "workers' own checks run there too, on CPUs 0",
