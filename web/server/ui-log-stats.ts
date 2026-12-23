@@ -28,6 +28,8 @@ export interface UiLogStats {
   scrolling: Array<{ container: string; bursts: number; screens: number; backAndForth: number }>;
   /** Changes the user did not make. */
   shifts: Record<string, number>;
+  /** What went away and came back without the user (`UiFlickerEvent`), by what it was. */
+  flickers: Array<{ what: string; count: number; medianMs: number; maxMs: number; loading: number }>;
   /** Takode's own scroll moves, by the reason it gave (`noteUiScroll`). */
   appScrolls: Record<string, number>;
   slow: {
@@ -65,6 +67,7 @@ export function computeUiLogStats(
   const scrolling = new Map<string, { bursts: number; screens: number; backAndForth: number }>();
   const shifts: Record<string, number> = {};
   const appScrolls: Record<string, number> = {};
+  const flickers = new Map<string, { times: number[]; loading: number }>();
   const threadTimes: number[] = [];
   let screens = 0;
   let longTasks = 0;
@@ -162,6 +165,15 @@ export function computeUiLogStats(
       case "shift":
         if (matches(event.list ?? event.control?.id ?? event.what)) shifts[event.what] = (shifts[event.what] ?? 0) + 1;
         break;
+      case "flicker": {
+        const name = controlKind(event.what.id);
+        if (![name, event.what.list, ...(event.with ?? [])].some((entry) => entry && matches(entry))) break;
+        let entry = flickers.get(name);
+        if (!entry) flickers.set(name, (entry = { times: [], loading: 0 }));
+        entry.times.push(event.ms);
+        if (event.loading) entry.loading += 1;
+        break;
+      }
       case "slow":
         if (event.what === "thread") threadTimes.push(event.ms);
         else longTasks += 1;
@@ -196,6 +208,13 @@ export function computeUiLogStats(
       .map(([container, stats]) => ({ container, ...stats, screens: Math.round(stats.screens * 10) / 10 }))
       .sort((a, b) => b.bursts - a.bursts),
     shifts,
+    flickers: [...flickers]
+      .map(([what, { times, loading }]) => {
+        times.sort((a, b) => a - b);
+        const medianMs = times[Math.floor(times.length / 2)]!;
+        return { what, count: times.length, medianMs, maxMs: times[times.length - 1]!, loading };
+      })
+      .sort((a, b) => b.count - a.count),
     appScrolls,
     slow: {
       threadSwitches: threadTimes.length,

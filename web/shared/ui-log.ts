@@ -244,6 +244,35 @@ export function scrollMover(event: UiScrollEvent): UiScrollBy {
   return event.by ?? (event.auto ? "page" : "user");
 }
 
+/**
+ * Flicker: something on screen went away and was back shortly after, with nothing the user did in
+ * between to explain it (`ui-log-flicker.ts`). `t` is when it went. Things that went and came back
+ * together are one event, named by the whole conversation or list if that emptied, else by the
+ * largest of them.
+ */
+export interface UiFlickerEvent extends UiLogEventBase {
+  k: "flicker";
+  /** A message, a list item, a named element, or `conversation` or a list's name for all of its content. */
+  what: UiControl;
+  /** Taken off the page, hidden in place, or pushed out of view. */
+  how: "removed" | "hidden" | "moved";
+  /** How long it was gone. */
+  ms: number;
+  /** How many things went and came back with it, itself included. */
+  count: number;
+  /** The kinds of the others that are not part of it. */
+  with?: string[];
+  /** A loading state took its place. */
+  loading?: boolean;
+  /** The last thing before it, and how long before: the user's press or key, Takode going elsewhere, a session reconnecting, the page coming back from the background. */
+  after?: {
+    what: "press" | "key" | "nav" | "connected" | "returned";
+    control?: UiControl;
+    key?: string;
+    ms: number;
+  };
+}
+
 /** A menu, dialog, listbox or tooltip opened or closed. */
 export interface UiPopupEvent extends UiLogEventBase {
   k: "popup";
@@ -314,6 +343,7 @@ export type UiLogEvent =
   | UiOrderEvent
   | UiShiftEvent
   | UiScrollEvent
+  | UiFlickerEvent
   | UiPopupEvent
   | UiVoiceEvent
   | UiViewEvent

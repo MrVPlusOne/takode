@@ -198,12 +198,13 @@ const transport = createWsTransport({
   getSideViews,
   getSyncedProjectionSubscriptions,
   getKnownSnapshotParts: heldSnapshotParts,
-  onConnecting: (sessionId) => {
+  onConnecting: (sessionId, retry) => {
     const store = useStore.getState();
     // The subscribe carries this view's window request (All Threads' is its history
     // window), revalidating any cached copy.
     store.setPendingThreadWindowRequest(sessionId, resolveSubscribedLeaderThreadKey(sessionId));
-    store.setConnectionStatus(sessionId, "connecting");
+    // A dropped connection stays disconnected until a try succeeds, so its notice doesn't blink on each.
+    if (!retry) store.setConnectionStatus(sessionId, "connecting");
   },
   onConnected: (sessionId) => {
     const store = useStore.getState();

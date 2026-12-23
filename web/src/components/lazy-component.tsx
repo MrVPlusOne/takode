@@ -18,7 +18,7 @@ export function lazyComponent<P extends object>(load: () => Promise<ComponentTyp
   );
   return function LazyComponent(props: P) {
     return (
-      <Suspense fallback={<div className="h-full w-full" aria-busy="true" />}>
+      <Suspense fallback={<div className="h-full w-full" aria-busy="true" data-ui-loading="" />}>
         <Lazy {...props} />
       </Suspense>
     );

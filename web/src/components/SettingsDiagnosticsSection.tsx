@@ -92,9 +92,9 @@ function UiLogSetting({ hidden }: { hidden: boolean }) {
           <>
             While on, every browser you use records how you use Takode so agents can study it: which controls you press
             and what happened, where you go and how, scrolling, menus and tooltips, what lists offered, changes you
-            didn&apos;t make and slowness. It records no text: controls are named by their test IDs and the threads or
-            messages they belong to. Steps are kept 30 days, their exact positions 3 days. To show an agent something,
-            mark the moment{" "}
+            didn&apos;t make (such as something that flickers) and slowness. It records no text: controls are named by
+            their test IDs and the threads or messages they belong to. Steps are kept 30 days, their exact positions 3
+            days. To show an agent something, mark the moment{" "}
             {shortcut ? `(${shortcut}, or the red dot at the right edge)` : "(the red dot at the right edge)"}: it keeps
             the last two minutes and the screen including its text, and attaches it to your next message.
           </>

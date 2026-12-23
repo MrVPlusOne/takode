@@ -98,7 +98,8 @@ export interface WsTransportCallbacks {
   /** Hashes of large snapshot parts the browser holds, for the server to leave out when unchanged. */
   getKnownSnapshotParts?: (sessionId: string) => KnownSnapshotParts;
   onMessage: (sessionId: string, data: BrowserIncomingMessage, context: WsIncomingMessageContext) => void;
-  onConnecting?: (sessionId: string) => void;
+  /** `retry`: the connection had dropped and is being tried again. */
+  onConnecting?: (sessionId: string, retry: boolean) => void;
   onConnected?: (sessionId: string) => void;
   /** The socket's subscribe is sent: what is sent now reaches the server after it. */
   onSubscribed?: (sessionId: string) => void;
@@ -649,7 +650,7 @@ export function createWsTransport(callbacks: WsTransportCallbacks): WsTransport 
     flushPendingSeqStorage(sessionId);
     lastSeqBySession.delete(sessionId);
 
-    callbacks.onConnecting?.(sessionId);
+    callbacks.onConnecting?.(sessionId, reconnectAttempts.has(sessionId));
     recordConnectionCycle(sessionId, "connect");
 
     const reused = takeSpareSocket();

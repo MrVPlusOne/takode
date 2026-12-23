@@ -53,6 +53,18 @@ describe("session connection presentation", () => {
     expect(result.liveConnectionStatus).toBeNull();
   });
 
+  it("keeps an offline session's chip while the page renews its connection, until that has dropped", () => {
+    // Coming back from the background renews the connection within a moment; the chip used to blink.
+    expect(classify({ browserConnectionStatus: "connecting" })).toMatchObject({
+      recoverableConnectionPresentation: { kind: "disconnected" },
+      liveConnectionStatus: null,
+    });
+    expect(classify({ browserConnectionStatus: "disconnected" })).toEqual({
+      recoverableConnectionPresentation: null,
+      liveConnectionStatus: "websocket-disconnected",
+    });
+  });
+
   it("preserves the genuine fresh-launch startup indicator", () => {
     const result = classify({ cliEverConnected: false, launcherState: "starting" });
 

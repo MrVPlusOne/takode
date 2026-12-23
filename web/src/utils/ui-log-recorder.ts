@@ -42,12 +42,13 @@ import {
   sameControl,
 } from "./ui-log-describe.js";
 import { setUiLogSink } from "./ui-log-sink.js";
+import { trackFlicker } from "./ui-log-flicker.js";
 import { trackScrolls } from "./ui-log-scroll.js";
 
 /**
  * The UI log recorder (Settings > Diagnostics, see `shared/ui-log.ts`). While on, this page records
  * presses and their results, shortcut keys, navigation, scrolling, popups, what self-describing lists
- * offered, changes the user did not make, slowness and its own cost, keeps the last ten minutes in
+ * offered, changes the user did not make (flicker included), slowness and its own cost, keeps the last ten minutes in
  * memory (a marked moment takes the last two) and uploads every 20 seconds.
  *
  * It stays light: listeners are passive, nothing reads layout while scrolling, and the screen is
@@ -68,6 +69,8 @@ const SWITCH_GIVE_UP_MS = 15_000;
 /** A navigation or popup change this soon after an input is attributed to it. */
 const CAUSE_WINDOW_MS = 1500;
 const POPUP_SCAN_MS = 500;
+/** A session connecting this soon after an input was opened by it. */
+const CONNECT_AFTER_INPUT_MS = 3000;
 const LONG_TASK_MS = 200;
 const POPUP_SELECTOR =
   '[role="menu"],[role="dialog"],[role="alertdialog"],[role="listbox"],[role="tooltip"],[data-ui-popup]';
@@ -291,6 +294,7 @@ export function startUiLog(win: Window = window): () => void {
   const observer = new MutationObserver(
     timed((records: MutationRecord[]) => {
       mutations += records.length;
+      flicker?.onMutations(records);
       checkSwitch();
       popupTimer ??= later(POPUP_SCAN_MS, scanPopups);
     }),
@@ -422,6 +426,8 @@ export function startUiLog(win: Window = window): () => void {
   /** The thread on screen: what a press or key there (sending a message) can move up a list. */
   const currentThread = () => (lastDestination ? (JSON.parse(lastDestination) as UiDestination).thread : undefined);
   let backAt = 0;
+  /** The input that already led somewhere. */
+  let creditedInput: object | null = null;
   const checkNavigation = () => {
     const hash = getHashLocationSnapshot();
     const to = describeDestination(hash);
@@ -443,6 +449,11 @@ export function startUiLog(win: Window = window): () => void {
           : recent?.kind === "history" || now - backAt < 300
             ? "back"
             : "other";
+    // One press leads to one view; a second move after it (a new thread getting its address) is Takode's.
+    const byUser = via === "back" || (via !== "other" && recent !== creditedInput);
+    if (byUser) flicker?.noteNavigation();
+    else flicker?.noteStep({ what: "nav" });
+    if (recent) creditedInput = recent;
     startSwitch(to, recent?.kind === "press" || recent?.kind === "key" ? recent.t : now);
     touch(to.thread, to.quest);
     record({
@@ -545,6 +556,7 @@ export function startUiLog(win: Window = window): () => void {
         : undefined;
     const now = Date.now();
     lastInput = { kind: "press", t: now, control: down };
+    flicker?.noteStep({ what: "press", control: down });
     begin(
       {
         k: "press",
@@ -587,6 +599,7 @@ export function startUiLog(win: Window = window): () => void {
     const target = describeControl(event.target) ?? { id: "page" };
     const now = Date.now();
     lastInput = { kind: "key", t: now, control: target, key };
+    flicker?.noteStep({ what: "key", control: target, key });
     touch(target.thread, target.item, currentThread());
     begin({ k: "key", t: now, key, target }, SETTLE_MS);
   });
@@ -625,6 +638,20 @@ export function startUiLog(win: Window = window): () => void {
   });
   cleanups.push(scrolls.stop);
 
+  // ---- Flicker (`ui-log-flicker.ts`) ----
+  const flicker = trackFlicker({ win, record, timed, userMovedAt: scrolls.userMovedAt });
+  cleanups.push(() => flicker?.stop());
+  cleanups.push(
+    useStore.subscribe((state, previous) => {
+      // Opening a session connects it too: that is the press, not the connection coming back.
+      if (state.connectionStatus === previous.connectionStatus) return;
+      if (lastInput && Date.now() - lastInput.t < CONNECT_AFTER_INPUT_MS) return;
+      for (const [session, status] of state.connectionStatus)
+        if (status === "connected" && previous.connectionStatus.get(session) !== "connected")
+          flicker?.noteStep({ what: "connected" });
+    }),
+  );
+
   // ---- Layout and window ----
   let resizeTimer: ReturnType<typeof setTimeout> | null = null;
   const onResize = () => {
@@ -635,7 +662,10 @@ export function startUiLog(win: Window = window): () => void {
   if (win.visualViewport) listen(win.visualViewport, "resize", onResize);
   cleanups.push(useStore.subscribe((state, previous) => state.darkMode !== previous.darkMode && onResize()));
   const onHidden = () => {
-    if (doc.visibilityState !== "hidden") return;
+    if (doc.visibilityState !== "hidden") {
+      flicker?.noteStep({ what: "returned" });
+      return;
+    }
     settle();
     upload.flush(true);
   };

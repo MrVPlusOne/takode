@@ -174,6 +174,27 @@ const events = [
   z
     .object({
       ...base,
+      k: z.literal("flicker"),
+      what: control,
+      how: z.enum(["removed", "hidden", "moved"]),
+      ms: count,
+      count,
+      with: z.array(name).max(8).optional(),
+      loading: z.boolean().optional(),
+      after: z
+        .object({
+          what: z.enum(["press", "key", "nav", "connected", "returned"]),
+          control: control.optional(),
+          key: z.string().max(40).optional(),
+          ms: count,
+        })
+        .strict()
+        .optional(),
+    })
+    .strict(),
+  z
+    .object({
+      ...base,
       k: z.literal("popup"),
       kind: z.enum(["menu", "dialog", "listbox", "tooltip", "popup"]),
       name,

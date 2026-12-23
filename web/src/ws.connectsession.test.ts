@@ -134,6 +134,23 @@ describe("connectSession", () => {
     expect(useStore.getState().connectionStatus.get("s1")).toBe("connecting");
   });
 
+  it("stays disconnected through the retries of a dropped connection, so its notice doesn't blink", () => {
+    wsModule.connectSession("s1");
+    lastWs.onopen!(new Event("open"));
+    const status = () => useStore.getState().connectionStatus.get("s1");
+    expect(status()).toBe("connected");
+    useStore.setState({ sdkSessions: [{ sessionId: "s1", state: "connected", cwd: "/", createdAt: 1 }] });
+
+    const dropped = lastWs;
+    dropped.onclose!();
+    expect(status()).toBe("disconnected");
+    vi.advanceTimersByTime(60_000);
+    expect(lastWs).not.toBe(dropped);
+    expect(status()).toBe("disconnected");
+    lastWs.onopen!(new Event("open"));
+    expect(status()).toBe("connected");
+  });
+
   it("does not create a duplicate socket for the same session", () => {
     wsModule.connectSession("s1");
     const first = lastWs;

@@ -1065,7 +1065,7 @@ export default function App() {
           sessionId={activeConversation.sessionId}
           entryId={activeConversation.sessionEntryId}
           fallback={
-            <div className="relative flex h-full items-center justify-center text-sm text-cc-muted">
+            <div data-ui-loading="" className="relative flex h-full items-center justify-center text-sm text-cc-muted">
               Loading conversation...
             </div>
           }
@@ -1098,7 +1098,7 @@ export default function App() {
           key={`${searchPreviewSessionId}:preview`}
           sessionId={null}
           fallback={
-            <div className="relative flex h-full items-center justify-center text-sm text-cc-muted">
+            <div data-ui-loading="" className="relative flex h-full items-center justify-center text-sm text-cc-muted">
               Loading conversation...
             </div>
           }

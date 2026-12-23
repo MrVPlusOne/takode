@@ -1154,7 +1154,10 @@ export function ChatView({
                           threadKey={isLeaderSession ? selectedThreadKey : MAIN_THREAD_KEY}
                           entryId={viewportHandoffThreadEntryRef.current.entryId}
                           fallback={
-                            <div className="flex min-h-0 flex-1 items-center justify-center text-sm text-cc-muted">
+                            <div
+                              data-ui-loading=""
+                              className="flex min-h-0 flex-1 items-center justify-center text-sm text-cc-muted"
+                            >
                               Loading conversation...
                             </div>
                           }

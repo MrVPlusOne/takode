@@ -55,7 +55,11 @@ export function MessageFeedCenteredState({
     </div>
   );
   return (
-    <div className="relative flex-1 min-h-0 overflow-hidden">
+    <div
+      data-ui-conversation=""
+      data-ui-loading={loading ? "" : undefined}
+      className="relative flex-1 min-h-0 overflow-hidden"
+    >
       {topControls}
       {questId && !loading ? (
         // A quest thread with no messages yet still says what the quest is about,

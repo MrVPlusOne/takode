@@ -1769,7 +1769,7 @@ export function MessageFeed({
   }
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+    <div data-ui-conversation="" className="flex-1 min-h-0 flex flex-col overflow-hidden">
       <div
         ref={overlayViewportRef}
         data-testid="message-feed-overlay"

@@ -6,6 +6,7 @@ import type { UiLogStats } from "../server/ui-log-stats.js";
 import type {
   StoredUiLogEvent,
   UiControl,
+  UiFlickerEvent,
   UiLogEvent,
   UiMoment,
   UiMomentSummary,
@@ -25,12 +26,13 @@ Read it before changing an area of the UI, and again after shipping to compare.
   takode ui log [--since 2h] [--until time] [--device phone|tablet|desktop] [--kinds press,nav] [--limit 200] [--geometry] [--json]
       The steps in time order: presses (pressed control → what happened), shortcut keys,
       navigation and what caused it, scrolling, menus and tooltips, what lists offered,
-      changes the user did not make, slowness. Times are local.
+      changes the user did not make, flicker (something gone and back within about two seconds),
+      slowness. Times are local.
   takode ui stats [--since 14d] [--until time] [--device ...] [--area text] [--json]
       Counts with their denominators: how often each control was on screen and pressed,
       presses with no response, where the user went and from which control, which list
-      positions were picked, menus closed without a choice, back-and-forth scrolling,
-      thread switch times, and the recorder's own cost. --area keeps names containing text.
+      positions were picked, menus closed without a choice, back-and-forth scrolling, what
+      flickered, thread switch times, and the recorder's own cost. --area keeps names containing text.
   takode ui moment [<id>] [--picture [file.png]] [--nodes] [--json]
       Without an ID: the moments the user marked. With one: what they pointed at (with its
       text), the screen and the two minutes of steps before. --picture draws the screen from
@@ -137,6 +139,12 @@ async function uiStats(base: string, args: string[]): Promise<void> {
   const shifts = Object.entries(stats.shifts);
   if (shifts.length)
     console.log(`\nChanges the user did not make: ${shifts.map(([what, count]) => `${what} ${count}`).join(", ")}`);
+  section(
+    "Flicker (went away and came back without the user; `takode ui log --kinds flicker` lists each)",
+    stats.flickers ?? [],
+    (entry) =>
+      `${entry.what}: ${entry.count} (gone median ${entry.medianMs} ms, max ${entry.maxMs} ms${entry.loading ? `, ${entry.loading} behind a loading state` : ""})`,
+  );
   const appScrolls = Object.entries(stats.appScrolls ?? {}).sort((a, b) => b[1] - a[1]);
   if (appScrolls.length)
     console.log(`Takode's own scroll moves: ${appScrolls.map(([reason, count]) => `${reason} ${count}`).join(", ")}`);
@@ -270,6 +278,8 @@ function describeStep(event: UiLogEvent): string {
       return `changed without the user: ${event.what}${event.list ? ` list ${event.list}` : ""}${event.control ? ` ${control(event.control)}` : ""}${event.amount !== undefined ? ` (${event.amount})` : ""}${event.dy ? ` moved ${event.dy > 0 ? "down" : "up"} ${Math.abs(event.dy)} px` : ""}${event.sources && event.sources > 1 ? ` (${event.sources} elements)` : ""}`;
     case "scroll":
       return describeScroll(event);
+    case "flicker":
+      return describeFlicker(event);
     case "popup":
       return event.open
         ? `${event.kind} ${event.name} opened`
@@ -285,6 +295,25 @@ function describeStep(event: UiLogEvent): string {
     case "mark":
       return `marked moment ${event.moment}`;
   }
+}
+
+/** What went away and came back, for how long, and what it followed. */
+function describeFlicker(event: UiFlickerEvent): string {
+  const how = { removed: "taken off the page", hidden: "hidden", moved: "pushed out of view" }[event.how];
+  const others = event.count > 1 ? `, ${event.count} things together` : "";
+  const alongside = event.with ? `, along with ${event.with.join(", ")}` : "";
+  const after = event.after;
+  const cause = {
+    press: "the press on",
+    key: `key ${after?.key ?? "?"} in`,
+    nav: "Takode went to another view",
+    connected: "a session reconnected",
+    returned: "the page came back from the background",
+  }[after?.what ?? "nav"];
+  const step = after
+    ? `; ${after.ms} ms after ${cause}${after.control ? ` ${control(after.control)}` : ""}`
+    : "; nothing happened just before";
+  return `flicker ${control(event.what)} gone for ${event.ms} ms (${how}${event.loading ? ", a loading state in its place" : ""}${others})${alongside}${step}`;
 }
 
 /**

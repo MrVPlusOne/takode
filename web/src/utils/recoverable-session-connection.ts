@@ -43,7 +43,9 @@ export function getRecoverableSessionConnectionPresentation({
   idlePaused?: boolean;
   serverReachable?: boolean;
 }): RecoverableSessionConnectionPresentation | null {
-  if (!serverReachable || browserConnectionStatus !== "connected" || cliConnected || !cliEverConnected) return null;
+  // The session's own state still holds while this page only renews its connection (coming back from
+  // the background); once the connection has dropped, the reconnecting notice takes over.
+  if (!serverReachable || browserConnectionStatus === "disconnected" || cliConnected || !cliEverConnected) return null;
   if (backendState === "broken" || backendState === "recovery_suppressed") return null;
 
   if (backendState === "initializing" || backendState === "resuming" || backendState === "recovering") {

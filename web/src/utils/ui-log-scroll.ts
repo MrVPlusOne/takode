@@ -22,6 +22,8 @@ const USER_INPUT_MS = 500;
 const APP_INSTANT_MS = 250;
 /** A smooth programmatic scroll can take this long. */
 const APP_SMOOTH_MS = 1500;
+/** A flick on a touch screen keeps scrolling this long. */
+const TOUCH_MOMENTUM_MS = 3000;
 /** A stretch ends after this much stillness. */
 const SCROLL_IDLE_MS = 400;
 /** Shorter stretches are not recorded. */
@@ -56,12 +58,14 @@ interface Stretch {
 }
 
 /**
- * Starts tracking scrolls. Returns `stop`, which also restores the patched scroll methods, and
- * `noteReason`, which `noteUiScroll` calls before Takode scrolls an element.
+ * Starts tracking scrolls. Returns `stop`, which also restores the patched scroll methods,
+ * `noteReason`, which `noteUiScroll` calls before Takode scrolls an element, and `userMovedAt`.
  */
 export function trackScrolls(host: ScrollTrackerHost): {
   stop: () => void;
   noteReason: (scroller: Element, reason: string) => void;
+  /** When the user last moved something (a scroll with its momentum, or a drag still going on). */
+  userMovedAt: () => number;
 } {
   const { win } = host;
   const doc = win.document;
@@ -79,6 +83,7 @@ export function trackScrolls(host: ScrollTrackerHost): {
   let touchAt = 0;
   let keyAt = 0;
   let pointerHeld: Element | null = null;
+  let movedAt = 0;
   /** Takode's own scrolls by scroller: why, when, and until when its scroll events are its doing. */
   const appScrolls = new WeakMap<Element, { reason: string; t: number; until: number }>();
   const notedReasons = new WeakMap<Element, { reason: string; t: number }>();
@@ -200,6 +205,8 @@ export function trackScrolls(host: ScrollTrackerHost): {
     const before = positions.get(element) ?? top;
     positions.set(element, top);
     const mover = moverOf(element, now);
+    // After a touch ends, its momentum arrives as scroll events alone.
+    if (mover.by === "user" || (mover.by === "page" && now - touchAt < TOUCH_MOMENTUM_MS)) movedAt = now;
     let entry = stretches.get(element);
     if (entry && (entry.stretch.by !== mover.by || entry.stretch.reason !== mover.reason)) {
       close(element, now);
@@ -259,6 +266,7 @@ export function trackScrolls(host: ScrollTrackerHost): {
       stretches.clear();
     },
     noteReason: (scroller, reason) => notedReasons.set(scroller, { reason, t: Date.now() }),
+    userMovedAt: () => Math.max(movedAt, touchAt),
   };
 }
 

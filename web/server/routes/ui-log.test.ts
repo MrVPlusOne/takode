@@ -159,6 +159,35 @@ describe("UI log routes", () => {
     expect(detailed.events[0]).toMatchObject({ c: "aaaaaaaa", g: { box: [10, 20, 300, 40] } });
   });
 
+  it("counts flicker by what it was, with how long it was gone and how often behind a loading state", async () => {
+    const { post, app } = await fixture();
+    settings.diagnostics.uiLog = true;
+    const now = Date.now();
+    const flicker = (seq: number, id: string, ms: number, extra = {}) => ({
+      ...{ seq, t: now - 1000 * seq, k: "flicker", what: { id }, how: "removed", ms, count: 1 },
+      ...extra,
+    });
+    await post("/ui-log/batches", {
+      client: CLIENT,
+      events: [
+        flicker(1, "conversation", 600, { loading: true, after: { what: "nav", ms: 20 } }),
+        flicker(2, "conversation", 200, { with: ["composer"] }),
+        flicker(3, "conversation", 100),
+        flicker(4, "notice", 50),
+      ],
+    });
+    const read = async (query: string) =>
+      ((await (await app.request(`/ui-log/stats?since=1h${query}`)).json()) as { flickers: unknown[] }).flickers;
+    expect(await read("")).toEqual([
+      { what: "conversation", count: 3, medianMs: 200, maxMs: 600, loading: 1 },
+      { what: "notice", count: 1, medianMs: 50, maxMs: 50, loading: 0 },
+    ]);
+    // An area also finds what went along with something else.
+    expect(await read("&area=composer")).toEqual([
+      { what: "conversation", count: 1, medianMs: 200, maxMs: 200, loading: 0 },
+    ]);
+  });
+
   it("counts with denominators: list picks by position and presses with no response", async () => {
     const { post, app } = await fixture();
     settings.diagnostics.uiLog = true;
