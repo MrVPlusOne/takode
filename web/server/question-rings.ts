@@ -7,7 +7,8 @@
  * putting it in Later ends `ringDue` without a ring. The flag is saved with the question, so a restart
  * neither repeats a ring nor loses one held for hours. What the user leaves unanswered after that is
  * for the follow-up reminders (`needs-input-reminders.ts`). In quiet mode (`quiet-mode.ts`) nothing
- * rings; what is still due rings together once it ends.
+ * rings; what is still due rings together once it ends. Other phone alerts that waited ring with them
+ * as one: whichever of the two rings first takes the other's along (`PushoverNotifier.ringTogether`).
  */
 
 import { phoneMayRingAt, type RingFacts } from "./phone-ring-rule.js";
@@ -64,14 +65,20 @@ export class QuestionRings {
 
   /** Rings for everything due, if the phone may ring now. Returns how many questions rang. */
   check(): number {
-    if (!this.deps.isEnabled() || !maySound()) return 0;
+    const due = this.takeDue();
+    if (due.length > 0) this.deps.send(due);
+    return due.length;
+  }
+
+  /** The questions that may ring now, oldest first, recorded as rung: the caller rings for them. */
+  takeDue(): RingingQuestion[] {
+    if (!this.deps.isEnabled() || !maySound()) return [];
     const now = this.now();
-    if (now - this.lastRingAt < RING_GAP_MS) return 0;
+    if (now - this.lastRingAt < RING_GAP_MS) return [];
     const due = this.deps.dueQuestions().filter((question) => now - question.askedAt >= this.deps.delayMs());
-    if (due.length === 0 || phoneMayRingAt(this.deps.facts(), now) > now) return 0;
+    if (due.length === 0 || phoneMayRingAt(this.deps.facts(), now) > now) return [];
     this.lastRingAt = now;
     this.deps.markRung(due);
-    this.deps.send(due.sort((a, b) => a.askedAt - b.askedAt));
-    return due.length;
+    return due.sort((a, b) => a.askedAt - b.askedAt);
   }
 }

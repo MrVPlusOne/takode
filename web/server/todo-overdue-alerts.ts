@@ -5,7 +5,8 @@
  * has not been alerted for that due date is sent in one alert, which opens the
  * To-dos page. An alert that falls in the follow-up reminders' quiet hours waits
  * until they end, so date-only to-dos (overdue from midnight) do not wake the
- * user. Which items were alerted is kept in a small file, so a server restart
+ * user. One that waited for quiet mode rings with everything else that did, as one
+ * alert when it ends (`takeDue`). Which items were alerted is kept in a small file, so a server restart
  * neither repeats alerts nor drops ones held for quiet hours; changing a to-do's
  * due date lets it alert again when the new one passes.
  */
@@ -68,7 +69,14 @@ export class TodoOverdueAlerts {
 
   /** Send an alert for to-dos that became overdue since the last one. Returns whether one was sent. */
   async check(): Promise<boolean> {
-    if (this.checking) return false;
+    const due = await this.takeDue();
+    if (due.length > 0) this.deps.send(overdueAlert(due));
+    return due.length > 0;
+  }
+
+  /** The to-dos to alert for now, recorded as alerted: the caller sends the alert. */
+  async takeDue(): Promise<OverdueTodo[]> {
+    if (this.checking) return [];
     this.checking = true;
     try {
       const alerted = await this.loadAlerted();
@@ -86,12 +94,14 @@ export class TodoOverdueAlerts {
       // and the follow-up reminders still include them.
       const enabled = this.deps.isEnabled();
       const settle = fresh.length > 0 && (!enabled || !this.deps.isQuietHour(this.now()));
-      if (settle) {
-        for (const todo of fresh) alerted.set(todo.id, todo.due);
-        if (enabled) this.deps.send(overdueAlert(fresh));
+      if (settle) for (const todo of fresh) alerted.set(todo.id, todo.due);
+      if (settle || changed) {
+        // Unsaved, the alert may repeat after a restart; not sending it at all would be worse.
+        await this.saveAlerted(alerted).catch((error) =>
+          console.error("[todo-overdue-alerts] Could not save the alert record:", error),
+        );
       }
-      if (settle || changed) await this.saveAlerted(alerted);
-      return settle && enabled;
+      return settle && enabled ? fresh : [];
     } finally {
       this.checking = false;
     }
@@ -144,7 +154,7 @@ export function overdueTodosIn(items: TodoItem[], now: number): OverdueTodo[] {
 }
 
 /** "To-do overdue" with its title, or "3 to-dos overdue" naming them. */
-function overdueAlert(todos: OverdueTodo[]): ReminderAlert {
+export function overdueAlert(todos: OverdueTodo[]): ReminderAlert {
   return {
     title: todos.length === 1 ? "To-do overdue" : `${todos.length} to-dos overdue`,
     body: nameList(todos.map((todo) => todo.title)),

@@ -103,6 +103,15 @@ describe("TodoOverdueAlerts", () => {
     expect(t.send).toHaveBeenCalledTimes(1);
   });
 
+  it("hands over what is due for a shared alert, and does not alert for it again", async () => {
+    const t = setup(at(10, 0, 15));
+    t.setOverdue([todo("td-1", "2026-10-14")]);
+    expect(await t.alerts.takeDue()).toEqual([todo("td-1", "2026-10-14")]);
+    expect(await t.alerts.check()).toBe(false);
+    expect(await t.restart().check()).toBe(false);
+    expect(t.send).not.toHaveBeenCalled();
+  });
+
   it("does not repeat an alert after a restart", async () => {
     const t = setup(at(14));
     t.setOverdue([todo("td-1", "2026-10-14T14:00")]);

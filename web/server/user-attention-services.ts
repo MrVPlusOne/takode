@@ -102,7 +102,15 @@ export async function startUserAttentionServices(deps: {
   await userPresence.load();
   quietMode.onChange((quiet) => {
     wsBridge.broadcastGlobal({ type: "quiet_mode_updated", quiet });
-    if (!quiet) pushoverNotifier.releaseHeld();
+    if (quiet) return;
+    // Everything that waited for it rings as one alert.
+    todoOverdueAlerts
+      .takeDue()
+      .catch((error) => {
+        console.error("[todo-overdue-alerts] Check failed:", error);
+        return [];
+      })
+      .then((overdue) => pushoverNotifier.releaseHeld(overdue));
   });
   const userStatusLine = () => describeUserStatus(userPresence.status(), Date.now());
 
@@ -127,7 +135,7 @@ export async function startUserAttentionServices(deps: {
     facts: ringFacts,
     delayMs: () => getSettings().pushoverDelaySeconds * 1_000,
     isEnabled: () => pushoverNotifier.questionsRing(),
-    send: (questions) => void pushoverNotifier.sendQuestions(questions),
+    send: (questions) => pushoverNotifier.sendQuestions(questions),
     markRung: (questions) => {
       for (const { sessionId, notificationId } of questions) {
         const session = wsBridge.getSession(sessionId);
@@ -138,6 +146,7 @@ export async function startUserAttentionServices(deps: {
       }
     },
   });
+  pushoverNotifier.takeDueQuestions = () => questionRings.takeDue();
   questionRings.start();
 
   // The attention order counts a stated time's lead in hours the user is usually around.

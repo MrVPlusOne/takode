@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setQuietMode, type QuietMode } from "./quiet-mode.js";
 import { PushoverNotifier, type PushoverNotifierOpts } from "./pushover.js";
+import { QuestionRings, type RingingQuestion } from "./question-rings.js";
 import type { WebPushAlert, WebPushDelivery } from "./web-push.js";
 
 /**
@@ -90,6 +91,74 @@ describe("PushoverNotifier with Web Push", () => {
       await vi.advanceTimersByTimeAsync(60_000);
       await end();
       expect(webPush.alerts).toHaveLength(2);
+    });
+
+    // Questions wait in QuestionRings, everything else in the notifier. On Dec 23 quiet mode ended with
+    // two alerts 14 s apart: an urgent answer, then the 8 questions still waiting from the night.
+    it("sends questions and other held alerts as one, whichever of the two would ring first", async () => {
+      makeNotifier({ getSessionName: (id) => ({ a: "Training leader", b: "Takode" })[id] });
+      let due: RingingQuestion[] = [];
+      const rings = new QuestionRings({
+        dueQuestions: () => due,
+        facts: () => ({ lastActiveAt: null, viewing: false }),
+        delayMs: () => 30_000,
+        isEnabled: () => true,
+        send: (questions) => notifier.sendQuestions(questions),
+        markRung: (rung) => {
+          due = due.filter((question) => !rung.includes(question));
+        },
+      });
+      notifier.takeDueQuestions = () => rings.takeDue();
+      const night = async (urgentId: string) => {
+        quiet = true;
+        due = ["n-1", "n-2"].map((id) => ({ sessionId: "a", notificationId: id, summary: id, askedAt: Date.now() }));
+        notifier.scheduleNotification("b", "urgent-result", "The build is broken", undefined, {
+          notificationId: urgentId,
+          isStillOpen: () => true,
+        });
+        await vi.advanceTimersByTimeAsync(3_600_000);
+        rings.check();
+      };
+      const together = expect.objectContaining({
+        title: "Waiting for you: 1 urgent result, 2 questions",
+        body: "My Server — Takode, Training leader",
+        url: "/#/attention",
+      });
+
+      await night("u-1");
+      expect(webPush.alerts).toEqual([]);
+      await end();
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      rings.check();
+      expect(webPush.alerts).toEqual([together]);
+      expect(webPush.alerts[0]!.subjects).toHaveLength(3);
+
+      // The questions' own check can also come first, such as when the user leaves Takode later.
+      await night("u-2");
+      quiet = false;
+      rings.check();
+      await end();
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      expect(webPush.alerts).toEqual([together, together]);
+
+      // With nothing else held, the questions ring as they always do, at once when quiet mode ends.
+      await night("u-3");
+      notifier.cancelNotification("b", "u-3");
+      await end();
+      expect(webPush.alerts.at(-1)).toMatchObject({ title: "2 questions waiting for you" });
+
+      // To-dos that became overdue meanwhile join it too, or ring as they always do.
+      const todo = { id: "td-1", due: "2026-12-22", title: "Send the invoice" };
+      await night("u-4");
+      quiet = false;
+      notifier.releaseHeld([todo]);
+      expect(webPush.alerts.at(-1)).toMatchObject({
+        title: "Waiting for you: 1 urgent result, 2 questions, 1 overdue to-do",
+        body: "My Server — Takode, Training leader\nOverdue: Send the invoice",
+      });
+      notifier.releaseHeld([todo]);
+      expect(webPush.alerts.at(-1)).toMatchObject({ title: "To-do overdue", body: "Send the invoice" });
+      expect(webPush.alerts).toHaveLength(5);
     });
 
     it("leaves an alert that is not due yet when it ends to its own time", async () => {
@@ -401,8 +470,8 @@ describe("PushoverNotifier with Web Push", () => {
       threadKey: "q-1",
       messageId: "m-1",
     };
-    await notifier.sendQuestions([first]);
-    await notifier.sendQuestions([first, { sessionId: "sess-2", notificationId: "n-2", summary: "Which name?" }]);
+    notifier.sendQuestions([first]);
+    notifier.sendQuestions([first, { sessionId: "sess-2", notificationId: "n-2", summary: "Which name?" }]);
     expect(webPush.alerts).toEqual([
       expect.objectContaining({
         title: "Takode needs input",

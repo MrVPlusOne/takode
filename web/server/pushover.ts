@@ -5,13 +5,15 @@
  * questions, completions, errors) remain unresolved. Supports batching, cancellation,
  * and per-session rate limiting. One due while the user is in Takode
  * (`phone-ring-rule.ts`) or in quiet mode (`quiet-mode.ts`) is held; what still needs the user when
- * the phone may ring again comes as one alert (`releaseHeld`). A leader's or session's questions come
- * through `question-rings.ts`, which decides when they ring and sends them with `sendQuestions`.
+ * the phone may ring again comes as one alert (`releaseHeld`). A leader's or session's questions wait
+ * in `question-rings.ts`, which decides when they ring; they ring in that same alert (`ringTogether`).
  */
 
 import { ATTENTION_LIST_PATH, nameList } from "./phone-alert-text.js";
 import type { PhoneAlertSubject } from "./phone-alert-status.js";
+import type { OverdueTodo } from "./needs-input-reminders.js";
 import { maySound } from "./quiet-mode.js";
+import { overdueAlert } from "./todo-overdue-alerts.js";
 import type { WebPushDelivery } from "./web-push.js";
 
 export type PushoverEventType =
@@ -181,6 +183,8 @@ export class PushoverNotifier {
    * user is around; until then it always may.
    */
   mayRingAt: (now: number) => number = (now) => now;
+  /** Takes the questions that may ring now (`QuestionRings.takeDue`), set with `mayRingAt`. */
+  takeDueQuestions: () => QuestionAlert[] = () => [];
 
   constructor(opts: PushoverNotifierOpts) {
     this.opts = opts;
@@ -382,10 +386,15 @@ export class PushoverNotifier {
   }
 
   /**
-   * Rings for questions right away: one with its text, opening at it; several as one alert that opens
-   * the attention list. When they may ring is `question-rings.ts`'s decision.
+   * Rings for questions right away, together with held alerts that may ring now. When they may ring is
+   * `question-rings.ts`'s decision.
    */
-  async sendQuestions(questions: readonly QuestionAlert[]): Promise<void> {
+  sendQuestions(questions: readonly QuestionAlert[]): void {
+    this.ringTogether(questions);
+  }
+
+  /** One question with its text, opening at it; several as one alert that opens the attention list. */
+  private async sendQuestionsAlone(questions: readonly QuestionAlert[]): Promise<void> {
     const [first] = questions;
     if (!first) return;
     if (questions.length > 1) {
@@ -406,11 +415,19 @@ export class PushoverNotifier {
   }
 
   /**
-   * Rings for held alerts that may ring now and still need the user, several as one alert that opens
-   * the attention list; the rest wait on. Called again when the next one may ring, and when quiet mode
-   * ends, which has no time to wait for.
+   * Rings for held alerts and questions that may ring now; the rest wait on. Called again when the next
+   * held one may ring, and when quiet mode ends, which has no time to wait for, with the to-dos that
+   * became overdue in it.
    */
-  releaseHeld(): void {
+  releaseHeld(overdueTodos: OverdueTodo[] = []): void {
+    this.ringTogether(this.takeDueQuestions(), overdueTodos);
+  }
+
+  /**
+   * Rings once for these questions, these to-dos and the held alerts that may ring now and still need
+   * the user: several as one alert that opens the attention list.
+   */
+  private ringTogether(questions: readonly QuestionAlert[], overdueTodos: OverdueTodo[] = []): void {
     if (this.releaseTimer) clearTimeout(this.releaseTimer);
     this.releaseTimer = null;
     if (!maySound()) return;
@@ -429,28 +446,49 @@ export class PushoverNotifier {
     }
     if (next < Infinity) this.releaseTimer = setTimeout(() => this.releaseHeld(), next - now);
     const [first] = due;
-    if (!first) return;
-    if (due.length === 1) {
+    const kinds = [due, questions, overdueTodos].filter((waiting) => waiting.length > 0).length;
+    if (kinds === 1 && questions.length > 0) return void this.sendQuestionsAlone(questions);
+    if (kinds === 1 && overdueTodos.length > 0) return void this.sendReminder(overdueAlert(overdueTodos));
+    if (kinds === 0) return;
+    if (kinds === 1 && first && due.length === 1) {
       this.pending.set(first[0], { ...first[1], held: false });
       void this.fire(first[0]);
       return;
     }
     const pendings = due.map(([, pending]) => pending);
     const asking = pendings.filter((pending) => EVENT_CATEGORY[pending.eventType] === "needs-input");
-    const questions = asking.reduce((sum, pending) => sum + pendingItemCount(pending), 0);
-    const results = pendings.length - asking.length;
+    const asked = asking.reduce((sum, pending) => sum + pendingItemCount(pending), questions.length);
+    const urgent = pendings.filter((pending) => pending.eventType === "urgent-result").length;
+    const results = pendings.length - asking.length - urgent;
     const counts = [
-      questions ? `${questions} ${questions === 1 ? "question" : "questions"}` : "",
+      urgent ? `${urgent} ${urgent === 1 ? "urgent result" : "urgent results"}` : "",
+      asked ? `${asked} ${asked === 1 ? "question" : "questions"}` : "",
       results ? `${results} ${results === 1 ? "update" : "updates"}` : "",
+      overdueTodos.length ? `${overdueTodos.length} overdue ${overdueTodos.length === 1 ? "to-do" : "to-dos"}` : "",
     ].filter(Boolean);
     const names = [
-      ...new Set(pendings.map(({ sessionId }) => this.opts.getSessionName(sessionId) ?? sessionId.slice(0, 8))),
+      ...new Set(
+        [...pendings, ...questions].map(
+          ({ sessionId }) => this.opts.getSessionName(sessionId) ?? sessionId.slice(0, 8),
+        ),
+      ),
     ];
     void this.sendReminder({
       title: `Waiting for you: ${counts.join(", ")}`,
-      body: `${this.opts.getServerName()} — ${names.join(", ")}`,
+      body: [
+        `${this.opts.getServerName()} — ${names.join(", ")}`,
+        ...(overdueTodos.length ? [`Overdue: ${nameList(overdueTodos.map((todo) => todo.title))}`] : []),
+      ].join("\n"),
       path: ATTENTION_LIST_PATH,
-      subjects: pendings.flatMap((pending) => this.getAlertSubjects(pending) ?? []),
+      // Like any alert about overdue to-dos, one naming them stays until the user clears it.
+      ...(overdueTodos.length
+        ? {}
+        : {
+            subjects: [
+              ...pendings.flatMap((pending) => this.getAlertSubjects(pending)),
+              ...questions.map(questionSubject),
+            ],
+          }),
     });
   }
 
