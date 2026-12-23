@@ -29,6 +29,8 @@ export type ThreadRouteParseResult =
       answerUserMessageIds?: string[];
       /** Set on an urgent answer (`A!`): the user should read it soon. */
       urgent?: true;
+      /** Set on a quiet answer (`A-`): it tells the user nothing new, so its thread stays read. */
+      quiet?: true;
       body: string;
     }
   | {
@@ -46,8 +48,9 @@ export const THREAD_KEY_PATTERN = String.raw`main|q-\d+|${THREAD_NUMBER_PATTERN}
 
 // An answer marker may list the user-message IDs it answers, or none for a
 // result presented on the leader's own initiative ([thread:q-N:A]). `A!` marks
-// an urgent answer ([thread:q-N:A!:u1]).
-const MARKER_SUFFIX = String.raw`(?::(C)|:(A)(!)?(?::(u[1-9]\d*(?:,u[1-9]\d*)*))?)?\]`;
+// an urgent answer ([thread:q-N:A!:u1]), `A-` a quiet one ([thread:q-N:A-:u1]),
+// which always names the messages it answers.
+const MARKER_SUFFIX = String.raw`(?::(C)|:(A)(!|-(?=:u))?(?::(u[1-9]\d*(?:,u[1-9]\d*)*))?)?\]`;
 const TEXT_THREAD_MARKER_RE = new RegExp(
   String.raw`^\[thread:(${THREAD_KEY_PATTERN})${MARKER_SUFFIX}(?=$|[ \t${INVISIBLE_CHARACTERS}]|\r?\n)`,
   "i",
@@ -119,7 +122,7 @@ export function formatThreadMarker(
   threadKey: string,
   role?: LeaderThreadTextRole,
   answerUserMessageIds: readonly string[] = [],
-  options: { urgent?: boolean } = {},
+  options: { urgent?: boolean; quiet?: boolean } = {},
 ): string {
   // Threads are written by their number (`t-17`) where it is known.
   const address = threadAddress(threadKey);
@@ -130,7 +133,7 @@ export function formatThreadMarker(
     ) {
       throw new Error("Answer thread markers accept only unique canonical user-message IDs.");
     }
-    const answerRole = options.urgent ? "A!" : "A";
+    const answerRole = options.urgent ? "A!" : options.quiet ? "A-" : "A";
     return answerUserMessageIds.length === 0
       ? `[thread:${address}:${answerRole}]`
       : `[thread:${address}:${answerRole}:${answerUserMessageIds.join(",")}]`;
@@ -178,7 +181,8 @@ export function parseThreadTextPrefix(text: string): ThreadRouteParseResult {
     target,
     ...(role ? { role } : {}),
     ...(answerUserMessageIds ? { answerUserMessageIds } : {}),
-    ...(match[4] ? { urgent: true as const } : {}),
+    ...(match[4] === "!" ? { urgent: true as const } : {}),
+    ...(match[4] === "-" ? { quiet: true as const } : {}),
     body,
   };
 }
@@ -210,7 +214,8 @@ export function parseThreadTextLineStartMarker(text: string): ThreadRouteParseRe
     target,
     ...(role ? { role } : {}),
     ...(answerUserMessageIds ? { answerUserMessageIds } : {}),
-    ...(match[4] ? { urgent: true as const } : {}),
+    ...(match[4] === "!" ? { urgent: true as const } : {}),
+    ...(match[4] === "-" ? { quiet: true as const } : {}),
     body,
   };
 }

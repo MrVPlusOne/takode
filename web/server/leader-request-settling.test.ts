@@ -160,5 +160,15 @@ describe("a quest's completion", () => {
     const reopened = leader([], [reportAt(300)]);
     expect(await recordQuestCompletionUnreadNotification(reopened as never, completion, roundFrom(400))).toBe(true);
     expect(reopened.notifications).toMatchObject([{ unreadReason: "quest-complete", threadKey: "q-1" }]);
+    // A quiet answer (`A-`) only said "got it", so the result is still to be told.
+    const quiet = {
+      type: "assistant",
+      timestamp: 300,
+      threadKey: "q-1",
+      threadAnswer: { version: 2, answerUserMessageIds: ["u1"], observedHistoryLength: 0, quiet: true },
+    } as BrowserIncomingMessage;
+    expect(
+      await recordQuestCompletionUnreadNotification(leader([], [quiet]) as never, completion, roundFrom(200)),
+    ).toBe(true);
   });
 });

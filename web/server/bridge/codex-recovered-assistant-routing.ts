@@ -42,6 +42,7 @@ export type CodexRecoveredAssistantRouteFields = Pick<
   | "leaderThreadRole"
   | "leaderAnswerUserMessageIds"
   | "leaderAnswerUrgent"
+  | "leaderAnswerQuiet"
 > & {
   content: ContentBlock[];
   threadStatusMarkers?: import("../../shared/thread-status-marker.js").ParsedThreadStatusMarker[];
@@ -314,6 +315,10 @@ function reconcileCompletedRecoveredAssistantControls(
       entry.leaderAnswerUrgent = true;
       changed = true;
     }
+    if (routed.leaderAnswerQuiet && !entry.leaderAnswerQuiet) {
+      entry.leaderAnswerQuiet = true;
+      changed = true;
+    }
   }
   const incomingMarkers = (routed.threadStatusMarkers ?? []).filter(
     (marker) =>
@@ -523,6 +528,9 @@ export function recoverAgentMessagesFromResumedTurn<S extends CodexRecoveredAssi
         ...(routed.leaderThreadRole === "answer" && routed.leaderAnswerUrgent
           ? { leaderAnswerUrgent: true as const }
           : {}),
+        ...(routed.leaderThreadRole === "answer" && routed.leaderAnswerQuiet
+          ? { leaderAnswerQuiet: true as const }
+          : {}),
         ...(routed.leaderThreadRole === "answer" && responseObservationHistoryLength !== undefined
           ? { leaderAnswerObservedHistoryLength: responseObservationHistoryLength }
           : {}),
@@ -609,6 +617,10 @@ export function recoverAgentMessagesFromResumedTurn<S extends CodexRecoveredAssi
     }
     if (candidate.leaderAnswerUrgent !== undefined) {
       delete candidate.leaderAnswerUrgent;
+      candidateChanged = true;
+    }
+    if (candidate.leaderAnswerQuiet !== undefined) {
+      delete candidate.leaderAnswerQuiet;
       candidateChanged = true;
     }
     if (candidate.leaderResponseObservedHistoryLength !== undefined) {

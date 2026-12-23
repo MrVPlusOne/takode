@@ -25,6 +25,17 @@ export function answerMessages(history: History): History {
   return index ? at(history, index.answers) : history;
 }
 
+/**
+ * Whether a message is a settled leader answer that tells the user something. A quiet answer (`A-`)
+ * settles their message with what they already know, so nothing treats it as a result: no unread, no
+ * alert, no Notify Me result, and a quest that finishes after it still has its result to tell.
+ */
+export function isResultAnswer(
+  message: BrowserIncomingMessage,
+): message is Extract<BrowserIncomingMessage, { type: "assistant" }> {
+  return message.type === "assistant" && message.threadAnswer !== undefined && !message.threadAnswer.quiet;
+}
+
 /** Both, not in history order. */
 export function userAndAnswerMessages(history: History): History {
   const index = keptIndex(history);

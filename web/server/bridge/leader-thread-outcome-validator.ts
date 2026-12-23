@@ -903,7 +903,7 @@ function buildPendingResponseReminderContent(
     ...(rejectedAnswer
       ? []
       : [
-          'If you can answer now, answer in the request\'s own thread with `[thread:q-N:A:u1,u2]` (or its `t-N`), naming the IDs it settles. The answer must be complete in itself: "the full answer is above" leaves nothing to read where it shows. A request still in Main goes to its thread first (`takode thread handoff <thread> --user uN`).',
+          'If you can answer now, answer in the request\'s own thread with `[thread:q-N:A:u1,u2]` (or its `t-N`), naming the IDs it settles (`A-` when it tells the user nothing new). The answer must be complete in itself: "the full answer is above" leaves nothing to read where it shows. A request still in Main goes to its thread first (`takode thread handoff <thread> --user uN`).',
         ]),
     "If the work is still going on, add `{[(Thread Waiting: q-N | what it waits for)]}`; if it waits for the user, ask with `takode notify needs-input`. Then write nothing else for the user.",
     ...(outcomeMissing.length > 0

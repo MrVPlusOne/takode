@@ -31,7 +31,7 @@ export interface SessionActivityRecord {
   version: typeof SESSION_ACTIVITY_RECORD_VERSION;
   isOrchestrator: boolean;
   asks: ActivityRecordEntry[];
-  answers: Array<ActivityRecordEntry & { to: number[] }>;
+  answers: Array<ActivityRecordEntry & { to: number[]; quiet?: true }>;
   unrequested: Array<ActivityRecordEntry & { role: "answer" | "report" }>;
 }
 
@@ -62,6 +62,8 @@ export interface ActivityMessage {
   images?: number;
   /** For answers to user messages: history indexes of the messages it answers. */
   to?: number[];
+  /** The leader marked the answer quiet (`A-`), so it made nothing unread. */
+  quiet?: true;
 }
 
 /** The stream of one session thread: a leader's Main or quest thread, or a whole non-leader session. */
@@ -230,7 +232,7 @@ function extractActivity(
     }
     return ask;
   };
-  const answers = new Map<number, { reply: RawMessage; to: number[] }>();
+  const answers = new Map<number, { reply: RawMessage; to: number[]; quiet?: true }>();
   // Results nothing asked for: leader answers that name no message, and published reports.
   const unrequested = new Map<number, ActivityRecordEntry & { role: "answer" | "report" }>();
 
@@ -270,7 +272,8 @@ function extractActivity(
       const to = [...new Set(ids)]
         .map((id) => leaderAskIndexById.get(id))
         .filter((askIndex): askIndex is number => askIndex !== undefined);
-      if (to.length) answers.set(messageIndex, { reply, to });
+      if (to.length)
+        answers.set(messageIndex, { reply, to, ...(message.threadAnswer.quiet ? { quiet: true as const } : {}) });
     }
     if (!turn) continue;
     if (reply) turn.lastReply = reply;
@@ -280,9 +283,9 @@ function extractActivity(
   }
 
   // An answer joins the thread of the user messages it answers; the record keeps every message it names.
-  const answerEntries = [...answers.values()].map(({ reply, to }) => {
+  const answerEntries = [...answers.values()].map(({ reply, to, quiet }) => {
     for (const askIndex of to) askAt(askIndex);
-    return { ...reply, to, thread: askAt(to[0]!).thread };
+    return { ...reply, to, ...(quiet ? { quiet } : {}), thread: askAt(to[0]!).thread };
   });
   return {
     version: SESSION_ACTIVITY_RECORD_VERSION,
@@ -314,8 +317,10 @@ function selectActivity(
 
   return [...listed].map((listedIndex) => {
     const answer = answers.get(listedIndex);
-    if (answer)
-      return { message: { ...toMessage("answer", answer, input.textLimit), to: answer.to }, thread: answer.thread };
+    if (answer) {
+      const message = { ...toMessage("answer", answer, input.textLimit), to: answer.to };
+      return { message: answer.quiet ? { ...message, quiet: true } : message, thread: answer.thread };
+    }
     const result = unrequested.get(listedIndex);
     if (result) return { message: toMessage(result.role, result, input.textLimit), thread: result.thread };
     const ask = asks.get(listedIndex)!;

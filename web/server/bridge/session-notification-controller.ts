@@ -41,6 +41,7 @@ import { DEFAULT_PROCEED_AFTER_MS } from "../../shared/working-ahead.js";
 import { markdownToPlainText } from "../../shared/markdown-plain-text.js";
 import { needsInputContextMessageId } from "../../shared/notification-link.js";
 import type { QuestStartedFrom } from "../quest-types.js";
+import { isResultAnswer } from "../leader-history-messages.js";
 import { findSideQuestSource, indexLeaderRequests } from "../side-quest.js";
 import { isQuietNotification } from "../../shared/quiet-notification.js";
 import { syncPutOffItems } from "./put-off-items.js";
@@ -763,7 +764,8 @@ type LeaderAnswerEntry = Extract<BrowserIncomingMessage, { type: "assistant" }>;
  * Make a leader thread unread for each newly settled answer, because an answer
  * is what the user needs to read; a Thread Ready mark alone no longer does.
  * An answer shown in several threads is unread only in the thread it was written
- * in. A needs-input context answer is skipped: its prompt already asks for attention.
+ * in. A needs-input context answer is skipped: its prompt already asks for attention. So is a
+ * quiet answer (`A-`): it leaves the thread's unread as it was.
  * An urgent answer (`A!`) always sounds and also sends a phone alert while it stays unread.
  */
 export function recordAnswerUnreadNotifications(
@@ -775,6 +777,7 @@ export function recordAnswerUnreadNotifications(
   for (const answer of answers) {
     const messageId = answer.message.id;
     if (!messageId || hasUnreadNotificationForMessage(session, messageId)) continue;
+    if (!isResultAnswer(answer)) continue;
     if (isNeedsInputContextMessage(session, messageId)) continue;
     const threadKey = leaderMessageThreadKey(answer);
     const preview = answerPreview(answer);
@@ -871,7 +874,7 @@ function postedResultSince(history: readonly BrowserIncomingMessage[], threadKey
     }
     return (
       entry.type === "assistant" &&
-      entry.threadAnswer !== undefined &&
+      isResultAnswer(entry) &&
       (entry.timestamp ?? 0) >= since &&
       normalizeLeaderThreadKey(leaderMessageThreadKey(entry)) === threadKey
     );

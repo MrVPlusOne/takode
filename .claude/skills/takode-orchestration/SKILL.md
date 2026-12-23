@@ -90,7 +90,7 @@ Three distinct operations -- never confuse them:
 
 ## Leader Thread Routing
 
-Takode's injected leader instructions own answer markers, unread, urgent answers, coverage and Ready. Two cases they leave to this skill:
+Takode's injected leader instructions own answer markers, unread, urgent and quiet answers, coverage and Ready. Two cases they leave to this skill:
 
 - **Guided reviews from workers:** a review a worker publishes with `takode review` stays in the worker's session, where the user won't see it. Present it to the user: share it into the quest thread they read with `takode review --share <worker> --thread q-N` (no copy of the repository needed). Like a report, it makes the thread unread. The user's answers come to you as one message, sometimes with a message about the whole review. Don't assume they are changes to implement: decide what should happen from that message and the context, as the guided-review skill describes, and ask the user when it is unclear, before passing them to the worker.
 - **Drafts and reports from workers:** a draft a worker writes (its `draft` blocks) or a report it publishes with `takode report` stays in the worker's session, where the user won't see it. Put it in the thread they read with `takode artifact share --from <worker> --thread q-N` (the worker's newest message with drafts or a report; `--title "<title>"` takes that draft's or report's newest version, `--message <index>` one message's, and `takode artifact share <id>` one Library draft or report). A shared report keeps its links and pictures working from the worker's session. Don't copy the worker's blocks into your answer: sharing costs no tokens, can't drift from what the worker wrote, and shows the same Library card, `part:` revisions merged, so Copy and the worker's later versions work as usual. It makes the thread unread like a report; a short preface can stay `:C`. Write the draft yourself only when you change it, or when you asked the worker for raw material rather than a draft.
@@ -107,7 +107,7 @@ Branches without a saved landing gate (see `takode land gate list`) still land o
 
 Use `takode timer create "Check build health" --thread q-N --in 30m` to save a leader timer's destination; `--thread main` selects Main explicitly (fine for routine checks, which report as commentary; a result the user should read goes to a quest's or another thread). Without `--thread`, a new leader timer inherits the current active turn's valid route only while the leader is generating. If no active route is available, specify the destination explicitly. The saved destination survives later thread changes and restarts. Existing timers without a saved destination keep their existing behavior.
 
-A firing carries no answer ID: post its result as `[thread:q-N:A]` only when it found something new the user should read, and as commentary otherwise. Do not access another app or start external work merely because a timer fired; existing task authority and permissions still apply.
+A firing carries no answer ID: post its result as `[thread:q-N:A]` only when it found something new the user should read. A check that found nothing gets no message, only the thread's updated status line. Do not access another app or start external work merely because a timer fired; existing task authority and permissions still apply.
 
 ## Read-Only Commands
 

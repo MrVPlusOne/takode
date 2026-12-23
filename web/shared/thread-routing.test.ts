@@ -105,6 +105,24 @@ describe("thread-routing", () => {
     }
   });
 
+  it("parses and formats quiet answers (A-), which always name the messages they answer", () => {
+    // `A-` only acknowledges the user's message; a result nobody asked for is never quiet.
+    expect(formatThreadMarker("q-941", "answer", ["u3", "u4"], { quiet: true })).toBe("[thread:q-941:A-:u3,u4]");
+    const parsed = {
+      ok: true,
+      target: { threadKey: "q-941", questId: "q-941" },
+      role: "answer",
+      answerUserMessageIds: ["u3", "u4"],
+      quiet: true,
+      body: "Got it.",
+    };
+    expect(parseThreadTextPrefix("[thread:q-941:A-:u3,u4]\nGot it.")).toEqual(parsed);
+    expect(parseThreadTextLineStartMarker("[thread:q-941:A-:u3,u4] Got it.")).toEqual(parsed);
+    for (const invalid of ["[thread:q-941:A-] x", "[thread:q-941:A-!:u1] x", "[thread:q-941:C-] x"]) {
+      expect(parseThreadTextPrefix(invalid)).toMatchObject({ ok: false, reason: "invalid_role" });
+    }
+  });
+
   it("fails closed when one segment composes conflicting role-bearing markers", () => {
     for (const [text, marker] of [
       ["[thread:q-941:A:u1] [thread:q-941:C] Conflicting", "[thread:q-941:C]"],

@@ -114,6 +114,20 @@ describe("leader answer marker routing", () => {
       leaderAnswerUrgent: true,
       leaderAnswerObservedHistoryLength: 0,
     });
+    // A quiet mark (`A-`) travels the same way.
+    const [, quietSegment] = splitLeaderAssistantContentAtThreadRouteBoundaries(
+      true,
+      [{ type: "text", text: "[thread:main:C] Checked mail.\n---\n[thread:q-7:A-:u2] Got it." }],
+      null,
+    );
+    expect(
+      leaderAssistantControlMetadata(session, normalizeLeaderAssistantRouting(true, quietSegment!, null), true),
+    ).toEqual({
+      leaderThreadRole: "answer",
+      leaderAnswerUserMessageIds: ["u2"],
+      leaderAnswerQuiet: true,
+      leaderAnswerObservedHistoryLength: 0,
+    });
     // A plain answer carries no mark.
     const plain = normalizeLeaderAssistantRouting(true, [{ type: "text", text: "[thread:q-7:A:u2] Done." }], null);
     expect(plain.leaderAnswerUrgent).toBeUndefined();

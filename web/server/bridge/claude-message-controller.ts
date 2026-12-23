@@ -890,6 +890,10 @@ function finalizeLeaderTurnResponseControls(
       delete entry.leaderAnswerUrgent;
       entryChanged = true;
     }
+    if (entry.leaderAnswerQuiet !== undefined) {
+      delete entry.leaderAnswerQuiet;
+      entryChanged = true;
+    }
     if (entry.leaderResponseObservedHistoryLength !== undefined) {
       delete entry.leaderResponseObservedHistoryLength;
       entryChanged = true;

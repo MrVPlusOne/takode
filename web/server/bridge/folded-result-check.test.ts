@@ -89,6 +89,9 @@ describe("findFoldedResults", () => {
       ownerGroups: [],
     };
     expect(findFoldedResults([leaderMessage("m1", DRAFT, 1), answered], 0, ready())).toEqual([]);
+    // A quiet answer (`A-`) carries no result, so the draft before it is still lost in the fold.
+    const quiet = { ...answered, threadAnswer: { ...answered.threadAnswer, quiet: true as const } };
+    expect(findFoldedResults([leaderMessage("m1", DRAFT, 1), quiet], 0, ready())).toHaveLength(1);
   });
 
   it("still flags it when the answer after it did not count, or a short note follows", () => {

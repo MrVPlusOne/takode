@@ -315,6 +315,35 @@ describe("where a Notify Me result opens", () => {
     expect(opensAt(session)).toBe("answer-2");
   });
 
+  it("holds no result for a Ready after only quiet answers, and keeps one already waiting", () => {
+    // A quiet answer (`A-`) tells the user nothing new, so its closing Ready neither alerts nor
+    // replaces what still waits; it is also never the message a result opens at.
+    const quiet = (session: ReturnType<typeof fixture>, id: string) => {
+      answer(session, id);
+      (session.messageHistory.at(-1) as Assistant).threadAnswer = {
+        version: 2,
+        answerUserMessageIds: ["u1"],
+        observedHistoryLength: 0,
+        authoredThreadKey: "q-42",
+        quiet: true,
+      };
+    };
+    const session = fixture();
+    setThreadMonitoring(session, "q-42", true);
+    quiet(session, "quiet-1");
+    publish(session, "ready-1");
+    expect(session.state.threadMonitoring).toMatchObject({ alertVersion: 0, threads: { "q-42": { pending: null } } });
+
+    answer(session, "answer");
+    quiet(session, "quiet-2");
+    publish(session, "ready-2");
+    expect(opensAt(session)).toBe("answer");
+    quiet(session, "quiet-3");
+    publish(session, "ready-3");
+    expect(session.state.threadMonitoring!.threads["q-42"].pending!.messageId).toBe("ready-2");
+    expect(session.state.threadMonitoring!.alertVersion).toBe(1);
+  });
+
   it("does not hold a result whose answer the user read before its Ready came", () => {
     // Watched as it arrived, the answer is read before the closing Ready line: no result, no alert.
     const session = fixture();

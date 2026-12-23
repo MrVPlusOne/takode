@@ -1,4 +1,4 @@
-import { answerMessages } from "./leader-history-messages.js";
+import { answerMessages, isResultAnswer } from "./leader-history-messages.js";
 import { leaderMessageThreadKey } from "../shared/leader-thread-response-routing.js";
 import { parseThreadTextPrefix } from "../shared/thread-routing.js";
 import { canonicalThreadStatusKey } from "../shared/thread-status-marker.js";
@@ -240,8 +240,8 @@ export function findSideQuestAnswer(
       turnStartedAt = message.timestamp ?? turnStartedAt;
       continue;
     }
-    if (message.type !== "assistant" || message.parent_tool_use_id != null || !message.threadAnswer) continue;
-    if (!message.threadAnswer.answerUserMessageIds.includes(source.userMessageId)) continue;
+    if (message.type !== "assistant" || message.parent_tool_use_id != null || !isResultAnswer(message)) continue;
+    if (!message.threadAnswer?.answerUserMessageIds.includes(source.userMessageId)) continue;
     if (turnStartedAt <= questCreatedAt) continue;
     const threadKey = leaderMessageThreadKey(message);
     if (threadKey === questId.toLowerCase()) continue;

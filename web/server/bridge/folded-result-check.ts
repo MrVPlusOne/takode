@@ -1,6 +1,7 @@
 import type { BrowserIncomingMessage } from "../session-types.js";
 import type { LeaderThreadStatus } from "../../shared/thread-status-marker.js";
 import { threadStatusKey } from "../../shared/thread-status-marker.js";
+import { isResultAnswer } from "../leader-history-messages.js";
 import { routeFromHistoryEntry } from "../thread-routing-metadata.js";
 
 /** What made a commentary message look like something the user should read. */
@@ -59,7 +60,7 @@ function resultSignals(text: string): FoldedResultSignal[] {
   return signals;
 }
 
-/** Whether a final message for the thread came after `index`: an answer that counted, a report or a question. */
+/** Whether a final message for the thread came after `index`: an answer with a result, a report or a question. */
 function hasFinalAfter(history: readonly BrowserIncomingMessage[], index: number, threadKey: string): boolean {
   for (let next = index + 1; next < history.length; next += 1) {
     const entry = history[next]!;
@@ -68,7 +69,7 @@ function hasFinalAfter(history: readonly BrowserIncomingMessage[], index: number
     if (entry.type === "markdown_report") return true;
     if (entry.type !== "assistant") continue;
     if (entry.notification?.category === "needs-input") return true;
-    if (entry.leaderThreadRole === "answer" && entry.threadAnswer) return true;
+    if (entry.leaderThreadRole === "answer" && isResultAnswer(entry)) return true;
   }
   return false;
 }

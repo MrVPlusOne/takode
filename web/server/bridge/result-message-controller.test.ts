@@ -117,6 +117,7 @@ function routedFinal(
     answerIds?: string[];
     threadKey?: string;
     urgent?: boolean;
+    quiet?: boolean;
   } = {},
 ): Extract<BrowserIncomingMessage, { type: "assistant" }> {
   const role = options.role ?? "answer";
@@ -147,6 +148,7 @@ function routedFinal(
           leaderAnswerUserMessageIds: options.answerIds ?? ["u1"],
           leaderAnswerObservedHistoryLength: observedHistoryLength,
           ...(options.urgent ? { leaderAnswerUrgent: true as const } : {}),
+          ...(options.quiet ? { leaderAnswerQuiet: true as const } : {}),
         }
       : {}),
     ...(options.ready
@@ -323,6 +325,33 @@ describe("result-message-controller", () => {
     expect(isStillOpen()).toBe(true);
     unread!.done = true;
     expect(isStillOpen()).toBe(false);
+  });
+
+  it("settles a quiet answer that counts for Ready but leaves the thread's unread as it was", () => {
+    // `A-` answers the user's message like any answer (coverage, Ready), without a new unread,
+    // and an answer the user has not read yet stays unread.
+    const session = makeSession();
+    session.messageHistory.push(directUser("u1"));
+    const result = routedFinal("result", 1, { text: "The gate passed." });
+    session.messageHistory.push(result);
+    session.userMessageIdsThisTurn = [0];
+    session.messageCountAtTurnStart = 1;
+    handleResultMessage(session, makeResult({ uuid: "result-turn" }), makeDeps());
+    expect(session.notifications).toMatchObject([{ messageId: "result", unreadReason: "answer", done: false }]);
+
+    const askIndex = session.messageHistory.length;
+    session.messageHistory.push(directUser("u2"));
+    const quiet = routedFinal("quiet", askIndex + 1, { answerIds: ["u2"], quiet: true, ready: true, text: "Got it." });
+    session.messageHistory.push(quiet);
+    session.userMessageIdsThisTurn = [askIndex];
+    session.messageCountAtTurnStart = askIndex + 1;
+    handleResultMessage(session, makeResult({ uuid: "quiet-turn" }), makeDeps());
+
+    expect(quiet.threadAnswer).toMatchObject({ answerUserMessageIds: ["u2"], quiet: true });
+    expect(quiet.leaderAnswerQuiet).toBeUndefined();
+    expect(session.state.leaderThreadStatuses?.main?.kind).toBe("ready");
+    expect(session.notifications).toMatchObject([{ messageId: "result", unreadReason: "answer", done: false }]);
+    expect(session.notifications).toHaveLength(1);
   });
 
   it("does not mark an ordinary answer urgent or send it a phone alert", () => {

@@ -61,6 +61,19 @@ describe("formatActivity", () => {
     expect(lines.find((line) => line.includes("user [9]"))).toMatch(/user \[9\] \(unanswered\): Thanks$/);
   });
 
+  it("marks and counts quiet answers", () => {
+    const thread: ActivityThread = {
+      ...leaderThread,
+      messages: [
+        { role: "user", index: 3, at, text: "I accepted the invite" },
+        { role: "answer", index: 4, at, text: "Got it.", to: [3], quiet: true },
+      ],
+    };
+    const text = formatActivity({ since: at, until: at + 1, spaces: ["Takode"], threads: [thread] }, false);
+    expect(text.split("\n")[0]).toMatch(/ · 1 quiet answer$/);
+    expect(text).toContain("answer [4] (quiet): Got it.");
+  });
+
   it("marks a leader answer that names no message as a new result and lists reports", () => {
     const thread: ActivityThread = {
       ...leaderThread,

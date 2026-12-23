@@ -62,6 +62,7 @@ export interface LeaderAssistantRouteResult {
   leaderThreadRole?: LeaderThreadTextRole;
   leaderAnswerUserMessageIds?: string[];
   leaderAnswerUrgent?: true;
+  leaderAnswerQuiet?: true;
   questThreadReminders?: string[];
   threadStatusMarkers?: ParsedThreadStatusMarker[];
 }
@@ -113,7 +114,11 @@ export function leaderAssistantControlMetadata(
   session: ThreadRoutingReminderSessionLike,
   routed: Pick<
     LeaderAssistantRouteResult,
-    "leaderThreadRole" | "leaderAnswerUserMessageIds" | "leaderAnswerUrgent" | "threadStatusMarkers"
+    | "leaderThreadRole"
+    | "leaderAnswerUserMessageIds"
+    | "leaderAnswerUrgent"
+    | "leaderAnswerQuiet"
+    | "threadStatusMarkers"
   >,
   hasStableMessageId: boolean,
   rowIndex?: number,
@@ -122,6 +127,7 @@ export function leaderAssistantControlMetadata(
   | "leaderThreadRole"
   | "leaderAnswerUserMessageIds"
   | "leaderAnswerUrgent"
+  | "leaderAnswerQuiet"
   | "leaderAnswerObservedHistoryLength"
   | "deferredThreadStatusMarkers"
 > {
@@ -135,6 +141,7 @@ export function leaderAssistantControlMetadata(
       ? { leaderAnswerUserMessageIds: routed.leaderAnswerUserMessageIds }
       : {}),
     ...(routed.leaderThreadRole === "answer" && routed.leaderAnswerUrgent ? { leaderAnswerUrgent: true as const } : {}),
+    ...(routed.leaderThreadRole === "answer" && routed.leaderAnswerQuiet ? { leaderAnswerQuiet: true as const } : {}),
     ...(observedHistoryLength !== undefined ? { leaderAnswerObservedHistoryLength: observedHistoryLength } : {}),
     ...(routed.threadStatusMarkers?.length ? { deferredThreadStatusMarkers: routed.threadStatusMarkers } : {}),
   };
@@ -259,8 +266,10 @@ function normalizedMidMessageRouteMarkerLine(rawLine: string): string | null {
   const parsed = parseThreadTextLineStartMarker(line);
   if (!parsed.ok) return line;
   return (
-    formatThreadMarker(parsed.target.threadKey, parsed.role, parsed.answerUserMessageIds, { urgent: parsed.urgent }) +
-    (parsed.body ? " " + parsed.body : "")
+    formatThreadMarker(parsed.target.threadKey, parsed.role, parsed.answerUserMessageIds, {
+      urgent: parsed.urgent,
+      quiet: parsed.quiet,
+    }) + (parsed.body ? " " + parsed.body : "")
   );
 }
 
@@ -450,6 +459,7 @@ export function normalizeLeaderAssistantRouting(
       ...(parsed.role ? { leaderThreadRole: parsed.role } : {}),
       ...(parsed.answerUserMessageIds ? { leaderAnswerUserMessageIds: parsed.answerUserMessageIds } : {}),
       ...(parsed.urgent ? { leaderAnswerUrgent: true as const } : {}),
+      ...(parsed.quiet ? { leaderAnswerQuiet: true as const } : {}),
       ...(!parsed.role
         ? { threadRoutingError: threadRoutingErrorForMissingRole(formatThreadMarker(parsed.target.threadKey), content) }
         : {}),

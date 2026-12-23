@@ -19,6 +19,8 @@ export type LeaderRoutedAssistantMetadata = {
   leaderAnswerUserMessageIds?: string[];
   /** The answer marker was `A!`: settled into `threadAnswer.urgent`. */
   leaderAnswerUrgent?: true;
+  /** The answer marker was `A-`: settled into `threadAnswer.quiet`. */
+  leaderAnswerQuiet?: true;
   leaderAnswerObservedHistoryLength?: number;
   /** Read-only in-flight compatibility for turns created by the former `:F` model. */
   leaderResponseObservedHistoryLength?: number;
@@ -71,6 +73,8 @@ export interface LeaderThreadAnswerMetadata {
   ownerGroups?: Array<{ threadKey: string; userMessageIds: string[] }>;
   /** The leader marked it urgent (`A!`): its unread sorts near the top and it sends a phone alert. */
   urgent?: true;
+  /** The leader marked it quiet (`A-`): it tells the user nothing new, so it makes nothing unread. */
+  quiet?: true;
 }
 
 export interface LeaderThreadOutcomeReminderGuardTarget {

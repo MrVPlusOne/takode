@@ -3,6 +3,7 @@ import { threadAddress } from "../shared/topic-thread-key.js";
 import { authoritativeMessageOwner } from "./authoritative-message-owner.js";
 import { buildLeaderThreadResponseStates } from "./leader-thread-response.js";
 import { buildLeaderUserMessageIdentities, type LeaderUserMessageIdentity } from "./leader-user-message-id.js";
+import { isResultAnswer } from "./leader-history-messages.js";
 import { questSources } from "./quest-source-index.js";
 import { isRootAgentHistoryMessage } from "./root-agent-feed-message.js";
 import type { ActiveTurnRoute, BoardRow, BrowserIncomingMessage } from "./session-types.js";
@@ -199,7 +200,7 @@ export function threadHoldsNothingForUser(
     if (message.type === "user_message") {
       if (!isActualHumanUserMessage(message) || authoritativeMessageOwner(message).threadKey !== questId) continue;
       if ((message.timestamp ?? 0) >= since || leaderResponseOriginalThreadKey(message) !== questId) return false;
-    } else if ((message.type === "assistant" && message.threadAnswer) || message.type === "markdown_report") {
+    } else if (isResultAnswer(message) || message.type === "markdown_report") {
       if ((message.timestamp ?? 0) >= since && leaderMessageThreadKey(message) === questId) return false;
     }
   }

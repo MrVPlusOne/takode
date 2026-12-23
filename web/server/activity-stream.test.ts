@@ -170,6 +170,19 @@ describe("buildActivityStream", () => {
     expect(roles(threads[1]!.messages)).toEqual(["user:4", "answer:5->4"]);
   });
 
+  it("marks quiet leader answers, so they can be counted and reviewed later", () => {
+    const quiet = leaderAnswer("Got it.", 110, ["u1"]) as Extract<BrowserIncomingMessage, { type: "assistant" }>;
+    quiet.threadAnswer!.quiet = true;
+    const history = [leaderUser("u1", "I accepted the invite", 100), quiet, result()];
+    const [thread] = buildActivityStream({
+      documents: [doc(history, { isOrchestrator: true, sessionName: "Leader" })],
+      since: 0,
+      until: 1000,
+    });
+    expect(thread!.messages).toMatchObject([{ role: "user" }, { role: "answer", to: [0], quiet: true }]);
+    expect(thread!.messages[0]!.quiet).toBeUndefined();
+  });
+
   it("lists leader answers that name no message and published reports in the thread they were written in", () => {
     // A no-ID answer settles with an empty ID list and is authored in q-7, though its stored
     // route was normalized to Main. Reports carry their own thread. Neither answers a user

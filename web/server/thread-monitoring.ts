@@ -4,6 +4,7 @@ import {
   type ThreadMonitoringState,
 } from "../shared/thread-monitoring.js";
 import { leaderMessageThreadKey } from "../shared/leader-thread-response-routing.js";
+import { isResultAnswer } from "./leader-history-messages.js";
 import type { LeaderThreadStatus } from "../shared/thread-status-marker.js";
 import type { BrowserIncomingMessage, SessionNotification } from "./session-types.js";
 
@@ -56,6 +57,12 @@ export function recordMonitoredThreadResult(session: ThreadMonitoringSession, re
   );
   if (sourceIndex <= monitor.afterHistoryIndex) return false;
   const revision = current.revision + 1;
+  if (onlyQuietAnswersSinceReady(session, record.threadKey, sourceIndex)) {
+    // The user was told nothing new: a result already waiting stays, and nothing new waits.
+    const threads = { ...current.threads, [record.threadKey]: { ...monitor, afterHistoryIndex: sourceIndex } };
+    session.state.threadMonitoring = { ...current, revision, threads };
+    return false;
+  }
   // The Ready often comes in a closing line after the answer: one the user already read on screen
   // as it arrived is not a result to come back to, so it waits for the next one with no alert.
   const read = readByUser(session, monitoredResultMessageId(session, record.threadKey, record));
@@ -168,12 +175,32 @@ export function monitoredResultMessageId(
   for (let index = start; index >= 0; index--) {
     const entry = history[index]!;
     if (index < start && isReadyFor(entry, threadKey)) break;
-    const isResult =
-      entry.type === "markdown_report" ||
-      (entry.type === "assistant" && (!!entry.threadAnswer || entry.leaderThreadRole === "answer"));
-    if (isResult && leaderMessageThreadKey(entry) === threadKey) return historyMessageId(entry)!;
+    if (isResult(entry) && leaderMessageThreadKey(entry) === threadKey) return historyMessageId(entry)!;
   }
   return result.messageId;
+}
+
+function isResult(
+  entry: BrowserIncomingMessage,
+): entry is Extract<BrowserIncomingMessage, { type: "assistant" | "markdown_report" }> {
+  if (entry.type !== "assistant") return entry.type === "markdown_report";
+  return entry.threadAnswer ? isResultAnswer(entry) : entry.leaderThreadRole === "answer";
+}
+
+/** Whether all the leader answered in the thread since its previous Ready was quiet (`A-`), up to the Ready at `readyIndex`. */
+function onlyQuietAnswersSinceReady(
+  session: Pick<ThreadMonitoringSession, "messageHistory">,
+  threadKey: string,
+  readyIndex: number,
+): boolean {
+  let quiet = false;
+  for (let index = readyIndex; index >= 0; index--) {
+    const entry = session.messageHistory[index]!;
+    if (index < readyIndex && isReadyFor(entry, threadKey)) break;
+    if (isResult(entry) && leaderMessageThreadKey(entry) === threadKey) return false;
+    quiet ||= entry.type === "assistant" && !!entry.threadAnswer?.quiet && leaderMessageThreadKey(entry) === threadKey;
+  }
+  return quiet;
 }
 
 function readByUser(session: Pick<ThreadMonitoringSession, "notifications">, messageId: string): boolean {

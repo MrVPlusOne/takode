@@ -74,12 +74,13 @@ export function formatActivity(response: ActivityResponse, full: boolean): strin
   const unanswered = messages.filter((message) => message.role === "user" && !answered.has(message.index)).length;
   const newResults = messages.filter((message) => message.role === "answer" && !message.to).length;
   const reports = messages.filter((message) => message.role === "report").length;
+  const quiet = messages.filter((message) => message.quiet).length;
   const lines = [
     `Activity ${formatDate(response.since)} ${formatTime(response.since)} → ${formatDate(response.until)} ${formatTime(response.until)} · ${
       response.spaces ? `space ${response.spaces.join(", ")}` : "all spaces"
     } · ${userCount} user message${userCount === 1 ? "" : "s"}${unanswered ? ` (${unanswered} unanswered)` : ""}${
       newResults ? ` · ${newResults} new result${newResults === 1 ? "" : "s"}` : ""
-    }${reports ? ` · ${reports} report${reports === 1 ? "" : "s"}` : ""}`,
+    }${reports ? ` · ${reports} report${reports === 1 ? "" : "s"}` : ""}${quiet ? ` · ${quiet} quiet answer${quiet === 1 ? "" : "s"}` : ""}`,
     `Open a message: takode read <session> <msg>.${full ? "" : " Whole messages: --full."} Structured: --json.`,
   ];
   for (const unreadable of response.unreadable ?? []) {
@@ -110,7 +111,8 @@ export function formatActivity(response: ActivityResponse, full: boolean): strin
       const to = message.to;
       const obvious = to.length === open.length && to.every((index) => open.includes(index));
       open = open.filter((index) => !to.includes(index));
-      lines.push(formatMessage(message, full, obvious ? "" : `to ${to.join(", ")}`));
+      const notes = [message.quiet ? "quiet" : "", obvious ? "" : `to ${to.join(", ")}`];
+      lines.push(formatMessage(message, full, notes.filter(Boolean).join(", ")));
     }
   }
   return lines.join("\n");

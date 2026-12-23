@@ -1162,6 +1162,7 @@ export function finalizeRoutedLeaderResponseMessage(
     authoredThreadKey: selectedThreadKey,
     ownerGroups,
     ...(message.leaderAnswerUrgent ? { urgent: true as const } : {}),
+    ...(message.leaderAnswerQuiet ? { quiet: true as const } : {}),
   };
   if (!isCurrentValidRoutedLeaderResponseMessage(session, message)) {
     delete message.threadAnswer;
