@@ -43,7 +43,7 @@ const order = (places: AttentionPlaceFacts[], now = NOW) =>
   orderAttentionPlaces(places, now).map((entry) => `${entry.lane}:${entry.key}`);
 
 describe("orderAttentionPlaces", () => {
-  // The three sections top to bottom (Dec 21, the user's choice): Your turn in three tiers (urgent,
+  // The sections top to bottom (Dec 21, the user's choice): Your turn in three tiers (urgent,
   // blocked, next steps), To read with FYI last, then Other (Later, still being worked on).
   it("reads top to bottom: urgent, blocked, next steps, to read, FYI, then Later and waiting", () => {
     const ordered = orderAttentionPlaces(
@@ -72,7 +72,7 @@ describe("orderAttentionPlaces", () => {
       "turn",
       "turn",
       "read",
-      "read",
+      "fyi",
       "else",
       "else",
     ]);

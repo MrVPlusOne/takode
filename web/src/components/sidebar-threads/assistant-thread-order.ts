@@ -52,8 +52,12 @@ const sectionRank = (lane: ListLane | undefined) => LIST_SECTIONS.indexOf(lane ?
 
 const listLaneOf = (place: AssistantPlace): ListLane => (place.flow ? "flow" : place.lane);
 
-/** Whether a row held in `held` was dealt with: it is further down now, and not only out of Keep going's half hour. */
+/**
+ * Whether a row held in `held` was dealt with: it is further down now, and not only out of Keep going's
+ * half hour, or an unread result the assistant has judged FYI since.
+ */
 function leftFor(live: ListLane | undefined, held: ListLane | undefined): boolean {
+  if (live === "fyi" && held && listSectionOf(held) === "read") return false;
   return held === "flow" ? sectionRank(live) === sectionRank(undefined) : sectionRank(live) > sectionRank(held);
 }
 

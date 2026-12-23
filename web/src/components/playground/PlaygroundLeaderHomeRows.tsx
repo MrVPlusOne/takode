@@ -1,7 +1,7 @@
 /**
  * A leader's Home list as the Playground shows it: the Threads list's rows in Home's look (the quest
  * number before the title, larger words, on wide screens the phase, worker and time), in the
- * assistant order's three sections (the first section's name sharing its line with Recent | By
+ * assistant order's sections (the first section's name sharing its line with Recent | By
  * topic), each row's step kind icon (look, reply, errand, read), its reason (words only for what
  * presses or has a time, a symbol for the rest: a clock for put off, a green dot for in progress), a
  * row just dealt with, and its Later button (in plain sight on a row the user opened and left, on

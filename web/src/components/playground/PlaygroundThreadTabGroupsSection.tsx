@@ -106,24 +106,30 @@ function playgroundThread(
   };
 }
 
-/** The members as rows of the Threads list: a question is Your turn, an unread answer To read. */
-const ATTENTION: AttentionRow[] = MEMBERS.filter((chip) => chip.needsInput || chip.blueNudge).map((chip) => ({
-  key: chip.threadKey,
-  sessionId: "playground-leader",
-  threadKey: chip.threadKey,
-  leader: true,
-  section: chip.needsInput ? "turn" : "read",
-  items: [
-    {
-      kind: "unread",
-      key: chip.threadKey,
-      sessionId: "playground-leader",
-      threadKey: chip.threadKey,
-      label: chip.title,
-      timestamp: chip.updatedAt,
-    },
-  ],
-}));
+/** The members as rows of the Threads list: a question is Your turn, an unread answer To read, the last one FYI. */
+const ATTENTION: AttentionRow[] = MEMBERS.filter((chip) => chip.needsInput || chip.blueNudge).map(
+  (chip, index, chips) => ({
+    key: chip.threadKey,
+    sessionId: "playground-leader",
+    threadKey: chip.threadKey,
+    leader: true,
+    ...(chip.needsInput
+      ? { section: "turn" as const }
+      : index === chips.length - 1
+        ? { section: "fyi" as const, lane: "fyi" as const }
+        : { section: "read" as const }),
+    items: [
+      {
+        kind: "unread",
+        key: chip.threadKey,
+        sessionId: "playground-leader",
+        threadKey: chip.threadKey,
+        label: chip.title,
+        timestamp: chip.updatedAt,
+      },
+    ],
+  }),
+);
 
 function notification(id: string, category: "review" | "needs-input", threadKey: string) {
   return { id, category, summary: "", timestamp: NOW, threadKey, done: false };
@@ -223,7 +229,7 @@ export function PlaygroundThreadTabGroupsSection() {
           <Card label="Desktop">
             <LeaderFrame width={1000} />
           </Card>
-          <Card label="Home: the Threads list for this leader alone, same order (here the assistant order's three sections, each row's reason pill and its Later button, shown on a row the user opened and left), rows and menus; no portrait or status mark, the quest number (or a plain thread's bubble) before the title, a running thread's phase in words at the right, the first section's name sharing its line with Recent | By topic. Phone">
+          <Card label="Home: the Threads list for this leader alone, same order (here the assistant order's sections, each row's reason pill and its Later button, shown on a row the user opened and left), rows and menus; no portrait or status mark, the quest number (or a plain thread's bubble) before the title, a running thread's phase in words at the right, the first section's name sharing its line with Recent | By topic. Phone">
             <LeaderHomeRowsPreview width={430} />
           </Card>
           <Card label="Home on a wide screen: two-line rows as a card, with a running quest's phase and worker and the time at the right">

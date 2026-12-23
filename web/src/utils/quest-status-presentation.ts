@@ -1,6 +1,10 @@
 import type { CSSProperties } from "react";
 import type { QuestListPreview, QuestmasterTask } from "../types.js";
-import { getQuestJourneyPhaseForState, getQuestJourneyPresentation } from "../../shared/quest-journey.js";
+import {
+  getQuestJourneyPhaseForState,
+  getQuestJourneyPresentation,
+  type QuestJourneyPhase,
+} from "../../shared/quest-journey.js";
 import { isCompletedJourneyPresentationStatus } from "../components/QuestJourneyTimeline.js";
 import type { QuestJourneyContext } from "./quest-journey-context.js";
 import { getQuestPhaseDotStyle } from "./quest-phase-theme.js";
@@ -30,4 +34,12 @@ export function getQuestStatusPresentation(
   const phase = getQuestJourneyPhaseForState(boardState);
   const label = getQuestJourneyPresentation(boardState)?.label ?? phase?.label ?? theme.label;
   return { label, theme, ...(phase ? { dotStyle: getQuestPhaseDotStyle(phase) } : {}) };
+}
+
+/**
+ * A quest's phase in a list of threads, where rows without a quest say "Working": its Work phase says the
+ * same, since "Work" beside "Working" read as two states. The later phases keep their names.
+ */
+export function rowPhaseWord(phase: Pick<QuestJourneyPhase, "id" | "label">): string {
+  return phase.id === "work" ? "Working" : phase.label;
 }

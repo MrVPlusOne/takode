@@ -274,7 +274,7 @@ describe("ThreadsList on a leader's Home", () => {
     // The phase shows on every width; the worker and the time only from the container query's width.
     const details = within(running).getByTestId("home-row-details");
     expect(details.className).not.toMatch(/(^| )hidden( |$)/);
-    expect(within(details).getByTestId("home-row-phase").textContent).toBe("Work");
+    expect(within(details).getByTestId("home-row-phase").textContent).toBe("Working");
     expect(within(details).getByText("#4084").className).toContain("hidden");
     // The quest's number leads the title on every width, so a quest can be found by it (Jiayi, Dec 20).
     expect(within(running).getByTestId("home-row-quest").textContent).toBe("q-4");

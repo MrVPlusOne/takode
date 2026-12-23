@@ -161,7 +161,7 @@ describe("groupThreads", () => {
     expect(idle.map((item) => item.threadKey)).toEqual(["q-21", "q-22", "q-23", "q-20"]);
   });
 
-  // The tabs are the list's two sections for the leader, so the same rows stand in the same order
+  // The tabs are the list's sections for the leader, so the same rows stand in the same order
   // (Dec 22: the tab said Unread 10 while the list's To read held one).
   it("holds the list's rows in the list's order, whatever the threads' own times, and leaves Other out", () => {
     const threads = [tab("q-1", { blueNudge: true, updatedAt: 900 }), tab("q-2", { blueNudge: true, updatedAt: 100 })];
@@ -181,6 +181,9 @@ describe("withoutOnScreen", () => {
     const rows = rowsOf([tab("q-34", { blueNudge: true }), tab("q-35", { needsInput: true })]);
     expect(withoutOnScreen(rows, "q-34").map((row) => row.key)).toEqual(["q-35"]);
     expect(withoutOnScreen(rows, "q-35").map((row) => row.key)).toEqual(["q-34", "q-35"]);
+    // An FYI is read the same way.
+    const fyi = rows.map((row) => (row.key === "q-34" ? { ...row, section: "fyi" as const } : row));
+    expect(withoutOnScreen(fyi, "q-34").map((row) => row.key)).toEqual(["q-35"]);
   });
 });
 
@@ -389,15 +392,25 @@ describe("ThreadGroupBar", () => {
     expect(meta).not.toContain("topic:");
   });
 
-  // The colour steps down: light blue once everything left to read is just so you know (Dec 22).
-  it("shows To read in light blue once only FYI is left", () => {
+  // Jiayi (Dec 23): To read itself turned light blue once only FYI was left in it, which read as another
+  // kind of tab. FYI is a tab of its own, as it is a section of the list, and only it is light blue.
+  it("keeps FYI in a light blue tab of its own, left of To read, which stays blue", () => {
     const threads = [tab("q-1", { blueNudge: true }), tab("q-2", { blueNudge: true })];
-    const rows = rowsOf(threads).map((row) => ({ ...row, lane: "fyi" as const }));
-    renderBar({ threads, attention: rows });
-    expect(groupTab("new-results").querySelector(".text-cc-info\\/60")).toBeTruthy();
-    cleanup();
-    renderBar({ threads, attention: [{ ...rows[0]!, lane: "read" }, rows[1]!] });
+    const [worth, news] = rowsOf(threads);
+    const fyi: AttentionRow = { ...news!, lane: "fyi", section: "fyi" };
+    renderBar({ threads, attention: [worth!, fyi] });
+    const order = screen.getAllByTestId("thread-tab-group-chip").map((chip) => chip.dataset.group);
+    expect(order.indexOf("fyi")).toBe(order.indexOf("new-results") - 1);
+    expect(groupTab("fyi").getAttribute("aria-label")).toBe("FYI: 1");
+    expect(groupTab("fyi").querySelector(".text-cc-info\\/60")).toBeTruthy();
+    expect(groupTab("new-results").getAttribute("aria-label")).toBe("To read: 1");
     expect(groupTab("new-results").querySelector(".text-cc-info\\/60")).toBeNull();
+    cleanup();
+    // Only FYI left: no To read tab at all.
+    renderBar({ threads, attention: [fyi] });
+    expect(screen.getAllByTestId("thread-tab-group-chip").map((chip) => chip.dataset.group)).not.toContain(
+      "new-results",
+    );
   });
 
   it("goes Home in one tap, selected there and in the leader log, with Home's bell", () => {

@@ -1,7 +1,7 @@
 import type { AttentionEffort, AttentionLabel, AttentionTriage } from "./attention-triage.js";
 
 /**
- * The assistant order of the Needs attention lists (Dec 21, three sections read top to bottom): it
+ * The assistant order of the Needs attention lists (sections read top to bottom, Dec 21): it
  * asks first who waits on the user, from what the server knows (the board pausing a quest on a
  * question) and the assistant's labels. Whether the user has looked at something never moves it: an
  * unread item only carries its unread count. Only events move a place; the clock moves nothing but a
@@ -19,11 +19,14 @@ import type { AttentionEffort, AttentionLabel, AttentionTriage } from "./attenti
  *    user's place.
  * 2. **To read:** every unread result with nothing to unblock, so the user can clear all of it: what takes
  *    real reading or trying first (`think`, `errand`), then quick looks, then a new result still waiting
- *    for its label (at most `JUDGING_MS`), and FYI last, which nobody has to hurry to (it makes no sound).
+ *    for its label (at most `JUDGING_MS`).
  *    A result is here also while work goes on in its thread or its step comes later: it is still unread.
  *    By time alone, "it's landing as you approved" sat above the day's briefing (Jiayi, Dec 22). Inside
  *    a tier, `readOrder`.
- * 3. **Other:** nothing unread, so nothing the user has to go through: an optional step in something they
+ * 3. **FYI:** unread results that ask nothing, which nobody has to hurry to (they make no sound). A section and a
+ *    tab of its own (Jiayi, Dec 23): inside To read, it turned a leader's To read tab pale once only FYI was
+ *    left there.
+ * 4. **Other:** nothing unread, so nothing the user has to go through: an optional step in something they
  *    already read (a Your turn nobody waits on); a step that can only be done from a stated time on (the
  *    label's `from`), until shortly before then; what the user put off (Later: until something new arrives
  *    there, or until a time, when it goes back to its place); and what is still being worked on (a
@@ -32,7 +35,7 @@ import type { AttentionEffort, AttentionLabel, AttentionTriage } from "./attenti
  *
  * Facts decide whether something is on the list and in which count (unread, open, put off); the
  * assistant's labels only decide the order. So a wrong label can put something late, never out of sight:
- * the user goes through the first two sections, and is done when both are empty (Jiayi, Dec 22: "in the
+ * the user goes through all but Other, and is done when those are empty (Jiayi, Dec 22: "in the
  * UI make sure I can clear everything without missing one"). Rejected the same day: FYI in Other without
  * a dot or count and gone after a day, one inbox by time, a fourth section, and a button that marks all FYI read.
  *
@@ -71,10 +74,10 @@ export const ATTENTION_LANES: readonly AttentionLane[] = [
 /** How long after the user wrote in a thread what comes back there comes first ("Keep going"). */
 export const FLOW_MS = 30 * 60_000;
 
-/** The three sections a list shows, top to bottom, under Keep going. */
-export type OrderSection = "turn" | "read" | "else";
+/** The sections a list shows, top to bottom, under Keep going. */
+export type OrderSection = "turn" | "read" | "fyi" | "else";
 
-export const ORDER_SECTIONS: readonly OrderSection[] = ["turn", "read", "else"];
+export const ORDER_SECTIONS: readonly OrderSection[] = ["turn", "read", "fyi", "else"];
 
 export const ORDER_SECTION_OF: Record<AttentionLane, OrderSection> = {
   urgent: "turn",
@@ -82,7 +85,7 @@ export const ORDER_SECTION_OF: Record<AttentionLane, OrderSection> = {
   step: "turn",
   read: "read",
   arriving: "read",
-  fyi: "read",
+  fyi: "fyi",
   optional: "else",
   scheduled: "else",
   later: "else",
@@ -92,13 +95,15 @@ export const ORDER_SECTION_OF: Record<AttentionLane, OrderSection> = {
 export const ORDER_SECTION_TITLE: Record<OrderSection, string> = {
   turn: "Your turn",
   read: "To read",
+  fyi: "FYI",
   else: "Other",
 };
 
 /** What goes in each section, in a few plain words: shown where the user hovers its name. */
 export const ORDER_SECTION_MEANING: Record<OrderSection, string> = {
   turn: "You need to do something here: answer, decide or take a step. Most pressing first.",
-  read: "Every result you haven't read yet. Nothing is held up by them. The ones that take real reading or trying first, then quick looks, then just so you know (FYI).",
+  read: "Every result you haven't read yet. Nothing is held up by them. The ones that take real reading or trying first, then quick looks.",
+  fyi: "Just so you know: unread, but nothing to do or decide. Read these when nothing else is left; they made no sound.",
   else: "Nothing unread, so you can leave it: optional, put off, still in progress, or quiet.",
 };
 

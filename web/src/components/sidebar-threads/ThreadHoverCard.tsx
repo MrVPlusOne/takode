@@ -2,6 +2,7 @@ import { STEP_KIND, type StepKind } from "./StepKind.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createHoverPreviewPortal } from "../HoverPreview.js";
 import { getQuestJourneyPhase, getQuestJourneyPresentation } from "../../../shared/quest-journey.js";
+import { rowPhaseWord } from "../../utils/quest-status-presentation.js";
 import { useStore } from "../../store.js";
 import { timeAgo } from "../../utils/quest-helpers.js";
 import { getQuestPhaseColorValue } from "../../utils/quest-phase-theme.js";
@@ -186,7 +187,11 @@ export function questStage(row: ThreadRow): { label: string; color?: string } | 
   const tab = row.tab;
   if (!tab) return null;
   const phase = tab.journey?.currentPhaseId ? getQuestJourneyPhase(tab.journey.currentPhaseId) : null;
-  if (phase) return { label: phase.label, color: getQuestPhaseColorValue(phase.color) };
+  if (phase)
+    return {
+      label: rowPhaseWord(phase),
+      color: phase.id === "work" ? "var(--color-cc-success)" : getQuestPhaseColorValue(phase.color),
+    };
   if (tab.boardStatus) return { label: getQuestJourneyPresentation(tab.boardStatus)?.label ?? tab.boardStatus };
   return tab.completed ? { label: "Done" } : null;
 }

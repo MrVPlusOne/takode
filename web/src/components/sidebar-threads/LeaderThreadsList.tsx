@@ -6,7 +6,7 @@ import { ThreadsList } from "./ThreadsList.js";
 
 /**
  * The Threads list for one leader as a card of its own: what its Next chip opens, and with `section`
- * alone what its Your turn and To read tabs open. Rows hold still while it is open.
+ * alone what its Your turn, To read and FYI tabs open. Rows hold still while it is open.
  */
 export function LeaderThreadsList({
   leaderId,

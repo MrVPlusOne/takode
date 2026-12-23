@@ -220,7 +220,7 @@ export function ThreadsList({
   // What was viewed keeps its order by itself, whatever changes in the threads.
   const holds = assistantOrder && !recent;
   const loaded = useLeadersLoaded(leaders, homeLeader);
-  // With the assistant order on, every row is in one of its three sections: a row nothing waits in is in
+  // With the assistant order on, every row is in one of its sections: a row nothing waits in is in
   // Other. Off, the list has no sections, and one line ends what waits.
   const sectionOf = ({ item, lane }: ThreadListEntry<ThreadRow>): ListSection | null => {
     if (holds) return lane ? listSectionOf(lane) : "else";
@@ -257,11 +257,10 @@ export function ThreadsList({
       : allIdle
         ? held
         : held.filter((entry) => isActiveEntry(entry) || idle.indexOf(entry) < quietShown);
-  // Done: nothing left in the two sections the user goes through, and everything that could be is loaded.
+  // Done: nothing left in the sections the user goes through, and everything that could be is loaded.
   const caughtUp =
     !recent && loaded && !shown.some((entry) => !entry.moved && entry.item && sectionOf(entry) !== "else");
   const laterCount = shown.filter((entry) => entry.lane === "later").length;
-  const fyiCount = shown.filter((entry) => entry.lane === "fyi" && !entry.moved).length;
 
   const leave = (go: () => void) => {
     if (onPick) onPick(go);
@@ -434,9 +433,6 @@ export function ThreadsList({
                       {...(headerOnLane && index === 0 ? { end: home!.headerEnd } : {})}
                     />
                   )}
-                  {entry.lane === "fyi" && shown[index - 1]?.lane !== "fyi" && (
-                    <FyiLine count={fyiCount} {...(home ? { look: "home" as const } : {})} />
-                  )}
                   {index === restStart && (
                     <>
                       {backlog}
@@ -481,7 +477,7 @@ function useLeadersLoaded(leaders: readonly LeaderThreadsInput[], only: string |
   );
 }
 
-/** On top of the list once its first two sections are empty, with what was only put off. */
+/** On top of the list once everything above Other is empty, with what was only put off. */
 function CaughtUpLine({ later, look = "panel" }: { later: number; look?: RowLook }) {
   return (
     <p
@@ -494,25 +490,6 @@ function CaughtUpLine({ later, look = "panel" }: { later: number; look?: RowLook
     </p>
   );
 }
-
-/** Where FYI starts in To read: what is above is worth reading, what is below can wait for a spare moment. */
-export function FyiLine({ count, look = "panel" }: { count: number; look?: RowLook }) {
-  return (
-    <div
-      className={`flex items-center gap-2 px-2 text-cc-muted/70 ${look === "home" ? "pt-1.5 text-[11px]" : "pt-1 text-[10px]"}`}
-      data-testid="threads-fyi-line"
-    >
-      <span className="h-px w-3 bg-cc-border/50" aria-hidden="true" />
-      <span className="shrink-0" title={FYI_MEANING}>
-        FYI{count > 0 ? ` · ${count}` : ""}
-      </span>
-      <span className="h-px flex-1 bg-cc-border/50" aria-hidden="true" />
-    </div>
-  );
-}
-
-const FYI_MEANING =
-  "Just so you know: unread, but nothing to do or decide. Read these when nothing else is left; they made no sound.";
 
 /**
  * Whether a row comes before the threads nothing waits in: something waits there, or it still holds a

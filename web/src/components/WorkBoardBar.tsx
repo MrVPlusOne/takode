@@ -14,6 +14,7 @@ import {
   getQuestJourneyPhaseForState,
   getQuestJourneyPresentation,
 } from "../../shared/quest-journey.js";
+import { rowPhaseWord } from "../utils/quest-status-presentation.js";
 import { BoardTable } from "./BoardTable.js";
 import type { BoardRowData } from "./BoardTable.js";
 import { MAIN_THREAD_KEY, normalizeThreadKey } from "../utils/thread-projection.js";
@@ -132,7 +133,10 @@ function projectedThreadTabDetail(tab: LeaderThreadTabsProjectionTab): string | 
   if (tab.queued) return "Queued";
   const phase = tab.journey?.currentPhaseId ? getQuestJourneyPhase(tab.journey.currentPhaseId) : null;
   return (
-    phase?.label ?? getQuestJourneyPresentation(tab.boardStatus ?? undefined)?.label ?? tab.boardStatus ?? undefined
+    (phase && rowPhaseWord(phase)) ??
+    getQuestJourneyPresentation(tab.boardStatus ?? undefined)?.label ??
+    tab.boardStatus ??
+    undefined
   );
 }
 

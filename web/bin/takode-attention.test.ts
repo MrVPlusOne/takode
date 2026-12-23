@@ -37,7 +37,7 @@ describe("takode attention list", () => {
       "Keep going:",
       "Your turn · Blocked:",
       "To read:",
-      "To read · FYI:",
+      "FYI:",
     ]);
   });
 

@@ -182,6 +182,16 @@ describe("useOpenRowHeld", () => {
     ]);
   });
 
+  // Judged FYI while open, it is further down the list but still unread: not dealt with, so not dimmed.
+  it("doesn't take an open result for read when the assistant judges it FYI", () => {
+    const { rerender, rows } = openList({ entries: [entry("q-1", "read"), entry("q-2", "read")], open: "q-1" });
+    rerender({ entries: [entry("q-2", "read"), entry("q-1", "fyi")], open: "q-1" });
+    expect(rows()).toEqual([
+      ["q-1", "read", null],
+      ["q-2", "read", null],
+    ]);
+  });
+
   it("lets a row dealt with go when the user opens one above it", () => {
     const { rerender, rows } = openList({
       entries: [entry("q-1", "read"), entry("q-2", "read"), entry("q-3", "read")],

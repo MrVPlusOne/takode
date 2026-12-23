@@ -276,11 +276,11 @@ a thread whose new results leave nothing to do as well, so the list knows it was
 Your label decides only what it takes, what waits on it and when. The list reads top to bottom: Your
 turn (a \`by\` close enough that putting it off risks missing it, then \`agent\` and \`person\`,
 then \`next\`; quick before the rest, the oldest first), To read (finished results they haven't
-read that wait on nothing: \`think\` and \`errand\` first, then \`quick\`, then \`fyi\`, the longest
-waiting first in each), and Other (a mark with \`none\` once its result was read, which the row and
+read that wait on nothing: \`think\` and \`errand\` first, then \`quick\`, the longest
+waiting first in each), FYI (\`fyi\`), and Other (a mark with \`none\` once its result was read, which the row and
 the thread call Optional, a \`from\` still ahead, Later, what is still being worked on). Above them,
 Takode itself puts what came back in a thread the user wrote in during the last half hour, whatever
-your label except \`fyi\`. They go through Your turn and To read until both are empty, so your label
+your label except \`fyi\`. They go through Your turn, To read and FYI until all are empty, so your label
 decides when they get to something, never whether. Looking at an item never moves it; the user's Later
 does.
 
@@ -310,7 +310,7 @@ turn and found the work unfinished.
   what it tells them, not its form: an answer to their "ship it" is \`fyi\`, also when it lists what was
   built, shows it in pictures or adds a routine limit ("not tried on a real iPhone"). So are an
   acknowledgement, a progress note, "forwarded, will report back", a quest's wrap-up, and an interim
-  finding while the quest's real result is still to come. Be strict: an \`fyi\` row is last in To
+  finding while the quest's real result is still to come. Be strict: an \`fyi\` row comes after To
   read and makes no sound, so the user reads it when nothing else is left, perhaps hours later. Only for a thread's new results, always with \`none\`; never for a
   question, a thread you mark Your turn or anything with a time. Not \`fyi\` when it adds something
   they don't know yet: the answer to a question they asked, why something they reported broke, a

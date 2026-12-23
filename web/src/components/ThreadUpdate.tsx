@@ -5,7 +5,7 @@
  * read as two similar names). The update is the thread's news line (the assistant's, else a stand-in),
  * or the leader's newer Waiting words for the thread.
  */
-import type { ReactNode } from "react";
+import type { ReactNode, SVGProps } from "react";
 import { TruncatedLine } from "./TruncatedLine.js";
 
 /** A thread's update: its news line, or the leader's Waiting words while they are newer. */
@@ -16,6 +16,15 @@ export interface ThreadNews {
    * progress rather than as the latest result (Jiayi, Dec 1).
    */
   waiting?: boolean;
+}
+
+/** Three lines of text: news that asks nothing, on a row and on the FYI tab. */
+export function NewsIcon(props: SVGProps<SVGSVGElement> & { "data-testid"?: string }) {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" {...props}>
+      <path d="M3 4.5h10M3 8h10M3 11.5h6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
 }
 
 /**
@@ -40,16 +49,7 @@ export function UpdateMarker({ waiting = false }: { waiting?: boolean }) {
   }
   return (
     <span className="flex shrink-0 self-center" title="The latest news in this thread">
-      <svg
-        viewBox="0 0 16 16"
-        fill="none"
-        className="h-3 w-3 text-cc-info"
-        role="img"
-        aria-label="Latest"
-        data-testid="thread-update-mark"
-      >
-        <path d="M3 4.5h10M3 8h10M3 11.5h6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-      </svg>
+      <NewsIcon className="h-3 w-3 text-cc-info" role="img" aria-label="Latest" data-testid="thread-update-mark" />
     </span>
   );
 }

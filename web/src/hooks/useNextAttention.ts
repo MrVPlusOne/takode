@@ -29,7 +29,7 @@ export interface AttentionAcrossSessions extends OrderedAttention {
 
 /**
  * Everything across sessions that needs the user: the queue, its rows in the Threads list, and a Next
- * that walks the first two sections. See `utils/next-attention.ts` for what is included and in which order.
+ * that walks the sections before Other. See `utils/next-attention.ts` for what is included and in which order.
  */
 export function useNextAttention(): AttentionNavigator & AttentionAcrossSessions {
   const { entries: needsInput } = useGlobalNeedsInputEntries();

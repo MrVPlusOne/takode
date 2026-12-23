@@ -17,8 +17,8 @@ list, read top to bottom. Keep going: what came back in a thread the user wrote 
 half hour, latest written first. Your turn (the user's, as their list says it): urgent (a stated time close enough that
 putting it off risks missing it, an urgent answer, a reminder that came due), blocked (work paused on it, a person or agent
 waiting), then ordinary next steps. To read: every other result the user hasn't
-read: real reads and things to try, then quick looks, new results still waiting for their label, and FYI
-(results that ask nothing); the longest waiting first in each. The user goes through these until they are
+read: real reads and things to try, then quick looks, then new results still waiting for their label.
+FYI: unread results that ask nothing. The longest waiting first in each. The user goes through these until they are
 empty. Other, with nothing unread in it: Optional
 (a marked step nobody waits on, once its result was read), Not yet (a step that
 can only be done from a stated time on, until shortly before then), Later (put

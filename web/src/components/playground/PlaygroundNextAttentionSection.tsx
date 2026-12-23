@@ -3,7 +3,7 @@ import { Fragment } from "react";
 import type { ChatMessage } from "../../types.js";
 import { AttentionCountButton } from "../AttentionCount.js";
 import type { AttentionThreadCount } from "../../utils/attention-threads.js";
-import { FyiLine, LaneLabel, ThreadRowButton } from "../sidebar-threads/ThreadsList.js";
+import { LaneLabel, ThreadRowButton } from "../sidebar-threads/ThreadsList.js";
 import type { ThreadRow } from "../sidebar-threads/SidebarThreadsMode.js";
 import type { RecentSessionNode } from "../../utils/recent-sessions.js";
 import { MessageBubble } from "../MessageBubble.js";
@@ -250,7 +250,7 @@ export function PlaygroundNextAttentionSection() {
     <PlaygroundSectionGroup groupId="overview">
       <Section
         title="Attention List, Phone Top Bar and Desktop Navigation"
-        description="What needs the user across sessions is one list, the sessions panel's Threads view: every thread something waits on the user in first (one row per thread, in the attention order and, with the Assistant Order setting, its three sections with each row's reason and a Later button), a quiet folded Set aside line for muted and snoozed threads, then a line and every other thread. A count opens that same list as a card under it, alone: beside ≡ while the desktop panel is closed or folded, in the panel's view row while it shows Spaces or Recent, at the top bar's right on phones, and nowhere while the docked panel already shows Threads. The count is the bell and one number in one colour: while a question waits it counts the threads with a question (amber), otherwise every waiting thread (red when an urgent answer leads, blue for results, plain for Your turn only, light blue when only FYI is left), and it is gone when both of the list's first sections are empty. A row opens its thread at what waits there; with two questions in one thread its count opens the second. Right-click or long-press a row for the actions of what waits there (Mute, Cancel snooze, Acknowledge, Stop tracking, Dismiss a Your turn), then Later (or Bring back), then the thread's own. The Next Item Across Sessions shortcut walks the same order. A leader's Next chip and its Your turn and To read tabs show the same rows for that leader alone. On desktop the sidebar header carries Back and Forward, which walk browser history and fade when there is no step, and Recently viewed, which lists the threads and sessions viewed last on any device, newest first; a phone has it at the left of the Next chip."
+        description="What needs the user across sessions is one list, the sessions panel's Threads view: every thread something waits on the user in first (one row per thread, in the attention order and, with the Assistant Order setting, its sections with each row's reason and a Later button), a quiet folded Set aside line for muted and snoozed threads, then a line and every other thread. A count opens that same list as a card under it, alone: beside ≡ while the desktop panel is closed or folded, in the panel's view row while it shows Spaces or Recent, at the top bar's right on phones, and nowhere while the docked panel already shows Threads. The count is the bell and one number in one colour: while a question waits it counts the threads with a question (amber), otherwise every waiting thread (red when an urgent answer leads, blue for results, plain for Your turn only, light blue when only FYI is left), and it is gone when everything above Other is empty. A row opens its thread at what waits there; with two questions in one thread its count opens the second. Right-click or long-press a row for the actions of what waits there (Mute, Cancel snooze, Acknowledge, Stop tracking, Dismiss a Your turn), then Later (or Bring back), then the thread's own. The Next Item Across Sessions shortcut walks the same order. A leader's Next chip and its Your turn, To read and FYI tabs show the same rows for that leader alone. On desktop the sidebar header carries Back and Forward, which walk browser history and fade when there is no step, and Recently viewed, which lists the threads and sessions viewed last on any device, newest first; a phone has it at the left of the Next chip."
       >
         <div className="grid gap-4" data-testid="playground-next-attention">
           <Card label="Attention count (the bell and one number in one colour: amber counts threads with a question, red leads with an urgent answer, blue counts every waiting thread, plain for Your turn only, light blue once only FYI is left; nothing when all is done). Joined to ≡ on desktop, on its own in the panel's view row, and the phone's larger square">
@@ -281,12 +281,12 @@ export function PlaygroundNextAttentionSection() {
           <Card label="A session's picture in rows and hover cards: a leader's portrait; for a worker, its leader's with a worker mark; for a session with neither, its backend's logo">
             <PlaygroundSessionPortraits />
           </Card>
-          <Card label="To read: a result worth reading, then the FYI line and results that are just so you know, in a paler blue">
+          <Card label="To read: a result worth reading; then FYI, results that are just so you know, in a paler blue">
             <div className="w-[300px] space-y-0.5 rounded-xl border border-cc-border bg-cc-sidebar p-1.5">
               <LaneLabel section="read" />
               {TO_READ_ROWS.map(({ row, lane, step }, index) => (
                 <Fragment key={row.key}>
-                  {lane === "fyi" && TO_READ_ROWS[index - 1]?.lane !== "fyi" && <FyiLine count={2} />}
+                  {lane === "fyi" && TO_READ_ROWS[index - 1]?.lane !== "fyi" && <LaneLabel section="fyi" />}
                   <ThreadRowButton
                     row={row}
                     waiting

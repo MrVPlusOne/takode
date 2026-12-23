@@ -1,6 +1,6 @@
 /**
- * A leader's threads, grouped by what the user looks for: Your turn and To read for what they go through
- * (the Threads list's two sections for this leader, the same rows in the same order), In progress and
+ * A leader's threads, grouped by what the user looks for: Your turn, To read and FYI for what they go through
+ * (the Threads list's sections for this leader, the same rows in the same order), In progress and
  * Idle for whether work goes on, so a thread can be in two groups. Every thread is a member: a quest's,
  * and the leader's other threads alike. The status row
  * under the top bar (`ThreadGroupBar`) is the leader's navigation; its Home lists the same threads
@@ -17,7 +17,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { ORDER_SECTION_MEANING, type OrderSection } from "../../shared/attention-order.js";
+import { ORDER_SECTION_MEANING, ORDER_SECTION_TITLE, type OrderSection } from "../../shared/attention-order.js";
 import type { ThreadSummary } from "../../shared/leader-threads.js";
 import { isTopicViewKey } from "../../shared/topic-thread-key.js";
 import { isYourTurnShown, type YourTurnMark } from "../../shared/your-turn.js";
@@ -41,25 +41,31 @@ import { SideQuestIcon } from "./SideQuestCue.js";
 import { useGroupMoveAnimation } from "./thread-tab-group-move.js";
 import type { PrimaryThreadChip } from "./WorkBoardThreadTabs.js";
 import { Spinner } from "./LoadingIndicators.js";
+import { NewsIcon } from "./ThreadUpdate.js";
 
+/** A thread's status, the colour of its dot. */
 export type ThreadGroupId = "needs-input" | "new-results" | "idle" | "in-progress";
 
+/** A tab of the status row: To read splits off what is only FYI, as the Threads list does. */
+export type ThreadTabId = ThreadGroupId | "fyi";
+
 /**
- * The groups by urgency: what needs the user (questions, then unread results), then work going on
+ * The groups by urgency: what needs the user (questions, then unread results, then FYI), then work going on
  * now, then the large, quiet Idle group (nothing running; finished quests included). A thread in two
  * groups belongs to the first here.
  */
-export const THREAD_GROUP_ORDER: readonly ThreadGroupId[] = ["needs-input", "new-results", "in-progress", "idle"];
+export const THREAD_GROUP_ORDER: readonly ThreadTabId[] = ["needs-input", "new-results", "fyi", "in-progress", "idle"];
 
 /**
  * The status row's tabs, left to right after Home: the urgent groups on the right, nearest the
  * thumb and the bell (Jiayi, Nov 1).
  */
-export const THREAD_GROUP_BAR_ORDER: readonly ThreadGroupId[] = [...THREAD_GROUP_ORDER].reverse();
+export const THREAD_GROUP_BAR_ORDER: readonly ThreadTabId[] = [...THREAD_GROUP_ORDER].reverse();
 
-const GROUP_LABEL: Record<ThreadGroupId, string> = {
-  "needs-input": "Your turn",
-  "new-results": "To read",
+const GROUP_LABEL: Record<ThreadTabId, string> = {
+  "needs-input": ORDER_SECTION_TITLE.turn,
+  "new-results": ORDER_SECTION_TITLE.read,
+  fyi: ORDER_SECTION_TITLE.fyi,
   idle: "Idle",
   "in-progress": "In progress",
 };
@@ -73,19 +79,29 @@ const WIDE_BAR_PX = 672;
 const WIDE_LIST_WIDTH_PX = 448;
 
 /** What each group holds, where the user hovers its tab. */
-const GROUP_MEANING: Record<ThreadGroupId, string> = {
+const GROUP_MEANING: Record<ThreadTabId, string> = {
   "needs-input": ORDER_SECTION_MEANING.turn,
   "new-results": ORDER_SECTION_MEANING.read,
+  fyi: ORDER_SECTION_MEANING.fyi,
   idle: "Threads where nothing is going on",
   "in-progress": "Threads where agents are working",
 };
 
 /** The Threads list's section an attention group shows. */
-const GROUP_SECTION: Partial<Record<ThreadGroupId, OrderSection>> = { "needs-input": "turn", "new-results": "read" };
+const GROUP_SECTION: Partial<Record<ThreadTabId, OrderSection>> = {
+  "needs-input": "turn",
+  "new-results": "read",
+  fyi: "fyi",
+};
+const SECTION_GROUP: Record<Exclude<OrderSection, "else">, ThreadTabId> = {
+  turn: "needs-input",
+  read: "new-results",
+  fyi: "fyi",
+};
 
 /**
- * Splits threads by two questions (Jiayi, Oct 31): does the user have to go through it (Your turn and To
- * read, `rows`: the leader's rows in the Threads list's first two sections, in their order), and is
+ * Splits threads by two questions (Jiayi, Oct 31): does the user have to go through it (Your turn, To
+ * read and FYI, `rows`: the leader's rows in the Threads list's sections before Other, in their order), and is
  * work going on in it (In progress while `isRunning`, else Idle). Every thread is in exactly one of
  * In progress and Idle, so In progress always shows everything running; a thread that waits for the
  * user is in its attention group as well. A member that is not a thread with work of its own
@@ -96,16 +112,16 @@ const GROUP_SECTION: Partial<Record<ThreadGroupId, OrderSection>> = { "needs-inp
 export function groupThreads(
   threads: readonly PrimaryThreadChip[],
   rows: readonly AttentionRow[],
-): Record<ThreadGroupId, PrimaryThreadChip[]> {
+): Record<ThreadTabId, PrimaryThreadChip[]> {
   const groups = Object.fromEntries(THREAD_GROUP_ORDER.map((id) => [id, [] as PrimaryThreadChip[]])) as Record<
-    ThreadGroupId,
+    ThreadTabId,
     PrimaryThreadChip[]
   >;
   const byKey = new Map(threads.map((thread) => [normalizeThreadKey(thread.threadKey), thread]));
   for (const row of rows) {
     if (row.section === "else") continue;
     const key = normalizeThreadKey(row.threadKey);
-    groups[row.section === "turn" ? "needs-input" : "new-results"].push(byKey.get(key) ?? rowChip(row));
+    groups[SECTION_GROUP[row.section]].push(byKey.get(key) ?? rowChip(row));
   }
   for (const thread of threads) if (!thread.attentionOnly) groups[activityGroupOf(thread)].push(thread);
   for (const id of ["in-progress", "idle"] as const) {
@@ -169,7 +185,9 @@ export function isRunning(thread: PrimaryThreadChip): boolean {
  * its quest finishes while the user watches.
  */
 export function withoutOnScreen(rows: readonly AttentionRow[], currentKey: string): AttentionRow[] {
-  return rows.filter((row) => row.section !== "read" || normalizeThreadKey(row.threadKey) !== currentKey);
+  return rows.filter(
+    (row) => row.section === "turn" || row.section === "else" || normalizeThreadKey(row.threadKey) !== currentKey,
+  );
 }
 
 /**
@@ -240,7 +258,7 @@ export interface ThreadGroupBarProps extends RowContext {
   /** Home's tab: its bell for anything still waiting in Main from before Home. */
   home?: PrimaryThreadChip;
   threads: readonly PrimaryThreadChip[];
-  /** This leader's rows of the Threads list (`leaderAttentionRows`): what Your turn and To read hold. */
+  /** This leader's rows of the Threads list (`leaderAttentionRows`): what Your turn, To read and FYI hold. */
   attention: readonly AttentionRow[];
   /** The Threads list's rows of one of those sections, for the tab's list; `close` once one was opened. */
   renderSection: (section: OrderSection, close: () => void) => ReactNode;
@@ -267,26 +285,26 @@ export function ThreadGroupBar({
   slim = false,
   ...rows
 }: ThreadGroupBarProps) {
-  const [openGroup, setOpenGroup] = useState<ThreadGroupId | null>(null);
+  const [openGroup, setOpenGroup] = useState<ThreadTabId | null>(null);
   const homeTab = home ?? quietHome;
   const currentKey = normalizeThreadKey(rows.currentThreadKey);
   const toGoThrough = withoutOnScreen(attention, currentKey);
   const groups = groupThreads(threads, toGoThrough);
-  // Your turn is yellow only while a question waits there, To read light blue once only FYI is left.
-  const toneOf = (id: ThreadGroupId): string => {
+  // Your turn is yellow only while a question waits there.
+  const toneOf = (id: ThreadTabId): string => {
     const kind = topAttentionKind(toGoThrough.filter((row) => row.section === GROUP_SECTION[id]));
     return attentionTone(kind ?? (id === "needs-input" ? "needs-input" : "unread")).text;
   };
   // The leader log is reached from Home, so Home is the selected tab there too.
   const onHome = currentKey === MAIN_THREAD_KEY || currentKey === ALL_THREADS_KEY;
   // A thread can be in two groups; the first in order (its attention group) holds it here.
-  const groupOf = (threadKey: string, among: readonly ThreadGroupId[] = THREAD_GROUP_ORDER) =>
+  const groupOf = (threadKey: string, among: readonly ThreadTabId[] = THREAD_GROUP_ORDER) =>
     among.find((id) => groups[id].some((tab) => normalizeThreadKey(tab.threadKey) === threadKey)) ?? null;
   // Which tab spins: only one, and none for writing already on screen (the feed's "Active here"
   // shows it). The writing is on screen in its own thread and in the leader log.
   const writingKey = rows.activeOutputThreadKey ? normalizeThreadKey(rows.activeOutputThreadKey) : null;
   const writingOnScreen = !!writingKey && (writingKey === currentKey || currentKey === ALL_THREADS_KEY);
-  const spinningTab: "home" | ThreadGroupId | null =
+  const spinningTab: "home" | ThreadTabId | null =
     !writingKey || writingOnScreen
       ? null
       : writingKey === MAIN_THREAD_KEY
@@ -300,7 +318,7 @@ export function ThreadGroupBar({
   // move emptied it, and neither group is selected: the floating tab is.
   const moving = move ? threads.find((tab) => normalizeThreadKey(tab.threadKey) === currentKey) : undefined;
   const movingLabel = moving?.questId ?? moving?.title ?? "";
-  const tabsOf = (id: ThreadGroupId) => (move?.from === id && groups[id].length === 0 ? move.fromTabs : groups[id]);
+  const tabsOf = (id: ThreadTabId) => (move?.from === id && groups[id].length === 0 ? move.fromTabs : groups[id]);
   const select = (threadKey: string) => {
     setOpenGroup(null);
     rows.onSelect(threadKey);
@@ -609,7 +627,7 @@ interface BarItemProps {
   meaning?: string;
   selected: boolean;
   open?: boolean;
-  group?: ThreadGroupId;
+  group?: ThreadTabId;
   /** How many threads the group holds. */
   count?: number;
   activeOutput?: boolean;
@@ -678,15 +696,16 @@ function BarItem({
 }
 
 /** The group's name, shown before its count where the row has room. */
-function WideLabel({ id }: { id: ThreadGroupId }) {
+function WideLabel({ id }: { id: ThreadTabId }) {
   return <span className="hidden @2xl:inline">{GROUP_LABEL[id]} </span>;
 }
 
-function GroupContent({ id, tabs, tone }: { id: ThreadGroupId; tabs: readonly PrimaryThreadChip[]; tone: string }) {
+function GroupContent({ id, tabs, tone }: { id: ThreadTabId; tabs: readonly PrimaryThreadChip[]; tone: string }) {
   if (GROUP_SECTION[id]) {
+    const Icon = id === "fyi" ? NewsIcon : BellIcon;
     return (
       <>
-        <BellIcon className={`h-3 w-3 shrink-0 ${tone}`} />
+        <Icon className={`h-3 w-3 shrink-0 ${tone}`} aria-hidden="true" />
         <span className={tone}>
           <WideLabel id={id} />
           {tabs.length}
@@ -726,7 +745,7 @@ function GroupContent({ id, tabs, tone }: { id: ThreadGroupId; tabs: readonly Pr
   );
 }
 
-function GroupHeading({ id, count, tone }: { id: ThreadGroupId; count: number; tone: string }) {
+function GroupHeading({ id, count, tone }: { id: ThreadTabId; count: number; tone: string }) {
   return (
     <div className="sticky top-0 z-10 flex items-center gap-2 bg-cc-card/95 px-4 pb-1 pt-2.5 backdrop-blur">
       <span

@@ -407,9 +407,9 @@ describe("SidebarThreadsMode in the assistant order", () => {
     queue.assistant = { queue: [moveInQ2, unreadInQ4, moveInMain], places };
   }
 
-  it("shows an unread FYI under its own line, with a quieter count than what is worth reading", () => {
+  it("shows an unread FYI in its own section, with a quieter count than what is worth reading", () => {
     setUpAssistantOrder();
-    // q-4's unread result turns out to be just so you know: still in To read and counted, but marked FYI.
+    // q-4's unread result turns out to be just so you know: still unread and counted, but no longer in To read.
     const unread = queue.items[0] as Parameters<typeof attentionPlaceKey>[0];
     const places = new Map(queue.assistant!.places);
     places.set(attentionPlaceKey(unread), { lane: "fyi", since: 60, ref: { sessionId: "takode", ref: "q-4" } });
@@ -427,7 +427,11 @@ describe("SidebarThreadsMode in the assistant order", () => {
       .getAllByTestId("threads-mode-row")
       .find((candidate) => candidate.dataset.threadKey === "q-4")!;
     expect(within(row).getByTestId("status-count-unread").dataset.fyi).toBe("true");
-    expect(within(list).getAllByTestId("threads-fyi-line")).toHaveLength(1);
+    expect(
+      within(list)
+        .getAllByTestId("threads-mode-lane")
+        .map((label) => label.textContent),
+    ).toEqual(["Your turn", "FYI", "Other"]);
   });
 
   it("lists waiting threads in the attention list's sections and order, then the rest in today's order", () => {
@@ -457,7 +461,7 @@ describe("SidebarThreadsMode in the assistant order", () => {
       within(list)
         .getAllByTestId("threads-mode-lane")
         .map((label) => label.textContent),
-    ).toEqual(["Your turn", "To read", "Other"]);
+    ).toEqual(["Your turn", "To read", "FYI", "Other"]);
     // The Scribe's step is q-2's second line; a done quest that is the user's turn doesn't look idle.
     expect(within(rows[0]!).getByTestId("threads-mode-line").textContent).toBe("Reply to Feng");
     // A quick step someone waits on is a reply: its icon says so in the arrow's place, and the row's
