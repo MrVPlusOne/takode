@@ -4,10 +4,12 @@
  * conversation's messages are here, so the switch never shows a loading page. Jiayi (Oct 31): a
  * side chat went blank while its messages were moving into a quest.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook } from "@testing-library/react";
 const sendToSession = vi.hoisted(() => vi.fn(() => true));
 vi.mock("../ws.js", () => ({ sendToSession }));
+const hydrateQuestDetail = vi.hoisted(() => vi.fn<(questId: string) => Promise<null>>());
+vi.mock("./quest-detail-hydration.js", () => ({ hydrateQuestDetail }));
 import { useStore } from "../store.js";
 import { useReadyThreadDestination } from "./ready-thread-destination.js";
 
@@ -26,6 +28,14 @@ const landWindow = (threadKey: string, windowHash?: string) =>
       ...(windowHash ? { window_hash: windowHash } : {}),
     }),
   );
+
+const landRecord = (questId: string) =>
+  act(() => useStore.setState({ questDetails: new Map([[questId, { questId }]]) } as never));
+
+beforeEach(() => {
+  hydrateQuestDetail.mockReset().mockReturnValue(new Promise(() => {}));
+  useStore.setState({ questDetails: new Map([["q-9", { questId: "q-9" }]]), quests: [] } as never);
+});
 
 afterEach(() => {
   cleanup();
@@ -58,6 +68,25 @@ describe("useReadyThreadDestination", () => {
     const { result } = renderHook(() => useReadyThreadDestination("l1", "q-9"));
     expect(result.current).toBe("q-9");
     expect(sendToSession).not.toHaveBeenCalled();
+  });
+
+  it("waits for a quest's record too, so its card doesn't push the messages down after the switch", async () => {
+    useStore.setState({ questDetails: new Map() } as never);
+    const { result } = renderHook(() => useReadyThreadDestination("l1", "q-9"));
+    landWindow("q-9");
+    expect(result.current).toBeNull();
+    expect(hydrateQuestDetail).toHaveBeenCalledWith("q-9");
+    landRecord("q-9");
+    expect(result.current).toBe("q-9");
+  });
+
+  it("switches without the card when the quest's record can't be loaded", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    useStore.setState({ questDetails: new Map() } as never);
+    hydrateQuestDetail.mockRejectedValue(new Error("gone"));
+    landWindow("q-9");
+    const { result } = renderHook(() => useReadyThreadDestination("l1", "q-9"));
+    await vi.waitFor(() => expect(result.current).toBe("q-9"));
   });
 
   it("switches anyway when the window doesn't come, so a lost answer can't hold the old thread", () => {

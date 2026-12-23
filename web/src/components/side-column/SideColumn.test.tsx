@@ -93,6 +93,12 @@ afterEach(() => {
   rememberThreads("l1", []);
 });
 
+/** The quest's record arrives: a thread that became a quest's shows its card at once. */
+const landQuestRecord = (questId: string) =>
+  act(() =>
+    useStore.setState((state) => ({ questDetails: new Map(state.questDetails).set(questId, { questId } as never) })),
+  );
+
 /** Whether an element is on screen: not on a hidden tab, nor a folded item's kept page. */
 const shown = (element: HTMLElement) => element.closest("[style*='display: none']") === null;
 /** Every title row and page bar of the tab on screen, top to bottom. */
@@ -173,6 +179,7 @@ describe("SideColumn", () => {
       "l1",
       expect.objectContaining({ type: "thread_window_request", thread_key: "q-9", activate_view: false }),
     );
+    landQuestRecord("q-9");
     landThreadWindow("l1", "q-9");
     expect(useSideColumnStore.getState().items).toEqual([
       expect.objectContaining({ kind: "conversation", threadKey: "q-9" }),
@@ -596,6 +603,7 @@ describe("SideColumn", () => {
           quest: "q-11",
         },
       ]);
+      landQuestRecord("q-11");
       landThreadWindow("l2", "q-11");
     });
     expect(useSideColumnStore.getState().items).toEqual([

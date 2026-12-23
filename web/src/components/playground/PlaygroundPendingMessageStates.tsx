@@ -89,6 +89,9 @@ export function PlaygroundPendingMessageStates() {
         <Card label="Sending, awaiting server acknowledgement">
           <PendingState uploads={SENDING} />
         </Card>
+        <Card label="Delivered, while its new thread still loads (looks as it will once loaded)">
+          <PendingState uploads={SENDING.map((upload) => ({ ...upload, stage: "delivered" }))} />
+        </Card>
         <Card label="Local send while disconnected">
           <PendingState uploads={SENDING} sessionId={OFFLINE_SESSION_ID} />
         </Card>

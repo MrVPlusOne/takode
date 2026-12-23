@@ -11,7 +11,7 @@ import { buildMinuteBoundaryLabelMap, getFooterFeedBlockId, getPendingCodexFeedB
 import { BubbleStatusPill } from "./BubbleStatusPill.js";
 import { MinuteBoundaryTimestamp } from "./MinuteBoundaryTimestamp.js";
 
-type PendingStatus = "sending" | "offline" | "queued" | "delivering" | "failed";
+type PendingStatus = "sending" | "delivered" | "offline" | "queued" | "delivering" | "failed";
 
 interface PendingInputItem {
   key: string;
@@ -100,6 +100,7 @@ function pendingDayLabels(items: PendingInputItem[], previousTimestamp: number |
  * delivered (a faded bubble showed the scenic painting through it); only what is inside is muted.
  */
 function pendingFadeClass(status: PendingStatus, ownBubble: boolean): string {
+  if (status === "delivered") return "";
   const failed = status === "failed";
   if (!ownBubble) return failed ? "opacity-80" : "opacity-55";
   return failed
@@ -109,6 +110,7 @@ function pendingFadeClass(status: PendingStatus, ownBubble: boolean): string {
 
 /** The pending message's state and actions. */
 function PendingStatusPill({ item, side }: { item: PendingInputItem; side: "left" | "right" }) {
+  if (item.status === "delivered") return null;
   const failed = item.status === "failed";
   const label =
     item.status === "sending"
@@ -211,6 +213,7 @@ function usePendingInputItems(
 
 function uploadItem(sessionId: string, upload: PendingUserUpload, connected: boolean): PendingInputItem {
   const failed = upload.stage === "failed";
+  const delivered = upload.stage === "delivered";
   const message: ChatMessage = {
     id: `pending-upload-${upload.id}`,
     role: "user",
@@ -261,9 +264,9 @@ function uploadItem(sessionId: string, upload: PendingUserUpload, connected: boo
     key: `upload:${upload.id}`,
     blockId: getFooterFeedBlockId(`pending-upload:${upload.id}`),
     message,
-    status: failed ? "failed" : connected ? "sending" : "offline",
+    status: failed ? "failed" : delivered ? "delivered" : connected ? "sending" : "offline",
     error: upload.error,
-    ...(failed || !connected ? { onCancel: restoreToDraft } : {}),
+    ...(failed || (!connected && !delivered) ? { onCancel: restoreToDraft } : {}),
     ...(failed && upload.prepared ? { onRetry: retry } : {}),
     cancelRestores: true,
   };

@@ -9,6 +9,7 @@ import type { ChatMessage, ThreadAttachmentUpdate } from "./types.js";
 import { normalizeHistoryMessageToChatMessages } from "./utils/history-message-normalization.js";
 import { invalidateHistoryWindowCache, invalidateThreadWindowCache } from "./utils/history-window-cache.js";
 import { recordFrontendPerfEntry } from "./utils/frontend-perf-recorder.js";
+import { noteThreadBecameQuest, threadDestinationOf } from "./utils/leader-threads.js";
 import { isAllThreadsKey, isMainThreadKey, normalizeThreadKey } from "./utils/thread-projection.js";
 import { readDisplayedLeaderThreadKey, readLeaderSelectedThreadKey } from "./utils/thread-viewport.js";
 import { latestThreadWindowRequest } from "./utils/latest-thread-window-request.js";
@@ -67,6 +68,7 @@ export function applyThreadAttachmentUpdate(
   }
 
   const safeUpdate = normalized.update;
+  noteThreadsThatMovedOn(sessionId, safeUpdate);
   const stats = threadAttachmentUpdateStats(safeUpdate);
   const baseCheck = classifyThreadAttachmentUpdateApplication(sessionId, safeUpdate, { coldBufferedReplay });
 
@@ -317,10 +319,33 @@ function invalidateThreadAttachmentWindows(sessionId: string, affectedThreadKeys
   }
 }
 
+/**
+ * Threads that became a quest's thread. A view showing one moves on to the quest once the browser
+ * holds the quest's messages (`useReadyThreadDestination`), and keeps showing the thread until then.
+ */
+function noteThreadsThatMovedOn(sessionId: string, update: SafeThreadAttachmentUpdate): void {
+  for (const item of update.updates) {
+    if (!item.sourceBecameTarget || !item.source) continue;
+    noteThreadBecameQuest(sessionId, normalizeThreadKey(item.source.threadKey), item.target.threadKey);
+  }
+}
+
 function patchLoadedThreadRefs(sessionId: string, update: SafeThreadAttachmentUpdate): void {
+  for (const item of update.updates) {
+    const leftThread = item.sourceBecameTarget && item.source ? normalizeThreadKey(item.source.threadKey) : null;
+    patchMovedMessages(sessionId, item.changedMessages, leftThread);
+  }
+}
+
+/** `leftThread`: the thread the messages left for good, whose view keeps them until it moves on too. */
+function patchMovedMessages(
+  sessionId: string,
+  changedMessages: SafeThreadAttachmentUpdateEntry["changedMessages"],
+  leftThread: string | null,
+): void {
   const store = useStore.getState();
   const messages = store.messages.get(sessionId) ?? [];
-  for (const changed of update.updates.flatMap((item) => item.changedMessages)) {
+  for (const changed of changedMessages) {
     const message = findLoadedMessage(messages, changed.historyIndex, changed.messageId);
     if (!message) continue;
     // The views the message was first sent with no longer hold: take the server's new list, or
@@ -330,7 +355,7 @@ function patchLoadedThreadRefs(sessionId: string, update: SafeThreadAttachmentUp
       metadata: {
         ...metadata,
         threadRefs: changed.threadRefs,
-        ...(changed.viewKeys ? { viewKeys: changed.viewKeys } : {}),
+        ...(changed.viewKeys ? { viewKeys: [...changed.viewKeys, ...(leftThread ? [leftThread] : [])] } : {}),
       },
     });
   }
@@ -371,11 +396,12 @@ function requestVisibleConversationWindow(
   const sideViews = getSideViews(sessionId);
   let thread = 0;
   for (const threadKey of uniqueThreadKeys(affectedThreadKeys)) {
-    if (threadKey === mainKey || !sideViews.includes(threadKey)) continue;
+    if (threadKey === mainKey || !sideViews.includes(threadKey) || threadDestinationOf(sessionId, threadKey)) continue;
     deps.sendToSession(sessionId, latestThreadWindowRequest(sessionId, threadKey, false));
     thread += 1;
   }
-  if (mainKey === null) return { history: 0, thread };
+  // A thread that moved on is empty on the server; its view asks for the quest it became instead.
+  if (mainKey === null || threadDestinationOf(sessionId, mainKey)) return { history: 0, thread };
   if (isLeaderSession(sessionId) && !isAllThreadsKey(mainKey)) {
     deps.sendToSession(sessionId, latestThreadWindowRequest(sessionId, mainKey, true));
     return { history: 0, thread: thread + 1 };

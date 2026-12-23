@@ -457,6 +457,8 @@ export interface ThreadAttachmentUpdateChangedMessage {
 export interface ThreadAttachmentUpdateEntry {
   target: { threadKey: string; questId?: string };
   source?: { threadKey: string; questId?: string };
+  /** The source thread is the target quest's thread now: a view showing it moves on to the quest. */
+  sourceBecameTarget?: true;
   markers: ThreadAttachmentMarker[];
   markerHistoryIndices: number[];
   changedMessages: ThreadAttachmentUpdateChangedMessage[];

@@ -366,7 +366,11 @@ export interface PendingUserUpload {
   content: string;
   images: ComposerDraftImage[];
   timestamp: number;
-  stage: "delivering" | "failed";
+  /**
+   * `delivered`: the server has it, but the thread it was sent in has not loaded its messages yet, so
+   * this copy stands in for it until then (`pending-message-copies.ts`).
+   */
+  stage: "delivering" | "delivered" | "failed";
   error?: string;
   annotations?: ConversationAnnotation[];
   replyContext?: ReplyContext;

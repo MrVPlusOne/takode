@@ -1,3 +1,11 @@
+import {
+  clearDeliveredCopiesInThread,
+  clearPendingCopiesCoveredBy,
+  markPendingCopyFailed,
+  replacePendingCodexInputs,
+  settlePendingCopy,
+  settlePendingCopyOfLiveMessage,
+} from "./pending-message-copies.js";
 import { isInternalSession } from "../shared/session-audience.js";
 import { normalizeThreadKey, rememberTopicViewMembers } from "./utils/thread-projection.js";
 import { compactionMarkerLabel } from "../shared/compaction-marker.js";
@@ -68,7 +76,7 @@ import { TODO_STATE_UPDATED_EVENT } from "./todo-events.js";
 import { indexCodexSubagentToolResults } from "./utils/codex-subagent-tool-results.js";
 import { recordLiveAnswerArrival } from "./utils/live-answer-arrivals.js";
 import { handleQuestListUpdated, handleSessionQuestClaimed } from "./ws-quest-handlers.js";
-import { reloadLeaderThreads } from "./utils/leader-threads.js";
+import { reloadLeaderThreads, threadDestinationOf } from "./utils/leader-threads.js";
 import { applyKeyedListDelta } from "../shared/keyed-list-delta.js";
 import { heldTreeGroupsHash } from "./utils/held-snapshot-parts.js";
 import { refreshLinkedArtifact } from "./utils/linked-artifacts.js";
@@ -587,43 +595,6 @@ function readHistoryMessageTimestamp(message: BrowserIncomingMessage): number | 
   return timestamp;
 }
 
-function markPendingUserMessageFailed(sessionId: string, clientMsgId: string, message: string): void {
-  const store = useStore.getState();
-  const active = store.pendingUserUploads.get(sessionId)?.find((upload) => upload.id === clientMsgId) ?? null;
-  const restored = store.takePendingUserUploadRestoration(sessionId, clientMsgId);
-  if (active) {
-    store.updatePendingUserUpload(sessionId, clientMsgId, (upload) => ({
-      ...upload,
-      stage: "failed",
-      error: message,
-      prepared: undefined,
-    }));
-  } else if (restored) {
-    store.addPendingUserUpload(sessionId, { ...restored, stage: "failed", error: message, prepared: undefined });
-  }
-}
-
-function clearPendingUploadsCoveredByHistory(sessionId: string, historyMessages: BrowserIncomingMessage[]): void {
-  const committedInputIds = new Set<string>();
-  const committedClientMsgIds = new Set<string>();
-  for (const msg of historyMessages) {
-    if (msg.type !== "user_message" || msg.codexSubagent) continue;
-    if (typeof msg.id === "string") committedInputIds.add(msg.id);
-    if (typeof msg.client_msg_id === "string") committedClientMsgIds.add(msg.client_msg_id);
-  }
-  if (committedInputIds.size === 0 && committedClientMsgIds.size === 0) return;
-  const store = useStore.getState();
-  for (const clientMsgId of committedClientMsgIds) {
-    store.consumePendingUserUpload(sessionId, clientMsgId);
-    store.takePendingUserUploadRestoration(sessionId, clientMsgId);
-  }
-  const pendingInputs = store.pendingCodexInputs.get(sessionId) ?? [];
-  const remainingInputs = pendingInputs.filter(
-    (input) => !committedInputIds.has(input.id) && !committedClientMsgIds.has(input.clientMsgId ?? ""),
-  );
-  if (remainingInputs.length !== pendingInputs.length) store.setPendingCodexInputs(sessionId, remainingInputs);
-}
-
 function reconcileLocalPreviewCopiesWithAuthoritativeMessages(
   sessionId: string,
   historyMessages: readonly BrowserIncomingMessage[],
@@ -851,6 +822,15 @@ function partialWindowAddsNothing(
   );
 }
 
+/**
+ * A thread on screen that became another conversation: its messages moved there, so its own window
+ * comes back empty. What it shows stays until its view moves on to that conversation.
+ */
+function threadMovedOn(sessionId: string, threadKey: string): boolean {
+  const key = normalizeThreadKey(threadKey);
+  return !!threadDestinationOf(sessionId, key) && useStore.getState().threadWindows.get(sessionId)?.has(key) === true;
+}
+
 function requestUncachedThreadWindow(
   sessionId: string,
   data: Extract<BrowserIncomingMessage, { type: "thread_window_sync" }>,
@@ -929,16 +909,13 @@ function handleParsedMessage(
     }
 
     case "codex_pending_inputs": {
-      store.setPendingCodexInputs(sessionId, data.inputs);
-      for (const input of data.inputs) {
-        if (input.clientMsgId) store.consumePendingUserUpload(sessionId, input.clientMsgId);
-      }
+      replacePendingCodexInputs(sessionId, data.inputs);
       break;
     }
 
     case "codex_pending_input_failed": {
       if (data.input.clientMsgId) {
-        markPendingUserMessageFailed(sessionId, data.input.clientMsgId, data.message);
+        markPendingCopyFailed(sessionId, data.input.clientMsgId, data.message);
       }
       break;
     }
@@ -950,8 +927,9 @@ function handleParsedMessage(
 
     case "user_message_ack": {
       // The server has it. A message it echoed already ended its pending copy; this ends the copy of
-      // one it took without an echo (a typed answer to a question) or dropped as a resent duplicate.
-      store.consumePendingUserUpload(sessionId, data.client_msg_id);
+      // one it took without an echo (a typed answer to a question), dropped as a resent duplicate, or
+      // echoed only to the views it knew were on screen (the first message of a new thread).
+      settlePendingCopy(sessionId, data.client_msg_id);
       break;
     }
 
@@ -1405,11 +1383,7 @@ function handleParsedMessage(
       // Server-authoritative: user messages are broadcast by the server to all
       // browsers. The browser never adds user messages to the store locally.
       const localImages = resolveLocalImagePreviews(sessionId, data, collectLocalImagePreviewSources(store, sessionId));
-      if (typeof data.client_msg_id === "string") {
-        store.consumePendingUserUpload(sessionId, data.client_msg_id);
-        store.takePendingUserUploadRestoration(sessionId, data.client_msg_id);
-      }
-      clearPendingUploadsCoveredByHistory(sessionId, [data]);
+      settlePendingCopyOfLiveMessage(sessionId, data);
       const metadata: ChatMessage["metadata"] = {
         ...(data.annotations?.length ? { annotations: data.annotations } : {}),
         ...(data.replyContext ? { replyContext: data.replyContext } : {}),
@@ -1872,7 +1846,7 @@ function handleParsedMessage(
         frozenHash: data.expected_frozen_hash,
       });
       reconcileLocalPreviewCopiesWithAuthoritativeMessages(sessionId, [...data.frozen_delta, ...data.hot_messages]);
-      clearPendingUploadsCoveredByHistory(sessionId, [...data.frozen_delta, ...data.hot_messages]);
+      clearPendingCopiesCoveredBy(sessionId, [...data.frozen_delta, ...data.hot_messages]);
       store.setHistoryWindow(sessionId, null);
       store.markHistoryDelivered(sessionId);
       store.setHistoryLoading(sessionId, false);
@@ -1904,7 +1878,7 @@ function handleParsedMessage(
       );
       store.setMessages(sessionId, chatMessages, { frozenCount });
       reconcileLocalPreviewCopiesWithAuthoritativeMessages(sessionId, sourceMessages);
-      clearPendingUploadsCoveredByHistory(sessionId, sourceMessages);
+      clearPendingCopiesCoveredBy(sessionId, sourceMessages);
       store.setHistoryWindow(sessionId, data.window);
       store.markHistoryDelivered(sessionId);
       store.setHistoryLoading(sessionId, false);
@@ -1924,7 +1898,7 @@ function handleParsedMessage(
     case "thread_window_sync": {
       // A topic conversation's quests, as the server says, for the views' membership checks.
       if (data.window.topic_members) rememberTopicViewMembers(data.window.thread_key, data.window.topic_members);
-      if (partialWindowAddsNothing(sessionId, data)) break;
+      if (partialWindowAddsNothing(sessionId, data) || threadMovedOn(sessionId, data.thread_key)) break;
       const cached = data.cache_hit === true ? resolveCachedThreadWindow(sessionId, data.window) : null;
       const sourceEntries =
         data.cache_hit === true
@@ -1948,13 +1922,14 @@ function handleParsedMessage(
         sourceEntries.map((entry) => entry.message),
       );
       if (sourceEntries.length > 0) store.setCliEverConnected(sessionId);
-      clearPendingUploadsCoveredByHistory(
+      clearPendingCopiesCoveredBy(
         sessionId,
         sourceEntries.map((entry) => entry.message),
       );
       // A partial window only shows a jump's target sooner: the request it answers stays open
       // until the full window arrives, and only that one is worth caching.
       if (data.window.partial) break;
+      clearDeliveredCopiesInThread(sessionId, data.thread_key);
       if (store.pendingThreadWindowRequests.get(sessionId) === data.thread_key) {
         store.setPendingThreadWindowRequest(sessionId, null);
       }

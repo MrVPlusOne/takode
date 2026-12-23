@@ -521,7 +521,8 @@ function statusOnlyForView(message: ChatMessage, view: string): ChatMessage | nu
   return null;
 }
 
-function pendingThreadKey(threadKey?: string, questId?: string): string | null {
+/** The thread a pending message was sent in; null when it names none. */
+export function pendingThreadKey(threadKey?: string, questId?: string): string | null {
   // A blank/invalid primary field must not hide an intact quest destination.
   // View keys such as All Threads are never model-input destinations.
   return (normalizeThreadTarget(threadKey ?? "") ?? normalizeThreadTarget(questId ?? ""))?.threadKey ?? null;
@@ -542,7 +543,11 @@ export function filterPendingUserUploadsForThread(
   threadKey: string,
 ): PendingUserUpload[] {
   const target = normalizeThreadKey(threadKey);
-  if (isAllThreadsKey(target)) return uploads;
+  // All Threads shows the messages themselves as they arrive, so a delivered copy would be a second one.
+  if (isAllThreadsKey(target)) {
+    const waiting = uploads.filter((upload) => upload.stage !== "delivered");
+    return waiting.length === uploads.length ? uploads : waiting;
+  }
   return uploads.filter((upload) => {
     const destination = pendingThreadKey(upload.threadKey, upload.questId);
     return destination === null || destination === target;

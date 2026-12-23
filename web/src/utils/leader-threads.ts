@@ -110,6 +110,12 @@ export function threadDestinationOf(leaderId: string, threadKey: string): string
   return conversationOf(useLeaderThreadsStore.getState().byLeader[leaderId], threadKey);
 }
 
+/** A thread became a quest's thread: known here at once, ahead of the leader's reloaded threads. */
+export function noteThreadBecameQuest(leaderId: string, threadKey: string, quest: string): void {
+  const thread = useLeaderThreadsStore.getState().byLeader[leaderId]?.find((known) => known.key === threadKey);
+  if (thread && !thread.quest) rememberThreads(leaderId, [{ ...thread, quest }], false);
+}
+
 /**
  * The conversation a thread became, as `threadDestinationOf`, and kept current: a message written in
  * a thread handed off to a quest reads as the quest's now.

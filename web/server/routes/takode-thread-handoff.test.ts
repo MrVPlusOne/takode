@@ -515,11 +515,14 @@ describe("handoff from a side chat", () => {
   it("makes the whole chat the quest's thread: its other messages join the quest", async () => {
     // Jiayi (Oct 31): a side chat whose request became a quest's whole work should be that quest's
     // conversation, as if the quest's thread had been opened in the side pane, not a side quest.
+    vi.useFakeTimers();
     const chatKey = "topic:aaaa0001";
-    const becomes = vi.fn(() => true);
-    setTopicService({
-      store: { thread: () => ({ thread: { leaderId: "leader" } }), threadBecomesQuest: becomes },
-    } as never);
+    const thread: { leaderId: string; quest?: string } = { leaderId: "leader" };
+    const becomes = vi.fn((_key: string, quest: string) => {
+      thread.quest = quest;
+      return true;
+    });
+    setTopicService({ store: { thread: () => ({ thread }), threadBecomesQuest: becomes } } as never);
     setTopicViewSource({
       topicOf: (handle) => (handle === "aaaa0001" ? { id: "aaaa0001-0000", name: "Slides", thread: {} } : null),
       handlesOf: () => [],
@@ -527,7 +530,7 @@ describe("handoff from a side chat", () => {
     const earlier = { ...prompt("leader-reply", "Looking at the slides first."), threadKey: chatKey };
     const request = { ...human("u1"), threadKey: chatKey };
     const elsewhere = human("u2");
-    const { session, handoff } = fixture([request, earlier, elsewhere]);
+    const { session, bridge, handoff } = fixture([request, earlier, elsewhere]);
     const response = await handoff({ questId: "q-42", userMessageIds: ["u1"] });
     expect(await response.json()).toMatchObject({ ok: true, chatBecameQuestThread: chatKey });
     expect(becomes).toHaveBeenCalledWith(chatKey, "q-42");
@@ -545,6 +548,12 @@ describe("handoff from a side chat", () => {
       visibleItemCount: 10,
     });
     expect(window.entries.map((entry) => entry.history_index)).toEqual(expect.arrayContaining([0, 1]));
+    // Browsers hear that the chat moved on, so one showing it keeps it until it can show the quest.
+    vi.advanceTimersByTime(100);
+    expect(bridge.broadcastToSession).toHaveBeenCalledWith(
+      "leader",
+      expect.objectContaining({ updates: [expect.objectContaining({ sourceBecameTarget: true })] }),
+    );
   });
 
   it("leaves a request from Main as it was", async () => {

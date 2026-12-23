@@ -1,6 +1,7 @@
 import { messageViewKeys } from "../bridge/browser-conversation-window-policy.js";
 import type { BrowserIncomingMessage, ThreadAttachmentUpdate, ThreadAttachmentUpdateEntry } from "../session-types.js";
 import type { RouteContext } from "./context.js";
+import { getTopicService } from "./topics.js";
 import { normalizeAffectedThreadKey } from "./takode-route-thread-helpers.js";
 
 const THREAD_ATTACHMENT_HISTORY_BROADCAST_DELAY_MS = 100;
@@ -106,14 +107,17 @@ export function scheduleThreadAttachmentUpdateBroadcast(
 
 /**
  * An update as sent to browsers: each moved message and marker with the views it now belongs to,
- * which replace the views it was first sent with.
+ * which replace the views it was first sent with, and whether the thread they left became the
+ * target's. Read when the update goes out, once the handoff that scheduled it has settled both.
  */
 function withViewKeys(
   session: { messageHistory: BrowserIncomingMessage[] },
   item: ThreadAttachmentUpdateEntry,
 ): ThreadAttachmentUpdateEntry {
+  const source = item.source && getTopicService()?.store.thread(item.source.threadKey)?.thread;
   return {
     ...item,
+    ...(source?.quest && source.quest === item.target.questId ? { sourceBecameTarget: true } : {}),
     markers: item.markers.map((marker) => ({ ...marker, viewKeys: messageViewKeys(session, marker) })),
     changedMessages: item.changedMessages.map((changed) => {
       const entry = session.messageHistory[changed.historyIndex];
