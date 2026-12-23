@@ -18,7 +18,7 @@ A static page that introduces Takode: a demo of a leader at work that doubles as
   ```
 
 - `assets/img/`: the app icon, favicons and portraits copied from `web/public`.
-- `assets/shots/`: screenshots of the same mock Pocket Ledger project as the README screenshots, cut down to the part each section talks about so they stay readable at page width. Each has a `-dark` twin taken in the app's dark theme, shown when the page is in night mode. Retake both when the app's look changes.
+- `assets/shots/`: screenshots of the same mock Pocket Ledger project as the README screenshots, cut down to the part each section talks about so they stay readable at page width. Each has a `-dark` twin taken in the app's dark theme, shown when the page is in night mode. `readme-guided-review` is the demo's own last chapter, so the page tells one story. Retake both when the app's look changes.
 
 ## The demo is the real app
 
