@@ -74,6 +74,7 @@ export class GlKit {
   private readonly fullArray: WebGLVertexArrayObject;
   private readonly spriteArray: WebGLVertexArrayObject;
   private readonly owned: Array<() => void> = [];
+  private readonly uncompiled: Array<{ program: WebGLProgram; shaders: WebGLShader[] }> = [];
 
   constructor(readonly gl: WebGL2RenderingContext) {
     this.corners = gl.createBuffer()!;
@@ -101,6 +102,25 @@ export class GlKit {
       gl.deleteVertexArray(this.fullArray);
       gl.deleteVertexArray(this.spriteArray);
     });
+  }
+
+  /**
+   * Settles once every program made so far can draw, and rejects when one cannot. Asking earlier, or
+   * drawing, would hold up the page until the GPU's compiler is done.
+   */
+  async compiled(): Promise<void> {
+    const { gl, uncompiled } = this;
+    const background = gl.getExtension("KHR_parallel_shader_compile");
+    const busy = () =>
+      background !== null &&
+      !gl.isContextLost() &&
+      uncompiled.some(({ program }) => !gl.getProgramParameter(program, background.COMPLETION_STATUS_KHR));
+    while (busy()) await new Promise((resolve) => setTimeout(resolve, 15));
+    for (const { program, shaders } of uncompiled.splice(0)) {
+      if (gl.getProgramParameter(program, gl.LINK_STATUS) || gl.isContextLost()) continue;
+      const reasons = [...shaders.map((shader) => gl.getShaderInfoLog(shader)), gl.getProgramInfoLog(program)];
+      throw new SceneUnsupportedError(`shaders failed to compile: ${reasons.filter(Boolean).join(" ")}`);
+    }
   }
 
   /** A program that fills the pane with `fragment` (it reads `in vec2 uv` and writes `outColor`). */
@@ -193,6 +213,17 @@ export class GlKit {
     return texture;
   }
 
+  /** Textures of large pictures, made one at a time so the page can answer in between; uses up `images`. */
+  async textures<Name extends string>(images: Record<Name, ImageBitmap>): Promise<Record<Name, WebGLTexture>> {
+    const made = {} as Record<Name, WebGLTexture>;
+    for (const name of Object.keys(images) as Name[]) {
+      await new Promise((resolve) => setTimeout(resolve));
+      made[name] = this.texture(images[name]);
+      images[name].close();
+    }
+    return made;
+  }
+
   dispose() {
     for (const release of this.owned) release();
   }
@@ -200,23 +231,23 @@ export class GlKit {
   private program(vertex: string, fragment: string): Program {
     const { gl } = this;
     const program = gl.createProgram()!;
-    for (const [type, source] of [
-      [gl.VERTEX_SHADER, vertex],
-      [gl.FRAGMENT_SHADER, HEADER + fragment],
-    ] as const) {
+    const shaders = (
+      [
+        [gl.VERTEX_SHADER, vertex],
+        [gl.FRAGMENT_SHADER, HEADER + fragment],
+      ] as const
+    ).map(([type, source]) => {
       const shader = gl.createShader(type)!;
       gl.shaderSource(shader, source);
       gl.compileShader(shader);
-      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost())
-        throw new SceneUnsupportedError(`shader failed to compile: ${gl.getShaderInfoLog(shader)}`);
       gl.attachShader(program, shader);
       gl.deleteShader(shader);
-    }
+      return shader;
+    });
     for (const [index, name] of ["aCorner", "aBox", "aTurn", "aMore"].entries())
       gl.bindAttribLocation(program, index, name);
     gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost())
-      throw new SceneUnsupportedError(`shader failed to link: ${gl.getProgramInfoLog(program)}`);
+    this.uncompiled.push({ program, shaders });
     this.owned.push(() => gl.deleteProgram(program));
     const locations = new Map<string, WebGLUniformLocation | null>();
     const at = (name: string) => {
@@ -238,15 +269,16 @@ export class GlKit {
   }
 }
 
-/** Loads an image, or rejects naming it. */
-export function loadImage(url: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const image = new Image();
-    image.decoding = "async";
-    image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error(`could not load ${url}`));
-    image.src = url;
-  });
+/**
+ * Loads an image, or rejects naming it. It is decoded in the background: an image element would be
+ * decoded as its texture is made, which holds up the page for as long as a large painting takes.
+ * `colors` are multiplied by the image's alpha for textures that are blended as they are.
+ */
+export async function loadImage(url: string, colors: "plain" | "premultiplied" = "plain"): Promise<ImageBitmap> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`could not load ${url}`);
+  const premultiplyAlpha = colors === "premultiplied" ? "premultiply" : "none";
+  return createImageBitmap(await response.blob(), { premultiplyAlpha });
 }
 
 /** Small, fast, seeded random numbers in [0, 1), so a preview can replay the same scene. */

@@ -32,29 +32,34 @@ export const INK_LANDSCAPE: SceneRecipe = {
   fps: 15,
   celebration: 5,
   async create(canvas, { dark, seed }) {
-    const gl = openGl(canvas);
+    const kit = new GlKit(openGl(canvas));
     const [art, crane, boat, climber] = await Promise.all([
-      loadArt(inkShape(), dark),
+      loadArt(kit, inkShape(), dark),
       CRANE_PARTS(),
       BOAT_PARTS(),
-      loadImage("/scenic/ink-climber.v1.webp"),
+      loadImage("/scenic/ink-climber.v1.webp", "premultiplied"),
     ]);
-    return new InkLandscape(gl, art, { crane, boat, climber }, dark, seed);
+    const scene = new InkLandscape(kit, art, { crane, boat, climber }, dark, seed);
+    await kit.compiled();
+    return scene;
   },
 };
 
 interface Art {
   shape: InkShape;
-  painting: HTMLImageElement;
-  maps: HTMLImageElement;
+  /** The painting's width and height. */
+  size: [number, number];
+  painting: WebGLTexture;
+  maps: WebGLTexture;
 }
 
-async function loadArt(shape: InkShape, dark: boolean): Promise<Art> {
+async function loadArt(kit: GlKit, shape: InkShape, dark: boolean): Promise<Art> {
   const [painting, maps] = await Promise.all([
     loadImage(`/scenic/ink-${shape}-${dark ? "night" : "day"}.v1.webp`),
     loadImage(inkMaps(shape, dark)),
   ]);
-  return { shape, painting, maps };
+  const size: Art["size"] = [painting.width, painting.height];
+  return { shape, size, ...(await kit.textures({ painting, maps })) };
 }
 
 const NOISE = `
@@ -426,7 +431,6 @@ void main() {
 `;
 
 class InkLandscape implements LivingScene {
-  private readonly kit: GlKit;
   private readonly mist: Program;
   private readonly scene: Program;
   private readonly traveller: Program;
@@ -454,32 +458,29 @@ class InkLandscape implements LivingScene {
   private about = false;
 
   constructor(
-    private readonly gl: WebGL2RenderingContext,
+    private readonly kit: GlKit,
     art: Art,
-    images: { crane: HTMLImageElement; boat: HTMLImageElement; climber: HTMLImageElement },
+    images: { crane: ImageBitmap; boat: ImageBitmap; climber: ImageBitmap },
     private readonly dark: boolean,
     seed: number,
   ) {
-    this.kit = new GlKit(gl);
     this.mist = this.kit.full(MIST);
     this.scene = this.kit.full(SCENE);
     this.traveller = this.kit.sprites(TRAVELLER);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     this.climber = this.kit.texture(images.climber);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     this.cranes = new InkCranes(this.kit, images.crane, dark, seededRandom(seed));
     this.boat = new InkBoat(this.kit, images.boat, dark);
     this.show(art);
   }
 
-  private show({ shape, painting, maps }: Art) {
-    const { gl } = this;
+  private show({ shape, size, painting, maps }: Art) {
+    const { gl } = this.kit;
     if (this.painting) gl.deleteTexture(this.painting);
     if (this.maps) gl.deleteTexture(this.maps);
-    this.painting = this.kit.texture(painting);
-    this.maps = this.kit.texture(maps);
+    this.painting = painting;
+    this.maps = maps;
     this.places = INK_PLACES[shape];
-    this.size = [painting.naturalWidth, painting.naturalHeight];
+    this.size = size;
     this.aspect = this.size[0] / this.size[1];
     this.shape = shape;
     this.wanted = shape;
@@ -490,9 +491,12 @@ class InkLandscape implements LivingScene {
     if (shape === this.wanted) return;
     this.wanted = shape;
     if (shape === this.shape) return;
-    loadArt(shape, this.dark)
+    loadArt(this.kit, shape, this.dark)
       .then((art) => {
-        if (this.gone || this.wanted !== shape) return;
+        if (this.gone || this.wanted !== shape) {
+          for (const texture of [art.painting, art.maps]) this.kit.gl.deleteTexture(texture);
+          return;
+        }
         this.show(art);
         // With reduced motion no other frame would come to show it.
         if (this.latest) this.draw({ ...this.latest, dt: 0 });
@@ -564,7 +568,8 @@ class InkLandscape implements LivingScene {
 
   /** Everyone who is about, the farthest first: the boat, whoever is on land or in the air, then the cranes. */
   private drawTravellers({ time, dt, busy, look }: SceneFrame, view: View) {
-    const { gl, kit, traveller, places, pane } = this;
+    const { kit, traveller, places, pane } = this;
+    const { gl } = kit;
     const { width, height } = pane;
     // The slow push-in while you look moves near things outwards, and whoever stands on them.
     const push = view.cut > 0 ? 0 : look * (0.012 + 0.006 * Math.sin(time * 0.045));

@@ -176,12 +176,14 @@ export const RAIN_WINDOW: SceneRecipe = {
   async create(canvas, { dark, seed }) {
     const gl = openGl(canvas);
     const photo = await loadImage(`/scenic/rain-street-${dark ? "night" : "day"}.v1.webp`);
-    return new RainWindow(gl, photo, dark, seed);
+    const scene = new RainWindow(gl, photo, dark, seed);
+    await scene.kit.compiled();
+    return scene;
   },
 };
 
 class RainWindow implements LivingScene {
-  private readonly kit: GlKit;
+  readonly kit: GlKit;
   private readonly street: Program;
   private readonly spark: Program;
   private readonly drop: Program;
@@ -202,7 +204,7 @@ class RainWindow implements LivingScene {
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
-    image: HTMLImageElement,
+    image: ImageBitmap,
     private readonly dark: boolean,
     seed: number,
   ) {
@@ -214,7 +216,7 @@ class RainWindow implements LivingScene {
     this.returning = this.kit.full(RETURNING);
     this.glass = this.kit.full(GLASS);
     this.photo = this.kit.texture(image);
-    this.aspect = image.naturalWidth / image.naturalHeight;
+    this.aspect = image.width / image.height;
     this.rain = new RainDrops(seed);
     this.fireworks = launch(seed);
   }

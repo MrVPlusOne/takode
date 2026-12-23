@@ -5,7 +5,7 @@
 import { type GlKit, loadImage, type Program, SPRITE_STRIDE } from "./gl-kit.js";
 import type { View } from "./ink-places.js";
 
-export const BOAT_PARTS = () => loadImage("/scenic/ink-boat-parts.v1.webp");
+export const BOAT_PARTS = () => loadImage("/scenic/ink-boat-parts.v1.webp", "premultiplied");
 
 /** The picture reaches this far around the boat, in boat lengths. */
 const HALF_WIDTH = 1.05;
@@ -157,14 +157,11 @@ export class InkBoat {
 
   constructor(
     private readonly kit: GlKit,
-    parts: HTMLImageElement,
+    parts: ImageBitmap,
     private readonly dark: boolean,
   ) {
     this.program = kit.sprites(FRAGMENT);
-    const { gl } = kit;
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     this.picture = kit.texture(parts);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
   }
 
   /** Draws it with the middle of its waterline at `x`, `y`, `long` CSS pixels from bow to stern. */

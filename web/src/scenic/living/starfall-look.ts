@@ -33,13 +33,26 @@ export const STARFALL_LOOK: SceneRecipe = {
         loadImage(`/scenic/starfall-look-${name}${sheet}.webp`),
       ),
     );
-    return new StarfallLook(
-      canvas,
-      { painting: painting!, maps: maps!, lean: lean!, sky: sky!, dome: dome!, domeLight: domeLight! },
+    const kit = new GlKit(openGl(canvas));
+    const skyWidth = sky!.width;
+    const scene = new StarfallLook(
+      kit,
+      await kit.textures({
+        painting: painting!,
+        maps: maps!,
+        lean: lean!,
+        sky: sky!,
+        dome: dome!,
+        domeLight: domeLight!,
+      }),
+      skyWidth,
       STARFALL_PLACES[name],
       dark,
       seed,
     );
+    await kit.compiled();
+    scene.setWhatStays();
+    return scene;
   },
 };
 
@@ -52,7 +65,6 @@ const RADIANS = Math.PI / 180;
 type Sheet = "painting" | "maps" | "lean" | "sky" | "dome" | "domeLight";
 
 class StarfallLook implements LivingScene {
-  private readonly kit: GlKit;
   private readonly scene: Program;
   private readonly snow: Program;
   private readonly sprites: Program;
@@ -62,29 +74,23 @@ class StarfallLook implements LivingScene {
   private readonly lights: Lights;
   private readonly observatory: Observatory;
   private readonly birds: Birds;
-  private readonly skyWidth: number;
   private pane = { width: 1, height: 1 };
 
   constructor(
-    canvas: HTMLCanvasElement,
-    sheets: Record<Sheet, HTMLImageElement>,
+    private readonly kit: GlKit,
+    sheets: Record<Sheet, WebGLTexture>,
+    private readonly skyWidth: number,
     private readonly place: Place,
     private readonly dark: boolean,
     seed: number,
   ) {
     const random = seededRandom(seed);
-    this.kit = new GlKit(openGl(canvas));
     this.scene = this.kit.full(SCENE);
     this.snow = this.kit.quads(SNOW_VERTEX, SNOW);
     this.sprites = this.kit.sprites(SPRITES);
     const nearest = nearestLights(place);
     this.textures = {
-      painting: this.kit.texture(sheets.painting),
-      maps: this.kit.texture(sheets.maps),
-      lean: this.kit.texture(sheets.lean),
-      sky: this.kit.texture(sheets.sky),
-      dome: this.kit.texture(sheets.dome),
-      domeLight: this.kit.texture(sheets.domeLight),
+      ...sheets,
       shapes: this.kit.texture(shapeStrip(random)),
       lampIds: this.kit.texture(new ImageData(nearest.ids, nearest.width, nearest.height)),
     };
@@ -100,13 +106,10 @@ class StarfallLook implements LivingScene {
     // The clouds go round and round.
     gl.bindTexture(gl.TEXTURE_2D, this.textures.sky);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-    this.skyWidth = sheets.sky.naturalWidth;
     this.weather = new Weather(place, dark, random);
     this.lights = new Lights(place, random);
     this.observatory = new Observatory(place.dome, random);
     this.birds = new Birds(place.roosts ?? [], place.size.width, random);
-    this.scene.use();
-    this.setWhatStays();
   }
 
   resize(width: number, height: number) {
@@ -203,7 +206,7 @@ class StarfallLook implements LivingScene {
   }
 
   /** What about the dome and the sky never changes. */
-  private setWhatStays() {
+  setWhatStays() {
     const { scene, place, skyWidth } = this;
     const { dome, sky, size } = place;
     for (const [name, value] of Object.entries(domeFacts(dome))) scene.vec4(name, value);

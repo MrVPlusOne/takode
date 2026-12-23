@@ -130,7 +130,7 @@ void main() {
 }
 `;
 
-export const CRANE_PARTS = () => loadImage("/scenic/ink-crane-parts.v1.webp");
+export const CRANE_PARTS = () => loadImage("/scenic/ink-crane-parts.v1.webp", "premultiplied");
 
 interface Bird {
   /** Body lengths behind the first, and beside its way. */
@@ -194,18 +194,16 @@ export class InkCranes {
 
   constructor(
     private readonly kit: GlKit,
-    parts: HTMLImageElement,
+    parts: ImageBitmap,
     private readonly dark: boolean,
     private readonly random: () => number,
   ) {
     this.program = kit.quads(VERTEX, FRAGMENT);
     const { gl } = kit;
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     this.picture = kit.texture(parts);
     // A wing seen edge-on is squeezed one way only.
     const sharper = gl.getExtension("EXT_texture_filter_anisotropic");
     if (sharper) gl.texParameterf(gl.TEXTURE_2D, sharper.TEXTURE_MAX_ANISOTROPY_EXT, 8);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     this.next = 60 + random() * 60;
   }
 
