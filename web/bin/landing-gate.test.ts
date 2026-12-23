@@ -356,9 +356,27 @@ describe("landing gate rerun-and-compare", () => {
     expect(result.newFailures).toEqual(["tests (no test files match a.ts)"]);
   });
 
+  it("always runs the gate's own quick tests in a focused run, whatever the worker chose", async () => {
+    // Rules over all source files break on changes whose author never heard of them, so the gate
+    // names them (`always`) and even a run with no chosen tests includes them.
+    config.steps.find((step) => step.name === "tests")!.always = ["rules.guard.test.ts"];
+    await tests(candidate, { "a.test.ts": { one: "pass" }, "rules.guard.test.ts": { rule: "fail" } });
+    await tests(baseline, { "a.test.ts": { one: "pass" }, "rules.guard.test.ts": { rule: "pass" } });
+    for (const chosen of [["a.test.ts"], []]) {
+      const result = await runGate({ ...options(), testSelection: { tests: chosen } });
+      expect(result.newFailures).toEqual(["rules.guard.test.ts > rule"]);
+    }
+    // They do not hide that a chosen path matches no test.
+    const mistyped = await runGate({ ...options(), testSelection: { tests: ["a.ts"] } });
+    expect(mistyped.newFailures).toEqual(["tests (no test files match a.ts)"]);
+  });
+
   it("rejects a malformed gate config and keeps only known fields", () => {
     expect(() => parseLandingGateConfig({ version: 1, steps: [] })).toThrow("at least one step");
     expect(() => parseLandingGateConfig({ version: 1, steps: [{ name: "x", run: [] }] })).toThrow("run command");
+    expect(() => parseLandingGateConfig({ version: 1, steps: [{ name: "x", run: ["true"], always: ["a"] }] })).toThrow(
+      "for a vitest step only",
+    );
     expect(() => parseLandingGateConfig({ version: 1, steps: [{ name: "x", cwd: "../up", run: ["true"] }] })).toThrow(
       "inside the checkout",
     );

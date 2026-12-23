@@ -469,7 +469,7 @@ describe("takode land end to end", () => {
     const worker = await workerWith("focus", "focus.txt");
     await writeFile(join(worker, "fake-vitest.mjs"), FAKE_VITEST);
     await mkdir(join(worker, "tests"));
-    await writeFile(join(worker, "tests", "a.test.ts"), "");
+    for (const name of ["a.test.ts", "rules.guard.test.ts"]) await writeFile(join(worker, "tests", name), "");
     await git(worker, ["add", "."]);
     await git(worker, ["commit", "--quiet", "-m", "tests"]);
     const draft = join(root, "vitest-gate.json");
@@ -479,7 +479,12 @@ describe("takode land end to end", () => {
         version: 1,
         steps: [
           { name: "check", run: ["sh", "gate.sh"] },
-          { name: "tests", kind: "vitest", run: [process.execPath, "fake-vitest.mjs"] },
+          {
+            name: "tests",
+            kind: "vitest",
+            run: [process.execPath, "fake-vitest.mjs"],
+            always: ["rules.guard.test.ts"],
+          },
         ],
       }),
     );
@@ -495,9 +500,10 @@ describe("takode land end to end", () => {
 
     const tested = await land("test", "tests/a.test.ts");
     expect(tested.code, tested.out).toBe(0);
-    expect(tested.out).toContain("PASSED: 1 chosen test path: no new failures");
+    expect(tested.out).toContain("PASSED: 1 chosen test path plus the tests the gate always runs: no new failures");
     expect(await gateRuns()).toBe(1);
-    expect(await vitestArgs()).toEqual([["tests/a.test.ts"]]);
+    // The gate's own always-run test goes along, though the worker did not name it.
+    expect(await vitestArgs()).toEqual([["tests/a.test.ts", "rules.guard.test.ts"]]);
     expect((await leases.getStatus("full-suite:origin")).leases).toEqual([]);
 
     expect((await land("submit")).out).toContain("Takode starts a landing run for it now.");
@@ -506,7 +512,7 @@ describe("takode land end to end", () => {
     expect(entry.preSubmitTest).toMatchObject({ kind: "focused", tests: ["tests/a.test.ts"] });
     // The landing run gated the whole tree again, with every test.
     expect(await gateRuns()).toBe(2);
-    expect(await vitestArgs()).toEqual([["tests/a.test.ts"], []]);
+    expect(await vitestArgs()).toEqual([["tests/a.test.ts", "rules.guard.test.ts"], []]);
   });
 
   it("checks, tries, saves and removes a branch's landing gate through the real CLI", async () => {

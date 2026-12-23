@@ -90,7 +90,7 @@ export function scopedSetItem(key: string, value: string): void {
  * was saved, for the few explicit user actions that report a failed save.
  *
  * Every localStorage write in the app goes through this or `scopedSetItem`;
- * `browser-storage-writes.test.ts` fails on a direct `localStorage.setItem`.
+ * `browser-storage-writes.guard.test.ts` fails on a direct `localStorage.setItem`.
  */
 export function setLocalStorageItem(key: string, value: string): boolean {
   try {

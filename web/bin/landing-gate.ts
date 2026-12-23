@@ -8,7 +8,8 @@
  * an unhandled rejection) take part in the same rule: each one counts as a
  * failure of the test file Vitest attributes it to, or of the whole step when
  * it names none. A focused pre-submit run narrows the Vitest steps to the tests
- * the worker chose and keeps every other step whole.
+ * the worker chose and those the gate always runs, and keeps every other step
+ * whole.
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
@@ -33,8 +34,8 @@ export interface StepResult {
    * when Vitest names no test file).
    */
   failures?: string[];
-  /** Test files the vitest step's report lists. */
-  testFiles?: number;
+  /** Test files the vitest step's report lists, relative to the step's directory. */
+  testFiles?: string[];
   /** First line of each failing test's error, by failure ID. */
   errors?: Record<string, string>;
   /** How the command ended when it failed: "exit code 1", "killed by SIGKILL". */
@@ -82,8 +83,9 @@ export interface GateRunOptions {
   baselineDir?: () => Promise<string>;
   /**
    * Run only these test paths (relative to the step's directory) in the named
-   * vitest steps, and skip vitest steps not named or named with none. Other
-   * steps run whole. Without it every step runs whole (the full gate).
+   * vitest steps, plus the tests the gate always runs (`always`), and skip
+   * vitest steps left with none. Other steps run whole. Without it every step
+   * runs whole (the full gate).
    */
   testSelection?: Record<string, string[]>;
   log: (line: string) => void;
@@ -109,16 +111,20 @@ export async function runGate(options: GateRunOptions): Promise<GateResult> {
   };
   await timed("install", () => installDependencies(options.dir, options.config, options));
   for (const step of options.config.steps) {
-    const selected = options.testSelection && step.kind === "vitest" ? (options.testSelection[step.name] ?? []) : null;
+    const chosen = options.testSelection && step.kind === "vitest" ? (options.testSelection[step.name] ?? []) : null;
+    const always = step.always ?? [];
+    const selected = chosen && [...new Set([...chosen, ...always])];
     if (selected?.length === 0) {
       options.log(`Skipping step ${step.name}: no tests selected for it.`);
       continue;
     }
     options.phase?.(`gate: ${step.name}`);
     const first = await timed(step.name, () => runStep(options.dir, step, options, selected ?? undefined));
-    if (selected && first.testFiles === 0) {
+    const matches = (paths: string[]) => first.testFiles?.some((file) => paths.some((path) => file.includes(path)));
+    if (chosen && matches(chosen.length ? chosen : always) === false) {
       // A mistyped or non-test path must not pass as "no failures" (nor as a failure the base shares).
-      return fail(result, step, [`${step.name} (no test files match ${selected.join(", ")})`], first, { step });
+      const named = (chosen.length ? chosen : always).join(", ");
+      return fail(result, step, [`${step.name} (no test files match ${named})`], first, { step });
     }
     if (first.ok) continue;
     options.log(`Step ${step.name} failed; checking whether the failure is new.`);
@@ -315,11 +321,11 @@ export async function readGateProgress(
   return { failed, running: [...running] };
 }
 
-/** Failing test IDs and test file count from a Vitest JSON report, or undefined when it is missing or unreadable. */
+/** Failing test IDs and test files from a Vitest JSON report, or undefined when it is missing or unreadable. */
 export async function readVitestReport(
   reportPath: string,
   stepDir: string,
-): Promise<{ failures: string[]; testFiles: number; errors: Record<string, string> } | undefined> {
+): Promise<{ failures: string[]; testFiles: string[]; errors: Record<string, string> } | undefined> {
   try {
     const report = JSON.parse(await readFile(reportPath, "utf-8")) as {
       testResults?: {
@@ -331,6 +337,7 @@ export async function readVitestReport(
     };
     if (!Array.isArray(report.testResults)) return undefined;
     const failures: string[] = [];
+    const testFiles: string[] = [];
     const errors: Record<string, string> = {};
     // Test runners report resolved paths (on macOS every temp path is under the
     // /var -> /private/var symlink), so IDs compare resolved paths on both sides;
@@ -338,6 +345,7 @@ export async function readVitestReport(
     const root = await resolvedPath(stepDir);
     for (const file of report.testResults) {
       const name = relative(root, await resolvedPath(file.name));
+      testFiles.push(name);
       const failed = (file.assertionResults ?? []).filter((test) => test.status === "failed");
       for (const test of failed) {
         const id = `${name} > ${test.fullName}`;
@@ -351,7 +359,7 @@ export async function readVitestReport(
         if (error) errors[`${name} > (file)`] = error;
       }
     }
-    return { failures, testFiles: report.testResults.length, errors };
+    return { failures, testFiles, errors };
   } catch {
     return undefined;
   }

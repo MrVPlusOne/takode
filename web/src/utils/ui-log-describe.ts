@@ -82,7 +82,7 @@ export function listItems(list: Element): Element[] {
 
 /**
  * What a person presses: buttons, links, form fields and elements with a pressable role. The guard
- * test (`ui-log-control-names.test.ts`) uses the same list for source code.
+ * test (`ui-log-control-names.guard.test.ts`) uses the same list for source code.
  */
 export const PRESSABLE_SELECTOR = [
   "button",

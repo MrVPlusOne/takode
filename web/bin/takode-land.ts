@@ -58,8 +58,9 @@ for it on the Takode server; see \`takode land gate\`.
       (flaky tests rerun once; failures that also happen on your base don't
       count). Name the tests that exercise your change: the gate's other steps
       (such as typecheck and format) run whole and its test step runs only
-      those, usually in a minute or two. --no-tests runs only the other steps,
-      for a change no test covers. --full runs the whole gate, holding a slot
+      those plus the quick ones the gate always runs, usually in a minute or
+      two. --no-tests is for a change no test covers: you name none, and the
+      rest still runs. --full runs the whole gate, holding a slot
       of the per-machine full-suite:<repo> pool (exits 3 if queued; rerun
       after the Resource Lease message); it can take 10+ minutes, so run it as
       a background or long-running command. The landing queue runs the full
@@ -285,7 +286,7 @@ async function landTest(base: string, flags: Flags): Promise<void> {
   let result: GateResult;
   try {
     console.log(
-      `Gating ${change.head.slice(0, 10)} (base ${change.baseSha.slice(0, 10)}) with the landing gate saved for ${gate.key}${full ? "" : `, ${describeSelection(selection!)}`}.`,
+      `Gating ${change.head.slice(0, 10)} (base ${change.baseSha.slice(0, 10)}) with the landing gate saved for ${gate.key}${full ? "" : `, ${describeSelection(selection!, config)}`}.`,
     );
     const options: GateRunOptions = {
       dir: ctx.worktree,
@@ -308,7 +309,7 @@ async function landTest(base: string, flags: Flags): Promise<void> {
     await rm(scratch, { recursive: true, force: true });
     await slot.release();
   }
-  const summary = `${full ? "full gate" : describeSelection(selection!)}: ${describeGate(result)}`;
+  const summary = `${full ? "full gate" : describeSelection(selection!, config)}: ${describeGate(result)}`;
   const tests = selection ? Object.values(selection).flat() : undefined;
   const record: TestRecord = {
     ...change,
@@ -332,11 +333,13 @@ async function landTest(base: string, flags: Flags): Promise<void> {
 function testUsage(config: LandingGateConfig): string {
   const testSteps = config.steps.filter((step) => step.kind === "vitest").map((step) => step.name);
   const otherSteps = config.steps.filter((step) => step.kind !== "vitest").map((step) => step.name);
+  const always = config.steps.flatMap((step) => step.always ?? []);
   return [
     "Choose what `takode land test` runs (exactly one of):",
     `  takode land test <test file or directory>...   the gate's other steps (${otherSteps.join(", ") || "none"}) plus only these tests in its test step${testSteps.length === 1 ? "" : "s"} (${testSteps.join(", ") || "none"})`,
-    "  takode land test --no-tests                    the other steps only, for a change no test covers",
+    "  takode land test --no-tests                    no chosen tests, for a change no test covers",
     "  takode land test --full                        the whole gate, for a change that could break tests anywhere",
+    ...(always.length > 0 ? [`Tests matching ${always.join(", ")} run in every case.`] : []),
     "Pick the tests that exercise what you changed. The landing queue runs the full gate on every batch either way.",
   ].join("\n");
 }
@@ -382,9 +385,10 @@ function isInside(dir: string, path: string): boolean {
   return rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
 }
 
-function describeSelection(selection: Record<string, string[]>): string {
+function describeSelection(selection: Record<string, string[]>, config: LandingGateConfig): string {
   const count = Object.values(selection).flat().length;
-  return count === 0 ? "no tests (other steps only)" : `${count} chosen test path${count === 1 ? "" : "s"}`;
+  const always = config.steps.some((step) => step.always) ? " plus the tests the gate always runs" : "";
+  return `${count === 0 ? "no" : count} chosen test path${count === 1 ? "" : "s"}${always}`;
 }
 
 /**
@@ -914,12 +918,15 @@ the classic port flow.
       Stop using the landing queue for this branch; prints the removed config.
 
 Gate config (JSON; "kind": "vitest" lets the gate rerun single failing test
-files, other steps compare their failure output with the base commit's):
+files, other steps compare their failure output with the base commit's;
+"always" names tests, by parts of their paths, that every \`takode land test\`
+includes: quick ones any change can break, such as rules over all source files):
   { "version": 1,
     "install": { "cwd": "web", "run": ["bun", "install", "--frozen-lockfile"] },
     "steps": [
       { "name": "typecheck", "cwd": "web", "run": ["bun", "run", "typecheck"] },
-      { "name": "tests", "cwd": "web", "kind": "vitest", "run": ["bunx", "vitest", "run"] } ] }`;
+      { "name": "tests", "cwd": "web", "kind": "vitest", "run": ["bunx", "vitest", "run"],
+        "always": [".guard.test."] } ] }`;
 
 async function landGate(base: string, flags: Flags): Promise<void> {
   const [command = "show", file] = flags.positional;

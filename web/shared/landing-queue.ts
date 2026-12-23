@@ -229,6 +229,12 @@ export interface LandingGateStep {
   run: string[];
   /** `vitest` steps report per-test failures and can rerun single files. */
   kind?: "command" | "vitest";
+  /**
+   * Tests of a `vitest` step that every pre-submit run includes, whatever tests the worker chose:
+   * quick ones a change anywhere can break, such as rules over all source files. Vitest file
+   * filters (parts of test paths), so a shared name ending such as `.guard.test.` covers later ones too.
+   */
+  always?: string[];
 }
 
 /** A repository branch's full verification, stored on the Takode server. */
@@ -342,7 +348,15 @@ export function parseLandingGateConfig(raw: unknown): LandingGateConfig {
       throw new Error(`${where}: every step needs a name and a run command array.`);
     if (step.kind !== undefined && step.kind !== "command" && step.kind !== "vitest")
       throw new Error(`${where}: step kind must be command or vitest.`);
-    return { name: step.name, ...checkCwd(step.cwd, where), run: step.run, ...(step.kind ? { kind: step.kind } : {}) };
+    if (step.always !== undefined && (step.kind !== "vitest" || !isCommand(step.always)))
+      throw new Error(`${where}: always lists parts of test paths, for a vitest step only.`);
+    return {
+      name: step.name,
+      ...checkCwd(step.cwd, where),
+      run: step.run,
+      ...(step.kind ? { kind: step.kind } : {}),
+      ...(step.always ? { always: step.always } : {}),
+    };
   });
   if (new Set(steps.map((step) => step.name)).size !== steps.length) throw new Error("Step names must be unique.");
   if (doc.install !== undefined && !isCommand(doc.install?.run)) throw new Error("install needs a run command array.");
