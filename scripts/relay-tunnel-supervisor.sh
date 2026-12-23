@@ -178,18 +178,18 @@ file_owner_uid() {
 }
 
 # True when the current user owns the path and its permission bits equal the
-# expected octal mode. One stat launch covers both checks, which run on every
-# status write and event.
+# expected octal mode. Setgid does not count: it grants no access, and new
+# directories inherit it from their parent on some machines. One stat launch
+# covers both checks, which run on every status write and event.
 file_has_owner_mode() {
   local fields mode
   if [ "$STAT_IS_BSD" -eq 1 ]; then
     fields=$(stat -f '%u %p' "$1" 2>/dev/null) || return 1
-    printf -v mode '%o' $((8#${fields#* } & 07777))
-    fields="${fields%% *} $mode"
   else
     fields=$(stat -c '%u %a' "$1" 2>/dev/null) || return 1
   fi
-  [ "$fields" = "$CURRENT_UID $2" ]
+  printf -v mode '%o' $((8#${fields#* } & 05777))
+  [ "${fields%% *} $mode" = "$CURRENT_UID $2" ]
 }
 
 path_inode() {
