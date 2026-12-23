@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { sessionSearchTextMatches } from "../store-session-search.js";
+import { useSettingsSearchMarks } from "./settings-search-marks.js";
 
 type SettingItemMeta = {
   id: string;
@@ -530,6 +531,7 @@ export function useSettingsSearchNavigation(scrollRef: RefObject<HTMLElement | n
     [results.visibleSectionIds],
   );
   const [activeSectionId, setActiveSectionId] = useActiveSettingsSection(visibleSectionIds, scrollRef, isActive);
+  const stepMatch = useSettingsSearchMarks(scrollRef, results.query);
 
   /** Props for a group's CollapsibleSection: identity from SETTINGS_SECTIONS plus search state. */
   function sectionProps(id: SettingsSectionId) {
@@ -565,6 +567,7 @@ export function useSettingsSearchNavigation(scrollRef: RefObject<HTMLElement | n
     sectionProps,
     rowHidden,
     jumpToSection,
+    stepMatch,
   };
 }
 
@@ -574,12 +577,15 @@ export function SettingsSearchControls({
   results,
   activeSectionId,
   onJump,
+  onStepMatch,
 }: {
   query: string;
   setQuery: (query: string) => void;
   results: SettingsSearchResults;
   activeSectionId: SettingsSectionId;
   onJump: (id: SettingsSectionId) => void;
+  /** Go to the next match (Enter) or the previous one (Shift+Enter). */
+  onStepMatch: (step: 1 | -1) => void;
 }) {
   const visibleSections = useMemo(
     () => SETTINGS_SECTIONS.filter((section) => results.visibleSectionIds.has(section.id)),
@@ -594,6 +600,9 @@ export function SettingsSearchControls({
           aria-label="Search settings"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) onStepMatch(event.shiftKey ? -1 : 1);
+          }}
           placeholder="Search settings..."
           className="min-w-0 flex-1 px-3 py-2.5 text-sm bg-cc-input-bg border border-cc-border rounded-lg text-cc-fg placeholder:text-cc-muted focus:outline-none focus:border-cc-primary/60"
         />

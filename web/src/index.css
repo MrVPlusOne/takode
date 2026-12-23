@@ -1948,3 +1948,26 @@ html.dark [data-rich-text-box][data-chat-input][data-composing] {
 .rt-box .md-tag {
   color: var(--color-cc-muted);
 }
+
+/* Settings search: every matched word, and the setting the page jumped to (settings-search-marks.ts). */
+::highlight(settings-search) {
+  background-color: color-mix(in srgb, var(--color-cc-primary) 32%, transparent);
+}
+
+[data-settings-search-found] {
+  outline: 2px solid color-mix(in srgb, var(--color-cc-primary) 70%, transparent);
+  outline-offset: 3px;
+  border-radius: 0.5rem;
+  /* Room for the sticky search bar, as the groups' own scroll margins. */
+  scroll-margin-top: 9.5rem;
+}
+
+[data-settings-section-id][data-settings-search-found] {
+  border-radius: 0.75rem;
+}
+
+@media (min-width: 64rem) {
+  [data-settings-search-found] {
+    scroll-margin-top: 6rem;
+  }
+}

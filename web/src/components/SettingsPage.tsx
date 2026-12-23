@@ -748,6 +748,7 @@ export function SettingsPage({
           results={settingsSearch.results}
           activeSectionId={settingsSearch.activeSectionId}
           onJump={settingsSearch.jumpToSection}
+          onStepMatch={settingsSearch.stepMatch}
         />
 
         <div className="lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-6">
@@ -1117,7 +1118,9 @@ export function SettingsPage({
 
             {/* ── Hosts ────────────────────────────────────────────── */}
             <CollapsibleSection {...settingsSearch.sectionProps("hosts")}>
-              <SettingsHostsSection />
+              <div hidden={settingsSearch.rowHidden("hosts", "hosts")} className="space-y-3">
+                <SettingsHostsSection />
+              </div>
               <SettingsLandingMachines hidden={settingsSearch.rowHidden("hosts", "landing-machines")} />
               <SettingsUserContentSection hidden={settingsSearch.rowHidden("hosts", "user-content")} />
             </CollapsibleSection>

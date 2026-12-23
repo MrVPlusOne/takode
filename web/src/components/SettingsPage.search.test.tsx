@@ -106,6 +106,37 @@ describe("SettingsPage groups and search", () => {
     expect(settingsSection("Notifications")).not.toBeVisible();
   });
 
+  // Search used to filter rows but leave the match somewhere in a long group, unmarked.
+  it("jumps to the match and outlines it, Enter goes to the next one, and clearing keeps it", async () => {
+    const { container } = render(<SettingsPage />);
+    await waitForSettingsPage();
+    const search = screen.getByRole("searchbox", { name: "Search settings" });
+    const outlined = () => container.querySelectorAll("[data-settings-search-found]");
+
+    fireEvent.change(search, { target: { value: "keep-awake" } });
+    await waitFor(() => expect(outlined()).toHaveLength(1));
+    const first = outlined()[0]!;
+    expect(first).toHaveTextContent("Keep-Awake Grace Period");
+
+    fireEvent.keyDown(search, { key: "Enter", shiftKey: true });
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(outlined()).toHaveLength(1);
+    expect(outlined()[0]).toBe(first);
+
+    fireEvent.change(search, { target: { value: "" } });
+    expect(outlined()[0]).toBe(first);
+  });
+
+  // An alias names no text on the page, so the whole setting is outlined.
+  it("outlines a setting found by a word it doesn't show", async () => {
+    const { container } = render(<SettingsPage />);
+    await waitForSettingsPage();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search settings" }), { target: { value: "wallpaper" } });
+    await waitFor(() =>
+      expect(container.querySelector("[data-settings-search-found]")).toHaveTextContent("Scenic Background"),
+    );
+  });
+
   it("finds chat line-height control from settings search", async () => {
     render(<SettingsPage />);
     await waitForSettingsPage();
