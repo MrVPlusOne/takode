@@ -26,8 +26,20 @@ describe("quest relationship summaries", () => {
 
     const [first, second] = withQuestRelationshipSummaries([earlier, followUp]);
 
-    expect(first.relatedQuests).toEqual([{ questId: "q-2", kind: "has_follow_up", explicit: true }]);
+    expect(first.relatedQuests).toEqual([{ questId: "q-2", kind: "has_follow_up", explicit: true, createdAt: 1 }]);
     expect(second.relatedQuests).toEqual([{ questId: "q-1", kind: "follow_up_of", explicit: true }]);
+  });
+
+  it("carries when a follow-up was filed and the user's message it was filed from", () => {
+    // The followed quest's thread shows the follow-up at that time, unless that message links to it right there.
+    const startedFrom = { sessionId: "leader-1", messageId: "msg-9", threadKey: "q-1", timestamp: 4 };
+    const [first] = withQuestRelationshipSummaries([
+      quest({ questId: "q-1", title: "Original" }),
+      quest({ questId: "q-2", title: "Rest", createdAt: 5, relationships: { followUpOf: ["q-1"], startedFrom } }),
+    ]);
+    expect(first.relatedQuests).toEqual([
+      { questId: "q-2", kind: "has_follow_up", explicit: true, createdAt: 5, startedFromMessageId: "msg-9" },
+    ]);
   });
 
   it("adds detected reference backlinks without duplicating explicit follow-ups", () => {
@@ -47,7 +59,7 @@ describe("quest relationship summaries", () => {
     const [first, second, third] = withQuestRelationshipSummaries([target, explicit, detected]);
 
     expect(first.relatedQuests).toEqual([
-      { questId: "q-2", kind: "has_follow_up", explicit: true },
+      { questId: "q-2", kind: "has_follow_up", explicit: true, createdAt: 1 },
       { questId: "q-3", kind: "referenced_by", explicit: false },
     ]);
     expect(second.relatedQuests).toEqual([{ questId: "q-1", kind: "follow_up_of", explicit: true }]);

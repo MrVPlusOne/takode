@@ -1183,7 +1183,7 @@ export function createQuestRoutes(ctx: RouteContext) {
       const quest = await questStore.createQuest(createInput);
       if (source) recordQuestSource(wsBridge, quest);
       recordLeaderFiling(wsBridge, auth, quest, startedFromUserMessageId);
-      broadcastQuestUpdate(wsBridge);
+      broadcastQuestUpdate(wsBridge, quest);
       setDescriptionTldrWarningHeaderForAgentWrite(c, auth, body.description, body.tldr);
       return c.json(quest, 201);
     } catch (e: unknown) {
@@ -1694,7 +1694,7 @@ export function createQuestRoutes(ctx: RouteContext) {
       if (guardResponse) return guardResponse;
       const quest = await questStore.cancelQuest(c.req.param("questId"), body.notes);
       if (!quest) return c.json({ error: "Quest not found" }, 404);
-      broadcastQuestUpdate(wsBridge);
+      broadcastQuestUpdate(wsBridge, quest);
       // Clear the claimed quest from the active owner session since it's now cancelled.
       const currentOwnerSessionId = getTakodeQuestOwnerSessionId(current);
       if (currentOwnerSessionId) setClaimedQuest(currentOwnerSessionId, null);

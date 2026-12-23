@@ -18,7 +18,10 @@ import { QuestRecordFetchContext } from "./QuestSummaryCard.js";
 const sendToSession = vi.hoisted(() => vi.fn(() => true));
 vi.mock("../ws.js", () => ({ sendToSession }));
 vi.mock("../api.js", () => ({
-  api: { getQuestValidated: vi.fn().mockResolvedValue({ status: "not-modified", etag: '"description"' }) },
+  api: {
+    getQuestTitles: vi.fn(() => Promise.resolve({ quests: [], missingQuestIds: [] })),
+    getQuestValidated: vi.fn().mockResolvedValue({ status: "not-modified", etag: '"description"' }),
+  },
 }));
 vi.mock("../utils/notification-sound.js", () => ({
   playNotificationSound: vi.fn(),
@@ -228,6 +231,20 @@ describe("MessageFeed quest description summary", () => {
     expect(card).not.toHaveTextContent("Background");
     fireEvent.click(screen.getByRole("button", { name: "Show full description" }));
     expect(screen.getByTestId("quest-description-summary")).toHaveTextContent("Register it as a Takode host");
+  });
+
+  it("says which quest a follow-up continues, unless its link to the user's message already does", () => {
+    const relationships = { followUpOf: ["q-7001"] };
+    installThread(activeQuest({ relationships }));
+    const { unmount } = render(<MessageFeed sessionId={SESSION_ID} threadKey={QUEST_ID} />);
+    expect(screen.getByTestId("quest-follow-up-of")).toHaveTextContent("Follow-up of q-7001");
+    unmount();
+
+    const startedFrom = { sessionId: SESSION_ID, messageId: "ask", threadKey: "q-7001", timestamp: 1 };
+    installThread(activeQuest({ relationships: { ...relationships, startedFrom } }));
+    render(<MessageFeed sessionId={SESSION_ID} threadKey={QUEST_ID} />);
+    expect(screen.getByTestId("started-from-link")).toBeInTheDocument();
+    expect(screen.queryByTestId("quest-follow-up-of")).not.toBeInTheDocument();
   });
 
   it("offers no toggle when the description is already shown in full", () => {

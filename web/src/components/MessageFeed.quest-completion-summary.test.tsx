@@ -22,7 +22,10 @@ import { MessageFeed } from "./MessageFeed.js";
 const sendToSession = vi.hoisted(() => vi.fn(() => true));
 vi.mock("../ws.js", () => ({ sendToSession }));
 vi.mock("../api.js", () => ({
-  api: { getQuestValidated: vi.fn().mockResolvedValue({ status: "not-modified", etag: '"summary"' }) },
+  api: {
+    getQuestTitles: vi.fn(() => Promise.resolve({ quests: [], missingQuestIds: [] })),
+    getQuestValidated: vi.fn().mockResolvedValue({ status: "not-modified", etag: '"summary"' }),
+  },
 }));
 vi.mock("../utils/notification-sound.js", () => ({
   playNotificationSound: vi.fn(),
@@ -311,6 +314,49 @@ describe("MessageFeed quest completion summary", () => {
     expect(turns.map((turn) => turn.dataset.turnId)).toEqual(["request-1", "later-request"]);
     expect(turns[0]).toContainElement(card);
     expect(turns[1]).not.toContainElement(card);
+  });
+
+  it("shows the follow-up quests opened from the thread where they were opened, also with activity folded", () => {
+    // The reported case: the leader filed a follow-up and said so only in commentary, which folds,
+    // so the thread read as finished. Two filed one after the other share a line; the one filed from
+    // the message that began a turn is named under that message already.
+    const followUp = (questId: string, createdAt: number, startedFromMessageId?: string) => ({
+      questId,
+      kind: "has_follow_up" as const,
+      explicit: true,
+      createdAt,
+      startedFromMessageId,
+    });
+    const relatedQuests = [
+      followUp("q-71", 1_700_000_000_012),
+      followUp("q-70", 1_700_000_000_011, "elsewhere"),
+      followUp("q-72", 1_700_000_000_022),
+      followUp("q-73", 1_700_000_000_023, "later-request"),
+    ];
+    act(() => useStore.getState().upsertQuestTitlePreview({ questId: "q-70", title: "The slow rest", version: 1 }));
+    installHistory(
+      laterExchange(wrapUpHistory("The rest goes on elsewhere.")),
+      doneQuest({ quizItems: undefined, relatedQuests }),
+    );
+    render(<MessageFeed sessionId={SESSION_ID} threadKey={QUEST_ID} />);
+    const [first, later] = Array.from(document.querySelectorAll<HTMLElement>(".turn-container[data-turn-id]"));
+    const lines = (turn: HTMLElement) =>
+      within(turn)
+        .getAllByTestId("opened-follow-ups")
+        .map((line) => line.textContent);
+    const assertLines = () => {
+      expect(lines(first)).toHaveLength(1);
+      expect(lines(first)[0]).toMatch(/^Opened 2 follow-up quests:The slow rest.*q-71/);
+      expect(lines(later)).toHaveLength(1);
+      expect(lines(later)[0]).toMatch(/^Opened a follow-up quest: q-72/);
+    };
+    assertLines();
+    for (const turn of [first, later]) {
+      const toggle = within(turn).queryByRole("button", { name: /Hide turn activity/ });
+      if (toggle) fireEvent.click(toggle);
+    }
+    expect(within(first).queryByText(/turn_end/)).not.toBeInTheDocument();
+    assertLines();
   });
 
   it("lands a jump to a finished quest's result on the card, not on the message it names", () => {

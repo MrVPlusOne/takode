@@ -47,6 +47,7 @@ describe("broadcastQuestUpdate", () => {
         version: 5,
         updatedAt: 60,
         commitShas: ["abc1234", "def5678"],
+        followUpOf: [],
       },
     });
   });

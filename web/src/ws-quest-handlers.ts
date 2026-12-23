@@ -1,13 +1,17 @@
 import { useStore } from "./store.js";
 import type { BrowserIncomingMessage } from "./types.js";
 import { resolveLeaderThreadTabsProjection } from "./utils/leader-thread-tabs-resolver.js";
+import { hydrateQuestDetail } from "./utils/quest-detail-hydration.js";
 
 type QuestListUpdatedMessage = Extract<BrowserIncomingMessage, { type: "quest_list_updated" }>;
 type SessionQuestClaimedMessage = Extract<BrowserIncomingMessage, { type: "session_quest_claimed" }>;
 
 export function handleQuestListUpdated(data: QuestListUpdatedMessage): void {
   const store = useStore.getState();
-  if (data.quest) store.upsertQuestTitlePreview(data.quest);
+  if (data.quest) {
+    store.upsertQuestTitlePreview(data.quest);
+    refreshFollowedQuests(data.quest);
+  }
   store.invalidateQuestAutocompleteCandidates();
   void store.refreshQuestAutocompleteCandidates({ force: true, background: true });
   void store.refreshQuestSummary({ force: true });
@@ -31,6 +35,21 @@ export function handleQuestListUpdated(data: QuestListUpdatedMessage): void {
     }
   }
   if (openQuestIds.size > 0) void store.hydrateQuestTitles([...openQuestIds], { force: true });
+}
+
+/**
+ * Reloads the loaded quests that gain or lose this one as a follow-up: a new follow-up leaves the
+ * version of the quest it follows unchanged, so nothing else reloads it.
+ */
+function refreshFollowedQuests({ questId, followUpOf }: NonNullable<QuestListUpdatedMessage["quest"]>): void {
+  if (!followUpOf) return;
+  for (const followed of useStore.getState().questDetails.values()) {
+    const listed = followed.relatedQuests?.some((entry) => entry.kind === "has_follow_up" && entry.questId === questId);
+    if (!!listed === followUpOf.includes(followed.questId)) continue;
+    hydrateQuestDetail(followed.questId).catch((error: unknown) =>
+      console.warn(`[quests] ${followed.questId} follow-ups failed to refresh`, error),
+    );
+  }
 }
 
 export function handleSessionQuestClaimed(sessionId: string, data: SessionQuestClaimedMessage): void {

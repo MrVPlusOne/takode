@@ -39,6 +39,7 @@ import {
   readyThreadResponseTurnHasContent,
   readyThreadResponseTurnHasMessage,
   NO_TIMED_CARDS,
+  openedFollowUpsCard,
   timedCardPlaces,
   type CollapsedTurnRow,
   type TimedCard,
@@ -53,6 +54,7 @@ import { QuestRoundChangesCard, useQuestRoundChangesSlots } from "./QuestRoundCh
 import { AnswerReferencesContext, answerChromeFor, type AnswerReferenceData } from "./answer-references.js";
 import { QuestDescriptionSummaryCard } from "./QuestDescriptionSummaryCard.js";
 import { useQuestRecord } from "./QuestSummaryCard.js";
+import { openedFollowUps, useFollowUpsAfterReconnect } from "./FollowUpQuests.js";
 import { isQuestThreadKey } from "../../shared/thread-routing.js";
 import { normalizeThreadKey } from "../../shared/leader-projection.js";
 import { JoinedThreadMarker } from "./ThreadJoinMarker.js";
@@ -115,8 +117,8 @@ function turnStartTimestamp(turn: Turn): number | null {
 }
 
 /**
- * The turn a completed quest's summary card belongs in: the one that was running or
- * latest when the quest completed. Inside it the card sits at the completion time,
+ * The turn a timed card belongs in, such as a completed quest's summary: the one that was
+ * running or latest when the quest completed. Inside it the card sits at the completion time,
  * so later answers in the same turn render below it. Leader turns start only at
  * human messages, so that turn also holds the herd events reporting the completion.
  * A host that may sit in an unloaded section gives no card.
@@ -475,6 +477,8 @@ export const TurnEntries = memo(function TurnEntries({
     [leaderSession, currentThreadKey, turns, startedQuests],
   );
   const threadQuest = useQuestRecord(threadQuestId);
+  const followUps = useMemo(() => openedFollowUps(threadQuest), [threadQuest]);
+  useFollowUpsAfterReconnect(threadQuestId, sessionId);
   // Where each thread the assistant joined onto this one begins (leader threads only).
   const joinStarts = useMemo(
     () => (leaderSession ? joinedThreadStarts(turns, currentThreadKey) : null),
@@ -482,19 +486,27 @@ export const TurnEntries = memo(function TurnEntries({
   );
   const completedAt = threadQuest?.status === "done" ? threadQuest.completedAt : null;
   const roundChangesSlots = useQuestRoundChangesSlots(threadQuestId);
-  // The timed cards each turn hosts, in time order: the Quest complete card and each finished round's changes.
+  // The timed cards each turn hosts, in time order: the Quest complete card, each finished round's
+  // changes, and the follow-up quests opened from the thread.
   const timedCardHosts = useMemo(() => {
-    const hosts = new Map<string, Array<{ at: number; round?: number }>>();
+    const hosts = new Map<string, Array<{ at: number; round?: number; opened?: string }>>();
     if (!threadQuestId) return hosts;
     const slots = [...(completedAt !== null ? [{ at: completedAt }] : []), ...roundChangesSlots];
     for (const slot of slots) {
       const hostId = questCompletionSummaryHost(turns, slot.at, hasOlderSections, hasNewerSections);
       if (hostId) hosts.set(hostId, [...(hosts.get(hostId) ?? []), slot]);
     }
+    for (const { questId, at, startedFromMessageId } of followUps) {
+      const hostId = questCompletionSummaryHost(turns, at, hasOlderSections, hasNewerSections);
+      const asked = turns.find((turn) => turn.id === hostId)?.userEntry;
+      // Filed from the message that began the turn: that message says "Continued in ..." right above.
+      if (!hostId || (asked?.kind === "message" && asked.msg.id === startedFromMessageId)) continue;
+      hosts.set(hostId, [...(hosts.get(hostId) ?? []), { at, opened: questId }]);
+    }
     // Stable, so at the same moment the Quest complete card stays above its round's changes.
     for (const list of hosts.values()) list.sort((a, b) => a.at - b.at);
     return hosts;
-  }, [threadQuestId, completedAt, roundChangesSlots, hasOlderSections, hasNewerSections, turns]);
+  }, [threadQuestId, completedAt, roundChangesSlots, followUps, hasOlderSections, hasNewerSections, turns]);
   const readyThreadResponsePresentation = readyResponsePresentation(threadResponsePresentation, visibleThreadStatuses);
   const hasThreadStatusFooter = footerThreadStatuses.length > 0 || workerPreviewTarget !== null;
   const threadStatusFooterTurnId = useMemo(
@@ -595,8 +607,9 @@ export const TurnEntries = memo(function TurnEntries({
           const showThreadStatusFooter = turn.id === threadStatusFooterTurnId;
           const timedCards: TimedCard[] =
             threadQuestId && timedCardHosts.has(turn.id)
-              ? timedCardHosts.get(turn.id)!.map(({ at, round }) =>
-                  round === undefined
+              ? timedCardHosts.get(turn.id)!.map(({ at, round, opened }) => {
+                  if (opened !== undefined) return openedFollowUpsCard([opened], at);
+                  return round === undefined
                     ? {
                         key: "quest-complete",
                         at,
@@ -614,8 +627,8 @@ export const TurnEntries = memo(function TurnEntries({
                         at,
                         blockId: getQuestRoundChangesFeedBlockId(threadQuestId, round),
                         node: <QuestRoundChangesCard questId={threadQuestId} round={round} />,
-                      },
-                )
+                      };
+                })
               : [];
           // Each card goes with the part of a folded turn it happened in.
           const inTail = (card: TimedCard) => fold !== null && tailEntries.length > 0 && card.at > fold.foldAt;
@@ -625,11 +638,13 @@ export const TurnEntries = memo(function TurnEntries({
           const hasEntryRows = isActivityExpanded ? turnPresentationEntries(turn).length > 0 : hasCollapsedContent;
           const endingCards =
             timedCards.length > 0 && !hasEntryRows
-              ? timedCards.map((card) => (
-                  <div key={card.key} className="min-w-0 pl-9" data-feed-block-id={card.blockId}>
-                    {card.node}
-                  </div>
-                ))
+              ? timedCardPlaces([], timedCards)
+                  .get(-1)!
+                  .map((card) => (
+                    <div key={card.key} className="min-w-0 pl-9" data-feed-block-id={card.blockId}>
+                      {card.node}
+                    </div>
+                  ))
               : null;
           const threadStatusFooter =
             showThreadStatusFooter || endingCards ? (

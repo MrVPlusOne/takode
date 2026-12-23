@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { FeedEntry, Turn } from "../hooks/use-feed-model.js";
 import type { QuestLinkSurface } from "./quest-link-surface.js";
 import { AssistantQuestQuizContent } from "./AssistantQuestQuizContent.js";
+import { OpenedFollowUpsLine } from "./FollowUpQuests.js";
 import { MovedMessage } from "./MovedMessage.js";
 import { HidePawContext } from "./PawTrail.js";
 import { collapsedResponseEntry, type ThreadResponsePresentation } from "./thread-response-presentation.js";
@@ -75,6 +76,18 @@ export interface TimedCard {
   at: number;
   /** Feed block ID of the card's slot, so a jump can land on it. */
   blockId?: string;
+  /** Set on a line of opened follow-up quests: lines with nothing between them show as one. */
+  openedQuestIds?: readonly string[];
+}
+
+/** The line saying a thread opened follow-up quests, where the first of them was filed. */
+export function openedFollowUpsCard(questIds: readonly string[], at: number): TimedCard {
+  return {
+    key: `opened:${questIds[0]}`,
+    at,
+    openedQuestIds: questIds,
+    node: <OpenedFollowUpsLine questIds={questIds} />,
+  };
 }
 
 export const NO_TIMED_CARDS: readonly TimedCard[] = [];
@@ -92,7 +105,13 @@ export function timedCardPlaces(entries: readonly FeedEntry[], cards: readonly T
   const places = new Map<number, TimedCard[]>();
   for (const card of cards) {
     const index = firstEntryAfter(entries, card.at);
-    places.set(index, [...(places.get(index) ?? []), card]);
+    const placed = places.get(index) ?? [];
+    const last = placed.at(-1);
+    const joined =
+      last?.openedQuestIds && card.openedQuestIds
+        ? [...placed.slice(0, -1), openedFollowUpsCard([...last.openedQuestIds, ...card.openedQuestIds], last.at)]
+        : [...placed, card];
+    places.set(index, joined);
   }
   return places;
 }

@@ -87,6 +87,10 @@ export interface QuestRelatedQuest {
   questId: string;
   kind: QuestRelatedQuestKind;
   explicit: boolean;
+  /** For `has_follow_up`: when the follow-up was filed, where the followed quest's thread shows it. */
+  createdAt?: number;
+  /** For `has_follow_up`: history ID of the user's message it was filed from, which links to it already. */
+  startedFromMessageId?: string;
 }
 
 /** A single entry in the quest feedback thread (PR-review style). */
@@ -469,6 +473,8 @@ export interface QuestTitlePreview {
   commitShas?: string[];
   /** The quest was cancelled (done, not delivered): a leader's Home leaves it out. */
   cancelled?: true;
+  /** The quests it follows up on, on live updates: their records list it, without a new version of their own. */
+  followUpOf?: string[];
 }
 
 export interface QuestTitlePreviewResponse {

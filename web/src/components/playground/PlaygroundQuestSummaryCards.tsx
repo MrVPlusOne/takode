@@ -18,6 +18,8 @@ const DESCRIPTION_QUEST_ID = "q-9021";
 const EXCERPT_QUEST_ID = "q-9022";
 const SIDE_QUEST_RUNNING_ID = "q-9024";
 const SIDE_QUEST_DONE_ID = "q-9025";
+const OPENED_QUEST_ID = "q-9027";
+const FOLLOW_UP_QUEST_IDS = ["q-9028", "q-9029", "q-9030"];
 const EMPTY_IDS = new Set<string>();
 const NOOP = () => {};
 
@@ -210,12 +212,54 @@ export function PlaygroundQuestCompletionSummary() {
           verificationItems: [],
           debriefTldr: "- Cobalt rollouts confirm Theo's chart is the 70B T3 run; exec dips slightly, synth QA rises.",
           relationships: { startedFrom: SIDE_QUEST_STARTED_FROM },
+        })
+        .set(OPENED_QUEST_ID, {
+          id: "playground-opened-follow-ups",
+          questId: OPENED_QUEST_ID,
+          version: 1,
+          title: "Search opens slowly",
+          description: "Opening search takes seconds.",
+          status: "done",
+          createdAt: 1,
+          completedAt: messageTimestamp(2) + 30_000,
+          verificationItems: [],
+          debriefTldr: "Search opens in 0.1 s instead of 2 s.",
+          relatedQuests: FOLLOW_UP_QUEST_IDS.map((questId, index) => ({
+            questId,
+            kind: "has_follow_up" as const,
+            explicit: true,
+            // One while the quest was running, two after it finished.
+            createdAt: messageTimestamp(index === 0 ? 1 : 3) + index,
+          })),
+        })
+        .set(FOLLOW_UP_QUEST_IDS[0], {
+          id: "playground-follow-up",
+          questId: FOLLOW_UP_QUEST_IDS[0],
+          version: 1,
+          title: "First search after a restart",
+          description: "Load the search index before the first search.",
+          status: "refined",
+          createdAt: 1,
+          relationships: { followUpOf: [OPENED_QUEST_ID] },
         }),
-      questTitlePreviews: new Map(state.questTitlePreviews).set(EXCERPT_QUEST_ID, {
-        questId: EXCERPT_QUEST_ID,
-        title: "Show quest summaries in quest threads",
-        version: 1,
-      }),
+      questTitlePreviews: new Map(state.questTitlePreviews)
+        .set(EXCERPT_QUEST_ID, {
+          questId: EXCERPT_QUEST_ID,
+          title: "Show quest summaries in quest threads",
+          version: 1,
+        })
+        .set(OPENED_QUEST_ID, { questId: OPENED_QUEST_ID, title: "Search opens slowly", version: 1 })
+        .set(FOLLOW_UP_QUEST_IDS[0], {
+          questId: FOLLOW_UP_QUEST_IDS[0],
+          title: "First search after a restart",
+          version: 1,
+        })
+        .set(FOLLOW_UP_QUEST_IDS[1], {
+          questId: FOLLOW_UP_QUEST_IDS[1],
+          title: "Search in archived sessions",
+          version: 1,
+        })
+        .set(FOLLOW_UP_QUEST_IDS[2], { questId: FOLLOW_UP_QUEST_IDS[2], title: "Search result previews", version: 1 }),
     }));
   }, []);
 
@@ -244,6 +288,23 @@ export function PlaygroundQuestCompletionSummary() {
             questId={QUEST_ID}
             history={laterExchangeHistory()}
             testId="playground-completion-summary-later"
+          />
+        </Card>
+        <Card label="Follow-up quests opened from the thread · where they were opened, never folded">
+          <QuestThread
+            questId={OPENED_QUEST_ID}
+            history={[
+              message(OPENED_QUEST_ID, "human", "opened-ask", "Search takes seconds to open. Can you fix it?", 0),
+              message(OPENED_QUEST_ID, "assistant", "opened-answer", "Fixed: it opens in 0.1 s.", 2),
+            ]}
+            testId="playground-opened-follow-ups"
+          />
+        </Card>
+        <Card label="The follow-up's own thread · starts with what it follows">
+          <QuestThread
+            questId={FOLLOW_UP_QUEST_IDS[0]}
+            history={dispatchHistory(FOLLOW_UP_QUEST_IDS[0])}
+            testId="playground-follow-up-thread"
           />
         </Card>
         <Card label="Side quest · leads with the answer given where the user asked">

@@ -22,10 +22,16 @@ export function recordQuestSource(wsBridge: WsBridge, quest: QuestmasterTask): v
   if (questSources.record([quest])) wsBridge.invalidateLeaderThreadTabsForQuestIds([quest.questId]);
 }
 
+/**
+ * Tells every browser a quest changed. `followUpOf` lets one holding a followed quest notice a new
+ * follow-up, which changes nothing in that quest's own version (`refreshFollowedQuests`).
+ */
 export function broadcastQuestUpdate(wsBridge: WsBridge, quest?: QuestmasterTask): void {
   void wsBridge.leaderWaits?.refresh();
   wsBridge.broadcastGlobal({
     type: "quest_list_updated",
-    ...(quest ? { quest: buildQuestTitlePreview(quest) } : {}),
+    ...(quest
+      ? { quest: { ...buildQuestTitlePreview(quest), followUpOf: quest.relationships?.followUpOf ?? [] } }
+      : {}),
   } satisfies BrowserIncomingMessage);
 }

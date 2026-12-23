@@ -46,7 +46,7 @@ describe("quest store relationships", () => {
     const storedFollowUp = await questStore.getQuest(followUp.questId);
 
     expect(storedEarlier?.relatedQuests).toEqual([
-      { questId: followUp.questId, kind: "has_follow_up", explicit: true },
+      { questId: followUp.questId, kind: "has_follow_up", explicit: true, createdAt: followUp.createdAt },
     ]);
     expect(storedFollowUp?.relatedQuests).toEqual([{ questId: earlier.questId, kind: "follow_up_of", explicit: true }]);
   });
@@ -59,7 +59,7 @@ describe("quest store relationships", () => {
     await questStore.patchQuest(followUp.questId, { relationships: { followUpOf: [earlier.questId] } });
 
     expect((await questStore.getQuest(earlier.questId))?.relatedQuests).toEqual([
-      { questId: followUp.questId, kind: "has_follow_up", explicit: true },
+      { questId: followUp.questId, kind: "has_follow_up", explicit: true, createdAt: followUp.createdAt },
     ]);
   });
 

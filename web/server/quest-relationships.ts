@@ -77,6 +77,10 @@ export function withQuestRelationshipSummaries<T extends QuestmasterTask>(quests
         questId: quest.questId,
         kind: "has_follow_up",
         explicit: true,
+        createdAt: quest.createdAt,
+        ...(quest.relationships?.startedFrom
+          ? { startedFromMessageId: quest.relationships.startedFrom.messageId }
+          : {}),
       });
       explicitlyRelatedPairs.add(pairKey(quest.questId, targetQuestId));
     }
