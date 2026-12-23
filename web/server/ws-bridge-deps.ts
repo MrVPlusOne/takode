@@ -1083,6 +1083,7 @@ export function getBrowserTransportDeps(host: any) {
       host.recorder?.record(sessionId, "in", json, "browser", backendType as BackendType, cwd),
     recordOutgoingRaw: (sessionId: string, json: string, backendType: string, cwd: string) =>
       host.recorder?.record(sessionId, "out", json, "browser", backendType as BackendType, cwd),
+    isRecording: (sessionId: string) => host.recorder?.isRecording(sessionId) === true,
     eventBufferLimit: WS_BRIDGE_EVENT_BUFFER_LIMIT,
     browserTransportState: host.browserTransportState,
     idempotentMessageTypes: WS_BRIDGE_IDEMPOTENT_BROWSER_MESSAGE_TYPES,

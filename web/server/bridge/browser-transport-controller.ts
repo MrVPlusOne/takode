@@ -282,6 +282,8 @@ export interface BrowserTransportDeps {
   persistSession: (session: BrowserTransportSessionLike) => void;
   recordIncomingRaw?: (sessionId: string, json: string, backendType: string, cwd: string) => void;
   recordOutgoingRaw: (sessionId: string, json: string, backendType: string, cwd: string) => void;
+  /** Whether the session's raw traffic is being recorded, so also what no browser gets has to be written out. */
+  isRecording?: (sessionId: string) => boolean;
   eventBufferLimit: number;
   browserTransportState: BrowserTransportStateLike;
   idempotentMessageTypes: ReadonlySet<string>;
@@ -1492,7 +1494,7 @@ export function broadcastToBrowsers(
   session: BrowserTransportSessionLike,
   msg: BrowserIncomingMessage,
   deps: Pick<BrowserTransportDeps, "eventBufferLimit" | "persistSession" | "recordOutgoingRaw"> &
-    Partial<Pick<BrowserTransportDeps, "getLauncherSessionInfo">>,
+    Partial<Pick<BrowserTransportDeps, "getLauncherSessionInfo" | "isRecording">>,
   options?: { skipBuffer?: boolean },
 ): void {
   if (isLiveContentDelta(msg)) return;
@@ -1510,6 +1512,9 @@ export function broadcastToBrowsers(
   }
   const serStart = performance.now();
   const sequenced = sequenceEvent(session, msg, deps, options);
+  // Few of the sessions have a browser open. Writing out a message for all of them, as one about the session
+  // groups (over 300 KB) goes to each, held the server for seven seconds.
+  if (session.browserSockets.size === 0 && !deps.isRecording?.(session.id)) return;
   const json = JSON.stringify(sequenced);
   const serMs = performance.now() - serStart;
   if (serMs > 50) {
