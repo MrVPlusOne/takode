@@ -25,7 +25,8 @@ vi.mock("../api.js", async (importOriginal) => {
 
 import { useStore } from "../store.js";
 import { SettingsScenicBackgroundSection } from "../components/SettingsScenicBackgroundSection.js";
-import { ScenicBackdrop, ScenicPanels, scenicAsset, scenicPainting } from "./ScenicBackdrop.js";
+import { ScenicBackdrop, ScenicPanels } from "./ScenicBackdrop.js";
+import { scenicAsset, scenicPainting } from "./scenic-pictures.js";
 import { playScenicMoment } from "./scenic-moments.js";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";

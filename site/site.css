@@ -1,43 +1,68 @@
-/* Ink & Paper landing page. Paper texture is a pre-blended tile on the page itself:
-   no fixed or blended full-screen layers, so scrolling repaints nothing extra. */
-:root {
-  --paper: #f3ede0;
-  --paper-deep: #e9e1cf;
-  --card: #f8f4ea;
-  --ink: #1b1a17;
-  --ink-soft: #4a463e;
-  --muted: #776f61;
-  --vermilion: #b8322a;
-  --line: rgba(27, 26, 23, 0.14);
-  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Songti SC", "Noto Serif CJK SC", Georgia, serif;
-  --tile: url(./assets/img/paper-day.webp);
-}
-body.night {
-  --paper: #191917;
-  --paper-deep: #121210;
-  --card: #22211e;
-  --ink: #ece6d8;
-  --ink-soft: #c9c1b0;
-  --muted: #958d7e;
-  --vermilion: #d8503c;
-  --line: rgba(236, 230, 216, 0.14);
-  --tile: url(./assets/img/paper-night.webp);
-}
+/* The landing page: Takode's scenic themes stand still behind it, one per part (#scenery, drawn by
+   web/src/site-scenes), and the page's text lies over them on sheets of paper, as messages do in the
+   app. Each part takes its theme's own colors (web/src/scenic/scenic.css). */
+:root { --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Songti SC", "Noto Serif CJK SC", Georgia, serif; }
+/* paper: small controls; glow: behind words that stand on the painting itself; fog: the mist this painting comes out of */
+.part { --card: color-mix(in srgb, var(--paper), white 45%); --line: color-mix(in srgb, var(--ink) 15%, transparent); --ink-soft: color-mix(in srgb, var(--ink) 84%, var(--paper)); --paper-deep: color-mix(in srgb, var(--paper), var(--ink) 6%); color: var(--ink); }
+.night .part { --card: color-mix(in srgb, var(--paper), white 5%); }
+body, .ink { --paper: #f9f2e4; --ink: #22211f; --muted: #6f695f; --accent: #b0392a; --glow: #fbeed4; }
+.night, .night .ink { --paper: #1a1a18; --ink: #ece7db; --muted: #a29c90; --accent: #e0705a; --glow: #151412; }
+.pond { --paper: #f7f8f1; --ink: #1d2a27; --muted: #53635e; --accent: #a5421f; --glow: #f3f3d8; --fog: #f1ecd2; }
+.night .pond { --paper: #17201d; --ink: #e9f0e9; --muted: #a6b8b0; --accent: #ffaa76; --glow: #0e1815; --fog: #26332f; }
+.rain { --paper: #f6f4ef; --ink: #2a2725; --muted: #6a645c; --accent: #94501a; --glow: #fbfaf5; --fog: #eceedd; }
+.night .rain { --paper: #1e1a1d; --ink: #f0e9e1; --muted: #aba097; --accent: #efb56c; --glow: #17120f; --fog: #2f2620; }
+.starfall { --paper: #fbf8f4; --ink: #29232c; --muted: #625969; --accent: #885235; --glow: #fde3bf; --fog: #ecdfe0; }
+.night .starfall { --paper: #211d25; --ink: #f2edf1; --muted: #b8afc0; --accent: #f4b18d; --glow: #1b1424; --fog: #392c45; }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
-body { margin: 0; overflow-x: clip; color: var(--ink); font: 17px/1.65 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--paper) var(--tile) 0 0 / 600px; -webkit-font-smoothing: antialiased; }
+html { scroll-behavior: smooth; overflow-x: clip; }
+body { margin: 0; overflow-x: clip; color: var(--ink); font: 17px/1.65 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--paper); -webkit-font-smoothing: antialiased; }
 a { color: inherit; }
 button { font: inherit; color: inherit; }
 code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.88em; background: var(--card); border: 1px solid var(--line); padding: 1px 6px; border-radius: 4px; }
 
-/* ---- hero: the living ink painting ---- */
-.hero { position: relative; height: 88vh; min-height: 600px; max-height: 960px; overflow: hidden; }
-#ink, .hero-fallback { position: absolute; inset: 0; width: 100%; height: 100%; -webkit-mask-image: linear-gradient(#000 78%, transparent); mask-image: linear-gradient(#000 78%, transparent); }
-/* Crop mostly from the lake, so the painted sun or moon stays between the top buttons and the headline. */
-.hero-fallback { object-fit: cover; object-position: 50% 12%; display: none; }
-.no-gl .hero-fallback.day { display: block; }
-.no-gl.night .hero-fallback.day { display: none; }
-.no-gl.night .hero-fallback.night { display: block; }
+/* ---- the scenery behind the page ---- */
+#scenery { position: fixed; inset: 0 0 auto; height: 100vh; height: 100lvh; overflow: hidden; z-index: 0; pointer-events: none; }
+main { position: relative; z-index: 1; transition: opacity 0.45s; }
+/* A painting's box begins above the window by its misty edge (--join, set by stage.ts) and slides down; what is in it stands still. */
+.scene-layer { position: absolute; left: 0; right: 0; top: 0; height: calc(100% + var(--join)); will-change: transform; -webkit-mask-image: var(--mist), linear-gradient(#000, #000); mask-image: var(--mist), linear-gradient(#000, #000); -webkit-mask-size: 100% var(--join), 100% calc(100% - var(--join) + 1px); mask-size: 100% var(--join), 100% calc(100% - var(--join) + 1px); -webkit-mask-position: top, bottom; mask-position: top, bottom; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
+.scene-bank { position: absolute; left: 0; right: 0; top: 0; height: var(--join); will-change: transform; background: var(--clouds) 0 0 / 100% 100% var(--fog); background-blend-mode: soft-light; -webkit-mask: var(--bank) 0 0 / 100% 100%; mask: var(--bank) 0 0 / 100% 100%; }
+.scene-layer.whole { -webkit-mask-image: none; mask-image: none; }
+.scene-inner { position: absolute; left: 0; right: 0; top: 0; height: 100vh; height: 100lvh; overflow: hidden; will-change: transform; }
+.scene-still, .scene-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.scene-still { background-size: cover; }
+.scene-canvas { opacity: 0; transition: opacity 0.8s; }
+.scene-canvas.on { opacity: 1; }
+/* Looking at it alone: the page steps aside. */
+.looking main { opacity: 0; pointer-events: none; }
+.looking { cursor: pointer; overflow: hidden; }
+.look-hint { position: fixed; z-index: 2; left: 50%; bottom: 26px; transform: translateX(-50%); margin: 0; padding: 5px 16px; border-radius: 999px; background: rgba(20, 18, 16, 0.55); color: #fff; font-size: 14px; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity 0.6s; }
+.looking .look-hint.on { opacity: 1; }
+
+/* What the page says lies on sheets, with the painting around and between them. */
+.sheet { position: relative; width: min(1080px, calc(100% - 32px)); margin: 0 auto; background: color-mix(in srgb, var(--paper) 97%, transparent); border-radius: 12px; box-shadow: 0 0 0 1px var(--line), 0 24px 50px -30px rgba(16, 12, 20, 0.6); }
+.sheet + .sheet { margin-top: 12vh; }
+.part { padding-bottom: 42vh; overflow-x: clip; }
+/* A part opens on its painting; its heading comes once it stands in its place there (site.js). */
+.opening { position: relative; height: 100vh; height: 100svh; min-height: 560px; scroll-margin-top: 0; }
+.opening-text { opacity: 0; transition: opacity 0.7s; position: absolute; left: 50%; top: 20%; transform: translateX(-50%); width: min(860px, calc(100% - 40px)); text-align: center; }
+.opening-text.on { opacity: 1; }
+.pond .opening-text { --veil: 92%; }
+.starfall .opening-text, .hero-text { --veil: 84%; }
+.night .opening-text { --veil: 62%; }
+.night .hero-text { --veil: 82%; }
+.opening-text::before { content: ""; position: absolute; inset: -90px -110px; z-index: -1; background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) var(--veil, 70%), transparent) 20%, color-mix(in srgb, var(--glow) 0%, transparent)); }
+.opening h2 { font-size: clamp(36px, 5.2vw, 70px); line-height: 1.06; margin: 0; }
+.opening .kicker { font-size: 20px; color: color-mix(in srgb, var(--accent) 70%, var(--ink)); }
+.scene-label { position: absolute; left: 50%; bottom: 30px; transform: translateX(-50%); display: flex; align-items: stretch; white-space: nowrap; background: color-mix(in srgb, var(--paper) 94%, transparent); border-radius: 999px; box-shadow: 0 0 0 1px var(--line), 0 8px 22px -14px rgba(16, 12, 20, 0.7); font-size: 14px; }
+.scene-name { padding: 8px 14px 8px 20px; font: 500 16px/1.4 var(--serif); }
+.scene-name i { font-size: 15.5px; color: var(--ink-soft); margin-left: 8px; }
+.scene-label button { display: flex; align-items: center; gap: 7px; border: 0; border-left: 1px solid var(--line); background: none; padding: 8px 15px; cursor: pointer; }
+.scene-label button:last-child { padding-right: 20px; border-radius: 0 999px 999px 0; }
+.scene-label button:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.scene-label svg { width: 17px; height: 17px; fill: currentColor; }
+
+/* ---- hero ---- */
+.hero { position: relative; height: 100vh; height: 100svh; min-height: 640px; }
 .nav { position: absolute; top: 0; left: 0; right: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; padding: 18px max(24px, calc(50vw - 620px)); }
 .logo { display: flex; align-items: center; gap: 11px; font: 500 22px var(--serif); text-decoration: none; }
 .logo img { width: 34px; height: 34px; border-radius: 9px; }
@@ -45,14 +70,17 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
 .pill { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); background: var(--paper); border-radius: 999px; padding: 6px 15px; font-size: 14px; text-decoration: none; cursor: pointer; }
 .pill svg { width: 15px; height: 15px; fill: currentColor; }
 
-.hero-text { position: absolute; z-index: 2; left: 50%; top: max(14vh, 120px); transform: translateX(-50%); width: min(900px, calc(100% - 48px)); text-align: center; }
-.hero-text::before { content: ""; position: absolute; inset: -50px -110px -40px; z-index: -1; background: radial-gradient(closest-side, color-mix(in srgb, var(--paper) 80%, transparent), transparent); pointer-events: none; }
-.eyebrow { font: italic 17px var(--serif); color: var(--muted); margin: 0 0 14px; }
+.hero-text { position: absolute; z-index: 2; left: 50%; top: max(11vh, 100px); transform: translateX(-50%); width: min(900px, calc(100% - 48px)); text-align: center; }
+/* Under the moon. */
+.night .hero-text { top: max(18.5vh, 130px); }
+.hero-text::before { content: ""; position: absolute; inset: -50px -110px -40px; z-index: -1; background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) var(--veil, 72%), transparent) 20%, color-mix(in srgb, var(--glow) 0%, transparent)); pointer-events: none; }
+.eyebrow { font: italic 17px var(--serif); color: var(--ink-soft); margin: 0 0 14px; }
+h1, h2, .lede { text-wrap: balance; }
 h1 { font: 400 clamp(34px, 4.6vw, 62px)/1.08 var(--serif); letter-spacing: -0.02em; margin: 0; }
 h1 span { color: var(--ink-soft); font-style: italic; }
 .lede { color: var(--ink-soft); margin: 20px auto 26px; max-width: 560px; }
 .ctas { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
-.btn { text-decoration: none; border: 1px solid var(--ink); padding: 10px 20px; border-radius: 3px; font-size: 15px; background: var(--paper); }
+.btn { text-decoration: none; border: 1px solid var(--ink); padding: 10px 20px; border-radius: 9px; font-size: 15px; background: var(--paper); }
 .btn.ink { background: var(--ink); color: var(--paper); }
 /* The app icon pressed like a seal into the painting; hover sends the cranes. The frame is a
    thin, see-through impression in muted vermilion with a broken edge (#seal-edge), not a border, and the icon
@@ -64,44 +92,43 @@ h1 span { color: var(--ink-soft); font-style: italic; }
 .night .seal { --seal-ink: rgba(128, 56, 46, 0.9); }
 .night .seal img { filter: saturate(0.6) brightness(0.76) contrast(0.92); opacity: 0.86; }
 
-.kicker { font: italic 17px var(--serif); color: var(--vermilion); margin: 0 0 8px; }
+.kicker { font: italic 17px var(--serif); color: var(--accent); margin: 0 0 8px; }
 h2 { font: 400 clamp(30px, 4vw, 46px)/1.1 var(--serif); margin: 0 0 16px; letter-spacing: -0.01em; }
 .sub { color: var(--muted); max-width: 640px; }
 
 /* ---- the demo, mounted like a scroll ---- */
-.watch { max-width: 1260px; margin: 0 auto; padding: 4px 28px 70px; text-align: center; scroll-margin-top: 10px; }
+.watch { max-width: none; margin-top: 6vh; width: min(1240px, calc(100% - 60px)); padding: 26px 20px 20px; border-radius: 4px; text-align: center; scroll-margin-top: 24px; --demo-height: 700px; }
 .beats { list-style: none; display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; padding: 0; margin: 0; counter-reset: b; }
 .beats li { counter-increment: b; }
 .beats button { font-size: 13px; color: var(--muted); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 5px 13px; cursor: pointer; transition: color 0.3s, border-color 0.3s; }
 .beats button::before { content: counter(b) " "; opacity: 0.55; }
 .beats li.past button { color: var(--ink-soft); }
-.beats li.on button { color: var(--vermilion); border-color: var(--vermilion); }
+.beats li.on button { color: var(--accent); border-color: var(--accent); }
 .caption { color: var(--ink-soft); margin: 12px 0 18px; min-height: 1.6em; font: italic 18px var(--serif); }
-.scroll-frame { position: relative; padding: 20px; background: var(--paper-deep); border-radius: 4px; box-shadow: 0 26px 50px -34px rgba(0, 0, 0, 0.55); --demo-height: 700px; }
 /* The real app plays in a frame, loaded as the visitor comes near (demo/takode-demo.js). */
 .demo-host { position: relative; height: var(--demo-height); border-radius: 3px; overflow: hidden; background: var(--card); }
 .demo-host::before { content: "Opening Takode…"; position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font: italic 16px var(--serif); }
 .demo-host.loaded::before { content: none; }
 .demo-app { position: relative; display: block; width: 100%; height: 100%; border: 0; opacity: 0; transition: opacity 0.5s; }
 .demo-host.loaded .demo-app { opacity: 1; }
-.scroll-frame::before, .scroll-frame::after { content: ""; position: absolute; left: -10px; right: -10px; height: 12px; border-radius: 6px; background: linear-gradient(#5a3b23, #2e1e12); }
-.scroll-frame::before { top: -6px; }
-.scroll-frame::after { bottom: -6px; }
-/* Pressed on the paper below the scroll, clear of the app's own buttons. */
+.watch::before, .watch::after { content: ""; position: absolute; left: -10px; right: -10px; height: 12px; border-radius: 6px; background: linear-gradient(#5a3b23, #2e1e12); }
+.watch::before { top: -6px; }
+.watch::after { bottom: -6px; }
+/* Pressed on the painting below the scroll, clear of the app's own buttons. */
 .stamp { position: absolute; right: -4px; bottom: -132px; opacity: 0; transform: scale(1.8) rotate(-12deg); pointer-events: none; }
 .stamp.on { animation: stamp 0.5s cubic-bezier(0.3, 1.4, 0.5, 1) forwards; }
 
 /* ---- differentiators ---- */
-.why { max-width: 1160px; margin: 0 auto; padding: 70px 28px 50px; text-align: center; }
+.why { padding: 60px 56px 58px; text-align: center; }
 .why .sub { margin: 0 auto 44px; }
 .grid6 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px 50px; text-align: left; }
 .grid6 article { border-top: 1px solid var(--line); padding-top: 12px; }
-.num { font: italic 30px var(--serif); color: var(--vermilion); }
+.num { font: italic 30px var(--serif); color: var(--accent); }
 .grid6 h3 { font: 500 22px/1.25 var(--serif); margin: 4px 0 8px; }
 .grid6 p { color: var(--ink-soft); margin: 0; font-size: 15.5px; }
 
 /* ---- the leader and its team ---- */
-.team { max-width: 1240px; margin: 0 auto; padding: 80px 28px; display: grid; grid-template-columns: 5fr 7fr; gap: 50px; align-items: center; }
+.team { padding: 52px 52px; display: grid; grid-template-columns: 4fr 7fr; gap: 46px; align-items: center; }
 .team-text p:not(.kicker) { color: var(--ink-soft); }
 .team-art { position: relative; height: 470px; }
 .strokes { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
@@ -122,16 +149,16 @@ h2 { font: 400 clamp(30px, 4vw, 46px)/1.1 var(--serif); margin: 0 0 16px; letter
 .slip:nth-child(5) { transition-delay: 1.2s; }
 .drawn .slip { opacity: 1; transform: none; }
 .drawn .slip.wait { opacity: 0.72; border-style: dashed; }
-.slip b { font: 500 13px ui-monospace, Menlo, monospace; color: var(--vermilion); margin-right: 6px; }
+.slip b { font: 500 13px ui-monospace, Menlo, monospace; color: var(--accent); margin-right: 6px; }
 .slip span { display: block; font: 12.5px ui-monospace, Menlo, monospace; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .slip span.flash { animation: inkin 0.7s ease; }
 
 /* ---- feature rows ---- */
-.feature { max-width: 1160px; margin: 0 auto; padding: 60px 28px; display: grid; grid-template-columns: 5fr 7fr; gap: 54px; align-items: center; }
+.feature { padding: 50px 52px; display: grid; grid-template-columns: 5fr 7fr; gap: 50px; align-items: center; }
 .feature.flip .text { order: 2; }
 .feature .text p:not(.kicker) { color: var(--ink-soft); }
 .shot { margin: 0; padding: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 24px 46px -32px rgba(0, 0, 0, 0.55); }
-.shot img { display: block; width: 100%; border-radius: 2px; }
+.shot img { display: block; width: 100%; height: auto; border-radius: 2px; }
 .shot a { display: block; cursor: zoom-in; }
 .shot.narrow { max-width: 490px; justify-self: center; }
 /* Each screenshot comes in the app's light and dark theme, following the page's day and night. */
@@ -141,58 +168,78 @@ h2 { font: 400 clamp(30px, 4vw, 46px)/1.1 var(--serif); margin: 0 0 16px; letter
 .night-only, .night .day-only { display: none !important; }
 .night .night-only { display: block !important; }
 
-.lq-sec { max-width: 1160px; margin: 0 auto; padding: 60px 28px; text-align: center; }
+.lq-sec { padding: 54px 52px; text-align: center; }
 .lq-sec .sub { margin: 0 auto 32px; }
-#lq { text-align: left; --lq-surface: var(--card); --lq-line: var(--line); --lq-blue: #2f6f9f; --lq-green: #2f8a57; --lq-red: var(--vermilion); }
+#lq { text-align: left; --lq-surface: var(--card); --lq-line: var(--line); --lq-blue: #2f6f9f; --lq-green: #2f8a57; --lq-red: var(--accent); }
 .night #lq { --lq-blue: #63b3ed; --lq-green: #48bb78; }
 
-.machines { max-width: 1160px; margin: 0 auto; padding: 60px 28px; text-align: center; }
+.machines { padding: 48px 52px; text-align: center; }
 .machines .sub { margin: 26px auto 0; }
 .mgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; max-width: 760px; margin: 28px auto 0; }
 .node { border: 1px solid var(--line); border-radius: 3px; padding: 14px; background: var(--card); display: flex; flex-direction: column; gap: 2px; }
 .node b { font: 500 19px var(--serif); }
 .node span { color: var(--muted); font-size: 13.5px; }
-.node.hub { grid-column: 1 / -1; justify-self: center; width: 320px; border-color: var(--vermilion); }
+.node.hub { grid-column: 1 / -1; justify-self: center; width: 320px; border-color: var(--accent); }
 
-.start { text-align: center; padding: 60px 28px 34px; overflow: hidden; }
+.start { text-align: center; padding: 56px 40px 44px; }
 .start .sub { margin: 0 auto; }
 .code { position: relative; display: inline-block; max-width: 100%; text-align: left; margin: 22px 0 12px; }
 .code pre { margin: 0; font: 14px/1.85 ui-monospace, Menlo, monospace; background: var(--card); border: 1px solid var(--line); padding: 18px 90px 18px 24px; border-radius: 3px; overflow-x: auto; }
+.code pre span { display: block; }
+.code pre i { font-style: normal; white-space: nowrap; }
 .code button { position: absolute; top: 10px; right: 10px; font-size: 12px; color: var(--muted); background: var(--paper); border: 1px solid var(--line); border-radius: 3px; padding: 3px 10px; cursor: pointer; }
-.water { position: relative; height: 80px; margin-top: 26px; border-bottom: 1px solid var(--line); }
-.boat { position: absolute; bottom: -2px; left: 0; width: 200px; animation: sail 48s steps(480) infinite; }
-.night .boat { filter: invert(0.85); }
-.foot { color: var(--muted); font: italic 15px var(--serif); display: flex; gap: 12px; align-items: center; justify-content: center; margin: 26px 0 0; }
+/* The page ends as it began, on the painting alone. */
+.rest { position: relative; height: 118vh; display: flex; align-items: flex-end; justify-content: center; }
+.starfall { padding-bottom: 0; }
+.foot { color: var(--ink); font: italic 15px var(--serif); display: flex; gap: 12px; align-items: center; margin: 0 0 30px; padding: 6px 20px 6px 7px; border-radius: 999px; background: color-mix(in srgb, var(--paper) 94%, transparent); box-shadow: 0 0 0 1px var(--line); }
 .foot img { width: 44px; border-radius: 50%; }
 
-@keyframes inkin { from { opacity: 0; filter: blur(3px); } }
+@keyframes inkin { from { opacity: 0.25; } }
 @keyframes stamp { to { opacity: 0.94; transform: scale(1) rotate(-6deg); } }
-@keyframes sail { from { transform: translateX(-220px); } to { transform: translateX(100vw); } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
+@media (max-width: 1240px) { .scene-name i { display: none; } }
 @media (max-width: 820px) {
-  .hero { height: 86vh; min-height: 560px; }
-  h1 br, .why h2 br { display: none; }
+  .hero { min-height: 560px; }
+  h1 br, .why h2 br, .opening h2 br { display: none; }
   .hero-text { top: 84px; }
   .pill .lbl { display: none; }
   .pill { padding: 8px 10px; }
-  /* Phones see the lake here, so the seal sits in the corner like a painter's chop, never over water. */
-  .seal { width: 40px; height: 40px; right: 14px; bottom: 12px; }
-  .watch { padding: 0 12px 50px; }
-  .beats { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; margin: 0 -12px; padding: 2px 12px; }
+  .seal { display: none; }
+  .sheet { width: calc(100% - 24px); }
+  .part { padding-bottom: 46vh; }
+  .starfall { padding-bottom: 0; }
+  .hero-text { --veil: 96%; }
+  .eyebrow { font-size: 14.5px; white-space: nowrap; text-shadow: 0 0 5px var(--glow), 0 0 9px var(--glow), 0 0 14px var(--glow); }
+  /* The moon hangs between this line and the headline. */
+  .night .hero-text { top: 84px; }
+  .night .hero-text::before { top: 30px; }
+  .night .eyebrow { margin-bottom: 74px; }
+  .hero-text::before { inset: -90px -170px -80px; }
+  .opening-text { top: 16%; }
+  .pond .opening-text { top: 27%; }
+  .starfall .opening-text { top: 9%; }
+  .opening-text::before { inset: -60px -50px; }
+  .opening .kicker { font-size: 18px; }
+  .watch { padding: 16px 8px 8px; --demo-height: 640px; }
+  .beats { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; margin: 0 -8px; padding: 2px 12px; }
   .beats::-webkit-scrollbar { display: none; }
   .beats button { white-space: nowrap; }
-  .caption { font-size: 16px; margin: 10px 0 14px; }
-  .scroll-frame { padding: 8px; --demo-height: 640px; }
-  .stamp { right: 14px; bottom: -78px; }
+  .caption { font-size: 16px; margin: 10px 8px 14px; }
+  .stamp { right: 14px; bottom: -90px; }
+  .why, .lq-sec, .machines, .start { padding: 38px 20px 34px; }
   .grid6 { grid-template-columns: 1fr; gap: 26px; }
-  .team { grid-template-columns: 1fr; padding: 60px 20px 40px; gap: 24px; }
+  .team { grid-template-columns: 1fr; padding: 32px 20px 30px; gap: 24px; }
   .team-art { height: 560px; }
   .leader { top: 0; left: 50%; transform: translateX(-50%); }
   .leader img { width: 108px; height: 108px; }
   .slips { left: 30px; right: 0; top: 160px; width: auto; justify-content: flex-start; gap: 10px; }
-  .feature { grid-template-columns: 1fr; gap: 22px; padding: 44px 20px; }
+  .feature { grid-template-columns: 1fr; gap: 22px; padding: 32px 20px 20px; }
   .feature.flip .text { order: 0; }
+  .code pre { padding: 16px 16px 48px; font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  /* A command that takes two lines hangs together. */
+  .code pre span { padding-left: 1.6em; text-indent: -1.6em; }
+  .code button { top: auto; bottom: 10px; }
   .mgrid { grid-template-columns: 1fr; }
   .node.hub { width: auto; }
 }

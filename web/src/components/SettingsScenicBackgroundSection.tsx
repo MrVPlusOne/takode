@@ -1,5 +1,5 @@
 import type { ScenicBackground } from "../../shared/scenic-background.js";
-import { scenicAsset } from "../scenic/ScenicBackdrop.js";
+import { scenicAsset } from "../scenic/scenic-pictures.js";
 import { SCENIC_STYLES } from "../scenic/scenic-styles.js";
 import { useStore } from "../store.js";
 

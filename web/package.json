@@ -37,6 +37,7 @@
     "dev:vite": "./node_modules/.bin/vite",
     "build": "./node_modules/.bin/vite build",
     "build:site-demo": "./node_modules/.bin/vite build -c vite.site-demo.config.ts",
+    "build:site-scenes": "./node_modules/.bin/vite build -c vite.site-scenes.config.ts",
     "start": "NODE_ENV=production bun --no-install server/production-entry.ts",
     "serve": "bun --no-install serve.ts",
     "prepublishOnly": "bun --no-install run build",

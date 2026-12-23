@@ -1,7 +1,7 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.4.7/schema.json",
   "files": {
-    "includes": ["**", "!**/site/demo/ink-alive.js", "!**/site/demo/app"]
+    "includes": ["**", "!**/site/demo/scenes", "!**/site/demo/app"]
   },
   "formatter": {
     "enabled": true,

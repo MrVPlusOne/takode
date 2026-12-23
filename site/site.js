@@ -1,56 +1,81 @@
-// Ink & Paper landing page: the living painting, day/night, the team diagram and the demo.
+// The landing page: the scenery behind it, day and night, the team diagram and the demo.
 
-const canvas = document.getElementById("ink");
-// The living painting is for desktops with power to spare. Phones, reduced motion, data saver
-// and low-end machines get the still painting instead; ?still and ?live force either one.
-const lowPower =
-  (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4 || !!navigator.connection?.saveData;
-const still = location.search.includes("live")
-  ? false
-  : location.search.includes("still") ||
+// Phones and small machines get fewer pixels and frames; with reduced motion, or a visitor saving
+// data, the paintings stand still. ?still and ?live force either one.
+const phone = matchMedia("(max-width: 820px), (pointer: coarse)").matches;
+const lowPower = (navigator.hardwareConcurrency || 8) <= 2 || (navigator.deviceMemory || 8) <= 2;
+const still =
+  !location.search.includes("live") &&
+  (location.search.includes("still") ||
     matchMedia("(prefers-reduced-motion: reduce)").matches ||
-    matchMedia("(max-width: 820px), (pointer: coarse)").matches ||
-    lowPower;
-let dark = false;
-let stopInk = null;
+    !!navigator.connection?.saveData ||
+    lowPower);
+let dark = location.search.includes("night");
+const parts = [...document.querySelectorAll("[data-scene]")];
+const scenery = document.getElementById("scenery");
+const stage = TakodeScenes.mount(
+  scenery,
+  parts,
+  { living: !still, maxPixels: phone ? 1_400_000 : 4_500_000, fps: phone ? 24 : 30 },
+  dark,
+);
 
-function startInk() {
-  stopInk?.();
-  stopInk = null;
-  if (still) return document.body.classList.add("no-gl");
-  stopInk = TakodeInk.start(canvas, { dark, motion: true, onFail: () => document.body.classList.add("no-gl") });
-  if (!stopInk) document.body.classList.add("no-gl");
+// A part's heading appears once it stands near its place in the painting, where there is room for words.
+const openings = [...document.querySelectorAll(".opening")];
+function showHeadings() {
+  for (const opening of openings) {
+    const away = opening.getBoundingClientRect().top / innerHeight;
+    opening.firstElementChild.classList.toggle("on", away < (phone ? 0.05 : 0.14));
+  }
 }
+addEventListener("scroll", showHeadings, { passive: true });
+addEventListener("resize", showHeadings);
+showHeadings();
 
-// The scene pauses once most of the hero is scrolled away, so scrolling the rest of the page
-// never competes with it for the GPU; it keeps its state and resumes where it left off.
-new IntersectionObserver(
-  ([entry]) => {
-    window.TAKODE_INK_PAUSED = entry.intersectionRatio <= 0.4;
-  },
-  { threshold: [0, 0.4, 1] },
-).observe(document.querySelector(".hero"));
-startInk();
-
-const nightBtn = document.getElementById("night");
-const demoEl = document.getElementById("demo");
-nightBtn.onclick = () => {
-  dark = !dark;
+const nightButtons = document.querySelectorAll("[data-night]");
+function showTime() {
   document.body.classList.toggle("night", dark);
-  nightBtn.querySelector(".ic").textContent = dark ? "☀" : "☾";
-  nightBtn.querySelector(".lbl").textContent = dark ? "Day" : "Night";
-  nightBtn.title = dark ? "Switch to day" : "Switch to night";
-  demo.setTheme(dark);
+  for (const button of nightButtons) {
+    button.querySelector(".ic").textContent = dark ? "☀" : "☾";
+    button.querySelector(".lbl").textContent = dark ? "Day" : "Night";
+    button.title = dark ? "Switch to day" : "Switch to night";
+  }
   document.querySelector('link[rel="icon"]').href = `./assets/img/favicon${dark ? "-night" : ""}.png`;
   drawStamp();
-  startInk();
-};
+}
+for (const button of nightButtons)
+  button.onclick = () => {
+    dark = !dark;
+    showTime();
+    stage.setDark(dark);
+    demo.setTheme(dark);
+  };
 
-// Cranes cross the sky when you hover or tap the seal, as they do in the app.
-const seal = document.querySelector(".seal");
-const cranes = () => window.dispatchEvent(new CustomEvent(TakodeInk.MOMENT_EVENT, { detail: "cranes" }));
-seal.addEventListener("mouseenter", cranes);
-seal.addEventListener("click", cranes);
+// Looking at the scenery alone, as in the app: the page steps aside, and any click, key or scroll
+// brings it back.
+const hint = document.getElementById("look-hint");
+function look(part) {
+  document.body.classList.toggle("looking", !!part);
+  hint.classList.remove("on");
+  stage.lookAt(part);
+  TakodeScenes.setLooking(!!part);
+  if (!part) return;
+  setTimeout(() => hint.classList.add("on"), 900);
+  setTimeout(() => hint.classList.remove("on"), 5000);
+  const back = new AbortController();
+  const leave = (event) => {
+    event.preventDefault();
+    back.abort();
+    look(null);
+  };
+  // After the click that opened it.
+  setTimeout(() => {
+    for (const type of ["click", "keydown", "wheel", "touchmove"])
+      addEventListener(type, leave, { signal: back.signal, capture: true, passive: false });
+  });
+}
+for (const button of document.querySelectorAll("[data-look], .seal"))
+  button.addEventListener("click", () => look(button.closest("[data-scene]")));
 
 // ---- team diagram ----
 const lines = [
@@ -133,12 +158,12 @@ drawStrokes();
 // ---- demo ----
 const stamp = document.getElementById("stamp");
 function drawStamp() {
-  stamp.innerHTML = TakodeInk.sealSvg(["圆", "满"], 58, 104, dark);
+  stamp.innerHTML = TakodeScenes.sealSvg(["圆", "满"], 58, 104, dark);
 }
-drawStamp();
+showTime();
 // Press the app's 圆满 ("perfectly done") seal when the day's work is done.
 const demo = TakodeDemoFrame.mount({
-  host: demoEl,
+  host: document.getElementById("demo"),
   chips: document.getElementById("beats"),
   caption: document.getElementById("caption"),
   dark,

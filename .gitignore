@@ -26,5 +26,6 @@ e2e_tests/screenshots/
 .codex/session-auth.json
 .companion/session-auth.json
 *.vsix
-# The landing page demo, built from web/src/site-demo (bun run build:site-demo).
+# The landing page's demo and scenery (bun run build:site-demo, build:site-scenes).
 site/demo/app/
+site/demo/scenes/

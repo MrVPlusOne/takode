@@ -14,6 +14,7 @@ import type { SceneRecipe } from "./living/living-scene.js";
 import { RAIN_WINDOW } from "./living/rain-window.js";
 import { STARFALL } from "./living/starfall.js";
 import { noteSceneOnScreen, useLookingAtScene } from "./scene-look.js";
+import { scenicPainting } from "./scenic-pictures.js";
 import {
   SCENIC_REVEAL_EVENT,
   type ScenicStyle,
@@ -22,21 +23,6 @@ import {
   windowIsTall,
 } from "./scenic-styles.js";
 
-/** A bundled scenic image by name. The version in the name lets browsers keep it for good. */
-export function scenicAsset(name: string): string {
-  return `/scenic/${name}.v${ASSET_VERSIONS[name] ?? 1}.webp`;
-}
-
-/** Files repainted since they first shipped; a new version makes browsers fetch the new image. */
-const ASSET_VERSIONS: Record<string, number> = {
-  "ink-day-thumb": 4,
-  "ink-night-thumb": 3,
-  "starfall-day": 2,
-  "starfall-night": 2,
-  "starfall-day-portrait": 2,
-  "starfall-night-portrait": 2,
-};
-
 /** Each style's scene. */
 const LIVING_SCENES: Record<ScenicStyle, SceneRecipe> = {
   ink: INK_LANDSCAPE,
@@ -44,12 +30,6 @@ const LIVING_SCENES: Record<ScenicStyle, SceneRecipe> = {
   pond: JADE_POND,
   starfall: STARFALL,
 };
-
-/** The painting for a style, day or night, wide or tall. */
-export function scenicPainting(style: ScenicStyle, dark: boolean, tall: boolean): string {
-  if (style === "ink") return scenicAsset(`ink-${tall ? "tall" : "wide"}-${dark ? "night" : "day"}`);
-  return scenicAsset(`${style}-${dark ? "night" : "day"}${tall ? "-portrait" : ""}`);
-}
 
 /** Lays the active painting, faded, under the sessions panel and the side column. */
 export function ScenicPanels() {

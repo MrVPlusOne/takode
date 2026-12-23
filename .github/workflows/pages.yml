@@ -1,7 +1,8 @@
 name: Landing page
 
-# Publishes site/ to GitHub Pages. The page's demo is the Takode app itself, built from the same
-# commit (web/src/site-demo), so a change to the app redeploys the page too.
+# Publishes site/ to GitHub Pages. The page's demo is the Takode app itself, and the scenery behind it
+# the app's scenic themes, both built from the same commit (web/src/site-demo, web/src/site-scenes), so
+# a change to the app redeploys the page too.
 on:
   push:
     branches: [main]
@@ -38,6 +39,10 @@ jobs:
       - name: Build the demo app
         working-directory: web
         run: bun --no-install run build:site-demo
+
+      - name: Build the scenery
+        working-directory: web
+        run: bun --no-install run build:site-scenes
 
       - uses: actions/configure-pages@v5
 
