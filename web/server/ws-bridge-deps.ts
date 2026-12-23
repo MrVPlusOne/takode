@@ -148,7 +148,6 @@ import {
   beginCodexRollback as beginCodexRollbackController,
   buildPersistedSessionPayload as buildPersistedSessionPayloadController,
   clearActionAttentionIfNoPermissions as clearActionAttentionIfNoPermissionsController,
-  clearAttention as clearAttentionController,
   clearAttentionAndMarkRead as clearAttentionAndMarkReadController,
   deriveBackendState as deriveBackendStateController,
   finalizeCodexRollback as finalizeCodexRollbackController,
@@ -690,9 +689,6 @@ export function getSessionRegistryDeps(host: any) {
       deriveSessionStatusController(targetSession as Session, {
         backendConnected: (concreteSession: unknown) => backendConnectedController(concreteSession as Session),
       }),
-    clearAttention: (targetSession: unknown) => clearAttentionController(targetSession as Session, notificationDeps),
-    setAttentionReview: (targetSession: unknown) =>
-      setAttentionController(targetSession as Session, "review", notificationDeps),
     broadcastLeaderGroupIdle: (targetSession: unknown, payload: Record<string, unknown>) =>
       host.broadcastToBrowsers(targetSession as Session, payload as BrowserIncomingMessage),
     recordServerEvent: (
@@ -705,8 +701,6 @@ export function getSessionRegistryDeps(host: any) {
     delayMs: WS_BRIDGE_LEADER_GROUP_IDLE_NOTIFY_DELAY_MS,
     isHerdedWorkerSession: notificationDeps.isHerdedWorkerSession,
     scheduleNotification: notificationDeps.scheduleNotification,
-    scheduleCompletedNotification: (sessionId: string, detail: string) =>
-      host.pushoverNotifier?.scheduleNotification(sessionId, "completed", detail),
     onSessionNamedByQuest: host.onSessionNamedByQuest
       ? (sessionId: string, title: string) => host.onSessionNamedByQuest?.(sessionId, title)
       : undefined,

@@ -9,7 +9,8 @@ import { ALL_THREADS_KEY, MAIN_THREAD_KEY, normalizeThreadKey } from "./thread-p
  * counts, from one function so the number and the rows always agree. A leader's items are in its
  * threads (a question asked in a quest's thread, else in the thread it was asked in; Main's in the
  * leader log), a question another session (a leader's worker) asks about one of a leader's quests in
- * that quest, and everything else of a session that is no leader's in one row for that session.
+ * that quest, and everything else of a session that is no leader's in one row for that session. A
+ * leader has such a row too when it is listed itself (`leaderMark`), not a thread of its.
  */
 
 /** The leaders whose threads the list shows, with the quest threads in their status rows. */
@@ -29,7 +30,7 @@ export interface AttentionThreadRef {
   sessionId: string;
   /** The row's thread: `ALL_THREADS_KEY` for a leader's Main (its leader log). */
   threadKey: string;
-  /** False for a session that is no leader's: one row for everything of that session. */
+  /** False for a session as a whole: one that is no leader's, or a leader listed itself (`leaderMark`). */
   leader: boolean;
 }
 
@@ -70,7 +71,7 @@ export function threadRowKey(leaderId: string, threadKey: string): string {
   return `${leaderId}:${threadKey === MAIN_THREAD_KEY ? ALL_THREADS_KEY : threadKey}`;
 }
 
-/** The row of a session that is no leader's. */
+/** The row of a session as a whole. */
 export function sessionRowKey(sessionId: string): string {
   return `session:${sessionId}`;
 }
@@ -90,8 +91,8 @@ export function attentionThreadOf(item: NextAttentionItem, owners: AttentionThre
     const questKey = quest ? normalizeThreadKey(quest) : null;
     const owner = questKey ? owners.leaders.find((leader) => leader.ownThreads.has(questKey)) : undefined;
     if (owner && questKey) return leaderThread(owner.leaderId, questKey);
-  } else if (isLeader) {
-    return leaderThread(item.sessionId, normalizeThreadKey(item.threadKey ?? MAIN_THREAD_KEY));
+  } else if (isLeader && item.threadKey) {
+    return leaderThread(item.sessionId, normalizeThreadKey(item.threadKey));
   }
   return { key: sessionRowKey(item.sessionId), sessionId: item.sessionId, threadKey: MAIN_THREAD_KEY, leader: false };
 }

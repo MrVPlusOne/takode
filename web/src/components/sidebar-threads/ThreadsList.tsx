@@ -18,7 +18,12 @@ import { useLongPress } from "../../hooks/useLongPress.js";
 import { useStore } from "../../store.js";
 import { attentionItemMenuItems, threadListRowMenuItems } from "../../utils/attention-item-menu.js";
 import { threadRowKey, waitingThreads, type WaitingThread } from "../../utils/attention-threads.js";
-import { attentionPlaceKey, isUrgentAttentionItem, type NextAttentionItem } from "../../utils/next-attention.js";
+import {
+  attentionPlaceKey,
+  isUrgentAttentionItem,
+  LEADER_MARK_TEXT,
+  type NextAttentionItem,
+} from "../../utils/next-attention.js";
 import { timeAgo } from "../../utils/quest-helpers.js";
 import type { RecentSessionNode } from "../../utils/recent-sessions.js";
 import { navigateToSession, navigateToSessionThread, threadRouteFromHash } from "../../utils/routing.js";
@@ -595,8 +600,8 @@ function itemMenuLabel(item: NextAttentionItem): string {
 
 /**
  * A row for a thread something waits in that the list has no row for: a leader's thread whose list
- * hasn't loaded yet (named as the attention list names it), or a session that is no leader's (named
- * as the session). Its counts are its items', as every row's are.
+ * hasn't loaded yet (named as the attention list names it), or a session as a whole (named as the
+ * session; a leader's says why it is listed). Its counts are its items', as every row's are.
  */
 export function waitingThreadRow(
   thread: WaitingThread,
@@ -629,7 +634,12 @@ export function waitingThreadRow(
       threadKey: MAIN_THREAD_KEY,
       questId: null,
       title: session.name || first.label,
-      label: session.sessionNum != null ? `Session #${session.sessionNum}` : "Session",
+      label:
+        first.kind === "unread" && first.leaderMark
+          ? LEADER_MARK_TEXT[first.leaderMark]
+          : session.sessionNum != null
+            ? `Session #${session.sessionNum}`
+            : "Session",
       session: true,
     };
   }

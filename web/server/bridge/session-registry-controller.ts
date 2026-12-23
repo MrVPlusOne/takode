@@ -64,7 +64,6 @@ import type {
 } from "../session-types.js";
 export {
   clearActionAttentionIfNoNotifications,
-  clearAttention,
   clearAttentionAndMarkRead,
   getNotificationStatusSnapshot,
   getUserVisibleSessionNotifications,
@@ -118,9 +117,6 @@ export interface SessionRegistryDeps {
   getSessionNum?: (sessionId: string) => number | undefined;
   getSessionName?: (sessionId: string) => string | undefined;
   deriveSessionStatus?: (session: SessionLike & { isGenerating: boolean }) => string | null;
-  /** Removes the leader-group idle mark when the group is busy again; reads nothing. */
-  clearAttention?: (session: SessionLike & { isGenerating: boolean }) => void;
-  setAttentionReview?: (session: SessionLike & { isGenerating: boolean }) => void;
   broadcastLeaderGroupIdle?: (
     session: SessionLike & { isGenerating: boolean },
     payload: Record<string, unknown>,
@@ -140,7 +136,6 @@ export interface SessionRegistryDeps {
     detail: string,
     options?: PhoneAlertOptions,
   ) => void;
-  scheduleCompletedNotification?: (sessionId: string, detail: string) => void;
   scheduleResultCompletedNotification?: (sessionId: string) => void;
   scheduleErrorNotification?: (sessionId: string, detail: string) => void;
   resolveQuestTitle?: (questId: string) => Promise<string | undefined>;
@@ -1323,7 +1318,6 @@ type IdleState = {
   timer: ReturnType<typeof setTimeout> | null;
   idleSince: number | null;
   notifiedWhileIdle: boolean;
-  leaderUnreadSetByGroupIdle: boolean;
 };
 
 export interface LeaderIdleStateLike {
@@ -1337,9 +1331,6 @@ type LeaderIdleDeps = {
   getSessionNum: NonNullable<SessionRegistryDeps["getSessionNum"]>;
   getSessionName: NonNullable<SessionRegistryDeps["getSessionName"]>;
   deriveSessionStatus: NonNullable<SessionRegistryDeps["deriveSessionStatus"]>;
-  clearAttention: NonNullable<SessionRegistryDeps["clearAttention"]>;
-  setAttentionReview: NonNullable<SessionRegistryDeps["setAttentionReview"]>;
-  scheduleCompletedNotification: NonNullable<SessionRegistryDeps["scheduleCompletedNotification"]>;
   broadcastLeaderGroupIdle: NonNullable<SessionRegistryDeps["broadcastLeaderGroupIdle"]>;
   recordServerEvent: NonNullable<SessionRegistryDeps["recordServerEvent"]>;
   delayMs: NonNullable<SessionRegistryDeps["delayMs"]>;
@@ -1715,6 +1706,11 @@ export function onSessionActivityStateChanged(
   }
 }
 
+/**
+ * Tells the leader's open browsers once its whole group has been idle for a while (a desktop popup).
+ * It marks nothing unread and rings no phone: an idle leader has nothing to read, and a mark here put
+ * a row in the user's To read that opened on an empty Home.
+ */
 export function updateLeaderGroupIdleState(
   state: LeaderIdleStateLike,
   leaderId: string,
@@ -1741,15 +1737,6 @@ export function updateLeaderGroupIdleState(
     clearLeaderGroupIdleTimer(idleState);
     idleState.idleSince = null;
     idleState.notifiedWhileIdle = false;
-    if (idleState.leaderUnreadSetByGroupIdle) {
-      const leaderSession = state.sessions.get(leaderId);
-      // Only the idle mark goes: marking the session read here would also hide the leader's
-      // unread results from browsers without reading them (Nov 10, q-3149's three results).
-      if (leaderSession?.attentionReason === "review" && leaderSession.manualUnread !== true) {
-        deps.clearAttention(leaderSession);
-      }
-      idleState.leaderUnreadSetByGroupIdle = false;
-    }
     return;
   }
   if (idleState.notifiedWhileIdle || idleState.timer) return;
@@ -1770,10 +1757,6 @@ export function updateLeaderGroupIdleState(
         : leaderNum !== undefined
           ? `#${leaderNum}`
           : name || leaderId.slice(0, 8);
-    const detail = `${leaderLabel} is idle and waiting for attention`;
-    const priorAttention = leaderSession.attentionReason;
-    deps.setAttentionReview(leaderSession);
-    deps.scheduleCompletedNotification(leaderId, detail);
     deps.broadcastLeaderGroupIdle(leaderSession, {
       type: "leader_group_idle",
       leader_session_id: leaderId,
@@ -1782,7 +1765,6 @@ export function updateLeaderGroupIdleState(
       idle_for_ms: idleForMs,
       timestamp: now,
     });
-    idleState.leaderUnreadSetByGroupIdle = priorAttention === null && leaderSession.attentionReason === "review";
     idleState.notifiedWhileIdle = true;
   }, deps.delayMs);
   deps.recordServerEvent(
@@ -1971,7 +1953,7 @@ function clearLeaderGroupIdleTimer(state: IdleState): void {
 function getOrCreateLeaderGroupIdleState(state: LeaderIdleStateLike, leaderId: string): IdleState {
   let current = state.leaderGroupIdleStates.get(leaderId);
   if (!current) {
-    current = { timer: null, idleSince: null, notifiedWhileIdle: false, leaderUnreadSetByGroupIdle: false };
+    current = { timer: null, idleSince: null, notifiedWhileIdle: false };
     state.leaderGroupIdleStates.set(leaderId, current);
   }
   return current;

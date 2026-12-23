@@ -13,7 +13,6 @@ import {
   restorePersistedSessions,
   setNotificationMuted,
   setSessionClaimedQuest,
-  updateLeaderGroupIdleState,
 } from "./session-registry-controller.js";
 import { replaceAttentionRecords } from "./attention-record-controller.js";
 import { setLeaderUnreadResultListener } from "./session-notification-controller.js";
@@ -723,47 +722,6 @@ describe("session notification status metadata", () => {
     expect(session.manualUnread).toBe(false);
     expect(session.attentionReason).toBeNull();
     expect(deps.persistSession).toHaveBeenCalledWith(session);
-  });
-
-  it("does not clear explicit manual unread during group-idle bookkeeping", () => {
-    const leader = makeSession({ id: "leader", attentionReason: "review", manualUnread: true, isGenerating: false });
-    const worker = makeSession({ id: "worker", isGenerating: true });
-    const idleState = {
-      timer: null,
-      idleSince: 100,
-      notifiedWhileIdle: true,
-      leaderUnreadSetByGroupIdle: true,
-    };
-    const clearAttention = vi.fn();
-
-    updateLeaderGroupIdleState(
-      {
-        sessions: new Map([
-          [leader.id, leader],
-          [worker.id, worker],
-        ]),
-        leaderGroupIdleStates: new Map([[leader.id, idleState]]),
-      },
-      leader.id,
-      "worker_active",
-      {
-        getLauncherSessionInfo: () => ({ isOrchestrator: true }),
-        getHerdedSessionIds: () => [worker.id],
-        getSessionNum: () => 1,
-        getSessionName: () => "Leader",
-        deriveSessionStatus: (session) => (session.isGenerating ? "running" : "idle"),
-        clearAttention,
-        setAttentionReview: vi.fn(),
-        scheduleCompletedNotification: vi.fn(),
-        broadcastLeaderGroupIdle: vi.fn(),
-        recordServerEvent: vi.fn(),
-        delayMs: 1000,
-      },
-    );
-
-    expect(clearAttention).not.toHaveBeenCalled();
-    expect(leader).toMatchObject({ attentionReason: "review", manualUnread: true });
-    expect(idleState.leaderUnreadSetByGroupIdle).toBe(false);
   });
 
   it("keeps thread-scoped answer unread when an automatic session-view read fires from Main", () => {

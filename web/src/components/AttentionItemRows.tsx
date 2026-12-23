@@ -53,7 +53,7 @@ export function attentionItemLabel(item: NextAttentionItem): string {
   if (item.kind === "your-turn") return item.mark.note;
   if (item.kind === "unread" && item.remindAt !== undefined) return `Reminder ${formatSnoozeUntil(item.remindAt)}`;
   if (item.kind === "unread" && item.notification) return unreadMessageLabel(item.summary);
-  if (item.kind === "unread") return item.threadKey === null ? "Latest result" : item.summary || "New result";
+  if (item.kind === "unread") return item.summary || (item.threadKey === null ? "Latest result" : "New result");
   // The second line names the thread a reminder brings back.
   if (item.kind === "notify-me" && item.entry.pending?.reminder) return "Reminder";
   if (item.kind === "notify-me") return item.entry.pending?.summary || withoutQuestId(item.label, item.threadKey ?? "");

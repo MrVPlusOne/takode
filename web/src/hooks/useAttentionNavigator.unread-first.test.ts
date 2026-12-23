@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionNotification } from "../types.js";
 
 const getSessionNotifications = vi.hoisted(() => vi.fn());
-vi.mock("../api.js", () => ({ api: { getSessionNotifications, markSessionRead: vi.fn() } }));
+const markSessionRead = vi.hoisted(() => vi.fn(async () => ({ ok: true })));
+vi.mock("../api.js", () => ({ api: { getSessionNotifications, markSessionRead } }));
 vi.mock("../components/NotifyMe.js", () => ({ openNotifyMeEntry: vi.fn() }));
 
 import { useStore } from "../store.js";
@@ -114,5 +115,35 @@ describe("openAttentionItem on an unread thread", () => {
     await new Promise((done) => setTimeout(done, 0));
 
     expect(window.location.hash).toBe("#/session/leader?thread=q-2");
+  });
+});
+
+describe("openAttentionItem on a leader itself", () => {
+  // Such a row says why the leader is listed, and opens where that is.
+  const leaderItem = (leaderMark: "error" | "marked-unread") => ({
+    kind: "unread" as const,
+    key: "unread:leader:",
+    sessionId: "leader",
+    threadKey: null,
+    label: "Batch",
+    timestamp: 30,
+    leaderMark,
+  });
+  beforeEach(() => {
+    window.location.hash = "#/session/other";
+    markSessionRead.mockClear();
+    useStore.getState().reset();
+    useStore.setState({ sdkSessions: [{ sessionId: "leader", archived: false, isOrchestrator: true } as never] });
+  });
+
+  it("opens an error in the leader log, whichever thread it happened in", () => {
+    openAttentionItem(leaderItem("error"), useStore.getState().sdkSessions);
+    expect(window.location.hash).toBe("#/session/leader?thread=all");
+    expect(markSessionRead).toHaveBeenCalledWith("leader", { mode: "session-view" });
+  });
+
+  it("opens a leader the user marked unread as choosing it in the sidebar does", () => {
+    openAttentionItem(leaderItem("marked-unread"), useStore.getState().sdkSessions);
+    expect(window.location.hash).toBe("#/session/leader");
   });
 });

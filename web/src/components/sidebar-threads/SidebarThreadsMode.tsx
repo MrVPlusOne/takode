@@ -90,7 +90,7 @@ export interface ThreadRow {
   question?: string;
   /** A quest thread's tab in its leader's status row: its phase and worker, for its hover card. */
   tab?: LeaderThreadTabsProjectionTab;
-  /** The row of a session that is no leader's (its question or result), not a leader's thread. */
+  /** The row of a session as a whole, not a leader's thread: one that is no leader's, or a leader with a `leaderMark`. */
   session?: boolean;
 }
 

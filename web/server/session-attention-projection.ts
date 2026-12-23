@@ -53,6 +53,10 @@ function deriveValue(session: Session, dependencies: SessionAttentionDependencie
   const hasFreshNotificationStatus =
     (dependencies.notificationStatusVersion ?? 0) > 0 || (dependencies.notificationStatusUpdatedAt ?? 0) > 0;
   const allowRawFallback = !hasFreshNotificationStatus;
+  // A leader's results are always notifications, so a bare review mark on it points at nothing to read
+  // (its turns are its log): it would list a row that opens on an empty Home.
+  const allowRawReview = allowRawFallback && !dependencies.isOrchestrator;
+  const markedUnread = dependencies.manualUnread && notificationStatus.activeReviewNotificationCount === 0;
   const status =
     dependencies.pendingPermissionCount > 0
       ? {
@@ -78,7 +82,7 @@ function deriveValue(session: Session, dependencies: SessionAttentionDependencie
                 }
               : allowRawFallback && rawReason === "action"
                 ? { urgency: "needs-input" as const, count: 1 }
-                : allowRawFallback && rawReason === "review"
+                : allowRawReview && rawReason === "review"
                   ? { urgency: "review" as const, count: 1 }
                   : null;
 
@@ -89,11 +93,11 @@ function deriveValue(session: Session, dependencies: SessionAttentionDependencie
         ? "error"
         : status?.urgency === "review"
           ? "review"
-          : allowRawFallback
+          : allowRawFallback && (rawReason !== "review" || allowRawReview)
             ? rawReason
             : null;
 
-  return { attentionReason, status };
+  return { attentionReason, status, ...(markedUnread ? { markedUnread } : {}) };
 }
 
 export function createSessionAttentionProjectionDefinition<TSubscriber>(

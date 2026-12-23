@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LEADER_THREAD_TABS_PROJECTION } from "../../shared/leader-thread-tabs-projection.js";
+import { SESSION_ATTENTION_PROJECTION } from "../../shared/session-attention-projection.js";
 import { syncedProjectionEntryId } from "../../shared/synced-projection.js";
 import type { ThreadMonitoringEntry } from "../../shared/thread-monitoring.js";
 import type { SdkSessionInfo, SessionNotification } from "../types.js";
@@ -394,6 +395,44 @@ describe("collectUnreadAttention", () => {
         summary: "Answer in q-1 | It reads as an open call",
       },
     ]);
+  });
+});
+
+describe("collectUnreadAttention for a leader as a whole", () => {
+  // A leader's row stands for something to read in one of its threads. The leader itself is listed only
+  // for what says so: its session failed, or the user marked it unread (each row says which). A bare
+  // unread mark is not enough: it listed a leader without threads that opened on an empty Home.
+  const attentionId = syncedProjectionEntryId(SESSION_ATTENTION_PROJECTION, "leader");
+  const collect = (reason: "error" | "review" | null, markedUnread = false, notifications?: SessionNotification[]) => {
+    const tabsId = syncedProjectionEntryId(LEADER_THREAD_TABS_PROJECTION, "leader");
+    const none = { needsInput: false, mutedNeedsInput: false, reviewUnread: false, updatedAt: 0 };
+    return collectUnreadAttention({
+      sdkSessions: [
+        { sessionId: "leader", name: "Batch", state: "connected", cwd: "/", createdAt: 1, isOrchestrator: true },
+      ],
+      sessionAttention: new Map([["leader", reason]]),
+      ...(notifications ? { sessionNotifications: new Map([["leader", notifications]]) } : {}),
+      syncedProjectionKeys: new Set([attentionId, tabsId]),
+      syncedProjectionValues: new Map<string, unknown>([
+        [attentionId, { attentionReason: reason, status: null, ...(markedUnread ? { markedUnread } : {}) }],
+        [tabsId, { currentQuestStateVersion: 1, tabState: null, tabs: [], mainAttention: none, threadStatuses: {} }],
+      ]),
+    });
+  };
+
+  it("lists nothing for a bare unread mark", () => {
+    expect(collect("review")).toEqual([]);
+    expect(collect("review", false, [])).toEqual([]);
+  });
+
+  it("lists an error or the user's own mark, saying which, whether or not its notifications are loaded", () => {
+    const row = { sessionId: "leader", threadKey: null, label: "Batch", timestamp: 1 };
+    const error = { ...row, leaderMark: "error", summary: "Stopped with an error" };
+    expect(collect("error")).toEqual([error]);
+    expect(collect("error", false, [])).toEqual([error]);
+    const marked = { ...row, leaderMark: "marked-unread", summary: "You marked it unread" };
+    expect(collect("review", true)).toEqual([marked]);
+    expect(collect("review", true, [])).toEqual([marked]);
   });
 });
 

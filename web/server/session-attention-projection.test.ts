@@ -175,6 +175,24 @@ describe("session attention projection", () => {
     });
   });
 
+  it("never counts a leader unread for a bare review mark, only for a result, an error or the user's own mark", () => {
+    // A leader without any notification yet kept such a mark from its turns
+    // going quiet, which listed it in To read with nothing to read. Marks saved before the fix too.
+    const leader = (overrides: Record<string, unknown> = {}) =>
+      derive(session({ attentionReason: "review", state: { isOrchestrator: true }, ...overrides }));
+    expect(leader()).toEqual({ attentionReason: null, status: null });
+    expect(leader({ attentionReason: "error" })).toEqual({ attentionReason: "error", status: null });
+    expect(leader({ manualUnread: true })).toEqual({
+      attentionReason: "review",
+      status: { urgency: "review", count: 1 },
+      markedUnread: true,
+    });
+    const result = { notifications: [notification("answer", "review")], notificationStatusVersion: 1 };
+    expect(leader(result)).toEqual({ attentionReason: "review", status: { urgency: "review", count: 1 } });
+    // The result stands for the session, so the user's mark adds nothing of its own.
+    expect(leader({ ...result, manualUnread: true }).markedUnread).toBeUndefined();
+  });
+
   it("keeps explicit manual unread authoritative after notification status has been initialized", () => {
     expect(
       derive(
@@ -185,6 +203,6 @@ describe("session attention projection", () => {
           notificationStatusUpdatedAt: 400,
         }),
       ),
-    ).toEqual({ attentionReason: "review", status: { urgency: "review", count: 1 } });
+    ).toEqual({ attentionReason: "review", status: { urgency: "review", count: 1 }, markedUnread: true });
   });
 });

@@ -20,7 +20,7 @@ import {
   threadRouteFromHash,
   type Route,
 } from "../utils/routing.js";
-import { MAIN_THREAD_KEY } from "../utils/thread-projection.js";
+import { ALL_THREADS_KEY, MAIN_THREAD_KEY } from "../utils/thread-projection.js";
 import { threadForMessagesOf } from "../utils/leader-threads.js";
 import { openYourTurn } from "../utils/your-turn.js";
 
@@ -171,6 +171,11 @@ export function openAttentionItem(item: NextAttentionItem, sdkSessions: SdkSessi
   }
   // Same as choosing the session in the sidebar: opening it reads its unread result.
   api.markSessionRead?.(sessionId, { mode: "session-view" }).catch(() => {});
+  if (item.leaderMark === "error") {
+    // Whichever thread it failed in, the leader log has it.
+    navigateToSessionThread(sessionId, ALL_THREADS_KEY, false, routeSessionRefForId(sessionId, sdkSessions));
+    return;
+  }
   navigateToSession(sessionId);
 }
 

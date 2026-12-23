@@ -41,7 +41,7 @@ const EMPTY_AUTHORITATIVE_TAB_STATE: LeaderOpenThreadTabsState = {
 };
 const projectedOpenTabStateCache = new WeakMap<LeaderThreadTabsProjectionValue, LeaderOpenThreadTabsState>();
 
-function projectionCacheState(source: LeaderThreadTabsProjectionSource) {
+export function projectionCacheState(source: LeaderThreadTabsProjectionSource) {
   return source as Pick<AppState, "syncedProjectionValues" | "syncedProjectionKeys">;
 }
 

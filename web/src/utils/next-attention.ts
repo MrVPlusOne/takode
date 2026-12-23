@@ -1,8 +1,11 @@
 import type { ThreadMonitoringEntry } from "../../shared/thread-monitoring.js";
 import type { SdkSessionInfo, SessionNotification } from "../types.js";
 import type { GlobalNeedsInputEntry } from "./global-needs-input.js";
+import { SESSION_ATTENTION_PROJECTION } from "../../shared/session-attention-projection.js";
+import { getSyncedProjectionValue } from "../store-synced-projections.js";
 import { hasUnreadSessionAttention } from "./session-attention-status.js";
 import {
+  projectionCacheState,
   resolveLeaderThreadTabsProjection,
   type LeaderThreadTabsProjectionSource,
 } from "./leader-thread-tabs-resolver.js";
@@ -32,6 +35,7 @@ export type NextAttentionItem =
       remindAt?: number;
       /** For one unread answer, report or finished quest: its notification and message. */
       notification?: SessionNotification;
+      leaderMark?: LeaderMark;
     })
   | (NextAttentionBase & { kind: "your-turn"; mark: YourTurnItem });
 
@@ -60,7 +64,18 @@ export interface UnreadAttentionCandidate {
   summary?: string;
   /** Set for one unread message (answer, report or finished quest) rather than a whole thread. */
   notification?: SessionNotification;
+  /** Set for a leader as a whole: why it is listed, since none of its threads stands for it. */
+  leaderMark?: LeaderMark;
 }
+
+/** What can list a leader itself rather than one of its threads: its session failed, or the user marked it unread. */
+export type LeaderMark = "error" | "marked-unread";
+
+/** What a leader's own row says. */
+export const LEADER_MARK_TEXT: Record<LeaderMark, string> = {
+  error: "Stopped with an error",
+  "marked-unread": "You marked it unread",
+};
 
 /**
  * The sections of the attention list, in the order Next visits them: questions, urgent answers,
@@ -434,9 +449,10 @@ export function buildSessionAttentionQueue(input: {
 }
 
 /**
- * Unread Ready results from synchronized state. Leader sessions with a loaded
- * tab projection contribute one candidate per unread thread; otherwise a
- * session whose unread mark is a review or error contributes a session-level one.
+ * Unread results from synchronized state. A leader contributes one candidate per unread thread (or
+ * message, once its notifications are loaded), and one for itself only when its session failed or the
+ * user marked it unread: a leader that merely ran a turn has nothing to read. Any other session whose
+ * unread mark is a review or error contributes one for the session.
  */
 export function collectUnreadAttention(
   state: LeaderThreadTabsProjectionSource & {
@@ -471,13 +487,12 @@ export function collectUnreadAttention(
             notification,
           });
         }
-        continue;
       }
       // Name the unread result itself, not the thread's latest Ready status, which may be
       // a later quiet check that made nothing unread.
       const resultSummary = ({ reviewSummary }: typeof mainAttention) =>
         reviewSummary ? { summary: reviewSummary } : {};
-      if (mainAttention.reviewUnread) {
+      if (!notifications && mainAttention.reviewUnread) {
         candidates.push({
           sessionId: session.sessionId,
           threadKey: MAIN_THREAD_KEY,
@@ -487,7 +502,7 @@ export function collectUnreadAttention(
         });
       }
       for (const tab of threadTabs) {
-        if (!tab.attention.reviewUnread) continue;
+        if (notifications || !tab.attention.reviewUnread) continue;
         candidates.push({
           sessionId: session.sessionId,
           threadKey: tab.threadKey,
@@ -496,17 +511,30 @@ export function collectUnreadAttention(
           ...resultSummary(tab.attention),
         });
       }
-      if (candidates.some((candidate) => candidate.sessionId === session.sessionId)) continue;
     }
-    if (!hasUnreadSessionAttention(state.sessionAttention?.get(session.sessionId) ?? null)) continue;
+    const attention = state.sessionAttention?.get(session.sessionId) ?? null;
+    const mark = session.isOrchestrator ? leaderMark(state, session.sessionId, attention) : undefined;
+    if (session.isOrchestrator ? !mark : !hasUnreadSessionAttention(attention)) continue;
     candidates.push({
       sessionId: session.sessionId,
       threadKey: null,
       label: sessionLabel,
       timestamp: session.lastActivityAt ?? session.createdAt ?? 0,
+      ...(mark ? { leaderMark: mark, summary: LEADER_MARK_TEXT[mark] } : {}),
     });
   }
   return candidates;
+}
+
+/** What lists a leader itself, if anything; its unread results are its threads' own candidates. */
+function leaderMark(
+  state: LeaderThreadTabsProjectionSource,
+  leaderId: string,
+  attention: "action" | "error" | "review" | null,
+): LeaderMark | undefined {
+  if (attention === "error") return "error";
+  const value = getSyncedProjectionValue(projectionCacheState(state), SESSION_ATTENTION_PROJECTION, leaderId);
+  return value?.markedUnread ? "marked-unread" : undefined;
 }
 
 function coverageKey(sessionId: string, threadKey: string | null): string {

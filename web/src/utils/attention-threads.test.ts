@@ -54,7 +54,7 @@ const OWNERS = attentionThreadOwners([
 describe("attentionThreadOf", () => {
   it("puts a leader's items in their thread, and Main's in its leader log", () => {
     expect(attentionThreadOf(unread("u", "lead", "q-1"), OWNERS)).toMatchObject({ key: "lead:q-1", leader: true });
-    expect(attentionThreadOf(unread("u", "lead", null), OWNERS)).toMatchObject({ key: "lead:all", threadKey: "all" });
+    expect(attentionThreadOf(unread("u", "lead", "main"), OWNERS)).toMatchObject({ key: "lead:all", threadKey: "all" });
     expect(attentionThreadOf(question("n", "lead"), OWNERS).key).toBe("lead:all");
   });
 
@@ -63,6 +63,12 @@ describe("attentionThreadOf", () => {
     // lead still lists q-2, but second's board holds it: one row, second's.
     expect(attentionThreadOf(unread("u", "lead", "q-2"), OWNERS).key).toBe("second:q-2");
     expect(attentionThreadOf(question("n", "worker", "q-2"), OWNERS).key).toBe("second:q-2");
+  });
+
+  it("gives a leader listed itself, not a thread of its, its own row", () => {
+    // Its session failed or the user marked it unread: the row names the leader and says why, where it
+    // used to read "Leader log" and open somewhere else.
+    expect(attentionThreadOf(unread("u", "lead", null), OWNERS)).toMatchObject({ key: "session:lead", leader: false });
   });
 
   it("gives a session that is no leader's one row for everything of it", () => {

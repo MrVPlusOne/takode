@@ -1142,6 +1142,18 @@ describe("SidebarThreadsMode as the one attention list", () => {
     expect(within(list).getAllByTestId("threads-mode-pinned-end")).toHaveLength(1);
   });
 
+  it("names a leader listed itself and says why, instead of calling it the leader log", () => {
+    const failed = { kind: "unread", key: "u", sessionId: "takode", threadKey: null, label: "", timestamp: 9 } as const;
+    queue.items = [{ ...failed, leaderMark: "error" }];
+    renderList();
+    const row = screen.getAllByTestId("threads-mode-row")[0]!;
+    expect(row.textContent).toContain("DevBox takode");
+    expect(within(row).getByTestId("threads-mode-line").textContent).toBe("Stopped with an error");
+    expect(screen.queryByText("Leader log")).toBeNull();
+    fireEvent.click(row);
+    expect(queue.open).toHaveBeenCalledWith(queue.items[0]);
+  });
+
   // Jiayi (Dec 19): a thread with an open question jumped back to it on every visit, undoing their
   // scrolling to the bottom. It opens at the question only until they have been in the thread since.
   it("opens a waiting thread at its question only until the user has been in it since", () => {
