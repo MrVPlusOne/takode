@@ -1175,7 +1175,6 @@ export function createSettingsRoutes(ctx: RouteContext) {
     if (parsedSessionDefaults) {
       const profiles: Array<[string, { model: string; reasoningEffort: string }]> = [
         ["Worker Defaults", parsedSessionDefaults.codex],
-        ["AI council", parsedSessionDefaults.council.codex],
       ];
       if (!parsedSessionDefaults.leaderUsesWorkerDefaults) {
         profiles.push(["Leader Defaults", parsedSessionDefaults.leader.codex]);

@@ -12,7 +12,14 @@ import {
   councilProgressText,
   councilAnswerKindOf,
 } from "../shared/council.js";
-import type { CouncilModelSettings } from "../shared/session-defaults.js";
+import {
+  COUNCIL_FOCUSES,
+  type CouncilMemberChoice,
+  type CouncilMembersView,
+  councilFocusLabel,
+  councilModelBeside,
+  councilModelName,
+} from "../shared/council-members.js";
 import { formatQuestJourneyDuration as formatDuration } from "../shared/quest-journey.js";
 import {
   apiGet,
@@ -27,42 +34,49 @@ import { parseForwardFlag } from "./takode-send.js";
 
 export const COUNCIL_HELP = `Usage: takode council <start|list|show|answer|add|ask|continue|replace|close|models|hand-in> ...
 
-An AI council asks one question to the model of every installed backend (Claude, Codex,
-Antigravity): each answers alone, then reads the others and writes a final answer, and one merges
-the finals. Takode moves the rounds on by itself and wakes you once, with the merged answer. Members
+An AI council asks one question to several members, each a model of Claude, Codex or Antigravity
+(Gemini), three by default: each answers alone, then reads the others and writes a final answer, and
+one merges the finals. Takode moves the rounds on by itself and wakes you once, with the merged answer. Members
 think and report, change nothing, and use no worker slots. The ai-council skill says when to call
 one, how to write the brief and how to check the result.
 
-  start --title "<short title>" --brief <file|-> --thread <q-N|t-N> [--members claude,codex]
+  start --title "<short title>" --brief <file|-> --thread <q-N|t-N> [--members <m1,m2>]
         [--cwd <dir>] [--json]
       Call a council. --thread (leaders) is the thread the question belongs to; its card shows there.
-      Members default to every installed backend; at least two are needed. They start in --cwd
-      (default: your folder).
+      Members default to the user's list (takode council members); --members takes some of them.
+      They start in --cwd (default: your folder).
   list [--all] [--json]                       Your open councils (--all: ended and closed ones too).
   show <council> [--json]                     Its round, and what each member is doing.
-  answer <council> [--member <backend>] [--round answer] [--out <file>]
+  answer <council> [--member <member>] [--round answer] [--out <file>]
       The merged answer, or one member's final (--round answer: its first answer), in full. --out
       saves it to a file, to publish with takode report.
-  add <council> [--member <backend>] [--message <text> | --message-file <file|->] [--forward <uN,...>]
+  add <council> [--member <member>] [--message <text> | --message-file <file|->] [--forward <uN,...>]
       Add to the question while the council runs, for every member: something the user said since, or
       a correction. With --member, only that member gets it, to steer it. --forward passes on the user's own messages, with their images and comments.
       Members at work get it at once. A first answer that is in stays, and its author takes the
       addition into account in its final; a final that is in is revised, also when the council was
       merging already, which it then does again (a message to the merger alone is about the merge).
-  ask <council> <backend|all> --message <text> | --message-file <file|->
+  ask <council> <member|all> --message <text> | --message-file <file|->
       Ask members a follow-up once the council is over; their replies come to you.
-  continue <council> <backend>                Let a member go on that someone stopped by hand. It stays stopped
+  continue <council> <member>                 Let a member go on that someone stopped by hand. It stays stopped
                                               until they write to it or you run this.
-  replace <council> <backend>                 Give a member a fresh session now. Takode does this by itself for
+  replace <council> <member>                  Give a member a fresh session now. Takode does this by itself for
                                               a member that makes no progress.
   close <council>                             Archive the members. Closing a running council stops it. An
                                               ended one closes by itself after a day.
-  models [--json]                             The model and reasoning effort each backend uses in councils.
-  models <backend> [<model>] [--effort <level>]
-      Change them, when the user asks. "default" goes back to the worker default. Applies to the
-      next council. Settings > Session Defaults shows the same values.
+  members [--json]                            Who takes part: the user's list, or the default for the installed
+                                              backends. The first member merges.
+  members <member> [<model>] [--effort <level>] [--focus <focus>]
+  members add <backend> [<model>] [--effort <level>] [--focus <focus>]
+  members remove <member>
+  members reset
+      Change the list, when the user asks; it applies to the next council. Settings > AI Council shows
+      the same list. Several members may share a backend. "default" as the model or effort means the
+      worker default. A focus is practical, skeptical, exploratory, "none", or the user's own words for
+      what that member should pay most attention to.
   hand-in <first|final|merged|reply> <file|-> Council members only: hand in the answer you owe.
 
+<member> is the name takode council show and members print in front of each member, such as claude.
 <backend> is claude, codex or antigravity (Gemini).
 `;
 
@@ -80,14 +94,18 @@ export async function handleCouncil(base: string, args: string[]): Promise<void>
       known("title", "brief", "thread", "members", "cwd");
       const title = stringFlag(flags, "title") ?? err('--title "<short title>" is required');
       const brief = stringFlag(flags, "brief") ?? err("--brief <file|-> is required");
-      const { council } = (await apiPost(base, "/takode/councils", {
+      const { council, left } = (await apiPost(base, "/takode/councils", {
         title,
         brief: await readOptionTextFile(brief, "--brief"),
         ...(stringFlag(flags, "thread") ? { thread: stringFlag(flags, "thread") } : {}),
-        ...(stringFlag(flags, "members") ? { members: backendList(stringFlag(flags, "members")!) } : {}),
+        ...(stringFlag(flags, "members") ? { members: stringFlag(flags, "members")!.split(",").map(memberKey) } : {}),
         ...(stringFlag(flags, "cwd") ? { cwd: resolve(stringFlag(flags, "cwd")!) } : {}),
-      })) as { council: CouncilView };
+      })) as { council: CouncilView; left: CouncilBackend[] };
       return print(council, () => {
+        if (left.length > 0) {
+          const missing = left.map((backend) => COUNCIL_BACKEND_LABELS[backend]).join(" and ");
+          console.log(`Without ${missing}, which the user's list has but this machine doesn't: tell the user.`);
+        }
         console.log(
           `Called AI council ${council.id} "${council.title}": ${council.members.map(memberLabel).join(", ")}.`,
         );
@@ -116,7 +134,7 @@ export async function handleCouncil(base: string, args: string[]): Promise<void>
       known("member", "round", "out");
       const member = stringFlag(flags, "member");
       const query = new URLSearchParams({
-        ...(member ? { member: backendName(member) } : {}),
+        ...(member ? { member: memberKey(member) } : {}),
         ...(stringFlag(flags, "round") ? { round: stringFlag(flags, "round")! } : {}),
       });
       const answer = (await apiGet(base, `/councils/${councilRef(positionals)}/answer?${query}`)) as { text: string };
@@ -137,7 +155,7 @@ export async function handleCouncil(base: string, args: string[]): Promise<void>
         err("Usage: takode council add <council> --message <text> | --message-file <file|-> | --forward <uN,...>");
       }
       const { added } = (await apiPost(base, `/takode/councils/${councilRef(positionals)}/add`, {
-        ...(member ? { member: backendName(member) } : {}),
+        ...(member ? { member: memberKey(member) } : {}),
         message,
         ...(forward.length ? { forwardUserMessageIds: forward } : {}),
       })) as { added: CouncilAdditionResult };
@@ -145,34 +163,32 @@ export async function handleCouncil(base: string, args: string[]): Promise<void>
     }
     case "ask": {
       known("message", "message-file");
-      const usage = "Usage: takode council ask <council> <backend|all> --message <text> | --message-file <file|->";
+      const usage = "Usage: takode council ask <council> <member|all> --message <text> | --message-file <file|->";
       const who = positionals[1] ?? err(usage);
       const file = stringFlag(flags, "message-file");
       const message =
         stringFlag(flags, "message") ?? (file ? await readOptionTextFile(file, "--message-file") : err(usage));
       const { asked } = (await apiPost(base, `/takode/councils/${councilRef(positionals)}/ask`, {
-        member: who === "all" ? who : backendName(who),
+        member: memberKey(who),
         message,
-      })) as { asked: CouncilBackend[] };
-      return print(asked, () =>
-        console.log(`Asked ${asked.map((member) => COUNCIL_BACKEND_LABELS[member]).join(", ")}; replies come to you.`),
-      );
+      })) as { asked: string[] };
+      return print(asked, () => console.log(`Asked ${asked.join(", ")}; replies come to you.`));
     }
     case "continue": {
       known();
-      const member = backendName(positionals[1] ?? err("Usage: takode council continue <council> <backend>"));
+      const member = memberKey(positionals[1] ?? err("Usage: takode council continue <council> <member>"));
       const { council } = (await apiPost(base, `/takode/councils/${councilRef(positionals)}/continue`, { member })) as {
         council: CouncilView;
       };
-      return print(council, () => console.log(`${COUNCIL_BACKEND_LABELS[member]} goes on.`));
+      return print(council, () => console.log(`${nameIn(council, member)} goes on.`));
     }
     case "replace": {
       known();
-      const member = backendName(positionals[1] ?? err("Usage: takode council replace <council> <backend>"));
+      const member = memberKey(positionals[1] ?? err("Usage: takode council replace <council> <member>"));
       const { council } = (await apiPost(base, `/takode/councils/${councilRef(positionals)}/replace`, { member })) as {
         council: CouncilView;
       };
-      return print(council, () => console.log(`A fresh ${COUNCIL_BACKEND_LABELS[member]} session takes over.`));
+      return print(council, () => console.log(`A fresh session takes over for ${nameIn(council, member)}.`));
     }
     case "close": {
       known();
@@ -185,9 +201,10 @@ export async function handleCouncil(base: string, args: string[]): Promise<void>
         ),
       );
     }
-    case "models":
-      known("effort");
-      return handleModels(base, positionals, stringFlag(flags, "effort"), print);
+    case "members":
+    case "models": // its name while each backend had one model for councils
+      known("effort", "focus");
+      return handleMembers(base, positionals, flags, print);
     case "hand-in": {
       known();
       const [answer, file] = positionals;
@@ -203,55 +220,89 @@ export async function handleCouncil(base: string, args: string[]): Promise<void>
   }
 }
 
-async function handleModels(
+/** Shows the members of the next council, or changes one, adds, removes or goes back to the default ones. */
+async function handleMembers(
   base: string,
   positionals: string[],
-  effort: string | undefined,
+  flags: Record<string, string | boolean>,
   print: (value: unknown, text: () => void) => void,
 ): Promise<void> {
-  const [backendArg, model] = positionals;
-  if (!backendArg) {
-    if (effort !== undefined) err("Name the backend: takode council models <backend> --effort <level>");
-    const result = (await apiGet(base, "/takode/council-models")) as {
-      models: CouncilModelSettings;
-      installed: CouncilBackend[];
-    };
-    return print(result, () => {
-      for (const backend of COUNCIL_BACKENDS) {
-        const missing = result.installed.includes(backend) ? "" : "  (not installed on this machine)";
-        console.log(`${modelLine(backend, result.models)}${missing}`);
+  const [action, target] = positionals;
+  const current = (await apiGet(base, "/councils/members")) as CouncilMembersView;
+  const effort = stringFlag(flags, "effort");
+  const focus = stringFlag(flags, "focus");
+  if (!action) {
+    if (effort !== undefined || focus !== undefined) err("Name the member: takode council members <member> --effort …");
+    return print(current, () => printMembers(current));
+  }
+  const save = async (members: CouncilMemberChoice[] | null, changed?: number) => {
+    const saved = (await apiPost(base, "/councils/members", { members })) as CouncilMembersView;
+    const model = changed === undefined ? "" : saved.members[changed]!.model;
+    const offered = model ? await offeredModels(base, saved.members[changed!]!.backend) : [];
+    print(saved, () => {
+      console.log("Saved; it applies to the next council.");
+      printMembers(saved);
+      // Short names such as `fable` stand for a listed model.
+      if (model && offered.length > 0 && !offered.some((listed) => listed.includes(model))) {
+        console.log(`Check the name: Takode does not list ${model} for this backend. It lists: ${offered.join(", ")}`);
       }
-      console.log("Change one: takode council models <backend> <model> [--effort <level>]");
     });
-  }
-  const backend = backendName(backendArg);
-  const offered = ((await apiGet(base, `/backends/${backend}/models`).catch(() => [])) as { value: string }[])
-    .map((entry) => entry.value)
-    .filter(Boolean);
-  if (model === undefined && effort === undefined) {
-    const { models } = (await apiGet(base, "/takode/council-models")) as { models: CouncilModelSettings };
-    return print({ ...models[backend], offered }, () => {
-      console.log(modelLine(backend, models));
-      if (offered.length > 0) console.log(`Models Takode lists: ${offered.join(", ")}`);
-    });
-  }
-  const { models } = (await apiPost(base, "/takode/council-models", {
-    backend,
+  };
+  const changes = (model: string | undefined): Partial<CouncilMemberChoice> => ({
     ...(model !== undefined ? { model: model === "default" ? "" : model } : {}),
-    ...(effort !== undefined ? { effort: effort === "default" ? "" : effort } : {}),
-  })) as { models: CouncilModelSettings };
-  print(models[backend], () => {
-    console.log(`Saved. ${modelLine(backend, models)}`);
-    // Short names such as `fable` stand for a listed model.
-    if (model && model !== "default" && offered.length > 0 && !offered.some((listed) => listed.includes(model))) {
-      console.log(`Check the name: Takode does not list ${model} for this backend. It lists: ${offered.join(", ")}`);
-    }
+    ...(effort !== undefined ? { reasoningEffort: effort === "default" ? "" : effort } : {}),
+    ...(focus !== undefined ? { focus: focus === "none" ? "" : focus } : {}),
+  });
+  if (action === "reset") return save(null);
+  if (action === "add") {
+    const backend = backendName(target ?? err("Usage: takode council members add <backend> [<model>]"));
+    const added = { backend, model: "", reasoningEffort: "", focus: "", ...changes(positionals[2]) };
+    return save([...current.members, added], current.members.length);
+  }
+  const key = memberKey(
+    action === "remove" ? (target ?? err("Usage: takode council members remove <member>")) : action,
+  );
+  const index = current.members.findIndex((member) => member.key === key);
+  if (index < 0) err(`No member ${key}; the members are ${current.members.map((member) => member.key).join(", ")}`);
+  if (action === "remove") return save(current.members.filter((_, other) => other !== index));
+  const change = changes(target);
+  if (Object.keys(change).length > 0) {
+    return save(
+      current.members.map((member, other) => (other === index ? { ...member, ...change } : member)),
+      index,
+    );
+  }
+  const member = current.members[index]!;
+  const offered = await offeredModels(base, member.backend);
+  print({ ...member, offered }, () => {
+    console.log(memberLine(member));
+    if (offered.length > 0) console.log(`Models Takode lists: ${offered.join(", ")}`);
   });
 }
 
-function modelLine(backend: CouncilBackend, models: CouncilModelSettings): string {
-  const { model, reasoningEffort } = models[backend];
-  return `${backend}: ${model || "worker default model"}, ${reasoningEffort ? `${reasoningEffort} effort` : "worker default effort"}`;
+async function offeredModels(base: string, backend: CouncilBackend): Promise<string[]> {
+  const models = (await apiGet(base, `/backends/${backend}/models`).catch(() => [])) as { value: string }[];
+  return models.map(({ value }) => value).filter(Boolean);
+}
+
+function printMembers({ members, custom, installed }: CouncilMembersView): void {
+  console.log(custom ? "The user's list; the first one merges:" : "The default members; the first one merges:");
+  for (const member of members) {
+    console.log(
+      `- ${memberLine(member)}${installed.includes(member.backend) ? "" : "  (not installed here: left out)"}`,
+    );
+  }
+}
+
+function memberLine(member: CouncilMembersView["members"][number]): string {
+  const { key, backend, model, reasoningEffort, focus } = member;
+  const preset = COUNCIL_FOCUSES.some(({ id }) => id === focus);
+  return [
+    `${key}: ${COUNCIL_BACKEND_LABELS[backend]}`,
+    model ? `${councilModelName(model)} (${model})` : "worker default model",
+    reasoningEffort ? `${reasoningEffort} effort` : "worker default effort",
+    ...(focus ? [`focus: ${preset ? councilFocusLabel(focus).toLowerCase() : focus}`] : []),
+  ].join(", ");
 }
 
 /** Says what an addition does to the answers members had finished, and that the rest have it. */
@@ -266,7 +317,7 @@ function printAdded({ round, members }: CouncilAdditionResult, single: boolean):
   };
   console.log(single ? "Sent to this member only." : "Added to the council's question; the later rounds have it too.");
   for (const [member, effect] of Object.entries(members)) {
-    console.log(`- ${COUNCIL_BACKEND_LABELS[member as CouncilBackend]}: ${meaning[effect]}`);
+    console.log(`- ${member}: ${meaning[effect]}`);
   }
   if (round === "merge" && Object.values(members).includes("revises")) {
     console.log("The council was merging: it goes back to round two for this, then merges again.");
@@ -295,13 +346,29 @@ function printCouncil(council: CouncilView): void {
 }
 
 function memberLabel(member: CouncilMemberView): string {
-  const details = [member.sessionNum != null ? `#${member.sessionNum}` : "", member.model ?? "", member.effort ?? ""];
+  const details = [
+    member.sessionNum != null ? `#${member.sessionNum}` : "",
+    councilModelBeside(member.name, member.model),
+    member.effort,
+  ];
   const text = details.filter(Boolean).join(", ");
-  return `${COUNCIL_BACKEND_LABELS[member.backend]}${text ? ` (${text})` : ""}`;
+  // The key when commands need another word than the name.
+  const key = member.key === member.name.toLowerCase() ? "" : `${member.key}: `;
+  return `${key}${member.name}${text ? ` (${text})` : ""}`;
 }
 
 function councilRef(positionals: string[]): string {
   return encodeURIComponent(positionals[0] ?? err("Name the council (takode council list shows yours)"));
+}
+
+/** A member as commands name it; a provider's only member goes by the provider, Gemini for Antigravity too. */
+function memberKey(raw: string): string {
+  const name = raw.trim().toLowerCase();
+  return name === "gemini" ? "antigravity" : name;
+}
+
+function nameIn(council: CouncilView, key: string): string {
+  return council.members.find((member) => member.key === key)?.name ?? key;
 }
 
 /** A backend as agents or the user may name it; Gemini runs on the Antigravity backend. */
@@ -312,10 +379,6 @@ function backendName(raw: string): CouncilBackend {
     COUNCIL_BACKENDS.find((backend) => backend === name) ??
     err(`Unknown backend ${raw}: use ${COUNCIL_BACKENDS.join(", ")}`)
   );
-}
-
-function backendList(raw: string): CouncilBackend[] {
-  return raw.split(",").map(backendName);
 }
 
 function stringFlag(flags: Record<string, string | boolean>, name: string): string | undefined {

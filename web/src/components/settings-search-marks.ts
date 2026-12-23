@@ -87,6 +87,8 @@ export function findSettingsMatches(root: HTMLElement, query: string): SettingsM
   const phrase = normalizeForSearch(query);
   const best = new Map<HTMLElement, number>();
   for (const section of visibleSections(root)) {
+    const title = normalizeForSearch(section.querySelector("h2")?.textContent ?? "");
+    if (words.every((word) => title.includes(word))) best.set(section, title.includes(phrase) ? 0 : 1);
     const filtered = rowsAreFiltered(section);
     for (const row of visibleRows(section)) {
       const found = textBlocks(row).flatMap((block) => {
@@ -99,7 +101,7 @@ export function findSettingsMatches(root: HTMLElement, query: string): SettingsM
       // Search kept this row for a word it doesn't show. The group's description (a paragraph) always stays.
       if (found.length === 0 && filtered && row.tagName !== "P") best.set(row, 4);
     }
-    // Found by its own name or an alias: nothing in it says the words.
+    // Found by an alias of its own: nothing in it says the words.
     if (![...best.keys()].some((element) => section.contains(element))) best.set(section, 5);
   }
   return [...best].map(([element, rank]) => ({ element, rank }));
@@ -113,7 +115,7 @@ function visibleSections(root: HTMLElement): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>("[data-settings-section-id]")].filter((section) => !section.hidden);
 }
 
-/** The settings a group shows: its header, then each row or subsection of its body. */
+/** The settings a group shows: each row or subsection of its body. */
 function visibleRows(section: HTMLElement): HTMLElement[] {
   return ([...(section.lastElementChild?.children ?? [])] as HTMLElement[]).filter((row) => !row.hidden);
 }

@@ -175,7 +175,7 @@ export interface Batch {
   orphanedAt?: number;
   closedAt?: number;
   /**
-   * Set when the batch is an AI council: its items are the members, one per backend, its owner the
+   * Set when the batch is an AI council: its items are the members, its owner the
    * session that asked, and `preamble` the question's brief. Batch lists and commands leave it out.
    */
   council?: import("./council.js").Council;

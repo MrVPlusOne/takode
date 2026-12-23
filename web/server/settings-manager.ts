@@ -42,6 +42,7 @@ import {
   normalizeSessionDefaults,
   type SessionDefaultsSettings,
 } from "../shared/session-defaults.js";
+import { type CouncilMemberChoice, normalizeCouncilMembers } from "../shared/council-members.js";
 import { normalizeGptTranscribeLanguageHints } from "../shared/transcription-language-hints.js";
 import {
   DEFAULT_ASSISTANT_CONTEXT_LIMIT_TOKENS,
@@ -179,6 +180,8 @@ export interface CompanionSettings {
   sessionDefaults?: SessionDefaultsSettings;
   /** Most herded workers per leader, by the leader's backend. Optional for backward-compatible tests/mocks. */
   workerSlotLimits?: WorkerSlotLimits;
+  /** The members of AI councils, the merging one first; null or missing while Takode picks them. */
+  councilMembers?: CouncilMemberChoice[] | null;
   /** Backend the assistant runs on. Optional for tests/mocks. */
   assistantBackend?: AssistantBackendSetting;
   /** Context limit of the assistant, in tokens: its conversation compacts before passing it. Optional for tests/mocks. */
@@ -684,6 +687,12 @@ function normalize(raw: Partial<CompanionSettings> | null | undefined): Companio
     shortcutSettings: parseShortcutSettings(raw?.shortcutSettings),
     sessionDefaults: normalizeSessionDefaults(raw?.sessionDefaults ?? DEFAULT_SESSION_DEFAULTS),
     workerSlotLimits: normalizeWorkerSlotLimits(raw?.workerSlotLimits),
+    // Before the list, each provider's council model was saved with the session defaults.
+    councilMembers: normalizeCouncilMembers(
+      raw?.councilMembers !== undefined
+        ? raw.councilMembers
+        : (raw?.sessionDefaults as { council?: unknown } | undefined)?.council,
+    ),
     // Saved before the assistant replaced the leaders' Scribes: their backend and context limit carry over.
     assistantBackend: normalizeAssistantBackend(raw?.assistantBackend ?? retiredScribeSettings(raw).scribeBackend),
     assistantContextLimitTokens: normalizeAssistantContextLimit(
@@ -840,6 +849,7 @@ export function updateSettings(
       | "shortcutSettings"
       | "sessionDefaults"
       | "workerSlotLimits"
+      | "councilMembers"
       | "assistantBackend"
       | "assistantContextLimitTokens"
       | "serverSlug"
@@ -877,6 +887,7 @@ export function updateSettings(
   if (defined.workerSlotLimits) {
     defined.workerSlotLimits = normalizeWorkerSlotLimits(defined.workerSlotLimits);
   }
+  if (defined.councilMembers) defined.councilMembers = normalizeCouncilMembers(defined.councilMembers);
   if (defined.assistantBackend !== undefined)
     defined.assistantBackend = normalizeAssistantBackend(defined.assistantBackend);
   if (defined.assistantContextLimitTokens !== undefined)

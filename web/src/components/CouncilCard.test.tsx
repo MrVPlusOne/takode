@@ -30,8 +30,19 @@ function council(overrides: Partial<CouncilView> = {}): CouncilView {
     phase: "answer",
     createdAt: now - 5 * MINUTE,
     members: [
-      { backend: "claude", model: "fable", sessionNum: 11, working: true, since: now - 5 * MINUTE, answers: {} },
       {
+        key: "claude",
+        name: "Claude",
+        backend: "claude",
+        model: "fable",
+        sessionNum: 11,
+        working: true,
+        since: now - 5 * MINUTE,
+        answers: {},
+      },
+      {
+        key: "codex",
+        name: "Codex",
         backend: "codex",
         sessionId: "codex-session",
         sessionNum: 12,
@@ -39,6 +50,8 @@ function council(overrides: Partial<CouncilView> = {}): CouncilView {
         answers: { answer: { at: now, ms: 4 * MINUTE, chars: 10 } },
       },
       {
+        key: "antigravity",
+        name: "Gemini",
         backend: "antigravity",
         sessionNum: 13,
         working: false,
@@ -76,6 +89,29 @@ describe("CouncilCard", () => {
     expect(codex).toHaveTextContent("answered 4m");
     expect(gemini).toHaveTextContent("dropped out: made no progress for 15 minutes twice");
     expect(screen.getByLabelText("Open Codex's conversation")).toBeInTheDocument();
+  });
+
+  // Two members of one provider: the card tells them apart by their own names and keys.
+  it("shows members that share a provider under their own names", async () => {
+    const [claude] = council().members;
+    const sharing = [
+      { ...claude!, key: "skeptical", name: "Skeptical Fable" },
+      {
+        ...claude!,
+        key: "opus-5.6",
+        name: "Opus 5.6",
+        working: false,
+        answers: { answer: { at: 0, ms: 2 * MINUTE, chars: 1 } },
+      },
+    ];
+    getCouncil.mockResolvedValue({ council: council({ members: sharing }) });
+    render(<CouncilCard councilId="ac-1" title="Where next" members={sharing} />);
+    expect(await screen.findByText("answered 2m")).toBeInTheDocument();
+    const [skeptical, opus] = screen.getAllByTestId("council-member");
+    expect(skeptical).toHaveTextContent(/^Skeptical Fable.*answering/);
+    expect(opus).toHaveTextContent(/^Opus 5\.6.*answered/);
+    // "Skeptical Fable" already says the model.
+    expect(skeptical).not.toHaveTextContent("fable");
   });
 
   it("keeps asking while the council runs and stops when it is over", async () => {

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { CouncilMemberChoice } from "../../shared/council-members.js";
 import type { CouncilBackend, CouncilView } from "../../shared/council.js";
 import { BatchManager } from "../batch-manager.js";
 import { BatchStore } from "../batch-store.js";
@@ -14,7 +15,7 @@ import type { RouteContext } from "./context.js";
 
 /**
  * The council routes over a real batch manager with fake sessions that never end a turn, and
- * settings in a temporary file: who may call and hand in, what the thread shows, and the models.
+ * settings in a temporary file: who may call and hand in, what the thread shows, and the members.
  */
 
 let root: string;
@@ -70,7 +71,6 @@ beforeEach(async () => {
       getSession: (sessionId: string) => (sessions[sessionId] ? { id: sessionId, messageHistory: history } : undefined),
       persistSessionById: () => {},
       broadcastToSession: (_sessionId: string, message: BrowserIncomingMessage) => broadcasts.push(message),
-      broadcastGlobal: (message: BrowserIncomingMessage) => broadcasts.push(message),
       refreshSessionConversation: () => {},
     },
     resolveId: (ref: string) => ref,
@@ -115,18 +115,31 @@ async function post(path: string, caller: string, body: unknown) {
 const question = { title: "Where next", brief: "The question", thread: "q-7" };
 
 describe("council routes", () => {
-  it("calls a council with every installed backend's chosen model, and shows its card in the thread", async () => {
-    await post("/takode/council-models", "leader", { backend: "claude", model: "fable", effort: "xhigh" });
+  it("calls a council with the user's members, and shows its card in the thread", async () => {
+    await saveMembers([
+      member("codex", "gpt-6.3-astra", { reasoningEffort: "xhigh" }),
+      member("codex", "gpt-6.3-astra", { focus: "skeptical" }),
+      member("claude"),
+    ]);
     const { status, body } = await post("/takode/councils", "leader", question);
     expect(status).toBe(200);
     const council = body.council as CouncilView;
-    expect(council.members.map(({ backend, model, effort }) => ({ backend, model, effort }))).toEqual([
-      { backend: "claude", model: "fable", effort: "xhigh" },
-      { backend: "codex", model: undefined, effort: undefined },
-      { backend: "antigravity", model: undefined, effort: undefined },
+    expect(council.members).toMatchObject([
+      { key: "gpt-6.3-astra", name: "GPT-6.3 Astra", backend: "codex", effort: "xhigh" },
+      { key: "skeptical", name: "Skeptical GPT-6.3 Astra", backend: "codex", focus: "skeptical" },
+      { key: "claude", name: "Claude", backend: "claude" },
     ]);
     expect(history).toEqual([
-      expect.objectContaining({ type: "council_card", councilId: council.id, threadKey: "q-7" }),
+      expect.objectContaining({
+        type: "council_card",
+        councilId: council.id,
+        threadKey: "q-7",
+        members: [
+          expect.objectContaining({ key: "gpt-6.3-astra" }),
+          { key: "skeptical", name: "Skeptical GPT-6.3 Astra", backend: "codex", model: "gpt-6.3-astra" },
+          { key: "claude", name: "Claude", backend: "claude" },
+        ],
+      }),
     ]);
     expect(broadcasts).toContainEqual(history[0]);
   });
@@ -179,18 +192,41 @@ describe("council routes", () => {
     expect((await post(`/takode/councils/${id}/add`, "leader", { member: "gpt", message: "x" })).status).toBe(404);
   });
 
-  it("is not offered with a single backend, and says what to tell the user", async () => {
-    installed = ["claude"];
-    const { status, body } = await post("/takode/councils", "leader", question);
-    expect(status).toBe(409);
-    expect(body.error).toMatch(/only Claude is installed.*setting up another one/s);
-    expect(history).toEqual([]);
+  it("works with one provider: three members with a focus each", async () => {
+    installed = ["codex"];
+    const { body } = await post("/takode/councils", "leader", question);
+    const { members } = body.council as CouncilView;
+    expect(members.map(({ key, name, backend }) => [key, name, backend])).toEqual([
+      ["practical", "Practical Codex", "codex"],
+      ["skeptical", "Skeptical Codex", "codex"],
+      ["exploratory", "Exploratory Codex", "codex"],
+    ]);
   });
 
-  it("refuses a named member that is not installed", async () => {
+  it("goes without a listed provider that is not set up on the caller's machine, and says so", async () => {
+    await saveMembers([member("claude", "fable"), member("codex"), member("antigravity")]);
     installed = ["claude", "codex"];
-    const { status } = await post("/takode/councils", "leader", { ...question, members: ["claude", "antigravity"] });
-    expect(status).toBe(409);
+    const { body } = await post("/takode/councils", "leader", question);
+    expect((body.council as CouncilView).members.map(({ key }) => key)).toEqual(["claude", "codex"]);
+    expect(body.left).toEqual(["antigravity"]);
+    // Fewer than two would be left, so the default members for that machine take over.
+    installed = ["claude"];
+    const alone = await post("/takode/councils", "leader", question);
+    expect((alone.body.council as CouncilView).members).toHaveLength(3);
+    installed = [];
+    expect((await post("/takode/councils", "leader", question)).status).toBe(409);
+  });
+
+  it("takes some of the members, by key or by provider, and refuses others", async () => {
+    await saveMembers([member("claude", "fable"), member("claude", "opus"), member("codex")]);
+    const keys = async (members: string[]) => {
+      const { status, body } = await post("/takode/councils", "leader", { ...question, members });
+      return status === 200 ? (body.council as CouncilView).members.map(({ key }) => key) : body.error;
+    };
+    expect(await keys(["claude"])).toEqual(["fable", "opus"]);
+    expect(await keys(["opus", "codex"])).toEqual(["opus", "codex"]);
+    expect(await keys(["codex"])).toMatch(/at least two/);
+    expect(await keys(["claude", "antigravity"])).toMatch(/No member antigravity; the members are fable, opus, codex/);
   });
 
   it("takes answers from members only, and gives them back in full", async () => {
@@ -207,17 +243,38 @@ describe("council routes", () => {
     expect((await read("")).status).toBe(404);
   });
 
-  it("reads and changes one backend's model, keeps the rest, and tells open Settings pages", async () => {
-    await post("/takode/council-models", "leader", { backend: "codex", model: "gpt-6.3-astra", effort: "high" });
-    const { body } = await post("/takode/council-models", "leader", { backend: "codex", effort: "" });
-    expect(body.models).toMatchObject({
-      claude: { model: "", reasoningEffort: "" },
-      codex: { model: "gpt-6.3-astra", reasoningEffort: "" },
+  it("keeps the user's members, and goes back to the default ones", async () => {
+    const read = async () => (await app.request("/api/councils/members")).json();
+    expect(await read()).toMatchObject({ custom: false, members: [{ key: "claude" }, { key: "codex" }, {}] });
+    await saveMembers([member("claude", "fable"), member("claude", "opus", { focus: "Weigh the cost" })]);
+    expect(await read()).toMatchObject({
+      custom: true,
+      members: [
+        { key: "fable", name: "Fable", model: "fable" },
+        { key: "opus", focus: "Weigh the cost" },
+      ],
     });
-    expect(broadcasts.at(-1)).toMatchObject({
-      type: "settings_updated",
-      sessionDefaults: { council: { codex: { model: "gpt-6.3-astra" } } },
-    });
-    expect((await post("/takode/council-models", "leader", { backend: "claude", effort: "huge" })).status).toBe(400);
+    await saveMembers(null);
+    expect(await read()).toMatchObject({ custom: false });
+  });
+
+  it("refuses a list no council could run", async () => {
+    expect(await saveMembers([member("claude")])).toMatch(/2 to 6/);
+    expect(await saveMembers([member("claude"), { ...member("claude"), backend: "gpt" }])).toMatch(/backend/);
+    expect(await saveMembers([member("codex"), member("claude", "", { reasoningEffort: "huge" })])).toMatch(/huge/);
+    expect((await (await app.request("/api/councils/members")).json()).custom).toBe(false);
   });
 });
+
+const member = (backend: CouncilBackend, model = "", rest: Partial<CouncilMemberChoice> = {}) => ({
+  backend,
+  model,
+  reasoningEffort: "",
+  focus: "",
+  ...rest,
+});
+
+/** Saves the list as Settings does; returns the error when it is refused. */
+async function saveMembers(members: unknown): Promise<string | undefined> {
+  return (await post("/councils/members", "leader", { members })).body.error;
+}

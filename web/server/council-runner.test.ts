@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Batch, BatchItem } from "../shared/batches.js";
-import type { CouncilBackend, CouncilRound } from "../shared/council.js";
+import { COUNCIL_BACKEND_LABELS, type CouncilBackend, type CouncilRound } from "../shared/council.js";
 import { BatchManager, type BatchManagerDeps, type BatchSessionView, COUNCIL_FOLLOW_UP_MS } from "./batch-manager.js";
 import { BatchStore } from "./batch-store.js";
 import { CouncilAnswers } from "./council-answers.js";
@@ -99,13 +99,16 @@ async function newManager(): Promise<BatchManager> {
 
 const asker = { sessionId: ASKER, isLeader: true };
 
+/** A provider's only member, called by its provider. */
+const named = (backend: CouncilBackend) => ({ key: backend, name: COUNCIL_BACKEND_LABELS[backend], backend });
+
 async function call(backends: CouncilBackend[] = ["claude", "codex", "antigravity"]): Promise<Batch> {
   const council = await manager.createCouncil(
     {
       title: "Where next",
       brief: "THE BRIEF",
       threadKey: "topic:12345678",
-      members: backends.map((backend) => ({ backend, model: `${backend}-model` })),
+      members: backends.map((backend) => ({ ...named(backend), model: `${backend}-model` })),
       cwd: "/repo",
     },
     asker,
@@ -114,11 +117,10 @@ async function call(backends: CouncilBackend[] = ["claude", "codex", "antigravit
   return council;
 }
 
-const item = (council: Batch, key: CouncilBackend): BatchItem =>
-  council.items.find((candidate) => candidate.key === key)!;
+const item = (council: Batch, key: string): BatchItem => council.items.find((candidate) => candidate.key === key)!;
 
 /** The member hands in and its turn ends; the sweep then moves the council on. */
-async function answer(council: Batch, key: CouncilBackend, text: string) {
+async function answer(council: Batch, key: string, text: string) {
   const sessionId = item(council, key).sessionId!;
   await manager.handIn(sessionId, council.council!.phase as CouncilRound, text);
   endTurn(sessionId);
@@ -142,7 +144,7 @@ async function tick() {
 }
 
 /** The member's turn makes no progress: the stall alert fires for its current session. */
-async function stall(council: Batch, key: CouncilBackend) {
+async function stall(council: Batch, key: string) {
   await manager.onItemStalled(item(council, key).sessionId!, "no tool call running");
   await manager._flushForTest();
 }
@@ -443,6 +445,51 @@ describe("AI council rounds", () => {
     expect(reloaded.council!.phase).toBe("critique");
     expect(lastTo(item(reloaded, "codex").sessionId!)).toContain("claude first");
   });
+
+  // Councils called before members had names of their own are still running when this build starts.
+  it("carries on a council saved without members' names under its backends' names", async () => {
+    const council = await call(["claude", "codex"]);
+    for (const member of Object.values(council.council!.members)) delete member.name;
+    await answer(council, "claude", "claude first");
+    await answer(council, "codex", "codex first");
+    expect(lastTo(item(council, "claude").sessionId!)).toContain("Codex's first answer");
+    expect(manager.backgroundTasks(ASKER)[0]!.description).toContain("reading each other");
+  });
+
+  // Three members of one provider: each has its own focus, name and answers, and the user's order decides who merges.
+  it("keeps members of one provider apart, tells each its focus, and has the first one merge", async () => {
+    const council = await manager.createCouncil(
+      {
+        title: "Where next",
+        brief: "THE BRIEF",
+        threadKey: "main",
+        members: [
+          { key: "skeptical", name: "Skeptical Fable", backend: "claude", model: "fable", focus: "skeptical" },
+          { key: "opus", name: "Opus", backend: "claude", model: "opus" },
+          { key: "fable", name: "Fable", backend: "claude", model: "fable", focus: "Weigh the cost" },
+        ],
+        cwd: "/repo",
+      },
+      asker,
+    );
+    await manager._flushForTest();
+    const text = (key: string) => lastTo(item(council, key).sessionId!);
+    expect(text("skeptical")).toMatch(/THE BRIEF.*most experts would give is wrong.*round one/s);
+    expect(text("fable")).toMatch(/Weigh the cost/);
+    expect(text("opus")).not.toMatch(/focus/);
+    for (const key of ["skeptical", "opus", "fable"]) await answer(council, key, `${key} first`);
+    expect(text("opus")).toMatch(
+      /Skeptical Fable's first answer:.*skeptical first.*Fable's first answer:.*fable first/s,
+    );
+    // A fresh session that takes a member's place keeps its focus.
+    await manager.replaceMember(council.id, "skeptical", asker);
+    await manager._flushForTest();
+    expect(text("skeptical")).toMatch(/most experts would give is wrong.*Skeptical Fable's first answer/s);
+    for (const key of ["skeptical", "opus", "fable"]) await answer(council, key, `${key} final`);
+    expect(council.council!.merger).toBe("skeptical");
+    await answer(council, "skeptical", "MERGED");
+    expect(toAsker().at(-1)!.text).toMatch(/- Skeptical Fable.*- Opus.*- Fable.*MERGED/s);
+  });
 });
 
 describe("a stuck council member", () => {
@@ -737,7 +784,7 @@ describe("a council member that is not stuck", () => {
         title: "Where next",
         brief: "THE BRIEF",
         threadKey: "main",
-        members: [{ backend: "claude" }, { backend: "codex" }],
+        members: [named("claude"), named("codex")],
         cwd: "/repo",
       },
       asker,
@@ -800,7 +847,7 @@ describe("a council around its rounds", () => {
       title: "T",
       brief: "b",
       threadKey: "main",
-      members: [{ backend: "claude" as const }, { backend: "codex" as const }],
+      members: [named("claude"), named("codex")],
       cwd: "/repo",
     };
     await expect(manager.createCouncil(input, { sessionId: "worker", isLeader: false })).rejects.toThrow(/leader/);

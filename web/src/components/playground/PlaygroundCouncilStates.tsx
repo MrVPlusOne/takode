@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  COUNCIL_BACKEND_LABELS,
   COUNCIL_MESSAGE_SOURCE,
   COUNCIL_MESSAGE_TAG,
   type CouncilMemberView,
@@ -14,13 +15,15 @@ const MINUTE = 60_000;
 /** An answer that took `minutes`; the card shows only how long. */
 const took = (minutes: number) => ({ at: 0, ms: minutes * MINUTE, chars: 20_000 });
 
-/** Three councils as `GET /api/councils/:id` shows them: in round one, merging without Gemini, and done. */
+/** Councils as `GET /api/councils/:id` shows them: in round one, merging without Gemini, done, and all from one provider. */
 function playgroundCouncils(now: number): Record<string, CouncilView> {
   const member = (
     backend: CouncilMemberView["backend"],
     index: number,
     state: Partial<CouncilMemberView>,
   ): CouncilMemberView => ({
+    key: backend,
+    name: COUNCIL_BACKEND_LABELS[backend],
     backend,
     model: { claude: "fable", codex: "gpt-6.3-astra", antigravity: "gemini-4-neon" }[backend],
     effort: "xhigh",
@@ -74,6 +77,23 @@ function playgroundCouncils(now: number): Record<string, CouncilView> {
           member("claude", 0, { answers: { answer: took(8), critique: took(3), merge: took(4) } }),
           member("codex", 1, { answers: { answer: took(5), critique: took(3) } }),
           member("antigravity", 2, { answers: { answer: took(7), critique: took(3) } }),
+        ],
+      }),
+      council("ac-one-provider", "How to split the course into episodes", 6, {
+        members: [
+          member("codex", 0, { key: "practical", name: "Practical GPT-6.3 Astra", answers: { answer: took(5) } }),
+          member("codex", 1, {
+            key: "skeptical",
+            name: "Skeptical GPT-6.3 Astra",
+            working: true,
+            since: now - 6 * MINUTE,
+          }),
+          member("codex", 2, {
+            key: "exploratory",
+            name: "Exploratory GPT-6.3 Astra",
+            working: true,
+            since: now - 6 * MINUTE,
+          }),
         ],
       }),
     ].map((entry) => [entry.id, entry]),

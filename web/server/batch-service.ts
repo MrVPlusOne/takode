@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { archiveLibrarySession, createLibrarySession } from "./library-session-creator.js";
 import type { Batch, BatchItem } from "../shared/batches.js";
-import { COUNCIL_BACKEND_LABELS, type CouncilBackend } from "../shared/council.js";
+import { councilMemberName } from "../shared/council.js";
 import { BatchManager, BATCH_SWEEP_INTERVAL_MS } from "./batch-manager.js";
 import { configureBatches } from "./batch-registry.js";
 import { getPauseState } from "./session-pause.js";
@@ -180,7 +180,7 @@ async function startItemSession(wsBridge: WsBridge, launcher: CliLauncher, batch
     ...(batch.council && backend === "codex" ? { codexInternetAccess: true } : {}),
     noAutoName: true,
     fixedName: batch.council
-      ? `Council: ${batch.name} · ${COUNCIL_BACKEND_LABELS[item.key as CouncilBackend]}`
+      ? `Council: ${batch.name} · ${councilMemberName(batch.council, item.key)}`
       : `${batch.name} · ${item.key}`,
     ...(owner.memorySessionSpaceSlug ? { memorySessionSpaceSlug: owner.memorySessionSpaceSlug } : {}),
   };
@@ -192,7 +192,7 @@ async function startItemSession(wsBridge: WsBridge, launcher: CliLauncher, batch
       ownerSessionId: batch.ownerSessionId,
       questId: batch.questId,
       worktree,
-      ...(batch.council ? { council: true } : {}),
+      ...(batch.council ? { council: true, memberName: councilMemberName(batch.council, item.key) } : {}),
     },
   });
   const info = launcher.getSession(sessionId);

@@ -5,6 +5,7 @@
  * first message, from the owner.
  */
 
+import { COUNCIL_BACKEND_LABELS, type CouncilBackend } from "../shared/council.js";
 import { buildCouncilMemberInstructions } from "./council-messages.js";
 
 /** Marks a session as a batch item; persisted with the session and shown to browsers. */
@@ -16,8 +17,10 @@ export interface BatchItemLink {
   questId: string;
   /** The item works in its own worktree and branch (it changes code). */
   worktree: boolean;
-  /** It is a member of an AI council: `itemKey` is its backend, `batchName` the council's title. */
+  /** It is a member of an AI council: `batchName` is the council's title. */
   council?: boolean;
+  /** The council member's name; members from before they had names are known by their backend. */
+  memberName?: string;
 }
 
 /** What `takode notify` answers a batch item: items report instead of asking. */
@@ -34,7 +37,7 @@ export function buildBatchItemInstructions(
   if (input.council) {
     return buildCouncilMemberInstructions({
       title: input.batchName,
-      member: input.itemKey,
+      member: input.memberName ?? COUNCIL_BACKEND_LABELS[input.itemKey as CouncilBackend] ?? input.itemKey,
       askerNum: input.ownerNum,
       waiting: waitingLine(input.backend),
     });

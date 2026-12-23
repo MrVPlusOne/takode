@@ -768,7 +768,7 @@ export function PlaygroundOverviewSections() {
             <PlaygroundBatchReportMessage />
             <PlaygroundBatchReportMessage blocked />
           </Card>
-          <Card label="AI council: the card in its thread, answering, merging with a member missing, and done">
+          <Card label="AI council: the card in its thread, answering, merging with a member missing, done, and with one provider">
             <PlaygroundCouncilCards />
           </Card>
           <Card label="AI council: the merged answer reported to the session that asked">

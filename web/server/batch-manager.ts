@@ -23,6 +23,7 @@ import {
   COUNCIL_MESSAGE_SOURCE,
   COUNCIL_MESSAGE_TAG,
   type CouncilBackend,
+  councilMemberList,
   type CouncilAdditionResult,
   type CouncilAnswerKind,
   councilProgressText,
@@ -30,9 +31,10 @@ import {
 } from "../shared/council.js";
 import type { BackgroundTaskInfo } from "./bridge/adapter-interface.js";
 import type { BatchStore } from "./batch-store.js";
+import { MIN_COUNCIL_MEMBERS } from "../shared/council-members.js";
 import { CouncilAnswers } from "./council-answers.js";
-import { ANSWER_ROUND_TASK, councilBrief, LONG_COMMAND_ADVICE, stalledMemberMessage } from "./council-messages.js";
-import { additionsFor, CouncilRunner, newCouncilMembers } from "./council-runner.js";
+import { ANSWER_ROUND_TASK, LONG_COMMAND_ADVICE, stalledMemberMessage } from "./council-messages.js";
+import { CouncilRunner, memberBrief, newCouncilMembers } from "./council-runner.js";
 import type { ResourceLeaseManager } from "./resource-lease-manager.js";
 
 /** How often running items are checked, pool slots renewed and waiting reports sent. */
@@ -180,7 +182,8 @@ export interface CreateCouncilInput {
   brief: string;
   /** The thread it is asked in; `main` outside leaders. */
   threadKey: string;
-  members: { backend: CouncilBackend; model?: string; effort?: string }[];
+  /** In the user's order: the first one merges when it can. */
+  members: { key: string; name: string; backend: CouncilBackend; model?: string; effort?: string; focus?: string }[];
   /** The folder members start in. */
   cwd: string;
 }
@@ -380,7 +383,7 @@ export class BatchManager {
             taskId: `batch:${batch.id}`,
             ...(batch.council ? { council: true as const } : {}),
             description: batch.council
-              ? `AI council "${batch.council.title}": ${councilProgressText({ ...batch.council, members: Object.values(batch.council.members) })}`
+              ? `AI council "${batch.council.title}": ${councilProgressText({ ...batch.council, members: councilMemberList(batch.council) })}`
               : `batch ${batch.name}: ${formatBatchProgress(batchProgress(batch))}`,
             startedAt: batch.createdAt,
             activeAt,
@@ -446,7 +449,7 @@ export class BatchManager {
   }
 
   /**
-   * Start an AI council for the session that asks: one read-only member per backend, which it owns
+   * Start an AI council for the session that asks. It owns the members
    * like a batch's items, whatever thread it asks in. `CouncilRunner` moves the rounds on.
    */
   async createCouncil(input: CreateCouncilInput, caller: BatchCaller): Promise<Batch> {
@@ -460,9 +463,8 @@ export class BatchManager {
     const title = input.title.trim();
     if (!title || title.length > 120) throw new BatchError("A council needs a title of at most 120 characters");
     if (!input.brief.trim()) throw new BatchError("The brief is empty");
-    const backends = input.members.map((member) => member.backend);
-    if (new Set(backends).size !== backends.length) throw new BatchError("A council has one member per backend");
-    if (backends.length < 2) throw new BatchError("A council needs members of at least two backends", 409);
+    const { members } = input;
+    if (members.length < MIN_COUNCIL_MEMBERS) throw new BatchError("A council needs at least two members", 409);
     const now = this.now();
     const batch: Batch = {
       id: `ac-${crypto.randomUUID().replace(/-/g, "").slice(0, 8)}`,
@@ -472,14 +474,14 @@ export class BatchManager {
       createdBy: caller.sessionId,
       createdAt: now,
       preamble: input.brief.trim(),
-      defaults: { backend: backends[0]!, worktree: false, cwd: input.cwd },
+      defaults: { backend: members[0]!.backend, worktree: false, cwd: input.cwd },
       // Members run with the asker's permissions, or its leader's when it has one.
       leaderSessionId: leader ?? caller.sessionId,
-      concurrency: backends.length,
+      concurrency: members.length,
       wake: "done",
       items: newItems(
-        input.members.map(({ backend, model, effort }) => ({
-          key: backend,
+        members.map(({ key, backend, model, effort }) => ({
+          key,
           brief: ANSWER_ROUND_TASK,
           backend,
           ...(model ? { model } : {}),
@@ -489,7 +491,7 @@ export class BatchManager {
         now,
         caller.sessionId,
       ),
-      council: { title, phase: "answer", members: newCouncilMembers(backends) },
+      council: { title, phase: "answer", members: newCouncilMembers(members) },
     };
     this.batches.push(batch);
     await this.saved(batch);
@@ -525,7 +527,10 @@ export class BatchManager {
     const batch = this.openCouncil(councilId);
     this.authorize(batch, caller);
     const item = batch.items.find((candidate) => candidate.key === member);
-    if (!item) throw new BatchError(`${member} is not in this council`, 404);
+    if (!item) {
+      const members = batch.items.map(({ key }) => key).join(", ");
+      throw new BatchError(`${member} is not in this council; its members are ${members}`, 404);
+    }
     return { batch, item };
   }
 
@@ -542,7 +547,7 @@ export class BatchManager {
         : this.councilMember(councilId, member, caller);
     this.authorize(batch, caller);
     if (!text.trim()) throw new BatchError("The message is empty");
-    return this.asBatchError(this.councils.add(batch, text.trim(), item?.key as CouncilBackend | undefined));
+    return this.asBatchError(this.councils.add(batch, text.trim(), item?.key));
   }
 
   /** Ask members of an ended council a follow-up; their replies reach the caller as they come. */
@@ -561,7 +566,7 @@ export class BatchManager {
         item.sessionId &&
         !item.archived &&
         FINISHED_ITEM_STATES.has(item.state) &&
-        !batch.council!.members[item.key as CouncilBackend]!.asked,
+        !batch.council!.members[item.key]!.asked,
     );
     if (targets.length === 0) throw new BatchError(`${member} has no session free to answer`, 409);
     for (const item of targets) this.councils.ask(batch, item, question.trim());
@@ -1575,9 +1580,7 @@ function dropPending(batch: Batch, items: BatchItem[]): void {
 
 /** The item's first message: the batch's preamble, then its own brief. */
 function briefText(batch: Batch, item: BatchItem): string {
-  const preamble = batch.council
-    ? councilBrief(batch.preamble, additionsFor(batch.council, item.key as CouncilBackend))
-    : batch.preamble;
+  const preamble = batch.council ? memberBrief(batch, item.key) : batch.preamble;
   return preamble ? `${preamble}\n\n${item.brief}` : item.brief;
 }
 

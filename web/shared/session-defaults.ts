@@ -1,5 +1,3 @@
-import { COUNCIL_BACKENDS, type CouncilBackend } from "./council.js";
-
 export const CODEX_REASONING_EFFORTS = ["low", "medium", "high", "xhigh", "max", "ultra"] as const;
 export const CLAUDE_REASONING_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 export const CODEX_DEFAULT_EFFECTIVE_CONTEXT_WINDOW_PERCENT = 95;
@@ -47,22 +45,12 @@ export interface SessionRoleDefaults {
   antigravity: AntigravitySessionDefaults;
 }
 
-/** What one backend's AI council member runs with; an empty value is the worker default. */
-export interface CouncilModelChoice {
-  model: string;
-  reasoningEffort: string;
-}
-
-export type CouncilModelSettings = Record<CouncilBackend, CouncilModelChoice>;
-
 /**
  * The top-level codex/claude/antigravity fields remain the worker defaults for compatibility
  * with older Takode builds. Leader defaults deliberately omit the global Codex
  * context-estimate percentage so display policy is not duplicated per role.
  */
 export interface SessionDefaultsSettings {
-  /** The model and effort of each backend's member in AI councils. */
-  council: CouncilModelSettings;
   codex: CodexSessionDefaults;
   claude: ClaudeSessionDefaults;
   antigravity: AntigravitySessionDefaults;
@@ -89,14 +77,7 @@ export const DEFAULT_SESSION_ROLE_DEFAULTS: SessionRoleDefaults = {
   antigravity: { model: "", permissionMode: "", reasoningEffort: "" },
 };
 
-export const DEFAULT_COUNCIL_MODELS: CouncilModelSettings = {
-  claude: { model: "", reasoningEffort: "" },
-  codex: { model: "", reasoningEffort: "" },
-  antigravity: { model: "", reasoningEffort: "" },
-};
-
 export const DEFAULT_SESSION_DEFAULTS: SessionDefaultsSettings = {
-  council: DEFAULT_COUNCIL_MODELS,
   codex: {
     ...DEFAULT_CODEX_LAUNCH_DEFAULTS,
     effectiveContextWindowPercent: CODEX_DEFAULT_EFFECTIVE_CONTEXT_WINDOW_PERCENT,
@@ -131,7 +112,7 @@ function normalizePercent(value: unknown, fallback: number): number {
   return Number.isSafeInteger(numeric) && numeric >= 1 && numeric <= 100 ? numeric : fallback;
 }
 
-function normalizeCodexReasoningEffort(value: unknown): CodexReasoningEffort | string {
+export function normalizeCodexReasoningEffort(value: unknown): CodexReasoningEffort | string {
   const normalized = stringOrEmpty(value).toLowerCase();
   return normalized && isSafeCodexReasoningEffort(normalized) ? normalized : "";
 }
@@ -188,22 +169,6 @@ function normalizeRoleDefaults(value: unknown, fallback: SessionRoleDefaults): S
   };
 }
 
-function normalizeCouncilModels(value: unknown): CouncilModelSettings {
-  const raw = objectRecord(value);
-  return Object.fromEntries(
-    COUNCIL_BACKENDS.map((backend) => {
-      const choice = objectRecord(raw[backend]);
-      const reasoningEffort = normalizeCouncilEffort(backend, choice.reasoningEffort);
-      return [backend, { model: stringOrEmpty(choice.model), reasoningEffort }];
-    }),
-  ) as CouncilModelSettings;
-}
-
-/** The effort level a backend's council member can run with, or "" for its default and anything unsupported. */
-export function normalizeCouncilEffort(backend: CouncilBackend, value: unknown): string {
-  return backend === "codex" ? normalizeCodexReasoningEffort(value) : normalizeClaudeReasoningEffort(value);
-}
-
 export function workerSessionRoleDefaults(settings: SessionDefaultsSettings): SessionRoleDefaults {
   return {
     codex: {
@@ -236,7 +201,6 @@ export function normalizeSessionDefaults(value: unknown): SessionDefaultsSetting
   const leader = normalizeRoleDefaults(raw.leader, worker);
 
   return {
-    council: normalizeCouncilModels(raw.council),
     codex: { ...worker.codex, effectiveContextWindowPercent },
     claude: worker.claude,
     antigravity: worker.antigravity,

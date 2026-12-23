@@ -1,11 +1,11 @@
 ---
 name: ai-council
-description: "Use when the user invokes /ai-council, or asks to brainstorm carefully or deeply or to have several models think a question through, and (leaders only, on their own judgment) when a question is high-stakes or would clearly gain from more diverse ideas: the models of the installed backends (Claude, Codex, Gemini) each answer it independently, read and critique each other's answers, and one merges them; you write the brief, check the merged answer and give it to the user. Also use when the user asks which model or effort each backend uses for councils, or wants to change it."
+description: "Use when the user invokes /ai-council, or asks to brainstorm carefully or deeply or to have several models think a question through, and (leaders only, on their own judgment) when a question is high-stakes or would clearly gain from more diverse ideas: several members (models of Claude, Codex and Gemini, or of one of them) each answer it independently, read and critique each other's answers, and one merges them; you write the brief, check the merged answer and give it to the user. Also use when the user asks who takes part in councils (how many members, their models, efforts and focuses), or wants to change it."
 ---
 
 # AI Council
 
-Different models notice different things: in side-by-side reviews one was the most accurate and readable, while another covered more ground and caught a real bug the first missed. A council gets that diversity on purpose. Each installed backend's model answers without seeing the others, so none anchors the rest; each then reads the other answers and writes a final one; one member merges the finals. Takode runs the rounds (`takode council`). Your part is the brief at the start and the check at the end.
+Different models notice different things: in side-by-side reviews one was the most accurate and readable, while another covered more ground and caught a real bug the first missed. A council gets that diversity on purpose. Each member answers without seeing the others, so none anchors the rest; each then reads the other answers and writes a final one; one member merges the finals. Takode runs the rounds (`takode council`). Your part is the brief at the start and the check at the end.
 
 It takes two rounds of several strong models and usually tens of minutes, so call one for:
 - the user asking for it (`/ai-council <question>`, "brainstorm this carefully");
@@ -34,9 +34,9 @@ BRIEF
 
 - `--thread` is the thread the question belongs to (`q-N` or `t-N`); a card there shows each member's progress and opens its conversation. Sessions that are not leaders leave it out.
 - `--cwd` sets the folder members start in (default: yours): the repository the question is about.
-- Members default to every installed backend. If only one is installed, the command says so: tell the user that setting up a second one makes councils available, and answer the question yourself.
+- Members default to the user's list (see "Who takes part"); `--members claude,codex` takes only some of them. When the command says that a provider on the list is not set up on your machine, tell the user the council went without it.
 
-Then go on with other work; leaders mark the thread `Thread Waiting`. You hear once, when the merged answer is ready. Takode wakes a member that makes no progress for 15 minutes, replaces it once if it gets stuck again, and otherwise goes on without it; the result names a member that is missing. A member whose turn fails goes on in its own session. One that the user stopped by hand stays stopped, and you are told: it goes on when they write to it, or with `takode council continue <council> <backend>` once you know they want that. A slow member that makes progress is left alone, because it is usually the one thinking longest: replace it by hand (`takode council replace <council> <backend>`) only when you see that it is going nowhere.
+Then go on with other work; leaders mark the thread `Thread Waiting`. You hear once, when the merged answer is ready. Takode wakes a member that makes no progress for 15 minutes, replaces it once if it gets stuck again, and otherwise goes on without it; the result names a member that is missing. A member whose turn fails goes on in its own session. One that the user stopped by hand stays stopped, and you are told: it goes on when they write to it, or with `takode council continue <council> <member>` once you know they want that. A slow member that makes progress is left alone, because it is usually the one thinking longest: replace it by hand (`takode council replace <council> <member>`) only when you see that it is going nowhere.
 
 ### Adding something while it runs
 
@@ -58,6 +58,7 @@ takode council add <council> --member codex --message "Look at the server side; 
 The message with the merged answer also has how the other finals ended (what changed, what they still disagree on), and names a member whose part it could not show, for you to read. Before the user sees the answer:
 - Check it against the user's request and what you know from the conversation.
 - See that no disagreement was dropped or softened. Read a final (`takode council answer <council> --member codex`) only where the merge looks thin, one-sided or wrong.
+- When the user wanted a wide spread of ideas, read all the finals and bring back good ideas the merge left out. In a comparison on three past questions, members together raised about twice as many useful ideas as one of them, but merged answers kept about as many as a single careful answer.
 - Check the claims marked unverified that the recommendation rests on, yourself or through a worker.
 - If a member is missing, make sure the answer says so near the top.
 
@@ -65,13 +66,19 @@ Fix what needs fixing, then give the answer: a short one in chat, a long one as 
 
 For a follow-up question, members keep their context for a day: `takode council ask <council> codex --message "..."` (or `all`), and the replies come to you. Idle members use no slot or memory, and the council closes by itself afterwards, so leave it open; `takode council close <council>` is for stopping one that is no longer wanted.
 
-## Which models take part
+## Who takes part
 
-Each backend has one council model and reasoning effort, which the user picks. An unset one is the worker default. Show them with `takode council models`; when the user asks for a change, make it for them:
+The user keeps one list of members, three by default, each with a model, a reasoning effort and, where it helps, a focus. The first one merges. Show it with `takode council members`, and change it for the user when they ask:
 
 ```bash
-takode council models claude fable --effort xhigh
-takode council models codex                       # its setting and the models it can use
+takode council members claude fable --effort xhigh         # change a member
+takode council members add codex gpt-6.2-sol --focus skeptical
+takode council members remove antigravity
+takode council members reset                               # back to the default members
 ```
 
-Settings > Session Defaults shows the same values. Councils are worth each backend's strongest model, so when a stronger one comes out, suggest it, and change it only when the user agrees.
+Settings > AI Council shows the same list. Commands call a member by the name in front of it in that list and in `takode council show`: `claude` when it is the only Claude member, otherwise its model or focus, such as `skeptical`.
+
+With no list, a council has one member per installed provider, or with only one provider its model three times with a focus each (practical, skeptical, exploratory). In a blind comparison on three past questions (December 2026, no tools), one-provider councils of Claude or GPT held up against the three-provider one, and members that differed only in effort did worst. The same model with different focuses is therefore a good council when the user has one provider; lowering a member's effort for variety is not.
+
+Councils are worth each provider's strongest model, so when a stronger one comes out, suggest it, and change it only when the user agrees.

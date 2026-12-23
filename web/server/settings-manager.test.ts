@@ -37,6 +37,23 @@ afterEach(async () => {
 });
 
 describe("settings-manager", () => {
+  // Until December 2026 each provider's council model was saved with the session defaults.
+  it("carries council models saved per provider over to the list of members", async () => {
+    const choice = { model: "fable", reasoningEffort: "xhigh" };
+    writeFileSync(settingsPath, JSON.stringify({ sessionDefaults: { council: { claude: choice } } }), "utf-8");
+    _resetForTest(settingsPath);
+    expect(getSettings().councilMembers).toMatchObject([
+      { backend: "claude", ...choice, focus: "" },
+      { backend: "codex", model: "" },
+      { backend: "antigravity", model: "" },
+    ]);
+    // Going back to the default members is remembered over the old values.
+    updateSettings({ councilMembers: null });
+    await _flushForTest();
+    _resetForTest(settingsPath);
+    expect(getSettings().councilMembers).toBeNull();
+  });
+
   it("returns defaults when file is missing", () => {
     expect(getSettings()).toEqual({
       serverName: "",
@@ -96,6 +113,7 @@ describe("settings-manager", () => {
       shortcutSettings: undefined,
       sessionDefaults: DEFAULT_SESSION_DEFAULTS,
       workerSlotLimits: { claude: 8, codex: 5, antigravity: 8 },
+      councilMembers: null,
       assistantBackend: "auto",
       assistantContextLimitTokens: 256_000,
       updatedAt: expect.any(Number),
@@ -345,7 +363,6 @@ describe("settings-manager", () => {
       antigravity: { model: "gemini-4-hydrogen", permissionMode: "bypassPermissions", reasoningEffort: "high" },
       leader: DEFAULT_SESSION_DEFAULTS.leader,
       leaderUsesWorkerDefaults: true,
-      council: DEFAULT_SESSION_DEFAULTS.council,
     });
 
     await _flushForTest();
@@ -895,6 +912,7 @@ describe("settings-manager", () => {
       shortcutSettings: undefined,
       sessionDefaults: DEFAULT_SESSION_DEFAULTS,
       workerSlotLimits: { claude: 8, codex: 5, antigravity: 8 },
+      councilMembers: null,
       assistantBackend: "auto",
       assistantContextLimitTokens: 256_000,
       updatedAt: 0,

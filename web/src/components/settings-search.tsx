@@ -17,6 +17,7 @@ export type SettingsSectionId =
   | "api-keys"
   | "notifications"
   | "sessions"
+  | "council"
   | "cli"
   | "performance"
   | "hosts"
@@ -238,7 +239,7 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
     items: [
       {
         id: "session-defaults",
-        text: "Session Defaults Worker Defaults Leader Defaults workers leaders use same as worker model speed service tier reasoning effort internet access max context length usable context capacity permission mode usable context estimate Claude Codex Antigravity Gemini AI council models",
+        text: "Session Defaults Worker Defaults Leader Defaults workers leaders use same as worker model speed service tier reasoning effort internet access max context length usable context capacity permission mode usable context estimate Claude Codex Antigravity Gemini",
       },
       {
         id: "codex-leader-mode",
@@ -279,6 +280,19 @@ export const SETTINGS_SECTIONS: SettingsSectionMeta[] = [
       {
         id: "session-data",
         text: "Export and Import Sessions Export All Sessions portable archive backup other machine paths",
+      },
+    ],
+  },
+  {
+    id: "council",
+    title: "AI Council",
+    description:
+      "Who answers when you ask for an AI council (/ai-council): each member answers alone, they read each other's answers, and the first one merges them into one answer for you.",
+    aliases: ["brainstorm", "several models"],
+    items: [
+      {
+        id: "council-members",
+        text: "AI Council members models reasoning effort focus practical skeptical exploratory add remove Claude Codex Gemini one provider merge",
       },
     ],
   },

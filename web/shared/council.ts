@@ -1,6 +1,6 @@
 /**
- * AI councils: one question answered by the model of every installed backend.
- * Each member answers alone, then reads the others and writes a final answer,
+ * AI councils: one question answered by several members, each a model with its own effort and
+ * perhaps a focus (see `council-members.ts` for who they are). Each member answers alone, then reads the others and writes a final answer,
  * and one member merges the finals. The server moves the rounds forward (they
  * run as a batch, see `shared/batches.ts`) and wakes the session that asked
  * once, with the merged answer. Shared by the server, `takode council` and the
@@ -92,6 +92,10 @@ export interface CouncilMemberProgress {
 }
 
 export interface CouncilMember {
+  /** What it is called everywhere; councils called before members had names are known by their backend. */
+  name?: string;
+  /** What it is told to pay most attention to, as `CouncilMemberChoice.focus`. */
+  focus?: string;
   answers: Partial<Record<CouncilRound, CouncilAnswerMeta>>;
   /** A fresh session took over from this member's first one, which had got stuck or failed. */
   replaced?: boolean;
@@ -112,18 +116,19 @@ export interface CouncilMember {
 /** Something the caller added while the council ran: to the question, or for one member only. */
 export interface CouncilAddition {
   text: string;
-  member?: CouncilBackend;
+  /** The key of the member it is for. */
+  member?: string;
 }
 
-/** The council a batch runs; the batch's items are its members, keyed by backend. */
+/** The council a batch runs; the batch's items are its members, by the same keys and in the same order. */
 export interface Council {
   title: string;
   phase: CouncilPhase;
-  members: Partial<Record<CouncilBackend, CouncilMember>>;
+  members: Record<string, CouncilMember>;
   /** What the caller added while the council ran. */
   additions?: CouncilAddition[];
   /** The member that merges, from the merge round on. */
-  merger?: CouncilBackend;
+  merger?: string;
   endedAt?: number;
   /** Why it failed. */
   failure?: string;
@@ -141,7 +146,7 @@ export type CouncilAdditionEffect = "now" | "final" | "revises" | "stopped" | "d
 /** Where the council was when something was added, and what that does for each member. */
 export interface CouncilAdditionResult {
   round: CouncilRound;
-  members: Partial<Record<CouncilBackend, CouncilAdditionEffect>>;
+  members: Record<string, CouncilAdditionEffect>;
 }
 
 /** A council as the API shows it. */
@@ -158,13 +163,16 @@ export interface CouncilView {
   endedAt?: number;
   /** Its members' sessions are archived; their answers stay readable. */
   closed?: boolean;
-  merger?: CouncilBackend;
+  merger?: string;
   /** How many messages the caller added while it ran. */
   additions?: number;
   members: CouncilMemberView[];
 }
 
 export interface CouncilMemberView extends Omit<CouncilMember, "current" | "asked" | "earlierFinal"> {
+  /** What commands call it. */
+  key: string;
+  name: string;
   backend: CouncilBackend;
   model?: string;
   effort?: string;
@@ -178,6 +186,15 @@ export interface CouncilMemberView extends Omit<CouncilMember, "current" | "aske
   waiting?: string;
 }
 
+/** A member as its council's card names it before the card has read the council. */
+export interface CouncilCardMember {
+  /** Missing, with the name, on cards from when a council had one member per backend. */
+  key?: string;
+  name?: string;
+  backend: CouncilBackend;
+  model?: string;
+}
+
 /** The feed row that shows a council, in the thread it was asked in; the card reads the rest live. */
 export interface CouncilCardMessage {
   type: "council_card";
@@ -186,22 +203,40 @@ export interface CouncilCardMessage {
   councilId: string;
   title: string;
   /** Who takes part, so the card has its full height before it has read the council. */
-  members: { backend: CouncilBackend; model?: string }[];
+  members: CouncilCardMember[];
   threadKey: string;
   questId?: string;
+}
+
+/** What a member is called, also in councils from before members had names. */
+export function councilMemberName(council: Pick<Council, "members">, key: string): string {
+  return council.members[key]?.name ?? COUNCIL_BACKEND_LABELS[key as CouncilBackend] ?? key;
+}
+
+/** The members in order, each with its key and name. */
+export function councilMemberList(
+  council: Pick<Council, "members">,
+): (CouncilMember & { key: string; name: string })[] {
+  return Object.entries(council.members).map(([key, member]) => ({
+    ...member,
+    key,
+    name: councilMemberName(council, key),
+  }));
 }
 
 /** "Round 1 of 3: answering, 2 of 3 done", or how it ended. */
 export function councilProgressText(council: {
   phase: CouncilPhase;
-  merger?: CouncilBackend;
-  members: readonly Pick<CouncilMember, "answers" | "missing">[];
+  merger?: string;
+  members: readonly (Pick<CouncilMember, "answers" | "missing"> & { key: string; name: string })[];
 }): string {
   const { phase, merger } = council;
   if (phase === "done") return "Merged";
   if (phase === "failed") return "Could not finish";
   if (phase === "stopped") return "Stopped";
-  if (phase === "merge") return `Round 3 of 3: ${merger ? COUNCIL_BACKEND_LABELS[merger] : "a member"} merges`;
+  if (phase === "merge") {
+    return `Round 3 of 3: ${council.members.find((member) => member.key === merger)?.name ?? "a member"} merges`;
+  }
   const taking = council.members.filter((member) => !member.missing);
   const done = taking.filter((member) => member.answers[phase]).length;
   const what = phase === "answer" ? "Round 1 of 3: answering" : "Round 2 of 3: reading each other";
@@ -209,7 +244,7 @@ export function councilProgressText(council: {
 }
 
 /** The file an answer is kept in: `claude-first.md`, `codex-final.md`, `merged.md`. */
-export function councilFileName(member: CouncilBackend, round: CouncilAnswerKind): string {
+export function councilFileName(member: string, round: CouncilAnswerKind): string {
   if (round === "reply") return `${member}-reply.md`;
   return round === "merge" ? "merged.md" : `${member}-${round === "answer" ? "first" : "final"}.md`;
 }

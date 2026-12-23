@@ -219,7 +219,7 @@ Before you start more than one session for a job, choose how to split it by what
 | Helper session | A step inside one quest that its owner can't do itself: agent work on another machine, a sign-in in the user's browser, computer use from a Codex session (see Helper Sessions) | A worker slot and your wakes until you archive it |
 | Batch under the owner | More than a handful of similar one-off pieces of one quest (see Fan-out Work), including pieces that need other backends or models, their own worktree, or that the user wants to open | No worker slots; you wake only for an item's prompt; the owner merges |
 | The owner's sub-agents | A handful of short pieces on the owner's own backend whose results it uses at once: reading or checking several files or sources, a few quick drafts | Nothing; but they wake the owner as each finishes, can't be opened afterwards, and stop with the owner's turn |
-| AI council (the `ai-council` skill) | The same question put to every backend's model, answers critiqued and merged | No worker slots; you write the brief, wake once and check the answer |
+| AI council (the `ai-council` skill) | The same question put to several models, answers critiqued and merged | No worker slots; you write the brief, wake once and check the answer |
 | `takode exec` (`--host`, `--pool`), `takode lease run` | Commands rather than agents: a step on another machine, builds, tests, checks | Nothing; the owner waits on them as background jobs |
 
 - **One owner first.** Splitting happens inside one quest under its owner; batches, sub-agents and helpers serve that owner. Make separate quests only for pieces with their own deliverable or approval.

@@ -73,7 +73,6 @@ export function backendFields({
   defaults,
   models,
   effectiveContextWindowPercent,
-  emptyLabel,
   onChange,
 }: {
   backend: DefaultsBackend;
@@ -82,8 +81,6 @@ export function backendFields({
   defaults: SessionRoleDefaults;
   models: BackendModelLists;
   effectiveContextWindowPercent: number;
-  /** What an empty choice is called, when it is not the backend's own default. */
-  emptyLabel?: string;
   onChange: (defaults: SessionRoleDefaults) => void;
 }): DefaultsField[] {
   const name = DEFAULTS_BACKENDS.find((entry) => entry.id === backend)!.label;
@@ -111,7 +108,7 @@ export function backendFields({
     >
       {options.map((option) => (
         <option key={option.value || "default"} value={option.value}>
-          {(!option.value && emptyLabel) || option.label}
+          {option.label}
         </option>
       ))}
     </select>
@@ -297,7 +294,12 @@ export function backendFields({
   ];
 }
 
-function modelOptions(backend: DefaultsBackend, models: BackendModelInfo[], currentModel: string): ModelOption[] {
+/** A backend's models to pick from: its default, what the server lists, and the saved one if that is not among them. */
+export function modelOptions(
+  backend: DefaultsBackend,
+  models: BackendModelInfo[],
+  currentModel: string,
+): ModelOption[] {
   const fallback = getModelsForBackend(backend);
   // Antigravity's fallback lists real models and no "Default": an empty saved model means Gemini 4 Neon.
   const antigravity = backend === "antigravity";

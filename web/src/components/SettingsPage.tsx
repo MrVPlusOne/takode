@@ -34,6 +34,7 @@ import { SettingsScenicBackgroundSection } from "./SettingsScenicBackgroundSecti
 import { SettingsTypingEffectSection } from "./SettingsTypingEffectSection.js";
 import { setChatTextBoxMode, useChatTextBoxMode } from "./chat-text-box-mode.js";
 import { SettingsServerDiagnosticsSection } from "./SettingsServerDiagnosticsSection.js";
+import { SettingsCouncilSection } from "./SettingsCouncilSection.js";
 import { SettingsSessionDefaultsSection } from "./SettingsSessionDefaultsSection.js";
 import { SettingsWebPushSection } from "./SettingsWebPushSection.js";
 import { QuietModeSettingsRow } from "./QuietMode.js";
@@ -1025,6 +1026,11 @@ export function SettingsPage({
                 </button>
               </SettingsSubsection>
               <SettingsSessionDataSection hidden={settingsSearch.rowHidden("sessions", "session-data")} />
+            </CollapsibleSection>
+
+            {/* ── AI Council ───────────────────────────────────────── */}
+            <CollapsibleSection {...settingsSearch.sectionProps("council")}>
+              <SettingsCouncilSection isActive={isActive} />
             </CollapsibleSection>
 
             {/* ── Editor ───────────────────────────────────────────── */}

@@ -344,6 +344,7 @@ describe("SettingsPage groups and search", () => {
       "API Keys",
       "Notifications",
       "Sessions",
+      "AI Council",
       "Editor",
       "Performance & Power",
       "Hosts",

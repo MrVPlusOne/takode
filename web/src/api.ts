@@ -22,6 +22,7 @@ import type { InputTraceReport } from "../shared/input-trace.js";
 import type { HerdSessionsResponse } from "../shared/herd-types.js";
 import type { SessionActivityPreview } from "../server/session-activity-preview.js";
 import type { BatchView } from "../shared/batches.js";
+import type { CouncilMemberChoice, CouncilMembersView } from "../shared/council-members.js";
 import type { CouncilView } from "../shared/council.js";
 import type { SessionHelpers } from "../shared/session-helpers.js";
 import { normalizeHistoryMessageToChatMessages } from "./utils/history-message-normalization.js";
@@ -1133,6 +1134,11 @@ export const api = {
 
   /** An AI council's rounds and members, for its card in the feed. */
   getCouncil: (councilId: string) => get<{ council: CouncilView }>(`/councils/${encodeURIComponent(councilId)}`),
+  /** Who takes part in AI councils. */
+  getCouncilMembers: () => get<CouncilMembersView>("/councils/members"),
+  /** Saves the members; null goes back to the ones Takode picks. */
+  setCouncilMembers: (members: CouncilMemberChoice[] | null) =>
+    post<CouncilMembersView>("/councils/members", { members }),
 
   starMessage: (sessionId: string, messageId: string, opts?: { historyIndex?: number }) =>
     put<{ ok: boolean; starredMessages: Record<string, StarredMessageRecord> }>(

@@ -164,29 +164,6 @@ describe("SettingsSessionDefaultsSection", () => {
     });
   });
 
-  it("sets each backend's AI council model and effort apart from the worker defaults", async () => {
-    render(<SettingsSessionDefaultsSection sessionDefaults={loadedDefaults} />);
-    const model = await screen.findByLabelText("AI council Codex model");
-    // Unset means the worker default, whatever the backend's own default is called.
-    expect(model).toHaveDisplayValue("Same as workers");
-    await waitFor(() => expect(within(model).getByRole("option", { name: "GPT-5.6-Sol" })).toBeInTheDocument());
-    fireEvent.change(model, { target: { value: "gpt-5.6-sol" } });
-    fireEvent.change(screen.getByLabelText("AI council Claude reasoning effort"), { target: { value: "xhigh" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save Defaults" }));
-    await waitFor(() =>
-      expect(mockUpdateSettings).toHaveBeenCalledWith({
-        sessionDefaults: expect.objectContaining({
-          codex: expect.objectContaining({ model: "gpt-5.4" }),
-          council: {
-            claude: { model: "", reasoningEffort: "xhigh" },
-            codex: { model: "gpt-5.6-sol", reasoningEffort: "" },
-            antigravity: { model: "", reasoningEffort: "" },
-          },
-        }),
-      }),
-    );
-  });
-
   it("does not overwrite unsaved local edits when a server refresh arrives", async () => {
     // SettingsPage polls for cross-browser consistency; an in-progress local form must not be destructively replaced.
     const { rerender } = render(<SettingsSessionDefaultsSection sessionDefaults={loadedDefaults} />);

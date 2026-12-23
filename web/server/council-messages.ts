@@ -1,13 +1,13 @@
 import {
   COUNCIL_ANSWER_NAMES,
-  COUNCIL_BACKEND_LABELS,
   COUNCIL_MESSAGE_TAG,
   type Council,
   type CouncilAddition,
   type CouncilAnswerKind,
-  type CouncilBackend,
   type CouncilRound,
+  councilMemberName,
 } from "../shared/council.js";
+import { councilFocusPrompt } from "../shared/council-members.js";
 import { WRITING_FOR_USER_INSTRUCTIONS } from "./writing-style.js";
 import { formatQuestJourneyDuration as formatDuration } from "../shared/quest-journey.js";
 
@@ -19,7 +19,8 @@ import { formatQuestJourneyDuration as formatDuration } from "../shared/quest-jo
 
 /** An answer with who wrote it, as another member or the asker reads it. */
 export interface NamedAnswer {
-  member: CouncilBackend;
+  member: string;
+  name: string;
   /** Its first answer or its final; a member that dropped out left only its first. */
   round: CouncilRound;
   text: string;
@@ -33,7 +34,6 @@ const MAX_CLOSING_CHARS = 4_000;
 /** Heads the closing section of every final, so the asker can be shown it. */
 const CLOSING_HEADING = "After reading the others";
 
-const label = (member: CouncilBackend) => COUNCIL_BACKEND_LABELS[member];
 const handIn = (round: CouncilAnswerKind) =>
   `\`takode council hand-in ${COUNCIL_ANSWER_NAMES[round]} <file>\` (\`-\` instead of the file reads it from stdin)`;
 /** How a member that cannot run the command starts its reply, so no other reply is taken for an answer. */
@@ -42,19 +42,19 @@ const replyMark = (round: CouncilAnswerKind) => `Council answer (${COUNCIL_ANSWE
 /** A council member's role, on top of Takode's lean item instructions; rebuilt for every launch. */
 export function buildCouncilMemberInstructions(input: {
   title: string;
+  /** Its name. */
   member: string;
   askerNum: number | null;
   /** How this backend waits for a long command. */
   waiting: string;
 }): string {
   const asker = input.askerNum != null ? `session #${input.askerNum}` : "another session";
-  const member = COUNCIL_BACKEND_LABELS[input.member as CouncilBackend] ?? input.member;
   return [
     WRITING_FOR_USER_INSTRUCTIONS,
     "",
     "## AI Council Member",
     "",
-    `You are ${member} in an AI council on "${input.title}", called by ${asker}. Models of different vendors answer the same question independently, then read each other's answers and each write a final one, and one of you merges them for the user. Different views are the point, so think for yourself.`,
+    `You are ${input.member} in an AI council on "${input.title}", called by ${asker}. Several members answer the same question independently, then read each other's answers and each write a final one, and one of you merges them for the user. Different views are the point, so think for yourself.`,
     "",
     "- **Your job is to think and report.** Research as deeply as the question needs: read files, conversations and the web, and run commands to find things out. You have an ordinary agent's permissions so that nothing stands in the way of that, not to change anything.",
     "- **Don't change the user's files or act outside.** You may be in a folder others are working in, so leave it as it is: no edits, commits, branch changes or installs there. Anywhere, no posts, pushes, messages to other sessions, job launches, or quest or memory changes. Put scratch files, and copies you want to try something on, in a temporary folder.",
@@ -76,9 +76,14 @@ const addition = ({ text, member }: CouncilAddition) =>
     ? `While the council was running, the session that called it wrote this to you alone; the other members do not have it:\n\n${text}`
     : `While the council was running, the session that called it added this. It belongs to the question and counts as much as the brief:\n\n${text}`;
 
-/** The asker's brief with everything it added since, for a member that starts from it. */
-export function councilBrief(brief: string | undefined, additions: readonly CouncilAddition[] = []): string {
-  return [brief ?? "", ...additions.map(addition)].join("\n\n");
+/** The asker's brief with everything it added since and the member's focus, for a member that starts from it. */
+export function councilBrief(
+  brief: string | undefined,
+  additions: readonly CouncilAddition[] = [],
+  focus?: string,
+): string {
+  const focusPrompt = councilFocusPrompt(focus);
+  return [brief ?? "", ...additions.map(addition), ...(focusPrompt ? [focusPrompt] : [])].join("\n\n");
 }
 
 /** To a member at work on its answer when the caller adds something. */
@@ -183,8 +188,8 @@ export function continueMessage(round: CouncilAnswerKind, additions: readonly Co
 }
 
 /** Tells the asker that a member stays stopped because someone stopped it. */
-export function stoppedMemberMessage(id: string, title: string, member: CouncilBackend, session: string): string {
-  return `${COUNCIL_MESSAGE_TAG} ${title}: ${label(member)}${session} was stopped by hand, so the council waits for it. It goes on when whoever stopped it writes to it, or with \`takode council continue ${id} ${member}\`. \`takode council replace ${id} ${member}\` starts it afresh; \`takode council close ${id}\` ends the council. If you do not know what the user wants, ask them.`;
+export function stoppedMemberMessage(id: string, council: Council, member: string, session: string): string {
+  return `${COUNCIL_MESSAGE_TAG} ${council.title}: ${councilMemberName(council, member)}${session} was stopped by hand, so the council waits for it. It goes on when whoever stopped it writes to it, or with \`takode council continue ${id} ${member}\`. \`takode council replace ${id} ${member}\` starts it afresh; \`takode council close ${id}\` ends the council. If you do not know what the user wants, ask them.`;
 }
 
 /** What a batch item or council member stopped for making no progress is told about long commands. */
@@ -197,7 +202,7 @@ export function stalledMemberMessage(detail: string, round: CouncilAnswerKind): 
 
 /** "Gemini dropped out in round one (made no progress for 15 minutes twice)." for every missing member. */
 export function missingLines(council: Council): string[] {
-  return (Object.keys(council.members) as CouncilBackend[]).flatMap((member) => {
+  return Object.keys(council.members).flatMap((member) => {
     const missing = council.members[member]?.missing;
     if (!missing) return [];
     const round = { answer: "round one", critique: "round two", merge: "the merge" }[missing.round];
@@ -206,7 +211,7 @@ export function missingLines(council: Council): string[] {
       : council.members[member]?.answers.answer
         ? "only its first answer is included"
         : "it is not part of the answer";
-    return [`${label(member)} dropped out in ${round} (${missing.reason}); ${left}.`];
+    return [`${councilMemberName(council, member)} dropped out in ${round} (${missing.reason}); ${left}.`];
   });
 }
 
@@ -215,12 +220,12 @@ export function resultMessage(input: {
   id: string;
   council: Council;
   /** `#N` of each member that has a session. */
-  sessions: Partial<Record<CouncilBackend, string>>;
+  sessions: Record<string, string | undefined>;
   merged: string | null;
   finals: readonly NamedAnswer[];
 }): string {
   const { id, council, merged, finals } = input;
-  const members = (Object.keys(council.members) as CouncilBackend[]).map((member) => {
+  const members = Object.keys(council.members).map((member) => {
     const { answers, replaced } = council.members[member]!;
     const took = [
       answers.answer ? `answered in ${formatDuration(answers.answer.ms)}` : "",
@@ -228,12 +233,12 @@ export function resultMessage(input: {
       answers.merge ? `merged in ${formatDuration(answers.merge.ms)}` : "",
     ].filter(Boolean);
     const session = input.sessions[member];
-    return `- ${label(member)}${session ? ` (${session})` : ""}: ${took.join(", ") || "no answer"}${replaced ? "; a fresh session took over once" : ""}`;
+    return `- ${councilMemberName(council, member)}${session ? ` (${session})` : ""}: ${took.join(", ") || "no answer"}${replaced ? "; a fresh session took over once" : ""}`;
   });
   const commands = [
     merged
-      ? `- Save the merged answer to publish it: \`takode council answer ${id} --out merged.md\`. One member's final: \`takode council answer ${id} --member ${finals[0]?.member ?? "codex"}\`.`
-      : `- Read a member's answer: \`takode council answer ${id} --member ${finals[0]?.member ?? "claude"}\`.`,
+      ? `- Save the merged answer to publish it: \`takode council answer ${id} --out merged.md\`. One member's final: \`takode council answer ${id} --member ${finals[0]?.member ?? "<member>"}\`.`
+      : `- Read a member's answer: \`takode council answer ${id} --member ${finals[0]?.member ?? "<member>"}\`.`,
     `- Ask members a follow-up: \`takode council ask ${id} <member|all> --message "..."\`; replies come to you here. The members stay a day for this and use nothing while idle, so there is no need to close the council.`,
   ].join("\n");
   const missing = missingLines(council);
@@ -251,14 +256,14 @@ export function resultMessage(input: {
   const closings = finals
     .filter((final) => final.member !== council.merger)
     .map((final) => ({ ...final, closing: final.round === "critique" ? closingSection(final.text) : null }));
-  const read = (member: CouncilBackend) => `\`takode council answer ${id} --member ${member}\``;
+  const read = (member: string) => `\`takode council answer ${id} --member ${member}\``;
   const shown = closings.filter((final) => final.closing);
   const unread = closings
     .filter((final) => !final.closing)
     .map((final) =>
       final.round === "critique"
-        ? `${label(final.member)}'s final has no closing section, so its disagreements are not shown here: read it with ${read(final.member)}.`
-        : `${label(final.member)} left only its first answer, written before it read the others: ${read(final.member)}.`,
+        ? `${final.name}'s final has no closing section, so its disagreements are not shown here: read it with ${read(final.member)}.`
+        : `${final.name} left only its first answer, written before it read the others: ${read(final.member)}.`,
     );
   return [
     `${COUNCIL_MESSAGE_TAG} ${council.title}: the merged answer is ready. It is for you to check and publish, not yet seen by the user.`,
@@ -267,7 +272,7 @@ export function resultMessage(input: {
     "Check it as the `ai-council` skill describes: against the user's request, for disagreements it dropped, and for unverified claims the recommendation rests on. Then give the user the answer.",
     commands,
     ...unread,
-    ...shown.map((final) => `## How ${label(final.member)}'s final ended\n\n${final.closing}`),
+    ...shown.map((final) => `## How ${final.name}'s final ended\n\n${final.closing}`),
     `## Merged answer\n\n${
       merged.length > MAX_INLINE_MERGE_CHARS
         ? `${merged.slice(0, MAX_INLINE_MERGE_CHARS)}\n\n[cut here; \`takode council answer ${id}\` has all ${merged.length.toLocaleString("en-US")} characters]`
@@ -303,5 +308,5 @@ export function closingSection(text: string): string | null {
 function answerBlock(answer: NamedAnswer): string {
   const kind = answer.round === "answer" ? "first answer" : "final answer";
   const tag = `${answer.member}-${answer.round === "answer" ? "first" : "final"}-answer`;
-  return `${label(answer.member)}'s ${kind}:\n\n<${tag}>\n${answer.text.trim()}\n</${tag}>`;
+  return `${answer.name}'s ${kind}:\n\n<${tag}>\n${answer.text.trim()}\n</${tag}>`;
 }

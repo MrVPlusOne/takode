@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { type CouncilBackend, type CouncilAnswerKind, councilFileName } from "../shared/council.js";
+import { type CouncilAnswerKind, councilFileName } from "../shared/council.js";
 
 const COUNCILS_DIR = join(homedir(), ".companion", "batches", "councils");
 
@@ -13,17 +13,17 @@ const COUNCILS_DIR = join(homedir(), ".companion", "batches", "councils");
 export class CouncilAnswers {
   constructor(private readonly baseDir = COUNCILS_DIR) {}
 
-  path(councilId: string, member: CouncilBackend, round: CouncilAnswerKind): string {
+  path(councilId: string, member: string, round: CouncilAnswerKind): string {
     return join(this.baseDir, councilId.replace(/[^A-Za-z0-9-]/g, "-"), councilFileName(member, round));
   }
 
-  async write(councilId: string, member: CouncilBackend, round: CouncilAnswerKind, text: string): Promise<void> {
+  async write(councilId: string, member: string, round: CouncilAnswerKind, text: string): Promise<void> {
     const path = this.path(councilId, member, round);
     await mkdir(join(path, ".."), { recursive: true });
     await writeFile(path, text, "utf-8");
   }
 
-  read(councilId: string, member: CouncilBackend, round: CouncilAnswerKind): Promise<string> {
+  read(councilId: string, member: string, round: CouncilAnswerKind): Promise<string> {
     return readFile(this.path(councilId, member, round), "utf-8");
   }
 }

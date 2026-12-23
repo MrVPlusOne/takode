@@ -34,6 +34,14 @@ describe("findSettingsMatches", () => {
     expect(found(root, "wallpaper")).toEqual([["scenic", 4]]);
   });
 
+  it("takes the whole group when the search names it, over text in it", () => {
+    const root = page(group("council", `<p id="text">Who answers in an AI council.</p>`));
+    expect(found(root, "council")).toEqual([
+      ["council", 0],
+      ["text", 2],
+    ]);
+  });
+
   it("falls back to the group when only the group itself was found", () => {
     const root = page(group("a", `<div>Theme</div>`) + `<section data-settings-section-id="b" hidden></section>`);
     expect(found(root, "display")).toEqual([["a", 5]]);

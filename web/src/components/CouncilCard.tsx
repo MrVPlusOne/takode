@@ -9,6 +9,7 @@ import {
   councilProgressText,
   isCouncilRunning,
 } from "../../shared/council.js";
+import { councilModelBeside } from "../../shared/council-members.js";
 import { formatQuestJourneyDuration } from "../../shared/quest-journey.js";
 import { CouncilIcon } from "./InjectedMessageIcons.js";
 import { SessionInlineLink } from "./SessionInlineLink.js";
@@ -49,13 +50,13 @@ export function CouncilCard({
         {council ? headline(council, now) : gone ? "Its record is no longer kept" : "Loading"}
       </p>
       <ul className="mt-2 space-y-0.5">
-        {members.map(({ backend, model }) => {
-          const member = council?.members.find((candidate) => candidate.backend === backend);
+        {members.map(({ backend, model, key = backend, name = COUNCIL_BACKEND_LABELS[backend] }) => {
+          const member = council?.members.find((candidate) => candidate.key === key);
           return (
-            <li key={backend} data-testid="council-member">
+            <li key={key} data-testid="council-member">
               <MemberRow
-                name={COUNCIL_BACKEND_LABELS[backend]}
-                model={member?.model ?? model}
+                name={name}
+                model={councilModelBeside(name, member?.model ?? model)}
                 member={member}
                 round={running ? (council.phase as CouncilRound) : null}
                 now={now}
