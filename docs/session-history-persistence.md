@@ -110,9 +110,22 @@ tested; only its cost on a real large session was never measured. Therefore:
   unfinished turn is read once more when it finishes and in `flushAll` at
   shutdown. Turns of up to 512 rows are read whole on every save, as before. The
   save-cost tests cover a 10,000-row unfinished turn and these edit paths.
+- An edit of a finished turn (a handoff, an attachment) is reported through
+  `saveHistoryEdits`. The large-session format then reads and replaces only the
+  reported rows; the small format rewrites its log. Nothing else saves a changed
+  message of a finished turn, so whatever changes one in place must report it. After
+  such a save, a revert or a repair fails, the next save compares the whole history.
+- The lists that grow with a session's age (`completedBoard`, `notifications`,
+  `attentionRecords`, `eventBuffer`) are saved entry by entry: an entry's JSON is
+  reused while the entry still equals what was last saved, compared value by value
+  (`session-saved-lists.ts`). A new list that grows for good belongs in
+  `GROWING_LISTS`.
 - A save right after a tool result checks the history's trailing previews for
-  replayed duplicates. The replay key of each preview row is remembered by row
-  object, so the check does not hash every earlier preview again.
+  replayed duplicates. Only earlier previews of the same tool are compared, and the
+  replay key of each is remembered by row object. Leaving a duplicate out does not
+  read the finished turns again.
+- Reverts and metadata repairs still copy and read the whole history. They copy it
+  before any `await`, so an edit made meanwhile is never saved in part.
 - A save step that holds the event loop for more than 200 ms (the level of the
   server's own "Event loop blocked" warnings) logs
   `Slow save blocked the event loop for <ms>ms: session=<id>, messages=<n>, toolResults=<n>`.

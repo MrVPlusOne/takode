@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { afterEach, expect, it, vi } from "vitest";
 import { SessionStore, type PersistedSession } from "./session-store.js";
 import * as codec from "./session-history-codec.js";
+import * as io from "./session-persistence-io.js";
 
 // Save cost must follow the change, not the history: twice a save that re-read or re-hashed the whole
 // history froze the server once histories grew (February 2026 and October 2026). These tests check the
@@ -238,4 +239,217 @@ it("checks a tool-result tail for replayed duplicates without hashing every earl
   await store.saveImmediate(value);
   const loaded = (await new SessionStore(root).load(value.id))!.messageHistory;
   expect(loaded).toHaveLength(value.messageHistory.length - 1);
+});
+
+it("reads only the edited rows when finished turns of a large history are edited", async () => {
+  // Every handoff or attachment of an old message used to copy and hash the whole history: 1 to 4 s on the
+  // biggest leader. The large-session format replaces single rows.
+  const { root, store } = await setup();
+  const rows: PersistedSession["messageHistory"] = [];
+  for (let i = 0; i < 10_000; i++) {
+    rows.push(i % 10 === 9 ? result() : { type: "user_message", content: `row ${i} ${"x".repeat(300)}`, timestamp: i });
+  }
+  const value = session("edited", rows);
+  await store.saveImmediate(value);
+  const untouched = countReads(value.messageHistory[4_000] as { content: string });
+
+  const digests = vi.spyOn(codec, "textDigest");
+  for (const index of [3, 5_001]) (value.messageHistory[index] as { content: string }).content = `edited ${index}`;
+  await store.saveHistoryEdits(value, [3, 5_001]);
+  expect(untouched()).toBe(0);
+  expect(digests.mock.calls.length).toBeLessThan(20);
+  expect((await new SessionStore(root).load(value.id))?.messageHistory).toEqual(value.messageHistory);
+});
+
+it("writes an edit whose own save failed with the session's next save", async () => {
+  // An ordinary save shares finished turns unread, so it has to be told of an edit that never reached the disk.
+  const { root, store } = await setup();
+  const rows: PersistedSession["messageHistory"] = [];
+  for (let i = 0; i < 4_000; i++) {
+    rows.push(i % 10 === 9 ? result() : { type: "user_message", content: `row ${i} ${"x".repeat(500)}`, timestamp: i });
+  }
+  const value = session("failed-edit", rows);
+  await store.saveImmediate(value);
+  (value.messageHistory[7] as { content: string }).content = "edited";
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const journal = (store as unknown as { historyJournal: { write: () => Promise<unknown> } }).historyJournal;
+  vi.spyOn(journal, "write").mockRejectedValueOnce(new Error("disk full"));
+  expect(await store.saveHistoryEdits(value, [7])).toBe(false);
+  await store.saveImmediate(value);
+  expect((await new SessionStore(root).load(value.id))?.messageHistory).toEqual(value.messageHistory);
+});
+
+it.each([
+  ["large", 4_000],
+  ["small", 100],
+])("keeps an edit of a %s history reported while an earlier revert still waits to be written", async (_, count) => {
+  // The waiting revert writes the rows it had when it was queued. It must leave the later edit to the edit's own
+  // save: taking it as written left the old row on disk, with both saves reported as successful.
+  const { root, store } = await setup();
+  const rows: PersistedSession["messageHistory"] = [];
+  for (let i = 0; i < count; i++) {
+    rows.push(i % 10 === 9 ? result() : { type: "user_message", content: `row ${i} ${"x".repeat(500)}`, timestamp: i });
+  }
+  const value = session("edit-after-revert", rows);
+  await store.saveImmediate(value);
+  value.messageHistory.push({ type: "user_message", content: "next", timestamp: count });
+  const first = store.saveImmediate(value);
+  value.messageHistory.length = count - 10;
+  const revert = store.saveSync(value);
+  value.messageHistory[7] = { type: "user_message", content: "edited", timestamp: 7 };
+  const edit = store.saveHistoryEdits(value, [7]);
+  await first;
+  expect(await Promise.all([revert, edit])).toEqual([true, true]);
+  expect((await new SessionStore(root).load(value.id))?.messageHistory).toEqual(value.messageHistory);
+});
+
+it("keeps a reported edit when a metadata repair queued before its save is refused", async () => {
+  // A repair is refused when the history froze further meanwhile. It had taken the edit along as if it wrote it.
+  const { root, store } = await setup();
+  const rows: PersistedSession["messageHistory"] = [];
+  for (let i = 0; i < 4_000; i++) {
+    rows.push(i % 10 === 9 ? result() : { type: "user_message", content: `row ${i} ${"x".repeat(500)}`, timestamp: i });
+  }
+  const value = session("refused-repair", rows);
+  await store.saveImmediate(value);
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const repair = expect(store.rewriteFrozenHistoryMetadata(value, 3_990)).rejects.toThrow("repair guard failed");
+  (value.messageHistory[7] as { content: string }).content = "edited";
+  const edit = store.saveHistoryEdits(value, [7]);
+  await repair;
+  expect(await edit).toBe(true);
+  expect((await new SessionStore(root).load(value.id))?.messageHistory).toEqual(value.messageHistory);
+});
+
+it("keeps a reported edit when a save of a copy loaded from disk runs before the edit's own", async () => {
+  // Archiving loads the session's saved copy and writes it back. That copy does not hold the edit, so its save
+  // must leave the edit to the one that does.
+  const { root, store } = await setup();
+  const rows: PersistedSession["messageHistory"] = [];
+  for (let i = 0; i < 4_000; i++) {
+    rows.push(i % 10 === 9 ? result() : { type: "user_message", content: `row ${i} ${"x".repeat(500)}`, timestamp: i });
+  }
+  const value = session("loaded-copy", rows);
+  await store.saveImmediate(value);
+  const loaded = (await new SessionStore(root).load(value.id))!;
+  const first = store.saveImmediate(value);
+  const copy = store.saveImmediate(loaded);
+  (value.messageHistory[7] as { content: string }).content = "edited";
+  const edit = store.saveHistoryEdits(value, [7]);
+  await Promise.all([first, copy]);
+  expect(await edit).toBe(true);
+  expect((await new SessionStore(root).load(value.id))?.messageHistory).toEqual(value.messageHistory);
+});
+
+it("writes a rewrite of a large history as it was when the rewrite started", async () => {
+  // A handoff changes old messages and the inbox together. A rewrite that picked up the messages changed while
+  // it was reading them would save half of the handoff, and a crash right then would leave it that way.
+  const { root, store } = await setup();
+  const rows: PersistedSession["messageHistory"] = [];
+  for (let i = 0; i < 4_000; i++) {
+    rows.push(i % 10 === 9 ? result() : { type: "user_message", content: `row ${i} ${"x".repeat(500)}`, timestamp: i });
+  }
+  const value = session("steady-rewrite", rows);
+  await store.saveImmediate(value);
+  const before = structuredClone(value.messageHistory);
+  const digest = codec.textDigest;
+  let read = 0;
+  vi.spyOn(codec, "textDigest").mockImplementation((text) => {
+    // Halfway through, as if the handoff ran while the rewrite let other work run.
+    if (++read === 500)
+      for (const row of value.messageHistory) if (row.type === "user_message") row.content = "changed meanwhile";
+    return digest(text);
+  });
+  await store.rewriteFrozenHistoryMetadata(value, 4_000);
+  expect(read).toBeGreaterThan(500);
+  expect((await new SessionStore(root).load(value.id))?.messageHistory).toEqual(before);
+});
+
+it("leaves finished turns unread when a replayed preview is left out of the saved history", async () => {
+  // Reconnects replay old results; each such save used to read the whole history again.
+  const { root, store } = await setup();
+  const preview = {
+    type: "tool_result_preview",
+    previews: [{ tool_use_id: "t1", content: "out", is_error: false, total_size: 3, is_truncated: false }],
+  } as never;
+  const rows: PersistedSession["messageHistory"] = [preview];
+  for (let i = 1; i < 4_000; i++) {
+    rows.push(i % 10 === 9 ? result() : { type: "user_message", content: `row ${i} ${"x".repeat(500)}`, timestamp: i });
+  }
+  const value = session("replayed", rows);
+  await store.saveImmediate(value);
+  const untouched = countReads(value.messageHistory[100] as { content: string });
+  value.messageHistory.push({ type: "user_message", content: "next", timestamp: 4_000 }, structuredClone(preview));
+  await store.saveImmediate(value);
+  expect(untouched()).toBe(0);
+  const loaded = (await new SessionStore(root).load(value.id))!.messageHistory;
+  expect(loaded).toEqual(value.messageHistory.slice(0, -1));
+});
+
+it("keeps later tool results out of a small history's log when an older message is edited", async () => {
+  // The log's tool results belong to its finished turns. A result of the running turn written there would come
+  // back after that turn is reverted, and push out a newer one.
+  const { root, store } = await setup();
+  const tool = (id: string): [string, { content: string; is_error: boolean; timestamp: number }] => [
+    id,
+    { content: id, is_error: false, timestamp: 1 },
+  ];
+  const value = session("running-tools", [{ type: "user_message", content: "first", timestamp: 1 }, result()]);
+  await store.saveImmediate(value);
+  value.messageHistory.push({ type: "user_message", content: "second", timestamp: 2 });
+  value.toolResults = [tool("reverted")];
+  (value.messageHistory[0] as { content: string }).content = "edited";
+  await store.saveHistoryEdits(value, [0]);
+  value.toolResults = [tool("newer")];
+  await store.saveImmediate(value);
+  const loaded = (await new SessionStore(root).load(value.id))!;
+  expect(loaded.toolResults).toEqual(value.toolResults);
+  expect(loaded.messageHistory).toEqual(value.messageHistory);
+});
+
+it.each([
+  ["large", 4_000],
+  ["small", 100],
+])("saves what a %s history grew back to after its revert failed to save", async (_, count) => {
+  // The next save sees a history as long as the saved one. It must not take the discarded messages for these.
+  const { root, store } = await setup();
+  const rows: PersistedSession["messageHistory"] = [];
+  for (let i = 0; i < count; i++) {
+    rows.push(i % 10 === 9 ? result() : { type: "user_message", content: `row ${i} ${"x".repeat(500)}`, timestamp: i });
+  }
+  const value = session("failed-revert", rows);
+  await store.saveImmediate(value);
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const failed = vi.spyOn(io, "replaceSessionFile").mockRejectedValueOnce(new Error("disk full"));
+  value.messageHistory.length = count - 20;
+  expect(await store.saveSync(value)).toBe(false);
+  expect(failed).toHaveBeenCalledTimes(1);
+  for (let i = count - 20; i < count; i++)
+    value.messageHistory.push(i % 10 === 9 ? result() : { type: "user_message", content: `again ${i}`, timestamp: i });
+  // Also when what follows is an edit of an older message.
+  await store.saveHistoryEdits(value, [3]);
+  expect((await new SessionStore(root).load(value.id))?.messageHistory).toEqual(value.messageHistory);
+});
+
+it("hashes only previews of the same tool at the first tool-result tail after a restart", async () => {
+  // Right after a restart no preview's key is known yet; hashing them all held the server for up to 1.5 s.
+  const { root, store } = await setup();
+  const preview = (tool: string, content = `output of ${tool} ${"y".repeat(500)}`) =>
+    ({
+      type: "tool_result_preview",
+      previews: [{ tool_use_id: tool, content, is_error: false, total_size: 510, is_truncated: false }],
+    }) as never;
+  const rows: PersistedSession["messageHistory"] = [];
+  for (let i = 0; i < 4_000; i++) rows.push(i % 10 === 9 ? result() : preview(`tool-${i}`));
+  await store.saveImmediate(session("restarted", rows));
+
+  const restarted = new SessionStore(root);
+  const value = (await restarted.load("restarted"))!;
+  const digests = vi.spyOn(codec, "valueDigest");
+  value.messageHistory.push(preview("new-tool"), preview("tool-11"), preview("tool-12", "a second result"));
+  await restarted.saveImmediate(value);
+  expect(digests.mock.calls.length).toBeLessThan(10);
+  // The replayed copy is left out; the new result and another result of a known tool stay.
+  const loaded = (await new SessionStore(root).load("restarted"))!.messageHistory;
+  expect(loaded).toEqual([...value.messageHistory.slice(0, 4_001), value.messageHistory[4_002]]);
 });

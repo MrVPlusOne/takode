@@ -206,7 +206,8 @@ export function createTakodeRoutes(ctx: RouteContext) {
     resolveQuestRoundOpenedAt: async (questId: string) => (await wsBridge.resolveQuestRoundOpenedAt?.(questId)) ?? null,
     getLauncherSessionInfo: (sessionId: string) => launcher.getSession(sessionId),
     broadcastToBrowsers: (session: BridgeSession, msg: unknown) => wsBridge.broadcastToSession(session.id, msg as any),
-    persistSession: (session: BridgeSession) => wsBridge.persistSessionById(session.id),
+    persistSession: (session: BridgeSession, editedMessages?: readonly number[]) =>
+      wsBridge.persistSessionById(session.id, editedMessages),
     emitTakodeEvent: (sessionId: string, type: string, data: Record<string, unknown>) =>
       wsBridge.emitTakodeEvent(sessionId, type as any, data as any),
     scheduleNotification: (

@@ -17,6 +17,7 @@ import {
 import { formatAnnotatedMessage } from "../shared/conversation-annotations.js";
 import { mkdirSync } from "node:fs";
 import { readFileLines, replaceSessionFile, writeFrozenHistory } from "./session-persistence-io.js";
+import { captureGrowingLists, jsonWithLists, withoutGrowingLists, type CapturedLists } from "./session-saved-lists.js";
 import { mkdir, readdir, readFile, writeFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { homedir } from "node:os";
@@ -410,7 +411,7 @@ function reusedOpenRows(
   session: PersistedSession,
   frozen: UnchangedHistoryPrefix,
   saved: SavedRows,
-  edited: readonly number[] = [],
+  edited: Iterable<number> = [],
 ): ReusedRows {
   const tools = session.toolResults ?? [];
   let messages = frozen.messages;
@@ -451,20 +452,30 @@ function recheckSpans(start: number, end: number, fresh: number, sweep: number) 
   };
 }
 
+/** The tool of a preview row's first result; undefined for a row without one. */
+function firstPreviewedTool(message: BrowserIncomingMessage): string | undefined {
+  return message.type === "tool_result_preview" ? message.previews?.[0]?.tool_use_id : undefined;
+}
+
 /** Replay keys of preview rows, by row object. Copies made for a save are new objects and get their own entry. */
 const previewReplayKeys = new ObjectMemo<string>("previewReplayKeys");
 
 /** Captures a session for saving, sharing (not copying) the given leading history and tool-result rows. */
-function captureSession(session: PersistedSession, shared: UnchangedHistoryPrefix): PersistedSession {
+function captureSession(
+  session: PersistedSession,
+  shared: UnchangedHistoryPrefix,
+): { session: PersistedSession; lists: CapturedLists["texts"] } {
   const { messageHistory, toolResults } = session;
+  const lists = captureGrowingLists(session);
   const captured = captureJson({
-    ...session,
+    ...withoutGrowingLists(session),
     messageHistory: messageHistory.slice(shared.messages),
     toolResults: toolResults?.slice(shared.tools),
   });
+  Object.assign(captured, lists.copies);
   captured.messageHistory = messageHistory.slice(0, shared.messages).concat(captured.messageHistory);
   if (toolResults) captured.toolResults = toolResults.slice(0, shared.tools).concat(captured.toolResults ?? []);
-  return captured;
+  return { session: captured, lists: lists.texts };
 }
 
 function serializedJsonArrayBytes(itemBytes: number, itemCount: number): number {
@@ -715,9 +726,9 @@ export class SessionStore {
    * Find the freeze boundary in messageHistory. Returns the number of
    * messages from the start that belong to completed turns (everything
    * up to and including the last `result` message). Messages after that
-   * are the current in-progress turn and stay "hot".
+   * are the current in-progress turn and stay "hot". The first `final` messages are known to be final.
    */
-  private computeFreezeCutoff(messages: BrowserIncomingMessage[]): number {
+  private computeFreezeCutoff(messages: BrowserIncomingMessage[], final: number): number {
     let cutoff = 0;
     for (let i = messages.length - 1; i >= 0; i--) {
       if ((messages[i] as { type: string }).type === "result") {
@@ -725,7 +736,7 @@ export class SessionStore {
         break;
       }
     }
-    for (let i = 0; i < cutoff; i++) {
+    for (let i = final; i < cutoff; i++) {
       const message = messages[i];
       if (
         message?.type === "codex_auto_pause_recovery_summary" &&
@@ -770,21 +781,29 @@ export class SessionStore {
   private trimDuplicateReplayPreviewTail(messages: BrowserIncomingMessage[]): {
     messages: BrowserIncomingMessage[];
     removedCount: number;
+    /** Where the first one left out was. */
+    firstRemoved: number;
   } {
     let suffixStart = messages.length;
     while (suffixStart > 0 && messages[suffixStart - 1]?.type === "tool_result_preview") {
       suffixStart--;
     }
-    if (suffixStart === messages.length) return { messages, removedCount: 0 };
+    if (suffixStart === messages.length) return { messages, removedCount: 0, firstRemoved: messages.length };
 
+    // Only an earlier preview of the same first tool can be the same preview. Hashing every one of a big
+    // leader's previews, as the first such save after a restart did, held the server for up to 1.5 s.
+    const tailTools = new Set(messages.slice(suffixStart).map(firstPreviewedTool));
     const seen = new Set<string>();
     for (let i = 0; i < suffixStart; i++) {
-      const key = SessionStore.toolResultPreviewReplayKey(messages[i]);
+      const message = messages[i];
+      if (message.type !== "tool_result_preview" || !tailTools.has(firstPreviewedTool(message))) continue;
+      const key = SessionStore.toolResultPreviewReplayKey(message);
       if (key) seen.add(key);
     }
 
     const cleaned = messages.slice(0, suffixStart);
     let removedCount = 0;
+    let firstRemoved = messages.length;
     for (let i = suffixStart; i < messages.length; i++) {
       const key = SessionStore.toolResultPreviewReplayKey(messages[i]);
       if (!key) {
@@ -792,6 +811,7 @@ export class SessionStore {
         continue;
       }
       if (seen.has(key)) {
+        firstRemoved = Math.min(firstRemoved, i);
         removedCount++;
         continue;
       }
@@ -799,7 +819,14 @@ export class SessionStore {
       cleaned.push(messages[i]);
     }
 
-    return removedCount > 0 ? { messages: cleaned, removedCount } : { messages, removedCount: 0 };
+    return removedCount > 0
+      ? { messages: cleaned, removedCount, firstRemoved }
+      : { messages, removedCount, firstRemoved };
+  }
+
+  /** Whether the session's history is known to be in the large-session (chunked) format. */
+  private isChunked(session: PersistedSession): boolean {
+    return !!session._historyRef || this.historyReferences.has(session.id);
   }
 
   /**
@@ -1072,15 +1099,8 @@ export class SessionStore {
    * otherwise this is an ordinary immediate save.
    */
   saveHistoryEdits(session: PersistedSession, editedIndices: readonly number[]): Promise<boolean> {
-    if (this.isHistoryRevert(session)) return this.saveSync(session);
     this.cancelDebouncedSave(session.id);
-    this.requestedHistoryLengths.set(session.id, session.messageHistory.length);
-    return this.enqueueWrite(session.id, () => {
-      // Decide when the write runs: earlier queued writes may freeze an edited entry.
-      const frozen = this.frozenCounts.get(session.id) ?? session._frozenCount ?? 0;
-      if (editedIndices.some((index) => index < frozen)) return this.writeSnapshot(session, frozen);
-      return this.writeSnapshot(session, undefined, { edited: editedIndices });
-    }).done;
+    return this.queueSnapshot(session, false, editedIndices).done;
   }
 
   /** Queue an ordered metadata repair; reject if its frozen prefix has since advanced. */
@@ -1103,7 +1123,11 @@ export class SessionStore {
     );
   }
 
-  private queueSnapshot(session: PersistedSession, coalescible: boolean): SessionWriteRequest {
+  private queueSnapshot(
+    session: PersistedSession,
+    coalescible: boolean,
+    edits: readonly number[] = [],
+  ): SessionWriteRequest {
     const reverted = this.isHistoryRevert(session);
     this.requestedHistoryLengths.set(session.id, session.messageHistory.length);
     // A revert is an ordered operation, including when new input immediately
@@ -1111,13 +1135,17 @@ export class SessionStore {
     const snapshot = reverted
       ? { ...session, messageHistory: session.messageHistory.slice(), toolResults: session.toolResults?.slice() }
       : session;
-    return this.enqueueWrite(session.id, () => this.writeSnapshot(snapshot), coalescible && !reverted);
+    return this.enqueueWrite(
+      session.id,
+      () => this.writeSnapshot(snapshot, undefined, { edits }),
+      coalescible && !reverted,
+    );
   }
 
   private async writeSnapshot(
     session: PersistedSession,
     repairCount?: number,
-    options: { edited?: readonly number[]; readAll?: boolean } = {},
+    { readAll: readEverything = false, edits = [] }: { readAll?: boolean; edits?: readonly number[] } = {},
   ): Promise<void> {
     // What is on disk is all there is of it: whatever the session holds now must not replace that.
     if (this.unreadable.has(session.id)) return;
@@ -1125,25 +1153,32 @@ export class SessionStore {
     if (Object.hasOwn(session, "archived")) this.rememberArchiveFields(session);
     const previous = this.frozenCounts.get(session.id) ?? session._frozenCount ?? 0;
     const previousTools = this.frozenToolResultCounts.get(session.id) ?? session._frozenToolResultCount ?? 0;
+    // The large-session format replaces single rows, so it reads just the edited ones: reading the whole
+    // history for each handoff or attachment held the server for 1 to 4 s on the biggest leader. The small
+    // format's log only grows, so an edit of a finished turn rewrites it.
+    const editsFinished = edits.some((index) => index < previous);
+    const rewritesLog = editsFinished && !this.isChunked(session);
     // Saved frozen rows change only through repairs (saveHistoryEdits), so an ordinary save shares
     // them uncaptured; copying and re-reading a large history on every save blocked the event loop.
+    const finished: UnchangedHistoryPrefix = {
+      messages: Math.min(previous, session.messageHistory.length),
+      tools: Math.min(previousTools, session.toolResults?.length ?? 0),
+    };
     let unchanged: UnchangedHistoryPrefix =
       repairCount === undefined && !this.persistenceFailures.has(`frozen:${session.id}`)
-        ? {
-            messages: Math.min(previous, session.messageHistory.length),
-            tools: Math.min(previousTools, session.toolResults?.length ?? 0),
-          }
+        ? finished
         : { messages: 0, tools: 0 };
     const payload = session;
     const saved = this.savedRows.get(session.id);
     this.savedRows.delete(session.id);
     // A turn can stay open for days (Codex steers new input into the running turn), so the unfinished
     // turn's rows are reused too while they are still the objects the last save was given.
-    const open =
+    let open =
       saved && unchanged.messages === previous && unchanged.tools === previousTools
-        ? reusedOpenRows(session, unchanged, saved, options.edited)
+        ? reusedOpenRows(session, unchanged, saved, edits)
         : undefined;
     if (open) unchanged = { messages: open.messages, tools: open.tools };
+    const editedRows = edits.filter((index) => index < unchanged.messages);
     const live = {
       messages: session.messageHistory.slice(),
       toolIds: (session.toolResults ?? []).map(([id]) => id),
@@ -1151,11 +1186,14 @@ export class SessionStore {
     };
     const turn = watchSaveTurns(session);
     // Admission captures nested payload and pending ownership before any await.
+    let lists: CapturedLists["texts"];
     try {
-      session = captureSession(session, unchanged);
+      ({ session, lists } = captureSession(session, unchanged));
+      // Reported edits of finished turns, which are shared with the live history otherwise.
+      for (const index of editedRows) session.messageHistory[index] = captureJson(session.messageHistory[index]!);
     } catch (error) {
       this.failedSaves.set(session.id, session);
-      this.persistenceFailures.set(`hot:${session.id}`, error);
+      this.persistenceFailures.set(editsFinished ? `frozen:${session.id}` : `hot:${session.id}`, error);
       throw error;
     }
     const cleaned = this.trimDuplicateReplayPreviewTail(session.messageHistory);
@@ -1172,28 +1210,45 @@ export class SessionStore {
         `Frozen history metadata repair guard failed for ${session.id}: expected=${repairCount}, known=${previous}, history=${messages.length}`,
       );
     }
-    const rewrite =
-      repairCount !== undefined || previous > messages.length || this.persistenceFailures.has(`frozen:${session.id}`);
+    const replaces = previous > messages.length || this.persistenceFailures.has(`frozen:${session.id}`);
+    const rewrite = repairCount !== undefined || rewritesLog || replaces;
     if (rewrite || cleaned.removedCount > 0) {
-      // These saves read or reindex the shared prefix, so capture it now, still before any await.
-      for (let i = 0; i < unchanged.messages && i < messages.length; i++) messages[i] = captureJson(messages[i]);
-      for (let i = 0; i < unchanged.tools; i++) toolResults[i] = captureJson(toolResults[i]);
-      unchanged = { messages: 0, tools: 0 };
+      // A rewrite reads the shared rows, and leaving out replayed previews moves the unfinished turn's. Those rows
+      // are captured now, before any await, so a later edit cannot be saved in part. Finished turns stay shared
+      // when only previews after them are left out: reading them all held the server on a big leader.
+      const shared = rewrite || cleaned.firstRemoved < finished.messages ? { messages: 0, tools: 0 } : finished;
+      for (let i = shared.messages; i < unchanged.messages && i < messages.length; i++)
+        messages[i] = captureJson(messages[i]);
+      for (let i = shared.tools; i < unchanged.tools; i++) toolResults[i] = captureJson(toolResults[i]);
+      unchanged = { ...shared };
+      open = undefined;
     }
-    const cutoff = repairCount ?? this.computeFreezeCutoff(messages);
+    // Rows below the frozen count were final when they froze.
+    // Rewriting them for a repair or an edit finishes no further turn.
+    const sameTurns = repairCount !== undefined || (rewritesLog && !replaces);
+    const cutoff = sameTurns ? previous : this.computeFreezeCutoff(messages, rewrite ? 0 : previous);
     const frozenCount = rewrite ? cutoff : Math.max(previous, cutoff);
     let frozenTools = Math.min(previousTools, toolResults.length);
-    if (repairCount === undefined && (rewrite || cutoff > previous)) {
+    if (!sameTurns && (rewrite || cutoff > previous)) {
       frozenTools = frozenCount > 0 ? toolResults.length : 0;
     }
     // A finished turn's rows are trusted for good once frozen, so they are all read once more as it freezes.
-    const readAll = !open || open.allRead || options.readAll || frozenCount > previous;
-    if (open && unchanged.messages + unchanged.tools > 0) {
-      unchanged.recheck = readAll
-        ? { messages: [[previous, unchanged.messages]], tools: [[previousTools, unchanged.tools]] }
-        : open.recheck;
+    const readAll = !open || open.allRead || readEverything || frozenCount > previous;
+    if (unchanged.messages + unchanged.tools > 0) {
+      const recheck = !open
+        ? { messages: [], tools: [] }
+        : readAll
+          ? {
+              messages: [[previous, unchanged.messages]] as RowSpan[],
+              tools: [[previousTools, unchanged.tools]] as RowSpan[],
+            }
+          : open.recheck;
+      const edited = editedRows.flatMap((index): RowSpan[] => (index < unchanged.messages ? [[index, index + 1]] : []));
+      unchanged.recheck = { messages: [...recheck.messages, ...edited], tools: recheck.tools };
     }
-    let failureKey = `hot:${session.id}`;
+    // After a save that changed finished turns fails, the next one reads the whole history again: an ordinary
+    // save would trust the old rows, which a history that grew back past them would then keep.
+    let failureKey = rewrite || editsFinished ? `frozen:${session.id}` : `hot:${session.id}`;
     try {
       // A caller can save an existing session without loading it through this
       // store first. A sidecar is only a hint: the hot head remains authoritative.
@@ -1228,8 +1283,7 @@ export class SessionStore {
         hints.delete(session.id);
       }
       if (
-        session._historyRef ||
-        this.historyReferences.has(session.id) ||
+        this.isChunked(session) ||
         this.reachesChunkedSize(session.id, messages, toolResults, unchanged, {
           messages: frozenCount,
           tools: frozenTools,
@@ -1242,9 +1296,10 @@ export class SessionStore {
           frozenCount,
           frozenTools,
           async (head) => {
-            await replaceSessionFile(this.filePath(session.id), [
-              this.encodeHotJson({ ...session, _historyRef: head }, [], [], frozenCount, frozenTools),
-            ]);
+            await replaceSessionFile(
+              this.filePath(session.id),
+              this.encodeHotJson({ ...session, _historyRef: head }, [], [], frozenCount, frozenTools, lists),
+            );
           },
           this.historyReferences.get(session.id) ?? session._historyRef,
           { unchanged, onTurn: turn },
@@ -1276,11 +1331,15 @@ export class SessionStore {
         toolResults.slice(frozenTools),
         frozenCount,
         frozenTools,
+        lists,
       );
       if (rewrite && repairCount === undefined) {
         // Revert/retry may replace a prefix. First commit a self-contained hot
         // snapshot so a crash cannot pair an old hot tail with a shorter log.
-        await replaceSessionFile(this.filePath(session.id), [this.encodeHotJson(session, messages, toolResults, 0, 0)]);
+        await replaceSessionFile(
+          this.filePath(session.id),
+          this.encodeHotJson(session, messages, toolResults, 0, 0, lists),
+        );
         turn();
         this.frozenCounts.set(session.id, 0);
         this.frozenToolResultCounts.set(session.id, 0);
@@ -1302,7 +1361,7 @@ export class SessionStore {
         this.persistenceFailures.delete(failureKey);
       }
       failureKey = `hot:${session.id}`;
-      await replaceSessionFile(this.filePath(session.id), [data]);
+      await replaceSessionFile(this.filePath(session.id), data);
       this.persistenceFailures.delete(failureKey);
       this.failedSaves.delete(session.id);
     } catch (error) {
@@ -1369,16 +1428,18 @@ export class SessionStore {
     else this.archiveFields.delete(id);
   }
 
+  /** The session file's JSON, with `lists` (captured by this save) as already serialized. */
   private encodeHotJson(
     session: PersistedSession,
     hotMessages: BrowserIncomingMessage[],
     hotToolResults: PersistedSession["toolResults"],
     frozenMsgCount: number,
     frozenToolResultCount: number,
-  ): string {
+    lists: CapturedLists["texts"] = new Map(),
+  ): Iterable<string> {
     const start = performance.now();
     const data = JSON.stringify({
-      ...session,
+      ...(lists.size > 0 ? withoutGrowingLists(session) : session),
       ...this.archiveFieldsFor(session),
       messageHistory: hotMessages,
       toolResults: hotToolResults,
@@ -1390,7 +1451,7 @@ export class SessionStore {
       console.warn(
         `[session-store] Slow JSON.stringify: ${elapsed.toFixed(1)}ms, session=${session.id.slice(0, 8)}, hotMsgs=${hotMessages.length}, len=${data.length}`,
       );
-    return data;
+    return jsonWithLists(data, lists);
   }
 
   private async writeHotJson(
@@ -1401,9 +1462,10 @@ export class SessionStore {
     frozenTools: number,
   ): Promise<boolean> {
     try {
-      await replaceSessionFile(this.filePath(session.id), [
+      await replaceSessionFile(
+        this.filePath(session.id),
         this.encodeHotJson(session, messages, toolResults, frozenCount, frozenTools),
-      ]);
+      );
       this.persistenceFailures.delete(`hot:${session.id}`);
       return true;
     } catch (error) {
@@ -1796,7 +1858,11 @@ export class SessionStore {
       // unsaved; read them all once before the process ends.
       for (const [sessionId, saved] of this.savedRows) {
         if (!saved.unread || this.failedSaves.has(sessionId)) continue;
-        this.enqueueWrite(sessionId, () => this.writeSnapshot(saved.payload, undefined, { readAll: true }));
+        this.enqueueWrite(sessionId, async () => {
+          // A newer save may have been waiting ahead of this one; what it saved is what is read again.
+          const latest = this.savedRows.get(sessionId);
+          if (latest?.unread) await this.writeSnapshot(latest.payload, undefined, { readAll: true });
+        });
       }
       await Promise.allSettled([...this.inflightWrites]);
     } while (this.pendingSaves.size > 0 || this.inflightWrites.size > 0);

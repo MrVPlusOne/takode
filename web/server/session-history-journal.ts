@@ -560,11 +560,9 @@ export class SessionHistoryJournal {
       Math.min(k === 0 ? rows.unchanged.messages : rows.unchanged.tools, old[k].length, values[k].length),
     );
     const recheck = [rows.unchanged.recheck?.messages ?? [], rows.unchanged.recheck?.tools ?? []];
-    const isRead = (kind: number, i: number) =>
-      i >= trusted[kind] || recheck[kind].some(([start, end]) => i >= start && i < end);
     // A row's JSON text is both what is written and, hashed, its identity. Text taken here is also
-    // the save's snapshot of rows the caller still holds live.
-    const candidates: { text: string; digest: string }[][] = [[], []];
+    // the save's snapshot of rows the caller still holds live. Rows without one are reused unread.
+    const candidates: ({ text: string; digest: string } | undefined)[][] = [[], []];
     let sliceStart = performance.now();
     for (let kind = 0; kind < 2; kind++) {
       const spans: RowSpan[] = [...recheck[kind], [trusted[kind], values[kind].length]];
@@ -594,12 +592,8 @@ export class SessionHistoryJournal {
       for (let kind = 0; kind < 2; kind++) {
         for (let i = 0; i < values[kind].length; i++) {
           const saved = old[kind][i];
-          if (!isRead(kind, i)) {
-            resultRows[kind].push(saved);
-            continue;
-          }
           const row = candidates[kind][i];
-          if (saved?.digest === row.digest) {
+          if (!row || saved?.digest === row.digest) {
             resultRows[kind].push(saved);
             continue;
           }

@@ -474,6 +474,17 @@ describe("restoring handoffs that older servers never persisted", () => {
     expect(pending(target, "main")).toEqual([]);
   });
 
+  it("leaves a side chat's other messages attached, as they were saved", () => {
+    // Handing off a chat's request attaches the rest of the chat to the quest, under the same marker. Each
+    // restart then took those messages for lost handoffs and made the quest their owner.
+    const target = session(human("u1"));
+    const attached = { ...handoffThreadRef("q-42", 100, "leader"), source: "backfill" as const };
+    target.messageHistory[0]!.threadRefs = [attached];
+    target.messageHistory.push(handoffMarker(target, 0));
+    expect(restoreUnpersistedHandoffRefs(target.messageHistory)).toBe(0);
+    expect(target.messageHistory[0]!.threadRefs).toEqual([attached]);
+  });
+
   it("restores an unanswered handoff so the request waits in its quest, not Main", () => {
     const target = session(human("u1"));
     target.messageHistory.push(handoffMarker(target, 0));

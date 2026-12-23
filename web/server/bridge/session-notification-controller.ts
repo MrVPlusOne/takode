@@ -66,7 +66,8 @@ type BrowserNotificationDeps = {
 };
 
 type PersistNotificationDeps = BrowserNotificationDeps & {
-  persistSession: (session: SessionLike) => void;
+  /** `editedMessages`: where stored messages were changed in place; a save skips finished ones it is not told of. */
+  persistSession: (session: SessionLike, editedMessages?: readonly number[]) => void;
   promoteLeaderThreadTabForAttention?: (
     sessionId: string,
     threadKey: string,
@@ -558,14 +559,16 @@ export function notifyUser(
         )
       : null;
   if (existingNeedsInput) {
+    const editedMessages: number[] = [];
     // A retried prompt with context keeps its own context message as the anchor.
-    if (anchor && !existingNeedsInput.contextMessageId) {
+    if (anchor && anchorIndex !== undefined && !existingNeedsInput.contextMessageId) {
+      editedMessages.push(anchorIndex);
       maybeReanchorReusedNotification(existingNeedsInput, anchor, candidateThreadRoute);
       (anchor.message as Record<string, unknown>).notification = withThreadRoute(
         buildAnchoredNotification(existingNeedsInput),
         candidateThreadRoute,
       );
-      markSatisfiedThreadOutcomeReminders(session, existingNeedsInput, anchorIndex);
+      editedMessages.push(...markSatisfiedThreadOutcomeReminders(session, existingNeedsInput, anchorIndex));
       deps.broadcastToBrowsers?.(session, {
         type: "notification_anchored",
         messageId: anchor.id,
@@ -574,7 +577,7 @@ export function notifyUser(
     }
     touchNotificationStatus(session);
     deps.broadcastToBrowsers?.(session, buildNotificationUpdateMessage(session));
-    deps.persistSession(session);
+    deps.persistSession(session, editedMessages);
     return {
       ok: true,
       anchoredMessageId: existingNeedsInput.messageId ?? null,
@@ -668,9 +671,10 @@ export function notifyUser(
   const alertThreadKey = isLeaderSession ? threadRoute.threadKey : undefined;
   const resultWasUnread = category === "review" && hasUnreadResult(session, alertThreadKey ?? null);
   session.notifications.push(notif);
+  const editedMessages: number[] = [];
   if (notif.category === "needs-input") {
     surfaceCreatedNeedsInputThreadTab(session, threadRoute, timestamp, deps);
-    markSatisfiedThreadOutcomeReminders(session, notif, reminderAnchorIndex);
+    editedMessages.push(...markSatisfiedThreadOutcomeReminders(session, notif, reminderAnchorIndex));
     if (isLeaderSession && !deps.isHerdedWorkerSession?.(session)) passOnLeaderQuestion(session.id);
   } else if (notif.category === "review" && !options.suppressThreadTabPromotion) {
     deps.promoteLeaderThreadTabForAttention?.(session.id, threadRoute.threadKey, timestamp, "review");
@@ -695,12 +699,13 @@ export function notifyUser(
         ...(threadRoute.questId ? { questId: threadRoute.questId } : {}),
       });
     }
-    deps.persistSession(session);
+    deps.persistSession(session, editedMessages);
     return { ok: true, anchoredMessageId, notificationId: notif.id };
   }
 
   if (anchor) {
     (anchor.message as Record<string, unknown>).notification = anchoredNotification;
+    if (anchorIndex !== undefined) editedMessages.push(anchorIndex);
   }
 
   if (createdFallbackMessage) deps.broadcastToBrowsers?.(session, createdFallbackMessage);
@@ -735,7 +740,7 @@ export function notifyUser(
     } as BrowserIncomingMessage);
   }
 
-  deps.persistSession(session);
+  deps.persistSession(session, editedMessages);
   return { ok: true, anchoredMessageId, notificationId: notif.id };
 }
 
@@ -1078,12 +1083,14 @@ function notificationThreadRoute(notification: SessionNotification): ThreadRoute
   return normalizeThreadRoute(notification.threadKey, notification.questId) ?? { threadKey: "main" };
 }
 
+/** Returns where the reminders it marked are. */
 function markSatisfiedThreadOutcomeReminders(
   session: SessionLike,
   notification: SessionNotification,
   anchorIndex: number | undefined,
-): void {
-  if (anchorIndex === undefined) return;
+): number[] {
+  if (anchorIndex === undefined) return [];
+  const marked: number[] = [];
   const notificationRoute = normalizeThreadRoute(notification.threadKey, notification.questId) ?? { threadKey: "main" };
   const anchorTimestamp = Number(session.messageHistory[anchorIndex]?.timestamp ?? 0);
   const notificationTimestamp = Number(notification.timestamp);
@@ -1105,7 +1112,9 @@ function markSatisfiedThreadOutcomeReminders(
       ...(notification.summary ? { notificationSummary: notification.summary } : {}),
       satisfiedAt: notificationTimestamp,
     };
+    marked.push(index);
   }
+  return marked;
 }
 
 function anchorMatchesThreadRoute(session: SessionLike, anchorIndex: number, route: ThreadRouteMetadata): boolean {

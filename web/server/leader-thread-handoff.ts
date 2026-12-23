@@ -148,11 +148,10 @@ export function restoreUnpersistedHandoffRefs(history: BrowserIncomingMessage[])
       if (request?.type !== "user_message" || request.id !== marker.messageIds[position]) return;
       const owners = sealedOwners.get(userMessageIds.get(index) ?? "");
       if (owners && [...owners].some((owner) => owner !== ref.threadKey)) return;
+      // The marker also names the rest of a side chat that moved with its request. Those messages were
+      // attached, not handed off, and their ref says so: it is saved, and it must not become an ownership.
       const present = (request.threadRefs ?? []).some(
-        (existing) =>
-          existing.source === "explicit" &&
-          existing.threadKey === ref.threadKey &&
-          existing.attachedAt === ref.attachedAt,
+        (existing) => existing.threadKey === ref.threadKey && existing.attachedAt === ref.attachedAt,
       );
       if (present) return;
       request.threadRefs = [...(request.threadRefs ?? []), ref];

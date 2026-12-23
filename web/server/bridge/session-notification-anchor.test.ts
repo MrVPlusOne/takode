@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { BrowserIncomingMessage, ContentBlock, SessionNotification } from "../session-types.js";
+import { THREAD_OUTCOME_REMINDER_SOURCE_ID } from "../../shared/thread-outcome-reminder.js";
 import { notifyUser } from "./session-notification-controller.js";
 
 function assistant(id: string, content: ContentBlock[], threadKey = "q-42"): BrowserIncomingMessage {
@@ -48,11 +49,12 @@ function notify(messageHistory: BrowserIncomingMessage[], leader = true) {
     pendingPermissions: new Map(),
     attentionReason: null,
   };
+  const persistSession = vi.fn();
   const result = notifyUser(session, "needs-input", "Confirm this proposal", {
     getLauncherSessionInfo: () => ({ isOrchestrator: leader }),
-    persistSession: vi.fn(),
+    persistSession,
   });
-  return { result, session };
+  return { result, session, savedMessages: persistSession.mock.lastCall?.[1] };
 }
 
 describe("leader notification source request boundary", () => {
@@ -91,6 +93,24 @@ describe("leader notification source request boundary", () => {
   it("keeps another thread's request from replacing a still-relevant source segment", () => {
     const { result } = notify([oldPrompt(), request("q-43"), tool("activity")]);
     expect(result.anchoredMessageId).toBe("older-quiz");
+  });
+
+  it("tells the save which stored messages it changed", () => {
+    // A save skips messages of finished turns it is not told of, so the question's mark on its message, and the
+    // reminder it answers, would be gone after a restart.
+    const reminder = {
+      type: "user_message",
+      id: "reminder",
+      content: "Close the loop.",
+      timestamp: 3,
+      threadKey: "q-42",
+      agentSource: { sessionId: THREAD_OUTCOME_REMINDER_SOURCE_ID },
+    } as BrowserIncomingMessage;
+    const prompt = assistant("prompt", [{ type: "text", text: "Here is the complete current decision." }]);
+    const { session, savedMessages } = notify([oldPrompt(), request("q-42"), prompt, reminder]);
+    expect(session.messageHistory[2]).toHaveProperty("notification");
+    expect(session.messageHistory[3]).toHaveProperty("threadOutcomeReminder.status", "satisfied");
+    expect([...savedMessages].sort()).toEqual([2, 3]);
   });
 
   it("does not change worker tool anchoring", () => {
