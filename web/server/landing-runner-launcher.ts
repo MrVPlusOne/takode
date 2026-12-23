@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { LandingTarget } from "../shared/landing-queue.js";
+import type { LandingRunnerCheck } from "./landing-queue-manager.js";
 import { bunCommandArgs, bunCommandEnv } from "../shared/bun-command-launch.js";
 import { REMOTE_HOST_ENV } from "../shared/remote-host-env.js";
 import { getEnrichedPath } from "./path-resolver.js";
@@ -30,8 +31,8 @@ export interface StartLandingRunnerInput {
   /** The runner's credentials. */
   sessionId: string;
   token: string;
-  /** Check that this machine can run the target's landings instead of landing (`LandingMachineChecks`). */
-  check?: "quick" | "full";
+  /** Check something instead of landing (`LandingRunnerCheck`). */
+  check?: LandingRunnerCheck;
 }
 
 /**

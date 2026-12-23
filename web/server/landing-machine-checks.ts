@@ -1,4 +1,4 @@
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import {
   LANDING_CHECK_SESSION_PREFIX,
   landingQueueKey,
@@ -8,6 +8,7 @@ import {
 } from "../shared/landing-queue.js";
 import type { LandingPlace } from "./landing-place.js";
 import type { LandingRunnerRequest } from "./landing-queue-manager.js";
+import { issueRunnerToken, runnerTokenMatches } from "./landing-runner-credentials.js";
 
 /** A check whose runner has not reported for this long has failed; runners report twice a minute. */
 const SILENCE_LIMIT_MS = 3 * 60_000;
@@ -41,7 +42,7 @@ export class LandingMachineChecks {
   /** Start a check and return it at once; `finished` waits for its result. */
   async start(input: { target: LandingTarget; place: LandingPlace; full: boolean }): Promise<LandingMachineCheck> {
     const { target, place, full } = input;
-    const token = randomBytes(24).toString("hex");
+    const { token, tokenHash } = issueRunnerToken();
     const id = `lc-${randomBytes(4).toString("hex")}`;
     let resolveDone = () => {};
     const done = new Promise<void>((resolve) => (resolveDone = resolve));
@@ -60,7 +61,7 @@ export class LandingMachineChecks {
     };
     const tracked: TrackedCheck = {
       check,
-      tokenHash: createHash("sha256").update(token).digest("hex"),
+      tokenHash,
       done,
       resolveDone,
     };
@@ -98,9 +99,7 @@ export class LandingMachineChecks {
     if (!sessionId?.startsWith(LANDING_CHECK_SESSION_PREFIX) || !token) return null;
     const tracked = this.checks.get(sessionId.slice(LANDING_CHECK_SESSION_PREFIX.length));
     if (tracked?.check.state !== "running") return null;
-    const expected = Buffer.from(tracked.tokenHash, "hex");
-    const actual = createHash("sha256").update(token).digest();
-    return timingSafeEqual(expected, actual) ? tracked.check : null;
+    return runnerTokenMatches(tracked.tokenHash, token) ? tracked.check : null;
   }
 
   report(id: string, report: LandingCheckReport): void {

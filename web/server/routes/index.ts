@@ -44,6 +44,7 @@ import { createTodoRoutes } from "./todos.js";
 import { createResourceLeaseRoutes } from "./resource-leases.js";
 import { createBundleRoutes } from "./bundles.js";
 import { createLandingQueueRoutes } from "./landing-queue.js";
+import { createLandingTestRoutes } from "./landing-tests.js";
 import { createHostExecRoutes } from "./host-exec.js";
 import { createHostFilesRoutes } from "./host-files.js";
 import { createWorkTrackRoutes } from "./work-tracks.js";
@@ -307,6 +308,7 @@ export function createRoutes(
   api.route("/", createResourceLeaseRoutes(ctx));
   api.route("/", createBundleRoutes(ctx));
   api.route("/", createLandingQueueRoutes(ctx));
+  api.route("/", createLandingTestRoutes(ctx));
   api.route("/", createHostExecRoutes(ctx));
   api.route("/", createHostFilesRoutes(ctx));
   api.route("/", createWorkTrackRoutes(ctx));

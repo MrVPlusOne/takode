@@ -7,6 +7,7 @@ import {
   type LandingMachineChoice,
   type LandingTarget,
 } from "../../shared/landing-queue.js";
+import { isCpuList } from "../../shared/landing-test-run.js";
 import type { CliLauncher } from "../cli-launcher.js";
 import type { LandingPlace } from "../landing-place.js";
 import { LandingQueueError, type LandingQueueManager } from "../landing-queue-manager.js";
@@ -103,11 +104,12 @@ export function createLandingMachineRoutes(deps: {
       if (body.otherwise !== undefined && body.otherwise !== "fallback" && body.otherwise !== "wait")
         throw new LandingQueueError(400, "otherwise must be fallback or wait.");
       const otherwise: LandingMachineChoice["otherwise"] = body.otherwise ?? current?.otherwise ?? "fallback";
-      // Only how it behaves while the machine is away changes: nothing to check, and it may be away right now.
+      if (body.testCpus !== undefined && (typeof body.testCpus !== "string" || !isTestCpus(body.testCpus)))
+        throw new LandingQueueError(400, "testCpus must be a CPU list such as 96-127, or all.");
+      // Only how it is used changes: nothing to check, and it may be away right now.
       if (body.machine === undefined) {
         if (!current) throw new LandingQueueError(400, "machine must name a machine, or be null to choose none.");
-        const { hostId, baseCheckout } = current;
-        await queue.chooseMachine(target, { ...(hostId ? { hostId } : {}), baseCheckout, otherwise });
+        await queue.chooseMachine(target, { ...choiceOf(current), otherwise, ...testCpusFrom(body, current) });
         return c.json({ branch: await branch(target) });
       }
       const place = await resolvePlace(target, body.machine, body.checkout);
@@ -115,7 +117,9 @@ export function createLandingMachineRoutes(deps: {
       const check = await queue.checks.finished(id);
       if (check.state !== "passed")
         return c.json({ error: `${check.machineName} cannot run these landings yet: ${check.problem}`, check }, 422);
-      await queue.chooseMachine(target, { ...place, otherwise });
+      // Another machine has other CPUs, so its limit is not carried over.
+      const same = current?.hostId === place.hostId ? current : null;
+      await queue.chooseMachine(target, { ...place, otherwise, ...testCpusFrom(body, same) });
       return c.json({ branch: await branch(target) });
     } catch (error) {
       return landingError(c, error);
@@ -149,6 +153,21 @@ export function createLandingMachineRoutes(deps: {
   });
 
   return api;
+}
+
+/** The choice without what is only for showing it. */
+function choiceOf({ hostId, baseCheckout, otherwise }: LandingMachineChoice): LandingMachineChoice {
+  return { ...(hostId ? { hostId } : {}), baseCheckout, otherwise };
+}
+
+function isTestCpus(value: string): boolean {
+  return value === "all" || isCpuList(value);
+}
+
+/** The CPU limit a request sets (`all` removes it), or else the current one. */
+function testCpusFrom(body: Record<string, unknown>, current: LandingMachineChoice | null): { testCpus?: string } {
+  const testCpus = (body.testCpus as string | undefined) ?? current?.testCpus;
+  return testCpus && testCpus !== "all" ? { testCpus } : {};
 }
 
 async function jsonBody(c: Context): Promise<Record<string, unknown>> {

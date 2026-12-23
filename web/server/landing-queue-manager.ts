@@ -28,6 +28,7 @@ import {
 } from "../shared/landing-queue.js";
 import { LandingGateStore } from "./landing-gate-store.js";
 import { LandingMachineChecks } from "./landing-machine-checks.js";
+import { LandingTestRuns } from "./landing-test-runs.js";
 import { decideLandingPlace, type HostUnavailable, type LandingPlace } from "./landing-place.js";
 import { emptyLandingQueueFile, LandingQueueStore, type LandingQueueFile } from "./landing-queue-store.js";
 import type { ResourceLease } from "./resource-lease-types.js";
@@ -61,6 +62,13 @@ export class LandingQueueError extends Error {
   }
 }
 
+/**
+ * What a runner does instead of landing: check what a landing needs on its
+ * machine (`quick`), and also run the whole gate there (`full`), or run a
+ * worker's pre-submit check (`test`, see LandingTestRuns).
+ */
+export type LandingRunnerCheck = "quick" | "full" | "test";
+
 /** What a runner process needs to start: where, for which queue, and its one-off credentials. */
 export interface LandingRunnerRequest {
   launchId: string;
@@ -71,8 +79,7 @@ export interface LandingRunnerRequest {
   /** Sent as the runner's session ID and auth token. */
   sessionId: string;
   token: string;
-  /** Check that the machine can run the branch's landings instead of landing: what a run needs, or also its whole gate. */
-  check?: "quick" | "full";
+  check?: LandingRunnerCheck;
 }
 
 /** A verified runner: the queue owner it acts as, and its launch. */
@@ -176,6 +183,8 @@ export class LandingQueueManager {
   private readonly createdAt: number;
   /** Checks that a machine can run a branch's landings. */
   readonly checks: LandingMachineChecks;
+  /** Workers' pre-submit checks running on landing machines. */
+  readonly tests: LandingTestRuns;
 
   constructor(
     private deps: LandingQueueDeps,
@@ -184,12 +193,18 @@ export class LandingQueueManager {
     readonly gates = new LandingGateStore(),
   ) {
     this.createdAt = this.now();
-    this.checks = new LandingMachineChecks({
-      launchRunner: async (request) => {
+    const starter = {
+      launchRunner: async (request: LandingRunnerRequest) => {
         if (!deps.launchRunner) throw new Error("this server starts no landing runners");
         await deps.launchRunner(request);
       },
-      machineName: (hostId) => this.machine(hostId),
+      machineName: (hostId: string | undefined) => this.machine(hostId),
+    };
+    this.checks = new LandingMachineChecks(starter);
+    this.tests = new LandingTestRuns({
+      ...starter,
+      machineUnavailable: (hostId) => this.machineUnavailable(hostId),
+      now: () => this.now(),
     });
   }
 
@@ -428,9 +443,13 @@ export class LandingQueueManager {
     });
   }
 
-  /** Whether a request comes from a landing runner: one landing a batch, or one checking its machine. */
+  /** Whether a request comes from a landing runner: one landing a batch, checking its machine or a worker's change. */
   acceptsCredentials(sessionId: string | undefined, token: string | undefined): boolean {
-    return Boolean(this.verifyRunner(sessionId, token) ?? this.checks.verify(sessionId, token));
+    return Boolean(
+      this.verifyRunner(sessionId, token) ??
+        this.checks.verify(sessionId, token) ??
+        this.tests.verify(sessionId, token),
+    );
   }
 
   /** The runner a request's credentials name, or null. Synchronous: read from loaded state. */
@@ -685,8 +704,9 @@ export class LandingQueueManager {
     );
   }
 
-  /** Whether a landing run is under way on a remote host; one that stopped reporting no longer counts. */
+  /** Whether a landing run or a worker's check is under way on a remote host; one that stopped reporting no longer counts. */
   isRunActiveOn(hostId: string): boolean {
+    if (this.tests.isActiveOn(hostId)) return true;
     const now = this.now();
     return this.data.runs.some(
       (run) => run.state === "running" && run.hostId === hostId && now - run.heartbeatAt < LANDING_RUN_STALE_MS,
@@ -698,7 +718,7 @@ export class LandingQueueManager {
    * taken back at once instead of waiting for its heartbeat to go stale.
    */
   async runnerExited(launchId: string, detail: string): Promise<void> {
-    if (this.checks.runnerExited(launchId, detail)) return;
+    if (this.checks.runnerExited(launchId, detail) || this.tests.runnerExited(launchId, detail)) return;
     const key = await this.exclusive(async () => {
       const launch = this.data.launches.find((candidate) => candidate.id === launchId);
       if (!launch) return null;

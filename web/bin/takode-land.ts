@@ -39,8 +39,15 @@ import {
   type GateRunOptions,
 } from "./landing-gate.js";
 import { checkLandingMachine, removeGateCheckout } from "./landing-machine-check.js";
+import {
+  landingTestPlace,
+  limitedPrefix,
+  runAssignedTest,
+  runOnLandingMachine,
+  testCheckoutPath,
+} from "./landing-remote-test.js";
 import { gateFailureDetails, runLanding, type LandingRunApi } from "./landing-run.js";
-import { apiDelete, apiGet, apiPost, getCallerSessionId } from "./takode-core.js";
+import { apiDelete, apiGet, apiPost, getCallerSessionId, isTransientApiError } from "./takode-core.js";
 import { landMachine } from "./takode-land-machine.js";
 
 export const LAND_HELP = `Usage: takode land <test|submit|run|status|withdraw|resume|gate|machine> [flags]
@@ -60,12 +67,16 @@ for it on the Takode server; see \`takode land gate\`.
       (such as typecheck and format) run whole and its test step runs only
       those plus the quick ones the gate always runs, usually in a minute or
       two. --no-tests is for a change no test covers: you name none, and the
-      rest still runs. --full runs the whole gate, holding a slot
-      of the per-machine full-suite:<repo> pool (exits 3 if queued; rerun
-      after the Resource Lease message); it can take 10+ minutes, so run it as
-      a background or long-running command. The landing queue runs the full
-      gate on every batch either way, and skips that run only for a lone
-      change whose --full run tested exactly the tree it would push.
+      rest still runs. --full runs the whole gate, holding a slot of the
+      full-suite:<repo> pool of the machine it runs on (exits 3 if queued;
+      rerun after the Resource Lease message); it can take 10+ minutes, so run
+      it as a background or long-running command.
+      When a landing machine is chosen for the branch (\`takode land machine\`),
+      the check runs there on your commits, with the same output and result
+      here. If that machine is away or busy, it says so and runs where you
+      are. The landing queue runs the full gate on every batch either way, and
+      skips that run only for a lone change whose --full run tested exactly the
+      tree it would push.
   takode land submit [q-N] [--preparation <id>] [--skip-test <reason>]
       Send your commits (merge-base with the remote branch to HEAD) to the
       queue. Needs a passing \`takode land test\` for this change. You don't
@@ -94,6 +105,9 @@ const QUEUED_EXIT_CODE = 3;
 const TEST_LEASE_TTL_MS = 10 * 60_000;
 const TEST_LEASE_RENEW_MS = 2 * 60_000;
 const LANDING_HOME = join(homedir(), ".companion", "landing");
+const STOP_SIGNALS: NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];
+/** For runs that take no slot of the full-suite pool. */
+const NO_SLOT = { release: async () => {} };
 
 interface LandContext {
   worktree: string;
@@ -135,10 +149,12 @@ export async function handleLand(base: string, args: string[]): Promise<void> {
     case "machine": {
       const [machineCommand = "show", machine] = flags.positional;
       const checkout = flags.values.get("--checkout");
+      const testCpus = flags.values.get("--test-cpus");
       return landMachine(base, {
         command: machineCommand,
         ...(machine ? { machine } : {}),
         ...(checkout ? { checkout } : {}),
+        ...(testCpus ? { testCpus } : {}),
         switches: flags.switches,
         target: async () => (await resolveContext(base, flags)).target,
       });
@@ -153,7 +169,15 @@ type Flags = { positional: string[]; values: Map<string, string>; switches: Set<
 
 function parseFlags(args: string[]): Flags {
   const flags: Flags = { positional: [], values: new Map(), switches: new Set() };
-  const withValue = new Set(["--branch", "--preparation", "--skip-test", "--log", "--check", "--checkout"]);
+  const withValue = new Set([
+    "--branch",
+    "--preparation",
+    "--skip-test",
+    "--log",
+    "--check",
+    "--checkout",
+    "--test-cpus",
+  ]);
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     if (withValue.has(arg)) {
@@ -277,39 +301,39 @@ async function landTest(base: string, flags: Flags): Promise<void> {
   }
   // Focused runs are short, like the focused tests agents run while working, so only full runs take a pool slot.
   const selection = full ? undefined : await selectTests(ctx, config, paths);
-  const slot = full ? await acquireFullSuiteSlot(base, ctx, "takode land test --full") : { release: async () => {} };
-  if (!slot) return;
-  const scratch = await mkdtemp(join(tmpdir(), "takode-land-test-"));
-  const baselineDir = join(scratch, "baseline");
-  let baselineReady = false;
-  const log = (line: string) => console.log(line);
-  let result: GateResult;
-  try {
-    console.log(
-      `Gating ${change.head.slice(0, 10)} (base ${change.baseSha.slice(0, 10)}) with the landing gate saved for ${gate.key}${full ? "" : `, ${describeSelection(selection!, config)}`}.`,
-    );
-    const options: GateRunOptions = {
-      dir: ctx.worktree,
-      config,
-      log,
-      phase: (phase: string) => console.log(`[phase] ${phase}`),
-      ...(selection ? { testSelection: selection } : {}),
-      baselineDir: async () => {
-        if (!baselineReady) {
-          await git(ctx.worktree, ["worktree", "add", "--quiet", "--detach", "--force", baselineDir, change.baseSha]);
-          await installDependencies(baselineDir, config, options);
-          baselineReady = true;
-        }
-        return baselineDir;
-      },
-    };
-    result = await runGate(options);
-  } finally {
-    if (baselineReady) await git(ctx.worktree, ["worktree", "remove", "--force", baselineDir]).catch(() => undefined);
-    await rm(scratch, { recursive: true, force: true });
-    await slot.release();
+  console.log(
+    `Gating ${change.head.slice(0, 10)} (base ${change.baseSha.slice(0, 10)}) with the landing gate saved for ${gate.key}${full ? "" : `, ${describeSelection(selection!, config)}`}.`,
+  );
+  const command = "takode land test --full";
+  const place = await landingTestPlace(base, ctx.target);
+  let where = "";
+  let result: GateResult | null = null;
+  if (place && !place.here) {
+    const slot = full && place.fullPool ? await acquireFullSuiteSlot(base, ctx, command, place.fullPool) : NO_SLOT;
+    if (!slot) return;
+    try {
+      result = await runOnLandingMachine(base, {
+        ...{ target: ctx.target, place, change, ...(selection ? { selection } : {}) },
+        uploadBundle: () =>
+          uploadBundle(base, ctx, change.baseSha, change.head, [{ sha: change.head, subject: "Pre-submit check" }]),
+      });
+    } finally {
+      await slot.release();
+    }
+    if (result) where = ` on ${place.machineName}`;
   }
-  const summary = `${full ? "full gate" : describeSelection(selection!, config)}: ${describeGate(result)}`;
+  if (!result) {
+    const slot = full ? await acquireFullSuiteSlot(base, ctx, command) : NO_SLOT;
+    if (!slot) return;
+    try {
+      // A worker that is on the landing machine itself keeps to its share there too.
+      const prefix = place?.here && place.testCpus ? limitedPrefix(place.testCpus) : undefined;
+      result = await gateWorktree(ctx, change.baseSha, config, selection, prefix);
+    } finally {
+      await slot.release();
+    }
+  }
+  const summary = `${full ? "full gate" : describeSelection(selection!, config)}${where}: ${describeGate(result)}`;
   const tests = selection ? Object.values(selection).flat() : undefined;
   const record: TestRecord = {
     ...change,
@@ -327,6 +351,42 @@ async function landTest(base: string, flags: Flags): Promise<void> {
     process.exitCode = 1;
   } else {
     console.log("Next: `takode land submit` (add your quest ID and --preparation if you use port tracking).");
+  }
+}
+
+/** Run the gate, or a selection of its tests, in the caller's own worktree. */
+async function gateWorktree(
+  ctx: LandContext,
+  baseSha: string,
+  config: LandingGateConfig,
+  selection: Record<string, string[]> | undefined,
+  prefix: string[] | undefined,
+): Promise<GateResult> {
+  const scratch = await mkdtemp(join(tmpdir(), "takode-land-test-"));
+  const baselineDir = join(scratch, "baseline");
+  let baselineReady = false;
+  const log = (line: string) => console.log(line);
+  try {
+    const options: GateRunOptions = {
+      dir: ctx.worktree,
+      config,
+      log,
+      phase: (phase: string) => console.log(`[phase] ${phase}`),
+      ...(selection ? { testSelection: selection } : {}),
+      ...(prefix ? { prefix } : {}),
+      baselineDir: async () => {
+        if (!baselineReady) {
+          await git(ctx.worktree, ["worktree", "add", "--quiet", "--detach", "--force", baselineDir, baseSha]);
+          await installDependencies(baselineDir, config, options);
+          baselineReady = true;
+        }
+        return baselineDir;
+      },
+    };
+    return await runGate(options);
+  } finally {
+    if (baselineReady) await git(ctx.worktree, ["worktree", "remove", "--force", baselineDir]).catch(() => undefined);
+    await rm(scratch, { recursive: true, force: true });
   }
 }
 
@@ -392,17 +452,15 @@ function describeSelection(selection: Record<string, string[]>, config: LandingG
 }
 
 /**
- * Take a slot of the per-machine full-suite:<repo> pool, renewed while held.
+ * Take a slot of a per-machine full-suite:<repo> pool (by default this machine's), renewed while held.
  * Returns null after printing QUEUED (exit code 3) when the pool is full.
  */
-const STOP_SIGNALS: NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];
-
 async function acquireFullSuiteSlot(
   base: string,
   ctx: LandContext,
   command: string,
+  pool = `${FULL_SUITE_POOL_PREFIX}${ctx.target.repo}`,
 ): Promise<{ release: () => Promise<void> } | null> {
-  const pool = `${FULL_SUITE_POOL_PREFIX}${ctx.target.repo}`;
   const acquired = (await apiPost(base, `/resource-leases/${encodeURIComponent(pool)}/acquire`, {
     purpose: `Full gate run (\`${command}\`); rerun it after this lease message`,
     wait: true,
@@ -410,7 +468,7 @@ async function acquireFullSuiteSlot(
   })) as { result: { status: string; position?: number; resourceKey?: string; lease?: { resourceKey: string } } };
   if (acquired.result.status === "queued") {
     console.log(
-      `QUEUED for ${acquired.result.resourceKey ?? pool} at position ${acquired.result.position}. The full-suite pool caps concurrent full runs on this machine. End your turn; when the Resource Lease message arrives, run \`${command}\` again.`,
+      `QUEUED for ${acquired.result.resourceKey ?? pool} at position ${acquired.result.position}. The full-suite pool caps concurrent full runs on ${pool.includes("@") ? pool.split("@")[1] : "this machine"}. End your turn; when the Resource Lease message arrives, run \`${command}\` again.`,
     );
     process.exitCode = QUEUED_EXIT_CODE;
     return null;
@@ -661,6 +719,7 @@ async function runAsRunner(base: string, ctx: LandContext, logPath: string | und
  * reports what a landing run needs here and, for a full check, runs the gate.
  */
 async function runAsCheck(base: string, flags: Flags): Promise<void> {
+  if (flags.values.get("--check") === "test") return runAsTest(base, flags);
   const log = (line: string) => console.log(`${new Date().toISOString()} ${line}`);
   const id = getCallerSessionId().slice(LANDING_CHECK_SESSION_PREFIX.length);
   const logPath = flags.values.get("--log");
@@ -700,6 +759,21 @@ async function runAsCheck(base: string, flags: Flags): Promise<void> {
   }
   await withRetry(() => send({ done: { ok: problem === undefined, ...(problem ? { problem } : {}) } }));
   if (problem) log(`FAILED: ${problem}`);
+}
+
+/** A runner the server started for a worker's pre-submit check: it runs the gate on the worker's commits. */
+async function runAsTest(base: string, flags: Flags): Promise<void> {
+  const ctx = await resolveContext(base, flags);
+  const config = (await savedGate(base, ctx.target))?.config;
+  await runAssignedTest(base, {
+    ...{ target: ctx.target, baseCheckout: ctx.baseCheckout, ...(config ? { config } : {}) },
+    checkout: (slot) => testCheckoutPath(LANDING_HOME, ctx.target, slot),
+    // A slot's checkout may still be in use by a check the server gave up on.
+    lock: async (checkout) => {
+      await takeOverLandingCheckout(`${checkout}.runner`, (line) => console.log(line));
+      return () => releaseLandingCheckout(`${checkout}.runner`);
+    },
+  });
 }
 
 /**
@@ -748,17 +822,6 @@ async function isLandingRunner(pid: number): Promise<boolean> {
 async function shortHash(text: string): Promise<string> {
   const { createHash } = await import("node:crypto");
   return createHash("sha256").update(text).digest("hex").slice(0, 8);
-}
-
-/**
- * A failure to reach the server (or a 5xx while it is away), as opposed to a refusal.
- * Bun's fetch reports a refused connection as "Unable to connect" with code ConnectionRefused.
- */
-function isTransientApiError(error: unknown): boolean {
-  const { message, code } = error as Error & { code?: unknown };
-  return /fetch failed|Unable to connect|ECONNREFUSED|ECONNRESET|ConnectionRefused|ConnectionClosed|socket|HTTP 5\d\d|unreachable|Bad Gateway|Service Unavailable|Gateway Timeout|Internal Server Error/i.test(
-    `${message} ${typeof code === "string" ? code : ""}`,
-  );
 }
 
 /**

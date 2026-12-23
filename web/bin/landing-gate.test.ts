@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -369,6 +369,20 @@ describe("landing gate rerun-and-compare", () => {
     // They do not hide that a chosen path matches no test.
     const mistyped = await runGate({ ...options(), testSelection: { tests: ["a.ts"] } });
     expect(mistyped.newFailures).toEqual(["tests (no test files match a.ts)"]);
+  });
+
+  it("runs every command behind the prefix that limits what a check may take, and can drop failing reports", async () => {
+    // On a shared landing machine a worker's check runs at a low priority, installs and baseline
+    // runs included, and leaves no report nobody would read.
+    await tests(candidate, { "a.test.ts": { one: "fail" } });
+    await tests(baseline, { "a.test.ts": { one: "pass" } });
+    const counter = join(root, "prefixed");
+    const prefix = ["sh", "-c", 'echo "$1" >> "$0"; exec "$@"', counter];
+    const result = await runGate({ ...options(), prefix, discardReports: true });
+    expect(result.newFailures).toEqual(["a.test.ts > one"]);
+    expect(result.reportDir).toBeUndefined();
+    const commands = lines.filter((line) => line.startsWith("$ (")).length;
+    expect((await readFile(counter, "utf-8")).trim().split("\n")).toHaveLength(commands);
   });
 
   it("rejects a malformed gate config and keeps only known fields", () => {

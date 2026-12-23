@@ -261,6 +261,11 @@ export interface LandingMachineChoice {
    * tests that only work there).
    */
   otherwise: "fallback" | "wait";
+  /**
+   * CPUs that workers' pre-submit checks may use there, as a `taskset` list
+   * such as `96-127`; absent for all. Landing runs are not limited.
+   */
+  testCpus?: string;
 }
 
 /** A choice as shown to people. */

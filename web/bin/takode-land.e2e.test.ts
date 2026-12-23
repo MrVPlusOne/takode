@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer, type Server } from "node:http";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,13 +11,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBundleRoutes } from "../server/routes/bundles.js";
 import { createLandingMachineRoutes } from "../server/routes/landing-machine.js";
 import { createLandingQueueRoutes } from "../server/routes/landing-queue.js";
+import { createLandingTestRoutes } from "../server/routes/landing-tests.js";
 import { createResourceLeaseRoutes } from "../server/routes/resource-leases.js";
 import { LandingQueueManager } from "../server/landing-queue-manager.js";
 import { LandingGateStore } from "../server/landing-gate-store.js";
 import { LandingQueueStore } from "../server/landing-queue-store.js";
 import { ResourceLeaseManager } from "../server/resource-lease-manager.js";
 import { ResourceLeaseStore } from "../server/resource-lease-store.js";
+import { hostPortGate } from "../server/remote-host/host-port.js";
 import type { LandingEntry } from "../shared/landing-queue.js";
+import { LANDING_TEST_SESSION_PREFIX } from "../shared/landing-test-run.js";
 import { git } from "./landing-git.js";
 
 vi.setConfig({ testTimeout: 120_000 });
@@ -129,7 +132,9 @@ describe("takode land end to end", () => {
     const ctx = {
       authenticateTakodeCaller: (c: { req: { header: (name: string) => string | undefined } }) => {
         const callerId = c.req.header("x-companion-session-id") ?? "unknown";
-        return { callerId, caller: { sessionId: callerId, isOrchestrator: false } };
+        // Sessions named far-* work on another machine than the landing machine, which is this one.
+        const hostId = callerId.startsWith("far-") ? "far-host" : undefined;
+        return { callerId, caller: { sessionId: callerId, isOrchestrator: false, ...(hostId ? { hostId } : {}) } };
       },
       launcher: { getSession: () => undefined, getSessionNum: () => undefined },
       wsBridge: { landingQueue: queue, getSession: () => undefined },
@@ -138,6 +143,7 @@ describe("takode land end to end", () => {
     const app = new Hono()
       .route("/api", createBundleRoutes(ctx, join(root, "bundles")))
       .route("/api", createLandingQueueRoutes(ctx, join(root, "bundles")))
+      .route("/api", createLandingTestRoutes(ctx, join(root, "bundles")))
       .route("/api", createResourceLeaseRoutes(ctx))
       .route(
         "/api",
@@ -151,13 +157,21 @@ describe("takode land end to end", () => {
     server = createServer(async (req, res) => {
       const chunks: Buffer[] = [];
       for await (const chunk of req) chunks.push(chunk as Buffer);
-      const response = await app.fetch(
-        new Request(`http://localhost${req.url}`, {
-          method: req.method,
-          headers: req.headers as Record<string, string>,
-          ...(chunks.length ? { body: Buffer.concat(chunks) } : {}),
-        }),
-      );
+      const request = new Request(`http://localhost${req.url}`, {
+        method: req.method,
+        headers: req.headers as Record<string, string>,
+        ...(chunks.length ? { body: Buffer.concat(chunks) } : {}),
+      });
+      const sessionId = request.headers.get("x-companion-session-id") ?? "";
+      // Checks' runners come in through the host port, which turns a finished one's token away.
+      const refusal =
+        sessionId.startsWith(LANDING_TEST_SESSION_PREFIX) &&
+        hostPortGate(request, {
+          isHostLink: false,
+          hasSessionToken: () =>
+            queue.acceptsCredentials(sessionId, request.headers.get("x-companion-auth-token") ?? undefined),
+        });
+      const response = refusal || (await app.fetch(request));
       res.writeHead(response.status, { "content-type": "application/json" });
       res.end(Buffer.from(await response.arrayBuffer()));
     });
@@ -212,6 +226,8 @@ describe("takode land end to end", () => {
       COMPANION_AUTH_TOKEN: token,
       GATE_COUNT: join(root, "gate-count"),
       VITEST_ARGS: join(root, "vitest-args"),
+      // Whether this machine is busy must not decide where a check runs.
+      TAKODE_LANDING_TEST_MIN_SPEED: "0",
     };
     delete env.TAKODE_API_PORT;
     return env;
@@ -360,6 +376,109 @@ describe("takode land end to end", () => {
     expect(failing.out).toContain("Step check fails there on main's current code");
 
     expect((await machine("clear", "--branch", "main")).out).toContain("oldest waiting change again");
+  });
+
+  it("runs a worker's check on the landing machine, with its output and result here and nothing left there", async () => {
+    const worker = await workerWith("far-worker", "far.txt");
+    // The gate says where it runs and which commit it has, and fails for a change with a `bad` file.
+    await writeFile(
+      join(worker, "gate.sh"),
+      'echo run >> "$GATE_COUNT"\necho "gating in $PWD at $(nice)"\n[ ! -e bad ]\n',
+    );
+    await git(worker, ["add", "."]);
+    await git(worker, ["commit", "--quiet", "-m", "gate that reports"]);
+    await saveGate(worker);
+    const land = (...args: string[]) => takode("far-worker", worker, "land", ...args, "--branch", "main");
+    const landingHome = join(home, ".companion", "landing");
+
+    // Without a chosen machine nothing changes: the check runs in the worker's own worktree.
+    expect((await land("test", "--no-tests")).out).toContain(`gating in ${worker} at 0`);
+
+    expect((await land("machine", "set", "here", "--checkout", base, "--quick", "--test-cpus", "0")).out).toContain(
+      "workers' own checks run there too, on CPUs 0",
+    );
+    const passed = await land("test", "--no-tests");
+    expect(passed.code, passed.out).toBe(0);
+    expect(passed.out).toContain("Running it on here, this branch's landing machine.");
+    // Its commits reached that machine, in a checkout of its own and at a low priority.
+    expect(passed.out).toContain(`gating in ${join(landingHome, "tests", "origin-main-1")} at 19`);
+    expect(passed.out).toContain("PASSED: no chosen test paths on here: no new failures");
+    expect((await land("submit")).out).toContain("Submitted 2 commit(s)");
+    expect((await settled("far-worker")).state).toBe("landed");
+
+    // A failure is reported like a local one, after a comparison with the base commit there.
+    await git(worker, ["fetch", "--quiet", "origin"]);
+    await git(worker, ["reset", "--quiet", "--hard", "origin/main"]);
+    await writeFile(join(worker, "bad"), "");
+    await git(worker, ["add", "."]);
+    await git(worker, ["commit", "--quiet", "-m", "break the gate"]);
+    const failed = await land("test", "--no-tests");
+    expect(failed.code).toBe(1);
+    expect(failed.out).toContain("FAILED: no chosen test paths on here: new failures in check");
+    expect((await land("submit")).out).toContain("The last `takode land test` of this change failed");
+
+    // Nothing of the checks stays: no checkouts, refs or bundles.
+    expect(await readdir(join(landingHome, "tests"))).toEqual([]);
+    expect(await git(base, ["worktree", "list"])).not.toContain("tests/origin-main");
+    expect(await git(base, ["for-each-ref", "refs/takode"])).toBe("");
+  });
+
+  it("runs the check where the worker is, and says why, when the landing machine cannot", async () => {
+    const worker = await workerWith("far-away", "away.txt");
+    await saveGate(worker);
+    const land = (...args: string[]) => takode("far-away", worker, "land", ...args, "--branch", "main");
+    await land("machine", "set", "here", "--checkout", base, "--quick");
+    launchFailure = "the disk is full";
+    const local = await land("test", "--no-tests");
+    expect(local.code, local.out).toBe(0);
+    expect(local.out).toContain(
+      "It could not start on here: the disk is full. Running the check on this machine instead.",
+    );
+    expect(local.out).toContain("PASSED: no chosen test paths: no new failures");
+  });
+
+  it("stops the check on the landing machine when the worker's command is stopped", async () => {
+    const worker = await workerWith("far-stopper", "stop.txt");
+    const pidFile = join(root, "gate-count");
+    await writeFile(join(worker, "gate.sh"), 'echo $$ > "$GATE_COUNT"\nsleep 60\n');
+    await git(worker, ["add", "."]);
+    await git(worker, ["commit", "--quiet", "-m", "slow gate"]);
+    await saveGate(worker);
+    await takode(
+      "far-stopper",
+      worker,
+      "land",
+      "machine",
+      "set",
+      "here",
+      "--checkout",
+      base,
+      "--quick",
+      "--branch",
+      "main",
+    );
+    const child = spawn(process.execPath, [TAKODE, "land", "test", "--no-tests", "--branch", "main"], {
+      cwd: worker,
+      env: runnerEnv("far-stopper", "token"),
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let pid = 0;
+    await vi.waitFor(
+      async () => {
+        pid = Number(await readFile(pidFile, "utf-8"));
+        expect(pid).toBeGreaterThan(0);
+      },
+      { timeout: 60_000, interval: 200 },
+    );
+    child.kill("SIGTERM");
+    const [code] = await once(child, "close");
+    expect(code).toBe(143);
+    // The runner is refused at its next report, stops the gate and removes its checkout.
+    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), { timeout: 30_000, interval: 200 });
+    await vi.waitFor(async () => expect(await readdir(join(home, ".companion", "landing", "tests"))).toEqual([]), {
+      timeout: 30_000,
+      interval: 200,
+    });
   });
 
   it("tests and submits through the real CLI, and the server's runners land the changes in batches", async () => {

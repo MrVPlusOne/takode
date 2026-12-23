@@ -452,6 +452,13 @@ runs. While it is offline or failing, changes land on another machine; with
 a choice, each landing runs on the machine of the oldest waiting change, so a
 one-machine setup needs none of this.
 
+The check workers run before submitting (`takode land test`) runs on the chosen
+machine too, so it does not load the one where agents live. Its output and result
+appear in the worker's session as if it ran there. It runs at the lowest priority, and
+`takode land machine set <machine> --test-cpus 96-127` limits it to some of the
+machine's CPUs. Its checkout is removed when it ends. When the machine is offline
+or too busy, the check runs on the worker's own machine and says so.
+
 ## Telling agents about a machine
 
 Each machine's **Note for agents** in **Settings → Hosts** is text Takode adds

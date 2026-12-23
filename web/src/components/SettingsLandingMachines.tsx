@@ -30,7 +30,7 @@ export function SettingsLandingMachines({ hidden = false }: { hidden?: boolean }
   return (
     <SettingsSubsection
       title="Landing Tests"
-      description="Which machine tests waiting changes together and lands them, apart from where your agents work. Pick a faster machine, or the one with the hardware the tests need. Takode checks that it can before saving."
+      description="Which machine tests waiting changes together and lands them, and runs the checks workers make first, apart from where your agents work. Pick a faster machine, or the one with the hardware the tests need. Takode checks that it can before saving."
       hidden={hidden}
     >
       {branches.map((branch) => (

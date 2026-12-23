@@ -29,8 +29,13 @@ on the machine of the oldest waiting change.
         --fallback  land on another machine meanwhile (the default)
         --wait      keep changes waiting for it; use this when the tests only
                     work there. Leaders hear about it after 10 minutes.
-      For the machine already chosen, --fallback or --wait alone changes just
-      that, without a check.
+      For the machine already chosen, --fallback, --wait or --test-cpus alone
+      changes just that, without a check.
+  takode land machine set <machine> --test-cpus <list|all>
+      The CPUs workers' own checks (\`takode land test\`) may use on that machine,
+      such as 96-127; all of them by default. The checks run there, whatever
+      machine the worker is on, at the lowest priority, so landings and the
+      machine's own work go first. Landing runs are not limited.
   takode land machine clear
       Go back to the machine of the oldest waiting change.
 
@@ -47,13 +52,15 @@ export interface LandMachineInput {
   command: string;
   machine?: string;
   checkout?: string;
+  /** `taskset` list of the CPUs pre-submit checks may use, or `all`. */
+  testCpus?: string;
   switches: Set<string>;
   /** The repository branch of the current checkout; read only by the commands that act on one branch. */
   target: () => Promise<LandingTarget>;
 }
 
 export async function landMachine(base: string, input: LandMachineInput): Promise<void> {
-  const { command, machine, checkout, switches } = input;
+  const { command, machine, checkout, testCpus, switches } = input;
   if (switches.has("--help") || command === "help") return void console.log(LAND_MACHINE_HELP);
   if (command === "show") return showMachines(base, switches.has("--json"));
   if (command === "clear") {
@@ -71,11 +78,12 @@ export async function landMachine(base: string, input: LandMachineInput): Promis
   const otherwise = switches.has("--wait") ? "wait" : switches.has("--fallback") ? "fallback" : undefined;
   const target = await input.target();
   const place = { target, machine, ...(checkout ? { checkout } : {}) };
-  if (command === "set" && otherwise && !checkout) {
+  const options = { ...(otherwise ? { otherwise } : {}), ...(testCpus ? { testCpus } : {}) };
+  if (command === "set" && (otherwise || testCpus) && !checkout) {
     const current = (await branches(base)).find((branch) => branch.key === landingQueueKey(target))?.machine;
     if (current?.name === machine) {
       const { branch } = await call<{ branch: LandingBranchView }>(() =>
-        apiPatch(base, "/landing/machine", { target, otherwise }),
+        apiPatch(base, "/landing/machine", { target, ...options }),
       );
       return void console.log(describeBranch(branch));
     }
@@ -87,7 +95,7 @@ export async function landMachine(base: string, input: LandMachineInput): Promis
   }
   if (command === "check") return;
   const { branch } = await call<{ branch: LandingBranchView }>(() =>
-    apiPatch(base, "/landing/machine", { ...place, ...(otherwise ? { otherwise } : {}) }),
+    apiPatch(base, "/landing/machine", { ...place, ...options }),
   );
   console.log(describeBranch(branch));
 }
@@ -138,7 +146,7 @@ function describeStep(step: LandingCheckStep): string {
 
 export function describeBranch({ key, machine, lastRun }: LandingBranchView): string {
   const where = machine
-    ? `run on ${machine.name}${machine.unavailable ? ` (it ${machine.unavailable})` : ""}, checkout ${machine.baseCheckout}; when it can't, ${machine.otherwise === "wait" ? "changes wait for it" : "another machine lands them"}`
+    ? `run on ${machine.name}${machine.unavailable ? ` (it ${machine.unavailable})` : ""}, checkout ${machine.baseCheckout}; when it can't, ${machine.otherwise === "wait" ? "changes wait for it" : "another machine lands them"}.\n  workers' own checks run there too${machine.testCpus ? `, on CPUs ${machine.testCpus}` : ""}`
     : "run on the machine of the oldest waiting change";
   const last = lastRun
     ? `\n  last run: ${new Date(lastRun.startedAt).toISOString().slice(0, 16).replace("T", " ")} UTC on ${lastRun.machineName}${lastRun.finishedAt ? `, ${Math.max(1, Math.round((lastRun.finishedAt - lastRun.startedAt) / 60_000))}m` : ", running"}${lastRun.insteadReason ? ` (${lastRun.insteadReason})` : ""}`

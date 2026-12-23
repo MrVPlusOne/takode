@@ -91,6 +91,10 @@ export interface GateRunOptions {
   log: (line: string) => void;
   phase?: (phase: string) => void;
   env?: NodeJS.ProcessEnv;
+  /** Put before every command, to limit what it may take of the machine (see `limitedPrefix`). */
+  prefix?: string[];
+  /** Delete failing runs' reports too, on a machine where nobody would read them. */
+  discardReports?: boolean;
 }
 
 export async function installDependencies(dir: string, config: LandingGateConfig, options: GateRunOptions) {
@@ -266,7 +270,7 @@ export async function runStep(
       { ...options, env: { ...(options.env ?? process.env), TAKODE_GATE_PROGRESS: progressPath } },
     );
     // A failing run's report stays for reading; Vitest prints its path.
-    keep = !result.ok;
+    keep = !result.ok && !options.discardReports;
     const stepDir = await resolvedPath(resolve(dir, step.cwd ?? "."));
     const report = await readVitestReport(reportPath, stepDir);
     const kept = keep ? { reportDir } : {};
@@ -446,7 +450,7 @@ async function runCommand(
   dir: string,
   cwd: string | undefined,
   argv: string[],
-  options: Pick<GateRunOptions, "log" | "env">,
+  options: Pick<GateRunOptions, "log" | "env" | "prefix">,
 ): Promise<StepResult> {
   const workdir = resolve(dir, cwd ?? ".");
   // Output may name the checkout by either spelling; both normalize the same way.
@@ -454,7 +458,8 @@ async function runCommand(
   const dirs = realDir === dir ? [dir] : [realDir, dir];
   options.log(`$ (${relative(dir, workdir) || "."}) ${argv.join(" ")}`);
   return new Promise((resolvePromise, reject) => {
-    const child = spawn(argv[0]!, argv.slice(1), {
+    const command = [...(options.prefix ?? []), ...argv];
+    const child = spawn(command[0]!, command.slice(1), {
       cwd: workdir,
       env: options.env ?? process.env,
       stdio: ["ignore", "pipe", "pipe"],

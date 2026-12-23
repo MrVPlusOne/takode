@@ -295,7 +295,7 @@ export function parseTarget(raw: unknown): LandingTarget {
   return { repo, branch };
 }
 
-function sha(value: unknown, name: string): string {
+export function sha(value: unknown, name: string): string {
   if (typeof value !== "string" || !SHA.test(value))
     throw new LandingQueueError(400, `${name} must be a full lowercase SHA.`);
   return value;

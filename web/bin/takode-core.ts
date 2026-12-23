@@ -220,6 +220,17 @@ export async function apiPatch(base: string, path: string, body?: unknown): Prom
   return res.json();
 }
 
+/**
+ * A failure to reach the server (or a 5xx while it is away), as opposed to a refusal.
+ * Bun's fetch reports a refused connection as "Unable to connect" with code ConnectionRefused.
+ */
+export function isTransientApiError(error: unknown): boolean {
+  const { message, code } = error as Error & { code?: unknown };
+  return /fetch failed|Unable to connect|ECONNREFUSED|ECONNRESET|ConnectionRefused|ConnectionClosed|socket|HTTP 5\d\d|unreachable|Bad Gateway|Service Unavailable|Gateway Timeout|Internal Server Error/i.test(
+    `${message} ${typeof code === "string" ? code : ""}`,
+  );
+}
+
 export function err(message: string): never {
   console.error(JSON.stringify({ error: message }));
   process.exit(1);
