@@ -1,7 +1,13 @@
-import { ORDER_SECTION_MEANING, ORDER_SECTION_TITLE, type OrderSection } from "../../../shared/attention-order.js";
+import {
+  FLOW_MEANING,
+  FLOW_TITLE,
+  ORDER_SECTION_MEANING,
+  ORDER_SECTION_TITLE,
+} from "../../../shared/attention-order.js";
 import type { AttentionReason } from "../../utils/attention-state.js";
 import type { ContextMenuItem } from "../ContextMenu.js";
 import type { ThreadCounts, ThreadRow } from "./SidebarThreadsMode.js";
+import type { ListSection } from "./assistant-thread-order.js";
 import { stepKindText, type StepKind } from "./StepKind.js";
 
 /**
@@ -39,7 +45,7 @@ export function countMeanings(
 
 /** The menu's one line that opens what every label and symbol on this row means. */
 export function rowMeaningItems(shown: {
-  section?: OrderSection;
+  section?: ListSection;
   reason?: AttentionReason;
   kind?: StepKind;
   ring?: ThreadRow["group"];
@@ -52,7 +58,9 @@ export function rowMeaningItems(shown: {
   const { section, reason, kind, ring, picture, moved, counts } = shown;
   const meanings = countMeanings(counts);
   const notes = [
-    section && `${ORDER_SECTION_TITLE[section]}: ${ORDER_SECTION_MEANING[section]}`,
+    section === "flow"
+      ? `${FLOW_TITLE}: ${FLOW_MEANING}`
+      : section && `${ORDER_SECTION_TITLE[section]}: ${ORDER_SECTION_MEANING[section]}`,
     reason && `${reason.text}: ${reason.meaning}`,
     moved && "Dimmed: dealt with. It stays here while you go down the list, then moves to Other",
     kind && stepKindText(kind),

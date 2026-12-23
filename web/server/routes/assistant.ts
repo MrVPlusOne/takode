@@ -236,7 +236,7 @@ export function createAssistantRoutes(ctx: RouteContext, service: () => Assistan
       const lines = Array.isArray(body.lines) ? body.lines : null;
       if (!lines?.length || !lines.every(isTriageLine)) {
         throw new AssistantRouteError(
-          `Each line is <ref> | <${ATTENTION_EFFORTS.join("|")}> | <${ATTENTION_WAITS.join("|")}> | <- | by-time | from <time> [by <time>]> | <step, ${ATTENTION_STEP_MAX_LENGTH} characters at most>.`,
+          `Each line is <ref> | <${ATTENTION_EFFORTS.join("|")}> | <${ATTENTION_WAITS.join("|").replace("person", "person: <name>")}> | <- | by-time | from <time> [by <time>]> | <step, ${ATTENTION_STEP_MAX_LENGTH} characters at most>.`,
         );
       }
       const deps = { persistSession: () => ctx.wsBridge.persistSessionById(leader.id) };

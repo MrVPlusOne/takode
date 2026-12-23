@@ -13,6 +13,7 @@ import { MessageBubble } from "../MessageBubble.js";
 import { QuestThreadBanner } from "../QuestThreadBanner.js";
 import { ThreadJoinMarker } from "../ThreadJoinMarker.js";
 import { ThreadStrip } from "../ThreadStrip.js";
+import type { AttentionRow } from "../../utils/attention-threads.js";
 import { plainThreadChip, ThreadGroupBar } from "../ThreadTabGroups.js";
 import { LeaderHomeRowsPreview } from "./PlaygroundLeaderHomeRows.js";
 import type { PrimaryThreadChip } from "../WorkBoardThreadTabs.js";
@@ -105,6 +106,25 @@ function playgroundThread(
   };
 }
 
+/** The members as rows of the Threads list: a question is Your turn, an unread answer To read. */
+const ATTENTION: AttentionRow[] = MEMBERS.filter((chip) => chip.needsInput || chip.blueNudge).map((chip) => ({
+  key: chip.threadKey,
+  sessionId: "playground-leader",
+  threadKey: chip.threadKey,
+  leader: true,
+  section: chip.needsInput ? "turn" : "read",
+  items: [
+    {
+      kind: "unread",
+      key: chip.threadKey,
+      sessionId: "playground-leader",
+      threadKey: chip.threadKey,
+      label: chip.title,
+      timestamp: chip.updatedAt,
+    },
+  ],
+}));
+
 function notification(id: string, category: "review" | "needs-input", threadKey: string) {
   return { id, category, summary: "", timestamp: NOW, threadKey, done: false };
 }
@@ -131,6 +151,22 @@ function LeaderFrame({ width }: { width: number }) {
       <ThreadGroupBar
         slim={width > 600}
         threads={MEMBERS}
+        attention={ATTENTION}
+        renderSection={(section, close) =>
+          ATTENTION.filter((row) => row.section === section).map((row) => (
+            <button
+              key={row.key}
+              type="button"
+              className="block w-full truncate rounded-lg px-2 py-1.5 text-left text-[13px] text-cc-fg hover:bg-cc-hover"
+              onClick={() => {
+                setCurrent(row.threadKey);
+                close();
+              }}
+            >
+              {row.items[0]!.label}
+            </button>
+          ))
+        }
         leaderId="playground-leader"
         currentThreadKey={current}
         activeOutputThreadKey={WRITING_THREAD}
@@ -178,7 +214,7 @@ export function PlaygroundThreadTabGroupsSection() {
     <PlaygroundSectionGroup groupId="interactive">
       <Section
         title="Thread Tab Groups"
-        description="A leader's navigation, phones and desktop alike: the status row under the top bar lists Home, then the leader's threads (quest threads and its other threads alike) by what they need: Needs you, Unread, In progress and Idle (In progress only while work goes on: a running quest, or the thread the leader is answering in). A group of one opens its thread; a larger group opens its list. A thread the assistant marked as the user's turn shows its note under its row in the lists and on Home. The strip names the thread on screen with its topic tag, which opens the topic's page. Home lists the same threads as the Threads list, for this leader alone."
+        description="A leader's navigation, phones and desktop alike: the status row under the top bar lists Home, then the leader's threads (quest threads and its other threads alike) by what they need: Your turn, To read, In progress and Idle (In progress only while work goes on: a running quest, or the thread the leader is answering in). A group of one opens its thread; a larger group opens its list. A thread the assistant marked as the user's turn shows its note under its row in the lists and on Home. The strip names the thread on screen with its topic tag, which opens the topic's page. Home lists the same threads as the Threads list, for this leader alone."
       >
         <div className="space-y-4">
           <Card label="Phone">

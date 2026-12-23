@@ -56,6 +56,7 @@ export async function handleReport(base: string, args: string[]): Promise<void> 
     bytes: number;
     sha256: string;
     artifact?: { id: string; title: string; version: number };
+    answers?: string[];
   };
   console.log(
     json
@@ -66,6 +67,10 @@ export async function handleReport(base: string, args: string[]): Promise<void> 
     const { id, title } = receipt.artifact;
     console.log(`Library link: ${formatArtifactLink(title, id)}`);
     if (!isSlideDeck(source.content)) console.log(reportSectionLinksNotice(id, reportSections(source.content)));
+  }
+  if (!json && receipt.answers?.length) {
+    const ids = receipt.answers.join(", ");
+    console.log(`It counts as your answer to ${ids}. If it leaves one of them open, answer that one with its ID.`);
   }
   // Takode publishes a side quest's report in the thread where the user asked (see sideQuestOf).
   if (!json && receipt.threadKey !== threadKey.trim().toLowerCase()) {

@@ -5,7 +5,7 @@ import { StepKindIcon, stepKindOf, stepKindText } from "./StepKind.js";
 
 /**
  * A waiting row shows what kind of step it asks as an icon (Dec 21: the user found rows spending their
- * one line on "看一眼就行：" and asked for a symbol per kind). Four kinds, from the assistant's label.
+ * one line on "看一眼就行：" and asked for a symbol per kind). Its kinds come from the assistant's label.
  */
 describe("stepKindOf", () => {
   it("reads the kind from the label's effort and what waits on it", () => {
@@ -19,6 +19,16 @@ describe("stepKindOf", () => {
     // FYI asks nothing; no label, no kind.
     expect(stepKindOf({ effort: "fyi", waits: "none" })).toBeUndefined();
     expect(stepKindOf(undefined)).toBeUndefined();
+  });
+
+  // Jiayi, Dec 22: rows they had read still carried the book, "Read first". After reading, the icon says
+  // what is left, and a book only when the assistant judged the thread again and found something unread.
+  it("says what is left once the result was read", () => {
+    const think = { effort: "think", waits: "none" } as const;
+    expect(stepKindOf(think)).toBe("read");
+    expect(stepKindOf(think, { read: true, beforeRead: true })).toBe("reply");
+    expect(stepKindOf(think, { read: true })).toBe("unfinished");
+    expect(stepKindText("unfinished")).toMatch(/^Still to read or watch/);
   });
 
   // Hovering explains the icon (Takode's tooltips read `title`).

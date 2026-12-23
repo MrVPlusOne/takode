@@ -10,6 +10,8 @@ import {
 import { THREAD_READ_DWELL_MS } from "../hooks/use-thread-read-on-screen.js";
 import { useStore } from "../store.js";
 import { resolveLeaderThreadTabsProjection } from "../utils/leader-thread-tabs-resolver.js";
+import { putOffChoices } from "./AttentionAssistantParts.js";
+import { ContextMenu, useMenuButton } from "./ContextMenu.js";
 import { ClockIcon, formatSnoozeUntil, RemindLaterChoices, SECONDARY_BUTTON_CLASS } from "./RemindLaterChoices.js";
 
 /** Where the user stands with an ask: put off to Later, or looked at and left. */
@@ -52,10 +54,9 @@ export function useAskStanding(
 }
 
 /**
- * Later and Bring back where the user decides about an ask. A question's card has one Later button,
- * which opens the ways to put it off: until something new arrives, or until a time. A Your turn chip
- * has Not now (until something new) beside Dismiss. Either then offers Undo;
- * an ask already in Later offers Bring back.
+ * Later and Bring back where the user decides about an ask. One Later button opens the ways to put it
+ * off, until something new arrives or until a time: in a question's card, or as a menu on a Your turn
+ * chip, where it sits beside Dismiss. Either then offers Undo; an ask already in Later offers Bring back.
  */
 export function AttentionLaterControl({
   leaderId,
@@ -77,6 +78,7 @@ export function AttentionLaterControl({
   const standing = standingOverride ?? live;
   const [justPutOff, setJustPutOff] = useState(false);
   const [choosing, setChoosing] = useState(false);
+  const { menu, toggle, close } = useMenuButton();
   const [error, setError] = useState<string | null>(null);
   if (!standing || !leaderId || !askRef) return null;
   const run = (request: Promise<void>, after?: () => void) => {
@@ -112,6 +114,12 @@ export function AttentionLaterControl({
     "Out of Later, back to its place in Needs attention",
     () => run(bringAttentionItemToTop(leaderId, askRef)),
   );
+  const putOff = (until?: number) =>
+    run(putOffAttentionItem(leaderId, askRef, until), () => {
+      setChoosing(false);
+      setJustPutOff(true);
+    });
+  const laterTitle = "Put it off: it goes to Later and stays quiet until it comes back";
   // The chip's own name says Later, so there only the way back shows.
   let content: ReactNode;
   if (justPutOff) {
@@ -140,18 +148,13 @@ export function AttentionLaterControl({
       </>
     );
   } else if (variant === "card") {
-    const putOff = (until?: number) =>
-      run(putOffAttentionItem(leaderId, askRef, until), () => {
-        setChoosing(false);
-        setJustPutOff(true);
-      });
     content = (
       <>
         <button
           type="button"
           aria-expanded={choosing}
           className={`${buttonClass} inline-flex items-center gap-1`}
-          title="Put it off: it goes to Later and stays quiet until it comes back"
+          title={laterTitle}
           data-testid="needs-input-later"
           onClick={(event) => {
             event.stopPropagation();
@@ -178,11 +181,28 @@ export function AttentionLaterControl({
       </>
     );
   } else {
-    content = button(
-      "Not now",
-      "attention-not-now-here",
-      "Move it to Later in Needs attention; it stays unanswered",
-      () => run(putOffAttentionItem(leaderId, askRef), () => setJustPutOff(true)),
+    content = (
+      <>
+        <button
+          type="button"
+          aria-expanded={!!menu}
+          className={buttonClass}
+          title={laterTitle}
+          data-testid="attention-later-here"
+          onClick={toggle}
+        >
+          Later
+        </button>
+        {menu && (
+          <ContextMenu
+            x={menu.x}
+            y={menu.y}
+            anchor={menu.anchor}
+            onClose={close}
+            items={putOffChoices(putOff, standing.triage?.label?.by)}
+          />
+        )}
+      </>
     );
   }
   return (

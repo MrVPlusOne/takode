@@ -30,6 +30,7 @@ vi.mock("../api.js", () => ({
     getQuestValidated: vi.fn().mockResolvedValue({ status: "missing", data: null, etag: null }),
     markSessionUnread: vi.fn().mockResolvedValue({ ok: true }),
     markAllSessionsRead: vi.fn().mockResolvedValue({ ok: true }),
+    getQuestTitles: vi.fn().mockResolvedValue({ quests: [], missingQuestIds: [] }),
   },
 }));
 
@@ -136,8 +137,8 @@ describe("leader thread tabs projected component behavior", () => {
     );
 
     const tabs = listedThreadTabs();
-    // Main's waiting question lists as the leader log ("all"), with the projected quest tabs.
-    expect(tabs.map((tab) => tab.getAttribute("data-thread-key")).sort()).toEqual(["all", "q-1", "q-2"]);
+    // The projected quest tabs; the leader log is Your turn's only (its question comes with the notifications).
+    expect(tabs.map((tab) => tab.getAttribute("data-thread-key")).sort()).toEqual(["q-1", "q-2"]);
     const q1 = listedThreadTab("q-1")!;
     expect(q1).toHaveAttribute("data-needs-input", "true");
     expect(within(q1).getByTestId("thread-tab-bell")).toHaveAttribute("data-kind", "needs-input");
@@ -617,7 +618,7 @@ describe("leader thread tabs projected component behavior", () => {
 
     expect(commitsAfterMount).toBeGreaterThan(0);
     expect(commits.slice(commitsAfterCompleted)).toEqual([]);
-    expect(listedThreadTabs().map((tab) => tab.getAttribute("data-thread-key"))).toEqual(["all", "q-1"]);
+    expect(listedThreadTabs().map((tab) => tab.getAttribute("data-thread-key"))).toEqual(["q-1"]);
   });
 
   it("measures zero additional WorkBoardBar commits across repeated equal projection updates", () => {

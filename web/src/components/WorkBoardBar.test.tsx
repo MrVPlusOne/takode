@@ -97,6 +97,8 @@ vi.mock("../store.js", () => ({
 }));
 
 // Mock BoardTable to avoid needing full store for QuestLink/WorkerLink.
+vi.mock("./sidebar-threads/LeaderThreadsList.js", () => ({ LeaderThreadsList: () => null }));
+
 vi.mock("./BoardTable.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./BoardTable.js")>();
   return {
@@ -308,8 +310,8 @@ describe("WorkBoardBar", () => {
     );
     expect(queryByText("q-4 ready for review")).toBeInTheDocument();
     expect(queryByText("Finished work")).not.toBeInTheDocument();
-    // Listed by status group (Needs you, Unread, In progress), keeping the tab order inside a group.
-    expect(groupedThreadTabKeys()).toEqual(["q-1", "q-4", "q-5", "q-2"]);
+    // Listed by status group (In progress, Idle), the latest activity first inside a group.
+    expect(groupedThreadTabKeys()).toEqual(["q-5", "q-1", "q-4", "q-2"]);
   });
 
   it("selects attention tabs without replaying notification route targets", () => {
@@ -581,10 +583,26 @@ describe("WorkBoardBar", () => {
     expect(queuedMeta).toHaveTextContent("q-2 · Queued");
   });
 
-  it("lists a question still waiting in Main as the leader log under Needs you, not on Home", () => {
+  it("lists a question still waiting in Main as the leader log under Your turn, not on Home", () => {
     // Home has no conversation; Main is read in the leader log, so what waits there from before
     // Home is a member of the groups that opens the log.
     resetStore({
+      sessionNotifications: new Map([
+        [
+          "s1",
+          [
+            {
+              id: "n-1",
+              category: "needs-input",
+              summary: "Main needs input",
+              timestamp: 5,
+              messageId: null,
+              threadKey: "main",
+              done: false,
+            },
+          ],
+        ],
+      ]) as never,
       sdkSessions: [{ sessionId: "s1", isOrchestrator: true }],
       sessionBoards: new Map([["s1", []]]),
     });

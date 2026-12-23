@@ -21,6 +21,7 @@ import {
   isCanonicalLeaderUserMessageId,
   type LeaderUserMessageIdentity,
 } from "./leader-user-message-id.js";
+import { isPickedAnswer, settledWithoutAnswer } from "./leader-request-settling.js";
 import { isRootAgentHistoryMessage } from "./root-agent-feed-message.js";
 import { sideQuestOf } from "./side-quest.js";
 import type {
@@ -39,7 +40,7 @@ import { ObjectMemo } from "../shared/object-memo.js";
 
 type PendingLeaderAnswerInput = Pick<
   Extract<BrowserIncomingMessage, { type: "user_message" }>,
-  "leaderResponseCoverageVersion" | "leaderUserMessageId" | "threadKey" | "questId" | "threadRefs"
+  "leaderResponseCoverageVersion" | "leaderUserMessageId" | "threadKey" | "questId" | "threadRefs" | "replyContext"
 >;
 
 export type LeaderThreadResponseSession = {
@@ -207,7 +208,10 @@ export function pendingLeaderAnswerInputsForThread(
 ): PendingLeaderAnswerInputState {
   const threadKey = normalizeThreadKey(requestedThreadKey);
   const matching = (session.pendingCodexInputs ?? []).filter(
-    (input) => input.leaderResponseCoverageVersion === 1 && leaderResponseOwnerThreadKey(input) === threadKey,
+    (input) =>
+      input.leaderResponseCoverageVersion === 1 &&
+      leaderResponseOwnerThreadKey(input) === threadKey &&
+      !isPickedAnswer(input),
   );
   return {
     count: matching.length,
@@ -926,7 +930,11 @@ function projectThreadResponseState(
     (message) => message.threadKey === threadKey || supportingMessageIds.has(message.historyMessageId),
   );
   const pendingMessages = ownedMessages
-    .filter((message) => !evaluation.coveredMessageIds.has(message.historyMessageId))
+    .filter(
+      (message) =>
+        !evaluation.coveredMessageIds.has(message.historyMessageId) &&
+        !settledWithoutAnswer(session.messageHistory, message.historyIndex),
+    )
     .map((message) => ({
       userMessageId: message.userMessageId,
       historyMessageId: message.historyMessageId,

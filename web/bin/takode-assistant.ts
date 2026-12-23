@@ -3,6 +3,7 @@ import {
   ATTENTION_EFFORTS,
   ATTENTION_STEP_MAX_LENGTH,
   ATTENTION_WAITS,
+  ATTENTION_WHO_MAX_LENGTH,
   type AttentionEffort,
   type AttentionTriageLine,
   type AttentionWaits,
@@ -225,7 +226,7 @@ export function parseHomeLineInput(text: string): Array<{ key: string; text: str
   return lines;
 }
 
-const TRIAGE_FORMAT = `<ref> | <${ATTENTION_EFFORTS.join("|")}> | <${ATTENTION_WAITS.join("|")}> | <when> | <step>`;
+const TRIAGE_FORMAT = `<ref> | <${ATTENTION_EFFORTS.join("|")}> | <${ATTENTION_WAITS.join("|").replace("person", "person: <name>")}> | <when> | <step>`;
 const WHEN_FORMAT = "- , a time (by), from <time>, from <time> by <time>, ready, or ready by <time>";
 
 /**
@@ -246,14 +247,20 @@ export function parseTriageInput(text: string): AttentionTriageLine[] {
     const fail = (why: string) => err(`${why} in "${line.slice(0, 80)}". Each line is ${TRIAGE_FORMAT}.`);
     if (!ref || !step) fail("A ref or step is missing");
     if (!ATTENTION_EFFORTS.includes(effort as AttentionEffort)) fail(`Unknown effort "${effort}"`);
-    if (!ATTENTION_WAITS.includes(waits as AttentionWaits)) fail(`Unknown waits "${waits}"`);
+    // `person: Petru` names who waits.
+    const who = waits?.match(/^person\s*:\s*(.*)$/i)?.[1];
+    if (who === undefined && !ATTENTION_WAITS.includes(waits as AttentionWaits)) fail(`Unknown waits "${waits}"`);
+    if (who !== undefined && (!who || who.length > ATTENTION_WHO_MAX_LENGTH)) {
+      fail(`Name who waits in ${ATTENTION_WHO_MAX_LENGTH} characters or fewer`);
+    }
     if (step.length > ATTENTION_STEP_MAX_LENGTH) fail(`The step is over ${ATTENTION_STEP_MAX_LENGTH} characters`);
     const when = parseTriageWhen(by ?? "-");
     if (!when) fail(`Cannot read the time "${by}" (use ${WHEN_FORMAT}; times like 2026-12-18 17:00)`);
     lines.push({
       ref: ref!,
       effort: effort as AttentionEffort,
-      waits: waits as AttentionWaits,
+      waits: who ? "person" : (waits as AttentionWaits),
+      ...(who ? { who } : {}),
       step,
       ...(when!.by !== undefined ? { by: when!.by } : {}),
       ...(when!.from !== undefined ? { from: when!.from } : {}),

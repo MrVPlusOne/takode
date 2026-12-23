@@ -1,6 +1,6 @@
 import { asksAnAgent } from "../../shared/session-audience.js";
 import type { Context, Hono } from "hono";
-import { refreshQuestionsInLater } from "../bridge/session-notification-controller.js";
+import { refreshPutOffItems } from "../bridge/session-notification-controller.js";
 import {
   bringAttentionItemToTop,
   markAttentionItemsSeen,
@@ -59,10 +59,10 @@ export function registerAttentionRoutes(api: Hono, ctx: RouteContext) {
     return [num == null ? "" : `#${num}`, name].filter(Boolean).join(" ") || "A leader";
   };
 
-  /** Saves a leader's triage, first updating the questions its Later quiets. */
+  /** Saves a leader's triage, first updating the items its Later quiets. */
   const triageDeps = (session: { id: string }) => ({
     persistSession: () => {
-      refreshQuestionsInLater(session, {
+      refreshPutOffItems(session, {
         broadcastToBrowsers: (_s, message) => wsBridge.broadcastToSession(session.id, message),
       });
       wsBridge.persistSessionById(session.id);

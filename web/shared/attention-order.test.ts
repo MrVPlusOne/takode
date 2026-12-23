@@ -44,8 +44,8 @@ const order = (places: AttentionPlaceFacts[], now = NOW) =>
 
 describe("orderAttentionPlaces", () => {
   // The three sections top to bottom (Dec 21, the user's choice): Your turn in three tiers (urgent,
-  // blocked, next steps), To read, then Other (Later, Still being worked on, FYI).
-  it("reads top to bottom: urgent, blocked, next steps, to read, then Later, waiting and FYI", () => {
+  // blocked, next steps), To read with FYI last, then Other (Later, still being worked on).
+  it("reads top to bottom: urgent, blocked, next steps, to read, FYI, then Later and waiting", () => {
     const ordered = orderAttentionPlaces(
       [
         result("fyi", { label: label({ effort: "fyi", waits: "none", at: NOW }) }),
@@ -63,16 +63,16 @@ describe("orderAttentionPlaces", () => {
       "blocked:paused",
       "step:next",
       "read:report",
+      "fyi:fyi",
       "later:put-off",
       "waiting:gated",
-      "fyi:fyi",
     ]);
     expect(ordered.map((entry) => ORDER_SECTION_OF[entry.lane])).toEqual([
       "turn",
       "turn",
       "turn",
       "read",
-      "else",
+      "read",
       "else",
       "else",
     ]);
@@ -123,6 +123,88 @@ describe("orderAttentionPlaces", () => {
         question("old-errand", { label: label({ effort: "errand" }), since: NOW - 4 * HOUR }),
       ]),
     ).toEqual(["step:new-quick", "step:old-errand", "step:old-think", "step:new-think"]);
+  });
+
+  // Jiayi, Dec 22: "it's landing as you approved" sat above the day's briefing, because To read went by
+  // time alone. What takes real reading or trying comes first, then quick looks, then FYI; in each, the
+  // one that has waited longest (a trial: newest first left old reports unread at the bottom for hours).
+  it("puts real reads before quick looks and FYI in To read, the longest waiting first in each", () => {
+    const at = (minutes: number) => ({ since: NOW - minutes * 60_000, arrivedAt: NOW - minutes * 60_000 });
+    const read = (effort: "think" | "quick" | "errand" | "fyi") => ({
+      label: label({ effort, waits: "none", at: NOW }),
+    });
+    expect(
+      order([
+        result("landed", { ...at(400), ...read("fyi") }),
+        result("quick-new", { ...at(5), ...read("quick") }),
+        result("briefing", { ...at(300), ...read("think") }),
+        result("errand", { ...at(10), ...read("errand") }),
+        result("report-new", { ...at(60), ...read("think") }),
+        result("unlabelled", at(20)),
+      ]),
+    ).toEqual(["read:briefing", "read:report-new", "read:errand", "read:unlabelled", "read:quick-new", "fyi:landed"]);
+  });
+
+  // A thread marked Your turn before a new result came: it waits as long as the result does.
+  it("places a marked thread's new result by the result, not by the older mark", () => {
+    const read = { label: label({ effort: "think", waits: "none", at: NOW }) };
+    expect(
+      order([
+        result("marked", { ...read, since: NOW - 9 * HOUR, unreadSince: NOW - HOUR }),
+        result("older", { ...read, since: NOW - 3 * HOUR }),
+      ]),
+    ).toEqual(["read:older", "read:marked"]);
+  });
+
+  // The user hands something off, takes up another thread, and wants to go straight on when the answer is
+  // back, rather than find it an hour later at the bottom (Dec 22). A fact decides it, not a label.
+  it("puts what came back where the user just wrote on top, latest written first, for half an hour", () => {
+    const back = (minutesAgo: number) => ({
+      wroteAt: NOW - minutesAgo * 60_000,
+      since: NOW - (minutesAgo - 1) * 60_000,
+      arrivedAt: NOW - (minutesAgo - 1) * 60_000,
+      needsLabelThrough: NOW - (minutesAgo - 1) * 60_000,
+    });
+    const places = [
+      question("paused", { label: label({ waits: "agent" }), paused: true }),
+      result("ten", { ...back(10), label: label({ effort: "quick", waits: "none", at: NOW }) }),
+      // Not labelled yet: the quickest answers come before any label.
+      result("two", back(2)),
+      question("asked-back", { ...back(5), label: label() }),
+      result("landed", { ...back(3), label: label({ effort: "fyi", waits: "none", at: NOW }) }),
+      result("put-off", { ...back(4), notNowAt: NOW }),
+      result("long-ago", { ...back(31), label: label({ effort: "think", waits: "none", at: NOW }) }),
+      // They wrote again since it came: it is not news to that.
+      result("before-they-wrote", {
+        wroteAt: NOW - 60_000,
+        label: label({ effort: "think", waits: "none", at: NOW }),
+      }),
+    ];
+    const ordered = orderAttentionPlaces(places, NOW);
+    expect(ordered.filter((entry) => entry.flow).map((entry) => entry.key)).toEqual(["two", "asked-back", "ten"]);
+    expect(ordered.map((entry) => entry.key).slice(3)).toEqual([
+      "paused",
+      "before-they-wrote",
+      "long-ago",
+      "landed",
+      "put-off",
+    ]);
+    // Its half hour over, it stands where it belongs.
+    const later = orderAttentionPlaces(places, NOW + 21 * 60_000);
+    expect(later.find((entry) => entry.key === "ten")).toMatchObject({ lane: "read" });
+    expect(later.filter((entry) => entry.flow).map((entry) => entry.key)).toEqual(["two", "asked-back"]);
+  });
+
+  // What is linked to a thread the user just wrote in (a quest filed there) leads its tier, no more.
+  it("puts what is linked to the user's latest threads first inside its tier", () => {
+    const read = { label: label({ effort: "think", waits: "none", at: NOW }) };
+    expect(
+      order([
+        result("older", { ...read, since: NOW - 5 * HOUR }),
+        result("linked", { ...read, nearAt: NOW - 5 * 60_000 }),
+        question("step", { label: label({ effort: "think" }) }),
+      ]),
+    ).toEqual(["step:step", "read:linked", "read:older"]);
   });
 
   // Looking at something and leaving it never moves it (the old order dropped it below new items, so
@@ -242,15 +324,22 @@ describe("orderAttentionPlaces", () => {
   // The user's course case (Dec 21): a Your turn "listen to an episode on the test site" sat in Your
   // turn while the thread was still re-recording episodes. A thread's step or result waits as still
   // being worked on until its work settles, unless the assistant says it stands now (`ready`: a
-  // finished part worth trying while the rest goes on). Questions, a person or an agent waiting,
+  // finished part worth trying while the rest goes on). An unread result is to be read meanwhile all the
+  // same: held in Other, answers to the user's own questions sat under rows already read (Dec 22). Only
+  // its sound waits with its step (`stepWaits`). Questions, a person or an agent waiting,
   // stated times and watched results keep their places.
-  it("holds a thread's step or result while its work runs, unless it is ready", () => {
+  it("holds a thread's step while its work runs, unless it is ready, and leaves its result to read", () => {
     const working = { working: true };
     expect(
       order([
         mark("held-mark", { ...working, label: label({ effort: "think" }) }),
         mark("ready-mark", { ...working, label: label({ effort: "think", ready: true }) }),
-        result("held-result", { ...working, label: label({ effort: "think", waits: "none", at: NOW }) }),
+        result("held-result", {
+          ...working,
+          since: NOW - HOUR,
+          label: label({ effort: "think", at: NOW }),
+        }),
+        result("answer", { ...working, label: label({ effort: "think", waits: "none", at: NOW }) }),
         result("ready-result", { ...working, label: label({ effort: "think", waits: "none", at: NOW, ready: true }) }),
         result("watched", { ...working, watched: true, label: label({ effort: "think", waits: "none", at: NOW }) }),
         question("question", { ...working, label: label({ effort: "think" }) }),
@@ -264,16 +353,23 @@ describe("orderAttentionPlaces", () => {
       "step:question",
       "step:ready-mark",
       "step:settled",
+      "read:answer",
       "read:ready-result",
       "read:watched",
+      "read:held-result",
       "waiting:held-mark",
-      "waiting:held-result",
     ]);
+    const held = result("held", { ...working, label: label({ effort: "think", at: NOW }) });
+    const answer = result("answer", { ...working, label: label({ effort: "think", waits: "none", at: NOW }) });
+    expect(orderAttentionPlaces([held], NOW)[0]).toMatchObject({ lane: "read", stepWaits: "work" });
+    expect(orderAttentionPlaces([answer], NOW)[0]!.stepWaits).toBeUndefined();
+    // A step only possible later, with a result that isn't read yet.
+    const from = result("later-step", { label: label({ effort: "errand", at: NOW, from: NOW + 20 * HOUR }) });
+    expect(orderAttentionPlaces([from], NOW)[0]).toMatchObject({ lane: "read", stepWaits: "time" });
   });
 
   // A new result waits up to two minutes for its label at the end of To read, then takes its place
-  // once. While its thread still works it is most likely an interim note, so it waits with what is still
-  // being worked on: To read only holds finished results. Watched results and results no assistant
+  // once, whether or not its thread still works. Watched results and results no assistant
   // labels never wait. A label of an earlier result keeps the row where it is
   // while the newer one waits, except an FYI one, which would hide a result that may need reading:
   // that result waits for its own label like a new one.
@@ -296,12 +392,12 @@ describe("orderAttentionPlaces", () => {
       "blocked:earlier-label",
       "read:judged",
       "read:outside-leaders",
-      "read:watched",
       "read:unlabelled-idle",
+      "read:unlabelled-working",
+      "read:watched",
       "arriving:earlier-fyi",
+      "arriving:fresh-working",
       "arriving:judging",
-      "waiting:unlabelled-working",
-      "waiting:fresh-working",
     ]);
     // The two minutes are up: the unjudged result takes its place without a label.
     expect(order([result("judging", fresh)], NOW + JUDGING_MS)).toEqual(["read:judging"]);

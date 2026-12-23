@@ -189,7 +189,7 @@ import { wakeDueThreadReminders } from "./bridge/thread-reminders.js";
 import { wakeDueLaterItems } from "./bridge/attention-triage.js";
 import { maySound } from "./quiet-mode.js";
 import { hostIsOnline } from "./remote-host/session-machine.js";
-import { refreshQuestionsInLater } from "./bridge/session-notification-controller.js";
+import { refreshPutOffItems } from "./bridge/session-notification-controller.js";
 import { recordSlackReads } from "./slack-conversation-watch.js";
 import { markCodexTurnRecoveryActionRequired } from "./bridge/codex-interrupted-turn-recovery.js";
 import { codexReasoningSnapshotFields } from "./bridge/codex-reasoning-preview-state.js";
@@ -492,6 +492,7 @@ export class WsBridge {
   resolveQuestTitle: ((questId: string) => Promise<string | null>) | null = null;
   resolveQuestStatus: ((questId: string) => Promise<string | null>) | null = null;
   resolveQuestStartedFrom: ((questId: string) => Promise<QuestStartedFrom | null>) | null = null;
+  resolveQuestRoundOpenedAt: ((questId: string) => Promise<number | null>) | null = null;
   private userMsgCounter = 0;
   /** Composer suggestions per project, for sessions whose backend has not sent them yet. */
   private slashCommandCache = new SlashCommandCache();
@@ -612,7 +613,7 @@ export class WsBridge {
       wakeDueLaterItems(this.sessions.values(), now, {
         ...notificationDeps,
         persistSession: (session) => {
-          refreshQuestionsInLater(session, notificationDeps);
+          refreshPutOffItems(session, notificationDeps);
           notificationDeps.persistSession(session);
         },
       });

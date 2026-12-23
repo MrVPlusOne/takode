@@ -860,6 +860,8 @@ describe("WsBridge leader thread tabs synchronized projection", () => {
 
     expect(leader.state.leaderOpenThreadTabs?.orderedOpenThreadKeys).toEqual(["q-1", "q-42", "q-2"]);
     expect(leader.completedBoard.has("q-42")).toBe(true);
+    // The quest's record is read first (its round), so the unread comes a moment later.
+    await vi.waitFor(() => expect(leader.notifications).toHaveLength(1));
     expect(leader.notifications).toEqual([
       expect.objectContaining({ category: "review", summary: expect.stringContaining("q-42 ready for review") }),
     ]);

@@ -34,8 +34,6 @@ export interface NextAttentionLanding {
 export interface AttentionNavigator {
   /** The item the next step opens, with its 0-based position; null when the queue is empty. */
   next: { item: NextAttentionItem; position: number } | null;
-  /** The item last opened, while it is still in the queue: what a Not now beside Next puts off. */
-  current: NextAttentionItem | null;
   /** Open the next item and say where it landed. */
   goNext: () => NextAttentionLanding | null;
   /**
@@ -72,35 +70,32 @@ export function resetAttentionCursorsForTest() {
  * Step through `queue` from a remembered position. Each step opens the item
  * after the last one opened in this scope, walking into lower-priority groups
  * and wrapping at the end (see `pickAttentionAfter`). With `navigate: false`
- * steps only move the position, for the Playground.
+ * steps only move the position, for the Playground. `flow`: the items of Keep going.
  */
 export function useAttentionNavigator(
   scope: string,
   queue: readonly NextAttentionItem[],
-  { navigate = true }: { navigate?: boolean } = {},
+  { navigate = true, flow }: { navigate?: boolean; flow?: ReadonlySet<string> } = {},
 ): AttentionNavigator {
   const cursor = useSyncExternalStore(subscribeCursors, () => cursors.get(scope) ?? null);
-  const next = useMemo(() => pickAttentionAfter(queue, cursor), [cursor, queue]);
-  const current = useMemo(
-    () => (cursor ? (queue.find((item) => item.key === cursor.key) ?? null) : null),
-    [cursor, queue],
-  );
+  const next = useMemo(() => pickAttentionAfter(queue, cursor, flow), [cursor, queue, flow]);
 
   const open = useCallback(
     (item: NextAttentionItem) => {
-      setCursor(scope, attentionCursorFor(item));
+      // Where Next walks it: the lists' own copy is placed by its queue, not by its row.
+      setCursor(scope, attentionCursorFor(queue.find((walked) => walked.key === item.key) ?? item));
       if (navigate) openAttentionItem(item, useStore.getState().sdkSessions);
     },
-    [navigate, scope],
+    [navigate, queue, scope],
   );
 
   const peekNext = useCallback(
     (skip?: (item: NextAttentionItem) => boolean): NextAttentionLanding | null => {
       const walked = skip ? queue.filter((item) => !skip(item)) : queue;
-      const step = pickAttentionAfter(walked, cursors.get(scope) ?? null);
+      const step = pickAttentionAfter(walked, cursors.get(scope) ?? null, flow);
       return step && { item: step.item, position: step.position + 1, total: walked.length };
     },
-    [queue, scope],
+    [queue, scope, flow],
   );
 
   const goNext = useCallback((): NextAttentionLanding | null => {
@@ -109,7 +104,7 @@ export function useAttentionNavigator(
     return landing;
   }, [open, peekNext]);
 
-  return { next, current, goNext, peekNext, open };
+  return { next, goNext, peekNext, open };
 }
 
 /**

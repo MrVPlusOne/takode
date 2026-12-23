@@ -101,6 +101,8 @@ vi.mock("../store.js", () => ({
   }),
 }));
 
+vi.mock("./sidebar-threads/LeaderThreadsList.js", () => ({ LeaderThreadsList: () => null }));
+
 vi.mock("./BoardTable.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./BoardTable.js")>();
   return {

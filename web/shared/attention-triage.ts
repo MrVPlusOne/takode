@@ -14,6 +14,8 @@ import { isBoundedString, isNonNegativeNumber } from "./synced-projection-codec.
 export interface AttentionLabel {
   effort: AttentionEffort;
   waits: AttentionWaits;
+  /** With `waits: "person"`: who outside Takode waits, as the row names them ("Petru", "the HR team"). */
+  who?: string;
   /** The latest moment acting still helps, only when the text states or clearly implies one. */
   by?: number;
   /**
@@ -84,6 +86,15 @@ export interface AttentionTriage {
   putOffBy?: { sessionId: string; why: string };
   /** Bring back: out of Later, back to its place. */
   bringAt?: number;
+  /**
+   * The label was given while the thread's result was unread, so it says what to do with the result
+   * rather than what is left after it.
+   */
+  beforeRead?: boolean;
+  /** Projected: when the user last wrote in the item's thread, while that is recent (`FLOW_MS`). */
+  wroteAt?: number;
+  /** Projected: the same for a thread linked to it (its quest was filed there, or the other way round). */
+  nearAt?: number;
   /** Projected: a quest on the leader's board waits on this question. */
   paused?: boolean;
   /** Projected: when the label's `by` makes it urgent, counted in hours the user is around (`urgentFrom`). */
@@ -93,6 +104,8 @@ export interface AttentionTriage {
 }
 
 export const ATTENTION_STEP_MAX_LENGTH = 120;
+/** A name, not a sentence: it shares a sidebar row with the step. */
+export const ATTENTION_WHO_MAX_LENGTH = 24;
 /** The most items a leader's tab projection carries. */
 export const ATTENTION_TRIAGE_MAX_ITEMS = 60;
 const MAX_REF_LENGTH = 80;
@@ -122,6 +135,9 @@ function isAttentionTriage(value: unknown): value is AttentionTriage {
     (triage.notNowCount === undefined || isNonNegativeNumber(triage.notNowCount)) &&
     (triage.notNowBeforeAt === undefined || isNonNegativeNumber(triage.notNowBeforeAt)) &&
     (triage.bringAt === undefined || isNonNegativeNumber(triage.bringAt)) &&
+    (triage.beforeRead === undefined || typeof triage.beforeRead === "boolean") &&
+    (triage.wroteAt === undefined || isNonNegativeNumber(triage.wroteAt)) &&
+    (triage.nearAt === undefined || isNonNegativeNumber(triage.nearAt)) &&
     (triage.paused === undefined || typeof triage.paused === "boolean") &&
     (triage.urgentAt === undefined || isNonNegativeNumber(triage.urgentAt)) &&
     (triage.working === undefined || typeof triage.working === "boolean")
@@ -134,6 +150,7 @@ export function isAttentionLabel(value: unknown): value is AttentionLabel {
   return (
     ATTENTION_EFFORTS.includes(label.effort) &&
     ATTENTION_WAITS.includes(label.waits) &&
+    (label.who === undefined || isBoundedString(label.who, ATTENTION_WHO_MAX_LENGTH)) &&
     isBoundedString(label.step, ATTENTION_STEP_MAX_LENGTH) &&
     isNonNegativeNumber(label.at) &&
     (label.by === undefined || isNonNegativeNumber(label.by)) &&
@@ -151,13 +168,16 @@ export function attentionTriageMapsEqual(
 }
 
 /**
- * One line of `takode assistant triage`: `<ref> | <effort> | <waits> | <when> | <step>`, where `<when>`
+ * One line of `takode assistant triage`: `<ref> | <effort> | <waits> | <when> | <step>`, where `<waits>`
+ * is `person: <name>` when a person outside waits and is known, and `<when>`
  * is `-`, a time (by), `from <time>`, `from <time> by <time>`, `ready` or `ready by <time>`.
  */
 export interface AttentionTriageLine {
   ref: string;
   effort: AttentionEffort;
   waits: AttentionWaits;
+  /** Who waits, for `person` (`AttentionLabel.who`). */
+  who?: string;
   /** A time the CLI already parsed, in epoch milliseconds. */
   by?: number;
   /** The earliest the step can be done, parsed like `by`. */
@@ -176,6 +196,8 @@ export function isAttentionTriageLine(value: unknown): value is AttentionTriageL
     line.ref.length <= MAX_REF_LENGTH &&
     ATTENTION_EFFORTS.includes(line.effort) &&
     ATTENTION_WAITS.includes(line.waits) &&
+    (line.who === undefined ||
+      (line.waits === "person" && isBoundedString(line.who, ATTENTION_WHO_MAX_LENGTH) && line.who.trim().length > 0)) &&
     typeof line.step === "string" &&
     line.step.trim().length > 0 &&
     line.step.length <= ATTENTION_STEP_MAX_LENGTH &&

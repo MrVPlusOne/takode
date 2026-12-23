@@ -7,7 +7,8 @@ import { endYourTurnOnUserMessage } from "./your-turn.js";
 
 /**
  * The user's message to a leader is a request: it gets its session-scoped ID (`uN`) and expects an
- * answer. Writing it in a thread also reads that thread's earlier results and ends its Your turn.
+ * answer. Writing it in a thread also reads that thread's earlier results (an answer on a question's card
+ * doesn't) and ends its Your turn.
  */
 export function markLeaderUserRequest(
   session: AdapterBrowserRoutingSessionLike,
@@ -23,8 +24,9 @@ export function markLeaderUserRequest(
   if (clearLeaderThreadStatusForCoveredUserMessage(session, entry)) {
     deps.invalidateLeaderThreadTabsForSession?.(session.id);
   }
-  // Replying in a thread (a message, or an answer to a question there) reads its earlier results.
-  readThreadOnReply(session, threadKey, entry.timestamp, deps);
+  // Replying in a thread reads its earlier results. Answering a question's card doesn't: it can be done from
+  // the message box without the report above ever having been on screen (the user's decision, Dec 22).
+  if (!entry.replyContext?.notificationId) readThreadOnReply(session, threadKey, entry.timestamp, deps);
   // Replying there, or commenting on one of its messages from anywhere, ends a thread's Your turn.
   endYourTurnOnUserMessage(session, entry, deps);
 }

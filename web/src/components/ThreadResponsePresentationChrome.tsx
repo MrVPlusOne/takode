@@ -27,6 +27,8 @@ import {
   getMessageThreadKey,
   MessageThreadHeaderOwnedContext,
 } from "./MessageThreadHeader.js";
+import { useYourTurnOfResult } from "../utils/your-turn.js";
+import { YourTurnAtResultLine } from "./YourTurnAtResult.js";
 import { MovedNoteContext } from "./MovedNoteContext.js";
 import { HidePawContext } from "./PawTrail.js";
 import { MessageTimeLabel, isValidMessageTimestamp } from "./MessageTimestamp.js";
@@ -465,7 +467,8 @@ function ReferencedMessagesPreview({ messages }: { messages: readonly ThreadResp
  * its message on hover and jumps to it on click; on touch screens, where such
  * links are too small to tap, tapping the quote opens the messages in full. An
  * answer right under the message it answers points up instead of repeating it,
- * and an answer naming no message is marked as a new result. A one-line reference starts
+ * and an answer naming no message is marked as a new result. An answer that asks for a step of the user's
+ * says the step there instead (under a quote, on its own line). A one-line reference starts
  * with `time`, the answer's own time, so the two share a line.
  */
 export function AnswerReference({
@@ -485,13 +488,25 @@ export function AnswerReference({
     "data-variant": variant,
     "data-answer-count": answer.messageCount,
   });
-  const line = (variant: "above" | "new-result" | "count", icon: ReactNode, text: string) => (
-    <div className="relative mb-1.5 flex items-center gap-1 text-[12px] leading-none text-cc-muted" {...hooks(variant)}>
-      {time}
-      {icon}
-      <span className="min-w-0 truncate">{text}</span>
-    </div>
-  );
+  // The step the answer asks for takes the one-line reference's place, so nothing below it moves when the
+  // assistant marks it a moment after the answer came.
+  const turn = useYourTurnOfResult(sessionId, answer.message.id);
+  const turnLine = (variant?: "above" | "new-result" | "count") =>
+    turn &&
+    sessionId && (
+      <YourTurnAtResultLine sessionId={sessionId} {...turn} {...(variant ? { time, hooks: hooks(variant) } : {})} />
+    );
+  const line = (variant: "above" | "new-result" | "count", icon: ReactNode, text: string) =>
+    turnLine(variant) || (
+      <div
+        className="relative mb-1.5 flex items-center gap-1 text-[12px] leading-none text-cc-muted"
+        {...hooks(variant)}
+      >
+        {time}
+        {icon}
+        <span className="min-w-0 truncate">{text}</span>
+      </div>
+    );
   if (answer.messageCount <= 0) return line("new-result", <NewResultIcon />, "New result");
   if (answer.answersMessageAbove) return line("above", <UpIcon />, "Answers the message above");
   const countLabel = `Answers ${answer.messageCount} ${answer.messageCount === 1 ? "message" : "messages"}`;
@@ -503,29 +518,35 @@ export function AnswerReference({
   const more = messages.length > shown.length ? `+${messages.length - shown.length} more` : null;
   if (isTouchDevice()) {
     return (
-      <TappableQuote messages={messages} label={countLabel} hooks={hooks("quote")}>
-        {shown.map((message) => (
-          <span key={message.historyMessageId} className={`break-words ${lineClamp}`}>
-            {referencedMessageExcerpt(message)}
-          </span>
-        ))}
-        {more && <span className="block text-[12px]">{more}</span>}
-      </TappableQuote>
+      <>
+        <TappableQuote messages={messages} label={countLabel} hooks={hooks("quote")}>
+          {shown.map((message) => (
+            <span key={message.historyMessageId} className={`break-words ${lineClamp}`}>
+              {referencedMessageExcerpt(message)}
+            </span>
+          ))}
+          {more && <span className="block text-[12px]">{more}</span>}
+        </TappableQuote>
+        {turnLine()}
+      </>
     );
   }
   return (
-    <div
-      {...hooks("quote")}
-      className="mb-2 border-l-2 border-cc-primary/50 py-0.5 pr-2 pl-2.5 text-[13px] leading-snug text-cc-muted"
-    >
-      {shown.map((message) => (
-        <div key={message.historyMessageId} className="flex items-end gap-1.5">
-          <span className={`min-w-0 break-words ${lineClamp}`}>{referencedMessageExcerpt(message)}</span>
-          <QuotedMessageLink message={message} sessionId={sessionId} currentThreadKey={currentThreadKey} />
-        </div>
-      ))}
-      {more && <div className="text-[12px]">{more}</div>}
-    </div>
+    <>
+      <div
+        {...hooks("quote")}
+        className="mb-2 border-l-2 border-cc-primary/50 py-0.5 pr-2 pl-2.5 text-[13px] leading-snug text-cc-muted"
+      >
+        {shown.map((message) => (
+          <div key={message.historyMessageId} className="flex items-end gap-1.5">
+            <span className={`min-w-0 break-words ${lineClamp}`}>{referencedMessageExcerpt(message)}</span>
+            <QuotedMessageLink message={message} sessionId={sessionId} currentThreadKey={currentThreadKey} />
+          </div>
+        ))}
+        {more && <div className="text-[12px]">{more}</div>}
+      </div>
+      {turnLine()}
+    </>
   );
 }
 

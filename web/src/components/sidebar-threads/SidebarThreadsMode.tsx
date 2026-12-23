@@ -14,7 +14,7 @@ import {
   resolveLeaderThreadTabsProjection,
 } from "../../utils/leader-thread-tabs-resolver.js";
 import { threadStatusKey, type LeaderThreadStatus } from "../../../shared/thread-status-marker.js";
-import type { NextAttentionItem } from "../../utils/next-attention.js";
+import { isQuietAttentionItem, type NextAttentionItem } from "../../utils/next-attention.js";
 import type { RecentSessionNode } from "../../utils/recent-sessions.js";
 import { sessionInteractionAt } from "../../utils/recent-sessions.js";
 import { navigateToSessionThread } from "../../utils/routing.js";
@@ -23,9 +23,13 @@ import { ALL_THREADS_KEY, MAIN_THREAD_KEY, normalizeThreadKey } from "../../util
 import type { TreeViewGroupData } from "../../utils/tree-grouping.js";
 import { useRememberedFolds } from "../../utils/remembered-folds.js";
 import {
+  attentionRowKind,
   attentionThreadOwners,
+  leaderAttentionRows,
+  openAttentionRows,
   threadRowKey,
   waitingThreads,
+  type AttentionRow,
   type AttentionThreadOwners,
 } from "../../utils/attention-threads.js";
 import { useLongPress } from "../../hooks/useLongPress.js";
@@ -62,6 +66,8 @@ export interface ThreadCounts {
   /** When the newest question and unread result came, for the cue a new one plays. */
   permissionAt?: number;
   unreadAt?: number;
+  /** All that is unread there is just so you know (FYI). */
+  unreadIsFyi?: boolean;
 }
 
 /** One of a leader's threads, as a row of the list. */
@@ -240,19 +246,26 @@ function withoutRepeatedQuests(rows: ThreadRow[], owners: AttentionThreadOwners)
 }
 
 /**
- * A leader's counts as a whole, in threads as its status row counts its groups (`groupThreads`;
- * Jiayi, Nov 3: the row said 9 unread while the status row's Unread said 3): threads with a
- * question (Needs you), else with something unread (Unread), and every thread with work going on
- * (In progress, which a thread needing the user is in as well; not the leader log). `rows` are the
- * list's (`threadRows`).
+ * A leader's counts as a whole, in rows as its tabs count them (Jiayi, Nov 3: the row said 9 unread while
+ * the status row said 3): threads with a question (yellow), others with a result to go through (blue,
+ * lighter when all of it is FYI), and every thread with work going on (In progress, which a thread
+ * needing the user is in as well; not the leader log). `rows` are the list's (`threadRows`), `attention`
+ * what waits (`attentionRows`).
  */
-export function leaderCounts(leaderId: string, rows: readonly ThreadRow[]): ThreadCounts {
-  const own = rows.filter((row) => row.leader.leader.id === leaderId);
-  const count = (test: (row: ThreadRow) => boolean) => own.filter(test).length;
+export function leaderCounts(
+  leaderId: string,
+  rows: readonly ThreadRow[],
+  attention: readonly AttentionRow[],
+): ThreadCounts {
+  const kinds = openAttentionRows(leaderAttentionRows(attention, leaderId)).map(attentionRowKind);
+  const results = kinds.filter((kind) => kind !== "needs-input" && kind !== "your-turn");
   return {
-    permission: count((row) => row.counts.permission > 0),
-    unread: count((row) => row.counts.permission === 0 && row.counts.unread > 0),
-    running: count((row) => row.counts.running > 0 && row.threadKey !== ALL_THREADS_KEY),
+    permission: kinds.filter((kind) => kind === "needs-input").length,
+    unread: results.length,
+    ...(results.length > 0 && results.every((kind) => kind === "fyi") ? { unreadIsFyi: true } : {}),
+    running: rows.filter(
+      (row) => row.leader.leader.id === leaderId && row.counts.running > 0 && row.threadKey !== ALL_THREADS_KEY,
+    ).length,
   };
 }
 
@@ -275,10 +288,10 @@ function attentionByRow(
 export function threadAttention(items: readonly NextAttentionItem[]): ThreadAttention {
   const entry: ThreadAttention = { permission: 0, unread: 0, permissionAt: 0, unreadAt: 0, waiting: items.length > 0 };
   for (const item of items) {
+    // It asks for nothing now: no ring or number.
+    if (isQuietAttentionItem(item)) continue;
     if (item.kind === "needs-input") {
       const { notification } = item.entry;
-      // In Later it asks for nothing: no yellow ring or number.
-      if (notification.later) continue;
       if (item.timestamp >= entry.permissionAt)
         entry.question = notification.questions?.[0]?.prompt ?? notification.summary;
       entry.permission++;
@@ -418,7 +431,7 @@ export function SidebarThreadsMode({
    */
   sessionRowProps?: CommonSessionItemProps;
 }) {
-  const { byType } = useNextAttention();
+  const { byType, rows: attention } = useNextAttention();
   const rows = useMemo(() => threadRows(leaders, byType), [leaders, byType]);
   const routeThread = useRouteThread();
   const desktop = useDesktopShellLayout();
@@ -446,7 +459,7 @@ export function SidebarThreadsMode({
           key={input.node.leader.id}
           node={input.node}
           current={input.node.leader.id === currentSessionId && routeThread === MAIN_THREAD_KEY}
-          counts={leaderCounts(input.node.leader.id, rows)}
+          counts={leaderCounts(input.node.leader.id, rows, attention)}
           onOpen={(event) => open(input.node.leader.id, event)}
           sessionRowProps={sessionRowProps}
         />

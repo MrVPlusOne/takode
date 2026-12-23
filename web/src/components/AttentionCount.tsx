@@ -11,19 +11,15 @@ import {
 } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useDesktopShellLayout } from "../hooks/useDesktopShellLayout.js";
-import { useGlobalNeedsInputEntries } from "../hooks/useGlobalNeedsInputEntries.js";
 import { useNextAttention } from "../hooks/useNextAttention.js";
 import { useOutsidePress } from "../hooks/useOutsidePress.js";
 import { useRecentSessionNodes } from "../hooks/useRecentSessionNodes.js";
 import { getShortcutTitle } from "../shortcuts.js";
 import { useStore } from "../store.js";
 import { useAttentionCue } from "../utils/attention-cue.js";
-import { attentionThreadCount, attentionThreadOwners, type AttentionThreadCount } from "../utils/attention-threads.js";
-import { resolveLeaderThreadTabsProjection } from "../utils/leader-thread-tabs-resolver.js";
-import { collectThreadReminders } from "../utils/next-attention.js";
+import { attentionThreadCount, type AttentionThreadCount } from "../utils/attention-threads.js";
 import { setRememberedFolded } from "../utils/remembered-folds.js";
 import { ATTENTION_LIST_HASH, ATTENTION_OPEN_EVENT } from "../utils/routing.js";
-import { useYourTurns } from "../utils/your-turn.js";
 import { BellIcon, attentionTone } from "./AttentionKind.js";
 import { createPortal } from "./conversation-portal.js";
 import { useSplitWidth } from "./SplitHandle.js";
@@ -88,59 +84,31 @@ export function useThreadsDropdownOpen(): boolean {
   return useSyncExternalStore(subscribeDropdown, () => dropdownOpen);
 }
 
-/** The leaders' quest threads, as the count and the list both map items to threads. */
-function useStoreThreadOwners() {
-  const source = useStore(
-    useShallow((s) => ({
-      sdkSessions: s.sdkSessions,
-      syncedProjectionValues: s.syncedProjectionValues,
-      syncedProjectionKeys: s.syncedProjectionKeys,
-    })),
-  );
-  return useMemo(
-    () =>
-      attentionThreadOwners(
-        source.sdkSessions
-          .filter((session) => session.isOrchestrator && !session.archived)
-          .map((session) => ({
-            leaderId: session.sessionId,
-            tabs: resolveLeaderThreadTabsProjection(source, session.sessionId).value?.tabs ?? [],
-          })),
-      ),
-    [source],
-  );
-}
-
 /** What the count shows, and the cues a new question or result plays. */
 export interface ThreadsCountState {
   count: AttentionThreadCount | null;
-  /** Something is muted or snoozed: with nothing else, a quiet bell without a number. */
-  backlog: boolean;
   questionCue: number;
   countCue: number;
 }
 
 export function useThreadsCount(): ThreadsCountState {
-  const { byType } = useNextAttention();
-  const owners = useStoreThreadOwners();
-  const count = useMemo(() => attentionThreadCount(byType, owners), [byType, owners]);
-  const { mutedEntries } = useGlobalNeedsInputEntries();
-  const reminders = useStore((s) => collectThreadReminders(s).length);
-  const { snoozed } = useYourTurns();
-  const backlog = mutedEntries.length > 0 || reminders > 0 || snoozed.length > 0;
+  const { byType, rows } = useNextAttention();
+  const count = useMemo(() => attentionThreadCount(rows), [rows]);
   // Something new plays a brief cue (Jiayi, Nov 3): a new question rings the bell; more results pop
-  // the number. A thread becoming the user's turn counts but stays quiet.
+  // the number. A thread becoming the user's turn counts but stays quiet, and so does an FYI result.
   const newestAt = (items: readonly { timestamp: number }[]) => Math.max(0, ...items.map((item) => item.timestamp));
   const questions = byType.filter((item) => item.kind === "needs-input");
+  const results = rows.flatMap((row) => (row.lane === "fyi" ? [] : row.items));
   const questionCue = useAttentionCue(count?.questionThreads ?? 0, newestAt(questions));
-  const countCue = useAttentionCue(count?.count ?? 0, newestAt(byType.filter((item) => item.kind !== "your-turn")));
-  return { count, backlog, questionCue, countCue: count?.kind === "needs-input" ? 0 : countCue };
+  const countCue = useAttentionCue(count?.count ?? 0, newestAt(results.filter((item) => item.kind !== "your-turn")));
+  return { count, questionCue, countCue: count?.kind === "needs-input" ? 0 : countCue };
 }
 
 /** The count's accessible name: what the number counts. */
 function countLabel(count: AttentionThreadCount | null): string {
   if (!count) return "Threads: nothing waits on you";
   const threads = (n: number) => `${n} ${n === 1 ? "thread" : "threads"}`;
+  if (count.kind === "fyi") return `Threads: ${threads(count.count)} just so you know`;
   if (count.kind === "needs-input") {
     const rest = count.threads - count.questionThreads;
     return `Threads: ${threads(count.questionThreads)} with a question${rest > 0 ? `, ${rest} more waiting` : ""}`;
@@ -163,7 +131,7 @@ function MenuWithCount() {
   const groupRef = useRef<HTMLDivElement>(null);
   // An open card stays when its last waiting thread clears, and says so.
   const open = useThreadsDropdownOpen();
-  if (!state.count && !state.backlog && !open) return <SidebarMenuButton />;
+  if (!state.count && !open) return <SidebarMenuButton />;
   return (
     <div
       ref={groupRef}
@@ -225,7 +193,7 @@ function StandaloneCount({ place, compact }: { place: "top-bar" | "view-row"; co
   const state = useThreadsCount();
   const anchorRef = useRef<HTMLDivElement>(null);
   const open = useThreadsDropdownOpen();
-  if (!state.count && !state.backlog && !open) return null;
+  if (!state.count && !open) return null;
   return (
     <div ref={anchorRef} className="flex shrink-0 items-center">
       <ThreadsCountControl state={state} anchorRef={anchorRef} place={place} compact={compact} />
@@ -265,13 +233,23 @@ function ThreadsCountControl({
   );
 }
 
+/** What the number and its colour say, where the user hovers the count. */
+const COUNT_MEANING: Record<AttentionThreadCount["kind"], string> = {
+  "needs-input": "Yellow: threads with a question for you",
+  urgent: "Red: something urgent is among the threads that need you",
+  "notify-me": "Blue: threads with something for you to read or do",
+  unread: "Blue: threads with something for you to read or do",
+  "your-turn": "Threads where the next step is yours",
+  fyi: "Light blue: only results that are just so you know are left",
+};
+
 /**
  * The count's look, separate so the Playground can show its states: the attention bell and one
- * number, both in one colour (amber while a question waits, red for an urgent answer, blue for
- * results, the plain text colour for a Your turn), or the bell alone, quiet, when only muted or
- * snoozed things remain. The bell keeps it recognisable as the attention bell it replaced (Jiayi,
- * Dec 19: a bare number says nothing, least of all to someone who knew the old bell). `cell`: the
- * half of the control joined to ≡; otherwise a square of its own, as the phone's top bar buttons.
+ * number, both in one colour that steps down as the user goes through what waits (yellow while a
+ * question waits, red for an urgent answer, blue for results, the plain text colour for a Your turn,
+ * light blue once only FYI is left). The bell keeps it recognisable as the attention bell it replaced
+ * (Jiayi, Dec 19: a bare number says nothing, least of all to someone who knew the old bell). `cell`:
+ * the half of the control joined to ≡; otherwise a square of its own, as the phone's top bar buttons.
  */
 export function AttentionCountButton({
   buttonRef,
@@ -313,7 +291,7 @@ export function AttentionCountButton({
     "aria-label": countLabel(count),
     "aria-expanded": open,
     "aria-haspopup": "dialog" as const,
-    title: open ? "Close the list of threads" : "Threads that need you",
+    title: open ? "Close the list of threads" : count ? COUNT_MEANING[count.kind] : "Threads",
   };
   const size = compact ? "h-9 min-w-9 px-2 text-[13px]" : "h-7 min-w-8 px-2 text-[12px]";
   if (cell) {
@@ -343,7 +321,7 @@ export function AttentionCountButton({
  * 300 px) and down to the window's foot, from the count beside ≡, or over the panel's own list from
  * its view row. Phone: the full width under the top bar, up to three quarters of the screen. Rows
  * hold still while it is open. A pick opens the thread and closes it; a press outside, Escape, the
- * phone's back gesture or the count again close it; Mute or Not now keep it open.
+ * phone's back gesture or the count again close it; Mute or Later keep it open.
  */
 function ThreadsDropdown({
   anchorRef,

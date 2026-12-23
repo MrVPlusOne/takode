@@ -1,6 +1,8 @@
 /**
  * Test helpers for a leader's status row: every thread (quest threads and the leader's other
- * threads) is listed in its group's list, which a long-press or right-click on the group opens.
+ * threads) is listed in its group's list, which a long-press or right-click on the group opens. The
+ * Your turn and To read tabs list the Threads list's rows instead (mock `LeaderThreadsList`), so their
+ * threads are found under In progress and Idle.
  */
 import { fireEvent, screen, within } from "@testing-library/react";
 import { afterEach } from "vitest";
@@ -16,7 +18,7 @@ function openGroupRows(chip: HTMLElement): HTMLElement[] {
   const backdrop = screen.queryByTestId("thread-tab-group-backdrop");
   if (backdrop) fireEvent.click(backdrop);
   fireEvent.contextMenu(chip, { clientX: 1, clientY: 1 });
-  return within(screen.getByTestId("thread-tab-group-list")).getAllByTestId("thread-tab-list-row");
+  return within(screen.getByTestId("thread-tab-group-list")).queryAllByTestId("thread-tab-list-row");
 }
 
 const LISTED_ID = "listed-thread-tabs";

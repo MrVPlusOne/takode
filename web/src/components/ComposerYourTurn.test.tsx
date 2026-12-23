@@ -8,12 +8,14 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LEADER_THREAD_TABS_PROJECTION } from "../../shared/leader-thread-tabs-projection.js";
 import { syncedProjectionEntryId } from "../../shared/synced-projection.js";
+import type { AttentionLabel, AttentionTriage } from "../../shared/attention-triage.js";
 import type { LeaderThreadStatus } from "../../shared/thread-status-marker.js";
 import type { YourTurnMark } from "../../shared/your-turn.js";
 import { useStore } from "../store.js";
 import type { SessionNotification } from "../types.js";
 import { ComposerMinimizer } from "./ComposerMinimizer.js";
 import { ComposerTopLine, ComposerYourTurn } from "./ComposerYourTurn.js";
+import { YourTurnAtResult } from "./YourTurnAtResult.js";
 import { NotificationMarker } from "./NotificationMarker.js";
 
 function question(id: string, summary: string, rest: Partial<SessionNotification> = {}): SessionNotification {
@@ -34,7 +36,7 @@ function question(id: string, summary: string, rest: Partial<SessionNotification
 const MARK: YourTurnMark = { note: "Decide whether to buy the scanner", setAt: Date.now() - 3_600_000 };
 
 /** The leader's tab projection with the thread's open mark, as the server syncs it. */
-function setMark(mark: YourTurnMark | null) {
+function setMark(mark: YourTurnMark | null, triage: Record<string, AttentionTriage> = {}) {
   const entryId = syncedProjectionEntryId(LEADER_THREAD_TABS_PROJECTION, "s1");
   const value = {
     currentQuestStateVersion: 1,
@@ -44,6 +46,7 @@ function setMark(mark: YourTurnMark | null) {
     threadStatuses: {},
     activePhaseSummary: [],
     yourTurn: mark ? { "q-1": mark } : {},
+    triage,
   };
   useStore.setState({
     sdkSessions: [{ sessionId: "s1", state: "connected", cwd: "/", createdAt: 1, isOrchestrator: true }],
@@ -248,6 +251,41 @@ describe("the thread's Your turn mark on the line", () => {
     return fetchMock;
   };
 
+  // The list said it was the user's turn, and the thread it opened said nothing, because its leader had
+  // marked it Waiting for other work (Dec 22). Both follow the list's rule now.
+  it("shows the step in a Waiting thread when the list does, and at the result that asks for it", () => {
+    ask();
+    const waiting = { kind: "waiting", threadKey: "q-1" } as LeaderThreadStatus;
+    const label = { effort: "errand", waits: "next", step: "Accept the invitation", at: Date.now() } as AttentionLabel;
+    const show = (triage: AttentionTriage) => {
+      setMark({ ...MARK, messageId: "m-9" }, { "q-1": triage });
+      useStore.setState({
+        assistantOrderEnabled: true,
+        threadStatuses: new Map([["s1", new Map([["q-1", waiting]])]]),
+      });
+    };
+    try {
+      show({ working: true, label });
+      render(
+        <>
+          <YourTurnAtResult sessionId="s1" messageId="m-9" />
+          <YourTurnAtResult sessionId="s1" messageId="m-8" />
+          <Chat />
+        </>,
+      );
+      // Its step waits for that work: nothing to do yet, here or in the list.
+      expect(screen.queryByTestId("composer-your-turn")).toBeNull();
+      expect(screen.queryByTestId("your-turn-at-result")).toBeNull();
+      act(() => show({ working: true, label: { ...label, waits: "person", who: "Petru" } }));
+      const words = "Your turn · Petru is waiting · Accept the invitation";
+      expect(screen.getByTestId("composer-your-turn-open")).toHaveTextContent(words);
+      expect(screen.getByTestId("your-turn-at-result")).toHaveTextContent(/Petru is waiting\s*· Accept the invitation/);
+      expect(screen.getByTestId("composer-your-turn-show")).toBeInTheDocument();
+    } finally {
+      useStore.setState({ assistantOrderEnabled: false });
+    }
+  });
+
   it("stays hidden while the thread is waiting on work, and in All Threads", () => {
     setMark(MARK);
     const waiting = { kind: "waiting", threadKey: "q-1" } as LeaderThreadStatus;
@@ -313,8 +351,8 @@ describe("the thread's Your turn mark on the line", () => {
       expect(shown().title).toMatch(/nothing is held up/);
       act(() => show({ label: { ...label, waits: "next" } }));
       expect(shown()).toHaveTextContent("Your turn · Say yes to order the scanner");
-      // A phone hides Not now, so its menu puts the step off; the line then says so there too.
-      expect(screen.getByRole("button", { name: "Not now" }).closest(".hidden")).not.toBeNull();
+      // A phone hides Later, so its menu puts the step off; the line then says so there too.
+      expect(screen.getByRole("button", { name: "Later" }).closest(".hidden")).not.toBeNull();
       act(() => show({ label, notNowAt: at + 1000 }));
       expect(shown()).toHaveTextContent("Later · Say yes to order the scanner");
       expect(screen.getByRole("button", { name: "Bring back" }).closest(".hidden")).toBeNull();

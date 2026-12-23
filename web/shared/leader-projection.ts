@@ -1,4 +1,4 @@
-import { isQuietQuestion } from "./quiet-question.js";
+import { isQuietNotification } from "./quiet-notification.js";
 import { normalizeTopicKey } from "./topic-thread-key.js";
 import type {
   BoardRow,
@@ -574,11 +574,7 @@ function attentionRecordFromNotification(
       };
   const route = routeForNotification(notification, display.questId);
   const state: SessionAttentionRecord["state"] =
-    !notification.done && notification.category === "needs-input" && isQuietQuestion(notification)
-      ? "muted"
-      : notification.done
-        ? "resolved"
-        : "unresolved";
+    !notification.done && isQuietNotification(notification) ? "muted" : notification.done ? "resolved" : "unresolved";
   const isJourneyFinished = display.kind === "journey_finished";
   const hasExplicitFinishedRecords =
     isJourneyFinished &&

@@ -10,6 +10,8 @@ import {
   type MarkdownReportMessage,
   type SharedArtifactMeta,
 } from "../../shared/markdown-report.js";
+import { leaderResponseOriginalThreadKey } from "../../shared/leader-thread-response-routing.js";
+import { buildLeaderThreadResponseState } from "../leader-thread-response.js";
 import { recordReportUnreadNotification } from "../bridge/session-notification-controller.js";
 import type { RouteContext } from "./context.js";
 import { sideQuestOf } from "../side-quest.js";
@@ -53,6 +55,7 @@ export function createMarkdownReportRoutes(
           threadKey: threadAddress(receipt.message.threadKey),
           sha256: receipt.message.source.sha256,
           bytes: Buffer.byteLength(receipt.message.content, "utf8"),
+          ...(receipt.answers.length ? { answers: receipt.answers } : {}),
           ...(artifact ? { artifact } : {}),
         },
         201,
@@ -85,7 +88,13 @@ export function publishSessionReport(
     /** What the unread entry previews, when not the content (a draft's text without its block headers). */
     unreadText?: string;
   },
-): { message: MarkdownReportMessage } | { error: string; status: 400 | 403 } {
+):
+  | {
+      message: MarkdownReportMessage;
+      /** The user's requests in the thread it counts as the answer to (`settledWithoutAnswer`). */
+      answers: string[];
+    }
+  | { error: string; status: 400 | 403 } {
   const requestedThreadKey = readThread(input.threadKey);
   // A side quest's report belongs where the user asked, as its results do (see sideQuestOf).
   const isLeader = ctx.launcher.getSession(callerId)?.isOrchestrator === true;
@@ -127,6 +136,10 @@ export function publishSessionReport(
     ...(input.sharedDraft ? { sharedDraft: input.sharedDraft } : {}),
     ...(input.sharedReport ? { sharedReport: input.sharedReport } : {}),
   };
+  const answers =
+    isLeader && leaderResponseOriginalThreadKey({ threadKey })
+      ? buildLeaderThreadResponseState(session, threadKey).projection.pendingMessages.map((m) => m.userMessageId)
+      : [];
   session.messageHistory.push(message);
   ctx.wsBridge.persistSessionById(session.id);
   ctx.wsBridge.broadcastToSession(session.id, message);
@@ -138,7 +151,7 @@ export function publishSessionReport(
       ctx.wsBridge.getSessionNotificationDeps(),
     );
   }
-  return { message };
+  return { message, answers };
 }
 
 /**

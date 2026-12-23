@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ATTENTION_LANES } from "../../shared/attention-order.js";
 import type { AssistantPlace } from "../utils/assistant-attention.js";
 import { attentionReason } from "../utils/attention-state.js";
-import { assistantRowParts, laterChoices, placeMenuItems } from "./AttentionAssistantParts.js";
+import { laterChoices, placeMenuItems } from "./AttentionAssistantParts.js";
 
 const NOW = Date.parse("2026-12-21T10:00:00-08:00");
 const ref = { sessionId: "leader", ref: "q-1" };
@@ -25,7 +25,13 @@ describe("attentionReason", () => {
       text: "Paused",
       tone: "blocked",
     });
-    expect(attentionReason(place("blocked", { label: label("person") }), NOW)?.text).toBe("Reply owed");
+    // A person outside, by name when the assistant gave one: "Reply owed" read as a question left open in
+    // this chat (Dec 22).
+    expect(attentionReason(place("blocked", { label: label("person") }), NOW)?.text).toBe("Someone is waiting");
+    expect(attentionReason(place("blocked", { label: { ...label("person"), who: "Petru" } }), NOW)).toMatchObject({
+      text: "Petru is waiting",
+      meaning: expect.stringContaining("Petru, a person outside Takode"),
+    });
     // An agent the assistant says is held up reads the same as work the board stopped: one name.
     expect(attentionReason(place("blocked", { label: label("agent") }), NOW)?.text).toBe("Paused");
     const by = Date.parse("2026-12-21T15:00:00-08:00");
@@ -65,22 +71,12 @@ describe("attentionReason", () => {
       }
     }
   });
-
-  it("gives an FYI row its news instead of a step", () => {
-    const label = { effort: "fyi" as const, waits: "none" as const, step: "Plan posted", at: NOW };
-    expect(assistantRowParts({ place: place("fyi", { label }) }, undefined, NOW)).toMatchObject({ extra: "FYI" });
-    expect(
-      assistantRowParts({ place: place("step", { label: { ...label, effort: "quick" } }) }, undefined, NOW),
-    ).toEqual({
-      step: "Plan posted",
-    });
-  });
 });
 
 describe("placeMenuItems", () => {
-  // Not now on everything that waits; Bring back on what is in Later; nothing outside leaders.
-  it("offers Not now, or Bring back from Later", () => {
-    expect(placeMenuItems(place("blocked")).map((item) => item.label)).toEqual(["Not now"]);
+  // Later on everything that waits; Bring back on what is in Later; nothing outside leaders.
+  it("offers Later, or Bring back from it", () => {
+    expect(placeMenuItems(place("blocked")).map((item) => item.label)).toEqual(["Later"]);
     expect(placeMenuItems(place("later")).map((item) => item.label)).toEqual(["Bring back"]);
     expect(placeMenuItems({ lane: "blocked", since: NOW })).toEqual([]);
   });

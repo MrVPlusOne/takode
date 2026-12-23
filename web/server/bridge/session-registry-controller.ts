@@ -64,6 +64,7 @@ import type {
   SessionState,
   ToolResultPreview,
 } from "../session-types.js";
+import { settleReadResults } from "./session-notification-controller.js";
 export {
   clearActionAttentionIfNoNotifications,
   clearAttentionAndMarkRead,
@@ -769,6 +770,7 @@ export async function restorePersistedSessions(
           }, 0)
         : 0,
     });
+    settleReadResults(session);
     session.state.backend_type = session.backendType;
     session.state.backend_state = session.state.backend_state ?? "disconnected";
     session.state.backend_error = session.state.backend_error ?? null;

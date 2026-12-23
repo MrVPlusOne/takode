@@ -5,6 +5,7 @@ import type { ContextMenuItem } from "../components/ContextMenu.js";
 import { itemRemindPresets } from "../components/RemindLaterChoices.js";
 import { useStore } from "../store.js";
 import type { SdkSessionInfo } from "../types.js";
+import { threadStatusMessageIdHash } from "../../shared/thread-status-marker.js";
 import { isYourTurnShown, type YourTurnMark } from "../../shared/your-turn.js";
 import { normalizeThreadKey } from "../../shared/leader-projection.js";
 import { isAllThreadsKey } from "./thread-projection.js";
@@ -97,9 +98,23 @@ export function useYourTurnFace(leaderId: string, threadKey: string, mark: YourT
 }
 
 /**
- * The mark a thread's own view shows. Not while the thread waits on work: the user's step comes
- * after the leader's result, so it shows on a Ready thread or one without status. All Threads
- * mixes every thread and shows none.
+ * Whether a thread asks for its mark's step now, by the list's own rule: not while the step waits for
+ * work running there. A step the assistant says stands now, or that a person outside waits for, shows
+ * although the leader marked the thread Waiting; hidden, the list sent the user to a thread that said
+ * nothing about it (Dec 22). Without the assistant order, a Waiting thread's step always waits.
+ */
+function useYourTurnStands(sessionId: string, threadKey: string, mark: YourTurnMark | null): boolean {
+  const key = normalizeThreadKey(threadKey);
+  return useStore((state) => {
+    if (!mark) return false;
+    if (!state.assistantOrderEnabled) return selectThreadStatus(state, sessionId, key)?.kind !== "waiting";
+    const triage = resolveLeaderThreadTabsProjection(state, sessionId).value?.triage?.[key];
+    return !yourTurnFace(mark, triage).waitsForWork;
+  });
+}
+
+/**
+ * The mark a thread's own view shows (`useYourTurnStands`). All Threads mixes every thread and shows none.
  */
 export function useShownYourTurn(
   sessionId: string,
@@ -107,11 +122,32 @@ export function useShownYourTurn(
 ): { sessionId: string; threadKey: string; mark: YourTurnMark } | null {
   const key = normalizeThreadKey(threadKey);
   const mark = useThreadYourTurn(sessionId, key);
-  const waiting = useStore((state) => selectThreadStatus(state, sessionId, key)?.kind === "waiting");
+  const stands = useYourTurnStands(sessionId, key, mark);
   return useMemo(
-    () => (mark && !waiting && !isAllThreadsKey(key) ? { sessionId, threadKey: key, mark } : null),
-    [mark, waiting, key, sessionId],
+    () => (mark && stands && !isAllThreadsKey(key) ? { sessionId, threadKey: key, mark } : null),
+    [mark, stands, key, sessionId],
   );
+}
+
+/** The mark a result asks for, shown where the result starts; null when it asks for none now. */
+export function useYourTurnOfResult(
+  sessionId: string | undefined,
+  messageId: string | undefined,
+): { threadKey: string; mark: YourTurnMark } | null {
+  const marks = useStore((s) =>
+    sessionId ? resolveLeaderThreadTabsProjection(s, sessionId).value?.yourTurn : undefined,
+  );
+  const found = useMemo(() => {
+    if (!marks || !messageId) return null;
+    const entry = Object.entries(marks).find(
+      ([, mark]) =>
+        mark.messageId === messageId ||
+        (!!mark.messageIdHash && mark.messageIdHash === threadStatusMessageIdHash(messageId)),
+    );
+    return entry ? { threadKey: entry[0], mark: entry[1] } : null;
+  }, [marks, messageId]);
+  const stands = useYourTurnStands(sessionId ?? "", found?.threadKey ?? "main", found?.mark ?? null);
+  return found && stands && isYourTurnShown(found.mark, Date.now()) ? found : null;
 }
 
 /**

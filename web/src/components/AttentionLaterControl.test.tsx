@@ -56,16 +56,17 @@ const posted = (action: string) =>
     .map(([, init]) => JSON.parse((init as { body: string }).body));
 
 describe("AttentionLaterControl", () => {
-  it("puts an ask off with Not now on its chip, and takes it back with Undo", async () => {
+  it("puts an ask off with Later on its chip, and takes it back with Undo", async () => {
     publishTriage({});
     render(<AttentionLaterControl leaderId="leader" askRef="q-4" arrivedAt={ARRIVED} variant="chip" />);
-    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    fireEvent.click(screen.getByRole("button", { name: "Later" }));
+    fireEvent.click(screen.getByRole("button", { name: "Until something new arrives" }));
     // The chip's own name turns into Later, so here only the way back shows.
     const undo = await screen.findByRole("button", { name: "Undo" });
     expect(screen.queryByTestId("attention-moved-to-later")).toBeNull();
     expect(posted("not-now")).toEqual([{ ref: "q-4" }]);
     fireEvent.click(undo);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Not now" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Later" })).toBeInTheDocument());
     expect(posted("not-now")).toEqual([{ ref: "q-4" }, { ref: "q-4", undo: true }]);
   });
 

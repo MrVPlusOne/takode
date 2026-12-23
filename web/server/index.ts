@@ -620,6 +620,10 @@ wsBridge.sessionStoredNameGetter = (sessionId) => sessionNames.getName(sessionId
 wsBridge.resolveQuestTitle = async (questId) => (await getQuest(questId))?.title ?? null;
 wsBridge.resolveQuestStatus = async (questId) => (await getQuest(questId))?.status ?? null;
 wsBridge.resolveQuestStartedFrom = async (questId) => (await getQuest(questId))?.relationships?.startedFrom ?? null;
+wsBridge.resolveQuestRoundOpenedAt = async (questId) => {
+  const quest = await getQuest(questId);
+  return quest ? (quest.rounds?.at(-1)?.openedAt ?? quest.createdAt) : null;
+};
 
 // ── Overdue to-dos, follow-up reminders, the user's presence, going ahead and stalled-item nudges ──
 const userAttention = await startUserAttentionServices({

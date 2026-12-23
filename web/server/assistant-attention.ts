@@ -62,7 +62,7 @@ export function labelAsks(
       why: item.why,
       ...(label
         ? {
-            label: `${label.effort} | ${label.waits}${label.ready ? " | ready" : ""} | ${label.step}`,
+            label: `${label.effort} | ${label.waits}${label.who ? `: ${label.who}` : ""}${label.ready ? " | ready" : ""} | ${label.step}`,
           }
         : {}),
       ...(item.looks ? { looks: item.looks } : {}),

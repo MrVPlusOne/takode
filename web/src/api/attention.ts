@@ -1,18 +1,18 @@
 /**
  * What the user does with an item of the assistant order, on every device: `ref` is a question's
  * notification ID or the item's thread. None of it reads or answers anything; a question in
- * Later is quiet until it comes back (`server/bridge/question-later.ts`).
+ * Later is quiet until it comes back (`server/bridge/put-off-items.ts`).
  */
 
 /**
- * Not now: the item goes to Later until something new arrives in it, or with `until` until then,
+ * Later: the item is put off until something new arrives in it, or with `until` until then,
  * when it goes back to its place and the phone is told.
  */
 export function putOffAttentionItem(sessionId: string, ref: string, until?: number): Promise<void> {
   return post(sessionId, "not-now", { ref, ...(until !== undefined ? { until } : {}) }, "Could not put it off");
 }
 
-/** Undo of the last Not now: back where it was. */
+/** Undo of the last Later: back where it was. */
 export function undoPutOffAttentionItem(sessionId: string, ref: string): Promise<void> {
   return post(sessionId, "not-now", { ref, undo: true }, "Could not undo it");
 }

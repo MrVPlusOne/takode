@@ -7,22 +7,28 @@ import type { AttentionLabel } from "../../../shared/attention-triage.js";
  * kinds, from the assistant's label: a result to glance at, a quick reply, an errand, something to
  * read before deciding.
  */
-export type StepKind = "look" | "reply" | "errand" | "read";
+export type StepKind = "look" | "reply" | "errand" | "read" | "unfinished";
 
 export const STEP_KIND: Record<StepKind, { name: string; meaning: string }> = {
   look: { name: "Just look", meaning: "A result to glance at; nothing waits on it" },
   reply: { name: "Quick reply", meaning: "Settle it in a word or two" },
   errand: { name: "Errand", meaning: "Needs your hands, a device or someone else" },
   read: { name: "Read first", meaning: "Read or weigh something before you decide" },
+  unfinished: {
+    name: "Still to read or watch",
+    meaning: "You were here, but something it points to is left to read, watch or hear",
+  },
 };
 
 /**
  * The kind of a label's step; none for FYI, which asks nothing. Once the user has `read` the result
- * there is nothing left to glance at: what a quick step still asks is a reply.
+ * the icon says what is left: nothing to glance at or read first any more, so a reply (Jiayi, Dec 22:
+ * rows they had read still said Read first). Only when the assistant judged the thread again after that
+ * (not `beforeRead`) does a read mean something is still unread or unwatched there.
  */
 export function stepKindOf(
   label: Pick<AttentionLabel, "effort" | "waits"> | undefined,
-  { read = false }: { read?: boolean } = {},
+  { read = false, beforeRead = false }: { read?: boolean; beforeRead?: boolean } = {},
 ): StepKind | undefined {
   if (!label) return undefined;
   switch (label.effort) {
@@ -31,7 +37,8 @@ export function stepKindOf(
     case "errand":
       return "errand";
     case "think":
-      return "read";
+      if (!read) return "read";
+      return beforeRead ? "reply" : "unfinished";
     default:
       return undefined;
   }
@@ -42,6 +49,11 @@ export function stepKindText(kind: StepKind): string {
   const { name, meaning } = STEP_KIND[kind];
   return `${name}: ${meaning.charAt(0).toLowerCase()}${meaning.slice(1)}`;
 }
+
+const OPEN_BOOK = [
+  "M8 4.5C6.6 3.4 4.6 3 2 3v9c2.6 0 4.6.4 6 1.5 1.4-1.1 3.4-1.5 6-1.5V3c-2.6 0-4.6.4-6 1.5Z",
+  "M8 4.5v9",
+];
 
 const PATHS: Record<StepKind, string[]> = {
   // An eye.
@@ -55,8 +67,8 @@ const PATHS: Record<StepKind, string[]> = {
   errand: [
     "M10.2 2.6a3.2 3.2 0 0 0-3.9 4.1L2.6 10.4a1.4 1.4 0 0 0 2 2l3.7-3.7a3.2 3.2 0 0 0 4.1-3.9l-2 2-1.8-.4-.4-1.8 2-2Z",
   ],
-  // An open book.
-  read: ["M8 4.5C6.6 3.4 4.6 3 2 3v9c2.6 0 4.6.4 6 1.5 1.4-1.1 3.4-1.5 6-1.5V3c-2.6 0-4.6.4-6 1.5Z", "M8 4.5v9"],
+  read: OPEN_BOOK,
+  unfinished: OPEN_BOOK,
 };
 
 /** The kind's icon, in the place of the step's arrow; it explains itself on hover. */

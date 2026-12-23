@@ -1,3 +1,4 @@
+import { typedAnswers } from "./needs-input-answers.js";
 import { isSystemSourceId } from "../shared/injected-event-message.js";
 import { leaderMessageThreadKey } from "../shared/leader-thread-response-routing.js";
 import { formatReplyLanguageReminder, REPLY_LANGUAGE_REMINDER_SOURCE } from "../shared/reply-language-reminder.js";
@@ -261,35 +262,10 @@ function userOwnWords(
   const notificationId = entry.replyContext?.notificationId;
   if (notificationId) {
     const notification = notifications.find((candidate) => candidate.id === notificationId);
-    const suggested = new Set(
-      [
-        ...(notification?.suggestedAnswers ?? []),
-        ...(notification?.questions ?? []).flatMap((q) => q.suggestedAnswers ?? []),
-      ].map(normalizeAnswer),
-    );
-    content = needsInputAnswers(content)
-      .filter((answer) => !suggested.has(normalizeAnswer(answer)))
-      .join("\n");
+    content = typedAnswers(content, notification).join("\n");
   }
   const comments = (entry.annotations ?? []).map((annotation) => annotation.comment);
   return stripNonProse([content, ...comments].join("\n")).replaceAll("[transcribed]", "");
-}
-
-function normalizeAnswer(answer: string): string {
-  return answer.trim().toLowerCase();
-}
-
-/** The answers of a needs-input reply ("<question>\n\nAnswer: <answer>", or a numbered list of those). */
-function needsInputAnswers(content: string): string[] {
-  const answers: string[] = [];
-  let inAnswer = false;
-  for (const line of content.split("\n")) {
-    const start = line.match(/^\s*Answer: (.*)$/);
-    if (start) answers.push(start[1]!);
-    else if (inAnswer && line.trim() && !/^\s*\d+\.\s/.test(line)) answers[answers.length - 1] += `\n${line}`;
-    inAnswer = start ? true : inAnswer && line.trim() !== "" && !/^\s*\d+\.\s/.test(line);
-  }
-  return answers;
 }
 
 interface VisibleText {

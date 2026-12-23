@@ -7,9 +7,7 @@ import type { SdkSessionInfo, SessionNotification } from "../types.js";
 import type { GlobalNeedsInputEntry } from "./global-needs-input.js";
 import {
   attentionCursorFor,
-  attentionPlaceIndex,
   attentionSection,
-  countAttentionPlaces,
   buildNextAttentionQueue,
   buildSessionAttentionQueue,
   collectUnreadAttention,
@@ -205,29 +203,6 @@ describe("urgent answers", () => {
       ["unread", "unread:a:u1"],
       ["unread", "unread:a:u5"],
     ]);
-    // The question, two urgent answers, the reminder and the thread.
-    expect(countAttentionPlaces(queue)).toBe(5);
-  });
-});
-
-describe("counting places", () => {
-  it("counts each question once and a thread's unread answers once, and says where Next is", () => {
-    const answer = (id: string, threadKey: string, timestamp: number) => ({
-      sessionId: "a",
-      threadKey,
-      label: threadKey,
-      timestamp,
-      notification: { id, category: "review", timestamp, messageId: `m-${id}`, done: false } as SessionNotification,
-    });
-    const queue = buildNextAttentionQueue({
-      needsInput: [needsInput("a", "ask1", 5), needsInput("a", "ask2", 4)],
-      notifyMe: [],
-      unread: [answer("u1", "q-1", 30), answer("u2", "q-2", 20), answer("u3", "q-1", 10)],
-    });
-    // Two questions and two threads.
-    expect(countAttentionPlaces(queue)).toBe(4);
-    // Next steps through each message, but stays on the thread's place number while it does.
-    expect(queue.map((item) => attentionPlaceIndex(queue, item))).toEqual([0, 1, 2, 2, 3]);
   });
 });
 

@@ -117,6 +117,8 @@ export function isUrgentAttentionItem(item: NextAttentionItem): boolean {
  */
 export interface AttentionCursor {
   key: string;
+  /** When the navigator went there: news in Keep going since then comes next. */
+  at?: number;
   /** The item's place in queue order, compared element by element. */
   place: readonly (number | string)[];
   /** The item's session and thread: a thread just read and now the user's turn isn't the next step. */
@@ -154,13 +156,17 @@ export function buildNextAttentionQueue(input: {
       timestamp: entry.pending.timestamp,
     });
   }
-  const covered = new Set(items.map((item) => coverageKey(item.sessionId, item.threadKey)));
+  // A question put in Later stands only for what was put off with it, not for an unread result.
+  const keyOf = (item: NextAttentionItem) => coverageKey(item.sessionId, item.threadKey);
+  const covered = new Set(items.filter((item) => !isQuietAttentionItem(item)).map(keyOf));
+  const putOff = new Set(items.filter(isQuietAttentionItem).map(keyOf));
   for (const candidate of input.unread) {
     // A session-level candidate is covered by any earlier item in that session. An urgent
     // answer is never covered: it must show even when its thread also has a question.
     const alreadyQueued =
       candidate.notification?.urgent !== true &&
       (covered.has(coverageKey(candidate.sessionId, candidate.threadKey)) ||
+        (candidate.notification?.later && putOff.has(coverageKey(candidate.sessionId, candidate.threadKey))) ||
         (candidate.threadKey === null && items.some((item) => item.sessionId === candidate.sessionId)));
     if (alreadyQueued) continue;
     const key = candidate.notification
@@ -326,41 +332,18 @@ export function attentionPlaceKey(item: NextAttentionItem): string {
   return item.kind === "unread" && !isUrgentAttentionItem(item) ? threadGroupKey(item) : item.key;
 }
 
-/** How many places the queue points to. */
-export function countAttentionPlaces(queue: readonly NextAttentionItem[]): number {
-  return new Set(queue.map(attentionPlaceKey)).size;
-}
-
-/** The 0-based place of `item` among the queue's places, in queue order. */
-export function attentionPlaceIndex(queue: readonly NextAttentionItem[], item: NextAttentionItem): number {
-  const places: string[] = [];
-  for (const candidate of queue) {
-    const place = attentionPlaceKey(candidate);
-    if (places.at(-1) !== place && !places.includes(place)) places.push(place);
-    if (candidate.key === item.key) return places.indexOf(place);
-  }
-  return Math.max(0, places.length - 1);
-}
-
-/**
- * How many new things unread items hold: answers to the same request of the user count as one,
- * as do repeats of one thread-level item.
- */
-export function countNewThings(items: readonly NextAttentionItem[]): number {
-  const things = new Set<string>();
-  for (const item of items) {
-    const answerTo = item.kind === "unread" ? item.notification?.answerTo : undefined;
-    things.add(answerTo?.length ? `request:${[...answerTo].sort().join(",")}` : item.key);
-  }
-  return things.size;
-}
-
 export function attentionCursorFor(item: NextAttentionItem): AttentionCursor {
   return {
     key: item.key,
-    place: placeOf.get(item) ?? queuePlace(item),
+    at: Date.now(),
+    place: attentionItemPlace(item),
     thread: coverageKey(item.sessionId, item.threadKey),
   };
+}
+
+/** Where `item` is in its queue (`AttentionCursor.place`). */
+export function attentionItemPlace(item: NextAttentionItem): readonly (number | string)[] {
+  return placeOf.get(item) ?? queuePlace(item);
 }
 
 /**
@@ -396,21 +379,36 @@ function comparePlaces(
 }
 
 /**
+ * Whether an item keeps its row but asks for nothing now: a question or an unread result put in Later. It
+ * is in no count, and Next doesn't stop at it.
+ */
+export function isQuietAttentionItem(item: NextAttentionItem): boolean {
+  if (item.kind === "needs-input") return item.entry.notification.later === true;
+  return item.kind === "unread" && item.notification?.later === true;
+}
+
+/**
  * Pick the item a navigator opens next: the first item placed after the cursor,
  * wrapping to the top at the end, so repeated steps walk the whole queue into
  * the lower-priority groups. Without a cursor it starts at the top. An item
  * that was answered or read simply drops out, and a new one is visited when the
- * walk reaches its place.
+ * walk reaches its place, except one in Keep going (`flow`, item keys): what came
+ * back since the last step where the user just wrote comes next.
  */
 export function pickAttentionAfter(
   queue: readonly NextAttentionItem[],
   cursor: AttentionCursor | null,
+  flow: ReadonlySet<string> = new Set(),
 ): { item: NextAttentionItem; position: number } | null {
   if (queue.length === 0) return null;
   // The thread just opened, read and now the user's turn (the assistant order keeps it in place):
   // stepping on must not open it again.
   const justOpened = (item: NextAttentionItem) =>
     item.kind === "your-turn" && !!cursor?.thread && coverageKey(item.sessionId, item.threadKey) === cursor.thread;
+  const back = cursor
+    ? queue.findIndex((item) => flow.has(item.key) && item.timestamp > (cursor.at ?? Infinity) && !justOpened(item))
+    : -1;
+  if (back >= 0) return { item: queue[back]!, position: back };
   const index = cursor
     ? queue.findIndex((item) => compareQueuePlace(attentionCursorFor(item), cursor) > 0 && !justOpened(item))
     : 0;

@@ -6,7 +6,7 @@ import {
   buildAttentionBacklog,
   buildNextAttentionQueue,
   collectThreadReminders,
-  countAttentionPlaces,
+  attentionPlaceKey,
 } from "./next-attention.js";
 import { collectYourTurns } from "./your-turn.js";
 
@@ -126,15 +126,15 @@ describe("Your turn in the attention queue", () => {
     const both = queueOf(source, [unread("q-4", "a", 400), unread("q-4", "b", 500)]);
     expect(both.map((item) => item.kind)).toEqual(["unread", "unread"]);
     expect(both.filter((item) => item.yourTurn).map((item) => item.yourTurn!.note)).toEqual(["Choose a scanner"]);
-    expect(countAttentionPlaces(both)).toBe(1);
+    expect(new Set(both.map(attentionPlaceKey)).size).toBe(1);
 
     const one = queueOf(source, [unread("q-4", "b", 500)]);
     expect(one[0]!.yourTurn?.note).toBe("Choose a scanner");
-    expect(countAttentionPlaces(one)).toBe(1);
+    expect(new Set(one.map(attentionPlaceKey)).size).toBe(1);
 
     const read = queueOf(source, []);
     expect(read.map((item) => [item.kind, item.threadKey])).toEqual([["your-turn", "q-4"]]);
-    expect(countAttentionPlaces(read)).toBe(1);
+    expect(new Set(read.map(attentionPlaceKey)).size).toBe(1);
   });
 
   it("puts the marks' own rows last, oldest first, and gives a thread with a question to the question", () => {

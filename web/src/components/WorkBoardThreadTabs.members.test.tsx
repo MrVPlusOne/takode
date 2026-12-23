@@ -11,7 +11,15 @@ vi.mock("../hooks/useGlobalNeedsInputEntries.js", () => ({
   useGlobalNeedsInputEntries: () => ({ entries: needsInput.entries, mutedEntries: [], sdkSessions: [] }),
 }));
 const openAttentionItem = vi.hoisted(() => vi.fn());
-vi.mock("../hooks/useNextAttention.js", () => ({ openAttentionItem }));
+vi.mock("../hooks/useNextAttention.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../hooks/useNextAttention.js")>()),
+  openAttentionItem,
+}));
+vi.mock("./sidebar-threads/LeaderThreadsList.js", () => ({
+  LeaderThreadsList: ({ leaderId, section }: { leaderId: string; section?: string }) => (
+    <div data-testid="leader-section">{`${leaderId}:${section}`}</div>
+  ),
+}));
 const threads = vi.hoisted(() => ({ list: [] as unknown[] }));
 vi.mock("../utils/leader-threads.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../utils/leader-threads.js")>()),
@@ -21,6 +29,7 @@ import { useStore } from "../store.js";
 import type { LeaderThreadStatus } from "../../shared/thread-status-marker.js";
 import {
   createLeaderThreadTabsProjectionEnvelope,
+  createLeaderThreadTabsProjectionTab,
   createLeaderThreadTabsProjectionValue,
 } from "../test-fixtures/leader-thread-tabs-projection.js";
 import { ThreadTabRail, useLeaderThreadChips, type PrimaryThreadChip } from "./WorkBoardThreadTabs.js";
@@ -31,6 +40,7 @@ afterEach(() => {
   threads.list = [];
   openAttentionItem.mockReset();
   latestMembers = [];
+  useStore.setState({ sdkSessions: [], syncedProjectionValues: new Map(), syncedProjectionKeys: new Set() } as never);
 });
 
 /** The row's members as the rail computes them (`useLeaderThreadChips`), from the last render. */
@@ -99,6 +109,21 @@ function renderRail(
   return onSelectThread;
 }
 
+/** The leader as the attention rows know it: listed, with these quests in its tabs. */
+function leaderWithTabs(threadKeys: string[]) {
+  useStore.setState({
+    sdkSessions: [{ sessionId: "leader", isOrchestrator: true, state: "connected", cwd: "/", createdAt: 1 }],
+  } as never);
+  useStore.getState().applySyncedProjectionSnapshot(
+    createLeaderThreadTabsProjectionEnvelope({
+      key: "leader",
+      value: createLeaderThreadTabsProjectionValue({
+        tabs: threadKeys.map((threadKey) => createLeaderThreadTabsProjectionTab(threadKey)),
+      }),
+    }),
+  );
+}
+
 const groupTab = (group: string) =>
   screen.getAllByTestId("thread-tab-group-chip").find((chip) => chip.dataset.group === group);
 
@@ -116,22 +141,18 @@ describe("ThreadTabRail members", () => {
     }
   });
 
-  it("puts a worker's question about one of the leader's quests under Needs you, opening the question", () => {
-    // q-4 is the leader's; q-99 is not, and the leader's own questions are its tabs' already.
-    needsInput.entries = [
-      question("worker-1", 3301, "q-4"),
-      question("worker-2", 3302, "q-99"),
-      question("leader", 1, "q-4"),
-    ];
+  it("puts a worker's question about one of the leader's quests under Your turn, opening the question", () => {
+    // q-4 is the leader's; q-99 is not.
+    needsInput.entries = [question("worker-1", 3301, "q-4"), question("worker-2", 3302, "q-99")];
+    leaderWithTabs(["q-4", "q-5"]);
     renderRail([chip("q-4", { title: "Compress old histories" }), chip("q-5")]);
-    const needs = groupTab("needs-input")!;
-    expect(needs.dataset.count).toBe("1");
-    fireEvent.contextMenu(needs, { clientX: 1, clientY: 1 });
-    const row = within(screen.getByTestId("thread-tab-group-list")).getByTestId("thread-tab-list-row");
-    expect(row.dataset.threadKey).toBe("q-4");
-    expect(row.textContent).toContain("Compress old histories");
-    expect(row.textContent).toContain("Question from #3301");
-    fireEvent.click(within(row).getByTestId("thread-tab-list-row-select"));
+    const turn = groupTab("needs-input")!;
+    expect(turn.dataset.count).toBe("1");
+    fireEvent.contextMenu(turn, { clientX: 1, clientY: 1 });
+    expect(screen.getByTestId("leader-section").textContent).toBe("leader:turn");
+    const member = latestMembers.find((candidate) => candidate.threadKey === "q-4")!;
+    expect(member).toMatchObject({ title: "Compress old histories", stateLabel: "Question from #3301" });
+    fireEvent.click(turn);
     expect(openAttentionItem).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "needs-input", sessionId: "worker-1" }),
       expect.anything(),
@@ -159,6 +180,9 @@ describe("ThreadTabRail members", () => {
         empty: true,
       },
     ];
+    leaderWithTabs(["q-4"]);
+    const main = question("leader", 1, "main");
+    needsInput.entries = [{ ...main, notification: { ...main.notification, questId: undefined, threadKey: "main" } }];
     const onSelect = renderRail([chip("q-4")], chip("main", { questId: undefined, title: "Main", needsInput: true }));
     const keys = latestMembers.map((member) => member.threadKey);
     expect(keys).toEqual(["q-4", "topic:aa11", "all"]);

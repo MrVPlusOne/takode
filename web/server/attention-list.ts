@@ -58,7 +58,7 @@ export function buildAttentionList(sessions: readonly AttentionListSession[], no
     ),
     now,
   );
-  return ordered.map(({ key, lane, label, stale }) => {
+  return ordered.map(({ key, lane, label, stale, stepWaits, flow }) => {
     const place = byKey.get(key)!;
     const paused = place.triage?.paused || (place.entry.kind === "question" && place.entry.ref === null);
     const laterUntil = lane === "later" ? place.triage?.laterUntil : undefined;
@@ -68,6 +68,8 @@ export function buildAttentionList(sessions: readonly AttentionListSession[], no
       ...(place.arrivedAt !== place.entry.since ? { arrivedAt: place.arrivedAt } : {}),
       ...(label ? { label } : {}),
       ...(stale ? { labelStale: true } : {}),
+      ...(stepWaits ? { stepWaits } : {}),
+      ...(flow ? { flow } : {}),
       ...(paused ? { paused: true } : {}),
       ...(place.triage?.working ? { working: true } : {}),
       ...(laterUntil ? { laterUntil } : {}),
@@ -83,14 +85,19 @@ function sessionPlaces(source: AttentionListSession, now: number): Place[] {
   const base = { sessionId: source.sessionId, sessionNum: source.sessionNum, sessionName: source.name };
   const places: Place[] = [];
   const threadPlaces = new Map<string, Place>();
+  /** Threads a question waits in, whose row and answer cover the rest there. */
   const questionThreads = new Set<string>();
+  /** Those, and the threads whose question is in Later. */
+  const questionsIn = new Set<string>();
   const notNow = (item?: AttentionTriage) => (item?.notNowCount ? { notNowCount: item.notNowCount } : {});
 
   if (!source.herded) {
     for (const notification of visible) {
       if (notification.category !== "needs-input" || notification.muted) continue;
       const thread = isLeader ? notificationThread(notification) : null;
-      if (thread) questionThreads.add(thread);
+      // Put off, it no longer stands for what else its thread holds.
+      if (thread && !notification.later) questionThreads.add(thread);
+      if (thread) questionsIn.add(thread);
       places.push({
         key: `question:${source.sessionId}:${notification.id}`,
         entry: {
@@ -157,7 +164,7 @@ function sessionPlaces(source: AttentionListSession, now: number): Place[] {
       });
       continue;
     }
-    if (!questionThreads.has(thread)) {
+    if (!questionThreads.has(thread) && !(notification.later && questionsIn.has(thread))) {
       threadPlace(thread, "unread", notification.timestamp, notification.unreadReason === "quest-complete");
     }
   }
@@ -170,7 +177,7 @@ function sessionPlaces(source: AttentionListSession, now: number): Place[] {
   }
   const reminders: Record<string, unknown> = session.state?.leaderThreadReminders ?? {};
   for (const [thread, mark] of Object.entries(openYourTurnMarks(session))) {
-    if (!isYourTurnShown(mark, now) || reminders[thread] || questionThreads.has(thread)) continue;
+    if (!isYourTurnShown(mark, now) || reminders[thread] || questionsIn.has(thread)) continue;
     const existing = threadPlaces.get(thread);
     if (existing) {
       existing.entry.yourTurn = mark.note;

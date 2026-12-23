@@ -98,6 +98,7 @@ import { reconcileLocalImagePreviewUrls } from "../local-image-previews.js";
 import { useFeedDisplayNotifications } from "./FeedNotificationContext.js";
 import { TimerMessage } from "./TimerMessage.js";
 import { MarkdownReport } from "./MarkdownReport.js";
+import { YourTurnAtResult } from "./YourTurnAtResult.js";
 import { ArtifactMarkersContext } from "./artifact-card-menu.js";
 import { getRejectedRouteReason, RejectedRouteMessageHeader } from "./RejectedRouteMessageHeader.js";
 
@@ -166,6 +167,7 @@ export const MessageBubble = memo(function MessageBubble({
   if (message.metadata?.markdownReport) {
     return (
       <>
+        <YourTurnAtResult sessionId={sessionId} messageId={message.id} />
         <MarkdownReport message={message} feedSessionId={sessionId} readOnly={interactionMode === "read-only"} />
       </>
     );

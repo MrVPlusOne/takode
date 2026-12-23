@@ -8,16 +8,30 @@ import { useStore } from "../store.js";
 import { buildNextAttentionQueue, collectUnreadAttention } from "../utils/next-attention.js";
 import { useAttentionNavigator, type AttentionNavigator } from "./useAttentionNavigator.js";
 import { useYourTurns } from "../utils/your-turn.js";
+import {
+  attentionRows,
+  attentionThreadOwners,
+  flowItemKeys,
+  walkedItems,
+  type AttentionRow,
+  type AttentionThreadOwners,
+} from "../utils/attention-threads.js";
+import { resolveLeaderThreadTabsProjection } from "../utils/leader-thread-tabs-resolver.js";
 import { useOrderedAttention, type OrderedAttention } from "./useOrderedAttention.js";
 
 export { openAttentionItem, type NextAttentionLanding } from "./useAttentionNavigator.js";
 
+/** What waits across sessions, as `useNextAttention` gives it. */
+export interface AttentionAcrossSessions extends OrderedAttention {
+  /** The Threads list's rows something waits in, each with its section (`attentionRows`). */
+  rows: AttentionRow[];
+}
+
 /**
- * Everything across sessions that needs the user, for the top bar's attention
- * list, plus its Next step. See `utils/next-attention.ts` for what is included
- * and in which order.
+ * Everything across sessions that needs the user: the queue, its rows in the Threads list, and a Next
+ * that walks the first two sections. See `utils/next-attention.ts` for what is included and in which order.
  */
-export function useNextAttention(): AttentionNavigator & OrderedAttention {
+export function useNextAttention(): AttentionNavigator & AttentionAcrossSessions {
   const { entries: needsInput } = useGlobalNeedsInputEntries();
   const { pending, signature } = useNotifyMeSummary();
   const notifyMe = usePendingNotifyMeEntries(pending, signature);
@@ -37,7 +51,34 @@ export function useNextAttention(): AttentionNavigator & OrderedAttention {
     [needsInput, notifyMe, unread, yourTurn],
   );
   const ordered = useOrderedAttention(byType);
-  return { ...ordered, ...useAttentionNavigator("global", ordered.queue) };
+  const owners = useStoreThreadOwners();
+  const rows = useMemo(() => attentionRows(ordered, owners), [ordered, owners]);
+  const walked = useMemo(() => walkedItems(rows), [rows]);
+  const flow = useMemo(() => flowItemKeys(rows), [rows]);
+  return { ...ordered, rows, ...useAttentionNavigator("global", walked, { flow }) };
+}
+
+/** The leaders' quest threads, which say whose thread each item is in. */
+function useStoreThreadOwners(): AttentionThreadOwners {
+  const source = useStore(
+    useShallow((s) => ({
+      sdkSessions: s.sdkSessions,
+      syncedProjectionValues: s.syncedProjectionValues,
+      syncedProjectionKeys: s.syncedProjectionKeys,
+    })),
+  );
+  return useMemo(
+    () =>
+      attentionThreadOwners(
+        source.sdkSessions
+          .filter((session) => session.isOrchestrator && !session.archived)
+          .map((session) => ({
+            leaderId: session.sessionId,
+            tabs: resolveLeaderThreadTabsProjection(source, session.sessionId).value?.tabs ?? [],
+          })),
+      ),
+    [source],
+  );
 }
 
 /**
@@ -63,40 +104,5 @@ export function usePendingNotifyMeEntries(pending: number, signature: string): T
     return () => controller.abort();
   }, [pending, signature]);
 
-  return entries;
-}
-
-/**
- * Every tracked Notify Me thread, across all result pages, loaded while
- * `enabled` and refetched when `signature` changes. The last list stays while
- * disabled, so reopening shows it at once and then refreshes.
- */
-export function useTrackedNotifyMeEntries(enabled: boolean, signature: string): ThreadMonitoringEntry[] {
-  const [entries, setEntries] = useState<ThreadMonitoringEntry[]>([]);
-
-  useEffect(() => {
-    if (!enabled) return;
-    const controller = new AbortController();
-    fetchAllTrackedEntries(controller.signal)
-      .then((loaded) => {
-        if (!controller.signal.aborted) setEntries(loaded);
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted) console.warn("[next-attention] Tracked Notify Me tasks failed to load:", error);
-      });
-    return () => controller.abort();
-  }, [enabled, signature]);
-
-  return entries;
-}
-
-async function fetchAllTrackedEntries(signal: AbortSignal): Promise<ThreadMonitoringEntry[]> {
-  const entries: ThreadMonitoringEntry[] = [];
-  let offset: number | null = 0;
-  while (offset !== null) {
-    const page = await fetchThreadMonitoring("all", offset, signal);
-    entries.push(...page.entries);
-    offset = page.nextOffset;
-  }
   return entries;
 }

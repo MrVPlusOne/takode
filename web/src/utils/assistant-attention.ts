@@ -35,6 +35,8 @@ export interface AssistantAttention {
 
 export interface AssistantPlace {
   lane: AttentionLane;
+  /** In Keep going, above the sections: it came back where the user just wrote. */
+  flow?: boolean;
   label?: AttentionLabel;
   /** When it began waiting on the user. */
   since: number;
@@ -50,6 +52,8 @@ export interface AssistantPlace {
    * in plain sight, since an ask the user keeps leaving may be one to put off.
    */
   lookedAt?: boolean;
+  /** Its label was given while its result was unread, so it says what to do with the result, not what is left after it. */
+  beforeRead?: boolean;
   /** The leader and ref a Not now goes to; absent where Not now can't apply (outside leaders). */
   ref?: { sessionId: string; ref: string };
 }
@@ -89,6 +93,7 @@ export function assistantAttentionOrder(
     {
       since: number;
       arrivedAt: number;
+      unreadSince?: number;
       resultAt?: number;
       kind: AttentionPlaceKind;
       ref?: AssistantPlace["ref"];
@@ -107,6 +112,7 @@ export function assistantAttentionOrder(
     placeInfo.set(key, {
       since: Math.min(...times, ...(first.yourTurn ? [first.yourTurn.setAt] : [])),
       arrivedAt: Math.max(...times),
+      ...(first.yourTurn ? { unreadSince: Math.min(...times) } : {}),
       ...(results.length && results.length < times.length ? { resultAt: Math.max(...results) } : {}),
       kind: placeKind(first),
       ...(ref ? { ref: { sessionId: first.sessionId, ref } } : {}),
@@ -123,12 +129,14 @@ export function assistantAttentionOrder(
     const info = placeInfo.get(entry.key)!;
     places.set(entry.key, {
       lane: entry.lane,
+      ...(entry.flow ? { flow: true } : {}),
       since: info.since,
       ...(entry.label ? { label: entry.label } : {}),
       ...(info.triage?.notNowCount ? { notNowCount: info.triage.notNowCount } : {}),
       ...(entry.lane === "later" && info.triage?.laterUntil ? { laterUntil: info.triage.laterUntil } : {}),
       ...(entry.sorting ? { sorting: true } : {}),
       ...(facts.get(entry.key)?.paused ? { paused: true } : {}),
+      ...(info.triage?.beforeRead ? { beforeRead: true } : {}),
       ...(lookedAt(facts.get(entry.key), info.triage) ? { lookedAt: true } : {}),
       ...(info.ref ? { ref: info.ref } : {}),
     });

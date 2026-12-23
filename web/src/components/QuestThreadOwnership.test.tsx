@@ -29,6 +29,7 @@ vi.mock("../api.js", () => ({
     getQuestValidated: vi.fn().mockResolvedValue({ status: "missing", data: null, etag: null }),
     markSessionUnread: vi.fn().mockResolvedValue({ ok: true }),
     markAllSessionsRead: vi.fn().mockResolvedValue({ ok: true }),
+    getQuestTitles: vi.fn().mockResolvedValue({ quests: [], missingQuestIds: [] }),
   },
 }));
 

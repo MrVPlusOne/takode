@@ -623,6 +623,7 @@ export function getSessionNotificationDeps(host: any) {
     cancelScheduledNotification: (sessionId: string, notificationId: string) =>
       host.pushoverNotifier?.cancelNotification(sessionId, notificationId),
     resolveQuestStartedFrom: async (questId: string) => (await host.resolveQuestStartedFrom?.(questId)) ?? null,
+    resolveQuestRoundOpenedAt: async (questId: string) => (await host.resolveQuestRoundOpenedAt?.(questId)) ?? null,
     onMonitoredThreadResult: (targetSession: unknown, threadKey: string) =>
       notifyMonitoredThreadResult(host, targetSession as Session, threadKey),
   };

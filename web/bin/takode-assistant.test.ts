@@ -74,6 +74,13 @@ describe("parseTriageInput", () => {
     ]);
   });
 
+  // Who outside waits is named, so the row can say it; the name shares a narrow row with the step.
+  it("reads who waits from `person: <name>`", () => {
+    expect(parseTriageInput("q-3 | errand | person: Petru | - | Accept the invitation")).toEqual([
+      { ref: "q-3", effort: "errand", waits: "person", who: "Petru", step: "Accept the invitation" },
+    ]);
+  });
+
   // A step that can only be done at or around a time says so with `from`; the list keeps it out of
   // Your turn until shortly before then. `by` stays the latest moment acting helps.
   it("reads `from <time>` and `from <time> by <time>`, and refuses a by before its from", () => {

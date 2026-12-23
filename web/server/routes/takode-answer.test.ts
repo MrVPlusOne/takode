@@ -237,6 +237,8 @@ describe("takode needs-input notification response routing", () => {
           messageId: "msg-123",
           notificationId: "n-1",
           previewText: "Confirm scope",
+          // Only a suggested reply: a decision that asks for no answer of its own.
+          picked: true,
         },
         sessionId: "worker-1",
         bypassPause: true,

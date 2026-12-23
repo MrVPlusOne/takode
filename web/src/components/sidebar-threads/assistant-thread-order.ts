@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { ORDER_SECTION_OF, ORDER_SECTIONS, type AttentionLane } from "../../../shared/attention-order.js";
+import {
+  ORDER_SECTION_OF,
+  ORDER_SECTIONS,
+  type AttentionLane,
+  type OrderSection,
+} from "../../../shared/attention-order.js";
 import type { AssistantPlace } from "../../utils/assistant-attention.js";
 import type { WaitingThread } from "../../utils/attention-threads.js";
 import type { NextAttentionItem } from "../../utils/next-attention.js";
@@ -13,11 +18,21 @@ export { threadRowKey } from "../../utils/attention-threads.js";
  * order.
  */
 
+/** Where a row stands in the list: its lane, or Keep going on top of the sections, whatever its lane is. */
+export type ListLane = AttentionLane | "flow";
+export type ListSection = OrderSection | "flow";
+
+export const LIST_SECTIONS: readonly ListSection[] = ["flow", ...ORDER_SECTIONS];
+
+export function listSectionOf(lane: ListLane): ListSection {
+  return lane === "flow" ? "flow" : ORDER_SECTION_OF[lane];
+}
+
 /** A row of the list as the assistant order places it. */
 export interface ThreadListEntry<Row> {
   row: Row;
   /** Its lane, for a thread that waits on the user. */
-  lane?: AttentionLane;
+  lane?: ListLane;
   /** Its first place in the attention list: the assistant's label and where a Not now goes. */
   place?: AssistantPlace;
   /** That place's first item: opening the row opens it, at the ask, as the attention list does. */
@@ -33,15 +48,22 @@ export interface ThreadListEntry<Row> {
   viewedAt?: number;
 }
 
-const sectionRank = (lane: AttentionLane | undefined) => ORDER_SECTIONS.indexOf(lane ? ORDER_SECTION_OF[lane] : "else");
+const sectionRank = (lane: ListLane | undefined) => LIST_SECTIONS.indexOf(lane ? listSectionOf(lane) : "else");
+
+const listLaneOf = (place: AssistantPlace): ListLane => (place.flow ? "flow" : place.lane);
+
+/** Whether a row held in `held` was dealt with: it is further down now, and not only out of Keep going's half hour. */
+function leftFor(live: ListLane | undefined, held: ListLane | undefined): boolean {
+  return held === "flow" ? sectionRank(live) === sectionRank(undefined) : sectionRank(live) > sectionRank(held);
+}
 
 /** `entry` shown in `lane`, the one it had when it began to be held; everything else about it stays live. */
-function heldIn<Row>(entry: ThreadListEntry<Row>, lane: AttentionLane | undefined): ThreadListEntry<Row> {
+function heldIn<Row>(entry: ThreadListEntry<Row>, lane: ListLane | undefined): ThreadListEntry<Row> {
   const { lane: live, moved: _moved, ...rest } = entry;
   return {
     ...rest,
     ...(lane ? { lane } : {}),
-    ...(sectionRank(live) > sectionRank(lane) ? { moved: "held" as const } : {}),
+    ...(leftFor(live, lane) ? { moved: "held" as const } : {}),
   };
 }
 
@@ -68,7 +90,7 @@ export function waitingThreadEntries<Row extends { key: string }>(
         row: byKey.get(thread.key) ?? rowFor(thread),
         item,
         thread,
-        ...(place ? { lane: place.lane, place } : {}),
+        ...(place ? { lane: listLaneOf(place), place } : {}),
       };
     }),
     ...rows.filter((row) => !listed.has(row.key)).map((row) => ({ row })),
@@ -124,8 +146,8 @@ export function useHeldThreadEntries<Row extends { key: string }>(
 /** The open thread's row and the rows the list showed above it when it was opened, each in the lane it had. */
 interface OpenRowPin {
   key: string;
-  lane: AttentionLane | undefined;
-  above: { key: string; lane: AttentionLane | undefined }[];
+  lane: ListLane | undefined;
+  above: { key: string; lane: ListLane | undefined }[];
 }
 
 /**
@@ -175,7 +197,7 @@ export function useOpenRowHeld<Row extends { key: string }>(
   const heldKeys = new Set(held.map((entry) => entry.row.key));
   const rest = entries.filter((entry) => !heldKeys.has(entry.row.key));
   const place = new Map(entries.map((entry, index) => [entry.row.key, index]));
-  return ORDER_SECTIONS.flatMap((_, section) => {
+  return LIST_SECTIONS.flatMap((_, section) => {
     const inSection = (entry: ThreadListEntry<Row>) => sectionRank(entry.lane) === section;
     const result = held.filter(inSection);
     // Above the open row's section, other rows go where the order puts them among the rows still in it.
@@ -198,7 +220,7 @@ function pinRow<Row extends { key: string }>(list: readonly ThreadListEntry<Row>
 function liveLane<Row>(entry: ThreadListEntry<Row>): ThreadListEntry<Row> {
   if (!entry.moved) return entry;
   const { lane: _lane, ...rest } = entry;
-  return { ...rest, ...(entry.place ? { lane: entry.place.lane } : {}) };
+  return { ...rest, ...(entry.place ? { lane: listLaneOf(entry.place) } : {}) };
 }
 
 /** How long a held row takes to fade once the user leaves it. */
@@ -215,7 +237,7 @@ export function useLeavingRows<Row extends { key: string }>(
 ): ThreadListEntry<Row>[] {
   const before = useRef<ThreadListEntry<Row>[]>([]);
   /** `above`: the rows shown above it as it began to fade, nearest first. */
-  const leaving = useRef(new Map<string, { lane: AttentionLane; above: string[]; until: number }>());
+  const leaving = useRef(new Map<string, { lane: ListLane; above: string[]; until: number }>());
   const [, redraw] = useState(0);
   const now = Date.now();
   if (leaveMs > 0) {

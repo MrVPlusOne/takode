@@ -51,6 +51,6 @@ describe("useSessionAttention", () => {
     // A leader's feed chip (the desktop top bar's Next) is the only place showing that a thread
     // the user started has a new answer; built from tabs alone it skipped them.
     const { result } = renderHook(() => useSessionAttention("leader", []));
-    expect(result.current.queue.map((item) => item.threadKey)).toEqual(["topic:55badbba", "q-1"]);
+    expect(result.current.rows.map((row) => row.threadKey)).toEqual(["topic:55badbba", "q-1"]);
   });
 });

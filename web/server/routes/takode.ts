@@ -203,6 +203,7 @@ export function createTakodeRoutes(ctx: RouteContext) {
   const notificationRouteDeps = {
     isHerdedWorkerSession: (session: BridgeSession) => asksAnAgent(launcher.getSession(session.id)),
     resolveQuestStartedFrom: async (questId: string) => (await wsBridge.resolveQuestStartedFrom?.(questId)) ?? null,
+    resolveQuestRoundOpenedAt: async (questId: string) => (await wsBridge.resolveQuestRoundOpenedAt?.(questId)) ?? null,
     getLauncherSessionInfo: (sessionId: string) => launcher.getSession(sessionId),
     broadcastToBrowsers: (session: BridgeSession, msg: unknown) => wsBridge.broadcastToSession(session.id, msg as any),
     persistSession: (session: BridgeSession) => wsBridge.persistSessionById(session.id),

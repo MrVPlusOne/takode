@@ -8,7 +8,7 @@
  * alerts are never retracted by a later push (see `web-push.ts`).
  */
 
-import { isQuietQuestion } from "../shared/quiet-question.js";
+import { isQuietNotification } from "../shared/quiet-notification.js";
 import type { SessionNotification } from "./session-types.js";
 
 export type PhoneAlertSubject =
@@ -61,7 +61,7 @@ function isSubjectSettled(subject: unknown, lookup: PhoneAlertLookup): boolean {
   switch (s.kind) {
     case "question": {
       const notification = session?.notifications?.find((n) => n.id === s.notificationId);
-      return !notification || notification.done || isQuietQuestion(notification);
+      return !notification || notification.done || isQuietNotification(notification);
     }
     case "permission":
       return !session?.pendingPermissions?.has(String(s.requestId));

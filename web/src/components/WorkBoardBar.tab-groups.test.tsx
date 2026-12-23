@@ -10,7 +10,13 @@ import "@testing-library/jest-dom";
 import { Activity, type ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BoardRowData } from "./BoardTable.js";
-import type { QuestTitlePreview, QuestmasterTask, SessionAttentionRecord, SessionState } from "../types.js";
+import type {
+  QuestTitlePreview,
+  QuestmasterTask,
+  SessionAttentionRecord,
+  SessionNotification,
+  SessionState,
+} from "../types.js";
 import type { LeaderThreadStatus } from "../../shared/thread-status-marker.js";
 import { getQuestJourneyPhaseForState } from "../../shared/quest-journey.js";
 import { getQuestPhaseColorValue } from "../utils/quest-phase-theme.js";
@@ -82,6 +88,12 @@ vi.mock("../store.js", () => ({
       setExpandAllInTurn: vi.fn(),
     }),
   }),
+}));
+
+vi.mock("./sidebar-threads/LeaderThreadsList.js", () => ({
+  LeaderThreadsList: ({ leaderId, section }: { leaderId: string; section?: string }) => (
+    <div>{`${leaderId}:${section}`}</div>
+  ),
 }));
 
 vi.mock("./BoardTable.js", async (importOriginal) => {
@@ -181,6 +193,21 @@ function row(rows: HTMLElement[], threadKey: string): HTMLElement {
   return rows.find((candidate) => candidate.getAttribute("data-thread-key") === threadKey)!;
 }
 
+/** The leader's open question in a thread, which makes it Your turn. */
+function questionIn(threadKey: string): Map<string, SessionNotification[]> {
+  const question = {
+    id: "n-1",
+    category: "needs-input",
+    summary: "Which one?",
+    timestamp: 5,
+    messageId: null,
+    threadKey,
+    questId: threadKey,
+    done: false,
+  } as SessionNotification;
+  return new Map([["s1", [question]]]);
+}
+
 describe("WorkBoardBar tab groups", () => {
   beforeEach(() => {
     resetWorkBoardProjectionFixture();
@@ -193,11 +220,12 @@ describe("WorkBoardBar tab groups", () => {
   });
 
   it("files every open tab under its group and selects a tab from a group's list", () => {
-    // q-3 waits for input and the leader is writing in q-4, so Needs you holds q-3 and
+    // q-3 waits for input and the leader is writing in q-4, so Your turn holds q-3 and
     // the in-progress group carries the writing marker. q-3's quest still runs, so In progress
     // lists it too (Jiayi, Oct 31: what needs the user and what is running are separate questions).
     const onSelectThread = vi.fn();
     resetStore({
+      sessionNotifications: questionIn("q-3"),
       sessionStatus: new Map([["s1", "running"]]),
       activeTurnRoutes: new Map([["s1", { threadKey: "q-4", questId: "q-4" }]]),
       sessionBoards: new Map([
@@ -312,17 +340,16 @@ describe("WorkBoardBar tab groups", () => {
     const results = groupChip("new-results");
     expect(results).toHaveAttribute("data-count", "1");
     expect(results).toHaveClass("text-cc-muted");
-    const rows = openGroup("new-results");
+    fireEvent.contextMenu(results);
+    expect(screen.getByTestId("thread-tab-group-list")).toHaveTextContent("s1:read");
     expect(onSelectThread).not.toHaveBeenCalled();
 
-    expect(row(rows, "q-4")).toHaveAttribute("data-blue-notification", "true");
-    expect(within(row(rows, "q-4")).getByTestId("thread-tab-bell")).toHaveAttribute("data-kind", "review");
-
-    fireEvent.click(within(row(rows, "q-4")).getByTestId("thread-tab-list-row-select"));
+    // A group of one opens its thread.
+    fireEvent.click(results);
     expect(onSelectThread).toHaveBeenCalledWith("q-4");
   });
 
-  it("files a Thread Ready unread result under New results with a blue bell", () => {
+  it("marks a Thread Ready unread result with a blue bell in the activity lists", () => {
     render(
       <WorkBoardBar
         sessionId="s1"
@@ -333,7 +360,8 @@ describe("WorkBoardBar tab groups", () => {
       />,
     );
 
-    const q4 = row(openGroup("new-results"), "q-4");
+    expect(groupChip("new-results")).toHaveAttribute("data-count", "1");
+    const q4 = row(openGroup("in-progress"), "q-4");
     expect(q4).toHaveAttribute("data-blue-notification", "true");
     expect(q4).toHaveAttribute("data-needs-input", "false");
     expect(within(q4).getByTestId("thread-tab-bell")).toHaveClass("text-cc-info");
@@ -341,6 +369,7 @@ describe("WorkBoardBar tab groups", () => {
 
   it("keeps an open prompt ahead of an unread result for both the group and the bell", () => {
     resetStore({
+      sessionNotifications: questionIn("q-4"),
       sessionBoards: new Map([
         ["s1", [{ questId: "q-4", title: "Quest 4 thread", status: "WAITING", updatedAt: 4, waitForInput: ["user"] }]],
       ]),
@@ -356,12 +385,12 @@ describe("WorkBoardBar tab groups", () => {
       />,
     );
 
-    // q-4 has both, so it waits under Needs you and no New results group appears.
+    // q-4 has both, so it waits under Your turn and no To read group appears.
     expect(groupChip("needs-input")).toHaveAttribute("data-count", "1");
     expect(screen.getAllByTestId("thread-tab-group-chip").some((chip) => chip.dataset.group === "new-results")).toBe(
       false,
     );
-    const q4 = row(openGroup("needs-input"), "q-4");
+    const q4 = row(openGroup("in-progress"), "q-4");
     expect(q4).toHaveAttribute("data-needs-input", "true");
     expect(q4).toHaveAttribute("data-blue-notification", "true");
     expect(within(q4).getAllByTestId("thread-tab-bell")).toHaveLength(1);
@@ -415,7 +444,7 @@ describe("WorkBoardBar tab groups", () => {
     ]);
   });
 
-  it("still files another tab's unread result under Unread", () => {
+  it("still files another tab's unread result under To read", () => {
     // Only the tab on screen counts as read: q-1 finished while the user watched q-4.
     resetStore({
       sessionCompletedBoards: new Map([
@@ -431,7 +460,8 @@ describe("WorkBoardBar tab groups", () => {
         attentionRecords={[reviewAttentionRecord("q-1")]}
       />,
     );
-    expect(row(openGroup("new-results"), "q-1")).toHaveAttribute("data-blue-notification", "true");
+    expect(groupChip("new-results")).toHaveAttribute("data-count", "1");
+    expect(row(openGroup("idle"), "q-1")).toHaveAttribute("data-blue-notification", "true");
   });
 
   it("uses the done gray for finished quests listed under Idle", () => {

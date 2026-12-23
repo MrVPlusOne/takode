@@ -7,20 +7,34 @@ import type { AttentionEffort, AttentionLabel, AttentionTriage } from "./attenti
  * unread item only carries its unread count. Only events move a place; the clock moves nothing but a
  * stated time and a new result's wait for its label.
  *
+ * 0. **Keep going:** what came back in a thread the user wrote in during the last half hour (`FLOW_MS`),
+ *    latest written first, wherever it belongs below (never FYI). They hand something off, take up another
+ *    thread within a minute, and want to go straight on with the answer while it is in their head (Jiayi,
+ *    Dec 22). It needs no label, wears off by itself, and holds one or two rows. Replayed over four days,
+ *    quick answers waited 4 active minutes instead of 7 (newest first) or 9 (longest first).
  * 1. **Your turn:** what a step of the user's moves forward, in three tiers: urgent (a close stated
  *    time, a leader-marked urgent answer, a reminder that came due); blocked (work paused on it, a
  *    person or an agent waiting); then ordinary next steps. Inside a tier, one-minute items first,
  *    then the one that has waited longest, so new arrivals join the end and never insert above the
  *    user's place.
- * 2. **To read:** finished results the user hasn't seen, with nothing to unblock, newest first; then a
- *    new result still waiting for its label (at most `JUDGING_MS`), so it is reachable but moves only
- *    once.
- * 3. **Other:** nothing the user needs to look at now: an optional step in something they already read
- *    (a Your turn nobody waits on; until Dec 22 it sat in To read, looking like an unseen result); a step that can only be done from a stated time on (the label's `from`), until
- *    shortly before then; what the user put off (Later: until something new arrives there, or until a
- *    time, when it goes back to its place); what is still being worked on (a thread's step or result
- *    while agent work runs there, unless the assistant says it stands now, and a question the
- *    assistant says waits on that work: `not-yet`); and FYI results; each row says which.
+ * 2. **To read:** every unread result with nothing to unblock, so the user can clear all of it: what takes
+ *    real reading or trying first (`think`, `errand`), then quick looks, then a new result still waiting
+ *    for its label (at most `JUDGING_MS`), and FYI last, which nobody has to hurry to (it makes no sound).
+ *    A result is here also while work goes on in its thread or its step comes later: it is still unread.
+ *    By time alone, "it's landing as you approved" sat above the day's briefing (Jiayi, Dec 22). Inside
+ *    a tier, `readOrder`.
+ * 3. **Other:** nothing unread, so nothing the user has to go through: an optional step in something they
+ *    already read (a Your turn nobody waits on); a step that can only be done from a stated time on (the
+ *    label's `from`), until shortly before then; what the user put off (Later: until something new arrives
+ *    there, or until a time, when it goes back to its place); and what is still being worked on (a
+ *    thread's step while agent work runs there, unless the assistant says it stands now, and a question
+ *    the assistant says waits on that work: `not-yet`).
+ *
+ * Facts decide whether something is on the list and in which count (unread, open, put off); the
+ * assistant's labels only decide the order. So a wrong label can put something late, never out of sight:
+ * the user goes through the first two sections, and is done when both are empty (Jiayi, Dec 22: "in the
+ * UI make sure I can clear everything without missing one"). Rejected the same day: FYI in Other without
+ * a dot or count and gone after a day, one inbox by time, a fourth section, and a button that marks all FYI read.
  *
  * A Your turn mark's chip in its thread carries the section's name while its thread is in the first
  * section, and its kind of Other (Optional, Later) while it is there (`utils/attention-state.ts`).
@@ -35,11 +49,11 @@ export type AttentionLane =
   | "step"
   | "read"
   | "arriving"
+  | "fyi"
   | "optional"
   | "scheduled"
   | "later"
-  | "waiting"
-  | "fyi";
+  | "waiting";
 
 export const ATTENTION_LANES: readonly AttentionLane[] = [
   "urgent",
@@ -47,14 +61,17 @@ export const ATTENTION_LANES: readonly AttentionLane[] = [
   "step",
   "read",
   "arriving",
+  "fyi",
   "optional",
   "scheduled",
   "later",
   "waiting",
-  "fyi",
 ];
 
-/** The three sections a list shows, top to bottom. */
+/** How long after the user wrote in a thread what comes back there comes first ("Keep going"). */
+export const FLOW_MS = 30 * 60_000;
+
+/** The three sections a list shows, top to bottom, under Keep going. */
 export type OrderSection = "turn" | "read" | "else";
 
 export const ORDER_SECTIONS: readonly OrderSection[] = ["turn", "read", "else"];
@@ -65,11 +82,11 @@ export const ORDER_SECTION_OF: Record<AttentionLane, OrderSection> = {
   step: "turn",
   read: "read",
   arriving: "read",
+  fyi: "read",
   optional: "else",
   scheduled: "else",
   later: "else",
   waiting: "else",
-  fyi: "else",
 };
 
 export const ORDER_SECTION_TITLE: Record<OrderSection, string> = {
@@ -81,9 +98,14 @@ export const ORDER_SECTION_TITLE: Record<OrderSection, string> = {
 /** What goes in each section, in a few plain words: shown where the user hovers its name. */
 export const ORDER_SECTION_MEANING: Record<OrderSection, string> = {
   turn: "You need to do something here: answer, decide or take a step. Most pressing first.",
-  read: "Finished results you haven't seen yet. Nothing is held up by them. Newest first.",
-  else: "Nothing you need to look at now: optional, put off, still in progress, just so you know, or quiet.",
+  read: "Every result you haven't read yet. Nothing is held up by them. The ones that take real reading or trying first, then quick looks, then just so you know (FYI).",
+  else: "Nothing unread, so you can leave it: optional, put off, still in progress, or quiet.",
 };
+
+/** The group on top of the sections, only there while it holds something. */
+export const FLOW_TITLE = "Keep going";
+export const FLOW_MEANING =
+  "What came back in threads you wrote in during the last half hour, so you can go straight on. After that it moves to its usual place.";
 
 /** Each lane's name, where a row or a line names why it is where it is. */
 export const ATTENTION_LANE_TITLE: Record<AttentionLane, string> = {
@@ -92,11 +114,11 @@ export const ATTENTION_LANE_TITLE: Record<AttentionLane, string> = {
   step: "Next step",
   read: "To read",
   arriving: "Sorting",
+  fyi: "FYI",
   optional: "Optional",
   scheduled: "Not yet",
   later: "Later",
   waiting: "In progress",
-  fyi: "FYI",
 };
 
 /** How long a new leader result waits for the assistant's label before it takes a place without one. */
@@ -109,6 +131,8 @@ export interface AttentionPlaceFacts {
   since: number;
   /** When its newest item arrived. */
   arrivedAt: number;
+  /** When its oldest unread result arrived, where that isn't `since` (a thread marked Your turn before it). */
+  unreadSince?: number;
   /** Results (unread, watched): they leave when read. */
   result?: boolean;
   /** An open question: until a label or the board says otherwise, it holds work up. */
@@ -143,6 +167,9 @@ export interface AttentionPlaceFacts {
   paused?: boolean;
   /** Agent work is running in its thread. */
   working?: boolean;
+  /** When the user last wrote in its thread, and in one linked to it, while that is recent. */
+  wroteAt?: number;
+  nearAt?: number;
 }
 
 export interface OrderedAttentionPlace {
@@ -152,6 +179,13 @@ export interface OrderedAttentionPlace {
   label?: AttentionLabel;
   /** `label` judged an earlier result: a newer one is not judged yet. */
   stale?: boolean;
+  /** In Keep going: it came back where the user just wrote. `lane` is where it belongs after that. */
+  flow?: boolean;
+  /**
+   * An unread result whose step comes later: once the work running there settles, or at the label's
+   * `from`. It is something to read now all the same; only its sound waits (`result-alert-hold.ts`).
+   */
+  stepWaits?: "work" | "time";
   /** A new question the assistant has not labelled yet (at most `JUDGING_MS`): its row says Sorting. */
   sorting?: boolean;
   /** Its place in the order, compared element by element (the navigators' cursor). */
@@ -175,6 +209,7 @@ export function attentionPlaceFacts(place: {
   kind: AttentionPlaceKind;
   since: number;
   arrivedAt: number;
+  unreadSince?: number;
   /**
    * When the newest result a label must cover arrived, when it differs from `arrivedAt`: a finished
    * quest's notice comes a minute or two after the answer that holds the decision and changes nothing
@@ -192,6 +227,7 @@ export function attentionPlaceFacts(place: {
     key,
     since,
     arrivedAt,
+    ...(place.unreadSince !== undefined ? { unreadSince: place.unreadSince } : {}),
     ...(result ? { result: true, needsLabelThrough: place.resultAt ?? arrivedAt } : {}),
     ...(kind === "question" ? { question: true } : {}),
     ...(kind === "watched" ? { watched: true } : {}),
@@ -205,6 +241,8 @@ export function attentionPlaceFacts(place: {
     ...(kind === "urgent" || kind === "reminder" ? { pressing: true } : {}),
     ...(triage?.paused || (place.noAssistant && kind === "question") ? { paused: true } : {}),
     ...(triage?.working ? { working: true } : {}),
+    ...(triage?.wroteAt !== undefined ? { wroteAt: triage.wroteAt } : {}),
+    ...(triage?.nearAt !== undefined ? { nearAt: triage.nearAt } : {}),
   };
 }
 
@@ -223,11 +261,15 @@ export interface AttentionListEntry {
   ref: string | null;
   /** When it began waiting on the user. */
   since: number;
-  /** When its newest item arrived: To read is ordered by it. */
+  /** When its newest item arrived. */
   arrivedAt?: number;
   label?: AttentionLabel;
   /** `label` judged an earlier result of the thread; its newest is not judged yet. */
   labelStale?: boolean;
+  /** On top, since the user just wrote in its thread (`OrderedAttentionPlace.flow`). */
+  flow?: boolean;
+  /** An unread result whose step comes later (`OrderedAttentionPlace.stepWaits`). */
+  stepWaits?: "work" | "time";
   notNowCount?: number;
   /** In Later until this time (a timed Later). */
   laterUntil?: number;
@@ -250,6 +292,7 @@ const NOW_WINDOW_MS: Record<AttentionEffort, number> = {
   think: 6 * 3_600_000,
   fyi: 0,
 };
+
 /** A step that can only be done from a stated time on comes up this long before it. */
 export const FROM_LEAD_MS = 10 * 60_000;
 
@@ -316,7 +359,7 @@ const PASSED_GRACE_MS = 3_600_000;
 /** Orders places as the assistant order does (see the module comment): every place once, with its lane. */
 export function orderAttentionPlaces(places: readonly AttentionPlaceFacts[], now: number): OrderedAttentionPlace[] {
   return places
-    .map((facts) => placeIn(facts, now))
+    .map((facts) => withFlow(placeIn(facts, now), facts, now))
     .sort((a, b) => comparePlaceTuples(a.place, b.place) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
 
@@ -350,6 +393,15 @@ export function isLookedAt(facts: Pick<AttentionPlaceFacts, "seenAt" | "arrivedA
   return seenAt >= facts.arrivedAt && seenAt >= (facts.bringAt ?? 0);
 }
 
+/** On top of everything while it is news in a thread the user just wrote in (see the module comment). */
+function withFlow(ordered: OrderedAttentionPlace, facts: AttentionPlaceFacts, now: number): OrderedAttentionPlace {
+  const { wroteAt } = facts;
+  const news = facts.result || facts.question || facts.pressing;
+  if (!news || wroteAt === undefined || wroteAt >= facts.arrivedAt || now - wroteAt > FLOW_MS) return ordered;
+  if (ordered.lane === "fyi" || ORDER_SECTION_OF[ordered.lane] === "else") return ordered;
+  return { ...ordered, flow: true, place: [-1, -wroteAt, ...ordered.place] };
+}
+
 function placeIn(facts: AttentionPlaceFacts, now: number): OrderedAttentionPlace {
   const current = currentAttentionLabel(facts);
   // A thread already judged keeps that judgment while a newer result waits for its label, so the row
@@ -363,8 +415,16 @@ function placeIn(facts: AttentionPlaceFacts, now: number): OrderedAttentionPlace
     ...(label && !current ? { stale: true } : {}),
     place: [ATTENTION_LANES.indexOf(lane), ...order],
   });
+  // Inside a tier, what is linked to a thread the user just wrote in leads.
+  const near = facts.nearAt !== undefined && now - facts.nearAt <= FLOW_MS ? 0 : 1;
   // Inside a tier of Your turn: one-minute items first, then the one waiting longest.
-  const inTier = (lane: AttentionLane) => at(lane, label?.effort === "quick" ? 0 : 1, facts.since);
+  const inTier = (lane: AttentionLane) => at(lane, near, label?.effort === "quick" ? 0 : 1, facts.since);
+  const toRead = (stepWaits?: OrderedAttentionPlace["stepWaits"]): OrderedAttentionPlace => ({
+    ...(label?.effort === "fyi"
+      ? at("fyi", readOrder(facts))
+      : at("read", label?.effort === "think" || label?.effort === "errand" ? 0 : 1, near, readOrder(facts))),
+    ...(stepWaits ? { stepWaits } : {}),
+  });
   const putOff = isPutOff(facts, now);
   // An urgent answer or a due reminder gets one turn on top: put off, it goes to Later like the rest.
   // A stated time keeps counting while a newer result waits for its label, so the row doesn't drop
@@ -375,35 +435,52 @@ function placeIn(facts: AttentionPlaceFacts, now: number): OrderedAttentionPlace
     return at("urgent", label?.by ?? Number.MAX_SAFE_INTEGER, facts.since);
   }
   if (putOff) return at("later", -facts.notNowAt!);
-  // A step that can only be done from a stated time on waits quietly until shortly before then.
-  if (label && isNotYetPossible(label, now)) return at("scheduled", label.from!);
+  // A step that can only be done from a stated time on waits quietly until shortly before then; what
+  // there is to read about it doesn't.
+  if (label && isNotYetPossible(label, now)) return facts.result ? toRead("time") : at("scheduled", label.from!);
   // The board pausing a quest on it overrules any label.
   if (facts.paused) return inTier("blocked");
-  if (facts.result && !label && !facts.watched && !facts.unlabelled) {
-    // Not judged yet, and work still runs there: most likely an interim note, so it waits with what is
-    // still being worked on. To read only holds finished results.
-    if (facts.working) return at("waiting", facts.since);
-    // Otherwise it waits for its label at the end of To read, then takes its place once.
-    return now - facts.arrivedAt < JUDGING_MS ? at("arriving", facts.arrivedAt) : at("read", -facts.arrivedAt);
+  // A new result waits for its label below what is judged, then takes its place once. With no label in
+  // time, it is something to read.
+  if (facts.result && !label && !facts.watched && !facts.unlabelled && now - facts.arrivedAt < JUDGING_MS) {
+    return at("arriving", facts.arrivedAt);
   }
-  if (label?.effort === "fyi") return at("fyi", -facts.arrivedAt);
-  if (label?.waits === "not-yet" && facts.working) return at("waiting", facts.since);
-  if (label?.waits === "person" || label?.waits === "agent") return inTier("blocked");
-  // A thread's step or result while agent work still runs there waits until the work settles,
-  // unless the assistant says it stands now (`ready`): a finished part worth trying while the rest
-  // goes on. Jiayi (Dec 21) opened a course from the first section to find it still being changed.
-  if (facts.working && !facts.question && !facts.watched && !label?.ready) return at("waiting", facts.since);
+  // Facts settle that it is unread, so it is to be read whatever goes on there; the label only orders it.
+  const waitsForWork =
+    label?.waits === "not-yet"
+      ? facts.working
+      : // A thread's step while agent work still runs there waits until the work settles, unless the
+        // assistant says it stands now (`ready`): a finished part worth trying while the rest goes on.
+        // Jiayi (Dec 21) opened a course from the first section to find it still being changed.
+        facts.working && !facts.question && !facts.watched && !label?.ready && !isHeldUp(label);
+  if (facts.result && (!label || label.effort === "fyi" || label.waits === "none" || waitsForWork)) {
+    return toRead(waitsForWork && label && label.effort !== "fyi" && label.waits !== "none" ? "work" : undefined);
+  }
+  if (waitsForWork) return at("waiting", facts.since);
+  if (isHeldUp(label)) return inTier("blocked");
   // A question not labelled yet is a next step, saying Sorting while its label is due (most come in
   // under a minute): one the board pauses work on is already blocked above, and guessing "blocked"
   // for the rest put every new question above the next steps and dropped it again once labelled.
   if (facts.question && !label) {
     return { ...inTier("step"), ...(now - facts.arrivedAt < JUDGING_MS ? { sorting: true } : {}) };
   }
-  // Nothing waits on it: a result to read, or, once read, an optional step (a Your turn nobody waits
-  // on). Everything else is the user's next step.
-  if (facts.result && (!label || label.waits === "none")) return at("read", -facts.arrivedAt);
+  // Nothing waits on it and it was read: an optional step (a Your turn nobody waits on). Everything
+  // else is the user's next step.
   if (!facts.question && label?.waits === "none") return at("optional", -facts.arrivedAt);
   return inTier("step");
+}
+
+/** A person or an agent waits on it. */
+function isHeldUp(label: AttentionLabel | undefined): boolean {
+  return label?.waits === "person" || label?.waits === "agent";
+}
+
+/**
+ * The order inside a tier of To read: the one that has waited longest first, so what arrives joins the
+ * end and old results stop sinking. A trial (Dec 22): `-facts.arrivedAt` here is newest first again.
+ */
+function readOrder(facts: AttentionPlaceFacts): number {
+  return facts.unreadSince ?? facts.since;
 }
 
 function isDueSoon(label: AttentionLabel, now: number, urgentAt: number | undefined): boolean {

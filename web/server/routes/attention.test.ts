@@ -177,8 +177,8 @@ describe("attention routes", () => {
     ]);
   });
 
-  // A step only possible from a later time (`from`): the label keeps it, and the list puts the item
-  // in Everything else ("scheduled") until shortly before then.
+  // A step only possible from a later time (`from`): the label keeps it. The thread's unread result is
+  // to be read all the same, so the list says its step waits instead of putting it out of sight.
   it("keeps a label's from and lists the item as not yet possible", async () => {
     const { app, send, leader } = await setup();
     const from = Date.now() + 20 * 3_600_000;
@@ -191,7 +191,10 @@ describe("attention routes", () => {
     expect(await saved.json()).toMatchObject({ saved: ["q-8"] });
     expect(leader.state.leaderTriage["q-8"].label).toMatchObject({ from, by: from + 45 * 60_000 });
     const entries = (await (await app.request("/attention")).json()).entries;
-    expect(entries.find((entry: { ref: string }) => entry.ref === "q-8")).toMatchObject({ lane: "scheduled" });
+    expect(entries.find((entry: { ref: string }) => entry.ref === "q-8")).toMatchObject({
+      lane: "read",
+      stepWaits: "time",
+    });
     // fyi never takes a time.
     const fyi = await send("/assistant/triage", {
       leader: "7",

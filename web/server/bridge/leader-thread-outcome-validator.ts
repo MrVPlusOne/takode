@@ -1,4 +1,5 @@
 import type { BrowserIncomingMessage, SessionNotification, ThreadRef } from "../session-types.js";
+import { startsWork } from "../leader-request-settling.js";
 import { isRootAgentHistoryMessage } from "../root-agent-feed-message.js";
 import { isActualHumanUserMessage } from "../user-message-classification.js";
 import {
@@ -732,16 +733,6 @@ function collectTouchedLeaderThreads(
     if (thread) thread.startedWorkAt = at;
   }
   return [...byThread.values()].sort((left, right) => left.latestIndex - right.latestIndex);
-}
-
-const STARTS_WORK_PATTERN = /\btakode\s+(?:send|spawn|answer|board\s+(?:set|advance|promote)|batch\s+create)\b/;
-
-/** Whether a leader command hands work to someone, after which an earlier Ready no longer describes the thread. */
-function startsWork(entry: BrowserIncomingMessage): boolean {
-  if (entry.type !== "assistant" || entry.parent_tool_use_id !== null) return false;
-  return entry.message.content.some(
-    (block) => block.type === "tool_use" && STARTS_WORK_PATTERN.test(String(block.input?.command ?? "")),
-  );
 }
 
 /**

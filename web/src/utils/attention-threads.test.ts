@@ -4,8 +4,16 @@
  * count that opens the Threads list).
  */
 import { describe, expect, it } from "vitest";
-import type { NextAttentionItem } from "./next-attention.js";
-import { attentionThreadCount, attentionThreadOf, attentionThreadOwners, waitingThreads } from "./attention-threads.js";
+import type { AttentionLane } from "../../shared/attention-order.js";
+import { attentionPlaceKey, type NextAttentionItem } from "./next-attention.js";
+import {
+  attentionRows,
+  attentionThreadCount,
+  attentionThreadOf,
+  attentionThreadOwners,
+  waitingThreads,
+  walkedItems,
+} from "./attention-threads.js";
 
 function unread(key: string, sessionId: string, threadKey: string | null): NextAttentionItem {
   return { kind: "unread", key, sessionId, threadKey, label: key, timestamp: 1 };
@@ -89,10 +97,20 @@ describe("waitingThreads", () => {
   });
 });
 
+const NO_ORDER = { mode: "by-type" as const, assistant: { queue: [], places: new Map() } };
+const rowsOf = (queue: NextAttentionItem[]) => attentionRows({ ...NO_ORDER, queue }, OWNERS);
+
+/** The same queue in the assistant order, each item's place in the lane given for it. */
+function assistantRows(lanes: [NextAttentionItem, AttentionLane][]) {
+  const queue = lanes.map(([item]) => item);
+  const places = new Map(lanes.map(([item, lane]) => [attentionPlaceKey(item), { lane, since: 0 }]));
+  return attentionRows({ mode: "assistant", queue, assistant: { queue, places } }, OWNERS);
+}
+
 describe("attentionThreadCount", () => {
   it("counts threads with a question while one waits, so two questions in one thread are one", () => {
     const queue = [question("a", "lead", "q-1"), question("c", "lead", "q-1"), unread("b", "solo", null)];
-    expect(attentionThreadCount(queue, OWNERS)).toEqual({
+    expect(attentionThreadCount(rowsOf(queue))).toEqual({
       count: 1,
       kind: "needs-input",
       questionThreads: 1,
@@ -102,14 +120,47 @@ describe("attentionThreadCount", () => {
 
   it("otherwise counts every waiting thread, in the most urgent kind's colour", () => {
     const queue = [unread("a", "lead", "q-1"), unread("b", "lead", "q-1"), yourTurn("m", "second", "q-2")];
-    expect(attentionThreadCount(queue, OWNERS)).toMatchObject({ count: 2, kind: "unread" });
-    expect(attentionThreadCount([yourTurn("m", "second", "q-2")], OWNERS)).toMatchObject({
+    expect(attentionThreadCount(rowsOf(queue))).toMatchObject({ count: 2, kind: "unread" });
+    expect(attentionThreadCount(rowsOf([yourTurn("m", "second", "q-2")]))).toMatchObject({
       count: 1,
       kind: "your-turn",
     });
   });
 
-  it("is nothing while nothing waits", () => {
-    expect(attentionThreadCount([], OWNERS)).toBeNull();
+  // The colour steps down as the user goes through the list: blue while something is worth reading,
+  // light blue once only just-so-you-know is left, nothing when both sections are empty (Dec 22).
+  it("steps down to FYI and then to nothing, and leaves Other out", () => {
+    const report = unread("a", "lead", "q-1");
+    const landed = unread("b", "second", "q-2");
+    const working = yourTurn("m", "lead", "q-3");
+    expect(
+      attentionThreadCount(
+        assistantRows([
+          [report, "read"],
+          [landed, "fyi"],
+          [working, "waiting"],
+        ]),
+      ),
+    ).toMatchObject({ count: 2, kind: "unread" });
+    expect(attentionThreadCount(assistantRows([[landed, "fyi"]]))).toMatchObject({ count: 1, kind: "fyi" });
+    expect(attentionThreadCount(assistantRows([[working, "waiting"]]))).toBeNull();
+    expect(attentionThreadCount([])).toBeNull();
+  });
+});
+
+describe("walkedItems", () => {
+  // Next goes row by row as the list shows them, so its position is the row's; Other is not walked.
+  it("walks each row's items together, and only the first two sections", () => {
+    const first = question("a", "lead", "q-1");
+    const report = unread("b", "second", "q-2");
+    const second = question("c", "lead", "q-1");
+    const optional = yourTurn("m", "lead", "q-3");
+    const rows = assistantRows([
+      [first, "blocked"],
+      [report, "read"],
+      [second, "read"],
+      [optional, "optional"],
+    ]);
+    expect(walkedItems(rows).map((item) => item.key)).toEqual(["a", "c", "b"]);
   });
 });

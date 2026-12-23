@@ -1,3 +1,4 @@
+import { picksSuggestedAnswers } from "../needs-input-answers.js";
 import type { Hono } from "hono";
 import { formatAnnotatedMessage, readConversationAnnotations } from "../../shared/conversation-annotations.js";
 import { formatReplyContentForAssistant } from "../../shared/reply-context.js";
@@ -69,6 +70,9 @@ export function registerTakodeNotificationResponseRoute(
       ...(notification.messageId ? { messageId: notification.messageId } : {}),
       notificationId: notification.id,
       previewText,
+      ...(annotations.length === 0 && picksSuggestedAnswers(body.content, notification)
+        ? { picked: true as const }
+        : {}),
     };
     markNotificationDoneController(session, notifId, true, notificationPersistDeps, {
       resolutionNotice: "pending",

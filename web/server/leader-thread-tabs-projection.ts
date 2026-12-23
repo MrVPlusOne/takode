@@ -426,7 +426,8 @@ function projectionTabCandidateKind(record: SessionAttentionRecord): ProjectionT
   if (record.type === "needs_input" && record.priority === "needs_input") {
     return isAttentionActive(record) || record.state === "muted" ? "needs-input" : null;
   }
-  if (!isAttentionActive(record)) return null;
+  // A result put in Later still keeps its thread listed.
+  if (!isAttentionActive(record) && !(record.state === "muted" && record.type === "review_ready")) return null;
   if (
     record.source?.kind === "notification" &&
     (record.type === "review_ready" || record.priority === "review" || record.priority === "completed")

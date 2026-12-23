@@ -7,7 +7,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ThreadSummary } from "../../shared/leader-threads.js";
 import type { SessionNotification } from "../types.js";
-import { ThreadGroupBar, groupThreads, plainThreadChip, readOnScreen } from "./ThreadTabGroups.js";
+import { ThreadGroupBar, groupThreads, plainThreadChip, withoutOnScreen } from "./ThreadTabGroups.js";
+import type { AttentionRow } from "../utils/attention-threads.js";
 import type { PrimaryThreadChip } from "./WorkBoardThreadTabs.js";
 import { fingerTap } from "../test-fixtures/finger-tap.js";
 import { GLIDE_MS } from "./thread-tab-group-move.js";
@@ -24,6 +25,29 @@ function tab(threadKey: string, overrides: Partial<PrimaryThreadChip> = {}): Pri
     updatedAt: 0,
     ...overrides,
   };
+}
+
+/** The threads as the Threads list's rows: a question is Your turn, else an unread result To read. */
+function rowsOf(threads: readonly PrimaryThreadChip[]): AttentionRow[] {
+  return threads
+    .filter((chip) => chip.needsInput || chip.blueNudge)
+    .map((chip) => ({
+      key: chip.threadKey,
+      sessionId: "leader",
+      threadKey: chip.threadKey,
+      leader: true,
+      section: chip.needsInput ? "turn" : "read",
+      items: [
+        {
+          kind: "unread",
+          key: chip.threadKey,
+          sessionId: "leader",
+          threadKey: chip.threadKey,
+          label: "",
+          timestamp: 1,
+        },
+      ],
+    }));
 }
 
 const HOME = tab("main", { questId: undefined, title: "Home", blueNudge: true });
@@ -47,6 +71,8 @@ function renderBar(props: Partial<Parameters<typeof ThreadGroupBar>[0]> = {}) {
     <ThreadGroupBar
       home={HOME}
       threads={TABS}
+      attention={rowsOf(next.threads ?? TABS)}
+      renderSection={(section) => <div data-testid="section-rows">{section}</div>}
       leaderId="leader"
       currentThreadKey="q-10"
       activeOutputThreadKey={null}
@@ -63,12 +89,12 @@ const groupTab = (group: string) =>
 
 describe("groupThreads", () => {
   it("files threads by what needs the user, and separately by whether work goes on in them", () => {
-    // Jiayi (Oct 31): two questions, so the groups may overlap. Needs you and Unread hold what
+    // Jiayi (Oct 31): two questions, so the groups may overlap. Your turn and To read hold what
     // needs the user (a question outranks an unread result); In progress and Idle split every
     // thread by whether work goes on and never overlap each other, so In progress always shows
-    // everything running. q-11 (a question, still running) is under Needs you and In progress;
-    // q-12 (finished, unread) under Unread and Idle.
-    const groups = groupThreads(TABS);
+    // everything running. q-11 (a question, still running) is under Your turn and In progress;
+    // q-12 (finished, unread) under To read and Idle.
+    const groups = groupThreads(TABS, rowsOf(TABS));
     const keys = (id: keyof typeof groups) => groups[id].map((item) => item.threadKey);
     expect(keys("needs-input")).toEqual(["q-11"]);
     expect(keys("new-results")).toEqual(["q-12"]);
@@ -76,14 +102,14 @@ describe("groupThreads", () => {
     expect(keys("idle")).toEqual(["q-12", "q-13", "q-14", "q-15"]);
   });
 
-  it("keeps an unread running quest under Unread and In progress, and never in both In progress and Idle", () => {
+  it("keeps an unread running quest under To read and In progress, and never in both In progress and Idle", () => {
     // The report: 3 of 6 Unread rows were quests in Work, missing from In progress.
     const threads = [
       tab("q-40", { running: true, blueNudge: true }),
       tab("q-41", { running: true, needsInput: true, blueNudge: true }),
       tab("q-42", { running: false }),
     ];
-    const groups = groupThreads(threads);
+    const groups = groupThreads(threads, rowsOf(threads));
     const keys = (id: keyof typeof groups) => groups[id].map((item) => item.threadKey);
     expect(keys("needs-input")).toEqual(["q-41"]);
     expect(keys("new-results")).toEqual(["q-40"]);
@@ -95,10 +121,11 @@ describe("groupThreads", () => {
 
   it("lists the leader log and other sessions' questions under their attention group only", () => {
     // They are not threads with work of their own, so they are never In progress or Idle.
-    const groups = groupThreads([
+    const threads = [
       tab("all", { questId: undefined, blueNudge: true, attentionOnly: true }),
       tab("q-43", { needsInput: true, attentionOnly: true }),
-    ]);
+    ];
+    const groups = groupThreads(threads, rowsOf(threads));
     expect(groups["new-results"].map((item) => item.threadKey)).toEqual(["all"]);
     expect(groups["needs-input"].map((item) => item.threadKey)).toEqual(["q-43"]);
     expect([...groups["in-progress"], ...groups.idle]).toEqual([]);
@@ -107,35 +134,53 @@ describe("groupThreads", () => {
   it("puts only threads with work going on under In progress; idle ones go to Idle", () => {
     // Jiayi: idle threads listed under In progress weren't making progress. A thread is In progress
     // only while its quest runs or the leader writes in it (`running`), finished or not.
-    const groups = groupThreads([
-      tab("q-30", { running: true }),
-      tab("q-31", { running: false }),
-      tab("topic:aa", { questId: undefined, running: false }),
-      tab("topic:bb", { questId: undefined, running: true }),
-    ]);
+    const groups = groupThreads(
+      [
+        tab("q-30", { running: true }),
+        tab("q-31", { running: false }),
+        tab("topic:aa", { questId: undefined, running: false }),
+        tab("topic:bb", { questId: undefined, running: true }),
+      ],
+      [],
+    );
     expect(groups["in-progress"].map((item) => item.threadKey)).toEqual(["q-30", "topic:bb"]);
     expect(groups.idle.map((item) => item.threadKey)).toEqual(["q-31", "topic:aa"]);
   });
 
   it("lists the thread that entered a group most recently first, keeping order for ties", () => {
-    // q-21 was read a moment ago (moving it from Unread into Idle), so it leads Idle.
-    const idle = groupThreads([
-      tab("q-22", { completed: true, groupChangedAt: 100 }),
-      tab("q-23", { completed: true, groupChangedAt: 100 }),
-      tab("q-20", { completed: true, groupChangedAt: 50 }),
-      tab("q-21", { completed: true, groupChangedAt: 900 }),
-    ]).idle;
+    // q-21 was read a moment ago (moving it from To read into Idle), so it leads Idle.
+    const idle = groupThreads(
+      [
+        tab("q-22", { completed: true, groupChangedAt: 100 }),
+        tab("q-23", { completed: true, groupChangedAt: 100 }),
+        tab("q-20", { completed: true, groupChangedAt: 50 }),
+        tab("q-21", { completed: true, groupChangedAt: 900 }),
+      ],
+      [],
+    ).idle;
     expect(idle.map((item) => item.threadKey)).toEqual(["q-21", "q-22", "q-23", "q-20"]);
+  });
+
+  // The tabs are the list's two sections for the leader, so the same rows stand in the same order
+  // (Dec 22: the tab said Unread 10 while the list's To read held one).
+  it("holds the list's rows in the list's order, whatever the threads' own times, and leaves Other out", () => {
+    const threads = [tab("q-1", { blueNudge: true, updatedAt: 900 }), tab("q-2", { blueNudge: true, updatedAt: 100 })];
+    const [first, second] = rowsOf(threads);
+    const other: AttentionRow = { ...first!, key: "q-3", threadKey: "q-3", section: "else" };
+    const groups = groupThreads(threads, [second!, first!, other]);
+    expect(groups["new-results"].map((item) => item.threadKey)).toEqual(["q-2", "q-1"]);
+    // A row whose thread isn't loaded yet still counts.
+    expect(groupThreads([], [first!])["new-results"].map((item) => item.threadKey)).toEqual(["q-1"]);
   });
 });
 
-describe("readOnScreen", () => {
+describe("withoutOnScreen", () => {
   // The browser marks a result in the open thread read before the server confirms it, so the row
-  // must not file the thread on screen under New results in the meantime.
-  it("clears the unread result of the thread on screen only", () => {
-    const unread = tab("q-34", { blueNudge: true });
-    expect(readOnScreen(unread, "q-34").blueNudge).toBe(false);
-    expect(readOnScreen(unread, "q-35").blueNudge).toBe(true);
+  // must not file the thread on screen under To read in the meantime. Its question stays.
+  it("leaves out the unread thread on screen only", () => {
+    const rows = rowsOf([tab("q-34", { blueNudge: true }), tab("q-35", { needsInput: true })]);
+    expect(withoutOnScreen(rows, "q-34").map((row) => row.key)).toEqual(["q-35"]);
+    expect(withoutOnScreen(rows, "q-35").map((row) => row.key)).toEqual(["q-34", "q-35"]);
   });
 });
 
@@ -176,7 +221,7 @@ describe("ThreadGroupBar", () => {
     expect(screen.queryByText("Fix the relay proxy")).toBeNull();
     expect(screen.getByTestId("thread-group-home").dataset.selected).toBe("false");
     const chips = screen.getAllByTestId("thread-tab-group-chip");
-    // No question waits, so Needs you is hidden rather than showing 0. The urgent groups sit on the
+    // No question waits, so Your turn is hidden rather than showing 0. The urgent groups sit on the
     // right, nearest the thumb and the bell (Jiayi, Nov 1).
     expect(chips.map((chip) => [chip.dataset.group, chip.dataset.count])).toEqual([
       ["idle", "4"],
@@ -239,11 +284,11 @@ describe("ThreadGroupBar", () => {
     expect(screen.queryByTestId("thread-tab-group-list")).toBeNull();
     // Right-click (or a long-press on the phone) still shows the list.
     fireEvent.contextMenu(groupTab("needs-input"), { clientX: 10, clientY: 10 });
-    expect(screen.getByTestId("thread-tab-group-list").textContent).toContain("q-11 · User Checkpoint");
+    expect(screen.getByTestId("thread-tab-group-list").textContent).toContain("Your turn1turn");
   });
 
   it("opens a question another session asks through the member's own opener", () => {
-    // A worker's question about one of the leader's quests is a Needs you member: it opens the
+    // A worker's question about one of the leader's quests is a Your turn member: it opens the
     // question (in the asking session), not a thread of the leader.
     const onOpen = vi.fn();
     const { onSelect } = renderBar({
@@ -344,6 +389,17 @@ describe("ThreadGroupBar", () => {
     expect(meta).not.toContain("topic:");
   });
 
+  // The colour steps down: light blue once everything left to read is just so you know (Dec 22).
+  it("shows To read in light blue once only FYI is left", () => {
+    const threads = [tab("q-1", { blueNudge: true }), tab("q-2", { blueNudge: true })];
+    const rows = rowsOf(threads).map((row) => ({ ...row, lane: "fyi" as const }));
+    renderBar({ threads, attention: rows });
+    expect(groupTab("new-results").querySelector(".text-cc-info\\/60")).toBeTruthy();
+    cleanup();
+    renderBar({ threads, attention: [{ ...rows[0]!, lane: "read" }, rows[1]!] });
+    expect(groupTab("new-results").querySelector(".text-cc-info\\/60")).toBeNull();
+  });
+
   it("goes Home in one tap, selected there and in the leader log, with Home's bell", () => {
     const { onSelect } = renderBar({ currentThreadKey: "main" });
     const home = screen.getByTestId("thread-group-home");
@@ -362,7 +418,7 @@ describe("ThreadGroupBar", () => {
         .getAllByRole("tab")
         .filter((item) => item.dataset.activeOutput === "true")
         .map((item) => item.dataset.group ?? "home");
-    // Writing is work going on: q-11 is under Needs you and In progress, and In progress spins.
+    // Writing is work going on: q-11 is under Your turn and In progress, and In progress spins.
     renderBar({ activeOutputThreadKey: "q-11" });
     expect(spinning()).toEqual(["in-progress"]);
     cleanup();
@@ -436,6 +492,8 @@ describe("ThreadGroupBar group move animation", () => {
   const props = (threads: PrimaryThreadChip[], currentThreadKey: string) => ({
     home: HOME,
     threads,
+    attention: rowsOf(threads),
+    renderSection: () => null,
     leaderId: "leader",
     currentThreadKey,
     activeOutputThreadKey: null,
@@ -483,8 +541,8 @@ describe("ThreadGroupBar group move animation", () => {
   });
 
   it("stays still while the thread on screen sits in two groups", () => {
-    // A thread with a question that is still running is under Needs you and In progress; the bar
-    // selects Needs you for it, and re-renders must not read that as a move.
+    // A thread with a question that is still running is under Your turn and In progress; the bar
+    // selects Your turn for it, and re-renders must not read that as a move.
     const played = trackAnimations();
     const asking = [tab("q-10", { needsInput: true }), tab("q-13", { completed: true })];
     const { rerender } = render(<ThreadGroupBar {...props(asking, "q-10")} />);

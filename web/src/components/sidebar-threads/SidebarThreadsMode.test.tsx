@@ -23,6 +23,7 @@ vi.mock("../../hooks/useNextAttention.js", async (importOriginal) => ({
     byType: queue.items,
     mode: queue.assistant ? "assistant" : "by-type",
     assistant: queue.assistant ?? { queue: [], places: new Map() },
+    rows: [],
     open: queue.open,
   }),
 }));
@@ -63,10 +64,12 @@ import {
 } from "../../test-fixtures/leader-thread-tabs-projection.js";
 import { attentionPlaceKey, type NextAttentionItem } from "../../utils/next-attention.js";
 import type { AssistantPlace } from "../../utils/assistant-attention.js";
+import { attentionRows } from "../../utils/attention-threads.js";
 import {
   SidebarThreadsMode,
   ThreadsModeNewButton,
   leaderCounts,
+  threadOwnersOf,
   threadRows,
   useThreadsModeData,
   type LeaderThreadsInput,
@@ -238,8 +241,18 @@ describe("threadRows with thread statuses", () => {
 });
 
 describe("leaderCounts", () => {
+  const countsOf = (leaderId: string) =>
+    leaderCounts(
+      leaderId,
+      threadRows(LEADERS, queue.items as never),
+      attentionRows(
+        { mode: "by-type", queue: queue.items as never, assistant: { queue: [], places: new Map() } },
+        threadOwnersOf(LEADERS),
+      ),
+    );
+
   it("counts threads, as the leader's status row does, not answers or questions", () => {
-    // Jiayi (Nov 3): a leader's row said 9 unread while its status row's Unread said 3 threads.
+    // Jiayi (Nov 3): a leader's row said 9 unread while its status row's tab said 3 threads.
     queue.items = [
       // Three answers in q-2 and one in Main's log: two threads with something unread.
       { kind: "unread", key: "u1", sessionId: "takode", threadKey: "q-2", timestamp: 1 },
@@ -265,18 +278,17 @@ describe("leaderCounts", () => {
       },
       // Another leader's answer doesn't count here.
       { kind: "unread", key: "u5", sessionId: "acme", threadKey: "q-3", timestamp: 7 },
-      // Nor a Notify Me result: the status row doesn't put it under Unread (Jiayi, Nov 3: Daily
-      // Leader's row showed 2 blue for two tracked results while its status row had no Unread).
+      // A Notify Me result is a row of To read like the others, so it counts in the tab and here.
       { kind: "notify-me", key: "t1", sessionId: "takode", entry: {}, threadKey: "q-4", timestamp: 8 },
     ];
     // Running: q-4 and the thread being answered in.
-    expect(leaderCounts("takode", threadRows(LEADERS, queue.items as never))).toEqual({
+    expect(countsOf("takode")).toEqual({
       permission: 1,
-      unread: 2,
+      unread: 3,
       running: 2,
     });
-    // As in the status row, a running quest with an unread answer is under Unread and In progress,
-    // and a thread with a question and an answer only under Needs you.
+    // As in the status row, a running quest with an unread answer is under To read and In progress,
+    // and a thread with a question and an answer only under Your turn.
     queue.items = [
       { kind: "unread", key: "u", sessionId: "takode", threadKey: "q-4", timestamp: 1 },
       { kind: "unread", key: "v", sessionId: "takode", threadKey: "q-1", timestamp: 2 },
@@ -289,7 +301,7 @@ describe("leaderCounts", () => {
         timestamp: 3,
       },
     ];
-    expect(leaderCounts("takode", threadRows(LEADERS, queue.items as never))).toEqual({
+    expect(countsOf("takode")).toEqual({
       permission: 1,
       unread: 1,
       running: 2,
@@ -395,6 +407,29 @@ describe("SidebarThreadsMode in the assistant order", () => {
     queue.assistant = { queue: [moveInQ2, unreadInQ4, moveInMain], places };
   }
 
+  it("shows an unread FYI under its own line, with a quieter count than what is worth reading", () => {
+    setUpAssistantOrder();
+    // q-4's unread result turns out to be just so you know: still in To read and counted, but marked FYI.
+    const unread = queue.items[0] as Parameters<typeof attentionPlaceKey>[0];
+    const places = new Map(queue.assistant!.places);
+    places.set(attentionPlaceKey(unread), { lane: "fyi", since: 60, ref: { sessionId: "takode", ref: "q-4" } });
+    queue.assistant = { ...queue.assistant!, places };
+    render(
+      <SidebarThreadsMode
+        data={{ leaders: LEADERS, others: [] }}
+        currentSessionId={null}
+        onOpened={() => {}}
+        otherSessions={() => null}
+      />,
+    );
+    const list = screen.getByTestId("threads-mode-threads");
+    const row = within(list)
+      .getAllByTestId("threads-mode-row")
+      .find((candidate) => candidate.dataset.threadKey === "q-4")!;
+    expect(within(row).getByTestId("status-count-unread").dataset.fyi).toBe("true");
+    expect(within(list).getAllByTestId("threads-fyi-line")).toHaveLength(1);
+  });
+
   it("lists waiting threads in the attention list's sections and order, then the rest in today's order", () => {
     setUpAssistantOrder();
     render(
@@ -433,7 +468,7 @@ describe("SidebarThreadsMode in the assistant order", () => {
     // Each row says why it is where it is: someone waits on q-2's reply, which presses, in words;
     // q-4 still being sorted and the FYI as symbols, so their text gets the row's width (Dec 22).
     expect(rows.slice(0, 3).map((row) => within(row).queryByTestId("threads-mode-reason")?.textContent)).toEqual([
-      "Reply owed",
+      "Someone is waiting",
       undefined,
       undefined,
     ]);
@@ -445,7 +480,7 @@ describe("SidebarThreadsMode in the assistant order", () => {
     for (const label of within(list).getAllByTestId("threads-mode-lane")) {
       expect(label.querySelector("[title]")?.getAttribute("title")).toBeTruthy();
     }
-    expect(within(rows[0]!).getByTestId("threads-mode-reason").title).toMatch(/waiting for a reply/);
+    expect(within(rows[0]!).getByTestId("threads-mode-reason").title).toMatch(/waiting to hear from you/);
     expect(within(rows[0]!).getByTestId("threads-mode-row-status").closest("[title]")?.getAttribute("title")).toBe(
       "Gray ring: nothing is going on here",
     );
@@ -455,7 +490,7 @@ describe("SidebarThreadsMode in the assistant order", () => {
     fireEvent.click(screen.getByRole("button", { name: "What this row shows" }));
     expect(screen.getAllByTestId("threads-mode-meaning").map((note) => note.textContent?.split(":")[0])).toEqual([
       "Your turn",
-      "Reply owed",
+      "Someone is waiting",
       "Quick reply",
       "Gray ring",
     ]);
@@ -520,7 +555,7 @@ describe("SidebarThreadsMode in the assistant order", () => {
     }
   });
 
-  it("offers Not now first in a waiting thread's menu", () => {
+  it("offers one Later in a waiting thread's menu, with the same choices as its button", () => {
     setUpAssistantOrder();
     render(
       <SidebarThreadsMode
@@ -532,8 +567,12 @@ describe("SidebarThreadsMode in the assistant order", () => {
     );
     const row = screen.getAllByTestId("threads-mode-row").find((item) => item.dataset.threadKey === "q-2")!;
     fireEvent.contextMenu(row, { clientX: 20, clientY: 30 });
-    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
-    expect(putOffAttentionItem).toHaveBeenCalledWith("takode", "q-2");
+    // Its Your turn's own Remind me later would be a second way to do the same.
+    expect(screen.queryByRole("button", { name: /Remind me later/ })).toBeNull();
+    // The row's own Later button is the first; the menu's comes after it.
+    fireEvent.click(screen.getAllByRole("button", { name: /^Later/ }).at(-1)!);
+    fireEvent.click(screen.getByRole("button", { name: "Until something new arrives" }));
+    expect(putOffAttentionItem).toHaveBeenCalledWith("takode", "q-2", undefined);
   });
 
   // Later in plain sight (u2178: snoozing must be easy to find for anyone): on a row the user opened

@@ -4,6 +4,8 @@ export interface ReplyContext {
   previewText: string;
   messageId?: string;
   notificationId?: string;
+  /** The reply to that question only picks answers it suggested: a decision, not a request of its own. */
+  picked?: true;
 }
 
 export interface ParsedReplyContext extends ReplyContext {

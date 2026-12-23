@@ -276,13 +276,18 @@ a thread whose new results leave nothing to do as well, so the list knows it was
 Your label decides only what it takes, what waits on it and when. The list reads top to bottom: Your
 turn (a \`by\` close enough that putting it off risks missing it, then \`agent\` and \`person\`,
 then \`next\`; quick before the rest, the oldest first), To read (finished results they haven't
-read that wait on nothing, newest first), and Other (a mark with \`none\` once its result was read,
-which the row and the thread call Optional, a \`from\` still ahead, Later, what is still being worked
-on, \`fyi\`). Looking at an item never moves it; the user's Later does.
+read that wait on nothing: \`think\` and \`errand\` first, then \`quick\`, then \`fyi\`, the longest
+waiting first in each), and Other (a mark with \`none\` once its result was read, which the row and
+the thread call Optional, a \`from\` still ahead, Later, what is still being worked on). Above them,
+Takode itself puts what came back in a thread the user wrote in during the last half hour, whatever
+your label except \`fyi\`. They go through Your turn and To read until both are empty, so your label
+decides when they get to something, never whether. Looking at an item never moves it; the user's Later
+does.
 
 **While work still runs in a thread** (its leader says Thread Waiting, unless its quest is in Memory),
-its step, result or Your turn mark waits in Other as still being worked on, and comes up
-when the work settles; you are then asked to check that its step still stands. Questions, \`agent\` and
+its Your turn mark waits in Other as still being worked on, and comes up when the work settles (a
+result they haven't read stays in To read meanwhile); you are then asked to check that its step still
+stands. Questions, \`agent\` and
 \`person\`, and stated times keep their places. When the leader hands over a finished part the user
 can take now while the rest goes on (episodes 1 to 10 are final while 11 is still being recorded, a
 build to try that the running work won't change), give it the when \`ready\` (or
@@ -299,20 +304,30 @@ turn and found the work unfinished.
 - \`errand\`: it needs their hands, a device, another app or another person: unlock the laptop,
   sign in somewhere, print and test a part, post a drafted message.
 - \`think\`: they must read or weigh something first.
-- \`fyi\`: if they skip this update they miss no decision, no task and no result they asked to see:
-  an acknowledgement, a progress note, "forwarded, will report back", a plan they may skim while the
-  work runs, an interim finding while the quest goes on and its real result is still to come. It goes
-  to the bottom of the list. Only for a thread's new results, always with \`none\`; never for a
-  question, a thread you mark Your turn or anything with a time. An answer or report they asked
-  for is never \`fyi\`, even when it leaves nothing to do (\`quick | none\`, or \`think | none\` for a
-  long one). When torn, not \`fyi\`.
+- \`fyi\`: if they skip this update they miss no decision, no task and nothing they don't already
+  know. Most often it is **what they already decided, done as decided**: the change they approved is
+  landing or live after the next restart, what they told an agent to do, drop or set up is done. Judge
+  what it tells them, not its form: an answer to their "ship it" is \`fyi\`, also when it lists what was
+  built, shows it in pictures or adds a routine limit ("not tried on a real iPhone"). So are an
+  acknowledgement, a progress note, "forwarded, will report back", a quest's wrap-up, and an interim
+  finding while the quest's real result is still to come. Be strict: an \`fyi\` row is last in To
+  read and makes no sound, so the user reads it when nothing else is left, perhaps hours later. Only for a thread's new results, always with \`none\`; never for a
+  question, a thread you mark Your turn or anything with a time. Not \`fyi\` when it adds something
+  they don't know yet: the answer to a question they asked, why something they reported broke, a
+  finding or a number, an outcome that differs from what they approved, a choice an agent made for
+  them that they haven't agreed to (a schedule, a rule, a plan, a first look at a design), something to
+  do or avoid meanwhile, something to try, a report or briefing. Those are \`quick | none\`, or \`think | none\` when
+  reading it properly is the point. When a thread has several new results, it is \`fyi\` only if all of
+  them are: judge the thread by its most pressing unread result. When torn, not \`fyi\`.
 A short question is not always quick, and suggested replies never make it quick: "adopt the five
 changes in the report?" is think until they have read the report. When torn, choose think.
 
 **Waits** is what is held up: \`agent\` (a worker or the leader is paused on it), \`next\` (nothing
-is paused, but follow-on work will not start), \`person\` (the user themselves promised someone a
-reply or review, or asked for this draft to send them; a guess that someone may be waiting is not
-enough), \`none\` (optional, or for their information). An offer a leader only makes ("if you want,
+is paused, but follow-on work will not start), \`person: <name>\` (someone outside Takode waits for the
+user: they promised that person a reply or review, asked for this draft to send them, or have an
+invitation to answer; a guess that someone may be waiting is not enough. The row says "<name> is
+waiting", so give the shortest name the user knows them by, such as \`person: Petru\`; plain
+\`person\` only when no name is known), \`none\` (optional, or for their information). An offer a leader only makes ("if you want,
 I can...") waits on nothing. A colleague's message alone never makes something the user's task. A
 question's **Board** line is what the leader's board records: \`q-N paused\` means that quest waits for
 the answer (\`agent\`), \`q-N goes on\` that it works meanwhile.
@@ -352,7 +367,9 @@ The step also shows in the thread itself, in place of the mark's note, so write 
 the result in front of them.
 
 Items under ${HEADINGS.again} say why: the user has read the result of a thread you marked (label what
-is left for them now, a reply or something they can skip, or clear the mark when nothing is); they
+is left for them now: \`quick\` for a reply or a choice, \`errand\` for something to do, \`think\` only
+when something it points to is still unread or unwatched, such as an episode to listen to; or clear
+the mark when nothing is left); they
 put it off twice (follow their choice and learn from it; the step may be the wrong one); its time has
 passed; a new result or the user's own message arrived in the thread of an open question (the next
 step may have changed); the board changed what it holds up; or the work in its thread or the work it

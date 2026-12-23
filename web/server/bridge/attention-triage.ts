@@ -15,9 +15,10 @@ import { leaderMessageThreadKey } from "../../shared/leader-thread-response-rout
 import { threadAddress } from "../../shared/topic-thread-key.js";
 import { isRootAgentHistoryMessage } from "../root-agent-feed-message.js";
 import type { PhoneAlertOptions } from "../phone-alert-status.js";
-import type { BoardRow, SessionNotification } from "../session-types.js";
+import { questSources } from "../quest-source-index.js";
+import type { BoardRow, BrowserIncomingMessage, SessionNotification } from "../session-types.js";
 import { isActualHumanUserMessage } from "../user-message-classification.js";
-import { FROM_LEAD_MS, urgentFrom, type UserAvailability } from "../../shared/attention-order.js";
+import { FLOW_MS, FROM_LEAD_MS, urgentFrom, type UserAvailability } from "../../shared/attention-order.js";
 import { getUserVisibleSessionNotifications } from "./session-notification-controller.js";
 import { openYourTurnMarks, yourTurnKey } from "./your-turn.js";
 
@@ -91,9 +92,10 @@ export function labelAttentionItems(
       });
       continue;
     }
-    const label: AttentionLabel = {
+    const given: AttentionLabel = {
       effort: line.effort,
       waits: line.waits,
+      ...(line.who ? { who: line.who.trim() } : {}),
       step: line.step,
       at: now,
       ...(line.by !== undefined ? { by: line.by } : {}),
@@ -103,6 +105,7 @@ export function labelAttentionItems(
     };
     const { duringWork: _work, beforeRead: _read, ...previous } = items[key] ?? {};
     const unread = !question && openResults(session).some((result) => yourTurnKey(ownerThread(result)) === key);
+    const label = unread ? withUnreadTier(session, key, given, previous.label) : given;
     items[key] = {
       ...previous,
       label,
@@ -123,10 +126,31 @@ export function labelAttentionItems(
 }
 
 /**
+ * A thread's label while results of its are unread: one that judges only the newest ("landed") must not
+ * drop an earlier report nobody has read to FYI or a glance, so the more pressing of the two says where
+ * the thread goes. A label given again for the same results is a correction and stands.
+ */
+function withUnreadTier(
+  session: SessionLike,
+  key: string,
+  given: AttentionLabel,
+  previous: AttentionLabel | undefined,
+): AttentionLabel {
+  const tier = ({ effort }: AttentionLabel) => (effort === "fyi" ? 0 : effort === "quick" ? 1 : 2);
+  if (!previous || previous.waits !== "none" || given.waits !== "none" || tier(previous) <= tier(given)) return given;
+  const covered = previous.through ?? previous.at;
+  const results = openResults(session).filter((result) => yourTurnKey(ownerThread(result)) === key);
+  const stillUnread = results.some((result) => result.timestamp <= covered);
+  const newer = results.some((result) => result.timestamp > covered);
+  return stillUnread && newer ? { ...previous, at: given.at, through: given.through } : given;
+}
+
+/**
  * Not now: the item goes to Later until something new arrives in it or the user brings it back, or
  * with `until`, until then (`wakeDueLaterItems` brings it back to its place and tells the phone). It
- * stays unread and unanswered; a question there is quiet meanwhile (`question-later.ts`). `by`: a leader did it for the user, with the user's words.
- * Returns the item's triage, or null for a ref that names nothing.
+ * stays unread and unanswered; a question there is quiet meanwhile (`put-off-items.ts`). `by`: a leader did it for the user, with the user's words.
+ * Putting off a question puts off what else waits in its thread with it: the user pressed Later on the
+ * thread's one row. Returns the item's triage, or null for a ref that names nothing.
  */
 export function putOffAttentionItem(
   session: SessionLike,
@@ -315,10 +339,14 @@ function updateTriage(
 ): AttentionTriage | null {
   const key = triageKey(ref);
   if (!key || (isQuestionTriageRef(key) && !openQuestion(session, key))) return null;
-  const triage = change(session.state.leaderTriage?.[key] ?? {});
-  session.state.leaderTriage = pruned(session, { ...session.state.leaderTriage, [key]: triage }, now);
+  const items: Record<string, StoredTriage> = { ...session.state.leaderTriage };
+  const thread = isQuestionTriageRef(key) ? workThread(session, key) : "";
+  for (const changed of thread && threadWaits(session, thread) ? [key, thread] : [key]) {
+    items[changed] = change(items[changed] ?? {});
+  }
+  session.state.leaderTriage = pruned(session, items, now);
   deps.persistSession(session);
-  return triage;
+  return items[key]!;
 }
 
 /**
@@ -335,7 +363,17 @@ export function projectedAttentionTriage(session: SessionLike): Record<string, A
     if (!availability || item.label?.by === undefined) continue;
     items[key] = { ...item, urgentAt: urgentFrom(item.label, availability)! };
   }
+  const wrote = recentlyWritten(session, Date.now());
   const work = (key: string, thread: string | null) => {
+    const wroteAt = thread ? wrote.get(thread) : undefined;
+    const nearAt = thread ? linkedWriteAt(session, thread, wrote) : undefined;
+    if (wroteAt !== undefined || nearAt !== undefined) {
+      items[key] = {
+        ...items[key],
+        ...(wroteAt !== undefined ? { wroteAt } : {}),
+        ...(nearAt !== undefined ? { nearAt } : {}),
+      };
+    }
     const paused = isQuestionTriageRef(key) && boardFacts(session, key).startsWith("pauses ");
     const working = !!thread && threadWorking(session, thread);
     if (paused || working) {
@@ -358,11 +396,39 @@ export function projectedAttentionTriage(session: SessionLike): Record<string, A
           Number(waiting.has(rightKey)) - Number(waiting.has(leftKey)) || touchedAt(right) - touchedAt(left),
       )
       .slice(0, ATTENTION_TRIAGE_MAX_ITEMS)
-      .map(([key, { board: _board, fromWoken: _woken, duringWork: _work, beforeRead: _read, ...triage }]) => [
-        key,
-        triage,
-      ]),
+      .map(([key, { board: _board, fromWoken: _woken, duringWork: _work, ...triage }]) => [key, triage]),
   );
+}
+
+/** When the user last wrote in each thread, for the threads they wrote in within `FLOW_MS`. */
+function recentlyWritten(session: SessionLike, now: number): Map<string, number> {
+  const wrote = new Map<string, number>();
+  const history: BrowserIncomingMessage[] = session.messageHistory ?? [];
+  for (let index = history.length - 1; index >= 0; index -= 1) {
+    const entry = history[index]!;
+    if (entry.type !== "user_message") continue;
+    if ((entry.timestamp ?? now) < now - FLOW_MS) break;
+    if (!isActualHumanUserMessage(entry) || !isRootAgentHistoryMessage(entry)) continue;
+    const thread = yourTurnKey(leaderMessageThreadKey(entry));
+    if (thread && !wrote.has(thread)) wrote.set(thread, entry.timestamp ?? now);
+  }
+  return wrote;
+}
+
+/** When the user last wrote in a thread `thread` is linked to: its quest was filed there, or that one's quest here. */
+function linkedWriteAt(session: SessionLike, thread: string, wrote: ReadonlyMap<string, number>): number | undefined {
+  const filedIn = (quest: string) => {
+    const source = questSources.get(quest);
+    return source?.sessionId === session.id ? yourTurnKey(source!.threadKey) : null;
+  };
+  const times = [...wrote].filter(
+    ([other]) =>
+      other !== thread &&
+      other !== "main" &&
+      thread !== "main" &&
+      (filedIn(thread) === other || filedIn(other) === thread),
+  );
+  return times.length ? Math.max(...times.map(([, at]) => at)) : undefined;
 }
 
 /** The refs whose item waits on the user now: open questions, and threads with a result, a mark or a watched result. */
@@ -478,14 +544,11 @@ export function attentionLabelRequests(
 /**
  * `fromWoken`: the label's `from` whose time already brought the item up (and told the phone).
  * `duringWork`: a thread's label given while agent work ran there (not `ready`).
- * `beforeRead`: a thread's label given while its result was unread, so it says what to do with the
- * result rather than what is left after it.
  */
 type StoredTriage = AttentionTriage & {
   board?: string;
   fromWoken?: number;
   duringWork?: boolean;
-  beforeRead?: boolean;
 };
 
 /** What arrived in a question's thread: its newest result, and the user's newest message there. */

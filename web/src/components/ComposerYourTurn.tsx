@@ -1,5 +1,5 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { isQuietQuestion } from "../../shared/quiet-question.js";
+import { isQuietNotification } from "../../shared/quiet-notification.js";
 import type { YourTurnMark } from "../../shared/your-turn.js";
 import { putOffAttentionItem } from "../api/attention.js";
 import { dismissYourTurn } from "../api/your-turn.js";
@@ -10,6 +10,7 @@ import { useQuestionSeen } from "../hooks/use-question-seen.js";
 import { useQuestionsOffScreen } from "../utils/question-in-view.js";
 import { normalizeThreadKey } from "../utils/thread-projection.js";
 import { openYourTurn, useShownYourTurn, useYourTurnFace, yourTurnMenuItems } from "../utils/your-turn.js";
+import { laterMenuItem, putOffChoices } from "./AttentionAssistantParts.js";
 import { YourTurnIcon } from "./AttentionKind.js";
 import { AttentionLaterControl, useAskLook, useAskStanding, type AskStanding } from "./AttentionLaterControl.js";
 import { ComposerVisibilityContext } from "./ComposerMinimizer.js";
@@ -58,7 +59,7 @@ export function ComposerTopLine({
 
 /**
  * The thread's Your turn on the line, named and worded as in the lists (`YourTurnFace`), in two rows
- * at most (the menu has it in full), with Dismiss, and on a wide screen Not now. A step the user can
+ * at most (the menu has it in full), with Dismiss, and on a wide screen Later. A step the user can
  * skip or has put off is quiet.
  */
 export function ComposerYourTurn({
@@ -70,7 +71,7 @@ export function ComposerYourTurn({
   sessionId: string;
   threadKey: string;
   mark: YourTurnMark;
-  /** The Playground's stand-in for the assistant order's standing, which shows Not now or Bring back. */
+  /** The Playground's stand-in for the assistant order's standing, which shows Later or Bring back. */
   standingPreview?: AskStanding;
 }) {
   const root = useRef<HTMLDivElement>(null);
@@ -82,6 +83,7 @@ export function ComposerYourTurn({
   const face = useYourTurnFace(sessionId, threadKey, mark);
   const putOff = snoozed || standing?.inLater === true;
   const quiet = putOff || face.quiet;
+  const showResult = () => void openYourTurn({ ...mark, sessionId, threadKey }, useStore.getState().sdkSessions);
   useAskLook(root, { leaderId: sessionId, askRef, active: !snoozed });
   useDockHeight(root);
   return (
@@ -126,7 +128,18 @@ export function ComposerYourTurn({
           </span>
         ) : (
           <>
-            {/* A phone keeps the width for the note: there Not now is in the menu. */}
+            {(mark.messageId || mark.messageIdHash) && !putOff && (
+              <button
+                type="button"
+                onClick={showResult}
+                className={`${ACTION_CLASS} text-cc-primary`}
+                title="Go to the result that asks for this"
+                data-testid="composer-your-turn-show"
+              >
+                Show
+              </button>
+            )}
+            {/* A phone keeps the width for the note: there Later is in the menu. */}
             <div className={`items-stretch text-[11px] sm:flex ${putOff ? "flex" : "hidden"}`}>
               <AttentionLaterControl
                 leaderId={sessionId}
@@ -171,20 +184,22 @@ export function ComposerYourTurn({
               ? [
                   {
                     label: "Show the message that asks",
-                    onClick: () =>
-                      void openYourTurn({ ...mark, sessionId, threadKey }, useStore.getState().sdkSessions),
+                    onClick: showResult,
                   },
                 ]
               : []),
+            // In the assistant order it is put off one way, as its row is: Later, until news or a time.
             ...(standing && !putOff
               ? [
-                  {
-                    label: "Not now",
-                    onClick: () => void putOffAttentionItem(sessionId, askRef).catch(() => {}),
-                  },
+                  laterMenuItem(
+                    putOffChoices(
+                      (until) => void putOffAttentionItem(sessionId, askRef, until).catch(() => {}),
+                      standing.triage?.label?.by,
+                    ),
+                  ),
+                  ...yourTurnMenuItems(sessionId, threadKey).filter((item) => item.label !== "Remind me later"),
                 ]
-              : []),
-            ...yourTurnMenuItems(sessionId, threadKey),
+              : yourTurnMenuItems(sessionId, threadKey)),
           ]}
           widthClassName="w-[min(18rem,calc(100vw-1.5rem))]"
           header={<YourTurnNoteHeader mark={mark} face={face} />}
@@ -222,7 +237,7 @@ function useThreadQuestions(sessionId: string, threadKey: string) {
     const open = notifications.filter(
       (n) => n.category === "needs-input" && !n.done && resolveNotificationOwnerThreadKey(n) === key,
     );
-    return { open, pending: open.filter((n) => !isQuietQuestion(n)) };
+    return { open, pending: open.filter((n) => !isQuietNotification(n)) };
   }, [notifications, key]);
 }
 

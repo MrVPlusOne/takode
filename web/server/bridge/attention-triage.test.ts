@@ -8,7 +8,10 @@ import {
   projectedAttentionTriage,
   putOffAttentionItem,
   setUserAvailability,
+  undoPutOff,
 } from "./attention-triage.js";
+import { questSources } from "../quest-source-index.js";
+import { syncPutOffItems } from "./put-off-items.js";
 import { urgentFrom } from "../../shared/attention-order.js";
 
 // A leader session as the triage code reads it: its state, questions, unread results, marks and board.
@@ -92,6 +95,78 @@ describe("attention triage", () => {
     expect(Object.keys(projectedAttentionTriage(session)).sort()).toEqual(["n-1", "q-7"]);
     session.notifications[0].done = true;
     expect(Object.keys(projectedAttentionTriage(session))).toEqual(["q-7"]);
+  });
+
+  // Later is pressed on a thread's one row, so what else waits in the thread goes with its question, and
+  // comes back with it.
+  it("puts off a thread's unread results with its question", () => {
+    const session = leader();
+    question(session, "n-1", "q-7", 1_000);
+    unread(session, "n-2", "q-7", 1_500);
+    unread(session, "n-3", "q-8", 1_500);
+    const d = deps();
+    putOffAttentionItem(session, "n-1", d, 3_000);
+    syncPutOffItems(session, 3_100);
+    expect(session.notifications.map((item) => item.later ?? false)).toEqual([true, true, false]);
+    undoPutOff(session, "n-1", d, 3_200);
+    syncPutOffItems(session, 3_300);
+    expect(session.notifications.some((item) => item.later)).toBe(false);
+  });
+
+  // "It has landed" after a report nobody read yet used to take the whole thread to FYI (Dec 22).
+  it("keeps an unread report's place when a later result asks for less", () => {
+    const session = leader();
+    unread(session, "n-1", "q-7", 1_000);
+    const d = deps();
+    const label = () => session.state.leaderTriage["q-7"].label;
+    const give = (effort: "think" | "fyi", at: number) =>
+      labelAttentionItems(
+        session,
+        [{ ...line("q-7"), effort, waits: "none", step: effort }],
+        { through: at, now: at },
+        d,
+      );
+    give("think", 2_000);
+    unread(session, "n-2", "q-7", 3_000);
+    give("fyi", 4_000);
+    expect(label()).toMatchObject({ effort: "think", step: "think", through: 4_000 });
+    // Judged again with nothing newer: a correction, which stands.
+    give("fyi", 5_000);
+    expect(label().effort).toBe("fyi");
+    // The report was read: only the newer result is left to judge.
+    give("think", 6_000);
+    session.notifications.forEach((item) => (item.done = true));
+    unread(session, "n-3", "q-7", 7_000);
+    give("fyi", 8_000);
+    expect(label().effort).toBe("fyi");
+  });
+
+  // What the order needs for Keep going: when the user last wrote in the item's thread, and in one it is
+  // linked to (a quest filed there), from their own messages only and only while recent.
+  it("projects where the user just wrote, and what is linked to it", () => {
+    const session = leader();
+    const now = Date.now();
+    const said = (threadKey: string, minutesAgo: number, agentSource?: object) => ({
+      type: "user_message",
+      id: `u-${threadKey}-${minutesAgo}`,
+      content: "Look into it",
+      timestamp: now - minutesAgo * 60_000,
+      threadKey,
+      ...(threadKey.startsWith("q-") ? { questId: threadKey } : {}),
+      ...(agentSource ? { agentSource } : {}),
+    });
+    session.messageHistory.push(said("q-9", 90), said("q-7", 5), said("q-9", 1, { sessionId: "timer" }));
+    for (const thread of ["q-7", "q-8", "q-9"]) unread(session, `n-${thread}`, thread, now - 30_000);
+    const source = vi
+      .spyOn(questSources, "get")
+      .mockImplementation((questId) =>
+        questId === "q-8" ? { sessionId: "leader", messageId: "m", threadKey: "q-7", timestamp: 1 } : undefined,
+      );
+    const projected = projectedAttentionTriage(session);
+    source.mockRestore();
+    expect(projected["q-7"]).toMatchObject({ wroteAt: now - 5 * 60_000 });
+    expect(projected["q-8"]).toEqual({ nearAt: now - 5 * 60_000 });
+    expect(projected["q-9"]).toBeUndefined();
   });
 
   // At most 60 labels reach the browsers. Newer labels of threads already dealt with must not push out
@@ -296,7 +371,7 @@ describe("attention triage", () => {
     expect(attentionLabelRequests(session, new Set(), 3_000).again).toEqual([
       expect.objectContaining({ ref: "q-1", why: "the user has read its result", rides: true }),
     ]);
-    expect(projectedAttentionTriage(session)["q-1"]).not.toHaveProperty("beforeRead");
+    expect(projectedAttentionTriage(session)["q-1"]).toHaveProperty("beforeRead", true);
     labelAttentionItems(session, [line("q-1")], { through: 4_000, now: 4_000 }, deps());
     expect(attentionLabelRequests(session, new Set(), 5_000).again).toEqual([]);
   });

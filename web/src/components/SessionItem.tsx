@@ -51,7 +51,12 @@ export interface StatusCounts {
   /** When the newest question and unread result came: a fresh one pops its count (`useAttentionCue`). */
   permissionAt?: number;
   unreadAt?: number;
+  /** All that is unread is just so you know (FYI), so the number is quieter. */
+  unreadIsFyi?: boolean;
 }
+
+/** The unread number and dot when all of it is FYI: still blue, paler than what is worth reading. */
+const FYI_COUNT = { text: "text-blue-500/55", dot: "bg-blue-500/50" };
 
 const STATUS_COUNT_STYLES = [
   { key: "running" as const, text: "text-cc-success", bg: "bg-cc-success" },
@@ -89,12 +94,15 @@ export function StatusCountDots({
             <span
               key={`${key}:${cues[key]}`}
               data-testid={`status-count-${key}`}
-              className={`${text} cc-cue-pill flex items-center gap-0.5`}
+              data-fyi={key === "unread" && counts.unreadIsFyi ? "true" : undefined}
+              className={`${key === "unread" && counts.unreadIsFyi ? FYI_COUNT.text : text} cc-cue-pill flex items-center gap-0.5`}
               title={meanings?.[key]}
               data-cue={cues[key] > 0 ? "" : undefined}
             >
               {counts[key]}
-              <span className={`inline-block w-1.5 h-1.5 rounded-full ${bg}`} />
+              <span
+                className={`inline-block w-1.5 h-1.5 rounded-full ${key === "unread" && counts.unreadIsFyi ? FYI_COUNT.dot : bg}`}
+              />
             </span>
           ),
       )}

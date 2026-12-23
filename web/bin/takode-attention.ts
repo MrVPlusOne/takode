@@ -1,5 +1,6 @@
 import {
   ATTENTION_LANE_TITLE,
+  FLOW_TITLE,
   ORDER_SECTION_OF,
   ORDER_SECTION_TITLE,
   type AttentionLane,
@@ -12,15 +13,17 @@ export const ATTENTION_HELP = `Usage: takode attention list [--leader <session>]
        takode attention later <ref> --why "<the user's words>" [--in <duration> | --at <time>] [--leader <session>]
 
 Everything waiting on the user, in the assistant order of their Needs attention
-list, read top to bottom. Your turn (the user's, as their list says it): urgent (a stated time close enough that
+list, read top to bottom. Keep going: what came back in a thread the user wrote in during the last
+half hour, latest written first. Your turn (the user's, as their list says it): urgent (a stated time close enough that
 putting it off risks missing it, an urgent answer, a reminder that came due), blocked (work paused on it, a person or agent
-waiting), then ordinary next steps. To read: finished results the user hasn't read
-that unblock nothing, and new results still waiting for their label. Other: Optional
+waiting), then ordinary next steps. To read: every other result the user hasn't
+read: real reads and things to try, then quick looks, new results still waiting for their label, and FYI
+(results that ask nothing); the longest waiting first in each. The user goes through these until they are
+empty. Other, with nothing unread in it: Optional
 (a marked step nobody waits on, once its result was read), Not yet (a step that
 can only be done from a stated time on, until shortly before then), Later (put
-off with Not now), In progress (a thread's step or result while agent work
-still runs there, unless the assistant says it stands now) and FYI
-(results that ask nothing). One line per place: what it is, where, the assistant's
+off) and In progress (a thread's step while agent work
+still runs there, unless the assistant says it stands now). One line per place: what it is, where, the assistant's
 label and next step, how long it has waited, whether work is paused on it, and
 how often the user put it off.
 Only while the assistant order is on (Settings > Notifications).
@@ -103,12 +106,11 @@ export function formatAttentionList(
 ): string {
   if (entries.length === 0) return "Nothing is waiting on the user.";
   const lines: string[] = [];
-  let lane: AttentionLane | null = null;
+  let heading: string | null = null;
   for (const entry of entries) {
-    if (entry.lane !== lane) {
-      lane = entry.lane;
-      const section = ORDER_SECTION_TITLE[ORDER_SECTION_OF[lane]];
-      const title = section === ATTENTION_LANE_TITLE[lane] ? section : `${section} · ${ATTENTION_LANE_TITLE[lane]}`;
+    const title = entry.flow ? FLOW_TITLE : laneHeading(entry.lane);
+    if (title !== heading) {
+      heading = title;
       lines.push(`${lines.length ? "\n" : ""}${title}:`);
     }
     lines.push(`- ${entryLine(entry, now)}`);
@@ -116,16 +118,21 @@ export function formatAttentionList(
   return lines.join("\n");
 }
 
+function laneHeading(lane: AttentionLane): string {
+  const section = ORDER_SECTION_TITLE[ORDER_SECTION_OF[lane]];
+  return section === ATTENTION_LANE_TITLE[lane] ? section : `${section} · ${ATTENTION_LANE_TITLE[lane]}`;
+}
+
 function entryLine(entry: AttentionListEntry & { onlineWaitedMs?: number }, now: number): string {
   const where = [`#${entry.sessionNum ?? "?"}`, entry.thread].filter(Boolean).join(" ");
   const what =
     entry.kind === "question" ? `question "${entry.title}"` : `${entry.kind} "${entry.title || entry.thread}"`;
   const label = entry.label
-    ? ` · ${entry.label.effort}, waits ${entry.label.waits}${entry.label.from ? `, from ${shortTime(entry.label.from)}` : ""}${entry.label.by ? `, by ${shortTime(entry.label.by)}` : ""}: ${entry.label.step}`
+    ? ` · ${entry.label.effort}, waits ${entry.label.waits}${entry.label.who ? ` (${entry.label.who})` : ""}${entry.label.from ? `, from ${shortTime(entry.label.from)}` : ""}${entry.label.by ? `, by ${shortTime(entry.label.by)}` : ""}: ${entry.label.step}`
     : "";
   const extras = [
     `waiting ${waited(now - entry.since)}`,
-    // To read is ordered by the newest result, so say how new it is when it differs.
+    // A thread with several results waits since its oldest; the newest can be much more recent.
     entry.arrivedAt !== undefined && ORDER_SECTION_OF[entry.lane] === "read"
       ? `newest ${waited(now - entry.arrivedAt)} ago`
       : null,

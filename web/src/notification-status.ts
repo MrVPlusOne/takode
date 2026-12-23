@@ -1,4 +1,4 @@
-import { isQuietQuestion } from "../shared/quiet-question.js";
+import { isQuietNotification } from "../shared/quiet-notification.js";
 import { useStore } from "./store.js";
 import type { SdkSessionInfo, SessionNotification } from "./types.js";
 
@@ -32,11 +32,11 @@ function summarizeNotifications(
   let hasNeedsInput = false;
   let hasReview = false;
   for (const notification of notifications) {
-    if (notification.done) continue;
+    if (notification.done || (notification.category === "review" && notification.later)) continue;
     if (!isActionableSessionNotification(notification)) continue;
     activeNotificationCount += 1;
     if (notification.category === "needs-input") {
-      if (isQuietQuestion(notification)) {
+      if (isQuietNotification(notification)) {
         mutedNeedsInputNotificationCount += 1;
         activeNotificationCount -= 1;
         continue;

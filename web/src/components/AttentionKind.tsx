@@ -1,12 +1,13 @@
-import { isUrgentAttentionItem, type AttentionSection, type NextAttentionItem } from "../utils/next-attention.js";
+import { isUrgentAttentionItem, type NextAttentionItem } from "../utils/next-attention.js";
 import type { YourTurnFace } from "../utils/attention-state.js";
 import { NotifyMeIcon } from "./NotifyMe.js";
 
 /**
- * Pieces the two attention navigators share, so the top bar's list and each
- * feed's chip name, color and mark each kind of item the same way.
+ * Pieces the attention count, a leader's tabs and each feed's Next share, so they name, colour and mark
+ * each kind of item the same way. `fyi`: an unread result the assistant judged just so you know, which
+ * only its row's lane says.
  */
-export type AttentionKind = NextAttentionItem["kind"] | "urgent";
+export type AttentionKind = NextAttentionItem["kind"] | "urgent" | "fyi";
 
 /** How an item looks: its kind, except that an unread answer marked urgent looks urgent. */
 export function attentionKindOf(item: NextAttentionItem): AttentionKind {
@@ -20,27 +21,21 @@ export const ATTENTION_KIND_TITLE: Record<AttentionKind, string> = {
   "notify-me": "Notify Me result",
   unread: "Unread result",
   "your-turn": "Your turn",
-};
-
-/** Section headings in the lists, in the order Next visits them. */
-export const ATTENTION_SECTION_TITLE: Record<AttentionSection, string> = {
-  "needs-input": "Questions",
-  urgent: "Urgent",
-  reminder: "Reminders",
-  unread: "Unread",
-  "notify-me": "Notify Me",
-  "your-turn": "Your turn",
+  fyi: "Just so you know",
 };
 
 /**
  * Text, border and background classes: amber for prompts, red for urgent results, blue for other
- * results, and the plain text colour for the user's turn, which waits on no one.
+ * results, and the plain text colour for the user's turn, which waits on no one. Light blue: only
+ * results that are just so you know are left, so the user can see from afar that what is worth reading
+ * is done.
  */
 export function attentionTone(kind: AttentionKind) {
   if (kind === "your-turn") return { text: "text-cc-fg/80", border: "border-cc-border", bg: "bg-transparent" };
   if (kind === "needs-input")
     return { text: "text-cc-attention", border: "border-cc-attention-border", bg: "bg-cc-attention-bg" };
   if (kind === "urgent") return { text: "text-cc-error", border: "border-cc-error/30", bg: "bg-cc-error/10" };
+  if (kind === "fyi") return { text: "text-cc-info/60", border: "border-cc-info-border/50", bg: "bg-cc-info-bg/40" };
   return { text: "text-cc-info", border: "border-cc-info-border", bg: "bg-cc-info-bg" };
 }
 
@@ -120,7 +115,7 @@ export function AttentionKindIcon({ kind, className = "h-3.5 w-3.5" }: { kind: A
   if (kind === "your-turn") return <YourTurnIcon className={`${className} shrink-0 text-cc-fg/70`} />;
   return (
     <span className={`${className} inline-flex shrink-0 items-center justify-center`} aria-hidden="true">
-      <span className="h-2 w-2 rounded-full bg-cc-info" />
+      <span className={`h-2 w-2 rounded-full ${kind === "fyi" ? "bg-cc-info/50" : "bg-cc-info"}`} />
     </span>
   );
 }

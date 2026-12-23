@@ -27,13 +27,15 @@ import { updateThreadMonitoring } from "../api/thread-monitoring.js";
 import { THREAD_MONITORING_PROJECTION } from "../../shared/thread-monitoring.js";
 import { getSyncedProjectionValue } from "../store-synced-projections.js";
 import { useCancelledQuestIds } from "../utils/cancelled-quests.js";
+import { leaderAttentionRows } from "../utils/attention-threads.js";
+import { LeaderThreadsList } from "./sidebar-threads/LeaderThreadsList.js";
 import { plainThreadChip, ThreadGroupBar } from "./ThreadTabGroups.js";
 import { useLeaderThreads } from "../utils/leader-threads.js";
 import { openInSide } from "../utils/side-column.js";
 import { resolveNotificationOwnerThreadKey } from "../utils/notification-thread.js";
 import { useDesktopShellLayout } from "../hooks/useDesktopShellLayout.js";
 import { useGlobalNeedsInputEntries } from "../hooks/useGlobalNeedsInputEntries.js";
-import { openAttentionItem } from "../hooks/useNextAttention.js";
+import { openAttentionItem, useNextAttention } from "../hooks/useNextAttention.js";
 import type { GlobalNeedsInputEntry } from "../utils/global-needs-input.js";
 import { questOf } from "../utils/global-needs-input.js";
 import type { BoardPhaseDot } from "./leader-board-summary.js";
@@ -127,7 +129,7 @@ export interface PrimaryThreadChip {
   onOpen?: () => void;
   /**
    * Not a thread whose work goes on (the leader log, a question about a quest without a tab): listed
-   * under Needs you or Unread only, never In progress or Idle.
+   * under Your turn or To read only, never In progress or Idle.
    */
   attentionOnly?: boolean;
   /** Server time the tab last changed status group; the phone groups list the newest first. */
@@ -366,6 +368,8 @@ export function ThreadTabRail({
     return items;
   };
   const threads = useLeaderThreadChips({ sessionId, tabs, mainState, currentThreadKey, threadStatuses });
+  const { rows } = useNextAttention();
+  const attention = useMemo(() => leaderAttentionRows(rows, sessionId), [rows, sessionId]);
   const menuTab = tabMenu ? threads.find((tab) => normalizeThreadKey(tab.threadKey) === tabMenu.threadKey) : undefined;
   const menuItems = menuTab ? tabMenuItems(menuTab) : [];
 
@@ -380,6 +384,10 @@ export function ThreadTabRail({
         // Desktop is short on height, so its row is slimmer (Jiayi, Nov 1); phones keep theirs.
         slim={desktop}
         threads={threads}
+        attention={attention}
+        renderSection={(section, close) => (
+          <LeaderThreadsList leaderId={sessionId} section={section} onOpened={close} />
+        )}
         leaderId={sessionId}
         currentThreadKey={currentThreadKey}
         activeOutputThreadKey={runningRoute?.threadKey ?? null}
@@ -423,7 +431,7 @@ interface OthersQuestion {
 
 /**
  * Questions other sessions (a worker, a reviewer) ask the user about the leader's quests, newest
- * first, one per quest: they belong under the leader's Needs you even though the leader didn't ask.
+ * first, one per quest: they belong under the leader's Your turn even though the leader didn't ask.
  */
 function useOthersQuestions(
   sessionId: string,

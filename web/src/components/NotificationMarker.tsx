@@ -41,7 +41,7 @@ import { usePendingReplyComments } from "./NeedsInputIncludeComments.js";
 import { NeedsInputResponseHistory } from "./NeedsInputResponseHistory.js";
 import { NeedsInputProceedLine } from "./NeedsInputProceedLine.js";
 import { NeedsInputSnoozeControl } from "./NeedsInputSnoozeControl.js";
-import { isQuietQuestion } from "../../shared/quiet-question.js";
+import { isQuietNotification } from "../../shared/quiet-notification.js";
 import { AttentionLaterControl, useAskLook, useAskStanding } from "./AttentionLaterControl.js";
 import { useQuestionSeen } from "../hooks/use-question-seen.js";
 import { questionInViewKey, useReportQuestionInView } from "../utils/question-in-view.js";
@@ -323,7 +323,7 @@ export function NotificationMarker({
           ? `border border-cc-border bg-cc-hover/30 text-cc-muted ${isAction ? "" : "opacity-60"}`
           : isAction
             ? // Muted, snoozed or in Later, it asks for nothing until it comes back, here too.
-              notif && isQuietQuestion(notif)
+              notif && isQuietNotification(notif)
               ? `${NEEDS_INPUT_QUIET_CARD_CLASS} text-cc-fg/75`
               : `${NEEDS_INPUT_CARD_CLASS} text-cc-attention`
             : isReview

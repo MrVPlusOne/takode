@@ -1,6 +1,7 @@
 import type { AttentionTriage } from "../../shared/attention-triage.js";
 import {
   attentionPlaceFacts,
+  isNotYetPossible,
   orderAttentionPlaces,
   ORDER_SECTION_OF,
   ORDER_SECTION_TITLE,
@@ -25,14 +26,14 @@ export interface AttentionReason {
   /**
    * Drawn in the row as this symbol instead of a pill: the words took a third of a sidebar row and
    * only named its group (Jiayi, Dec 22). `none`: the row's place in Other says it. Absent for what
-   * is specific or presses: Paused, Reply owed, a time.
+   * is specific or presses: Paused, who is waiting, a time.
    */
   symbol?: "working" | "clock" | "sorting" | "news" | "none";
 }
 
 /**
  * The reason a row has beside its step: a stated time or Urgent at the top, what is held up for the
- * blocked ("Paused", "Reply owed"), Sorting for a new item whose label is due, and which kind of
+ * blocked ("Paused", "Petru is waiting"), Sorting for a new item whose label is due, and which kind of
  * Other it is (a timed Later says until when, a step that can only be done from a time says from
  * when). Ordinary next steps and results to read need none: their section says it. Each explains
  * itself where the user hovers it, or in the row's menu (the user, Dec 22: never assume a new label is
@@ -70,8 +71,9 @@ export function attentionReason(place: AssistantPlace, now = Date.now()): Attent
     case "blocked":
       return !place.paused && label?.waits === "person"
         ? {
-            text: "Reply owed",
-            meaning: "Someone is waiting for a reply or review from you. Clears when you deal with it.",
+            // "Reply owed" read as an unanswered question in this chat (Dec 22): it is someone outside.
+            text: `${label.who ?? "Someone"} is waiting`,
+            meaning: `${label.who ?? "Someone"}, a person outside Takode, is waiting to hear from you. The step here says what for. Clears when you Dismiss it or say it's done.`,
             tone: "blocked",
           }
         : {
@@ -106,8 +108,17 @@ export function attentionReason(place: AssistantPlace, now = Date.now()): Attent
         "working",
       );
     case "fyi":
-      return quiet("FYI", "Just so you know: nothing to do or decide. Clears when you have read it.", "news");
+      return quiet(
+        "FYI",
+        "Just so you know: nothing to do or decide. It comes last and made no sound. Clears when you have read it.",
+        "news",
+      );
     default:
+      // A result to read now whose step can only be taken later.
+      if (label?.from && isNotYetPossible(label, now)) {
+        const from = formatBy(label.from, now);
+        return quiet(`from ${from}`, `Read it now if you like; what it asks can't be done before ${from}.`);
+      }
       return by ? quiet(`by ${by}`, `Best done by ${by}. It moves to the top when that gets close.`) : undefined;
   }
 }
@@ -152,6 +163,8 @@ export interface YourTurnFace {
   text: string;
   /** Nothing the user needs to do now, so it reads quieter. */
   quiet: boolean;
+  /** Its step waits for the work still running in the thread, so the thread doesn't ask for it yet. */
+  waitsForWork?: boolean;
 }
 
 /** The mark's face in the assistant order, from the same rules that place its row. */
@@ -178,6 +191,7 @@ export function yourTurnFace(mark: YourTurnMark, triage: AttentionTriage | undef
     ...(reason && !reason.symbol ? { reason } : {}),
     text: askText(place.label, mark) ?? mark.note,
     quiet: ORDER_SECTION_OF[place.lane] === "else",
+    ...(place.lane === "waiting" ? { waitsForWork: true } : {}),
   };
 }
 

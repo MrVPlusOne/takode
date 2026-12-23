@@ -31,6 +31,7 @@ vi.mock("../api/threads.js", async (importOriginal) => {
 
 import { buildThreadMonitoringProjection } from "../../server/thread-monitoring-projection.js";
 import { THREAD_MONITORING_PROJECTION } from "../../shared/thread-monitoring.js";
+import { resetAttentionCursorsForTest } from "../hooks/useAttentionNavigator.js";
 import { useStore } from "../store.js";
 import type { SessionNotification } from "../types.js";
 import { resetRememberedFoldsForTest } from "../utils/remembered-folds.js";
@@ -150,16 +151,15 @@ describe("SidebarMenuGroup", () => {
     expect(bell()).toHaveAttribute("data-cue");
   });
 
-  it("keeps a muted question reachable: a quiet bell, and the card's Muted line unfolds to its row", () => {
+  it("has no bell with only a muted question, which the open list keeps under its quiet line", () => {
+    // Nothing is left to go through, so the bell is gone (Dec 22); a muted question is still in the list.
     useStore.setState({
       sdkSessions: [{ sessionId: "s2", state: "connected", cwd: "/repo", createdAt: 20, name: "Worker Two" }] as never,
       sessionNotifications: new Map([["s2", [question("n-2", "Confirm rollback plan", 2, { muted: true })]]]) as never,
     });
     renderTopBarCount();
-    const count = screen.getByTestId("attention-list-button");
-    expect(count).toHaveTextContent("");
-    expect(count.className).toContain("text-cc-muted");
-    fireEvent.click(count);
+    expect(screen.queryByTestId("attention-list-button")).not.toBeInTheDocument();
+    act(() => setThreadsDropdownOpen(true));
 
     const card = screen.getByTestId("threads-dropdown");
     expect(within(card).getByTestId("threads-caught-up")).toBeInTheDocument();
@@ -314,6 +314,7 @@ describe("AttentionShortcuts", () => {
   });
 
   it("walks the attention order from the keyboard shortcut without opening the card", () => {
+    resetAttentionCursorsForTest();
     twoQuestions();
     renderTopBarCount();
     act(() => {

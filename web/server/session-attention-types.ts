@@ -156,8 +156,8 @@ export interface SessionNotification {
    */
   ringDue?: true;
   /**
-   * The user put it in Later: it keeps its row there but asks for nothing (no amber, counts, badge,
-   * ring or reminders) until it comes back. Kept in step with the leader's triage by the server.
+   * The user put it in Later (a question, or an unread result with its thread): it keeps its row there
+   * but asks for nothing (no colour, counts, badge, ring or reminders) until it comes back. Kept in step with the leader's triage by the server.
    */
   later?: true;
   /** Muted unresolved needs-input prompts stay answerable but leave active attention counts. */

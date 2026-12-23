@@ -30,17 +30,18 @@ describe("takode attention list", () => {
       ref: thread,
       since: now - 3_600_000,
     });
-    const text = formatAttentionList([entry("blocked", "q-1"), entry("read", "q-2"), entry("fyi", "q-3")], now);
+    // Keep going leads, whatever lane its place belongs to afterwards.
+    const flow = { ...entry("read", "q-0"), flow: true };
+    const text = formatAttentionList([flow, entry("blocked", "q-1"), entry("read", "q-2"), entry("fyi", "q-3")], now);
     expect(text.split("\n").filter((line) => line.endsWith(":"))).toEqual([
+      "Keep going:",
       "Your turn · Blocked:",
       "To read:",
-      "Other · FYI:",
+      "To read · FYI:",
     ]);
   });
 
-  // To read is ordered by each thread's newest result, while "waiting" counts from its oldest unread
-  // one; without the newest result's age, a thread waiting 2h could sit above one waiting 1h for no
-  // visible reason.
+  // "Waiting" counts from a thread's oldest unread result; the newest can be much more recent.
   it("says how new a To read row's newest result is when it differs from its wait", () => {
     const now = Date.UTC(2026, 11, 21, 18);
     const row = (lane: AttentionListEntry["lane"]): AttentionListEntry => ({

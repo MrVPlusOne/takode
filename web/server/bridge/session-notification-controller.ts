@@ -42,8 +42,8 @@ import { markdownToPlainText } from "../../shared/markdown-plain-text.js";
 import { needsInputContextMessageId } from "../../shared/notification-link.js";
 import type { QuestStartedFrom } from "../quest-types.js";
 import { findSideQuestSource, indexLeaderRequests } from "../side-quest.js";
-import { isQuietQuestion } from "../../shared/quiet-question.js";
-import { syncQuestionsInLater } from "./question-later.js";
+import { isQuietNotification } from "../../shared/quiet-notification.js";
+import { syncPutOffItems } from "./put-off-items.js";
 import { topicThreadLabel } from "../topic-views.js";
 
 type SessionLike = any;
@@ -145,6 +145,8 @@ type LeaderUnreadDeps = PersistNotificationDeps & {
   ) => void;
   /** The message a quest was filed from, to recognize side quests. */
   resolveQuestStartedFrom?: (questId: string) => Promise<QuestStartedFrom | null>;
+  /** When the quest's current round opened. */
+  resolveQuestRoundOpenedAt?: (questId: string) => Promise<number | null>;
 };
 
 type ClearAttentionAndMarkReadOptions = {
@@ -186,7 +188,8 @@ export function hasUnreadResult(session: SessionLike, threadKey: string | null):
     if (reason === "review" || reason === "error" || session.manualUnread === true) return true;
   }
   return (session.notifications ?? []).some(
-    (notification: SessionNotification) => !notification.unsounded && isOpenResultIn(notification, threadKey),
+    (notification: SessionNotification) =>
+      !notification.unsounded && !notification.later && isOpenResultIn(notification, threadKey),
   );
 }
 
@@ -290,12 +293,26 @@ export function clearAttentionAndMarkRead(
   session.attentionReason = null;
   if (shouldAdvanceReadTimestamp) {
     session.lastReadAt = Date.now();
+    settleReadResults(session);
   }
   if (hadUnreadReviewNotifications) {
     touchNotificationStatus(session);
     deps.broadcastToBrowsers?.(session, buildNotificationUpdateMessage(session));
   }
   deps.persistSession(session);
+}
+
+/**
+ * Marks the results a whole-session read covered (`lastReadAt`) as done. They used to stay unread on the
+ * server while every list hid them: nothing could clear them, and a later result in the same thread
+ * made no sound because of them. What is unread always has a row (Dec 22).
+ */
+export function settleReadResults(session: SessionLike): void {
+  for (const notification of (session.notifications ?? []) as SessionNotification[]) {
+    if (notification.done || !isReadReviewNotification(session, notification)) continue;
+    notification.done = true;
+    notification.doneAt = session.lastReadAt;
+  }
 }
 
 export function normalizeStatusNumber(value: unknown, fallback: number): number {
@@ -313,8 +330,8 @@ export function deriveNotificationStatusUpdatedAt(
 }
 
 function touchNotificationStatus(session: SessionLike): void {
-  // Something new in a question's thread ends its Later, so every change settles it first.
-  syncQuestionsInLater(session);
+  // Something new in an item's thread ends its Later, so every change settles it first.
+  syncPutOffItems(session);
   session.notificationStatusVersion = normalizeStatusNumber(session.notificationStatusVersion, 0) + 1;
   session.notificationStatusUpdatedAt = Date.now();
 }
@@ -403,10 +420,10 @@ export function getNotificationStatusSnapshot(session: SessionLike): Notificatio
   let hasReview = false;
   const notifications = getUserVisibleSessionNotifications(session);
   for (const notification of notifications) {
-    if (notification.done) continue;
+    if (notification.done || (notification.category === "review" && notification.later)) continue;
     activeNotificationCount += 1;
     if (notification.category === "needs-input") {
-      if (isQuietQuestion(notification)) {
+      if (isQuietNotification(notification)) {
         mutedNeedsInputNotificationCount += 1;
         activeNotificationCount -= 1;
         continue;
@@ -795,9 +812,11 @@ export function recordAnswerUnreadNotifications(
 }
 
 /**
- * Make a completed quest's leader thread unread. The thread's Quest complete card
- * shows the result, so this does not depend on the leader writing an answer, which
- * it cannot do for work another leader handed over. Recompleting a quest counts again.
+ * Make a completed quest's leader thread unread when its round told the user nothing yet: the
+ * thread's Quest complete card then shows the result, also for work another leader handed over, which
+ * this leader cannot answer for. With an answer or a report posted there in the round, the user has the
+ * result, read or not, and completing it is bookkeeping (Dec 22: a quarter of all unread results were
+ * completion notices, and 46 of 165 in four days turned a thread already read unread again).
  * A side quest (see findSideQuestSource) adds nothing: its result reaches
  * the user as the leader's answer to the request, which stays pending until answered.
  */
@@ -820,6 +839,10 @@ export async function recordQuestCompletionUnreadNotification(
       sameThreadRoute(notification, { threadKey }),
   );
   if (alreadyRecorded) return false;
+  const roundOpenedAt = deps.resolveQuestRoundOpenedAt
+    ? await deps.resolveQuestRoundOpenedAt(completion.questId)
+    : null;
+  if (roundOpenedAt !== null && postedResultSince(session.messageHistory ?? [], threadKey, roundOpenedAt)) return false;
   const anchorIndex = findLastNotificationAnchorIndex(session, { preferredThreadRoute: { threadKey } });
   const anchor = anchorIndex !== undefined ? getNotificationAnchor(session.messageHistory[anchorIndex]) : undefined;
   addLeaderUnreadNotification(session, {
@@ -833,6 +856,21 @@ export async function recordQuestCompletionUnreadNotification(
   });
   publishLeaderUnread(session, deps);
   return true;
+}
+
+/** Whether the leader posted an answer or a report in the thread since `since`. */
+function postedResultSince(history: readonly BrowserIncomingMessage[], threadKey: string, since: number): boolean {
+  return history.some((entry) => {
+    if (entry.type === "markdown_report") {
+      return entry.timestamp >= since && normalizeLeaderThreadKey(entry.threadKey) === threadKey;
+    }
+    return (
+      entry.type === "assistant" &&
+      entry.threadAnswer !== undefined &&
+      (entry.timestamp ?? 0) >= since &&
+      normalizeLeaderThreadKey(leaderMessageThreadKey(entry)) === threadKey
+    );
+  });
 }
 
 /**
@@ -1372,16 +1410,22 @@ export function markQuestionSeen(
 }
 
 /**
- * After the user put something in Later or brought it back: updates its questions' `later` flag and
+ * After the user put something in Later or brought it back: updates the `later` flag of what waits there and
  * what browsers show of it.
  */
-export function refreshQuestionsInLater(session: SessionLike, deps: BrowserNotificationDeps): void {
-  const waiting = () => session.notifications.filter((n: SessionNotification) => !n.done && !isQuietQuestion(n)).length;
-  const before = waiting();
-  if (!syncQuestionsInLater(session)) return;
+export function refreshPutOffItems(session: SessionLike, deps: BrowserNotificationDeps): void {
+  const waiting = (category: SessionNotification["category"]) =>
+    session.notifications.filter(
+      (n: SessionNotification) => n.category === category && !n.done && !isQuietNotification(n),
+    ).length;
+  const questions = waiting("needs-input");
+  const results = waiting("review");
+  if (!syncPutOffItems(session)) return;
   touchNotificationStatus(session);
   deps.broadcastToBrowsers?.(session, buildNotificationUpdateMessage(session));
-  if (waiting() > before) setAttention(session, "action", { persistSession: () => {}, ...deps });
+  const attentionDeps = { persistSession: () => {}, ...deps };
+  if (waiting("needs-input") > questions) setAttention(session, "action", attentionDeps);
+  else if (waiting("review") > results) setAttention(session, "review", attentionDeps);
   else clearActionAttentionIfNoNotifications(session, deps);
 }
 
@@ -1405,7 +1449,7 @@ export function listWaitingUserQuestions(
   for (const session of sessions) {
     if (!isAddressedToUser(session.id)) continue;
     for (const notif of (session.notifications ?? []) as SessionNotification[]) {
-      if (notif.category !== "needs-input" || notif.done || isQuietQuestion(notif)) continue;
+      if (notif.category !== "needs-input" || notif.done || isQuietNotification(notif)) continue;
       waiting.push({
         key: `${session.id}:${notif.id}`,
         sessionId: session.id as string,
@@ -1504,7 +1548,7 @@ export function markAllNotificationsDoneBySessionId(
 export function clearActionAttentionIfNoNotifications(session: SessionLike, deps: BrowserNotificationDeps): void {
   if (session.pendingPermissions.size > 0) return;
   const hasOpenNeedsInput = session.notifications.some(
-    (notif: SessionNotification) => !notif.done && !isQuietQuestion(notif) && notif.category === "needs-input",
+    (notif: SessionNotification) => !notif.done && !isQuietNotification(notif) && notif.category === "needs-input",
   );
   if (!hasOpenNeedsInput && session.attentionReason === "action") {
     session.attentionReason = null;

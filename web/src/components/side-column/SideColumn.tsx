@@ -1,3 +1,4 @@
+import { isQuietNotification } from "../../../shared/quiet-notification.js";
 import { useShallow } from "zustand/react/shallow";
 import { Activity, useEffect, useRef, useState, type ReactNode } from "react";
 import { holdSessionConnection } from "../../ws.js";
@@ -344,7 +345,7 @@ function useChatsAttention(items: SideItem[]) {
       for (const key of keysKey ? keysKey.split("\n") : []) {
         const [leaderId = "", threadKey = ""] = key.split("\t");
         for (const notification of state.sessionNotifications.get(leaderId) ?? []) {
-          if (notification.done) continue;
+          if (notification.done || isQuietNotification(notification)) continue;
           if (resolveNotificationOwnerThreadKey(notification) !== normalizeThreadKey(threadKey)) continue;
           const at = notification.timestamp ?? 0;
           if (notification.category === "needs-input") {

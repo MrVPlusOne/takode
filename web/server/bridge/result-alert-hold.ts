@@ -1,17 +1,15 @@
 /**
  * With Assistant Order on, a leader's new result sounds only once the assistant has labelled it, and
- * not at all while it sits in FYI (Jiayi, Dec 21: FYI results are a weak unread; the sound should
+ * not at all while it is FYI (Jiayi, Dec 21: FYI results are a weak unread; the sound should
  * come only when a thread becomes something to read). The list holds a new result in `arriving`
- * until its label (about half a minute) or JUDGING_MS; it is FYI when the assistant labels it `fyi`, or
- * when no label came and its thread still has work running. The sound waits for that judgment.
+ * until its label (about half a minute) or JUDGING_MS. The sound waits for that judgment.
  *
  * A held thread is decided again whenever its leader session is saved (a label, a read, a change of
  * work all save it) and once HOLD_MAX_MS after it arrived:
  * - read meanwhile: nothing sounds;
  * - FYI by its label, put off (Later), or labelled as only possible from a later time: it stays quiet;
- * - not labelled while its thread works (in FYI, or kept in place by the thread's earlier label), or
- *   labelled but still being worked on: it keeps waiting, and sounds once a label or the work's end
- *   places it outside FYI and Everything else's still-being-worked-on;
+ * - not labelled while its thread works, or labelled with a step that waits for that work
+ *   (`stepWaits`): it keeps waiting, and sounds once a label or the work's end says otherwise;
  * - anywhere else: it sounds once it has a label of its own (not the thread's earlier one), or at
  *   HOLD_MAX_MS without one (a busy assistant can take minutes, and a result that needs reading should
  *   not wait that long).
@@ -121,11 +119,11 @@ function verdictFor(held: Hold): "ring" | "quiet" | "wait" {
   if (!place) return "ring";
   const judged = !!place.label && !place.labelStale;
   // Put off, or labelled as a step that can only be done from a later time: nothing to do now.
-  if (place.lane === "later" || (place.lane === "scheduled" && judged)) return "quiet";
+  if (place.lane === "later" || (place.stepWaits === "time" && judged)) return "quiet";
   // Not judged while its thread still works: most likely an interim note, wherever the thread's
   // earlier label or a newer result puts it now. It waits for its label or the work's end. Judged
   // but still being worked on (not `ready`): it sounds when the work settles and it comes up.
-  if ((!judged && place.working) || place.lane === "waiting") return "wait";
+  if ((!judged && place.working) || place.stepWaits === "work") return "wait";
   if (place.lane === "fyi") return "quiet";
   // Still waiting for its label (`arriving`), or placed by the thread's earlier judgment: sound once
   // it is judged, or at HOLD_MAX_MS without a label.
