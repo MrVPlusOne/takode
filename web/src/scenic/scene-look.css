@@ -1,7 +1,8 @@
-@property --scene-feather {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
+/* Registered so that it can fade. */
+@property --scenic-panel-veil {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
 }
 
 /*
@@ -9,67 +10,72 @@
  * "leaning" while a hold is about to open the look, "away" while you look, "back" while Takode
  * returns, and nothing the rest of the time, so none of this touches the everyday app. The boxes
  * around the painting carry `data-scene-holder` and stay; everything else in them fades where it is.
- * The painting grows from its pane over the whole window beneath it all (ScenicBackdrop.tsx): it is
- * nearly there before the panels have faded, and its edges melt into the same painting lying still
- * around it, so no edge and nothing bare ever shows.
+ *
+ * It is one slow move of the scenery. What lies on the painting (in `data-scene-pane`) fades first,
+ * while the painting glides from its pane over the whole window behind the panels (ScenicBackdrop.tsx).
+ * The panels, whole until then, hide its edge; they fade once it has filled the window
+ * (`data-scene-fills`). On the way back they are there again before it glides back behind them.
  */
 [data-scene-look] {
-  --aside: 0;
+  --panels-wait: 540ms;
   overflow: hidden;
 }
-[data-scene-look="leaning"] {
-  --aside: 0.1;
-}
-[data-scene-look="away"] {
-  --aside: 1;
+
+/* On a phone the pane is as wide as the window, so the painting is over it sooner. */
+@media (max-width: 767px) {
+  [data-scene-look] {
+    --panels-wait: 400ms;
+  }
 }
 
-[data-scene-look] [data-scene-holder] > :not([data-scene-holder], [data-testid="scenic-backdrop"]),
-[data-scene-look][data-scene-holder] > :not([data-scene-holder], [data-testid="scenic-backdrop"]) {
-  opacity: calc(1 - var(--aside));
+/* What lies on the painting. */
+[data-scene-look] [data-scene-pane] > :not([data-scene-holder], [data-testid="scenic-backdrop"]) {
+  transition: opacity 350ms ease-in-out 100ms;
+}
+[data-scene-look="leaning"] [data-scene-pane] > :not([data-scene-holder], [data-testid="scenic-backdrop"]) {
+  opacity: 0.9;
   transition: opacity 260ms ease-out;
 }
-[data-scene-look="away"] [data-scene-holder] > :not([data-scene-holder], [data-testid="scenic-backdrop"]),
-[data-scene-look="away"][data-scene-holder] > :not([data-scene-holder], [data-testid="scenic-backdrop"]) {
+[data-scene-look="away"] [data-scene-pane] > :not([data-scene-holder], [data-testid="scenic-backdrop"]) {
+  opacity: 0;
   visibility: hidden;
-  /* Slow to start, quick to end: half-faded text only smears the painting. */
   transition:
-    opacity 260ms cubic-bezier(0.6, 0, 0.9, 0.6),
-    visibility 0s 260ms;
-}
-/* A phone's sessions panel slides out whole, as it does whenever it closes. */
-[data-scene-look="away"][data-scene-holder] > [data-mobile-sidebar-state]:not([data-scene-holder]) {
-  opacity: 1;
-  transition:
-    translate 220ms ease-out,
-    visibility 0s 220ms;
+    opacity 450ms ease-in-out,
+    visibility 0s 450ms;
 }
 
-/* The scene fills the window beneath everything while Takode is away. */
+/* The panels around it. A phone's sessions panel slides out by itself, as it does whenever it closes. */
+[data-scene-look] [data-scene-holder]:not([data-scene-pane]) > :not([data-scene-holder], [data-mobile-sidebar-state]),
+[data-scene-look][data-scene-holder] > :not([data-scene-holder], [data-mobile-sidebar-state]) {
+  transition: opacity 180ms ease-out;
+}
+[data-scene-look="away"][data-scene-fills]
+  [data-scene-holder]:not([data-scene-pane])
+  > :not([data-scene-holder], [data-mobile-sidebar-state]),
+[data-scene-look="away"][data-scene-fills][data-scene-holder] > :not([data-scene-holder], [data-mobile-sidebar-state]) {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 420ms ease-in-out var(--panels-wait),
+    visibility 0s calc(var(--panels-wait) + 420ms);
+}
+/* Their own faded copy of the painting would show through the real one as they fade, so it goes first. */
+[data-scene-look] :is([data-testid="app-sidebar-shell"] > aside, [data-testid="side-column-panel"]) {
+  transition: --scenic-panel-veil 350ms ease-in-out 200ms;
+}
+[data-scene-look="away"] :is([data-testid="app-sidebar-shell"] > aside, [data-testid="side-column-panel"]) {
+  --scenic-panel-veil: var(--color-cc-sidebar);
+  transition-delay: 0s;
+}
+/* The top bar lets the page behind it through; the scenery must not pass there. */
+[data-scene-look] [data-scene-cover] {
+  background-color: var(--color-cc-bg);
+}
+
+/* The scene lies beneath all of it from the first step until it is back. */
 [data-testid="scenic-backdrop"][data-scene-full] {
   z-index: -1;
   visibility: visible;
-}
-[data-testid="scenic-backdrop"][data-scene-full="moving"] {
-  --beside: calc(var(--scene-feather) * var(--scene-beside));
-  mask-image:
-    linear-gradient(to right, transparent, #000 var(--beside), #000 calc(100% - var(--beside)), transparent),
-    linear-gradient(to bottom, transparent, #000 var(--scene-feather));
-  mask-composite: intersect;
-}
-/* The still painting around it. The panels are not quite opaque, so it comes and goes gently, and it is
-   gone from under them before the painting is back in its pane. */
-[data-testid="scenic-surroundings"] {
-  animation: scene-surroundings-in 150ms;
-}
-[data-scene-look="back"] [data-testid="scenic-surroundings"] {
-  opacity: 0;
-  transition: opacity 350ms ease 220ms;
-}
-@keyframes scene-surroundings-in {
-  from {
-    opacity: 0;
-  }
 }
 
 /* Nothing is read over the scene now, so nothing softens it. On the way back that returns gently too. */

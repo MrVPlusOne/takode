@@ -15,6 +15,7 @@ const { PI, cos, sin } = Math;
 export const STARFALL: SceneRecipe = {
   // The observatory stands on the right, clear of the conversation.
   overPainting: "right center",
+  fit: { wide: 1440 / 1152, tall: 896 / 1728, at: [1, 0.5] },
   sharpness: 1,
   maxPixels: 1_600_000,
   fps: 15,
@@ -37,7 +38,8 @@ export const STARFALL: SceneRecipe = {
       ...scene,
       resize(width, height, scale) {
         scene.resize(width, height, scale);
-        snow.resize(width, height);
+        const { left, top } = canvas.getBoundingClientRect();
+        snow.resize(width, height, left, top);
       },
     };
   },

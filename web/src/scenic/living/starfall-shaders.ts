@@ -222,7 +222,8 @@ void main() {
 export const SNOW_VERTEX = `
 in vec2 aCorner;
 uniform vec2 uPane;
-uniform vec2 uBox;        // the space the snow fills, a little larger than the largest pane
+uniform vec2 uBox;        // the space the snow fills, a little larger than the window
+uniform vec2 uAt;         // where the pane's corner is in the window
 uniform float uTime;
 uniform float uDrift;     // how far the wind has carried things, in pane pixels
 uniform float uMany;      // how many of the flakes are out, 0 to 1
@@ -241,8 +242,8 @@ void main() {
   float swing = uTime * (0.5 + 0.7 * b.y) + b.z * 6.283;
   vec2 p = vec2(a.y * uBox.x - uDrift * (0.3 + 1.15 * z), a.z * uBox.y + fall * uTime);
   p.x += (6.0 + 16.0 * z) * sin(swing) + 5.0 * z * sin(swing * 2.3 + 1.0);
-  // Held to the right and the bottom, as the painting is, so it stays put while the pane grows.
-  p = mod(p, uBox) + 60.0 - uBox + uPane;
+  // It falls in the window rather than in the pane, so it goes its way while the pane grows.
+  p = mod(p, uBox) - 60.0 - uAt;
   float size = (0.55 + 3.9 * pow(z / 1.15, 2.4) * (0.7 + 0.6 * b.w)) * uGrow;
   float r = max(size, 0.8);
   float turn = swing * 1.3 + a.w * 6.283;

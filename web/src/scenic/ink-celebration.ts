@@ -6,7 +6,7 @@
  * writing. Gone within about four and a half seconds; nothing keeps running.
  */
 import { SEAL_GLYPHS } from "./ink-seal-glyphs.js";
-import { INK_PLACES, type InkShape, inkMaps, shapeFor, viewOf } from "./living/ink-places.js";
+import { INK_PLACES, type InkShape, inkMaps, inkShape, viewOf } from "./living/ink-places.js";
 
 /** Plays the celebration for the completion card holding `anchor` (its label). */
 export function playInkCelebration(anchor: Element | null, dark: boolean): void {
@@ -188,7 +188,7 @@ interface Painting {
 /** Reads what stands where in the living painting on `canvas` from its maps. */
 async function readPainting(canvas: HTMLCanvasElement, dark: boolean): Promise<Painting | null> {
   const pane = rectOf(canvas);
-  const shape = shapeFor(pane.width, pane.height);
+  const shape = inkShape();
   try {
     const standing = await silhouette(shape, dark);
     const view = viewOf(INK_PLACES[shape], standing.width / standing.height, pane.width, pane.height);

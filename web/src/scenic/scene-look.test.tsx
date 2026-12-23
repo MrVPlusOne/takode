@@ -18,6 +18,7 @@ import {
   setLookingAtScene,
 } from "./scene-look.js";
 import { SceneLook, SceneLookPicture } from "./SceneLook.js";
+import { glide } from "./ScenicBackdrop.js";
 
 let sceneGone: () => void = () => {};
 let touch = false;
@@ -94,7 +95,7 @@ describe("opening and closing the look", () => {
     const words = screen.getByText("Click or press any key to go back");
     const shows = () => words.classList.contains("opacity-100");
     expect(shows()).toBe(false);
-    wait(600);
+    wait(1000);
     expect(shows()).toBe(false);
     wait(400);
     expect(shows()).toBe(true);
@@ -247,5 +248,46 @@ describe("how alive the scene is", () => {
     expect(ease.update(5)).toBe(0);
     setLookingAtScene(true);
     expect(ease.update(60)).toBe(1);
+  });
+});
+
+describe("the scenery's way from its pane to the window", () => {
+  // A pane beside an open side column, narrower than the painting, in a window wider than it.
+  const pane = { left: 234, top: 37, width: 810, height: 863 };
+  const window_ = { left: 0, top: 0, width: 1440, height: 900 };
+  const painting = { aspect: 1.25, at: [1, 0.5] as const };
+  /** Where the painting itself lies when it covers `box`. */
+  const lies = (box: typeof pane) => {
+    const width = Math.max(box.width, box.height * painting.aspect);
+    return { left: box.left + (box.width - width) * painting.at[0], width };
+  };
+
+  it("moves everything in the painting steadily one way", () => {
+    // It used to drift right and then back left: the trees at the left peeked out and left again.
+    const steps = glide(pane, window_, painting);
+    expect(steps[0]).toEqual(pane);
+    expect(steps.at(-1)).toEqual(window_);
+    for (const part of [0.05, 0.5, 0.85]) {
+      const places: number[] = [];
+      for (let at = 0; at <= 1.0001; at += 0.05) {
+        const step = Math.min(steps.length - 2, Math.floor(at * (steps.length - 1)));
+        const share = at * (steps.length - 1) - step;
+        const [a, b] = [steps[step]!, steps[step + 1]!];
+        const mix = (side: keyof typeof pane) => a[side] + (b[side] - a[side]) * share;
+        const { left, width } = lies({
+          left: mix("left"),
+          top: mix("top"),
+          width: mix("width"),
+          height: mix("height"),
+        });
+        places.push(left + part * width);
+      }
+      const moves = places.slice(1).map((place, index) => place - places[index]!);
+      for (const move of moves) expect(move).toBeCloseTo(moves[0]!, 3);
+    }
+  });
+
+  it("goes straight where the painting loses the same sides in both", () => {
+    expect(glide({ ...pane, width: 1170 }, window_, painting)).toHaveLength(2);
   });
 });

@@ -74,6 +74,15 @@ export function applyScenicClass(background: ScenicBackground): void {
   root.classList.toggle("scenic", background !== "off");
 }
 
+/**
+ * Whether scenes show their tall painting, composed for phones and narrow windows, or the wide one. The
+ * window decides, not the pane: the scenery can then grow from any pane over the whole window as one
+ * picture, and resizing the panels never swaps it.
+ */
+export function windowIsTall(): boolean {
+  return window.innerHeight > window.innerWidth * 1.15;
+}
+
 /** Whether effects may move: never with reduced motion. */
 export function scenicMotionAllowed(): boolean {
   return !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;

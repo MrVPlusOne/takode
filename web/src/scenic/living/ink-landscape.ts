@@ -19,7 +19,7 @@ import {
   type Place,
   along,
   inkMaps,
-  shapeFor,
+  inkShape,
   viewOf,
   type View,
 } from "./ink-places.js";
@@ -33,9 +33,8 @@ export const INK_LANDSCAPE: SceneRecipe = {
   celebration: 5,
   async create(canvas, { dark, seed }) {
     const gl = openGl(canvas);
-    const pane = canvas.getBoundingClientRect();
     const [art, crane, boat, climber] = await Promise.all([
-      loadArt(shapeFor(pane.width, pane.height), dark),
+      loadArt(inkShape(), dark),
       CRANE_PARTS(),
       BOAT_PARTS(),
       loadImage("/scenic/ink-climber.v1.webp"),
@@ -486,7 +485,7 @@ class InkLandscape implements LivingScene {
     this.wanted = shape;
   }
 
-  /** A pane that turned tall or wide keeps its painting until the one composed for it is there. */
+  /** A window that turned tall or wide keeps its painting until the one composed for it is there. */
   private fit(shape: InkShape) {
     if (shape === this.wanted) return;
     this.wanted = shape;
@@ -503,7 +502,7 @@ class InkLandscape implements LivingScene {
 
   resize(width: number, height: number) {
     this.pane = { width, height };
-    this.fit(shapeFor(width, height));
+    this.fit(inkShape());
     this.kit.dropTarget(this.small);
     // Mist is soft: a small picture of it is enough at any sharpness.
     const scale = Math.min(0.5, 640 / Math.max(width, height));

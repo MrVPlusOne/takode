@@ -112,6 +112,17 @@ describe("Snowfall", () => {
     expect(right / snow.flakes.length).toBeGreaterThan(0.4);
   });
 
+  it("keeps the flakes where they are in the window when the pane grows to the left and up", () => {
+    // Opening the scenery used to carry the whole snowfall along with the pane's corner, as one sheet.
+    const snow = new Snowfall(LOOK, 7);
+    snow.resize(700, 500, 230, 40);
+    const before = snow.flakes.map(({ x, y }) => ({ x: x + 230, y: y + 40 }));
+    snow.resize(930, 540, 0, 0);
+    expect(snow.flakes.slice(0, before.length).map(({ x, y }) => ({ x, y }))).toEqual(before);
+    expect(snow.flakes.slice(before.length).every(({ x, y }) => x < 230 || y < 40)).toBe(true);
+    expect(snow.flakes.length).toBeGreaterThan(before.length);
+  });
+
   it("fades flakes before they pass behind a card, and back in below it", () => {
     // The fastest once fell to a card's edge quicker than they faded, and were cut off half visible.
     const snow = snowIn(700, 500);

@@ -145,11 +145,20 @@ describe("ScenicBackdrop", () => {
     expect(screen.getByTestId("scenic-painting").style.backgroundImage).toContain("/scenic/starfall-night.v2.webp");
   });
 
-  it("uses the tall painting on a pane taller than it is wide, as on a phone", () => {
-    paneSize = { width: 400, height: 800 };
+  it("uses the tall painting in a tall window such as a phone's, whatever shape the pane has", () => {
+    // Were it the pane's shape, a narrow pane in a wide window would swap paintings as the scenery opens.
     useStore.setState({ scenicBackground: "pond" });
+    paneSize = { width: 400, height: 800 };
+    render(<ScenicBackdrop />);
+    expect(screen.getByTestId("scenic-painting").style.backgroundImage).toContain("/scenic/pond-day.v1.webp");
+    cleanup();
+
+    vi.stubGlobal("innerWidth", 400);
+    vi.stubGlobal("innerHeight", 850);
+    paneSize = { width: 400, height: 420 };
     render(<ScenicBackdrop />);
     expect(screen.getByTestId("scenic-painting").style.backgroundImage).toContain("/scenic/pond-day-portrait.v1.webp");
+    vi.unstubAllGlobals();
   });
 
   it("brings a living painting back after a failure that may pass", () => {

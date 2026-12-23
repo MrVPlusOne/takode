@@ -1253,7 +1253,7 @@ export default function App() {
         {/* Keeps iOS from leaving a stale blur over the top bar; see .top-edge-anchor.
             Placed before the top bar so its badges still paint above the strip. */}
         {!isDesktopShell && <div aria-hidden="true" data-testid="top-edge-anchor" className="top-edge-anchor" />}
-        <div className="flex shrink-0">
+        <div className="flex shrink-0" data-scene-cover="">
           {sidebarFolded && <SidebarFoldStrip dropDown={sidebarDropDown} style={sidebarSplit.style} />}
           <div className="min-w-0 flex-1">
             <TopBar

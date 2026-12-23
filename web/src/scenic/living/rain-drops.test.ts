@@ -43,7 +43,18 @@ describe("RainDrops", () => {
     const rain = new RainDrops(7);
     rain.resize(1000, 800);
     const { x, y } = rain.beads[0]!;
-    rain.resize(500, 400);
-    expect(rain.beads[0]).toMatchObject({ x: x / 2, y: y / 2 });
+    const count = rain.beads.length;
+    // The pane grows to the whole window, 300 further left and 40 further up. The drops used to spread
+    // out with it, as if the glass stretched.
+    rain.resize(1300, 840, -300, -40);
+    expect(rain.beads[0]).toMatchObject({ x: x + 300, y: y + 40 });
+    // The new room is as wet as the rest.
+    const inNewRoom = rain.beads.filter((bead) => bead.x < 300 || bead.y < 40);
+    expect(rain.beads.length - inNewRoom.length).toBe(count);
+    expect(inNewRoom.length / count).toBeCloseTo((1300 * 840) / (1000 * 800) - 1, 1);
+
+    rain.resize(1000, 800);
+    expect(rain.beads[0]).toMatchObject({ x, y });
+    expect(rain.beads).toHaveLength(count);
   });
 });

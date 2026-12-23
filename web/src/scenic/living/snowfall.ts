@@ -54,6 +54,7 @@ export class Snowfall {
   private readonly shapes: HTMLCanvasElement[];
   private width = 0;
   private height = 0;
+  private at = { left: 0, top: 0 };
 
   constructor(
     private readonly look: SnowLook,
@@ -63,17 +64,29 @@ export class Snowfall {
     this.shapes = drawShapes(this.random, look.rim);
   }
 
-  /** Fits the snow to the pane. Flakes in view stay where they are; new room gets flakes of its own. */
-  resize(width: number, height: number) {
+  /**
+   * Fits the snow to the pane, whose corner is at `left`, `top` in the window. Flakes in view stay where
+   * they are in the window, also while the pane moves; new room gets flakes of its own.
+   */
+  resize(width: number, height: number, left = 0, top = 0) {
     const first = this.width === 0;
-    const kept = { width: min(width, this.width), height: min(height, this.height) };
-    const inKept = (flake: Flake) => flake.x < kept.width + MARGIN && flake.y < kept.height + MARGIN;
+    const [dx, dy] = [this.at.left - left, this.at.top - top];
+    const from = { x: max(0, dx), y: max(0, dy) };
+    const to = { x: min(width, dx + this.width), y: min(height, dy + this.height) };
+    const kept = { width: max(0, to.x - from.x), height: max(0, to.y - from.y) };
+    const inKept = ({ x, y }: Flake) =>
+      x > from.x - MARGIN && x < to.x + MARGIN && y > from.y - MARGIN && y < to.y + MARGIN;
     const room = (size: { width: number; height: number }) => (size.width + 2 * MARGIN) * (size.height + 2 * MARGIN);
+    this.at = { left, top };
     this.width = width;
     this.height = height;
     if (first) {
       while (this.flakes.length < this.wanted()) this.add(1);
       return;
+    }
+    for (const flake of this.flakes) {
+      flake.x += dx;
+      flake.y += dy;
     }
     keep(this.flakes, inKept);
     // As dense as the rest: `step` then slowly brings the number to what the new size should have.

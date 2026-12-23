@@ -1,4 +1,5 @@
 /** Where things are in the ink paintings, how each fits a pane, and which ways its cranes fly. Pure numbers. */
+import { windowIsTall } from "../scenic-styles.js";
 
 export type Place = readonly [number, number];
 
@@ -187,9 +188,9 @@ export const INK_PLACES: Record<"wide" | "tall", InkPlaces> = {
 
 export type InkShape = keyof typeof INK_PLACES;
 
-/** The tall scroll is composed for panes taller than wide, the wide painting for all others. */
-export function shapeFor(width: number, height: number): InkShape {
-  return height > width * 1.15 ? "tall" : "wide";
+/** The painting for a window of this shape. */
+export function inkShape(): InkShape {
+  return windowIsTall() ? "tall" : "wide";
 }
 
 /** The sheet of maps made from a painting, two tiles one above the other; see `ink-landscape`. */

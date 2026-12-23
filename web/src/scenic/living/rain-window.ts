@@ -170,6 +170,8 @@ export const RAIN_WINDOW: SceneRecipe = {
   // Drops are small and crisp, so they get more pixels than the soft scenes.
   sharpness: 1.5,
   fps: 24,
+  // One street for panes of any shape, placed as `drawStreet` crops it.
+  fit: { wide: 1536 / 1024, tall: 1536 / 1024, at: [0.2, 0.35] },
   celebration: CELEBRATION,
   async create(canvas, { dark, seed }) {
     const gl = openGl(canvas);
@@ -226,7 +228,8 @@ class RainWindow implements LivingScene {
     this.water = sized(scale);
     this.wiped = sized(0.5);
     this.pane = { width, height };
-    this.rain.resize(width, height);
+    const { left, top } = (this.gl.canvas as HTMLCanvasElement).getBoundingClientRect();
+    this.rain.resize(width, height, left, top);
   }
 
   draw({ time, dt, busy, celebrating }: SceneFrame) {

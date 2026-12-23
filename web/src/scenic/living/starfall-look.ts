@@ -7,6 +7,7 @@
  * and then a car takes the winding road, birds rise or a bough drops its snow. At night an aurora
  * hangs behind the peaks.
  */
+import { windowIsTall } from "../scenic-styles.js";
 import { GlKit, loadImage, openGl, type Program, SPRITE_STRIDE, seededRandom } from "./gl-kit.js";
 import type { LivingScene, SceneFrame, SceneRecipe } from "./living-scene.js";
 import { drawShapes } from "./snowfall.js";
@@ -26,9 +27,7 @@ export const STARFALL_LOOK: SceneRecipe = {
   fps: 60,
   celebration: 5,
   async create(canvas, { dark, seed }) {
-    // The tall painting is composed for panes taller than wide, as for the still painting.
-    const pane = canvas.getBoundingClientRect();
-    const name = `${dark ? "night" : "day"}${pane.height > pane.width * 1.15 ? "-portrait" : ""}` as const;
+    const name = `${dark ? "night" : "day"}${windowIsTall() ? "-portrait" : ""}` as const;
     const [painting, maps, lean, sky, dome, domeLight] = await Promise.all(
       [".v1", "-maps.v1", "-lean.v1", "-sky.v2", "-dome.v2", "-dome-light.v2"].map((sheet) =>
         loadImage(`/scenic/starfall-look-${name}${sheet}.webp`),
@@ -170,6 +169,8 @@ class StarfallLook implements LivingScene {
     snow.vec4("uView", view);
     snow.vec2("uPane", pane.width, pane.height);
     snow.vec2("uBox", window_.width + 120, window_.height + 120);
+    const at = (gl.canvas as HTMLCanvasElement).getBoundingClientRect();
+    snow.vec2("uAt", at.left, at.top);
     snow.float("uTime", t);
     snow.float("uDrift", weather.drift);
     // As much as the everyday scene has, and more as you look.

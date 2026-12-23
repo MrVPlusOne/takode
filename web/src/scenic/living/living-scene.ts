@@ -48,6 +48,11 @@ export interface SceneRecipe {
    * the pane, as a CSS `background-position`. Other scenes fill the pane themselves.
    */
   overPainting?: string;
+  /**
+   * How its paintings cover the pane: width over height of the wide and the tall one, and where they
+   * lie in it, from 0 (left, top) to 1. Left out by a scene that fits its painting in another way.
+   */
+  fit?: { wide: number; tall: number; at: readonly [x: number, y: number] };
   /** Most canvas pixels per CSS pixel, and in all. */
   sharpness: number;
   maxPixels?: number;

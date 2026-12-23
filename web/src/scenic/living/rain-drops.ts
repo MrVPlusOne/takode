@@ -39,17 +39,22 @@ export class RainDrops {
   private readonly random: () => number;
   private width = 1;
   private height = 1;
+  private at = { left: 0, top: 0 };
   private untilRun = 1;
 
   constructor(seed: number) {
     this.random = seededRandom(seed);
   }
 
-  /** Fits the water to the pane; the first call covers the glass, as if it had rained a while. */
-  resize(width: number, height: number) {
+  /**
+   * Fits the water to the pane, whose corner is at `left`, `top` in the window; the first call covers the
+   * glass, as if it had rained a while. Drops stay where they are on the glass while the pane moves and
+   * grows around them, and new room gets drops of its own.
+   */
+  resize(width: number, height: number, left = 0, top = 0) {
     const first = this.beads.length === 0;
-    const sx = width / this.width;
-    const sy = height / this.height;
+    const old = { left: this.at.left - left, top: this.at.top - top, width: this.width, height: this.height };
+    this.at = { left, top };
     this.width = width;
     this.height = height;
     if (first) {
@@ -57,10 +62,25 @@ export class RainDrops {
       while (this.runners.length < this.count(DROPS)) this.runners.push(this.runner(true));
       return;
     }
-    for (const drop of [...this.beads, ...this.runners]) {
-      drop.x *= sx;
-      drop.y *= sy;
-    }
+    const inside = ({ x, y }: Drop) => x >= 0 && x <= width && y >= 0 && y <= height;
+    const wasSeen = ({ x, y }: Drop) =>
+      x >= old.left && x <= old.left + old.width && y >= old.top && y <= old.top + old.height;
+    const fit = <T extends Drop>(drops: T[], perMillion: number, make: () => T) => {
+      const seen = drops.length / Math.max(1, old.width * old.height);
+      for (const drop of drops) {
+        drop.x += old.left;
+        drop.y += old.top;
+      }
+      drops.splice(0, drops.length, ...drops.filter(inside));
+      // As many a square pixel as before, all of them in the new room.
+      const wanted = Math.min(this.count(perMillion), Math.round(seen * width * height));
+      for (let tries = 4 * wanted; drops.length < wanted && tries > 0; tries--) {
+        const drop = make();
+        if (!wasSeen(drop)) drops.push(drop);
+      }
+    };
+    fit(this.beads, BEADS, () => this.bead(true));
+    fit(this.runners, DROPS, () => this.runner(true));
   }
 
   /** Advances by `dt` seconds. While `busy`, no new drop starts to slide. */

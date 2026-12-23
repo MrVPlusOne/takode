@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { wingbeat } from "./ink-cranes.js";
-import { INK_PLACES, routeAt, shapeFor, viewOf } from "./ink-places.js";
+import { INK_PLACES, inkShape, routeAt, viewOf } from "./ink-places.js";
 
 describe("viewOf", () => {
   const aspect = 16 / 9;
@@ -29,8 +29,11 @@ describe("viewOf", () => {
   });
 
   it("takes the tall painting for phones and the wide one for all else", () => {
-    expect(shapeFor(430, 932)).toBe("tall");
-    expect(shapeFor(900, 900)).toBe("wide");
+    vi.stubGlobal("window", { innerWidth: 430, innerHeight: 932 });
+    expect(inkShape()).toBe("tall");
+    vi.stubGlobal("window", { innerWidth: 900, innerHeight: 900 });
+    expect(inkShape()).toBe("wide");
+    vi.unstubAllGlobals();
   });
 });
 

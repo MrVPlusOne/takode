@@ -11,6 +11,7 @@ const CELEBRATION = 4;
 
 export const JADE_POND: SceneRecipe = {
   overPainting: "center",
+  fit: { wide: 1536 / 1152, tall: 896 / 1728, at: [0.5, 0.5] },
   sharpness: 1,
   maxPixels: 1_600_000,
   fps: 20,

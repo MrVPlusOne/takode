@@ -11,10 +11,10 @@ import { lookingAtScene, setLookingAtScene, useLookingAtScene, useSceneOnScreen 
 import { useScenicStyle } from "./scenic-styles.js";
 import "./scene-look.css";
 
-/** Takode's parts take this long to come back; `scene-look.css` has the same. */
-const RETURN_MS = 800;
+/** Takode takes this long to come back; `scene-look.css` and `ScenicBackdrop.tsx` have its steps. */
+const RETURN_MS = 1000;
 /** The way back is written at the bottom once Takode is out of sight, for this long. */
-const HINT_AFTER_MS = 900;
+const HINT_AFTER_MS = 1200;
 const HINT_MS = 3_500;
 
 /** How often the way in introduces itself on a device that has never used it, and for how long. */
