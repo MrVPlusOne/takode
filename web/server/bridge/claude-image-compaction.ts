@@ -16,14 +16,27 @@ import { sessionTag } from "../session-tag.js";
  * compaction stays rare. Token-based auto-compaction never gets there first:
  * 11 MB of renders were only ~70K tokens.
  */
-export const CLAUDE_CONTEXT_IMAGE_BUDGET_CHARS = 5 * 1024 * 1024;
+const IMAGE_BUDGET_CHARS = 5 * 1024 * 1024;
+
+/**
+ * The budget on a coordinator that is not a Mac, taken to be a server with a
+ * fast uplink: sessions on the DevBox sent 15-30 MB of images per request for
+ * weeks without one 408, and at 5 MB their leaders compacted after hours, at
+ * under half of their token window.
+ */
+const SERVER_IMAGE_BUDGET_CHARS = 10 * 1024 * 1024;
+
+/** The image budget on a session's machine; without `hostId` it is this one. */
+export function contextImageBudgetChars(hostId?: string, platform: NodeJS.Platform = process.platform): number {
+  return !hostId && platform !== "darwin" ? SERVER_IMAGE_BUDGET_CHARS : IMAGE_BUDGET_CHARS;
+}
 
 const COMPACT_COMMAND = "/compact";
 
 export interface ClaudeImageCompactionSession {
   id: string;
   cliResuming?: boolean;
-  state: Pick<SessionState, "claude_context_image_chars">;
+  state: Pick<SessionState, "claude_context_image_chars" | "host_id">;
 }
 
 /** Sessions whose `/compact`, sent ahead of a turn's message, has not answered yet. */
@@ -48,7 +61,7 @@ export function trackClaudeContextImages(session: ClaudeImageCompactionSession, 
 
 /**
  * Before a new turn's message goes to Claude, compact the session first when
- * its images passed the budget: `/compact` sent just ahead of the message runs
+ * its images passed its machine's budget: `/compact` sent just ahead of the message runs
  * before it, so the turn's own requests carry no old images. Returns whether
  * it was sent. Only for a message that starts a turn: mid-turn input joins a
  * request already under way.
@@ -58,7 +71,7 @@ export function compactBeforeTurnIfImageHeavy(
   adapter: { sendBrowserMessage(msg: BrowserOutgoingMessage): boolean },
 ): boolean {
   const chars = session.state.claude_context_image_chars ?? 0;
-  if (chars < CLAUDE_CONTEXT_IMAGE_BUDGET_CHARS || compactionsInFlight.has(session)) return false;
+  if (chars < contextImageBudgetChars(session.state.host_id) || compactionsInFlight.has(session)) return false;
   if (!adapter.sendBrowserMessage({ type: "user_message", content: COMPACT_COMMAND })) return false;
   compactionsInFlight.add(session);
   console.log(

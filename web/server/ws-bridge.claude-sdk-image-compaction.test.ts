@@ -7,7 +7,7 @@ vi.mock("node:child_process", () => ({ execSync: mockExecSync, exec: mockExec })
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CLAUDE_CONTEXT_IMAGE_BUDGET_CHARS } from "./bridge/claude-image-compaction.js";
+import { contextImageBudgetChars } from "./bridge/claude-image-compaction.js";
 import { buildPersistedSessionPayload } from "./bridge/session-registry-controller.js";
 import { createClaudeSdkTestBackend } from "./claude-sdk-test-helpers.js";
 import { SessionStore } from "./session-store.js";
@@ -64,6 +64,8 @@ const COMPACT_BOUNDARY = JSON.stringify({
   uuid: "boundary-1",
 });
 
+const BUDGET = contextImageBudgetChars();
+
 let bridge: WsBridge;
 let tempDir: string;
 
@@ -96,7 +98,7 @@ function turnReadingImages(backend: ReturnType<typeof startSession>["backend"], 
 describe("Claude SDK image compaction", () => {
   it("compacts before the next turn once the context's images pass the budget", () => {
     const { session, backend } = startSession();
-    const half = CLAUDE_CONTEXT_IMAGE_BUDGET_CHARS / 2;
+    const half = BUDGET / 2;
 
     // Under the budget nothing happens.
     turnReadingImages(backend, [half], "1");
@@ -126,10 +128,18 @@ describe("Claude SDK image compaction", () => {
     expect(backend.promptTexts()).toEqual([expect.stringContaining("turn 4")]);
   });
 
+  it("gives sessions on a server coordinator more room than ones on a Mac or another machine", () => {
+    // The 5 MB budget was measured on a laptop's uplink; a coordinator in a data center uploads far more in time.
+    const mb = 1024 * 1024;
+    expect(contextImageBudgetChars(undefined, "linux")).toBe(10 * mb);
+    expect(contextImageBudgetChars(undefined, "darwin")).toBe(5 * mb);
+    expect(contextImageBudgetChars("laptop", "linux")).toBe(5 * mb);
+  });
+
   it("does not compact for input that joins a running turn", () => {
     const { backend } = startSession();
     bridge.injectUserMessage("s1", "turn 1");
-    backend.message(imageToolResult("big", CLAUDE_CONTEXT_IMAGE_BUDGET_CHARS));
+    backend.message(imageToolResult("big", BUDGET));
     backend.clearSent();
 
     bridge.injectUserMessage("s1", "also look at this");
@@ -141,7 +151,7 @@ describe("Claude SDK image compaction", () => {
     // A sub-agent's images stay in the sub-agent's context; only its final text comes back.
     const { session, backend } = startSession();
     bridge.injectUserMessage("s1", "turn 1");
-    backend.message(imageToolResult("sub", CLAUDE_CONTEXT_IMAGE_BUDGET_CHARS, "toolu_agent"));
+    backend.message(imageToolResult("sub", BUDGET, "toolu_agent"));
     backend.message(result("result-1", "done"));
 
     expect(session.state.claude_context_image_chars ?? 0).toBe(0);
