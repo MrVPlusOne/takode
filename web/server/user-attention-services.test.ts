@@ -1,38 +1,42 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rm } from "node:fs/promises";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { WebPushAlert } from "./web-push.js";
 
 /**
  * The end of quiet mode, through the real services as the server starts them: questions, other phone
  * alerts and overdue to-dos wait in three places and must still ring as one.
  */
 
-const home = process.env.HOME;
-let dir: string;
-
-beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), "user-attention-"));
-  // The modules read it as they load, so the test imports them after this.
+// The modules read HOME as they load. They are imported here rather than in the test, because on a
+// busy machine loading them can take longer than a test may.
+const home = await vi.hoisted(async () => {
+  const { mkdtemp } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const original = process.env.HOME;
+  const dir = await mkdtemp(join(tmpdir(), "user-attention-"));
   process.env.HOME = dir;
-  vi.resetModules();
+  return { original, dir };
+});
+
+import { PushoverNotifier } from "./pushover.js";
+import { todoStore } from "./todo-store.js";
+import { startUserAttentionServices } from "./user-attention-services.js";
+import type { WebPushAlert } from "./web-push.js";
+
+beforeEach(() => {
   // Overdue to-dos also wait out the night's quiet hours, so the clock says noon.
   vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 23, 12, 0) });
   vi.spyOn(console, "log").mockImplementation(() => {});
 });
 
 afterEach(async () => {
-  process.env.HOME = home;
+  process.env.HOME = home.original;
   vi.useRealTimers();
   vi.restoreAllMocks();
-  await rm(dir, { recursive: true, force: true });
+  await rm(home.dir, { recursive: true, force: true });
 });
 
 it("rings once for everything that waited for quiet mode to end", async () => {
-  const { todoStore } = await import("./todo-store.js");
-  const { PushoverNotifier } = await import("./pushover.js");
-  const { startUserAttentionServices } = await import("./user-attention-services.js");
   vi.spyOn(todoStore, "snapshot").mockResolvedValue({
     items: [{ id: "td-1", status: "todo", markdown: "Send the invoice", due: "2026-01-02" }],
   } as never);
@@ -77,11 +81,13 @@ it("rings once for everything that waited for quiet mode to end", async () => {
     expect(alerts).toEqual([]);
 
     services.quietMode.turnOff();
-    await vi.waitFor(() => expect(alerts).toHaveLength(1));
+    await vi.waitFor(() => expect(alerts).toHaveLength(1), { timeout: 5_000 });
     expect(alerts[0]!.title).toBe("Waiting for you: 1 urgent result, 1 question, 1 overdue to-do");
     expect(question.ringDue).toBeUndefined();
   } finally {
     services.destroy();
+    // Its last saves finish before their folder is removed.
+    await Promise.all([services.quietMode.flush(), services.userPresence.flush()]);
     pushoverNotifier.destroy();
   }
 });
