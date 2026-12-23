@@ -58,7 +58,7 @@ takode council add <council> --member codex --message "Look at the server side; 
 The message with the merged answer also has how the other finals ended (what changed, what they still disagree on), and names a member whose part it could not show, for you to read. Before the user sees the answer:
 - Check it against the user's request and what you know from the conversation.
 - See that no disagreement was dropped or softened. Read a final (`takode council answer <council> --member codex`) only where the merge looks thin, one-sided or wrong.
-- When the user wanted a wide spread of ideas, read all the finals and bring back good ideas the merge left out. In a comparison on three past questions, members together raised about twice as many useful ideas as one of them, but merged answers kept about as many as a single careful answer.
+- The merged answer may end with a few good ideas it left out: keep that list, a line each, and drop what isn't worth the user's second look. When the user wanted a wide spread of ideas, read all the finals too: in a comparison on three past questions, members together raised about twice as many useful ideas as one of them, but merged answers kept about as many as a single careful answer.
 - Check the claims marked unverified that the recommendation rests on, yourself or through a worker.
 - If a member is missing, make sure the answer says so near the top.
 
