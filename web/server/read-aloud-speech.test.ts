@@ -11,6 +11,12 @@ function pcmSeconds(seconds: number): Uint8Array {
   return new Uint8Array(SECOND_OF_PCM.length * seconds);
 }
 
+/** `voice` seconds of sound, then `silence` seconds of near silence, as a voice really leaves it. */
+function spokenPcm(voice: number, silence: number): Uint8Array {
+  const samples = new Int16Array((voice + silence) * 24_000).fill(9_000, 0, voice * 24_000).fill(40, voice * 24_000);
+  return new Uint8Array(samples.buffer);
+}
+
 /** Speech requests the test answers by hand, in any order. */
 function manualSpeech() {
   const calls: Array<{
@@ -109,6 +115,25 @@ describe("SpeechJob", () => {
     expect(audio.length).toBeGreaterThan(16_000);
     expect(audio.length).toBeLessThan(20_000);
     expect(job.pieces).toBe(2);
+  });
+
+  it("leaves the asked-for pause between two pieces, counting the silence the voice left itself", async () => {
+    // Gemini ends a piece on its last word, so the next one started on top of it.
+    const { calls, fetchPcm } = manualSpeech();
+    const seconds: number[] = [];
+    const job = new SpeechJob(fetchPcm, {
+      latency: GEMINI,
+      initialRequests: 1,
+      onSegment: (segment) => seconds.push(segment.seconds),
+    });
+    job.add("Ends on its last word.", 1);
+    job.add("Ends with a pause of its own.", 1);
+    job.add("Cut inside a sentence.", 0);
+    calls[0].resolve(spokenPcm(2, 0));
+    calls[1].resolve(spokenPcm(2, 0.4));
+    calls[2].resolve(spokenPcm(2, 0));
+    await job.finish();
+    expect(seconds).toEqual([3, 3, 2]);
   });
 
   it("retries a piece whose requests both failed, then gives up with the error", async () => {

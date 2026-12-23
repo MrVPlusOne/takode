@@ -27,6 +27,8 @@ const SPEECH_DELIVERY_MARGIN_MS = 2_000;
  * letters (Gemini's Leda, December 2026: 17 English characters a second, 5 Chinese).
  */
 const CJK_CHARACTER_WEIGHT = 3;
+/** Sound quieter than this (of 32,768) is a pause: a piece's own silence at its end counts towards its pause. */
+const PAUSE_MAX_AMPLITUDE = 330;
 const CJK_CHARACTER = /[\u3000-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/;
 /**
  * OpenAI's own MP3 is 128 kbps, about 1 MB a minute. Speech is fetched as raw PCM and
@@ -66,6 +68,8 @@ export interface SpeechSegment {
 
 interface SpeechPiece {
   text: string;
+  /** Silence its audio ends with, at least, in seconds. */
+  pauseAfter: number;
   weight: number;
   /** Sends the piece's first request; set until then. */
   begin: (() => void) | null;
@@ -136,13 +140,17 @@ export class SpeechJob {
     );
   }
 
-  /** Start speaking one more piece of text, after the pieces added before it. */
-  add(text: string): void {
+  /**
+   * Start speaking one more piece of text, after the pieces added before it. A voice ends a piece on
+   * its last word, so `pauseAfter` gives the seconds of silence that belong between it and the next.
+   */
+  add(text: string, pauseAfter = 0): void {
     this.pieces++;
     let piece!: SpeechPiece;
     const pcm = new Promise<Uint8Array>((resolve, reject) => {
       piece = {
         text,
+        pauseAfter,
         weight: speechWeight(text),
         begin: () => {
           piece.begin = null;
@@ -263,7 +271,8 @@ export class SpeechJob {
   private async encode(piece: SpeechPiece, pcm: Uint8Array): Promise<void> {
     const encoder = new Mp3Encoder(1, SPEECH_SAMPLE_RATE, MP3_KBPS);
     const frames: Uint8Array[] = [];
-    const samples = new Int16Array(pcm.buffer, pcm.byteOffset, Math.floor(pcm.byteLength / 2));
+    const spoken = new Int16Array(pcm.buffer, pcm.byteOffset, Math.floor(pcm.byteLength / 2));
+    const samples = withPauseAfter(spoken, piece.pauseAfter);
     for (let start = 0; start < samples.length; start += MP3_ENCODE_BLOCK_SAMPLES) {
       const startedAt = performance.now();
       frames.push(encoder.encodeBuffer(samples.subarray(start, start + MP3_ENCODE_BLOCK_SAMPLES)));
@@ -279,6 +288,17 @@ export class SpeechJob {
     // Its real length (and playback's start) can move the next piece's turn.
     if (!this.controller.signal.aborted) this.requestDuePieces();
   }
+}
+
+/** The samples ending in at least `seconds` of silence, counting the silence they already end with. */
+function withPauseAfter(samples: Int16Array, seconds: number): Int16Array {
+  let end = samples.length;
+  while (end > 0 && Math.abs(samples[end - 1]!) < PAUSE_MAX_AMPLITUDE) end--;
+  const length = end + Math.round(seconds * SPEECH_SAMPLE_RATE);
+  if (length <= samples.length) return samples;
+  const padded = new Int16Array(length);
+  padded.set(samples);
+  return padded;
 }
 
 export function concatBytes(parts: Uint8Array[]): Uint8Array<ArrayBuffer> {

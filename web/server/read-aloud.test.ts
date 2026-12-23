@@ -440,6 +440,55 @@ describe("runReadAloud", () => {
     expect(result.audio!.length).toBeGreaterThan(5_000);
   });
 
+  it("asks Gemini for mainland Mandarin with Chinese pieces only", async () => {
+    // Without it each piece picked its own accent, and one reading moved between mainland and
+    // Taiwanese Mandarin. English must not get it: it then has a slight Chinese accent.
+    const languageOf = async (text: string) => {
+      let language: unknown = "not asked";
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (_url: string, init: RequestInit) => {
+          language = JSON.parse(String(init.body)).generation_config.speech_config[0].language;
+          const data = Buffer.from(new Uint8Array(24_000 * 2)).toString("base64");
+          return Response.json({ steps: [{ type: "model_output", content: [{ type: "audio", data }] }] });
+        }),
+      );
+      const settings = { ...readAloudSettingsFor("leda"), rewriteSystemPrompt: null };
+      await runReadAloud({ messageText: text, conversationContext: "" }, { ...config, geminiApiKey: "k" }, settings);
+      return language;
+    };
+    expect(await languageOf("一块石头，躺在地上。")).toBe("cmn-CN");
+    expect(await languageOf("Tony 把 eval harness 的 learning rate 调低了，今天下午 merge。")).toBe("cmn-CN");
+    expect(
+      await languageOf("The loading page is gone. 晓明 tried it on his phone and saw the same thing."),
+    ).toBeUndefined();
+    expect(await languageOf("石は地面に横たわっている。")).toBeUndefined();
+  });
+
+  it.each([
+    ["a paragraph", "\n\n", 0.9],
+    ["a line", "\n", 0.75],
+    ["a sentence", " ", 0.6],
+  ])("pauses between pieces as the voice does at the end of %s, in a rewrite and in plain text", async (_where, gap, pause) => {
+    const sentence = `${"word ".repeat(35).trim()}.`; // 175 characters: the first piece ends with it
+    const text = `${sentence}${gap}${sentence}`;
+    // One second of sound per piece, so the rest is the pause.
+    const { fetchMock } = mockOpenAI(text);
+    fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith("/chat/completions")
+        ? sseResponse(text, "stop")
+        : new Response(new Int16Array(24_000).fill(9_000).buffer),
+    );
+    for (const settings of [ENDPOINT, { ...ENDPOINT, rewriteSystemPrompt: null }]) {
+      const seconds: number[] = [];
+      await runReadAloud({ messageText: text, conversationContext: "" }, config, settings, {
+        fromPiece: 0,
+        onSegment: (segment) => seconds.push(segment.seconds),
+      });
+      expect(seconds).toEqual([1 + pause, 1]);
+    }
+  });
+
   it("picks the speech model from the voice", () => {
     expect(readAloudSettingsFor("charon")).toMatchObject({ ttsModel: "gemini-3.8-flash-tts", voice: "charon" });
     expect(readAloudSettingsFor("cedar")).toMatchObject({ ttsModel: "gpt-realtime-2.1-mini", voice: "cedar" });

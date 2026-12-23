@@ -73,6 +73,13 @@ const TTS_CHUNK_TARGET_CHARS = 600;
 const TTS_LEAD_CHUNK_TARGET_CHARS = [200, 400];
 const TTS_CHUNK_MAX_CHARS = 4096;
 /**
+ * Seconds of silence between two pieces, by where the text was cut: what Gemini's Leda leaves inside
+ * a piece at the same place (December 22, 2026, median of 25 minutes: 1.0 s between paragraphs, 0.6 s
+ * between sentences; a listener model found a full second a touch long at a joint). A piece itself
+ * ends within 0.03 s of its last word, so the next one used to start on top of it.
+ */
+const PIECE_PAUSE_SECONDS = { paragraph: 0.9, line: 0.75, sentence: 0.6, clause: 0.25, word: 0 };
+/**
  * How long a Realtime speech request usually takes (gpt-realtime-2.1-mini, October 2026: 3.5 s for
  * 350 characters, 4.7 s for 600, 7.4 s for 1,000, 25 s for 4,000), also used for gpt-4o-mini-tts.
  */
@@ -279,7 +286,9 @@ export async function runReadAloud(
   );
   const startedAt = Date.now();
   try {
-    trace.spokenText = await produceSpokenText(input, settings, config, trace, (piece) => speech.add(piece));
+    trace.spokenText = await produceSpokenText(input, settings, config, trace, (piece) =>
+      speech.add(piece.text, piece.pauseAfter),
+    );
     trace.rewriteMs = trace.rewriteOutput === null || trace.rewriteCached ? 0 : Date.now() - startedAt;
     const speechStartedAt = Date.now();
     const audio = await speech.finish();
@@ -307,10 +316,10 @@ async function produceSpokenText(
   settings: ReadAloudSettings,
   config: ReadAloudOpenAIConfig,
   trace: ReadAloudTrace,
-  onPiece: (piece: string) => void,
+  onPiece: (piece: SpeechText) => void,
 ): Promise<string> {
   const speakAll = (text: string) => {
-    for (const piece of splitTextForSpeech(text, TTS_CHUNK_TARGET_CHARS, TTS_LEAD_CHUNK_TARGET_CHARS)) onPiece(piece);
+    for (const piece of cutTextForSpeech(text, TTS_CHUNK_TARGET_CHARS, TTS_LEAD_CHUNK_TARGET_CHARS)) onPiece(piece);
     return text;
   };
   if (settings.rewriteSystemPrompt === null) return speakAll(input.messageText);
@@ -371,6 +380,12 @@ function locateMessage(
   return { historyIndex: reportIndex, threadKey: report.threadKey || MAIN_THREAD_KEY };
 }
 
+/** One piece of the text to speak, and the seconds of silence that belong between it and the next. */
+interface SpeechText {
+  text: string;
+  pauseAfter: number;
+}
+
 /**
  * Split text into speech pieces of at most `size` characters (the first ones `leadSizes`), each Chinese, Japanese or Korean
  * one counting three (never above the 4,096-character request limit). Each piece is cut at the best break before the
@@ -383,16 +398,32 @@ export function splitTextForSpeech(
   size = TTS_CHUNK_TARGET_CHARS,
   leadSizes: readonly number[] = [],
 ): string[] {
-  const pieces: string[] = [];
+  return cutTextForSpeech(text, size, leadSizes).map((piece) => piece.text);
+}
+
+/** The pieces of splitTextForSpeech, each with the pause that follows it. */
+function cutTextForSpeech(text: string, size: number, leadSizes: readonly number[]): SpeechText[] {
+  const pieces: SpeechText[] = [];
   let rest = normalizeSpeechText(text);
   const target = () => leadSizes[pieces.length] ?? size;
   while (rest.length > speechLimit(rest, target())) {
     const cut = findSpeechCut(rest, speechLimit(rest, target()));
-    pieces.push(rest.slice(0, cut).trim());
+    pieces.push({ text: rest.slice(0, cut).trim(), pauseAfter: pauseAtCut(rest, cut) });
     rest = rest.slice(cut).trim();
   }
-  if (rest) pieces.push(rest);
-  return pieces.filter(Boolean);
+  if (rest) pieces.push({ text: rest, pauseAfter: 0 });
+  return pieces.filter((piece) => piece.text);
+}
+
+/** The pause a listener expects where `text` is cut at `cut`. */
+function pauseAtCut(text: string, cut: number): number {
+  const before = text.slice(0, cut).trimEnd();
+  const space = text.slice(before.length).match(/^\s*/)![0];
+  if (space.includes("\n\n")) return PIECE_PAUSE_SECONDS.paragraph;
+  if (space.includes("\n")) return PIECE_PAUSE_SECONDS.line;
+  if (/[.!?。！？…]["'”’」』)）]*$/.test(before)) return PIECE_PAUSE_SECONDS.sentence;
+  if (/[,;:，；：、]$/.test(before)) return PIECE_PAUSE_SECONDS.clause;
+  return PIECE_PAUSE_SECONDS.word;
 }
 
 /**
@@ -532,7 +563,7 @@ class SpeechPieceStream {
   private sent = 0;
 
   constructor(
-    private readonly onPiece: (piece: string) => void,
+    private readonly onPiece: (piece: SpeechText) => void,
     private readonly size = TTS_CHUNK_TARGET_CHARS,
     private readonly leadSizes: readonly number[] = TTS_LEAD_CHUNK_TARGET_CHARS,
   ) {}
@@ -549,10 +580,10 @@ class SpeechPieceStream {
       const limit = speechLimit(normalized, this.target);
       if (normalized.length <= limit) return;
       const cut = findSpeechCut(normalized, limit);
-      const piece = normalized.slice(0, cut).trim();
-      if (piece) {
+      const text = normalized.slice(0, cut).trim();
+      if (text) {
         this.sent++;
-        this.onPiece(piece);
+        this.onPiece({ text, pauseAfter: pauseAtCut(normalized, cut) });
       }
       // Normalizing trims the end; keep it, or the next delta could join the last word.
       this.pending = normalized.slice(cut) + (this.pending.match(/\s*$/)?.[0] ?? "");
@@ -560,8 +591,7 @@ class SpeechPieceStream {
   }
 
   end(): void {
-    for (const piece of splitTextForSpeech(this.pending, this.size, this.leadSizes.slice(this.sent)))
-      this.onPiece(piece);
+    for (const piece of cutTextForSpeech(this.pending, this.size, this.leadSizes.slice(this.sent))) this.onPiece(piece);
     this.pending = "";
   }
 }
