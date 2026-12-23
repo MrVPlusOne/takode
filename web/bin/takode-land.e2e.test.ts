@@ -403,7 +403,9 @@ describe("takode land end to end", () => {
     expect(passed.code, passed.out).toBe(0);
     expect(passed.out).toContain("Running it on here, this branch's landing machine.");
     // Its commits reached that machine, in a checkout of its own and at a low priority.
-    expect(passed.out).toContain(`gating in ${join(landingHome, "tests", "origin-main-1")} at 19`);
+    // `nice -n 19` adds to this process's own priority, and how far up it goes differs by system.
+    const [, checkPriority] = passed.out.split(`gating in ${join(landingHome, "tests", "origin-main-1")} at `);
+    expect(parseInt(checkPriority!), passed.out).toBeGreaterThanOrEqual(Math.min(19, getPriority() + 19));
     expect(passed.out).toContain("PASSED: no chosen test paths on here: no new failures");
     expect((await land("submit")).out).toContain("Submitted 2 commit(s)");
     expect((await settled("far-worker")).state).toBe("landed");
