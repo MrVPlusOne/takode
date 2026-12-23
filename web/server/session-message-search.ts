@@ -194,7 +194,8 @@ function scopeCandidates(
     return cached.candidates;
   }
   const candidates = buildProjectedThreadEntries(history, projectionKey, {
-    includeMessage: (message) => isRootAgentHistoryMessage(message),
+    // The function itself, not a wrapper: the thread windows' index of this history is found by it.
+    includeMessage: isRootAgentHistoryMessage,
   })
     .map((entry) =>
       buildCandidate({ sessionId, entryMessage: entry.message, historyIndex: entry.history_index, scope }),

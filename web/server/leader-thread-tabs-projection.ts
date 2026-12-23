@@ -1,3 +1,5 @@
+import { readHistoryOnce, threadHistoryIndex } from "../shared/thread-history-index.js";
+import { userAndAnswerMessages } from "./leader-history-messages.js";
 import {
   LEADER_THREAD_TABS_DURATION_SUMMARY_OMITTED,
   LEADER_THREAD_TABS_PROJECTION,
@@ -862,7 +864,7 @@ function collectThreadChatTimes(history: ReadonlyArray<BrowserIncomingMessage>):
     const at = nonNegativeNumber(timestamp);
     if (threadKey !== "main" && at > (chatAt.get(threadKey) ?? 0)) chatAt.set(threadKey, at);
   };
-  for (const message of history) {
+  for (const message of userAndAnswerMessages(history)) {
     if (!isRootAgentHistoryMessage(message)) continue;
     if (isActualHumanUserMessage(message)) {
       record(leaderMessageThreadKey(message), message.timestamp);
@@ -950,6 +952,14 @@ export function buildLeaderThreadTabsProjectionValue(
   session: Session,
   options: CurrentQuestStateOptions = {},
 ): LeaderThreadTabsProjectionValue {
+  return readHistoryOnce(() => {
+    // Every change of the leader builds its list again; the index keeps that to the messages it needs.
+    threadHistoryIndex(session.messageHistory, isRootAgentHistoryMessage);
+    return buildValue(session, options);
+  });
+}
+
+function buildValue(session: Session, options: CurrentQuestStateOptions): LeaderThreadTabsProjectionValue {
   const activeBoard = sortedBoardRows(session.board.values());
   const completedBoard = sortedBoardRows(session.completedBoard.values(), true);
   const existingState = normalizeLeaderOpenThreadTabsState(session.state.leaderOpenThreadTabs);

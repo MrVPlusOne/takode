@@ -1,3 +1,4 @@
+import { keptThreadHistoryIndex } from "../shared/thread-history-index.js";
 import { markerLineText, parseQuestQuizDirectiveLine } from "../shared/marker-lines.js";
 import { normalizeTopicKey } from "../shared/topic-thread-key.js";
 import { createHash } from "node:crypto";
@@ -446,8 +447,8 @@ function evaluateLegacyCandidates(
   directMessages: AnswerTargetMessage[],
   boundedLimit: number,
 ): AnswerCandidate[] {
-  const parsed = session.messageHistory.slice(0, boundedLimit).flatMap((message, historyIndex) => {
-    const revision = parsedLegacyRevision(message, historyIndex);
+  const parsed = answerRows(session.messageHistory, boundedLimit).flatMap((historyIndex) => {
+    const revision = parsedLegacyRevision(session.messageHistory[historyIndex]!, historyIndex);
     return revision ? [revision] : [];
   });
   const accepted: LegacyChain[] = [];
@@ -811,6 +812,12 @@ function targetsByUserMessageId(answerTargets: readonly AnswerTargetMessage[]): 
   return new Map(answerTargets.map((message) => [message.userMessageId, message]));
 }
 
+/** The messages before `limit` that may be answers: every one, or those the history's index names. */
+function answerRows(history: ReadonlyArray<BrowserIncomingMessage>, limit: number): number[] {
+  const rows = keptThreadHistoryIndex(history, isRootAgentHistoryMessage)?.answers ?? [...history.keys()];
+  return rows.filter((historyIndex) => historyIndex < limit);
+}
+
 function computeEvaluation(
   session: Pick<LeaderThreadResponseSession, "id" | "messageHistory">,
   boundedLimit: number,
@@ -821,7 +828,7 @@ function computeEvaluation(
   // obligations, and legacy batch revisions remain confined to those humans.
   const directMessages = answerTargets.filter((message) => isCanonicalLeaderUserMessageId(message.userMessageId));
   const candidates = evaluateLegacyCandidates(session, directMessages, boundedLimit);
-  for (let historyIndex = 0; historyIndex < boundedLimit; historyIndex += 1) {
+  for (const historyIndex of answerRows(session.messageHistory, boundedLimit)) {
     const candidate = parsedExplicitCandidate(
       session.messageHistory[historyIndex]!,
       historyIndex,

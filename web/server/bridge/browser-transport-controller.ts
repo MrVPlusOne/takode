@@ -1,6 +1,5 @@
 import { historyLoadError, unreadableHistoryRefusal } from "./browser-history-load.js";
 import { usesSdkAdapter } from "../backend-type.js";
-import { questConversationThreads, topicViewMembers } from "../topic-views.js";
 import { serverWorkAdmission } from "../server-work-admission.js";
 import { isInactiveCodexRecoverySource } from "./codex-interrupted-turn-recovery.js";
 import { randomUUID } from "node:crypto";
@@ -21,16 +20,8 @@ import {
 } from "../../shared/history-sync-hash.js";
 import { getHistoryWindowTurnCount } from "../../shared/history-window.js";
 import { getLeaderMessageVisualInputs } from "../leader-thread-tabs-projection.js";
-import { buildLeaderThreadResponseState, buildLeaderThreadResponseStates } from "../leader-thread-response.js";
 import { attachRecentHistoryIndex } from "./browser-history-index.js";
-import {
-  buildThreadWindowSync,
-  deriveHistoryWindowLeadingTurnId,
-  getThreadWindowItemCount,
-  MAIN_THREAD_KEY,
-  normalizeSelectedFeedThreadKey,
-  rawMessageId,
-} from "../../shared/thread-window.js";
+import { deriveHistoryWindowLeadingTurnId, MAIN_THREAD_KEY } from "../../shared/thread-window.js";
 import { deriveWindowAvailability } from "../../shared/window-availability.js";
 import { selectHistoryWindowRange } from "../history-window-selection.js";
 import { sessionTag } from "../session-tag.js";
@@ -38,12 +29,12 @@ import { hasPendingMemoryCatalog } from "./memory-catalog-prelude.js";
 import { findTurnBoundaries } from "../takode-messages.js";
 import { getTrafficMessageType, trafficStats } from "../traffic-stats.js";
 import { isHistoryBackedEvent, shouldBufferForReplayWithContext } from "./replay-buffer-policy.js";
-import { deliverThreadWindow, heldWindowMayHave } from "./thread-window-versions.js";
+import { sendThreadWindow, type ThreadWindowOptions, type ThreadWindowSession } from "./thread-window-sender.js";
 import { leaderProjectionMessage } from "./leader-projection-lists.js";
 import { appendResolvedToolResultPreviewsForWindow } from "./history-window-tool-results.js";
 import { prepareLeaderHistoryWindow } from "../leader-user-message-id.js";
 import { projectBrowserHistoryMessages, projectBrowserMessage } from "./browser-message-projection.js";
-import { projectArtifactsInMessages, projectArtifactsInThreadEntries } from "../artifact-library.js";
+import { projectArtifactsInMessages } from "../artifact-library.js";
 import { projectBoardUpdateForBrowsers } from "./browser-board-rows.js";
 import { projectFeedAttentionUpdateForBrowsers } from "./feed-attention-lists.js";
 import type { TreeGroupState } from "./tree-group-updates.js";
@@ -104,7 +95,6 @@ import {
   isAutomaticCodexAutoPauseInput,
   queueCodexAutoPausedInput,
 } from "../codex-result-error-auto-pause.js";
-import { currentThreadStatusFor } from "../../shared/thread-status-marker.js";
 import { browserSessionInitState } from "../session-types.js";
 import type {
   ActiveCodexReasoningPreview,
@@ -726,7 +716,7 @@ export function handleBrowserProtocolMessage(
   }
 
   if (msg.type === "session_ack") {
-    handleSessionAck(session, ws, msg.last_seq, deps);
+    handleSessionAck(session, ws, msg.last_seq);
     return true;
   }
 
@@ -1287,67 +1277,12 @@ export function sendHistoryWindowSync(
 }
 
 export function sendThreadWindowSync(
-  session: Pick<BrowserTransportSessionLike, "id" | "messageHistory"> & {
-    state?: Pick<SessionState, "leaderThreadStatuses">;
-  },
+  session: ThreadWindowSession,
   ws: BrowserTransportSocketLike,
-  options: Omit<BoundedThreadViewRequest, "itemCount"> & { itemCount?: number },
+  options: ThreadWindowOptions,
 ): void {
-  const normalizedSectionItemCount = Math.max(1, Math.floor(options.sectionItemCount));
-  const normalizedVisibleItemCount = Math.max(1, Math.floor(options.visibleItemCount));
-  const normalizedItemCount = Math.max(
-    1,
-    Math.floor(options.itemCount || getThreadWindowItemCount(normalizedVisibleItemCount, normalizedSectionItemCount)),
-  );
-  const threadKey = normalizeSelectedFeedThreadKey(options.threadKey);
-  // A topic conversation keeps each quest's own answer state.
-  // A topic conversation's quests, as the topic store says now; each keeps its own answer state.
-  const members = topicViewMembers(threadKey);
-  const responseState = members ? null : buildLeaderThreadResponseState(session, threadKey);
-  // The quests of a topic share one reading of the history for their answer state.
-  const memberResponseStates = members ? buildLeaderThreadResponseStates(session) : null;
-  const memberResponseProjection = memberResponseStates
-    ? (questId: string) => memberResponseStates(questId).projection
-    : undefined;
-  const build = (itemCount: number) => {
-    const sync = buildThreadWindowSync({
-      messageHistory: session.messageHistory,
-      threadKey,
-      fromItem: options.fromItem,
-      itemCount,
-      sectionItemCount: normalizedSectionItemCount,
-      visibleItemCount: normalizedVisibleItemCount,
-      targetMessageId: options.targetMessageId,
-      targetHistoryIndex: options.targetHistoryIndex,
-      throughLatest: options.throughLatest,
-      includeMessage: isRootAgentHistoryMessage,
-      currentThreadResponseProjection: responseState?.projection,
-      memberResponseProjection,
-      ...(members ? { topicMembers: members } : { joinedThreads: questConversationThreads(threadKey) }),
-    });
-    sync.entries = projectArtifactsInThreadEntries(session.id, sync.entries);
-    if (members) sync.window = { ...sync.window, topic_members: members };
-    return sync;
-  };
-  // A jump shows the target and what surrounds it while the rest is built, sent and rendered,
-  // unless the browser may hold the target already (the full window is then usually a cache hit).
-  const { targetMessageId: target, cachedWindowHash: held } = options;
-  const status = currentThreadStatusFor(session.state?.leaderThreadStatuses, threadKey);
-  if (
-    target &&
-    normalizedItemCount > NEAREST_FIRST_ITEM_COUNT &&
-    !heldWindowMayHave(session, threadKey, held, target)
-  ) {
-    const near = build(NEAREST_FIRST_ITEM_COUNT);
-    const hasTarget = near.entries.some((entry) => rawMessageId(entry.message, entry.history_index) === target);
-    if (hasTarget && near.window.total_items > NEAREST_FIRST_ITEM_COUNT)
-      deliverThreadWindow(session, ws, near, null, sendToBrowser, status);
-  }
-  deliverThreadWindow(session, ws, build(normalizedItemCount), held, sendToBrowser, status);
+  sendThreadWindow(session, ws, options, sendToBrowser);
 }
-
-/** A jump's first window: the target's conversation and one on each side. */
-const NEAREST_FIRST_ITEM_COUNT = 3;
 
 function sendBoundedConversationView(
   session: Pick<BrowserTransportSessionLike, "id" | "messageHistory">,
@@ -1519,7 +1454,6 @@ export function handleSessionAck(
   session: BrowserTransportSessionLike,
   ws: BrowserTransportSocketLike | undefined,
   lastSeq: number,
-  deps: Pick<BrowserTransportDeps, "persistSession">,
 ): void {
   const normalized = Number.isFinite(lastSeq) ? Math.max(0, Math.floor(lastSeq)) : 0;
   if (ws) {
@@ -1527,10 +1461,9 @@ export function handleSessionAck(
     const prior = typeof data.lastAckSeq === "number" ? data.lastAckSeq : 0;
     data.lastAckSeq = Math.max(prior, normalized);
   }
-  if (normalized > session.lastAckSeq) {
-    session.lastAckSeq = normalized;
-    deps.persistSession(session);
-  }
+  // Saved with the session's next change. Saving for it alone rewrote a big leader's file and rebuilt its
+  // thread list, about 0.15 s each time, several times a minute while the leader worked.
+  session.lastAckSeq = Math.max(session.lastAckSeq, normalized);
 }
 
 export function broadcastToBrowsers(

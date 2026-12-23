@@ -1,3 +1,4 @@
+import { userMessages } from "./leader-history-messages.js";
 import { leaderMessageThreadKey } from "../shared/leader-thread-response-routing.js";
 import { normalizeThreadKey } from "../shared/leader-projection.js";
 import { normalizeThreadTarget } from "../shared/thread-routing.js";
@@ -35,7 +36,7 @@ export function threadUserInteractionTimes(
     const key = threadConversationKey(normalizeThreadKey(threadKey));
     if (at > (times.get(key) ?? 0)) times.set(key, at);
   };
-  for (const message of history) {
+  for (const message of userMessages(history)) {
     if (!isRootAgentHistoryMessage(message) || !isActualHumanUserMessage(message)) continue;
     record(leaderMessageThreadKey(message as Parameters<typeof leaderMessageThreadKey>[0]), message.timestamp);
   }

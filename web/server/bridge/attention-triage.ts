@@ -240,11 +240,20 @@ export function wakeDueLaterItems(
 
 /** Whether anything besides a question waits on the user in a thread: an unread result, a watched one, a Your turn. */
 function threadWaits(session: SessionLike, thread: string): boolean {
-  return (
-    openResults(session).some((result) => yourTurnKey(ownerThread(result)) === thread) ||
-    !!openYourTurnMarks(session)[thread] ||
-    !!session.state?.threadMonitoring?.threads?.[thread]?.pending
-  );
+  return waitingThreads(session).has(thread);
+}
+
+/** The threads with an unread result, a watched result or a Your turn. */
+function waitingThreads(session: SessionLike): Set<string> {
+  const results = openResults(session).map((result) => yourTurnKey(ownerThread(result)));
+  const watched = Object.entries(session.state?.threadMonitoring?.threads ?? {})
+    .filter(([, thread]) => (thread as { pending?: unknown } | undefined)?.pending)
+    .map(([key]) => key);
+  return new Set([
+    ...results.filter((key): key is string => !!key),
+    ...Object.keys(openYourTurnMarks(session)),
+    ...watched,
+  ]);
 }
 
 /**
@@ -358,8 +367,9 @@ export function projectedAttentionTriage(session: SessionLike): Record<string, A
 
 /** The refs whose item waits on the user now: open questions, and threads with a result, a mark or a watched result. */
 export function waitingTriageRefs(session: SessionLike): Set<string> {
+  const waiting = waitingThreads(session);
   const threads = Object.keys(session.state?.leaderTriage ?? {}).filter(
-    (key) => !isQuestionTriageRef(key) && threadWaits(session, key),
+    (key) => !isQuestionTriageRef(key) && waiting.has(key),
   );
   return new Set([...openQuestions(session).map((question) => question.id), ...threads]);
 }

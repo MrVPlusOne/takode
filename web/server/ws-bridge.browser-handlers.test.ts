@@ -1587,4 +1587,13 @@ describe("Browser handlers", () => {
     const session = bridge.getSession("s1")!;
     expect(session.lastAckSeq).toBe(42);
   });
+
+  // Browsers acknowledge several times a minute; each save rebuilt a big leader's thread list (0.15 s).
+  it("session_ack: saves nothing for the acknowledgement alone", () => {
+    const browser = makeBrowserSocket("s1");
+    bridge.handleBrowserOpen(browser, "s1");
+    const persist = vi.spyOn(bridge as unknown as { persistSession: () => void }, "persistSession");
+    bridge.handleBrowserMessage(browser, JSON.stringify({ type: "session_ack", last_seq: 42 }));
+    expect(persist).not.toHaveBeenCalled();
+  });
 });

@@ -1,4 +1,3 @@
-import { parseQuestQuizDirectiveLine } from "./marker-lines.js";
 import type {
   BrowserIncomingMessage,
   ContentBlock,
@@ -17,11 +16,7 @@ import {
 } from "./leader-thread-response-routing.js";
 import { assignSessionScopedLeaderUserMessageIds } from "./leader-user-message-id.js";
 import { deriveWindowAvailability } from "./window-availability.js";
-import {
-  isCodexLeaderRecoveryDiagnosticSourceId,
-  isLeaderKickoffPrompt,
-  isSessionSentSourceId,
-} from "./injected-event-message.js";
+import { isLeaderKickoffPrompt, isSessionSentSourceId } from "./injected-event-message.js";
 import { toolRelationKey } from "./tool-relation-key.js";
 import { isQuestThreadKey, isTopicThreadKey } from "./thread-routing.js";
 import {
@@ -29,8 +24,15 @@ import {
   hasExplicitNonMainRoute,
   isHerdEventMessage,
   messageHasThreadRef,
-  messageQuestThreads,
 } from "./message-threads.js";
+import {
+  oncePerReading,
+  readHistoryOnce,
+  startsConversationTurn,
+  threadHistoryIndex,
+  type IncludeMessage,
+  type ThreadHistoryIndex,
+} from "./thread-history-index.js";
 import { isTopicViewKey, normalizeTopicKey } from "./topic-thread-key.js";
 import { LEADER_THREAD_RESPONSE_VERSION } from "../server/leader-thread-response-types.js";
 
@@ -49,7 +51,7 @@ export interface BuildThreadWindowInput {
   targetHistoryIndex?: number;
   /** Ends the window at the newest item, past `itemCount` when more arrived since it was asked for. */
   throughLatest?: boolean;
-  includeMessage?: (message: BrowserIncomingMessage, historyIndex: number) => boolean;
+  includeMessage?: IncludeMessage;
   currentThreadResponseProjection?: LeaderThreadResponseProjection;
   /**
    * For a topic conversation: a member quest's current answer state. Asked only for the quests
@@ -75,12 +77,6 @@ interface ConversationRange {
   endItem: number;
 }
 
-function isConversationStartingUserMessage(
-  message: BrowserIncomingMessage | undefined,
-): message is Extract<BrowserIncomingMessage, { type: "user_message" }> {
-  return message?.type === "user_message" && !isCodexLeaderRecoveryDiagnosticSourceId(message.agentSource?.sessionId);
-}
-
 type RouteTarget = { threadKey: string; questId?: string };
 type ToolResultPreviewMessage = Extract<BrowserIncomingMessage, { type: "tool_result_preview" }>;
 type ToolResultPreviewEntry = ToolResultPreviewMessage["previews"][number];
@@ -94,28 +90,11 @@ export function getThreadWindowItemCount(visibleItemCount: number, sectionItemCo
   return Math.max(1, Math.floor(visibleItemCount)) * Math.max(1, Math.floor(sectionItemCount));
 }
 
-export function buildThreadWindowSync(input: BuildThreadWindowInput): ReturnType<typeof buildThreadWindowSyncInScope> {
-  // Facts about the whole history that several threads ask for (a topic asks once per quest) are
-  // worked out once per build.
-  if (buildScope) return buildThreadWindowSyncInScope(input);
-  buildScope = { messages: input.messageHistory, values: new Map() };
-  try {
-    return buildThreadWindowSyncInScope(input);
-  } finally {
-    buildScope = null;
-  }
+export function buildThreadWindowSync(input: BuildThreadWindowInput): ReturnType<typeof buildThreadWindow> {
+  return readHistoryOnce(() => buildThreadWindow(input));
 }
 
-let buildScope: { messages: ReadonlyArray<BrowserIncomingMessage>; values: Map<string, unknown> } | null = null;
-
-/** `compute(messages)`, once per window build for the build's own history. */
-function oncePerBuild<T>(name: string, messages: ReadonlyArray<BrowserIncomingMessage>, compute: () => T): T {
-  if (!buildScope || buildScope.messages !== messages) return compute();
-  if (!buildScope.values.has(name)) buildScope.values.set(name, compute());
-  return buildScope.values.get(name) as T;
-}
-
-function buildThreadWindowSyncInScope(input: BuildThreadWindowInput): {
+function buildThreadWindow(input: BuildThreadWindowInput): {
   threadKey: string;
   entries: ThreadWindowEntry[];
   window: ThreadWindowState;
@@ -238,7 +217,7 @@ function findConversationRangeIndexForTarget(
 export function buildProjectedThreadEntries(
   messageHistory: ReadonlyArray<BrowserIncomingMessage>,
   threadKey: string,
-  options?: { includeMessage?: (message: BrowserIncomingMessage, historyIndex: number) => boolean },
+  options?: { includeMessage?: IncludeMessage },
 ): ThreadWindowEntry[] {
   const normalizedThreadKey = normalizeSelectedFeedThreadKey(threadKey);
   const items = buildThreadConversationItems(messageHistory, normalizedThreadKey, options?.includeMessage);
@@ -265,7 +244,7 @@ export function buildProjectedThreadEntries(
 export function deriveHistoryWindowLeadingTurnId(
   messageHistory: ReadonlyArray<BrowserIncomingMessage>,
   windowEntries: ReadonlyArray<ThreadWindowEntry>,
-  includeMessage?: (message: BrowserIncomingMessage, historyIndex: number) => boolean,
+  includeMessage?: IncludeMessage,
 ): string | undefined {
   const items: FeedItem[] = [];
   messageHistory.forEach((message, index) => {
@@ -287,7 +266,7 @@ function buildThreadWindowEntries(input: {
   latestTail?: boolean;
   targetMessageId?: string;
   targetHistoryIndex?: number;
-  includeMessage?: (message: BrowserIncomingMessage, historyIndex: number) => boolean;
+  includeMessage?: IncludeMessage;
   currentThreadResponseProjection?: LeaderThreadResponseProjection;
   members?: TopicMembers;
 }): {
@@ -354,7 +333,7 @@ function selectThreadResponseProjection(
   const questQuizBoundaries =
     input.threadKey === MAIN_THREAD_KEY
       ? []
-      : questQuizSourceBoundarySupportItems(input.messageHistory, input.threadKey, quizItems);
+      : questQuizSourceBoundarySupportItems(input.messageHistory, input.threadKey, quizItems, input.includeMessage);
   // Quiz support may itself be an older answer row in Main or a quest. Keep
   // that host's complete answer set in the same proof as the visible window.
   const selectedMessageIds = new Set(
@@ -411,10 +390,14 @@ function selectThreadResponseProjection(
   const includeSourceBoundaryAnswers = () => {
     const boundaries =
       input.threadKey === MAIN_THREAD_KEY
-        ? mainResponseSourceBoundarySupportItems(input.messageHistory, [
-            ...queue.map((index) => answers[index]!.currentHistoryIndex),
-            ...quizItems.map((item) => item.entry.history_index),
-          ])
+        ? mainResponseSourceBoundarySupportItems(
+            input.messageHistory,
+            [
+              ...queue.map((index) => answers[index]!.currentHistoryIndex),
+              ...quizItems.map((item) => item.entry.history_index),
+            ],
+            input.includeMessage,
+          )
         : questQuizBoundaries;
     for (const { entry } of boundaries) {
       if (entry.message.type === "user_message" && entry.message.id) includePromptAnswers(entry.message.id);
@@ -532,7 +515,7 @@ function addCurrentThreadResponseSupport(
   threadKey: string,
   selectedItems: FeedItem[],
   projection: LeaderThreadResponseProjection | undefined,
-  includeMessage?: (message: BrowserIncomingMessage, historyIndex: number) => boolean,
+  includeMessage?: IncludeMessage,
 ): { items: FeedItem[]; complete: boolean } {
   if (!projection || normalizeSelectedFeedThreadKey(projection.threadKey) !== threadKey) {
     return { items: selectedItems, complete: true };
@@ -553,9 +536,11 @@ function addCurrentThreadResponseSupport(
   projection.pendingMessages.forEach((pending) => referencedIds.add(pending.historyMessageId));
   if (referencedIds.size > THREAD_WINDOW_SUPPORT_RECORD_LIMIT) return { items: selectedItems, complete: false };
 
-  const { usersById, duplicateUserIds } = oncePerBuild("users", messages, () => historyUsers(messages));
-  const userMessageIdsByHistoryId = oncePerBuild("leaderUserMessageIds", messages, () =>
-    projectedLeaderUserMessageIdsByHistoryId(messages),
+  const { usersById, duplicateUserIds } = oncePerReading("users", messages, () =>
+    historyUsers(messages, includeMessage),
+  );
+  const userMessageIdsByHistoryId = oncePerReading("leaderUserMessageIds", messages, () =>
+    projectedLeaderUserMessageIdsByHistoryId(messages, includeMessage),
   );
   const required = new Map<string, FeedItem>();
   const addRequired = (message: BrowserIncomingMessage, historyIndex: number): boolean => {
@@ -691,11 +676,15 @@ function addCurrentThreadResponseSupport(
 
   const sourceBoundaryItems =
     threadKey === MAIN_THREAD_KEY
-      ? mainResponseSourceBoundarySupportItems(messages, [
-          ...projection.currentAnswers.map((answer) => answer.currentHistoryIndex),
-          ...quizItems.map((item) => item.entry.history_index),
-        ])
-      : questQuizSourceBoundarySupportItems(messages, threadKey, quizItems);
+      ? mainResponseSourceBoundarySupportItems(
+          messages,
+          [
+            ...projection.currentAnswers.map((answer) => answer.currentHistoryIndex),
+            ...quizItems.map((item) => item.entry.history_index),
+          ],
+          includeMessage,
+        )
+      : questQuizSourceBoundarySupportItems(messages, threadKey, quizItems, includeMessage);
   for (const item of sourceBoundaryItems) {
     if (!addRequired(item.entry.message, item.entry.history_index)) {
       return { items: selectedItems, complete: false };
@@ -723,29 +712,32 @@ function pendingProjectionMatchesMessage(
   );
 }
 
-function historyUsers(messages: ReadonlyArray<BrowserIncomingMessage>) {
+function historyUsers(messages: ReadonlyArray<BrowserIncomingMessage>, includeMessage?: IncludeMessage) {
   const usersById = new Map<string, { message: BrowserIncomingMessage; historyIndex: number }>();
   const duplicateUserIds = new Set<string>();
-  messages.forEach((message, historyIndex) => {
-    if (message.type !== "user_message" || !message.id) return;
+  for (const historyIndex of threadHistoryIndex(messages, includeMessage).users) {
+    const message = messages[historyIndex]!;
+    if (message.type !== "user_message" || !message.id) continue;
     if (usersById.has(message.id)) duplicateUserIds.add(message.id);
     usersById.set(message.id, { message, historyIndex });
-  });
+  }
   return { usersById, duplicateUserIds };
 }
 
 function projectedLeaderUserMessageIdsByHistoryId(
   messages: ReadonlyArray<BrowserIncomingMessage>,
+  includeMessage?: IncludeMessage,
 ): Map<string, string> {
-  const eligible = messages.flatMap((message) =>
-    message.type === "user_message" &&
-    message.id &&
-    message.agentSource == null &&
-    message.codexSubagent == null &&
-    message.leaderResponseCoverageVersion === 1
+  const eligible = threadHistoryIndex(messages, includeMessage).users.flatMap((historyIndex) => {
+    const message = messages[historyIndex]!;
+    return message.type === "user_message" &&
+      message.id &&
+      message.agentSource == null &&
+      message.codexSubagent == null &&
+      message.leaderResponseCoverageVersion === 1
       ? [message]
-      : [],
-  );
+      : [];
+  });
   const assignedIds = assignSessionScopedLeaderUserMessageIds(eligible.map((message) => message.leaderUserMessageId));
   return new Map(eligible.map((message, index) => [message.id!, assignedIds[index]!]));
 }
@@ -759,6 +751,7 @@ function projectedLeaderUserMessageIdsByHistoryId(
 function mainResponseSourceBoundarySupportItems(
   messages: ReadonlyArray<BrowserIncomingMessage>,
   sourceHistoryIndexes: readonly number[],
+  includeMessage?: IncludeMessage,
 ): FeedItem[] {
   const sourceIndexes = new Set(
     sourceHistoryIndexes.filter((historyIndex) => Number.isInteger(historyIndex) && historyIndex >= 0),
@@ -768,7 +761,11 @@ function mainResponseSourceBoundarySupportItems(
   const latestSourceIndex = Math.max(...sourceIndexes);
   const candidateBoundaryIndexes: number[] = [];
   const requiredBoundaryIndexes = new Set<number>();
-  for (let historyIndex = 0; historyIndex <= latestSourceIndex; historyIndex += 1) {
+  for (const historyIndex of rowsThrough(
+    threadHistoryIndex(messages, includeMessage),
+    sourceIndexes,
+    latestSourceIndex,
+  )) {
     if (sourceIndexes.has(historyIndex)) {
       candidateBoundaryIndexes.forEach((candidateIndex) => requiredBoundaryIndexes.add(candidateIndex));
     }
@@ -776,7 +773,7 @@ function mainResponseSourceBoundarySupportItems(
     const message = messages[historyIndex];
     if (
       !message ||
-      !isConversationStartingUserMessage(message) ||
+      !startsConversationTurn(message) ||
       !leaderResponseMessageIsAssociatedWithThread(message, MAIN_THREAD_KEY)
     ) {
       continue;
@@ -791,18 +788,28 @@ function mainResponseSourceBoundarySupportItems(
   }));
 }
 
+/** The user messages and `rows` up to `last`, in history order: turn boundaries are user messages. */
+function rowsThrough(index: ThreadHistoryIndex, rows: ReadonlySet<number>, last: number): number[] {
+  return [...new Set([...index.users, ...rows])].filter((row) => row <= last).sort((a, b) => a - b);
+}
+
 /** Match quest leader turn boundaries without transferring ownership of backfilled humans. */
 function questQuizSourceBoundarySupportItems(
   messages: ReadonlyArray<BrowserIncomingMessage>,
   threadKey: string,
   quizItems: readonly FeedItem[],
+  includeMessage?: IncludeMessage,
 ): FeedItem[] {
   if (quizItems.length === 0) return [];
   const sourceIndexes = new Set(quizItems.map((item) => item.entry.history_index));
   const latestSourceIndex = Math.max(...sourceIndexes);
   const boundaries = new Map<number, FeedItem>();
   let latestBoundary: FeedItem | undefined;
-  for (let historyIndex = 0; historyIndex <= latestSourceIndex; historyIndex += 1) {
+  for (const historyIndex of rowsThrough(
+    threadHistoryIndex(messages, includeMessage),
+    sourceIndexes,
+    latestSourceIndex,
+  )) {
     if (sourceIndexes.has(historyIndex) && latestBoundary) {
       boundaries.set(latestBoundary.entry.history_index, latestBoundary);
     }
@@ -823,33 +830,6 @@ function sameStringArray(left: readonly string[], right: readonly string[]): boo
   return left.length === right.length && left.every((value, index) => value === right[index]);
 }
 
-const MARKDOWN_FENCE_RE = /^\s*(`{3,}|~{3,})/;
-
-function questQuizIds(text: string): string[] {
-  const ids: string[] = [];
-  let fence: { marker: string; length: number } | null = null;
-  for (const line of text.split(/\r?\n/)) {
-    const token = line.match(MARKDOWN_FENCE_RE)?.[1];
-    if (fence) {
-      if (token && token[0] === fence.marker && token.length >= fence.length) fence = null;
-      continue;
-    }
-    if (token) {
-      fence = { marker: token[0]!, length: token.length };
-      continue;
-    }
-    const questId = parseQuestQuizDirectiveLine(line);
-    if (questId) ids.push(questId);
-  }
-  return ids;
-}
-
-function questQuizMessageText(message: BrowserIncomingMessage): string | null {
-  if (message.type === "leader_user_message") return message.content;
-  if (message.type !== "assistant" || message.parent_tool_use_id !== null) return null;
-  return message.message.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n");
-}
-
 function messageParticipatesInResponseThread(message: BrowserIncomingMessage, threadKey: string): boolean {
   if (message.type === "user_message") return leaderResponseOwnerThreadKey(message) === threadKey;
   return threadKey === MAIN_THREAD_KEY ? !hasExplicitNonMainRoute(message) : messageHasThreadRef(message, threadKey);
@@ -859,12 +839,11 @@ function latestQuestQuizSupportItems(
   messages: ReadonlyArray<BrowserIncomingMessage>,
   threadKey: string,
   cutoverHistoryIndex: number,
-  includeMessage?: (message: BrowserIncomingMessage, historyIndex: number) => boolean,
+  includeMessage?: IncludeMessage,
 ): FeedItem[] {
   const latestByQuest = new Map<string, FeedItem>();
-  for (const { historyIndex, message, questIds } of oncePerBuild("quizzes", messages, () =>
-    questQuizMessages(messages),
-  )) {
+  for (const { historyIndex, questIds } of threadHistoryIndex(messages, includeMessage).quizzes) {
+    const message = messages[historyIndex]!;
     if (historyIndex < cutoverHistoryIndex || !messageParticipatesInResponseThread(message, threadKey)) continue;
     if (includeMessage && !includeMessage(message, historyIndex)) continue;
     for (const questId of questIds) {
@@ -872,15 +851,6 @@ function latestQuestQuizSupportItems(
     }
   }
   return [...latestByQuest.values()];
-}
-
-/** The history's messages that start quest quizzes, with the quests they name. */
-function questQuizMessages(messages: ReadonlyArray<BrowserIncomingMessage>) {
-  return messages.flatMap((message, historyIndex) => {
-    const text = questQuizMessageText(message);
-    const questIds = text ? questQuizIds(text) : [];
-    return questIds.length ? [{ historyIndex, message, questIds }] : [];
-  });
 }
 
 function threadWindowEntryRendersChatRow(message: BrowserIncomingMessage): boolean {
@@ -988,7 +958,7 @@ function deriveThreadWindowAvailability(input: {
 function buildThreadConversationItems(
   messages: ReadonlyArray<BrowserIncomingMessage>,
   threadKey: string,
-  includeMessage?: (message: BrowserIncomingMessage, historyIndex: number) => boolean,
+  includeMessage?: IncludeMessage,
 ): FeedItem[] {
   const items = buildFeedItems(messages, threadKey, includeMessage);
   if (threadKey === ALL_THREADS_KEY) return items;
@@ -1002,7 +972,7 @@ function buildThreadConversationItems(
 function buildTopicConversationItems(
   memberItems: Map<string, FeedItem[]>,
   messages: ReadonlyArray<BrowserIncomingMessage>,
-  includeMessage?: (message: BrowserIncomingMessage, historyIndex: number) => boolean,
+  includeMessage?: IncludeMessage,
 ): FeedItem[] {
   return dedupeFeedItems(addTurnClosingResults([...memberItems.values()].flat(), messages, includeMessage));
 }
@@ -1010,7 +980,7 @@ function buildTopicConversationItems(
 function buildFeedItems(
   messages: ReadonlyArray<BrowserIncomingMessage>,
   threadKey: string,
-  includeMessage?: (message: BrowserIncomingMessage, historyIndex: number) => boolean,
+  includeMessage?: IncludeMessage,
 ): FeedItem[] {
   if (threadKey === ALL_THREADS_KEY) {
     // Transition markers stay in history for tab promotion and routing; the user message's
@@ -1027,7 +997,7 @@ function buildFeedItems(
 
 function buildMainFeedItems(
   messages: ReadonlyArray<BrowserIncomingMessage>,
-  includeMessage?: (message: BrowserIncomingMessage, historyIndex: number) => boolean,
+  includeMessage?: IncludeMessage,
 ): FeedItem[] {
   const items: FeedItem[] = [];
   const toolUseRoutes = toolUseRoutesById(messages, includeMessage);
@@ -1092,7 +1062,7 @@ function buildMainFeedItems(
 
 function toolUseRoutesById(
   messages: ReadonlyArray<BrowserIncomingMessage>,
-  includeMessage?: (message: BrowserIncomingMessage, historyIndex: number) => boolean,
+  includeMessage?: IncludeMessage,
 ): Map<string, RouteTarget | null> {
   const routes = new Map<string, RouteTarget | null>();
   for (let index = 0; index < messages.length; index++) {
@@ -1123,7 +1093,7 @@ function mainVisibleToolResultPreview(
 function buildQuestThreadFeedItems(
   messages: ReadonlyArray<BrowserIncomingMessage>,
   threadKey: string,
-  includeMessage?: (message: BrowserIncomingMessage, historyIndex: number) => boolean,
+  includeMessage?: IncludeMessage,
 ): FeedItem[] {
   const key = normalizeSelectedFeedThreadKey(threadKey);
   return buildQuestThreadFeedItemsByThread(messages, [key], includeMessage).get(key)!;
@@ -1131,105 +1101,60 @@ function buildQuestThreadFeedItems(
 
 /**
  * The feed items of each of these quest threads: its routed messages plus the tool rows that
- * belong to them. One pass for all threads, because reading a message's routes (which parses its
- * text) is the costly part, and a topic conversation asks for many threads at once.
+ * belong to them.
  */
 function buildQuestThreadFeedItemsByThread(
   messages: ReadonlyArray<BrowserIncomingMessage>,
   threadKeys: readonly string[],
-  includeMessage?: (message: BrowserIncomingMessage, historyIndex: number) => boolean,
+  includeMessage?: IncludeMessage,
 ): Map<string, FeedItem[]> {
-  const threads = new Map(threadKeys.map((key) => [normalizeSelectedFeedThreadKey(key), [] as FeedItem[]]));
-  // The threads each tool relation belongs to: those of the routed messages that carry it.
-  const relationThreads = new Map<string, Set<string>>();
-  // Each included message's own routes among these threads (empty when it has none).
-  const routed = messages.map((message, index) => {
-    if (includeMessage && !includeMessage(message, index)) return null;
-    const keys = [...messageQuestThreads(message)].filter((key) => threads.has(key));
-    if (keys.length === 0) return keys;
-    for (const relation of relatedToolRelationKeys(message)) {
-      const owners = relationThreads.get(relation) ?? new Set<string>();
-      for (const key of keys) owners.add(key);
-      relationThreads.set(relation, owners);
-    }
-    return keys;
-  });
-
-  messages.forEach((message, index) => {
-    const keys = routed[index];
-    if (!keys) return;
-    const targets = new Set(keys);
-    const parentToolUseId = (message as { parent_tool_use_id?: unknown }).parent_tool_use_id;
-    const relations = messageToolRelationKeys(message);
-    if (typeof parentToolUseId === "string") relations.push(toolRelationKey(message, parentToolUseId));
-    for (const relation of relations) for (const key of relationThreads.get(relation) ?? []) targets.add(key);
-    for (const key of targets) threads.get(key)!.push({ order: index, entry: { message, history_index: index } });
-  });
-  return threads;
+  const index = threadHistoryIndex(messages, includeMessage);
+  return new Map(
+    threadKeys.map((threadKey) => {
+      const key = normalizeSelectedFeedThreadKey(threadKey);
+      const rows = new Set(index.inThread(key));
+      const relations = new Set([...rows].flatMap((row) => [...index.toolsOf(row), ...index.previewToolsOf(row)]));
+      for (const relation of relations) for (const row of index.withTool(relation)) rows.add(row);
+      return [key, feedItemsAt(messages, rows)];
+    }),
+  );
 }
 
+/** The feed items of these messages, in history order. */
+function feedItemsAt(messages: ReadonlyArray<BrowserIncomingMessage>, historyIndexes: Iterable<number>): FeedItem[] {
+  return [...new Set(historyIndexes)]
+    .sort((a, b) => a - b)
+    .map((order) => ({ order, entry: { message: messages[order]!, history_index: order } }));
+}
+
+/** `items` with the result that ends each turn they have content of. */
 function addTurnClosingResults(
   items: FeedItem[],
   messages: ReadonlyArray<BrowserIncomingMessage>,
-  includeMessage?: (message: BrowserIncomingMessage, historyIndex: number) => boolean,
+  includeMessage?: IncludeMessage,
 ): FeedItem[] {
-  if (items.length === 0) return items;
-
-  const includedIndexes = new Set(items.map((item) => item.order));
-  const additions: FeedItem[] = [];
-  for (const range of buildMessageTurnRanges(messages, includeMessage)) {
-    const endMessage = messages[range.endIndex];
-    if (
-      !endMessage ||
-      (includeMessage && !includeMessage(endMessage, range.endIndex)) ||
-      endMessage.type !== "result"
-    ) {
-      continue;
-    }
-    let hasIncludedTurnContent = false;
-    for (let index = range.startIndex; index < range.endIndex; index++) {
-      if (includedIndexes.has(index)) {
-        hasIncludedTurnContent = true;
-        break;
-      }
-    }
-    if (!hasIncludedTurnContent || includedIndexes.has(range.endIndex)) continue;
-    additions.push({
-      order: range.endIndex,
-      entry: { message: endMessage, history_index: range.endIndex },
-    });
+  const { turns } = threadHistoryIndex(messages, includeMessage);
+  const included = new Set(items.map((item) => item.order));
+  const closing = new Set<number>();
+  for (const { order } of items) {
+    // The turn an item is in ends at the next turn mark: its result, or the message that starts another.
+    const end = turns[firstAfter(turns, order)];
+    if (messages[order]?.type === "result" || end === undefined || included.has(end)) continue;
+    if (messages[end]!.type === "result") closing.add(end);
   }
-
-  return additions.length === 0 ? items : [...items, ...additions];
+  return closing.size === 0 ? items : [...items, ...feedItemsAt(messages, closing)];
 }
 
-function buildMessageTurnRanges(
-  messages: ReadonlyArray<BrowserIncomingMessage>,
-  includeMessage?: (message: BrowserIncomingMessage, historyIndex: number) => boolean,
-): Array<{ startIndex: number; endIndex: number }> {
-  const ranges: Array<{ startIndex: number; endIndex: number }> = [];
-  let startIndex = messages.length > 0 ? 0 : -1;
-
-  for (let index = 0; index < messages.length; index++) {
-    const message = messages[index];
-    if (includeMessage && !includeMessage(message, index)) continue;
-    if (isConversationStartingUserMessage(message)) {
-      if (startIndex >= 0 && index > startIndex) {
-        ranges.push({ startIndex, endIndex: index - 1 });
-      }
-      startIndex = index;
-      continue;
-    }
-    if (message.type === "result" && startIndex >= 0) {
-      ranges.push({ startIndex, endIndex: index });
-      startIndex = index + 1;
-    }
+/** Where the first value above `value` is in an ascending list. */
+function firstAfter(sorted: readonly number[], value: number): number {
+  let low = 0;
+  let high = sorted.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (sorted[middle]! <= value) low = middle + 1;
+    else high = middle;
   }
-
-  if (startIndex >= 0 && startIndex < messages.length) {
-    ranges.push({ startIndex, endIndex: messages.length - 1 });
-  }
-  return ranges;
+  return low;
 }
 
 function buildConversationRanges(items: FeedItem[]): ConversationRange[] {
@@ -1239,7 +1164,7 @@ function buildConversationRanges(items: FeedItem[]): ConversationRange[] {
   let startItem = 0;
   for (let index = 0; index < items.length; index++) {
     const message = items[index]?.entry.message;
-    if (isConversationStartingUserMessage(message) && index > startItem) {
+    if (startsConversationTurn(message) && index > startItem) {
       ranges.push({ startItem, endItem: index });
       startItem = index;
       continue;
@@ -1279,7 +1204,7 @@ function expandMainAttachmentSourceItems(
   messages: ReadonlyArray<BrowserIncomingMessage>,
   allItems: FeedItem[],
   selectedItems: FeedItem[],
-  includeMessage?: (message: BrowserIncomingMessage, historyIndex: number) => boolean,
+  includeMessage?: IncludeMessage,
 ): FeedItem[] {
   if (selectedItems.length === 0) return selectedItems;
 
@@ -1306,7 +1231,7 @@ function collectSelectedMainAttachmentMarkers(
   messages: ReadonlyArray<BrowserIncomingMessage>,
   allItems: FeedItem[],
   selectedItems: FeedItem[],
-  includeMessage?: (message: BrowserIncomingMessage, historyIndex: number) => boolean,
+  includeMessage?: IncludeMessage,
 ) {
   const selectedKeys = new Set(selectedItems.map((item) => threadWindowEntryId(item.entry)));
   const selectedItemIndexes: number[] = [];
@@ -1345,7 +1270,7 @@ function expandToolClosureItems(
   messages: ReadonlyArray<BrowserIncomingMessage>,
   selectedItems: FeedItem[],
   options: { orphanPreviewFallback: boolean },
-  includeMessage?: (message: BrowserIncomingMessage, historyIndex: number) => boolean,
+  includeMessage?: IncludeMessage,
 ): FeedItem[] {
   if (selectedItems.length === 0) return selectedItems;
 
@@ -1375,126 +1300,67 @@ function expandToolClosureItems(
     return threadWindowEntryRendersChatRow(message) || retainedSelectedSupportKeys.has(threadWindowEntryId(item.entry));
   });
 
-  const previewRelations = options.orphanPreviewFallback
-    ? new Set(
-        selectedItems.flatMap((item) =>
-          item.entry.message.type === "tool_result_preview"
-            ? item.entry.message.previews.map((preview) => toolRelationKey(item.entry.message, preview.tool_use_id))
-            : [],
-        ),
-      )
-    : allowedToolRelations;
-  const eligibleMessages = inputMessagesWithIndexes(messages).filter(
-    ({ message, index }) => !includeMessage || includeMessage(message, index),
-  );
-  const mandatoryPreviewItems = options.orphanPreviewFallback
-    ? []
-    : collectLatestPreviewItemsForToolRelations(eligibleMessages, allowedToolRelations);
-  const mandatoryPreviewRelations = new Set(
-    mandatoryPreviewItems.flatMap((item) =>
-      item.entry.message.type === "tool_result_preview"
-        ? item.entry.message.previews.map((preview) => toolRelationKey(item.entry.message, preview.tool_use_id))
-        : [],
-    ),
+  // With no turn to show, the window is the newest of its result previews on their own.
+  if (options.orphanPreviewFallback) {
+    const newestFirst = [...selectedItems].reverse();
+    return [
+      ...retainedSelectedItems,
+      ...latestPreviewItems(newestFirst, null, THREAD_WINDOW_SUPPORT_RECORD_LIMIT - supportRecordCount),
+    ];
+  }
+  if (allowedToolRelations.size === 0) return retainedSelectedItems;
+
+  const index = threadHistoryIndex(messages, includeMessage);
+  const rowsOf = (find: (relation: string) => readonly number[]) =>
+    feedItemsAt(
+      messages,
+      [...allowedToolRelations].flatMap((relation) => [...find(relation)]),
+    ).reverse();
+  const mandatoryPreviewItems = latestPreviewItems(
+    rowsOf((relation) => index.previewsOf(relation)),
+    allowedToolRelations,
   );
   const supportItems: FeedItem[] = [];
-  const previewRelationsAdded = new Set<string>();
-  const previewCandidates = options.orphanPreviewFallback
-    ? selectedItems.map((item) => ({ message: item.entry.message, index: item.order }))
-    : eligibleMessages;
-  for (
-    let candidateIndex = previewCandidates.length - 1;
-    candidateIndex >= 0 && supportRecordCount < THREAD_WINDOW_SUPPORT_RECORD_LIMIT;
-    candidateIndex--
-  ) {
-    const { message, index } = previewCandidates[candidateIndex]!;
-    if (message.type === "tool_result_preview") {
-      const previews = message.previews
-        .filter((preview) => {
-          const relationKey = toolRelationKey(message, preview.tool_use_id);
-          return (
-            previewRelations.has(relationKey) &&
-            !mandatoryPreviewRelations.has(relationKey) &&
-            !previewRelationsAdded.has(relationKey)
-          );
-        })
-        .slice(0, THREAD_WINDOW_SUPPORT_RECORD_LIMIT - supportRecordCount);
-      if (previews.length === 0) continue;
-      previews.forEach((preview) => previewRelationsAdded.add(toolRelationKey(message, preview.tool_use_id)));
-      supportRecordCount += previews.length;
-      supportItems.push({
-        order: index,
-        entry: {
-          message: previews.length === message.previews.length ? message : { ...message, previews },
-          history_index: index,
-        },
-      });
-    }
-  }
-
-  if (options.orphanPreviewFallback || allowedToolRelations.size === 0) {
-    return [...retainedSelectedItems, ...supportItems];
-  }
-
   const closureRelations = new Set<string>();
-  for (
-    let index = messages.length - 1;
-    index >= 0 && supportRecordCount < THREAD_WINDOW_SUPPORT_RECORD_LIMIT;
-    index--
-  ) {
-    const message = messages[index]!;
-    if ((includeMessage && !includeMessage(message, index)) || message.type === "tool_result_preview") continue;
-    const relationKeys = relatedToolRelationKeys(message).filter(
-      (relationKey) => allowedToolRelations.has(relationKey) && !closureRelations.has(relationKey),
-    );
+  for (const item of rowsOf((relation) => index.withTool(relation))) {
+    if (supportRecordCount >= THREAD_WINDOW_SUPPORT_RECORD_LIMIT) break;
+    if (item.entry.message.type === "tool_result_preview") continue;
+    const relationKeys = index
+      .toolsOf(item.order)
+      .filter((relationKey) => allowedToolRelations.has(relationKey) && !closureRelations.has(relationKey));
     if (relationKeys.length === 0) continue;
     relationKeys.forEach((relationKey) => closureRelations.add(relationKey));
-    if (selectedEntryKeys.has(threadWindowEntryId({ message, history_index: index }))) continue;
+    if (selectedEntryKeys.has(threadWindowEntryId(item.entry))) continue;
     supportRecordCount += 1;
-    supportItems.push({ order: index, entry: { message, history_index: index } });
+    supportItems.push(item);
   }
   return [...retainedSelectedItems, ...mandatoryPreviewItems, ...supportItems];
 }
 
-function inputMessagesWithIndexes(messages: ReadonlyArray<BrowserIncomingMessage>) {
-  return messages.map((message, index) => ({ message, index }));
-}
-
-function collectLatestPreviewItemsForToolRelations(
-  candidates: ReadonlyArray<{ message: BrowserIncomingMessage; index: number }>,
-  toolRelations: ReadonlySet<string>,
+/**
+ * The newest result preview of each tool in `newestFirst` (of the `wanted` tools, when given), at
+ * most `limit` of them. A row whose other previews are left out carries only those kept.
+ */
+function latestPreviewItems(
+  newestFirst: readonly FeedItem[],
+  wanted: ReadonlySet<string> | null,
+  limit = Number.POSITIVE_INFINITY,
 ): FeedItem[] {
-  if (toolRelations.size === 0) return [];
-
-  const remainingToolRelations = new Set(toolRelations);
-  const previewItems: FeedItem[] = [];
-  for (
-    let candidateIndex = candidates.length - 1;
-    candidateIndex >= 0 && remainingToolRelations.size > 0;
-    candidateIndex--
-  ) {
-    const { message, index } = candidates[candidateIndex]!;
-    if (message.type !== "tool_result_preview") continue;
-
+  const taken = new Set<string>();
+  return newestFirst.flatMap((item) => {
+    const { message, history_index } = item.entry;
+    if (message.type !== "tool_result_preview") return [];
     const previews: ToolResultPreviewEntry[] = [];
     for (const preview of message.previews) {
-      const relationKey = toolRelationKey(message, preview.tool_use_id);
-      if (!remainingToolRelations.has(relationKey)) continue;
-      remainingToolRelations.delete(relationKey);
+      const relation = toolRelationKey(message, preview.tool_use_id);
+      if (taken.size >= limit || taken.has(relation) || (wanted && !wanted.has(relation))) continue;
+      taken.add(relation);
       previews.push(preview);
     }
-    if (previews.length === 0) continue;
-
-    previewItems.push({
-      order: index,
-      entry: {
-        message: previews.length === message.previews.length ? message : { ...message, previews },
-        history_index: index,
-      },
-    });
-  }
-
-  return previewItems;
+    if (previews.length === 0) return [];
+    if (previews.length === message.previews.length) return [item];
+    return [{ order: item.order, entry: { message: { ...message, previews }, history_index } }];
+  });
 }
 
 function dedupeFeedItems(items: FeedItem[]): FeedItem[] {
@@ -1567,7 +1433,7 @@ function buildMainThreadAttachAuditItem(
   route: RouteTarget,
   messages: ReadonlyArray<BrowserIncomingMessage>,
   throughIndex?: number,
-  includeMessage?: (message: BrowserIncomingMessage, historyIndex: number) => boolean,
+  includeMessage?: IncludeMessage,
 ): FeedItem | null {
   if (!isQuestThreadKey(route.threadKey)) return null;
 
@@ -1659,7 +1525,7 @@ function findMainSourceAttachmentMarker(
   afterIndex: number,
   throughIndex: number | undefined,
   target: RouteTarget,
-  includeMessage?: (message: BrowserIncomingMessage, historyIndex: number) => boolean,
+  includeMessage?: IncludeMessage,
 ): { message: Extract<BrowserIncomingMessage, { type: "thread_attachment_marker" }>; index: number } | null {
   const endIndex = throughIndex ?? messages.length - 1;
   for (let index = afterIndex + 1; index <= endIndex; index++) {

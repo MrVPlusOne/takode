@@ -1,3 +1,4 @@
+import { noteHistoryEdited } from "../shared/thread-history-index.js";
 import { asksAnAgent } from "../shared/session-audience.js";
 import { BrowserSocketSessionSwitches } from "./bridge/browser-socket-session-switches.js";
 import type { QuestStartedFrom } from "./quest-types.js";
@@ -828,6 +829,7 @@ export class WsBridge {
   persistSessionById(sessionId: string, editedHistoryIndices?: readonly number[]): void {
     const session = this.sessions.get(sessionId);
     if (!session) return;
+    if (editedHistoryIndices?.length) noteHistoryEdited(session.messageHistory);
     if (!editedHistoryIndices?.length || !this.store) return this.persistSession(session);
     this.syncedProjections.invalidateSession(session);
     clampFrozenCountController(session);

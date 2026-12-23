@@ -1,3 +1,4 @@
+import { keptThreadHistoryIndex } from "../shared/thread-history-index.js";
 import {
   assignSessionScopedLeaderUserMessageIds,
   isCanonicalLeaderUserMessageId,
@@ -40,16 +41,18 @@ function eligibleLeaderUserMessages(
   history: ReadonlyArray<BrowserIncomingMessage>,
 ): Array<Omit<LeaderUserMessageIdentity, "userMessageId">> {
   const eligible: Array<Omit<LeaderUserMessageIdentity, "userMessageId">> = [];
-  history.forEach((message, historyIndex) => {
+  const users = keptThreadHistoryIndex(history, isRootAgentHistoryMessage)?.users ?? history.keys();
+  for (const historyIndex of users) {
+    const message = history[historyIndex]!;
     let withId = eligibility.get(message);
     if (withId === undefined) {
       withId = isLeaderUserMessageWithId(message);
       eligibility.set(message, withId);
     }
-    if (!withId) return;
+    if (!withId) continue;
     const user = message as LeaderUserMessageIdentity["message"] & { id: string };
     eligible.push({ historyMessageId: user.id, historyIndex, message: user });
-  });
+  }
   return eligible;
 }
 

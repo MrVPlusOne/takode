@@ -1,3 +1,4 @@
+import { answerMessages } from "./leader-history-messages.js";
 import { leaderMessageThreadKey } from "../shared/leader-thread-response-routing.js";
 import { parseThreadTextPrefix } from "../shared/thread-routing.js";
 import { canonicalThreadStatusKey } from "../shared/thread-status-marker.js";
@@ -44,7 +45,7 @@ export interface LeaderRequestIndex {
 export function indexLeaderRequests(history: ReadonlyArray<BrowserIncomingMessage>): LeaderRequestIndex {
   const identities = buildLeaderUserMessageIdentities(history);
   const conversationThreads = new Set(identities.map((entry) => authoritativeMessageOwner(entry.message).threadKey));
-  for (const message of history) {
+  for (const message of answerMessages(history)) {
     if (!isRootAgentHistoryMessage(message)) continue;
     // Commentary stays out: only what the user is meant to read there makes it a conversation.
     if ((message.type === "assistant" && message.threadAnswer) || message.type === "markdown_report") {
