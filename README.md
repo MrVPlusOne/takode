@@ -101,8 +101,8 @@ Parallel agents are easy to start and hard to keep from tripping over each other
 
 - **Questions with context.** A question arrives as a normal explanation followed by a short card with suggested replies, in the thread of the quest it is about.
 - **Threads and Home.** Every conversation with a leader is a thread. A leader opens on Home, which lists its threads with a line of news each and pins anything waiting for you on top. One background assistant, shared by every leader, names threads, writes their news lines, notes what each item needs from you and reminds leaders of what slips.
-- **One bell for everything.** The bell at the top gathers every leader's questions and unread results, and its Next button steps through them in order. You can also ask to be told when one particular quest finishes.
-- **Away from the screen.** Phone alerts come through Web Push or Pushover, and Takode can read new answers aloud as they arrive.
+- **One bell for everything.** The bell gathers every leader's questions, unread results and next steps in one list, and Next steps through them in order. You can also ask to be told when one particular quest finishes.
+- **Away from the screen.** Phone alerts come through Web Push or Pushover, only while you aren't in Takode, and quiet mode silences every device with one switch. Tell a leader when you'll be back, and agents keep the safe work going meanwhile. Takode can also read new answers aloud as they arrive.
 
 ## Results You Can Read
 
@@ -178,7 +178,7 @@ Takode runs locally. The only required third-party service is the model provider
 # and rerun after pulling dependency changes
 bun install --cwd web --frozen-lockfile
 
-# Dev server (backend :3456 + Vite HMR :5174)
+# Dev server (backend :3457 + Vite HMR :5174)
 make dev
 
 # Type checking and tests

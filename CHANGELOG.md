@@ -1,8 +1,18 @@
 # Takode Changelog
 
+## December 2026: one list for everything that needs you
+
+Running several leaders used to mean checking several places. Now the sessions panel's Threads view is the one list of what waits on you, across all your leaders, and a bell with a number opens it from anywhere. A single background **assistant** serves every leader: it names threads, writes their news lines and notes the next step each item needs from you. Turn on Assistant Order in Settings → Notifications and the list also reads from top to bottom by what matters: Your turn, To read, FYI, then everything that can wait. Anything you put off with Later stays quiet until its time.
+
+Takode interrupts you less, too. A question rings your phone only when you aren't already in Takode, quiet mode silences every device with one switch, and telling any leader you're going to sleep turns it on by itself. While you're away, agents keep the safe, undoable part of the work going: a question can carry a default answer that its agent goes ahead with, and nothing done that way lands before you have answered.
+
+Leaders also have new ways to put many agents on one problem. For a hard question, an **AI council** has several models answer on their own, read and critique each other, and merge the result. For many small pieces of one job, a **batch** runs them side by side under one worker without waking the leader for each. Claude Opus 5.6 is now the default Opus on GitHub Copilot, and when a model's safety checks refuse ordinary work, the turn carries on with another model instead of leaving the session stuck.
+
+The rest makes Takode nicer to live in. The terminal has a window of its own that survives restarts, Read aloud speaks with Gemini's voices, and dictated text appears about two seconds sooner. Four painted scenes can sit behind your conversations, and a click on Tako clears everything away so you can look at them. Leaders with very long histories open several times faster, sessions on other machines pick up by themselves when their machine returns, and saved conversations hold up better when a machine stops at the wrong moment.
+
 ## November 2026: threads, topics and the Scribe
 
-Every conversation with a leader is now a thread. A leader opens on Home, which lists its threads with a line of news each and pins anything waiting for you on top; the sessions panel's Threads view does the same across all your leaders, and the side column is a temporary workspace where you dock a thread you are waiting on while you keep working elsewhere. Each leader's Scribe, an agent working in the background, names new threads and files them under a few broad topics. The [release note](docs/release-notes/threads-and-topics.md) explains the idea, common workflows and why it works this way, and the dated entries below list each change.
+Every conversation with a leader is now a thread. A leader opens on Home, which lists its threads with a line of news each and pins anything waiting for you on top; the sessions panel's Threads view does the same across all your leaders, and the side column is a temporary workspace where you dock a thread you are waiting on while you keep working elsewhere. Each leader's Scribe, an agent working in the background, names new threads and files them under a few broad topics. The [release note](docs/release-notes/threads-and-topics.md) explains the idea, common workflows and why it works this way, and the dated entries below list each change. (Since December, one assistant for all your leaders does the Scribes' work, and topics are retired.)
 
 ## October 2026 release: one Takode across your machines
 
@@ -15,6 +25,214 @@ Working across machines also made sessions sturdier everywhere. Sessions now kee
 The rest of the release is about spending less effort keeping up with your agents. Unsent drafts, including composer text, attached images, comments and half-answered questions, are kept by the server and follow you between your laptop and your phone. An attention list in the top bar gathers every question, Notify Me result and unread result across your sessions, and Next steps through them in priority order. Leader threads show a live preview of the worker they are waiting on, open with a card describing the quest and close with its final summary, and a Board button opens the work board from any thread. Agent activity between messages collapses into compact cards with a one-line summary, and a needs-input question now arrives as an ordinary explanation followed by a short question card, which you can snooze until later. Phone alerts can also go through Web Push, alongside Pushover.
 
 Under the hood, Claude sessions now run only through the Claude Agent SDK, with Claude's native Auto permission mode, a reasoning effort picker and the model list Claude Code itself reports. Teams that share a branch can turn on a landing queue that tests waiting changes together and lands them, so workers are free as soon as they submit. Switching sessions over a slow connection is much faster thanks to compressed traffic and a reused connection. The dated entries below list every notable change.
+
+## 2026-12-23
+
+### Added
+
+- **Look at the scenery** -- With a scenic background on, click or tap Tako at the top of the sessions panel (or hold a bare spot of the painting) and Takode glides out of the way until the painting fills the window and comes alive. Any click, tap or key brings everything back, and what arrived meanwhile is still unread.
+- **Pause for leaders** -- A leader's message box has Pause in place of Stop. It stops the turn and holds worker events, timers and other agents' messages until you press Resume in the same spot, so nothing starts the leader again. Your own messages still go through, its workers go on, and the message box says what is held. The button is hidden while you dictate. Other sessions keep Stop.
+- **A terminal window of its own** -- On a computer, the terminal opens in its own window, and its shell lives as long as that window: through sleep, dropped connections, reloads and Takode restarts. The terminal button brings the same window back, and Cmd/Ctrl-click or New opens another. On a phone it stays a page that keeps its shell.
+- **Refused turns continue on another model** -- When the model's safety checks refuse a turn, which happens to ordinary work too, Takode continues it on a fallback model Anthropic permits, with one notice in the thread, and returns to the session's own model after a few turns. Before, one refused request could make every later message fail.
+- **Choose who sits on an AI council** -- Settings → AI Council sets two to six members, each with a model, a reasoning effort and a focus such as practical, skeptical or your own words. A council also works with a single provider, and merged answers now end with up to five good ideas they left out.
+- **Quiet answers** -- A leader can answer something like "got it" without making the thread unread or sending an alert.
+- **Screen previews** -- While a Codex agent uses a browser or an app, its latest screenshot shows in its thread and in its leader's, with its age. Tap it to enlarge or fold it away.
+- **Follow-up quests in the thread** -- A thread says where it opened a follow-up quest, with a link, and the follow-up's own thread starts with a link back.
+- **Always-run landing tests** -- A branch's landing gate can name tests that every pre-submit check includes, such as rules over the whole repository, so a change that breaks one fails before it reaches the queue. When a branch has a landing machine, `takode land test` runs its check there too, and locally when that machine is away or busy.
+
+### Changed
+
+- **One list, top to bottom** -- With Assistant Order on, FYI has its own section and tab after To read, in a lighter blue and without a sound, so To read holds only what is worth reading. A small Keep going group on top shows what came back in threads you wrote in during the last half hour. The status row's Your turn, To read and FYI tabs show the same rows in the same order for one leader, and Next goes through them one by one, then offers the other leaders'.
+- **Lantern Valley** -- Ink & Paper is painted anew as a river valley at sunrise, and by lantern light in the dark theme. When you look at it, the river, falls and mist move, cranes pass behind the peaks and a boatman rows by. Starfall has a scene of its own for looking: a turning observatory dome, moving clouds and aurora, and birds. Scenes also start without holding up the page, and never flash black.
+- **Quizzes only when you ask** -- Agents make a quest quiz only when you ask for one ("quiz me on this"), so instructions about quizzes no longer reach every session.
+- **Moved answers become short notes** -- When another thread took over your request, an answer given there shows in the old thread as a two-line note: where it continued, how that thread stands and what was said. Show here opens the full text in place.
+- **A mark on every message you haven't seen** -- The blue bar now marks everything a leader wrote that you haven't seen yet, not only answers, and what you have seen is remembered on all your devices.
+- **Images no longer cause early compaction** -- Claude sessions on GitHub Copilot used to compact at a fixed amount of images. Takode now learns each machine's upload speed and compacts only when the next request would not upload in time.
+- **Settings search** -- Search jumps to the setting it found and outlines it, marks the matching words, and goes to the next match on Enter.
+- **The UI log notices flicker** -- While the optional UI log is on, it records anything on screen that vanishes and comes back within about two seconds. Two connection notices it caught no longer blink.
+- **The public page follows its scenery** -- Takode's landing page moves through the four scenic themes as you scroll, runs the app's own scenes, and shows its first painting at once.
+
+### Fixed
+
+- **Faster big leaders** -- Leaders with tens of thousands of messages open a thread in about a sixth of the time and their Home in about half, and saving or opening one no longer holds up everyone else. The first threads in your list are loaded ahead, so a waiting result shows the moment you press it.
+- **New threads don't blank** -- The first message of a new thread stays on screen while the thread loads, also when the thread becomes a quest's.
+- **Steadier Threads list** -- The row you just pressed keeps its place while you read down the list, a leader that merely went quiet no longer shows as something to read, and every session's row has a picture.
+- **Staying where you are** -- A link's message stays in view when draft comments arrive from another browser, and "New content below" shows only when something below is new.
+- **Codex threads with large images** -- Codex sessions on GitHub Copilot no longer get stuck on "413 Payload Too Large": Takode measures what the next request carries and compacts in time, and a thread already over the limit has its oldest images set aside so it can continue. `/compact` now works in Codex sessions.
+- **Read aloud** -- A Chinese reading keeps one accent throughout and pauses between its parts, and closing the player stops making audio at once.
+- **Sessions on returning machines** -- When a machine comes back online, every session there with a message or an unfinished turn waiting starts by itself.
+- **Idle sessions with work running** -- The keep-alive limit no longer stops an idle session whose background commands or sub-agents still run.
+- **Histories survive a cut-short save** -- A session's history stays readable when Takode or the machine stops in the middle of saving it.
+- **A busy machine doesn't starve the server** -- On a Linux server, what sessions run leaves two CPUs free for Takode, and a terminal command that fills the memory is stopped before the server is.
+- **Pictures load again after a hiccup** -- A picture whose request failed during a brief connection drop loads by itself instead of staying "Image missing".
+- **One alert after quiet mode** -- Everything that waited while quiet mode was on rings as a single alert when it ends.
+
+## 2026-12-22
+
+### Added
+
+- **Quiet mode** -- A moon in the sessions panel and in Settings, or `takode quiet`, silences every Takode sound on every computer and phone for as long as you choose. Telling an agent you're going to sleep or leaving turns it on until you said you'd be back. Questions and results still arrive; phone alerts wait until it ends.
+- **Rainy Window, Jade Pond and Starfall** -- Three scenic backgrounds join Ink & Paper, each with day and night versions, quiet motion and its own moment when a quest finishes: rain on a window over a blurred street, koi in a lily pond, and snow and aurora around a mountain observatory. They replace Summer Meadow and Seaside Town, whose users get Starfall and Jade Pond.
+- **What the leader is doing** -- A small line under your message says that the leader has it and what it is doing: reading, thinking, filing a quest, starting a worker, or up next after another thread.
+- **Next step at the message box** -- A thread's next step for you, or its open questions, now sits as the top line of the message box, in view wherever you scroll. Answer unfolds the question right there, and an arrow steps through several.
+- **Recently viewed** -- A clock button lists the threads and sessions you looked at last, newest first and the same on every device. Phones have it beside the Next chip.
+- **Search on Home** -- A leader's Home has a search box for its threads and everything you wrote to it, one press away from searching all leaders.
+- **Links show whether they need you** -- A link to a question shows whether it is waiting, answered or put off, a quest link whether its thread wants something, a draft's link whether you copied it, and a report's link whether you have read its newest version.
+- **Add to a running council** -- `takode council add` passes on something you said after an AI council began, to every member or just one, without starting over.
+- **See what a session was told** -- `takode info --instructions` prints the instructions a session started with, by section, and names the skills it opened.
+- **Rules for every agent** -- When you tell a leader a rule that sounds general, it asks once whether the rule should reach every agent.
+
+### Changed
+
+- **Your phone rings only when you're away** -- A question rings the phone once, and only when you haven't been in Takode for five minutes and haven't seen it; several ring as one. Every other phone alert waits the same way.
+- **Later is quiet everywhere** -- A question put off with Later has no color, count, ring or reminder on any device until its time or something new. It is now the one button for putting a question off, and Mark handled is now Dismiss.
+- **Your move is now Your turn** -- The list, chips, menus, Settings and glossary use one name for a step only you can take, and one name per state everywhere.
+- **Calmer rows that explain themselves** -- In the Threads view, a small icon says what kind of step a row asks for (a glance, a quick reply, an errand, a longer read), quiet states are symbols, and a row you have dealt with gets a check, dims and moves away once you leave it. Every section, label, ring and number says in plain words what it means, on hover or in the row's menu on a phone.
+- **A fixed place for the assistant** -- The assistant has its own row at the end of the leaders, with a menu to pause it or start it fresh, and says when it isn't keeping your list up to date.
+- **Plainer agents, lighter instructions** -- Agents follow one short guide on how to write for you, leaders pass your request on in your own words, and leaders and workers get only their own rules. Reminders correct a leader only when something is really missing, and three review skills no workflow used any more are gone.
+- **Report links ready to paste** -- `takode report` prints a link for each section of the report, so an answer can link the part each point rests on.
+- **Takode memory only** -- Claude Code's own auto memory is off in Takode sessions, so what agents learn goes into the memory every session can read. Files it wrote earlier are left alone.
+- **Batches report once** -- A batch wakes its owner once, when every item has finished, unless the owner asks for each report. Several failures in a row reach the owner early.
+
+### Fixed
+
+- **iPhone keyboard after turning the phone** -- Turning an iPhone sideways and back no longer leaves the page the wrong size when the keyboard opens.
+- **Busy leaders keep their list** -- A busy leader's thread list has twice the room, so its rows no longer lose their second line.
+- **Codex follows new instructions** -- A resumed Codex conversation is told what changed in Takode's instructions since it began.
+- **Councils and timers stay in their thread** -- The chip above the message box shows only the open thread's timers and no longer runs off a phone's screen.
+- **No tooltip over a preview** -- Hovering a link shows its preview or its tooltip, never both.
+- **Smaller fixes** -- Starfall's snowflakes no longer blink out, switching scenic themes quickly leaves nothing running, and reminders about the reply language no longer mistake an English title for an English answer.
+
+## 2026-12-21
+
+### Added
+
+- **One assistant for all your leaders** -- A single background assistant replaces each leader's Scribe. It names the threads you start, writes each thread's news line, notes what each item needs from you, clears steps you settled elsewhere and reminds leaders of what slips. It never does the work itself or acts for you. Settings → Sessions has its backend and your lasting instructions for it; what you had told a leader's Scribe carries over.
+- **AI councils** -- Ask for `/ai-council`, or to have something brainstormed carefully, and several models answer the same question on their own, read and critique each other, and merge their answers into one that the leader checks before giving it to you. A card in the thread shows who has answered and opens each model's conversation.
+- **Batches** -- A quest with many similar pieces (reviews, rewrites, builds) can run them as a batch: light sessions that Takode starts and paces under the quest's worker, which gets their reports. They take no worker slots, stay out of the sidebar, and show on the quest's card with their progress. `takode batch` can run a few pieces first as a trial.
+- **Working ahead while you're away** -- Tell any leader when you'll be back and every session knows. Agents keep reversible work going instead of waiting: a question can carry a default answer the agent goes ahead with after about 30 minutes, with Wait for me on the card to stop it. Nothing done ahead lands before you answer. How you want each kind of work handled is kept in a note you can have any agent change.
+- **Later** -- With Assistant Order on, a Later button puts an item off until something new arrives or until a time you pick, when it returns to its place and your phone is told once. A leader can do it for you when you ask.
+- **Gemini voices** -- Read aloud speaks with Gemini voices when a Gemini API key is set, and with OpenAI's otherwise; the player's voice menu offers both. Audio is made as playback needs it, so stopping early costs less.
+- **Claude Opus 5.6** -- The GitHub Copilot setup offers Opus 5.6 as the default Opus, with Opus 5.5 still listed, and no longer leaves Fable out of the list.
+- **Short versions and section links** -- Agents put a short version beside each report, with links to the sections it rests on. Hovering or tapping such a link shows that section where you are, and long report cards show their reading time and a menu of sections.
+- **Wait for an event** -- `takode timer create --when` wakes a session when a named event happens: the next restart, a quest's change going live, a quest or session finishing, or a machine coming online.
+- **Copy files between machines** -- `takode cp` copies files and folders between your machines in checked parts that survive dropped connections and restarts.
+- **Choose the landing machine** -- Settings → Hosts → Landing Tests picks which machine runs a shared branch's landing tests, with a fallback when it is offline.
+- **Stalled turns reach the leader** -- A leader is told when a worker's turn shows no progress for 15 minutes, and a session is told when its running commands were stopped.
+
+### Changed
+
+- **The list in sections** -- Assistant Order now reads from top to bottom in sections: Your turn, To read, then Other. Each row says why it is where it is, and opening one never moves it. A step you can take only later waits until then, a stated time becomes urgent only as far ahead as the step takes, and a step in a thread whose work still runs waits until it settles. FYI results make no sound.
+- **Topics retired** -- Topic pages and By topic are gone, since the thread list and search do their job. Old topic conversations still open from links and history.
+- **API Keys in one place** -- Settings has an API Keys group with every OpenAI and Gemini key, each saying what uses it, plus separate test keys for agents.
+- **Newest version in every thread** -- A thread that shows a report or draft always has its newest version, even when that version was made in another session.
+- **Lighter leaders** -- After a compaction, a leader reloads about half as much of its instructions, and notices without news no longer wake leaders and workers.
+- **Extra checks when they pay off** -- Agents add an independent check only when you asked for one or a wrong result would be expensive, and deliver first when the result stays with you.
+- **Temporary checkouts are cleaned up** -- Extra checkouts agents make for themselves are removed after their session is archived, once nothing in them would be lost.
+
+### Fixed
+
+- **Saved histories are protected** -- An archived session's history can no longer be overwritten with an empty one, histories an earlier version had emptied can be recovered, and a history that cannot be read in full is refused with an explanation instead of being cut short or keeping the server from starting. `takode peek`, `scan`, `read` and `grep` read archived sessions again after a restart.
+- **iPhone message box** -- The message box no longer loses its background while you dictate, and any field you type in stays above the keyboard, with its buttons.
+- **Machines stay online under heavy output** -- A command that prints a lot no longer makes its machine look offline, and a new command waits briefly for a machine whose connection just dropped.
+- **Jumps hold still** -- Opening a thread at a message stays there while the rest of the thread loads.
+- **Archived Codex sessions free their disk space** -- Archiving a Codex session deletes its copy of the plugin catalog and its diagnostic log, which had grown to tens of gigabytes; conversations stay.
+- **Agent identity** -- An archived session's token no longer works, and the command-line tools no longer pick up a saved token from the folder they run in.
+- **Batches and councils don't alert you** -- Their sessions' results no longer count as unread or ring; only a question or result meant for you does.
+- **Smaller fixes** -- A planned restart no longer reports a new turn as interrupted, bounced landings name the failing tests, long commands get their turn in a lease pool, and only the holder can release the memory lock.
+
+## 2026-12-20
+
+### Changed
+
+- **Home is the same list** -- A leader's Home uses the Threads list's order, rows and menus for that leader, with older finished quests further down, and sits on a sheet of its own over scenic backgrounds.
+- **Sessions and Threads** -- The sessions panel has two views, Sessions and Threads. On phones the logo, search and close share one row and the leaders start folded, so threads get the height. Spaces are created, renamed, reordered and deleted from the menu beside New; the separate Spaces view, with its bulk organize and drag reordering, is gone.
+- **Who works on a quest** -- A quest's card lists the sub-agents, background commands and other agents its worker runs inside itself, with their latest step.
+- **Side quests stay quiet** -- Leaders are reminded to record which of your messages a quest came from, so a quest filed on the side no longer marks its thread unread when it completes.
+
+### Fixed
+
+- **Long Gemini answers** -- An Antigravity request that GitHub Copilot leaves silent for nearly five minutes is given up and continued at a lower effort, instead of being resent without end.
+- **Silent Codex turns** -- A Codex worker writing a long file is no longer reported to its leader as interrupted.
+- **Opening a question** -- Opening a thread at a question no longer lands at the top of the thread.
+- **Dictation on iPhone** -- The raw transcript stays visible and doesn't flicker while it is cleaned up, and the Your move note fits a phone.
+
+## 2026-12-19
+
+### Added
+
+- **One attention list behind a bell** -- The sessions panel's Threads view is now the one list of what waits on you. A bell with a number drops that same list down when the panel shows something else, in place of the top bar's separate Needs attention list, and holds everything that waits, including sessions without a leader.
+- **Reply language reminder** -- When a session drifts out of the language you write in, for example after a compaction, Takode reminds it with its next input.
+
+### Changed
+
+- **Dictation that settles in place** -- The raw transcript now shows first by default, with a band of light passing over it while it is cleaned up, and then only the words that differ change. It works in the message box, comments and answers to questions. Show Raw Transcript First in Settings → Voice turns it off.
+- **Assistant Order in the Threads view** -- With the order on, the Threads view uses it too, new items are sorted within seconds, and what you looked at and left makes way for what is new.
+- **Settled steps clear themselves** -- A Your move mark goes away when there is clear evidence you settled it elsewhere, with the reason kept so it can be put back, and shows "looks done" when that is only likely. Done is now Dismiss.
+- **Every worker on the quest card** -- A quest's card in its leader's thread names the helper sessions it waits on as well as its worker.
+
+### Fixed
+
+- **Threads open where you left them** -- A waiting thread jumps to its question or result only until you have been there; after that it opens where you left it.
+- **One thread per send** -- Pressing Enter again while a new thread starts no longer creates more threads.
+- **Quests asked for elsewhere** -- A quest you asked for in another thread is dated by your request instead of sinking below older threads.
+
+## 2026-12-18
+
+### Added
+
+- **Assistant Order** -- An optional order for what needs your attention (Settings → Notifications, off by default): each item is labeled with the effort it takes and its next step, and the list is grouped by that.
+- **See the raw transcript first** -- A Voice setting shows what you said as soon as speech recognition finishes, about two seconds sooner, and swaps in the cleaned-up text when it is ready.
+- **UI log and Mark moment** -- An optional log (Settings → Diagnostics, off by default) records how you use Takode, without any text, so agents can find UI problems from real use with `takode ui`. Mark moment keeps the last two minutes and the screen as it is, text included, and attaches them to your next message.
+
+### Changed
+
+- **Agents keep to-dos current** -- Agents may reword, complete or archive a to-do that later events made stale, with a reason you can see and an Undo.
+- **To-do dates** -- To-dos due today and the to-do count show in orange; overdue stays red.
+- **Fewer tooltips** -- Tooltips that only repeat a label you can already read are gone.
+
+### Fixed
+
+- **Faster first dictation** -- The first dictation after a restart no longer waits several seconds, and cleaned-up dictation no longer contains blank lines.
+- **Following a conversation** -- A conversation you follow stays at its newest message when something earlier in it finishes loading.
+- **Reports hold still** -- Opening or closing a picture in a long report no longer throws you back toward its top.
+- **Names of moved threads** -- Messages of a thread that became a quest's, or was joined to another, carry the name of the conversation they belong to now.
+
+## 2026-12-17
+
+### Added
+
+- **Choose who you discuss a report with** -- The chat beside a report has a menu of the sessions tied to it: the one that wrote it, the leader that shared it, and the writer's leader. Comments follow your choice.
+- **Clear a step by telling any agent** -- Tell any agent that a Your move thread is done and it can clear the mark, keeping your words as the reason.
+
+### Fixed
+
+- **Nothing missing from Home** -- Home lists all of a leader's finished quests, long lists no longer come up empty, and a thread whose quest was cancelled or belongs to another leader appears under its own name.
+- **First messages to slow workers** -- A worker whose checkout takes minutes to create still gets its first message.
+
+## 2026-12-16
+
+### Changed
+
+- **Memory that stays readable** -- A memory note that grows too long becomes a folder of smaller notes with an index. Takode records which notes sessions read and found helpful, asks readers to confirm notes nobody has checked in a month, and tells running sessions when a note they read was corrected.
+
+### Fixed
+
+- **Gemini models through GitHub Copilot** -- Antigravity sessions signed in with a GitHub CLI token reach Gemini models again.
+- **Previews leave with their conversation** -- A preview or menu left open when you switch leaders no longer stays on screen until a reload.
+- **Memory commits after a bounced landing** -- A quest whose change bounced from the landing queue keeps its earlier memory commits when the fix completes it.
+
+## 2026-12-15
+
+### Changed
+
+- **Your move at the end of the thread** -- The Your move note shows in full at the end of the conversation, where the Ready chip was, with Done and Remind me later on it.
+- **To-dos due today** -- The To-dos button counts what is due today as well as what is overdue.
+- **Comments go with your answer** -- Answering a question card sends your pending comments along by default.
+
+### Fixed
+
+- **Visuals on a busy server** -- Visuals no longer fail when the server's Chrome is slow to start, and the renderer no longer leaves folders behind in the temporary directory.
 
 ## 2026-12-14
 
@@ -1374,230 +1592,6 @@ Under the hood, Claude sessions now run only through the Claude Agent SDK, with 
 
 - **Quest detail editing** -- Quest details loaded on demand stay editable.
 
-## 2026-09-30
-
-### Fixed
-
-- **Node REPL previews** -- Node REPL tool calls show their titles in activity previews.
-
-## 2026-09-29
-
-### Added
-
-- **Session menu from the title** -- Clicking the session title in the top bar opens the same session menu as the sidebar.
-
-### Fixed
-
-- **Quest completion evidence** -- Completing a quest whose Journey repeated phases checks only the current run's evidence.
-
-## 2026-09-28
-
-### Changed
-
-- **Codex built-in memory off** -- Codex sessions launched by Takode turn off Codex's own memory, so background consolidation cannot act with orchestration authority. Takode memory is unchanged.
-
-### Fixed
-
-- **Voice transcription retries** -- Failed transcriptions keep their context, and recordings flagged with a warning can be retried.
-
-## 2026-09-24
-
-### Changed
-
-- **Quest commit ranges** -- Commit chips can browse a verified range of commits behind a recorded delivery, and deliveries published to a separate branch record their complete approved commit set.
-
-## 2026-09-23
-
-### Added
-
-- **Counted resource leases** -- Leaders can configure resource pools with numbered slots, one reservation per session and FIFO waiting. Renewal, expiry and recovery target individual slots; existing singleton reservations migrate without losing ownership or queue state.
-- **Leader lease recovery** -- Leaders can release stale or abandoned reservations held by other sessions without waiting for expiry. Recovery releases one selected slot and leaves the underlying processes and data untouched.
-- **CLI text inputs** -- Session messages and worker answers accept stdin; proposal summaries, phase notes, timer descriptions, skill content, cron prompts, and delivery-target JSON accept file/stdin input. Help and agent examples show quoted heredocs and separate summaries without routine temporary files.
-
-### Fixed
-
-- **Skill content parsing** -- Ambiguous inline content beginning with option syntax is rejected with file/stdin guidance instead of sending a boolean as Markdown.
-- **Expanded composer clearance** -- Desktop conversations can be scrolled above the expanded composer to reveal covered passages. Expanding or collapsing keeps the feed stationary, and used scroll space remains available until switching destinations.
-
-## 2026-09-20
-
-### Changed
-
-- **Agreed design replacements** -- Agent guidance carries an approved replacement through planning and implementation, retiring superseded behavior within scope while preserving required compatibility, shared functionality and user data.
-
-## 2026-09-19
-
-### Changed
-
-- **Leader recommendations** -- Guidance anchors recommendations in accepted decisions and favors the smallest coherent change. Proposals that revisit an agreed tradeoff must explain the departure and preserve approval requirements.
-
-### Fixed
-
-- **Post-compaction memory catalogs** -- Codex attaches fresh memory orientation to the next ordinary input after compaction, without an extra model turn or duplicate required guidance. Catalog failures leave ordinary work usable, and repeated boundaries do not duplicate the attachment.
-- **Disposable worker branches** -- Archive cleanup again removes proven Takode-created, exclusively owned worker branch names after preserving their committed tips for recovery. Original worker checkouts retain force-removal; shared, retained, user-owned and unproven branches stay protected, with auxiliary and retry safeguards unchanged.
-
-## 2026-09-18
-
-### Added
-
-- **Auxiliary worktree retention** -- Workers can register extra checkouts as temporary or retained. Archive cleanup protects shared and retained checkouts, checks temporary work before removal, and preserves Git branches independently of checkout environments.
-
-### Changed
-
-- **Mobile quest banners** -- The title and right-aligned Journey pill share one row. Expanded details show the current worker, while a manual collapse control saves screen space without reopening on phase updates.
-- **Quick quest search** -- Reuses prepared search documents and cancels superseded requests to reduce repeated work while preserving current results and relationship-aware freshness.
-- **Notify Me phone alerts** -- Settings provides a separate, default-on Pushover filter for monitored results, independent of ordinary review notifications.
-- **Blocker escalation** -- Agent guidance now asks agents to check available context, resources and alternative approaches before asking the user to resolve an avoidable blocker.
-
-### Fixed
-
-- **Memory catalog freshness** -- Catalog diffs detect note-body edits, descriptions have a 1,000-character validation limit, and agent guidance reuses preloaded catalogs while preserving direct note checks. Clipped preloads no longer mark unseen content as observed.
-- **Search activity** -- Pending quick searches show an animated status indicator, with reduced-motion support, until results arrive.
-- **Recent attachment counts** -- Recent message previews show separate image and comment counts, including messages with attachments but no text.
-- **Input delivery order** -- Human and leader input carries earlier queued observations in chronological order without pulling later background events into an active turn. Input already sent to that turn is not resent by a stale queued turn.
-- **Codex recovery guidance** -- Required recovery instructions and leader skills survive compaction without duplicate recovery messages. Leader recycle also retains its skills when the optional memory catalog is unavailable.
-- **Codex recovery stability** -- Quiet compaction is no longer treated as a stuck turn. Repeated automatic recovery requests share the current relaunch instead of restarting its replacement.
-- **Compaction status** -- Conversation markers distinguish compaction starting from completion, so an in-progress compaction is not presented as finished.
-- **Pending message visibility** -- Queued input remains visible in its valid destination thread even when another routing field is blank or invalid. Inputs without a known destination retain global visibility.
-- **Active Codex timers** -- Verified timer firings can reach an active turn with earlier queued observations, while paused or interrupted work stays protected.
-
-## 2026-09-17
-
-### Changed
-
-- **Leader sidebar cards** -- Leader cards omit numeric Git divergence and line-change counts. Git details remain available on hover, and worker cards keep their existing counts.
-
-## 2026-09-14
-
-### Changed
-
-- **Smaller frontend transfers** -- Production JavaScript and CSS can be served as build-time gzip copies, preserving the decoded application and existing cache/build behavior.
-- **Quest status and participant chips** -- Leader headers use the same colored Journey pill and progress count as worker headers. Worker-side Leader links match the lighter Worker-link style while retaining role, identity and navigation. The single-action Notify/Acknowledge control is unchanged.
-
-### Fixed
-
-- **Composer focus** -- Temporary focus loss during internal controls or voice input preserves expansion. Outside clicks, keyboard focus moving outside, navigation, sending, and manual minimization keep their existing behavior.
-- **Resolved Needs Input cards** -- Completed decisions remain inspectable in the conversation, including their full questions and exact recorded replies in chronological order. Missing replies are identified without substituting unrelated messages.
-
-## 2026-09-13
-
-### Added
-
-- **Automatic startup asset timings** -- Home Screen startup diagnostics can retain a bounded entry JavaScript/CSS timing summary, with explicit missing-data limits and no manual inspection or content capture.
-- **Mobile load diagnostics** -- Bounded startup, foreground, and selected-feed timings are retained in server logs alongside the actual browser connection, with explicit limits on what browser callbacks establish.
-- **Notify Me phone alerts** -- New monitored results can send dedicated Pushover alerts using the existing review filter and delay, with direct links to their task tabs. Acknowledging, replying to, or untracking a result before delivery suppresses its pending push.
-
-### Changed
-
-- **Compact diff viewer** -- Commit modals fill the viewport with two compact context rows, visible change totals, a file picker, and on-demand comparison details. Commit and review navigation remain accessible while code keeps the full width.
-- **Quest headers** -- Phase names use quiet inline text without counts, duplicate waiting notices are removed, and Worker and Commits remain directly accessible. Pending results replace Notify with Acknowledge; acknowledging restores Notify while tracking stays enabled. The Notify tooltip retains the full Notify Me name.
-- **Compact draft indicators** -- The first-line preview indicates additional lines and shows image and comment counts while preserving the complete draft and attachments.
-
-### Fixed
-
-- **Comment highlights** -- Passage shading stays uniform across formatted text and overlapping comments. Attached comments keep a dim highlight that strengthens on hover or while editing, and chip navigation brings the selected passage near the top of the feed.
-- **Voice composer expansion** -- Starting voice input deliberately expands the composer and keeps the transcription visible until a later interaction minimizes it.
-
-## 2026-09-12
-
-### Changed
-
-- **Compact composer** -- Desktop and mobile start with an input showing the draft's first line. Expand to edit; sending or leaving the composer minimizes it. Drafts and attachments survive, and the minimize button fits in the existing toolbar.
-- **Interrupted-work inspection** -- Recovery guidance continues from available context and uses bounded history pages only for missing details. Codex close diagnostics retain termination details and evidence references without enabling raw protocol recording or claiming an unproven cause.
-
-### Fixed
-
-- **Delivery comparisons** -- Commit chips identify their comparison baseline, and merge statistics and opened patches use the same first-parent view. Earlier saved totals stay inspectable, while reporting distinguishes pending and newly delivered batches without repeating historical commits.
-- **Comment source navigation** -- Attached comments can locate their original message beyond the loaded history window without jumping to a different passage or a child-only conversation.
-- **Overflow task tabs** -- The More menu keeps click and keyboard navigation without hover previews covering its rows; previews remain available on visible tabs.
-
-## 2026-09-11
-
-### Added
-
-- **Notify Me** -- Monitor named task tabs and keep new results in a global list until acknowledged or replied to; monitoring survives viewing, tab closure, and reconnects while ordinary unread and needs-input remain independent
-- **Conversation comments** -- Attach comments to selected passages, inspect their quoted context and source highlights, and send them alongside text or images. Voice editing can update the attached comments.
-- **Browser connection diagnostics** -- Server logs record transfer bytes, backpressure and synchronization timing for each browser connection without retaining message payloads.
-
-### Changed
-
-- **Composer controls** -- Manual minimize and expand controls preserve the complete draft, images and comments while hiding their content. Comment previews and selection controls make attached passages easier to inspect and edit.
-- **Citation guidance** -- Session instructions prefer supported clickable source links while preserving required citation formats and the exact content of quoted or stored messages.
-
-### Fixed
-
-- **Leader session return** -- Restoring the previously selected task tab no longer moves it ahead of the server's saved tab order.
-
-## 2026-09-10
-
-### Added
-
-- **Independent delivery targets** -- Leaders can record an explicitly approved publication's exact repository and branch heads without moving it onto an unrelated integration branch. Commit inspection reads from the recorded delivery target.
-
-### Changed
-
-- **Journey approval cards** -- Proposals render their complete Markdown summary and native links in one readable card, with shell details available through separate raw inspection.
-- **Thread continuation notices** -- Ordinary conversation notices disappear when agent activity returns to the viewed thread, while original history and navigation remain available. Loading older history does not resurrect an expired notice.
-
-### Fixed
-
-- **Long turn durations** -- Turn summaries display hours and minutes for long runs instead of an unwieldy total number of seconds.
-
-## 2026-09-09
-
-### Added
-
-- **Tracked commit deliveries** -- Commit links stay tied to an exact recorded delivery batch, with retained review history and receipts for partial ports. Port guidance requires fast-forward updates to shared integration branches and preserves already-landed history.
-
-### Changed
-
-- **Turn activity disclosure** -- One top control expands or collapses a turn's activity. Shared indentation and a continuous guide keep tools, commentary and system events aligned while preserving the full audit details.
-- **Compact commit chips** -- Adjacent commit links form aligned compact rows while retaining full titles, change totals and access to the exact selected commit.
-
-### Fixed
-
-- **Request handoff history** -- Moving unfinished work from Main to a task tab preserves the original request and related answers in their original thread while responsibility stays with the new owner.
-
-## 2026-09-08
-
-### Added
-
-- **Main-to-task handoff** -- Leaders can explicitly transfer unfinished requests and selected decisions from Main to a task tab without treating that transfer as an answer or completion.
-- **Scheduled thread reports** -- Leader timers retain the destination selected at creation. Each firing can receive its own answer, including after queued delivery or restart, without settling unrelated user requests.
-- **Codex retry progress** -- The activity indicator shows confirmed internal response retries and returns to normal when output resumes, without inventing retry counts.
-
-### Changed
-
-- **Leader context commands** -- `/compact` requests Codex compaction and `/recycle` requests a one-time leader recycle. Neither changes the configured automatic context policy.
-- **Compact Journey status** -- Board and header summaries show one current state or phase with its position, keeping the full Journey available in detail views.
-- **Continuation links** -- Notices label the viewed source or destination as the current thread while keeping the other thread's name and navigation.
-
-### Fixed
-
-- **Conversation navigation** -- Turn expansion, scaled scroll positions and bottom navigation remain stable as history windows change. Sending keeps the feed following new output without moving readers who are inspecting older messages.
-- **Decision chronology and quizzes** -- Full decision context and replies stay in chronological order, and each quiz uses one visible presentation instead of appearing twice in collapsed activity.
-- **MCP status errors** -- Server-status retrieval failures appear in Session Info instead of failing the session or adding conversation errors. Successful retrieval clears the diagnostic while independent server startup failures remain visible.
-- **Interrupted Codex delivery** -- Terminal recovery records no longer block later requests, and a delayed continuation cannot deliver after its recovery ownership has ended.
-- **Completed stream replay** -- Completed Codex output no longer reappears as a second live footer after conversation synchronization; genuine unfinished output and child-session ownership remain intact.
-- **Needs Input attention** -- Unresolved prompts remain distinct from unread results in session and group indicators instead of being counted as both.
-
-## 2026-09-07
-
-### Added
-
-- **Captured instruction viewing** -- Codex instruction sources are grouped under Developer Instructions with explicit viewing of captured content. Unavailable or unverified captures stay identified rather than being replaced with current file contents.
-- **Native computer-use defaults** -- Supported macOS Codex sessions can use the configured native computer-use runtime at normal startup while preserving custom settings. Each app and its intended use still require explicit human approval; Claude sessions remain excluded.
-- **Delivery evidence correction** -- Assigned workers can correct invalid recorded commit evidence through an audited operation that verifies the expected prior list and selected target, without advancing the Journey.
-
-### Changed
-
-- **Suggested replies** -- Agent guidance requires convenient reply shortcuts alongside complete decision context, while custom responses remain available and shortcuts never count as approval by themselves.
-- **Shared leader answers** -- One answer can appear across the related Main and task tabs without duplicating its text or settling unrelated requests. Bounded thread views retain the relevant complete answer set.
-
-### Fixed
-
-- **Answer retention** -- Routine outcome bookkeeping stays commentary so it cannot replace the substantive answer as the current result.
-
 ## Earlier history
 
-Changes from August 2026 are in the [August 2026 changelog](docs/changelog/2026-08.md), changes from July 2026 are in the [July 2026 changelog](docs/changelog/2026-07.md), and changes from April 10 to June 30, 2026 are in the [April to June 2026 changelog](docs/changelog/2026-04-to-06.md).
+Changes from September 2026 are in the [September 2026 changelog](docs/changelog/2026-09.md), changes from August 2026 are in the [August 2026 changelog](docs/changelog/2026-08.md), changes from July 2026 are in the [July 2026 changelog](docs/changelog/2026-07.md), and changes from April 10 to June 30, 2026 are in the [April to June 2026 changelog](docs/changelog/2026-04-to-06.md).

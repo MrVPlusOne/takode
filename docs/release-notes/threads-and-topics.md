@@ -1,5 +1,7 @@
 # Threads, topics and the Scribe
 
+> This note describes the November 2026 release. Since December 2026, one assistant for all your leaders does what each leader's Scribe did, and topics are retired; the [changelog](../../CHANGELOG.md) has the details.
+
 A Takode leader usually has several things going at once: a quest in review, a decision waiting on you, a worker halfway through something else, and a new idea you just had. All of it used to meet in the leader's Main conversation, which slowly became a drawer for everything without a home: answers about one quest arrived next to questions about another, and a decision from Monday was hard to find by Wednesday.
 
 This release reorganizes the leader experience around one idea: **every conversation with a leader is a thread**. Threads are what you start, follow, jump between and come back to. A quieter layer of **topics**, kept by a background agent called the **Scribe**, groups them so the work stays easy to browse later.
