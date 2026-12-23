@@ -68,9 +68,7 @@ export interface CompanionInstructionBuildOptions {
   isOrchestrator?: boolean;
 }
 
-export interface InjectedSystemPromptDebugOptions
-  extends CompanionInstructionBuildOptions,
-    OrchestratorGuardrailOptions {}
+export type InjectedSystemPromptDebugOptions = CompanionInstructionBuildOptions;
 
 export function buildCompanionInstructions(opts?: CompanionInstructionBuildOptions): string {
   if (opts?.assistant) {
@@ -456,16 +454,7 @@ Writing: load the \`memory\` skill before writing, moving, or reorganizing memor
 For quest work, final Memory must include exactly one memory statement after checking the catalog and the relevant notes: \`memory updated: <commit>\`, \`memory update deferred: <reason or curator>\`, or \`memory update not needed: <reason>\`. Non-Memory phases should not add routine \`memory update not needed\` statements. Include memory-specific evidence only when material, such as a completed memory write, a deferral for final Memory or a curator, durable user decisions/preferences, memory files inspected for a reason, artifact manifests, or other facts final Memory needs.`;
 }
 
-/** Only while the Quest Quizzes setting is on: how a leader shows a quiz Memory wrote. */
-const QUEST_QUIZ_LEADER_INSTRUCTIONS = ` Most quests have no quiz; when the Memory handoff says the quest has one (confirm with \`quest quiz show q-N\`), keep \`{[(Quest Quiz: q-N)]}\` out of answer prose and emit it as a separate \`[thread:q-N:C]\` assistant directive before any \`Thread Ready\` marker. The directive is hidden from the feed and renders the quest quiz on the turn that carries the directive.`;
-
-/** Settings that change what the orchestrator guardrails say. */
-export interface OrchestratorGuardrailOptions {
-  /** The Quest Quizzes setting: without it leaders are not told about quest quizzes. */
-  questQuizzes?: boolean;
-}
-
-function renderOrchestratorGuardrails(delegationLine: string, questQuizzes: boolean): string {
+function renderOrchestratorGuardrails(delegationLine: string): string {
   return `# Takode -- Cross-Session Orchestration
 
 You are an **orchestrator leader session**. You coordinate multiple worker sessions, monitor their progress, and decide when to intervene, send follow-up instructions, or notify the human.
@@ -611,12 +600,12 @@ Repeat IDs only when genuinely useful information requires a complementary addit
 
 Write the answer once, from one of those threads, using those references (a side quest's result from the thread where it was asked). Takode automatically displays the same stored answer in the union of Main and quest tabs associated with any referenced prompt, preserving the exact prose and message identity. Do not discover numeric history indices, attach the answer, or duplicate its prose merely to route it. Each thread receives coverage only for its own referenced user requests; visibility alone never completes unrelated work. Coverage, supersession, pending state, and Ready authority are evaluated for each prompt's proven owner thread. Unknown or invalid IDs, unproven current ownership, cross-session or child-owned sources, and route-control conflicts remain non-answers and receive a precise actionable diagnostic rather than guessed routing. Thread Ready is a separate whole-thread state: it remains blocked until every currently thread-owned direct user message has valid current answer coverage and the other Ready conditions are satisfied.
 
-One answer shared across tabs needs only one marker. If one assistant output contains distinct content for different threads or roles, keep the first marker on the first line, then put a standalone \`---\` line immediately before each later role-bearing marker. Leader shell commands remain commentary and use \`# thread:main\` or \`# thread:q-N\` as the first non-empty command line. ${questQuizzes ? "Quest Quiz directives and " : ""}Thread Waiting/Ready markers stay separate from answer prose.
+One answer shared across tabs needs only one marker. If one assistant output contains distinct content for different threads or roles, keep the first marker on the first line, then put a standalone \`---\` line immediately before each later role-bearing marker. Leader shell commands remain commentary and use \`# thread:main\` or \`# thread:q-N\` as the first non-empty command line. Thread Waiting/Ready markers stay separate from answer prose.
 
 ## User Notifications
 
 Do **not** call \`takode notify review\` for quest completion -- when a work board item is completed, Takode already sends that review notification automatically. Nor for a result you post in a thread: the answer and \`Thread Ready\` cover it. Use \`review\` only for significant non-thread deliverables that truly need a notification.
-When a quest changes to completed/done after its accepted Work answer was already reported, publish routine Memory closure with \`[thread:q-N:C]\`; do not repeat the same answer IDs merely because the lifecycle finished. Use \`[thread:q-N:A:u1]\` only when Memory produced new user-relevant information that materially completes, corrects, or changes the prior response.${questQuizzes ? QUEST_QUIZ_LEADER_INSTRUCTIONS : ""}
+When a quest changes to completed/done after its accepted Work answer was already reported, publish routine Memory closure with \`[thread:q-N:C]\`; do not repeat the same answer IDs merely because the lifecycle finished. Use \`[thread:q-N:A:u1]\` only when Memory produced new user-relevant information that materially completes, corrects, or changes the prior response.
 
 ## Leader Discipline
 
@@ -642,15 +631,9 @@ When a quest changes to completed/done after its accepted Work answer was alread
 ${delegationLine}`;
 }
 
-export function getOrchestratorGuardrails(
-  backend: BackendType = "claude-sdk",
-  options: OrchestratorGuardrailOptions = {},
-): string {
-  const questQuizzes = options.questQuizzes === true;
-  if (backend === "antigravity") return renderOrchestratorGuardrails(ANTIGRAVITY_DELEGATION_LINE, questQuizzes);
-  return backend === "codex"
-    ? renderOrchestratorGuardrails(CODEX_DELEGATION_LINE, questQuizzes)
-    : renderOrchestratorGuardrails(CLAUDE_DELEGATION_LINE, questQuizzes);
+export function getOrchestratorGuardrails(backend: BackendType = "claude-sdk"): string {
+  if (backend === "antigravity") return renderOrchestratorGuardrails(ANTIGRAVITY_DELEGATION_LINE);
+  return renderOrchestratorGuardrails(backend === "codex" ? CODEX_DELEGATION_LINE : CLAUDE_DELEGATION_LINE);
 }
 
 /**
@@ -663,7 +646,7 @@ export function getOrchestratorGuardrails(
 export function buildInjectedSystemPromptForDebug(opts: InjectedSystemPromptDebugOptions = {}): string {
   const backend = opts.backend ?? "claude-sdk";
   const extraInstructions = [
-    opts.isOrchestrator ? getOrchestratorGuardrails(backend, opts) : undefined,
+    opts.isOrchestrator ? getOrchestratorGuardrails(backend) : undefined,
     opts.extraInstructions,
   ]
     .filter((value): value is string => Boolean(value))

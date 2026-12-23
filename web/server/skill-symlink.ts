@@ -79,6 +79,7 @@ export const GLOBAL_SKILL_SLUGS = [
   "visual-blocks",
   "work-autonomously",
   "ai-council",
+  "quiz",
 ];
 
 export interface SkillSymlinkRoots {

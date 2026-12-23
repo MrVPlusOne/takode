@@ -57,7 +57,6 @@ import {
 } from "./SettingsPhoneAlertsSection.js";
 import { SettingsAssistantOrderSection } from "./SettingsAssistantOrderSection.js";
 import { SettingsSessionDataSection } from "./SettingsSessionDataSection.js";
-import { SettingsQuestQuizzesToggle } from "./SettingsQuestQuizzesToggle.js";
 import { SettingsSessionNamerSection } from "./SettingsSessionNamerSection.js";
 import { SettingsWorkerSlotsSection } from "./SettingsWorkerSlotsSection.js";
 import { SettingsAssistantSection } from "./SettingsAssistantSection.js";
@@ -1002,11 +1001,6 @@ export function SettingsPage({
               <SettingsAssistantSection
                 settings={loadedSettings}
                 hidden={settingsSearch.rowHidden("sessions", "assistant")}
-              />
-
-              <SettingsQuestQuizzesToggle
-                settings={loadedSettings}
-                hidden={settingsSearch.rowHidden("sessions", "quest-quizzes")}
               />
 
               <SettingsSessionNamerSection

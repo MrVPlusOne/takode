@@ -690,8 +690,6 @@ export interface AppSettings {
   heavyRepoModeEnabled: boolean;
   namerConfig: NamerConfig;
   autoNamerEnabled: boolean;
-  /** Quest Quizzes: whether agents are told about quest quizzes and may write them. */
-  questQuizzesEnabled?: boolean;
   transcriptionConfig: TranscriptionConfig;
   editorConfig: EditorConfig;
   sleepInhibitorDurationMinutes: number;
@@ -1370,7 +1368,6 @@ export const api = {
     heavyRepoModeEnabled?: boolean;
     namerConfig?: NamerConfig;
     autoNamerEnabled?: boolean;
-    questQuizzesEnabled?: boolean;
     transcriptionConfig?: Partial<TranscriptionConfig>;
     editorConfig?: EditorConfig;
     sleepInhibitorDurationMinutes?: number;

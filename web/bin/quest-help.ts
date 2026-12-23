@@ -106,8 +106,6 @@ BODY
   quest reassign q-1 --session 42 --reason "stale previous worker"
   quest complete q-1 --force --reason "worker archived after accepted Memory evidence"
   quest feedback q-1 --text-file note.md --tldr-file note-tldr.md
-  quest quiz set q-1 --items-file quiz.json
-  quest quiz show q-1
   quest feedback edit q-1 0 --text-file note.md --tldr-file note-tldr.md
   quest feedback latest q-1 --author human --unaddressed --full
   quest feedback show q-1 0

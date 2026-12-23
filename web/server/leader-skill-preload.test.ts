@@ -11,13 +11,12 @@ import {
   isLeaderSkillPreloadSourceId,
   LEADER_SKILL_PRELOAD_SOURCE_ID_PREFIX,
 } from "../shared/injected-event-message.js";
-import { renderQuestSkillTemplate } from "./quest-skill.js";
 
 describe("leader skill preload builder", () => {
   it("builds one manifest-backed preload bundle per mandatory leader skill", async () => {
     const readFile = vi.fn(async (path: string) => `content for ${path}`);
 
-    const bundles = await buildLeaderSkillPreloadBundles({ packageRoot: "/repo", readFile, questQuizzes: false });
+    const bundles = await buildLeaderSkillPreloadBundles({ packageRoot: "/repo", readFile });
 
     expect(bundles.map((bundle) => bundle.skillName)).toEqual([
       "takode-orchestration",
@@ -46,21 +45,15 @@ describe("leader skill preload builder", () => {
     expect(isLeaderSkillPreloadSourceId(orchestration.agentSource.sessionId)).toBe(true);
   });
 
-  it.each([
-    false,
-    true,
-  ])("loads each canonical skill source into the actual preload bundle, minus its omitted sections (quizzes %s)", async (questQuizzes) => {
+  it("loads each canonical skill source into the actual preload bundle, minus its omitted sections", async () => {
     // Real-source integration catches a stale/wrong source or dropped content.
     // Editing a skill's prose does not require a second copy in this test.
-    // The generated quest skill arrives rendered, as the installer writes it, for both settings,
-    // since the Quest Quizzes setting adds and removes sections.
-    const bundles = await buildLeaderSkillPreloadBundles({ questQuizzes });
+    const bundles = await buildLeaderSkillPreloadBundles();
     for (const bundle of bundles) {
       const entry = LEADER_SKILL_PRELOAD_MANIFEST.find((item) => item.skillName === bundle.skillName)!;
       expect(bundle.files.map((file) => file.repoPath)).toEqual(entry.files);
       for (const file of bundle.files) {
-        const source = await readFile(new URL(`../../${file.repoPath}`, import.meta.url), "utf-8");
-        const canonical = entry.generated ? renderQuestSkillTemplate(source, { questQuizzes }) : source;
+        const canonical = await readFile(new URL(`../../${file.repoPath}`, import.meta.url), "utf-8");
         const expected = omitMarkdownSections(canonical, entry.omitSections ?? []);
         expect(file.content).toBe(expected.content);
         // Everything after the frontmatter, which only says when to load the skill.
@@ -135,7 +128,7 @@ describe("leader skill preload builder", () => {
         ? "# T\ncore\n### `takode list [--herd] [--active] [--all] [--json]`\nlist docs\n## Session Naming\nnames\n"
         : `content for ${path}`,
     );
-    const bundles = await buildLeaderSkillPreloadBundles({ packageRoot: "/repo", readFile, questQuizzes: false });
+    const bundles = await buildLeaderSkillPreloadBundles({ packageRoot: "/repo", readFile });
     const orchestration = bundles.find((bundle) => bundle.skillName === "takode-orchestration")!;
 
     expect(orchestration.content).toContain("core");
@@ -150,7 +143,7 @@ describe("leader skill preload builder", () => {
       if (path.endsWith("leader-dispatch/SKILL.md")) throw new Error("ENOENT");
       return `content for ${path}`;
     });
-    const bundles = await buildLeaderSkillPreloadBundles({ packageRoot: "/repo", readFile, questQuizzes: false });
+    const bundles = await buildLeaderSkillPreloadBundles({ packageRoot: "/repo", readFile });
     const missing = bundles.filter((bundle) => bundle.content.includes("NOT preloaded"));
 
     expect(missing.map((bundle) => bundle.skillName)).toEqual(["leader-dispatch"]);
@@ -162,7 +155,7 @@ describe("leader skill preload builder", () => {
 
   it("keeps visible preload events separate while model delivery is atomic", async () => {
     const readFile = vi.fn(async (path: string) => `content for ${path}`);
-    const bundles = await buildLeaderSkillPreloadBundles({ packageRoot: "/repo", readFile, questQuizzes: false });
+    const bundles = await buildLeaderSkillPreloadBundles({ packageRoot: "/repo", readFile });
 
     const delivery = buildLeaderPreloadDeliveryContent("Leader kickoff", bundles);
     const followUps = buildLeaderSkillPreloadHistoryFollowUps(bundles);

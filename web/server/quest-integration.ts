@@ -1,5 +1,5 @@
 import { writeFileSync, mkdirSync, existsSync, unlinkSync, chmodSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, rm, unlink, writeFile } from "node:fs/promises";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
@@ -9,31 +9,17 @@ import {
   LOCAL_BIN_DIR,
   resolveStableWrapperScriptPath,
 } from "./cli-wrapper-paths.js";
-import {
-  type GeneratedSkillFile,
-  installQuestSkill,
-  type QuestSkillOptions,
-  writeGeneratedSkill,
-} from "./quest-skill.js";
 
-const CLAUDE_MEMORY_SKILL_DIR = join(homedir(), ".claude", "skills", "memory");
-const AGENTS_MEMORY_SKILL_DIR = join(homedir(), ".agents", "skills", "memory");
+const SKILL_HOMES = [join(homedir(), ".claude", "skills"), join(homedir(), ".agents", "skills")];
 const OLD_SLASH_COMMAND = join(homedir(), ".claude", "commands", "quest.md");
 const OLD_API_DOC = join(homedir(), ".companion", "questmaster", "API.md");
-const MEMORY_SKILL_TEMPLATE_PATH = join(dirname(fileURLToPath(import.meta.url)), "templates", "memory-skill-docs.md");
-const GENERATED_MEMORY_SKILL_FILES = [{ relativePath: "SKILL.md", templatePath: MEMORY_SKILL_TEMPLATE_PATH }] as const;
+const TEMPLATES_DIR = join(dirname(fileURLToPath(import.meta.url)), "templates");
 
-let memorySkillFiles: GeneratedSkillFile[] | null = null;
-
-async function getMemorySkillFiles(): Promise<GeneratedSkillFile[]> {
-  memorySkillFiles ??= await Promise.all(
-    GENERATED_MEMORY_SKILL_FILES.map(async (file) => ({
-      relativePath: file.relativePath,
-      content: await readFile(file.templatePath, "utf-8"),
-    })),
-  );
-  return memorySkillFiles;
-}
+/** The generated skills: each file of the skill folder and the template it is copied from. */
+const GENERATED_SKILLS = {
+  quest: { "SKILL.md": "quest-skill-docs.md", "memory-completion.md": "quest-memory-completion.md" },
+  memory: { "SKILL.md": "memory-skill-docs.md" },
+};
 
 /**
  * Set up Questmaster CLI integration on server startup:
@@ -41,19 +27,18 @@ async function getMemorySkillFiles(): Promise<GeneratedSkillFile[]> {
  * 2. Write the quest and memory agent skills for Claude and the shared non-Claude skill home
  * 3. Clean up old files (slash command, API.md)
  */
-export async function ensureQuestmasterIntegration(
-  port: number,
-  packageRoot: string,
-  options: QuestSkillOptions = { questQuizzes: false },
-): Promise<void> {
+export async function ensureQuestmasterIntegration(port: number, packageRoot: string): Promise<void> {
   void port;
   await writeWrapperScripts(packageRoot);
   writeLocalPathShim();
   writeRipgrepShim();
-  await installQuestSkill(options);
-  const memoryFiles = await getMemorySkillFiles();
-  await writeGeneratedSkill(CLAUDE_MEMORY_SKILL_DIR, memoryFiles);
-  await writeGeneratedSkill(AGENTS_MEMORY_SKILL_DIR, memoryFiles);
+  for (const skillsHome of SKILL_HOMES) {
+    for (const [slug, files] of Object.entries(GENERATED_SKILLS)) {
+      await writeGeneratedSkill(join(skillsHome, slug), files);
+    }
+    // Quiz guidance is the separate `quiz` skill now; servers with the retired Quest Quizzes setting on had it here.
+    await rm(join(skillsHome, "quest", "quiz.md"), { force: true });
+  }
   cleanupOldFiles();
   console.log("[quest-integration] CLI wrappers and quest/memory agent skills installed");
 }
@@ -226,4 +211,26 @@ function cleanupOldFiles(): void {
       // Ignore
     }
   }
+}
+
+/** Write a generated skill folder from its templates, replacing a link or file in its place. */
+async function writeGeneratedSkill(skillDir: string, files: Record<string, string>): Promise<void> {
+  await prepareGeneratedSkillDir(skillDir);
+  for (const [name, template] of Object.entries(files)) {
+    await writeFile(join(skillDir, name), await readFile(join(TEMPLATES_DIR, template), "utf-8"), "utf-8");
+  }
+}
+
+async function prepareGeneratedSkillDir(skillDir: string): Promise<void> {
+  try {
+    const stat = await lstat(skillDir);
+    if (stat.isSymbolicLink()) {
+      await unlink(skillDir);
+    } else if (!stat.isDirectory()) {
+      await rm(skillDir, { recursive: true, force: true });
+    }
+  } catch (error) {
+    if ((error as { code?: string }).code !== "ENOENT") throw error;
+  }
+  await mkdir(skillDir, { recursive: true });
 }

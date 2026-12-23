@@ -11,8 +11,6 @@ import { _resetCodexModelCatalogCacheForTest, loadCodexModelCatalog } from "../c
 
 let tempDir: string;
 const mockBroadcastGlobal = vi.fn();
-const mockDeliverQuestSkill = vi.hoisted(() => vi.fn(async () => {}));
-vi.mock("../quest-skill-delivery.js", () => ({ deliverQuestSkill: mockDeliverQuestSkill }));
 
 // Stands in for the real session-token check: only requests carrying the agent token count as agents.
 function fakeTakodeAuth(c: Context) {
@@ -42,7 +40,6 @@ function createApp(): Hono {
 
 beforeEach(async () => {
   mockBroadcastGlobal.mockReset();
-  mockDeliverQuestSkill.mockClear();
   _resetCodexModelCatalogCacheForTest();
   tempDir = await mkdtemp(join(tmpdir(), "settings-route-test-"));
   _resetForTest(join(tempDir, "settings.json"));
@@ -56,30 +53,6 @@ afterEach(async () => {
 });
 
 describe("settings routes", () => {
-  it("keeps Quest Quizzes off by default and rewrites the quest skill only when it changes", async () => {
-    // Agents read the quest skill from disk, so a changed setting must reach every machine's
-    // copy; saving the same value again must not rewrite them.
-    const app = createApp();
-    const put = (body: unknown) =>
-      app.request("/api/settings", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-    expect((await (await app.request("/api/settings")).json()).questQuizzesEnabled).toBe(false);
-
-    const on = await put({ questQuizzesEnabled: true });
-    expect((await on.json()).questQuizzesEnabled).toBe(true);
-    expect(getSettings().questQuizzesEnabled).toBe(true);
-    expect(mockDeliverQuestSkill).toHaveBeenCalledTimes(1);
-
-    await put({ questQuizzesEnabled: true });
-    expect(mockDeliverQuestSkill).toHaveBeenCalledTimes(1);
-    await put({ questQuizzesEnabled: false });
-    expect(mockDeliverQuestSkill).toHaveBeenCalledTimes(2);
-    expect((await put({ questQuizzesEnabled: "yes" })).status).toBe(400);
-  });
-
   it("accepts shortcut-only settings updates", async () => {
     // Type-to-compose is saved off and Open in Side Column on Alt-click here, so the round trip
     // also proves the server keeps both choices.

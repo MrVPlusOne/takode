@@ -14,13 +14,7 @@ documentation in user/worktree environments.
 - [quest-skill-docs.md](./quest-skill-docs.md)
   - Questmaster skill content and workflow guidance.
   - Used to install/update quest docs in backend skill directories.
-  - With `quest-memory-completion.md` and `quest-quiz.md`, rendered for the
-    Quest Quizzes setting: lines between `<!-- if quest-quizzes -->` and
-    `<!-- end if -->` (optionally split by `<!-- else -->`) reach agents only
-    while quizzes are on, and `quest-quiz.md` is installed only then. Quiz
-    guidance belongs only in these blocks or in leader instructions built with
-    the setting, never in global skills or phase briefs. Rendering and
-    installing live in [../quest-skill.ts](../quest-skill.ts).
+  - With `quest-memory-completion.md`, installed by `quest-integration.ts`.
 
 - [memory-skill-docs.md](./memory-skill-docs.md)
   - `memory` skill: reading, writing, upkeep and curation of the file-based memory repo.

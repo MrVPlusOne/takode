@@ -69,7 +69,6 @@ describe("settings-manager", () => {
       heavyRepoModeEnabled: false,
       namerConfig: { backend: "claude" },
       autoNamerEnabled: true,
-      questQuizzesEnabled: false,
       assistantOrderEnabled: false,
       transcriptionConfig: {
         apiKey: "",
@@ -869,7 +868,6 @@ describe("settings-manager", () => {
       heavyRepoModeEnabled: false,
       namerConfig: { backend: "claude" },
       autoNamerEnabled: true,
-      questQuizzesEnabled: false,
       assistantOrderEnabled: false,
       transcriptionConfig: {
         apiKey: "",

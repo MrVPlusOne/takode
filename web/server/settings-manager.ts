@@ -127,11 +127,6 @@ export interface CompanionSettings {
   namerConfig: NamerConfig;
   /** Whether the AI session auto-namer is enabled (default: true) */
   autoNamerEnabled: boolean;
-  /**
-   * Quest Quizzes: whether agents learn about quest quizzes and may write them (default: false). While off,
-   * the quest skill and leader instructions say nothing about quizzes (`quest-skill-delivery.ts`).
-   */
-  questQuizzesEnabled?: boolean;
   /** Voice transcription configuration */
   transcriptionConfig: TranscriptionConfig;
   /** Preferred local editor for clickable file: links */
@@ -349,7 +344,6 @@ let settings: CompanionSettings = {
   heavyRepoModeEnabled: false,
   namerConfig: { backend: "claude" },
   autoNamerEnabled: true,
-  questQuizzesEnabled: false,
   transcriptionConfig: {
     apiKey: "",
     baseUrl: "https://api.openai.com/v1",
@@ -649,7 +643,6 @@ function normalize(raw: Partial<CompanionSettings> | null | undefined): Companio
     heavyRepoModeEnabled: typeof raw?.heavyRepoModeEnabled === "boolean" ? raw.heavyRepoModeEnabled : false,
     namerConfig: normalizeNamerConfig(raw),
     autoNamerEnabled: typeof raw?.autoNamerEnabled === "boolean" ? raw.autoNamerEnabled : true,
-    questQuizzesEnabled: raw?.questQuizzesEnabled === true,
     transcriptionConfig: normalizeTranscriptionConfig(raw),
     editorConfig: normalizeEditorConfig(raw),
     sleepInhibitorDurationMinutes:
@@ -824,7 +817,6 @@ export function updateSettings(
       | "heavyRepoModeEnabled"
       | "namerConfig"
       | "autoNamerEnabled"
-      | "questQuizzesEnabled"
       | "transcriptionConfig"
       | "editorConfig"
       | "sleepInhibitorDurationMinutes"

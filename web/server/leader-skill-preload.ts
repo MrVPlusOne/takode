@@ -3,8 +3,6 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ProgrammaticHistoryFollowUp } from "./session-types.js";
 import { leaderSkillPreloadSourceId, leaderSkillPreloadSourceLabel } from "../shared/injected-event-message.js";
-import { renderQuestSkillTemplate } from "./quest-skill.js";
-import { getSettings } from "./settings-manager.js";
 
 export interface LeaderSkillPreloadFile {
   repoPath: string;
@@ -27,8 +25,6 @@ interface LeaderSkillPreloadManifestEntry {
   skillName: string;
   source: string;
   files: string[];
-  /** A generated skill is a template: its files become what the skill installer writes. */
-  generated?: "quest";
   /**
    * Headings (without `#`) of reference sections left out of the preload, each with its subsections.
    * Leaders reload the preload after every compaction, so only the core stays in it: command
@@ -40,8 +36,6 @@ interface LeaderSkillPreloadManifestEntry {
 export interface LeaderSkillPreloadBuildOptions {
   packageRoot?: string;
   readFile?: (path: string, encoding: "utf-8") => Promise<string>;
-  /** The Quest Quizzes setting the generated quest skill is rendered for; the server's setting by default. */
-  questQuizzes?: boolean;
 }
 
 const DEFAULT_PACKAGE_ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
@@ -92,7 +86,6 @@ export const LEADER_SKILL_PRELOAD_MANIFEST: readonly LeaderSkillPreloadManifestE
     skillName: "quest",
     source: "generated:quest-skill-docs",
     files: ["web/server/templates/quest-skill-docs.md"],
-    generated: "quest",
     omitSections: [
       "Quests vs Personal To-dos vs Built-in TodoWrite",
       "Required `/quest-design` before quest creation or refinement",
@@ -117,7 +110,6 @@ export async function buildLeaderSkillPreloadBundles(
 ): Promise<LeaderSkillPreloadBundle[]> {
   const packageRoot = options.packageRoot ?? DEFAULT_PACKAGE_ROOT;
   const read = options.readFile ?? readFile;
-  const questQuizzes = options.questQuizzes ?? getSettings().questQuizzesEnabled === true;
   return Promise.all(
     LEADER_SKILL_PRELOAD_MANIFEST.map(async (entry) => {
       const agentSource = {
@@ -127,8 +119,7 @@ export async function buildLeaderSkillPreloadBundles(
       const readFiles = Promise.all(
         entry.files.map(async (repoPath) => {
           const sourcePath = join(packageRoot, repoPath);
-          const template = await read(sourcePath, "utf-8");
-          const source = entry.generated === "quest" ? renderQuestSkillTemplate(template, { questQuizzes }) : template;
+          const source = await read(sourcePath, "utf-8");
           const { content, omittedSections } = omitMarkdownSections(source, entry.omitSections ?? []);
           return { repoPath, sourcePath, content, omittedSections };
         }),

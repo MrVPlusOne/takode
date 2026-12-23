@@ -152,7 +152,6 @@ import {
 } from "./bridge/session-registry-controller.js";
 import * as envManager from "./env-manager.js";
 import { ensureQuestmasterIntegration } from "./quest-integration.js";
-import { startQuestSkillDelivery } from "./quest-skill-delivery.js";
 import { ensureTakodeIntegration } from "./takode-integration.js";
 import { ensureBuiltInQuestJourneyPhaseData } from "./quest-journey-phases.js";
 import { ensureSkillSymlinks, GLOBAL_SKILL_SLUGS } from "./skill-symlink.js";
@@ -488,10 +487,10 @@ configureMachines({
 });
 hostLinks.start();
 // The user's instructions and skills, delivered to every machine's standard Claude and Codex places.
-const listHostIds = async () => (await hostRegistry.list()).map((host) => host.id);
-userContentService.start({ links: hostLinks, listHostIds });
-// The quest skill for the Quest Quizzes setting, rewritten on each host as it connects.
-startQuestSkillDelivery({ links: hostLinks, listHostIds });
+userContentService.start({
+  links: hostLinks,
+  listHostIds: async () => (await hostRegistry.list()).map((host) => host.id),
+});
 // This machine's own node, which runs local sessions so they outlive server restarts.
 const localNode = new LocalNode({
   serverId,
@@ -663,12 +662,7 @@ await runPreListenStartupReadiness(
     ensureBuiltInQuestJourneyPhaseData,
     ensureSkillSymlinks,
   },
-  {
-    port,
-    packageRoot,
-    startupSkillSlugs: GLOBAL_SKILL_SLUGS,
-    questSkill: { questQuizzes: getSettings().questQuizzesEnabled === true },
-  },
+  { port, packageRoot, startupSkillSlugs: GLOBAL_SKILL_SLUGS },
 );
 // Before sessions take input: which of Takode's skills this start changed.
 await recordSkillVersions({

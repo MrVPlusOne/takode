@@ -52,7 +52,6 @@ vi.mock("node:child_process", () => ({
 }));
 
 import { ensureQuestmasterIntegration } from "./quest-integration.js";
-import { installQuestSkill, renderQuestSkillTemplate } from "./quest-skill.js";
 
 function writtenFile(path: string): string {
   const write = [...fsMocks.writeFileSync.mock.calls, ...fsPromiseMocks.writeFile.mock.calls].find(
@@ -66,22 +65,6 @@ function writtenSkillPaths(): string[] {
   return fsPromiseMocks.writeFile.mock.calls.map((call: unknown[]) => String(call[0]));
 }
 
-describe("renderQuestSkillTemplate", () => {
-  // The block syntax is how templates mark guidance that exists only while
-  // quizzes are on; markers never reach agents, and broken blocks fail loudly.
-  const template = ["a", "<!-- if quest-quizzes -->", "on", "<!-- else -->", "off", "<!-- end if -->", "b"].join("\n");
-
-  it("keeps the matching branch and drops the markers", () => {
-    expect(renderQuestSkillTemplate(template, { questQuizzes: true })).toBe("a\non\nb");
-    expect(renderQuestSkillTemplate(template, { questQuizzes: false })).toBe("a\noff\nb");
-  });
-
-  it("rejects unclosed or misplaced markers", () => {
-    expect(() => renderQuestSkillTemplate("<!-- if quest-quizzes -->\nx", { questQuizzes: true })).toThrow(/Unclosed/);
-    expect(() => renderQuestSkillTemplate("x\n<!-- end if -->", { questQuizzes: true })).toThrow(/Misplaced/);
-  });
-});
-
 describe("ensureQuestmasterIntegration", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -91,54 +74,29 @@ describe("ensureQuestmasterIntegration", () => {
     });
   });
 
-  it.each([false, true])("writes rendered quest files to both supported homes (quizzes=%s)", async (questQuizzes) => {
-    // Prove installations receive the complete current templates rendered for
-    // the Quest Quizzes setting, not just a few policy phrases. All writes and
-    // cleanup remain mocked.
-    await ensureQuestmasterIntegration(3456, "/repo/web", { questQuizzes });
+  it("writes the canonical quest files to both supported homes", async () => {
+    // Prove installations receive the complete current templates, not just a few
+    // policy phrases. All writes and cleanup remain mocked.
+    await ensureQuestmasterIntegration(3456, "/repo/web");
     for (const [filename, template] of [
       ["SKILL.md", "quest-skill-docs.md"],
       ["memory-completion.md", "quest-memory-completion.md"],
     ]) {
       const canonical = await readFile(new URL(`./templates/${template}`, import.meta.url), "utf-8");
       for (const home of [".claude", ".agents"]) {
-        expect(writtenFile(`/home/tester/${home}/skills/quest/${filename}`)).toBe(
-          renderQuestSkillTemplate(canonical, { questQuizzes }),
-        );
+        expect(writtenFile(`/home/tester/${home}/skills/quest/${filename}`)).toBe(canonical);
       }
     }
     expect(writtenSkillPaths()).not.toContain("/home/tester/.codex/skills/quest/SKILL.md");
   });
 
-  it("tells agents nothing about quizzes while the Quest Quizzes setting is off", async () => {
-    // The setting's contract: with quizzes off, no generated quest skill file
-    // mentions them and an earlier quiz.md is removed, so agents never write one.
-    await installQuestSkill({ questQuizzes: false });
-    const questSkillWrites = fsPromiseMocks.writeFile.mock.calls.filter((call: unknown[]) =>
-      String(call[0]).includes("/skills/quest/"),
-    );
-    expect(questSkillWrites).toHaveLength(4);
-    for (const call of questSkillWrites) expect(String(call[1])).not.toMatch(/quiz/i);
+  it("removes the quiz guide an earlier server installed in the quest skill", async () => {
+    // Servers that had the retired Quest Quizzes setting on keep quiz.md in the quest skill folder,
+    // where it would go on telling agents to write quizzes unasked.
+    await ensureQuestmasterIntegration(3456, "/repo/web");
     for (const home of [".claude", ".agents"]) {
       expect(fsPromiseMocks.rm).toHaveBeenCalledWith(`/home/tester/${home}/skills/quest/quiz.md`, { force: true });
     }
-  });
-
-  it("installs the quiz guide and its pointers while the Quest Quizzes setting is on", async () => {
-    // Turning the setting on restores today's guidance: quiz.md, the skill's
-    // pointer and trigger, the quiz commands, and the Memory section.
-    await installQuestSkill({ questQuizzes: true });
-    const quizGuide = await readFile(new URL("./templates/quest-quiz.md", import.meta.url), "utf-8");
-    for (const home of [".claude", ".agents"]) {
-      expect(writtenFile(`/home/tester/${home}/skills/quest/quiz.md`)).toBe(quizGuide);
-      const skill = writtenFile(`/home/tester/${home}/skills/quest/SKILL.md`);
-      expect(skill).toMatch(/^---\nname: quest\ndescription: ".*asks to be quizzed on a topic\."\n---\n/);
-      expect(skill).toContain("quest quiz set <id>");
-      expect(skill).toContain("Read `quiz.md`");
-      expect(skill).not.toMatch(/<!-- (if quest-quizzes|else|end if) -->/);
-      expect(writtenFile(`/home/tester/${home}/skills/quest/memory-completion.md`)).toContain("## Quest quiz metadata");
-    }
-    expect(fsPromiseMocks.rm).not.toHaveBeenCalledWith(expect.stringContaining("quiz.md"), expect.anything());
   });
 
   it("installs the generated memory skill for Claude and the shared non-Claude skill home", async () => {
