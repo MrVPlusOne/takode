@@ -1,6 +1,6 @@
 // Setup file for jsdom-based tests
 // Polyfills that must be available before any module import
-import { afterEach, vi } from "vitest";
+import { afterAll, afterEach, vi } from "vitest";
 import { resetThumbnailLoadMemoryForTest } from "./utils/image-thumbnail-load-memory.js";
 
 // Guard against fake-timer leaks across test files. Some tests intentionally
@@ -11,6 +11,14 @@ afterEach(() => {
   vi.useRealTimers();
   // Remembered thumbnail loads would let one test's images skip another test's loading state.
   resetThumbnailLoadMemoryForTest();
+});
+
+// Work a test left running, such as a session save into a folder the test already removed, can log
+// after the file's last test. Vitest sends each log to the main process and fails the whole run when
+// the file closes while one is on its way ("Closing rpc while onUserConsoleLog was pending"), though
+// every test passed. This hook runs last, after the file's own, and each file has a console of its own.
+afterAll(() => {
+  for (const method of ["debug", "error", "info", "log", "warn"] as const) console[method] = () => {};
 });
 
 if (typeof window !== "undefined") {
