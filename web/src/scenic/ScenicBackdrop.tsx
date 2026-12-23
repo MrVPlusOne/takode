@@ -1,13 +1,13 @@
 /**
- * The painted scene behind the conversation. Each style is a living scene on a canvas; Ink & Paper
- * has its own runner, and the others share one (`living/`). Rainy Window and Ink & Paper fill the
- * pane themselves; Jade Pond and Starfall draw what moves over their still painting. Where a scene
- * cannot run, its still painting shows. The side panels show the same painting, faded.
+ * The painted scene behind the conversation. Each style is a living scene on a canvas, all run by one
+ * runner (`living/`). Rainy Window and Ink & Paper fill the pane themselves; Jade Pond and Starfall
+ * draw what moves over their still painting. Where a scene cannot run, its still painting shows. The
+ * side panels show the same painting, faded.
  */
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useStore } from "../store.js";
-import { InkAliveCanvas } from "./ink-alive/InkAliveCanvas.js";
 import { startInkMotion } from "./ink-motion.js";
+import { INK_LANDSCAPE } from "./living/ink-landscape.js";
 import { JADE_POND } from "./living/jade-pond.js";
 import { LivingSceneCanvas } from "./living/LivingSceneCanvas.js";
 import type { SceneRecipe } from "./living/living-scene.js";
@@ -23,16 +23,17 @@ export function scenicAsset(name: string): string {
 
 /** Files repainted since they first shipped; a new version makes browsers fetch the new image. */
 const ASSET_VERSIONS: Record<string, number> = {
-  "ink-day-thumb": 3,
-  "ink-night-thumb": 2,
+  "ink-day-thumb": 4,
+  "ink-night-thumb": 3,
   "starfall-day": 2,
   "starfall-night": 2,
   "starfall-day-portrait": 2,
   "starfall-night-portrait": 2,
 };
 
-/** The scenes run by the shared runner; Ink & Paper has its own. */
-const LIVING_SCENES: Record<Exclude<ScenicStyle, "ink">, SceneRecipe> = {
+/** Each style's scene. */
+const LIVING_SCENES: Record<ScenicStyle, SceneRecipe> = {
+  ink: INK_LANDSCAPE,
   rain: RAIN_WINDOW,
   pond: JADE_POND,
   starfall: STARFALL,
@@ -40,6 +41,7 @@ const LIVING_SCENES: Record<Exclude<ScenicStyle, "ink">, SceneRecipe> = {
 
 /** The painting for a style, day or night, wide or tall. */
 export function scenicPainting(style: ScenicStyle, dark: boolean, tall: boolean): string {
+  if (style === "ink") return scenicAsset(`ink-${tall ? "tall" : "wide"}-${dark ? "night" : "day"}`);
   return scenicAsset(`${style}-${dark ? "night" : "day"}${tall ? "-portrait" : ""}`);
 }
 
@@ -52,7 +54,7 @@ export function ScenicPanels() {
     const root = document.documentElement.style;
     // The panels are tall and narrow. Rainy Window never loads its still painting otherwise, so it
     // takes the tall one; the others reuse the wide one that the pane usually has already.
-    const tall = style === "rain";
+    const tall = style === "rain" || style === "ink";
     root.setProperty("--scenic-plate", `url("${scenicPainting(style, dark, tall)}")`);
     return () => {
       root.removeProperty("--scenic-plate");
@@ -63,7 +65,7 @@ export function ScenicPanels() {
 
 /**
  * The painted scene behind the conversation. The app shell mounts one for every conversation, so
- * switching session keeps it, and Ink & Paper's living scene, running.
+ * switching session keeps it, and its living scene, running.
  */
 export function ScenicBackdrop() {
   const style = useScenicStyle();
@@ -85,7 +87,7 @@ export function ScenicBackdrop() {
   }, [style]);
   useEffect(() => (style ? noteSceneOnScreen() : undefined), [style]);
   const living = useLivingScene(style);
-  const recipe = !style || style === "ink" ? undefined : LIVING_SCENES[style];
+  const recipe = style ? LIVING_SCENES[style] : undefined;
   const lookingNow = useLookingAtScene();
   const looking = useFullWindow(ref, style !== null);
   const [fullScene, setFullScene] = useState<"none" | "loading" | "shown">("none");
@@ -155,9 +157,6 @@ export function ScenicBackdrop() {
             />
           </div>
         )}
-        {alive && !recipe && (
-          <InkAliveCanvas key={living.attempt} dark={dark} motion={motion} onUnavailable={living.onUnavailable} />
-        )}
         {!alive && !recipe?.overPainting && (
           <div className="absolute inset-0">
             <div
@@ -173,24 +172,7 @@ export function ScenicBackdrop() {
             />
           </div>
         )}
-        {style === "ink" && !alive && (
-          <div className="absolute inset-0">
-            <div
-              data-testid="scenic-drift"
-              className="absolute left-[-15%] right-[-15%]"
-              style={{
-                bottom: 0,
-                height: "58%",
-                backgroundImage: `url("${scenicAsset("ink-mist")}")`,
-                backgroundSize: "100% 100%",
-                opacity: dark ? 0.5 : 0.6,
-                maskImage: "linear-gradient(transparent, black 45%)",
-                animation: motion ? "scenic-float 140s ease-in-out infinite alternate" : undefined,
-              }}
-            />
-          </div>
-        )}
-        {style === "ink" && <Veil width={size.width} strength={alive ? (dark ? 0 : 0.4) : 1} />}
+        {style === "ink" && <Veil width={size.width} strength={alive ? 0 : 1} />}
       </div>
     </>
   );

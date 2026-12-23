@@ -55,6 +55,7 @@ export interface Program {
   use(): void;
   float(name: string, value: number): void;
   vec2(name: string, x: number, y: number): void;
+  vec3(name: string, value: readonly [number, number, number]): void;
   /** One, or a whole array of them when `value` holds more. */
   vec4(name: string, value: readonly number[] | Float32Array): void;
   sampler(name: string, unit: number, texture: WebGLTexture): void;
@@ -226,6 +227,7 @@ export class GlKit {
       use: () => gl.useProgram(program),
       float: (name, value) => gl.uniform1f(at(name), value),
       vec2: (name, x, y) => gl.uniform2f(at(name), x, y),
+      vec3: (name, value) => gl.uniform3f(at(name), ...value),
       vec4: (name, value) => gl.uniform4fv(at(name), value as number[]),
       sampler: (name, unit, texture) => {
         gl.activeTexture(gl.TEXTURE0 + unit);

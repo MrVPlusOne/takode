@@ -488,13 +488,13 @@ html.dark.scenic:is(.scenic-starfall, .scenic-pond) .text-cc-primary {
 
 /* ─── Ink & Paper ───────────────────────────────────────────────────────── */
 html.scenic-ink {
-  --color-cc-bg: #f6f3ea;
+  --color-cc-bg: #f9f2e4;
   --color-cc-fg: #22211f;
-  --color-cc-card: #fbf9f3;
-  --color-cc-sidebar: #eeeadf;
-  --color-cc-input-bg: #fbf9f3;
-  --color-cc-user-bubble: #ebe7dc;
-  --color-cc-code-bg: #efebe1;
+  --color-cc-card: #fdf9f0;
+  --color-cc-sidebar: #f1e8d7;
+  --color-cc-input-bg: #fdf9f0;
+  --color-cc-user-bubble: #f0e5d1;
+  --color-cc-code-bg: #f4ebdb;
   --color-cc-code-fg: #22211f;
   --color-cc-border: rgba(40, 36, 30, 0.14);
   --color-cc-muted: #75716a;
@@ -513,8 +513,8 @@ html.scenic-ink {
   --scenic-ring-shadow: rgba(40, 36, 30, 0.3);
   --scenic-quest-card: #fbf9f3;
   --scenic-quest-label: #b8432f;
-  --scenic-veil: rgba(246, 242, 232, 0.78);
-  --scenic-panel-veil: rgba(240, 236, 225, 0.86);
+  --scenic-veil: rgba(253, 240, 217, 0.34);
+  --scenic-panel-veil: rgba(244, 234, 215, 0.84);
 }
 
 html.dark.scenic-ink {
@@ -619,11 +619,3 @@ html.dark.scenic-rain {
   }
 }
 
-@keyframes scenic-float {
-  from {
-    transform: translate3d(-5%, 0, 0);
-  }
-  to {
-    transform: translate3d(5%, 0.5%, 0);
-  }
-}

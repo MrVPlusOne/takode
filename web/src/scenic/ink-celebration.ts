@@ -5,20 +5,19 @@
  * as the last one fades, a vermilion seal reading 圆满 is pressed beside the card where it covers no
  * writing. Gone within about four and a half seconds; nothing keeps running.
  */
-import { inkNearPlacement } from "./ink-alive/ink-alive-gl.js";
-import { type ImageSize, layoutScene } from "./ink-alive/ink-alive-layout.js";
 import { SEAL_GLYPHS } from "./ink-seal-glyphs.js";
+import { INK_PLACES, type InkShape, inkMaps, shapeFor, viewOf } from "./living/ink-places.js";
 
 /** Plays the celebration for the completion card holding `anchor` (its label). */
 export function playInkCelebration(anchor: Element | null, dark: boolean): void {
   const scene = sceneFor(anchor);
   if (!scene) return;
-  // Where the living painting's cliffs are, so the bursts open in its sky and mist. Its layers are
-  // usually cached; a slow load starts the fireworks without it.
+  // Where the living painting's cliffs are, so the bursts open in its sky and mist. Its maps are
+  // usually cached; a slow load starts the fireworks without them.
   const backdrop = scene.feed?.closest('[data-testid="main-chat"]') ? visible('[data-testid="scenic-backdrop"]') : null;
-  const living = backdrop?.querySelector<HTMLCanvasElement>('[data-testid="scenic-ink-alive"]') ?? null;
+  const living = backdrop?.querySelector<HTMLCanvasElement>('[data-testid="scenic-living-scene"]') ?? null;
   const timeout = new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 500));
-  void Promise.race([living ? readPainting(living) : Promise.resolve(null), timeout]).then((painting) => {
+  void Promise.race([living ? readPainting(living, dark) : Promise.resolve(null), timeout]).then((painting) => {
     fireworks(scene, dark, painting);
     seal(scene, dark, SEAL_DELAY);
   });
@@ -79,7 +78,7 @@ const SEAL_DELAY = 2 * STAGGER_MS + LAUNCH_MS + BLOOM_MS * 0.55;
  * night), each petal a tapered brush stroke over a wash of colour, then sparks falling like a
  * willow. They are drawn under the messages, aimed where the most painting shows: open sky and
  * mist beside a wide column, the gaps and margins around the card in a narrow pane. In the living
- * painting they burst in its sky, so its near cliffs and pines stand in front of them.
+ * painting they burst in its sky, so its peaks and pines stand in front of them.
  */
 function fireworks(scene: Scene, dark: boolean, painting: Painting | null): void {
   const layer = behindLayer(scene, FIREWORKS_MS + 100);
@@ -109,17 +108,11 @@ function fireworks(scene: Scene, dark: boolean, painting: Painting | null): void
     const now = Number(clock.currentTime ?? 0);
     context.clearRect(0, 0, origin.width, origin.height);
     for (const burst of bursts) drawBurst(context, burst, now, bottom, dark);
-    // The near cliffs and pines stand in front of the fireworks: cut their silhouette out.
-    const near = painting?.near;
-    if (near) {
+    // Peaks, cliffs and pines stand in front of the fireworks: cut their silhouette out.
+    if (painting) {
+      const { cover, pane } = painting;
       context.globalCompositeOperation = "destination-out";
-      context.drawImage(
-        near.cover,
-        near.rect.left - origin.left,
-        near.rect.top - origin.top,
-        near.rect.width,
-        near.rect.height,
-      );
+      context.drawImage(cover, pane.left - origin.left, pane.top - origin.top, pane.width, pane.height);
       context.globalCompositeOperation = "source-over";
     }
     if (now < FIREWORKS_MS) requestAnimationFrame(draw);
@@ -187,48 +180,84 @@ export function pickBursts(input: {
 /** What the celebration knows of the living painting behind it. */
 interface Painting {
   cliffs: CliffMap;
-  /** The near cliffs' and pines' silhouette (opaque where they stand) and where it is on screen. */
-  near: { cover: HTMLCanvasElement; rect: Rect } | null;
+  /** The silhouette of its peaks, cliffs and pines (opaque where they stand), as large as its pane. */
+  cover: HTMLCanvasElement;
+  pane: Rect;
 }
 
-/** Reads the living painting on `canvas`: its cliffs, and where its near cliffs and pines stand now. */
-async function readPainting(canvas: HTMLCanvasElement): Promise<Painting | null> {
+/** Reads what stands where in the living painting on `canvas` from its maps. */
+async function readPainting(canvas: HTMLCanvasElement, dark: boolean): Promise<Painting | null> {
   const pane = rectOf(canvas);
-  const placed = inkNearPlacement(canvas);
-  const [cliffs, cover] = await Promise.all([cliffMap(pane, placed), nearCover().catch(() => null)]);
-  if (!cliffs) return null;
-  const near =
-    cover && placed
-      ? { cover, rect: box(pane.left + placed[0]!, pane.top + placed[1]!, placed[2]!, placed[3]!) }
-      : null;
-  return { cliffs, near };
+  const shape = shapeFor(pane.width, pane.height);
+  try {
+    const standing = await silhouette(shape, dark);
+    const view = viewOf(INK_PLACES[shape], standing.width / standing.height, pane.width, pane.height);
+    const cover = document.createElement("canvas");
+    cover.width = Math.max(1, Math.round(pane.width));
+    cover.height = Math.max(1, Math.round(pane.height));
+    const context = cover.getContext("2d", { willReadFrequently: true });
+    if (!context) return null;
+    // A narrow pane leaves out the painting's middle, so its two halves are laid side by side.
+    for (const half of [0, 1]) {
+      context.drawImage(
+        standing,
+        (view.x + half * (view.width / 2 + view.cut)) * standing.width,
+        view.y * standing.height,
+        (view.width / 2) * standing.width,
+        view.height * standing.height,
+        (half * cover.width) / 2,
+        0,
+        cover.width / 2,
+        cover.height,
+      );
+    }
+    const pixels = context.getImageData(0, 0, cover.width, cover.height);
+    const cliffs: CliffMap = (x, y) => {
+      const column = Math.floor(x - pane.left);
+      const row = Math.floor(y - pane.top);
+      if (column < 0 || row < 0 || column >= pixels.width || row >= pixels.height) return 0;
+      return pixels.data[(row * pixels.width + column) * 4 + 3]! / 255;
+    };
+    return { cliffs, cover, pane };
+  } catch (error) {
+    console.warn("[scenic] could not read the painting's maps for the celebration", error);
+    return null;
+  }
 }
 
-let nearCoverLoad: Promise<HTMLCanvasElement> | null = null;
+const silhouettes = new Map<string, Promise<HTMLCanvasElement>>();
 
-/** The near cliffs' and pines' silhouette as a canvas whose alpha is their cover. */
-function nearCover(): Promise<HTMLCanvasElement> {
-  nearCoverLoad ??= (async () => {
-    const image = new Image();
-    image.src = "/scenic/ink-near-cover.v1.webp";
-    await image.decode();
-    const canvas = document.createElement("canvas");
-    canvas.width = image.naturalWidth;
-    canvas.height = image.naturalHeight;
-    const context = canvas.getContext("2d", { willReadFrequently: true });
-    if (!context) throw new Error("no 2d canvas");
-    context.drawImage(image, 0, 0);
-    const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-    // White marks cover; move it into alpha.
-    for (let index = 0; index < pixels.data.length; index += 4) pixels.data[index + 3] = pixels.data[index]!;
-    context.putImageData(pixels, 0, 0);
-    return canvas;
-  })();
-  nearCoverLoad.catch((error: unknown) => {
-    console.warn("[scenic] could not load the near cliffs' silhouette for the celebration", error);
-    nearCoverLoad = null;
-  });
-  return nearCoverLoad;
+/** What stands in front of the painting's sky, as a canvas whose alpha is its cover. */
+function silhouette(shape: InkShape, dark: boolean): Promise<HTMLCanvasElement> {
+  const source = inkMaps(shape, dark);
+  let made = silhouettes.get(source);
+  if (!made) {
+    made = (async () => {
+      const image = new Image();
+      image.src = source;
+      await image.decode();
+      // The maps are two tiles one above the other; the upper one says how near everything is (red).
+      // Half their size is plenty for an edge behind fireworks.
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(image.naturalWidth / 2);
+      canvas.height = Math.round(image.naturalHeight / 4);
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      if (!context) throw new Error("no 2d canvas");
+      const { naturalWidth, naturalHeight } = image;
+      context.drawImage(image, 0, 0, naturalWidth, naturalHeight / 2, 0, 0, canvas.width, canvas.height);
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+      // The distant ranges low in the valley count as sky, and so does the river (marked in blue).
+      for (let index = 0; index < pixels.data.length; index += 4) {
+        const water = pixels.data[index + 2]! > 50;
+        pixels.data[index + 3] = water ? 0 : clamp((pixels.data[index]! / 255 - 0.2) / 0.08, 0, 1) * 255;
+      }
+      context.putImageData(pixels, 0, 0);
+      return canvas;
+    })();
+    made.catch(() => silhouettes.delete(source));
+    silhouettes.set(source, made);
+  }
+  return made;
 }
 
 /** How much of the painting's cliffs is at a screen point, from 0 (sky, mist or water) to 1. */
@@ -243,76 +272,6 @@ function cliffsAround(cliffs: CliffMap, at: Point, spread: number): number {
       sum += cliffs(at.x + Math.cos(angle) * spread * ring, at.y + Math.sin(angle) * spread * ring);
   }
   return sum / 18;
-}
-
-const cliffLayers = new Map<string, Promise<ImageData & { natural: ImageSize }>>();
-
-/**
- * The living painting's cliffs in a pane at `pane`: its tall and near peaks laid out the way the
- * scene lays them out (`layoutScene`; the near ones at `nearPlaced`, where the scene last drew
- * them), read from their painted layers (ink on white). The lower parts of the tall and far
- * peaks sit in the sea of clouds, so they count as mist.
- */
-async function cliffMap(pane: Rect, nearPlaced: number[] | null): Promise<CliffMap | null> {
-  try {
-    const [midFar, mid, nearLayer] = await Promise.all(["ink-midfar", "ink-mid", "ink-near"].map(cliffLayer));
-    const size = { width: 1, height: 1 };
-    const layout = layoutScene(
-      { width: pane.width, height: pane.height },
-      { far: size, midFar: midFar!.natural, mid: mid!.natural, near: nearLayer!.natural, boat: size, crane: size },
-      0,
-      { sceneTime: 0, cranes: [], rings: [] },
-    );
-    const cloudTop = layout.horizon - pane.height * 0.22;
-    // Any visible brushwork counts: the pale tops of the tall peaks are rock as much as their
-    // dark faces.
-    const rock = (ink: number) => clamp((ink - 0.04) / 0.16, 0, 1);
-    return (x, y) => {
-      const px = x - pane.left;
-      const py = y - pane.top;
-      const near = rock(inkIn(nearLayer!, nearPlaced ?? layout.near, px, py));
-      if (py >= cloudTop) return near;
-      return Math.max(near, rock(inkIn(mid!, layout.mid, px, py)), rock(inkIn(midFar!, layout.midFar, px, py)));
-    };
-  } catch (error) {
-    console.warn("[scenic] could not read the painting's layers for the celebration", error);
-    return null;
-  }
-}
-
-function cliffLayer(name: string): Promise<ImageData & { natural: ImageSize }> {
-  let layer = cliffLayers.get(name);
-  if (!layer) {
-    layer = (async () => {
-      const image = new Image();
-      image.src = `/scenic/${name}.v1.webp`;
-      await image.decode();
-      // A small copy is plenty to tell rock from sky.
-      const width = 240;
-      const height = Math.max(1, Math.round((width * image.naturalHeight) / image.naturalWidth));
-      const canvas = document.createElement("canvas");
-      canvas.width = width;
-      canvas.height = height;
-      const context = canvas.getContext("2d", { willReadFrequently: true });
-      if (!context) throw new Error("no 2d canvas");
-      context.drawImage(image, 0, 0, width, height);
-      return Object.assign(context.getImageData(0, 0, width, height), {
-        natural: { width: image.naturalWidth, height: image.naturalHeight },
-      });
-    })();
-    layer.catch(() => cliffLayers.delete(name));
-    cliffLayers.set(name, layer);
-  }
-  return layer;
-}
-
-/** The ink of a layer laid at `rect` (x, y, width, height; a negative width mirrors it) at pane point x, y. */
-function inkIn(layer: ImageData, rect: number[], x: number, y: number): number {
-  const u = (x - rect[0]!) / rect[2]!;
-  const v = (y - rect[1]!) / rect[3]!;
-  if (u < 0 || u >= 1 || v < 0 || v >= 1) return 0;
-  const index = (Math.floor(v * layer.height) * layer.width + Math.floor(u * layer.width)) * 4;
-  return 1 - layer.data[index]! / 255;
 }
 
 /**

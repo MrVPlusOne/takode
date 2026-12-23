@@ -11,13 +11,13 @@ A static page that introduces Takode: the living Ink & Paper painting as the her
   ```
 
 - `demo/landing-queue.*`: the landing-queue animation.
-- `demo/ink-alive.js`: the app's living painting (`web/src/scenic/ink-alive`), bundled for the page. Rebuild it after the scene changes, from `web/`:
+- `demo/ink-alive.js`: the page's own living ink painting (`tools/ink-alive`), bundled for it. Rebuild it after it changes, from `web/`:
 
   ```bash
   bun --no-install ../site/tools/build-ink.ts
   ```
 
-- `assets/img/`: the painted layers and portraits, copied from `web/public`, plus `paper-day.webp` and `paper-night.webp`, the app's mulberry paper texture pre-blended onto the page colors. Pre-blending keeps the texture off the compositor; a fixed, blended full-page layer made scrolling stall. In the still night painting (`ink-night.v2.webp`) the moon is moved to where the day sun sits, so it stays clear of the headline, as it does in the live painting.
+- `assets/img/`: the painted layers of that scene, portraits copied from `web/public`, and `paper-day.webp` and `paper-night.webp`, a mulberry paper texture pre-blended onto the page colors. Pre-blending keeps the texture off the compositor; a fixed, blended full-page layer made scrolling stall. In the still night painting (`ink-night.v2.webp`) the moon is moved to where the day sun sits, so it stays clear of the headline, as it does in the live painting.
 - `assets/shots/`: screenshots of the same mock Pocket Ledger project as the README screenshots, cut down to the part each section talks about so they stay readable at page width. Each has a `-dark` twin taken in the app's dark theme, shown when the page is in night mode. Retake both when the app's look changes.
 
 ## The demo is the real app

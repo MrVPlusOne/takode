@@ -9,13 +9,14 @@ import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockUpdateSettings = vi.hoisted(() => vi.fn());
-// The living Ink & Paper scene; by default it finds no WebGL, as in jsdom.
-const mockStartInkAlive = vi.hoisted(() => vi.fn());
+// The runner of every living scene. By default the real one, which finds no WebGL in jsdom.
+const mockStartScene = vi.hoisted(() => vi.fn());
 
-vi.mock("./ink-alive/ink-alive-gl.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./ink-alive/ink-alive-gl.js")>()),
-  startInkAlive: (...args: unknown[]) => mockStartInkAlive(...args),
-}));
+vi.mock("./living/living-scene.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./living/living-scene.js")>();
+  mockStartScene.mockImplementation(actual.startLivingScene);
+  return { ...actual, startLivingScene: (...args: unknown[]) => mockStartScene(...args) };
+});
 
 vi.mock("../api.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../api.js")>();
@@ -35,6 +36,9 @@ import { SCENIC_REVEAL_EVENT, SCENIC_STYLES, applyScenicClass, getTypingEffectOn
 const scenicCss = readFileSync(join(__dirname, "scenic.css"), "utf8");
 const appCss = readFileSync(join(__dirname, "..", "index.css"), "utf8");
 
+const { startLivingScene: startRealScene } =
+  await vi.importActual<typeof import("./living/living-scene.js")>("./living/living-scene.js");
+
 /** Pane size the ResizeObserver stub reports to the backdrop. */
 let paneSize = { width: 1000, height: 800 };
 let reducedMotion = false;
@@ -43,7 +47,7 @@ beforeEach(() => {
   paneSize = { width: 1000, height: 800 };
   reducedMotion = false;
   mockUpdateSettings.mockReset().mockResolvedValue({});
-  mockStartInkAlive.mockReset().mockReturnValue(null);
+  mockStartScene.mockReset().mockImplementation(startRealScene);
   useStore.setState({ scenicBackground: "off", darkMode: false });
   globalThis.ResizeObserver = class {
     constructor(private readonly callback: ResizeObserverCallback) {}
@@ -148,64 +152,60 @@ describe("ScenicBackdrop", () => {
     expect(screen.getByTestId("scenic-painting").style.backgroundImage).toContain("/scenic/pond-day-portrait.v1.webp");
   });
 
-  it("shows Ink & Paper's still painting where the living painting cannot run without WebGL", () => {
-    // jsdom has no WebGL, like a browser with it turned off: the living canvas gives way to the
-    // painting instead of leaving the pane blank.
-    useStore.setState({ scenicBackground: "ink" });
-    render(<ScenicBackdrop />);
-    expect(screen.queryByTestId("scenic-ink-alive")).toBeNull();
-    expect(screen.getByTestId("scenic-painting").style.backgroundImage).toContain("/scenic/ink-day.v1.webp");
-  });
-
-  it("brings Ink & Paper's living painting back after a failure that may pass", () => {
-    // On a Mac a WebGL context is lost after sleep or a GPU reset, and a layer fails to load while
+  it("brings a living painting back after a failure that may pass", () => {
+    // On a Mac a WebGL context is lost after sleep or a GPU reset, and a picture fails to load while
     // the server restarts. That used to leave the still painting until the tab was reloaded.
     vi.useFakeTimers();
     let fail = () => {};
-    mockStartInkAlive.mockImplementation((_canvas: HTMLCanvasElement, options: { onFail: () => void }) => {
-      fail = options.onFail;
+    mockStartScene.mockImplementation((_canvas, _recipe, options: { onFail: (retry: boolean) => void }) => {
+      fail = () => options.onFail(true);
       return () => {};
     });
     useStore.setState({ scenicBackground: "ink" });
     render(<ScenicBackdrop />);
-    const first = screen.getByTestId("scenic-ink-alive");
+    const first = screen.getByTestId("scenic-living-scene");
 
     act(() => fail());
-    expect(screen.queryByTestId("scenic-ink-alive")).toBeNull();
+    expect(screen.queryByTestId("scenic-living-scene")).toBeNull();
     expect(screen.getByTestId("scenic-painting")).toBeInTheDocument();
     // A little later it starts again, on a fresh canvas, which gets a fresh context.
     act(() => vi.advanceTimersByTime(5_000));
-    expect(screen.getByTestId("scenic-ink-alive")).not.toBe(first);
+    expect(screen.getByTestId("scenic-living-scene")).not.toBe(first);
     expect(screen.queryByTestId("scenic-painting")).toBeNull();
 
     // Each failure waits longer, but showing the tab again tries at once.
     act(() => fail());
     act(() => vi.advanceTimersByTime(5_000));
-    expect(screen.queryByTestId("scenic-ink-alive")).toBeNull();
+    expect(screen.queryByTestId("scenic-living-scene")).toBeNull();
     act(() => document.dispatchEvent(new Event("visibilitychange")));
-    expect(screen.getByTestId("scenic-ink-alive")).toBeInTheDocument();
+    expect(screen.getByTestId("scenic-living-scene")).toBeInTheDocument();
     vi.useRealTimers();
   });
 
   it("does not keep trying where the living painting cannot run at all", () => {
     // No WebGL (or a shader that does not compile on this GPU) fails the same way every time.
     vi.useFakeTimers();
+    mockStartScene.mockImplementation((_canvas, _recipe, options: { onFail: (retry: boolean) => void }) => {
+      options.onFail(false);
+      return () => {};
+    });
     useStore.setState({ scenicBackground: "ink" });
     render(<ScenicBackdrop />);
     act(() => vi.advanceTimersByTime(10 * 60_000));
     act(() => document.dispatchEvent(new Event("visibilitychange")));
-    expect(screen.queryByTestId("scenic-ink-alive")).toBeNull();
-    expect(mockStartInkAlive).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("scenic-living-scene")).toBeNull();
+    expect(mockStartScene).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
   });
 
   it("asks for the repainted Ink & Paper thumbnails by their new version", () => {
     // Scenic files are cached for good, so a repainted file must change its name.
-    expect(scenicAsset("ink-day-thumb")).toBe("/scenic/ink-day-thumb.v3.webp");
+    expect(scenicAsset("ink-day-thumb")).toBe("/scenic/ink-day-thumb.v4.webp");
     expect(scenicAsset("starfall-day-thumb")).toBe("/scenic/starfall-day-thumb.v1.webp");
   });
 
   it.each([
+    ["ink", "/scenic/ink-wide-day.v1.webp"],
     ["rain", "/scenic/rain-day.v1.webp"],
     ["pond", "/scenic/pond-day.v1.webp"],
     ["starfall", "/scenic/starfall-day.v2.webp"],
@@ -220,16 +220,15 @@ describe("ScenicBackdrop", () => {
   });
 
   it("gives another style its chance after one could not run", async () => {
-    // Jade Pond needs less of a browser than Ink & Paper: failing there must not leave it still.
-    const start = vi.fn(() => () => {});
+    // Jade Pond needs less of a browser than Ink & Paper: failing in one must not leave the other still.
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     useStore.setState({ scenicBackground: "ink" });
     render(<ScenicBackdrop />);
-    expect(screen.queryByTestId("scenic-ink-alive")).toBeNull();
-    mockStartInkAlive.mockImplementation(start);
-    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await act(async () => {});
+    expect(screen.queryByTestId("scenic-living-scene")).toBeNull();
+    mockStartScene.mockImplementation(() => () => {});
     await act(async () => useStore.setState({ scenicBackground: "pond" }));
-    await act(async () => useStore.setState({ scenicBackground: "ink" }));
-    expect(screen.getByTestId("scenic-ink-alive")).toBeInTheDocument();
+    expect(screen.getByTestId("scenic-living-scene")).toBeInTheDocument();
   });
 });
 
@@ -237,7 +236,9 @@ describe("ScenicPanels", () => {
   it("gives the side panels the painting while a style is on and clears it for Off", () => {
     useStore.setState({ scenicBackground: "ink", darkMode: true });
     render(<ScenicPanels />);
-    expect(document.documentElement.style.getPropertyValue("--scenic-plate")).toContain("/scenic/ink-night.v1.webp");
+    expect(document.documentElement.style.getPropertyValue("--scenic-plate")).toContain(
+      "/scenic/ink-tall-night.v1.webp",
+    );
     act(() => useStore.setState({ scenicBackground: "off" }));
     expect(document.documentElement.style.getPropertyValue("--scenic-plate")).toBe("");
   });
@@ -411,11 +412,13 @@ describe("message sheets", () => {
     for (const { id } of SCENIC_STYLES) {
       expect(selectors).toContain(`html.scenic-${id}`);
       expect(selectors).toContain(`html.dark.scenic-${id}`);
-      for (const time of ["day", "night"])
-        for (const shape of ["", "-portrait", "-thumb"]) {
-          const file = join(__dirname, "../../public", scenicAsset(`${id}-${time}${shape}`));
+      for (const time of ["day", "night"]) {
+        const paintings = [false, true].map((tall) => scenicPainting(id, time === "night", tall));
+        for (const picture of [...paintings, scenicAsset(`${id}-${time}-thumb`)]) {
+          const file = join(__dirname, "../../public", picture);
           expect(existsSync(file), file).toBe(true);
         }
+      }
     }
   });
 

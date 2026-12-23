@@ -2,15 +2,13 @@
  * Scenic backgrounds: pick a style for this page (not saved), see its painted scene behind a
  * sample conversation, and replay a quest finishing and a change landing through their real
  * components to see that style's fanfare. The quest's completion card sits in the sample
- * conversation, a stand-in feed, so each scene celebrates behind its messages as in a chat. Ink &
- * Paper can be asked for its rare moments (cranes, a fish ring) on cue. Off shows today's look.
+ * conversation, a stand-in feed, so each scene celebrates behind its messages as in a chat. Off
+ * shows today's look.
  */
 import type { ScenicBackground } from "../../../shared/scenic-background.js";
 import { ScenicBackdrop } from "../../scenic/ScenicBackdrop.js";
 import { useState } from "react";
 import { ScreenPicture } from "../ScreenPreview.js";
-import type { MomentKind } from "../../scenic/ink-alive/ink-alive-director.js";
-import { SCENIC_INK_MOMENT_EVENT } from "../../scenic/ink-alive/ink-alive-gl.js";
 import { SCENIC_STYLES } from "../../scenic/scenic-styles.js";
 import { useStore } from "../../store.js";
 import { SegmentedControl } from "../settings-controls.js";
@@ -22,11 +20,6 @@ import {
   PLAYGROUND_QUEST_ID,
 } from "./PlaygroundCelebrationsSection.js";
 import { Card, PlaygroundSectionGroup, Section } from "./shared.js";
-
-const INK_MOMENTS: Array<{ kind: MomentKind; label: string }> = [
-  { kind: "cranes", label: "Cranes fly over" },
-  { kind: "ring", label: "Fish ring" },
-];
 
 export function PlaygroundScenicSection() {
   const [pictureAt, setPictureAt] = useState<number | null>(null);
@@ -47,23 +40,6 @@ export function PlaygroundScenicSection() {
           value={value}
           onChange={(next) => useStore.setState({ scenicBackground: next })}
         />
-        {value === "ink" && (
-          <div className="mt-3 flex flex-wrap items-center gap-2" data-testid="playground-ink-moments">
-            <span className="text-[11px] text-cc-muted">
-              Ink &amp; Paper moves on its own every few quiet minutes; show a moment now:
-            </span>
-            {INK_MOMENTS.map((moment) => (
-              <button
-                key={moment.kind}
-                type="button"
-                onClick={() => window.dispatchEvent(new CustomEvent(SCENIC_INK_MOMENT_EVENT, { detail: moment.kind }))}
-                className="rounded-md border border-cc-border px-2 py-1 text-[11px] text-cc-fg hover:bg-cc-hover cursor-pointer"
-              >
-                {moment.label}
-              </button>
-            ))}
-          </div>
-        )}
         <div
           data-testid="playground-scenic-pane"
           className="relative isolate mt-4 h-[420px] overflow-hidden rounded-xl border border-cc-border bg-cc-bg"
@@ -71,7 +47,7 @@ export function PlaygroundScenicSection() {
           <ScenicBackdrop />
           {pictureAt && (
             <div className="absolute top-2 inset-x-2 z-20">
-              <ScreenPicture label="Browser" src="/scenic/ink-day.v1.webp" timestamp={pictureAt} />
+              <ScreenPicture label="Browser" src="/scenic/ink-wide-day.v1.webp" timestamp={pictureAt} />
             </div>
           )}
           {/* A stand-in for the conversation's feed: the celebration finds the card's feed by it. */}

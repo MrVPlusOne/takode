@@ -1,5 +1,5 @@
-// Bundles the app's living Ink & Paper scene and its seal drawing for the landing page,
-// so the site shows the same painting as the app. Run from web/:
+// Bundles the landing page's living ink scene (tools/ink-alive) with the app's seal drawing.
+// Run from web/:
 //   bun --no-install ../site/tools/build-ink.ts
 // The scene reads the app store only to react to chat activity; the site stubs it out,
 // and image paths come from window.TAKODE_INK_ASSETS instead of the app's /scenic/.
@@ -8,7 +8,7 @@ import { resolve } from "node:path";
 const siteDir = resolve(import.meta.dir, "..");
 const scenic = resolve(siteDir, "../web/src/scenic");
 const entry = `
-import { startInkAlive, SCENIC_INK_MOMENT_EVENT } from "${scenic}/ink-alive/ink-alive-gl.ts";
+import { startInkAlive, SCENIC_INK_MOMENT_EVENT } from "${siteDir}/tools/ink-alive/ink-alive-gl.ts";
 import { inkSealSvg } from "${scenic}/ink-celebration.ts";
 window.TakodeInk = { start: startInkAlive, MOMENT_EVENT: SCENIC_INK_MOMENT_EVENT, sealSvg: inkSealSvg };
 `;
