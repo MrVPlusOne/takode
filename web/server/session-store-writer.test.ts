@@ -152,7 +152,7 @@ it("makes immediate saves wait for frozen history before replacing active state"
   const append = io.writeFrozenHistory;
   vi.spyOn(io, "writeFrozenHistory").mockImplementation(async (...args) => {
     await hold.promise;
-    await append(...args);
+    return append(...args);
   });
   value.messageHistory.push(...completed("next").messageHistory);
   let acknowledged = false;

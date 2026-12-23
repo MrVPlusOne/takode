@@ -252,14 +252,12 @@ export function createSessionsRoutes(ctx: RouteContext) {
     if (!session && !bridgeChanged) return;
     if (session && options?.persist !== false) {
       if ((session as any).searchDataOnly) {
-        const persisted = await sessionStore.load(sessionId);
-        if (persisted) {
-          persisted.state.treeGroupId = normalizedGroupId;
+        await sessionStore.updateSaved(sessionId, (saved) => {
+          saved.state.treeGroupId = normalizedGroupId;
           if (memorySessionSpaceSlug !== undefined) {
-            persisted.state.memorySessionSpaceSlug = memorySessionSpaceSlug;
+            saved.state.memorySessionSpaceSlug = memorySessionSpaceSlug;
           }
-          sessionStore.saveSync(persisted);
-        }
+        });
       } else if (bridgeChanged) {
         wsBridge.persistSessionById(sessionId);
       }

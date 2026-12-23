@@ -55,12 +55,9 @@ export async function loadFullHistory(
     session.searchExcerpts = excerpts;
     // Persist excerpts for future startups (fire-and-forget)
     store
-      .load(session.id)
-      .then((fresh) => {
-        if (fresh && !fresh._searchExcerpts) {
-          fresh._searchExcerpts = excerpts;
-          store.saveSync(fresh);
-        }
+      .updateSaved(session.id, (saved) => {
+        if (saved._searchExcerpts) return false;
+        saved._searchExcerpts = excerpts;
       })
       .catch((error) => console.warn(`[session-history] Failed to save search excerpts of ${session.id}:`, error));
   }

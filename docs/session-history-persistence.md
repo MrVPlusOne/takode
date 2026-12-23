@@ -24,6 +24,23 @@ fresh generation anyway. On real histories version 2 reads about four times
 faster at about the same size (one token per JSON value, each hashed, made
 version 1 slow to read).
 
+The two files of a small session are written one after the other, so a process can
+die between or within them. The hot JSON says how many rows of the frozen log it
+counts on and holds every later row itself; what follows in the log was never
+confirmed. After a crash, messages there that hold all of the hot JSON's are newer
+and taken instead, as rows of the unfinished turn; others are left out
+(`session-frozen-log.ts`). The next append starts right after the counted rows, and
+the next save takes away what an interrupted append left. When something past the
+counted rows is used, or the counts do not fit the log, the next save first commits a
+hot JSON that holds the whole history and then writes the log again. So do edits,
+repairs and reverts. `session-store-crash.test.ts` cuts appends at each interesting
+byte and stops rewrites between their files.
+
+A change to a session's saved copy (archiving, search text, its space) goes through
+`updateSaved`, which first saves what is waiting or failed to save, then loads,
+changes and saves as one step. Loading a copy and saving it separately can write an
+older copy over a newer save.
+
 Promotion writes a self-contained generation. An existing legacy frozen file is
 left intact but is no longer authoritative. Changes to earlier records, reverts,
 and metadata repairs therefore do not depend on modifying a legacy base.

@@ -17,8 +17,9 @@ import {
 import { formatAnnotatedMessage } from "../shared/conversation-annotations.js";
 import { mkdirSync } from "node:fs";
 import { readFileLines, replaceSessionFile, writeFrozenHistory } from "./session-persistence-io.js";
+import { settleFrozenLog, type FrozenLog } from "./session-frozen-log.js";
 import { captureGrowingLists, jsonWithLists, withoutGrowingLists, type CapturedLists } from "./session-saved-lists.js";
-import { mkdir, readdir, readFile, writeFile, unlink } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile, unlink, truncate } from "node:fs/promises";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { isReplayableBufferedEvent } from "./bridge/replay-buffer-policy.js";
@@ -533,6 +534,11 @@ export class SessionStore {
   private readonly unreadable = new Map<string, string>();
   /** Same for tool results — how many entries are in the frozen JSONL. */
   private frozenToolResultCounts = new Map<string, number>();
+  /**
+   * How many bytes of each small session's frozen JSONL those counts are; the next append goes right there.
+   * `leftover`: a process that died left more after them, which the next save takes away.
+   */
+  private frozenLogs = new Map<string, { bytes: number; leftover: boolean }>();
   private savedRows = new Map<string, SavedRows>();
   /** Estimated size of each small session's saved rows, so format checks need not re-read them. */
   private savedHistorySizes = new Map<string, { messages: number; tools: number; bytes: number }>();
@@ -916,19 +922,19 @@ export class SessionStore {
    * Skips the header line and gracefully handles corrupt/truncated lines. Public for offline history recovery,
    * which reads a log the session's saved state no longer points at.
    */
-  async readFrozenLog(sessionId: string): Promise<{
-    messages: BrowserIncomingMessage[];
-    toolResults: [string, { content: string; is_error: boolean; timestamp: number }][];
-    rawBytes: number;
-  }> {
+  async readFrozenLog(sessionId: string): Promise<FrozenLog & { rawBytes: number; fileBytes: number }> {
     const messages: BrowserIncomingMessage[] = [];
     const toolResults: [string, { content: string; is_error: boolean; timestamp: number }][] = [];
 
+    const lines: FrozenLog["lines"] = [];
+    let damaged = false;
     let rawBytes = 0;
+    let fileBytes = 0;
     let isFirstNonEmpty = true;
     try {
-      for await (const line of readFileLines(this.frozenLogPath(sessionId))) {
+      for await (const { line, end } of readFileLines(this.frozenLogPath(sessionId))) {
         rawBytes += line.length;
+        fileBytes = end ?? fileBytes + line.length;
         const trimmed = line.toString("utf8").trim();
         if (!trimmed) continue;
         try {
@@ -941,14 +947,17 @@ export class SessionStore {
           if (parsed._toolResults) {
             for (const result of parsed._toolResults) toolResults.push(result);
           } else messages.push(parsed as BrowserIncomingMessage);
+          if (end !== undefined) lines.push({ messages: messages.length, toolResults: toolResults.length, bytes: end });
         } catch {
+          // Half a record at the end is what an interrupted append leaves; every row before it is whole.
+          if (end !== undefined) damaged = true;
           console.warn(`[session-store] Skipping corrupt line in frozen log for ${sessionId}`);
         }
       }
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
-    return { messages, toolResults, rawBytes };
+    return { messages, toolResults, rawBytes, fileBytes, lines, damaged };
   }
 
   /**
@@ -1210,7 +1219,13 @@ export class SessionStore {
         `Frozen history metadata repair guard failed for ${session.id}: expected=${repairCount}, known=${previous}, history=${messages.length}`,
       );
     }
-    const replaces = previous > messages.length || this.persistenceFailures.has(`frozen:${session.id}`);
+    const replaces =
+      previous > messages.length ||
+      // A small session's log loses results only by being written again, as it is when its end is not known.
+      (!this.isChunked(session) &&
+        previous > 0 &&
+        (previousTools > toolResults.length || !this.frozenLogs.has(session.id))) ||
+      this.persistenceFailures.has(`frozen:${session.id}`);
     const rewrite = repairCount !== undefined || rewritesLog || replaces;
     if (rewrite || cleaned.removedCount > 0) {
       // A rewrite reads the shared rows, and leaving out replayed previews moves the unfinished turn's. Those rows
@@ -1333,9 +1348,10 @@ export class SessionStore {
         frozenTools,
         lists,
       );
-      if (rewrite && repairCount === undefined) {
-        // Revert/retry may replace a prefix. First commit a self-contained hot
-        // snapshot so a crash cannot pair an old hot tail with a shorter log.
+      if (rewrite || (cutoff > previous && !this.frozenCounts.has(session.id))) {
+        // First commit a self-contained hot snapshot, so a crash cannot pair the
+        // old hot JSON with a log written for the new one. A session this store
+        // neither loaded nor saved before may have both.
         await replaceSessionFile(
           this.filePath(session.id),
           this.encodeHotJson(session, messages, toolResults, 0, 0, lists),
@@ -1346,21 +1362,28 @@ export class SessionStore {
       }
       if (rewrite || cutoff > previous) {
         failureKey = `frozen:${session.id}`;
-        await writeFrozenHistory(
+        const size = await writeFrozenHistory(
           this.frozenLogPath(session.id),
           session.id,
           messages.slice(rewrite ? 0 : previous, frozenCount),
           toolResults.slice(rewrite ? 0 : previousTools, frozenTools),
-          !rewrite && previous > 0,
+          !rewrite && previous > 0 ? this.frozenLogs.get(session.id)?.bytes : undefined,
         );
         turn();
         // These counts describe successfully synced history, even if the following
         // hot replacement fails. A retry must not append that prefix twice.
         this.frozenCounts.set(session.id, frozenCount);
         this.frozenToolResultCounts.set(session.id, frozenTools);
+        this.frozenLogs.set(session.id, { bytes: size, leftover: false });
         this.persistenceFailures.delete(failureKey);
       }
       failureKey = `hot:${session.id}`;
+      const log = this.frozenLogs.get(session.id);
+      if (log?.leftover && frozenCount > 0) {
+        // Later loads must not take the rows of an interrupted append for newer ones than this save.
+        await truncate(this.frozenLogPath(session.id), log.bytes);
+        log.leftover = false;
+      }
       await replaceSessionFile(this.filePath(session.id), data);
       this.persistenceFailures.delete(failureKey);
       this.failedSaves.delete(session.id);
@@ -1570,7 +1593,7 @@ export class SessionStore {
         _frozenToolResultCount: hot._historyRef.frozenToolCount,
       });
       const answerRepairs = this.repairLeaderAnswers(sessionId, restored.session.messageHistory);
-      if (sanitizedBuffer.changed || restored.changed || answerRepairs > 0) {
+      if ((sanitizedBuffer.changed || restored.changed || answerRepairs > 0) && !this.failedSaves.has(sessionId)) {
         try {
           await this.writeSnapshot(restored.session, hot._historyRef.frozenCount);
         } catch (error) {
@@ -1596,7 +1619,7 @@ export class SessionStore {
         restoreMetrics.restoredHistoryMessages += hot.messageHistory.length;
         restoreMetrics.restoredToolResults += hot.toolResults?.length ?? 0;
       }
-      if (sanitizedBuffer.changed || authorityRepair.changed) {
+      if ((sanitizedBuffer.changed || authorityRepair.changed) && !this.failedSaves.has(sessionId)) {
         await this.writeHotJson(hot, hot.messageHistory, hot.toolResults ?? [], 0, expectedFrozenToolResults);
       }
       return hot;
@@ -1606,31 +1629,23 @@ export class SessionStore {
       messages: expectedFrozenMsgs,
       toolResults: expectedFrozenToolResults,
     });
-    const actualFrozenMsgs = frozen.messages.length;
     if (restoreMetrics) {
       restoreMetrics.frozenLogBytes += frozen.rawBytes;
     }
 
-    // Crash recovery: JSONL may have more lines than the hot JSON expects
-    // (crash between JSONL append and hot JSON write). Trim overlap from
-    // both messages and tool results to avoid duplicates.
-    let hotTail = hot.messageHistory;
-    let hotTailToolResults = hot.toolResults ?? [];
-    if (actualFrozenMsgs > expectedFrozenMsgs) {
-      const overlap = actualFrozenMsgs - expectedFrozenMsgs;
-      hotTail = hot.messageHistory.slice(overlap);
-    }
-    if (frozen.toolResults.length > expectedFrozenToolResults) {
-      const trOverlap = frozen.toolResults.length - expectedFrozenToolResults;
-      hotTailToolResults = hotTailToolResults.slice(trOverlap);
-    }
+    const settled = settleFrozenLog(frozen, hot);
+    const { hotMessages: hotTail, hotToolResults: hotTailToolResults } = settled;
 
     // Merge tool results: frozen first, then hot
-    const mergedToolResults: PersistedSession["toolResults"] = [...frozen.toolResults, ...hotTailToolResults];
+    const mergedToolResults: PersistedSession["toolResults"] = [...settled.toolResults, ...hotTailToolResults];
 
-    const mergedHistory = [...frozen.messages, ...hotTail];
+    const mergedHistory = [...settled.messages, ...hotTail];
     const cleanedHistory = this.trimDuplicateReplayPreviewTail(mergedHistory);
+    // A row left out of the log's own rows moves the ones after it, so the count ends before it.
+    const actualFrozenMsgs = Math.min(settled.messages.length, cleanedHistory.firstRemoved);
     const cleanedHotTail = cleanedHistory.messages.slice(actualFrozenMsgs);
+    if (settled.bytes === undefined || actualFrozenMsgs < settled.messages.length) this.frozenLogs.delete(sessionId);
+    else this.frozenLogs.set(sessionId, { bytes: settled.bytes, leftover: settled.bytes < frozen.fileBytes });
 
     if (cleanedHistory.removedCount > 0) {
       console.warn(
@@ -1643,15 +1658,17 @@ export class SessionStore {
       messageHistory: cleanedHistory.messages,
       toolResults: mergedToolResults,
       _frozenCount: actualFrozenMsgs,
-      _frozenToolResultCount: frozen.toolResults.length,
+      _frozenToolResultCount: settled.toolResults.length,
     };
     const authorityRepair = repairRestoredCodexAuthority(restored);
     restored = authorityRepair.session;
     const answerRepairs = this.repairLeaderAnswers(sessionId, restored.messageHistory);
 
     this.frozenCounts.set(sessionId, actualFrozenMsgs);
-    this.frozenToolResultCounts.set(sessionId, frozen.toolResults.length);
-    if (authorityRepair.changed || answerRepairs > 0) {
+    this.frozenToolResultCounts.set(sessionId, settled.toolResults.length);
+    if (this.failedSaves.has(sessionId)) {
+      // A newer state is waiting to be saved again; a repair of the older one must not take its place.
+    } else if (authorityRepair.changed || answerRepairs > 0) {
       try {
         await this.writeSnapshot(restored, actualFrozenMsgs);
       } catch (error) {
@@ -1665,7 +1682,7 @@ export class SessionStore {
         cleanedHotTail,
         hotTailToolResults,
         actualFrozenMsgs,
-        frozen.toolResults.length,
+        settled.toolResults.length,
       );
     }
     if (restoreMetrics) {
@@ -1799,26 +1816,49 @@ export class SessionStore {
    * saves the session's activity record, while the full history is loaded anyway.
    */
   async setArchived(sessionId: string, archived: boolean): Promise<boolean> {
-    // Commit already accepted debounced state before reading and changing its
-    // archived flag. A later timer must not restore an older unarchived snapshot.
-    const pending = this.pendingSaves.get(sessionId);
-    if (pending) this.saveSync(pending);
-    return this.withSession(sessionId, async () => {
-      // The launcher's record archives a session whose history cannot be read; its own files stay as they are.
-      if (this.unreadable.has(sessionId)) return false;
-      const session = await this.loadOwned(sessionId);
-      if (!session) return false;
+    const change = (session: PersistedSession) => {
       session.archived = archived;
       session.archivedAt = archived ? Date.now() : undefined;
       if (archived) session._searchExcerpts = SessionStore.extractSearchExcerpts(session.messageHistory);
+    };
+    const session = await this.updateSaved(sessionId, change, async (session) => {
+      if (!archived) return;
+      const record = buildSessionActivityRecord(session.messageHistory, session.state.isOrchestrator === true);
+      await this.saveActivityRecord(sessionId, record).catch((error) =>
+        console.warn(`[session-store] Failed to save the activity record of ${sessionId}:`, error),
+      );
+    });
+    return session !== null;
+  }
+
+  /**
+   * Changes a session's saved copy, for a change that needs more of it than the server holds. Loading, changing and
+   * saving it are one step in the session's order of saves, so no older copy replaces a newer save. `change` returns
+   * false to leave the file as it is; `afterSave` is part of the step. Resolves to the saved session, or null when
+   * there is none to change.
+   */
+  async updateSaved(
+    sessionId: string,
+    change: (session: PersistedSession) => void | false,
+    afterSave?: (session: PersistedSession) => Promise<void>,
+  ): Promise<PersistedSession | null> {
+    // Commit already accepted debounced state first. A later timer must not restore an older snapshot.
+    const pending = this.pendingSaves.get(sessionId);
+    if (pending) this.saveSync(pending);
+    return this.withSession(sessionId, async () => {
+      // The files of a session whose history cannot be read stay as they are.
+      if (this.unreadable.has(sessionId)) return null;
+      // A save that failed is newer than the file. Without it, this change would save the older state over it.
+      const failed = this.failedSaves.get(sessionId);
+      if (failed) await this.writeSnapshot(failed);
+      const session = await this.loadOwned(sessionId);
+      if (!session || change(session) === false) return session;
       await this.writeSnapshot(session);
-      if (archived) {
-        const record = buildSessionActivityRecord(session.messageHistory, session.state.isOrchestrator === true);
-        await this.saveActivityRecord(sessionId, record).catch((error) =>
-          console.warn(`[session-store] Failed to save the activity record of ${sessionId}:`, error),
-        );
-      }
-      return true;
+      // A session held without its history counts none; its next save must still notice when this one gets shorter.
+      const requested = this.requestedHistoryLengths.get(sessionId) ?? 0;
+      this.requestedHistoryLengths.set(sessionId, Math.max(requested, session.messageHistory.length));
+      await afterSave?.(session);
+      return session;
     });
   }
 
@@ -1900,6 +1940,7 @@ export class SessionStore {
       (await this.diskHistoryHints)?.delete(sessionId);
       this.frozenCounts.delete(sessionId);
       this.frozenToolResultCounts.delete(sessionId);
+      this.frozenLogs.delete(sessionId);
       this.savedHistorySizes.delete(sessionId);
       this.unreadable.delete(sessionId);
       this.archiveFields.delete(sessionId);

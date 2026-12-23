@@ -42,6 +42,6 @@ it("rolls a failed multi-chunk append back to its exact original prefix", async 
       },
     },
   ] as unknown as PersistedSession["messageHistory"];
-  await expect(writeFrozenHistory(path, "session", messages, [], true)).rejects.toThrow("later record failed");
+  await expect(writeFrozenHistory(path, "session", messages, [], old.length)).rejects.toThrow("later record failed");
   expect(await readFile(path, "utf8")).toBe(old);
 });

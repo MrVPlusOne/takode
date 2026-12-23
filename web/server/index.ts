@@ -733,10 +733,11 @@ projectModelProvenanceMigrationFamilies(launcher, wsBridge, modelProvenanceMigra
     if (session) {
       session.state.treeGroupId = update.treeGroupId;
     }
-    const persisted = await sessionStore.load(update.sessionId).catch(() => null); // logged there
-    if (!persisted) continue;
-    persisted.state.treeGroupId = update.treeGroupId;
-    sessionStore.saveSync(persisted);
+    await sessionStore
+      .updateSaved(update.sessionId, (saved) => {
+        saved.state.treeGroupId = update.treeGroupId;
+      })
+      .catch(() => null); // logged there
   }
   for (const update of memoryBackfillUpdates) {
     launcher.setMemorySessionSpaceSlug(update.sessionId, update.memorySessionSpaceSlug);
@@ -745,11 +746,12 @@ projectModelProvenanceMigrationFamilies(launcher, wsBridge, modelProvenanceMigra
       session.state.treeGroupId = update.treeGroupId;
       session.state.memorySessionSpaceSlug = update.memorySessionSpaceSlug;
     }
-    const persisted = await sessionStore.load(update.sessionId).catch(() => null); // logged there
-    if (!persisted) continue;
-    persisted.state.treeGroupId = update.treeGroupId;
-    persisted.state.memorySessionSpaceSlug = update.memorySessionSpaceSlug;
-    sessionStore.saveSync(persisted);
+    await sessionStore
+      .updateSaved(update.sessionId, (saved) => {
+        saved.state.treeGroupId = update.treeGroupId;
+        saved.state.memorySessionSpaceSlug = update.memorySessionSpaceSlug;
+      })
+      .catch(() => null); // logged there
   }
   if (reconciliation.conflicts.length > 0) {
     const autoReconciled = reconciliation.conflicts.filter(

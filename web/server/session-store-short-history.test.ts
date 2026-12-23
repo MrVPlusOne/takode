@@ -126,7 +126,14 @@ describe("saved history that comes back short", () => {
   // A read that came back empty once, as from Bun's file stream, must not stop anything.
   it("is read again before it is refused", async () => {
     const store = new SessionStore(dir);
-    vi.spyOn(store, "readFrozenLog").mockResolvedValueOnce({ messages: [], toolResults: [], rawBytes: 0 });
+    vi.spyOn(store, "readFrozenLog").mockResolvedValueOnce({
+      messages: [],
+      toolResults: [],
+      rawBytes: 0,
+      fileBytes: 0,
+      lines: [],
+      damaged: false,
+    });
     expect((await store.load(ID))!.messageHistory).toHaveLength(7);
     expect(store.readFrozenLog).toHaveBeenCalledTimes(2);
   });
@@ -145,11 +152,20 @@ describe("saved history that comes back short", () => {
     const lines = ["", "short", "字".repeat(200_000), "x".repeat(256 * 1024), "", "last without a line break"];
     await writeFile(log, lines.join("\n"));
     const read: string[] = [];
-    for await (const line of readFileLines(log)) read.push(line.toString());
+    for await (const { line } of readFileLines(log)) read.push(line.toString());
     expect(read).toEqual(lines);
     await writeFile(log, "one\ntwo\n");
-    read.length = 0;
-    for await (const line of readFileLines(log)) read.push(line.toString());
-    expect(read).toEqual(["one", "two"]);
+    const ends: unknown[] = [];
+    for await (const { line, end } of readFileLines(log)) ends.push([line.toString(), end]);
+    // Where each line's successor starts; half a line at the end has none.
+    await writeFile(log, "one\ntwo\nthr");
+    for await (const { line, end } of readFileLines(log)) ends.push([line.toString(), end]);
+    expect(ends).toEqual([
+      ["one", 4],
+      ["two", 8],
+      ["one", 4],
+      ["two", 8],
+      ["thr", undefined],
+    ]);
   });
 });
