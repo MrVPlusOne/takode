@@ -44,8 +44,8 @@ export function claudeSafeguardStoppedText(from: string, category: string | null
   const topic = categoryNote(category);
   return (
     `${from}'s safeguards stopped this request${topic}, which can happen with safe, normal work, ` +
-    `and no other model Takode may switch to is available here. Choose another model for this session, then send the ` +
-    `message again. Relaunching the session doesn't help.`
+    `and no other model Takode may switch to is available here. Choose another model for this session and send the ` +
+    `message again, or give this topic to a Codex session. Relaunching the session doesn't help.`
   );
 }
 

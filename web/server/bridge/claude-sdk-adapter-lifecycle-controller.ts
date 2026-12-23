@@ -254,9 +254,9 @@ export function attachClaudeSdkAdapterLifecycle(
 
   adapter.onModelSwitch?.((outcome: ClaudeModelSwitchOutcome) => {
     if (!isActiveAdapter()) return;
-    deps.claudeModelSwitched?.(session, outcome, isActiveAdapter);
-    const stoppedResult = handleClaudeSafeguardModelSwitch(session, outcome, deps.claudeSafeguard);
-    if (stoppedResult) deps.handleSdkBrowserMessage(session, stoppedResult);
+    const failedFallback = handleClaudeSafeguardModelSwitch(session, outcome, deps.claudeSafeguard);
+    if (!failedFallback) deps.claudeModelSwitched?.(session, outcome, isActiveAdapter);
+    else if (failedFallback.result) deps.handleSdkBrowserMessage(session, failedFallback.result);
   });
 
   adapter.onSessionMeta((meta: any) => {

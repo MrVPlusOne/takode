@@ -60,6 +60,21 @@ const result = (overrides: object = {}) =>
     total_cost_usd: 0,
     ...overrides,
   });
+const answer = (model: string, text = "The fix looks right.", error?: string) =>
+  line({
+    type: "assistant",
+    parent_tool_use_id: null,
+    ...(error ? { error } : {}),
+    message: {
+      id: `msg-${uuid}`,
+      type: "message",
+      model,
+      role: "assistant",
+      stop_reason: error ? "stop_sequence" : null,
+      content: [{ type: "text", text }],
+      usage: { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 },
+    },
+  });
 const refusedResult = () =>
   result({ is_error: true, result: REFUSED_TEXT, stop_reason: "refusal", terminal_reason: "api_error" });
 
@@ -174,11 +189,83 @@ describe("Claude turns stopped by the model's safeguards", () => {
     expect(session.state.model).toBe("claude-opus-5.6");
 
     backend.message(line({ ...switched, ...models, scope: "session", api_refusal_category: "frontier_llm" }));
+    // Nothing is announced before the model answers: it may be a retired one.
+    expect(notices(session)).toHaveLength(0);
+    backend.message(answer("claude-opus-5-5"));
     expect(session.state.model).toBe("claude-opus-5.5");
     expect(launchInfo.model).toBe("claude-opus-5.5");
     expect(notices(session)).toHaveLength(1);
     expect(backend.promptTexts()).toEqual([]);
     expect(session.state.claude_safeguard_fallback?.chosenModel).toBe("claude-opus-5.6");
+  });
+
+  // Copilot's answer for a model it no longer serves.
+  const RETIRED =
+    'API Error: 400 The requested model "claude-opus-4.8" has been deprecated and is no longer available.';
+  const failRetired = (backend: Started["backend"]) => {
+    backend.message(answer("<synthetic>", RETIRED, "unknown"));
+    backend.message(result({ is_error: true, result: RETIRED, stop_reason: "stop_sequence", api_error_status: 400 }));
+  };
+  /** Claude Code 2.1.311 knows Opus 5.6 as Opus 5, whose `cyber` refusals it gives to Opus 4.8. */
+  const switchedToRetired = (original: string) =>
+    line({
+      type: "system",
+      subtype: "model_refusal_fallback",
+      trigger: "refusal",
+      direction: "retry",
+      scope: "session",
+      original_model: original,
+      fallback_model: "claude-opus-4-8",
+      api_refusal_category: "cyber",
+    });
+
+  it("gives the turn to the next permitted model when the one Claude Code picked is retired", async () => {
+    const { session, backend, launchInfo } = startSession();
+    ask("look at the security alerts", backend);
+    backend.message(switchedToRetired("claude-opus-5.6"));
+    failRetired(backend);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(backend.query.setModel).toHaveBeenCalledWith("claude-opus-5.5");
+    expect(session.isGenerating).toBe(true);
+    expect(session.state.model).toBe("claude-opus-5.5");
+    expect(launchInfo.model).toBe("claude-opus-5.5");
+    expect(notices(session)).toHaveLength(1);
+    expect(backend.promptTexts().at(-1)).toContain("continues on Opus 5.5 and returns to Opus 5.6");
+    // The retired model shows nowhere, neither as the model nor as an error.
+    expect(JSON.stringify(session.messageHistory)).not.toMatch(/4\.8|4-8/);
+  });
+
+  it("ends calmly on the model it ran when every permitted one is retired, and still returns later", async () => {
+    // Opus 5.5 took over and refuses as well; below it Copilot serves nothing Anthropic permits.
+    const { session, backend, launchInfo } = startSession({ leader: true });
+    ask("look at the security alerts", backend);
+    await refuse(backend, "cyber");
+    backend.clearSent();
+    backend.message(switchedToRetired("claude-opus-5.5"));
+    failRetired(backend);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(session.isGenerating).toBe(false);
+    expect((session.messageHistory.at(-1) as any).data.result).toContain("Opus 5.5's safeguards stopped this request");
+    expect(JSON.stringify(session.messageHistory)).not.toContain("deprecated");
+    // Claude Code is taken off the retired model, or every later message would fail.
+    expect(backend.query.setModel).toHaveBeenCalledWith("claude-opus-5.5");
+    expect(launchInfo.model).toBe("claude-opus-5.5");
+    expect(session.state.claude_safeguard_fallback?.chosenModel).toBe("claude-opus-5.6");
+    // No answer reminder is sent into it.
+    expect(backend.promptTexts()).toEqual([]);
+  });
+
+  it("keeps a fallback that answered when a later request of the turn fails", () => {
+    const { session, backend } = startSession();
+    ask("look at the security alerts", backend);
+    backend.message(switchedToRetired("claude-opus-5.6"));
+    backend.message(answer("claude-opus-4-8"));
+    backend.message(result({ is_error: true, result: "API Error: 400 prompt is too long", api_error_status: 400 }));
+    expect(session.isGenerating).toBe(false);
+    expect((session.messageHistory.at(-1) as any).data.result).toContain("prompt is too long");
+    expect(backend.query.setModel).not.toHaveBeenCalled();
   });
 
   it("ends the turn with one plain error when no permitted model is available, and sends no reminder into it", async () => {

@@ -97,11 +97,13 @@ official pages before relying on any of this.
 - **Requests the model's safeguards refuse.** Newer Claude models refuse more
   legitimate work (Opus 5.6: pretraining research and other frontier-LLM
   development), and a refused request left in the conversation makes later turns
-  refused too. Claude Code switches models by itself only when it knows the model
-  (2.1.356 knows Opus 5.6, 2.1.311 does not). Takode follows such a switch, and
-  otherwise switches the session to the nearest model on Anthropic's list of
+  refused too. Claude Code switches models by itself only when it has one for the
+  refusal (2.1.356 knows Opus 5.6; 2.1.311 treats it as Opus 5 and sends only its
+  `cyber` refusals on, to Opus 4.8). Takode follows such a switch once the model
+  answers, and otherwise switches the session to the nearest model on Anthropic's list of
   permitted fallbacks that the account offers and continues the turn with a
-  notice. After 3 turns the session returns to its own model; each time that is
+  notice. A fallback the provider no longer serves (retired models are simply
+  absent from the catalog) hands the turn to the next permitted one. After 3 turns the session returns to its own model; each time that is
   refused again, the wait doubles. Choosing a model by hand ends the automatic
   return. Refusals Anthropic does not want retried (`general_harms`,
   `reasoning_extraction`), or without an available fallback, end the turn with one
