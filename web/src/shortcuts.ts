@@ -54,7 +54,6 @@ export interface ShortcutRuntime {
   currentSessionCwd: string | null;
   /** Remote host the current session runs on; absent for the server's machine. */
   currentSessionHostId?: string | null;
-  terminalCwd: string | null;
   activeTab: "chat" | "diff";
   isSearchOpen: boolean;
   sessions: ShortcutSessionSummary[];
@@ -62,7 +61,7 @@ export interface ShortcutRuntime {
   closeSearch: () => void;
   lastNewSessionContext?: ShortcutNewSessionContext | null;
   openNewSessionModal: (context?: ShortcutNewSessionContext) => void;
-  openTerminal: (cwd: string, sessionId?: string | null) => void;
+  openTerminal: () => void;
   captureConversationViewport?: () => void;
   setActiveTab: (tab: "chat" | "diff") => void;
   toggleSidebar: () => void;
@@ -123,7 +122,7 @@ export const SHORTCUT_ACTIONS: ShortcutActionDefinition[] = [
   {
     id: "open_terminal",
     label: "Open Terminal",
-    description: "Open the terminal page for the active session directory.",
+    description: "Open the terminal, or bring its window forward.",
   },
   {
     id: "previous_session",
@@ -799,10 +798,7 @@ export function performShortcutAction(actionId: ShortcutActionId, runtime: Short
         runtime.setActiveTab("chat");
         return true;
       }
-      runtime.captureConversationViewport?.();
-      const cwd = runtime.currentSessionCwd ?? runtime.terminalCwd;
-      if (cwd) runtime.openTerminal(cwd, runtime.currentSessionId);
-      runtime.navigateTo("/terminal");
+      runtime.openTerminal();
       return true;
     }
     case "previous_session":

@@ -1563,12 +1563,12 @@ export const api = {
 
   // Terminal
   /** `hostId` names the machine: a registered remote host, or null for this server's machine. */
-  spawnTerminal: (cwd: string, cols?: number, rows?: number, sessionId?: string, hostId?: string | null) =>
-    post<{ terminalId: string }>("/terminal/spawn", { cwd, cols, rows, sessionId, hostId }),
+  spawnTerminal: (cwd: string, cols?: number, rows?: number, key?: string, hostId?: string | null) =>
+    post<{ terminalId: string }>("/terminal/spawn", { cwd, cols, rows, key, hostId }),
   killTerminal: () => post<{ ok: boolean }>("/terminal/kill"),
-  getTerminal: (sessionId?: string) =>
+  getTerminal: (key?: string) =>
     get<{ active: boolean; terminalId?: string; cwd?: string; hostId?: string | null }>(
-      sessionId ? `/terminal?sessionId=${encodeURIComponent(sessionId)}` : "/terminal",
+      key ? `/terminal?key=${encodeURIComponent(key)}` : "/terminal",
     ),
 
   // Cron jobs

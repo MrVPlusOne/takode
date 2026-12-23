@@ -2,10 +2,20 @@ import { exec as execCallback } from "node:child_process";
 import { mkdir, open, stat, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { promisify } from "node:util";
-import type { HostProgramRole, HostRequest, HostResponse } from "../../shared/host-protocol.js";
+import {
+  LOCAL_HOST_ID,
+  type HostProgramRole,
+  type HostRequest,
+  type HostResponse,
+} from "../../shared/host-protocol.js";
 import { coreActionLatency } from "../core-action-latency.js";
-import { spawnLocalTerminal, type TerminalOutput, type TerminalProcess } from "../terminal-process.js";
-import type { HostLinkManager } from "./host-link-manager.js";
+import {
+  requireTerminalFolder,
+  spawnLocalTerminal,
+  type TerminalOutput,
+  type TerminalProcess,
+} from "../terminal-process.js";
+import type { HostLinkManager, RemoteProcess } from "./host-link-manager.js";
 import { machineSettingsFor } from "./machine-settings.js";
 
 const execLocal = promisify(execCallback);
@@ -41,8 +51,18 @@ export interface Machine {
   stat(path: string): Promise<MachineFileStat | null>;
   /** Write a file, creating missing parent directories. */
   writeFile(path: string, data: Buffer, mode?: number): Promise<void>;
-  /** Start the machine user's login shell in a pseudo-terminal. */
-  openTerminal(cwd: string, cols: number, rows: number, output: TerminalOutput): TerminalProcess;
+}
+
+/** A terminal's shell; one that runs under a machine's `takode node` outlives a server restart. */
+export interface MachineTerminal extends TerminalProcess {
+  /** What the next server takes it over by ({@link takeOverTerminal}); null for a shell of this server's own. */
+  readonly node: TerminalNodeProcess | null;
+}
+
+/** The node process a terminal's shell is: which node runs it (`LOCAL_HOST_ID` for this machine's), and its ID there. */
+export interface TerminalNodeProcess {
+  hostId: string;
+  procId: string;
 }
 
 export const localMachine: Machine = {
@@ -80,7 +100,6 @@ export const localMachine: Machine = {
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, data, mode === undefined ? undefined : { mode });
   },
-  openTerminal: spawnLocalTerminal,
 };
 
 let hostLinks: HostLinkManager | null = null;
@@ -177,36 +196,69 @@ function remoteMachine(links: HostLinkManager, hostId: string): Machine {
         DEFAULT_TIMEOUT_MS,
       );
     },
-    openTerminal(cwd, cols, rows, output) {
-      const proc = links.spawnTerminal(hostId, { cwd, cols, rows });
-      const requestedAt = Date.now();
-      proc.once("spawn", () => coreActionLatency.record("host-terminal start", Date.now() - requestedAt));
-      // Time from a keystroke to the next output, usually its echo: the round trip
-      // a remote terminal adds to typing.
-      let inputAt: number | null = null;
-      proc.stdout.on("data", (chunk: Buffer) => {
-        if (inputAt !== null) coreActionLatency.record("host-terminal echo", Date.now() - inputAt);
-        inputAt = null;
-        output.onData(chunk);
-      });
-      // Show why a shell failed to start or was lost, e.g. a missing folder on the host.
-      proc.on("error", (error: Error) => output.onData(Buffer.from(`\r\n[${error.message}]\r\n`)));
-      let exitCode = 0;
-      proc.once("exit", (code: number | null) => {
-        exitCode = code ?? 0;
-      });
-      // Output written before the exit is still in the stream; report the exit after it.
-      proc.stdout.once("end", () => output.onExit(exitCode));
-      return {
-        write: (data) => {
-          inputAt ??= Date.now();
-          proc.stdin.write(data);
-        },
-        resize: (newCols, newRows) => proc.resize(newCols, newRows),
-        kill: (signal) => {
-          proc.kill(signal);
-        },
-      };
+  };
+}
+
+/**
+ * Start the machine user's login shell in a pseudo-terminal, on a remote host or (null) on this
+ * machine: under its own `takode node` when that is up, so the shell survives a server restart as
+ * sessions do, else as this server's own process.
+ */
+export function openTerminal(
+  hostId: string | null | undefined,
+  cwd: string,
+  cols: number,
+  rows: number,
+  output: TerminalOutput,
+): MachineTerminal {
+  const nodeId = hostId || (hostIsOnline(LOCAL_HOST_ID) && !hostStartBlocker(LOCAL_HOST_ID) ? LOCAL_HOST_ID : null);
+  if (!nodeId) return { ...spawnLocalTerminal(cwd, cols, rows, output), node: null };
+  if (!hostLinks) throw new Error(`Remote hosts are not available on this server; cannot reach host ${nodeId}`);
+  // The node could only report a missing folder after the browser attached.
+  if (nodeId === LOCAL_HOST_ID) requireTerminalFolder(cwd);
+  return nodeTerminal(nodeId, hostLinks.spawnTerminal(nodeId, { cwd, cols, rows }), output);
+}
+
+/** Take over a shell that a previous server left running under a node. It ends if the node no longer runs it. */
+export function takeOverTerminal(process: TerminalNodeProcess, output: TerminalOutput): MachineTerminal {
+  if (!hostLinks) throw new Error("Remote hosts are not available on this server");
+  return nodeTerminal(process.hostId, hostLinks.adopt(process.hostId, process.procId), output);
+}
+
+function nodeTerminal(hostId: string, proc: RemoteProcess, output: TerminalOutput): MachineTerminal {
+  const requestedAt = Date.now();
+  const record = (action: "host-terminal start" | "host-terminal echo", since: number) => {
+    if (hostId !== LOCAL_HOST_ID) coreActionLatency.record(action, Date.now() - since);
+  };
+  proc.once("spawn", () => record("host-terminal start", requestedAt));
+  // Time from a keystroke to the next output, usually its echo: the round trip
+  // a remote terminal adds to typing.
+  let inputAt: number | null = null;
+  proc.stdout.on("data", (chunk: Buffer) => {
+    if (inputAt !== null) record("host-terminal echo", inputAt);
+    inputAt = null;
+    output.onData(chunk);
+  });
+  // Show why a shell failed to start or was lost, e.g. a missing folder on the host.
+  proc.on("error", (error: Error) => output.onData(Buffer.from(`\r\n[${error.message}]\r\n`)));
+  let exitCode = 0;
+  proc.once("exit", (code: number | null) => {
+    exitCode = code ?? 0;
+  });
+  // Output written before the exit is still in the stream; report the exit after it.
+  proc.stdout.once("end", () => output.onExit(exitCode));
+  return {
+    node: { hostId, procId: proc.procId },
+    get pid() {
+      return proc.pid;
+    },
+    write: (data) => {
+      inputAt ??= Date.now();
+      proc.stdin.write(data);
+    },
+    resize: (newCols, newRows) => proc.resize(newCols, newRows),
+    kill: (signal) => {
+      proc.kill(signal);
     },
   };
 }

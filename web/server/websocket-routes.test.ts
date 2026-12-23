@@ -17,7 +17,22 @@ describe("websocket route matching", () => {
     expect(matchWebSocketRoute("/ws/cli/q1603-archived-session")).toBeNull();
     expect(matchWebSocketRoute("/ws/terminal/q1603-archived-session")).toBeNull();
     expect(matchWebSocketRoute("/ws/cli/abc123-456")).toBeNull();
-    expect(matchWebSocketRoute("/ws/terminal/abc123-456")).toEqual({ kind: "terminal", terminalId: "abc123-456" });
+    expect(matchWebSocketRoute("/ws/terminal/abc123-456")).toEqual({
+      kind: "terminal",
+      terminalId: "abc123-456",
+      client: "",
+      from: null,
+      takesOver: false,
+    });
+    // A page's reconnect names itself and how much output it has.
+    const params = new URLSearchParams({ client: "page-1", from: "120", window: "1" });
+    expect(matchWebSocketRoute("/ws/terminal/abc123-456", params)).toEqual({
+      kind: "terminal",
+      terminalId: "abc123-456",
+      client: "page-1",
+      from: 120,
+      takesOver: true,
+    });
   });
 
   it("rejects empty, nested, or slash-decoded browser ids", () => {

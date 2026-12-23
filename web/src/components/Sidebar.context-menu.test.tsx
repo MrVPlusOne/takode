@@ -184,7 +184,6 @@ function createMockState(overrides: Partial<MockStoreState> = {}): MockStoreStat
     setSdkSessions: vi.fn(),
     updateSession: vi.fn(),
     updateSdkSession: vi.fn(),
-    closeTerminal: vi.fn(),
     openNewSessionModal: vi.fn(),
     closeNewSessionModal: vi.fn(),
     markSessionViewed: vi.fn(),

@@ -4,19 +4,21 @@ import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { useStore } from "../store.js";
 import { api } from "../api.js";
-import { connectTerminal, sendTerminalInput, sendTerminalResize, disconnectTerminal } from "../terminal-ws.js";
+import { connectTerminal, type TerminalConnection } from "../terminal-ws.js";
 import { useLongPress } from "../hooks/useLongPress.js";
 import { isTouchDevice } from "../utils/mobile.js";
 import { ContextMenu } from "./ContextMenu.js";
 
 interface TerminalViewProps {
   cwd: string;
-  sessionId?: string;
+  /** What the terminal belongs to on the server: its window, or the session whose page shows it. */
+  terminalKey?: string;
   /** Machine the shell runs on: a registered remote host, or null for this server's machine. */
   hostId?: string | null;
-  onClose?: () => void;
-  /** Render only the terminal surface; the embedding page draws the frame and its header. */
-  embedded?: boolean;
+  /** The page is the terminal's own window: closing it ends the terminal, after asking while a command runs. */
+  ownWindow?: boolean;
+  /** Whether a command is running. */
+  onBusyChange?: (busy: boolean) => void;
 }
 
 function getTerminalTheme(dark: boolean) {
@@ -28,11 +30,17 @@ function getTerminalTheme(dark: boolean) {
   };
 }
 
-export function TerminalView({ cwd, sessionId, hostId = null, onClose, embedded = false }: TerminalViewProps) {
+/** A terminal's surface; the page or window around it draws the frame and names the place. */
+export function TerminalView({ cwd, terminalKey, hostId = null, ownWindow = false, onBusyChange }: TerminalViewProps) {
   const terminalRef = useRef<HTMLDivElement>(null);
   const xtermRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
   const darkMode = useStore((s) => s.darkMode);
+  const [connected, setConnected] = useState(true);
+  /** Counts the terminals started here: Enter after one ended starts the next. */
+  const [run, setRun] = useState(0);
+  const onBusyChangeRef = useRef(onBusyChange);
+  onBusyChangeRef.current = onBusyChange;
   const [pasteMenu, setPasteMenu] = useState<{ x: number; y: number } | null>(null);
   // Touch screens get no paste menu of their own: xterm types through a tiny
   // hidden textarea that a long-press never lands on. Desktop keeps the
@@ -41,17 +49,35 @@ export function TerminalView({ cwd, sessionId, hostId = null, onClose, embedded 
     anchor: "press",
   });
 
-  // Main effect: create xterm + connect to PTY — only depends on cwd
+  // Main effect: create xterm and connect to the shell of this key, folder and machine.
   useEffect(() => {
     if (!terminalRef.current) return;
 
     let cancelled = false;
+    let connection: TerminalConnection | null = null;
+    let busy = false;
+    let ended = false;
+    // Output being drawn that an earlier page answered already: xterm answers it again.
+    let answeredWrites = 0;
+
+    const setBusy = (next: boolean) => {
+      busy = next;
+      onBusyChangeRef.current?.(next);
+    };
+    /** Nothing more comes from this terminal; Enter then opens the one this key has, or a new one. */
+    const end = (message: string, hint = "Press Enter to start a new one") => {
+      ended = true;
+      setBusy(false);
+      setConnected(true);
+      xterm.writeln(`\r\n[${message}. ${hint}.]`);
+    };
 
     const xterm = new Terminal({
       cursorBlink: true,
       fontSize: 13,
       fontFamily: "'SF Mono', 'Monaco', 'Menlo', 'Courier New', monospace",
       theme: getTerminalTheme(useStore.getState().darkMode),
+      scrollback: 5_000,
     });
 
     const fit = new FitAddon();
@@ -60,31 +86,42 @@ export function TerminalView({ cwd, sessionId, hostId = null, onClose, embedded 
 
     xtermRef.current = xterm;
     fitRef.current = fit;
+    // A phone's keyboard stays down until the user taps the terminal.
+    if (!isTouchDevice()) xterm.focus();
 
     function wireUp(terminalId: string) {
       if (cancelled) return;
-      useStore.getState().setTerminalId(terminalId);
-
-      connectTerminal(
+      connection = connectTerminal(
         terminalId,
-        (data) => xterm.write(data),
-        (exitCode) => {
-          xterm.writeln(`\r\n[Process exited with code ${exitCode}]`);
+        {
+          onData: (data, answered) => {
+            if (!answered) return xterm.write(data);
+            answeredWrites++;
+            xterm.write(data, () => answeredWrites--);
+          },
+          onReset: () => xterm.reset(),
+          onOpen: () => {
+            // The size it was fitted to by now
+            fit.fit();
+            connection?.sendResize(xterm.cols, xterm.rows);
+          },
+          onConnected: setConnected,
+          onBusy: setBusy,
+          onEnded: (exitCode) =>
+            end(exitCode === null ? "This terminal has ended" : `Process exited with code ${exitCode}`),
+          onMoved: () => {
+            // A window that a script opened may close itself; a page, or a window that may not, says so.
+            if (ownWindow) window.close();
+            end("This terminal is open in another window", "Press Enter to show it here instead");
+          },
         },
-        (errMsg) => {
-          xterm.writeln(`\r\n[${errMsg}]`);
-        },
-        () => {
-          // WebSocket is now open — send the actual fitted dimensions
-          fit.fit();
-          sendTerminalResize(xterm.cols, xterm.rows);
-        },
+        { ownWindow },
       );
     }
 
-    // Try to reconnect to an existing terminal for this session, folder and machine, else spawn new.
+    // Reconnect to the terminal this key has in this folder and machine, else start one.
     api
-      .getTerminal(sessionId)
+      .getTerminal(terminalKey)
       .then((info) => {
         if (cancelled) return;
         if (info.active && info.terminalId && info.cwd === cwd && (info.hostId ?? null) === hostId) {
@@ -92,24 +129,37 @@ export function TerminalView({ cwd, sessionId, hostId = null, onClose, embedded 
           wireUp(info.terminalId);
         } else {
           // Spawn a new terminal
-          return api.spawnTerminal(cwd, xterm.cols, xterm.rows, sessionId, hostId).then(({ terminalId }) => {
+          return api.spawnTerminal(cwd, xterm.cols, xterm.rows, terminalKey, hostId).then(({ terminalId }) => {
             wireUp(terminalId);
           });
         }
       })
       .catch((err) => {
         if (cancelled) return;
-        xterm.writeln(`\r\n[Failed to start terminal: ${err.message}]`);
+        end(`Failed to start terminal: ${err.message}`);
       });
 
     // Forward xterm input to server
-    const inputDisposable = xterm.onData((data) => sendTerminalInput(data));
+    const inputDisposable = xterm.onData((data) => {
+      if (ended) {
+        if (data === "\r") setRun((current) => current + 1);
+      } else if (answeredWrites === 0) connection?.sendInput(data);
+    });
+
+    const warnBeforeClosing = (event: BeforeUnloadEvent) => {
+      if (busy) event.preventDefault();
+    };
+    const announceClose = () => connection?.announceClose();
+    if (ownWindow) {
+      window.addEventListener("beforeunload", warnBeforeClosing);
+      window.addEventListener("pagehide", announceClose);
+    }
 
     // Handle resize — also handles initial sizing once layout is ready
     const container = terminalRef.current;
     const resizeObserver = new ResizeObserver(() => {
       fit.fit();
-      sendTerminalResize(xterm.cols, xterm.rows);
+      connection?.sendResize(xterm.cols, xterm.rows);
     });
     resizeObserver.observe(container);
 
@@ -117,13 +167,16 @@ export function TerminalView({ cwd, sessionId, hostId = null, onClose, embedded 
       cancelled = true;
       resizeObserver.disconnect();
       inputDisposable.dispose();
-      // Only disconnect the WebSocket — leave the server terminal alive
-      disconnectTerminal();
+      window.removeEventListener("beforeunload", warnBeforeClosing);
+      window.removeEventListener("pagehide", announceClose);
+      // Only this page lets go: the shell keeps running for the next one.
+      connection?.close();
+      onBusyChangeRef.current?.(false);
       xterm.dispose();
       xtermRef.current = null;
       fitRef.current = null;
     };
-  }, [cwd, sessionId, hostId]);
+  }, [cwd, terminalKey, hostId, ownWindow, run]);
 
   // Separate effect: update theme without recreating the terminal
   useEffect(() => {
@@ -155,45 +208,18 @@ export function TerminalView({ cwd, sessionId, hostId = null, onClose, embedded 
       )}
     </>
   );
-  if (embedded) {
-    return (
-      <div className="h-full flex flex-col" style={{ background }}>
-        {terminalSurface}
-      </div>
-    );
-  }
-
-  const terminalFrame = (
-    <div
-      className="flex flex-col rounded-[14px] shadow-2xl overflow-hidden border border-cc-border w-[90vw] max-w-4xl h-[70vh]"
-      style={{ background }}
-      onClick={(e) => e.stopPropagation()}
-    >
-      {/* Header */}
-      <div className="flex items-center justify-between px-4 py-2 border-b border-cc-border bg-cc-sidebar shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
-          <svg viewBox="0 0 16 16" fill="currentColor" className="w-4 h-4 text-cc-muted shrink-0">
-            <path d="M2 3a1 1 0 011-1h10a1 1 0 011 1v10a1 1 0 01-1 1H3a1 1 0 01-1-1V3zm2 1.5l3 2.5-3 2.5V4.5zM8.5 10h3v1h-3v-1z" />
-          </svg>
-          <span className="text-xs text-cc-muted font-mono-code truncate">{cwd}</span>
-        </div>
-        {onClose && (
-          <button
-            title="Close the terminal"
-            onClick={onClose}
-            className="w-6 h-6 flex items-center justify-center rounded-md text-cc-muted hover:text-cc-fg hover:bg-cc-hover transition-colors cursor-pointer shrink-0"
-          >
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" className="w-3.5 h-3.5">
-              <path d="M4 4l8 8M12 4l-8 8" strokeLinecap="round" />
-            </svg>
-          </button>
-        )}
-      </div>
-
-      {/* Terminal container */}
+  return (
+    <div className="relative h-full flex flex-col" style={{ background }}>
       {terminalSurface}
+      {!connected && (
+        <p
+          role="status"
+          data-testid="terminal-reconnecting"
+          className="absolute right-3 top-2 rounded-md bg-cc-warning/20 px-2 py-1 text-xs text-cc-warning"
+        >
+          Reconnecting...
+        </p>
+      )}
     </div>
   );
-
-  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">{terminalFrame}</div>;
 }

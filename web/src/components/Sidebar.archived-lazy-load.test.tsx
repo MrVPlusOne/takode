@@ -204,7 +204,6 @@ function createMockState(): MockStoreState {
     setServerName: vi.fn(),
     setSearchPreviewSessionId: vi.fn(),
     setSidebarOpen: vi.fn(),
-    openTerminal: vi.fn(),
     openNewSessionModal: vi.fn(),
     closeNewSessionModal: vi.fn(),
     markSessionViewed: vi.fn(),

@@ -505,6 +505,7 @@ launcher.setRemoteHosts({
   useLocalNode: () => localNode.ready(),
 });
 configureRemoteMachines(hostLinks);
+await terminalManager.restore(join(homedir(), ".companion", "terminals", `${serverId}.json`));
 configureRemoteAttachmentDirectories((sessionId) => {
   const hostId = launcher.getSession(sessionId)?.hostId;
   if (!hostId) return null;
@@ -1543,7 +1544,7 @@ const hasAgentToken = (request: Request) =>
 function handleRequest(listener: "main" | "hosts") {
   return async (req: Request, server: Server<SocketData>): Promise<Response | undefined> => {
     const url = new URL(req.url);
-    const wsRoute = matchWebSocketRoute(url.pathname);
+    const wsRoute = matchWebSocketRoute(url.pathname, url.searchParams);
     // Nodes may still reconnect: work accepted before the shutdown can be waiting for their answer.
     if (serverWorkAdmission.isStopping() && wsRoute?.kind !== "host") {
       return new Response("Server is shutting down", { status: 503 });
@@ -1586,7 +1587,7 @@ function handleRequest(listener: "main" | "hosts") {
     if (wsRoute) {
       const data =
         wsRoute.kind === "terminal"
-          ? { kind: "terminal" as const, terminalId: wsRoute.terminalId }
+          ? wsRoute
           : {
               kind: wsRoute.kind,
               sessionId: wsRoute.sessionId,
@@ -1897,6 +1898,7 @@ const shutdown = new ServerShutdown({
       sessionStore.flushAll(),
       timerManager.flush(),
       coreActionLatency.flush(),
+      terminalManager.flush(),
       containerManager.flushState(CONTAINER_STATE_PATH),
     ]);
   },

@@ -17,7 +17,6 @@ interface MockStoreState {
   zoomLevel: number;
   currentSessionId: string | null;
   searchPreviewSessionId: string | null;
-  terminalCwd: string | null;
   connectionStatus: Map<string, "connecting" | "connected" | "disconnected">;
   cliConnected: Map<string, boolean>;
   cliDisconnectReason: Map<string, "idle_limit" | "broken" | null>;
@@ -96,7 +95,6 @@ interface MockStoreState {
   openQuestOverlay: ReturnType<typeof vi.fn>;
   closeQuestOverlay: ReturnType<typeof vi.fn>;
   openNewSessionModal: ReturnType<typeof vi.fn>;
-  openTerminal: ReturnType<typeof vi.fn>;
   sessions: Map<string, { backend_type?: string; cwd?: string }>;
 }
 
@@ -114,7 +112,6 @@ function resetStore(overrides: Partial<MockStoreState> = {}) {
     zoomLevel: 1,
     currentSessionId: "s1",
     searchPreviewSessionId: null,
-    terminalCwd: null,
     connectionStatus: new Map([["s1", "connected"]]),
     cliConnected: new Map([["s1", true]]),
     cliDisconnectReason: new Map(),
@@ -181,7 +178,6 @@ function resetStore(overrides: Partial<MockStoreState> = {}) {
       mockState.questOverlayFeedbackTarget = null;
     }),
     openNewSessionModal: vi.fn(),
-    openTerminal: vi.fn(),
     sessions: new Map([["s1", { backend_type: "claude" }]]),
     ...overrides,
   };
@@ -193,6 +189,11 @@ function setMockQuestOverlay(questId: string | null, feedbackIndex?: number) {
     questId && feedbackIndex !== undefined ? { index: feedbackIndex, requestId: 1 } : null;
 }
 
+const openTerminalForCurrentSession = vi.hoisted(() => vi.fn());
+vi.mock("./utils/terminal-window.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./utils/terminal-window.js")>()),
+  openTerminalForCurrentSession,
+}));
 vi.mock("./components/ViewportHandoffEntryGate.js", () => ({
   ViewportHandoffThreadEntryGate: ({ children, entryId, sessionId, threadKey }: any) => {
     mockViewportHandoffGates.thread({ entryId, sessionId, threadKey });
@@ -1696,8 +1697,7 @@ describe("App hidden panels", () => {
       }),
     );
 
-    expect(mockState.openTerminal).toHaveBeenCalledWith("/repo/s1", "s1");
-    expect(window.location.hash).toBe("#/terminal");
+    expect(openTerminalForCurrentSession).toHaveBeenCalledTimes(1);
     input.remove();
   });
 
@@ -1705,7 +1705,6 @@ describe("App hidden panels", () => {
     resetStore({
       shortcutSettings: { enabled: true, preset: "standard", overrides: {} },
       currentSessionId: "s1",
-      terminalCwd: "/repo/s1",
       sessions: new Map([["s1", { backend_type: "claude", cwd: "/repo/s1" }]]),
       sdkSessions: [{ sessionId: "s1", createdAt: 1, archived: false, cwd: "/repo/s1", backendType: "claude" }],
     });

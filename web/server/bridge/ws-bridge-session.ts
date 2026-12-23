@@ -54,6 +54,12 @@ export interface BrowserSocketData {
 export interface TerminalSocketData {
   kind: "terminal";
   terminalId: string;
+  /** The page showing the terminal, the same across its reconnects. */
+  client: string;
+  /** How much of the terminal's output that page already has, in bytes; null for a new page. */
+  from: number | null;
+  /** The page is a window of the terminal's own: other pages showing it let it go. */
+  takesOver: boolean;
 }
 
 /** A remote host's link, authenticated by its host token before the upgrade. */

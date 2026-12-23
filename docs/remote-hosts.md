@@ -111,9 +111,13 @@ checkouts.
    includes them. A worker spawned with a `--cwd` in another repository than
    its leader's gets that checkout's branch as its port target instead of the
    leader's checkout, and a branch that is not on `origin` lands in that
-   checkout without a push. The **Terminal** page opens a session's terminal on its
-   host; its machine menu, next to the folder, moves the terminal to any
-   machine, browsing that machine's folders.
+   checkout without a push. The terminal (a window of its own on a computer, the
+   **Terminal** page on a phone) opens on the session's host; its machine menu,
+   next to the folder, moves the terminal to any machine, browsing that
+   machine's folders. Its shell runs under that machine's `takode node`, this
+   machine's own included, so it goes on through a Takode restart and a dropped
+   link; it ends when its window closes, when the node itself restarts (after an
+   update that changed its code) or after three days that no page showed it.
 
 ## Shared machines
 

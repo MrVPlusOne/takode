@@ -236,7 +236,6 @@ describe("shortcuts", () => {
       secondaryPage: null,
       currentSessionId: "s1",
       currentSessionCwd: "/repo",
-      terminalCwd: null,
       activeTab: "chat",
       isSearchOpen: false,
       sessions: [{ sessionId: "s1", createdAt: 1 }],
@@ -254,14 +253,12 @@ describe("shortcuts", () => {
     });
 
     expect(opened).toBe(true);
-    expect(openTerminal).toHaveBeenCalledWith("/repo", "s1");
-    expect(navigateTo).toHaveBeenCalledWith("/terminal");
+    expect(openTerminal).toHaveBeenCalledTimes(1);
 
     const returned = performShortcutAction("open_terminal", {
       secondaryPage: "terminal",
       currentSessionId: "s1",
       currentSessionCwd: "/repo",
-      terminalCwd: "/repo",
       activeTab: "chat",
       isSearchOpen: false,
       sessions: [{ sessionId: "s1", createdAt: 1 }],
@@ -290,7 +287,6 @@ describe("shortcuts", () => {
       secondaryPage: null,
       currentSessionId: "s2",
       currentSessionCwd: "/repo",
-      terminalCwd: null,
       activeTab: "chat",
       isSearchOpen: false,
       sessions: [
@@ -327,7 +323,6 @@ describe("shortcuts", () => {
       secondaryPage: null,
       currentSessionId: "s-current",
       currentSessionCwd: "/repo",
-      terminalCwd: null,
       activeTab: "chat",
       isSearchOpen: false,
       sessions,
@@ -359,7 +354,6 @@ describe("shortcuts", () => {
       secondaryPage: null,
       currentSessionId: "leader",
       currentSessionCwd: "/repo",
-      terminalCwd: null,
       activeTab: "chat",
       isSearchOpen: false,
       sessions,
@@ -392,7 +386,6 @@ describe("shortcuts", () => {
       secondaryPage: null,
       currentSessionId: "worker",
       currentSessionCwd: "/repo",
-      terminalCwd: null,
       activeTab: "chat",
       isSearchOpen: false,
       sessions,
@@ -425,7 +418,6 @@ describe("shortcuts", () => {
       secondaryPage: null,
       currentSessionId: "leader",
       currentSessionCwd: "/repo",
-      terminalCwd: null,
       activeTab: "chat",
       isSearchOpen: false,
       sessions,
@@ -476,7 +468,6 @@ describe("shortcuts", () => {
       secondaryPage: null,
       currentSessionId: "s1",
       currentSessionCwd: "/repo",
-      terminalCwd: null,
       activeTab: "chat" as const,
       isSearchOpen: false,
       sessions: [{ sessionId: "s1", createdAt: 1 }],
@@ -504,7 +495,6 @@ describe("shortcuts", () => {
       secondaryPage: null,
       currentSessionId: "s1",
       currentSessionCwd: "/repo",
-      terminalCwd: null,
       activeTab: "chat",
       isSearchOpen: false,
       sessions: [{ sessionId: "s1", createdAt: 1 }],
@@ -533,7 +523,6 @@ describe("shortcuts", () => {
       secondaryPage: "questmaster",
       currentSessionId: null,
       currentSessionCwd: null,
-      terminalCwd: null,
       activeTab: "chat",
       isSearchOpen: false,
       sessions: [],
@@ -563,7 +552,6 @@ describe("shortcuts", () => {
       secondaryPage: null,
       currentSessionId: "s1",
       currentSessionCwd: "/repo",
-      terminalCwd: null,
       activeTab: "chat",
       isSearchOpen: false,
       sessions: [],

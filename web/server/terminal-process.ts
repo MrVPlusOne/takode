@@ -3,6 +3,8 @@ import { inheritedLaunchEnv } from "./cli-launcher-env.js";
 
 /** A login shell running in a pseudo-terminal, on this machine or on a remote host. */
 export interface TerminalProcess {
+  /** The shell's process ID on its machine, once known. */
+  readonly pid?: number;
   write(data: string): void;
   resize(cols: number, rows: number): void;
   /** Signal the shell; does nothing once it has exited. */
@@ -29,12 +31,7 @@ interface BunTerminalHandle {
 export function spawnLocalTerminal(cwd: string, cols: number, rows: number, output: TerminalOutput): TerminalProcess {
   // Bun (1.3.10) crashes the whole process, instead of throwing, when a PTY
   // spawn fails, e.g. in a folder that no longer exists.
-  try {
-    if (!statSync(cwd).isDirectory()) throw new Error("not a folder"); // sync-ok: cold path, once per terminal spawn
-    accessSync(cwd, constants.X_OK); // sync-ok: cold path, once per terminal spawn
-  } catch {
-    throw new Error(`Cannot open a terminal in ${cwd}: the folder does not exist or is not accessible`);
-  }
+  requireTerminalFolder(cwd);
   let exited = false;
   const finish = (code: number) => {
     if (exited) return;
@@ -56,6 +53,7 @@ export function spawnLocalTerminal(cwd: string, cols: number, rows: number, outp
   void proc.exited.then((code) => finish(code ?? 0));
   const terminal = (proc as unknown as { terminal: BunTerminalHandle }).terminal;
   return {
+    pid: proc.pid,
     write: (data) => terminal.write(data),
     resize: (newCols, newRows) => {
       try {
@@ -69,6 +67,16 @@ export function spawnLocalTerminal(cwd: string, cols: number, rows: number, outp
       if (!exited) proc.kill(signal);
     },
   };
+}
+
+/** Throws when no shell can start in this folder of this machine. */
+export function requireTerminalFolder(cwd: string): void {
+  try {
+    if (!statSync(cwd).isDirectory()) throw new Error("not a folder"); // sync-ok: cold path, once per terminal spawn
+    accessSync(cwd, constants.X_OK); // sync-ok: cold path, once per terminal spawn
+  } catch {
+    throw new Error(`Cannot open a terminal in ${cwd}: the folder does not exist or is not accessible`);
+  }
 }
 
 function resolveShell(): string {

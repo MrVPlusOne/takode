@@ -129,7 +129,6 @@ interface MockStoreState {
   markRecentlyRenamed: ReturnType<typeof vi.fn>;
   clearRecentlyRenamed: ReturnType<typeof vi.fn>;
   setSdkSessions: ReturnType<typeof vi.fn>;
-  closeTerminal: ReturnType<typeof vi.fn>;
   openNewSessionModal: ReturnType<typeof vi.fn>;
   closeNewSessionModal: ReturnType<typeof vi.fn>;
   markSessionViewed: ReturnType<typeof vi.fn>;
@@ -234,7 +233,6 @@ function createMockState(overrides: Partial<MockStoreState> = {}): MockStoreStat
     markRecentlyRenamed: vi.fn(),
     clearRecentlyRenamed: vi.fn(),
     setSdkSessions: vi.fn(),
-    closeTerminal: vi.fn(),
     openNewSessionModal: vi.fn(),
     closeNewSessionModal: vi.fn(),
     markSessionViewed: vi.fn(),

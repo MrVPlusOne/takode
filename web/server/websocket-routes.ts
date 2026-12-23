@@ -2,7 +2,7 @@ import { HOST_LINK_PATH } from "../shared/host-protocol.js";
 
 export type WebSocketRouteMatch =
   | { kind: "browser"; sessionId: string }
-  | { kind: "terminal"; terminalId: string }
+  | { kind: "terminal"; terminalId: string; client: string; from: number | null; takesOver: boolean }
   | { kind: "host" };
 
 function decodePathSegment(segment: string): string | null {
@@ -14,7 +14,7 @@ function decodePathSegment(segment: string): string | null {
   }
 }
 
-export function matchWebSocketRoute(pathname: string): WebSocketRouteMatch | null {
+export function matchWebSocketRoute(pathname: string, params = new URLSearchParams()): WebSocketRouteMatch | null {
   const browserMatch = pathname.match(/^\/ws\/browser\/([^/]+)$/);
   if (browserMatch) {
     const sessionId = decodePathSegment(browserMatch[1]!);
@@ -22,7 +22,16 @@ export function matchWebSocketRoute(pathname: string): WebSocketRouteMatch | nul
   }
 
   const terminalMatch = pathname.match(/^\/ws\/terminal\/([a-f0-9-]+)$/);
-  if (terminalMatch) return { kind: "terminal", terminalId: terminalMatch[1]! };
+  if (terminalMatch) {
+    const from = params.get("from");
+    return {
+      kind: "terminal",
+      terminalId: terminalMatch[1]!,
+      client: params.get("client") ?? "",
+      from: from && /^\d+$/.test(from) ? Number(from) : null,
+      takesOver: params.get("window") === "1",
+    };
+  }
 
   if (pathname === HOST_LINK_PATH) return { kind: "host" };
 

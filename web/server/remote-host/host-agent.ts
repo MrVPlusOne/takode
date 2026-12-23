@@ -522,7 +522,8 @@ export class HostAgent {
       }
       kept++;
       const events = hosted.pending.map((pending) => pending.event);
-      if (hosted.unfinishedLine.length > 0) {
+      // A terminal's coordinator keeps the bytes themselves, not lines, so it has that part.
+      if (hosted.unfinishedLine.length > 0 && !hosted.terminal) {
         events.unshift({ kind: "stdout", data: hosted.unfinishedLine.toString("base64") });
       }
       hosted.unfinishedLine = Buffer.alloc(0);
@@ -747,7 +748,7 @@ export class HostAgent {
       kill: (signal) => terminal.kill(signal),
       resize: (cols, rows) => terminal.resize(cols, rows),
     };
-    this.emit(command.procId, { kind: "spawned" });
+    this.emit(command.procId, { kind: "spawned", ...(terminal.pid ? { pid: terminal.pid } : {}) });
   }
 
   /**

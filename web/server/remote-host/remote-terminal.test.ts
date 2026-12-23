@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { coreActionLatency } from "../core-action-latency.js";
@@ -17,10 +17,12 @@ async function waitFor(condition: () => boolean, timeoutMs = 10_000): Promise<vo
 }
 
 /** A browser terminal socket that records what the server sends it. */
-function fakeBrowserSocket() {
+function fakeBrowserSocket(from: number | null = null) {
   let output = "";
-  const messages: unknown[] = [];
+  const messages: Array<Record<string, unknown>> = [];
   const ws = {
+    data: { client: "page", from, takesOver: false },
+    close: () => {},
     sendBinary: (chunk: Uint8Array) => {
       output += new TextDecoder().decode(chunk);
     },
@@ -37,6 +39,7 @@ describe("terminals on a remote host", () => {
   let links: HostLinkManager;
   let agent: HostAgent;
   let cwd: string;
+  let link: FakeHostLink;
 
   beforeEach(async () => {
     // A plain shell keeps the test independent of the user's login profile.
@@ -49,7 +52,11 @@ describe("terminals on a remote host", () => {
       token: "token",
       apiProxyPort: 45_678,
       log: () => {},
-      connect: () => new FakeHostLink(links, hostId).agentSide,
+      reconnectDelayMs: 10,
+      connect: () => {
+        link = new FakeHostLink(links, hostId);
+        return link.agentSide;
+      },
     });
     agent.start();
     await waitFor(() => links.status(hostId).online);
@@ -80,8 +87,8 @@ describe("terminals on a remote host", () => {
     await waitFor(() => browser.output().includes("30 100"));
 
     terminals.handleBrowserMessage(terminalId, browser.ws, JSON.stringify({ type: "input", data: "exit 3\n" }));
-    await waitFor(() => browser.messages.length > 0);
-    expect(browser.messages).toEqual([{ type: "exit", exitCode: 3 }]);
+    await waitFor(() => browser.messages.some((message) => message.type === "exit"));
+    expect(browser.messages.at(-1)).toEqual({ type: "exit", exitCode: 3 });
     expect(terminals.getInfo("session-a")).toBeNull();
     expect(links.status(hostId).processes).toBe(0);
 
@@ -91,14 +98,58 @@ describe("terminals on a remote host", () => {
     expect(actions).toContain("host-terminal echo");
   });
 
+  // The command waiting in it is why the user keeps a terminal: signing in with a pasted address.
+  it("says while a command runs, and the next server takes the shell over with its screen", async () => {
+    const store = join(cwd, "terminals", "server.json");
+    const terminals = new TerminalManager();
+    await terminals.restore(store);
+    const browser = fakeBrowserSocket();
+    const id = terminals.spawn("window:main", cwd, 80, 24, hostId);
+    terminals.addBrowserSocket(id, browser.ws);
+    const type = (manager: TerminalManager, socket: typeof browser, data: string) =>
+      manager.handleBrowserMessage(id, socket.ws, JSON.stringify({ type: "input", data }));
+    type(terminals, browser, `sh -c 'printf "Paste it: "; read X; echo got-$X'\r`);
+    await waitFor(() => browser.messages.at(-1)?.busy === true);
+    const shown = () => Buffer.byteLength(browser.output());
+
+    // An orderly restart: a new coordinator, which the host's node connects to again.
+    await terminals.flush();
+    expect(((await stat(store)).mode & 0o777).toString(8)).toBe("600");
+    const previous = link;
+    links = new HostLinkManager();
+    configureRemoteMachines(links);
+    const next = new TerminalManager();
+    await next.restore(store);
+    // The output is kept only from one server to the next.
+    await next.flush();
+    expect(next.getInfo("window:main")).toEqual({ id, cwd, hostId });
+    previous.drop();
+    await waitFor(() => links.status(hostId).online);
+
+    const again = fakeBrowserSocket(shown());
+    next.addBrowserSocket(id, again.ws);
+    expect(again.messages[0]).toMatchObject({ type: "attached", reset: false, offset: shown() });
+    type(next, again, "address\r");
+    await waitFor(() => again.output().includes("got-address"));
+    // Nothing the page already showed came again.
+    expect(again.output()).not.toContain("Paste it");
+    const reloaded = fakeBrowserSocket();
+    next.addBrowserSocket(id, reloaded.ws);
+    expect(reloaded.output()).toContain("Paste it: ");
+    expect(reloaded.output()).toContain("got-address");
+    // Back at the prompt: nothing to warn about any more.
+    await waitFor(() => reloaded.messages.at(-1)?.busy === false);
+    next.kill("window:main");
+  });
+
   it("shows why the shell could not start on the host", async () => {
     const terminals = new TerminalManager();
     const browser = fakeBrowserSocket();
     const terminalId = terminals.spawn("session-a", join(cwd, "missing"), 80, 24, hostId);
     terminals.addBrowserSocket(terminalId, browser.ws);
 
-    await waitFor(() => browser.messages.length > 0);
+    await waitFor(() => browser.messages.some((message) => message.type === "exit"));
     expect(browser.output()).toContain("Cannot open a terminal");
-    expect(browser.messages).toEqual([{ type: "exit", exitCode: 0 }]);
+    expect(browser.messages.at(-1)).toEqual({ type: "exit", exitCode: 0 });
   });
 });

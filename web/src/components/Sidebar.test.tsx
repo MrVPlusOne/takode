@@ -172,7 +172,6 @@ interface MockStoreState {
   applySyncedProjectionSnapshots: ReturnType<typeof vi.fn>;
   clearSyncedProjectionsForKey: ReturnType<typeof vi.fn>;
   updateSession: ReturnType<typeof vi.fn>;
-  closeTerminal: ReturnType<typeof vi.fn>;
   openNewSessionModal: ReturnType<typeof vi.fn>;
   closeNewSessionModal: ReturnType<typeof vi.fn>;
   markSessionViewed: ReturnType<typeof vi.fn>;
@@ -285,7 +284,6 @@ function createMockState(overrides: Partial<MockStoreState> = {}): MockStoreStat
     applySyncedProjectionSnapshots: vi.fn(),
     clearSyncedProjectionsForKey: vi.fn(),
     updateSession: vi.fn(),
-    closeTerminal: vi.fn(),
     openNewSessionModal: vi.fn(),
     closeNewSessionModal: vi.fn(),
     markSessionViewed: vi.fn(),
@@ -1050,10 +1048,21 @@ describe("Sidebar", { timeout: 10000 }, () => {
     expect(window.location.hash).toBe("#/settings");
   });
 
-  it("navigates to terminal page when Terminal is clicked", () => {
+  it("opens the terminal in its own window, or as a page where the browser blocks that", () => {
+    const opened = { closed: false, focus: vi.fn() } as unknown as Window;
+    const open = vi.spyOn(window, "open").mockReturnValueOnce(null).mockReturnValueOnce(opened);
     render(<Sidebar />);
-    fireEvent.click(screen.getByTitle("Terminal"));
+    fireEvent.click(screen.getByTestId("sidebar-terminal-button"));
     expect(window.location.hash).toBe("#/terminal");
+    window.location.hash = "";
+    fireEvent.click(screen.getByTestId("sidebar-terminal-button"));
+    expect(open).toHaveBeenLastCalledWith(
+      expect.stringContaining("#/terminal-window/main"),
+      "takode-terminal-main",
+      expect.stringContaining("popup"),
+    );
+    expect(window.location.hash).toBe("");
+    open.mockRestore();
   });
 
   it("navigates to memory page when Memory is clicked", () => {

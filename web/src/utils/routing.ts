@@ -5,6 +5,7 @@ import type { ChatMessage, SdkSessionInfo } from "../types.js";
 import { ALL_THREADS_KEY, MAIN_THREAD_KEY, normalizeThreadKey, threadViewShows } from "./thread-projection.js";
 import type { QuestLinkTarget } from "./quest-link-target.js";
 import { parseArtifactWindowHash } from "./artifact-window.js";
+import { parseTerminalWindowHash, type TerminalPlace } from "./terminal-window-hash.js";
 import { threadDestinationOf, threadForMessagesOf } from "./leader-threads.js";
 import { clickedPaneFeedFor } from "./pane-jump.js";
 
@@ -23,7 +24,8 @@ export type Route =
   | { page: "library" }
   | { page: "playground" }
   /** An artifact in a window of its own (see `artifact-window.ts`). */
-  | { page: "artifact"; artifactId: string; version?: number };
+  | { page: "artifact"; artifactId: string; version?: number }
+  | { page: "terminal-window"; name: string; place: TerminalPlace | null };
 
 const SESSION_PREFIX = "#/session/";
 /** Opens the attention list (the Threads list) over whatever is on screen; follow-up phone reminders link here. */
@@ -91,6 +93,9 @@ export function parseHash(hash: string): Route {
   if (path === "#/playground") return { page: "playground" };
   const artifactWindow = parseArtifactWindowHash(`${path}?${params}`);
   if (artifactWindow) return { page: "artifact", artifactId: artifactWindow.id, version: artifactWindow.version };
+
+  const terminalWindow = parseTerminalWindowHash(`${path}?${params}`);
+  if (terminalWindow) return { page: "terminal-window", ...terminalWindow };
 
   if (path.startsWith(SESSION_PREFIX)) {
     const sessionPath = path.slice(SESSION_PREFIX.length);

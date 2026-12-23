@@ -825,8 +825,7 @@ export function createSystemRoutes(ctx: RouteContext) {
   // ─── Terminal ──────────────────────────────────────────────────────
 
   api.get("/terminal", (c) => {
-    const sessionId = c.req.query("sessionId");
-    const info = terminalManager.getInfo(sessionId);
+    const info = terminalManager.getInfo(c.req.query("key"));
     if (!info) return c.json({ active: false });
     return c.json({ active: true, terminalId: info.id, cwd: info.cwd, hostId: info.hostId });
   });
@@ -836,6 +835,8 @@ export function createSystemRoutes(ctx: RouteContext) {
       cwd: string;
       cols?: number;
       rows?: number;
+      /** What the terminal belongs to: its window, or the session whose page shows it (the default). */
+      key?: string;
       sessionId?: string;
       hostId?: string | null;
     }>();
@@ -863,7 +864,7 @@ export function createSystemRoutes(ctx: RouteContext) {
       return c.json({ error }, 400);
     }
     try {
-      const terminalId = terminalManager.spawn(body.sessionId, body.cwd, body.cols, body.rows, hostId);
+      const terminalId = terminalManager.spawn(body.key ?? body.sessionId, body.cwd, body.cols, body.rows, hostId);
       return c.json({ terminalId });
     } catch (error) {
       return c.json({ error: error instanceof Error ? error.message : String(error) }, 400);
@@ -871,8 +872,15 @@ export function createSystemRoutes(ctx: RouteContext) {
   });
 
   api.post("/terminal/kill", async (c) => {
-    const body: { sessionId?: string } = await c.req.json<{ sessionId?: string }>().catch(() => ({}));
-    terminalManager.kill(body.sessionId);
+    const body: { key?: string } = await c.req.json<{ key?: string }>().catch(() => ({}));
+    terminalManager.kill(body.key);
+    return c.json({ ok: true });
+  });
+
+  // Sent by a terminal's window as it closes or reloads.
+  api.post("/terminal/:id/page-closed", async (c) => {
+    const body: { client?: unknown } = await c.req.json<{ client?: unknown }>().catch(() => ({}));
+    if (typeof body.client === "string") terminalManager.closePage(c.req.param("id"), body.client);
     return c.json({ ok: true });
   });
 

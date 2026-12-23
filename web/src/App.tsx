@@ -56,6 +56,8 @@ import {
 } from "./utils/secondary-view.js";
 import { SecondaryViewArea } from "./components/SecondaryViewArea.js";
 import { ArtifactWindow } from "./components/library/ArtifactWindow.js";
+import { openTerminalForCurrentSession } from "./utils/terminal-window.js";
+import { parseTerminalWindowHash } from "./utils/terminal-window-hash.js";
 import { UserContentNotice } from "./components/UserContentNotice.js";
 import { AnimalPortraitsOffer } from "./components/AnimalPortraitsOffer.js";
 import { navigateTo } from "./utils/navigation.js";
@@ -162,6 +164,9 @@ const TodosAndTimersPage = lazyComponent(() =>
 const MemoryPage = lazyComponent(() => import("./components/MemoryPage.js").then((module) => module.MemoryPage));
 const LibraryPage = lazyComponent(() =>
   import("./components/library/LibraryPage.js").then((module) => module.LibraryPage),
+);
+const TerminalWindow = lazyComponent(() =>
+  import("./components/TerminalWindow.js").then((module) => module.TerminalWindow),
 );
 const TerminalPage = lazyComponent(() => import("./components/TerminalPage.js").then((module) => module.TerminalPage));
 const QuestmasterPage = lazyComponent(() =>
@@ -798,7 +803,6 @@ export default function App() {
             ? state.sdkSessions.find((session) => session.sessionId === currentSessionId)?.hostId
             : null) ??
           null,
-        terminalCwd: state.terminalCwd,
         activeTab: state.activeTab,
         isSearchOpen: universalSearchOpen,
         sessions: buildSidebarOrderedShortcutSessions(state),
@@ -806,7 +810,7 @@ export default function App() {
         closeSearch: closeUniversalSearch,
         lastNewSessionContext: getLastSessionCreationContext(),
         openNewSessionModal: (context) => state.openNewSessionModal(context),
-        openTerminal: state.openTerminal,
+        openTerminal: () => openTerminalForCurrentSession(),
         captureConversationViewport: () => requestThreadViewportSnapshot(currentSessionId),
         setActiveTab: state.setActiveTab,
         toggleSidebar: () => state.setSidebarOpen(!state.sidebarOpen),
@@ -829,6 +833,8 @@ export default function App() {
     }
 
     function handleKeyDown(event: KeyboardEvent) {
+      // A terminal's own window gives every key to the shell.
+      if (parseTerminalWindowHash(window.location.hash)) return;
       const state = useStore.getState();
       if (shouldBlurVimEscape(state.shortcutSettings, event, event.target)) {
         (event.target as HTMLElement | null)?.blur?.();
@@ -1127,6 +1133,16 @@ export default function App() {
         <FileViewerHost />
         <InAppPageViewerHost />
         <GuidedReviewViewerHost />
+      </>
+    );
+  }
+
+  if (route.page === "terminal-window") {
+    return (
+      <>
+        <ActiveBuildMismatchNotice />
+        <AppTooltips />
+        <TerminalWindow name={route.name} place={route.place} />
       </>
     );
   }

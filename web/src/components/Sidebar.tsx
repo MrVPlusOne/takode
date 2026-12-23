@@ -53,7 +53,7 @@ import {
 import { buildSidebarVisibleSessions } from "../utils/sidebar-visible-sessions.js";
 import { resolveSessionNavigation } from "../utils/session-navigation-resolver.js";
 import { buildReviewerByParent } from "../utils/reviewer-by-parent.js";
-import { requestThreadViewportSnapshot } from "../utils/thread-viewport.js";
+import { openTerminalForCurrentSession, terminalButtonTitle } from "../utils/terminal-window.js";
 import { requestAutoSessionGitStatusRefreshes } from "../utils/session-git-status-auto-refresh.js";
 import type { SidebarSessionItem } from "../utils/sidebar-session-item.js";
 import {
@@ -669,21 +669,11 @@ export function Sidebar({
         <div className="flex items-center justify-around">
           <button
             data-testid="sidebar-terminal-button"
-            title={getShortcutTitle("Terminal", shortcutSettings, "open_terminal", shortcutPlatform)}
-            onClick={() => {
-              if (!isTerminalPage) {
-                const state = useStore.getState();
-                const sessionId = state.currentSessionId;
-                requestThreadViewportSnapshot(sessionId);
-                const sessionCwd =
-                  (sessionId ? state.sessions.get(sessionId)?.cwd : null) ??
-                  state.sdkSessions.find((sdk) => sdk.sessionId === sessionId)?.cwd ??
-                  null;
-                if (sessionCwd) {
-                  state.openTerminal(sessionCwd, sessionId);
-                }
-              }
-              openSecondaryPage("terminal");
+            title={terminalButtonTitle(
+              getShortcutTitle("Terminal", shortcutSettings, "open_terminal", shortcutPlatform),
+            )}
+            onClick={(event) => {
+              openTerminalForCurrentSession(event);
               if (!isDesktopLayout) {
                 useStore.getState().setSidebarOpen(false);
               }
