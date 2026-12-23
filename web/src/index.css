@@ -380,7 +380,7 @@ html, body {
 /* The turn guide owns activity indentation. Expanding a tool/worker group
  * must not add another guide or repeat the standalone worker avatar gutter. */
 /*
- * Unread answer (use-unread-messages-seen.ts): a short bar in the margin left of the message, as
+ * New message (use-unread-messages-seen.ts): a short bar in the margin left of the message, as
  * tall as its first line, shaped like the reply-quote bar above an answer. Close enough to fit the
  * padding of the answer cards, which clip. It takes no room, so nothing moves when it appears or
  * goes. Blue while unread; once read it stretches briefly and turns grey ("read"), and stays until
@@ -400,6 +400,15 @@ html, body {
   border-radius: 9999px;
   background: var(--color-cc-info);
   pointer-events: none;
+}
+/* A time on its own line above the text (see `.message-start-time`): the bar goes beside the text. */
+[data-unread-answer]:has(.message-start-time:not([data-hidden="true"], [data-inline]))::before {
+  top: 1.3125rem;
+}
+@container feed (min-width: 59rem) {
+  html:not(.scenic) [data-unread-answer]:has(.message-start-time)::before {
+    top: 0.3125rem;
+  }
 }
 [data-unread-answer="read"]::before,
 [data-unread-answer="seen"]::before {

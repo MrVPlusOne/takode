@@ -53,6 +53,7 @@ import { registerArchivedSessionPageRoute } from "./session-archived-page-route.
 import { registerSessionMessageSearchRoute } from "./session-message-search-route.js";
 import { registerSessionStarredMessagesRoute } from "./session-starred-messages-route.js";
 import { registerSessionExpandedMessagesRoute } from "./session-expanded-messages-route.js";
+import { registerSessionMessagesSeenRoute } from "./session-messages-seen-route.js";
 import { registerSessionThreadViewedRoute } from "./session-thread-viewed-route.js";
 import { registerSessionActivityPreviewRoute } from "./session-activity-preview-route.js";
 import { registerSessionHelpersRoute } from "./session-helpers-route.js";
@@ -1276,6 +1277,7 @@ export function createSessionsRoutes(ctx: RouteContext) {
   registerSessionStarredMessagesRoute(api, { launcher, wsBridge, resolveId });
   registerSessionExpandedMessagesRoute(api, { launcher, wsBridge, resolveId });
   registerSessionThreadViewedRoute(api, { launcher, wsBridge, resolveId });
+  registerSessionMessagesSeenRoute(api, { launcher, wsBridge, resolveId });
   registerSessionActivityPreviewRoute(api, { wsBridge, resolveId });
   registerSessionHelpersRoute(api, { launcher, wsBridge, resolveId });
   registerSessionModelProvenanceMigrationRoute(api, ctx);

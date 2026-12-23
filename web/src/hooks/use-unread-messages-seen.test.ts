@@ -70,6 +70,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.useRealTimers();
   document.body.innerHTML = "";
@@ -529,6 +530,124 @@ describe("useUnreadMessagesSeen", () => {
         vi.advanceTimersByTime(500);
       });
       expect(elements["m-reply"]!.getAttribute(MARK)).toBe("read");
+    });
+  });
+
+  // Jiayi (Dec 22): a question's explanation and a leader's commentary, read for the first time, had
+  // no bar, though they were new. Every text of the leader's the user hasn't had on screen gets one;
+  // the server says which (`messages-unseen`) and is told which came on screen (`messages-seen`).
+  describe("leader messages that never count as unread", () => {
+    const OLD = 1_000;
+    /** A server where only the given messages are still unseen; records what it is told was seen. */
+    function stubServer(unseen: string[]) {
+      const seen: string[] = [];
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string, init: RequestInit) => {
+          const ids = Object.keys((JSON.parse(String(init.body)) as { messages: Record<string, number> }).messages);
+          if (url === "/api/sessions/leader/messages-unseen") {
+            return Response.json({ unseen: ids.filter((id) => unseen.includes(id) && !seen.includes(id)) });
+          }
+          if (url === "/api/sessions/leader/messages-seen") seen.push(...ids);
+          return Response.json({ ok: true });
+        }),
+      );
+      return seen;
+    }
+    function addText(feed: HTMLElement, id: string, top: number, writtenAt: number) {
+      const element = document.createElement("div");
+      element.dataset.messageId = id;
+      element.dataset.leaderTextAt = String(writtenAt);
+      element.getBoundingClientRect = () => rect(top, 100);
+      feed.appendChild(element);
+      return element;
+    }
+    const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    const renderView = (notifications: SessionNotification[] = []) => {
+      const onSeen = vi.fn();
+      const hook = renderHook(() =>
+        useUnreadMessagesSeen({
+          sessionId: "leader",
+          threadKey: "q-1",
+          notifications,
+          enabled: true,
+          inFeed: () => true,
+          onSeen,
+        }),
+      );
+      return { ...hook, onSeen };
+    };
+
+    it("get a bar until they come on screen, and leave counts alone", async () => {
+      const seen = stubServer(["new", "below"]);
+      const { feed } = mountFeedElement("q-1", []);
+      const known = addText(feed, "known", 0, OLD);
+      const fresh = addText(feed, "new", 200, OLD);
+      const below = addText(feed, "below", 900, OLD);
+      const above = addText(feed, "above-known", -300, OLD);
+      const { onSeen, result } = renderView();
+      await wait(500);
+      expect(known.hasAttribute(MARK)).toBe(false);
+      expect(above.hasAttribute(MARK)).toBe(false);
+      expect(fresh.getAttribute(MARK)).toBe("read");
+      expect(below.getAttribute(MARK)).toBe("true");
+      expect(seen).toEqual(["new"]);
+      // No notification stands behind them: nothing is read and nothing counts as unread above.
+      expect(onSeen).not.toHaveBeenCalled();
+      expect(result.current).toBeNull();
+      // Scrolled to, the other one is seen too; each is asked about and reported once.
+      below.getBoundingClientRect = () => rect(300, 100);
+      await wait(2_000);
+      expect(below.getAttribute(MARK)).toBe("read");
+      expect(seen).toEqual(["new", "below"]);
+      expect(fetch).toHaveBeenCalledTimes(3);
+    });
+
+    it("get none when watched as they arrive, but count as seen", async () => {
+      const seen = stubServer(["reply"]);
+      const { feed } = mountFeedElement("q-1", []);
+      renderView();
+      await wait(500);
+      const reply = addText(feed, "reply", 200, Date.now());
+      await wait(MARK_GRACE_MS * 2);
+      expect(reply.hasAttribute(MARK)).toBe(false);
+      expect(seen).toEqual(["reply"]);
+    });
+
+    it("get a bar when they arrived while the feed was off screen", async () => {
+      // A kept view, or a feed still loading: its messages came before the user looked.
+      const seen = stubServer(["reply"]);
+      const { feed } = mountFeedElement("q-1", []);
+      renderView();
+      await wait(500);
+      feed.getClientRects = () => [] as unknown as DOMRectList;
+      const reply = addText(feed, "reply", 200, Date.now());
+      await wait(1_000);
+      expect(seen).toEqual([]);
+      feed.getClientRects = () => [rect(0, 600)] as unknown as DOMRectList;
+      await wait(500);
+      expect(reply.getAttribute(MARK)).toBe("read");
+    });
+
+    it("are remembered with an answer read by its notification, so it isn't new next time", async () => {
+      const seen = stubServer(["m-a1"]);
+      const { feed } = mountFeedElement("q-1", []);
+      const element = addText(feed, "m-a1", 100, OLD);
+      const { onSeen } = renderView([answer("a1", OLD)]);
+      await wait(500);
+      expect(onSeen.mock.calls).toEqual([["a1"]]);
+      expect(seen).toEqual(["m-a1"]);
+      expect(element.getAttribute(MARK)).toBe("read");
+    });
+
+    it("get none when the server can't say which are new", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+      const { feed } = mountFeedElement("q-1", []);
+      const element = addText(feed, "new", 900, OLD);
+      renderView();
+      await wait(1_000);
+      expect(element.hasAttribute(MARK)).toBe(false);
     });
   });
 });

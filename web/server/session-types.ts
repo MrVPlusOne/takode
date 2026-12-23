@@ -1571,6 +1571,8 @@ export interface SessionState extends BackendSessionState {
    * The newest `MAX_THREAD_VIEWS` (`routes/session-thread-viewed-route.ts`) are kept.
    */
   threadViewedAt?: Record<string, number>;
+  /** The leader's messages the user has had on screen (`routes/session-messages-seen-route.ts`). */
+  seenMessages?: SeenMessages;
   /** Durable Notify Me preferences and results; never owned by read/view state. */
   threadMonitoring?: import("../shared/thread-monitoring.js").ThreadMonitoringState;
   /** Server-owned starred chat messages keyed by stable raw message ID. */
@@ -1753,6 +1755,13 @@ export interface SessionState extends BackendSessionState {
   hidden?: boolean;
 }
 
+export interface SeenMessages {
+  /** Messages up to this time count as seen. */
+  since: number;
+  /** Each later message seen, by ID, with the message's own timestamp. */
+  timestamps: Record<string, number>;
+}
+
 type BrowserSessionInternalAlias =
   | "leaderOpenThreadTabs"
   | "leaderThreadStatuses"
@@ -1761,7 +1770,8 @@ type BrowserSessionInternalAlias =
   | "leaderTriage"
   | "leaderWaitReminders"
   | "threadMonitoring"
-  | "threadViewedAt";
+  | "threadViewedAt"
+  | "seenMessages";
 
 /** Session state safe for current-build browser snapshots and patches. */
 export type BrowserSessionState = Omit<SessionState, BrowserSessionInternalAlias>;
@@ -1779,6 +1789,7 @@ export function projectBrowserSessionState<T extends Partial<SessionState>>(
     leaderWaitReminders: _leaderWaitReminders,
     threadMonitoring: _threadMonitoring,
     threadViewedAt: _threadViewedAt,
+    seenMessages: _seenMessages,
     codex_result_error_auto_pause_recovery_testing: _recoveryTesting,
     ...browserState
   } = state as T & { codex_result_error_auto_pause_recovery_testing?: unknown };

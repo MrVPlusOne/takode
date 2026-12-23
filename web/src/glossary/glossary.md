@@ -43,7 +43,7 @@ In Claude Code or the Codex app you talk to one agent and watch it work. In Tako
 ## What needs you
 
 - **Needs you**: a thread with a question waiting for your answer, shown in amber. A question is anything one reply settles, such as a go-ahead or a pick, so it comes with reply buttons. Your phone rings for it only if you aren't in Takode and haven't seen it, and not in Quiet mode.
-- **Unread**: a thread with an answer or result you haven't read, shown in blue.
+- **Unread**: a thread with an answer or result you haven't read, shown in blue. Inside a thread, a short blue bar marks each message from the leader that you haven't seen yet, and turns grey once you have.
 - **In progress**: threads where work is running right now, such as a worker on its quest, or that the leader marked Waiting (for example on side quests), shown in green.
 - **Waiting check**: Takode's note asking a leader to settle threads it still marks Waiting after what they waited on finished, so they don't stay In progress.
 - **Idle**: threads where nothing is running or waited on, finished quests included, shown in grey.

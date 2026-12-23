@@ -67,6 +67,16 @@ function isApprovalEntry(entry: FeedEntry): entry is { kind: "message"; msg: Cha
   return entry.kind === "message" && entry.msg.role === "system" && entry.msg.variant === "approved";
 }
 
+/** Text the leader wrote to the user: an answer, commentary, a question's explanation or a report. */
+function isLeaderText(message: ChatMessage): boolean {
+  return (
+    message.role === "assistant" &&
+    !message.parentToolUseId &&
+    !isCodexReasoningDetailMessage(message) &&
+    message.content.trim().length > 0
+  );
+}
+
 function getErrorMessageIdentity(entry: FeedEntry): string | null {
   if (entry.kind !== "message") return null;
   if (entry.msg.role !== "system" || entry.msg.variant !== "error") return null;
@@ -854,6 +864,7 @@ export const FeedEntries = memo(function FeedEntries({
             data-message-id={entry.msg.id}
             data-message-role={entry.msg.role}
             data-message-variant={entry.msg.variant}
+            data-leader-text-at={isLeaderText(entry.msg) ? entry.msg.timestamp : undefined}
             data-feed-block-id={getMessageFeedBlockId(entry.msg.id)}
           >
             {markerLabel && <MinuteBoundaryTimestamp timestamp={entry.msg.timestamp} label={markerLabel} />}

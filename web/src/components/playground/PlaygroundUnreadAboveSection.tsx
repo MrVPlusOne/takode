@@ -46,7 +46,7 @@ export function PlaygroundUnreadAboveSection() {
   return (
     <Section
       title="Unread Above"
-      description="A conversation left more than 30 minutes ago, and not one of the last three places left, opens at its latest messages. A pill at the top of the feed counts the unread answers and reports above; each tap jumps to the nearest one, skipping read messages in between. It takes the day pill's place while shown. Each unread answer the view marks gets a short blue bar in the margin beside its first line, which takes no room; the moment its beginning shows in the focused chat it is read and the bar stretches briefly and turns grey, staying until the chat loses focus."
+      description="A conversation left more than 30 minutes ago, and not one of the last three places left, opens at its latest messages. A pill at the top of the feed counts the unread answers and reports above; each tap jumps to the nearest one, skipping read messages in between. It takes the day pill's place while shown. Each message of the leader that the user has not had on screen yet (answers and reports, but also commentary and a question's explanation, which never count as unread) gets a short blue bar in the margin beside its first line, which takes no room; the moment its beginning shows in the focused chat it is read and the bar stretches briefly and turns grey, staying until the chat loses focus."
     >
       <div className="grid max-w-3xl gap-4 md:grid-cols-2">
         <Card label="One unread above">
@@ -55,7 +55,7 @@ export function PlaygroundUnreadAboveSection() {
         <Card label="Several unread above">
           <FeedTop count={4} />
         </Card>
-        <Card label="Unread answers: a blue bar beside each">
+        <Card label="New messages: a blue bar beside each">
           <AnswerList marks={[null, "true", "true"]} />
         </Card>
         <Card label="Just read: grey bars (the first animates)">

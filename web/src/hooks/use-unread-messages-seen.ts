@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { SessionNotification } from "../types.js";
+import { fetchUnseenMessages, reportSeenMessages } from "../utils/messages-seen.js";
 import { resolveNotificationOwnerThreadKey } from "../utils/notification-thread.js";
 
 /**
@@ -8,13 +9,17 @@ import { resolveNotificationOwnerThreadKey } from "../utils/notification-thread.
  * beginning shows (its first line), in whichever view shows it (its quest, its topic's
  * conversation, Main, All).
  *
- * Each unread answer the view marks gets a short blue bar in the margin beside its first line. When
- * the answer is read the bar turns grey with a short animation and stays, so the user sees what
- * just got read; the read marks go when the chat loses focus (another chat focused, or the window
- * losing focus). The bar takes no room, so nothing in the feed moves when it appears or goes; the
- * earlier "New" line and tags above the answer pushed the feed down (Jiayi, Nov 2).
+ * Each message that is new to the user gets a short blue bar in the margin beside its first line:
+ * an unread answer or report, and any other text of the leader's the user hasn't had on screen on any
+ * device, such as commentary or a question's explanation. Those never count as unread, but without
+ * a bar they looked like messages already read (Jiayi, Dec 22); the server keeps which were seen
+ * (`utils/messages-seen.ts`). When the message is seen the bar turns grey with a short animation and
+ * stays, so the user sees what just got read; the read marks go when the chat loses focus (another
+ * chat focused, or the window losing focus). The bar takes no room, so nothing in the feed moves
+ * when it appears or goes; the earlier "New" line and tags above the answer pushed the feed down
+ * (Jiayi, Nov 2).
  *
- * The marker shows what the user did not watch arrive. An answer that comes in while the view is
+ * The marker shows what the user did not watch arrive. A message that comes in while the view is
  * open and is read within its first seconds (`MARK_GRACE_MS`) gets none, as a reply arriving while
  * you chat in Slack gets none (Jiayi, Nov 1). One the view already had unread when it opened, or
  * when the page came back into view, is marked at once; one that arrives where the user isn't
@@ -36,15 +41,17 @@ const POLL_MS = 400;
 const BEGINNING_PX = 24;
 /** A message counts as on screen when this much of it shows (or half of a short one). */
 const MIN_VISIBLE_PX = 160;
+/** Set on the element of each message with text the leader wrote: when it was written. */
+const LEADER_TEXT_ATTRIBUTE = "data-leader-text-at";
 /**
- * How long an answer that arrives while the view is open may stay unread before it is marked: long
+ * How long a message that arrives while the view is open may stay unread before it is marked: long
  * enough for one that lands on screen in the focused chat to be read first.
  */
 export const MARK_GRACE_MS = 3_000;
 /** Server timestamps this much older than the view count as already there when it opened. */
 const ARRIVAL_CLOCK_SLACK_MS = 10_000;
 /**
- * The attribute that marks an answer's element; CSS draws the bar. "true" while unread; "read" when
+ * The attribute that marks a new message's element; CSS draws the bar. "true" while unread; "read" when
  * it was just read (the bar animates to grey); "seen" for a read mark put back on a re-rendered
  * element, without the animation.
  */
@@ -132,12 +139,22 @@ export function useUnreadMessagesSeen({
     // opened but reached this browser after (notifications loading on a fresh page).
     let openedAt = 0;
     let atOpen: Set<string> | null = null;
+    // Both by message ID, as `leaderText` is.
     const arrivedAt = new Map<string, number>();
-    const markable = (notification: SessionNotification, now: number) =>
-      !reported.has(notification.id) &&
-      (atOpen!.has(notification.id) ||
-        notification.timestamp < openedAt - ARRIVAL_CLOCK_SLACK_MS ||
-        now - (arrivedAt.get(notification.id) ?? now) >= MARK_GRACE_MS);
+    const markable = (id: string, timestamp: number, now: number) =>
+      atOpen!.has(id) ||
+      timestamp < openedAt - ARRIVAL_CLOCK_SLACK_MS ||
+      now - (arrivedAt.get(id) ?? now) >= MARK_GRACE_MS;
+    // The leader's messages the feed has shown: whether the user has had each on screen, as the
+    // server says ("asked" until it answers).
+    let closed = false;
+    const leaderText = new Map<string, "asked" | "unseen" | "seen">();
+    const askAbout = async (messages: Map<string, number>) => {
+      for (const id of messages.keys()) leaderText.set(id, "asked");
+      const unseen = await fetchUnseenMessages(sessionId, messages);
+      for (const id of messages.keys()) leaderText.set(id, unseen.has(id) ? "unseen" : "seen");
+      if (!closed && unseen.size) poll();
+    };
 
     const poll = () => {
       const inUseNow = document.visibilityState !== "hidden" && latest.current.focused && document.hasFocus();
@@ -148,38 +165,55 @@ export function useUnreadMessagesSeen({
         atOpen = null;
         return;
       }
-      const now = Date.now();
-      const unread = (latest.current.notifications ?? []).filter(readsWhenSeen);
-      if (!atOpen) {
-        atOpen = new Set(unread.map((notification) => notification.id));
-        openedAt = now;
-      }
-      for (const notification of unread) if (!arrivedAt.has(notification.id)) arrivedAt.set(notification.id, now);
       const feed = visibleFeed(sessionId, threadKey, feedKey);
-      if (!feed) return;
-      remark(feed);
-      // Answers read elsewhere (replying, another browser) show as read too.
-      const unreadIds = new Set(unread.map((notification) => notification.messageId!));
-      for (const [id, { element, read }] of marked) if (!read && !unreadIds.has(id)) mark(id, element, "read");
-      if (unread.length === 0) {
-        setUnreadAbove(null);
+      if (!feed) {
+        // Its messages are still loading, or the view is off screen: it opens once the feed shows.
+        atOpen = null;
         return;
       }
-      const elements = messageElements(feed, new Set(unread.map((notification) => notification.messageId!)));
-      const toMark = new Set(
-        unread.filter((notification) => markable(notification, now)).map((notification) => notification.messageId!),
-      );
-      for (const [id, element] of elements) if (toMark.has(id) && !marked.has(id)) mark(id, element, "true");
-      const view = feed.getBoundingClientRect();
-      const focusedNow = latest.current.focused;
-      for (const notification of unread) {
-        const element = elements.get(notification.messageId!);
-        if (!focusedNow || !element || reported.has(notification.id) || !beginningOnScreen(element, view)) continue;
-        reported.add(notification.id);
-        latest.current.onSeen(notification.id);
-        const markedNow = marked.get(notification.messageId!);
-        if (markedNow) mark(notification.messageId!, markedNow.element, "read");
+      const now = Date.now();
+      const unread = (latest.current.notifications ?? []).filter(readsWhenSeen);
+      const written = leaderTextTimes(feed);
+      // What may be new to the user, by message ID, with when it was written.
+      const candidates = new Map([
+        ...unread.map((notification) => [notification.messageId!, notification.timestamp] as const),
+        ...written,
+      ]);
+      if (!atOpen) {
+        atOpen = new Set(candidates.keys());
+        openedAt = now;
       }
+      for (const id of candidates.keys()) if (!arrivedAt.has(id)) arrivedAt.set(id, now);
+      const unknown = new Map([...written].filter(([id]) => !leaderText.has(id)));
+      if (unknown.size) void askAbout(unknown);
+      remark(feed);
+      const unreadIds = new Set(
+        unread.filter((notification) => !reported.has(notification.id)).map((notification) => notification.messageId!),
+      );
+      const isNew = (id: string) => unreadIds.has(id) || leaderText.get(id) === "unseen";
+      // Answers read elsewhere (replying, another browser) show as read too.
+      for (const [id, { element, read }] of marked) if (!read && !isNew(id)) mark(id, element, "read");
+      const elements = messageElements(feed, new Set([...candidates.keys()].filter(isNew)));
+      for (const [id, element] of elements)
+        if (!marked.has(id) && markable(id, candidates.get(id)!, now)) mark(id, element, "true");
+      const view = feed.getBoundingClientRect();
+      const seen = new Map<string, number>();
+      for (const [id, element] of latest.current.focused ? elements : []) {
+        if (!beginningOnScreen(element, view)) continue;
+        for (const notification of unread) {
+          if (notification.messageId !== id || reported.has(notification.id)) continue;
+          reported.add(notification.id);
+          latest.current.onSeen(notification.id);
+        }
+        if (leaderText.get(id) === "unseen") {
+          leaderText.set(id, "seen");
+          seen.set(id, candidates.get(id)!);
+        }
+        // An answer read before the server said it was unseen already has its read mark.
+        const markedNow = marked.get(id);
+        if (markedNow && !markedNow.read) mark(id, markedNow.element, "read");
+      }
+      if (seen.size) reportSeenMessages(sessionId, seen);
       const unseen = unread.filter((notification) => !reported.has(notification.id));
       const inFeed = latest.current.inFeed;
       const above = inFeed ? findUnreadAbove(feed, view, elements, unseen, inFeed) : null;
@@ -190,6 +224,7 @@ export function useUnreadMessagesSeen({
     poll();
     const timer = setInterval(poll, POLL_MS);
     return () => {
+      closed = true;
       clearInterval(timer);
       for (const { element } of marked.values()) element?.removeAttribute(MARK_ATTRIBUTE);
       setUnreadAbove(null);
@@ -241,6 +276,16 @@ function visibleFeed(sessionId: string, threadKey: string, feedKey: string | nul
   return null;
 }
 
+/** The messages with text the leader wrote that the feed shows, by ID, with when each was written. */
+function leaderTextTimes(feed: HTMLElement): Map<string, number> {
+  const times = new Map<string, number>();
+  for (const element of feed.querySelectorAll<HTMLElement>(`[${LEADER_TEXT_ATTRIBUTE}]`)) {
+    const id = element.dataset.messageId;
+    if (id) times.set(id, Number(element.getAttribute(LEADER_TEXT_ATTRIBUTE)));
+  }
+  return times;
+}
+
 /** The feed's elements for these message IDs (the first element of each). */
 function messageElements(feed: HTMLElement, ids: ReadonlySet<string>): Map<string, HTMLElement> {
   const found = new Map<string, HTMLElement>();
@@ -254,7 +299,9 @@ function messageElements(feed: HTMLElement, ids: ReadonlySet<string>): Map<strin
 /** Whether a message's beginning (about its first line) shows in the view. */
 function beginningOnScreen(element: HTMLElement, view: DOMRect): boolean {
   const rect = element.getBoundingClientRect();
-  return rect.top >= view.top - 1 && rect.top + Math.min(BEGINNING_PX, rect.height) <= view.bottom + 1;
+  return (
+    rect.height > 0 && rect.top >= view.top - 1 && rect.top + Math.min(BEGINNING_PX, rect.height) <= view.bottom + 1
+  );
 }
 
 function onScreen(element: HTMLElement, view: DOMRect): boolean {

@@ -580,6 +580,28 @@ function makeDomRect(height: number, width = 0): DOMRect {
 }
 
 describe("MessageFeed - message rendering", () => {
+  it("dates the text an assistant wrote, so a message new to the user can be marked", () => {
+    // use-unread-messages-seen.ts finds the messages by this attribute: commentary, not only answers.
+    const sid = "test-leader-text-dated";
+    const at = (offset: number) => 1_700_000_000_000 + offset;
+    setStoreMessages(sid, [
+      makeMessage({ id: "ask", role: "user", content: "How is it going?", timestamp: at(0) }),
+      makeMessage({ id: "commentary", role: "assistant", content: "Found the cause.", timestamp: at(1) }),
+      makeMessage({
+        id: "tool",
+        role: "assistant",
+        content: "",
+        contentBlocks: [{ type: "tool_use", id: "tu-1", name: "Bash", input: { command: "ls" } }],
+        timestamp: at(2),
+      }),
+    ]);
+    const { container } = render(<MessageFeed sessionId={sid} />);
+    const dated = [...container.querySelectorAll<HTMLElement>("[data-leader-text-at]")];
+    expect(dated.map((element) => [element.dataset.messageId, element.dataset.leaderTextAt])).toEqual([
+      ["commentary", String(at(1))],
+    ]);
+  });
+
   it("hides model-only reminder acknowledgements in collapsed selected leader threads", () => {
     // Thread Outcome/Status and Routing reminders are model-only workflow nudges.
     // Their follow-up acknowledgement should stay inside collapsed activity,
