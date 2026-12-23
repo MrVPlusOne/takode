@@ -27,10 +27,12 @@ export function useThreadWindowRequester({
   return useCallback(
     (fromItem: number, requestedItemCount?: number, targetMessageId?: string) => {
       const store = useStore.getState();
+      // A partial window (a thread loaded ahead, a jump's first messages) doesn't say how much to ask for.
+      const sizedWindow = activeThreadWindow?.partial ? null : activeThreadWindow;
       // A request for this thread's latest window is already in flight (for
       // example the one a session subscribe carries), so asking again would
       // only fetch the same window twice.
-      const latestWindowRequest = !activeThreadWindow || (fromItem < 0 && !targetMessageId);
+      const latestWindowRequest = !sizedWindow || (fromItem < 0 && !targetMessageId);
       if (
         !secondary &&
         latestWindowRequest &&
@@ -38,10 +40,10 @@ export function useThreadWindowRequester({
       ) {
         return true;
       }
-      const itemCount = activeThreadWindow
+      const itemCount = sizedWindow
         ? requestedItemCount ||
-          activeThreadWindow.item_count ||
-          getThreadWindowItemCount(activeThreadWindow.visible_item_count, activeThreadWindow.section_item_count)
+          sizedWindow.item_count ||
+          getThreadWindowItemCount(sizedWindow.visible_item_count, sizedWindow.section_item_count)
         : getThreadWindowItemCount(DEFAULT_VISIBLE_SECTION_COUNT, sectionTurnCount);
       const sectionItemCount = activeThreadWindow?.section_item_count ?? sectionTurnCount;
       const visibleItemCount = activeThreadWindow?.visible_item_count ?? DEFAULT_VISIBLE_SECTION_COUNT;
@@ -68,9 +70,9 @@ export function useThreadWindowRequester({
         ...(cachedWindowHash ? { cached_window_hash: cachedWindowHash } : {}),
       });
       if (delivered) onWindowRequest(activeThreadWindow);
-      if (delivered && !activeThreadWindow && !secondary) {
+      if (delivered && !sizedWindow && !secondary) {
         store.setPendingThreadWindowRequest?.(sessionId, normalizedThreadKey);
-        setPendingInitialThreadWindowKey(normalizedThreadKey);
+        if (!activeThreadWindow) setPendingInitialThreadWindowKey(normalizedThreadKey);
       }
       return delivered;
     },

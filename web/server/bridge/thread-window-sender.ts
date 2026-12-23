@@ -29,12 +29,33 @@ export function sendThreadWindow<Socket extends { data?: unknown }>(
   ws: Socket,
   options: ThreadWindowOptions,
   send: (ws: Socket, message: BrowserIncomingMessage) => boolean,
+  nearestOnly = false,
 ): void {
   readHistoryOnce(() => {
     // Kept from here on, so the answer state reads only the messages that matter to it too.
     threadHistoryIndex(session.messageHistory, isRootAgentHistoryMessage);
-    buildAndSend(session, ws, options, send);
+    buildAndSend(session, ws, options, send, nearestOnly);
   });
+}
+
+/**
+ * What a browser needs to show a thread before it is opened (`src/thread-window-preload.ts`): with a
+ * window it holds (`cachedWindowHash`), that window brought up to date; else the target and what is
+ * around it, as a jump gets first. Null when the thread or the target has nothing to show.
+ */
+export function preloadThreadWindow(
+  session: ThreadWindowSession,
+  options: ThreadWindowOptions,
+): BrowserIncomingMessage | null {
+  const sent: BrowserIncomingMessage[] = [];
+  sendThreadWindow(
+    session,
+    {},
+    options.cachedWindowHash ? { ...options, targetMessageId: undefined } : options,
+    (_ws, message) => sent.push(message) > 0,
+    !options.cachedWindowHash,
+  );
+  return sent[0] ?? null;
 }
 
 function buildAndSend<Socket extends { data?: unknown }>(
@@ -42,6 +63,7 @@ function buildAndSend<Socket extends { data?: unknown }>(
   ws: Socket,
   options: ThreadWindowOptions,
   send: (ws: Socket, message: BrowserIncomingMessage) => boolean,
+  nearestOnly: boolean,
 ): void {
   const normalizedSectionItemCount = Math.max(1, Math.floor(options.sectionItemCount));
   const normalizedVisibleItemCount = Math.max(1, Math.floor(options.visibleItemCount));
@@ -89,9 +111,10 @@ function buildAndSend<Socket extends { data?: unknown }>(
   ) {
     const near = build(NEAREST_FIRST_ITEM_COUNT);
     const hasTarget = near.entries.some((entry) => rawMessageId(entry.message, entry.history_index) === target);
-    if (hasTarget && near.window.total_items > NEAREST_FIRST_ITEM_COUNT)
+    if (hasTarget && (nearestOnly || near.window.total_items > NEAREST_FIRST_ITEM_COUNT))
       deliverThreadWindow(session, ws, near, null, send, status);
   }
+  if (nearestOnly) return;
   deliverThreadWindow(session, ws, build(normalizedItemCount), held, send, status);
 }
 

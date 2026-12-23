@@ -62,6 +62,7 @@ import {
   readLeaderSelectedThreadKey,
   requestThreadViewportSnapshot,
 } from "../utils/thread-viewport.js";
+import { getRouteMessageTargetForThread } from "./message-feed-route-target.js";
 import { ViewportHandoffThreadEntryGate } from "./ViewportHandoffEntryGate.js";
 import { useThreadReadOnScreen } from "../hooks/use-thread-read-on-screen.js";
 import { useThreadViewed } from "../hooks/use-thread-viewed.js";
@@ -1153,6 +1154,9 @@ export function ChatView({
                           sessionId={preview ? null : sessionId}
                           threadKey={isLeaderSession ? selectedThreadKey : MAIN_THREAD_KEY}
                           entryId={viewportHandoffThreadEntryRef.current.entryId}
+                          opensAtMessage={
+                            !preview && !!getRouteMessageTargetForThread(normalizeThreadKey(feedThreadKey))
+                          }
                           fallback={
                             <div
                               data-ui-loading=""

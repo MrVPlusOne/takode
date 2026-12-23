@@ -87,7 +87,9 @@ function getInitialLeaderThreadWindow(
   const route = typeof window === "undefined" ? null : parseHash(window.location.hash);
   const routeMatchesSession =
     route?.page === "session" && resolveSessionIdFromRoute(route.sessionId, store.sdkSessions) === sessionId;
-  const existingWindow = store.threadWindows.get(sessionId)?.get(threadKey);
+  const heldWindow = store.threadWindows.get(sessionId)?.get(threadKey);
+  // One loaded ahead holds only the messages around a result: ask for the whole window.
+  const existingWindow = heldWindow?.partial ? undefined : heldWindow;
   const sectionItemCount = existingWindow?.section_item_count ?? HISTORY_WINDOW_SECTION_TURN_COUNT;
   const visibleItemCount = existingWindow?.visible_item_count ?? HISTORY_WINDOW_VISIBLE_SECTION_COUNT;
   const itemCount = existingWindow?.item_count ?? getThreadWindowItemCount(visibleItemCount, sectionItemCount);
@@ -308,6 +310,14 @@ export function holdSessionConnection(sessionId: string): () => void {
     sessionHolds.delete(sessionId);
     if (useStore.getState().currentSessionId !== sessionId) disconnectSession(sessionId);
   };
+}
+
+/** Holds a thread window that came ahead of opening its thread, as if its session's socket had brought it. */
+export function applyPreloadedThreadWindow(
+  sessionId: string,
+  message: Extract<BrowserIncomingMessage, { type: "thread_window_sync" }>,
+): void {
+  handleIncomingMessage?.(sessionId, message, { source: "live" });
 }
 
 export function disconnectAll() {

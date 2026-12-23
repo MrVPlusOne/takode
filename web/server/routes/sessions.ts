@@ -51,6 +51,7 @@ import { createArchivedWorktreeCleanupQueue } from "./worktree-cleanup.js";
 import { buildEnrichedSessionsSnapshot } from "./session-list-snapshot.js";
 import { registerArchivedSessionPageRoute } from "./session-archived-page-route.js";
 import { registerSessionMessageSearchRoute } from "./session-message-search-route.js";
+import { registerThreadWindowRoute } from "./thread-window-route.js";
 import { registerSessionStarredMessagesRoute } from "./session-starred-messages-route.js";
 import { registerSessionExpandedMessagesRoute } from "./session-expanded-messages-route.js";
 import { registerSessionMessagesSeenRoute } from "./session-messages-seen-route.js";
@@ -1274,6 +1275,7 @@ export function createSessionsRoutes(ctx: RouteContext) {
   registerGlobalRecentAsksRoute(api, { launcher, wsBridge });
   registerGlobalUserMessageSearchRoute(api, { launcher, wsBridge, sessionStore });
   registerSessionMessageSearchRoute(api, { launcher, wsBridge, resolveId });
+  registerThreadWindowRoute(api, { launcher, wsBridge, resolveId });
   registerSessionStarredMessagesRoute(api, { launcher, wsBridge, resolveId });
   registerSessionExpandedMessagesRoute(api, { launcher, wsBridge, resolveId });
   registerSessionThreadViewedRoute(api, { launcher, wsBridge, resolveId });

@@ -101,6 +101,7 @@ import { installAppViewportSizing } from "./utils/app-viewport.js";
 import { getLastSessionCreationContext } from "./utils/new-session-defaults.js";
 import { buildSidebarVisibleSessions } from "./utils/sidebar-visible-sessions.js";
 import { requestThreadViewportSnapshot } from "./utils/thread-viewport.js";
+import { ThreadWindowPreloader } from "./thread-window-preload.js";
 import { ViewportHandoffSessionEntryGate } from "./components/ViewportHandoffEntryGate.js";
 import { ServerRestartOverlay } from "./components/ServerRestartOverlay.js";
 import { FileViewerHost } from "./components/FileViewer.js";
@@ -1064,6 +1065,7 @@ export default function App() {
           key={`${activeConversation.sessionId}:active`}
           sessionId={activeConversation.sessionId}
           entryId={activeConversation.sessionEntryId}
+          opensAtThread={threadRoute.hasThreadParam}
           fallback={
             <div data-ui-loading="" className="relative flex h-full items-center justify-center text-sm text-cc-muted">
               Loading conversation...
@@ -1158,6 +1160,7 @@ export default function App() {
       <AppTooltips />
       <UiLogControls />
       <AttentionShortcuts />
+      <ThreadWindowPreloader />
       <ScenicPanels />
 
       {/* Mobile overlay backdrop */}

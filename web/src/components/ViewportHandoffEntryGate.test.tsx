@@ -68,6 +68,37 @@ describe("viewport handoff entry gates", () => {
     await waitFor(() => expect(screen.getByText("Conversation")).toBeTruthy());
   });
 
+  // A session opened for the first time showed only "Loading conversation..." in place of the whole
+  // chat, message box included, for up to a second, while the thread to open was already named.
+  it("shows a session at once when its thread is named, and a thread at once when opened at a message", () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>(() => {})),
+    );
+    const view = (atMessage: boolean) => (
+      <ViewportHandoffSessionEntryGate sessionId="session-1" entryId="s" opensAtThread fallback={<p>No session</p>}>
+        <p>Message box</p>
+        <ViewportHandoffThreadEntryGate
+          sessionId="session-1"
+          threadKey="q-1"
+          entryId="t"
+          opensAtMessage={atMessage}
+          fallback={<p>No place yet</p>}
+        >
+          <p>Conversation</p>
+        </ViewportHandoffThreadEntryGate>
+      </ViewportHandoffSessionEntryGate>
+    );
+    const { rerender } = render(view(false));
+    expect(screen.getByText("Message box")).toBeTruthy();
+    expect(screen.getByText("No place yet")).toBeTruthy();
+    rerender(view(true));
+    expect(screen.getByText("Conversation")).toBeTruthy();
+    // Once shown, the address stops naming the message; the conversation stays.
+    rerender(view(false));
+    expect(screen.getByText("Conversation")).toBeTruthy();
+  });
+
   it("releases repeated same-thread entry replacements queued behind in-flight reads", async () => {
     // A bare leader route can hydrate its selected thread, then normalize the URL
     // while the first handoff read is still in flight. Additional route-derived

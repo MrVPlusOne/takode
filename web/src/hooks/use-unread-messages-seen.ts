@@ -37,6 +37,9 @@ import { resolveNotificationOwnerThreadKey } from "../utils/notification-thread.
  */
 
 const POLL_MS = 400;
+/** A thread just opened is looked at more often, so its result reads as the user sees it. */
+const OPENING_POLL_MS = 100;
+const OPENING_MS = 3_000;
 /** How much of a message's start must show for it to count as seen: about its first line. */
 const BEGINNING_PX = 24;
 /** A message counts as on screen when this much of it shows (or half of a short one). */
@@ -221,11 +224,16 @@ export function useUnreadMessagesSeen({
         current?.count === above?.count && current?.next.id === above?.next.id ? current : above,
       );
     };
-    poll();
-    const timer = setInterval(poll, POLL_MS);
+    const mountedAt = Date.now();
+    let timer: ReturnType<typeof setTimeout>;
+    const pollAgain = () => {
+      timer = setTimeout(pollAgain, Date.now() - mountedAt < OPENING_MS ? OPENING_POLL_MS : POLL_MS);
+      poll();
+    };
+    pollAgain();
     return () => {
       closed = true;
-      clearInterval(timer);
+      clearTimeout(timer);
       for (const { element } of marked.values()) element?.removeAttribute(MARK_ATTRIBUTE);
       setUnreadAbove(null);
     };
