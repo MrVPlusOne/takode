@@ -624,7 +624,7 @@ describe("SidebarThreadsMode in the assistant order", () => {
       .find((label) => label.textContent === "Other")!;
     // Dealt with, it says so where it stands: a check, dimmed, nothing to put off.
     expect(rows[1]!.dataset.moved).toBe("held");
-    expect(within(rows[1]!).getByTestId("threads-mode-done").title).toMatch(/moves down when you leave/);
+    expect(within(rows[1]!).getByTestId("threads-mode-done").title).toMatch(/then moves to Other/);
     expect(within(rows[1]!).queryByTestId("threads-mode-later")).toBeNull();
     // Other (where the line was) comes after both rows, not between them.
     expect(rows[1]!.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -672,11 +672,17 @@ describe("a thread the user reads that leaves them an optional step", () => {
       expect(sections()).toEqual(["To read", "Other"]);
       expect(row().dataset.moved).toBe("held");
       expect(within(row()).getByTestId("threads-mode-done")).toBeTruthy();
-      // Leaving it: it fades out where it stood, then stands under Other, its step now a reply.
-      act(() => {
-        window.location.hash = "#/session/takode?thread=q-1";
-        window.dispatchEvent(new HashChangeEvent("hashchange"));
-      });
+      const go = (hash: string) =>
+        act(() => {
+          window.location.hash = hash;
+          window.dispatchEvent(new HashChangeEvent("hashchange"));
+        });
+      // Opening a row below it leaves it there: going would pull that row up as it is pressed.
+      go("#/session/takode?thread=q-1");
+      act(() => vi.advanceTimersByTime(400));
+      expect(row().dataset.moved).toBe("held");
+      // Leaving the list: it fades out where it stood, then stands under Other, its step now a reply.
+      go("#/session/takode");
       expect(row().dataset.moved).toBe("leaving");
       act(() => vi.advanceTimersByTime(400));
       expect(row().dataset.moved).toBeUndefined();
@@ -690,6 +696,76 @@ describe("a thread the user reads that leaves them an optional step", () => {
       expect(screen.getAllByTestId("threads-mode-meaning").map((note) => note.textContent)).toContainEqual(
         expect.stringMatching(/^Optional: /),
       );
+    } finally {
+      vi.useRealTimers();
+      window.location.hash = "";
+    }
+  });
+});
+
+describe("reading one To read thread after another", () => {
+  // The user (Dec 22): "every time I click a To read thread, its row moves down by one". The mouse
+  // pressed the row and went to the conversation: with nothing holding the list any more, the row read
+  // before began to leave from above it.
+  it("never changes the order as rows are pressed, read and the mouse leaves the list", () => {
+    const at = Date.now();
+    const result = (threadKey: string, age: number) => ({
+      kind: "unread",
+      key: `u-${threadKey}`,
+      sessionId: "takode",
+      threadKey,
+      label: "",
+      timestamp: at - age,
+    });
+    const setUnread = (threads: string[]) => {
+      const items = threads.map((thread, index) => result(thread, index + 1) as NextAttentionItem);
+      queue.items = items;
+      queue.assistant = {
+        queue: items,
+        places: new Map(items.map((item) => [attentionPlaceKey(item), { lane: "read", since: item.timestamp }])),
+      };
+    };
+    const view = () => (
+      <SidebarThreadsMode
+        data={{ leaders: LEADERS, others: [] }}
+        currentSessionId="takode"
+        onOpened={() => {}}
+        otherSessions={() => null}
+      />
+    );
+    // jsdom has no PointerEvent, so `pointerType` is set by hand; React makes enter and leave of these.
+    const mouse = (type: "pointerover" | "pointerout") => {
+      const event = new MouseEvent(type, { bubbles: true, relatedTarget: document.body });
+      Object.defineProperty(event, "pointerType", { value: "mouse" });
+      act(() => void screen.getByTestId("threads-mode-threads").dispatchEvent(event));
+    };
+    const press = (thread: string) =>
+      act(() => {
+        window.location.hash = `#/session/takode?thread=${thread}`;
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+      });
+    const order = () => screen.getAllByTestId("threads-mode-row").map((item) => item.dataset.threadKey);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: at });
+    try {
+      const threads = ["q-1", "q-4", "q-2"];
+      setUnread(threads);
+      window.location.hash = "#/session/takode";
+      const { rerender } = render(view());
+      const before = order();
+      expect(before.slice(0, 3)).toEqual(threads);
+      for (const [index, thread] of threads.entries()) {
+        mouse("pointerover");
+        press(thread);
+        expect(order()).toEqual(before);
+        mouse("pointerout");
+        expect(order()).toEqual(before);
+        act(() => vi.advanceTimersByTime(400));
+        expect(order()).toEqual(before);
+        setUnread(threads.slice(index + 1));
+        rerender(view());
+        expect(order()).toEqual(before);
+      }
+      expect(screen.getAllByTestId("threads-mode-done")).toHaveLength(3);
     } finally {
       vi.useRealTimers();
       window.location.hash = "";
@@ -1170,6 +1246,76 @@ describe("SidebarThreadsMode on the phone", () => {
       expect(screen.queryByTestId("other-sessions")).toBeNull();
       fireEvent.click(within(pane("leaders")).getByTestId("stacked-pane-header"));
       expect(screen.getAllByTestId("threads-mode-leader")).toHaveLength(2);
+    });
+  });
+
+  // The panel closes on every press and keeps its list. Opened again, it starts from what waits now:
+  // only the open thread's row is still where it was pressed.
+  it("clears what was read before from the panel opened again, keeping the open thread's row", () => {
+    const setUnread = (threads: string[]) => {
+      const items = threads.map(
+        (threadKey, index) =>
+          ({
+            kind: "unread",
+            key: `u-${threadKey}`,
+            sessionId: "takode",
+            threadKey,
+            label: "",
+            timestamp: 90 - index,
+          }) as unknown as NextAttentionItem,
+      );
+      queue.items = items;
+      queue.assistant = {
+        queue: items,
+        places: new Map(items.map((item) => [attentionPlaceKey(item), { lane: "read", since: item.timestamp }])),
+      };
+    };
+    const openPanel = (open: boolean) => act(() => useStore.setState({ sidebarOpen: open }));
+    const press = (thread: string) => {
+      act(() => {
+        window.location.hash = `#/session/takode?thread=${thread}`;
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+      });
+      openPanel(false);
+    };
+    const rows = () =>
+      screen
+        .getAllByTestId("threads-mode-row")
+        .slice(0, 3)
+        .map((row) => [row.dataset.threadKey, row.dataset.moved ?? null]);
+    onPhone(() => {
+      try {
+        const view = () => (
+          <SidebarThreadsMode
+            data={{ leaders: LEADERS, others: [] }}
+            currentSessionId="takode"
+            onOpened={() => {}}
+            otherSessions={() => null}
+          />
+        );
+        setUnread(["q-1", "q-4", "q-2"]);
+        openPanel(true);
+        const { rerender } = render(view());
+        press("q-1");
+        setUnread(["q-4", "q-2"]);
+        rerender(view());
+        openPanel(true);
+        expect(rows()).toEqual([
+          ["q-1", "held"],
+          ["q-4", null],
+          ["q-2", null],
+        ]);
+        press("q-4");
+        setUnread(["q-2"]);
+        rerender(view());
+        openPanel(true);
+        expect(rows().slice(0, 2)).toEqual([
+          ["q-4", "held"],
+          ["q-2", null],
+        ]);
+      } finally {
+        window.location.hash = "";
+      }
     });
   });
 

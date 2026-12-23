@@ -195,15 +195,22 @@ export function ThreadsList({
   const lastShown = useRef<ThreadListEntry<ThreadRow>[] | null>(null);
   // What was viewed keeps its order by itself, whatever changes in the threads.
   const holds = assistantOrder && !recent;
+  // A phone keeps the closed panel's list: opened again, it starts from what waits now.
+  const inSight = !!home || card || desktop || panelOpen;
+  const wasInSight = useRef(inSight);
+  const reopened = inSight && !wasInSight.current;
+  wasInSight.current = inSight;
+  const previous = reopened ? null : lastShown.current;
   const used = useHeldThreadEntries(
     entries,
     card || (holds && (pointerInside || !!menu || (!home && !desktop && panelOpen))),
-    assistantOrder ? lastShown.current : null,
+    assistantOrder ? previous : null,
   );
   // The open thread's row stays put until the user leaves it.
+  const openKey = holds && currentSessionId && routeThread ? threadRowKey(currentSessionId, routeThread) : null;
   const held = useLeavingRows(
-    useOpenRowHeld(used, holds && currentSessionId && routeThread ? threadRowKey(currentSessionId, routeThread) : null),
-    holds && !prefersReducedMotion() ? ROW_LEAVE_MS : 0,
+    useOpenRowHeld(used, openKey, previous, reopened),
+    holds && !reopened && !prefersReducedMotion() ? ROW_LEAVE_MS : 0,
   );
   lastShown.current = held;
   const [allIdle, setAllIdle] = useState(false);
@@ -755,7 +762,7 @@ export function ThreadRowButton({
   onLater?: (x: number, y: number) => void;
   laterShown?: boolean;
   /**
-   * What waited here was dealt with, and the row stays where it was only until the user leaves it: a
+   * What waited here was dealt with, and the row stays where it was until its going moves no open row: a
    * check in the icon's place, dimmed, no Later (Jiayi, Dec 22: a row still looking unread after it was
    * read confused). `leaving`: it is fading out.
    */
@@ -816,7 +823,7 @@ export function ThreadRowButton({
       }}
       onMouseLeave={onHoverEnd}
       style={longPress.pressStyle}
-      className={`group/row w-full rounded-lg px-2 text-left transition-colors cursor-pointer ${home ? "py-2" : "py-1.5"} ${
+      className={`group/row w-full rounded-lg px-2 text-left transition-[background-color,opacity] duration-200 cursor-pointer ${home ? "py-2" : "py-1.5"} ${
         current ? "bg-cc-active" : "hover:bg-cc-hover"
       } ${moved === "leaving" ? "thread-row-leaving" : moved ? "opacity-55" : ""}`}
       aria-current={current ? "page" : undefined}
@@ -845,7 +852,7 @@ export function ThreadRowButton({
           </span>
         )}
         <span
-          className={`min-w-0 flex-1 truncate ${home ? "text-[14px]" : "text-[13px]"} ${quiet ? "text-cc-muted" : "text-cc-fg"}`}
+          className={`min-w-0 flex-1 truncate transition-colors duration-200 ${home ? "text-[14px]" : "text-[13px]"} ${quiet ? "text-cc-muted" : "text-cc-fg"}`}
         >
           {row.title}
         </span>
@@ -945,8 +952,8 @@ function prefersReducedMotion(): boolean {
   return !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 }
 
-/** What the user dealt with here is done; the row moves down once they leave it. */
-export const DONE_MEANING = "Dealt with. The row moves down when you leave it.";
+/** What the user dealt with here is done; the row stays while they go down the list (`useOpenRowHeld`). */
+export const DONE_MEANING = "Dealt with. It stays here while you go down the list, then moves to Other.";
 
 function DoneMark() {
   return (

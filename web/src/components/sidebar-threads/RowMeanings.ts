@@ -52,7 +52,7 @@ export function rowMeaningItems(shown: {
   const notes = [
     section && `${ORDER_SECTION_TITLE[section]}: ${ORDER_SECTION_MEANING[section]}`,
     reason && `${reason.text}: ${reason.meaning}`,
-    moved && "Dimmed: dealt with. The row moves down when you leave it",
+    moved && "Dimmed: dealt with. It stays here while you go down the list, then moves to Other",
     kind && stepKindText(kind),
     ring && RING_MEANING[ring],
     counts.permission > 0 && `Yellow number: ${meanings.permission}`,

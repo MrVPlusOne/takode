@@ -285,7 +285,8 @@ html, body {
 @keyframes threadRowLeave {
   from {
     opacity: 0.55;
-    max-height: 5rem;
+    /* Just over a row's height: more, and the list stands still at first, then snaps up. */
+    max-height: 3.75rem;
   }
   to {
     opacity: 0;

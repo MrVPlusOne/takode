@@ -127,57 +127,133 @@ describe("useHeldThreadEntries", () => {
 });
 
 describe("useOpenRowHeld", () => {
-  // Reading the open thread's results (or putting it off) can move its row; it stays where it stood
-  // when the user opened it, lane included, until they leave the thread.
-  it("keeps the open thread's row where it was until the user leaves it", () => {
-    const entry = (key: string, lane?: AssistantPlace["lane"]): ThreadListEntry<Row> => ({
-      row: row(key),
-      ...(lane ? { lane } : {}),
+  const entry = (key: string, lane?: AssistantPlace["lane"]): ThreadListEntry<Row> => ({
+    row: row(key),
+    ...(lane ? { lane, place: place(lane) } : {}),
+  });
+  type Props = { entries: ThreadListEntry<Row>[]; open: string | null; reopened?: boolean };
+  /** The list as `ThreadsList` drives it: each render is given what the one before showed. */
+  function openList(initialProps: Props) {
+    let shown: ThreadListEntry<Row>[] | null = null;
+    const { rerender } = renderHook(
+      ({ entries, open, reopened }: Props) => {
+        shown = useOpenRowHeld(entries, open, reopened ? null : shown, reopened);
+      },
+      { initialProps },
+    );
+    return { rerender, rows: () => shown!.map((item) => [item.row.key, item.lane ?? null, item.moved ?? null]) };
+  }
+  const keys = (rows: ReturnType<ReturnType<typeof openList>["rows"]>) => rows.map(([key]) => key);
+
+  // The user (Dec 22): opening one To read row after another, the pressed row went down by one and the
+  // row below it came in front, because the row read before it left from above it.
+  it("keeps every pressed row in place while the user reads down the list, and lets them go together", () => {
+    const { rerender, rows } = openList({
+      entries: [entry("q-1", "read"), entry("q-2", "read"), entry("q-3", "read"), entry("q-9")],
+      open: "q-1",
     });
-    const before = [entry("q-1", "blocked"), entry("q-2", "blocked"), entry("q-3", "step")];
-    const { result, rerender } = renderHook(({ entries, open }) => useOpenRowHeld(entries, open), {
-      initialProps: { entries: before, open: null as string | null },
-    });
-    rerender({ entries: before, open: "q-1" });
-    // Its question answered, q-1 moves down to the next steps in the live order.
-    const after = [entry("q-2", "blocked"), entry("q-3", "step"), entry("q-1", "step")];
-    rerender({ entries: after, open: "q-1" });
-    expect(result.current.map((item) => [item.row.key, item.lane])).toEqual([
-      ["q-1", "blocked"],
-      ["q-2", "blocked"],
-      ["q-3", "step"],
+    // q-1 read, q-2 opened, then q-2 read, q-3 opened and read: nobody ever moves.
+    const oneRead = [entry("q-2", "read"), entry("q-3", "read"), entry("q-1"), entry("q-9")];
+    const twoRead = [entry("q-3", "read"), entry("q-2"), entry("q-1"), entry("q-9")];
+    const allRead = [entry("q-3"), entry("q-2"), entry("q-1"), entry("q-9")];
+    for (const [entries, open] of [
+      [oneRead, "q-1"],
+      [oneRead, "q-2"],
+      [twoRead, "q-2"],
+      [twoRead, "q-3"],
+      [allRead, "q-3"],
+    ] as const) {
+      rerender({ entries, open });
+      expect(keys(rows())).toEqual(["q-1", "q-2", "q-3", "q-9"]);
+    }
+    expect(rows()).toEqual([
+      ["q-1", "read", "held"],
+      ["q-2", "read", "held"],
+      ["q-3", "read", "held"],
+      ["q-9", null, null],
     ]);
-    rerender({ entries: after, open: "q-2" });
-    expect(result.current.map((item) => item.row.key)).toEqual(["q-2", "q-3", "q-1"]);
+    // Somewhere outside the list: all of them go where they belong.
+    rerender({ entries: allRead, open: null });
+    expect(rows()).toEqual([
+      ["q-3", null, null],
+      ["q-2", null, null],
+      ["q-1", null, null],
+      ["q-9", null, null],
+    ]);
   });
 
-  // Jiayi (Dec 20): the open thread's row, held at its old index in the whole list, ended up among
-  // another lane's rows once a row above it left, and the list named its FYI group a second time there.
-  it("keeps the open row inside its own lane's run, so each lane is named once", () => {
-    const entry = (key: string, lane?: AssistantPlace["lane"]): ThreadListEntry<Row> => ({
-      row: row(key),
-      ...(lane ? { lane } : {}),
+  it("lets a row dealt with go when the user opens one above it", () => {
+    const { rerender, rows } = openList({
+      entries: [entry("q-1", "read"), entry("q-2", "read"), entry("q-3", "read")],
+      open: "q-2",
     });
-    const before = [entry("q-1", "blocked"), entry("q-2", "read"), entry("q-3", "fyi"), entry("q-4", "later")];
-    const { result, rerender } = renderHook(({ entries, open }) => useOpenRowHeld(entries, open), {
-      initialProps: { entries: before, open: "q-3" as string | null },
-    });
-    // q-1 is answered and q-4 moves up into Later; q-5 arrives in FYI.
-    const after = [entry("q-2", "read"), entry("q-4", "later"), entry("q-5", "fyi"), entry("q-3", "fyi")];
-    rerender({ entries: after, open: "q-3" });
-    expect(result.current.map((item) => [item.row.key, item.lane])).toEqual([
-      ["q-2", "read"],
-      ["q-4", "later"],
-      // First in FYI, as when opened, not at index 2 between To read and Later.
-      ["q-3", "fyi"],
-      ["q-5", "fyi"],
+    const read = [entry("q-1", "read"), entry("q-3", "read"), entry("q-2")];
+    rerender({ entries: read, open: "q-2" });
+    expect(keys(rows())).toEqual(["q-1", "q-2", "q-3"]);
+    rerender({ entries: read, open: "q-1" });
+    expect(rows()).toEqual([
+      ["q-1", "read", null],
+      ["q-3", "read", null],
+      ["q-2", null, null],
     ]);
-    // Its lane emptied of other rows: it goes where FYI comes in the lane order, before rows nothing waits in.
-    rerender({ entries: [entry("q-2", "read"), entry("q-3", "step"), entry("q-9")], open: "q-3" });
-    expect(result.current.map((item) => [item.row.key, item.lane ?? null])).toEqual([
-      ["q-2", "read"],
-      ["q-3", "fyi"],
-      ["q-9", null],
+  });
+
+  it("puts news of its own section after the open row, and news of a section above where it belongs", () => {
+    const { rerender, rows } = openList({
+      entries: [entry("q-1", "step"), entry("q-2", "read"), entry("q-3", "read"), entry("q-8"), entry("q-9")],
+      open: "q-2",
+    });
+    // q-8 finished (To read is newest first), and q-9 asks something more pressing than q-1.
+    rerender({
+      entries: [
+        entry("q-9", "blocked"),
+        entry("q-1", "step"),
+        entry("q-8", "read"),
+        entry("q-3", "read"),
+        entry("q-2"),
+      ],
+      open: "q-2",
+    });
+    expect(rows()).toEqual([
+      ["q-9", "blocked", null],
+      ["q-1", "step", null],
+      ["q-2", "read", "held"],
+      ["q-8", "read", null],
+      ["q-3", "read", null],
+    ]);
+  });
+
+  it("lets a row above the open one go up when something new waits there", () => {
+    const { rerender, rows } = openList({
+      entries: [entry("q-1", "step"), entry("q-2", "read"), entry("q-3", "read")],
+      open: "q-3",
+    });
+    rerender({ entries: [entry("q-2", "blocked"), entry("q-1", "step"), entry("q-3", "read")], open: "q-3" });
+    expect(keys(rows())).toEqual(["q-2", "q-1", "q-3"]);
+  });
+
+  // Viewing a thread moves it to the top of those nothing waits in; not while it is the open one.
+  it("keeps a row nothing waits in where it was opened, until something waits there", () => {
+    const { rerender, rows } = openList({ entries: [entry("q-1", "read"), entry("q-2"), entry("q-3")], open: "q-3" });
+    rerender({ entries: [entry("q-1", "read"), entry("q-3"), entry("q-2")], open: "q-3" });
+    expect(keys(rows())).toEqual(["q-1", "q-2", "q-3"]);
+    rerender({ entries: [entry("q-3", "blocked"), entry("q-1", "read"), entry("q-2")], open: "q-3" });
+    expect(keys(rows())).toEqual(["q-3", "q-1", "q-2"]);
+  });
+
+  // On a phone the panel closes on every press: opened again, it is not full of what was read before.
+  it("drops what was dealt with above the open row when the list was out of sight", () => {
+    const { rerender, rows } = openList({
+      entries: [entry("q-1", "read"), entry("q-2", "read"), entry("q-3", "read")],
+      open: "q-1",
+    });
+    rerender({ entries: [entry("q-2", "read"), entry("q-3", "read"), entry("q-1")], open: "q-2" });
+    const entries = [entry("q-3", "read"), entry("q-2"), entry("q-1")];
+    rerender({ entries, open: "q-2", reopened: true });
+    expect(rows()).toEqual([
+      ["q-2", "read", "held"],
+      ["q-3", "read", null],
+      ["q-1", null, null],
     ]);
   });
 });

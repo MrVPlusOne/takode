@@ -1,10 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  ATTENTION_LANES,
-  ORDER_SECTION_OF,
-  ORDER_SECTIONS,
-  type AttentionLane,
-} from "../../../shared/attention-order.js";
+import { ORDER_SECTION_OF, ORDER_SECTIONS, type AttentionLane } from "../../../shared/attention-order.js";
 import type { AssistantPlace } from "../../utils/assistant-attention.js";
 import type { WaitingThread } from "../../utils/attention-threads.js";
 import type { NextAttentionItem } from "../../utils/next-attention.js";
@@ -126,35 +121,77 @@ export function useHeldThreadEntries<Row extends { key: string }>(
   return holdThreadEntries(entries, held.current);
 }
 
+/** The open thread's row and the rows the list showed above it when it was opened, each in the lane it had. */
+interface OpenRowPin {
+  key: string;
+  lane: AttentionLane | undefined;
+  above: { key: string; lane: AttentionLane | undefined }[];
+}
+
 /**
- * `entries` with the row of the thread the user has open (`openKey`) kept in the lane it had when they
- * opened it, at the same place within that lane, until they leave it: reading its results or putting
- * it off never moves the row under them while they are in it. It stays inside its lane's run, so the
- * lane's name shows once: pinning it at its old index in the whole list put it among another lane's
- * rows once the rows above it changed, and the list showed its lane's name a second time there (Jiayi,
- * Dec 20: two "FYI" groups). Other rows coming and going can still shift it.
+ * `entries` with the row of the thread the user has open (`openKey`) where the list showed it (`shown`)
+ * when they opened it, until they leave it: opening it, reading its results or putting it off never
+ * moves the row they pressed. The rows above it keep it there, so they stay above it in their order,
+ * the ones already dealt with included: going down the list, those wait, dimmed, until the user opens
+ * something above them or outside the list. Letting the thread read before go on the next press pulled
+ * the list up under the row just pressed and put its neighbour in front of it (Jiayi, Dec 22).
+ *
+ * What can still move it down is news in a section above its own (a question in Your turn while a row
+ * of To read is open); news in its own section comes right after it. A row nothing waited in goes up
+ * when something new waits there.
+ *
+ * `reopened`: the list was out of sight (a phone's closed panel) until now, so the rows dealt with
+ * above the open one are gone from it.
  */
 export function useOpenRowHeld<Row extends { key: string }>(
   entries: ThreadListEntry<Row>[],
   openKey: string | null,
+  shown: ThreadListEntry<Row>[] | null,
+  reopened = false,
 ): ThreadListEntry<Row>[] {
-  const pinned = useRef<{ key: string; rank: number; lane: AttentionLane } | null>(null);
+  const pinned = useRef<OpenRowPin | null>(null);
+  const live = new Map(entries.map((entry) => [entry.row.key, entry]));
   if (pinned.current?.key !== openKey) {
-    // Where it stands as the user opens it; the row they leave goes back to its own place.
-    const index = openKey ? entries.findIndex((entry) => entry.row.key === openKey) : -1;
-    const lane = index >= 0 ? entries[index]!.lane : undefined;
-    const rank = lane ? entries.slice(0, index).filter((entry) => entry.lane === lane).length : 0;
-    // Only a row something waits in can move under the user; until the list knows it (still loading), none is held.
-    pinned.current = openKey && lane ? { key: openKey, rank, lane } : null;
+    // Until the list knows the row (still loading), none is held.
+    pinned.current = openKey ? (pinRow(shown ?? [], openKey) ?? pinRow(entries, openKey)) : null;
+  }
+  const open = openKey ? live.get(openKey) : undefined;
+  if (!pinned.current || !open) return entries;
+  if (!pinned.current.lane && sectionRank(open.lane) < sectionRank(undefined)) {
+    pinned.current = pinRow(entries, open.row.key)!;
+  }
+  if (reopened) {
+    pinned.current.above = pinned.current.above.filter(
+      ({ key, lane }) => live.has(key) && sectionRank(live.get(key)!.lane) <= sectionRank(lane),
+    );
   }
   const pin = pinned.current;
-  const at = pin ? entries.findIndex((entry) => entry.row.key === pin.key) : -1;
-  if (!pin || at < 0) return entries;
-  return placeInLane(
-    entries.filter((_, index) => index !== at),
-    { ...heldIn(liveLane(entries[at]!), pin.lane), lane: pin.lane },
-    pin.rank,
-  );
+  const held = [...pin.above, pin].flatMap(({ key, lane }) => {
+    const entry = live.get(key);
+    // Something new waits in a row above: it goes up, which leaves the open row where it is.
+    if (!entry || (key !== pin.key && sectionRank(entry.lane) < sectionRank(lane))) return [];
+    return [heldIn(liveLane(entry), lane)];
+  });
+  const heldKeys = new Set(held.map((entry) => entry.row.key));
+  const rest = entries.filter((entry) => !heldKeys.has(entry.row.key));
+  const place = new Map(entries.map((entry, index) => [entry.row.key, index]));
+  return ORDER_SECTIONS.flatMap((_, section) => {
+    const inSection = (entry: ThreadListEntry<Row>) => sectionRank(entry.lane) === section;
+    const result = held.filter(inSection);
+    // Above the open row's section, other rows go where the order puts them among the rows still in it.
+    const placed = section < sectionRank(pin.lane) ? result.filter((entry) => inSection(live.get(entry.row.key)!)) : [];
+    for (const entry of rest.filter(inSection)) {
+      const next = placed.find((candidate) => place.get(candidate.row.key)! > place.get(entry.row.key)!);
+      result.splice(next ? result.indexOf(next) : result.length, 0, entry);
+    }
+    return result;
+  });
+}
+
+function pinRow<Row extends { key: string }>(list: readonly ThreadListEntry<Row>[], key: string): OpenRowPin | null {
+  const at = list.findIndex((entry) => entry.row.key === key);
+  if (at < 0) return null;
+  return { key, lane: list[at]!.lane, above: list.slice(0, at).map(({ row, lane }) => ({ key: row.key, lane })) };
 }
 
 /** An entry with its own lane back, where an earlier hold replaced it (`place` keeps what it is now). */
@@ -177,7 +214,8 @@ export function useLeavingRows<Row extends { key: string }>(
   leaveMs: number,
 ): ThreadListEntry<Row>[] {
   const before = useRef<ThreadListEntry<Row>[]>([]);
-  const leaving = useRef(new Map<string, { lane: AttentionLane; rank: number; until: number }>());
+  /** `above`: the rows shown above it as it began to fade, nearest first. */
+  const leaving = useRef(new Map<string, { lane: AttentionLane; above: string[]; until: number }>());
   const [, redraw] = useState(0);
   const now = Date.now();
   if (leaveMs > 0) {
@@ -185,23 +223,22 @@ export function useLeavingRows<Row extends { key: string }>(
       if (entry.moved !== "held" || !entry.lane || leaving.current.has(entry.row.key)) return;
       const current = entries.find((candidate) => candidate.row.key === entry.row.key);
       if (!current || current.moved) return;
-      const rank = before.current.slice(0, index).filter((candidate) => candidate.lane === entry.lane).length;
-      leaving.current.set(entry.row.key, { lane: entry.lane, rank, until: now + leaveMs });
+      const above = before.current.slice(0, index).map((candidate) => candidate.row.key);
+      leaving.current.set(entry.row.key, { lane: entry.lane, above: above.reverse(), until: now + leaveMs });
     });
   }
   let result = entries;
-  for (const [key, { lane, rank, until }] of leaving.current) {
-    const at = result.findIndex((entry) => entry.row.key === key);
+  for (const [key, { lane, above, until }] of leaving.current) {
+    const entry = result.find((candidate) => candidate.row.key === key);
     // Gone, held again, or its fade is over: back to where it belongs.
-    if (at < 0 || result[at]!.moved || until <= now) {
+    if (!entry || entry.moved || until <= now) {
       leaving.current.delete(key);
       continue;
     }
-    const entry = { ...result[at]!, lane, moved: "leaving" as const };
-    result = placeInLane(
-      result.filter((_, index) => index !== at),
-      entry,
-      rank,
+    result = placeBelow(
+      result.filter((candidate) => candidate !== entry),
+      { ...entry, lane, moved: "leaving" },
+      above,
     );
   }
   const next = Math.min(...[...leaving.current.values()].map((row) => row.until));
@@ -214,27 +251,18 @@ export function useLeavingRows<Row extends { key: string }>(
   return result;
 }
 
-/**
- * `entries` with `entry` put into its lane's run at `rank` (or the run's end); with no run of that
- * lane left, where the lane comes in the lane order, before the rows nothing waits in.
- */
-function placeInLane<Row>(
+/** `entries` with `entry` under the nearest row of `above` that is in its section, else first in its section. */
+function placeBelow<Row extends { key: string }>(
   entries: ThreadListEntry<Row>[],
-  entry: ThreadListEntry<Row> & { lane: AttentionLane },
-  rank: number,
+  entry: ThreadListEntry<Row>,
+  above: readonly string[],
 ): ThreadListEntry<Row>[] {
-  const order = (lane: AttentionLane | undefined) => (lane ? ATTENTION_LANES.indexOf(lane) : ATTENTION_LANES.length);
-  const run = entries.flatMap((candidate, index) => (candidate.lane === entry.lane ? [index] : []));
-  const at =
-    run.length > 0
-      ? rank < run.length
-        ? run[rank]!
-        : run[run.length - 1]! + 1
-      : (() => {
-          const after = entries.findIndex((candidate) => order(candidate.lane) > order(entry.lane));
-          return after < 0 ? entries.length : after;
-        })();
-  const result = [...entries];
-  result.splice(at, 0, entry);
-  return result;
+  const section = sectionRank(entry.lane);
+  const inSection = new Map(
+    entries.flatMap(({ row, lane }, index) => (sectionRank(lane) === section ? [[row.key, index] as const] : [])),
+  );
+  const neighbour = above.find((key) => inSection.has(key));
+  const start = entries.findIndex(({ lane }) => sectionRank(lane) >= section);
+  const at = neighbour !== undefined ? inSection.get(neighbour)! + 1 : start < 0 ? entries.length : start;
+  return [...entries.slice(0, at), entry, ...entries.slice(at)];
 }
