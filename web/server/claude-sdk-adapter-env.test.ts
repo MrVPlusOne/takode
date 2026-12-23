@@ -161,6 +161,33 @@ describe("ClaudeSdkAdapter launch env", () => {
     expect((await input.next()).done).toBe(true);
   });
 
+  it("does not count a resumed process's report on lost background tasks as a turn's end", async () => {
+    // Claude 2.1.311, resumed after its process ended with background tasks running, first records
+    // them as stopped and reports that as a result without asking the model anything. It came after
+    // the first prompt was handed over, so it ended that prompt's turn and leaders heard "done".
+    const { adapter } = await launchOptions();
+    const results: any[] = [];
+    adapter.onBrowserMessage((msg) => msg.type === "result" && results.push(msg));
+    adapter.sendBrowserMessage({ type: "user_message", content: "continue" });
+    const bookkeeping = {
+      type: "result",
+      subtype: "success",
+      is_error: false,
+      num_turns: 0,
+      duration_api_ms: 0,
+      result: "",
+      origin: { kind: "task-notification" },
+    };
+    (adapter as any).handleSdkMessage(bookkeeping);
+    expect(results).toEqual([]);
+    expect(adapter.hasTurnInFlight()).toBe(true);
+
+    // A task that ends while Claude is idle does start a turn, which counts.
+    (adapter as any).handleSdkMessage({ ...bookkeeping, num_turns: 1, result: "The build passed." });
+    expect(results).toHaveLength(1);
+    await adapter.disconnect();
+  });
+
   it("says on each result how many prompts Claude still runs as turns of their own", async () => {
     // A prompt sent while Claude runs a turn is either folded into that turn or run as its own
     // turn afterwards. Claude lists the prompts each turn consumed (by the uuid each prompt

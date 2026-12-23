@@ -97,6 +97,7 @@ import { memoryKillNotice } from "./remote-host/memory-guard.js";
 import { LocalNode, localCoordinatorUrl } from "./remote-host/local-node.js";
 import { HostLinkManager } from "./remote-host/host-link-manager.js";
 import { startCodexHomeCleanup } from "./codex-home-cleanup.js";
+import { HostReturnLaunches } from "./host-return-launches.js";
 import { HostOutageAlerts, describeHeldWork } from "./remote-host/host-outage-alerts.js";
 import { flushHeldSdkMessages } from "./bridge/claude-sdk-adapter-lifecycle-controller.js";
 import { HostUpdateSessions } from "./remote-host/host-update-sessions.js";
@@ -998,10 +999,25 @@ const relaunchQueue = new RelaunchQueue(async (sessionId) => {
   // intentionally stopped to enforce maxKeepAlive.
   if (info.killedByIdleManager) return;
 
-  console.log(`[server] Relaunching session ${sessionId}`);
-  const result = await launcher.relaunch(sessionId);
-  if (!result.ok) failRelaunch(sessionId, result.error ?? "the relaunch failed");
+  await hostReturnLaunches.relaunch(sessionId);
 });
+
+// Input sent to a session while its machine was away starts the session once the machine is back.
+const hostReturnLaunches = new HostReturnLaunches({
+  sessions: () => launcher.listSessions(),
+  session: (sessionId) => launcher.getSession(sessionId),
+  bridgeSession: (sessionId) => wsBridge.getSession(sessionId),
+  isBackendAttached: (sessionId) => wsBridge.isBackendAttached(sessionId),
+  startBlocker: (hostId) => hostLinks.startBlocker(hostId),
+  hasProcess: (hostId, procId) => hostLinks.hasProcess(hostId, procId),
+  launch: (sessionId) => {
+    console.log(`[server] Relaunching session ${sessionId}`);
+    return launcher.relaunch(sessionId);
+  },
+  requestRelaunch: (sessionId) => relaunchQueue.request(sessionId),
+  failed: failRelaunch,
+});
+hostLinks.onStatusChange((status) => hostReturnLaunches.hostChanged(status));
 
 // Every launch first recreates a worktree that vanished on the session's machine
 // (after a migration, or a host moved to a new machine). The new process is told

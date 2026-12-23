@@ -1,5 +1,6 @@
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { type WaitingWorkSession, workWaitsForBackend } from "./host-return-launches.js";
 import type { ProgrammaticHistoryFollowUp } from "./session-types.js";
 
 /**
@@ -125,13 +126,9 @@ export function sendRestartContinuation(
 }
 
 /** The parts of a restored session that show whether its ended process left work behind. */
-export interface LeftoverProcessSession {
+export interface LeftoverProcessSession extends WaitingWorkSession {
   backendType?: string;
   messageHistory: ReadonlyArray<{ type: string }>;
-  isGenerating: boolean;
-  pendingMessages: readonly unknown[];
-  pendingCodexInputs: readonly unknown[];
-  pendingCodexTurns: ReadonlyArray<{ status?: string }>;
 }
 
 /**
@@ -154,12 +151,7 @@ export function resumeAfterLeftoverProcess(
     actions.continueTurn();
     return "continued";
   }
-  const waiting =
-    session.isGenerating ||
-    session.pendingMessages.length > 0 ||
-    session.pendingCodexInputs.length > 0 ||
-    session.pendingCodexTurns.some((turn) => turn.status !== "completed");
-  if (!waiting) return null;
+  if (!workWaitsForBackend(session)) return null;
   actions.relaunch();
   return "relaunched";
 }

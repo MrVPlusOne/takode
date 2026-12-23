@@ -184,6 +184,7 @@ import { isDuplicateCodexAssistantReplay as isDuplicateCodexAssistantReplayContr
 import { wakeDueThreadReminders } from "./bridge/thread-reminders.js";
 import { wakeDueLaterItems } from "./bridge/attention-triage.js";
 import { maySound } from "./quiet-mode.js";
+import { hostIsOnline } from "./remote-host/session-machine.js";
 import { refreshQuestionsInLater } from "./bridge/session-notification-controller.js";
 import { recordSlackReads } from "./slack-conversation-watch.js";
 import { markCodexTurnRecoveryActionRequired } from "./bridge/codex-interrupted-turn-recovery.js";
@@ -1743,6 +1744,9 @@ export class WsBridge {
   }
 
   private requestCodexAutoRecovery(session: Session, reason: string): boolean {
+    // Attempts while its machine is away would only use up the automatic ones; the
+    // server starts the session once the machine is back (`host-return-launches.ts`).
+    if (session.state.host_id && !hostIsOnline(session.state.host_id)) return true;
     return requestCodexAutoRecoveryOrchestratorController(session, reason, this.getSessionRegistryDeps());
   }
 

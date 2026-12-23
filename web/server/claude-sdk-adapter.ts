@@ -671,6 +671,7 @@ export class ClaudeSdkAdapter
       }
 
       case "result":
+        if (isTaskBookkeepingResult(msg)) break;
         // A turn's foreground calls end with it, whatever their own end said.
         this.foregroundAgents.clear();
         this.emitBrowserMessage(this.withPromptsWaiting(msg) as BrowserIncomingMessage);
@@ -1088,4 +1089,14 @@ function backgroundTaskKind(taskType: unknown): BackgroundTaskKind {
   if (taskType === "local_agent") return "agent";
   if (taskType === "local_bash") return "shell";
   return "other";
+}
+
+/**
+ * Whether a result ends no turn. A resumed Claude process first records the
+ * background tasks that ended with the process before it, and reports that as
+ * a result although it asked the model nothing. Counted as a turn's end, it
+ * would end the turn of the message waiting behind it, whose real work follows.
+ */
+function isTaskBookkeepingResult(msg: any): boolean {
+  return msg.origin?.kind === "task-notification" && msg.subtype === "success" && msg.num_turns === 0 && !msg.result;
 }
