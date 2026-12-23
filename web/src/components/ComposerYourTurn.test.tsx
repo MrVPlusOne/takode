@@ -276,10 +276,10 @@ describe("the thread's Your turn mark on the line", () => {
       // Its step waits for that work: nothing to do yet, here or in the list.
       expect(screen.queryByTestId("composer-your-turn")).toBeNull();
       expect(screen.queryByTestId("your-turn-at-result")).toBeNull();
-      act(() => show({ working: true, label: { ...label, waits: "person", who: "Petru" } }));
-      const words = "Your turn · Petru is waiting · Accept the invitation";
+      act(() => show({ working: true, label: { ...label, waits: "person", who: "Omar" } }));
+      const words = "Your turn · Omar is waiting · Accept the invitation";
       expect(screen.getByTestId("composer-your-turn-open")).toHaveTextContent(words);
-      expect(screen.getByTestId("your-turn-at-result")).toHaveTextContent(/Petru is waiting\s*· Accept the invitation/);
+      expect(screen.getByTestId("your-turn-at-result")).toHaveTextContent(/Omar is waiting\s*· Accept the invitation/);
       expect(screen.getByTestId("composer-your-turn-show")).toBeInTheDocument();
     } finally {
       useStore.setState({ assistantOrderEnabled: false });

@@ -11,33 +11,32 @@ import { NEEDS_INPUT_ANSWER_TEXTAREA_CLASS } from "../NeedsInputAnswerField.js";
 import { showVoiceTextChange } from "../voice-text-swap.js";
 import { Card, PlaygroundSectionGroup, Section } from "./shared.js";
 
-/** Raw transcripts and the cleanup's results for them, from real dictations about Takode. */
+/** Made-up raw transcripts and what the cleanup makes of them. */
 const SAMPLES = [
   {
     label: "Cleanup rewrites a lot",
-    raw: "嘿，这个我发现一个问题，从你穿始重写之后才有的这个问题，它太容易看出来的问题是重写完之后经常会给我断成几句话，然后这些几句话之间隔一个空行。",
-    cleaned:
-      "还有，我发现一个问题，是从你开始重写之后才有的。最容易看出来的是，重写完之后经常会把内容断成几句话，然后这几句话之间隔一个空行。",
+    raw: "嘿，这个周末我们去爬山吧，天气预抱说周六是晴天，然后就是早上八点在车站见面，这个记得带上水和午饭，我开车去接你们。",
+    cleaned: "这个周末我们去爬山吧。天气预报说周六是晴天，早上八点在车站见面，记得带上水和午饭，我开车去接你们。",
   },
   {
     label: "A word replaced mid-line",
-    raw: "这一版问题有点大呀，后面的文字只往一个方向移动，不会来回晃。",
-    cleaned: "这一版问题有点太大了，后面的文字只往一个方向移动，不会来回晃。",
+    raw: "这一版颜色有点深呀，后面的按钮都看不清楚，换成浅一点的吧。",
+    cleaned: "这一版颜色有点太深了，后面的按钮都看不清楚，换成浅一点的吧。",
   },
   {
     label: "One character changes",
-    raw: "那我要现在 test 一下你这个改进后的版本的 latency 如何，应该怎么 test 比较好？",
-    cleaned: "那我要现在 test 一下这个改进后的版本的 latency 如何，应该怎么 test 比较好？",
+    raw: "那我想现在 review 一下你这个新首页的 layout 如何，应该从哪里开始看比较好？",
+    cleaned: "那我想现在 review 一下这个新首页的 layout 如何，应该从哪里开始看比较好？",
   },
   {
     label: "English, a few words",
-    raw: "so um the context build was taking like five seconds after a restart and uh that's the wait you saw",
-    cleaned: "The context build was taking about five seconds after a restart, and that's the wait you saw.",
+    raw: "so um the photo import was taking like five seconds on a slow phone and uh that's the wait you saw",
+    cleaned: "The photo import was taking about five seconds on a slow phone, and that's the wait you saw.",
   },
   {
     label: "Nothing changes",
-    raw: "This is already set. Why is this thread not marked as done?",
-    cleaned: "This is already set. Why is this thread not marked as done?",
+    raw: "The tickets are booked. Can you add the train times to the plan?",
+    cleaned: "The tickets are booked. Can you add the train times to the plan?",
   },
 ] as const;
 

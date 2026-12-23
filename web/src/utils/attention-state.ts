@@ -33,7 +33,7 @@ export interface AttentionReason {
 
 /**
  * The reason a row has beside its step: a stated time or Urgent at the top, what is held up for the
- * blocked ("Paused", "Petru is waiting"), Sorting for a new item whose label is due, and which kind of
+ * blocked ("Paused", "Omar is waiting"), Sorting for a new item whose label is due, and which kind of
  * Other it is (a timed Later says until when, a step that can only be done from a time says from
  * when). Ordinary next steps and results to read need none: their section says it. Each explains
  * itself where the user hovers it, or in the row's menu (the user, Dec 22: never assume a new label is

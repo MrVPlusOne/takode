@@ -391,7 +391,7 @@ describe("SidebarThreadsMode in the assistant order", () => {
         {
           lane: "blocked",
           since: 50,
-          label: { effort: "quick", waits: "person", step: "Reply to Feng", at: 51 },
+          label: { effort: "quick", waits: "person", step: "Reply to Nora", at: 51 },
           ref,
           // The user opened it and left it: its row shows Later.
           lookedAt: true,
@@ -463,7 +463,7 @@ describe("SidebarThreadsMode in the assistant order", () => {
         .map((label) => label.textContent),
     ).toEqual(["Your turn", "To read", "FYI", "Other"]);
     // The Scribe's step is q-2's second line; a done quest that is the user's turn doesn't look idle.
-    expect(within(rows[0]!).getByTestId("threads-mode-line").textContent).toBe("Reply to Feng");
+    expect(within(rows[0]!).getByTestId("threads-mode-line").textContent).toBe("Reply to Nora");
     // A quick step someone waits on is a reply: its icon says so in the arrow's place, and the row's
     // menu says what the icon means (a phone has no hover).
     expect(within(rows[0]!).getByTestId("threads-mode-step-kind").dataset.kind).toBe("reply");
@@ -680,7 +680,7 @@ describe("a thread the user reads that leaves them an optional step", () => {
   // chip said Your turn. Its row changes at once where it stands, and says the same as its chip.
   it("changes its row in place, then shows it under Other as optional", () => {
     const at = Date.now();
-    const label = { effort: "quick" as const, waits: "none" as const, step: "Draft a question to Eric?", at };
+    const label = { effort: "quick" as const, waits: "none" as const, step: "Draft a question to Theo?", at };
     const mark = { sessionId: "takode", threadKey: "q-4", key: "ym-4", note: "Xbox assets: next step?", setAt: at - 5 };
     const base = { sessionId: "takode", threadKey: "q-4", label: "" };
     const unread = { ...base, kind: "unread", key: "u-4", timestamp: at - 9, yourTurn: mark };
@@ -731,7 +731,7 @@ describe("a thread the user reads that leaves them an optional step", () => {
       expect(row().dataset.moved).toBeUndefined();
       expect(sections()).toEqual(["Other"]);
       expect(within(row()).getByTestId("threads-mode-step-kind").dataset.kind).toBe("reply");
-      expect(within(row()).getByTestId("threads-mode-line").textContent).toBe("Draft a question to Eric?");
+      expect(within(row()).getByTestId("threads-mode-line").textContent).toBe("Draft a question to Theo?");
       // Optional isn't written on the row, which took its room; the row's menu says it.
       expect(within(row()).queryByTestId("threads-mode-reason")).toBeNull();
       fireEvent.contextMenu(row(), { clientX: 20, clientY: 30 });

@@ -303,7 +303,7 @@ describe("memory catalog view", () => {
   });
 
   // A `current` note keeps its pin only while someone updates, verifies or marks it: a stale one
-  // must not crowd fresh notes out of the recent list (MSI once pinned 28, 17 of them stale).
+  // must not crowd fresh notes out of the recent list (one busy space pinned 28, 17 of them stale).
   it("pins current notes only while they were touched in the last 30 days", async () => {
     for (let index = 0; index < RECENT_NOTE_LIMIT; index++) {
       await note(`topic/note-${String(index).padStart(2, "0")}.md`, {

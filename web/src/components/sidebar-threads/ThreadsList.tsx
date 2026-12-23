@@ -815,7 +815,7 @@ export function ThreadRowButton({
   step?: string;
   /** What kind of step it is (a result to glance at, a reply, an errand, a read): its icon replaces the arrow. */
   kind?: StepKind;
-  /** In the assistant order, why the row sits where it is ("Paused", "Petru is waiting", "FYI"), before the step. */
+  /** In the assistant order, why the row sits where it is ("Paused", "Omar is waiting", "FYI"), before the step. */
   reason?: AttentionReason;
   /**
    * In the assistant order, the row's Later button, which opens the ways to put it off at (x, y).

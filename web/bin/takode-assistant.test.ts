@@ -76,8 +76,8 @@ describe("parseTriageInput", () => {
 
   // Who outside waits is named, so the row can say it; the name shares a narrow row with the step.
   it("reads who waits from `person: <name>`", () => {
-    expect(parseTriageInput("q-3 | errand | person: Petru | - | Accept the invitation")).toEqual([
-      { ref: "q-3", effort: "errand", waits: "person", who: "Petru", step: "Accept the invitation" },
+    expect(parseTriageInput("q-3 | errand | person: Omar | - | Accept the invitation")).toEqual([
+      { ref: "q-3", effort: "errand", waits: "person", who: "Omar", step: "Accept the invitation" },
     ]);
   });
 

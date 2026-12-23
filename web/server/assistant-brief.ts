@@ -326,7 +326,7 @@ changes in the report?" is think until they have read the report. When torn, cho
 is paused, but follow-on work will not start), \`person: <name>\` (someone outside Takode waits for the
 user: they promised that person a reply or review, asked for this draft to send them, or have an
 invitation to answer; a guess that someone may be waiting is not enough. The row says "<name> is
-waiting", so give the shortest name the user knows them by, such as \`person: Petru\`; plain
+waiting", so give the shortest name the user knows them by, such as \`person: Omar\`; plain
 \`person\` only when no name is known), \`none\` (optional, or for their information). An offer a leader only makes ("if you want,
 I can...") waits on nothing. A colleague's message alone never makes something the user's task. A
 question's **Board** line is what the leader's board records: \`q-N paused\` means that quest waits for

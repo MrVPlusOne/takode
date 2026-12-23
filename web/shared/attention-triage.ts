@@ -14,7 +14,7 @@ import { isBoundedString, isNonNegativeNumber } from "./synced-projection-codec.
 export interface AttentionLabel {
   effort: AttentionEffort;
   waits: AttentionWaits;
-  /** With `waits: "person"`: who outside Takode waits, as the row names them ("Petru", "the HR team"). */
+  /** With `waits: "person"`: who outside Takode waits, as the row names them ("Omar", "the HR team"). */
   who?: string;
   /** The latest moment acting still helps, only when the text states or clearly implies one. */
   by?: number;

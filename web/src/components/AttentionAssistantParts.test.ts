@@ -28,9 +28,9 @@ describe("attentionReason", () => {
     // A person outside, by name when the assistant gave one: "Reply owed" read as a question left open in
     // this chat (Dec 22).
     expect(attentionReason(place("blocked", { label: label("person") }), NOW)?.text).toBe("Someone is waiting");
-    expect(attentionReason(place("blocked", { label: { ...label("person"), who: "Petru" } }), NOW)).toMatchObject({
-      text: "Petru is waiting",
-      meaning: expect.stringContaining("Petru, a person outside Takode"),
+    expect(attentionReason(place("blocked", { label: { ...label("person"), who: "Omar" } }), NOW)).toMatchObject({
+      text: "Omar is waiting",
+      meaning: expect.stringContaining("Omar, a person outside Takode"),
     });
     // An agent the assistant says is held up reads the same as work the board stopped: one name.
     expect(attentionReason(place("blocked", { label: label("agent") }), NOW)?.text).toBe("Paused");

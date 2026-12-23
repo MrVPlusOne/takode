@@ -33,7 +33,7 @@ describe("phraseCorrections", () => {
       ["this is less easy to read", "this is easier to read"],
       ["the pass rate went up", "the pass-rate went up"],
       ["each tool call", "each tool calls"],
-      ["ask shu yao about it", "ask Shuyao about it"],
+      ["ask ruo xi about it", "ask Ruoxi about it"],
       ["the cloud code run", "the Claude Code run"],
       ["see you next week then", "see you next month then"],
       ["the tool calling loop", "the tool-call loop"],

@@ -247,7 +247,7 @@ export function parseTriageInput(text: string): AttentionTriageLine[] {
     const fail = (why: string) => err(`${why} in "${line.slice(0, 80)}". Each line is ${TRIAGE_FORMAT}.`);
     if (!ref || !step) fail("A ref or step is missing");
     if (!ATTENTION_EFFORTS.includes(effort as AttentionEffort)) fail(`Unknown effort "${effort}"`);
-    // `person: Petru` names who waits.
+    // `person: Omar` names who waits.
     const who = waits?.match(/^person\s*:\s*(.*)$/i)?.[1];
     if (who === undefined && !ATTENTION_WAITS.includes(waits as AttentionWaits)) fail(`Unknown waits "${waits}"`);
     if (who !== undefined && (!who || who.length > ATTENTION_WHO_MAX_LENGTH)) {

@@ -647,11 +647,11 @@ A quest's title, and a reopened quest's round title, says what the quest is abou
 
 | Instead of | Write |
 |---|---|
-| Reconcile the T10 QA-mix PRs and guide Jiayi's review | T10 QA-mix PRs: overlap with Mira's |
-| Build the harder Lean eval tiers (Tiers 1-4) | Harder Lean eval tiers |
-| Run VeriSoftBench in our Lean harness | VeriSoftBench in our Lean harness |
-| Rebase the synth-QA pipeline PR and fix regressions | Synth-QA pipeline PR rebase |
-| Answer Shuyao's GPU quota and squad account question | Shuyao's GPU quota question |
+| Reconcile the search-index PRs and guide the user's review | Search-index PRs: overlap with Mira's |
+| Build the harder benchmark tiers (Tiers 1-4) | Harder benchmark tiers |
+| Run the parser benchmark in our test harness | Parser benchmark in our harness |
+| Rebase the import pipeline PR and fix regressions | Import pipeline PR rebase |
+| Answer Ruoxi's GPU quota and team account question | Ruoxi's GPU quota question |
 | Active quests in the session hover card open their thread | Hover card quests open their thread |
 
 ## Status flow and transition guidelines

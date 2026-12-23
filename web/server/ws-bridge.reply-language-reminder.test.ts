@@ -134,7 +134,7 @@ describe("reply language reminder through the bridge", () => {
       browser,
       JSON.stringify({
         type: "user_message",
-        content: "走 coding 12B T15 吧，明天 cut 之前合进去。",
+        content: "就用第二个方案吧，明天发布之前合进去。",
         threadKey: "q-7",
         questId: "q-7",
       }),
