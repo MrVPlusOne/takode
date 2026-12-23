@@ -362,7 +362,8 @@ describe("backup job", () => {
     });
     expect((await service.backUp()).lastRun).toMatchObject({ ok: true, changed: true, quests: 3, errors: [] });
     expect((await service.testRestore()).lastTest).toMatchObject({ ok: true, problems: [] });
-  });
+    // Starts several real processes, which took 8 to 10 s on a busy macOS CI runner.
+  }, 30_000);
 });
 
 describe("copy on another machine", () => {

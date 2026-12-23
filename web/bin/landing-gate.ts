@@ -196,9 +196,16 @@ export async function runGate(options: GateRunOptions): Promise<GateResult> {
 }
 
 const activeCommands = new Set<ChildProcess>();
+let stopped = false;
 
-/** Stop every gate command still running in this process, with its whole process group. */
+/**
+ * Stop every gate command still running in this process, with its whole process
+ * group, before the process exits. The gate goes no further: a killed command is
+ * not a failure to rerun or compare with the baseline, which would start commands
+ * and checkouts nobody is left to clean up.
+ */
 export function stopActiveGateCommands(signal: NodeJS.Signals = "SIGTERM"): void {
+  stopped = true;
   for (const child of activeCommands) {
     try {
       if (child.pid) process.kill(-child.pid, signal);
@@ -456,6 +463,7 @@ async function runCommand(
   // Output may name the checkout by either spelling; both normalize the same way.
   const realDir = await resolvedPath(dir);
   const dirs = realDir === dir ? [dir] : [realDir, dir];
+  if (stopped) return new Promise(() => {});
   options.log(`$ (${relative(dir, workdir) || "."}) ${argv.join(" ")}`);
   return new Promise((resolvePromise, reject) => {
     const command = [...(options.prefix ?? []), ...argv];
@@ -480,6 +488,7 @@ async function runCommand(
     child.on("error", reject);
     child.on("close", (code, signal) => {
       activeCommands.delete(child);
+      if (stopped) return;
       const lines = output.split("\n");
       resolvePromise({
         ok: code === 0,

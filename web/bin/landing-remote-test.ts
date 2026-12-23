@@ -150,7 +150,9 @@ export async function runAssignedTest(
   const id = getCallerSessionId().slice(LANDING_TEST_SESSION_PREFIX.length);
   const reporter = startReporter(base, id);
   let cleanup = async () => {};
+  let stopping = false;
   const stop = async (code: number) => {
+    stopping = true;
     stopActiveGateCommands("SIGTERM");
     await cleanup();
     process.exit(code);
@@ -173,15 +175,20 @@ export async function runAssignedTest(
       const ref = `refs/takode/landing-tests/${id}`;
       const unlock = await input.lock(dir);
       let cleaned: Promise<void> | undefined;
+      let adding: Promise<void> = Promise.resolve();
+      // A stopped check adds no checkout after its cleanup, which waits for one being added.
+      const add = (path: string, commit: string) =>
+        stopping ? new Promise<void>(() => {}) : (adding = addCheckout(baseCheckout, path, commit));
       cleanup = () =>
         (cleaned ??= (async () => {
+          await adding.catch(() => undefined);
           for (const path of [dir, baseline]) await removeCheckout(baseCheckout, path);
           await git(baseCheckout, ["update-ref", "-d", ref]).catch(() => undefined);
           await unlock();
         })());
       await cleanupLeftovers(baseCheckout, [dir, baseline]);
       await fetchAssignedCommits(baseCheckout, assignment, ref, dir);
-      await addCheckout(baseCheckout, dir, assignment.tip);
+      await add(dir, assignment.tip);
       let baselineReady: Promise<string> | undefined;
       const options: GateRunOptions = {
         dir,
@@ -193,7 +200,7 @@ export async function runAssignedTest(
         ...(assignment.selection ? { testSelection: assignment.selection } : {}),
         baselineDir: () =>
           (baselineReady ??= (async () => {
-            await addCheckout(baseCheckout, baseline, assignment.base);
+            await add(baseline, assignment.base);
             await installDependencies(baseline, config, options);
             return baseline;
           })()),
