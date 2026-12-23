@@ -53,6 +53,7 @@ export interface AdapterBrowserRoutingSessionLike {
     | "backend_state"
     | "claude_context_image_chars"
     | "claude_reasoning_effort"
+    | "claude_safeguard_fallback"
     | "claude_token_details"
     | "codex_rate_limits"
     | "codex_image_send_stage"

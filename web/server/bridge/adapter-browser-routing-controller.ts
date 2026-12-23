@@ -1146,6 +1146,8 @@ export function routeAdapterBrowserMessage(
     if (handleCodexPendingInputAction(session, msg, ws, deps)) return true;
     if (msg.type === "set_model") {
       if (usesSdkAdapter(session.backendType)) {
+        // The user's choice stands: no return to the model a safeguard switched the session from.
+        session.state.claude_safeguard_fallback = null;
         deps.handleSetModel(session, msg.model);
       } else {
         deps.handleCodexSetModel(session, msg.model);

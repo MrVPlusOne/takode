@@ -1073,10 +1073,14 @@ export function handleResultMessage(
     const awaitingUserMessageIndexes = session.isGenerating
       ? [...session.userMessageIdsThisTurn, ...session.queuedTurnUserMessageIds.flat()]
       : [];
-    deps.validateLeaderThreadOutcomes(session, turnTriggerSource, {
-      rejectedReadyThreadKeys: leaderTurnControls.rejectedReadyThreadKeys,
-      awaitingUserMessageIndexes,
-    });
+    // A turn the model's safeguards stopped would stop a reminder's turn too. Its unanswered messages
+    // are checked after the next turn that runs.
+    if (msg.stop_reason !== "refusal") {
+      deps.validateLeaderThreadOutcomes(session, turnTriggerSource, {
+        rejectedReadyThreadKeys: leaderTurnControls.rejectedReadyThreadKeys,
+        awaitingUserMessageIndexes,
+      });
+    }
     deps.onResultAttentionAndNotifications(session, msg, turnTriggerSource);
   }
   deps.onTurnCompleted(session);

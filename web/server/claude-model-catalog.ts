@@ -193,7 +193,7 @@ async function probeClaudeCodeCatalog(): Promise<unknown> {
 }
 
 /** "claude-opus-5.5" -> "Opus 5.5", "claude-sonnet-4-5-20250929" -> "Sonnet 4.5", "claude-opus-4-6[1m]" -> "Opus 4.6 [1M]". */
-function claudeModelName(id: string): string | null {
+export function claudeModelName(id: string): string | null {
   const match = id.match(/^claude-(.+?)(\[.+\])?$/);
   if (!match) return null;
   const base = match[1]

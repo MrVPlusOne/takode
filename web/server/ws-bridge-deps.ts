@@ -277,7 +277,9 @@ import {
 import { boardRowsForQuest } from "./bridge/board-stale-rows.js";
 import { stopClaudeNetworkWait } from "./bridge/claude-network-wait.js";
 import { restoreClaudeEffortAfterTurn } from "./bridge/claude-request-cut.js";
+import { dropStoppedClaudeTurn } from "./bridge/claude-safeguard-fallback.js";
 import { CLAUDE_REQUEST_CUT_SOURCE } from "../shared/claude-request-cut.js";
+import { getClaudeSafeguardDeps } from "./ws-bridge-claude-safeguard-deps.js";
 import {
   computeDiffStatsAsync as computeDiffStatsAsyncController,
   makeDefaultState,
@@ -1136,6 +1138,7 @@ export function getClaudeSdkAdapterLifecycleDeps(host: any) {
       stopClaudeNetworkWait(session, { broadcastToBrowsers: (target, msg) => host.broadcastToBrowsers(target, msg) });
       host.injectUserMessage(session.id, content, CLAUDE_REQUEST_CUT_SOURCE);
     },
+    claudeSafeguard: getClaudeSafeguardDeps(host),
     isCurrentSession: (sessionId: string, session: unknown) => host.sessions.get(sessionId) === session,
     maxAdapterRelaunchFailures: MAX_ADAPTER_RELAUNCH_FAILURES,
     adapterFailureResetWindowMs: ADAPTER_FAILURE_RESET_WINDOW_MS,
@@ -1927,6 +1930,7 @@ export function getGenerationLifecycleDeps(host: any) {
       // A turn that ends for any reason (interrupt, disconnect) no longer waits to resume.
       if (session.backendType === "claude-sdk") {
         stopClaudeNetworkWait(session, { broadcastToBrowsers: (target, msg) => host.broadcastToBrowsers(target, msg) });
+        dropStoppedClaudeTurn(session);
       }
       // Antigravity's effort is applied by Takode's gateway, which reads the lowered effort while it lasts.
       if (session.backendType === "claude-sdk" || session.backendType === "antigravity") {

@@ -167,6 +167,23 @@ Rules:
 - **Queue only with explicit blockers.** Use `--wait-for #N`, `--wait-for q-N`, `--wait-for free-worker`, or one comma-separated value such as `--wait-for q-1143,#12,free-worker`.
 - **Do not leave a queued row without `--wait-for`.** Do not ask workers to queue themselves.
 
+### Work That Claude's Safeguards Stop
+
+The newest Claude models, Opus 5.6 above all, refuse some legitimate work. Anthropic's classifiers check everything in the conversation, tool results included, so one such topic can stop a session's later turns about other things too.
+
+- **What it is:** developing frontier language models, above all pretraining (its data included) and kernels for ML accelerators. Less often, research on breaking cryptography and nearby math (number theory, complexity theory, quantum algorithms). Agentic coding, ordinary machine learning research and reinforcement learning work are fine.
+- **Give it a worker of its own on another model from the start:** the newest GPT model with `--backend codex`, else `--backend claude --model claude-opus-5.5`.
+- **Keep its raw material out of your conversation.** Don't open the threads, papers, data samples or diffs yourself; have the worker read them and send you the conclusion.
+- Biology (virology, toxicology, molecular design) and security work can be stopped as well. Anthropic has verification programs for people who do such work regularly; tell the user when it keeps happening.
+
+**When a session is stopped** ("…'s safeguards stopped this request"), Takode continues the turn on a model Anthropic permits as a fallback and returns to the session's own model a few turns later. Act only when the session stays stopped:
+
+1. Switch it to Opus 5.5, in the session's model menu or with `curl -sS -X PUT -H "x-companion-session-id: $COMPANION_SESSION_ID" -H "x-companion-auth-token: $COMPANION_AUTH_TOKEN" -H 'content-type: application/json' -d '{"model":"claude-opus-5.5"}' "http://127.0.0.1:$COMPANION_PORT/api/sessions/<session-id>/config"`.
+2. Have it answer what was refused, or tell it the topic moved elsewhere, then do two or three turns of other work.
+3. Switch it back. If it is stopped again, the topic is still too recent: give it more turns first. One short test message proves nothing; real turns do.
+
+Relaunching the session or rewording the message doesn't help. Compacting while the topic is still open makes it worse, because the summary then ends with that topic; afterwards it is fine but not needed.
+
 ### Tracks
 
 When two or more quests will change the same code and land somewhere other than your own branch (another project, or parallel lines of work in one repository), declare a track before dispatching the first: `takode track add <name> --repo <path> --branch <integration-branch> [--follows <branch>] [--create]`. Then spawn every worker for that work with `takode spawn --track <name>` (and `--replace-worktree-worker <session> --track <name>` to reuse one). The worker starts from the track's latest commit, diffs against it and lands into it through the normal `/port-changes`, landing queue and delivery recording, so no `approve-delivery-target` is needed. Without a track, each quest branches off whichever branch it needs, nobody can tell which branch is current, the same files change on parallel branches, and nothing picks up the main branch: in November 2026 one leader's formal-verification evals spread over 18 branches in four unconnected lines.

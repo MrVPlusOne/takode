@@ -663,6 +663,9 @@ export class ClaudeSdkAdapter
           // Claude retries failed model requests itself; the bridge uses these
           // to show that a turn is waiting for the network.
           this.emitBrowserMessage(msg as BrowserIncomingMessage);
+        } else if (msg.subtype === "model_refusal_fallback" || msg.subtype === "model_refusal_no_fallback") {
+          // The model's safeguards refused a request (`bridge/claude-safeguard-fallback.ts`).
+          this.emitBrowserMessage(msg as BrowserIncomingMessage);
         }
         break;
       }

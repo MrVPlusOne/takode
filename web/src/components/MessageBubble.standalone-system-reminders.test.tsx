@@ -10,6 +10,7 @@ import {
   CLAUDE_REQUEST_CUT_SOURCE,
   claudeRequestCutNotice,
 } from "../../shared/claude-request-cut.js";
+import { CLAUDE_SAFEGUARD_SOURCE, claudeSafeguardNotice } from "../../shared/claude-safeguard-fallback.js";
 import { formatSlackUpdatesNotice, SLACK_UPDATES_SOURCE } from "../../shared/slack-updates.js";
 import { COMMAND_OVERRUN_MESSAGE_SOURCE, commandOverrunMessage } from "../../shared/command-overrun.js";
 import { COMMAND_STOPPED_MESSAGE_SOURCE, commandStoppedMessage } from "../../shared/command-stopped.js";
@@ -493,6 +494,24 @@ describe("MessageBubble standalone system reminder messages", () => {
     expect(chip.textContent).toContain("effort high → medium for this turn");
     fireEvent.click(chip);
     expect(screen.getByText(/provider cut it off/)).toBeTruthy();
+  });
+
+  it("renders a safeguard switch as one calm chip naming the model that goes on and the return", () => {
+    // It replaced two red errors per turn; the full notice, which the model reads, stays in the detail.
+    const change = { from: "Opus 5.6", to: "Opus 5.5", chosen: "Opus 5.6", turns: 3, category: "frontier_llm" };
+    const msg = makeMessage({
+      content: claudeSafeguardNotice(change, { continued: false }),
+      agentSource: CLAUDE_SAFEGUARD_SOURCE,
+    });
+
+    render(<MessageBubble message={msg} showTimestamp={false} />);
+
+    const chip = screen.getByTestId("standalone-system-reminder-chip");
+    expect(chip.getAttribute("data-chip-tone")).toBe("info");
+    expect(chip.textContent).toContain("Continuing on Opus 5.5");
+    expect(chip.textContent).toContain("Opus 5.6's safeguards stopped it, back to Opus 5.6 in 3 turns");
+    fireEvent.click(chip);
+    expect(screen.getByText(/frontier AI development/)).toBeTruthy();
   });
 
   it("renders an Antigravity stall notice at the lowest effort without claiming a lowered effort", () => {

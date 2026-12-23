@@ -38,6 +38,7 @@ import {
   PlaygroundMemoryGuardMessage,
   PlaygroundBatchReportMessage,
   PlaygroundStoppedBackgroundTasksMessage,
+  PlaygroundModelSwitchedMessage,
   PlaygroundRequestCutMessage,
   PlaygroundStalledRequestMessage,
   PlaygroundWaitingCheckMessage,
@@ -790,6 +791,9 @@ export function PlaygroundOverviewSections() {
           </Card>
           <Card label="Request cut off: an Antigravity request stalled at the lowest effort">
             <PlaygroundStalledRequestMessage />
+          </Card>
+          <Card label="Model switched: the model's safeguards stopped the turn">
+            <PlaygroundModelSwitchedMessage />
           </Card>
           <Card label="Waiting check: threads a leader should settle">
             <PlaygroundWaitingCheckMessage />

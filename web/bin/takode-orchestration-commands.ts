@@ -232,7 +232,8 @@ Options:
   --count <n>                  Number of sessions to spawn (default: 1)
   --message <text>             Short inline initial message
   --message-file <path>|-      Read the initial message from a file or stdin
-  --model <id>                 Override the session model
+  --model <id>                 Override the session model. Claude Opus 5.6 refuses pretraining and other
+                               frontier-LLM development work: use --backend codex or claude-opus-5.5 for it
   --permission-mode <mode>     Codex-only: default, auto-review, full-access, or custom
   --ask / --no-ask             Override inherited ask mode
   --internet / --no-internet   Codex-only: enable or disable internet access

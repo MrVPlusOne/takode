@@ -4,6 +4,11 @@ import { sessionTag } from "../session-tag.js";
 import { handleClaudeNetworkWaitMessage } from "./claude-network-wait.js";
 import { consumeImageCompactionResult, trackClaudeContextImages } from "./claude-image-compaction.js";
 import { handleClaudeRequestCutMessage } from "./claude-request-cut.js";
+import {
+  handleClaudeSafeguardMessage,
+  handleClaudeSafeguardModelSwitch,
+  type ClaudeSafeguardDeps,
+} from "./claude-safeguard-fallback.js";
 import { browserSessionInitState } from "../session-types.js";
 import type { BackgroundTaskInfo } from "./adapter-interface.js";
 import type { ClaudeModelSwitchOutcome } from "../claude-sdk-adapter.js";
@@ -43,6 +48,8 @@ export interface ClaudeSdkAdapterLifecycleDeps {
   claudeModelSwitched?: (session: any, outcome: ClaudeModelSwitchOutcome, processRunning: () => boolean) => void;
   /** Continue a turn whose request the provider cut, with a visible notice (see `claude-request-cut.ts`). */
   continueAfterRequestCut: (session: any, content: string) => void;
+  /** Continue a turn the model's safeguards stopped on another model (see `claude-safeguard-fallback.ts`). */
+  claudeSafeguard: ClaudeSafeguardDeps;
   /** The session's own Claude effort: a live change, else its launch effort; null for Claude's default. */
   claudeSessionEffort: (session: any) => string | null;
   maxAdapterRelaunchFailures: number;
@@ -196,6 +203,7 @@ export function attachClaudeSdkAdapterLifecycle(
     )
       return;
     if (handleClaudeNetworkWaitMessage(session, msg, { broadcastToBrowsers: deps.broadcastToBrowsers })) return;
+    if (handleClaudeSafeguardMessage(session, msg, deps.claudeSafeguard)) return;
 
     if (msg.type === "session_init") {
       const initMsg = msg as any;
@@ -244,7 +252,10 @@ export function attachClaudeSdkAdapterLifecycle(
   });
 
   adapter.onModelSwitch?.((outcome: ClaudeModelSwitchOutcome) => {
-    if (isActiveAdapter()) deps.claudeModelSwitched?.(session, outcome, isActiveAdapter);
+    if (!isActiveAdapter()) return;
+    deps.claudeModelSwitched?.(session, outcome, isActiveAdapter);
+    const stoppedResult = handleClaudeSafeguardModelSwitch(session, outcome, deps.claudeSafeguard);
+    if (stoppedResult) deps.handleSdkBrowserMessage(session, stoppedResult);
   });
 
   adapter.onSessionMeta((meta: any) => {

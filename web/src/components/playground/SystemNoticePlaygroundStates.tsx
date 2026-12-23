@@ -16,6 +16,7 @@ import {
   CLAUDE_REQUEST_CUT_SOURCE,
   claudeRequestCutNotice,
 } from "../../../shared/claude-request-cut.js";
+import { CLAUDE_SAFEGUARD_SOURCE, claudeSafeguardNotice } from "../../../shared/claude-safeguard-fallback.js";
 import { stoppedBackgroundTasksNotice } from "../../../shared/stopped-background-tasks.js";
 import { formatSlackUpdatesNotice, SLACK_UPDATES_SOURCE } from "../../../shared/slack-updates.js";
 import { formatWaitingCheck, THREAD_WAIT_CHECK_SOURCE } from "../../../shared/thread-wait-check.js";
@@ -321,6 +322,21 @@ export function PlaygroundRequestCutMessage() {
     agentSource: CLAUDE_REQUEST_CUT_SOURCE,
   };
   return <MessageBubble message={message} sessionId="playground-request-cut" showTimestamp={false} />;
+}
+
+/** A turn continuing on another model after its own model's safeguards stopped it. */
+export function PlaygroundModelSwitchedMessage() {
+  const message: ChatMessage = {
+    id: "playground-model-switched",
+    role: "user",
+    content: claudeSafeguardNotice(
+      { from: "Opus 5.6", to: "Opus 5.5", chosen: "Opus 5.6", turns: 3, category: "frontier_llm" },
+      { continued: false },
+    ),
+    timestamp: Date.now() - 4_000,
+    agentSource: CLAUDE_SAFEGUARD_SOURCE,
+  };
+  return <MessageBubble message={message} sessionId="playground-model-switched" showTimestamp={false} />;
 }
 
 /** An Antigravity turn continuing after Copilot left its request silent, already at the lowest effort. */

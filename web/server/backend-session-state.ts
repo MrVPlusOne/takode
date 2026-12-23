@@ -43,4 +43,11 @@ export interface BackendSessionState {
    * (`bridge/claude-image-compaction.ts`).
    */
   claude_context_image_chars?: number;
+  /**
+   * The session runs, or just ran, on another model because its own model's safeguards refused a
+   * request (`bridge/claude-safeguard-fallback.ts`). `chosenModel` is its own; `turnsLeft` counts down
+   * to the return to it and, once `returned`, to forgetting this; `wait` is how many turns either
+   * takes, doubled each time the returned model refuses again. Choosing a model by hand clears it.
+   */
+  claude_safeguard_fallback?: { chosenModel: string; wait: number; turnsLeft: number; returned?: true } | null;
 }

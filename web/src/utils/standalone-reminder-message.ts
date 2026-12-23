@@ -36,6 +36,7 @@ import {
   WORKING_AHEAD_SOURCE,
 } from "../../shared/working-ahead.js";
 import { SLACK_UPDATES_SOURCE, SLACK_UPDATES_TAG } from "../../shared/slack-updates.js";
+import { CLAUDE_SAFEGUARD_SOURCE, parseClaudeSafeguardNotice } from "../../shared/claude-safeguard-fallback.js";
 import { CLAUDE_REQUEST_CUT_SOURCE, parseClaudeRequestCutNotice } from "../../shared/claude-request-cut.js";
 import { THREAD_WAIT_CHECK_SOURCE, THREAD_WAIT_CHECK_TAG } from "../../shared/thread-wait-check.js";
 import {
@@ -60,6 +61,7 @@ export type SystemReminderKind =
   | "memory-lock"
   | "stopped-background-tasks"
   | "request-cut"
+  | "model-switched"
   | "slack-updates"
   | "waiting-check"
   | "reply-language"
@@ -114,6 +116,7 @@ export function isStandaloneReminderMessage(message: ReminderCandidate): boolean
     sourceId === MEMORY_LOCK_MESSAGE_SOURCE.sessionId ||
     sourceId === STOPPED_BACKGROUND_TASKS_SOURCE.sessionId ||
     sourceId === CLAUDE_REQUEST_CUT_SOURCE.sessionId ||
+    sourceId === CLAUDE_SAFEGUARD_SOURCE.sessionId ||
     sourceId === SLACK_UPDATES_SOURCE.sessionId ||
     sourceId === THREAD_WAIT_CHECK_SOURCE.sessionId ||
     sourceId === REPLY_LANGUAGE_REMINDER_SOURCE.sessionId ||
@@ -165,6 +168,7 @@ export function buildSystemReminderViewModel(message: ReminderCandidate): System
     return buildStoppedBackgroundTasksReminder(message.content);
   if (sourceId === SLACK_UPDATES_SOURCE.sessionId) return buildSlackUpdatesReminder(message.content);
   if (sourceId === CLAUDE_REQUEST_CUT_SOURCE.sessionId) return buildRequestCutReminder(message.content);
+  if (sourceId === CLAUDE_SAFEGUARD_SOURCE.sessionId) return buildModelSwitchedReminder(message.content);
   if (sourceId === THREAD_WAIT_CHECK_SOURCE.sessionId) return buildWaitingCheckReminder(message.content);
   if (sourceId === REPLY_LANGUAGE_REMINDER_SOURCE.sessionId) return buildReplyLanguageReminder(message.content);
   if (sourceId === BATCH_MESSAGE_SOURCE.sessionId) return buildBatchReminder(message.content);
@@ -450,6 +454,21 @@ function buildRequestCutReminder(content: string): SystemReminderViewModel {
     summary: effort ? `effort ${effort.from} → ${effort.to} for this turn` : "continuing the turn",
     badge: "effort",
     tone: "attention",
+    detailFacts: [],
+    detailContent: content,
+  };
+}
+
+function buildModelSwitchedReminder(content: string): SystemReminderViewModel {
+  const change = parseClaudeSafeguardNotice(content);
+  return {
+    kind: "model-switched",
+    title: change ? `Continuing on ${change.to}` : "Model switched",
+    summary: change
+      ? `${change.from}'s safeguards stopped it, back to ${change.chosen} in ${change.turns} turns`
+      : "the model's safeguards stopped this turn",
+    badge: "safeguard",
+    tone: "info",
     detailFacts: [],
     detailContent: content,
   };
