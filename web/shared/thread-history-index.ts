@@ -56,6 +56,7 @@ export class ThreadHistoryIndex {
   private readonly turnMarks: number[] = [];
   private readonly quizRows: number[] = [];
   private readonly quizIds = new Map<number, string[]>();
+  private readonly readings = new Map<string, { through: number; value: unknown }>();
   private sweepFrom = 0;
   private recheckAll = false;
 
@@ -112,6 +113,26 @@ export class ThreadHistoryIndex {
     return this.rows[historyIndex]!.previews;
   }
 
+  /**
+   * What `name` reads from the history's first messages, kept and read on from use to use instead of from
+   * the start. `readOn` takes the value read so far (undefined at first) on over the rows `from` to `to`.
+   * The newest messages, which can still change, are left to the caller: it reads the rows from `through`
+   * on into a copy. A change of an earlier message starts the reading over. With `atMost` it reads no
+   * further than there, for reading a long history in steps ahead of its first use.
+   */
+  readFromStart<T>(
+    name: string,
+    readOn: (value: T | undefined, from: number, to: number) => T,
+    atMost = Number.POSITIVE_INFINITY,
+  ): { value: T; through: number } {
+    const kept = this.readings.get(name) as { through: number; value: T } | undefined;
+    const from = kept?.through ?? 0;
+    const through = Math.max(from, Math.min(atMost, this.rows.length - RECHECK_ROWS));
+    const reading = { through, value: readOn(kept?.value, from, through) };
+    this.readings.set(name, reading);
+    return reading;
+  }
+
   /** Every row is read again on the next `sync`. */
   noteEdited(): void {
     this.recheckAll = true;
@@ -159,8 +180,22 @@ export class ThreadHistoryIndex {
       row.contentLength !== lengthOf(content) ||
       row.role !== roleOf(message) ||
       row.included !== this.includes(message, index) ||
-      !sameKeys(row.threads, messageQuestThreads(message))
+      this.rerouted(row, index)
     );
+  }
+
+  /** Whether the message's threads changed. How it belongs to them can change alone (attached, then handed off). */
+  private rerouted(row: Row, index: number): boolean {
+    const threads = messageQuestThreads(row.message);
+    if (threads === row.threads) return false;
+    if (!sameKeys(row.threads, threads)) return true;
+    row.threads = threads;
+    this.forgetReadings(index);
+    return false;
+  }
+
+  private forgetReadings(from: number): void {
+    for (const [name, { through }] of this.readings) if (through > from) this.readings.delete(name);
   }
 
   private includes(message: BrowserIncomingMessage, index: number): boolean {
@@ -195,6 +230,7 @@ export class ThreadHistoryIndex {
   }
 
   private removeFrom(from: number): void {
+    this.forgetReadings(from);
     for (let index = this.rows.length - 1; index >= from; index--) {
       const row = this.rows.pop()!;
       for (const key of row.threads) dropLast(this.threads, key, index);
@@ -221,13 +257,18 @@ export function threadHistoryIndex(messages: Messages, includeMessage?: IncludeM
   return index;
 }
 
-/** Indexes the messages before `through`, for reading a long history in steps ahead of its first use. */
+/**
+ * The index of `messages` with at least those before `through`, for reading a long history in steps ahead
+ * of its first use. It may be behind on later changes, which its next use catches up on.
+ */
 export function extendThreadHistoryIndex(
   messages: Messages,
   includeMessage: IncludeMessage | undefined,
   through: number,
-): void {
-  keptIndex(messages, includeMessage).extend(messages, through);
+): ThreadHistoryIndex {
+  const index = keptIndex(messages, includeMessage);
+  index.extend(messages, through);
+  return index;
 }
 
 function keptIndex(messages: Messages, includeMessage: IncludeMessage | undefined): ThreadHistoryIndex {

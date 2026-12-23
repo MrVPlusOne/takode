@@ -1,6 +1,7 @@
 import type { BrowserIncomingMessage } from "../session-types.js";
 import { readMessageForProjections } from "../../shared/leader-projection.js";
 import { extendThreadHistoryIndex } from "../../shared/thread-history-index.js";
+import { readMainAhead } from "../../shared/thread-window.js";
 import { isRootAgentHistoryMessage } from "../root-agent-feed-message.js";
 import { measureHistoryEntries } from "../session-payload-metrics.js";
 
@@ -47,7 +48,8 @@ async function readInSteps(history: readonly BrowserIncomingMessage[], steps: Wo
       for (let index = from; index < to; index++) readMessageForProjections(history[index]!);
     },
     (from, to) => measureHistoryEntries(history, from, to),
-    (_from, to) => extendThreadHistoryIndex(history, isRootAgentHistoryMessage, to),
+    (_from, to) => void extendThreadHistoryIndex(history, isRootAgentHistoryMessage, to),
+    (_from, to) => readMainAhead(history, isRootAgentHistoryMessage, to),
   ];
   for (const pass of passes) {
     for (let from = 0; from < history.length; from += ROWS_PER_CHECK) {

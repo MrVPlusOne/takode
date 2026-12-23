@@ -29,6 +29,7 @@ import {
   oncePerReading,
   readHistoryOnce,
   startsConversationTurn,
+  extendThreadHistoryIndex,
   threadHistoryIndex,
   type IncludeMessage,
   type ThreadHistoryIndex,
@@ -758,34 +759,24 @@ function mainResponseSourceBoundarySupportItems(
   );
   if (sourceIndexes.size === 0) return [];
 
-  const latestSourceIndex = Math.max(...sourceIndexes);
-  const candidateBoundaryIndexes: number[] = [];
+  // Back from each source to the latest direct-human boundary before it.
+  const { users } = threadHistoryIndex(messages, includeMessage);
   const requiredBoundaryIndexes = new Set<number>();
-  for (const historyIndex of rowsThrough(
-    threadHistoryIndex(messages, includeMessage),
-    sourceIndexes,
-    latestSourceIndex,
-  )) {
-    if (sourceIndexes.has(historyIndex)) {
-      candidateBoundaryIndexes.forEach((candidateIndex) => requiredBoundaryIndexes.add(candidateIndex));
+  for (const sourceIndex of sourceIndexes) {
+    for (let at = firstAfter(users, sourceIndex - 1) - 1; at >= 0; at--) {
+      const historyIndex = users[at]!;
+      const message = messages[historyIndex];
+      if (!startsConversationTurn(message) || !leaderResponseMessageIsAssociatedWithThread(message, MAIN_THREAD_KEY)) {
+        continue;
+      }
+      // Another source's walk went on from here already.
+      if (requiredBoundaryIndexes.has(historyIndex)) break;
+      requiredBoundaryIndexes.add(historyIndex);
+      if (message.agentSource?.sessionId == null) break;
     }
-
-    const message = messages[historyIndex];
-    if (
-      !message ||
-      !startsConversationTurn(message) ||
-      !leaderResponseMessageIsAssociatedWithThread(message, MAIN_THREAD_KEY)
-    ) {
-      continue;
-    }
-    if (message.agentSource?.sessionId == null) candidateBoundaryIndexes.length = 0;
-    candidateBoundaryIndexes.push(historyIndex);
   }
 
-  return [...requiredBoundaryIndexes].map((historyIndex) => ({
-    order: historyIndex,
-    entry: { message: messages[historyIndex]!, history_index: historyIndex },
-  }));
+  return feedItemsAt(messages, requiredBoundaryIndexes);
 }
 
 /** The user messages and `rows` up to `last`, in history order: turn boundaries are user messages. */
@@ -995,94 +986,146 @@ function buildFeedItems(
   return buildQuestThreadFeedItems(messages, threadKey, includeMessage);
 }
 
+/**
+ * Main's rows as read so far. Reading them from the start of a big leader's history took over 0.1 s at
+ * every opening of its Home, so the reading of older messages is kept (`readFromStart`).
+ */
+interface MainReading {
+  items: Array<FeedItem | HiddenRun>;
+  /** The messages of one other thread read last, which Main shows together or not at all. */
+  run: HistoryRow[];
+  route: RouteTarget | null;
+  toolRoutes: Map<string, RouteTarget | null>;
+  attachmentMarkers: number[];
+}
+
+type HistoryRow = { message: BrowserIncomingMessage; index: number };
+
+/** A run with an attach command: the row it becomes depends on a marker that may still follow. */
+interface HiddenRun {
+  command: HistoryRow & { target: RouteTarget };
+  throughIndex: number | undefined;
+  /** What Main shows when no marker follows. */
+  otherwise: FeedItem | null;
+}
+
 function buildMainFeedItems(
   messages: ReadonlyArray<BrowserIncomingMessage>,
   includeMessage?: IncludeMessage,
 ): FeedItem[] {
-  const items: FeedItem[] = [];
-  const toolUseRoutes = toolUseRoutesById(messages, includeMessage);
-  let hiddenRun: Array<{ message: BrowserIncomingMessage; index: number }> = [];
-  let hiddenRunRoute: RouteTarget | null = null;
+  const index = threadHistoryIndex(messages, includeMessage);
+  const { value: older, through } = readOlderMainRows(index, messages, includeMessage);
+  const reading: MainReading = {
+    items: older.items.slice(),
+    run: older.run.slice(),
+    route: older.route,
+    toolRoutes: new Map(),
+    attachmentMarkers: older.attachmentMarkers.slice(),
+  };
+  readMainRows(reading, messages, through, messages.length, includeMessage, older.toolRoutes);
+  endHiddenRun(reading);
+  return reading.items.flatMap((item) => ("order" in item ? [item] : (hiddenRunItem(item, reading, messages) ?? [])));
+}
 
-  const flushHiddenRun = (throughIndex?: number) => {
-    if (!hiddenRunRoute || hiddenRun.length === 0) return;
-    const attachAuditItem = buildMainThreadAttachAuditItem(
-      hiddenRun,
-      hiddenRunRoute,
-      messages,
-      throughIndex,
-      includeMessage,
-    );
-    if (attachAuditItem) {
-      items.push(attachAuditItem);
-    } else if (!isSeparateThreadKey(hiddenRunRoute.threadKey)) {
-      items.push(buildCrossThreadActivityItem(hiddenRun, hiddenRunRoute));
+/** Reads Main's rows before `through` ahead of its first window, for opening a long history in steps. */
+export function readMainAhead(
+  messages: ReadonlyArray<BrowserIncomingMessage>,
+  includeMessage: IncludeMessage | undefined,
+  through: number,
+): void {
+  readOlderMainRows(extendThreadHistoryIndex(messages, includeMessage, through), messages, includeMessage, through);
+}
+
+function readOlderMainRows(
+  index: ThreadHistoryIndex,
+  messages: ReadonlyArray<BrowserIncomingMessage>,
+  includeMessage?: IncludeMessage,
+  atMost?: number,
+): { value: MainReading; through: number } {
+  const readOn = (value: MainReading | undefined, from: number, to: number) => {
+    const reading = value ?? { items: [], run: [], route: null, toolRoutes: new Map(), attachmentMarkers: [] };
+    readMainRows(reading, messages, from, to, includeMessage);
+    return reading;
+  };
+  return index.readFromStart<MainReading>("main", readOn, atMost);
+}
+
+/** Reads the rows `from` to `to` on into `reading`. */
+function readMainRows(
+  reading: MainReading,
+  messages: ReadonlyArray<BrowserIncomingMessage>,
+  from: number,
+  to: number,
+  includeMessage?: IncludeMessage,
+  olderToolRoutes?: ReadonlyMap<string, RouteTarget | null>,
+): void {
+  const { toolRoutes } = reading;
+  for (let index = from; index < to; index++) {
+    const message = messages[index]!;
+    if (message.type !== "assistant" || (includeMessage && !includeMessage(message, index))) continue;
+    for (const block of message.message.content) {
+      if (block.type === "tool_use") {
+        toolRoutes.set(toolRelationKey(message, block.id), explicitNonMainRoute(message));
+      }
     }
-    hiddenRun = [];
-    hiddenRunRoute = null;
+  }
+  const toolRoute = (relation: string) => {
+    const route = toolRoutes.get(relation);
+    return route === undefined ? olderToolRoutes?.get(relation) : route;
   };
 
-  messages.forEach((message, index) => {
-    if (includeMessage && !includeMessage(message, index)) return;
+  for (let index = from; index < to; index++) {
+    const message = messages[index]!;
+    if (includeMessage && !includeMessage(message, index)) continue;
     if (message.type === "tool_result_preview") {
-      const visiblePreview = mainVisibleToolResultPreview(message, toolUseRoutes);
-      if (!visiblePreview) return;
+      const visiblePreview = mainVisibleToolResultPreview(message, toolRoute);
+      if (!visiblePreview) continue;
       if (visiblePreview !== message) {
-        flushHiddenRun();
-        items.push({ order: index, entry: { message: visiblePreview, history_index: index } });
-        return;
+        endHiddenRun(reading);
+        reading.items.push({ order: index, entry: { message: visiblePreview, history_index: index } });
+        continue;
       }
     }
     if (message.type === "thread_attachment_marker") {
-      flushHiddenRun(index);
-      return;
+      reading.attachmentMarkers.push(index);
+      endHiddenRun(reading, index);
+      continue;
     }
     if (message.type === "thread_transition_marker") {
-      flushHiddenRun();
-      return;
+      endHiddenRun(reading);
+      continue;
     }
     if (!hasExplicitNonMainRoute(message)) {
-      flushHiddenRun();
-      items.push({ order: index, entry: { message, history_index: index } });
-      return;
+      endHiddenRun(reading);
+      reading.items.push({ order: index, entry: { message, history_index: index } });
+      continue;
     }
 
     const route = explicitNonMainRoute(message);
-    if (!route || isHerdEventMessage(message)) return;
-    if (hiddenRunRoute && hiddenRunRoute.threadKey !== route.threadKey) {
-      flushHiddenRun();
-    }
-    hiddenRunRoute = route;
-    hiddenRun.push({ message, index });
-  });
-
-  flushHiddenRun();
-  return items;
+    if (!route || isHerdEventMessage(message)) continue;
+    if (reading.route && reading.route.threadKey !== route.threadKey) endHiddenRun(reading);
+    reading.route = route;
+    reading.run.push({ message, index });
+  }
 }
 
-function toolUseRoutesById(
-  messages: ReadonlyArray<BrowserIncomingMessage>,
-  includeMessage?: IncludeMessage,
-): Map<string, RouteTarget | null> {
-  const routes = new Map<string, RouteTarget | null>();
-  for (let index = 0; index < messages.length; index++) {
-    const message = messages[index]!;
-    if ((includeMessage && !includeMessage(message, index)) || message.type !== "assistant") continue;
-    const route = explicitNonMainRoute(message);
-    for (const block of message.message.content) {
-      if (block.type !== "tool_use") continue;
-      routes.set(toolRelationKey(message, block.id), route);
-    }
-  }
-  return routes;
+function endHiddenRun(reading: MainReading, throughIndex?: number): void {
+  const { run, route } = reading;
+  if (!route || run.length === 0) return;
+  const otherwise = isSeparateThreadKey(route.threadKey) ? null : buildCrossThreadActivityItem(run, route);
+  const command = isQuestThreadKey(route.threadKey) ? firstThreadAttachCommand(run, route) : null;
+  if (command) reading.items.push({ command, throughIndex, otherwise });
+  else if (otherwise) reading.items.push(otherwise);
+  reading.run = [];
+  reading.route = null;
 }
 
 function mainVisibleToolResultPreview(
   message: Extract<BrowserIncomingMessage, { type: "tool_result_preview" }>,
-  toolUseRoutes: ReadonlyMap<string, RouteTarget | null>,
+  toolRoute: (relation: string) => RouteTarget | null | undefined,
 ): BrowserIncomingMessage | null {
   const previews = message.previews.filter((preview) => {
-    const route = toolUseRoutes.get(toolRelationKey(message, preview.tool_use_id));
+    const route = toolRoute(toolRelationKey(message, preview.tool_use_id));
     return !route || !isSeparateThreadKey(route.threadKey);
   });
   if (previews.length === 0) return null;
@@ -1428,26 +1471,20 @@ function isSeparateThreadKey(threadKey: string): boolean {
   return isQuestThreadKey(threadKey) || isTopicThreadKey(threadKey);
 }
 
-function buildMainThreadAttachAuditItem(
-  hiddenRun: ReadonlyArray<{ message: BrowserIncomingMessage; index: number }>,
-  route: RouteTarget,
+/** The row of a run with an attach command: what the command attached, once its marker is there. */
+function hiddenRunItem(
+  { command: attachCommand, throughIndex, otherwise }: HiddenRun,
+  { attachmentMarkers }: MainReading,
   messages: ReadonlyArray<BrowserIncomingMessage>,
-  throughIndex?: number,
-  includeMessage?: IncludeMessage,
 ): FeedItem | null {
-  if (!isQuestThreadKey(route.threadKey)) return null;
-
-  const attachCommand = firstThreadAttachCommand(hiddenRun, route);
-  if (!attachCommand) return null;
-
   const marker = findMainSourceAttachmentMarker(
     messages,
+    attachmentMarkers,
     attachCommand.index,
     throughIndex,
     attachCommand.target,
-    includeMessage,
   );
-  if (!marker) return null;
+  if (!marker) return otherwise;
 
   const commandId = rawMessageId(attachCommand.message, attachCommand.index);
   const markerId = rawMessageId(marker.message, marker.index);
@@ -1522,15 +1559,15 @@ function sameRouteTarget(left: RouteTarget, right: RouteTarget): boolean {
 
 function findMainSourceAttachmentMarker(
   messages: ReadonlyArray<BrowserIncomingMessage>,
+  attachmentMarkers: readonly number[],
   afterIndex: number,
   throughIndex: number | undefined,
   target: RouteTarget,
-  includeMessage?: IncludeMessage,
 ): { message: Extract<BrowserIncomingMessage, { type: "thread_attachment_marker" }>; index: number } | null {
-  const endIndex = throughIndex ?? messages.length - 1;
-  for (let index = afterIndex + 1; index <= endIndex; index++) {
-    const message = messages[index];
-    if (!message || (includeMessage && !includeMessage(message, index))) continue;
+  for (let at = firstAfter(attachmentMarkers, afterIndex); at < attachmentMarkers.length; at++) {
+    const index = attachmentMarkers[at]!;
+    if (throughIndex !== undefined && index > throughIndex) return null;
+    const message = messages[index]!;
     if (message.type !== "thread_attachment_marker") continue;
     if (!sameRouteTarget({ threadKey: message.threadKey, questId: message.questId }, target)) continue;
     if (!attachmentMarkerHasMainSource(message)) continue;
