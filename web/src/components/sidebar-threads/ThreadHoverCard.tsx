@@ -6,7 +6,7 @@ import { useStore } from "../../store.js";
 import { timeAgo } from "../../utils/quest-helpers.js";
 import { getQuestPhaseColorValue } from "../../utils/quest-phase-theme.js";
 import { resolveSessionNavigation } from "../../utils/session-navigation-resolver.js";
-import { LeaderProfilePortraitImage } from "../LeaderProfilePortraitButton.js";
+import { SessionPortrait, useLeaderOfSession } from "../SessionPortrait.js";
 import { SessionNumChip } from "../SessionNumChip.js";
 import { THREAD_GROUP_DOT } from "../ThreadTabGroups.js";
 import { UpdateMarker, type ThreadNews } from "../ThreadUpdate.js";
@@ -58,6 +58,7 @@ export function ThreadHoverCard({
   }, [anchorRect]);
 
   const leader = row.leader.leader;
+  const worksFor = useLeaderOfSession(leader.id);
   const status = STATUS[row.group];
   const stage = questStage(row);
   const worker = row.tab && !row.tab.completed ? row.tab.workerSessionId : null;
@@ -80,16 +81,16 @@ export function ThreadHoverCard({
     >
       <div className="overflow-hidden rounded-xl border border-cc-border bg-cc-card shadow-xl">
         <div className="flex gap-2.5 px-4 pb-2.5 pt-3">
-          {leader.leaderProfilePortrait && (
-            <LeaderProfilePortraitImage portrait={leader.leaderProfilePortrait} size="lg" />
-          )}
+          <SessionPortrait session={leader} size="lg" />
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-center gap-1.5 text-[11px] text-cc-muted">
               {row.questId && <span className="shrink-0 font-mono-code">{row.questId}</span>}
               {row.questId && <span className="text-cc-muted/50">·</span>}
+              {/* A session's own chat is titled with its name already, so this says whose worker it is. */}
               <span className="min-w-0 truncate">
-                {leader.name ?? "Leader"}
+                {row.session ? "Session" : (leader.name ?? "Leader")}
                 {leader.sessionNum != null ? ` #${leader.sessionNum}` : ""}
+                {row.session && worksFor ? ` · works for ${worksFor.name ?? `leader #${worksFor.sessionNum}`}` : ""}
               </span>
             </div>
             <div className="mt-0.5 break-words text-[14px] font-semibold leading-snug text-cc-fg">{row.title}</div>

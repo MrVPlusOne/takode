@@ -17,13 +17,13 @@ const PANEL_SIZES = {
   desktop: { width: 520, maxHeight: 760, gridClass: "grid-cols-8 gap-2", thumbClass: "h-12 w-12" },
 } as const;
 
-const PORTRAIT_SIZE_CLASS = {
+export const LEADER_PORTRAIT_SIZE_CLASS = {
   sm: "h-5 w-5",
   lg: "h-[1.8rem] w-[1.8rem]",
   sidebar: "h-[1.8rem] w-[1.8rem] sm:h-[2.25rem] sm:w-[2.25rem]",
 } as const;
 
-interface LeaderProfilePortraitImageProps {
+export interface LeaderProfilePortraitImageProps {
   portrait: LeaderProfilePortrait;
   /** `sidebar` is `lg` on phones and a quarter wider on desktop, where leader cards have room for it. */
   size?: "sm" | "lg" | "sidebar";
@@ -48,7 +48,7 @@ export function LeaderProfilePortraitImage({
   cornerBadge,
   testId,
 }: LeaderProfilePortraitImageProps) {
-  const sizeClass = PORTRAIT_SIZE_CLASS[size];
+  const sizeClass = LEADER_PORTRAIT_SIZE_CLASS[size];
   const ringClass = statusRing?.className ?? "ring-1 ring-cc-border/70";
   return (
     <span

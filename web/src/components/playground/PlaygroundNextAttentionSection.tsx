@@ -18,6 +18,7 @@ import { SidebarGlobalSearch } from "../SidebarGlobalSearch.js";
 import { Card, PlaygroundSectionGroup, Section } from "./shared.js";
 import { YourTurnNoteHeader } from "../YourTurnRows.js";
 import { ComposerYourTurn } from "../ComposerYourTurn.js";
+import { PlaygroundSessionPortraits } from "./PlaygroundSessionPortraits.js";
 import { PlaygroundComposerQuestions, PlaygroundMessageBox } from "./PlaygroundComposerTopLine.js";
 import { plainYourTurnFace } from "../../utils/attention-state.js";
 import type { YourTurnItem } from "../../utils/your-turn.js";
@@ -497,6 +498,9 @@ export function PlaygroundNextAttentionSection() {
                 />
               ))}
             </div>
+          </Card>
+          <Card label="A session's picture in rows and hover cards: a leader's portrait; for a worker, its leader's with a worker mark; for a session with neither, its backend's logo">
+            <PlaygroundSessionPortraits />
           </Card>
           <Card label="The message box's top line. Your turn: the assistant's note in two rows at most, then Not now (with the Assistant Order setting; in the menu on a phone) and Dismiss; with evidence an agent saw that it looks done; put off, quiet and saying so; and its menu, with the note in full">
             <div className="max-w-xl space-y-4">

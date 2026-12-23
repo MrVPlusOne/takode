@@ -43,17 +43,20 @@ export function rowMeaningItems(shown: {
   reason?: AttentionReason;
   kind?: StepKind;
   ring?: ThreadRow["group"];
+  /** What the row's picture says, when it isn't a leader's own portrait. */
+  picture?: string | null;
   /** Dealt with, and still where it was only until the user leaves it. */
   moved?: boolean;
   counts: ThreadCounts;
 }): ContextMenuItem[] {
-  const { section, reason, kind, ring, moved, counts } = shown;
+  const { section, reason, kind, ring, picture, moved, counts } = shown;
   const meanings = countMeanings(counts);
   const notes = [
     section && `${ORDER_SECTION_TITLE[section]}: ${ORDER_SECTION_MEANING[section]}`,
     reason && `${reason.text}: ${reason.meaning}`,
     moved && "Dimmed: dealt with. It stays here while you go down the list, then moves to Other",
     kind && stepKindText(kind),
+    picture,
     ring && RING_MEANING[ring],
     counts.permission > 0 && `Yellow number: ${meanings.permission}`,
     counts.unread > 0 && `Blue number: ${meanings.unread}`,

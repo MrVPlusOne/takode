@@ -37,7 +37,7 @@ import { laterChoices, laterMenuItem } from "../AttentionAssistantParts.js";
 import { askText, attentionReason, attentionStateName, type AttentionReason } from "../../utils/attention-state.js";
 import { ClockIcon } from "../RemindLaterChoices.js";
 import { ContextMenu, type ContextMenuItem } from "../ContextMenu.js";
-import { LeaderProfilePortraitImage } from "../LeaderProfilePortraitButton.js";
+import { SessionPortrait, sessionPortraitMeaning } from "../SessionPortrait.js";
 import { NewThreadIcon } from "../library/library-icons.js";
 import { useLeadersHomeLines } from "../home/HomeExtras.js";
 import { StatusCountDots } from "../SessionItem.js";
@@ -281,7 +281,7 @@ export function ThreadsList({
       ...(reason ? { reason } : {}),
       ...(kind ? { kind } : {}),
       ...(entry.moved ? { moved: true } : {}),
-      ...(home ? {} : { ring: ringGroupOf(row) }),
+      ...(home ? {} : { ring: ringGroupOf(row), picture: sessionPortraitMeaning(row.leader.leader) }),
       counts: row.counts,
     });
   };
@@ -1118,32 +1118,19 @@ export function ringGroupOf(row: Pick<ThreadRow, "group" | "counts">): ThreadRow
 /**
  * The thread's leader, ringed in the thread's status colour; a plain thread (no quest) carries the
  * new-thread mark on the portrait's corner. The leader is named on hover through the row. A session
- * that is no leader's shows its own portrait, if any.
+ * that is no leader's gets the picture `SessionPortrait` finds for it.
  */
 function ThreadStatusPortrait({ row }: { row: ThreadRow }) {
-  const portrait = row.leader.leader.leaderProfilePortrait;
   const ring = ringGroupOf(row);
   const badge = !row.questId && !row.session && (
     <span className="flex translate-x-1 translate-y-1 rounded-full bg-cc-bg p-px" title={PLAIN_THREAD_MEANING}>
       <NewThreadIcon className="h-2.5 w-2.5 text-cc-primary" />
     </span>
   );
-  if (!portrait) {
-    return (
-      <span
-        className={`relative h-5 w-5 shrink-0 rounded-full bg-cc-hover ${GROUP_RING[ring]}`}
-        title={RING_MEANING[ring]}
-        data-testid="threads-mode-row-status"
-        data-status={ring}
-      >
-        {badge && <span className="absolute -bottom-px -right-px flex">{badge}</span>}
-      </span>
-    );
-  }
   return (
     <span className="flex shrink-0" title={RING_MEANING[ring]}>
-      <LeaderProfilePortraitImage
-        portrait={portrait}
+      <SessionPortrait
+        session={row.leader.leader}
         size="sm"
         statusRing={{ className: GROUP_RING[ring], status: ring }}
         cornerBadge={badge || undefined}
