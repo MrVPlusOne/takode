@@ -740,7 +740,7 @@ function formatCompactionTitle(event: Extract<SessionLifecycleEvent, { type: "co
     return `${backend} compaction · context pressure`;
   }
   if (event.cause === "manual") return `${backend} compaction · manual request`;
-  if (event.cause === "image_limit") return `${backend} compaction · too many images`;
+  if (event.cause === "image_limit") return `${backend} compaction · too many or too large images`;
   if (event.cause === "model_switch_migration")
     return `${backend} compaction · model switch migration (Takode inferred)`;
   if (event.backendType === "codex") return `${backend} compaction · automatic cause unknown`;

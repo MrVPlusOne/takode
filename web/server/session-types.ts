@@ -606,6 +606,8 @@ export type BrowserOutgoingMessage =
       /** Stable opaque identity echoed by Codex when this exact ordered batch enters history. */
       clientUserMessageId?: string;
     }
+  /** `/compact` sent to a Codex session: compact its thread now. */
+  | { type: "codex_compact" }
   | {
       type: "vscode_selection_update";
       selection: VsCodeSelectionSnapshot | null;

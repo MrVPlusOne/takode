@@ -9,6 +9,7 @@ import {
   appendLocalSlashCommandHistory,
   handleCliSlashCommand,
   handleCodexStatusCommand,
+  handleCodexCompact,
   handleForceCompact,
   isCliSlashCommand,
 } from "./adapter-browser-routing-commands.js";
@@ -541,11 +542,11 @@ export async function routeBrowserMessage(
     typeof msg.content === "string" &&
     msg.content.trim().toLowerCase() === "/compact" &&
     !msg.imageRefs?.length &&
-    !msg.annotations?.length &&
-    session.backendType !== "codex"
+    !msg.annotations?.length
   ) {
+    if (session.backendType === "codex") handleCodexCompact(session, msg, deps);
     // Antigravity compacts when it gets the command itself, as typed.
-    if (session.backendType === "antigravity") handleCliSlashCommand(session, msg, deps);
+    else if (session.backendType === "antigravity") handleCliSlashCommand(session, msg, deps);
     else handleForceCompact(session, deps);
     return;
   }

@@ -138,12 +138,14 @@ export async function forkCodexThread(transport: ConfigWriter, params: Record<st
  * listing turns newest first. Asking for more turns than the thread holds
  * clears the whole thread. Only `paginated` threads can be reverted; threads
  * from older Codex versions keep the `legacy` history format and are refused.
+ * Returns the file Codex records the thread in from now on, or undefined when
+ * there was nothing to drop.
  */
 export async function revertCodexThreadTurns(
   transport: ConfigWriter,
   threadId: string,
   numTurns: number,
-): Promise<void> {
+): Promise<unknown> {
   let beforeTurnId: string | undefined;
   let remaining = numTurns;
   let cursor: string | null = null;
@@ -160,10 +162,13 @@ export async function revertCodexThreadTurns(
     remaining -= turns.length;
     cursor = page.nextCursor;
   } while (remaining > 0 && cursor);
-  if (!beforeTurnId) return;
+  if (!beforeTurnId) return undefined;
 
   try {
-    await transport.call("thread/revert", { threadId, beforeTurnId });
+    const result = (await transport.call("thread/revert", { threadId, beforeTurnId })) as {
+      thread?: { path?: unknown };
+    } | null;
+    return result?.thread?.path;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (!message.includes("only supports paginated threads")) throw error;

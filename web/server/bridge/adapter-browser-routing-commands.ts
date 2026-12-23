@@ -9,6 +9,7 @@ import type {
 import { emitStoredUserMessageTakodeEvent } from "./user-message-takode-event.js";
 import { normalizeThreadRoute } from "../thread-routing-metadata.js";
 import { buildAdapterUserMessageSourcePrefix } from "./adapter-browser-routing-source-prefix.js";
+import { maybeRequestAdapterRelaunchForUserMessage } from "./adapter-browser-routing-recovery.js";
 import { markLeaderUserRequest } from "./leader-user-request.js";
 
 type BrowserUserMessage = Extract<BrowserOutgoingMessage, { type: "user_message" }>;
@@ -118,7 +119,9 @@ export function appendLocalSlashCommandHistory(
   command: string,
   deps: AdapterBrowserRoutingDeps,
   /** `leaderRequest`: the command is the user's request to a leader (see asksLeader). */
-  origin: Pick<BrowserUserMessage, "client_msg_id" | "threadKey" | "questId"> & { leaderRequest?: boolean } = {},
+  origin: Pick<BrowserUserMessage, "client_msg_id" | "agentSource" | "threadKey" | "questId"> & {
+    leaderRequest?: boolean;
+  } = {},
 ): Extract<BrowserIncomingMessage, { type: "user_message" }> {
   const ts = Date.now();
   const wasGenerating = session.isGenerating;
@@ -129,6 +132,7 @@ export function appendLocalSlashCommandHistory(
     timestamp: ts,
     id: deps.nextUserMessageId(ts),
     ...(origin.client_msg_id ? { client_msg_id: origin.client_msg_id } : {}),
+    ...(origin.agentSource ? { agentSource: origin.agentSource } : {}),
     // Routed like a typed message: its thread, and an explicit ref to it.
     ...(route
       ? {
@@ -316,6 +320,35 @@ export function handleCodexStatusCommand(
     session.messageHistory.push(resultMessage);
     deps.broadcastToBrowsers(session, resultMessage);
     deps.setGenerating(session, false, "codex_status_command");
+  }
+  deps.persistSession(session);
+}
+
+/**
+ * Compact a Codex session's thread. As a message it would reach the model as
+ * plain text, since only Codex's own interface knows the command.
+ */
+export function handleCodexCompact(
+  session: AdapterBrowserRoutingSessionLike,
+  msg: BrowserUserMessage,
+  deps: AdapterBrowserRoutingDeps,
+): void {
+  // Match the composer's pending owner and retain where the command was sent.
+  appendLocalSlashCommandHistory(session, "/compact", deps, {
+    ...(msg.client_msg_id ? { client_msg_id: msg.client_msg_id } : {}),
+    ...(msg.agentSource ? { agentSource: msg.agentSource } : {}),
+    ...(msg.threadKey ? { threadKey: msg.threadKey } : {}),
+    ...(msg.questId ? { questId: msg.questId } : {}),
+  });
+  const request: BrowserOutgoingMessage = { type: "codex_compact" };
+  const adapter = session.codexAdapter;
+  // An adapter that is still starting keeps the request until it is ready.
+  const starting = session.state.backend_state === "initializing" || session.state.backend_state === "resuming";
+  if (!adapter || !(starting || adapter.isConnected?.()) || !adapter.sendBrowserMessage(request)) {
+    // Sent once the session's process is back.
+    const raw = JSON.stringify(request);
+    if (!session.pendingMessages.includes(raw)) session.pendingMessages.push(raw);
+    maybeRequestAdapterRelaunchForUserMessage(session, deps);
   }
   deps.persistSession(session);
 }

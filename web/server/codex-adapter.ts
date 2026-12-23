@@ -41,9 +41,7 @@ import {
   formatPendingRpcRequests,
   isCodexCollaborationModeUnsupportedError,
   isCodexServiceTierRejection,
-  isCodexTransportClosedError,
   isMissingCodexRolloutError,
-  isCompactSlashCommand,
   isRecoverableCodexTurnStartError,
   mapCodexApprovalPolicy,
   mapCodexSandboxPolicy,
@@ -269,21 +267,22 @@ export class CodexAdapter
     this.itemEventManager = new CodexItemEventManager((msg) => this.emit(msg), {
       model: this.options.model,
     });
-    this.imageGuard = new CodexImageCompactionGuard(
-      {
-        sessionId,
-        threadId: () => this.threadId,
-        currentTurnId: () => this.currentTurnId,
-        setCurrentTurnId: (turnId) => this.setCurrentTurnId(turnId),
-        call: (method, params) => this.transport.call(method, params, TURN_START_ACK_TIMEOUT_MS),
-        enqueue: (label, run) => this.enqueueOutgoingDispatch(label, run),
-        redispatch: (msg) => this.dispatchOutgoing(msg),
-        emitTurnResult: (turnId, status, errorMessage) => this.emitTurnResult({ turnId, status, errorMessage }),
-        markCompactionCause: () => this.itemEventManager.markNextCompactionCause("image_limit"),
-        saveCount: (state) => options.onContextImagesChange?.(state),
-      },
-      options.contextImages,
-    );
+    this.imageGuard = new CodexImageCompactionGuard({
+      sessionId,
+      threadId: () => this.threadId,
+      currentTurnId: () => this.currentTurnId,
+      setCurrentTurnId: (turnId) => this.setCurrentTurnId(turnId),
+      call: (method, params) => this.transport.call(method, params, TURN_START_ACK_TIMEOUT_MS),
+      enqueue: (label, run) => this.enqueueOutgoingDispatch(label, run),
+      redispatch: (msg) => this.dispatchOutgoing(msg),
+      model: options.model,
+      contextFile: options.contextFile,
+      emitTurnResult: (turnId, status, errorMessage) => this.emitTurnResult({ turnId, status, errorMessage }),
+      emitError: (message) => this.emit({ type: "error", message }),
+      markCompactionCause: (cause) => this.itemEventManager.markNextCompactionCause(cause),
+      closeOpenCompaction: () => this.itemEventManager.closeOpenCompactions(),
+      restartProcess: () => this.proc.kill("SIGTERM"),
+    });
     this.mcpManager = new CodexMcpManager(this.transport, (msg) => this.emit(msg), sessionId, {
       threadId: () => this.threadId,
       deliverOAuthCallback: options.deliverMcpOAuthCallback,
@@ -758,6 +757,7 @@ export class CodexAdapter
         msg.type === "user_message" ||
         msg.type === "codex_start_pending" ||
         msg.type === "codex_steer_pending" ||
+        msg.type === "codex_compact" ||
         msg.type === "permission_response" ||
         msg.type === "set_codex_service_tier" ||
         msg.type === "mcp_get_status" ||
@@ -786,6 +786,9 @@ export class CodexAdapter
         return true;
       case "codex_steer_pending":
         this.enqueueOutgoingDispatch("codex_steer_pending", () => this.handleOutgoingPendingBatchSteer(msg));
+        return true;
+      case "codex_compact":
+        this.imageGuard.requestCompaction();
         return true;
       case "permission_response":
         this.enqueueOutgoingDispatch("permission_response", () => this.handleOutgoingPermissionResponse(msg));
@@ -971,7 +974,8 @@ export class CodexAdapter
     }
 
     try {
-      await revertCodexThreadTurns(this.transport, this.threadId, numTurns);
+      const path = await revertCodexThreadTurns(this.transport, this.threadId, numTurns);
+      if (path) await this.imageGuard.attachContextFile(path);
     } catch (err) {
       if (activeTurnId) {
         this.suppressedTurnResultIds.delete(activeTurnId);
@@ -1063,7 +1067,7 @@ export class CodexAdapter
 
       this.connected = true;
       this.nativeSubagents.setRootProviderThreadId(this.threadId);
-      this.imageGuard.attachThread(this.threadId);
+      await this.imageGuard.attachContextFile(threadInstructionResult?.thread.path);
 
       const instructionSnapshot = await captureCodexInstructionSnapshot({
         threadId: this.threadId,
@@ -1160,30 +1164,6 @@ export class CodexAdapter
     }
 
     await this.runInitialMcpToolAvailabilityRefreshIfIdle("before_user_turn");
-
-    // VS Code selection metadata is ambient UI context, not explicit user
-    // content. A plain /compact must still reach Codex's compaction endpoint
-    // even when the composer attached selection metadata to the turn.
-    if (isCompactSlashCommand(msg.content) && !msg.images?.length) {
-      this.itemEventManager.markNextCompactionCause("manual");
-      try {
-        await this.transport.call("thread/compact/start", {
-          threadId: this.threadId,
-        });
-        return;
-      } catch (err) {
-        this.itemEventManager.clearNextCompactionCause("manual");
-        const requeued = handleCodexTurnStartDispatchFailure(this.turnStartFailedCb, msg, err);
-        if (requeued && isCodexTransportClosedError(err)) {
-          console.warn(
-            `[codex-adapter] thread/compact/start transport closed; message re-queued for session ${this.sessionId}`,
-          );
-          return;
-        }
-        this.emit({ type: "error", message: `Failed to start compaction: ${err}` });
-        return;
-      }
-    }
 
     const input: Array<{
       type: string;
@@ -1515,7 +1495,7 @@ export class CodexAdapter
       switch (method) {
         case "item/started":
           this.userMessageReceiptObserver.observe(params);
-          this.itemEventManager.handleItemStarted(params);
+          if (!this.imageGuard.hidesItem(params)) this.itemEventManager.handleItemStarted(params);
           break;
         case "codex/event/patch_apply_begin":
         case "codex/event/patch_apply_end":
@@ -1566,8 +1546,7 @@ export class CodexAdapter
           break;
         case "item/completed":
           this.userMessageReceiptObserver.observe(params);
-          this.itemEventManager.handleItemCompleted(params);
-          this.imageGuard.observeItemCompleted(params);
+          if (!this.imageGuard.hidesItem(params)) this.itemEventManager.handleItemCompleted(params);
           break;
         case "rawResponseItem/completed":
           this.itemEventManager.handleRawResponseItemCompleted(params);
@@ -1598,6 +1577,10 @@ export class CodexAdapter
           break;
         case "thread/tokenUsage/updated":
           this.handleTokenUsageUpdated(params);
+          this.imageGuard.observeStepEnd(params);
+          break;
+        case "error":
+          this.imageGuard.observeRetriedError(params);
           break;
         case "thread/goal/updated":
           this.handleGoalUpdated(params);
@@ -1763,7 +1746,7 @@ export class CodexAdapter
 
     // A turn interrupted to compact for images, and that compaction, end out of the bridge's sight;
     // the turn continuing the work reports under the interrupted turn's id.
-    const resultTurnId = turnId ? this.imageGuard.onTurnCompleted(turnId, turn?.status) : turnId;
+    const resultTurnId = turnId ? this.imageGuard.onTurnCompleted(turnId, turn?.status, turn?.error) : turnId;
     if (resultTurnId === "drop") return;
 
     if (turnId && this.suppressedTurnResultIds.delete(turnId)) {

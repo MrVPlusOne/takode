@@ -7,6 +7,7 @@ import {
   removeAuxiliaryWorktree,
 } from "../auxiliary-worktree-host.js";
 import { prepareWorktreeSessionArtifacts } from "../cli-launcher-worktree.js";
+import { leaveOutCodexImages, measureCodexContext } from "../codex-context-file.js";
 import { clearDisposableCodexFiles } from "../codex-home-cleanup.js";
 import { listDirectories, listFolderEntries } from "../directory-listing.js";
 import { deliverMcpOAuthCallback } from "../mcp-oauth-callback.js";
@@ -73,6 +74,9 @@ const operations = {
   // Archived Codex sessions' plugin copies, diagnostic logs and other files a relaunch makes again.
   clearDisposableCodexFiles: (sessions: Parameters<typeof clearDisposableCodexFiles>[0]) =>
     clearDisposableCodexFiles(sessions),
+  // How large a Codex session's requests are, and leaving old images out of them.
+  measureCodexContext: (...args: Parameters<typeof measureCodexContext>) => measureCodexContext(...args),
+  leaveOutCodexImages: (...args: Parameters<typeof leaveOutCodexImages>) => leaveOutCodexImages(...args),
   // Tracks (`takode track`): the checkout of a track's integration branch on its machine.
   prepareTrackCheckout: (input: Parameters<typeof prepareTrackCheckout>[0]) => prepareTrackCheckout(input),
   readTrackStatus: (input: Parameters<typeof readTrackStatus>[0]) => readTrackStatus(input),

@@ -560,61 +560,63 @@ function makeInitMsg(overrides: Record<string, unknown> = {}) {
   });
 }
 
-describe("Codex /compact passthrough", () => {
-  it("forwards /compact to adapter as a normal user message", async () => {
+describe("Codex /compact", () => {
+  // Codex app-server knows no slash commands in messages: sent as one, the model
+  // would read "/compact" as text. It must reach the adapter as a request.
+  it.each(["/compact", " /COMPACT ", "/Compact"])("asks the adapter to compact on %j", async (content) => {
     const browser = makeBrowserSocket("s1");
     const adapter = makeCodexAdapterMock();
     bridge.attachCodexAdapter("s1", adapter as any);
     emitCodexSessionReady(adapter, { cliSessionId: "thread-compact" });
     bridge.handleBrowserOpen(browser, "s1");
 
-    await bridge.handleBrowserMessage(
-      browser,
-      JSON.stringify({
-        type: "user_message",
-        content: "/compact",
-      }),
-    );
-    adapter.emitTurnStarted("turn-compact");
+    // The composer may attach the VS Code selection, which is ambient context and no part of the command.
+    const vscodeSelection = {
+      absolutePath: "/workspace/src/App.tsx",
+      relativePath: "src/App.tsx",
+      displayPath: "App.tsx",
+      startLine: 10,
+      endLine: 12,
+      lineCount: 3,
+    };
+    await bridge.handleBrowserMessage(browser, JSON.stringify({ type: "user_message", content, vscodeSelection }));
 
-    // Adapter should receive the message.
-    expect(adapter.sendBrowserMessage).toHaveBeenCalled();
-    const compactCalls = adapter.sendBrowserMessage.mock.calls as any[];
-    const compactMsg = compactCalls[0]?.[0] as any;
-    expect(compactMsg).toBeDefined();
-    expect(getCodexStartPendingInputs(compactMsg)[0]?.content).toBe("/compact");
-
-    // User message is recorded and generation begins.
+    expect(adapter.sendBrowserMessage.mock.calls).toEqual([[{ type: "codex_compact" }]]);
+    // The command shows in the conversation, and no model turn starts for it.
     const session = bridge.getSession("s1")!;
-    const userMsgs = session.messageHistory.filter((m: any) => m.type === "user_message");
-    expect(userMsgs).toHaveLength(1);
-    expect(session.isGenerating).toBe(true);
+    expect(session.messageHistory.filter((m: any) => m.type === "user_message")).toEqual([
+      expect.objectContaining({ content: "/compact" }),
+    ]);
+    expect(session.pendingCodexInputs).toEqual([]);
+    expect(session.isGenerating).toBe(false);
   });
 
-  it("forwards /compact with case/whitespace variations", async () => {
-    const variations = [" /COMPACT ", "/Compact", "  /compact  "];
-    for (const content of variations) {
-      const sid = `s-${content.trim()}`;
-      const browser = makeBrowserSocket(sid);
-      const adapter = makeCodexAdapterMock();
-      bridge.attachCodexAdapter(sid, adapter as any);
-      emitCodexSessionReady(adapter, { cliSessionId: `thread-${content.trim()}` });
-      bridge.handleBrowserOpen(browser, sid);
+  it("does the same for a /compact another session sends, and keeps who sent it", async () => {
+    const adapter = makeCodexAdapterMock();
+    bridge.attachCodexAdapter("s1", adapter as any);
+    emitCodexSessionReady(adapter, { cliSessionId: "thread-compact" });
 
-      await bridge.handleBrowserMessage(
-        browser,
-        JSON.stringify({
-          type: "user_message",
-          content,
-        }),
-      );
+    bridge.injectUserMessage("s1", "/compact", { sessionId: "leader-1", sessionLabel: "#1 Leader" });
+    await flushAsync();
 
-      expect(adapter.sendBrowserMessage).toHaveBeenCalled();
-      const compactVariationCalls = adapter.sendBrowserMessage.mock.calls as any[];
-      const compactVariationMsg = compactVariationCalls[0]?.[0] as any;
-      expect(compactVariationMsg).toBeDefined();
-      expect(getCodexStartPendingInputs(compactVariationMsg)[0]?.content).toBe(content);
-    }
+    expect(adapter.sendBrowserMessage.mock.calls).toEqual([[{ type: "codex_compact" }]]);
+    expect(bridge.getSession("s1")!.messageHistory.at(-1)).toMatchObject({
+      content: "/compact",
+      agentSource: { sessionId: "leader-1" },
+    });
+  });
+
+  it("keeps the request for a session whose process is not running until it is back", async () => {
+    const browser = makeBrowserSocket("s1");
+    bridge.getOrCreateSession("s1", "codex");
+    bridge.handleBrowserOpen(browser, "s1");
+    await bridge.handleBrowserMessage(browser, JSON.stringify({ type: "user_message", content: "/compact" }));
+
+    const adapter = makeCodexAdapterMock();
+    bridge.attachCodexAdapter("s1", adapter as any);
+    emitCodexSessionReady(adapter, { cliSessionId: "thread-compact" });
+    expect(adapter.sendBrowserMessage).toHaveBeenCalledWith({ type: "codex_compact" });
+    expect(bridge.getSession("s1")!.pendingMessages).toEqual([]);
   });
 
   it.each(["recycle", "compact"] as const)("recycles Codex leaders on /recycle in %s mode", async (mode) => {
@@ -760,9 +762,7 @@ describe("Codex /compact passthrough", () => {
 
     expect(launcher.prepareCodexLeaderRecycle).not.toHaveBeenCalled();
     expect(launcher.relaunch).not.toHaveBeenCalled();
-    expect(adapter.sendBrowserMessage).toHaveBeenCalled();
-    const adapterMsg = (adapter.sendBrowserMessage.mock.calls as any[])[0]?.[0] as any;
-    expect(getCodexStartPendingInputs(adapterMsg)[0]?.content).toContain("/compact");
+    expect(adapter.sendBrowserMessage.mock.calls).toEqual([[{ type: "codex_compact" }]]);
     expect(launcher.getSession("leader-compact-mode")?.codexLeaderCompactionMode).toBe(mode);
   });
 

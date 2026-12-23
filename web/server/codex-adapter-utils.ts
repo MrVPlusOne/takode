@@ -352,10 +352,6 @@ export function unwrapShellWrappedCommand(command: string): string {
   return trimmed;
 }
 
-export function isCompactSlashCommand(text: string): boolean {
-  return text.trim().toLowerCase() === "/compact";
-}
-
 function normalizeSlashPath(value: string): string {
   const trimmed = value.trim();
   if (!trimmed) return "/";

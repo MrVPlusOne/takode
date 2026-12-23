@@ -139,6 +139,13 @@ export class CodexItemEventManager {
     this.nextCompactionCause = null;
   }
 
+  /** Show compactions Codex ended without completing them as over. */
+  closeOpenCompactions(): void {
+    if (this.compactionCauseByItemId.size === 0) return;
+    this.compactionCauseByItemId.clear();
+    this.emit({ type: "status_change", status: null });
+  }
+
   private consumeNextCompactionCause(now = Date.now()): CompactionCauseAttribution {
     const pending = this.nextCompactionCause;
     this.nextCompactionCause = null;
