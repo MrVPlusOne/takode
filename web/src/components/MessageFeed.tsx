@@ -43,6 +43,7 @@ import {
   getTurnFeedBlockId,
   appendTimedMessagesFromEntries,
   isTimedChatMessage,
+  newestContentKey,
 } from "./message-feed-utils.js";
 import { isSubagentToolName } from "../types.js";
 import { isAllThreadsKey, isMainThreadKey, normalizeThreadKey } from "../utils/thread-projection.js";
@@ -290,6 +291,8 @@ export function MessageFeed({
   const lastSeenContentBottomRef = useRef<number | null>(null);
   const lastObservedContentBottomRef = useRef<number | null>(null);
   const suppressLatestPillOnRestoreRef = useRef(false);
+  /** The newest message the last time the end of the feed counted as seen (`newestContentKey`). */
+  const seenNewestContentRef = useRef<string | null>(null);
   const [showScrollButton, setShowScrollButton] = useIdempotentState(false);
   const [showLatestPill, setShowLatestPill] = useIdempotentState(false);
   const scrollActivity = useScrollActivity();
@@ -1025,6 +1028,12 @@ export function MessageFeed({
     ],
   );
 
+  const newestContentRef = useRef("");
+  newestContentRef.current = newestContentKey(messages);
+  const markContentSeen = useCallback((realContentBottom: number | null) => {
+    lastSeenContentBottomRef.current = realContentBottom;
+    seenNewestContentRef.current = newestContentRef.current;
+  }, []);
   const flushAutoFollow = useCallback(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -1064,14 +1073,21 @@ export function MessageFeed({
       setContainerScrollTop(nextTargetTop, "follow-latest");
     }
     isNearBottom.current = realContentBottom - nextTargetTop - container.clientHeight < 120;
-    lastSeenContentBottomRef.current = realContentBottom;
+    markContentSeen(realContentBottom);
     lastObservedContentBottomRef.current = lastSeenContentBottomRef.current;
     setShowScrollButton(false);
     setShowLatestPill(false);
     if (bottomAlignMessageId) {
       bottomAlignMessageIdRef.current = null;
     }
-  }, [getFeedBlockBottom, getRealContentBottom, sectionWindowStart, setContainerScrollTop, totalSections]);
+  }, [
+    getFeedBlockBottom,
+    getRealContentBottom,
+    markContentSeen,
+    sectionWindowStart,
+    setContainerScrollTop,
+    totalSections,
+  ]);
 
   const scheduleAutoFollowFlush = useCallback(() => {
     if (autoFollowRafRef.current != null) return;
@@ -1085,12 +1101,12 @@ export function MessageFeed({
     (realContentBottom: number | null) => {
       if (!didTrackContentRef.current) {
         didTrackContentRef.current = true;
-        lastSeenContentBottomRef.current = realContentBottom;
+        markContentSeen(realContentBottom);
         setShowLatestPill(false);
         return;
       }
       if (autoFollowEnabledRef.current) {
-        lastSeenContentBottomRef.current = realContentBottom;
+        markContentSeen(realContentBottom);
         setShowLatestPill(false);
         return;
       }
@@ -1100,7 +1116,7 @@ export function MessageFeed({
       }
       if (suppressLatestPillOnRestoreRef.current) {
         suppressLatestPillOnRestoreRef.current = false;
-        lastSeenContentBottomRef.current = realContentBottom;
+        markContentSeen(realContentBottom);
         lastObservedContentBottomRef.current = realContentBottom;
         setShowLatestPill(false);
         return;
@@ -1114,19 +1130,25 @@ export function MessageFeed({
         ? realContentBottom > container.scrollTop + container.clientHeight + 8
         : false;
       if (!hasContentBelowViewport) {
-        lastSeenContentBottomRef.current = realContentBottom;
+        markContentSeen(realContentBottom);
         setShowLatestPill(false);
         return;
       }
       const baseline = lastSeenContentBottomRef.current;
       if (baseline == null) {
-        lastSeenContentBottomRef.current = realContentBottom;
+        markContentSeen(realContentBottom);
+        setShowLatestPill(false);
+        return;
+      }
+      if (newestContentRef.current === seenNewestContentRef.current) {
+        // Messages already there grew: a report or an image above finished loading, or something unfolded.
+        markContentSeen(realContentBottom);
         setShowLatestPill(false);
         return;
       }
       setShowLatestPill(realContentBottom > baseline + 8);
     },
-    [hasNewerSections],
+    [hasNewerSections, markContentSeen],
   );
   useMessageFeedStatusContentBottomSync(
     threadStatusLayoutKey,
@@ -1170,7 +1192,7 @@ export function MessageFeed({
     }
     isNearBottom.current = nearBottom;
     if (autoFollowEnabledRef.current && nearBottom && !hasNewerSections) {
-      lastSeenContentBottomRef.current = realContentBottom;
+      markContentSeen(realContentBottom);
       lastObservedContentBottomRef.current = lastSeenContentBottomRef.current;
       setShowLatestPill(false);
       resetVisibleSectionsToLatest("auto");

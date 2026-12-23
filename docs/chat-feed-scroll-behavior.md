@@ -144,6 +144,11 @@ The feed may also show a passive "New content below" indicator when:
 - the feed has restored into an older section window that still has newer
   sections below
 
+Growth alone is not newer content. A report or an image that finishes loading, or
+something the user unfolds, makes the feed taller without anything new at its end,
+so the indicator also needs the newest message to have changed since the content
+bottom was last seen (`newestContentKey`).
+
 The latest indicator is only an affordance to jump back to the real bottom. It
 must not change the user’s current scroll position by itself.
 

@@ -137,3 +137,12 @@ export function collectTimedMessages(entries: FeedEntry[]): ChatMessage[] {
   appendTimedMessagesFromEntries(entries, messages);
   return messages;
 }
+
+/**
+ * Changes when the feed's newest message does: a message arrives, or the last one gets more text. A feed
+ * that grows while this stays the same has nothing new at its end.
+ */
+export function newestContentKey(messages: readonly ChatMessage[]): string {
+  const newest = messages.at(-1);
+  return newest ? `${newest.id}:${newest.content.length}:${newest.contentBlocks?.length ?? 0}` : "";
+}

@@ -1604,12 +1604,21 @@ describe("MessageFeed activity viewport stability", () => {
       view.rerender(<MessageFeed sessionId={sid} threadKey="main" />);
       await waitFor(() => expect(screen.queryByText("Waiting")).toBeNull());
 
-      geometry.growLastMessage(20);
       const contentRoot = document.querySelector<HTMLElement>("[data-feed-content-root]")!;
-      await act(async () => {
-        expect(resize.triggerElement(contentRoot)).toBeGreaterThan(0);
-      });
+      const grow = () =>
+        act(async () => {
+          geometry.growLastMessage(20);
+          expect(resize.triggerElement(contentRoot)).toBeGreaterThan(0);
+        });
+      // Messages already there growing (a report or an image that finished loading) is nothing new.
+      await grow();
+      expect(screen.queryByText("New content below")).toBeNull();
 
+      // The leader wrote more.
+      const longer = [...selected.messages.slice(0, -1), { ...last, content: `${last.content} And more.` }];
+      mockStoreValues.threadWindowMessages = new Map([[sid, new Map([["main", longer]])]]);
+      view.rerender(<MessageFeed sessionId={sid} threadKey="main" />);
+      await grow();
       await waitFor(() => expect(screen.getByText("New content below")).toBeTruthy());
       expect(geometry.scrollTop).toBe(400);
     } finally {
