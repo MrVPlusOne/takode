@@ -168,6 +168,33 @@ h2 { font: 400 clamp(30px, 4vw, 46px)/1.1 var(--serif); margin: 0 0 16px; letter
 .night-only, .night .day-only { display: none !important; }
 .night .night-only { display: block !important; }
 
+/* ---- an AI council, drawn as it goes (demo/council.js) ---- */
+.council-sec { padding: 44px 52px 42px; text-align: center; }
+.council-sec .sub { margin: 0 auto 28px; }
+.council { position: relative; display: flex; flex-direction: column; align-items: center; }
+.council .strokes path { stroke-width: 2; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; transition: stroke-dashoffset 1.1s cubic-bezier(0.5, 0, 0.3, 1); }
+.council .strokes path.on { stroke-dashoffset: 0; opacity: 0.55; }
+/* What each one read of the others, in the page's vermilion. */
+.council .strokes path.read { stroke: var(--accent); stroke-width: 1.5; }
+.council .slip { position: relative; padding: 11px 16px 13px; font-size: 15px; line-height: 1.45; text-wrap: balance; transform: translateY(8px); transition: opacity 0.6s, transform 0.6s; }
+.council .slip.on, .council .ask { opacity: 1; transform: none; }
+.council .slip b { font: 500 20px/1.3 var(--serif); color: var(--ink); margin: 0 8px 0 0; }
+.council .slip i { font: italic 14.5px var(--serif); color: var(--accent); }
+.council .row i { color: var(--muted); }
+.council .slip span { font: inherit; color: var(--ink-soft); white-space: normal; margin-top: 3px; }
+.council .ask, .council .one { width: min(600px, 100%); }
+.council .ask i, .council .one i, .council .said i { display: block; }
+.council .said i { color: var(--accent); }
+.council .one { border-color: var(--accent); padding-bottom: 14px; }
+.row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 26px; width: 100%; }
+/* Its background keeps the strokes from running through the words. */
+.step { position: relative; z-index: 1; margin: 26px 0; padding: 1px 14px; font: italic 17px var(--serif); color: var(--ink-soft); background: color-mix(in srgb, var(--paper) 88%, transparent); border-radius: 999px; opacity: 0; transition: opacity 0.6s; }
+.step.cross { margin: 66px 0 20px; }
+.step.on { opacity: 1; }
+.council .slip .checked { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 9px; font: italic 14.5px var(--serif); color: var(--muted); opacity: 0; transition: opacity 0.6s; }
+.council .slip .checked.on { opacity: 1; }
+.checked img { width: 26px; height: 26px; border-radius: 50%; }
+
 .lq-sec { padding: 54px 52px; text-align: center; }
 .lq-sec .sub { margin: 0 auto 32px; }
 #lq { text-align: left; --lq-surface: var(--card); --lq-line: var(--line); --lq-blue: #2f6f9f; --lq-green: #2f8a57; --lq-red: var(--accent); }
@@ -228,6 +255,15 @@ h2 { font: 400 clamp(30px, 4vw, 46px)/1.1 var(--serif); margin: 0 0 16px; letter
   .caption { font-size: 16px; margin: 10px 8px 14px; }
   .stamp { right: 14px; bottom: -90px; }
   .why, .lq-sec, .machines, .start { padding: 38px 20px 34px; }
+  .council-sec { padding: 38px 14px 34px; }
+  .council-sec h2 br { display: none; }
+  .row { gap: 8px; }
+  .council .slip { padding: 9px 11px 11px; font-size: 14px; }
+  .council .row .slip { padding: 8px 8px 10px; font-size: 13px; }
+  .council .row .slip b { margin: 0; }
+  .council .row .slip i { display: block; font-size: 13px; }
+  .step { margin: 22px 0; font-size: 16px; }
+  .step.cross { margin: 62px 0 18px; }
   .grid6 { grid-template-columns: 1fr; gap: 26px; }
   .team { grid-template-columns: 1fr; padding: 32px 20px 30px; gap: 24px; }
   .team-art { height: 560px; }

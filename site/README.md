@@ -11,6 +11,7 @@ A static page that introduces Takode: a demo of a leader at work that doubles as
   ```
 
 - `demo/landing-queue.*`: the landing-queue animation.
+- `demo/council.js`: an AI council drawn as it goes, from one question to one answer. Its words are in `index.html`, so the section reads the same without the script's timing.
 - `demo/scenes/`: the scenery behind the page, built from `web/src/site-scenes` with the themes' pictures and not checked in. Build it from `web/`:
 
   ```bash

@@ -87,6 +87,30 @@
   </div>
 </section>
 
+<section class="council-sec sheet">
+  <p class="kicker">AI council</p>
+  <h2>On a hard question, <br>rival models help each other</h2>
+  <p class="sub">Each catches what the others miss, and you get one answer.</p>
+  <div class="council" id="council">
+    <svg class="strokes" aria-hidden="true"></svg>
+    <div class="slip ask"><i>You ask</i><code>/ai-council</code> How should our app sync between devices?</div>
+    <p class="step" data-at="1">Each answers on its own</p>
+    <div class="row" data-at="1">
+      <div class="slip"><b>Claude</b><i>Anthropic</i><span>Through a file in the user's cloud drive.</span></div>
+      <div class="slip"><b>GPT</b><i>OpenAI</i><span>Straight from device to device.</span></div>
+      <div class="slip"><b>Gemini</b><i>Google</i><span>Through a small server of ours.</span></div>
+    </div>
+    <p class="step cross" data-at="2">They read and critique each other</p>
+    <div class="row said" data-at="2">
+      <div class="slip"><i>To GPT</i><span>Fails while one device sleeps.</span></div>
+      <div class="slip"><i>To Gemini</i><span>We'd hold everyone's data.</span></div>
+      <div class="slip"><i>To Claude</i><span>Breaks when two devices write at once.</span></div>
+    </div>
+    <p class="step" data-at="3">One merges the answers</p>
+    <div class="slip one" data-at="3"><i>One answer</i>Through the user's cloud drive, with a file for each device. Nothing to host, and none of the three problems.<span class="checked" data-at="4"><img src="./assets/img/tako1-04.v2.320.webp" alt="">Checked by your leader</span></div>
+  </div>
+</section>
+
 <section class="lq-sec sheet">
   <p class="kicker">Landing queue</p>
   <h2>Many agents on one branch, without the pile&#8209;ups</h2>
@@ -169,6 +193,7 @@
 
 <script src="./demo/scenes/scenes.js"></script>
 <script src="./demo/landing-queue.js"></script>
+<script src="./demo/council.js"></script>
 <script src="./demo/takode-demo.js"></script>
 <script src="site.js"></script>
 </body>

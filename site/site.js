@@ -179,6 +179,7 @@ for (const chip of document.getElementById("beats").children)
   chip.addEventListener("click", () => stamp.classList.remove("on"));
 
 TakodeLandingQueue.mount(document.getElementById("lq"));
+TakodeCouncil.mount(document.getElementById("council"));
 
 document.getElementById("copy").onclick = (e) => {
   navigator.clipboard.writeText(document.querySelector(".code pre").textContent);
