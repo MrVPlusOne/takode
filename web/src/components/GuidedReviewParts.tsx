@@ -29,6 +29,7 @@ import { FileStatusBadge, renamedFromLabel } from "./FileStatusBadge.js";
 import { reviewCodeAttributes } from "./GuidedReviewLineComments.js";
 import { MarkdownContent } from "./MarkdownContent.js";
 import { VoiceAnswerField } from "./NeedsInputAnswerField.js";
+import { screenScale, scrollParent } from "../utils/scroll-parent.js";
 import { useLiveReviewSnippet } from "../utils/guided-review-live-context.js";
 
 /** The pieces a guided review is drawn from, shared by the feed card and the viewer's layouts. */
@@ -760,20 +761,4 @@ function lineSelector(line: HTMLElement): string {
   return `.diff-line${oldLine ? `[data-old-line="${oldLine}"]` : ":not([data-old-line])"}${
     newLine ? `[data-new-line="${newLine}"]` : ":not([data-new-line])"
   }`;
-}
-
-/**
- * How much larger an element shows on screen than its own CSS pixels, which its scroll offset is
- * in: the app's zoom setting scales the whole page.
- */
-function screenScale(element: HTMLElement): number {
-  return element.offsetHeight ? element.getBoundingClientRect().height / element.offsetHeight : 1;
-}
-
-/** The nearest ancestor that scrolls vertically, or null for the window. */
-function scrollParent(element: HTMLElement): HTMLElement | null {
-  for (let node = element.parentElement; node; node = node.parentElement) {
-    if (/(auto|scroll)/.test(getComputedStyle(node).overflowY)) return node;
-  }
-  return null;
 }

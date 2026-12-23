@@ -281,10 +281,9 @@ html, body {
   border-radius: 8px;
 }
 
-/* A Threads row the user dealt with, folding away as they leave it (ROW_LEAVE_MS). */
+/* A Threads row the user dealt with, folding away once they have left it (ROW_LEAVE_MS). */
 @keyframes threadRowLeave {
   from {
-    opacity: 0.55;
     /* Just over a row's height: more, and the list stands still at first, then snaps up. */
     max-height: 3.75rem;
   }
@@ -298,6 +297,27 @@ html, body {
   overflow: hidden;
   pointer-events: none;
   animation: threadRowLeave 280ms ease-in forwards;
+}
+/* The same row right after, opening where it belongs now. */
+@keyframes threadRowLand {
+  from {
+    opacity: 0;
+    max-height: 0;
+    padding-block: 0;
+  }
+  to {
+    max-height: 3.75rem;
+  }
+}
+.thread-row-landing {
+  overflow: hidden;
+  animation: threadRowLand 200ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .thread-row-leaving,
+  .thread-row-landing {
+    animation: none;
+  }
 }
 
 @keyframes fadeIn {

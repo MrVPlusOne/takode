@@ -14,6 +14,7 @@ import {
   useSlideClicks,
   type DeckComments,
 } from "./SlideControls.js";
+import { scrollParent } from "../../utils/scroll-parent.js";
 
 /** How a slide is laid out: on a 16:9 stage scaled to fit, or as a page at reading size. */
 export type SlideLayout = "stage" | "page";
@@ -227,14 +228,6 @@ export function useElementWidth<T extends HTMLElement>(): [(node: T | null) => v
     return () => observer.disconnect();
   }, [node]);
   return [setNode, width];
-}
-
-/** The nearest ancestor that scrolls vertically, or null for the window. */
-function scrollParent(element: HTMLElement): HTMLElement | null {
-  for (let node = element.parentElement; node; node = node.parentElement) {
-    if (/(auto|scroll)/.test(getComputedStyle(node).overflowY)) return node;
-  }
-  return null;
 }
 
 /**

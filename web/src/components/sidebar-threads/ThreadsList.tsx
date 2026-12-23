@@ -32,6 +32,7 @@ import { resolveSessionNavigation } from "../../utils/session-navigation-resolve
 import { handleOpenInSideClick, openInSideOnScreen } from "../../utils/side-column.js";
 import { ALL_THREADS_KEY, MAIN_THREAD_KEY, normalizeThreadKey } from "../../utils/thread-projection.js";
 import { yourTurnMenuItems } from "../../utils/your-turn.js";
+import { useOpenRowKeptInView } from "./keep-open-row.js";
 import { countMeanings, RING_MEANING, rowMeaningItems } from "./RowMeanings.js";
 import { StepKindIcon, stepKindOf, type StepKind } from "./StepKind.js";
 import { laterChoices } from "../AttentionAssistantParts.js";
@@ -232,18 +233,20 @@ export function ThreadsList({
   const reopened = inSight && !wasInSight.current;
   wasInSight.current = inSight;
   const previous = reopened ? null : lastShown.current;
-  const used = useHeldThreadEntries(
-    entries,
-    card || (holds && (pointerInside || !!menu || (!home && !desktop && panelOpen))),
-    assistantOrder ? previous : null,
-  );
+  const inUse = card || (holds && (pointerInside || !!menu || (!home && !desktop && panelOpen)));
+  const used = useHeldThreadEntries(entries, inUse, assistantOrder ? previous : null);
   // The open thread's row stays put until the user leaves it.
   const openKey = holds && currentSessionId && routeThread ? threadRowKey(currentSessionId, routeThread) : null;
   const held = useLeavingRows(
-    useOpenRowHeld(used, openKey, previous, reopened),
-    holds && !reopened && !prefersReducedMotion() ? ROW_LEAVE_MS : 0,
+    useOpenRowHeld(used, openKey, inUse, previous),
+    !holds || !inSight || reopened ? 0 : prefersReducedMotion() ? 1 : ROW_LEAVE_MS,
   );
   lastShown.current = held;
+  const listRef = useRef<HTMLDivElement | null>(null);
+  useOpenRowKeptInView(
+    listRef,
+    held.some((entry) => entry.moved === "leaving"),
+  );
   const [allIdle, setAllIdle] = useState(false);
   const idle = held.filter((entry) => !isActiveEntry(entry));
   const quietShown = home ? HOME_QUIET_SHOWN : IDLE_SHOWN;
@@ -259,7 +262,7 @@ export function ThreadsList({
         : held.filter((entry) => isActiveEntry(entry) || idle.indexOf(entry) < quietShown);
   // Done: nothing left in the sections the user goes through, and everything that could be is loaded.
   const caughtUp =
-    !recent && loaded && !shown.some((entry) => !entry.moved && entry.item && sectionOf(entry) !== "else");
+    !recent && loaded && !shown.some((entry) => !isDealtWith(entry) && entry.item && sectionOf(entry) !== "else");
   const laterCount = shown.filter((entry) => entry.lane === "later").length;
 
   const leave = (go: () => void) => {
@@ -312,7 +315,7 @@ export function ThreadsList({
       ...(section ? { section } : {}),
       ...(reason ? { reason } : {}),
       ...(kind ? { kind } : {}),
-      ...(entry.moved ? { moved: true } : {}),
+      ...(isDealtWith(entry) ? { dealtWith: true } : {}),
       ...(home ? {} : { ring: ringGroupOf(row), picture: sessionPortraitMeaning(row.leader.leader) }),
       counts: row.counts,
     });
@@ -337,7 +340,7 @@ export function ThreadsList({
         {...(working ? {} : ask)}
         {...(entry.place ? { reason: reasonOf(entry) } : {})}
         {...(moved ? { moved } : {})}
-        {...(entry.place?.ref && lane && listSectionOf(lane) !== "else" && !moved
+        {...(entry.place?.ref && lane && listSectionOf(lane) !== "else" && !isDealtWith(entry)
           ? {
               onLater: (x: number, y: number) => setMenu({ entry, x, y, later: true }),
               laterShown: !!entry.place.lookedAt,
@@ -397,6 +400,7 @@ export function ThreadsList({
         />
       )}
       <div
+        ref={listRef}
         className={home ? HOME_LIST_CLASS : "space-y-0.5"}
         data-testid="threads-mode-threads"
         data-ui-list={
@@ -429,6 +433,8 @@ export function ThreadsList({
                   {!only?.section && section && section !== (index > 0 ? sectionOf(shown[index - 1]!) : null) && (
                     <LaneLabel
                       section={section}
+                      // Its last rows fold away: its name goes with them.
+                      leaving={shown.every((other) => sectionOf(other) !== section || other.moved === "leaving")}
                       {...(home ? { look: "home" as const } : {})}
                       {...(headerOnLane && index === 0 ? { end: home!.headerEnd } : {})}
                     />
@@ -506,6 +512,15 @@ function inWaitingRun(entry: ThreadListEntry<ThreadRow>): boolean {
  */
 function isActiveEntry(entry: ThreadListEntry<ThreadRow>): boolean {
   return !!entry.item || !!entry.moved || entry.row.group !== "idle";
+}
+
+/**
+ * Whether a row held where it was (`moved`) is there with nothing left for the user: read, answered or put
+ * off. One that only belongs further down, or got something new meanwhile, is not (Jiayi, Dec 23: such a
+ * row stood dimmed under Your turn with an unread result in it).
+ */
+function isDealtWith({ row, moved }: Pick<ThreadListEntry<ThreadRow>, "row" | "moved">): boolean {
+  return !!moved && row.counts.unread + row.counts.permission === 0;
 }
 
 /**
@@ -744,12 +759,22 @@ function sessionNodeOf({ sessionId, name }: { sessionId: string; name: string })
  * A section's name over its first thread, small and quiet, with a hairline to the row's end, or to
  * what the line holds at its end (a Home's switch and actions on its first line).
  */
-export function LaneLabel({ section, look = "panel", end }: { section: ListSection; look?: RowLook; end?: ReactNode }) {
+export function LaneLabel({
+  section,
+  look = "panel",
+  end,
+  leaving = false,
+}: {
+  section: ListSection;
+  look?: RowLook;
+  end?: ReactNode;
+  leaving?: boolean;
+}) {
   return (
     <div
       className={`flex items-center gap-2 px-2 font-medium text-cc-muted/80 ${
         look === "home" ? "pt-2 text-[11px]" : "pt-1.5 text-[10px]"
-      }`}
+      } ${leaving && !end ? "thread-row-leaving" : ""}`}
       data-testid="threads-mode-lane"
       data-section={section}
     >
@@ -826,9 +851,9 @@ export function ThreadRowButton({
   onLater?: (x: number, y: number) => void;
   laterShown?: boolean;
   /**
-   * What waited here was dealt with, and the row stays where it was until its going moves no open row: a
-   * check in the icon's place, dimmed, no Later (Jiayi, Dec 22: a row still looking unread after it was
-   * read confused). `leaving`: it is fading out.
+   * The row belongs further down now and stays where it was while it is open or the list is in use. With
+   * what waited here dealt with, it has a check in the icon's place, dimmed, no Later (Jiayi, Dec 22: a row
+   * still looking unread after it was read confused). `leaving`: it is folding away.
    */
   moved?: "held" | "leaving";
   /** In Recently viewed, when the user was last there. */
@@ -844,11 +869,17 @@ export function ThreadRowButton({
 }) {
   const fyi = lane === "fyi" && row.group === "new-results";
   const quiet = (row.group === "idle" && !waiting) || fyi;
-  // Put off, or something unread stayed: it moved without being done, so no check.
-  const done = !!moved && reason?.symbol !== "clock" && row.counts.unread + row.counts.permission === 0;
+  // Something unread is left there, or came since: it only belongs further down, and looks as unread as it is.
+  const dealtWith = isDealtWith({ row, moved });
+  // Put off: dealt with, but not done, so no check.
+  const done = dealtWith && reason?.symbol !== "clock";
   // With nothing to do now, its words are as quiet as the other rows' news.
-  const asks = !!step && !!lane && listSectionOf(lane) !== "else" && !moved;
+  const asks = !!step && !!lane && listSectionOf(lane) !== "else" && !dealtWith;
   const home = look === "home";
+  // Folded away above, it opens where it belongs now, so the rows under it don't jump.
+  const landing = useRef(false);
+  if (moved || onLater) landing.current = moved === "leaving";
+  const motion = moved === "leaving" ? "thread-row-leaving" : landing.current ? "thread-row-landing" : "";
   const longPress = useLongPress(onOpenMenu);
   // Only what waits for the user is counted; work going on shows in the ring (Jiayi, Nov 23).
   // Its number explains itself on hover, except where it is a button: then the button says both.
@@ -892,7 +923,7 @@ export function ThreadRowButton({
       style={longPress.pressStyle}
       className={`group/row w-full rounded-lg px-2 text-left transition-[background-color,opacity] duration-200 cursor-pointer ${home ? "py-2" : "py-1.5"} ${
         current ? "bg-cc-active" : "hover:bg-cc-hover"
-      } ${moved === "leaving" ? "thread-row-leaving" : moved ? "opacity-55" : ""}`}
+      } ${dealtWith ? "opacity-55" : ""} ${motion}`}
       aria-current={current ? "page" : undefined}
       data-moved={moved}
       data-testid="threads-mode-row"
@@ -1019,8 +1050,8 @@ function prefersReducedMotion(): boolean {
   return !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 }
 
-/** What the user dealt with here is done; the row stays while they go down the list (`useOpenRowHeld`). */
-export const DONE_MEANING = "Dealt with. It stays here while you go down the list, then moves to Other.";
+/** What the user dealt with here is done; the row stays while it is open or the list is in use (`useOpenRowHeld`). */
+export const DONE_MEANING = "Dealt with. It moves to Other when you open something else.";
 
 function DoneMark() {
   return (

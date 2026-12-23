@@ -41,7 +41,8 @@ export interface ThreadListEntry<Row> {
   thread?: WaitingThread;
   /**
    * The row is held where it was while it belongs further down: the user read, answered or put off
-   * what waited there. `leaving` once it is no longer held: it fades out here before it shows below.
+   * what waited there, or only something less pressing waits now. `leaving` once it is no longer held:
+   * it folds away here before it shows below.
    */
   moved?: "held" | "leaving";
   /** In Recently viewed, when the user last viewed it. */
@@ -52,12 +53,8 @@ const sectionRank = (lane: ListLane | undefined) => LIST_SECTIONS.indexOf(lane ?
 
 const listLaneOf = (place: AssistantPlace): ListLane => (place.flow ? "flow" : place.lane);
 
-/**
- * Whether a row held in `held` was dealt with: it is further down now, and not only out of Keep going's
- * half hour, or an unread result the assistant has judged FYI since.
- */
+/** Whether a row held in `held` belongs further down now, and is not only out of Keep going's half hour. */
 function leftFor(live: ListLane | undefined, held: ListLane | undefined): boolean {
-  if (live === "fyi" && held && listSectionOf(held) === "read") return false;
   return held === "flow" ? sectionRank(live) === sectionRank(undefined) : sectionRank(live) > sectionRank(held);
 }
 
@@ -147,7 +144,7 @@ export function useHeldThreadEntries<Row extends { key: string }>(
   return holdThreadEntries(entries, held.current);
 }
 
-/** The open thread's row and the rows the list showed above it when it was opened, each in the lane it had. */
+/** The open thread's row and the rows still waiting that the list showed above it, each in the lane it had. */
 interface OpenRowPin {
   key: string;
   lane: ListLane | undefined;
@@ -155,25 +152,24 @@ interface OpenRowPin {
 }
 
 /**
- * `entries` with the row of the thread the user has open (`openKey`) where the list showed it (`shown`)
- * when they opened it, until they leave it: opening it, reading its results or putting it off never
- * moves the row they pressed. The rows above it keep it there, so they stay above it in their order,
- * the ones already dealt with included: going down the list, those wait, dimmed, until the user opens
- * something above them or outside the list. Letting the thread read before go on the next press pulled
- * the list up under the row just pressed and put its neighbour in front of it (Jiayi, Dec 22).
+ * `entries` with the row of the thread the user has open (`openKey`) between the neighbours the list
+ * showed it with (`shown`) when they opened it, until they leave it: opening it, reading its results or
+ * putting it off never moves it past another row. The rows above it keep it there, so they stay above it
+ * in their order (Jiayi, Dec 22: held by its rank instead, the pressed row fell behind the next one).
  *
- * What can still move it down is news in a section above its own (a question in Your turn while a row
- * of To read is open); news in its own section comes right after it. A row nothing waited in goes up
+ * A row above it that belongs further down now, such as the thread read just before, goes there at once
+ * (Jiayi, Dec 23: rows dealt with stayed, dimmed, long after they had left those threads). Only while the
+ * list is in use (`inUse`) does it stay, so nothing moves under the mouse.
+ *
+ * What can still move the open row down is news in a section above its own (a question in Your turn while
+ * a row of To read is open); news in its own section comes right after it. A row nothing waited in goes up
  * when something new waits there.
- *
- * `reopened`: the list was out of sight (a phone's closed panel) until now, so the rows dealt with
- * above the open one are gone from it.
  */
 export function useOpenRowHeld<Row extends { key: string }>(
   entries: ThreadListEntry<Row>[],
   openKey: string | null,
+  inUse: boolean,
   shown: ThreadListEntry<Row>[] | null,
-  reopened = false,
 ): ThreadListEntry<Row>[] {
   const pinned = useRef<OpenRowPin | null>(null);
   const live = new Map(entries.map((entry) => [entry.row.key, entry]));
@@ -186,10 +182,9 @@ export function useOpenRowHeld<Row extends { key: string }>(
   if (!pinned.current.lane && sectionRank(open.lane) < sectionRank(undefined)) {
     pinned.current = pinRow(entries, open.row.key)!;
   }
-  if (reopened) {
-    pinned.current.above = pinned.current.above.filter(
-      ({ key, lane }) => live.has(key) && sectionRank(live.get(key)!.lane) <= sectionRank(lane),
-    );
+  // For good: what arrives there later is news, which comes after the open row.
+  if (!inUse) {
+    pinned.current.above = pinned.current.above.filter(({ key, lane }) => !leftFor(live.get(key)?.lane, lane));
   }
   const pin = pinned.current;
   const held = [...pin.above, pin].flatMap(({ key, lane }) => {
@@ -227,11 +222,11 @@ function liveLane<Row>(entry: ThreadListEntry<Row>): ThreadListEntry<Row> {
   return { ...rest, ...(entry.place ? { lane: listLaneOf(entry.place) } : {}) };
 }
 
-/** How long a held row takes to fade once the user leaves it. */
+/** How long a held row takes to fold away once nothing holds it. */
 export const ROW_LEAVE_MS = 280;
 
 /**
- * `entries` with the rows that were held in a section they had left (`moved`) fading out there for
+ * `entries` with the rows that were held in a section they had left (`moved`) folding away there for
  * `leaveMs` once nothing holds them, before they show where they belong. A row jumping away at the
  * moment the user left it gave no hint of what became of it.
  */
@@ -240,7 +235,7 @@ export function useLeavingRows<Row extends { key: string }>(
   leaveMs: number,
 ): ThreadListEntry<Row>[] {
   const before = useRef<ThreadListEntry<Row>[]>([]);
-  /** `above`: the rows shown above it as it began to fade, nearest first. */
+  /** `above`: the rows shown above it as it began to fold away, nearest first. */
   const leaving = useRef(new Map<string, { lane: ListLane; above: string[]; until: number }>());
   const [, redraw] = useState(0);
   const now = Date.now();
@@ -256,7 +251,7 @@ export function useLeavingRows<Row extends { key: string }>(
   let result = entries;
   for (const [key, { lane, above, until }] of leaving.current) {
     const entry = result.find((candidate) => candidate.row.key === key);
-    // Gone, held again, or its fade is over: back to where it belongs.
+    // Gone, held again, or folded away: back to where it belongs.
     if (!entry || entry.moved || until <= now) {
       leaving.current.delete(key);
       continue;

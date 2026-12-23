@@ -667,7 +667,7 @@ describe("SidebarThreadsMode in the assistant order", () => {
       .find((label) => label.textContent === "Other")!;
     // Dealt with, it says so where it stands: a check, dimmed, nothing to put off.
     expect(rows[1]!.dataset.moved).toBe("held");
-    expect(within(rows[1]!).getByTestId("threads-mode-done").title).toMatch(/then moves to Other/);
+    expect(within(rows[1]!).getByTestId("threads-mode-done").title).toMatch(/moves to Other/);
     expect(within(rows[1]!).queryByTestId("threads-mode-later")).toBeNull();
     // Other (where the line was) comes after both rows, not between them.
     expect(rows[1]!.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -720,12 +720,8 @@ describe("a thread the user reads that leaves them an optional step", () => {
           window.location.hash = hash;
           window.dispatchEvent(new HashChangeEvent("hashchange"));
         });
-      // Opening a row below it leaves it there: going would pull that row up as it is pressed.
+      // Left for another thread: it folds away where it stood, then stands under Other, its step now a reply.
       go("#/session/takode?thread=q-1");
-      act(() => vi.advanceTimersByTime(400));
-      expect(row().dataset.moved).toBe("held");
-      // Leaving the list: it fades out where it stood, then stands under Other, its step now a reply.
-      go("#/session/takode");
       expect(row().dataset.moved).toBe("leaving");
       act(() => vi.advanceTimersByTime(400));
       expect(row().dataset.moved).toBeUndefined();
@@ -747,10 +743,45 @@ describe("a thread the user reads that leaves them an optional step", () => {
 });
 
 describe("reading one To read thread after another", () => {
+  // The user's screenshot (Dec 23): rows stood dimmed under Your turn with a new unread result in them.
+  it("never dims a row held where it was while something new is unread in it", () => {
+    const at = Date.now();
+    const unread = { kind: "unread", key: "u-4", sessionId: "takode", threadKey: "q-4", label: "", timestamp: at - 9 };
+    const show = (lane: AssistantPlace["lane"]) => {
+      const items = [unread as unknown as NextAttentionItem];
+      queue.items = items;
+      queue.assistant = {
+        queue: items,
+        places: new Map(items.map((i) => [attentionPlaceKey(i), { lane, since: at }])),
+      };
+    };
+    const view = () => (
+      <SidebarThreadsMode
+        data={{ leaders: LEADERS, others: [] }}
+        currentSessionId="takode"
+        onOpened={() => {}}
+        otherSessions={() => null}
+      />
+    );
+    const row = () => screen.getAllByTestId("threads-mode-row").find((item) => item.dataset.threadKey === "q-4")!;
+    window.location.hash = "#/session/takode?thread=q-4";
+    show("step");
+    const { rerender } = render(view());
+    show("fyi");
+    rerender(view());
+    expect(row().dataset.moved).toBe("held");
+    expect(row().className).not.toContain("opacity-55");
+    expect(within(row()).queryByTestId("threads-mode-done")).toBeNull();
+    expect(screen.queryByTestId("threads-caught-up")).toBeNull();
+    window.location.hash = "";
+  });
+
   // The user (Dec 22): "every time I click a To read thread, its row moves down by one". The mouse
-  // pressed the row and went to the conversation: with nothing holding the list any more, the row read
-  // before began to leave from above it.
-  it("never changes the order as rows are pressed, read and the mouse leaves the list", () => {
+  // pressed the row and went to the conversation: the row read before began to leave from above it, and the
+  // next one came in front. Then (Dec 23) the rows read before stayed until the user left the list: "why not
+  // put them in their new place the moment I leave?" So the row read before goes, once the mouse is off the
+  // list, and nothing else changes.
+  it("lets only the row read before go, once the mouse has left the list", () => {
     const at = Date.now();
     const result = (threadKey: string, age: number) => ({
       kind: "unread",
@@ -796,19 +827,22 @@ describe("reading one To read thread after another", () => {
       const { rerender } = render(view());
       const before = order();
       expect(before.slice(0, 3)).toEqual(threads);
+      const waiting = () => order().slice(0, 3);
       for (const [index, thread] of threads.entries()) {
+        const shown = waiting();
         mouse("pointerover");
         press(thread);
-        expect(order()).toEqual(before);
+        expect(waiting()).toEqual(shown);
+        // Off the list, the row read before folds away, then is gone from above the open one.
         mouse("pointerout");
-        expect(order()).toEqual(before);
+        expect(waiting()).toEqual(shown);
         act(() => vi.advanceTimersByTime(400));
-        expect(order()).toEqual(before);
+        expect(order().slice(0, 3 - index)).toEqual(threads.slice(index));
         setUnread(threads.slice(index + 1));
         rerender(view());
-        expect(order()).toEqual(before);
+        expect(order().slice(0, 3 - index)).toEqual(threads.slice(index));
+        expect(screen.getAllByTestId("threads-mode-done")).toHaveLength(1);
       }
-      expect(screen.getAllByTestId("threads-mode-done")).toHaveLength(3);
     } finally {
       vi.useRealTimers();
       window.location.hash = "";

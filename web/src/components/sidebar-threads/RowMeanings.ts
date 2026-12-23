@@ -52,17 +52,17 @@ export function rowMeaningItems(shown: {
   /** What the row's picture says, when it isn't a leader's own portrait. */
   picture?: string | null;
   /** Dealt with, and still where it was only until the user leaves it. */
-  moved?: boolean;
+  dealtWith?: boolean;
   counts: ThreadCounts;
 }): ContextMenuItem[] {
-  const { section, reason, kind, ring, picture, moved, counts } = shown;
+  const { section, reason, kind, ring, picture, dealtWith, counts } = shown;
   const meanings = countMeanings(counts);
   const notes = [
     section === "flow"
       ? `${FLOW_TITLE}: ${FLOW_MEANING}`
       : section && `${ORDER_SECTION_TITLE[section]}: ${ORDER_SECTION_MEANING[section]}`,
     reason && `${reason.text}: ${reason.meaning}`,
-    moved && "Dimmed: dealt with. It stays here while you go down the list, then moves to Other",
+    dealtWith && "Dimmed: dealt with. It moves to Other when you open something else",
     kind && stepKindText(kind),
     picture,
     ring && RING_MEANING[ring],

@@ -37,6 +37,7 @@ import { CodeBlock } from "./MarkdownCodeBlock.js";
 import { CardMoreMenu, useCardExport } from "./CardMoreMenu.js";
 import { libraryMenuItems, useArtifactMarker } from "./artifact-card-menu.js";
 import { exportVisualImage } from "../utils/artifact-export.js";
+import { scrollParent } from "../utils/scroll-parent.js";
 
 const MAX_INLINE_HEIGHT = 2400;
 /** How far ahead of the viewport a live frame loads. */
@@ -676,14 +677,6 @@ function useNearViewport(ref: React.RefObject<HTMLElement | null>, marginPx: num
     return () => observer.disconnect();
   }, [ref, marginPx]);
   return near;
-}
-
-/** The nearest ancestor that scrolls vertically, or null for the window. */
-function scrollParent(element: HTMLElement): HTMLElement | null {
-  for (let node = element.parentElement; node; node = node.parentElement) {
-    if (/(auto|scroll)/.test(getComputedStyle(node).overflowY)) return node;
-  }
-  return null;
 }
 
 function useWidth(ref: React.RefObject<HTMLElement | null>): number {
