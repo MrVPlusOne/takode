@@ -1,7 +1,7 @@
 import { usesSdkAdapter } from "../backend-type.js";
 import { serverWorkAdmission } from "../server-work-admission.js";
 import { normalizeAdapterUserMessage, prepareAnnotatedUserMessage } from "./user-message-delivery.js";
-import { compactBeforeTurnIfImageHeavy } from "./claude-image-compaction.js";
+import { compactBeforeSlowTurn } from "./claude-upload-guard.js";
 import { acknowledgeMonitoredThreadResult } from "../thread-monitoring.js";
 import { formatAnnotatedMessage, readAnnotationMessage } from "../../shared/conversation-annotations.js";
 import type { ImageRef } from "../image-store.js";
@@ -1449,7 +1449,7 @@ export function routeAdapterBrowserMessage(
     }
     if (adapter) {
       if (adapter === session.claudeSdkAdapter && msg.type === "user_message" && ingested && !ingested.wasGenerating) {
-        compactBeforeTurnIfImageHeavy(session, adapter);
+        compactBeforeSlowTurn(session);
       }
       const accepted =
         adapter === session.claudeSdkAdapter && msg.type === "user_message"

@@ -37,6 +37,7 @@ import {
 } from "../../shared/working-ahead.js";
 import { SLACK_UPDATES_SOURCE, SLACK_UPDATES_TAG } from "../../shared/slack-updates.js";
 import { CLAUDE_SAFEGUARD_SOURCE, parseClaudeSafeguardNotice } from "../../shared/claude-safeguard-fallback.js";
+import { CLAUDE_SLOW_UPLOAD_SOURCE } from "../../shared/claude-slow-upload.js";
 import { CLAUDE_REQUEST_CUT_SOURCE, parseClaudeRequestCutNotice } from "../../shared/claude-request-cut.js";
 import { THREAD_WAIT_CHECK_SOURCE, THREAD_WAIT_CHECK_TAG } from "../../shared/thread-wait-check.js";
 import {
@@ -61,6 +62,7 @@ export type SystemReminderKind =
   | "memory-lock"
   | "stopped-background-tasks"
   | "request-cut"
+  | "slow-upload"
   | "model-switched"
   | "slack-updates"
   | "waiting-check"
@@ -116,6 +118,7 @@ export function isStandaloneReminderMessage(message: ReminderCandidate): boolean
     sourceId === MEMORY_LOCK_MESSAGE_SOURCE.sessionId ||
     sourceId === STOPPED_BACKGROUND_TASKS_SOURCE.sessionId ||
     sourceId === CLAUDE_REQUEST_CUT_SOURCE.sessionId ||
+    sourceId === CLAUDE_SLOW_UPLOAD_SOURCE.sessionId ||
     sourceId === CLAUDE_SAFEGUARD_SOURCE.sessionId ||
     sourceId === SLACK_UPDATES_SOURCE.sessionId ||
     sourceId === THREAD_WAIT_CHECK_SOURCE.sessionId ||
@@ -168,6 +171,17 @@ export function buildSystemReminderViewModel(message: ReminderCandidate): System
     return buildStoppedBackgroundTasksReminder(message.content);
   if (sourceId === SLACK_UPDATES_SOURCE.sessionId) return buildSlackUpdatesReminder(message.content);
   if (sourceId === CLAUDE_REQUEST_CUT_SOURCE.sessionId) return buildRequestCutReminder(message.content);
+  if (sourceId === CLAUDE_SLOW_UPLOAD_SOURCE.sessionId) {
+    return {
+      kind: "slow-upload",
+      title: "Compacted mid-turn",
+      summary: "its images made requests too slow to upload",
+      badge: "images",
+      tone: "info",
+      detailFacts: [],
+      detailContent: message.content,
+    };
+  }
   if (sourceId === CLAUDE_SAFEGUARD_SOURCE.sessionId) return buildModelSwitchedReminder(message.content);
   if (sourceId === THREAD_WAIT_CHECK_SOURCE.sessionId) return buildWaitingCheckReminder(message.content);
   if (sourceId === REPLY_LANGUAGE_REMINDER_SOURCE.sessionId) return buildReplyLanguageReminder(message.content);

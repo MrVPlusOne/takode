@@ -279,6 +279,7 @@ import { stopClaudeNetworkWait } from "./bridge/claude-network-wait.js";
 import { restoreClaudeEffortAfterTurn } from "./bridge/claude-request-cut.js";
 import { dropStoppedClaudeTurn } from "./bridge/claude-safeguard-fallback.js";
 import { CLAUDE_REQUEST_CUT_SOURCE } from "../shared/claude-request-cut.js";
+import { claudeUploadGuardDeps } from "./ws-bridge-claude-upload-guard-deps.js";
 import { getClaudeSafeguardDeps } from "./ws-bridge-claude-safeguard-deps.js";
 import {
   computeDiffStatsAsync as computeDiffStatsAsyncController,
@@ -1144,6 +1145,7 @@ export function getClaudeSdkAdapterLifecycleDeps(host: any) {
       stopClaudeNetworkWait(session, { broadcastToBrowsers: (target, msg) => host.broadcastToBrowsers(target, msg) });
       host.injectUserMessage(session.id, content, CLAUDE_REQUEST_CUT_SOURCE);
     },
+    claudeUploadGuard: claudeUploadGuardDeps(host),
     claudeSafeguard: getClaudeSafeguardDeps(host),
     isCurrentSession: (sessionId: string, session: unknown) => host.sessions.get(sessionId) === session,
     maxAdapterRelaunchFailures: MAX_ADAPTER_RELAUNCH_FAILURES,

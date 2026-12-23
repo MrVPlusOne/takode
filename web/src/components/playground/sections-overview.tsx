@@ -40,6 +40,7 @@ import {
   PlaygroundStoppedBackgroundTasksMessage,
   PlaygroundModelSwitchedMessage,
   PlaygroundRequestCutMessage,
+  PlaygroundSlowUploadMessage,
   PlaygroundStalledRequestMessage,
   PlaygroundWaitingCheckMessage,
   PlaygroundProceedAheadMessage,
@@ -791,6 +792,9 @@ export function PlaygroundOverviewSections() {
           </Card>
           <Card label="Request cut off: an Antigravity request stalled at the lowest effort">
             <PlaygroundStalledRequestMessage />
+          </Card>
+          <Card label="Compacted mid-turn: images made requests too slow to upload">
+            <PlaygroundSlowUploadMessage />
           </Card>
           <Card label="Model switched: the model's safeguards stopped the turn">
             <PlaygroundModelSwitchedMessage />

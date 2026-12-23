@@ -2,7 +2,7 @@ import { openTurnStartedAt } from "../remote-host/host-restart-gate.js";
 import { serverWorkAdmission } from "../server-work-admission.js";
 import { sessionTag } from "../session-tag.js";
 import { handleClaudeNetworkWaitMessage } from "./claude-network-wait.js";
-import { consumeImageCompactionResult, trackClaudeContextImages } from "./claude-image-compaction.js";
+import { type ClaudeUploadGuardDeps, handleClaudeUploadGuardMessage } from "./claude-upload-guard.js";
 import { handleClaudeRequestCutMessage } from "./claude-request-cut.js";
 import {
   handleClaudeSafeguardMessage,
@@ -48,6 +48,8 @@ export interface ClaudeSdkAdapterLifecycleDeps {
   claudeModelSwitched?: (session: any, outcome: ClaudeModelSwitchOutcome, processRunning: () => boolean) => void;
   /** Continue a turn whose request the provider cut, with a visible notice (see `claude-request-cut.ts`). */
   continueAfterRequestCut: (session: any, content: string) => void;
+  /** Continue a turn whose conversation got too slow to upload (see `claude-upload-guard.ts`). */
+  claudeUploadGuard: ClaudeUploadGuardDeps;
   /** Continue a turn the model's safeguards stopped on another model (see `claude-safeguard-fallback.ts`). */
   claudeSafeguard: ClaudeSafeguardDeps;
   /** The session's own Claude effort: a live change, else its launch effort; null for Claude's default. */
@@ -193,8 +195,7 @@ export function attachClaudeSdkAdapterLifecycle(
       session.lastAdapterFailureAt = null;
     }
 
-    trackClaudeContextImages(session, msg);
-    if (consumeImageCompactionResult(session, msg)) return;
+    if (handleClaudeUploadGuardMessage(session, msg, deps.claudeUploadGuard)) return;
     if (
       handleClaudeRequestCutMessage(session, msg, {
         continueTurn: deps.continueAfterRequestCut,

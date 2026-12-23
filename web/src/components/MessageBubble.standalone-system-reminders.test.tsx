@@ -10,6 +10,7 @@ import {
   CLAUDE_REQUEST_CUT_SOURCE,
   claudeRequestCutNotice,
 } from "../../shared/claude-request-cut.js";
+import { CLAUDE_SLOW_UPLOAD_NOTICE, CLAUDE_SLOW_UPLOAD_SOURCE } from "../../shared/claude-slow-upload.js";
 import { CLAUDE_SAFEGUARD_SOURCE, claudeSafeguardNotice } from "../../shared/claude-safeguard-fallback.js";
 import { formatSlackUpdatesNotice, SLACK_UPDATES_SOURCE } from "../../shared/slack-updates.js";
 import { COMMAND_OVERRUN_MESSAGE_SOURCE, commandOverrunMessage } from "../../shared/command-overrun.js";
@@ -494,6 +495,19 @@ describe("MessageBubble standalone system reminder messages", () => {
     expect(chip.textContent).toContain("effort high → medium for this turn");
     fireEvent.click(chip);
     expect(screen.getByText(/provider cut it off/)).toBeTruthy();
+  });
+
+  it("renders the notice of a mid-turn compaction as a chip saying why it happened", () => {
+    // The images made requests too slow to upload, so Takode compacted between two steps of the turn.
+    const msg = makeMessage({ content: CLAUDE_SLOW_UPLOAD_NOTICE, agentSource: CLAUDE_SLOW_UPLOAD_SOURCE });
+
+    render(<MessageBubble message={msg} showTimestamp={false} />);
+
+    const chip = screen.getByTestId("standalone-system-reminder-chip");
+    expect(chip.getAttribute("data-chip-kind")).toBe("slow-upload");
+    expect(chip.textContent).toContain("too slow to upload");
+    fireEvent.click(chip);
+    expect(screen.getByText(/Continue the work/)).toBeTruthy();
   });
 
   it("renders a safeguard switch as one calm chip naming the model that goes on and the return", () => {

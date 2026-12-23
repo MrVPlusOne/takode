@@ -14,8 +14,8 @@ export const SESSION_RECOVERY_SOURCE = { sessionId: SESSION_RECOVERY_SOURCE_ID, 
 export interface SessionRecoveryFacts {
   /** The session's worktree folder was gone, so Takode created a new checkout. */
   checkout?: CheckoutRecovery;
-  /** The backend's saved conversation was gone, so the session continues in a fresh one. */
-  conversationLost?: boolean;
+  /** The session continues in a fresh conversation: its saved one was gone, or could no longer be sent to the model. */
+  conversationLost?: true | "unsendable";
 }
 
 export interface CheckoutRecovery {
@@ -40,9 +40,10 @@ export function mergeSessionRecoveryFacts(
   later: SessionRecoveryFacts,
 ): SessionRecoveryFacts {
   const checkout = later.checkout ?? earlier?.checkout;
+  const conversationLost = later.conversationLost ?? earlier?.conversationLost;
   return {
     ...(checkout ? { checkout } : {}),
-    ...(earlier?.conversationLost || later.conversationLost ? { conversationLost: true } : {}),
+    ...(conversationLost ? { conversationLost } : {}),
   };
 }
 
@@ -62,8 +63,12 @@ export function formatSessionRecoveryNotice(
     parts.push("Check `git status` and `git log` before continuing, and redo any lost work you still need.");
     return parts.join("\n\n");
   }
+  const why =
+    facts.conversationLost === "unsendable"
+      ? "your previous conversation held so many images that this machine's connection could not upload it to the model in time, again and again"
+      : "your previous conversation is no longer saved on this session's machine";
   parts.push(
-    "- Conversation: your previous conversation is no longer saved on this session's machine, so you continue in a fresh conversation without your earlier context. Kept: this session's history in Takode, which you can read.",
+    `- Conversation: ${why}, so you continue in a fresh conversation without your earlier context. Kept: this session's history in Takode, which you can read.`,
   );
   parts.push(
     role === "leader"

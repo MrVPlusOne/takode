@@ -90,6 +90,7 @@ function makeDeps(session: any, launcherInfo: any = null) {
     maxAdapterRelaunchFailures: 3,
     adapterFailureResetWindowMs: 10_000,
     continueAfterRequestCut: vi.fn(),
+    claudeUploadGuard: { continueTurn: vi.fn(), startFreshConversation: vi.fn() },
     claudeSessionEffort: vi.fn(() => null),
     claudeSafeguard: { setModel: vi.fn(), modelSwitched: vi.fn(), notice: vi.fn() },
   };

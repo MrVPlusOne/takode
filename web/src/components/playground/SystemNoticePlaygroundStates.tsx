@@ -11,6 +11,7 @@ import {
   MEMORY_LOCK_MESSAGE_SOURCE,
 } from "../../../shared/memory-correction.js";
 import { STOPPED_BACKGROUND_TASKS_SOURCE } from "../../../shared/injected-event-message.js";
+import { CLAUDE_SLOW_UPLOAD_NOTICE, CLAUDE_SLOW_UPLOAD_SOURCE } from "../../../shared/claude-slow-upload.js";
 import {
   antigravityStalledRequestNotice,
   CLAUDE_REQUEST_CUT_SOURCE,
@@ -322,6 +323,18 @@ export function PlaygroundRequestCutMessage() {
     agentSource: CLAUDE_REQUEST_CUT_SOURCE,
   };
   return <MessageBubble message={message} sessionId="playground-request-cut" showTimestamp={false} />;
+}
+
+/** A turn continuing after Takode compacted its conversation, which had become too slow to upload. */
+export function PlaygroundSlowUploadMessage() {
+  const message: ChatMessage = {
+    id: "playground-slow-upload",
+    role: "user",
+    content: CLAUDE_SLOW_UPLOAD_NOTICE,
+    timestamp: Date.now() - 4_000,
+    agentSource: CLAUDE_SLOW_UPLOAD_SOURCE,
+  };
+  return <MessageBubble message={message} sessionId="playground-slow-upload" showTimestamp={false} />;
 }
 
 /** A turn continuing on another model after its own model's safeguards stopped it. */

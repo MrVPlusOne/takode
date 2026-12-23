@@ -39,8 +39,7 @@ export interface BackendSessionState {
   leader_message_progress?: MessageProgress[] | null;
   /**
    * Base64 image data in the Claude session's own context since its last
-   * compaction; Takode compacts before a turn once it passes a budget
-   * (`bridge/claude-image-compaction.ts`).
+   * compaction, which every model request sends again (`bridge/claude-upload-guard.ts`).
    */
   claude_context_image_chars?: number;
   /**

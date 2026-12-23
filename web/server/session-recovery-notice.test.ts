@@ -37,6 +37,14 @@ describe("formatSessionRecoveryNotice", () => {
     expect(notice).not.toContain("leader-context-resume");
   });
 
+  it("gives the same steps when the conversation was left because it could not be uploaded, and says so", () => {
+    // Its file is still there, so the agent must not be told that it is gone.
+    const notice = formatSessionRecoveryNotice({ conversationLost: "unsendable" }, "standard", "7");
+    expect(notice).toContain("takode scan 7");
+    expect(notice).toContain("could not upload");
+    expect(notice).not.toContain("no longer saved");
+  });
+
   it("gives a leader the recycle recovery steps, together with the worktree facts", () => {
     const notice = formatSessionRecoveryNotice({ checkout: KEPT, conversationLost: true }, "leader", "7");
     expect(notice).toContain(KEPT.cwd);
