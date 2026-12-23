@@ -8,10 +8,15 @@ import type { BoardRow, ParkedQuestCompletion } from "../session-types.js";
 import type { LandingRunnerRequest } from "../landing-queue-manager.js";
 import type { LandingTarget } from "../../shared/landing-queue.js";
 
-const home = vi.hoisted(() => ({ path: "" }));
+// Starts at the run's disposable HOME, for the modules loaded below before the first test sets its own.
+const home = vi.hoisted(() => ({ path: process.env.HOME! }));
 vi.mock("node:os", async (original) => ({ ...(await original<typeof import("node:os")>()), homedir: () => home.path }));
 // Real git commands run through the guarded routes; under concurrent suite load they can be slow.
 vi.setConfig({ testTimeout: 30_000 });
+
+// The first load of the board routes can take over 10 s in a full run. Here no hook timeout covers
+// it; the hook's own imports after vi.resetModules() only run the loaded code again.
+await import("./takode-board.js");
 
 /**
  * The quest side of the landing queue through the real board routes, quest

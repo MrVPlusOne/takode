@@ -3,6 +3,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HostAgent } from "./host-agent.js";
+// The agent loads this on its first operation. Loaded here, its slow first load (over 5 s in a
+// full run) does not count against that operation's timeout.
+import "./host-operations.js";
 import { HOST_UPDATE_SETTLE_MS, HostLinkManager } from "./host-link-manager.js";
 import { hostCanRestart, type BridgeTurnView } from "./host-restart-gate.js";
 import { nodeAutoUpdates, readCheckoutCommit, switchCheckoutToCommit } from "./host-update.js";

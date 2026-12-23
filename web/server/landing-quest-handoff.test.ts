@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { LandingQuestHandoff, type LandingQuestHandoffDeps } from "./landing-quest-handoff.js";
 import type { LandingEntry } from "../shared/landing-queue.js";
+import { boardRowLanding } from "./routes/work-to-memory-landing.js";
 import type { BoardRow, ParkedQuestCompletion } from "./session-types.js";
 
 const sha = (n: number) => n.toString(16).padStart(40, "0");
@@ -209,7 +210,6 @@ describe("landing quest hand-off", () => {
   // memory-repo commits must still reach the quest when the fix's Memory commits nothing.
   it("keeps the memory commits of the Memory before a bounce in the fix's completion", async () => {
     const h = harness();
-    const { boardRowLanding } = await import("./routes/work-to-memory-landing.js");
     h.row()!.landing!.completion = { ...completion, memoryCommitShas: ["819d532"] };
     const fixLanding = boardRowLanding(
       { ...h.setEntry({}), id: "le-00000002", tip: sha(102) },

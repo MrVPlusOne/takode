@@ -6,11 +6,16 @@ import { Hono } from "hono";
 import type { BoardRow } from "./session-types.js";
 import type { RouteContext } from "./routes/context.js";
 
-const testHome = vi.hoisted(() => ({ path: "" }));
+// Starts at the run's disposable HOME, for the modules loaded below before the first test sets its own.
+const testHome = vi.hoisted(() => ({ path: process.env.HOME! }));
 vi.mock("node:os", async (importOriginal) => ({
   ...(await importOriginal<typeof import("node:os")>()),
   homedir: () => testHome.path,
 }));
+
+// The first load of the route graph can take over 10 s in a full run. Here no test timeout covers it;
+// the tests' own imports after vi.resetModules() only run the loaded code again.
+await import("./routes/takode.js");
 
 let store: typeof import("./quest-store.js");
 let publish: typeof import("./worker-report.js").publishWorkerReport;
