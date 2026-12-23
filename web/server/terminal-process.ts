@@ -1,5 +1,6 @@
 import { accessSync, constants, existsSync, statSync } from "node:fs";
 import { inheritedLaunchEnv } from "./cli-launcher-env.js";
+import { raiseOomScore } from "./remote-host/oom-score.js";
 
 /** A login shell running in a pseudo-terminal, on this machine or on a remote host. */
 export interface TerminalProcess {
@@ -49,6 +50,10 @@ export function spawnLocalTerminal(cwd: string, cols: number, rows: number, outp
       },
     },
   });
+  // At once, before it is likely to start anything: the commands typed into it inherit the score.
+  raiseOomScore(proc.pid).catch((error) =>
+    console.warn(`[terminal] Could not raise the OOM score of shell ${proc.pid}:`, error),
+  );
   // Not the PTY's own exit callback: it fires before the exit code is known.
   void proc.exited.then((code) => finish(code ?? 0));
   const terminal = (proc as unknown as { terminal: BunTerminalHandle }).terminal;

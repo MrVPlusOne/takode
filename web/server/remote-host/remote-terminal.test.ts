@@ -1,4 +1,4 @@
-import { mkdtemp, rm, stat } from "node:fs/promises";
+import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { coreActionLatency } from "../core-action-latency.js";
@@ -7,6 +7,8 @@ import { FakeHostLink } from "../test-fixtures/fake-host-link.js";
 import { HostAgent } from "./host-agent.js";
 import { HostLinkManager } from "./host-link-manager.js";
 import { configureRemoteMachines } from "./session-machine.js";
+
+const MB = 1024 * 1024;
 
 async function waitFor(condition: () => boolean, timeoutMs = 10_000): Promise<void> {
   const started = Date.now();
@@ -40,6 +42,7 @@ describe("terminals on a remote host", () => {
   let agent: HostAgent;
   let cwd: string;
   let link: FakeHostLink;
+  let memoryFull: boolean;
 
   beforeEach(async () => {
     // A plain shell keeps the test independent of the user's login profile.
@@ -47,7 +50,11 @@ describe("terminals on a remote host", () => {
     cwd = await mkdtemp(join(tmpdir(), "remote-terminal-"));
     links = new HostLinkManager();
     configureRemoteMachines(links);
+    memoryFull = false;
     agent = new HostAgent({
+      guardMemory: {
+        readMemory: async () => (memoryFull ? { usedBytes: 950 * MB, limitBytes: 1000 * MB } : null),
+      },
       coordinatorUrl: "http://coordinator.test",
       token: "token",
       apiProxyPort: 45_678,
@@ -141,6 +148,40 @@ describe("terminals on a remote host", () => {
     await waitFor(() => reloaded.messages.at(-1)?.busy === false);
     next.kill("window:main");
   });
+
+  // Linux only: the guard reads /proc, and other systems have no OOM scores.
+  it.runIf(process.platform === "linux")(
+    "kills a command that fills the memory, says why in the terminal and keeps the shell",
+    async () => {
+      const terminals = new TerminalManager();
+      const browser = fakeBrowserSocket();
+      const id = terminals.spawn("window:main", cwd, 80, 24, hostId);
+      terminals.addBrowserSocket(id, browser.ws);
+      const type = (data: string) =>
+        terminals.handleBrowserMessage(id, browser.ws, JSON.stringify({ type: "input", data }));
+
+      // What the shell starts is what the kernel would kill first, before the server and node.
+      type("echo score-$(cat /proc/self/oom_score_adj)\r");
+      await waitFor(() => browser.output().includes("score-1000"));
+
+      // 200 MB of the 1000 MB limit, held until it is killed.
+      await writeFile(
+        join(cwd, "hog.js"),
+        "globalThis.held = Buffer.alloc(200 * 1024 * 1024, 1); setInterval(() => {}, 1e6); console.log('filled');",
+      );
+      type(`${process.execPath} hog.js\r`);
+      await waitFor(() => browser.output().includes("filled"));
+      memoryFull = true;
+      await waitFor(() => browser.output().includes("nearly out of memory (950 MB of 1000 MB in use)"));
+      memoryFull = false;
+
+      type("echo still-$((40+3))\r");
+      await waitFor(() => browser.output().includes("still-43"));
+      expect(terminals.getInfo("window:main")?.id).toBe(id);
+      terminals.kill("window:main");
+    },
+    20_000,
+  );
 
   it("shows why the shell could not start on the host", async () => {
     const terminals = new TerminalManager();

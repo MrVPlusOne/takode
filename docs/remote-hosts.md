@@ -467,23 +467,25 @@ Each Linux `takode node` guards its machine's memory, so one session's
 runaway job (a build or test run that starts a process per CPU) cannot take
 down the machine's other sessions, or the Takode server when it runs there:
 
-- Every process the node starts (agent CLIs and `takode exec` commands) gets
-  the highest OOM score, which what they start inherits, so when memory runs
+- Every process the node starts (agent CLIs, `takode exec` commands and the
+  shells of terminals) gets the highest OOM score, which what they start inherits, so when memory runs
   out the kernel kills one of them rather than the server or the node.
 - Every 2 seconds the node compares memory in use (file cache excluded) with
   the closest cgroup limit (a container's or a cluster job's, from cgroup v2
   or the v1 `memory` controller, which a Slurm job on a hybrid machine uses),
   or the machine's memory when there is none. At 90% it kills what holds the most
   memory among its sessions: one process tree an agent CLI started (usually a
-  command it ran, such as a build), the agent CLI itself, or a whole
-  `takode exec` command. One holding less than a tenth of the limit is
-  spared. The session is told what was killed and why, and the guard waits
-  15 seconds for the memory to be freed before acting again.
+  command it ran, such as a build), the agent CLI itself, a command typed into
+  a terminal, or a whole `takode exec` command. One holding less than a tenth
+  of the limit is spared. The session is told what was killed and why, and a
+  terminal shows it where the command ran, with its shell still there. The
+  guard then waits 15 seconds for the memory to be freed before acting again.
 
 Per-session memory limits would be stronger, but they need a cgroup the node
 may manage, which containers usually do not delegate. Processes that left
-their session's process tree (daemons whose parent exited) are covered only
-by the OOM score.
+their session's process tree (daemons whose parent exited, such as a `tmux`
+server) and commands run with `sudo`, which the node may not kill, are covered
+only by the OOM score.
 
 ## Keeping it running
 

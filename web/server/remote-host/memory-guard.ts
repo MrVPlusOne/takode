@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import type { HostProcessEvent } from "../../shared/host-protocol.js";
 import { formatBytes, MEMORY_GUARD_MESSAGE_TAG } from "../../shared/memory-guard.js";
@@ -16,10 +16,10 @@ export interface GuardedProcess {
   procId: string;
   pid: number;
   /**
-   * A command (`takode exec`), which goes whole. Otherwise an agent CLI, of
-   * which the guard kills one process tree it started (a command it ran, as a
-   * rule) and keeps the agent to be told why, unless the agent itself holds
-   * the memory.
+   * A command (`takode exec`), which goes whole. Otherwise an agent CLI or a
+   * terminal's shell, of which the guard kills one process tree it started (a
+   * command it ran, as a rule) and keeps the agent or shell to be told why,
+   * unless that itself holds the memory.
    */
   command: boolean;
   /**
@@ -90,7 +90,7 @@ const COOLDOWN_MS = 15_000;
  *
  * Per-session memory limits would be stronger, but they need a cgroup the
  * node may manage, which containers usually do not delegate. The kernel's own
- * OOM killer stays the backstop: `raiseOomScore` makes it pick session
+ * OOM killer stays the backstop: `raiseOomScore` (`oom-score.ts`) makes it pick session
  * processes before the Takode server and node.
  *
  * The same checks enforce the memory limit a command may be given: past it,
@@ -268,16 +268,6 @@ export class MemoryGuard {
 }
 
 /**
- * Make the kernel's OOM killer choose this process, and everything it starts,
- * before the Takode server and node. Any process may raise its own score;
- * lowering the server's would need privileges. Linux only; elsewhere a no-op.
- */
-export async function raiseOomScore(pid: number): Promise<void> {
-  if (process.platform !== "linux") return;
-  await writeFile(`/proc/${pid}/oom_score_adj`, "1000");
-}
-
-/**
  * Memory use against the closest cgroup memory limit (a container or a
  * cluster job), else against the machine's memory. File cache, which the
  * kernel frees under pressure, does not count as used. `fsRoot` stands in for
@@ -299,6 +289,21 @@ export function memoryKillNotice(kill: MemoryKill, machine: string, owner = "thi
     `The machine was nearly out of memory (${formatBytes(kill.usedBytes)} of ${formatBytes(kill.limitBytes)} in use), and these were the largest user among its sessions. Running out of memory there can stall or kill the Takode server and every other session, so Takode stopped them. ` +
       "If you need that work, rerun it with less parallelism (fewer jobs, workers or threads), or run it on a machine with more room using `takode exec --host <machine>`.",
   ].join("\n");
+}
+
+/**
+ * What a terminal shows after the guard killed a command in it. A program
+ * killed while it filled the screen leaves the terminal on its alternate
+ * screen with the cursor hidden, so this first goes back to the shell's.
+ */
+export function terminalMemoryKillNotice(kill: MemoryKill): string {
+  return (
+    "\x1b[?1047l\x1b[?25h\x1b[0;33m\r\n" +
+    `[Takode stopped ${kill.programs.join(", ")} here, which held ${formatBytes(kill.bytes)}. ` +
+    `This machine was nearly out of memory (${formatBytes(kill.usedBytes)} of ${formatBytes(kill.limitBytes)} in use), ` +
+    "and running out can stop Takode and every session on it. " +
+    "Run it with fewer jobs or less data, or on a machine with more room.]\x1b[0m\r\n"
+  );
 }
 
 /** The root and every process descended from it. */

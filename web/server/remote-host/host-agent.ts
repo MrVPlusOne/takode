@@ -16,7 +16,8 @@ import { stopProcessTree } from "./process-tree.js";
 import { performFileRequest } from "./file-parts.js";
 import { KeptOutputs, type KeptOutput } from "./kept-output.js";
 import { findAgentHelperProcesses } from "../agent-helper-processes.js";
-import { MemoryGuard, raiseOomScore, type MemoryGuardOptions } from "./memory-guard.js";
+import { MemoryGuard, terminalMemoryKillNotice, type MemoryGuardOptions } from "./memory-guard.js";
+import { raiseOomScore } from "./oom-score.js";
 import { Caffeinate } from "../caffeinate.js";
 import { REMOTE_HOST_ENV } from "../../shared/remote-host-env.js";
 import {
@@ -133,7 +134,7 @@ type HostedEvent =
 interface HostedProcess {
   /** Input, signals and size of the running process; null when it could not start. */
   control: ProcessControl | null;
-  /** Its process id once started; terminals have none here. */
+  /** Its process id once started. */
   pid?: number;
   /** A command (`takode exec`) rather than an agent CLI: the memory guard may end all of it. */
   command?: boolean;
@@ -257,7 +258,12 @@ export class HostAgent {
                   ]
                 : [],
             ),
-          onKill: (procId, kill) => this.emit(procId, { kind: "memory_kill", ...kill }),
+          onKill: (procId, kill) => {
+            if (this.processes.get(procId)?.terminal) {
+              this.emitOutput(procId, "stdout", Buffer.from(terminalMemoryKillNotice(kill)));
+            }
+            this.emit(procId, { kind: "memory_kill", ...kill });
+          },
           log: this.log,
           ...(options.guardMemory === true ? {} : options.guardMemory),
         })
@@ -742,6 +748,7 @@ export class HostAgent {
       this.emit(command.procId, { kind: "exit", code: null, signal: null });
       return;
     }
+    hosted.pid = terminal.pid;
     hosted.control = {
       write: (data) => terminal.write(data.toString("utf-8")),
       end: () => {},
