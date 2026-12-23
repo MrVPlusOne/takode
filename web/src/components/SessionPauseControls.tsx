@@ -1,16 +1,10 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { api } from "../api.js";
 import { useStore } from "../store.js";
-import type {
-  CodexAutoPauseHeldInput,
-  CodexResultErrorFamily,
-  PausedInboundMessage,
-  SessionPauseState,
-  SessionState,
-} from "../types.js";
+import type { CodexAutoPauseHeldInput, CodexResultErrorFamily, PausedInboundMessage, SessionState } from "../types.js";
 import { Spinner } from "./LoadingIndicators.js";
 
-function PauseIcon({ className = "h-4 w-4" }: { className?: string }) {
+export function PauseIcon({ className = "h-4 w-4" }: { className?: string }) {
   return (
     <svg viewBox="0 0 16 16" fill="currentColor" className={className} aria-hidden="true">
       <path d="M4.5 3A1.5 1.5 0 003 4.5v7A1.5 1.5 0 004.5 13h1A1.5 1.5 0 007 11.5v-7A1.5 1.5 0 005.5 3h-1zM10.5 3A1.5 1.5 0 009 4.5v7a1.5 1.5 0 001.5 1.5h1a1.5 1.5 0 001.5-1.5v-7A1.5 1.5 0 0011.5 3h-1z" />
@@ -18,7 +12,7 @@ function PauseIcon({ className = "h-4 w-4" }: { className?: string }) {
   );
 }
 
-function PlayIcon({ className = "h-4 w-4" }: { className?: string }) {
+export function PlayIcon({ className = "h-4 w-4" }: { className?: string }) {
   return (
     <svg viewBox="0 0 16 16" fill="currentColor" className={className} aria-hidden="true">
       <path d="M5 3.5a.75.75 0 011.2-.6l5 3.75a.75.75 0 010 1.2l-5 3.75A.75.75 0 015 11V3.5z" />
@@ -111,13 +105,11 @@ function getHeldCount(item: HeldInputListItem): number {
 
 /**
  * Pause other input sources, in Session Info: CLI, timer, herd and programmatic input wait until
- * resumed, while the user's own messages still send. Rarely used, so it moved there from the
- * composer, whose place went to the voiceback toggle (Jiayi, Nov 4); the composer still shows the
- * paused banner, with Resume.
+ * resumed, while the user's own messages still send and the turn that runs goes on. The composer
+ * shows the pause (ComposerPausedLine), and a leader's Pause there also stops its turn.
  */
 export function SessionPauseSourcesControl({ sessionId }: { sessionId: string }) {
   const pause = useStore((s) => s.sessions.get(sessionId)?.pause ?? null);
-  const connected = useStore((s) => s.cliConnected.get(sessionId) ?? false);
   const { busy, toggle } = useTogglePauseSources(sessionId, !!pause?.pausedAt);
   return (
     <div data-testid="session-info-pause-sources" className="flex items-center justify-between gap-2">
@@ -128,22 +120,21 @@ export function SessionPauseSourcesControl({ sessionId }: { sessionId: string })
         isPaused={!!pause?.pausedAt}
         heldCount={pause?.queuedMessages.length ?? 0}
         busy={busy}
-        directComposerMessagesSend={connected}
         onToggle={toggle}
       />
     </div>
   );
 }
 
-/** Pause or resume a session's other input sources, one request at a time. */
-export function useTogglePauseSources(sessionId: string, isPaused: boolean) {
+/** Pause or resume a session's other input sources, one request at a time; `stopTurn` ends its turn with the pause. */
+export function useTogglePauseSources(sessionId: string, isPaused: boolean, options?: { stopTurn?: boolean }) {
   const [busy, setBusy] = useState(false);
   const toggle = async () => {
     if (busy) return;
     setBusy(true);
     try {
       if (isPaused) await api.unpauseSession(sessionId);
-      else await api.pauseSession(sessionId);
+      else await api.pauseSession(sessionId, options);
     } catch (err) {
       console.error("[session-pause] failed to toggle pause:", err);
     } finally {
@@ -157,22 +148,16 @@ export function PauseOtherSourcesButton({
   isPaused,
   heldCount,
   busy,
-  directComposerMessagesSend,
   onToggle,
 }: {
   isPaused: boolean;
   heldCount: number;
   busy: boolean;
-  directComposerMessagesSend: boolean;
   onToggle: () => void;
 }) {
   const title = isPaused
-    ? directComposerMessagesSend
-      ? "Resume other input sources. Releases held CLI, timer, herd, and programmatic work."
-      : "Resume other input sources. Direct composer messages still need the session to resume."
-    : directComposerMessagesSend
-      ? "Pause other input sources. Direct composer messages still send; CLI, timer, herd, and programmatic work is held."
-      : "Pause other input sources. Direct composer messages still need the session to resume.";
+    ? "Resume other input sources. Releases held CLI, timer, herd, and programmatic work."
+    : "Pause other input sources. Your own messages still send; CLI, timer, herd, and programmatic work is held.";
 
   return (
     <button
@@ -202,57 +187,66 @@ export function PauseOtherSourcesButton({
   );
 }
 
-export function PausedInputChip({
-  pause,
+/** What a pause holds: where each input came from, its text and when it arrived. */
+export function HeldInputList({ items, automatic = false }: { items: HeldInputListItem[]; automatic?: boolean }) {
+  return (
+    <div
+      data-testid="composer-held-input-list"
+      className={`max-h-40 overflow-y-auto border-cc-attention/45 bg-cc-card/70 text-[11px] ${
+        automatic ? "mt-2 rounded-md border" : "border-t"
+      }`}
+    >
+      {items.length === 0 ? (
+        <div className="px-4 py-2 text-cc-muted">No held input yet.</div>
+      ) : (
+        items.map((item) => (
+          <div
+            key={item.id}
+            className={`grid grid-cols-[auto_minmax(0,1fr)_auto] gap-2 border-t border-cc-attention/25 py-2 first:border-t-0 ${
+              automatic ? "px-2.5" : "px-4"
+            }`}
+          >
+            <span className="font-medium text-cc-attention-strong">{formatHeldSource(item, automatic)}</span>
+            <span className="min-w-0 truncate text-cc-fg">{formatHeldPreview(item, automatic)}</span>
+            <span className="flex items-center gap-1 font-mono-code text-[10px] text-cc-muted">
+              {getHeldCount(item) > 1 && (
+                <span className="rounded bg-cc-warning/15 px-1 text-cc-attention-strong">x{getHeldCount(item)}</span>
+              )}
+              {formatHeldTime(item)}
+            </span>
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
+
+/**
+ * Codex's automatic pause after repeated model errors: automatic inputs wait until a message of the
+ * user's succeeds. A pause the user made is the box's top line instead (ComposerPausedLine).
+ */
+export function AutoPausedInputBanner({
   autoPause,
   autoPauseRecoveryProgress,
   heldCount,
-  autoPausedHeldCount = 0,
-  directComposerMessagesSend,
   onReleaseAutoPausedInputs,
-  onResume,
-  resuming = false,
 }: {
-  pause: SessionPauseState | null | undefined;
-  autoPause?: SessionState["codex_result_error_auto_pause"];
+  autoPause: SessionState["codex_result_error_auto_pause"];
   autoPauseRecoveryProgress?: "testing" | "active" | null;
   heldCount: number;
-  autoPausedHeldCount?: number;
-  directComposerMessagesSend: boolean;
   onReleaseAutoPausedInputs?: (pausedAt: number) => void;
-  /** Resumes a manual pause; its toggle lives in Session Info, so the banner offers the way back. */
-  onResume?: () => void;
-  resuming?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const isManualPause = !!pause?.pausedAt;
-  const isAutoPause = !isManualPause && !!autoPause?.pausedAt;
-  const queued: HeldInputListItem[] = isManualPause ? (pause?.queuedMessages ?? []) : (autoPause?.heldInputs ?? []);
-  const visibleCount = isManualPause
-    ? Math.max(heldCount, queued.length)
-    : Math.max(
-        autoPausedHeldCount,
-        queued.reduce((total, item) => total + getHeldCount(item), 0),
-      );
+  if (!autoPause?.pausedAt) return null;
+  const queued = autoPause.heldInputs ?? [];
+  const visibleCount = Math.max(
+    heldCount,
+    queued.reduce((total, item) => total + getHeldCount(item), 0),
+  );
   const label = visibleCount === 1 ? "1 held input" : `${visibleCount} held inputs`;
-  const compactLabel = `${visibleCount} held`;
-  const autoPauseCause = isAutoPause
-    ? `Cause: ${fixedAutoPauseCause(autoPause.family)} at ${formatAutoPauseTime(autoPause.pausedAt!)}.`
-    : "";
-  const recoveryProgress = autoPauseRecoveryProgress ?? null;
-  const releaseAccepted = isAutoPause && autoPause.releaseProgress?.status === "releasing";
-  const autoPauseGuidanceText = isAutoPause
-    ? autoPauseGuidance(autoPause.family, recoveryProgress, releaseAccepted)
-    : "";
-  const listTitle = useMemo(() => {
-    if (isAutoPause) return `Automatic inputs paused, ${label}. ${autoPauseCause} ${autoPauseGuidanceText}`;
-    if (visibleCount > 0) return `Other input sources are paused. ${label} will release after resume.`;
-    return directComposerMessagesSend
-      ? "Other input sources are paused. Direct composer messages still send."
-      : "Other input sources are paused. Direct composer messages still need the session to resume.";
-  }, [autoPauseCause, autoPauseGuidanceText, directComposerMessagesSend, isAutoPause, label, visibleCount]);
-
-  if (!isManualPause && !isAutoPause) return null;
+  const cause = `Cause: ${fixedAutoPauseCause(autoPause.family)} at ${formatAutoPauseTime(autoPause.pausedAt)}.`;
+  const releaseAccepted = autoPause.releaseProgress?.status === "releasing";
+  const guidance = autoPauseGuidance(autoPause.family, autoPauseRecoveryProgress ?? null, releaseAccepted);
 
   return (
     <div className="px-4 pt-2">
@@ -266,19 +260,19 @@ export function PausedInputChip({
             data-testid="composer-paused-chip"
             onClick={() => setOpen((value) => !value)}
             aria-expanded={open}
-            title={listTitle}
+            title={`Automatic inputs paused, ${label}. ${cause} ${guidance}`}
             className="inline-flex min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-1 py-0.5 text-left font-medium text-cc-attention-strong transition-colors hover:bg-cc-warning/10"
           >
             <PauseIcon className="h-3.5 w-3.5 shrink-0" />
-            <span className="shrink-0">{isAutoPause ? "Automatic inputs paused" : "Other sources paused"}</span>
+            <span className="shrink-0">Automatic inputs paused</span>
             <span
               data-testid="composer-held-count-chip"
               className="rounded border border-cc-attention/45 bg-cc-card/70 px-1.5 py-0.5 font-mono-code text-[10px] text-cc-attention-strong"
             >
-              {isAutoPause ? `· ${compactLabel}` : label}
+              {`· ${visibleCount} held`}
             </span>
           </button>
-          {isAutoPause && onReleaseAutoPausedInputs && (
+          {onReleaseAutoPausedInputs && (
             <button
               type="button"
               data-testid="composer-auto-pause-release"
@@ -299,67 +293,18 @@ export function PausedInputChip({
               {releaseAccepted ? "Releasing…" : "Release now"}
             </button>
           )}
-          {isAutoPause ? (
-            <div
-              data-testid="composer-auto-pause-guidance"
-              role="status"
-              aria-live="polite"
-              aria-atomic="true"
-              className="min-w-0 basis-full space-y-0.5 break-words text-cc-fg sm:pl-1"
-            >
-              <p>{autoPauseCause}</p>
-              <p>{autoPauseGuidanceText}</p>
-            </div>
-          ) : (
-            <span className="min-w-0 flex-1 text-cc-fg">
-              {directComposerMessagesSend
-                ? "Direct composer messages still send. External input waits here."
-                : "Direct composer messages still need the session to resume. External input waits here."}
-            </span>
-          )}
-          {isManualPause && onResume && (
-            <button
-              type="button"
-              data-testid="composer-pause-resume"
-              disabled={resuming}
-              onClick={onResume}
-              title="Resume other input sources. Releases held CLI, timer, herd, and programmatic work."
-              className={`ml-auto inline-flex min-h-8 shrink-0 items-center rounded-md border border-cc-attention/55 bg-cc-card/65 px-2.5 py-1 text-[11px] font-medium text-cc-attention-strong transition-colors hover:bg-cc-warning/10 ${
-                resuming ? "cursor-wait opacity-60" : "cursor-pointer"
-              }`}
-            >
-              Resume
-            </button>
-          )}
-        </div>
-        {open && (
           <div
-            data-testid="composer-held-input-list"
-            className="mt-2 max-h-40 overflow-y-auto rounded-md border border-cc-attention/45 bg-cc-card/70"
+            data-testid="composer-auto-pause-guidance"
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            className="min-w-0 basis-full space-y-0.5 break-words text-cc-fg sm:pl-1"
           >
-            {queued.length === 0 ? (
-              <div className="px-2.5 py-2 text-cc-muted">No held input yet.</div>
-            ) : (
-              queued.map((item) => (
-                <div
-                  key={item.id}
-                  className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-2 border-t border-cc-attention/25 px-2.5 py-2 first:border-t-0"
-                >
-                  <span className="font-medium text-cc-attention-strong">{formatHeldSource(item, isAutoPause)}</span>
-                  <span className="min-w-0 truncate text-cc-fg">{formatHeldPreview(item, isAutoPause)}</span>
-                  <span className="flex items-center gap-1 font-mono-code text-[10px] text-cc-muted">
-                    {getHeldCount(item) > 1 && (
-                      <span className="rounded bg-cc-warning/15 px-1 text-cc-attention-strong">
-                        x{getHeldCount(item)}
-                      </span>
-                    )}
-                    {formatHeldTime(item)}
-                  </span>
-                </div>
-              ))
-            )}
+            <p>{cause}</p>
+            <p>{guidance}</p>
           </div>
-        )}
+        </div>
+        {open && <HeldInputList items={queued} automatic />}
       </div>
     </div>
   );

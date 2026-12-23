@@ -798,8 +798,7 @@ describe("Composer basic rendering", () => {
     expect(within(footer).queryByText("feature/composer-footer")).toBeNull();
   });
 
-  it("shows held input while paused and resumes from the banner, with voiceback in pause's old place", async () => {
-    // Pausing moved to Session Info (rarely used); the composer keeps the banner and its way back.
+  it("shows the pause and what it holds as the box's top line, also collapsed, and resumes from it", async () => {
     setupMockStore({
       session: {
         pause: {
@@ -816,14 +815,12 @@ describe("Composer basic rendering", () => {
       },
     });
 
-    render(<Composer sessionId="s1" />);
+    renderCollapsedComposer(<Composer sessionId="s1" />);
 
-    expect(screen.queryByTestId("session-pause-sources-button")).toBeNull();
-    const voiceback = screen.getByTestId("composer-voiceback-button");
-    expect(voiceback.closest('[data-testid="composer-footer-toolbar"]')).toBeTruthy();
-    expect(screen.getByTestId("composer-paused-chip").textContent).toContain("Other sources paused");
-
-    await userEvent.click(screen.getByTestId("composer-paused-chip"));
+    expect(screen.getByTestId("composer-paused-open").textContent).toContain("1 held until you resume");
+    await userEvent.click(screen.getByTestId("composer-paused-open"));
+    // A press on the line is about the pause, so the box stays as it was.
+    expect(screen.getByTestId("composer-minimizer").dataset.collapsed).toBe("true");
     expect(screen.getByTestId("composer-held-input-list").textContent).toContain("Held external reminder");
 
     await userEvent.click(screen.getByTestId("composer-pause-resume"));

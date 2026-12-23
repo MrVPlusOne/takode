@@ -33,8 +33,6 @@ function ToolbarHarness({
         sendBlocked={false}
         sendNotice={sendNotice}
         sendQueued={sendQueued}
-        isRunning={false}
-        handleInterrupt={() => {}}
         handleSend={() => {}}
         sendButtonTitle="Send"
         sendPressing={false}

@@ -484,15 +484,19 @@ function claudeSessionEffort(host: any, session: Session): string | null {
   return readLauncherSession(host, session.id)?.claudeReasoningEffort ?? null;
 }
 
-function requestCliRelaunchIfUnpaused(host: any): ((sessionId: string) => void) | undefined {
+/** A pause holds back every relaunch but the one the user's own message needs. */
+function requestCliRelaunchIfUnpaused(
+  host: any,
+): ((sessionId: string, options?: { forUserMessage?: boolean }) => void) | undefined {
   if (!host.onCLIRelaunchNeeded) return undefined;
-  return (sessionId: string) => {
+  return (sessionId, options) => {
     if (serverWorkAdmission.isStopping()) return;
-    if (isSessionPaused(host.sessions?.get(sessionId))) {
+    if (!options?.forUserMessage && isSessionPaused(host.sessions?.get(sessionId))) {
       console.log(`[ws-bridge] Relaunch deferred for paused session ${sessionTag(sessionId)}`);
       return;
     }
-    host.onCLIRelaunchNeeded?.(sessionId);
+    if (options?.forUserMessage) host.onCLIRelaunchNeeded?.(sessionId, options);
+    else host.onCLIRelaunchNeeded?.(sessionId);
   };
 }
 

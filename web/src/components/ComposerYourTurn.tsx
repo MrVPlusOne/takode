@@ -20,7 +20,8 @@ import { LooksDoneLine, YourTurnNoteHeader } from "./YourTurnRows.js";
 
 const ACTION_CLASS =
   "flex shrink-0 cursor-pointer items-center justify-center gap-1 px-2.5 text-[11px] font-medium hover:bg-cc-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cc-primary/50 max-sm:min-w-11";
-const LINE_CLASS = "overflow-hidden rounded-t-[13px] border-b border-cc-border font-sans-ui text-[12px] leading-snug";
+export const LINE_CLASS =
+  "overflow-hidden rounded-t-[13px] border-b border-cc-border font-sans-ui text-[12px] leading-snug";
 /** An open question's colours on the line. */
 const QUESTION_TINT = { line: "bg-cc-attention/10", text: "text-cc-attention" };
 const NO_NOTIFICATIONS: SessionNotification[] = [];
@@ -194,7 +195,7 @@ export function ComposerYourTurn({
 }
 
 /** A mouse layout reserves the collapsed composer's height, so the line's height is added to it. */
-function useDockHeight(root: RefObject<HTMLElement | null>) {
+export function useDockHeight(root: RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
     const line = root.current;
     const dock = line?.closest<HTMLElement>(".composer-dock");

@@ -42,6 +42,8 @@ const mockUpdateSettings = vi.fn().mockResolvedValue({});
 const mockRefreshSessionSkills = vi.fn().mockResolvedValue({ ok: true, skills: [] });
 const mockPrepareUserMessageImages = vi.fn();
 const mockDeletePreparedUserMessageImage = vi.fn().mockResolvedValue({ ok: true });
+const mockPauseSession = vi.fn().mockResolvedValue({ ok: true, queued: 0 });
+const mockUnpauseSession = vi.fn().mockResolvedValue({ ok: true, resumed: 0 });
 
 // Build a controllable mock store state
 let mockStoreState: Record<string, unknown> = {};
@@ -60,6 +62,8 @@ vi.mock("../api.js", () => ({
     prepareUserMessageImages: (...args: unknown[]) => mockPrepareUserMessageImages(...args),
     deletePreparedUserMessageImage: (...args: unknown[]) => mockDeletePreparedUserMessageImage(...args),
     transcribe: (...args: unknown[]) => mockTranscribe(...args),
+    pauseSession: (...args: unknown[]) => mockPauseSession(...args),
+    unpauseSession: (...args: unknown[]) => mockUnpauseSession(...args),
   },
 }));
 
@@ -604,6 +608,48 @@ describe("Composer interrupt button", () => {
       "s1",
       expect.objectContaining({ type: "user_message", content: "Queue this follow-up too" }),
     );
+  });
+
+  it("a leader pauses instead: one press stops the turn and holds the rest, and Resume takes its place", async () => {
+    // Stopping a leader alone lasted only until the next worker event (Jiayi, Dec 22).
+    setupMockStore({ sessionStatus: "running", session: { isOrchestrator: true } });
+    const { unmount } = render(<Composer sessionId="s1" />);
+    const { group } = expectFixedTrailingControls();
+    expect(screen.queryByTestId("composer-stop-button")).toBeNull();
+    const pause = screen.getByRole("button", { name: "Pause" });
+    expect(group.firstElementChild).toBe(pause);
+    fireEvent.click(pause);
+    await waitFor(() => expect(mockPauseSession).toHaveBeenCalledWith("s1", { stopTurn: true }));
+    // The server stops the turn with the pause; a separate request could let an event in between.
+    expect(mockSendToSession).not.toHaveBeenCalledWith("s1", { type: "interrupt" });
+    unmount();
+
+    setupMockStore({ session: { isOrchestrator: true, pause: { pausedAt: 1, queuedMessages: [] } } });
+    render(<Composer sessionId="s1" />);
+    const resume = screen.getByTestId("composer-resume-button");
+    expect(expectFixedTrailingControls().group.firstElementChild).toBe(resume);
+    fireEvent.click(resume);
+    await waitFor(() => expect(mockUnpauseSession).toHaveBeenCalledWith("s1"));
+  });
+
+  it.each([
+    ["preparing", "isPreparingOverride"],
+    ["recording", "isRecordingOverride"],
+    ["transcribing", "isTranscribingOverride"],
+  ] as const)("is not there while voice input is %s", (_phase, override) => {
+    // It was pressed in place of the mic to end a recording.
+    mockVoiceState[override] = true;
+    for (const isOrchestrator of [false, true]) {
+      setupMockStore({ sessionStatus: "running", session: { isOrchestrator } });
+      const { unmount } = render(<Composer sessionId="s1" />);
+      const group = screen.getByRole("button", { name: "Voice input" }).parentElement!;
+      expect([...group.querySelectorAll("button")].map((button) => button.dataset.testid)).toEqual([
+        "composer-attach-image",
+        "composer-mic-button",
+        "composer-send-button",
+      ]);
+      unmount();
+    }
   });
 
   it("send button appears when session is idle, no stop button", () => {

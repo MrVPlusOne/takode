@@ -20,7 +20,8 @@ import { buildComposerPlaceholder } from "./composer-placeholder.js";
 import { ComposerReferencePreview } from "./ComposerReferencePreview.js";
 import { useChatTextBoxMode } from "./chat-text-box-mode.js";
 import { ComposerInputSurface } from "./ComposerSurface.js";
-import { PausedInputChip, useTogglePauseSources } from "./SessionPauseControls.js";
+import { ComposerPausedLine, ComposerWorkControl } from "./ComposerPause.js";
+import { AutoPausedInputBanner, useTogglePauseSources } from "./SessionPauseControls.js";
 import { ComposerStatusBlocks } from "./ComposerStatusBlocks.js";
 import { useComposerUndoHistory } from "./composer-undo-history.js";
 import { ComposerRecordingBar, ComposerUndoRedoButtons, ComposerVoicebackButton } from "./ComposerToolbarControls.js";
@@ -922,7 +923,7 @@ export function Composer({
   const isPlan = uiMode === "plan";
   const pauseState = sessionView.pause as SessionPauseState | null;
   const pausedInputQueueCount = sessionView.pausedInputQueueCount;
-  const resumeSources = useTogglePauseSources(sessionId, !!pauseState?.pausedAt);
+  const pauseToggle = useTogglePauseSources(sessionId, !!pauseState?.pausedAt, { stopTurn: true });
   const codexResultErrorAutoPause = sessionView.codexResultErrorAutoPause;
   const codexAutoPauseRecoveryProgress = sessionView.codexAutoPauseRecoveryProgress;
   const codexAutoPausedInputCount = sessionView.codexAutoPausedInputCount;
@@ -1812,9 +1813,18 @@ export function Composer({
           recordingCursorAfter={preRecordingTextRef.current.after}
           voiceCleaning={rawTextShown}
           headerLine={
-            // A box that starts a thread belongs to none yet.
-            !newThread && (
-              <ComposerTopLine sessionId={sessionId} threadKey={threadKey} onExpandBox={setComposerExpanded} />
+            pauseState?.pausedAt ? (
+              <ComposerPausedLine
+                pause={pauseState}
+                heldCount={pausedInputQueueCount}
+                resuming={pauseToggle.busy}
+                onResume={() => void pauseToggle.toggle()}
+              />
+            ) : (
+              // A box that starts a thread belongs to none yet.
+              !newThread && (
+                <ComposerTopLine sessionId={sessionId} threadKey={threadKey} onExpandBox={setComposerExpanded} />
+              )
             )
           }
           topChildren={
@@ -1894,18 +1904,13 @@ export function Composer({
                   persistPreferredVoiceMode("append");
                 }}
               />
-              <PausedInputChip
-                pause={pauseState}
-                autoPause={codexResultErrorAutoPause}
+              <AutoPausedInputBanner
+                autoPause={pauseState?.pausedAt ? null : codexResultErrorAutoPause}
                 autoPauseRecoveryProgress={codexAutoPauseRecoveryProgress}
-                heldCount={pausedInputQueueCount}
-                autoPausedHeldCount={codexAutoPausedInputCount}
-                directComposerMessagesSend={isConnected}
+                heldCount={codexAutoPausedInputCount}
                 onReleaseAutoPausedInputs={(pausedAt) =>
                   sendToSession(sessionId, { type: "release_codex_auto_paused_inputs", pausedAt })
                 }
-                onResume={() => void resumeSources.toggle()}
-                resuming={resumeSources.busy}
               />
               {/* The Markdown box shows references as links in the text itself. */}
               {textBoxMode === "plain" && <ComposerReferencePreview references={plainReferencePreviews} />}
@@ -1948,8 +1953,18 @@ export function Composer({
                 sendBlocked={!!sendBlockReason}
                 sendNotice={sendNotice ?? queuedSendNotice}
                 sendQueued={sendQueued || startingThread}
-                isRunning={isRunning}
-                handleInterrupt={handleInterrupt}
+                workControl={
+                  !isVoiceInteractionActive && (
+                    <ComposerWorkControl
+                      leader={sessionView.isLeaderSession}
+                      running={isRunning}
+                      paused={!!pauseState?.pausedAt}
+                      busy={pauseToggle.busy}
+                      onStop={handleInterrupt}
+                      onTogglePause={() => void pauseToggle.toggle()}
+                    />
+                  )
+                }
                 handleSend={handleSend}
                 sendButtonTitle={sendButtonTitle}
                 sendPressing={sendPressing}

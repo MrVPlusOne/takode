@@ -17,6 +17,8 @@ export function registerSessionPauseRoutes(api: Hono, ctx: RouteContext) {
     const pausedBy = typeof body.pausedBy === "string" && body.pausedBy.trim() ? body.pausedBy.trim() : undefined;
     const pause = wsBridge.pauseSession(id, { reason, pausedBy });
     if (!pause) return c.json({ error: "Session not found in bridge" }, 404);
+    // Paused first, so nothing that arrives as the turn ends can start another one.
+    if (body.stopTurn === true) await wsBridge.stopTurnForPause(id);
     return c.json({ ok: true, sessionId: id, pause, queued: pause.queuedMessages.length });
   });
 

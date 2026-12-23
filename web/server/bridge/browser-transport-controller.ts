@@ -241,7 +241,7 @@ export interface BrowserTransportDeps {
   backendConnected: (session: BrowserTransportSessionLike) => boolean;
   /** Whether a registered remote host is offline; a backend there looks connected but cannot take input. */
   isHostOffline?: (hostId: string) => boolean;
-  requestCliRelaunch?: (sessionId: string) => void;
+  requestCliRelaunch?: (sessionId: string, options?: { forUserMessage?: boolean }) => void;
   getRouteChain: (sessionId: string) => Promise<void> | undefined;
   setRouteChain: (sessionId: string, task: Promise<void>) => void;
   clearRouteChain: (sessionId: string, task: Promise<void>) => void;
@@ -931,7 +931,7 @@ export function injectUserMessage(
       console.log(
         `[ws-bridge] Injected message queued for exited session ${sessionTag(session.id)}, requesting relaunch`,
       );
-      deps.requestCliRelaunch(session.id);
+      deps.requestCliRelaunch(session.id, { forUserMessage: isSessionPaused(session) });
     }
   }
 

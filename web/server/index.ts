@@ -1036,11 +1036,11 @@ launcher.onConversationLost = (sessionId) => {
 };
 
 // Auto-relaunch CLI when a browser connects to a session with no CLI
-wsBridge.onCLIRelaunchNeeded = (sessionId) => {
+wsBridge.onCLIRelaunchNeeded = (sessionId, options) => {
   if (serverWorkAdmission.isStopping()) return;
   const info = launcher.getSession(sessionId);
   if (!info || info.archived || info.killedByIdleManager) return;
-  if (wsBridge.isSessionPaused(sessionId)) {
+  if (!options?.forUserMessage && wsBridge.isSessionPaused(sessionId)) {
     console.log(`[server] Auto-relaunch deferred for paused session ${sessionId}`);
     return;
   }
@@ -1796,9 +1796,9 @@ setTimeout(() => {
 const startupInjectedRelaunchSessionIds = new Set<string>();
 async function captureStartupInjectedRelaunches<T>(operation: () => Promise<T>): Promise<T> {
   const original = wsBridge.onCLIRelaunchNeeded;
-  wsBridge.onCLIRelaunchNeeded = (sessionId) => {
+  wsBridge.onCLIRelaunchNeeded = (sessionId, options) => {
     startupInjectedRelaunchSessionIds.add(sessionId);
-    original?.(sessionId);
+    original?.(sessionId, options);
   };
   try {
     return await operation();

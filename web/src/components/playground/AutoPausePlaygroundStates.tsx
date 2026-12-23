@@ -6,7 +6,7 @@ import type {
   CodexResultErrorAutoPauseState,
 } from "../../types.js";
 import { normalizeHistoryMessageToChatMessages } from "../../utils/history-message-normalization.js";
-import { PausedInputChip } from "../SessionPauseControls.js";
+import { AutoPausedInputBanner } from "../SessionPauseControls.js";
 import { Card } from "./shared.js";
 
 const NOW = Date.now();
@@ -71,11 +71,8 @@ function PlaygroundPauseFrame({
   return (
     <div data-testid={`playground-auto-pause-${stateId}`} className="border-t border-cc-border bg-cc-card px-4 py-3">
       <div className="overflow-visible rounded-[14px] border border-cc-border bg-cc-input-bg">
-        <PausedInputChip
-          heldCount={0}
-          autoPausedHeldCount={4}
-          directComposerMessagesSend={true}
-          pause={null}
+        <AutoPausedInputBanner
+          heldCount={4}
           autoPause={autoPause}
           autoPauseRecoveryProgress={recoveryProgress}
           onReleaseAutoPausedInputs={() => {}}

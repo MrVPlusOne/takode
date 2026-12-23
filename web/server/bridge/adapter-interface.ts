@@ -1,5 +1,7 @@
 import type { BrowserIncomingMessage, BrowserOutgoingMessage } from "../session-types.js";
 
+type BrowserUserMessage = Extract<BrowserOutgoingMessage, { type: "user_message" }>;
+
 export interface TurnStartFailureInfo {
   recoverable: boolean;
   message: string;
@@ -57,6 +59,8 @@ export interface CompactRequestedAwareAdapter {
 export interface ClaudeTurnAwareAdapter {
   hasTurnInFlight(): boolean;
   discardPendingUserMessages(): number;
+  /** Take back prompts the running turn has not reached; absent where the backend keeps no queue of its own. */
+  withdrawQueuedPrompts?(matches: (message: BrowserUserMessage) => boolean): Promise<BrowserUserMessage[]>;
 }
 
 /** A background task (shell command, subagent, workflow) whose end the agent is notified about. */

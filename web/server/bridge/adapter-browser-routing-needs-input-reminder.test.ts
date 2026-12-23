@@ -486,20 +486,19 @@ describe("direct user needs-input reminders", () => {
       content: "Continue the work",
       replyContext: { previewText: "Original answer", messageId: "codex-agent-random-id" },
     });
-    expect(sdkAdapter.sendBrowserMessage).toHaveBeenCalledWith(
+    const [delivered] = sdkAdapter.sendBrowserMessage.mock.calls[0] as unknown[];
+    expect(delivered).toEqual(
       expect.objectContaining({
         type: "user_message",
         content: expect.stringContaining("[reply] Original answer\n\nContinue the work"),
       }),
     );
-    expect(sdkAdapter.sendBrowserMessage).toHaveBeenCalledWith(
+    expect(delivered).toEqual(
       expect.objectContaining({
         content: expect.stringMatching(/^\[User .*? id:u1\] \[thread:q-941\]/),
       }),
     );
-    expect(sdkAdapter.sendBrowserMessage).not.toHaveBeenCalledWith(
-      expect.objectContaining({ content: expect.stringContaining("<<<REPLY_TO") }),
-    );
+    expect(delivered).not.toEqual(expect.objectContaining({ content: expect.stringContaining("<<<REPLY_TO") }));
   });
 
   it("broadcasts the routed active turn for Claude SDK quest-thread messages while Main is selected", () => {

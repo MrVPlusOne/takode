@@ -159,6 +159,19 @@ type CanUseToolOptions = {
   agentID?: string;
 };
 
+type BrowserUserMessage = Extract<BrowserOutgoingMessage, { type: "user_message" }>;
+
+/** The SDK has this call but leaves it out of its types. True when the prompt was still in Claude's queue. */
+interface CancelableQueue {
+  cancelAsyncMessage?: (uuid: string) => Promise<boolean>;
+}
+
+/** A prompt Claude has not run yet, with the message it came from. */
+type UnconsumedPrompt = { uuid: string; source?: BrowserUserMessage };
+
+/** Claude's own queue takes a prompt back only while it answers; past this, the interrupt goes out anyway. */
+const WITHDRAW_PROMPT_TIMEOUT_MS = 1_000;
+
 interface PendingPermission {
   resolve: (result: PermissionDecision) => void;
   reject: (err: Error) => void;
@@ -254,7 +267,7 @@ export class ClaudeSdkAdapter
    * Prompts handed to Claude that no result has consumed yet, oldest first. Claude folds a prompt
    * sent mid-turn into that turn or runs it as its own turn afterwards; each result says which.
    */
-  private unconsumedPrompts: string[] = [];
+  private unconsumedPrompts: UnconsumedPrompt[] = [];
   /** Cached MCP servers from the last session_init, used to respond to mcp_get_status. */
   private mcpManager: ClaudeMcpManager;
   /** Live background tasks of this Claude process, by task id (see `updateBackgroundTasks`). */
@@ -296,13 +309,14 @@ export class ClaudeSdkAdapter
   // ─── Public interface (matches CodexAdapter) ────────────────────────────────
 
   /** Accept a message from the browser and send it to the CLI */
-  sendBrowserMessage(msg: BrowserOutgoingMessage): boolean {
+  /** `source` is the message a prompt was made from, which `withdrawQueuedPrompts` gives back. */
+  sendBrowserMessage(msg: BrowserOutgoingMessage, source?: BrowserUserMessage): boolean {
     if (serverWorkAdmission.isStopping()) return false;
     if (!this.connected || !this.sdkQuery) {
       this.pendingOutgoing.push(msg);
       return false;
     }
-    return this.dispatchOutgoing(msg);
+    return this.dispatchOutgoing(msg, source);
   }
 
   onBrowserMessage(cb: (msg: BrowserIncomingMessage) => void): void {
@@ -400,6 +414,29 @@ export class ClaudeSdkAdapter
   }
 
   /**
+   * Take back prompts sent while a turn runs, which Claude keeps in its own queue and would run as soon
+   * as the turn is interrupted. Returns the messages of those it had not started on.
+   */
+  async withdrawQueuedPrompts(matches: (message: BrowserUserMessage) => boolean): Promise<BrowserUserMessage[]> {
+    const query = this.sdkQuery as (SdkQuery & CancelableQueue) | null;
+    if (!query?.cancelAsyncMessage) return [];
+    const withdrawn: BrowserUserMessage[] = [];
+    const requests = this.unconsumedPrompts.map(async ({ uuid, source }) => {
+      if (!source || !matches(source) || !(await query.cancelAsyncMessage!(uuid))) return;
+      this.unconsumedPrompts = this.unconsumedPrompts.filter((prompt) => prompt.uuid !== uuid);
+      withdrawn.push(source);
+    });
+    const settled = Promise.allSettled(requests).then((results) => {
+      for (const result of results) {
+        if (result.status === "rejected")
+          console.warn(`[claude-sdk-adapter] Could not take back a queued prompt:`, result.reason);
+      }
+    });
+    await Promise.race([settled, new Promise((resolve) => setTimeout(resolve, WITHDRAW_PROMPT_TIMEOUT_MS))]);
+    return withdrawn;
+  }
+
+  /**
    * A result, with how many prompts Claude still runs as turns of their own after it
    * (`prompts_waiting`), when Claude says which prompts the turn consumed. Without that, every
    * prompt counts as consumed, as before.
@@ -411,7 +448,7 @@ export class ClaudeSdkAdapter
       this.turnInFlight = false;
       return result;
     }
-    this.unconsumedPrompts = this.unconsumedPrompts.filter((uuid) => !consumed.includes(uuid));
+    this.unconsumedPrompts = this.unconsumedPrompts.filter((prompt) => !consumed.includes(prompt.uuid));
     this.turnInFlight = this.unconsumedPrompts.length > 0;
     return { ...result, prompts_waiting: this.unconsumedPrompts.length };
   }
@@ -769,7 +806,7 @@ export class ClaudeSdkAdapter
 
   // ─── Outgoing message dispatch ──────────────────────────────────────────────
 
-  private dispatchOutgoing(msg: BrowserOutgoingMessage): boolean {
+  private dispatchOutgoing(msg: BrowserOutgoingMessage, source?: BrowserUserMessage): boolean {
     if (serverWorkAdmission.isStopping()) return false;
     if (!this.sdkQuery || !this.prompts || !this.connected) return false;
 
@@ -800,7 +837,7 @@ export class ClaudeSdkAdapter
         if (selectionText) blocks.push({ type: "text", text: selectionText });
         this.turnInFlight = true;
         const uuid = randomUUID();
-        this.unconsumedPrompts.push(uuid);
+        this.unconsumedPrompts.push({ uuid, source });
         this.prompts.push({
           type: "user",
           message: { role: "user", content: blocks },

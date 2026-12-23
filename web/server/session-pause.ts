@@ -39,7 +39,7 @@ export interface ProgrammaticPauseMessageInput {
   };
 }
 
-export function isSessionPaused(session: PauseableSession | null | undefined): boolean {
+export function isSessionPaused(session: { state?: Pick<SessionState, "pause"> } | null | undefined): boolean {
   return !!session?.state?.pause?.pausedAt;
 }
 

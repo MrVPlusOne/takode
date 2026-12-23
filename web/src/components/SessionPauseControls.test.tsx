@@ -2,7 +2,8 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PausedInputChip, PauseOtherSourcesButton } from "./SessionPauseControls.js";
+import { ComposerPausedLine } from "./ComposerPause.js";
+import { AutoPausedInputBanner, PauseOtherSourcesButton } from "./SessionPauseControls.js";
 import type { CodexResultErrorAutoPauseState, SessionPauseState } from "../types.js";
 
 afterEach(() => {
@@ -67,19 +68,11 @@ function makeAutoPauseState(
 describe("PauseOtherSourcesButton", () => {
   it("uses explanatory tooltip copy and toggles pause", async () => {
     const onToggle = vi.fn();
-    render(
-      <PauseOtherSourcesButton
-        isPaused={false}
-        heldCount={0}
-        busy={false}
-        directComposerMessagesSend={true}
-        onToggle={onToggle}
-      />,
-    );
+    render(<PauseOtherSourcesButton isPaused={false} heldCount={0} busy={false} onToggle={onToggle} />);
 
     const button = screen.getByTestId("session-pause-sources-button");
     expect(button.getAttribute("title")).toBe(
-      "Pause other input sources. Direct composer messages still send; CLI, timer, herd, and programmatic work is held.",
+      "Pause other input sources. Your own messages still send; CLI, timer, herd, and programmatic work is held.",
     );
 
     await userEvent.click(button);
@@ -88,15 +81,7 @@ describe("PauseOtherSourcesButton", () => {
   });
 
   it("uses theme-aware contrast tokens while paused", () => {
-    render(
-      <PauseOtherSourcesButton
-        isPaused={true}
-        heldCount={2}
-        busy={false}
-        directComposerMessagesSend={true}
-        onToggle={() => {}}
-      />,
-    );
+    render(<PauseOtherSourcesButton isPaused={true} heldCount={2} busy={false} onToggle={() => {}} />);
 
     const button = screen.getByTestId("session-pause-sources-button");
     expect(button.className).toContain("border-cc-attention/75");
@@ -104,82 +89,49 @@ describe("PauseOtherSourcesButton", () => {
     expect(button.className).toContain("text-cc-attention-strong");
     expect(button.className).not.toContain("text-amber-300");
   });
-
-  it("does not imply direct composer sends work while the session is disconnected", () => {
-    render(
-      <PauseOtherSourcesButton
-        isPaused={false}
-        heldCount={0}
-        busy={false}
-        directComposerMessagesSend={false}
-        onToggle={() => {}}
-      />,
-    );
-
-    expect(screen.getByTestId("session-pause-sources-button").getAttribute("title")).toBe(
-      "Pause other input sources. Direct composer messages still need the session to resume.",
-    );
-  });
 });
 
-describe("PausedInputChip", () => {
-  it("shows paused mode and expands to inspect held messages", async () => {
-    render(<PausedInputChip pause={makePauseState()} heldCount={2} directComposerMessagesSend={true} />);
+describe("ComposerPausedLine", () => {
+  it("says how much is held, lists it on a press and resumes", async () => {
+    const onResume = vi.fn();
+    render(<ComposerPausedLine pause={makePauseState()} heldCount={2} resuming={false} onResume={onResume} />);
 
-    expect(screen.getByTestId("composer-paused-chip").textContent).toContain("Other sources paused");
-    expect(screen.getByText("2 held inputs")).toBeTruthy();
-    expect(screen.queryByTestId("composer-auto-pause-release")).toBeNull();
+    expect(screen.getByTestId("composer-paused-open").textContent).toContain("Paused · 2 held until you resume");
     expect(screen.queryByTestId("composer-held-input-list")).toBeNull();
 
-    await userEvent.click(screen.getByTestId("composer-paused-chip"));
-
+    await userEvent.click(screen.getByTestId("composer-paused-open"));
     const list = screen.getByTestId("composer-held-input-list");
     expect(list.textContent).toContain("Timer t1");
     expect(list.textContent).toContain("Timer reminder while paused");
     expect(list.textContent).toContain("Browser-origin external send");
+    expect(onResume).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByTestId("composer-pause-resume"));
+    expect(onResume).toHaveBeenCalledTimes(1);
   });
 
-  it("stays visible with an empty held list while paused", async () => {
+  it("stays visible with nothing held", async () => {
     render(
-      <PausedInputChip
+      <ComposerPausedLine
         pause={{ pausedAt: 1_000, queuedMessages: [] }}
         heldCount={0}
-        directComposerMessagesSend={true}
+        resuming={false}
+        onResume={() => {}}
       />,
     );
 
-    await userEvent.click(screen.getByTestId("composer-paused-chip"));
-
+    expect(screen.getByTestId("composer-paused-held").textContent).toBe("nothing held yet");
+    await userEvent.click(screen.getByTestId("composer-paused-open"));
     expect(screen.getByTestId("composer-held-input-list").textContent).toContain("No held input yet.");
   });
+});
 
-  it("uses disconnected-session copy when direct composer sends are backend-gated", () => {
-    render(
-      <PausedInputChip
-        pause={{ pausedAt: 1_000, queuedMessages: [] }}
-        heldCount={0}
-        directComposerMessagesSend={false}
-      />,
-    );
-
-    expect(
-      screen.getByText("Direct composer messages still need the session to resume. External input waits here."),
-    ).toBeTruthy();
-  });
-
+describe("AutoPausedInputBanner", () => {
   it("renders the fixed Copilot cause, original pause time, action, and sanitized held list", async () => {
     // Cause and timestamp come only from the closed family plus original pausedAt;
     // later errors and private held/provider data must never leak into visible copy.
     const autoPause = makeAutoPauseState();
-    render(
-      <PausedInputChip
-        pause={null}
-        heldCount={0}
-        autoPausedHeldCount={2}
-        directComposerMessagesSend={true}
-        autoPause={autoPause}
-      />,
-    );
+    render(<AutoPausedInputBanner heldCount={2} autoPause={autoPause} />);
 
     const pausedTime = new Date(autoPause.pausedAt!).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
     const banner = screen.getByTestId("composer-paused-banner");
@@ -218,13 +170,10 @@ describe("PausedInputChip", () => {
     const onReleaseAutoPausedInputs = vi.fn();
     const autoPause = makeAutoPauseState("model_backend_stream_error");
     const commonProps = {
-      pause: null,
-      heldCount: 0,
-      autoPausedHeldCount: 2,
-      directComposerMessagesSend: true,
+      heldCount: 2,
       onReleaseAutoPausedInputs,
     };
-    const { rerender } = render(<PausedInputChip {...commonProps} autoPause={autoPause} />);
+    const { rerender } = render(<AutoPausedInputBanner {...commonProps} autoPause={autoPause} />);
 
     const release = screen.getByTestId("composer-auto-pause-release");
     expect(release.textContent).toContain("Release now");
@@ -237,7 +186,7 @@ describe("PausedInputChip", () => {
     expect((release as HTMLButtonElement).disabled).toBe(false);
 
     rerender(
-      <PausedInputChip
+      <AutoPausedInputBanner
         {...commonProps}
         autoPause={{
           ...autoPause,
@@ -252,21 +201,18 @@ describe("PausedInputChip", () => {
       "Takode accepted your request and is releasing the held inputs.",
     );
 
-    rerender(<PausedInputChip {...commonProps} autoPause={{ ...autoPause, releaseProgress: undefined }} />);
+    rerender(<AutoPausedInputBanner {...commonProps} autoPause={{ ...autoPause, releaseProgress: undefined }} />);
     expect(screen.getByTestId("composer-auto-pause-release").textContent).toContain("Release now");
     expect((screen.getByTestId("composer-auto-pause-release") as HTMLButtonElement).disabled).toBe(false);
 
-    rerender(<PausedInputChip {...commonProps} autoPause={null} autoPausedHeldCount={0} />);
+    rerender(<AutoPausedInputBanner {...commonProps} autoPause={null} heldCount={0} />);
     expect(screen.queryByTestId("composer-paused-banner")).toBeNull();
   });
 
   it("uses the repeated-stream cause and exact server-confirmed testing copy with polite mobile-safe status", () => {
     render(
-      <PausedInputChip
-        pause={null}
-        heldCount={0}
-        autoPausedHeldCount={2}
-        directComposerMessagesSend={true}
+      <AutoPausedInputBanner
+        heldCount={2}
         autoPause={makeAutoPauseState("model_backend_stream_error")}
         autoPauseRecoveryProgress="testing"
       />,
@@ -289,11 +235,8 @@ describe("PausedInputChip", () => {
 
   it("renders distinct exact-owner active progress without implying the held backlog was released", () => {
     render(
-      <PausedInputChip
-        pause={null}
-        heldCount={0}
-        autoPausedHeldCount={2}
-        directComposerMessagesSend={true}
+      <AutoPausedInputBanner
+        heldCount={2}
         autoPause={makeAutoPauseState("model_backend_stream_error")}
         autoPauseRecoveryProgress="active"
       />,
@@ -316,15 +259,7 @@ describe("PausedInputChip", () => {
   });
 
   it("explains terminal unsupported-model pauses without implying automatic model fallback", () => {
-    render(
-      <PausedInputChip
-        pause={null}
-        heldCount={0}
-        autoPausedHeldCount={1}
-        directComposerMessagesSend={true}
-        autoPause={makeAutoPauseState("model_not_supported")}
-      />,
-    );
+    render(<AutoPausedInputBanner heldCount={1} autoPause={makeAutoPauseState("model_not_supported")} />);
 
     expect(screen.getByText(/Cause: The selected model is not available at/)).toBeTruthy();
     expect(
@@ -336,11 +271,8 @@ describe("PausedInputChip", () => {
 
   it("renders held-idle when progress is clear and removes the banner after authoritative pause clear", () => {
     const { rerender } = render(
-      <PausedInputChip
-        pause={null}
-        heldCount={0}
-        autoPausedHeldCount={2}
-        directComposerMessagesSend={true}
+      <AutoPausedInputBanner
+        heldCount={2}
         autoPause={makeAutoPauseState("model_backend_stream_error")}
         autoPauseRecoveryProgress={null}
       />,
@@ -351,16 +283,7 @@ describe("PausedInputChip", () => {
         "Takode will keep these inputs paused until this session completes a message successfully. They will then send automatically.",
       ),
     ).toBeTruthy();
-    rerender(
-      <PausedInputChip
-        pause={null}
-        heldCount={0}
-        autoPausedHeldCount={0}
-        directComposerMessagesSend={true}
-        autoPause={null}
-        autoPauseRecoveryProgress={null}
-      />,
-    );
+    rerender(<AutoPausedInputBanner heldCount={0} autoPause={null} autoPauseRecoveryProgress={null} />);
     expect(screen.queryByTestId("composer-paused-chip")).toBeNull();
   });
 });

@@ -1,6 +1,6 @@
 import type { BrowserIncomingMessage, SessionPauseState } from "../session-types.js";
 import { clearCodexOutageRecoveryState } from "../codex-process-reconnect.js";
-import { pauseSessionState, unpauseSessionState } from "../session-pause.js";
+import { pauseSessionState, queuePausedUserMessage, unpauseSessionState } from "../session-pause.js";
 import { handleBrowserIngressMessage, type BrowserTransportDeps } from "./browser-transport-controller.js";
 import {
   beginRecoveryDeliveryTransferHandoff,
@@ -16,6 +16,7 @@ interface SessionPauseDeliveryDeps extends RecoveryDeliveryTransferDeps {
   persistSession: (session: Session) => void;
   getBrowserTransportDeps: () => BrowserTransportDeps;
   onCLIRelaunchNeeded?: (sessionId: string) => void;
+  queueCodexPendingStartBatch?: (session: Session, reason: string) => void;
 }
 
 export function pauseSessionForDelivery(
@@ -34,6 +35,28 @@ export function pauseSessionForDelivery(
   deps.broadcastToBrowsers(session, { type: "session_update", session: { pause, ...recoveryUpdate } });
   deps.persistSession(session);
   return pause;
+}
+
+/**
+ * End a just paused session's turn. What other sources sent during the turn waits in Claude's own queue
+ * and would start the next turn at once, so the pause takes it back and holds it first.
+ */
+export async function stopTurnForPause(
+  session: Session,
+  deps: Pick<SessionPauseDeliveryDeps, "broadcastToBrowsers" | "persistSession"> & {
+    interrupt: () => Promise<unknown>;
+  },
+): Promise<void> {
+  const withdrawn =
+    (await session.claudeSdkAdapter?.withdrawQueuedPrompts?.((message) => message.agentSource !== undefined)) ?? [];
+  for (const { client_msg_id: _delivered, ...message } of withdrawn) {
+    queuePausedUserMessage(session, "programmatic", message);
+  }
+  if (withdrawn.length > 0) {
+    deps.broadcastToBrowsers(session, { type: "session_update", session: { pause: session.state.pause } });
+    deps.persistSession(session);
+  }
+  await deps.interrupt();
 }
 
 export async function unpauseSessionForDelivery(
@@ -90,6 +113,8 @@ export async function unpauseSessionForDelivery(
     if (transferId) await deliverRecoveryDeliveryTransfer(session, transferId, deps);
     else await handleBrowserIngressMessage(session, item.message, undefined, deps.getBrowserTransportDeps());
   }
+  // What Codex had not started when the pause began was left waiting.
+  if (session.backendType === "codex") deps.queueCodexPendingStartBatch?.(session, "session_unpaused");
   if (queued.length === 0 && !backendAttached(session)) {
     deps.onCLIRelaunchNeeded?.(session.id);
   }

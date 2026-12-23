@@ -10,6 +10,7 @@ import {
   beginCodexRecoveryAttempt,
   canContinueCodexOutageRecovery,
   clearCodexRecoveryRuntimeState,
+  CODEX_QUEUED_MESSAGE_RECOVERY,
   getCodexRecoveryRuntimeReason,
   invalidateCodexRecoveryAttempt,
   isCodexPersistentOutageRecoveryReason,
@@ -19,6 +20,7 @@ import {
   stopIneligibleCodexOutageRecovery,
   withCodexOutageRecoveryDescriptor,
 } from "../codex-process-reconnect.js";
+import { isSessionPaused } from "../session-pause.js";
 import { normalizeCodexTurnRecoveryState, repairRestoredCodexTurnRecovery } from "./codex-interrupted-turn-recovery.js";
 import { normalizePersistedCodexTurn } from "./codex-persisted-turn-normalization.js";
 export { normalizePersistedCodexTurn };
@@ -106,7 +108,7 @@ export interface SessionRegistryDeps {
   broadcastToBrowsers?: (session: SessionLike, msg: BrowserIncomingMessage) => void;
   broadcastBoard?: (session: SessionLike, board: BoardRow[], completedBoard: BoardRow[]) => void;
   broadcastSessionUpdate?: (session: SessionLike, update: Record<string, unknown>) => void;
-  requestCliRelaunch?: (sessionId: string) => void;
+  requestCliRelaunch?: (sessionId: string, options?: { forUserMessage?: boolean }) => void;
   emitTakodeEvent?: (sessionId: string, type: string, data: Record<string, unknown>) => void;
   attached?: (session: SessionLike) => boolean;
   getLauncherSessionInfo?: (sessionId: string) => any;
@@ -1065,7 +1067,10 @@ export function requestCodexAutoRecovery(
 ): boolean {
   const launcherInfo = deps.getLauncherSessionInfo?.(session.id);
   if (!deps.requestCliRelaunch) return false;
-  if (launcherInfo?.archived || launcherInfo?.killedByIdleManager || session.state.pause?.pausedAt) return false;
+  if (launcherInfo?.archived || launcherInfo?.killedByIdleManager) return false;
+  // Paused, only the user's own message starts it; every other input is held before it asks for this.
+  const forUserMessage = isSessionPaused(session);
+  if (forUserMessage && reason !== CODEX_QUEUED_MESSAGE_RECOVERY) return false;
   if (session.state.backend_state === "broken" || session.state.backend_state === "recovery_suppressed") return false;
   // Reconnect demand during an existing recovery is already satisfied by that
   // launch. Queueing another request would terminate the replacement on cooldown.
@@ -1095,7 +1100,7 @@ export function requestCodexAutoRecovery(
   deps.persistSession(session);
   console.log(`[ws-bridge] Requesting Codex auto-recovery for session ${sessionTag(session.id)} (${reason})`);
   const attemptToken = beginCodexRecoveryAttempt(session);
-  deps.requestCliRelaunch(session.id);
+  deps.requestCliRelaunch(session.id, { forUserMessage });
   const recoveryTimeoutMs = isCodexPersistentOutageRecoveryReason(reason)
     ? (deps.recoveryTimeoutMs ?? 30_000)
     : reason.includes("provider_result:")

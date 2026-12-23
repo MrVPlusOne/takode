@@ -110,7 +110,7 @@ export interface AdapterBrowserRoutingSessionLike {
     isConnected(): boolean;
   } | null;
   claudeSdkAdapter: {
-    sendBrowserMessage(msg: unknown): boolean;
+    sendBrowserMessage(msg: unknown, source?: BrowserUserMessage): boolean;
     isConnected?(): boolean;
     hasTurnInFlight?(): boolean;
     discardPendingUserMessages?(): number;
@@ -230,7 +230,7 @@ export interface AdapterBrowserRoutingDeps {
     session: AdapterBrowserRoutingSessionLike,
     trigger: CodexLeaderRecycleTrigger,
   ) => Promise<{ ok: boolean; error?: string }>;
-  requestCliRelaunch?: (sessionId: string) => void;
+  requestCliRelaunch?: (sessionId: string, options?: { forUserMessage?: boolean }) => void;
   buildMemoryCatalogInjectionBundle?: (
     session: AdapterBrowserRoutingSessionLike,
   ) => MemoryCatalogInjectionBundle | Promise<MemoryCatalogInjectionBundle>;

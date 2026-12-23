@@ -51,14 +51,14 @@ interface CodexRecoveryRuntimeState {
   codexRecoveryAttemptToken?: number;
 }
 
+/** A message waits for a Codex session whose process is gone. */
+export const CODEX_QUEUED_MESSAGE_RECOVERY = "queued_user_message_adapter_missing";
+
 export function isCodexPersistentOutageRecoveryReason(reason: string): boolean {
   if (reason.includes("provider_result:")) return reason.includes("model_backend_stream_error");
-  return [
-    "adapter_disconnect",
-    "queued_user_message_adapter_missing",
-    "manual_reconnect",
-    "restored_pending_transport",
-  ].some((fragment) => reason.includes(fragment));
+  return ["adapter_disconnect", CODEX_QUEUED_MESSAGE_RECOVERY, "manual_reconnect", "restored_pending_transport"].some(
+    (fragment) => reason.includes(fragment),
+  );
 }
 
 export function getCodexOutageRecoveryDescriptor(

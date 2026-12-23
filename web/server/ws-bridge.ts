@@ -120,7 +120,11 @@ import {
   handleCodexResultErrorAutoPauseForBridge,
   pruneStalePendingCodexHerdInputsForBridge,
 } from "./bridge/ws-bridge-codex-pending-input-deps.js";
-import { pauseSessionForDelivery, unpauseSessionForDelivery } from "./bridge/session-pause-delivery.js";
+import {
+  pauseSessionForDelivery,
+  stopTurnForPause,
+  unpauseSessionForDelivery,
+} from "./bridge/session-pause-delivery.js";
 import { restoreSessionsFromDisk, retryUnreadableSession } from "./unreadable-history.js";
 import { getRecoveryDeliveryTransferDepsForBridge } from "./bridge/ws-bridge-recovery-delivery-transfer-deps.js";
 import { attachClaudeSdkAdapterLifecycle } from "./bridge/claude-sdk-adapter-lifecycle-controller.js";
@@ -463,7 +467,7 @@ export class WsBridge {
         instructionSnapshot?: import("./codex-adapter-types.js").CodexInstructionSnapshot,
       ) => void)
     | null = null;
-  onCLIRelaunchNeeded: ((sessionId: string) => void) | null = null;
+  onCLIRelaunchNeeded: ((sessionId: string, options?: { forUserMessage?: boolean }) => void) | null = null;
   /** Tells Claude sessions which background tasks stopped with their process. */
   stoppedBackgroundTasks: import("./stopped-background-tasks.js").StoppedBackgroundTasks | null = null;
   /** Restarts sessions whose process must be replaced once they are idle (set by server bootstrap). */
@@ -846,12 +850,25 @@ export class WsBridge {
     });
   }
 
+  /** End a paused session's running turn, keeping what waits behind it held. */
+  async stopTurnForPause(sessionId: string): Promise<void> {
+    const session = this.sessions.get(sessionId);
+    if (!session?.isGenerating) return;
+    await stopTurnForPause(session, {
+      broadcastToBrowsers: (targetSession, message) => this.broadcastToBrowsers(targetSession, message),
+      persistSession: (targetSession) => this.persistSession(targetSession),
+      interrupt: () => this.interruptSession(sessionId, "user"),
+    });
+  }
+
   async unpauseSession(sessionId: string): Promise<{ queued: number } | null> {
     const session = this.sessions.get(sessionId);
     if (!session) return null;
     return unpauseSessionForDelivery(session, {
       ...getRecoveryDeliveryTransferDepsForBridge(this),
       onCLIRelaunchNeeded: this.onCLIRelaunchNeeded ?? undefined,
+      queueCodexPendingStartBatch: (targetSession, reason) =>
+        this.getCodexRecoveryOrchestratorDeps().queueCodexPendingStartBatch(targetSession, reason),
     });
   }
 

@@ -1078,8 +1078,12 @@ export const api = {
   updateSessionConfig: (sessionId: string, patch: SessionConfigPatch) =>
     put<SessionConfigUpdateResponse>(`/sessions/${encodeURIComponent(sessionId)}/config`, patch),
 
-  pauseSession: (sessionId: string) =>
-    post<{ ok: boolean; sessionId: string; queued: number }>(`/sessions/${encodeURIComponent(sessionId)}/pause`),
+  /** Holds everything but the user's own messages; `stopTurn` also ends the turn that runs now. */
+  pauseSession: (sessionId: string, options?: { stopTurn?: boolean }) =>
+    post<{ ok: boolean; sessionId: string; queued: number }>(
+      `/sessions/${encodeURIComponent(sessionId)}/pause`,
+      options,
+    ),
 
   unpauseSession: (sessionId: string) =>
     post<{ ok: boolean; sessionId: string; resumed: number }>(`/sessions/${encodeURIComponent(sessionId)}/unpause`),

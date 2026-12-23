@@ -68,9 +68,9 @@ export function createClaudeSdkTestBackend(sessionId: string): ClaudeSdkTestBack
 
   const outgoing: BrowserOutgoingMessage[] = [];
   const originalSend = adapter.sendBrowserMessage.bind(adapter);
-  adapter.sendBrowserMessage = (msg: BrowserOutgoingMessage) => {
+  adapter.sendBrowserMessage = (msg, source) => {
     outgoing.push(msg);
-    return originalSend(msg);
+    return originalSend(msg, source);
   };
 
   const permissionDecisions = new Map<string, unknown>();

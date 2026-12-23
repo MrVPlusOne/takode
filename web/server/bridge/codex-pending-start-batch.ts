@@ -1,7 +1,9 @@
 import type { CodexOutboundTurn, CodexPendingBatchInput, PendingCodexInput } from "../session-types.js";
 import { isCodexTurnProvablyNeverDispatched } from "./codex-history-incorporation.js";
 import { COMPACTION_RECOVERY_SOURCE_ID } from "../../shared/injected-event-message.js";
-import type { BrowserIncomingMessage } from "../session-types.js";
+import type { BrowserIncomingMessage, SessionState } from "../session-types.js";
+import { determineCodexInputSourceKind } from "../codex-result-error-auto-pause.js";
+import { isSessionPaused } from "../session-pause.js";
 import { isTimerReminderFiring } from "./adapter-browser-routing-timer.js";
 
 /** Retire only provably unsent recovery bundles superseded by a later boundary. */
@@ -94,4 +96,30 @@ export function getQueuedCodexPendingBatchInputs(
   );
   const priority = deliverable.find((input) => input.queueBeforeOwnerId);
   return priority ? [priority] : deliverable;
+}
+
+/** The inputs a pause lets through: all of them, or only the user's own while the session is paused. */
+export function unpausedCodexInputs(session: {
+  state: Pick<SessionState, "pause">;
+  pendingCodexInputs: PendingCodexInput[];
+}): PendingCodexInput[] {
+  if (!isSessionPaused(session)) return session.pendingCodexInputs;
+  return session.pendingCodexInputs.filter((input) => determineCodexInputSourceKind(input) === "manual");
+}
+
+/** Put a queued batch ahead of the turn one of its inputs asked to go before. */
+export function moveQueuedTurnBeforeRequestedOwner(
+  turns: CodexOutboundTurn[],
+  queuedTurn: CodexOutboundTurn,
+  deliverable: PendingCodexInput[],
+): void {
+  const beforeOwnerId = deliverable.find((input) => input.queueBeforeOwnerId)?.queueBeforeOwnerId;
+  if (!beforeOwnerId) return;
+  const currentIndex = turns.indexOf(queuedTurn);
+  const beforeIndex = turns.findIndex(
+    (turn, index) => index !== currentIndex && (turn.pendingInputIds ?? [turn.userMessageId]).includes(beforeOwnerId),
+  );
+  if (currentIndex < 0 || beforeIndex < 0 || currentIndex < beforeIndex) return;
+  turns.splice(currentIndex, 1);
+  turns.splice(beforeIndex, 0, queuedTurn);
 }

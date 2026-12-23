@@ -1451,7 +1451,10 @@ export function routeAdapterBrowserMessage(
       if (adapter === session.claudeSdkAdapter && msg.type === "user_message" && ingested && !ingested.wasGenerating) {
         compactBeforeTurnIfImageHeavy(session, adapter);
       }
-      const accepted = adapter.sendBrowserMessage(adapterMsg);
+      const accepted =
+        adapter === session.claudeSdkAdapter && msg.type === "user_message"
+          ? session.claudeSdkAdapter.sendBrowserMessage(adapterMsg, msg)
+          : adapter.sendBrowserMessage(adapterMsg);
       if (!accepted) {
         const sdkQueuedInternally =
           !serverWorkAdmission.isStopping() && session.claudeSdkAdapter === adapter && !adapter.isConnected?.();

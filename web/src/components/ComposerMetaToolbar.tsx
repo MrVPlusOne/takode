@@ -29,8 +29,7 @@ export function ComposerMetaToolbar({
   sendBlocked,
   sendNotice,
   sendQueued = false,
-  isRunning,
-  handleInterrupt,
+  workControl,
   handleSend,
   sendButtonTitle,
   sendPressing,
@@ -62,8 +61,8 @@ export function ComposerMetaToolbar({
    * until the message goes out.
    */
   sendQueued?: boolean;
-  isRunning: boolean;
-  handleInterrupt: () => void;
+  /** Pause, Resume or Stop (ComposerWorkControl), first in the group; none during voice input. */
+  workControl?: ReactNode;
   handleSend: () => void;
   sendButtonTitle: string;
   sendPressing: boolean;
@@ -83,21 +82,9 @@ export function ComposerMetaToolbar({
 
       {/* Mic and send keep fixed positions in every state: users re-click the mic's usual spot to stop
           recording, so a control appearing to their right could turn that click into an interrupt.
-          Stop therefore only ever appears at the far left of the group. */}
+          The work control therefore only ever appears at the far left of the group. */}
       <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-1">
-        {isRunning && (
-          <button
-            data-testid="composer-stop-button"
-            onClick={handleInterrupt}
-            aria-label="Stop generation"
-            className="flex items-center justify-center w-11 h-11 sm:w-8 sm:h-8 rounded-full transition-colors bg-cc-error/10 hover:bg-cc-error/20 text-cc-error cursor-pointer"
-            title="Stop generation"
-          >
-            <svg viewBox="0 0 16 16" fill="currentColor" className="w-4 h-4 sm:w-3.5 sm:h-3.5">
-              <rect x="3" y="3" width="10" height="10" rx="1" />
-            </svg>
-          </button>
-        )}
+        {workControl}
 
         <button
           data-testid="composer-attach-image"

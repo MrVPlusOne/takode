@@ -34,6 +34,7 @@ import {
 } from "../user-message-classification.js";
 import {
   determineCodexTurnSourceKind,
+  getCodexTurnSourceKind,
   getCodexAutoPauseRecoveryProgress,
   holdCodexAutoPausedQueuedBacklog,
   isCodexAutoPauseRecoveryTesting,
@@ -132,7 +133,9 @@ import {
   buildCodexPendingBatchRecoveryText,
   findQueuedCodexPendingStartBatchTurn,
   getQueuedCodexPendingBatchInputs,
+  moveQueuedTurnBeforeRequestedOwner,
   selectCodexSteeringInputs,
+  unpausedCodexInputs,
   pruneSupersededCompactionInputs,
 } from "./codex-pending-start-batch.js";
 import {
@@ -209,6 +212,7 @@ export interface CodexRecoveryOrchestratorSessionLike {
     | "codex_provider_retry"
     | "codex_service_tier"
     | "codex_turn_recovery"
+    | "pause"
     | "leaderThreadStatuses"
   >;
   messageHistory: BrowserIncomingMessage[];
@@ -622,11 +626,17 @@ export function dispatchQueuedCodexTurns(
 ): void {
   if (
     serverWorkAdmission.isStopping() ||
-    isSessionPaused(session as any) ||
     deps.isCodexWorkerV2DeliveryFrozen(session.id) ||
     isCodexTurnRecoveryContinuationInjectionPending(session)
   )
     return;
+  // A paused session still takes the user's own messages. A batch made before the pause can hold others.
+  if (isSessionPaused(session)) {
+    if (unpausedCodexInputs(session).length === 0) return;
+    rebuildQueuedCodexPendingStartBatch(session, deps);
+    const next = deps.getCodexHeadTurn(session);
+    if (next && getCodexTurnSourceKind(next) !== "manual") return;
+  }
   retireTerminalCodexRecoveryOwners(session, deps);
   if (advanceCodexTerminalHistoryReconciliation(session, deps)) return;
   let head =
@@ -690,7 +700,7 @@ export function rebuildQueuedCodexPendingStartBatch(
   const headBlocksQueuedFollowUps = !!head && head.status === "blocked_broken_session";
   const existingQueuedTurn = findQueuedCodexPendingStartBatchTurn(session.pendingCodexTurns);
   const deliverable = getQueuedCodexPendingBatchInputs(
-    session.pendingCodexInputs,
+    unpausedCodexInputs(session),
     session.pendingCodexTurns,
     existingQueuedTurn,
   );
@@ -778,21 +788,6 @@ export function rebuildQueuedCodexPendingStartBatch(
   deps.persistSession(session);
 }
 
-function moveQueuedTurnBeforeRequestedOwner(
-  turns: CodexOutboundTurn[],
-  queuedTurn: CodexOutboundTurn,
-  deliverable: PendingCodexInput[],
-): void {
-  const beforeOwnerId = deliverable.find((input) => input.queueBeforeOwnerId)?.queueBeforeOwnerId;
-  if (!beforeOwnerId) return;
-  const currentIndex = turns.indexOf(queuedTurn);
-  const beforeIndex = turns.findIndex(
-    (turn, index) => index !== currentIndex && (turn.pendingInputIds ?? [turn.userMessageId]).includes(beforeOwnerId),
-  );
-  if (currentIndex < 0 || beforeIndex < 0 || currentIndex < beforeIndex) return;
-  turns.splice(currentIndex, 1);
-  turns.splice(beforeIndex, 0, queuedTurn);
-}
 export function queueCodexPendingStartBatch(
   session: CodexRecoveryOrchestratorSessionLike,
   reason: string,
@@ -952,10 +947,10 @@ export function trySteerPendingCodexInputs(
 ): boolean {
   if (
     serverWorkAdmission.isStopping() ||
-    isSessionPaused(session as any) ||
     session.interruptedDuringTurn ||
     deps.isCodexWorkerV2DeliveryFrozen(session.id) ||
-    isCodexTurnRecoveryContinuationInjectionPending(session)
+    isCodexTurnRecoveryContinuationInjectionPending(session) ||
+    (isSessionPaused(session) && unpausedCodexInputs(session).length === 0)
   )
     return false;
   const adapter = session.codexAdapter;
@@ -984,7 +979,7 @@ export function trySteerPendingCodexInputs(
   retireTerminalCodexRecoveryOwners(session, deps);
   refreshPendingCodexThreadOutcomeReminders(session, deps);
   holdCodexAutoPausedQueuedBacklog(session as any, deps);
-  const deliverable = selectCodexSteeringInputs(session.pendingCodexInputs);
+  const deliverable = selectCodexSteeringInputs(unpausedCodexInputs(session));
   if (deliverable.length === 0) return false;
   const ids = deliverable.map((input) => input.id);
   const clientUserMessageId = createCodexHistoryIncorporation(ids).clientUserMessageId;

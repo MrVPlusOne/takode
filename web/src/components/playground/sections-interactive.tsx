@@ -9,7 +9,8 @@ import { PlaygroundNeedsInputHistory } from "./PlaygroundNeedsInputHistory.js";
 import { BoardBlock } from "../BoardBlock.js";
 import type { BoardRowData } from "../BoardTable.js";
 import { ReplyChip } from "../Composer.js";
-import { PausedInputChip, PauseOtherSourcesButton } from "../SessionPauseControls.js";
+import { ComposerPausedLine } from "../ComposerPause.js";
+import { PauseOtherSourcesButton } from "../SessionPauseControls.js";
 import { VoicebackButton } from "../ComposerToolbarControls.js";
 import { WorkBoardBar } from "../WorkBoardBar.js";
 import { useStore } from "../../store.js";
@@ -148,12 +149,12 @@ export function PlaygroundInteractiveSections() {
           <div className="mt-4" />
           <PlaygroundAutoPauseBannerStates />
           <div className="mt-4" />
-          <Card label="Paused other input sources (paused from Session Info; Resume in the banner), voiceback on">
+          <Card label="Paused: the box's top line, collapsed or expanded (press it for what is held), with voiceback on">
             <div className="border-t border-cc-border bg-cc-card px-4 py-3">
               <div className="bg-cc-input-bg border border-cc-border rounded-[14px] overflow-visible">
-                <PausedInputChip
+                <ComposerPausedLine
                   heldCount={2}
-                  directComposerMessagesSend={true}
+                  resuming={false}
                   onResume={() => {}}
                   pause={{
                     pausedAt: Date.now() - 90_000,
@@ -211,7 +212,6 @@ export function PlaygroundInteractiveSections() {
                     isPaused={paused}
                     heldCount={paused ? 2 : 0}
                     busy={false}
-                    directComposerMessagesSend={true}
                     onToggle={() => {}}
                   />
                 </div>

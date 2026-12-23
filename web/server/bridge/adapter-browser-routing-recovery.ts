@@ -1,4 +1,6 @@
 import type { ActiveTurnRoute, BrowserIncomingMessage, SessionState } from "../session-types.js";
+import { CODEX_QUEUED_MESSAGE_RECOVERY } from "../codex-process-reconnect.js";
+import { isSessionPaused } from "../session-pause.js";
 import { sessionTag } from "../session-tag.js";
 import type {
   AdapterBrowserRoutingDeps,
@@ -30,7 +32,7 @@ export function maybeRequestAdapterRelaunchForUserMessage(
     `[ws-bridge] User message queued while ${session.backendType} session ${sessionTag(session.id)} is not ready, requesting relaunch`,
   );
   if (session.backendType === "codex") {
-    const recoveryRequested = deps.requestCodexAutoRecovery(session, "queued_user_message_adapter_missing");
+    const recoveryRequested = deps.requestCodexAutoRecovery(session, CODEX_QUEUED_MESSAGE_RECOVERY);
     if (recoveryRequested) return;
     if ((session.state as Pick<SessionState, "backend_state">).backend_state === "recovery_suppressed") {
       deps.setGenerating(session, false, "codex_recovery_suppressed");
@@ -38,7 +40,8 @@ export function maybeRequestAdapterRelaunchForUserMessage(
     }
     return;
   }
-  deps.requestCliRelaunch?.(session.id);
+  // A paused session holds every input but the user's own, so what got here is theirs.
+  deps.requestCliRelaunch?.(session.id, { forUserMessage: isSessionPaused(session) });
 }
 
 export function activeTurnRouteFromIngestedUserMessage(ingested: IngestedUserMessageRouteSource): ActiveTurnRoute {
