@@ -35,6 +35,8 @@ interface JumpTargetPin {
  *
  * `pin(target, offsetTop)` holds the target at an offset recorded before the
  * DOM changed (the reading place kept across a send) and corrects at once.
+ * While a target is already held the reader has not moved, so that one stays: a reading place found
+ * then can be a message above it, and what loads between the two would push the target away.
  * `isHeld()` says whether a target is held: until the reader touches, wheels or
  * uses the keys (each lets go), any scroll of the feed is the pin's or the
  * browser's own (scroll anchoring, a clamp), never the reader's.
@@ -67,6 +69,8 @@ export function useJumpTargetPin({
 
   const pin = useCallback(
     (target: HTMLElement, offsetTop?: number) => {
+      // Comments that arrive from another browser record a reading place too, seconds into a visit.
+      if (offsetTop !== undefined && pinRef.current) return;
       release();
       const container = containerRef.current;
       const attribute = STABLE_TARGET_ATTRIBUTES.find((name) => target.hasAttribute(name));

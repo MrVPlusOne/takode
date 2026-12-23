@@ -217,3 +217,25 @@ it("says whether a target is held, until it lets go", () => {
   act(() => vi.advanceTimersByTime(JUMP_TARGET_PIN_MS));
   expect(result.current.isJumpTargetHeld()).toBe(false);
 });
+
+it("stays on the jumped-to message when a reading place is recorded while it is held", () => {
+  // Opening a thread from a link while another browser's draft comments arrive: the reading place
+  // found then was the message above the target, and what loaded between them pushed the target down.
+  const container = mountFeed();
+  const { result } = renderPin(container);
+  jump(container, result.current.pinJumpTarget);
+  const above = document.createElement("div");
+  above.dataset.messageId = "above";
+  container.querySelector("#root")!.prepend(above);
+  act(() => result.current.pinJumpTarget(above, 0));
+
+  aboveTarget += 500;
+  layoutChanged();
+  expect(targetOffset(container)).toBe(100);
+
+  // Once the reader has touched the feed, the reading place is theirs to keep.
+  container.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+  vi.spyOn(above, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 100 - scrollTop, 400, 50));
+  act(() => result.current.pinJumpTarget(above, 0));
+  expect(scrollTop).toBe(0);
+});
