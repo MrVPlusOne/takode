@@ -21,6 +21,7 @@ import {
   isReadAloudVoice,
   resolveReadAloudVoice,
 } from "../../shared/read-aloud-voices.js";
+import { ReadAloudListeners } from "../read-aloud-listeners.js";
 import { ReadAloudRecordStore } from "../read-aloud-records.js";
 import { describeReadAloudLinks } from "../read-aloud-links.js";
 import { mp3Seconds } from "../read-aloud-speech.js";
@@ -51,6 +52,8 @@ export interface SessionReadAloudRouteDeps {
  * displayed); the server adds the conversation context, rewrites with OpenAI and speaks with
  * Gemini or OpenAI using the Voice keys. The browser sends the listener's voice choice (null for
  * the default) and OpenAI voice; a Gemini voice falls back to the OpenAI one without a Gemini key.
+ * `readId` names the read, so the browser can say that it still listens
+ * (/read-aloud/reads/:readId/listening) or stopped (/stop); see ReadAloudListeners.
  * `startPiece` says where listening starts (a voice change resumes mid-read), so the pieces after it are made as playback needs them.
  * For one slide of a deck being played, the browser also sends `slide`, what the slide shows; the text is then the slide's narration, and the slide replaces the
  * conversation as the rewrite's context. Every read is recorded for the Read Aloud debug panel, whose
@@ -60,6 +63,7 @@ export interface SessionReadAloudRouteDeps {
 export function registerSessionReadAloudRoute(api: Hono, deps: SessionReadAloudRouteDeps): void {
   const { wsBridge, resolveId, run = runReadAloud, describeLinks = describeReadAloudLinks } = deps;
   const records = deps.records ?? new ReadAloudRecordStore();
+  const listeners = new ReadAloudListeners();
 
   const openAIConfig = (signal: AbortSignal): ReadAloudOpenAIConfig | null => {
     const apiKey = resolveOpenAIKey();
@@ -85,7 +89,8 @@ export function registerSessionReadAloudRoute(api: Hono, deps: SessionReadAloudR
     const messageId = typeof body.messageId === "string" ? body.messageId : "";
     const text = typeof body.text === "string" ? body.text.trim() : "";
     const historyIndex = typeof body.historyIndex === "number" ? Math.floor(body.historyIndex) : undefined;
-    if (!messageId || !text) return c.json({ error: "messageId and text are required" }, 400);
+    const readId = typeof body.readId === "string" ? body.readId : "";
+    if (!messageId || !text || !readId) return c.json({ error: "messageId, text and readId are required" }, 400);
     // Where the browser starts listening: a voice change resumes mid-read (see read-aloud-player.ts).
     const startPiece = body.startPiece ?? 0;
     if (!Number.isInteger(startPiece) || startPiece < 0)
@@ -124,7 +129,9 @@ export function registerSessionReadAloudRoute(api: Hono, deps: SessionReadAloudR
     // A slide without notes is narrated from its own text, which then needs no second copy.
     const onScreen = slide && slide.shown.trim() && slide.shown.trim() !== text ? plain(slide.shown) : undefined;
     // Pieces go to the browser as soon as each is spoken, so playback starts with the first.
-    return streamResponse(async (send, signal) => {
+    const listener = listeners.begin(readId);
+    return streamResponse(async (send, requestSignal) => {
+      const signal = AbortSignal.any([requestSignal, listener.signal]);
       let sentPieces = 0;
       const result = await run(
         { messageText: spokenSource, conversationContext, linkDetails, ...(onScreen ? { onScreen } : {}) },
@@ -138,6 +145,7 @@ export function registerSessionReadAloudRoute(api: Hono, deps: SessionReadAloudR
           },
         },
       );
+      listener.end();
       const record = await records
         .create(
           {
@@ -157,8 +165,14 @@ export function registerSessionReadAloudRoute(api: Hono, deps: SessionReadAloudR
           console.warn(`[read-aloud] Could not save the debug record: ${error}`);
           return null;
         });
-      if (!result.audio) {
+      if (signal.aborted) {
+        console.log(
+          `[read-aloud] Session ${sessionId.slice(0, 8)} stopped after ${sentPieces} pieces: ${result.error}`,
+        );
+      } else if (!result.audio) {
         console.warn(`[read-aloud] Session ${sessionId.slice(0, 8)} failed: ${result.error}`);
+      }
+      if (!result.audio) {
         send({ type: "error", message: `Read aloud failed. ${result.error}` });
         return;
       }
@@ -166,6 +180,16 @@ export function registerSessionReadAloudRoute(api: Hono, deps: SessionReadAloudR
       if (sentPieces === 0) send({ type: "piece", mp3: result.audio, seconds: mp3Seconds(result.audio.length) });
       send({ type: "done", recordId: record?.id ?? null, cached: false });
     }, c.req.raw.signal);
+  });
+
+  api.post("/read-aloud/reads/:readId/listening", (c) => {
+    listeners.heard(c.req.param("readId"));
+    return c.json({ ok: true });
+  });
+
+  api.post("/read-aloud/reads/:readId/stop", (c) => {
+    listeners.stop(c.req.param("readId"));
+    return c.json({ ok: true });
   });
 
   /** The browser's side of one playback: waiting, download and start times. */

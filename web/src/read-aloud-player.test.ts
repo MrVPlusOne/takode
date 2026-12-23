@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { READ_ALOUD_STREAM_CONTENT_TYPE, encodeReadAloudFrame } from "../shared/read-aloud-stream.js";
+import {
+  READ_ALOUD_LISTENING_INTERVAL_MS,
+  READ_ALOUD_STREAM_CONTENT_TYPE,
+  encodeReadAloudFrame,
+} from "../shared/read-aloud-stream.js";
 
 const input = { sessionId: "s1", messageId: "m1", text: "Hello there.", historyIndex: 4 };
 
@@ -95,6 +99,7 @@ describe("read-aloud player", () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe("/api/sessions/s1/read-aloud");
     expect(JSON.parse(String(init.body))).toEqual({
+      readId: expect.any(String),
       messageId: "m1",
       text: "Hello there.",
       historyIndex: 4,
@@ -107,6 +112,56 @@ describe("read-aloud player", () => {
 
     expect(srcAtPlay[1]).toBe("blob:reply-audio-1");
     expect(result.current?.status).toBe("ready");
+  });
+
+  describe("telling the server when a read being made is no longer wanted", () => {
+    // Closing the connection alone reached the server nine minutes late behind a port forward, and it
+    // went on making paid audio. Every read of these tests is still being made: its piece has come,
+    // its end has not.
+    async function readBeingMade() {
+      const { fetchMock, respond } = deferredFetch();
+      act(() => player.startReadAloud(input));
+      const read = controlledRead();
+      await respond(read.response);
+      await read.piece(40);
+      const { readId } = JSON.parse(String(fetchMock.mock.calls[0]![1].body));
+      const told = (what: string) =>
+        fetchMock.mock.calls.filter(([url]) => url === `/api/read-aloud/reads/${readId}/${what}`);
+      return { read, told };
+    }
+
+    it.each<[string, () => void]>([
+      ["the player is closed", () => player.stopReadAloud()],
+      ["another message is read", () => player.startReadAloud({ ...input, messageId: "m2" })],
+      ["the voice changes", () => player.setReadAloudVoice("cedar")],
+      ["the tab closes", () => window.dispatchEvent(new Event("pagehide"))],
+    ])("says at once that it stopped when %s", async (_how, leave) => {
+      const { told } = await readBeingMade();
+      act(leave);
+      expect(told("stop")).toHaveLength(1);
+      // Sent even while the page is closing.
+      expect(told("stop")[0]![1]).toMatchObject({ method: "POST", keepalive: true });
+    });
+
+    it("keeps saying that it listens, also while paused, until the read is made", async () => {
+      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+      try {
+        const { read, told } = await readBeingMade();
+        act(() => player.toggleReadAloudPause());
+        vi.advanceTimersByTime(3 * READ_ALOUD_LISTENING_INTERVAL_MS);
+        expect(told("listening")).toHaveLength(3);
+        expect(told("stop")).toHaveLength(0);
+
+        await read.done();
+        vi.advanceTimersByTime(3 * READ_ALOUD_LISTENING_INTERVAL_MS);
+        expect(told("listening")).toHaveLength(3);
+        // Nothing is being made any more, so closing the player has nothing to stop.
+        act(() => player.stopReadAloud());
+        expect(told("stop")).toHaveLength(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   it("stop cancels a reply still being prepared", async () => {

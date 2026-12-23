@@ -1,6 +1,7 @@
 import type { ReadAloudRecord, ReadAloudRecordSummary } from "../../server/read-aloud-records.js";
 import type { ReadAloudSettings } from "../../server/read-aloud.js";
-import { ReadAloudStreamDecoder } from "../../shared/read-aloud-stream.js";
+import { READ_ALOUD_LISTENING_INTERVAL_MS, ReadAloudStreamDecoder } from "../../shared/read-aloud-stream.js";
+import { randomId } from "../utils/random-id.js";
 
 export type { ReadAloudRecord, ReadAloudRecordSummary, ReadAloudSettings };
 
@@ -58,6 +59,7 @@ export class ReadAloudStream {
  * Start reading one message or report aloud (rewritten for listening when needed) and return its
  * audio as it streams in. For one slide of a deck being played, `text` is its narration and
  * `slide.shown` what the slide shows. Failures, before or during the stream, end it with `error`.
+ * Aborting `signal`, or closing the page, tells the server to stop making it.
  */
 export function openReadAloudStream(
   input: {
@@ -78,8 +80,10 @@ export function openReadAloudStream(
   const stream = new ReadAloudStream();
   const startedAt = performance.now();
   let firstPieceAt = 0;
+  const listening = tellServerWhileListening(signal);
   const end = (error: string | null) => {
     if (stream.done || stream.error) return;
+    listening.end();
     if (error) stream.error = error;
     else stream.done = true;
     if (firstPieceAt) stream.downloadMs = performance.now() - firstPieceAt;
@@ -90,6 +94,7 @@ export function openReadAloudStream(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        readId: listening.readId,
         messageId: input.messageId,
         text: input.text,
         historyIndex: input.historyIndex,
@@ -125,6 +130,33 @@ export function openReadAloudStream(
     end(stream.done ? null : "Read aloud stopped before the audio was complete");
   })().catch((error: unknown) => end(error instanceof Error ? error.message : String(error)));
   return stream;
+}
+
+/**
+ * Names a read being made and keeps the server told: that this browser still wants it, and at once
+ * when it doesn't (`signal` aborts, or the page closes). The aborted request alone may not get there
+ * for minutes through a port forward, while the server goes on making paid audio.
+ */
+function tellServerWhileListening(signal: AbortSignal): { readId: string; end: () => void } {
+  const readId = randomId();
+  // keepalive: a stop must still go out while the page closes.
+  const tell = (what: "listening" | "stop") =>
+    request(`/read-aloud/reads/${readId}/${what}`, { method: "POST", keepalive: true }).catch((error: unknown) =>
+      console.warn(`[read-aloud] Could not tell the server (${what}):`, error),
+    );
+  const timer = setInterval(() => void tell("listening"), READ_ALOUD_LISTENING_INTERVAL_MS);
+  const stop = () => {
+    end();
+    void tell("stop");
+  };
+  const end = () => {
+    clearInterval(timer);
+    signal.removeEventListener("abort", stop);
+    window.removeEventListener("pagehide", stop);
+  };
+  signal.addEventListener("abort", stop);
+  window.addEventListener("pagehide", stop);
+  return { readId, end };
 }
 
 /** Whether the server can read with the Gemini voices (it has a Gemini key). */

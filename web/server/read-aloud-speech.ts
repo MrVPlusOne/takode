@@ -129,6 +129,7 @@ export class SpeechJob {
     this.initialRequests = options.initialRequests ?? 2;
     this.fromPiece = options.playback?.fromPiece ?? null;
     this.onSegment = options.onSegment;
+    if (options.signal?.aborted) this.controller.abort(options.signal.reason);
     options.signal?.addEventListener("abort", () => this.controller.abort(options.signal?.reason), { once: true });
     this.controller.signal.addEventListener(
       "abort",

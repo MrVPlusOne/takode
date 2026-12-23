@@ -1,3 +1,4 @@
+import { randomId } from "../utils/random-id.js";
 import type { AnnotationVoiceContext } from "../../shared/annotation-voice-context.js";
 import type { VoiceResultTarget } from "../../shared/voice-results.js";
 import { subscribeTranscriptionProgress } from "../transcription-progress.js";
@@ -78,11 +79,7 @@ export function resolveAudioUploadFilename(audioType: string): string {
 }
 
 function createTranscriptionRequestId(): string {
-  const random =
-    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-      ? crypto.randomUUID()
-      : Math.random().toString(36).slice(2);
-  return `tx-${Date.now()}-${random}`;
+  return `tx-${Date.now()}-${randomId()}`;
 }
 
 function completeClientTiming(

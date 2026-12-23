@@ -17,6 +17,7 @@ vi.mock("../settings-manager.js", () => ({
 import { OPENAI_READ_ALOUD_SETTINGS } from "../read-aloud.js";
 import { READ_ALOUD_STREAM_CONTENT_TYPE, ReadAloudStreamDecoder } from "../../shared/read-aloud-stream.js";
 import { ReadAloudRecordStore } from "../read-aloud-records.js";
+import { LISTENER_GONE_MS } from "../read-aloud-listeners.js";
 import { registerSessionReadAloudRoute } from "./session-read-aloud-route.js";
 
 const history: BrowserIncomingMessage[] = [
@@ -100,8 +101,14 @@ function makeApp(run = fakeRun()) {
     describeLinks: async (text: string) =>
       text.includes("commit") ? '- Commit chip "c": 1 lines added, 0 removed' : "",
   });
+  let reads = 0;
+  /** Reads get an id of their own unless the test names one, as the browser does. */
   const post = (path: string, body: unknown) =>
-    api.request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    api.request(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(path.endsWith("/read-aloud") ? { readId: `read-${++reads}`, ...(body as object) } : body),
+    });
   return { api, post, run, records };
 }
 
@@ -225,6 +232,61 @@ describe("POST /sessions/:id/read-aloud", () => {
     await vi.waitFor(() => expect(seen).toBeDefined());
     await res.body!.cancel();
     expect(seen!.aborted).toBe(true);
+  });
+
+  describe("when the listener is gone", () => {
+    /** A read that goes on until its signal aborts, as one paced to playback does. */
+    function endlessRun() {
+      const seen: AbortSignal[] = [];
+      const run = vi.fn(async (_input: unknown, config: { signal: AbortSignal }) => {
+        seen.push(config.signal);
+        if (!config.signal.aborted)
+          await new Promise((resolve) => config.signal.addEventListener("abort", resolve, { once: true }));
+        return { ...(await fakeRun(true)({ messageText: "x" }, null)), error: String(config.signal.reason) };
+      });
+      return { seen, ...makeApp(run as never) };
+    }
+    const read = { messageId: "a1", text: "A long one." };
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("stops a read at once when its browser says so, though the connection still looks open", async () => {
+      // Behind a port forward the closed connection reached the server nine minutes late.
+      const { post, seen } = endlessRun();
+      const stopped = await post("/sessions/s1/read-aloud", { ...read, readId: "mine" });
+      await post("/sessions/s1/read-aloud", { ...read, readId: "phone" });
+      expect((await post("/read-aloud/reads/mine/stop", {})).status).toBe(200);
+      expect(seen[0]!.aborted).toBe(true);
+      expect((await frames(stopped)).map((frame) => frame.type)).toEqual(["error"]);
+      // The same message read on another device goes on.
+      expect(seen[1]!.aborted).toBe(false);
+    });
+
+    it("doesn't start a read whose stop came first", async () => {
+      const { post, seen } = endlessRun();
+      await post("/read-aloud/reads/quick/stop", {});
+      await post("/sessions/s1/read-aloud", { ...read, readId: "quick" });
+      expect(seen[0]!.aborted).toBe(true);
+    });
+
+    it("ends a read whose browser went silent, and never one that keeps saying it listens", async () => {
+      // A crashed tab or lost connection says nothing. A paused read keeps saying it is wanted, at
+      // least once a minute even in a background tab.
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const { post, seen } = endlessRun();
+      await post("/sessions/s1/read-aloud", { ...read, readId: "paused" });
+      await post("/sessions/s1/read-aloud", { ...read, readId: "crashed" });
+      for (let minute = 0; minute < 10; minute++) {
+        vi.advanceTimersByTime(60_000);
+        await post("/read-aloud/reads/paused/listening", {});
+      }
+      expect(seen[0]!.aborted).toBe(false);
+      expect(seen[1]!.aborted).toBe(true);
+      vi.advanceTimersByTime(LISTENER_GONE_MS);
+      expect(seen[0]!.aborted).toBe(true);
+    });
   });
 
   it("explains where to add a key when none is set", async () => {
