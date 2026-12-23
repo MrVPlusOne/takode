@@ -4,7 +4,9 @@ import { createPortal } from "./conversation-portal.js";
 import { SECONDARY_VIEWER_LAYER_CLASS, useSecondaryViewTarget } from "../utils/secondary-view.js";
 import { isLocalImagePreviewUrlRevoked, retainLocalImagePreviewUrls } from "../local-image-previews.js";
 import type { ImagePreviewItem } from "./image-preview-utils.js";
+import { RetryingImage } from "./RetryingImage.js";
 import { ZoomableImage } from "./ZoomableImage.js";
+import type { ImageProblem } from "../utils/image-recovery.js";
 import { canWriteClipboardImage, writeClipboardText } from "../utils/copy-utils.js";
 import { CopyImageButton } from "./CopyImageButton.js";
 import { SaveFileButton } from "./SaveFileButton.js";
@@ -51,7 +53,7 @@ export function ImagePreviewGroup({
   size = "standard",
 }: ImagePreviewGroupProps) {
   const [loadedUrls, setLoadedUrls] = useState<Map<string, string>>(() => new Map());
-  const [failedUrls, setFailedUrls] = useState<Map<string, string>>(() => new Map());
+  const [failures, setFailures] = useState<Map<string, ImageProblem & { url: string }>>(() => new Map());
   const [fallbackFromUrls, setFallbackFromUrls] = useState<Map<string, string>>(() => new Map());
   const [settledLocalImages, setSettledLocalImages] = useState<Map<string, ImagePreviewItem>>(() => new Map());
   const settledLocalUrlsRef = useRef<Set<string>>(new Set());
@@ -134,7 +136,11 @@ export function ImagePreviewGroup({
     };
   }, [localPreviewSessionId, retainedLocalPreviewKey]);
 
-  const isFailed = (image: ImagePreviewItem) => failedUrls.get(image.id) === image.thumbnailUrl;
+  const problemOf = (image: ImagePreviewItem): ImageProblem | null => {
+    const failure = failures.get(image.id);
+    return failure?.url === image.thumbnailUrl ? failure : null;
+  };
+  const isFailed = (image: ImagePreviewItem) => problemOf(image) !== null;
   // An image this browser loaded before shows at once, so reopening a thread
   // does not hide it and then push the messages below it down.
   const isLoaded = (image: ImagePreviewItem) =>
@@ -150,8 +156,8 @@ export function ImagePreviewGroup({
       next.set(image.id, image.thumbnailUrl);
       return next;
     });
-    setFailedUrls((current) => {
-      if (current.get(image.id) !== image.thumbnailUrl) return current;
+    setFailures((current) => {
+      if (current.get(image.id)?.url !== image.thumbnailUrl) return current;
       const next = new Map(current);
       next.delete(image.id);
       return next;
@@ -171,7 +177,17 @@ export function ImagePreviewGroup({
     }
   };
 
-  const markFailed = (image: ImagePreviewItem, originalImage: ImagePreviewItem = image) => {
+  const markNotLoaded = (image: ImagePreviewItem) => {
+    forgetThumbnailLoaded(image.thumbnailUrl);
+    // Always a new map: an image shown because this browser remembered it has no entry here.
+    setLoadedUrls((current) => {
+      const next = new Map(current);
+      if (next.get(image.id) === image.thumbnailUrl) next.delete(image.id);
+      return next;
+    });
+  };
+
+  const markFailed = (image: ImagePreviewItem, problem: ImageProblem, originalImage: ImagePreviewItem = image) => {
     forgetThumbnailLoaded(image.thumbnailUrl);
     const localImage = originalImage.localImageId && originalImage.fallback ? originalImage : image;
     if (localImage.localImageId && localImage.fallback && image.thumbnailUrl === localImage.thumbnailUrl) {
@@ -194,7 +210,7 @@ export function ImagePreviewGroup({
         next.delete(localImage.id);
         return next;
       });
-      setFailedUrls((current) => {
+      setFailures((current) => {
         if (!current.has(localImage.id)) return current;
         const next = new Map(current);
         next.delete(localImage.id);
@@ -203,22 +219,12 @@ export function ImagePreviewGroup({
       onImageError?.(localImage);
       return;
     }
-    setFailedUrls((current) => {
-      if (current.get(image.id) === image.thumbnailUrl) return current;
-      const next = new Map(current);
-      next.set(image.id, image.thumbnailUrl);
-      return next;
-    });
-    setLoadedUrls((current) => {
-      if (current.get(image.id) !== image.thumbnailUrl) return current;
-      const next = new Map(current);
-      next.delete(image.id);
-      return next;
-    });
+    setFailures((current) => new Map(current).set(image.id, { ...problem, url: image.thumbnailUrl }));
+    markNotLoaded(image);
     onImageError?.(originalImage);
   };
 
-  // An image the author asked to show stays visible as missing; any other failure leaves.
+  // An image the author asked to show stays visible with what is wrong; any other failure leaves.
   const renderedImages = activeImages.filter(
     (image) =>
       (!isFailed(image) || image.showWhenMissing === true) && (isLoaded(image) || image.expectedAttachment === true),
@@ -264,12 +270,12 @@ export function ImagePreviewGroup({
         {activeImages
           .filter((image) => image.thumbnailUrl && !image.expectedAttachment && !isFailed(image) && !isLoaded(image))
           .map((image) => (
-            <img
+            <RetryingImage
               key={`${image.id}:${image.thumbnailUrl}`}
               src={image.thumbnailUrl}
               alt=""
               onLoad={() => markLoaded(image)}
-              onError={() => markFailed(image)}
+              onError={(problem) => markFailed(image, problem)}
               data-testid="image-preview-preload"
             />
           ))}
@@ -280,11 +286,13 @@ export function ImagePreviewGroup({
           data-testid={testId}
         >
           {renderedImages.map((image) => {
-            const missing = isFailed(image);
-            const loaded = !missing && isLoaded(image);
+            const problem = problemOf(image);
+            const loaded = !problem && isLoaded(image);
             const originalImage = images.find((candidate) => candidate.id === image.id) ?? image;
-            const label = missing
-              ? `Missing image ${image.filename}`
+            const label = problem
+              ? problem.missing
+                ? `Missing image ${image.filename}`
+                : `Image ${image.filename} could not be loaded`
               : loaded
                 ? `Open image ${image.filename}`
                 : `Loading image ${image.filename}`;
@@ -294,14 +302,14 @@ export function ImagePreviewGroup({
                 type="button"
                 className={`group relative ${slotSizeClassName} shrink-0 overflow-hidden rounded-md border border-cc-border bg-cc-code-bg/50 transition-colors enabled:hover:border-cc-primary/60 enabled:hover:bg-cc-hover enabled:focus:outline-none enabled:focus:ring-2 enabled:focus:ring-cc-primary/40 disabled:cursor-default`}
                 onClick={() => openImage(image)}
-                title={missing ? `Image not found: ${image.title ?? image.filename}` : (image.title ?? image.filename)}
+                title={problemTitle(problem, image.title ?? image.filename)}
                 aria-label={label}
-                aria-busy={loaded || missing ? undefined : true}
+                aria-busy={loaded || problem ? undefined : true}
                 disabled={!loaded}
                 data-image-preview-id={image.id}
               >
-                {image.thumbnailUrl && !missing ? (
-                  <img
+                {image.thumbnailUrl && !problem ? (
+                  <RetryingImage
                     src={image.thumbnailUrl}
                     alt=""
                     className={`h-full w-full ${imageFitClassName} transition-opacity ${
@@ -314,12 +322,13 @@ export function ImagePreviewGroup({
                     loading={loaded ? "eager" : "lazy"}
                     decoding={loaded ? "sync" : "async"}
                     onLoad={() => markLoaded(image, originalImage)}
-                    onError={() => markFailed(image, originalImage)}
+                    onRetry={() => markNotLoaded(image)}
+                    onError={(failure) => markFailed(image, failure, originalImage)}
                     data-testid="image-preview-thumbnail-image"
                   />
                 ) : null}
-                {missing ? (
-                  <ImageMissingPlaceholder compact={size === "small"} />
+                {problem ? (
+                  <ImageProblemPlaceholder missing={problem.missing} compact={size === "small"} />
                 ) : (
                   !loaded && <ImageLoadingPlaceholder compact={size === "small"} />
                 )}
@@ -376,7 +385,12 @@ function ImageLoadingPlaceholder({ compact }: { compact: boolean }) {
   );
 }
 
-function ImageMissingPlaceholder({ compact }: { compact: boolean }) {
+function problemTitle(problem: ImageProblem | null, name: string): string {
+  if (!problem) return name;
+  return problem.missing ? `Image not found: ${name}` : `Could not load ${name}: ${problem.reason}`;
+}
+
+function ImageProblemPlaceholder({ missing, compact }: { missing: boolean; compact: boolean }) {
   return (
     <span
       className={`absolute inset-0 flex flex-col items-center justify-center bg-cc-code-bg/80 px-1 text-center leading-tight text-cc-muted ${
@@ -397,7 +411,7 @@ function ImageMissingPlaceholder({ compact }: { compact: boolean }) {
         <path d="M3.75 11l2.75-2.75 2 2" strokeLinecap="round" strokeLinejoin="round" />
         <path d="M2 14L14 2" strokeLinecap="round" />
       </svg>
-      <span>{compact ? "Missing" : "Image missing"}</span>
+      <span>{missing ? (compact ? "Missing" : "Image missing") : compact ? "Failed" : "Could not load"}</span>
     </span>
   );
 }

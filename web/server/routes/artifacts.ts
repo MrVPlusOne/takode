@@ -259,8 +259,9 @@ export function createArtifactRoutes(
         // An SVG is shown as an image, never run as a page.
         "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
       });
-    } catch {
-      return c.json({ error: "No saved file" }, 404);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return c.json({ error: "No saved file" }, 404);
+      return c.json({ error: error instanceof Error ? error.message : "Cannot read the saved file" }, 500);
     }
   });
 

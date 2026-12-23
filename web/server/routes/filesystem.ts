@@ -465,8 +465,17 @@ export function createFilesystemRoutes(ctx: RouteContext) {
     if (!request || !variantKind) {
       return c.json({ error: "path and variant are required" }, 400);
     }
+    const target = await resolveFileLinkPath(request, wsBridge).catch((error: unknown) =>
+      error instanceof Error ? error : new Error("Cannot resolve image path"),
+    );
+    if (target instanceof Error) return c.json({ error: target.message }, 400);
     try {
-      const target = await resolveFileLinkPath(request, wsBridge);
+      if (!target.exists) {
+        // Asked again on its own, so a machine that cannot answer is told apart from a file that is
+        // not there: browsers try the first again and show only the second as missing.
+        if (await machineFor(target.hostId).stat(target.absolutePath)) throw new Error("Cannot read image file");
+        return c.json({ error: `File not found: ${target.absolutePath}` }, 404);
+      }
       if (!target.isImage || !target.mimeType) {
         return c.json({ error: "file is not a supported image type" }, 400);
       }
@@ -475,9 +484,10 @@ export function createFilesystemRoutes(ctx: RouteContext) {
         ? await localCopyOfHostFile(target.hostId, target.absolutePath, target.size)
         : target.absolutePath;
       const variant = await localImageVariantStore.getVariant(localPath, target.mimeType, variantKind);
-      return localImageVariantResponse(c, variant);
+      return await localImageVariantResponse(c, variant);
     } catch (error) {
-      return c.json({ error: error instanceof Error ? error.message : "Cannot read image file" }, 404);
+      if (target.hostId) return remoteHostFailure(c, error, target.hostId, ctx.launcher.remoteHosts?.registry);
+      return c.json({ error: error instanceof Error ? error.message : "Cannot read image file" }, 500);
     }
   });
 

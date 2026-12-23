@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import type { ArtifactVersionContent } from "../../../shared/artifact-library.js";
 import type { Slide } from "../../../shared/slides.js";
 import { SlidePresenter, SlideView, slideLayoutFor, useElementWidth, useSwipe, type RenderSlide } from "./SlideDeck.js";
+import { RetryingImage } from "../RetryingImage.js";
 import { DeckToolbar, SlideNotes, handleDeckKey, useSlideClicks } from "./SlideControls.js";
 
 type PptxContent = Extract<ArtifactVersionContent, { kind: "pptx" }>;
@@ -28,7 +29,7 @@ export function PptxDeck({
   const render: RenderSlide = useCallback(
     (markdown) =>
       markdown.startsWith(PICTURE) ? (
-        <img
+        <RetryingImage
           src={markdown.slice(PICTURE.length)}
           alt=""
           draggable={false}

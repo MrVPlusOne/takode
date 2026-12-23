@@ -10,6 +10,7 @@ import { MIXED_READY_IMAGE, READY_IMAGE } from "./PlaygroundPendingImagePreviews
 const LOADED_PATH = "/tmp/takode-playground/tabs-after.png";
 const LOADING_PATH = "/tmp/takode-playground/tabs-loading.png";
 const MISSING_PATH = "/tmp/takode-playground/tabs-deleted.png";
+const BROKEN_PATH = "/tmp/takode-playground/tabs-damaged.png";
 
 // The loaded image is a starred Library figure, so its viewer shows the filled star.
 const FIGURE_MARKERS: ArtifactMessageMarker[] = [
@@ -26,12 +27,12 @@ const FIGURE_MARKERS: ArtifactMessageMarker[] = [
 
 const TEXT = `Here are the tabs after the change:
 
-![Tabs after](${LOADED_PATH}) ![Still loading](${LOADING_PATH}) ![Deleted since](${MISSING_PATH})`;
+![Tabs after](${LOADED_PATH}) ![Still loading](${LOADING_PATH}) ![Deleted since](${MISSING_PATH}) ![Damaged file](${BROKEN_PATH})`;
 
 /**
  * An agent message showing images with Markdown image syntax. Each keeps its tile from the first
- * render: loaded, still loading, and missing (the file can no longer be fetched). The loaded one
- * is a starred Library figure, so its viewer has the star, and its viewer offers Download.
+ * render: loaded, still loading, missing (the server says the file is gone), and could not load
+ * (any other failure that lasts). The loaded one is a starred Library figure, so its viewer has the star, and its viewer offers Download.
  */
 export function PlaygroundMarkdownImages() {
   const images = useMemo<ImagePreviewItem[]>(
@@ -39,7 +40,8 @@ export function PlaygroundMarkdownImages() {
       [
         { path: LOADED_PATH, url: READY_IMAGE },
         { path: LOADING_PATH, url: "" },
-        { path: MISSING_PATH, url: "/playground-missing-image.png" },
+        { path: MISSING_PATH, url: `/api/fs/file-link/image?path=${MISSING_PATH}&variant=thumbnail` },
+        { path: BROKEN_PATH, url: "data:image/png;base64,AAAA" },
       ].map(({ path, url }) => ({
         id: imagePreviewIdForLocalPath(path, false),
         filename: path.split("/").at(-1) ?? path,

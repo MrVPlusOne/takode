@@ -867,7 +867,7 @@ export function PlaygroundOverviewSections() {
           <Card label="Assistant message (image paths as file-name links)">
             <PlaygroundImagePathLinks />
           </Card>
-          <Card label="Assistant message (Markdown image syntax: loaded, loading, missing)">
+          <Card label="Assistant message (Markdown image syntax: loaded, loading, missing, could not load)">
             <PlaygroundMarkdownImages />
           </Card>
           <Card label="Markdown page (embedded URL images open in the image viewer)">

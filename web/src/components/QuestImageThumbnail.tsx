@@ -3,6 +3,7 @@ import { api } from "../api.js";
 import { nameForType } from "../api/file-link-actions.js";
 import type { QuestImage } from "../types.js";
 import type { ViewedImage } from "./inline-local-images.js";
+import { RetryingImage } from "./RetryingImage.js";
 
 interface QuestImageThumbnailProps {
   image: QuestImage;
@@ -55,7 +56,7 @@ export function QuestImageThumbnail({
 
   return (
     <div className={frameClassName}>
-      <img
+      <RetryingImage
         src={src}
         alt={image.filename}
         title={title}

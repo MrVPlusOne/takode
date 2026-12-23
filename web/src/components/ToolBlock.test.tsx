@@ -875,7 +875,10 @@ describe("ToolBlock", () => {
     useStore.setState({ toolResults: new Map() });
   });
 
-  it("says so instead of a broken image when the read image file cannot be loaded", () => {
+  it("says so instead of a broken image when the read image file cannot be loaded", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      Response.json({ error: "File not found" }, { status: 404 }),
+    );
     // The file may have been moved or deleted since the agent read it, or its host is offline.
     const toolResults = new Map([
       [
@@ -901,8 +904,9 @@ describe("ToolBlock", () => {
     fireEvent.click(container.querySelector<HTMLElement>('div[role="button"]')!);
     fireEvent.error(screen.getByRole("img", { name: "/tmp/gone.png" }));
 
+    expect(await screen.findByText("The image file is no longer there: /tmp/gone.png")).toBeTruthy();
     expect(screen.queryByRole("img", { name: "/tmp/gone.png" })).toBeNull();
-    expect(screen.getByText("The image file could not be loaded: /tmp/gone.png")).toBeTruthy();
+    vi.mocked(globalThis.fetch).mockRestore();
     useStore.setState({ toolResults: new Map() });
   });
 

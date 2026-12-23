@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import type { ChatMessage } from "../types.js";
 
@@ -119,10 +119,15 @@ describe("MessageBubble image path links", () => {
     expect(screen.getByTestId("image-preview-modal-path")).toHaveTextContent("/tmp/shots/one.png");
   });
 
-  it("falls back to the normal file-link action when the image failed to load", () => {
+  it("falls back to the normal file-link action when the image failed to load", async () => {
     // A missing image has no thumbnail, so the viewer cannot show it; the link keeps its usual behavior.
     render(<MessageBubble message={assistantMessage("Gone: /tmp/shots/missing.png")} sessionId="s1" />);
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      Response.json({ error: "File not found" }, { status: 404 }),
+    );
     fireEvent.error(screen.getByTestId("image-preview-preload"));
+    await waitFor(() => expect(screen.queryByTestId("image-preview-preload")).toBeNull());
+    vi.mocked(globalThis.fetch).mockRestore();
 
     fireEvent.click(screen.getByRole("link", { name: "missing.png" }));
 

@@ -11,6 +11,7 @@ import { StarIcon } from "../ArtifactInline.js";
 import { LONG_PRESS_TARGET_CLASS, useLongPress } from "../../hooks/useLongPress.js";
 import { libraryMenuItems } from "../artifact-card-menu.js";
 import { ContextMenu } from "../ContextMenu.js";
+import { RetryingImage } from "../RetryingImage.js";
 import { isTitleSlide } from "../../../shared/slides.js";
 
 /**
@@ -19,37 +20,22 @@ import { isTitleSlide } from "../../../shared/slides.js";
  * tables show a miniature of their first lines, and presentations one of their first slide, drawn
  * from the excerpt that comes with the list, so they cost no extra request.
  */
-const MAX_THUMB_ATTEMPTS = 8;
-const RETRY_MS = 2500;
-
 export function ArtifactThumbnail({ artifact, className = "" }: { artifact: ArtifactSummary; className?: string }) {
   const dark = useStore((state) => state.darkMode);
   const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  const baseUrl = artifactThumbUrl(artifact, dark ? "dark" : "light");
-  const url = baseUrl && attempt > 0 ? `${baseUrl}&try=${attempt}` : baseUrl;
-  // A visual being drawn answers 202 (no picture yet): ask again shortly; anything else falls back to text.
-  const onError = () => {
-    if (!url || attempt >= MAX_THUMB_ATTEMPTS) return setFailed(true);
-    void fetch(url, { method: "HEAD" })
-      .then((response) => {
-        if (response.ok && response.status !== 202) return setAttempt((value) => value + 1);
-        if (response.status !== 202) return setFailed(true);
-        setTimeout(() => setAttempt((value) => value + 1), RETRY_MS);
-      })
-      .catch(() => setFailed(true));
-  };
+  const url = artifactThumbUrl(artifact, dark ? "dark" : "light");
   const frame = `relative flex items-center justify-center overflow-hidden rounded-xl border border-cc-border ${className}`;
   if (url && !failed) {
     return (
       <div className={`${frame} bg-cc-hover/50`} data-testid="artifact-thumbnail" data-thumb="picture">
-        <img
+        <RetryingImage
           src={url}
           alt=""
           loading="lazy"
           decoding="async"
           draggable={false}
-          onError={onError}
+          // A visual still being drawn is asked for again; one that has no picture falls back to text.
+          onError={() => setFailed(true)}
           className="h-full w-full object-contain"
         />
       </div>

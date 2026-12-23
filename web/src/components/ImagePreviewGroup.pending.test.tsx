@@ -1,10 +1,16 @@
 // @vitest-environment jsdom
 
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Profiler, useLayoutEffect, useState } from "react";
 import "@testing-library/jest-dom";
 import { ImagePreviewGroup } from "./ImagePreviewGroup.js";
 import type { ImagePreviewItem } from "./image-preview-utils.js";
+
+/** The server's answer when asked why an image failed: its file isn't there. */
+const fileGone = () =>
+  vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async () => Response.json({ error: "File not found" }, { status: 404 }));
 
 function makeImage(
   id: string,
@@ -32,6 +38,8 @@ function thumbnailFor(group: HTMLElement, id: string): HTMLElement {
 }
 
 describe("ImagePreviewGroup pending attachments", () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it("shows one accessible placeholder per expected attachment and preserves source order through out-of-order loads", () => {
     // Producer-known attachment refs may reserve visible slots before their browser previews finish loading.
     const images = [makeImage("first"), makeImage("second"), makeImage("third")];
@@ -80,7 +88,8 @@ describe("ImagePreviewGroup pending attachments", () => {
     expect(screen.queryByTestId("image-preview-preload")).toBeNull();
   });
 
-  it("removes only a failed attachment slot and removes the group after every attachment fails", () => {
+  it("removes only a failed attachment slot and removes the group after every attachment fails", async () => {
+    fileGone();
     const images = [makeImage("first"), makeImage("second"), makeImage("third")];
     render(<ImagePreviewGroup images={images} testId="pending-images" />);
 
@@ -90,15 +99,15 @@ describe("ImagePreviewGroup pending attachments", () => {
     const thirdThumbnail = thumbnailFor(group, "third");
 
     fireEvent.error(secondThumbnail);
-    expect(previewIds(group)).toEqual(["first", "third"]);
+    await waitFor(() => expect(previewIds(group)).toEqual(["first", "third"]));
     expect(within(group).queryByRole("button", { name: "Loading image second.png" })).toBeNull();
     expect(within(group).getAllByTestId("image-preview-loading-placeholder")).toHaveLength(2);
 
     fireEvent.error(firstThumbnail);
-    expect(previewIds(group)).toEqual(["third"]);
+    await waitFor(() => expect(previewIds(group)).toEqual(["third"]));
 
     fireEvent.error(thirdThumbnail);
-    expect(screen.queryByTestId("pending-images")).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId("pending-images")).toBeNull());
     expect(screen.queryByTestId("image-preview-loading-placeholder")).toBeNull();
   });
 
@@ -155,7 +164,46 @@ describe("ImagePreviewGroup pending attachments", () => {
     expect(screen.queryByTestId("image-preview-loading-placeholder")).toBeNull();
   });
 
-  it("keeps an image shown with Markdown image syntax as a missing tile when it cannot load", () => {
+  it("loads an image by itself after a moment without connection, instead of calling it missing", async () => {
+    // The reported case (Dec 23): the connection to the server dropped for a second just as the
+    // thread opened, and the picture stayed "Image missing" although its file was there.
+    vi.useFakeTimers();
+    try {
+      const connection = vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
+      render(<ImagePreviewGroup images={[{ ...makeImage("shot"), showWhenMissing: true }]} testId="shot-images" />);
+      const group = screen.getByTestId("shot-images");
+      const failed = thumbnailFor(group, "shot");
+      fireEvent.error(failed);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(within(group).getByRole("button", { name: "Loading image shot.png" })).toHaveAttribute(
+        "aria-busy",
+        "true",
+      );
+
+      connection.mockImplementation(async () => new Response("picture"));
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      const again = thumbnailFor(group, "shot");
+      expect(again).not.toBe(failed);
+      fireEvent.load(again);
+      expect(within(group).getByRole("button", { name: "Open image shot.png" })).toBeEnabled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says what is wrong when the file is there but the server cannot show it", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      Response.json({ error: "file is not a supported image type" }, { status: 400 }),
+    );
+    render(<ImagePreviewGroup images={[{ ...makeImage("odd"), showWhenMissing: true }]} testId="odd-images" />);
+    fireEvent.error(thumbnailFor(screen.getByTestId("odd-images"), "odd"));
+    const tile = await screen.findByRole("button", { name: "Image odd.png could not be loaded" });
+    expect(tile).toHaveTextContent("Could not load");
+    expect(tile).toHaveAttribute("title", "Could not load odd.png: file is not a supported image type");
+  });
+
+  it("keeps an image shown with Markdown image syntax as a missing tile when it cannot load", async () => {
+    fileGone();
     // The author deliberately showed this image, so a file that cannot be fetched stays
     // visible as missing instead of vanishing, and cannot be opened.
     const intended = { ...makeImage("intended"), showWhenMissing: true };
@@ -167,10 +215,11 @@ describe("ImagePreviewGroup pending attachments", () => {
     fireEvent.error(thumbnailFor(group, "intended"));
     fireEvent.error(thumbnailFor(group, "other"));
 
-    expect(previewIds(group)).toEqual(["intended"]);
+    await waitFor(() => expect(previewIds(group)).toEqual(["intended"]));
     const missing = within(group).getByRole("button", { name: "Missing image intended.png" });
     expect(missing).toBeDisabled();
     expect(missing).not.toHaveAttribute("aria-busy");
+    expect(missing).toHaveAttribute("title", "Image not found: intended.png");
     expect(within(missing).getByTestId("image-preview-missing-placeholder")).toHaveTextContent("Image missing");
     expect(within(missing).queryByTestId("image-preview-thumbnail-image")).toBeNull();
   });
@@ -256,7 +305,8 @@ describe("ImagePreviewGroup pending attachments", () => {
     expect(screen.getByRole("dialog", { name: "Image preview: origin-modal.png" })).toBeVisible();
   });
 
-  it("keeps pending and failed attachments out of modal navigation", () => {
+  it("keeps pending and failed attachments out of modal navigation", async () => {
+    fileGone();
     const images = [makeImage("ready-one"), makeImage("pending"), makeImage("failed"), makeImage("ready-two")];
     render(<ImagePreviewGroup images={images} testId="pending-images" />);
 
@@ -264,6 +314,7 @@ describe("ImagePreviewGroup pending attachments", () => {
     fireEvent.load(thumbnailFor(group, "ready-one"));
     fireEvent.error(thumbnailFor(group, "failed"));
     fireEvent.load(thumbnailFor(group, "ready-two"));
+    await waitFor(() => expect(within(group).queryByRole("button", { name: /failed\.png/ })).toBeNull());
 
     fireEvent.click(within(group).getByRole("button", { name: "Open image ready-one.png" }));
 

@@ -28,6 +28,7 @@ import { PptxDeck } from "./slides/PptxDeck.js";
 import { ReadAloudButton, ReadAloudMessageContext } from "./ReadAloudPlayer.js";
 import { startReadAloud } from "../read-aloud-player.js";
 import { readAloudDraftText } from "../read-aloud-text.js";
+import { RetryingImage } from "./RetryingImage.js";
 
 /** Renders Markdown with the caller's settings; passed in so these components don't import MarkdownContent. */
 /** Renders a version's Markdown; a report passes its file's path so its relative file links resolve. */
@@ -302,7 +303,7 @@ export function FigureImage({
   const [failed, setFailed] = useState(false);
   if (failed) return null;
   return (
-    <img
+    <RetryingImage
       src={`/api/artifacts/${encodeURIComponent(id)}/file`}
       alt=""
       loading="lazy"
@@ -447,7 +448,7 @@ function ZoomableFigure({ src, name, thumbnail = false }: { src: string; name: s
         className="block max-w-full cursor-zoom-in"
         aria-label="Open the figure"
       >
-        <img
+        <RetryingImage
           src={src}
           alt=""
           className={`${thumbnail ? "max-h-40" : "max-h-[70vh]"} max-w-full rounded-lg border border-cc-border`}

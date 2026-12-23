@@ -30,6 +30,7 @@ import { writeClipboardText } from "../utils/copy-utils.js";
 import { exportContent, type ExportFormat } from "../utils/artifact-export.js";
 import { DownloadButton, useCardExport } from "./CardMoreMenu.js";
 import { useSaveToDevice } from "./SaveFileButton.js";
+import { RetryingImage } from "./RetryingImage.js";
 
 /** A file or folder to show, with the lines a link points at. */
 export interface FileViewerTarget extends FileLinkActionTarget {
@@ -260,7 +261,7 @@ function FileViewer({ target, isTop, onClose }: { target: FileViewerTarget; isTo
             />
           )}
           {content.status === "image" && (
-            <img
+            <RetryingImage
               src={buildFileLinkImageVariantUrl({ ...target, path: content.absolutePath, isRelative: false }, "full")}
               alt={name}
               className="mx-auto max-h-full max-w-full"
@@ -622,7 +623,7 @@ function FolderView({
           const row = (
             <>
               {!entry.isDirectory && isImagePath(entry.name) ? (
-                <img
+                <RetryingImage
                   src={buildFileLinkImageVariantUrl({ path: entry.path, isRelative: false, sessionId }, "thumbnail")}
                   alt=""
                   loading="lazy"

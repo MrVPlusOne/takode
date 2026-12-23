@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
-import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import {
@@ -135,7 +135,6 @@ export class LocalImageVariantStore {
   /** The cached variant, the encode already making it, or a new encode. */
   private async variantFor(source: VariantSource): Promise<LocalImageVariant> {
     if (source.original.contentType === "image/svg+xml") return source.original;
-    // Checked before the disk cache, which may hold a variant file that is still being written.
     if (!this.encoding.has(source.hash)) {
       const cached = await this.findCachedVariant(source);
       if (cached) return cached;
@@ -184,7 +183,11 @@ export class LocalImageVariantStore {
     }
 
     const variantPath = join(this.baseDir, `${source.kind}-${source.hash}.${MIME_TO_EXT[contentType] ?? "bin"}`);
-    await writeFile(variantPath, encoded);
+    // Moved into place whole: a request that finds the file while it is written would get part of it,
+    // under the ETag of the finished picture, which the browser then keeps showing as broken.
+    const temporaryPath = join(this.baseDir, `.${source.kind}-${source.hash}.${process.pid}.tmp`);
+    await writeFile(temporaryPath, encoded);
+    await rename(temporaryPath, variantPath);
     return { path: variantPath, contentType, cacheHit: false, etag: source.original.etag };
   }
 

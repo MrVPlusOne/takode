@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ZoomableImage } from "./ZoomableImage.js";
 
 // jsdom has no layout, so give the image a 200x100 box at the viewport origin
@@ -163,12 +163,16 @@ describe("ZoomableImage", () => {
       expect([...stage.querySelectorAll("img")].map((img) => img.getAttribute("src"))).toEqual(["/c.png"]);
     });
 
-    it("shows a failed image as broken instead of loading forever", () => {
+    it("shows an image that is gone as broken instead of loading forever", async () => {
+      vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+        Response.json({ error: "File not found" }, { status: 404 }),
+      );
       const { rerender, stage } = renderLoaded("/a.png");
       rerender("/missing.png");
       fireEvent.error(screen.getByTestId("image"));
+      await waitFor(() => expect(stage.getAttribute("aria-busy")).toBeNull());
+      vi.mocked(globalThis.fetch).mockRestore();
       expect([...stage.querySelectorAll("img")].map((img) => img.getAttribute("src"))).toEqual(["/missing.png"]);
-      expect(stage.getAttribute("aria-busy")).toBeNull();
     });
   });
 

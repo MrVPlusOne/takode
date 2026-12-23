@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { isSameOriginHttp } from "../utils/image-recovery.js";
 
 /** How much of a full-size image has arrived, for a viewer to show its size and progress. */
 export interface ImageDownload {
@@ -17,8 +18,8 @@ const PROGRESS_INTERVAL_MS = 100;
  * images are fetched with progress and displayed from an object URL of the received bytes,
  * so they download once. A local `blob:` preview is already in memory, so it shows at once
  * while its size is looked up, and a `data:` URL's size is read from the URL itself. Other
- * origins, and downloads that fail, fall back to the plain URL, which the `<img>` loads
- * itself (and shows broken when it is). Changing `src` abandons the previous download, so a
+ * origins, and downloads that fail, fall back to the plain URL, which the viewer's image loads
+ * itself (again and again while the failure is a passing one, see `RetryingImage`). Changing `src` abandons the previous download, so a
  * quick run of Previous/Next only finishes the image that ends up selected.
  */
 export function useImageDownload(src: string): ImageDownload {
@@ -90,16 +91,6 @@ function initialDownload(src: string): ImageDownload {
   if (isSameOriginHttp(src)) return { displaySrc: null, receivedBytes: 0, totalBytes: null };
   const totalBytes = dataUrlBytes(src);
   return { displaySrc: src, receivedBytes: totalBytes ?? 0, totalBytes };
-}
-
-function isSameOriginHttp(src: string): boolean {
-  if (!src) return false;
-  try {
-    const url = new URL(src, window.location.href);
-    return (url.protocol === "http:" || url.protocol === "https:") && url.origin === window.location.origin;
-  } catch {
-    return false;
-  }
 }
 
 async function fetchWithProgress(

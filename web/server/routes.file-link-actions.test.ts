@@ -14,6 +14,7 @@ vi.mock("./image-optimizer.js", () => ({
   SHARP_UNAVAILABLE_MESSAGE: "sharp unavailable",
 }));
 
+import { configureRemoteMachines } from "./remote-host/session-machine.js";
 import { createFilesystemRoutes } from "./routes/filesystem.js";
 
 function makeApp(
@@ -42,9 +43,12 @@ function makeApp(
                     is_worktree: true,
                   },
                 }
-              : null,
+              : sessionId === "remote"
+                ? { state: { cwd: "/remote", repo_root: "/remote", is_worktree: false, host_id: "laptop" } }
+                : null,
         ),
       },
+      launcher: {},
       execAsync: vi.fn(),
       execCaptureStdoutAsync: vi.fn(),
       ...(localImageVariantStore ? { localImageVariantStore } : {}),
@@ -288,6 +292,45 @@ describe("file-link filesystem actions", () => {
       expect(res.headers.get("Cache-Control")).not.toContain("immutable");
       expect(res.headers.get("X-Takode-Image-Variant-Cache")).toBe("hit");
       expect(res.headers.get("ETag")).toBe('"variant-v1"');
+    }
+  });
+
+  it("answers 404 only for an image that isn't there, so browsers try other failures again", async () => {
+    // The browser shows "Image missing" for a 404 and keeps trying a 5xx.
+    const picture = join(tempDir, "preview.png");
+    await writeFile(picture, Buffer.from("source"));
+    await writeFile(join(tempDir, "notes.txt"), "text");
+    const getVariant = vi.fn(async () => {
+      throw new Error("Input buffer contains unsupported image format");
+    });
+    const app = makeApp(tempDir, { getVariant });
+    const ask = async (path: string) => {
+      const res = await app.request(`/api/fs/file-link/image?path=${encodeURIComponent(path)}&variant=thumbnail`);
+      return { status: res.status, ...((await res.json()) as { error: string }) };
+    };
+
+    const gone = join(tempDir, "gone.png");
+    expect(await ask(gone)).toEqual({ status: 404, error: `File not found: ${gone}` });
+    expect(await ask(join(tempDir, "notes.txt"))).toMatchObject({ status: 400 });
+    expect(await ask(picture)).toEqual({ status: 500, error: "Input buffer contains unsupported image format" });
+  });
+
+  it("says a remote machine could not answer, instead of calling its image missing", async () => {
+    const link = { online: false };
+    configureRemoteMachines({
+      status: () => ({ online: link.online }),
+      request: async () => {
+        throw new Error("The host did not answer in time");
+      },
+    } as never);
+    try {
+      const url = `/api/fs/file-link/image?path=${encodeURIComponent("/remote/shot.png")}&sessionId=remote&variant=thumbnail`;
+      const app = makeApp(tempDir, { getVariant: vi.fn() });
+      expect((await app.request(url)).status).toBe(503);
+      link.online = true;
+      expect((await app.request(url)).status).toBe(502);
+    } finally {
+      configureRemoteMachines(null);
     }
   });
 

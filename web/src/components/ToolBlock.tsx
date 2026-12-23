@@ -43,6 +43,8 @@ export { parseTakodeBoardCommand, parseTakodeNotifyCommand } from "../utils/tako
 import { parseFileReadCommand } from "../utils/terminal-command-preview.js";
 import { buildChangePatchGroups } from "../utils/diff-change-groups.js";
 import { Spinner } from "./LoadingIndicators.js";
+import { RetryingImage } from "./RetryingImage.js";
+import type { ImageProblem } from "../utils/image-recovery.js";
 
 /**
  * Lightweight error boundary that wraps the expanded content inside each ToolBlock.
@@ -841,7 +843,7 @@ function ToolResultSection({
   const [fullContent, setFullContent] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
-  const [imageFailed, setImageFailed] = useState(false);
+  const [imageProblem, setImageProblem] = useState<ImageProblem | null>(null);
   const isolateResultState = suppressStoredResult || resultOverride != null;
   const effectiveProgressToolName = isolateResultState ? undefined : progressToolName;
   const effectiveLiveOutput = isolateResultState ? "" : liveOutput;
@@ -907,14 +909,18 @@ function ToolResultSection({
           <span className="text-[10px] text-cc-muted">image preview</span>
         </div>
         <div className="rounded-lg border border-cc-border bg-cc-code-bg/40 p-2">
-          {imageFailed ? (
-            <div className="text-[11px] text-cc-muted">The image file could not be loaded: {imagePath}</div>
+          {imageProblem ? (
+            <div className="text-[11px] text-cc-muted">
+              {imageProblem.missing
+                ? `The image file is no longer there: ${imagePath}`
+                : `The image file could not be loaded (${imageProblem.reason}): ${imagePath}`}
+            </div>
           ) : (
-            <img
+            <RetryingImage
               src={buildFileLinkImageVariantUrl(image, "thumbnail")}
               alt={imagePath}
               loading="lazy"
-              onError={() => setImageFailed(true)}
+              onError={setImageProblem}
               className="max-h-48 w-auto rounded border border-cc-border/70 bg-black/10 cursor-zoom-in hover:opacity-80 transition-opacity"
               onClick={() => setLightboxSrc(buildFileLinkImageVariantUrl(image, "full"))}
             />

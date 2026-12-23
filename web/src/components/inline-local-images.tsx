@@ -6,6 +6,7 @@ import {
   type FileLinkActionTarget,
   type SaveableFile,
 } from "../api/file-link-actions.js";
+import { RetryingImage } from "./RetryingImage.js";
 
 /**
  * Markdown images with local paths shown inline, where chat would show them as thumbnails, for
@@ -100,7 +101,9 @@ export function ViewableImage({
   onOpen: (image: ViewedImage) => void;
 }) {
   const insideLink = useContext(MarkdownLinkContext);
-  const image = <img src={src} alt={alt} title={title} loading={loading} onError={onError} className={className} />;
+  const image = (
+    <RetryingImage src={src} alt={alt} title={title} loading={loading} onError={onError} className={className} />
+  );
   if (insideLink) return image;
   return (
     <button

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { RetryingImage } from "./RetryingImage.js";
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import { Spinner } from "./LoadingIndicators.js";
 
@@ -261,7 +262,7 @@ export function ZoomableImage({
     >
       {/* Keys keep each image's element (and its loaded pixels) as it moves between these slots. */}
       {keepShown && (
-        <img
+        <RetryingImage
           key={shownSrc}
           ref={imageRef}
           src={shownSrc}
@@ -273,7 +274,7 @@ export function ZoomableImage({
         />
       )}
       {src !== null && (
-        <img
+        <RetryingImage
           key={src}
           ref={keepShown ? undefined : imageRef}
           src={src}

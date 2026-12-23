@@ -84,7 +84,10 @@ describe("MessageBubble pending image attachments", () => {
     expect((await screen.findByTestId("lightbox-image")).getAttribute("src")).toBe("/api/images/session-1/first/full");
   });
 
-  it("removes terminally failed slots instead of leaving loading placeholders", () => {
+  it("removes terminally failed slots instead of leaving loading placeholders", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      Response.json({ error: "Image not found" }, { status: 404 }),
+    );
     render(
       <MessageBubble
         message={userMessage({
@@ -101,11 +104,12 @@ describe("MessageBubble pending image attachments", () => {
     const thumbnails = within(group).getAllByTestId("image-preview-thumbnail-image");
     fireEvent.error(thumbnails[0]!);
 
-    expect(within(group).queryByRole("button", { name: /missing\.png/ })).toBeNull();
+    await waitFor(() => expect(within(group).queryByRole("button", { name: /missing\.png/ })).toBeNull());
     expect(within(group).getByRole("button", { name: "Loading image slow.png" }).hasAttribute("disabled")).toBe(true);
 
     fireEvent.error(thumbnails[1]!);
-    expect(screen.queryByTestId("user-image-preview-group")).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId("user-image-preview-group")).toBeNull());
+    vi.mocked(globalThis.fetch).mockRestore();
     expect(screen.queryByTestId("image-preview-loading-placeholder")).toBeNull();
   });
 
