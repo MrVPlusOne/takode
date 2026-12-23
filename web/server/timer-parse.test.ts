@@ -152,6 +152,29 @@ describe("parseWallClock", () => {
     expect(date.getHours()).toBe(15);
   });
 
+  // A leader that promised the numbers for Saturday 11 AM could name no such time and counted hours.
+  it("takes a day before the time", () => {
+    vi.useFakeTimers();
+    // A Wednesday.
+    vi.setSystemTime(new Date(2026, 11, 23, 12, 0, 0));
+    const at = (spec: string) => new Date(parseWallClock(spec)).toString();
+    const on = (date: number, hours: number, minutes = 0) => new Date(2026, 11, date, hours, minutes).toString();
+    expect(at("sat 10am")).toBe(on(26, 10));
+    expect(at("Saturday 10:30")).toBe(on(26, 10, 30));
+    expect(at("wed 3pm")).toBe(on(23, 15));
+    expect(at("wed 9am")).toBe(on(30, 9));
+    expect(at("tomorrow at 9am")).toBe(on(24, 9));
+    expect(at("today 1pm")).toBe(on(23, 13));
+    expect(at("2026-12-26 11am")).toBe(on(26, 11));
+    expect(at("2026-12-26T11:00")).toBe(on(26, 11));
+    expect(() => parseWallClock("today 9am")).toThrow("already passed");
+    expect(() => parseWallClock("2026-12-22 9am")).toThrow("already passed");
+    expect(() => parseWallClock("2026-02-30 9am")).toThrow("No such date");
+    expect(() => parseWallClock("someday 9am")).toThrow("Invalid time");
+    expect(() => parseWallClock("sat")).toThrow("Invalid time");
+    vi.useRealTimers();
+  });
+
   it("rejects empty string", () => {
     expect(() => parseWallClock("")).toThrow("cannot be empty");
   });

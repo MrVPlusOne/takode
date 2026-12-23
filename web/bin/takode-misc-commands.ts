@@ -182,7 +182,7 @@ export async function handleTimer(base: string, args: string[]): Promise<void> {
       if (!body.in && !body.at && !body.every && !body.when) {
         err(
           "Usage: takode timer create <title> [--desc <description> | --desc-file <path|->] [--thread main|q-N] --in|--at|--every <spec>|--when <event> [--check <command> [--host <machine>]] [--remind-after <time>]\n" +
-            "  e.g. --in 30m, --at 3pm, --every 10m, --when restart\n" +
+            '  e.g. --in 30m, --at 3pm, --at "sat 11am", --every 10m, --when restart\n' +
             `  ${TIMER_CREATE_GUIDANCE}`,
         );
       }

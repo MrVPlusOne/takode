@@ -295,6 +295,15 @@ describe("attention routes", () => {
     expect((await later({ ref: "n-1", at: "9am" })).status).toBe(200);
     expect(leader.state.leaderTriage["n-1"].laterUntil - Date.now()).toBeLessThanOrEqual(24 * 3_600_000);
 
+    // A day too, and a question by the number alone, as Takode's reminders list it.
+    const dated = await (await later({ ref: "1", at: "sat 10am" })).json();
+    expect([new Date(dated.until).getDay(), new Date(dated.until).getHours()]).toEqual([6, 10]);
+    expect(leader.state.leaderTriage["n-1"].laterUntil).toBe(dated.until);
+
+    // Another leader's question isn't found here: the refusal says whose list it looked in.
+    const refused = await later({ ref: "n-727" });
+    expect(refused.status).toBe(404);
+    expect((await refused.json()).error).toMatch(/^Nothing of #7 waits at n-727\..*--leader/);
     expect((await later({ ref: "q-404" })).status).toBe(404);
     expect((await later({ ref: "n-1", in: "10s" })).status).toBe(400);
     expect((await later({ ref: "n-1", in: "2h", at: "9am" })).status).toBe(400);

@@ -51,16 +51,64 @@ export function parseDuration(spec: string): number {
 // Matches "3pm", "3:30pm", "15:00", "9am", "12:45", etc.
 const TIME_12H_RE = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i;
 const TIME_24H_RE = /^(\d{1,2}):(\d{2})$/;
+/** A day before the time: "tomorrow 9am", "sat 10am", "2026-12-26 10am". */
+const DAY_AND_TIME_RE = /^(today|tomorrow|[a-z]{3,9}|\d{4}-\d{2}-\d{2})(?:\s+(?:at\s+)?|(?<=\d)t)(\d.*)$/;
+const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 
 /**
  * Parse a wall-clock time string into an absolute epoch ms.
- * If the time has already passed today, targets tomorrow.
- * Accepts: "3pm", "3:30pm", "15:00", "9am", "12:00", etc.
+ * Accepts a time ("3pm", "3:30pm", "15:00"), which is today's or, once passed, tomorrow's; and one on
+ * a day: "today", "tomorrow", a weekday (the next one with that time ahead) or a date (2026-12-26).
  */
 export function parseWallClock(spec: string): number {
   const s = spec.trim().toLowerCase();
   if (!s) throw new Error("Time cannot be empty");
 
+  const dayAndTime = DAY_AND_TIME_RE.exec(s);
+  if (dayAndTime) return onDay(dayAndTime[1]!, timeOfDay(dayAndTime[2]!, spec), spec);
+
+  const { hours, minutes } = timeOfDay(s, spec);
+  const now = new Date();
+  const target = new Date(now);
+  target.setHours(hours, minutes, 0, 0);
+
+  // If the time has already passed today, schedule for tomorrow
+  if (target.getTime() <= now.getTime()) {
+    target.setDate(target.getDate() + 1);
+  }
+
+  return target.getTime();
+}
+
+function onDay(day: string, { hours, minutes }: { hours: number; minutes: number }, spec: string): number {
+  const now = Date.now();
+  const target = new Date(now);
+  const weekday = WEEKDAYS.findIndex((name) => name.startsWith(day));
+  if (/^\d/.test(day)) {
+    const [year, month, date] = day.split("-").map(Number) as [number, number, number];
+    target.setFullYear(year, month - 1, date);
+    if (target.getMonth() !== month - 1 || target.getDate() !== date) throw new Error(`No such date: "${spec}"`);
+  } else if (day === "tomorrow") {
+    target.setDate(target.getDate() + 1);
+  } else if (weekday >= 0) {
+    target.setDate(target.getDate() + ((weekday - target.getDay() + 7) % 7));
+  } else if (day !== "today") {
+    throw invalidTime(spec);
+  }
+  target.setHours(hours, minutes, 0, 0);
+  if (weekday >= 0 && target.getTime() <= now) target.setDate(target.getDate() + 7);
+  if (target.getTime() <= now) throw new Error(`That time has already passed: "${spec}"`);
+  return target.getTime();
+}
+
+function invalidTime(spec: string): Error {
+  return new Error(
+    `Invalid time format: "${spec}". Use e.g. "3pm", "15:00", "9:30am", "tomorrow 9am", "sat 10am" or "2026-12-26 10am".`,
+  );
+}
+
+/** The hours and minutes `s` names; `spec` is the whole text, for errors. */
+function timeOfDay(s: string, spec: string): { hours: number; minutes: number } {
   let hours: number;
   let minutes: number;
 
@@ -78,7 +126,7 @@ export function parseWallClock(spec: string): number {
     if (!isPM && hours === 12) hours = 0;
   } else {
     const match24 = TIME_24H_RE.exec(s);
-    if (!match24) throw new Error(`Invalid time format: "${spec}". Use e.g. "3pm", "15:00", "9:30am".`);
+    if (!match24) throw invalidTime(spec);
 
     hours = parseInt(match24[1], 10);
     minutes = parseInt(match24[2], 10);
@@ -87,16 +135,7 @@ export function parseWallClock(spec: string): number {
     if (minutes < 0 || minutes > 59) throw new Error(`Invalid minutes in time: "${spec}"`);
   }
 
-  const now = new Date();
-  const target = new Date(now);
-  target.setHours(hours, minutes, 0, 0);
-
-  // If the time has already passed today, schedule for tomorrow
-  if (target.getTime() <= now.getTime()) {
-    target.setDate(target.getDate() + 1);
-  }
-
-  return target.getTime();
+  return { hours, minutes };
 }
 
 // ─── Schedule Resolution ─────────────────────────────────────────────────────

@@ -32,11 +32,12 @@ function laterUntil(inMs: unknown): { at: number } | { error: string } {
   return { at: Date.now() + inMs };
 }
 
-/** A timed Later from `in` (a duration: 2h, 1d) or `at` (a time of day in the server's time zone). */
+/** A timed Later from `in` (a duration: 2h, 1d) or `at` (a time, on a day or not, in the server's time zone). */
 function laterUntilFrom(body: Record<string, unknown>): { at: number } | { error: string } {
   if (body.in !== undefined && body.at !== undefined) return { error: "Give in or at, not both" };
   const spec = body.in ?? body.at;
-  if (typeof spec !== "string") return { error: "in takes a duration (2h, 1d) and at a time of day (9am, 15:30)" };
+  if (typeof spec !== "string")
+    return { error: "in takes a duration (2h, 1d) and at a time (9am, sat 10am, 2026-12-26 10am)" };
   try {
     return laterUntil(body.in !== undefined ? parseDuration(spec) : parseWallClock(spec) - Date.now());
   } catch (error) {
@@ -118,7 +119,7 @@ export function registerAttentionRoutes(api: Hono, ctx: RouteContext) {
    * A leader puts something off for the user who asked it to (`takode attention later`): `{ ref, why,
    * leader?, in?, at? }`. Only leaders, only on the user's word (`why` quotes it). A thread goes whole
    * (its questions, results and Your turn) to Later, until something new arrives there, or with `in`
-   * (a duration) or `at` (a time of day, read in the server's time zone) until then, when it goes back
+   * (a duration) or `at` (a time, on a day or not, read in the server's time zone) until then, when it goes back
    * to its place and the phone is told. Nothing is read or answered. The triage keeps who did it and
    * why, and another leader's item tells that leader. `leader` defaults to the calling leader.
    */
@@ -143,12 +144,17 @@ export function registerAttentionRoutes(api: Hono, ctx: RouteContext) {
     }
     const deps = triageDeps(session);
     const by = { sessionId: auth.callerId, why: why.trim() };
-    const triage = putOffForUser(session, ref.trim(), { ...(until !== undefined ? { until } : {}), by }, deps);
-    if (!triage) return c.json({ error: "Nothing waits there" }, 404);
+    // Takode lists a leader's questions by number alone in its reminders.
+    const place = ref.trim().replace(/^(?=\d+$)/, "n-");
+    const triage = putOffForUser(session, place, { ...(until !== undefined ? { until } : {}), by }, deps);
+    if (!triage) {
+      const other = typeof leader === "string" ? "" : " For another leader's, add --leader <session>.";
+      return c.json({ error: `Nothing of ${sessionLabel(session.id)} waits at ${place}.${other}` }, 404);
+    }
     relabelIfPutOffAgain(session.id, triage);
     if (auth.callerId !== session.id) {
       getAssistantService()?.notePutOffForUser(session.id, {
-        thread: ref.trim(),
+        thread: place,
         by: sessionLabel(auth.callerId),
         why: by.why,
         ...(until !== undefined ? { until } : {}),
@@ -156,7 +162,13 @@ export function registerAttentionRoutes(api: Hono, ctx: RouteContext) {
     }
     // Times in the server's time zone, the user's, as the leader will tell them.
     const timeText = (at: number) =>
-      new Date(at).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" });
+      new Date(at).toLocaleString("en-US", {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+      });
     // The chosen time keeps it out of Urgent even past its deadline, so the leader says so.
     const deadline = triage.label?.by;
     const pastDeadline = until !== undefined && deadline !== undefined && until > deadline;

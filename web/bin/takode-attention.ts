@@ -42,9 +42,10 @@ a question's notification ID (n-N), or a thread (q-N, t-N, main), which goes who
 its questions, unread results and Your turn. --why quotes the user's words; the item
 keeps who put it off and why, and another leader's item tells that leader.
 Without a time it stays in Later until something new arrives there, like the user's
-own Later > Until something new arrives. With --in 2h, --in 1d or --at 9am (the
-server's time zone) it stays until then, then goes back to its place in the list
-and the phone is told, like Later > Remind me later. Nothing is marked read.
+own Later > Until something new arrives. With --in 2h, --in 1d, or --at 9am,
+"sat 10am" or "2026-12-26 10am" (the server's time zone) it stays until then, then
+goes back to its place in the list and the phone is told, like Later > Remind me
+later. Your answer saying so doesn't bring a question back. Nothing is marked read.
 --leader defaults to the calling leader.
 
 The assistant labels places with \`takode assistant triage\`; list changes nothing.`;

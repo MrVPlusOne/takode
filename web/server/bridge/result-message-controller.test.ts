@@ -354,6 +354,42 @@ describe("result-message-controller", () => {
     expect(session.notifications).toHaveLength(1);
   });
 
+  it("keeps a question the leader put in Later away when the answer saying so settles", () => {
+    // The user wrote that covers could wait; the leader ran `takode attention later` and answered. That
+    // answer is the newest thing in the thread, but not news that should bring the question back.
+    const session = makeSession();
+    const turnStartedAt = Date.now() - 1_000;
+    const question = {
+      id: "n-1",
+      category: "needs-input" as const,
+      summary: "Pick a cover",
+      timestamp: turnStartedAt - 60_000,
+      messageId: null,
+      threadKey: "main",
+      done: false,
+      later: true as const,
+    };
+    session.notifications = [question];
+    session.generationStartedAt = turnStartedAt;
+    const leaderTriage = {
+      "n-1": { notNowAt: turnStartedAt + 100, putOffBy: { sessionId: session.id, why: "covers can wait" } },
+    };
+    Object.assign(session.state, { leaderTriage });
+    session.messageHistory.push(directUser("u1"));
+    const answer = routedFinal("answer", 1, { text: "Fine, the covers wait. The episodes render tonight." });
+    answer.timestamp = turnStartedAt + 900;
+    session.messageHistory.push(answer);
+    session.userMessageIdsThisTurn = [0];
+    session.messageCountAtTurnStart = 1;
+
+    handleResultMessage(session, makeResult({ uuid: "put-off-turn" }), makeDeps());
+
+    expect(session.notifications).toMatchObject([
+      { id: "n-1", later: true },
+      { messageId: "answer", unreadReason: "answer", done: false },
+    ]);
+  });
+
   it("does not mark an ordinary answer urgent or send it a phone alert", () => {
     const session = makeSession();
     session.messageHistory.push(directUser("u1"));

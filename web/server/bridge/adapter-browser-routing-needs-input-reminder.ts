@@ -8,6 +8,7 @@ import type {
   AdapterBrowserRoutingDeps,
   AdapterBrowserRoutingSessionLike,
 } from "./adapter-browser-routing-controller.js";
+import { getSettings } from "../settings-manager.js";
 import { browserMessageRoute, sameThreadRoute } from "../thread-routing-metadata.js";
 import type { ThreadRouteMetadata } from "../thread-routing-metadata.js";
 
@@ -94,14 +95,21 @@ export function buildNeedsInputReminderTextForDirectUserMessage(
       : `Unresolved same-session same-thread needs-input notifications (${messageRoute.threadKey}): ${pending.length}. Showing newest ${visible.length}.`;
   const lines = visible.map((notification) => {
     const id = notification.numericId === null ? notification.id : String(notification.numericId);
-    return `  ${id}. ${formatReminderSummary(notification.summary)}`;
+    return `  ${id}. ${formatReminderSummary(notification.summary)}${notification.later ? " (in the user's Later)" : ""}`;
   });
+  // The moment a user puts a question off is this message, and saying "fine, later" moves nothing.
+  const canWait = visible.find((notification) => !notification.later);
 
   return [
     "[Needs-input reminder]",
     header,
     ...lines,
     "Review or resolve these before assuming the user's latest message answered them.",
+    ...(canWait && getSettings().assistantOrderEnabled === true
+      ? [
+          `If the user puts one off ("later", "no rush"), put it away for them now: \`takode attention later ${canWait.id} --why "<their words>" --at "sat 10am"\`, at the time that fits, such as when what it depends on is in; without one, leave out --at and it returns with the thread's next result. Tell them when it comes back, and what stands still until then.`,
+        ]
+      : []),
   ].join("\n");
 }
 

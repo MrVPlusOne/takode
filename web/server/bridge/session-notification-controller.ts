@@ -44,7 +44,7 @@ import type { QuestStartedFrom } from "../quest-types.js";
 import { isResultAnswer } from "../leader-history-messages.js";
 import { findSideQuestSource, indexLeaderRequests } from "../side-quest.js";
 import { isQuietNotification } from "../../shared/quiet-notification.js";
-import { syncPutOffItems } from "./put-off-items.js";
+import { keepPutOffThroughTurn, syncPutOffItems } from "./put-off-items.js";
 import { topicThreadLabel } from "../topic-views.js";
 
 type SessionLike = any;
@@ -767,6 +767,7 @@ type LeaderAnswerEntry = Extract<BrowserIncomingMessage, { type: "assistant" }>;
  * in. A needs-input context answer is skipped: its prompt already asks for attention. So is a
  * quiet answer (`A-`): it leaves the thread's unread as it was.
  * An urgent answer (`A!`) always sounds and also sends a phone alert while it stays unread.
+ * Questions the leader put in Later in the same turn stay there: these answers say so.
  */
 export function recordAnswerUnreadNotifications(
   session: SessionLike,
@@ -774,6 +775,7 @@ export function recordAnswerUnreadNotifications(
   deps: LeaderUnreadDeps,
 ): boolean {
   let changed = false;
+  if (typeof session.generationStartedAt === "number") keepPutOffThroughTurn(session, session.generationStartedAt);
   for (const answer of answers) {
     const messageId = answer.message.id;
     if (!messageId || hasUnreadNotificationForMessage(session, messageId)) continue;
