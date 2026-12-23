@@ -184,6 +184,34 @@ describe("startLivingScene", () => {
     now.mockRestore();
   });
 
+  it("draws again at once when it steps down, since resizing leaves the canvas empty", async () => {
+    let clock = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => clock);
+    let empty = false;
+    let resizes = 0;
+    const slow = scene({
+      create: async () => ({
+        resize() {
+          empty = true;
+          resizes += 1;
+        },
+        draw() {
+          empty = false;
+          clock += 40;
+        },
+        dispose() {},
+      }),
+    });
+    await start(slow);
+    const before = resizes;
+    for (let tick = 0; tick < 200; tick++) {
+      await vi.advanceTimersByTimeAsync(16);
+      // What the visitor sees whenever the page has drawn.
+      expect(empty).toBe(false);
+    }
+    expect(resizes).toBeGreaterThan(before);
+  });
+
   it("says whether trying again may help when a scene cannot start", async () => {
     // A picture that did not load may load later; a browser without WebGL 2 never gets it.
     vi.spyOn(console, "warn").mockImplementation(() => {});

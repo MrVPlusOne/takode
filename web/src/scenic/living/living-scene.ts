@@ -178,7 +178,8 @@ export function startLivingScene(
     if (strain > 20 && level[which()] < levels().length - 1) {
       level[which()] += 1;
       strain = 0;
-      resize();
+      // Resizing empties the canvas, which would flash black until the next frame.
+      refit();
     }
   };
 
