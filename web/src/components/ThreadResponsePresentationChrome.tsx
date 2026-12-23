@@ -27,6 +27,7 @@ import {
   getMessageThreadKey,
   MessageThreadHeaderOwnedContext,
 } from "./MessageThreadHeader.js";
+import { MovedNoteContext } from "./MovedNoteContext.js";
 import { HidePawContext } from "./PawTrail.js";
 import { MessageTimeLabel, isValidMessageTimestamp } from "./MessageTimestamp.js";
 import { MessageTimeShownByWrapperContext } from "./message-time-labels.js";
@@ -644,6 +645,7 @@ export function AnsweredMessage({
   children: ReactNode;
 }) {
   const outerHeaderOwned = useContext(MessageThreadHeaderOwnedContext);
+  const moved = useContext(MovedNoteContext);
   const outerHidePaw = useContext(HidePawContext);
   const outerTimeOwner = useContext(MessageTimeShownByWrapperContext);
   const answerThreadKey = useMessageThreadLinkKey(answer?.message, sessionId, currentThreadKey);
@@ -660,7 +662,7 @@ export function AnsweredMessage({
     ) : null;
   return (
     <>
-      {answer && (
+      {answer && !moved && (
         <MessageThreadHeader
           threadKey={answerThreadKey}
           onSelectThread={onSelectThread}

@@ -101,7 +101,7 @@ export function NotificationInlineLink({
   );
 }
 
-const STATE_LOOKS: Record<NotificationLinkState, LinkMarkerLook> = {
+export const NOTIFICATION_LINK_LOOKS: Record<NotificationLinkState, LinkMarkerLook> = {
   waiting: { shape: "waiting", color: "text-cc-attention" },
   later: { shape: "later", color: "text-cc-muted" },
   answered: { shape: "done", color: "text-emerald-500" },
@@ -120,7 +120,11 @@ function LinkedNotificationStatus({
   children: ReactNode;
 }) {
   const state = notification && notification !== "missing" ? notificationLinkState(notification) : null;
-  const look = state ? STATE_LOOKS[state] : notification === "missing" ? STATE_LOOKS.replaced : null;
+  const look = state
+    ? NOTIFICATION_LINK_LOOKS[state]
+    : notification === "missing"
+      ? NOTIFICATION_LINK_LOOKS.replaced
+      : null;
   return (
     <>
       <LinkStatusMarker

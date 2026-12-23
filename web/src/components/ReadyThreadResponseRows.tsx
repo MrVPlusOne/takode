@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { FeedEntry, Turn } from "../hooks/use-feed-model.js";
 import type { QuestLinkSurface } from "./quest-link-surface.js";
 import { AssistantQuestQuizContent } from "./AssistantQuestQuizContent.js";
+import { MovedMessage } from "./MovedMessage.js";
 import { HidePawContext } from "./PawTrail.js";
 import { collapsedResponseEntry, type ThreadResponsePresentation } from "./thread-response-presentation.js";
 import { AnsweredMessage, type AnswerChrome } from "./ThreadResponsePresentationChrome.js";
@@ -241,14 +242,16 @@ export function CollapsedTurnRows({
         data-testid={row.testId}
       >
         <HidePawContext.Provider value={true}>
-          <AnsweredMessage
-            answer={row.answer ?? null}
-            sessionId={sessionId}
-            currentThreadKey={currentThreadKey}
-            onSelectThread={onSelectThread}
-          >
-            {content}
-          </AnsweredMessage>
+          <MaybeMoved row={row} sessionId={sessionId} currentThreadKey={currentThreadKey}>
+            <AnsweredMessage
+              answer={row.answer ?? null}
+              sessionId={sessionId}
+              currentThreadKey={currentThreadKey}
+              onSelectThread={onSelectThread}
+            >
+              {content}
+            </AnsweredMessage>
+          </MaybeMoved>
         </HidePawContext.Provider>
       </div>
     );
@@ -273,6 +276,24 @@ export function CollapsedTurnRows({
         </div>
       )}
     </>
+  );
+}
+
+function MaybeMoved({
+  row,
+  children,
+  ...place
+}: {
+  row: CollapsedTurnRow;
+  sessionId: string;
+  currentThreadKey?: string;
+  children: ReactNode;
+}) {
+  if (row.entry.kind !== "message") return <>{children}</>;
+  return (
+    <MovedMessage message={row.entry.msg} referencedMessages={row.answer?.referencedMessages} {...place}>
+      {children}
+    </MovedMessage>
   );
 }
 

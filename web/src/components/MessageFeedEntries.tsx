@@ -46,6 +46,7 @@ import { collectTimerMessageBatch, TimerMessageGroup } from "./TimerMessage.js";
 import { MinuteBoundaryTimestamp } from "./MinuteBoundaryTimestamp.js";
 import { SubagentSectionHeader } from "./SubagentSectionHeader.js";
 import type { ThreadResponsePresentation } from "./thread-response-presentation.js";
+import { MovedMessage } from "./MovedMessage.js";
 import { ExpandedCurrentThreadResponse } from "./ThreadResponsePresentationChrome.js";
 import { MessageThreadHeaderOwnedContext } from "./MessageThreadHeader.js";
 import { AnswerReferencesContext, answerChromeFor, presentationAnswerReferences } from "./answer-references.js";
@@ -858,6 +859,7 @@ export const FeedEntries = memo(function FeedEntries({
             questLinkSurface={questLinkSurface}
           />
         );
+        const answer = answerChromeFor(entry.msg, answerReferences, result.length === 0 ? followsMessageId : undefined);
         result.push(
           <div
             key={entry.msg.id}
@@ -868,14 +870,21 @@ export const FeedEntries = memo(function FeedEntries({
             data-feed-block-id={getMessageFeedBlockId(entry.msg.id)}
           >
             {markerLabel && <MinuteBoundaryTimestamp timestamp={entry.msg.timestamp} label={markerLabel} />}
-            <ExpandedCurrentThreadResponse
-              answer={answerChromeFor(entry.msg, answerReferences, result.length === 0 ? followsMessageId : undefined)}
+            <MovedMessage
+              message={entry.msg}
+              referencedMessages={answer?.referencedMessages}
               sessionId={sessionId}
               currentThreadKey={currentThreadKey}
-              onSelectThread={onSelectThread}
             >
-              {bubble}
-            </ExpandedCurrentThreadResponse>
+              <ExpandedCurrentThreadResponse
+                answer={answer}
+                sessionId={sessionId}
+                currentThreadKey={currentThreadKey}
+                onSelectThread={onSelectThread}
+              >
+                {bubble}
+              </ExpandedCurrentThreadResponse>
+            </MovedMessage>
           </div>,
         );
       }

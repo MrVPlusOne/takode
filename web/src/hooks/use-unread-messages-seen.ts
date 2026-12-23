@@ -286,12 +286,16 @@ function leaderTextTimes(feed: HTMLElement): Map<string, number> {
   return times;
 }
 
-/** The feed's elements for these message IDs (the first element of each). */
+/**
+ * The feed's elements for these message IDs (the first element of each). A message shown only as a
+ * note that it continued in another thread (`MovedMessage`) is not on screen itself.
+ */
 function messageElements(feed: HTMLElement, ids: ReadonlySet<string>): Map<string, HTMLElement> {
   const found = new Map<string, HTMLElement>();
   for (const element of feed.querySelectorAll<HTMLElement>("[data-message-id]")) {
     const id = element.dataset.messageId;
-    if (id && ids.has(id) && !found.has(id)) found.set(id, element);
+    if (!id || !ids.has(id) || found.has(id)) continue;
+    if (!element.querySelector('[data-moved-message="folded"]')) found.set(id, element);
   }
   return found;
 }

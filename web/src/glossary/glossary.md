@@ -20,6 +20,7 @@ In Claude Code or the Codex app you talk to one agent and watch it work. In Tako
 - **Side quest**: a quick quest a leader files to help answer something you asked in a thread. Its result comes back as an answer in that thread, which waits for it, so you need not open the side quest; writing in the side quest's own thread makes it an ordinary quest.
 - **Answer and commentary**: answers are what the leader writes for you and make a thread unread. Commentary is its working notes, folded into the turn's activity once the leader moves on.
 - **Question card**: how a session asks you to decide something, with suggested replies to tap. Its explanation is the message just above it.
+- **Continued in**: a note in a thread where an answer or question given in another thread, which took your request over, would stand: what was said, where that thread stands now, and a link to it. "Show here" opens the full text in place.
 
 ## Work
 

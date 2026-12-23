@@ -100,6 +100,24 @@ describe("useUnreadMessagesSeen", () => {
     expect(elements["m-a2"]!.getAttribute(MARK)).toBe("true");
   });
 
+  it("does not read an answer shown only as a note that it continued in another thread", () => {
+    // The note (`MovedMessage`) stands where the message would be, but its text is not on screen.
+    const elements = mountFeed("q-1", [{ id: "m-a1", top: 100 }]);
+    elements["m-a1"]!.innerHTML = '<div data-moved-message="folded"></div>';
+    const onSeen = vi.fn();
+    renderHook(() =>
+      useUnreadMessagesSeen({
+        sessionId: "leader",
+        threadKey: "q-1",
+        notifications: [answer("a1", 1)],
+        enabled: true,
+        onSeen,
+      }),
+    );
+    expect(onSeen).not.toHaveBeenCalled();
+    expect(elements["m-a1"]!.hasAttribute(MARK)).toBe(false);
+  });
+
   it("does not read a long answer whose beginning is above the view", () => {
     // Its middle fills the screen, but the user hasn't seen how it starts.
     const elements = mountFeed("q-1", [{ id: "m-a1", top: -300, height: 1200 }]);

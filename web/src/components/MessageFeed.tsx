@@ -101,6 +101,7 @@ import {
 } from "./MessageFeedNavigationControls.js";
 import { resolveThreadResponses } from "./thread-response-presentation.js";
 import { feedScrollStyle, useFeedPinnedTop } from "./feed-pinned-top.js";
+import { MovedMessagesProvider } from "./MovedMessage.js";
 import { AnswerReferencesContext, useAllThreadsAnswerReferences } from "./answer-references.js";
 import { MessageFeedCenteredState } from "./MessageFeedCenteredState.js";
 import { useCodexSafeFeedModel } from "../hooks/use-codex-safe-feed-model.js";
@@ -330,6 +331,16 @@ export function MessageFeed({
     reserveScrollSpace: reserveTargetScrollSpace,
     scopeKey: `${sessionId}:${normalizedThreadKey}`,
   });
+  // Unfolding something in the feed grows it downwards from there, also at the bottom the feed follows.
+  const holdPlaceOf = useCallback(
+    (element: HTMLElement) => {
+      const feed = containerRef.current;
+      if (!feed) return;
+      setAutoFollowEnabled(false);
+      pinJumpTarget(element, element.getBoundingClientRect().top - feed.getBoundingClientRect().top);
+    },
+    [pinJumpTarget, setAutoFollowEnabled],
+  );
   const latestLandingRef = useRef(false);
   const cancelRestoreAndJumpPin = useCallback(() => {
     cancelExactRestore();
@@ -1818,40 +1829,47 @@ export function MessageFeed({
                   )}
                   <MessageTimeLabelContext.Provider value={messageTimeLabels}>
                     <AnswerReferencesContext.Provider value={allThreadsAnswers}>
-                      <TurnEntries
-                        sections={visibleSections}
+                      <MovedMessagesProvider
+                        messages={messages}
                         sessionId={sessionId}
                         currentThreadKey={threadKey}
-                        leaderSession={isLeaderSession}
-                        showInlineMessageTiming={!isLeaderSession}
-                        isCodexSession={isCodexSession}
-                        activeCodexTerminalIds={activeCodexTerminalIds}
-                        onOpenCodexTerminal={setSelectedCodexTerminalId}
-                        onSelectThread={onSelectThread}
-                        turnStates={turnStates}
-                        toggleTurn={toggleTurn}
-                        userBoundarySourceSessionId={herdingLeaderSessionId ?? null}
-                        questLinkSurface="chat-feed"
-                        threadResponsePresentation={threadResponsePresentation}
-                        needsInputAnchorMessageIds={needsInputAnchorMessageIds}
-                        visibleThreadStatuses={visibleThreadStatuses}
-                        footerThreadStatuses={footerThreadStatuses}
-                        workerPreviewTarget={workerPreviewTarget}
-                        onThreadStatusLayoutContributionChange={handleThreadStatusLayoutContributionChange}
-                        hasOlderSections={hasOlderSections}
-                        hasNewerSections={hasNewerSections}
-                        newerSectionControl={
-                          hasNewerSections && (
-                            <SectionBoundaryControl
-                              direction="newer"
-                              loading={isLoadingNewerSection}
-                              onLoad={explicitSectionLoad.newer}
-                            />
-                          )
-                        }
-                        pendingUploads={pendingUserUploads}
-                        pendingCodexInputs={isCodexSession ? pendingCodexInputs : EMPTY_PENDING_CODEX_INPUTS}
-                      />
+                        holdPlace={holdPlaceOf}
+                      >
+                        <TurnEntries
+                          sections={visibleSections}
+                          sessionId={sessionId}
+                          currentThreadKey={threadKey}
+                          leaderSession={isLeaderSession}
+                          showInlineMessageTiming={!isLeaderSession}
+                          isCodexSession={isCodexSession}
+                          activeCodexTerminalIds={activeCodexTerminalIds}
+                          onOpenCodexTerminal={setSelectedCodexTerminalId}
+                          onSelectThread={onSelectThread}
+                          turnStates={turnStates}
+                          toggleTurn={toggleTurn}
+                          userBoundarySourceSessionId={herdingLeaderSessionId ?? null}
+                          questLinkSurface="chat-feed"
+                          threadResponsePresentation={threadResponsePresentation}
+                          needsInputAnchorMessageIds={needsInputAnchorMessageIds}
+                          visibleThreadStatuses={visibleThreadStatuses}
+                          footerThreadStatuses={footerThreadStatuses}
+                          workerPreviewTarget={workerPreviewTarget}
+                          onThreadStatusLayoutContributionChange={handleThreadStatusLayoutContributionChange}
+                          hasOlderSections={hasOlderSections}
+                          hasNewerSections={hasNewerSections}
+                          newerSectionControl={
+                            hasNewerSections && (
+                              <SectionBoundaryControl
+                                direction="newer"
+                                loading={isLoadingNewerSection}
+                                onLoad={explicitSectionLoad.newer}
+                              />
+                            )
+                          }
+                          pendingUploads={pendingUserUploads}
+                          pendingCodexInputs={isCodexSession ? pendingCodexInputs : EMPTY_PENDING_CODEX_INPUTS}
+                        />
+                      </MovedMessagesProvider>
                     </AnswerReferencesContext.Provider>
                   </MessageTimeLabelContext.Provider>
                   <FeedFooter sessionId={sessionId} visibleToolUseIds={visibleToolUseIds} />

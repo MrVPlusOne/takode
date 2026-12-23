@@ -213,11 +213,12 @@ describe("Playground", { timeout: 60_000 }, () => {
     expect(handoff.getByTestId("thread-response-unanswered-message")).toHaveTextContent(/I'll follow the fix there/);
     expect(handoff.queryByTestId("thread-response-current")).not.toBeInTheDocument();
 
-    // An answer from another thread shows its thread link, then what it answers.
+    // An answer from the thread that took the request over is a note naming that thread; unfolded, it
+    // shows what it answers.
     const crossThread = within(routedFinalStates.getByTestId("playground-cross-thread-answer"));
-    expect(
-      within(crossThread.getByTestId("message-thread-header")).getByTestId("thread-source-badge"),
-    ).toHaveTextContent("thread:q-2043");
+    expect(crossThread.getByTestId("moved-message-thread")).toHaveTextContent("Continued in");
+    expect(crossThread.queryByTestId("thread-response-answer-reference")).not.toBeInTheDocument();
+    fireEvent.click(crossThread.getByTestId("moved-message-toggle"));
     expect(crossThread.getByTestId("thread-response-answer-reference")).toHaveAttribute("data-answer-count", "1");
 
     const associatedMainCard = routedFinalStates.getByTestId("playground-associated-main-answer");

@@ -27,6 +27,7 @@ vi.mock("../ws.js", () => ({ sendToSession }));
 vi.mock("../api.js", () => ({
   api: {
     getQuestValidated: vi.fn().mockResolvedValue({ status: "not-modified", etag: '"shared"' }),
+    getQuestTitles: vi.fn().mockResolvedValue({ quests: [], missingQuestIds: [] }),
     markNotificationDone,
   },
 }));
