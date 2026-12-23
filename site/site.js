@@ -16,7 +16,13 @@ const scenery = document.getElementById("scenery");
 const stage = TakodeScenes.mount(
   scenery,
   parts,
-  { living: !still, maxPixels: phone ? 1_400_000 : 4_500_000, fps: phone ? 24 : 30 },
+  {
+    living: !still,
+    maxPixels: phone ? 1_400_000 : 4_500_000,
+    fps: phone ? 24 : 30,
+    // The demo app takes a moment to start, so it goes before the scenery moves.
+    onFirstPainting: () => demo.load(),
+  },
   dark,
 );
 

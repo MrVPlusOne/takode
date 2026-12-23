@@ -1,7 +1,7 @@
 // The demo window: the real Takode app, built from web/src/site-demo into demo/app/, in a frame.
 // It loads when the visitor nears it and pauses off screen. The chips and caption walk through a
 // typical day with a leader, a short tutorial for newcomers.
-// Usage: const demo = TakodeDemoFrame.mount({ host, chips, caption, dark, onEnded })
+// Usage: const demo = TakodeDemoFrame.mount({ host, chips, caption, dark, onEnded }); demo.load()
 
 (function () {
   // Ids match the story's chapters (web/src/site-demo/pocket-ledger.ts).
@@ -32,6 +32,8 @@
     let visible = false;
     let started = false;
     let isDark = dark;
+    let settle;
+    const settled = new Promise((resolve) => (settle = resolve));
 
     const frame = document.createElement("iframe");
     frame.className = "demo-app";
@@ -89,6 +91,7 @@
       if (message.takodeDemo === "ready") {
         ready = true;
         host.classList.add("loaded");
+        settle();
         send({ takodeDemo: "theme", dark: isDark });
         play();
       }
@@ -100,17 +103,22 @@
       }
     });
 
-    // Load the app (about 1 MB) only once the visitor comes near the demo.
-    new IntersectionObserver(
-      ([entry], observer) => {
-        if (!entry.isIntersecting) return;
-        observer.disconnect();
-        // A single-file preview of the page carries the app inline instead.
-        if (window.TAKODE_DEMO_SRCDOC) frame.srcdoc = window.TAKODE_DEMO_SRCDOC;
-        else frame.src = `demo/app/site-demo.html?theme=${isDark ? "dark" : "light"}`;
-      },
-      { rootMargin: "900px 0px" },
-    ).observe(host);
+    // Loads the app (about 1 MB) only once the visitor comes near the demo. Settles when the app runs,
+    // or isn't needed yet, or takes long.
+    const load = () => {
+      new IntersectionObserver(
+        ([entry], observer) => {
+          if (!entry.isIntersecting) return settle();
+          observer.disconnect();
+          setTimeout(settle, 6000);
+          // A single-file preview of the page carries the app inline instead.
+          if (window.TAKODE_DEMO_SRCDOC) frame.srcdoc = window.TAKODE_DEMO_SRCDOC;
+          else frame.src = `demo/app/site-demo.html?theme=${isDark ? "dark" : "light"}`;
+        },
+        { rootMargin: "900px 0px" },
+      ).observe(host);
+      return settled;
+    };
     // Play while the window is mostly in view; pause when it isn't.
     new IntersectionObserver(
       ([entry]) => {
@@ -122,6 +130,7 @@
     ).observe(host);
 
     return {
+      load,
       setTheme(dark) {
         isDark = dark;
         send({ takodeDemo: "theme", dark });

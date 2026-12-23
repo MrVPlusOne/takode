@@ -1,5 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
+import sharp from "sharp";
 import { defineConfig, type Plugin } from "vite";
+import { bankAt, cloudsAt, mistAt } from "./src/site-scenes/mist-edge.js";
 
 /**
  * Builds the landing page's scenery (src/site-scenes): Takode's scenic themes as one classic script,
@@ -25,6 +27,28 @@ function standIns(): Plugin {
   };
 }
 
+/** Draws the mist into the script (`mist-strips.ts`): masks have only their alpha, clouds are white. */
+function mistStrips(): Plugin {
+  const [width, height] = [512, 256];
+  const strip = async (solid: (x: number, y: number) => number, shade: number) => {
+    const pixels = Buffer.alloc(width * height * 4, shade);
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++)
+        pixels[(y * width + x) * 4 + 3] = Math.round(255 * solid(x / width, y / (height - 1)));
+    const picture = sharp(pixels, { raw: { width, height, channels: 4 } }).webp({ alphaQuality: 100 });
+    return `data:image/webp;base64,${(await picture.toBuffer()).toString("base64")}`;
+  };
+  return {
+    name: "site-scenes-mist",
+    enforce: "pre",
+    async load(id) {
+      if (!id.endsWith("/site-scenes/mist-strips.ts")) return null;
+      const strips = { edge: await strip(mistAt, 0), bank: await strip(bankAt, 0), clouds: await strip(cloudsAt, 255) };
+      return `export const MIST_STRIPS = ${JSON.stringify(strips)};`;
+    },
+  };
+}
+
 /** The page is not served from a site's root, so its pictures lie beside it. */
 function picturesBesideThePage(): Plugin {
   return {
@@ -43,7 +67,7 @@ function picturesBesideThePage(): Plugin {
 export default defineConfig({
   base: "./",
   publicDir: false,
-  plugins: [standIns(), picturesBesideThePage()],
+  plugins: [standIns(), mistStrips(), picturesBesideThePage()],
   build: {
     outDir: "../site/demo/scenes",
     emptyOutDir: true,

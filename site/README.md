@@ -35,6 +35,7 @@ The story stays made-up and free of private content, and shows no internal label
 The page has four parts, each marked with the theme it stands on (`data-scene` in `index.html`): Ink & Paper for the introduction and the demo, Jade Pond for a team at work, Rainy Window for what reaches you, Starfall for your machines and getting started. Each part opens on its painting with little more than a heading, then says the rest on sheets of paper in that theme's colors, as messages do in the app.
 
 - **The scenes are the app's own** (`web/src/scenic/living`), so the page follows them as they change. `stage.ts` stacks the paintings in one fixed backdrop and brings the next one up along a drifting edge of mist as the page scrolls.
+- **Starting:** the first painting shows at once and stands still. The demo app loads next, and only then does the scenery move, so nothing heavy runs behind a moving picture. The mist is drawn when the scenery is built (`mist-edge.ts`), not in the visitor's browser.
 - **Loading:** a painting loads when its part is within a window's height, and gives back what it holds once it is two away. Only what is in view is drawn, at half the frames where sheets cover most of it.
 - **Phones** draw fewer pixels and frames. Visitors who prefer reduced motion or save data, and very small machines, get still paintings; `?live` and `?still` force either one, and `?night` starts at night.
 - **"Look around"** shows the scenery alone, as looking at the scenery does in the app.

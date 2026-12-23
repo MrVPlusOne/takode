@@ -13,20 +13,20 @@ import { type LivingScene, type SceneRecipe, startLivingScene } from "../scenic/
 import { RAIN_WINDOW } from "../scenic/living/rain-window.js";
 import { STARFALL_LOOK } from "../scenic/living/starfall-look.js";
 import { scenicAsset, scenicPainting } from "../scenic/scenic-pictures.js";
-import type { ScenicStyle } from "../scenic/scenic-styles.js";
-import { mistBank, mistClouds, mistEdge } from "./mist-edge.js";
+import { type ScenicStyle, windowIsTall } from "../scenic/scenic-styles.js";
+import { MIST_STRIPS } from "./mist-strips.js";
 import { edgeAt, type Span, standing } from "./standing.js";
 
 interface Theme {
   recipe: SceneRecipe;
   /** How its still painting lies in a pane of another shape. */
   position: string;
-  /** Whether the living scene lies over the still painting, or fits the pane in its own way. */
+  /** Whether the living scene lies over the still painting or begins as it; the others show another picture. */
   overStill: boolean;
 }
 
 export const THEMES: Record<ScenicStyle, Theme> = {
-  ink: { recipe: INK_LANDSCAPE, position: "50% 60%", overStill: false },
+  ink: { recipe: INK_LANDSCAPE, position: "50% 60%", overStill: true },
   pond: { recipe: JADE_POND, position: "center", overStill: true },
   rain: { recipe: RAIN_WINDOW, position: "center", overStill: false },
   starfall: { recipe: STARFALL_LOOK, position: "right center", overStill: true },
@@ -37,6 +37,11 @@ export interface Means {
   living: boolean;
   maxPixels: number;
   fps: number;
+  /**
+   * Called once the first painting stands. Nothing moves until it settles, so what the page starts here
+   * never holds up a moving picture.
+   */
+  onFirstPainting: () => Promise<void>;
 }
 
 /** One painting of the backdrop. */
@@ -59,6 +64,7 @@ class Layer {
   constructor(
     readonly name: ScenicStyle,
     private readonly means: Means,
+    private readonly mayMove: Promise<void>,
   ) {
     this.box.className = "scene-layer";
     this.inner.className = "scene-inner";
@@ -93,6 +99,13 @@ class Layer {
     const painting = `url("${scenicPainting(this.name, dark, tall)}")`;
     this.still.style.backgroundImage = this.means.living && !theme.overStill ? thumb : `${painting}, ${thumb}`;
     if (!this.means.living) return;
+    void this.mayMove.then(() => {
+      if (this.loaded === key) this.enliven(dark, `${painting}, ${thumb}`);
+    });
+  }
+
+  /** Brings the scene up over the still painting; `still` stays where it cannot run. */
+  private enliven(dark: boolean, still: string) {
     const canvas = document.createElement("canvas");
     canvas.className = "scene-canvas";
     this.inner.append(canvas);
@@ -102,7 +115,7 @@ class Layer {
       onFirstFrame: () => canvas.classList.add("on"),
       onFail: () => {
         // The painting stays, still.
-        this.still.style.backgroundImage = `${painting}, ${thumb}`;
+        this.still.style.backgroundImage = still;
         canvas.remove();
       },
     });
@@ -167,18 +180,20 @@ export interface Stage {
 export function mountStage(host: HTMLElement, parts: HTMLElement[], means: Means, dark: boolean): Stage {
   const spans: Span<Layer>[] = [];
   const layerOf = new Map<HTMLElement, Layer>();
+  const first = scenicPainting(parts[0]!.dataset.scene as ScenicStyle, dark, windowIsTall());
+  const mayMove = loaded(first).then(means.onFirstPainting);
   for (const part of parts) {
     const name = part.dataset.scene as ScenicStyle;
     const last = spans[spans.length - 1];
     if (last?.layer.name === name) last.parts.push(part);
-    else spans.push({ layer: new Layer(name, means), parts: [part] });
+    else spans.push({ layer: new Layer(name, means, mayMove), parts: [part] });
     layerOf.set(part, spans[spans.length - 1]!.layer);
   }
   for (const { layer } of spans) host.append(layer.box);
   for (const { layer } of spans) host.append(layer.bank);
-  host.style.setProperty("--mist", `url(${mistEdge()})`);
-  host.style.setProperty("--bank", `url(${mistBank()})`);
-  host.style.setProperty("--clouds", `url(${mistClouds()})`);
+  host.style.setProperty("--mist", `url(${MIST_STRIPS.edge})`);
+  host.style.setProperty("--bank", `url(${MIST_STRIPS.bank})`);
+  host.style.setProperty("--clouds", `url(${MIST_STRIPS.clouds})`);
 
   let night = dark;
   let alone: HTMLElement | null = null;
@@ -186,11 +201,10 @@ export function mountStage(host: HTMLElement, parts: HTMLElement[], means: Means
   const update = () => {
     due = 0;
     // The backdrop keeps its height while a phone's address bar comes and goes.
-    const shape = host.getBoundingClientRect();
-    const height = shape.height;
+    const { height } = host.getBoundingClientRect();
     const zone = edgeAt(height);
     host.style.setProperty("--join", `${zone}px`);
-    const tall = shape.height > shape.width * 1.15;
+    const tall = windowIsTall();
     // The mist runs ahead of the part it opens, which begins on a painting that has the window to itself.
     const edges = spans.map(({ parts }) => parts[0]!.getBoundingClientRect().top - zone / 2);
     const only = alone ? layerOf.get(alone) : undefined;
@@ -232,4 +246,13 @@ export function mountStage(host: HTMLElement, parts: HTMLElement[], means: Means
       update();
     },
   };
+}
+
+/** Settles once the picture is there, or cannot be had. */
+function loaded(url: string): Promise<void> {
+  return new Promise((resolve) => {
+    const picture = new Image();
+    picture.onload = picture.onerror = () => resolve();
+    picture.src = url;
+  });
 }
