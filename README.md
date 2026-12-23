@@ -64,6 +64,17 @@ A leader does more than hand out tasks: it manages a team over time.
   <img src="docs/screenshots/readme-work-board.jpg" alt="A leader's Work Board: one quest in Memory and two in Work with their workers, and four queued quests that each wait for another quest" width="90%" />
 </p>
 
+## Rival Models on a Hard Question
+
+Some questions deserve more than one opinion: an architecture you will live with for years, or a plan that is expensive to undo. Ask with `/ai-council`, and models from different companies each answer on their own, then read and critique each other's answers. One of them merges the result, and your leader checks it before you see it. You choose the members, and a council works with a single provider too.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/readme-ai-council-dark.jpg" />
+    <img src="docs/screenshots/readme-ai-council.jpg" alt="How an AI council works: the question &quot;How should our app sync between devices?&quot; goes to Claude, GPT and Gemini, each answers on its own, they point out flaws in each other's answers, and one merges them into a single answer that the leader checks" width="90%" />
+  </picture>
+</p>
+
 ## A Record of Every Piece of Work
 
 A quest is a durable task: who owns it, what was decided, and what shipped. Each one follows a short Journey: **Work** (investigate, build, test and publish), a **User Checkpoint** whenever it waits for your answer, and **Memory** (record what future sessions should know). Every phase leaves a short summary for you and fuller notes for later agents. When a quest needs another pass, it reopens for a new round in the same thread.
