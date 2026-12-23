@@ -136,6 +136,7 @@ import { markUiMoment } from "./utils/ui-moment.js";
 import { UiLogControls } from "./components/UiLogControls.js";
 import { AppTooltips } from "./components/AppTooltips.js";
 import { ScenicBackdrop, ScenicPanels } from "./scenic/ScenicBackdrop.js";
+import { SceneLook } from "./scenic/SceneLook.js";
 import { applyScenicClass } from "./scenic/scenic-styles.js";
 import { applyThemeToDocument } from "./app-logo.js";
 import { GlossaryPage } from "./glossary/GlossaryPage.js";
@@ -550,6 +551,7 @@ export default function App() {
   const showServerUnreachableBanner = !serverReachable && !chatSessionVisible;
   const [universalSearchOpen, setUniversalSearchOpen] = useState(false);
   const sidebarShellRef = useRef<HTMLDivElement | null>(null);
+  const appRef = useRef<HTMLDivElement>(null);
   const shortcutTapCandidateRef = useRef<string | null>(null);
   const shortcutLastTapRef = useRef<{ key: string; time: number; target: EventTarget | null } | null>(null);
   const shortcutTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1164,6 +1166,8 @@ export default function App() {
 
   return (
     <div
+      ref={appRef}
+      data-scene-holder=""
       className="relative flex font-sans-ui bg-cc-bg text-cc-fg antialiased"
       style={{
         transform: `scale(${zoomLevel})`,
@@ -1178,6 +1182,7 @@ export default function App() {
       <AttentionShortcuts />
       <ThreadWindowPreloader />
       <ScenicPanels />
+      <SceneLook root={appRef} />
 
       {/* Mobile overlay backdrop */}
       {sidebarOpen && !isDesktopShell && (
@@ -1242,6 +1247,7 @@ export default function App() {
       <div
         className="flex-1 flex flex-col min-w-0 overflow-hidden"
         data-codex-subagent-workspace="true"
+        data-scene-holder=""
         inert={secondaryAreaOpen}
       >
         {/* Keeps iOS from leaving a stale blur over the top bar; see .top-edge-anchor.
@@ -1260,7 +1266,7 @@ export default function App() {
         </div>
         <UserContentNotice />
         <AnimalPortraitsOffer />
-        <div className="flex-1 overflow-hidden relative">
+        <div className="flex-1 overflow-hidden relative" data-scene-holder="">
           {/* Server unreachable banner — overlays content to avoid layout shift */}
           {showServerUnreachableBanner && (
             <div className="absolute top-0 left-0 right-0 z-10 px-4 py-2 bg-red-500/10 border-b border-red-500/20 backdrop-blur-sm text-center flex items-center justify-center gap-2">
@@ -1273,8 +1279,12 @@ export default function App() {
               {/* Chat tab: the primary view. It stays mounted, hidden, while the diff or a
                   secondary page covers it, so returning to it does not rebuild the feed;
                   recently viewed conversations stay mounted, hidden, beside it. */}
-              <div className={`absolute inset-0 flex ${primaryHidden ? "invisible" : ""}`} inert={primaryHidden}>
-                <div className="relative min-w-0 flex-1">
+              <div
+                className={`absolute inset-0 flex ${primaryHidden ? "invisible" : ""}`}
+                data-scene-holder=""
+                inert={primaryHidden}
+              >
+                <div className="relative min-w-0 flex-1" data-scene-holder="" data-scene-pane="">
                   {/* One scenic backdrop behind every conversation: every session shows the same
                       painting, so switching session keeps it, and its living scene, running. */}
                   {displayedSessionId && !isPendingId(displayedSessionId) && <ScenicBackdrop />}

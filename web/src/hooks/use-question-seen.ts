@@ -1,6 +1,7 @@
 import { useEffect, type RefObject } from "react";
 import { api } from "../api.js";
 import { THREAD_READ_DWELL_MS } from "./use-thread-read-on-screen.js";
+import { conversationReadable, onConversationReadableChange } from "../scenic/scene-look.js";
 
 /** Input that shows someone is at the screen. */
 const PRESENT_EVENTS = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"] as const;
@@ -40,7 +41,7 @@ export function useQuestionSeen(
     const update = () => {
       if (timer) clearTimeout(timer);
       timer = null;
-      const showing = onScreen && document.visibilityState === "visible";
+      const showing = onScreen && conversationReadable();
       if (!showing) shownSince = null;
       else {
         shownSince ??= Date.now();
@@ -54,14 +55,14 @@ export function useQuestionSeen(
       onScreen = !!entry?.isIntersecting;
       update();
     });
+    const unsubscribe = onConversationReadableChange(update);
     const stop = () => {
       observer.disconnect();
-      document.removeEventListener("visibilitychange", update);
+      unsubscribe();
       for (const name of PRESENT_EVENTS) document.removeEventListener(name, onPresent, true);
       if (timer) clearTimeout(timer);
     };
     observer.observe(node);
-    document.addEventListener("visibilitychange", update);
     for (const name of PRESENT_EVENTS) document.addEventListener(name, onPresent, { capture: true, passive: true });
     return stop;
   }, [due, element, notificationId, sessionId]);

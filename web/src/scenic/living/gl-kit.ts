@@ -55,7 +55,8 @@ export interface Program {
   use(): void;
   float(name: string, value: number): void;
   vec2(name: string, x: number, y: number): void;
-  vec4(name: string, value: readonly number[]): void;
+  /** One, or a whole array of them when `value` holds more. */
+  vec4(name: string, value: readonly number[] | Float32Array): void;
   sampler(name: string, unit: number, texture: WebGLTexture): void;
 }
 
@@ -109,6 +110,18 @@ export class GlKit {
   /** A program for `drawSprites` (it reads `at`, `turn` and `more`). */
   sprites(fragment: string): Program {
     return this.program(SPRITE_VERTEX, fragment);
+  }
+
+  /** A program for `drawQuads`: its vertex shader places each quad by `gl_InstanceID` and `aCorner`. */
+  quads(vertex: string, fragment: string): Program {
+    return this.program(HEADER + vertex, fragment);
+  }
+
+  /** Draws `count` quads that the program places by itself, so nothing is sent per frame. */
+  drawQuads(count: number) {
+    const { gl } = this;
+    gl.bindVertexArray(this.fullArray);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
   }
 
   drawFull() {

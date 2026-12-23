@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { conversationReadable, onConversationReadableChange } from "../scenic/scene-look.js";
 
 /** How long a thread must stay on screen, with the page visible, before its results count as read. */
 export const THREAD_READ_DWELL_MS = 2_000;
@@ -26,14 +27,13 @@ export function useThreadReadOnScreen(scopeKey: string, enabled: boolean): boole
     };
     const start = () => {
       stop();
-      if (document.visibilityState !== "visible") return;
+      if (!conversationReadable()) return;
       timer = setTimeout(() => setSettledScope(scopeKey), THREAD_READ_DWELL_MS);
     };
-    const onVisibilityChange = () => (document.visibilityState === "visible" ? start() : stop());
     start();
-    document.addEventListener("visibilitychange", onVisibilityChange);
+    const unsubscribe = onConversationReadableChange(() => (conversationReadable() ? start() : stop()));
     return () => {
-      document.removeEventListener("visibilitychange", onVisibilityChange);
+      unsubscribe();
       if (timer) clearTimeout(timer);
     };
   }, [enabled, scopeKey]);

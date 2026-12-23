@@ -42,7 +42,7 @@ async function frame(recipe: SceneRecipe, dark: boolean, celebrating: number | n
   const scene = await recipe.create(document.createElement("canvas"), { dark, seed: 1 });
   scene.resize(1000, 800, 1);
   calls = [];
-  scene.draw({ time: 12, dt: 0.05, busy: false, celebrating });
+  scene.draw({ time: 12, dt: 0.05, busy: false, look: 0, celebrating });
   return calls;
 }
 

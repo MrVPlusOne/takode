@@ -138,7 +138,7 @@ describe("ScenicBackdrop", () => {
     expect(screen.getByTestId("scenic-living-scene")).toBeInTheDocument();
 
     act(() => useStore.setState({ darkMode: true }));
-    expect(screen.getByTestId("scenic-painting").style.backgroundImage).toContain("/scenic/starfall-night.v1.webp");
+    expect(screen.getByTestId("scenic-painting").style.backgroundImage).toContain("/scenic/starfall-night.v2.webp");
   });
 
   it("uses the tall painting on a pane taller than it is wide, as on a phone", () => {
@@ -208,7 +208,7 @@ describe("ScenicBackdrop", () => {
   it.each([
     ["rain", "/scenic/rain-day.v1.webp"],
     ["pond", "/scenic/pond-day.v1.webp"],
-    ["starfall", "/scenic/starfall-day.v1.webp"],
+    ["starfall", "/scenic/starfall-day.v2.webp"],
   ] as const)("shows %s's still painting where its scene cannot run", async (scenicBackground, file) => {
     // jsdom has neither WebGL nor a 2D canvas, so every scene reports that it cannot run at all.
     useStore.setState({ scenicBackground });

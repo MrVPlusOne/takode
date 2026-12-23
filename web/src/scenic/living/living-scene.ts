@@ -6,9 +6,13 @@
  *   slow down while another window is in front and stop while the page is hidden.
  * - A GPU that cannot keep up would stall the page itself, so a scene whose frames run long steps
  *   down to fewer pixels and frames, and stays there.
+ * - While you look at the scenery (`scene-look.ts`) nothing is held back: every screen refresh up to
+ *   60 a second, the screen's own sharpness, and no slowing down. Back behind the conversation the
+ *   scene settles into its quiet level again.
  * With reduced motion a single still frame is drawn.
  */
 import { useStore } from "../../store.js";
+import { lookingAtScene, onSceneLookChange, SceneLookEase } from "../scene-look.js";
 import { SCENIC_REVEAL_EVENT } from "../scenic-styles.js";
 
 export interface SceneFrame {
@@ -19,6 +23,8 @@ export interface SceneFrame {
   busy: boolean;
   /** Real seconds since the latest quest finished; null when none did lately. */
   celebrating: number | null;
+  /** How alive the scene is: 0 behind the conversation, 1 while you look at it alone; eased. */
+  look: number;
 }
 
 export interface LivingScene {
@@ -48,6 +54,11 @@ export interface SceneRecipe {
   fps: number;
   /** How long its celebration of a finished quest lasts, in seconds. */
   celebration: number;
+  /**
+   * What draws the scene while you look at it, over this one, when that is a scene of its own. Without
+   * it, this one goes on, freed from its limits.
+   */
+  look?: SceneRecipe;
 }
 
 /** How long the scene stays hushed after each kind of activity, in seconds. */
@@ -55,6 +66,8 @@ const HUSH = { typing: 6, scrolling: 4, message: 12 };
 const HUSHED_RATE = 0.55;
 /** Frames a second while another window is in front. */
 const UNFOCUSED_FPS = 6;
+/** What a scene without one made for looking may do while you look at it. */
+const LOOKED_AT = { sharpness: 2, maxPixels: 9_000_000, fps: 60 };
 
 /** The scene clock: real time, slowed while the person works. */
 export class SceneClock {
@@ -71,7 +84,7 @@ export class SceneClock {
   update(now: number): { time: number; dt: number; busy: boolean } {
     const elapsed = this.last === null ? 0 : Math.min(0.25, Math.max(0, now - this.last));
     this.last = now;
-    const busy = now < this.hushedUntil;
+    const busy = now < this.hushedUntil && !lookingAtScene();
     // Hush within about a second; wake gently over a few.
     this.rate += ((busy ? HUSHED_RATE : 1) - this.rate) * Math.min(1, elapsed * (busy ? 2.5 : 0.5));
     const dt = elapsed * this.rate;
@@ -87,26 +100,34 @@ export class SceneClock {
 export function startLivingScene(
   canvas: HTMLCanvasElement,
   recipe: SceneRecipe,
-  options: { dark: boolean; motion: boolean; onFail: (retry: boolean) => void },
+  options: { dark: boolean; motion: boolean; onFirstFrame?: () => void; onFail: (retry: boolean) => void },
 ): () => void {
-  const levels = [
-    { scale: 1, fps: recipe.fps },
-    { scale: 0.75, fps: recipe.fps },
-    { scale: 0.5, fps: 15 },
+  // Looked at, a scene without one made for looking goes on by itself, freed from its limits.
+  const freed = () => lookingAtScene() && !recipe.look;
+  const limits = () => (freed() ? { ...recipe, ...LOOKED_AT } : recipe);
+  const levels = () => [
+    { scale: 1, fps: limits().fps },
+    { scale: 0.75, fps: limits().fps },
+    { scale: 0.5, fps: freed() ? limits().fps / 2 : 15 },
     { scale: 0.5, fps: 8 },
   ];
-  let level = 0;
+  // What the GPU manages is found out for each of the two on its own.
+  const level = { quiet: 0, looked: 0 };
+  const which = () => (freed() ? "looked" : "quiet");
+  const current = () => levels()[level[which()]]!;
   let strain = 0;
   let stopped = false;
   let scene: LivingScene | null = null;
   let celebratedAt = Number.NEGATIVE_INFINITY;
   const clock = new SceneClock();
+  const ease = new SceneLookEase();
   const now = () => performance.now() / 1000;
 
   const resize = () => {
     const { width, height } = canvas.getBoundingClientRect();
-    const affordable = Math.sqrt((recipe.maxPixels ?? Number.POSITIVE_INFINITY) / Math.max(1, width * height));
-    const scale = Math.min(recipe.sharpness, window.devicePixelRatio || 1, affordable) * levels[level]!.scale;
+    const { sharpness, maxPixels = Number.POSITIVE_INFINITY } = limits();
+    const affordable = Math.sqrt(maxPixels / Math.max(1, width * height));
+    const scale = Math.min(sharpness, window.devicePixelRatio || 1, affordable) * current().scale;
     canvas.width = Math.max(1, Math.round(width * scale));
     canvas.height = Math.max(1, Math.round(height * scale));
     scene?.resize(Math.max(1, width), Math.max(1, height), scale);
@@ -115,14 +136,23 @@ export function startLivingScene(
     if (!scene || stopped) return;
     const at = now();
     const since = at - celebratedAt;
-    scene.draw({ ...clock.update(at), celebrating: since < recipe.celebration ? since : null });
+    scene.draw({
+      ...clock.update(at),
+      celebrating: since < recipe.celebration ? since : null,
+      look: options.motion ? ease.update(at) : Number(lookingAtScene()),
+    });
   };
 
   let timer = 0;
   let frame = 0;
   let last = 0;
   const schedule = () => {
-    const { fps } = levels[level]!;
+    const { fps } = current();
+    // Too fast for a timer: every refresh, and `loop` passes over the ones that come early.
+    if (fps > 30) {
+      frame = requestAnimationFrame(loop);
+      return;
+    }
     const celebrating = now() - celebratedAt < recipe.celebration;
     const rate = document.hasFocus() || celebrating ? fps : Math.min(UNFOCUSED_FPS, fps);
     // A little early: the frame then lands on the screen refresh it is due at. Waiting the whole time
@@ -137,14 +167,16 @@ export function startLivingScene(
   const loop = (stamp: number) => {
     schedule();
     if (document.hidden) return;
-    const late = last > 0 && document.hasFocus() && stamp - last > 3000 / levels[level]!.fps;
+    const { fps } = current();
+    if (fps > 30 && stamp - last < 1000 / fps - 3) return;
+    const late = last > 0 && document.hasFocus() && stamp - last > 3000 / fps;
     last = stamp;
     const begin = performance.now();
     draw();
     // Drawing that blocks the page, or frames arriving far apart, means the GPU is behind.
     strain = performance.now() - begin > 12 || late ? strain + 1 : Math.max(0, strain - 1);
-    if (strain > 20 && level < levels.length - 1) {
-      level += 1;
+    if (strain > 20 && level[which()] < levels().length - 1) {
+      level[which()] += 1;
       strain = 0;
       resize();
     }
@@ -157,6 +189,7 @@ export function startLivingScene(
       scene = created;
       resize();
       draw();
+      options.onFirstFrame?.();
       if (options.motion) schedule();
     })
     .catch((error) => {
@@ -164,11 +197,20 @@ export function startLivingScene(
       if (!stopped) options.onFail(!(error instanceof SceneUnsupportedError));
     });
 
-  const observer = new ResizeObserver(() => {
+  const refit = () => {
     resize();
     draw();
-  });
+  };
+  const observer = new ResizeObserver(refit);
   observer.observe(canvas);
+  const unlook = onSceneLookChange(() => {
+    refit();
+    if (!scene || !options.motion) return;
+    window.clearTimeout(timer);
+    cancelAnimationFrame(frame);
+    last = 0;
+    schedule();
+  });
   const lost = (event: Event) => {
     event.preventDefault();
     console.warn("[scenic] living scene lost its WebGL context");
@@ -194,6 +236,7 @@ export function startLivingScene(
     window.clearTimeout(timer);
     cancelAnimationFrame(frame);
     observer.disconnect();
+    unlook();
     unsubscribe();
     canvas.removeEventListener("webglcontextlost", lost);
     window.removeEventListener("keydown", typing, { capture: true });

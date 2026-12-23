@@ -6,6 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useStore } from "../../store.js";
+import { noteSceneOnScreen, setLookingAtScene } from "../scene-look.js";
 import { SCENIC_REVEAL_EVENT } from "../scenic-styles.js";
 import {
   SceneClock,
@@ -196,5 +197,55 @@ describe("startLivingScene", () => {
     const { canvas, onFail } = await start(scene());
     canvas.dispatchEvent(new Event("webglcontextlost"));
     expect(onFail).toHaveBeenCalledWith(true);
+  });
+});
+
+/** While you look at the scenery nothing is held back, and afterwards the scene is as cheap as before. */
+describe("a scene looked at", () => {
+  let leave: () => void = () => {};
+  beforeEach(() => {
+    leave = noteSceneOnScreen();
+  });
+  afterEach(() => leave());
+
+  const framesIn = async (seconds: number) => {
+    frames = [];
+    await vi.advanceTimersByTimeAsync(seconds * 1000);
+    return frames.length / seconds;
+  };
+
+  it("draws at up to 60 frames a second and the screen's sharpness, comes alive, and settles again", async () => {
+    const { canvas } = await start(scene({ fps: 15 }));
+    expect(canvas.width).toBe(PANE.width);
+    expect(await framesIn(3)).toBeLessThan(17);
+    expect(frames.at(-1)!.look).toBe(0);
+
+    setLookingAtScene(true);
+    expect(canvas.width).toBe(2 * PANE.width);
+    // Working in Takode slows a scene; nothing slows this one.
+    window.dispatchEvent(new KeyboardEvent("keydown"));
+    expect(await framesIn(4)).toBeGreaterThan(50);
+    expect(frames.at(-1)).toMatchObject({ look: 1, busy: false });
+
+    setLookingAtScene(false);
+    expect(canvas.width).toBe(PANE.width);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await framesIn(3)).toBeLessThan(17);
+    expect(frames.at(-1)!.look).toBe(0);
+  });
+
+  it("stays quiet when a scene of its own is drawn for the look", async () => {
+    const { canvas } = await start(scene({ fps: 15, look: scene({ fps: 60 }) }));
+    setLookingAtScene(true);
+    expect(canvas.width).toBe(PANE.width);
+    expect(await framesIn(3)).toBeLessThan(17);
+  });
+
+  it("shows the look's still picture with reduced motion", async () => {
+    await start(scene(), false);
+    frames = [];
+    setLookingAtScene(true);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(frames.map(({ look }) => look)).toEqual([1]);
   });
 });

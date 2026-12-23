@@ -30,6 +30,7 @@ const GLOBAL_KEYS = new Set([
   "cc-settings-collapsed",
   "cc-settings-scroll",
   "cc-sidebar-locked",
+  "cc-scene-look-introduced",
   "cc-read-aloud-preferences",
   "cc-voiceback",
   "cc-chat-text-box",

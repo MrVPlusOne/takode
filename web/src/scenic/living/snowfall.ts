@@ -197,13 +197,13 @@ const SHAPES = 8;
  * What near flakes look like: loose clumps, uneven and soft at the edges with a few needles sticking
  * out. Single six-armed crystals looked like clip art at this size.
  */
-function drawShapes(random: () => number, rim: boolean): HTMLCanvasElement[] {
+export function drawShapes(random: () => number, rim: boolean, pixels = SHAPE_PIXELS): HTMLCanvasElement[] {
   return Array.from({ length: SHAPES }, () => {
     const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = SHAPE_PIXELS;
+    canvas.width = canvas.height = pixels;
     const brush = openBrush(canvas);
-    const unit = SHAPE_PIXELS / 2 / SHAPE_SPAN;
-    brush.setTransform(unit, 0, 0, unit, SHAPE_PIXELS / 2, SHAPE_PIXELS / 2);
+    const unit = pixels / 2 / SHAPE_SPAN;
+    brush.setTransform(unit, 0, 0, unit, pixels / 2, pixels / 2);
     brush.lineCap = "round";
     if (rim) puff(brush, 0, 0, 1.9, "#594765", 0.3);
     drawClump(brush, random);

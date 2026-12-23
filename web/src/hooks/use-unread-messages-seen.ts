@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { conversationReadable } from "../scenic/scene-look.js";
 import type { SessionNotification } from "../types.js";
 import { fetchUnseenMessages, reportSeenMessages } from "../utils/messages-seen.js";
 import { resolveNotificationOwnerThreadKey } from "../utils/notification-thread.js";
@@ -160,10 +161,10 @@ export function useUnreadMessagesSeen({
     };
 
     const poll = () => {
-      const inUseNow = document.visibilityState !== "hidden" && latest.current.focused && document.hasFocus();
+      const inUseNow = conversationReadable() && latest.current.focused && document.hasFocus();
       if (inUse && !inUseNow) clearReadMarks();
       inUse = inUseNow;
-      if (document.visibilityState === "hidden") {
+      if (!conversationReadable()) {
         // Coming back is like opening the view: what arrived meanwhile wasn't watched.
         atOpen = null;
         return;

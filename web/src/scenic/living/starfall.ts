@@ -1,12 +1,14 @@
 /**
- * Starfall: snow over a still painting of an observatory on a ridge, with loose snow blowing across
- * the slopes by day and an aurora and a rare meteor at night. A finished quest brings a brief
- * meteor shower.
+ * Starfall behind the conversation: snow over a still painting of an observatory on a ridge, with
+ * loose snow blowing across the slopes by day and an aurora and a rare meteor at night. A finished
+ * quest brings a brief meteor shower. This is the quiet scene, half still and cheap;
+ * `starfall-look.ts` draws the one you get when you look at the scenery.
  */
 import { type Brush, openBrush, overPaintingScene } from "./brush.js";
 import type { SceneRecipe } from "./living-scene.js";
 import { paperOver } from "./paper-over-scene.js";
 import { Snowfall, type SnowLook } from "./snowfall.js";
+import { STARFALL_LOOK } from "./starfall-look.js";
 
 const { PI, cos, sin } = Math;
 
@@ -15,8 +17,9 @@ export const STARFALL: SceneRecipe = {
   overPainting: "right center",
   sharpness: 1,
   maxPixels: 1_600_000,
-  fps: 20,
+  fps: 15,
   celebration: 4,
+  look: STARFALL_LOOK,
   async create(canvas, { dark, seed }) {
     // The aurora is drawn small, then stretched over the sky.
     const aurora = dark ? openBrush(document.createElement("canvas")) : null;
@@ -26,7 +29,7 @@ export const STARFALL: SceneRecipe = {
     const scene = overPaintingScene(openBrush(canvas), (brush, width, height, { time, dt, celebrating }) => {
       if (aurora) northernLights(brush, width, height, time, aurora);
       else spindrift(brush, width, height, time);
-      snow.step(dt, paper(performance.now() / 1000));
+      snow.step(dt * PACE, paper(performance.now() / 1000));
       snow.draw(brush);
       meteors(brush, width, height, time, dark, celebrating);
     });
@@ -40,8 +43,11 @@ export const STARFALL: SceneRecipe = {
   },
 };
 
-const DAY_SNOW: SnowLook = { sparseness: 2700, most: 440, small: 0.85, large: 2.45, solid: 0.7, rim: true };
-const NIGHT_SNOW: SnowLook = { sparseness: 4200, most: 280, small: 0.55, large: 1.7, solid: 0.46, rim: false };
+/** The quiet scene's snow comes down slower, so few frames a second still look smooth. */
+const PACE = 0.72;
+
+const DAY_SNOW: SnowLook = { sparseness: 4600, most: 260, small: 0.85, large: 2.45, solid: 0.7, rim: true };
+const NIGHT_SNOW: SnowLook = { sparseness: 6600, most: 180, small: 0.55, large: 1.7, solid: 0.46, rim: false };
 
 /** A brief shower marks a finished quest. Between showers a lone streak can pass high above the dome
  * once in a while at night. */

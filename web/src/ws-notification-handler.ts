@@ -1,3 +1,4 @@
+import { conversationReadable } from "./scenic/scene-look.js";
 import { useStore } from "./store.js";
 import type { BrowserIncomingMessage } from "./types.js";
 import { applySessionNotifications } from "./notification-status.js";
@@ -70,7 +71,7 @@ export function handleAttentionAlertMessage(data: AttentionAlertMessage, options
 
 /** The tab is on screen in a visible, focused window. An unfocused window views nothing. */
 function isViewingAlertTab(sessionId: string, threadKey: string | undefined): boolean {
-  if (document.visibilityState !== "visible" || !document.hasFocus()) return false;
+  if (!conversationReadable() || !document.hasFocus()) return false;
   if (parseHash(window.location.hash).page !== "session") return false;
   if (useStore.getState().currentSessionId !== sessionId) return false;
   if (!threadKey) return true;

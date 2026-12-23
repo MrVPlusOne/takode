@@ -23,7 +23,8 @@ export function SettingsScenicBackgroundSection({ hidden = false }: { hidden?: b
         <div className="text-sm text-cc-fg">Scenic Background</div>
         <p className="mt-0.5 text-xs text-cc-muted">
           A painted scene behind the conversation, in a day version for the light theme and a night version for the dark
-          theme. It moves very gently, and stays still when your device asks for reduced motion.
+          theme. It moves very gently, and stays still when your device asks for reduced motion. Click or tap Tako at
+          the top of the sessions panel to look at the whole scene, fully alive.
         </p>
       </div>
       <div role="radiogroup" aria-label="Scenic Background" className="grid grid-cols-2 gap-2 sm:grid-cols-5">
