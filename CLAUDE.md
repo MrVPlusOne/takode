@@ -359,7 +359,7 @@ Claude's former native `--sdk-url` WebSocket backend is retired; see [Claude bac
 
   **Infrastructure:**
   - `user-attention-services.ts` — The user's attention: overdue to-do alerts, follow-up reminders, presence (`user-presence.ts`: activity by device, online time, usual away hours, announced absences for `takode user`), quiet mode (`quiet-mode.ts`: `maySound()` is the one question every alert asks before it makes a sound on a computer or phone, so a new alert must ask it too), going ahead on unanswered questions with a default answer (`needs-input-proceed.ts`) and nudges for items stalled on the user (`attention-nudges.ts`); see `shared/working-ahead.ts`. Beyond quiet mode, `phone-ring-rule.ts` is the one place that decides when the phone may ring: `question-rings.ts` asks it for questions and `pushover.ts` for every other alert.
-  - `idle-manager.ts` — Stops the longest-idle sessions once a machine runs more than its keep-alive count.
+  - `idle-manager.ts` — Stops the longest-idle sessions once a machine runs more than its keep-alive count, except those with background work still running (`background-work.ts`).
   - `relaunch-queue.ts` — Queued relaunch coordination to prevent concurrent relaunches.
   - `host-return-launches.ts` — Holds a session's launch while its machine is offline or restarting for an update, and starts every session there with work waiting once the machine is back.
   - `container-manager.ts` — Optional containerized session runtime.

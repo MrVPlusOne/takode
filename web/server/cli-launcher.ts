@@ -1607,6 +1607,7 @@ export class CliLauncher {
   async kill(sessionId: string): Promise<boolean> {
     const session = this.sessions.get(sessionId);
     if (!session) return false;
+    const wasRunning = session.state !== "exited";
 
     // Takode's own idle stops start a session again to resume its sub-agents; other kills leave it stopped.
     if (session.backendType !== "codex" && !session.killedByIdleManager) {
@@ -1641,6 +1642,8 @@ export class CliLauncher {
     session.state = "exited";
     session.exitCode = -1;
     this.persistState();
+    // A stopped adapter reports no process end; a session with nothing to resume hears nothing.
+    if (wasRunning && session.killedByIdleManager) this.stoppedBackgroundTasks.processEnded(sessionId);
     void clearArchivedCodexHomes(session.hostId, [session]);
     return true;
   }

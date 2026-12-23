@@ -2,6 +2,7 @@ import type { ServerCheckout } from "./server-checkout.js";
 import type { CliLauncher } from "./cli-launcher.js";
 import type { WsBridge } from "./ws-bridge.js";
 import type { HostExec } from "./remote-host/host-exec.js";
+import type { LandingQueueManager } from "./landing-queue-manager.js";
 import type { HostLinkManager } from "./remote-host/host-link-manager.js";
 import { LOCAL_HOST_ID } from "./remote-host/host-registry.js";
 import { turnIsIdle } from "./remote-host/host-restart-gate.js";
@@ -20,6 +21,7 @@ export function createTimerManager(deps: {
   later: () => {
     hostExec: HostExec;
     hostLinks: HostLinkManager;
+    landingQueue: LandingQueueManager;
     checkout: ServerCheckout;
     checkoutDir: string;
     runningCommit: string | null;
@@ -32,6 +34,7 @@ export function createTimerManager(deps: {
   const events = new TimerEventReader({
     serverStartedAt,
     getQuest,
+    getQueuedChanges: (questId, since) => later().landingQueue.questChanges(questId, since),
     locateCommits: (shas) => {
       const { checkout, checkoutDir, runningCommit } = later();
       locate ??= createCommitLocator({ dir: checkoutDir, runningCommit, checkout });

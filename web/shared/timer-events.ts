@@ -6,7 +6,7 @@
 
 /** Each event, with what follows its colon in `--when`; null when it takes nothing. */
 const EVENT_TARGETS = {
-  /** A finished quest's change is part of the running Takode server. */
+  /** What a quest landed is part of the running Takode server, whether or not the quest is finished. */
   live: "q-N",
   /** The next start of the Takode server, whatever it brings. */
   restart: null,

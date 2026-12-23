@@ -117,6 +117,7 @@ import { createLandingMachineRoutes } from "./routes/landing-machine.js";
 import { createUserContentRoutes } from "./routes/user-content.js";
 import { userContentService } from "./user-content-service.js";
 import { ImageStore } from "./image-store.js";
+import { hasRunningBackgroundWork } from "./background-work.js";
 import { IdleManager } from "./idle-manager.js";
 import { SleepInhibitor } from "./sleep-inhibitor.js";
 import { HerdEventDispatcher } from "./herd-event-dispatcher.js";
@@ -323,7 +324,14 @@ const coordinatorStartedAt = Date.now();
 const timerManager = createTimerManager({
   launcher,
   wsBridge,
-  later: () => ({ hostExec, hostLinks, checkout: serverCheckout, checkoutDir: packageRoot, runningCommit }),
+  later: () => ({
+    hostExec,
+    hostLinks,
+    landingQueue,
+    checkout: serverCheckout,
+    checkoutDir: packageRoot,
+    runningCommit,
+  }),
   serverStartedAt: coordinatorStartedAt,
 });
 const resourceLeaseManager = new ResourceLeaseManager(wsBridge, new ResourceLeaseStore(serverId));
@@ -1867,6 +1875,7 @@ const idleManager = new IdleManager(
   launcher,
   wsBridge,
   (machineId) => hostRegistry.machineSettings(machineId).maxKeepAlive ?? getSettings().maxKeepAlive,
+  (info) => hasRunningBackgroundWork(info, wsBridge.getSession(info.sessionId)),
 );
 idleManager.start();
 

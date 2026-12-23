@@ -32,6 +32,7 @@ import { decideLandingPlace, type HostUnavailable, type LandingPlace } from "./l
 import { emptyLandingQueueFile, LandingQueueStore, type LandingQueueFile } from "./landing-queue-store.js";
 import type { ResourceLease } from "./resource-lease-types.js";
 import type { ResourceLeaseManager } from "./resource-lease-manager.js";
+import type { QueuedQuestChanges } from "./timer-event-reader.js";
 
 const LOG_TAG = "[landing-queue]";
 const SWEEP_INTERVAL_MS = 30_000;
@@ -356,6 +357,24 @@ export class LandingQueueManager {
 
   async getEntry(entryId: string): Promise<LandingEntry | undefined> {
     return this.exclusive(async () => this.data.entries.find((entry) => entry.id === entryId));
+  }
+
+  /** A quest's changes submitted since `since`, for waits on them (`takode timer create --when live:q-N`). */
+  async questChanges(questId: string, since: number): Promise<QueuedQuestChanges> {
+    return this.exclusive(async () => {
+      const entries = this.data.entries.filter(
+        (entry) =>
+          entry.questId?.toLowerCase() === questId && entry.submittedAt >= since && entry.state !== "withdrawn",
+      );
+      const newest = entries.reduce<LandingEntry | undefined>(
+        (latest, entry) => (latest && latest.submittedAt > entry.submittedAt ? latest : entry),
+        undefined,
+      );
+      return {
+        waiting: newest !== undefined && newest.state !== "landed",
+        landedShas: entries.flatMap((entry) => (entry.mapping ?? []).map((commit) => commit.target)),
+      };
+    });
   }
 
   /**

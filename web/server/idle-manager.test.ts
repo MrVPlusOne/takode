@@ -39,7 +39,7 @@ describe("IdleManager", () => {
   it("does nothing when maxKeepAlive is 0 (disabled)", async () => {
     const sessions = [makeSession("s1"), makeSession("s2"), makeSession("s3"), makeSession("s4")];
     const { launcher, wsBridge, limitFor } = createMocks(sessions, new Set(), 0);
-    const mgr = new IdleManager(launcher, wsBridge, limitFor);
+    const mgr = new IdleManager(launcher, wsBridge, limitFor, async () => false);
 
     const killed = await mgr.sweep();
     expect(killed).toBe(0);
@@ -49,7 +49,7 @@ describe("IdleManager", () => {
   it("does nothing when alive count is within limit", async () => {
     const sessions = [makeSession("s1"), makeSession("s2")];
     const { launcher, wsBridge, limitFor } = createMocks(sessions, new Set(), 3);
-    const mgr = new IdleManager(launcher, wsBridge, limitFor);
+    const mgr = new IdleManager(launcher, wsBridge, limitFor, async () => false);
 
     const killed = await mgr.sweep();
     expect(killed).toBe(0);
@@ -64,7 +64,7 @@ describe("IdleManager", () => {
       makeSession("s3", { lastActivityAt: now - 1000 }), // most recent
     ];
     const { launcher, wsBridge, limitFor } = createMocks(sessions, new Set(), 2);
-    const mgr = new IdleManager(launcher, wsBridge, limitFor);
+    const mgr = new IdleManager(launcher, wsBridge, limitFor, async () => false);
 
     const killed = await mgr.sweep();
     expect(killed).toBe(1);
@@ -81,7 +81,7 @@ describe("IdleManager", () => {
     ];
     // s1 is busy — should be skipped
     const { launcher, wsBridge, limitFor } = createMocks(sessions, new Set(["s1"]), 2);
-    const mgr = new IdleManager(launcher, wsBridge, limitFor);
+    const mgr = new IdleManager(launcher, wsBridge, limitFor, async () => false);
 
     const killed = await mgr.sweep();
     // s1 is busy so can't be killed; s2 is next oldest
@@ -90,11 +90,40 @@ describe("IdleManager", () => {
     expect(wsBridge.killSession).not.toHaveBeenCalledWith("s1");
   });
 
+  // Agents are told to end their turn while a long command runs in the background, so the session
+  // looks idle; stopping it killed the command (a 20-minute test run, twice in three minutes).
+  it("keeps idle sessions with background work, even when the machine then stays over its limit", async () => {
+    const now = Date.now();
+    const sessions = [
+      makeSession("waiting-1", { lastActivityAt: now - 4000 }),
+      makeSession("waiting-2", { lastActivityAt: now - 3000 }),
+      makeSession("idle", { lastActivityAt: now - 2000 }),
+      makeSession("recent", { lastActivityAt: now - 1000 }),
+    ];
+    const working = new Set(["waiting-1", "waiting-2", "recent"]);
+    const { launcher, wsBridge, limitFor } = createMocks(sessions, new Set(), 1);
+    const mgr = new IdleManager(launcher, wsBridge, limitFor, async (s) => working.has(s.sessionId));
+
+    expect(await mgr.sweep()).toBe(1);
+    expect(vi.mocked(wsBridge.killSession).mock.calls).toEqual([["idle"]]);
+  });
+
+  it("leaves a session alone that got a message while its background work was looked up", async () => {
+    const busy = new Set<string>();
+    const { launcher, wsBridge, limitFor } = createMocks([makeSession("s1"), makeSession("s2")], busy, 1);
+    const mgr = new IdleManager(launcher, wsBridge, limitFor, async (s) => {
+      busy.add(s.sessionId);
+      return false;
+    });
+    expect(await mgr.sweep()).toBe(0);
+    expect(wsBridge.killSession).not.toHaveBeenCalled();
+  });
+
   it("skips exited sessions when counting alive", async () => {
     const sessions = [makeSession("s1", { state: "exited" }), makeSession("s2"), makeSession("s3")];
     // Only s2 and s3 are alive — within limit of 2
     const { launcher, wsBridge, limitFor } = createMocks(sessions, new Set(), 2);
-    const mgr = new IdleManager(launcher, wsBridge, limitFor);
+    const mgr = new IdleManager(launcher, wsBridge, limitFor, async () => false);
 
     const killed = await mgr.sweep();
     expect(killed).toBe(0);
@@ -103,7 +132,7 @@ describe("IdleManager", () => {
   it("skips archived sessions when counting alive", async () => {
     const sessions = [makeSession("s1", { archived: true }), makeSession("s2"), makeSession("s3")];
     const { launcher, wsBridge, limitFor } = createMocks(sessions, new Set(), 2);
-    const mgr = new IdleManager(launcher, wsBridge, limitFor);
+    const mgr = new IdleManager(launcher, wsBridge, limitFor, async () => false);
 
     const killed = await mgr.sweep();
     expect(killed).toBe(0);
@@ -117,7 +146,7 @@ describe("IdleManager", () => {
       makeSession("s3", { lastActivityAt: now }),
     ];
     const { launcher, wsBridge, limitFor } = createMocks(sessions, new Set(), 2);
-    const mgr = new IdleManager(launcher, wsBridge, limitFor);
+    const mgr = new IdleManager(launcher, wsBridge, limitFor, async () => false);
 
     const killed = await mgr.sweep();
     expect(killed).toBe(1);
@@ -134,7 +163,7 @@ describe("IdleManager", () => {
       makeSession("s5", { lastActivityAt: now }),
     ];
     const { launcher, wsBridge, limitFor } = createMocks(sessions, new Set(), 2);
-    const mgr = new IdleManager(launcher, wsBridge, limitFor);
+    const mgr = new IdleManager(launcher, wsBridge, limitFor, async () => false);
 
     const killed = await mgr.sweep();
     expect(killed).toBe(3);
@@ -154,7 +183,7 @@ describe("IdleManager", () => {
     ];
     // Need to kill 1 to reach limit of 2, but s1 and s2 are busy — s3 is newest but killable
     const { launcher, wsBridge, limitFor } = createMocks(sessions, new Set(["s1", "s2"]), 2);
-    const mgr = new IdleManager(launcher, wsBridge, limitFor);
+    const mgr = new IdleManager(launcher, wsBridge, limitFor, async () => false);
 
     const killed = await mgr.sweep();
     expect(killed).toBe(1);
@@ -171,7 +200,7 @@ describe("IdleManager", () => {
       makeSession("s3", { lastActivityAt: now - 1000 }),
     ];
     const { launcher, wsBridge, limitFor } = createMocks(sessions, new Set(), 2);
-    const mgr = new IdleManager(launcher, wsBridge, limitFor);
+    const mgr = new IdleManager(launcher, wsBridge, limitFor, async () => false);
 
     await mgr.sweep();
     // s1 is the oldest and should be killed — verify flag was set
@@ -194,7 +223,7 @@ describe("IdleManager", () => {
     const { launcher, wsBridge, limitFor } = createMocks(sessions, new Set(), 2);
     // killSession returns false for s1 (simulating SDK session kill failure)
     (wsBridge.killSession as ReturnType<typeof vi.fn>).mockImplementation((id: string) => Promise.resolve(id !== "s1"));
-    const mgr = new IdleManager(launcher, wsBridge, limitFor);
+    const mgr = new IdleManager(launcher, wsBridge, limitFor, async () => false);
 
     const killed = await mgr.sweep();
     // s1 failed to kill, s2 succeeded — only 1 actual kill
@@ -219,7 +248,12 @@ describe("IdleManager", () => {
     ];
     const { launcher, wsBridge } = createMocks(sessions);
     const limits: Record<string, number> = { local: 5, laptop: 1 };
-    const mgr = new IdleManager(launcher, wsBridge, (machineId) => limits[machineId] ?? 0);
+    const mgr = new IdleManager(
+      launcher,
+      wsBridge,
+      (machineId) => limits[machineId] ?? 0,
+      async () => false,
+    );
 
     const killed = await mgr.sweep();
     expect(killed).toBe(1);
@@ -227,22 +261,22 @@ describe("IdleManager", () => {
     expect(wsBridge.killSession).toHaveBeenCalledWith("laptop-old");
   });
 
-  it("start/stop controls the interval timer", () => {
+  it("start/stop controls the interval timer", async () => {
     vi.useFakeTimers();
     const sessions = [makeSession("s1"), makeSession("s2"), makeSession("s3"), makeSession("s4")];
     const { launcher, wsBridge, limitFor } = createMocks(sessions, new Set(), 2);
-    const mgr = new IdleManager(launcher, wsBridge, limitFor);
+    const mgr = new IdleManager(launcher, wsBridge, limitFor, async () => false);
 
     mgr.start(1000);
     expect(wsBridge.killSession).not.toHaveBeenCalled();
 
-    vi.advanceTimersByTime(1000);
     // sweep is async but fire-and-forget from the interval
+    await vi.advanceTimersByTimeAsync(1000);
     expect(wsBridge.killSession).toHaveBeenCalled();
 
     mgr.stop();
     vi.clearAllMocks();
-    vi.advanceTimersByTime(2000);
+    await vi.advanceTimersByTimeAsync(2000);
     expect(wsBridge.killSession).not.toHaveBeenCalled();
 
     vi.useRealTimers();

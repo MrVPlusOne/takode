@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { TimerEventReader, type CommitLocation, type TimerEventReaderDeps } from "./timer-event-reader.js";
+import {
+  TimerEventReader,
+  type CommitLocation,
+  type QueuedQuestChanges,
+  type TimerEventReaderDeps,
+} from "./timer-event-reader.js";
 import type { TimerCondition } from "../shared/timer-events.js";
 
 // What each `--when` event answers for the states it can be in. Waits are read again at every
@@ -10,6 +15,9 @@ const MINUTE = 60_000;
 
 let quest: Awaited<ReturnType<TimerEventReaderDeps["getQuest"]>>;
 let location: CommitLocation;
+/** The commits the last reading asked about. */
+let located: string[];
+let queued: (since: number) => QueuedQuestChanges;
 let session: ReturnType<TimerEventReaderDeps["getSession"]>;
 let machine: { online: boolean } | null;
 let now: number;
@@ -17,7 +25,11 @@ let now: number;
 const reader = new TimerEventReader({
   serverStartedAt: STARTED_AT,
   getQuest: async () => quest,
-  locateCommits: async () => location,
+  getQueuedChanges: async (_questId, since) => queued(since),
+  locateCommits: async (shas) => {
+    located = [...shas];
+    return location;
+  },
   getSession: () => session,
   getMachine: async () => machine,
   now: () => now,
@@ -26,6 +38,8 @@ const reader = new TimerEventReader({
 beforeEach(() => {
   quest = { status: "done", commitShas: ["a"] };
   location = "landed";
+  located = [];
+  queued = () => ({ waiting: false, landedShas: [] });
   session = { id: "other", archived: false, finished: true };
   machine = { online: false };
   now = STARTED_AT + 10 * MINUTE;
@@ -57,15 +71,58 @@ describe("live", () => {
   const condition: TimerCondition = { event: "live", target: "q-1" };
 
   it("follows a quest from open to landed to running", async () => {
-    // An open quest may land more, so its earlier landings do not count yet.
-    quest = { status: "in_progress", commitShas: ["a"] };
-    location = "running";
+    quest = { status: "in_progress" };
     expect(await read(condition)).toBe("- q-1 to land - your next Restart Server");
     quest = { status: "done", commitShas: ["a"] };
     location = "landed";
     expect(await read(condition)).toBe("+ q-1 landed - your next Restart Server");
     location = "running";
     expect(await read(condition)).toBe("+ q-1 is live");
+  });
+
+  // A worker that must measure its landed change before it can finish the quest waited forever.
+  it("holds for a quest still in progress once what it landed is running", async () => {
+    quest = { status: "in_progress", codeDeliveries: [{ recordedAt: 5, commits: [{ sha: "a" }, { sha: "b" }] }] };
+    expect(await read(condition)).toBe("+ q-1 landed - your next Restart Server");
+    location = "running";
+    expect(await read(condition)).toBe("+ q-1 is live");
+    expect(located).toEqual(["a", "b"]);
+
+    // The queue knows a landed change before the quest does.
+    quest = { status: "in_progress" };
+    queued = () => ({ waiting: false, landedShas: ["c"] });
+    expect(await read(condition)).toBe("+ q-1 is live");
+    expect(located).toEqual(["c"]);
+  });
+
+  it("waits for a newer change still in the landing queue, although an earlier one is running", async () => {
+    quest = { status: "in_progress", codeDeliveries: [{ recordedAt: 5, commits: [{ sha: "a" }] }] };
+    location = "running";
+    queued = () => ({ waiting: true, landedShas: ["a"] });
+    expect(await read(condition)).toBe("- q-1 to land - your next Restart Server");
+  });
+
+  it("counts only what a reopened quest landed since it was reopened", async () => {
+    quest = {
+      status: "in_progress",
+      commitShas: ["old"],
+      codeDeliveries: [{ recordedAt: 50, commits: [{ sha: "old" }] }],
+      rounds: [{ openedAt: 10 }, { openedAt: 100 }],
+    };
+    location = "running";
+    const asked: number[] = [];
+    queued = (since) => {
+      asked.push(since);
+      return { waiting: false, landedShas: [] };
+    };
+    expect(await read(condition)).toBe("- q-1 to land - your next Restart Server");
+    expect(asked).toEqual([100]);
+  });
+
+  it("keeps waiting while an open quest only landed in another repository", async () => {
+    quest = { status: "in_progress", codeDeliveries: [{ recordedAt: 5, commits: [{ sha: "elsewhere" }] }] };
+    location = "absent";
+    expect(await read(condition)).toBe("- q-1 to land - your next Restart Server");
   });
 
   it("says so when the change can never go live, but keeps waiting while that is not known", async () => {

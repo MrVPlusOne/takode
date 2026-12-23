@@ -91,7 +91,11 @@ describe("landing queue manager", () => {
     rmSync(directory, { recursive: true, force: true });
   });
 
-  const submit = (session: string, n: number, extra: { preparationId?: string; hostId?: string } = {}) =>
+  const submit = (
+    session: string,
+    n: number,
+    extra: { preparationId?: string; hostId?: string; questId?: string } = {},
+  ) =>
     queue.submit({
       callerSessionId: session,
       target,
@@ -525,6 +529,40 @@ describe("landing queue manager", () => {
     const message = notify.mock.calls.find(([session]) => session === "b")![1];
     expect(message).toContain("boom");
     expect(message).toContain("takode land resume");
+  });
+
+  it("says which of a quest's changes landed since a time, and whether its newest one has yet to", async () => {
+    // A timer on `live:q-7` asks this while the quest is still open: the landed commits are the
+    // ones on the target branch, not the submitted ones, and a bounced change has yet to land.
+    const since = now;
+    expect(await queue.questChanges("q-7", since)).toEqual({ waiting: false, landedShas: [] });
+    await submit("a", 7);
+    await submit("b", 8);
+    await settle();
+    expect(await queue.questChanges("q-7", since)).toEqual({ waiting: true, landedShas: [] });
+    await landAll(runner());
+    expect(await queue.questChanges("q-7", since)).toEqual({ waiting: false, landedShas: [sha(207)] });
+    // Changes from before the asked time, such as an earlier round of a reopened quest, do not count.
+    expect(await queue.questChanges("q-7", now + 1)).toEqual({ waiting: false, landedShas: [] });
+
+    await settle();
+    now += 1000;
+    await submit("a", 9, { questId: "q-7" });
+    await settle();
+    const caller = runner();
+    const claim = await queue.claim(caller, target);
+    await queue.finish(claim.run!.id, caller, {
+      outcomes: [{ entryId: claim.entries[0]!.id, outcome: "bounced", reason: "conflict", details: "boom" }],
+      summary: "Bounced 1.",
+    });
+    expect(await queue.questChanges("q-7", since)).toEqual({ waiting: true, landedShas: [sha(207)] });
+
+    // A withdrawn change is no longer meant to land.
+    await settle();
+    now += 1000;
+    const { entry } = await submit("c", 10, { questId: "q-11" });
+    await queue.withdraw(entry.id, "c", () => false);
+    expect(await queue.questChanges("q-11", since)).toEqual({ waiting: false, landedShas: [] });
   });
 
   it("allows one waiting entry per session and lets only its owner or leader withdraw it", async () => {

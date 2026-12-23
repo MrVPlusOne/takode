@@ -21,17 +21,24 @@ export function wakeIdleKilledSession(
  * Keeps each machine's live session processes within its keep-alive limit: when
  * more sessions there have a live process than its limit allows, the longest-idle
  * ones there are stopped (they start again on their next message). Mid-turn
- * sessions and ones waiting on a permission are never stopped. Each machine counts
- * only its own sessions, so a busy machine never stops sessions on another.
+ * sessions, ones waiting on a permission and ones whose background commands or
+ * sub-agents still run are never stopped, even if the machine then stays over its
+ * limit: ending the turn to wait for a command is what agents are told to do. Each
+ * machine counts only its own sessions, so a busy machine never stops sessions on
+ * another.
  */
 export class IdleManager {
   private timer: ReturnType<typeof setInterval> | null = null;
 
-  /** `limitFor` gives a machine's limit (`local` for this one); 0 means no limit. */
+  /**
+   * `limitFor` gives a machine's limit (`local` for this one); 0 means no limit.
+   * `hasBackgroundWork` tells whether stopping an idle session would cut off work it left running.
+   */
   constructor(
     private launcher: CliLauncher,
     private wsBridge: WsBridge,
     private limitFor: (machineId: string) => number,
+    private hasBackgroundWork: (session: SdkSessionInfo) => Promise<boolean>,
   ) {}
 
   start(intervalMs = 60_000): void {
@@ -76,10 +83,18 @@ export class IdleManager {
 
     const toKill = alive.length - maxKeepAlive;
     let killed = 0;
+    let stopped = 0;
+    let working = 0;
 
-    for (let i = 0; i < Math.min(toKill, killable.length); i++) {
-      if (serverWorkAdmission.isStopping()) break;
-      const s = killable[i];
+    for (const s of killable) {
+      if (stopped >= toKill || serverWorkAdmission.isStopping()) break;
+      if (await this.hasBackgroundWork(s)) {
+        working++;
+        continue;
+      }
+      // A message may have arrived while that was looked up.
+      if (this.isBusy(s.sessionId)) continue;
+      stopped++;
       const age = s.lastActivityAt ? `${Math.round((Date.now() - s.lastActivityAt) / 1000)}s ago` : "no activity";
       console.log(
         `[idle-manager] Killing session ${s.sessionId.slice(0, 8)} on ${machineId} (lastActivity: ${age}, name: ${s.name ?? "unnamed"})`,
@@ -98,7 +113,7 @@ export class IdleManager {
 
     if (killed > 0) {
       console.log(
-        `[idle-manager] Killed ${killed} idle session(s) on ${machineId} to enforce its maxKeepAlive=${maxKeepAlive} (${alive.length} alive, ${killable.length} killable)`,
+        `[idle-manager] Killed ${killed} idle session(s) on ${machineId} to enforce its maxKeepAlive=${maxKeepAlive} (${alive.length} alive, ${killable.length} idle, ${working} of them kept for background work)`,
       );
     }
     return killed;

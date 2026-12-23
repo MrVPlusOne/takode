@@ -512,8 +512,9 @@ const TIMER_CREATE_HELP = `Usage: takode timer create <title> [--desc <descripti
 Create a session-scoped timer.
 
 Events (--when, instead of a time; the server watches, and you are woken once, when it happens):
-  live:q-N            The quest is finished and the running Takode server has its landed change. Use this to do
-                      something after a restart: a restart alone does not prove the change is in.
+  live:q-N            The running Takode server has the changes the quest landed, whether or not it is finished
+                      (a reopened quest: since it was reopened). Use this to do something after a restart: a
+                      restart alone does not prove the change is in.
   restart             The next start of the Takode server, whatever it brings.
   done:q-N            The quest is done or cancelled (one that lands through the queue is done once landed).
   idle:#N             The session ended its turn with nothing left that would start its next one (no timer,

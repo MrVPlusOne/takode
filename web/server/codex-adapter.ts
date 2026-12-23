@@ -109,6 +109,7 @@ import {
   buildCodexInitialSessionState,
   configureCodexDeveloperInstructions,
   forkCodexThread,
+  hasCodexBackgroundTerminals,
   revertCodexThreadTurns,
   initializeCodexConnection,
   handleCodexTurnStartDispatchFailure,
@@ -982,6 +983,12 @@ export class CodexAdapter
       }
       throw err;
     }
+  }
+
+  /** Whether commands the agent left running in background terminals are still running; they end with this process. */
+  async hasBackgroundTerminals(): Promise<boolean> {
+    if (!this.threadId) return false;
+    return hasCodexBackgroundTerminals(this.transport, this.threadId);
   }
 
   async forkThread(): Promise<string> {

@@ -127,6 +127,18 @@ export function handleCodexTurnStartDispatchFailure(
   return true;
 }
 
+const LIST_TERMINALS_TIMEOUT_MS = 5_000;
+
+/** Whether commands started in the thread still run in background terminals (Codex 0.173 lists only running ones). */
+export async function hasCodexBackgroundTerminals(transport: ConfigWriter, threadId: string): Promise<boolean> {
+  const result = (await transport.call(
+    "thread/backgroundTerminals/list",
+    { threadId, limit: 1 },
+    LIST_TERMINALS_TIMEOUT_MS,
+  )) as { data: unknown[] };
+  return result.data.length > 0;
+}
+
 export async function forkCodexThread(transport: ConfigWriter, params: Record<string, unknown>): Promise<string> {
   const result = (await transport.call("thread/fork", params)) as { thread: { id: string } };
   return result.thread.id;
