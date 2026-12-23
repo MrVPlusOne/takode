@@ -80,6 +80,21 @@ interface ConversationWindowSessionLike {
   activeTurnRoute?: ActiveTurnRoute | null;
 }
 
+type SubscribedView = {
+  initialThreadWindow: InitialThreadWindowRequest | null;
+  historyWindowSectionTurnCount: number | undefined;
+  historyWindowVisibleSectionCount: number | undefined;
+};
+
+/** Whether a subscribe asks for one thread or a part of the history, as every current browser does. */
+export function isBoundedConversationSubscribe(input: SubscribedView): boolean {
+  return !!input.initialThreadWindow || hasHistoryWindow(input);
+}
+
+function hasHistoryWindow(input: SubscribedView): boolean {
+  return (input.historyWindowSectionTurnCount ?? 0) > 0 && (input.historyWindowVisibleSectionCount ?? 0) > 0;
+}
+
 export function prepareBoundedConversationSubscribe(input: {
   session: ConversationWindowSessionLike & { eventBuffer: BufferedBrowserEvent[]; nextEventSeq: number };
   socketData: BrowserConversationWindowSocketData;
@@ -96,15 +111,11 @@ export function prepareBoundedConversationSubscribe(input: {
   syncThroughSeq: number;
   replayEvents: BufferedBrowserEvent[];
 } {
-  const hasHistoryWindow =
-    typeof input.historyWindowSectionTurnCount === "number" &&
-    input.historyWindowSectionTurnCount > 0 &&
-    typeof input.historyWindowVisibleSectionCount === "number" &&
-    input.historyWindowVisibleSectionCount > 0;
-  const turnCount = hasHistoryWindow
+  const withHistory = hasHistoryWindow(input);
+  const turnCount = withHistory
     ? getHistoryWindowTurnCount(input.historyWindowVisibleSectionCount!, input.historyWindowSectionTurnCount!)
     : 0;
-  const historyView = hasHistoryWindow
+  const historyView = withHistory
     ? {
         fromTurn: Math.max(
           0,

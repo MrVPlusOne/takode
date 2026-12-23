@@ -103,7 +103,8 @@ export function prepareSyncedProjectionSessionSubscribe<
     replaceSyncedProjectionSubscriptions(session, socket, subscriptions, deps, sendToBrowser);
   }
   const lazyLoad = session.searchDataOnly ? deps.lazyLoadFullHistory?.(session) : undefined;
-  return { replacedBeforeLazyLoad, ...(lazyLoad ? { lazyLoad } : {}) };
+  const version = ((socket.data ??= {}) as SyncedProjectionSocketData).syncedProjectionReplacementVersion;
+  return { replacedBeforeLazyLoad, version, ...(lazyLoad ? { lazyLoad } : {}) };
 }
 
 export function completeSyncedProjectionSessionSubscribe<
@@ -113,7 +114,7 @@ export function completeSyncedProjectionSessionSubscribe<
   session: TSession,
   socket: TSocket,
   subscriptions: SyncedProjectionSubscriptions | undefined,
-  replacedBeforeLazyLoad: boolean,
+  prepared: { replacedBeforeLazyLoad: boolean; version: number | undefined },
   archivedReadOnly: boolean,
   deps: SyncedProjectionTransportDeps<TSession, TSocket>,
   sendToBrowser: SendToBrowser<TSocket>,
@@ -127,7 +128,9 @@ export function completeSyncedProjectionSessionSubscribe<
     session.searchDataOnly !== true &&
     pending !== undefined &&
     pending.version === data.syncedProjectionReplacementVersion;
-  const retry = canRetry ? pending?.subscriptions : !replacedBeforeLazyLoad ? subscriptions : undefined;
+  // The browser may have sent a newer list while the subscribe let other work run; that one stands.
+  const isLatest = !prepared.replacedBeforeLazyLoad && data.syncedProjectionReplacementVersion === prepared.version;
+  const retry = canRetry ? pending?.subscriptions : isLatest ? subscriptions : undefined;
   if (session.searchDataOnly !== true) delete data.pendingSearchDataProjectionReplacement;
   if (retry) replaceSyncedProjectionSubscriptions(session, socket, retry, deps, sendToBrowser);
 }

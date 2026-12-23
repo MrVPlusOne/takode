@@ -299,6 +299,11 @@ interface MessageFacts {
 
 const messageFactsCache = new ObjectMemo<MessageFacts>("messageFactsCache");
 
+/** Reads what the projections need from `message` now, so the next pass over its history finds it known. */
+export function readMessageForProjections(message: LeaderProjectionMessageLike): void {
+  messageFacts(message);
+}
+
 function messageFacts(message: LeaderProjectionMessageLike): MessageFacts {
   const rawContent = (message.message as { content?: unknown } | null | undefined)?.content;
   const refCount = message.threadRefs?.length ?? 0;

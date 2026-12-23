@@ -38,6 +38,12 @@ function serializedArrayBytes(entries: readonly BrowserIncomingMessage[], start 
   return total;
 }
 
+/** Measures these entries now, so a later total finds their sizes known. */
+export function measureHistoryEntries(entries: readonly BrowserIncomingMessage[], from: number, to: number): void {
+  for (let i = from; i < to; i++)
+    if (entryBytes.get(entries[i]!) === undefined) entryBytes.set(entries[i]!, measureEntry(entries[i]!));
+}
+
 /** Size of the history a browser replays: the serialized `messageHistory`. */
 export function computeReplayHistoryBytes(messageHistory: readonly BrowserIncomingMessage[]): number {
   return serializedArrayBytes(messageHistory);

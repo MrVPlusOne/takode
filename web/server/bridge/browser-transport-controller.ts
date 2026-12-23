@@ -45,6 +45,8 @@ import {
   sendStateSnapshot,
   type SubscribeSnapshotSocketData,
 } from "./browser-subscribe-snapshots.js";
+import { LONG_HISTORY, readHistoryInSteps, WorkSteps } from "./history-first-read.js";
+import { holdLiveEvents, keptBack, releaseLiveEvents, type SubscribeHoldSocketData } from "./subscribe-event-hold.js";
 import {
   completeSyncedProjectionSessionSubscribe,
   handleLeaderThreadTabsUpdate,
@@ -58,6 +60,7 @@ export { isHistoryBackedEvent } from "./replay-buffer-policy.js";
 import {
   prepareBoundedConversationSubscribe,
   boundedConversationSyncComplete,
+  isBoundedConversationSubscribe,
   normalizeInitialThreadWindowRequest,
   recordBoundedConversationRequest,
   recordBoundedConversationViewUpdate,
@@ -127,7 +130,8 @@ type ProgrammaticUserMessage = Extract<BrowserOutgoingMessage, { type: "user_mes
 
 type BrowserTransportSocketData = BrowserConversationWindowSocketData &
   SyncedProjectionSocketData &
-  SubscribeSnapshotSocketData & {
+  SubscribeSnapshotSocketData &
+  SubscribeHoldSocketData & {
     sessionId?: string;
     subscribed?: boolean;
     lastAckSeq?: number;
@@ -652,6 +656,7 @@ export function handleBrowserProtocolMessage(
         return true;
       },
       (error) => {
+        if (ws) delete (ws.data as BrowserTransportSocketData).heldLiveEvents;
         if (ws && observingInitialSubscribe) finishBrowserConnectionSubscribe(ws, false);
         throw error;
       },
@@ -1355,7 +1360,7 @@ export async function handleSessionSubscribe(
   }
 
   const resolvedIds = new Set<string>();
-  for (const msg of session.messageHistory) {
+  for (const msg of session.pendingPermissions.size > 0 ? session.messageHistory : []) {
     if (msg.type !== "permission_approved" && msg.type !== "permission_denied") continue;
     const record = msg as Record<string, unknown>;
     const requestId = record.request_id as string | undefined;
@@ -1381,6 +1386,22 @@ export async function handleSessionSubscribe(
     initialThreadWindow,
     isLeaderSession(session, deps),
   );
+  const steps = new WorkSteps();
+  // A big leader's opening is several megabytes. Sent in one go it held the server for half a second, so
+  // other work runs between its parts; meanwhile the socket's live events wait for the replay.
+  const bounded = isBoundedConversationSubscribe({
+    initialThreadWindow: normalizedInitialThreadWindow,
+    historyWindowSectionTurnCount,
+    historyWindowVisibleSectionCount,
+  });
+  if (bounded) {
+    holdLiveEvents(data);
+    if (session.messageHistory.length > LONG_HISTORY) await readHistoryInSteps(session.messageHistory, steps);
+    sendLeaderProjectionSnapshot(session, ws, deps);
+    if (steps.due) await steps.pause();
+    sendFeedAttentionSnapshot(session, ws);
+    if (steps.due) await steps.pause();
+  }
   const prepared = prepareBoundedConversationSubscribe({
     session,
     socketData: data,
@@ -1396,20 +1417,17 @@ export async function handleSessionSubscribe(
   const { boundedView, syncThroughSeq } = prepared;
   const replayEvents = prepared.replayEvents;
 
-  // Runs before any await, so a projection refresh this socket sends next replaces it rather than the reverse.
   const completeProjectionSubscribe = () =>
     completeSyncedProjectionSessionSubscribe(
       session,
       ws,
       syncedProjectionSubscriptions,
-      projectionSubscribePreparation.replacedBeforeLazyLoad,
+      projectionSubscribePreparation,
       archivedReadOnly,
       deps,
       sendToBrowser,
     );
   if (boundedView) {
-    sendLeaderProjectionSnapshot(session, ws, deps);
-    sendFeedAttentionSnapshot(session, ws);
     if (explicitFullHistorySync) {
       completeProjectionSubscribe();
       await sendHistorySync(session, ws, 0, undefined);
@@ -1419,6 +1437,7 @@ export async function handleSessionSubscribe(
       sendBoundedConversationView(session, ws, boundedView);
       completeProjectionSubscribe();
     }
+    if (replayEvents.length === 0) releaseLiveEvents(session, ws, syncThroughSeq, []);
     await yieldToEventLoop();
   } else {
     completeProjectionSubscribe();
@@ -1429,6 +1448,7 @@ export async function handleSessionSubscribe(
   if (replayEvents.length > 0) {
     sendToBrowser(ws, { type: "event_replay", events: replayEvents } as BrowserIncomingMessage);
   }
+  releaseLiveEvents(session, ws, syncThroughSeq, replayEvents);
 
   if (session.pendingPermissions.size > 0) {
     for (const perm of session.pendingPermissions.values()) {
@@ -1444,7 +1464,9 @@ export async function handleSessionSubscribe(
   if (boundedView) {
     sendToBrowser(ws, { type: "conversation_sync_complete", through_seq: syncThroughSeq });
   }
+  if (steps.due) await steps.pause();
   deps.recomputeAndBroadcastHistoryBytes(session);
+  if (steps.due) await steps.pause();
   sendStateSnapshot(session, ws, deps);
   // Last: until the subscribe is complete the browser only shows that it is loading.
   if (historyError) sendToBrowser(ws, { type: "error", message: historyError });
@@ -1503,6 +1525,7 @@ export function broadcastToBrowsers(
     const socket = ws as BrowserTransportSocketLike;
     const socketData = (socket.data ??= {}) as BrowserTransportSocketData;
     try {
+      if (keptBack(socketData, sequenced, json)) continue;
       if (!shouldDeliverBrowserEventToSocket(session, msg, socketData)) continue;
       sendObservedBrowserPayload(socket, json, msg.type);
       successfulFanout++;

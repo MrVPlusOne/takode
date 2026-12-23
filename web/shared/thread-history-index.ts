@@ -122,7 +122,12 @@ export class ThreadHistoryIndex {
     const from = this.firstChange(messages);
     this.recheckAll = false;
     this.removeFrom(from);
-    for (let index = from; index < messages.length; index++) this.add(messages[index]!, index);
+    this.extend(messages, messages.length);
+  }
+
+  /** Adds the messages before `through` that it does not have yet; the next `sync` checks and completes it. */
+  extend(messages: Messages, through: number): void {
+    for (let index = this.rows.length; index < through; index++) this.add(messages[index]!, index);
   }
 
   private firstChange(messages: Messages): number {
@@ -208,6 +213,24 @@ const indexes = new WeakMap<Messages, Map<IncludeMessage, ThreadHistoryIndex>>()
 
 /** The index of `messages`, up to date, over the messages `includeMessage` accepts (all without it). */
 export function threadHistoryIndex(messages: Messages, includeMessage?: IncludeMessage): ThreadHistoryIndex {
+  const index = keptIndex(messages, includeMessage);
+  if (!readNow?.synced.has(index)) {
+    index.sync(messages);
+    readNow?.synced.add(index);
+  }
+  return index;
+}
+
+/** Indexes the messages before `through`, for reading a long history in steps ahead of its first use. */
+export function extendThreadHistoryIndex(
+  messages: Messages,
+  includeMessage: IncludeMessage | undefined,
+  through: number,
+): void {
+  keptIndex(messages, includeMessage).extend(messages, through);
+}
+
+function keptIndex(messages: Messages, includeMessage: IncludeMessage | undefined): ThreadHistoryIndex {
   let byFilter = indexes.get(messages);
   if (!byFilter) indexes.set(messages, (byFilter = new Map()));
   const filter = includeMessage ?? EVERY_MESSAGE;
@@ -216,10 +239,6 @@ export function threadHistoryIndex(messages: Messages, includeMessage?: IncludeM
     // A caller that makes its filter anew each time gets an index of its own; the last one is kept.
     if (byFilter.size >= 2) byFilter.delete(byFilter.keys().next().value!);
     byFilter.set(filter, (index = new ThreadHistoryIndex(includeMessage)));
-  }
-  if (!readNow?.synced.has(index)) {
-    index.sync(messages);
-    readNow?.synced.add(index);
   }
   return index;
 }

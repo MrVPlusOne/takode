@@ -283,9 +283,50 @@ export function pruneToolResultsForCurrentHistory(session: ToolResultRecoverySes
 export function collectUnresolvedToolStartTimesFromHistory(
   session: ToolResultRecoverySessionLike,
 ): Map<string, number> {
-  const starts = new Map<string, number>();
-  const resolved = new Set<string>();
-  for (const msg of session.messageHistory) {
+  const { messageHistory } = session;
+  const settled = toolStartScanThrough(messageHistory, Math.max(0, messageHistory.length - UNSETTLED_ROWS));
+  const scan: ToolStartScan = { ...settled, starts: new Map(settled.starts), resolved: new Set() };
+  scanToolStarts(scan, messageHistory, messageHistory.length);
+  for (const toolUseId of [...scan.starts.keys()]) if (settled.resolved.has(toolUseId)) scan.starts.delete(toolUseId);
+  return scan.starts;
+}
+
+/**
+ * The tool calls of a history's first `rows` messages. It is asked for at every opening of a session, so
+ * what was read before is kept, and only the messages added since are read.
+ */
+interface ToolStartScan {
+  rows: number;
+  last: unknown;
+  /** Calls without a result so far, with their start times. */
+  starts: Map<string, number>;
+  resolved: Set<string>;
+}
+
+/** The newest messages are read each time: a turn's messages can still gain tool calls. */
+const UNSETTLED_ROWS = 512;
+const toolStartScans = new WeakMap<object, ToolStartScan>();
+
+function toolStartScanThrough(history: ToolResultRecoverySessionLike["messageHistory"], rows: number): ToolStartScan {
+  let scan = toolStartScans.get(history);
+  if (!scan || scan.rows > rows || (scan.rows > 0 && history[scan.rows - 1] !== scan.last)) {
+    scan = { rows: 0, last: undefined, starts: new Map(), resolved: new Set() };
+    toolStartScans.set(history, scan);
+  }
+  scanToolStarts(scan, history, rows);
+  return scan;
+}
+
+/** Reads `history` on from where `scan` is, up to `rows` messages. */
+function scanToolStarts(
+  scan: ToolStartScan,
+  history: ToolResultRecoverySessionLike["messageHistory"],
+  rows: number,
+): void {
+  const { starts, resolved } = scan;
+  for (; scan.rows < rows; scan.rows++) {
+    const msg = history[scan.rows]!;
+    scan.last = msg;
     if (msg.type === "assistant") {
       const toolUsesById = new Map<string, Extract<ContentBlock, { type: "tool_use" }>>();
       const content = (msg as { message?: { content?: ContentBlock[] } }).message?.content;
@@ -316,10 +357,7 @@ export function collectUnresolvedToolStartTimesFromHistory(
       }
     }
   }
-  for (const toolUseId of resolved) {
-    starts.delete(toolUseId);
-  }
-  return starts;
+  for (const toolUseId of [...starts.keys()]) if (resolved.has(toolUseId)) starts.delete(toolUseId);
 }
 export function recoverToolStartTimesFromHistory(session: ToolResultRecoverySessionLike): void {
   const unresolved = collectUnresolvedToolStartTimesFromHistory(session);

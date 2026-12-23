@@ -173,6 +173,39 @@ describe("tool-result-recovery-controller", () => {
     expect(session.toolStartTimes.has("cmd-resolved")).toBe(false);
   });
 
+  it("follows a long history from one opening to the next, reading only what is new", () => {
+    // Each opening of a session asks which tool calls still have no result. Reading a big leader's whole
+    // history for it held the server each time.
+    const session = makeSession();
+    session.messageHistory = [];
+    const open = () => {
+      session.toolStartTimes.clear();
+      recoverToolStartTimesFromHistory(session);
+      return [...session.toolStartTimes.keys()].sort();
+    };
+    addPersistedToolUse(session, "early", "Bash", 1, { command: "sleep 9" });
+    for (let i = 0; i < 2_000; i++) {
+      addPersistedToolUse(session, `call-${i}`, "Bash", i, { command: "true" });
+      addPersistedToolResultPreview(session, `call-${i}`);
+    }
+    const reads = vi.fn();
+    session.messageHistory[1_000] = new Proxy(session.messageHistory[1_000]!, {
+      get: (row, key) => (reads(), Reflect.get(row, key)),
+    });
+    expect(open()).toEqual(["early"]);
+    expect(reads).toHaveBeenCalled();
+    reads.mockClear();
+    // A result for the old call and a new call, each far from the other.
+    addPersistedToolUse(session, "late", "Bash", 9_000, { command: "sleep 9" });
+    addPersistedToolResultPreview(session, "early");
+    expect(open()).toEqual(["late"]);
+    expect(reads).not.toHaveBeenCalled();
+
+    // A history cut back is read again: the call's result is gone with it.
+    session.messageHistory.length = 1;
+    expect(open()).toEqual(["early"]);
+  });
+
   it("uses the injected codex watchdog delay when scheduling tool-result recovery", () => {
     vi.useFakeTimers();
     const session = makeSession();
