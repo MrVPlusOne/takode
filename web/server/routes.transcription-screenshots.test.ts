@@ -135,14 +135,30 @@ async function sentSizes(content: string | ContentPart[]) {
 }
 
 describe("screenshots as dictation context", () => {
-  it.each(["dictation", "append", "edit"])("sends them before the %s request, scaled down", async (mode) => {
+  it.each(["dictation", "append", "edit"])("sends them before the %s request", async (mode) => {
     await upload("1-0-aa", 2048, 1024);
     expect(await transcribe({ mode, composerText: "Draft", imageIds: "1-0-aa" })).toContain("Cleaned.");
     const [content] = cleanupContents;
-    expect(await sentSizes(content)).toEqual([[1024, 512]]);
+    expect(await sentSizes(content)).toEqual([[1920, 960]]);
     const parts = content as ContentPart[];
     expect(parts.map((part) => part.type)).toEqual(["text", "image_url", "text"]);
     expect(parts.at(-1)?.text).toContain("raw speech");
+  });
+
+  it("sends an upload as it is stored, so the names in a tall phone screenshot stay readable", async () => {
+    // Scaling to 1024 px on the longer side left an iPhone screenshot 471 px wide, and the cleanup could
+    // no longer read the names in it.
+    const phone = await sharp({ create: { width: 1206, height: 2622, channels: 3, background: "#fff" } })
+      .png()
+      .toBuffer();
+    const store = new ImageStore(join(root, "images"));
+    const { imageId } = await store.store("s1", phone.toString("base64"), "image/png");
+    await transcribe({ imageIds: imageId });
+    const [size] = await sentSizes(cleanupContents[0]);
+    expect(size).toEqual([883, 1920]);
+    const sent = (cleanupContents[0] as ContentPart[])[1].image_url!.url.split(",")[1];
+    const stored = await readFile((await store.getOriginalPath("s1", imageId))!);
+    expect(Buffer.from(sent, "base64").equals(stored)).toBe(true);
   });
 
   it("uses the three attached last, in order, and takes them from the raw-audio query too", async () => {

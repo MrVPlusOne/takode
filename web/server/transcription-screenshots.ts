@@ -3,24 +3,18 @@
  * terms visible in them come out right in the dictated text.
  *
  * Dictation never waits for them noticeably and never fails because of them. The browser names the
- * pictures already uploaded, they are read and shrunk while the speech is being recognized, and one that
+ * pictures already uploaded, they are read while the speech is being recognized, and one that
  * is missing, unreadable or late is left out.
  */
 import { readFile } from "node:fs/promises";
 import { isUploadedImageId } from "../shared/session-drafts.js";
-import { createImageThumbnailBuffer } from "./image-optimizer.js";
+import { createImageThumbnailBuffer, STORE_MAX_DIM } from "./image-optimizer.js";
 import type { ImageStore } from "./image-store.js";
 
 /** The newest ones are used when more are attached (the user's limit, Dec 23, 2026). */
 export const MAX_DICTATION_SCREENSHOTS = 3;
 
-/**
- * How a screenshot is sent: about 1,100 input tokens and 60 KB each. On six real desktop screenshots
- * GPT-5.5 still read 96% of the words it read at full size; 1280 px read 97% for half again the tokens.
- */
-const SCREENSHOT_ENCODING = { maxDim: 1024, quality: 75 };
-
-/** How long a finished transcript waits for screenshots that are still being shrunk. */
+/** How long a finished transcript waits for screenshots that are still being read. */
 const SCREENSHOT_WAIT_MS = 300;
 
 /** A screenshot as the cleanup model gets it. */
@@ -35,7 +29,13 @@ export function readScreenshotIds(raw: unknown): string[] {
   return raw.split(",").filter(isUploadedImageId).slice(-MAX_DICTATION_SCREENSHOTS);
 }
 
-/** Reads and shrinks a session's uploaded images, in order, leaving out those that cannot be read. */
+/**
+ * Reads a session's uploaded images, in order, leaving out those that cannot be read.
+ *
+ * They are sent as stored, at most 1920 px and about 2,000-3,000 input tokens each. Shrinking them to
+ * 1024 px cost half the tokens, but left a phone screenshot 471 px wide: the names in it blurred and the
+ * cleanup kept the misheard ones.
+ */
 export async function loadDictationScreenshots(
   imageStore: Pick<ImageStore, "getOriginalPath"> | undefined,
   sessionId: string | null | undefined,
@@ -47,7 +47,7 @@ export async function loadDictationScreenshots(
       try {
         const path = await imageStore.getOriginalPath(sessionId, imageId);
         if (!path) throw new Error("no longer stored");
-        const webp = await createImageThumbnailBuffer(await readFile(path), SCREENSHOT_ENCODING);
+        const webp = await readAsWebp(path);
         return [
           {
             imageId,
@@ -61,6 +61,13 @@ export async function loadDictationScreenshots(
     }),
   );
   return loaded.flat();
+}
+
+/** The image as uploads are normally stored; one kept in its own format (such as a small PNG or an SVG) is converted. */
+async function readAsWebp(path: string): Promise<Buffer> {
+  const data = await readFile(path);
+  if (path.endsWith(".takode-agent.webp")) return data;
+  return createImageThumbnailBuffer(data, { maxDim: STORE_MAX_DIM, quality: 90 });
 }
 
 /** The screenshots being loaded, or none when they take longer than a dictation should wait for them. */
