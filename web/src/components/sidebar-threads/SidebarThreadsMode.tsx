@@ -287,9 +287,10 @@ function attentionByRow(
 /** What waits in one thread, as its row counts it. */
 export function threadAttention(items: readonly NextAttentionItem[]): ThreadAttention {
   const entry: ThreadAttention = { permission: 0, unread: 0, permissionAt: 0, unreadAt: 0, waiting: items.length > 0 };
+  const asksNow = items.some((item) => !isQuietAttentionItem(item));
   for (const item of items) {
-    // It asks for nothing now: no ring or number.
-    if (isQuietAttentionItem(item)) continue;
+    // It asks for nothing now: no ring or number. A question alone in Other for a later day keeps its bell.
+    if (isQuietAttentionItem(item) && (asksNow || !item.inOther)) continue;
     if (item.kind === "needs-input") {
       const { notification } = item.entry;
       if (item.timestamp >= entry.permissionAt)

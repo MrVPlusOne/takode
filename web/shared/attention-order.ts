@@ -368,6 +368,16 @@ export function orderAttentionPlaces(places: readonly AttentionPlaceFacts[], now
     .sort((a, b) => comparePlaceTuples(a.place, b.place) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
 
+/**
+ * Whether the place is in Other now: a question put off, dated for later, or waiting on work still running.
+ * It then stands for nothing else in its thread, since nothing unread is ever in Other: a result there has
+ * a place of its own (Dec 24: a question dated for Saturday took its thread's new results along, and one
+ * went unseen for three hours).
+ */
+export function isInOther(facts: AttentionPlaceFacts, now: number): boolean {
+  return ORDER_SECTION_OF[placeIn(facts, now).lane] === "else";
+}
+
 /** Whether `label` still judges the place: it was given after the newest result it must cover. */
 export function currentAttentionLabel(facts: AttentionPlaceFacts): AttentionLabel | undefined {
   const { label, needsLabelThrough } = facts;

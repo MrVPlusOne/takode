@@ -1,5 +1,6 @@
 import {
   attentionPlaceFacts,
+  isInOther,
   isLookedAt,
   orderAttentionPlaces,
   type AttentionLane,
@@ -73,6 +74,24 @@ export function attentionLeaders(
     has: (sessionId) => leaders.has(sessionId),
     triage: (sessionId, ref) => resolveLeaderThreadTabsProjection(state, sessionId).value?.triage?.[ref],
   };
+}
+
+/** Whether the assistant order has a question or a watched result in Other, for `buildNextAttentionQueue`. */
+export function waitsInOther(item: NextAttentionItem, leaders: AttentionLeaders, now: number): boolean {
+  const ref = leaders.has(item.sessionId) ? triageRef(item) : undefined;
+  const triage = ref ? leaders.triage(item.sessionId, ref) : undefined;
+  const at = itemTime(item);
+  return isInOther(
+    attentionPlaceFacts({
+      key: item.key,
+      kind: placeKind(item),
+      since: at,
+      arrivedAt: at,
+      ...(triage ? { triage } : {}),
+      noAssistant: !ref,
+    }),
+    now,
+  );
 }
 
 /** Today's queue in the assistant order. */

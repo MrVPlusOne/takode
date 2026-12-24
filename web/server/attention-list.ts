@@ -8,6 +8,7 @@
  */
 import {
   attentionPlaceFacts,
+  isInOther,
   orderAttentionPlaces,
   type AttentionListEntry,
   type AttentionPlaceKind,
@@ -87,7 +88,7 @@ function sessionPlaces(source: AttentionListSession, now: number): Place[] {
   const threadPlaces = new Map<string, Place>();
   /** Threads a question waits in, whose row and answer cover the rest there. */
   const questionThreads = new Set<string>();
-  /** Those, and the threads whose question is in Later. */
+  /** Those, and the threads whose question is in Other. */
   const questionsIn = new Set<string>();
   const notNow = (item?: AttentionTriage) => (item?.notNowCount ? { notNowCount: item.notNowCount } : {});
 
@@ -95,8 +96,10 @@ function sessionPlaces(source: AttentionListSession, now: number): Place[] {
     for (const notification of visible) {
       if (notification.category !== "needs-input" || notification.muted) continue;
       const thread = isLeader ? notificationThread(notification) : null;
-      // Put off, it no longer stands for what else its thread holds.
-      if (thread && !notification.later) questionThreads.add(thread);
+      // In Other (put off, dated, waiting on work), it doesn't stand for a result its thread holds.
+      if (thread && !notification.later && !questionInOther(notification, triage[notification.id], now)) {
+        questionThreads.add(thread);
+      }
       if (thread) questionsIn.add(thread);
       places.push({
         key: `question:${source.sessionId}:${notification.id}`,
@@ -187,6 +190,14 @@ function sessionPlaces(source: AttentionListSession, now: number): Place[] {
     threadPlaces.get(thread)!.entry.yourTurn = mark.note;
   }
   return places;
+}
+
+function questionInOther(question: SessionNotification, triage: AttentionTriage | undefined, now: number): boolean {
+  const { id: key, timestamp: at } = question;
+  return isInOther(
+    attentionPlaceFacts({ key, kind: "question", since: at, arrivedAt: at, ...(triage ? { triage } : {}) }),
+    now,
+  );
 }
 
 /** The thread a leader's notification belongs to in the attention list. */

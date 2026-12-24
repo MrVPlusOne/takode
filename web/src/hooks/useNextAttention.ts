@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { ThreadMonitoringEntry } from "../../shared/thread-monitoring.js";
 import { fetchThreadMonitoring } from "../api/thread-monitoring.js";
 import { useNotifyMeSummary } from "../components/NotifyMe.js";
 import { useGlobalNeedsInputEntries } from "./useGlobalNeedsInputEntries.js";
 import { useStore } from "../store.js";
-import { buildNextAttentionQueue, collectUnreadAttention } from "../utils/next-attention.js";
+import { buildNextAttentionQueue, collectUnreadAttention, type NextAttentionItem } from "../utils/next-attention.js";
 import { useAttentionNavigator, type AttentionNavigator } from "./useAttentionNavigator.js";
 import { useYourTurns } from "../utils/your-turn.js";
 import {
@@ -46,11 +46,12 @@ export function useNextAttention(): AttentionNavigator & AttentionAcrossSessions
   );
   const unread = useMemo(() => collectUnreadAttention(unreadSource), [unreadSource]);
   const { shown: yourTurn } = useYourTurns();
-  const byType = useMemo(
-    () => buildNextAttentionQueue({ needsInput, notifyMe, unread, yourTurn }),
+  const build = useCallback(
+    (inOther?: (item: NextAttentionItem) => boolean) =>
+      buildNextAttentionQueue({ needsInput, notifyMe, unread, yourTurn, ...(inOther ? { inOther } : {}) }),
     [needsInput, notifyMe, unread, yourTurn],
   );
-  const ordered = useOrderedAttention(byType);
+  const ordered = useOrderedAttention(build);
   const owners = useStoreThreadOwners();
   const rows = useMemo(() => attentionRows(ordered, owners), [ordered, owners]);
   const walked = useMemo(() => walkedItems(rows), [rows]);

@@ -53,6 +53,8 @@ interface NextAttentionBase {
    * "Your turn" line instead of the thread showing and counting twice (Dec 11 deep brainstorm).
    */
   yourTurn?: YourTurnItem;
+  /** The assistant order has it in Other: it keeps its row but asks for nothing now. */
+  inOther?: true;
 }
 
 export interface UnreadAttentionCandidate {
@@ -131,6 +133,8 @@ export function buildNextAttentionQueue(input: {
   unread: readonly UnreadAttentionCandidate[];
   /** Threads whose next step is the user's (`useYourTurns().shown`). */
   yourTurn?: readonly YourTurnItem[];
+  /** Whether the assistant order has a question or watched result in Other (`waitsInOther`); none without it. */
+  inOther?: (item: NextAttentionItem) => boolean;
 }): NextAttentionItem[] {
   const items: NextAttentionItem[] = [];
   for (const entry of input.needsInput) {
@@ -156,7 +160,9 @@ export function buildNextAttentionQueue(input: {
       timestamp: entry.pending.timestamp,
     });
   }
-  // A question put in Later stands only for what was put off with it, not for an unread result.
+  for (const item of items) if (input.inOther?.(item)) item.inOther = true;
+  // What is in Other (a question put in Later or dated for Saturday) stands only for what was put off
+  // with it, not for an unread result: nothing unread is there.
   const keyOf = (item: NextAttentionItem) => coverageKey(item.sessionId, item.threadKey);
   const covered = new Set(items.filter((item) => !isQuietAttentionItem(item)).map(keyOf));
   const putOff = new Set(items.filter(isQuietAttentionItem).map(keyOf));
@@ -379,10 +385,11 @@ function comparePlaces(
 }
 
 /**
- * Whether an item keeps its row but asks for nothing now: a question or an unread result put in Later. It
- * is in no count, and Next doesn't stop at it.
+ * Whether an item keeps its row but asks for nothing now: a question or an unread result put in Later, or
+ * one the assistant order has in Other. It is in no count, and Next doesn't stop at it.
  */
 export function isQuietAttentionItem(item: NextAttentionItem): boolean {
+  if (item.inOther) return true;
   if (item.kind === "needs-input") return item.entry.notification.later === true;
   return item.kind === "unread" && item.notification?.later === true;
 }
