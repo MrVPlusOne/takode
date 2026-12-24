@@ -33,6 +33,19 @@ describe("messageStepOfTool", () => {
     expect(run("takode notify resolve 3")).toBe("command");
   });
 
+  it("names what a worker spends its turns on", () => {
+    expect(run("bun --no-install run test src/a.test.ts")).toBe("tests");
+    expect(run("cd web && bunx vitest run src")).toBe("tests");
+    expect(run("python3 -m unittest -q")).toBe("tests");
+    expect(run("takode land test web/src/a.test.ts")).toBe("tests");
+    expect(run("takode land submit q-7")).toBe("hand-in");
+    expect(run("agent-browser open http://127.0.0.1:5181")).toBe("browser");
+    expect(run("git add -A && git -c core.editor=true commit -m 'fix: x'")).toBe("commit");
+    // Names that only look like tests or a commit.
+    expect(run("cat src/a.test.ts")).toBe("files");
+    expect(run("git log --grep commit")).toBe("files");
+  });
+
   it("names other tools", () => {
     expect(messageStepOfTool("Read", { file_path: "/home/me/.companion/images/s/1.webp" })).toBe("picture");
     expect(messageStepOfTool("Read", { file_path: "/repo/a.ts" })).toBe("files");

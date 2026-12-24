@@ -1,12 +1,14 @@
 /**
- * What a leader is doing about the user's messages it has not said anything about yet, shown under
- * each (`MessageProgressPill`). Finding things out, filing quests and starting workers can take a
- * minute, and the leader's own words come only after it. It is read off the running turn: which
- * messages the turn took in, and what the leader ran since. A message's line ends when the leader
- * writes in its thread, or with the turn.
+ * What a session's running turn is doing, shown under the newest message in view (`TurnLine`), for
+ * leaders, workers and plain sessions on any backend. It is read off the turn: which messages it took
+ * in, and what the agent ran since. A message the agent has said nothing about yet has its own step: a
+ * leader works on several threads in one turn, so a message sent meanwhile is up next, and what the
+ * leader does for a message can happen in another thread. That ends when the agent writes in the
+ * message's thread.
  */
 import type { ActiveTurnRoute, BrowserIncomingMessage } from "../session-types.js";
-import type { MessageProgress, MessageStep } from "../../shared/message-progress.js";
+import type { MessageProgress, MessageStep, TurnProgress } from "../../shared/message-progress.js";
+import { isSessionSentSourceId } from "../../shared/injected-event-message.js";
 import { messageThreadKeys } from "../../shared/message-threads.js";
 import { leaderResponseOwnerThreadKey } from "../../shared/leader-thread-response-routing.js";
 import { isRootAgentHistoryMessage } from "../root-agent-feed-message.js";
@@ -15,7 +17,7 @@ import { messageStepOfTool } from "./message-step.js";
 /** A turn started by the user's message starts with it; notices delivered along with it come just before. */
 const STARTS_TURN_WITHIN_MS = 1500;
 
-export interface MessageProgressSession {
+export interface TurnProgressSession {
   isGenerating: boolean;
   generationStartedAt: number | null;
   messageCountAtTurnStart: number;
@@ -25,7 +27,8 @@ export interface MessageProgressSession {
   activeTurnRoute?: ActiveTurnRoute | null;
   state: {
     is_compacting?: boolean;
-    leader_message_progress?: MessageProgress[] | null;
+    isOrchestrator?: boolean;
+    turn_progress?: TurnProgress | null;
   };
   /** The turn (by its start) in which the model has begun its answer. */
   modelAnsweringTurn?: number | null;
@@ -40,22 +43,21 @@ interface Waiting {
   step: MessageStep;
 }
 
-/** Works out the session's progress lines after `message` and publishes them when they changed. */
-export function updateMessageProgress(
-  session: MessageProgressSession,
+/** Works out what the session is doing after `message` and publishes it when it changed. */
+export function updateTurnProgress(
+  session: TurnProgressSession,
   message: BrowserIncomingMessage | null,
   connected: boolean,
-  publish: (progress: MessageProgress[] | null) => void,
+  publish: (progress: TurnProgress | null) => void,
 ): void {
   if (message && !canChangeProgress(session, message)) return;
-  const progress = messageProgress(session, connected);
-  const next = progress.length > 0 ? progress : null;
-  if (JSON.stringify(next) === JSON.stringify(session.state.leader_message_progress ?? null)) return;
-  session.state.leader_message_progress = next;
-  publish(next);
+  const progress = turnProgress(session, connected);
+  if (JSON.stringify(progress) === JSON.stringify(session.state.turn_progress ?? null)) return;
+  session.state.turn_progress = progress;
+  publish(progress);
 }
 
-function canChangeProgress(session: MessageProgressSession, message: BrowserIncomingMessage): boolean {
+function canChangeProgress(session: TurnProgressSession, message: BrowserIncomingMessage): boolean {
   if (message.type === "stream_event") {
     if (!session.isGenerating || session.modelAnsweringTurn === session.generationStartedAt) return false;
     if (message.parent_tool_use_id) return false;
@@ -70,24 +72,29 @@ function canChangeProgress(session: MessageProgressSession, message: BrowserInco
   );
 }
 
-export function messageProgress(session: MessageProgressSession, connected = true): MessageProgress[] {
-  if (!session.isGenerating) return [];
+export function turnProgress(session: TurnProgressSession, connected = true): TurnProgress | null {
+  if (!session.isGenerating) return null;
+  const isLeader = !!session.state.isOrchestrator;
   const taken = new Set(
-    [...session.userMessageIdsThisTurn, ...session.queuedTurnUserMessageIds.flat()].filter((index) => {
-      const message = session.messageHistory[index];
-      return message?.type === "user_message" && !!message.leaderUserMessageId;
-    }),
+    [...session.userMessageIdsThisTurn, ...session.queuedTurnUserMessageIds.flat()].filter((index) =>
+      isAsk(session.messageHistory[index], isLeader),
+    ),
   );
-  if (taken.size === 0) return [];
 
   const waiting = new Map<string, Waiting>();
-  let route: string | null = null;
-  for (let index = Math.min(...taken); index < session.messageHistory.length; index++) {
+  // Only a leader's messages are routed; any other session is one thread.
+  let route: string | null = isLeader ? null : "main";
+  let now = firstStep(session, connected);
+  for (
+    let index = Math.min(session.messageCountAtTurnStart, ...taken);
+    index < session.messageHistory.length;
+    index++
+  ) {
     const message = session.messageHistory[index];
     if (!message || !isRootAgentHistoryMessage(message)) continue;
     if (message.type === "user_message") {
       if (!taken.has(index) || !message.id) continue;
-      const threadKey = leaderResponseOwnerThreadKey(message) ?? "main";
+      const threadKey = (isLeader && leaderResponseOwnerThreadKey(message)) || "main";
       const startedTurn = message.timestamp <= (session.generationStartedAt ?? 0) + STARTS_TURN_WITHIN_MS;
       // One line per thread, under its newest message.
       waiting.set(threadKey, {
@@ -101,27 +108,55 @@ export function messageProgress(session: MessageProgressSession, connected = tru
     // A message sent during an earlier turn is not what that turn was about.
     if (index < session.messageCountAtTurnStart) continue;
     if (message.type !== "assistant" || message.parent_tool_use_id) continue;
-    const threads: readonly string[] = messageThreadKeys(message) ?? (route ? [route] : []);
+    const threads: readonly string[] = (isLeader && messageThreadKeys(message)) || (route ? [route] : []);
     route = threads[0] ?? route;
     if (message.message.content.some((block) => block.type === "text" && block.text.trim())) {
       for (const [thread, item] of waiting) if (isIn(item, threads)) waiting.delete(thread);
+      now = "thinking";
     }
     for (const block of message.message.content) {
-      if (block.type === "tool_use") noteTool(waiting, threads, messageStepOfTool(block.name, block.input));
+      if (block.type !== "tool_use") continue;
+      const step = stepOf(block);
+      now = step ?? now;
+      noteTool(waiting, threads, step);
     }
   }
 
   const items = [...waiting.values()];
-  if (session.state.is_compacting) return items.map(({ messageId }) => ({ messageId, step: "condensing" }));
-  const behind = session.activeTurnRoute ?? null;
-  return items.map(({ messageId, threads, step }) => ({
-    messageId,
-    step,
-    ...(step === "queued" && behind && !threads.has(behind.threadKey) ? { behind } : {}),
-  }));
+  if (session.state.is_compacting) {
+    return { step: "condensing", messages: items.map(({ messageId }) => ({ messageId, step: "condensing" })) };
+  }
+  const behind = isLeader ? session.activeTurnRoute : null;
+  const messages = items.map(
+    ({ messageId, threads, step }): MessageProgress => ({
+      messageId,
+      step,
+      ...(step === "queued" && behind && !threads.has(behind.threadKey) ? { behind } : {}),
+    }),
+  );
+  return { step: now, messages };
 }
 
-function firstStep(session: MessageProgressSession, connected: boolean): MessageStep {
+/** A message someone wrote to the session, which shows as a bubble: the user's, or in a worker its leader's. */
+function isAsk(message: BrowserIncomingMessage | undefined, isLeader: boolean): boolean {
+  if (message?.type !== "user_message") return false;
+  if (isLeader) return !!message.leaderUserMessageId;
+  return !message.agentSource || isSessionSentSourceId(message.agentSource.sessionId);
+}
+
+/** The turn is read again after each message, and a worker's turn can run thousands of commands. */
+const stepMemo = new WeakMap<object, MessageStep | null>();
+
+function stepOf(block: { name: string; input: Record<string, unknown> }): MessageStep | null {
+  let step = stepMemo.get(block);
+  if (step === undefined) {
+    step = messageStepOfTool(block.name, block.input);
+    stepMemo.set(block, step);
+  }
+  return step;
+}
+
+function firstStep(session: TurnProgressSession, connected: boolean): MessageStep {
   if (!connected) return "starting";
   return session.modelAnsweringTurn === session.generationStartedAt ? "thinking" : "reading";
 }

@@ -1579,12 +1579,12 @@ export function getBrowserRoutingDeps(host: any) {
         userMessageHistoryIndex,
         activeTurnRoute,
       );
-      host.refreshMessageProgress(targetSession as Session);
+      host.refreshTurnProgress(targetSession as Session);
       return turnTarget;
     },
     trackUserMessageForTurn: (targetSession: unknown, historyIndex: number, turnTarget: UserDispatchTurnTarget) => {
       trackUserMessageForTurnLifecycle(targetSession as Session, historyIndex, turnTarget);
-      host.refreshMessageProgress(targetSession as Session);
+      host.refreshTurnProgress(targetSession as Session);
     },
     setGenerating: (targetSession: unknown, generating: boolean, reason: string) =>
       setGeneratingLifecycle(generationDeps, targetSession as Session, generating, reason),

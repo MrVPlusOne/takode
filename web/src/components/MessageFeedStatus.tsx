@@ -1,11 +1,10 @@
 import { usePendingAction } from "../hooks/usePendingAction.js";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createHoverPreviewPortal, HoverPreview } from "./HoverPreview.js";
 import { api } from "../api.js";
 import { useStore } from "../store.js";
-import type { ActiveTurnRoute, SdkSessionInfo, SessionState } from "../types.js";
 import { ActivityDot } from "./LoadingIndicators.js";
-import { messageProgressInViewKey } from "./MessageProgressPill.js";
+import { TurnLineContents, TurnLineMessageContext, turnInTrouble, turnLineInViewKey, useTurnLine } from "./TurnLine.js";
 import { useInView } from "../utils/in-view.js";
 import { NotificationChip } from "./NotificationChip.js";
 import { useSecondaryFeed } from "./secondary-feed.js";
@@ -13,20 +12,14 @@ import { RecentlyViewedChip } from "./RecentlyViewed.js";
 import { useComposerOverlayLift } from "./ComposerFeedLayout.js";
 import { formatElapsed, formatTokens } from "./message-feed-utils.js";
 import { getFeedViewportScale } from "./message-feed-viewport-anchor.js";
-import { normalizeThreadKey, threadViewShows } from "../utils/thread-projection.js";
-import { useThreadKeyNamer } from "../utils/leader-threads.js";
+import { normalizeThreadKey } from "../utils/thread-projection.js";
 import { getRecoverableSessionConnectionPresentation } from "../utils/recoverable-session-connection.js";
 
 const FLOATING_FEED_CHIP_CLASS =
   "relative inline-flex max-w-[min(18rem,calc(100vw-2.75rem))] items-center gap-1.5 overflow-hidden rounded-[18px] border border-cc-border bg-cc-card/95 px-2.5 py-1 text-[11px] text-cc-muted font-mono-code shadow-[0_10px_30px_rgba(0,0,0,0.22)] backdrop-blur-md";
 
-export function useIsLeaderSession(sessionId: string): boolean {
-  return useStore(
-    (s) =>
-      s.sessions?.get(sessionId)?.isOrchestrator === true ||
-      s.sdkSessions?.find((session) => session.sessionId === sessionId)?.isOrchestrator === true,
-  );
-}
+/** On a phone the chips at the right (Recently viewed, Next) take the rest of the row. */
+const CLEAR_OF_RIGHT_CHIPS = "max-sm:max-w-[11.5rem]";
 
 export function ElapsedTimer({
   sessionId,
@@ -57,18 +50,10 @@ export function ElapsedTimer({
   const networkWait = useStore((s) => s.sessions?.get(sessionId)?.claude_network_wait ?? null);
   const apiRetry = useStore((s) => s.sessions?.get(sessionId)?.claude_api_retry ?? null);
   const backendType = useStore((s) => s.sessions?.get(sessionId)?.backend_type);
-  const activeTurnRoute = useStore((s) => s.activeTurnRoutes?.get(sessionId));
-  const threadKeyName = useThreadKeyNamer();
-  const bridgeClaimedQuestId = useStore((s) => s.sessions?.get(sessionId)?.claimedQuestId ?? null);
-  const sdkReviewerOf = useStore(
-    (s) => s.sdkSessions?.find((session) => session.sessionId === sessionId)?.reviewerOf ?? null,
-  );
-  const sdkClaimedQuestId = useStore(
-    (s) => s.sdkSessions?.find((session) => session.sessionId === sessionId)?.claimedQuestId ?? null,
-  );
-  const reviewedQuestId = useStore((s) => findReviewedQuestId(sessionId, s.sdkSessions ?? [], s.sessions ?? new Map()));
   const isStuck = useStore((s) => s.sessionStuck.get(sessionId) ?? false);
-  const isLeaderSession = useIsLeaderSession(sessionId);
+  const inTrouble = useStore((s) => turnInTrouble(s, sessionId));
+  const lineMessage = useContext(TurnLineMessageContext);
+  const line = useTurnLine(sessionId, currentThreadKey, lineMessage);
   const [elapsed, setElapsed] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
   const measuredFloatingRowRef = useRef<{ sessionId: string; height: number } | null>(null);
@@ -89,9 +74,8 @@ export function ElapsedTimer({
     return () => clearInterval(interval);
   }, [streamingStartedAt, sessionStatus, streamingPausedDuration, streamingPauseStartedAt]);
 
-  // "Active here" repeats the line under the message the leader is working on.
-  const saidUnderMessage = useInView(messageProgressInViewKey(sessionId, currentThreadKey));
-  const inTrouble = isStuck || !!streamingPauseStartedAt || !!streamRetry || !!networkWait || !!apiRetry;
+  // The line under the newest message says what the session is doing; this is for while that is out of view.
+  const saidUnderMessage = useInView(turnLineInViewKey(sessionId, currentThreadKey));
   const showTimer = sessionStatus === "running" && (inTrouble || (elapsed > 0 && !saidUnderMessage));
 
   useLayoutEffect(() => {
@@ -132,10 +116,6 @@ export function ElapsedTimer({
   }
 
   const handleRelaunch = () => void relaunch.run(() => api.relaunchSession(sessionId));
-  const activeTurnNavigationTarget = leaderActiveTurnNavigationTarget(activeTurnRoute, currentThreadKey, {
-    isLeaderSession,
-  });
-
   const label = isStuck
     ? "Session may be stuck"
     : streamingPauseStartedAt
@@ -146,15 +126,7 @@ export function ElapsedTimer({
           ? `Retrying model request (${retryAttemptText(apiRetry)})`
           : streamRetry
             ? "Retrying response..."
-            : formatActiveTurnLabel(activeTurnRoute, currentThreadKey, {
-                isLeaderSession,
-                isReviewerSession: sdkReviewerOf !== null,
-                claimedQuestId: bridgeClaimedQuestId ?? sdkClaimedQuestId,
-                reviewedQuestId,
-                threadName: activeTurnRoute?.threadKey
-                  ? threadKeyName(sessionId, activeTurnRoute.threadKey)
-                  : undefined,
-              });
+            : "Purring...";
   const retryDetail = networkWait
     ? networkWait.autoResumePaused
       ? "The model API still can't be reached after several automatic retries, so Takode stopped retrying on its own. " +
@@ -170,19 +142,32 @@ export function ElapsedTimer({
         : undefined;
   const dotHeld = isStuck || !!streamingPauseStartedAt || !!networkWait || !!apiRetry;
   const dotColor = dotHeld ? "text-cc-attention" : "text-cc-primary";
-  const canNavigateActiveTurn =
-    variant === "floating" && !!onSelectThread && !!activeTurnNavigationTarget && !isStuck && !streamingPauseStartedAt;
+  const activeTurnNavigationTarget =
+    variant === "floating" && onSelectThread && !inTrouble && line?.place === "elsewhere"
+      ? normalizeThreadKey(line.target.threadKey)
+      : null;
   const floatingChipContents = (
     <>
       <span className="pointer-events-none absolute inset-0 bg-cc-hover/20" />
       <span className="relative flex min-w-0 items-center gap-1.5">
-        <ActivityDot className={dotColor} active={!dotHeld} />
-        <span className="truncate text-cc-fg/90" title={retryDetail}>
-          {label}
-        </span>
-        {/* The title truncates first: a wrapped timer doubled the chip and the room kept for it. */}
-        <span className="shrink-0 whitespace-nowrap text-cc-muted/75">{formatElapsed(elapsed)}</span>
-        {(streamingOutputTokens ?? 0) > 0 && (
+        {inTrouble || !line ? (
+          <>
+            <ActivityDot className={dotColor} active={!dotHeld} />
+            <span className="truncate text-cc-fg/90" title={retryDetail}>
+              {label}
+            </span>
+            {/* The title truncates first: a wrapped timer doubled the chip and the room kept for it. */}
+            <span className="shrink-0 whitespace-nowrap text-cc-muted/75">{formatElapsed(elapsed)}</span>
+          </>
+        ) : (
+          <TurnLineContents
+            line={line}
+            sessionId={sessionId}
+            aboutUsersMessage={!!lineMessage && !lineMessage.agentSource}
+            inCorner
+          />
+        )}
+        {(streamingOutputTokens ?? 0) > 0 && !activeTurnNavigationTarget && (
           <span className="hidden truncate text-cc-muted/70 sm:inline">
             ↓ {formatTokens(streamingOutputTokens ?? 0)}
           </span>
@@ -202,7 +187,7 @@ export function ElapsedTimer({
   );
 
   if (variant === "floating") {
-    if (canNavigateActiveTurn && onSelectThread && activeTurnNavigationTarget) {
+    if (onSelectThread && activeTurnNavigationTarget) {
       const targetThreadKey = activeTurnNavigationTarget;
       return (
         <div ref={rootRef} className="pointer-events-auto relative" data-feed-activity-row="true">
@@ -210,7 +195,7 @@ export function ElapsedTimer({
             data-testid="feed-active-thread-jump"
             type="button"
             onClick={() => onSelectThread(targetThreadKey)}
-            className={`${FLOATING_FEED_CHIP_CLASS} cursor-pointer text-left transition-colors hover:border-white/14 hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cc-primary/70`}
+            className={`${FLOATING_FEED_CHIP_CLASS} ${CLEAR_OF_RIGHT_CHIPS} cursor-pointer text-left transition-colors hover:border-white/14 hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cc-primary/70`}
             data-active-turn-target={targetThreadKey}
             aria-label={`Jump to active thread ${targetThreadKey}`}
             title={`Jump to active thread ${targetThreadKey}`}
@@ -223,7 +208,10 @@ export function ElapsedTimer({
 
     return (
       <div ref={rootRef} className="pointer-events-auto" data-feed-activity-row="true">
-        <div className={`${FLOATING_FEED_CHIP_CLASS} cursor-default`} data-active-turn-target="">
+        <div
+          className={`${FLOATING_FEED_CHIP_CLASS} ${inTrouble ? "" : CLEAR_OF_RIGHT_CHIPS} cursor-default`}
+          data-active-turn-target=""
+        >
           {floatingChipContents}
         </div>
       </div>
@@ -374,7 +362,7 @@ export function CodexTurnRecoveryChip({
       <button
         ref={buttonRef}
         type="button"
-        className={`${FLOATING_FEED_CHIP_CLASS} cursor-pointer text-left transition-colors hover:border-white/14 hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cc-primary/70`}
+        className={`${FLOATING_FEED_CHIP_CLASS} ${CLEAR_OF_RIGHT_CHIPS} cursor-pointer text-left transition-colors hover:border-white/14 hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cc-primary/70`}
         aria-expanded={detailOpen}
         aria-controls={`codex-turn-recovery-detail-${sessionId}`}
         title={detail}
@@ -486,7 +474,7 @@ export function CodexProviderRetryChip({ sessionId }: { sessionId: string }) {
       <button
         ref={buttonRef}
         type="button"
-        className={`${FLOATING_FEED_CHIP_CLASS} cursor-pointer text-left transition-colors hover:border-white/14 hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cc-primary/70`}
+        className={`${FLOATING_FEED_CHIP_CLASS} ${CLEAR_OF_RIGHT_CHIPS} cursor-pointer text-left transition-colors hover:border-white/14 hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cc-primary/70`}
         aria-expanded={detailOpen}
         aria-controls={`codex-provider-retry-detail-${sessionId}`}
         title={detail}
@@ -561,7 +549,7 @@ export function RecoverableConnectionChip({ sessionId }: { sessionId: string }) 
     >
       <button
         type="button"
-        className={`${FLOATING_FEED_CHIP_CLASS} cursor-pointer text-left transition-colors hover:border-white/14 hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cc-primary/70`}
+        className={`${FLOATING_FEED_CHIP_CLASS} ${CLEAR_OF_RIGHT_CHIPS} cursor-pointer text-left transition-colors hover:border-white/14 hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cc-primary/70`}
         aria-expanded={detailOpen}
         aria-controls={`recoverable-connection-detail-${sessionId}`}
         title={presentation.detail}
@@ -613,7 +601,6 @@ export function FeedStatusPill({
   onSelectThread?: (threadKey: string) => void;
 }) {
   const secondary = useSecondaryFeed();
-  const isLeaderSession = useIsLeaderSession(sessionId);
   const leftStackRef = useRef<HTMLDivElement>(null);
   const rightStackRef = useRef<HTMLDivElement>(null);
   const [activityVisibleHeight, setActivityVisibleHeight] = useState(0);
@@ -689,71 +676,4 @@ export function FeedStatusPill({
       </div>
     </>
   );
-}
-
-function formatActiveTurnLabel(
-  activeTurnRoute: ActiveTurnRoute | null | undefined,
-  currentThreadKey: string,
-  context: {
-    isLeaderSession: boolean;
-    isReviewerSession: boolean;
-    claimedQuestId?: string | null;
-    reviewedQuestId?: string | null;
-    /** The name of the topic conversation or user thread the turn is in, when known. */
-    threadName?: string;
-  },
-): string {
-  if (context.isLeaderSession) {
-    if (!activeTurnRoute) return "Purring...";
-    if (threadViewShows(currentThreadKey, activeTurnRoute.threadKey)) return "Active here";
-    return `Active in ${activeTurnRoute.questId ?? context.threadName ?? activeTurnRoute.threadKey}`;
-  }
-
-  if (context.isReviewerSession) {
-    const activeQuestId = questIdFromRoute(activeTurnRoute);
-    const reviewerQuestId =
-      activeQuestId ?? normalizeQuestId(context.reviewedQuestId) ?? normalizeQuestId(context.claimedQuestId);
-    return reviewerQuestId ? `Reviewing ${reviewerQuestId}` : "Purring...";
-  }
-
-  return "Purring...";
-}
-
-function leaderActiveTurnNavigationTarget(
-  activeTurnRoute: ActiveTurnRoute | null | undefined,
-  currentThreadKey: string,
-  context: { isLeaderSession: boolean },
-): string | null {
-  if (!context.isLeaderSession || !activeTurnRoute?.threadKey) return null;
-  const targetThreadKey = normalizeThreadKey(activeTurnRoute.threadKey);
-  if (!targetThreadKey) return null;
-  if (threadViewShows(currentThreadKey, targetThreadKey)) return null;
-  return targetThreadKey;
-}
-
-function findReviewedQuestId(
-  sessionId: string,
-  sdkSessions: SdkSessionInfo[],
-  sessions: Map<string, SessionState>,
-): string | null {
-  const reviewer = sdkSessions.find((session) => session.sessionId === sessionId);
-  if (reviewer?.reviewerOf === undefined) return null;
-
-  const reviewed = sdkSessions.find((session) => session.sessionNum === reviewer.reviewerOf);
-  if (!reviewed) return null;
-
-  return (
-    normalizeQuestId(reviewed.claimedQuestId) ?? normalizeQuestId(sessions.get(reviewed.sessionId)?.claimedQuestId)
-  );
-}
-
-function questIdFromRoute(activeTurnRoute: ActiveTurnRoute | null | undefined): string | null {
-  if (!activeTurnRoute) return null;
-  return normalizeQuestId(activeTurnRoute.questId) ?? normalizeQuestId(activeTurnRoute.threadKey);
-}
-
-function normalizeQuestId(value: string | null | undefined): string | null {
-  if (!value) return null;
-  const trimmed = value.trim();
-  return /^q-\d+$/.test(trimmed) ? trimmed : null;
 }

@@ -69,7 +69,7 @@ Resting the mouse on any button whose own words don't already say what it does s
 
 ## Chips over the conversation: the bottom is for the user, the top for background work
 
-The same rule as on phones, where it matters most: chips at the feed's bottom are for the user to act on or navigate with (or say what the session is doing right now), and chips that only say what else goes on in the background (timers, background jobs, a quest's phase and batches) sit in one small line at the top right, each an icon with a count that opens the details. The `takode-mobile-ui-design` skill has the full rule, its one exception and why.
+The same rule as on phones, where it matters most: chips at the feed's bottom are for the user to act on or navigate with, what the session is doing right now shows under the newest message to it, and chips that only say what else goes on in the background (timers, background jobs, a quest's phase and batches) sit in one small line at the top right, each an icon with a count that opens the details. The `takode-mobile-ui-design` skill has the full rule, its one exception and why.
 
 ## A link shows whether it still needs the user
 

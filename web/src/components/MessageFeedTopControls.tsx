@@ -7,7 +7,7 @@ import { BackgroundChip, type LiveBackgroundWork } from "./BackgroundChip.js";
  * The chips floating at the feed's top: what agents do without the user (`BackgroundChip`, the Codex sub-agents,
  * a quest's phase and batches), small, in one frame on one line at the right, where they cover least. What the
  * user acts on or navigates with floats at the feed's bottom instead (`FeedStatusPill`), and so does what is
- * wrong with a session and what its running turn is doing (Jiayi, Dec 24). The one exception is the "N unread" pill, which shows here, where what it leads to is.
+ * wrong with a session. What its running turn is doing shows under the newest message (`TurnLine`). The one exception is the "N unread" pill, which shows here, where what it leads to is.
  *
  * The feed's day pill sits centered at the top too, under a quest's chips and else on the row.
  */

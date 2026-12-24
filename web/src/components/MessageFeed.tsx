@@ -104,6 +104,7 @@ import {
 import { resolveThreadResponses } from "./thread-response-presentation.js";
 import { feedScrollStyle, useFeedPinnedTop } from "./feed-pinned-top.js";
 import { MovedMessagesProvider } from "./MovedMessage.js";
+import { TurnLinePlace } from "./TurnLine.js";
 import { AnswerReferencesContext, useAllThreadsAnswerReferences } from "./answer-references.js";
 import { MessageFeedCenteredState } from "./MessageFeedCenteredState.js";
 import { useCodexSafeFeedModel } from "../hooks/use-codex-safe-feed-model.js";
@@ -1831,157 +1832,159 @@ export function MessageFeed({
   }
 
   return (
-    <div data-ui-conversation="" className="flex-1 min-h-0 flex flex-col overflow-hidden">
-      <div
-        ref={overlayViewportRef}
-        data-testid="message-feed-overlay"
-        data-chat-feed-width-source="true"
-        className="relative flex-1 min-h-0 overflow-hidden"
-        style={pinnedTop.style}
-      >
+    <TurnLinePlace messages={hasNewerSections ? EMPTY_MESSAGES : messages} isLeader={isLeaderSession}>
+      <div data-ui-conversation="" className="flex-1 min-h-0 flex flex-col overflow-hidden">
         <div
-          ref={containerRef}
-          onScroll={handleScroll}
-          onWheel={handleWheel}
-          onTouchMove={handleTouchMove}
-          onPointerDown={handlePointerDown}
-          data-testid="message-feed-scroll-container"
-          data-feed-session-id={sessionId}
-          data-feed-thread-key={normalizedThreadKey}
-          data-feed-key={feedKey ?? undefined}
-          data-feed-has-newer={hasNewerSections ? "true" : undefined}
-          // A named container: message times move into the left margin when the feed is wide enough.
-          // A stable gutter: a slide deck sizes itself to this width, which a scrollbar must not change.
-          className="@container/feed message-feed-scroll-surface mobile-scroll-stable-surface h-full overflow-y-auto overflow-x-hidden px-2 sm:px-4 py-4 sm:py-6 [scrollbar-gutter:stable]"
-          // Quest chips float at the top: the feed starts below them, so its first line stays clear.
-          style={feedScrollStyle(topRoom, autoFollowEnabledRef.current, floatingStatusBottomRoom)}
+          ref={overlayViewportRef}
+          data-testid="message-feed-overlay"
+          data-chat-feed-width-source="true"
+          className="relative flex-1 min-h-0 overflow-hidden"
+          style={pinnedTop.style}
         >
-          <FeedNotificationProvider sessionId={sessionId} notifications={feedMessageModel.displayNotifications}>
-            <PawTrailProvider scopeKey={`${sessionId}:${normalizedThreadKey}`} showNewestPaw={!hasNewerSections}>
-              <PawCounterContext.Provider value={pawCounter}>
-                <div
-                  ref={contentRootRef}
-                  className="max-w-3xl mx-auto space-y-3 sm:space-y-5"
-                  data-feed-content-root="true"
-                >
-                  <KeepReadingPlace
-                    sessionId={sessionId}
-                    containerRef={containerRef}
-                    followingRef={autoFollowEnabledRef}
-                    turnStatesRef={turnStatesRef}
-                    hold={pinJumpTarget}
-                  />
-                  {hasOlderSections && (
-                    <SectionBoundaryControl
-                      direction="older"
-                      loading={isLoadingOlderSection}
-                      onLoad={explicitSectionLoad.older}
+          <div
+            ref={containerRef}
+            onScroll={handleScroll}
+            onWheel={handleWheel}
+            onTouchMove={handleTouchMove}
+            onPointerDown={handlePointerDown}
+            data-testid="message-feed-scroll-container"
+            data-feed-session-id={sessionId}
+            data-feed-thread-key={normalizedThreadKey}
+            data-feed-key={feedKey ?? undefined}
+            data-feed-has-newer={hasNewerSections ? "true" : undefined}
+            // A named container: message times move into the left margin when the feed is wide enough.
+            // A stable gutter: a slide deck sizes itself to this width, which a scrollbar must not change.
+            className="@container/feed message-feed-scroll-surface mobile-scroll-stable-surface h-full overflow-y-auto overflow-x-hidden px-2 sm:px-4 py-4 sm:py-6 [scrollbar-gutter:stable]"
+            // Quest chips float at the top: the feed starts below them, so its first line stays clear.
+            style={feedScrollStyle(topRoom, autoFollowEnabledRef.current, floatingStatusBottomRoom)}
+          >
+            <FeedNotificationProvider sessionId={sessionId} notifications={feedMessageModel.displayNotifications}>
+              <PawTrailProvider scopeKey={`${sessionId}:${normalizedThreadKey}`} showNewestPaw={!hasNewerSections}>
+                <PawCounterContext.Provider value={pawCounter}>
+                  <div
+                    ref={contentRootRef}
+                    className="max-w-3xl mx-auto space-y-3 sm:space-y-5"
+                    data-feed-content-root="true"
+                  >
+                    <KeepReadingPlace
+                      sessionId={sessionId}
+                      containerRef={containerRef}
+                      followingRef={autoFollowEnabledRef}
+                      turnStatesRef={turnStatesRef}
+                      hold={pinJumpTarget}
                     />
-                  )}
-                  <MessageTimeLabelContext.Provider value={messageTimeLabels}>
-                    <AnswerReferencesContext.Provider value={allThreadsAnswers}>
-                      <MovedMessagesProvider
-                        messages={messages}
-                        sessionId={sessionId}
-                        currentThreadKey={threadKey}
-                        holdPlace={holdPlaceOf}
-                      >
-                        <TurnEntries
-                          sections={visibleSections}
+                    {hasOlderSections && (
+                      <SectionBoundaryControl
+                        direction="older"
+                        loading={isLoadingOlderSection}
+                        onLoad={explicitSectionLoad.older}
+                      />
+                    )}
+                    <MessageTimeLabelContext.Provider value={messageTimeLabels}>
+                      <AnswerReferencesContext.Provider value={allThreadsAnswers}>
+                        <MovedMessagesProvider
+                          messages={messages}
                           sessionId={sessionId}
                           currentThreadKey={threadKey}
-                          leaderSession={isLeaderSession}
-                          showInlineMessageTiming={!isLeaderSession}
-                          isCodexSession={isCodexSession}
-                          activeCodexTerminalIds={activeCodexTerminalIds}
-                          onOpenCodexTerminal={setSelectedCodexTerminalId}
-                          onSelectThread={onSelectThread}
-                          turnStates={turnStates}
-                          toggleTurn={toggleTurn}
-                          userBoundarySourceSessionId={herdingLeaderSessionId ?? null}
-                          questLinkSurface="chat-feed"
-                          threadResponsePresentation={threadResponsePresentation}
-                          needsInputAnchorMessageIds={needsInputAnchorMessageIds}
-                          visibleThreadStatuses={visibleThreadStatuses}
-                          footerThreadStatuses={footerThreadStatuses}
-                          workerPreviewTarget={workerPreviewTarget}
-                          runningCouncils={runningCouncils}
-                          onThreadStatusLayoutContributionChange={handleThreadStatusLayoutContributionChange}
-                          hasOlderSections={hasOlderSections}
-                          hasNewerSections={hasNewerSections}
-                          newerSectionControl={
-                            hasNewerSections && (
-                              <SectionBoundaryControl
-                                direction="newer"
-                                loading={isLoadingNewerSection}
-                                onLoad={explicitSectionLoad.newer}
-                              />
-                            )
-                          }
-                          pendingUploads={pendingUserUploads}
-                          pendingCodexInputs={isCodexSession ? pendingCodexInputs : EMPTY_PENDING_CODEX_INPUTS}
-                        />
-                      </MovedMessagesProvider>
-                    </AnswerReferencesContext.Provider>
-                  </MessageTimeLabelContext.Provider>
-                  <FeedFooter sessionId={sessionId} visibleToolUseIds={visibleToolUseIds} />
-                  <MessageFeedEndSlack {...feedEndSlackProps} />
-                </div>
-              </PawCounterContext.Provider>
-            </PawTrailProvider>
-          </FeedNotificationProvider>
-        </div>
+                          holdPlace={holdPlaceOf}
+                        >
+                          <TurnEntries
+                            sections={visibleSections}
+                            sessionId={sessionId}
+                            currentThreadKey={threadKey}
+                            leaderSession={isLeaderSession}
+                            showInlineMessageTiming={!isLeaderSession}
+                            isCodexSession={isCodexSession}
+                            activeCodexTerminalIds={activeCodexTerminalIds}
+                            onOpenCodexTerminal={setSelectedCodexTerminalId}
+                            onSelectThread={onSelectThread}
+                            turnStates={turnStates}
+                            toggleTurn={toggleTurn}
+                            userBoundarySourceSessionId={herdingLeaderSessionId ?? null}
+                            questLinkSurface="chat-feed"
+                            threadResponsePresentation={threadResponsePresentation}
+                            needsInputAnchorMessageIds={needsInputAnchorMessageIds}
+                            visibleThreadStatuses={visibleThreadStatuses}
+                            footerThreadStatuses={footerThreadStatuses}
+                            workerPreviewTarget={workerPreviewTarget}
+                            runningCouncils={runningCouncils}
+                            onThreadStatusLayoutContributionChange={handleThreadStatusLayoutContributionChange}
+                            hasOlderSections={hasOlderSections}
+                            hasNewerSections={hasNewerSections}
+                            newerSectionControl={
+                              hasNewerSections && (
+                                <SectionBoundaryControl
+                                  direction="newer"
+                                  loading={isLoadingNewerSection}
+                                  onLoad={explicitSectionLoad.newer}
+                                />
+                              )
+                            }
+                            pendingUploads={pendingUserUploads}
+                            pendingCodexInputs={isCodexSession ? pendingCodexInputs : EMPTY_PENDING_CODEX_INPUTS}
+                          />
+                        </MovedMessagesProvider>
+                      </AnswerReferencesContext.Provider>
+                    </MessageTimeLabelContext.Provider>
+                    <FeedFooter sessionId={sessionId} visibleToolUseIds={visibleToolUseIds} />
+                    <MessageFeedEndSlack {...feedEndSlackProps} />
+                  </div>
+                </PawCounterContext.Provider>
+              </PawTrailProvider>
+            </FeedNotificationProvider>
+          </div>
 
-        <FeedStatusPill
-          sessionId={sessionId}
-          onVisibleHeightChange={setFloatingStatusHeight}
-          onRunwayHeightChange={setFloatingStatusRunwayHeight}
-          currentThreadKey={threadKey}
-          onSelectThread={onSelectThread}
-        />
-
-        {feedTopControls}
-
-        {isCodexSession && selectedCodexTerminal && (
-          <CodexTerminalInspector
+          <FeedStatusPill
             sessionId={sessionId}
-            terminal={selectedCodexTerminal}
-            onClose={() => setSelectedCodexTerminalId(null)}
-            viewportRef={overlayViewportRef}
+            onVisibleHeightChange={setFloatingStatusHeight}
+            onRunwayHeightChange={setFloatingStatusRunwayHeight}
+            currentThreadKey={threadKey}
+            onSelectThread={onSelectThread}
           />
-        )}
 
-        {showLatestPill && latestIndicatorMode !== "external" && (
-          <LatestContentPill latestSectionBelow={hasNewerSections} onClick={handleScrollToBottomClick} />
-        )}
+          {feedTopControls}
 
-        <MessageFeedNavigationControls
-          showScrollButton={showScrollButton}
-          navFabStackClassName={navFabStackClassName}
-          scrollActivity={scrollActivity}
-          isTouch={isTouch}
-          mobileNavBottomOffsetPx={mobileNavBottomOffsetPx}
-          navFabButtonClassName={navFabButtonClassName}
-          sessionId={sessionId}
-          normalizedThreadKey={normalizedThreadKey}
-          isLeaderSession={isLeaderSession}
-          useServerSearch={!herdingLeaderSessionId}
-          containerRef={containerRef}
-          contentRootRef={contentRootRef}
-          userNavigationTargets={userNavigationTargets}
-          visibleWindowSignature={visibleWindowSignature}
-          navigatorStarredOnly={navigatorStarredOnly}
-          onNavigatorStarredOnlyChange={setNavigatorStarredOnly}
-          onScrollToTop={handleScrollToTopClick}
-          onPreviousUserMessage={handleScrollToPreviousUserMessageClick}
-          onNextUserMessage={handleScrollToNextUserMessageClick}
-          onSelectUserNavigationTarget={handleSelectUserNavigationTarget}
-          onScrollToBottom={handleScrollToBottomClick}
-        />
+          {isCodexSession && selectedCodexTerminal && (
+            <CodexTerminalInspector
+              sessionId={sessionId}
+              terminal={selectedCodexTerminal}
+              onClose={() => setSelectedCodexTerminalId(null)}
+              viewportRef={overlayViewportRef}
+            />
+          )}
 
-        {/* Floating context menu for text selection within assistant messages */}
-        <SelectionContextMenu selection={textSelection} sessionId={sessionId} onClose={textSelection.dismiss} />
+          {showLatestPill && latestIndicatorMode !== "external" && (
+            <LatestContentPill latestSectionBelow={hasNewerSections} onClick={handleScrollToBottomClick} />
+          )}
+
+          <MessageFeedNavigationControls
+            showScrollButton={showScrollButton}
+            navFabStackClassName={navFabStackClassName}
+            scrollActivity={scrollActivity}
+            isTouch={isTouch}
+            mobileNavBottomOffsetPx={mobileNavBottomOffsetPx}
+            navFabButtonClassName={navFabButtonClassName}
+            sessionId={sessionId}
+            normalizedThreadKey={normalizedThreadKey}
+            isLeaderSession={isLeaderSession}
+            useServerSearch={!herdingLeaderSessionId}
+            containerRef={containerRef}
+            contentRootRef={contentRootRef}
+            userNavigationTargets={userNavigationTargets}
+            visibleWindowSignature={visibleWindowSignature}
+            navigatorStarredOnly={navigatorStarredOnly}
+            onNavigatorStarredOnlyChange={setNavigatorStarredOnly}
+            onScrollToTop={handleScrollToTopClick}
+            onPreviousUserMessage={handleScrollToPreviousUserMessageClick}
+            onNextUserMessage={handleScrollToNextUserMessageClick}
+            onSelectUserNavigationTarget={handleSelectUserNavigationTarget}
+            onScrollToBottom={handleScrollToBottomClick}
+          />
+
+          {/* Floating context menu for text selection within assistant messages */}
+          <SelectionContextMenu selection={textSelection} sessionId={sessionId} onClose={textSelection.dismiss} />
+        </div>
       </div>
-    </div>
+    </TurnLinePlace>
   );
 }

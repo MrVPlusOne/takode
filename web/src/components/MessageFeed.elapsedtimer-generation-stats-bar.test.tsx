@@ -629,18 +629,6 @@ describe("ElapsedTimer - generation stats bar", () => {
     expect(screen.getByText(/2\.5k/)).toBeTruthy();
   });
 
-  it("labels running turns as active here when the visible thread matches", () => {
-    const sid = "test-active-here";
-    setStoreStatus(sid, "running");
-    setStoreStreamingStartedAt(sid, Date.now() - 5000);
-    setStoreActiveTurnRoute(sid, { threadKey: "q-975", questId: "q-975" });
-    setStoreSdkSessionRole(sid, { isOrchestrator: true });
-
-    render(<ElapsedTimer sessionId={sid} currentThreadKey="q-975" />);
-
-    expect(screen.getByText("Active here")).toBeTruthy();
-  });
-
   it("keeps reasoning text out of the floating activity chip", () => {
     const sid = "test-active-reasoning-preview";
     setStoreStatus(sid, "running");
@@ -656,7 +644,7 @@ describe("ElapsedTimer - generation stats bar", () => {
 
     render(<ElapsedTimer sessionId={sid} variant="floating" currentThreadKey="q-975" />);
 
-    expect(screen.getByText("Active here")).toBeTruthy();
+    expect(screen.getByText("Purring...")).toBeTruthy();
     expect(screen.queryByTestId("active-codex-reasoning-preview")).toBeNull();
     expect(screen.queryByText(/detailed body/i)).toBeNull();
   });
@@ -686,56 +674,6 @@ describe("ElapsedTimer - generation stats bar", () => {
     expect(screen.queryByTestId("active-codex-reasoning-preview")).toBeNull();
   });
 
-  it("keeps projected worker reasoning text out of the leader floating chip", () => {
-    const sid = "test-leader-worker-reasoning-preview";
-    setStoreStatus(sid, "running");
-    setStoreStreamingStartedAt(sid, Date.now() - 9000);
-    setStoreActiveTurnRoute(sid, { threadKey: "q-975", questId: "q-975" });
-    setStoreSdkSessionRole(sid, { isOrchestrator: true });
-    setStoreBoardProjection(sid, [{ questId: "q-975", worker: "worker-1", workerNum: 2463, updatedAt: 1 }], {
-      "q-975": {
-        worker: {
-          sessionId: "worker-1",
-          sessionNum: 2463,
-          status: "running",
-          activeTurnRoute: { threadKey: "q-975", questId: "q-975" },
-          generationStartedAt: Date.now() - 12_000,
-          codexReasoningPreviews: [
-            {
-              text: "Checking the Journey handoff state",
-              updatedAt: Date.now(),
-              threadKey: "q-975",
-              questId: "q-975",
-            },
-          ],
-        },
-        reviewer: null,
-      },
-    });
-
-    render(<ElapsedTimer sessionId={sid} variant="floating" currentThreadKey="q-1802" />);
-
-    expect(screen.getByText("Active in q-975")).toBeTruthy();
-    expect(screen.queryByTestId("active-codex-reasoning-preview")).toBeNull();
-    expect(screen.queryByText("Checking the Journey handoff state")).toBeNull();
-  });
-
-  it("names a user thread the leader is answering in, instead of its topic key", () => {
-    // "Active in topic:55badbba" said nothing about which of the user's threads was being answered.
-    const sid = "test-leader-active-in-user-thread";
-    setStoreStatus(sid, "running");
-    setStoreStreamingStartedAt(sid, Date.now() - 9000);
-    setStoreActiveTurnRoute(sid, { threadKey: "topic:55badbba" });
-    setStoreSdkSessionRole(sid, { isOrchestrator: true });
-    rememberThreads(sid, [
-      { id: "55badbba-1111", key: "topic:55badbba", name: "Prod memory", leaderId: sid, createdAt: 1, activityAt: 1 },
-    ]);
-
-    render(<ElapsedTimer sessionId={sid} variant="floating" currentThreadKey="main" />);
-
-    expect(screen.getByText("Active in Prod memory")).toBeTruthy();
-  });
-
   it("does not project matching worker activity into an idle leader chip", () => {
     const sid = "test-idle-leader-active-worker-matching";
     setStoreStatus(sid, "idle");
@@ -755,7 +693,6 @@ describe("ElapsedTimer - generation stats bar", () => {
 
     render(<ElapsedTimer sessionId={sid} variant="floating" currentThreadKey="q-975" />);
 
-    expect(screen.queryByText("Active here")).toBeNull();
     expect(screen.queryByText("Purring...")).toBeNull();
   });
 
@@ -778,7 +715,6 @@ describe("ElapsedTimer - generation stats bar", () => {
 
     render(<ElapsedTimer sessionId={sid} variant="floating" currentThreadKey="main" />);
 
-    expect(screen.queryByText("Active in q-975")).toBeNull();
     expect(screen.queryByText("Purring...")).toBeNull();
   });
 
@@ -960,191 +896,5 @@ describe("ElapsedTimer - generation stats bar", () => {
     expect(screen.getAllByTestId("codex-reasoning-detail")).toHaveLength(1);
     fireEvent.click(screen.getByText("Inspecting state"));
     expect(screen.getByTestId("codex-reasoning-body").textContent).toBe("Complete summary");
-  });
-
-  it("labels running turns with the active quest when another thread is visible", () => {
-    const sid = "test-active-elsewhere";
-    setStoreStatus(sid, "running");
-    setStoreStreamingStartedAt(sid, Date.now() - 5000);
-    setStoreActiveTurnRoute(sid, { threadKey: "q-975", questId: "q-975" });
-    setStoreSdkSessionRole(sid, { isOrchestrator: true });
-
-    render(<ElapsedTimer sessionId={sid} currentThreadKey="main" />);
-
-    expect(screen.getByText("Active in q-975")).toBeTruthy();
-  });
-
-  // The floating leader chip must navigate from authoritative route metadata,
-  // while same-tab and no-route states remain inert even though the visible copy is nearby.
-  it("jumps from a quest tab to active Main when leader route targets Main", () => {
-    const sid = "test-active-main-jump";
-    const onSelectThread = vi.fn();
-    setStoreStatus(sid, "running");
-    setStoreStreamingStartedAt(sid, Date.now() - 5000);
-    setStoreActiveTurnRoute(sid, { threadKey: "main" });
-    setStoreSdkSessionRole(sid, { isOrchestrator: true });
-
-    render(
-      <ElapsedTimer sessionId={sid} variant="floating" currentThreadKey="q-975" onSelectThread={onSelectThread} />,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Jump to active thread main" }));
-    expect(screen.getByText("Active in main")).toBeTruthy();
-    expect(onSelectThread).toHaveBeenCalledWith("main");
-  });
-
-  it("jumps from All Threads to the active quest route", () => {
-    const sid = "test-active-all-threads-jump";
-    const onSelectThread = vi.fn();
-    setStoreStatus(sid, "running");
-    setStoreStreamingStartedAt(sid, Date.now() - 5000);
-    setStoreActiveTurnRoute(sid, { threadKey: "q-975", questId: "q-975" });
-    setStoreSdkSessionRole(sid, { isOrchestrator: true });
-
-    render(<ElapsedTimer sessionId={sid} variant="floating" currentThreadKey="all" onSelectThread={onSelectThread} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Jump to active thread q-975" }));
-    expect(onSelectThread).toHaveBeenCalledWith("q-975");
-  });
-
-  it("jumps from Main to another visible active quest tab", () => {
-    const sid = "test-active-visible-quest-jump";
-    const onSelectThread = vi.fn();
-    setStoreStatus(sid, "running");
-    setStoreStreamingStartedAt(sid, Date.now() - 5000);
-    setStoreActiveTurnRoute(sid, { threadKey: "q-976", questId: "q-976" });
-    setStoreSdkSessionRole(sid, { isOrchestrator: true });
-
-    render(<ElapsedTimer sessionId={sid} variant="floating" currentThreadKey="main" onSelectThread={onSelectThread} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Jump to active thread q-976" }));
-    expect(onSelectThread).toHaveBeenCalledWith("q-976");
-  });
-
-  it("forwards hidden More Tabs targets through the same route-derived thread selection", () => {
-    const sid = "test-active-hidden-more-jump";
-    const onSelectThread = vi.fn();
-    setStoreStatus(sid, "running");
-    setStoreStreamingStartedAt(sid, Date.now() - 5000);
-    setStoreActiveTurnRoute(sid, { threadKey: "q-hidden", questId: "q-1209" });
-    setStoreSdkSessionRole(sid, { isOrchestrator: true });
-
-    render(<ElapsedTimer sessionId={sid} variant="floating" currentThreadKey="main" onSelectThread={onSelectThread} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Jump to active thread q-hidden" }));
-    expect(screen.getByText("Active in q-1209")).toBeTruthy();
-    expect(onSelectThread).toHaveBeenCalledWith("q-hidden");
-  });
-
-  it("keeps Active here states non-navigational", () => {
-    const sid = "test-active-here-not-clickable";
-    const onSelectThread = vi.fn();
-    setStoreStatus(sid, "running");
-    setStoreStreamingStartedAt(sid, Date.now() - 5000);
-    setStoreActiveTurnRoute(sid, { threadKey: "q-975", questId: "q-975" });
-    setStoreSdkSessionRole(sid, { isOrchestrator: true });
-
-    render(
-      <ElapsedTimer sessionId={sid} variant="floating" currentThreadKey="q-975" onSelectThread={onSelectThread} />,
-    );
-
-    expect(screen.getByText("Active here")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Jump to active thread/i })).toBeNull();
-    expect(onSelectThread).not.toHaveBeenCalled();
-  });
-
-  it("keeps no-target leader states non-navigational", () => {
-    const sid = "test-active-no-target-not-clickable";
-    const onSelectThread = vi.fn();
-    setStoreStatus(sid, "running");
-    setStoreStreamingStartedAt(sid, Date.now() - 5000);
-    setStoreActiveTurnRoute(sid, null);
-    setStoreSdkSessionRole(sid, { isOrchestrator: true });
-
-    render(<ElapsedTimer sessionId={sid} variant="floating" currentThreadKey="main" onSelectThread={onSelectThread} />);
-
-    expect(screen.getByText("Purring...")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Jump to active thread/i })).toBeNull();
-    expect(onSelectThread).not.toHaveBeenCalled();
-  });
-
-  it("uses the neutral label for worker turns even when the active route carries a quest", () => {
-    const sid = "test-worker-active";
-    setStoreStatus(sid, "running");
-    setStoreStreamingStartedAt(sid, Date.now() - 5000);
-    setStoreActiveTurnRoute(sid, { threadKey: "q-975", questId: "q-975" });
-
-    render(<ElapsedTimer sessionId={sid} currentThreadKey="main" />);
-
-    expect(screen.getByText("Purring...")).toBeTruthy();
-    expect(screen.queryByText("Working on q-975")).toBeNull();
-    expect(screen.queryByText("Active in q-975")).toBeNull();
-  });
-
-  it("uses the neutral label for worker turns when a claimed quest is present", () => {
-    const sid = "test-worker-claimed";
-    setStoreStatus(sid, "running");
-    setStoreStreamingStartedAt(sid, Date.now() - 5000);
-    setStoreSessionState(sid, { claimedQuestId: "q-1198" });
-
-    render(<ElapsedTimer sessionId={sid} />);
-
-    expect(screen.getByText("Purring...")).toBeTruthy();
-    expect(screen.queryByText("Working on q-1198")).toBeNull();
-  });
-
-  it("keeps direct worker chats neutral when only stale previous-quest metadata remains", () => {
-    const sid = "test-worker-stale-direct-chat";
-    setStoreStatus(sid, "running");
-    setStoreStreamingStartedAt(sid, Date.now() - 5000);
-    setStoreActiveTurnRoute(sid, { threadKey: "main" });
-    setStoreSessionState(sid, { claimedQuestId: "q-1478" });
-
-    render(<ElapsedTimer sessionId={sid} currentThreadKey="main" />);
-
-    expect(screen.getByText("Purring...")).toBeTruthy();
-    expect(screen.queryByText("Working on q-1478")).toBeNull();
-    expect(screen.queryByText(/Working on q-/)).toBeNull();
-  });
-
-  it("labels reviewer turns as reviewing when the active route carries a quest", () => {
-    const sid = "test-reviewer-active";
-    setStoreStatus(sid, "running");
-    setStoreStreamingStartedAt(sid, Date.now() - 5000);
-    setStoreActiveTurnRoute(sid, { threadKey: "q-1195", questId: "q-1195" });
-    setStoreSdkSessionRole(sid, { reviewerOf: 1523 });
-
-    render(<ElapsedTimer sessionId={sid} currentThreadKey="main" />);
-
-    expect(screen.getByText("Reviewing q-1195")).toBeTruthy();
-    expect(screen.queryByText("Active in q-1195")).toBeNull();
-  });
-
-  it("uses reviewed session quest metadata for reviewer turns when available", () => {
-    const sid = "test-reviewer-parent-quest";
-    setStoreStatus(sid, "running");
-    setStoreStreamingStartedAt(sid, Date.now() - 5000);
-    setStoreSdkSessions([
-      { sessionId: "worker-1195", sessionNum: 1523, claimedQuestId: "q-1195" },
-      { sessionId: sid, reviewerOf: 1523 },
-    ]);
-
-    render(<ElapsedTimer sessionId={sid} />);
-
-    expect(screen.getByText("Reviewing q-1195")).toBeTruthy();
-  });
-
-  it("falls back to purring for reviewers without reliable quest metadata", () => {
-    const sid = "test-reviewer-no-quest";
-    setStoreStatus(sid, "running");
-    setStoreStreamingStartedAt(sid, Date.now() - 5000);
-    setStoreActiveTurnRoute(sid, { threadKey: "main" });
-    setStoreSdkSessionRole(sid, { reviewerOf: 1523 });
-
-    render(<ElapsedTimer sessionId={sid} />);
-
-    expect(screen.getByText("Purring...")).toBeTruthy();
-    expect(screen.queryByText(/Active in/)).toBeNull();
-    expect(screen.queryByText(/Reviewing q-/)).toBeNull();
   });
 });

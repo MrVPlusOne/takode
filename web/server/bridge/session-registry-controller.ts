@@ -197,11 +197,11 @@ function createSessionRuntime(
   state: any,
   options: SessionRuntimeOptions = {},
 ): SessionLike {
-  // Internal stream retries, network waits and message progress belong to the current process, never a restored one.
+  // Internal stream retries, network waits and turn progress belong to the current process, never a restored one.
   state.codex_stream_retry = null;
   state.claude_network_wait = null;
   state.claude_api_retry = null;
-  state.leader_message_progress = null;
+  state.turn_progress = null;
   const processedClientMessageIds = options.processedClientMessageIds ?? [];
   const notifications = options.notifications ?? [];
   const notificationStatusVersion = normalizeStatusNumber(options.notificationStatusVersion, 0);
@@ -885,7 +885,7 @@ export function buildPersistedSessionPayload(session: SessionLike): PersistedSes
     codex_stream_retry: _streamRetry,
     claude_network_wait: _networkWait,
     claude_api_retry: _apiRetry,
-    leader_message_progress: _messageProgress,
+    turn_progress: _turnProgress,
     ...state
   } = session.state;
   return {

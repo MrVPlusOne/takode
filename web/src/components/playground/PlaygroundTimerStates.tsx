@@ -28,7 +28,7 @@ export function PlaygroundTimerStates() {
   return (
     <Section
       title="Waiting Chip + List"
-      description="Floating glassmorphic chip (like Purring indicator) naming what the session waits on, with that wait's icon: the leading server-reported wait (the user's answer, a background job with its run time, a landing run, a queue place), else the first timer (the event or check it waits for, or a countdown), plus a count of the rest. Tapping lists them all, timers with their cancel controls."
+      description="The small chip at a conversation's top right: an icon and how many timers, background jobs, queues, live commands and sub-agents go on without the user. Pressing it lists them all, timers with their cancel controls."
     >
       <div className="max-w-3xl space-y-4">
         <Card label="Waiting chip (floating pill)">

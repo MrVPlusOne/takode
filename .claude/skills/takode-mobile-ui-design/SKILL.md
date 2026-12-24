@@ -25,7 +25,7 @@ The user runs Takode on a large iPhone (about 430 pt wide), mostly as the Home S
 
 **Chips over the conversation: the bottom is for the user, the top for background work.**
 - A chip at the feed's bottom is something the user acts on or navigates with: Next, Recently viewed, New content below, the scroll buttons, and anything wrong with the session (disconnected, stuck, paused, retrying), which may need them.
-- What the session is doing right now also stays at the bottom, where the user sees it without looking for it: they need to know whether a leader is answering this thread or busy in another one.
+- What the session is doing right now is neither: it shows under the newest message to it (`TurnLine.tsx`), in every kind of session, because the user needs to see at a glance whether a leader is answering this thread or busy in another one. Only while that message is out of view does a chip at the bottom left say it. Never both.
 - A chip that only says what else goes on without the user goes to the top: timers, background jobs, live commands, sub-agents, landing runs, a quest's phase and batches.
 - The top covers the conversation's first line, so it stays one line at the right, in one frame, and each chip is an icon with a count that opens a list of the details. Add new background work to that list (`BackgroundChip.tsx`), not as another chip.
 - One exception: "N unread" shows at the top, because what it leads to is above.

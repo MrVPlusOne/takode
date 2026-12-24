@@ -31,6 +31,9 @@ const TAKODE_STEPS: ReadonlyArray<readonly [prefix: string, step: MessageStep]> 
   ["read", "past-messages"],
   ["grep", "past-messages"],
   ["activity", "past-messages"],
+  ["land test", "tests"],
+  ["land submit", "hand-in"],
+  ["board work-to-memory", "hand-in"],
   ["land", "landing"],
   ["slack", "slack"],
 ];
@@ -63,6 +66,10 @@ const TELLING_FIRST: readonly MessageStep[] = [
   "check-workers",
   "check-quest",
   "past-messages",
+  "hand-in",
+  "tests",
+  "browser",
+  "commit",
   "landing",
   "memory",
 ];
@@ -70,6 +77,11 @@ const TELLING_FIRST: readonly MessageStep[] = [
 const CLI_CALL = /(?:^|[\n;&|(]|\bdo|\bthen)\s*(takode|quest|memory|gh)\s+([a-z][a-z-]*)(?:\s+([a-z][a-z-]*))?/g;
 const HEREDOC = /<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2(?=\n|$)/g;
 const READS_FILES = /(?:^|[\n;&|(]\s*)(?:cat|sed|grep|rg|ls|head|tail|find|wc|git)\s/;
+
+const RUNS_TESTS =
+  /(?:^|[\n;&|(\s/])(?:vitest|pytest|unittest|jest|playwright test|(?:bun|npm|pnpm|yarn|cargo|go|make|deno)(?:\s+run|\s+-\S+)*\s+test)\b/;
+const USES_BROWSER = /(?:^|[\n;&|(]\s*)agent-browser\s/;
+const COMMITS = /(?:^|[\n;&|(]\s*)git(?:\s+-\S+(?:\s+[^\s-]\S*)?)*\s+commit\b/;
 
 /** The step a tool call is, or null for one that says nothing about the user's request. */
 export function messageStepOfTool(name: string, input: Record<string, unknown>): MessageStep | null {
@@ -113,6 +125,9 @@ function commandStep(command: string): MessageStep {
     const step = cliStep(program!, verb!, noun);
     if (step) steps.add(step);
   }
+  if (RUNS_TESTS.test(run)) steps.add("tests");
+  if (USES_BROWSER.test(run)) steps.add("browser");
+  if (COMMITS.test(run)) steps.add("commit");
   const telling = TELLING_FIRST.find((step) => steps.has(step));
   if (telling) return telling;
   return READS_FILES.test(run) ? "files" : "command";

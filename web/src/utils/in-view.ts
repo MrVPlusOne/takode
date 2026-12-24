@@ -15,8 +15,17 @@ function add(key: string, delta: number) {
   for (const listener of listeners) listener();
 }
 
-/** Reports whether at least `minPx` of the element's height is on screen; a null `key` reports nothing. */
-export function useReportInView(element: RefObject<HTMLElement | null>, key: string | null, minPx: number): void {
+/**
+ * Reports whether at least `minPx` of the element's height is on screen; a null `key` reports nothing. With
+ * `shownUntilMeasured` a new element counts as shown until the browser has measured it, a frame later, so what
+ * steps back for it doesn't flash each time a conversation opens.
+ */
+export function useReportInView(
+  element: RefObject<HTMLElement | null>,
+  key: string | null,
+  minPx: number,
+  { shownUntilMeasured = false } = {},
+): void {
   useEffect(() => {
     const node = element.current;
     if (!key || !node || typeof IntersectionObserver === "undefined") return;
@@ -30,12 +39,13 @@ export function useReportInView(element: RefObject<HTMLElement | null>, key: str
       (entries) => report((entries.at(-1)?.intersectionRect.height ?? 0) >= minPx),
       { threshold: THRESHOLDS },
     );
+    if (shownUntilMeasured) report(true);
     observer.observe(node);
     return () => {
       observer.disconnect();
       report(false);
     };
-  }, [element, key, minPx]);
+  }, [element, key, minPx, shownUntilMeasured]);
 }
 
 export function isInView(key: string): boolean {

@@ -8,7 +8,7 @@ import type { SessionTimer } from "../types.js";
 import type { SessionWait } from "../../shared/session-waits.js";
 import { WaitKindIcon, waitKindLabel } from "./WaitKindIcon.js";
 import { LiveDurationBadge, type CodexTerminalEntry, type LiveSubagentEntry } from "./MessageFeedLiveActivity.js";
-import { useIsLeaderSession } from "./MessageFeedStatus.js";
+import { useIsLeaderSession } from "./PeerLeaderMessage.js";
 import { useSecondaryFeed } from "./secondary-feed.js";
 import { ToolIcon } from "./ToolBlock.js";
 import { compareTimersForDisplay } from "../../shared/timer-events.js";
@@ -407,8 +407,8 @@ export function BackgroundPopover({
  * What agents do without the user, as one small chip at the feed's top: an icon with how many timers, jobs,
  * commands and sub-agents go on. A press lists them under it. Chips at the feed's bottom are for the user to
  * act on or navigate with; the timer chip there covered the conversation and was pressed 3 times in two weeks
- * (Jiayi, Dec 24). The running turn stays at the bottom, where the user sees at a glance whether the leader
- * works in this thread. Renders nothing when nothing goes on.
+ * (Jiayi, Dec 24). What the running turn is doing shows under the newest message (`TurnLine`). Renders nothing
+ * when nothing goes on.
  */
 export function BackgroundChip({
   sessionId,

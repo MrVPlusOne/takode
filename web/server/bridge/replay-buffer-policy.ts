@@ -64,7 +64,7 @@ const TRANSIENT_SESSION_KEYS = new Set([
   "codex_stream_retry",
   "claude_network_wait",
   "claude_api_retry",
-  "leader_message_progress",
+  "turn_progress",
 ]);
 
 function isTransientUpdate(update: object): boolean {

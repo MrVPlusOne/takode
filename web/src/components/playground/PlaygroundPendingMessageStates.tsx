@@ -1,9 +1,10 @@
 import { useEffect } from "react";
 import { useStore } from "../../store.js";
-import type { MessageProgress } from "../../../shared/message-progress.js";
-import type { PendingCodexInput, PendingUserUpload, SessionState } from "../../types.js";
+import type { TurnProgress } from "../../../shared/message-progress.js";
+import type { ActiveTurnRoute, ChatMessage, PendingCodexInput, PendingUserUpload, SessionState } from "../../types.js";
 import { MessageBubble } from "../MessageBubble.js";
 import { PendingMessages } from "../PendingMessages.js";
+import { TurnLinePlace } from "../TurnLine.js";
 import { Card, Section } from "./shared.js";
 
 const SESSION_ID = "playground-pending-message-states";
@@ -52,18 +53,58 @@ const FAILED_LOCAL: PendingUserUpload[] = [
   },
 ];
 
-const TAKEN_UP: ReadonlyArray<{ label: string; content: string; progress: Omit<MessageProgress, "messageId"> }> = [
+/** Delivered messages while the session works, each in a session of its own: `label` is its id. */
+const TAKEN_UP: ReadonlyArray<{
+  label: string;
+  content: string;
+  progress: TurnProgress;
+  route?: ActiveTurnRoute;
+  fromLeader?: boolean;
+}> = [
   {
-    label: "Delivered to a leader that is on it",
+    label: "Delivered to a leader that is on it, or still working after its first answer",
     content: "Approved. Start both, and show me screenshots at the checkpoint.",
-    progress: { step: "worker" },
+    progress: { step: "worker", messages: [] },
   },
   {
     label: "Delivered while the leader works in another thread",
     content: "Could the search button also sit next to Next?",
-    progress: { step: "queued", behind: { threadKey: "q-41", questId: "q-41" } },
+    progress: {
+      step: "worker",
+      messages: [
+        {
+          messageId: "Delivered while the leader works in another thread",
+          step: "queued",
+          behind: { threadKey: "q-41", questId: "q-41" },
+        },
+      ],
+    },
+  },
+  {
+    label: "Nothing waiting here, and the leader is busy in another thread",
+    content: "Looks good, thanks.",
+    progress: { step: "tell-worker", messages: [] },
+    route: { threadKey: "q-41", questId: "q-41" },
+  },
+  {
+    label: "A leader's message to its worker",
+    content: "Work on the search button. Start with the phone layout.",
+    progress: { step: "tests", messages: [] },
+    fromLeader: true,
   },
 ];
+
+function takenUpMessage({ label, content, fromLeader }: (typeof TAKEN_UP)[number]): ChatMessage {
+  return {
+    id: label,
+    role: "user",
+    content,
+    timestamp: SENT_AT,
+    ...(fromLeader
+      ? { agentSource: { sessionId: "188a55a7-0000-4000-8000-000000000000", sessionLabel: "#12 Leader" } }
+      : {}),
+  };
+}
 
 /** The pending-message states drawn on their own, outside a seeded feed. */
 export function PlaygroundPendingMessageStates() {
@@ -71,16 +112,18 @@ export function PlaygroundPendingMessageStates() {
     const connectionStatus = new Map(useStore.getState().connectionStatus);
     connectionStatus.set(SESSION_ID, "connected");
     useStore.setState({ connectionStatus });
-    useStore.getState().addSession({
-      session_id: SESSION_ID,
-      isOrchestrator: true,
-      leader_message_progress: TAKEN_UP.map(({ label, progress }) => ({ messageId: label, ...progress })),
-    } as SessionState);
+    useStore.getState().addSession({ session_id: SESSION_ID, isOrchestrator: true } as SessionState);
+    for (const { label, progress, route, fromLeader } of TAKEN_UP) {
+      const store = useStore.getState();
+      store.addSession({ session_id: label, isOrchestrator: !fromLeader, turn_progress: progress } as SessionState);
+      store.setActiveTurnRoute(label, route ?? { threadKey: "main" });
+      useStore.setState({ streamingStartedAt: new Map(store.streamingStartedAt).set(label, SENT_AT) });
+    }
   }, []);
   return (
     <Section
       title="Pending Messages"
-      description="A message not yet delivered shows as the bubble it becomes, at the end of the feed: same backing, size and place, with only its content muted and its status and actions in a pill on its lower edge, so nothing moves when it lands. The common case is one queued Codex message; a local send awaiting the server says Sending, or Waiting for connection while disconnected, and goes out once the connection is back; failures offer Retry and Edit; the first message of a new day already shows that day's divider. Once a leader has the message, the pill says what it is doing, in Takode's words, until it writes in that thread."
+      description="A message not yet delivered shows as the bubble it becomes, at the end of the feed: same backing, size and place, with only its content muted and its status and actions in a pill on its lower edge, so nothing moves when it lands. The common case is one queued Codex message; a local send awaiting the server says Sending, or Waiting for connection while disconnected, and goes out once the connection is back; failures offer Retry and Edit; the first message of a new day already shows that day's divider. Under the newest delivered message, the pill says what the session is doing right now, in Takode's words."
     >
       <div className="space-y-4">
         <Card label="One queued Codex message">
@@ -101,14 +144,17 @@ export function PlaygroundPendingMessageStates() {
         <Card label="First message of a new day">
           <PendingState codexInputs={SINGLE_QUEUED} previousTimestamp={-24 * 60 * 60 * 1000} />
         </Card>
-        {TAKEN_UP.map(({ label, content }) => (
-          <Card key={label} label={label}>
+        {TAKEN_UP.map((item) => (
+          <Card key={item.label} label={item.label}>
             <div className="max-w-3xl rounded-xl border border-cc-border bg-cc-bg px-2 pb-6 pt-4 sm:px-4">
-              <MessageBubble
-                message={{ id: label, role: "user", content, timestamp: SENT_AT }}
-                sessionId={SESSION_ID}
-                showTimestamp
-              />
+              <TurnLinePlace messages={[takenUpMessage(item)]} isLeader={!item.fromLeader}>
+                <MessageBubble
+                  message={takenUpMessage(item)}
+                  sessionId={item.label}
+                  showTimestamp
+                  onSelectThread={() => {}}
+                />
+              </TurnLinePlace>
             </div>
           </Card>
         ))}

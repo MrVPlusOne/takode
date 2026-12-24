@@ -681,12 +681,12 @@ describe("MessageFeed activity viewport stability", () => {
 
     try {
       const view = render(<MessageFeed sessionId={sid} threadKey={threadKey} />);
-      await waitFor(() => expect(screen.getByText("Active here")).toBeTruthy());
+      await waitFor(() => expect(screen.getByText("Purring...")).toBeTruthy());
       const anchorElement = document.querySelector<HTMLElement>(`[data-message-id="${anchor.id}"]`)!;
       for (const active of [false, true, false, true]) {
         setProducerActivity(sid, threadKey, active);
         view.rerender(<MessageFeed sessionId={sid} threadKey={threadKey} />);
-        await waitFor(() => expect(Boolean(screen.queryByText("Active here"))).toBe(active));
+        await waitFor(() => expect(Boolean(screen.queryByText("Purring..."))).toBe(active));
         expect(geometry.scrollTop).toBe(readingTop);
         expect(anchorElement.getBoundingClientRect().top).toBe(0);
         requestThreadViewportSnapshot(sid);
@@ -715,7 +715,7 @@ describe("MessageFeed activity viewport stability", () => {
 
     try {
       const view = render(<MessageFeed sessionId={sid} threadKey="main" />);
-      await waitFor(() => expect(screen.getByText("Active here")).toBeTruthy());
+      await waitFor(() => expect(screen.getByText("Purring...")).toBeTruthy());
       if (stacked) {
         expect(screen.getByTestId("codex-turn-recovery-chip")).toBeTruthy();
         expect(screen.getByTestId("codex-provider-retry-chip")).toBeTruthy();
@@ -737,7 +737,7 @@ describe("MessageFeed activity viewport stability", () => {
       for (const active of [false, true, false, true]) {
         setProducerActivity(sid, "main", active);
         view.rerender(<MessageFeed sessionId={sid} threadKey="main" />);
-        await waitFor(() => expect(Boolean(screen.queryByText("Active here"))).toBe(active));
+        await waitFor(() => expect(Boolean(screen.queryByText("Purring..."))).toBe(active));
         expect(geometry.scrollHeight).toBe(baseline.scrollHeight);
         expect(geometry.scrollTop).toBe(baseline.scrollTop);
         expect(lastElement.getBoundingClientRect().top).toBe(baseline.anchorOffset);
@@ -762,7 +762,7 @@ describe("MessageFeed activity viewport stability", () => {
 
     try {
       const view = render(<MessageFeed sessionId={sid} threadKey="main" />);
-      await waitFor(() => expect(screen.getByText("Active here")).toBeTruthy());
+      await waitFor(() => expect(screen.getByText("Purring...")).toBeTruthy());
       // At the feed's bottom the last row ends above the floating status stacks, which take the
       // whole runway here (no composer overlay).
       const room = Number(
@@ -778,7 +778,7 @@ describe("MessageFeed activity viewport stability", () => {
       geometry.growLastMessage(48);
       setProducerActivity(sid, "main", false);
       view.rerender(<MessageFeed sessionId={sid} threadKey="main" />);
-      await waitFor(() => expect(screen.queryByText("Active here")).toBeNull());
+      await waitFor(() => expect(screen.queryByText("Purring...")).toBeNull());
       expect(geometry.slack).toBe(baselineSlack);
 
       const contentRoot = document.querySelector<HTMLElement>("[data-feed-end-slack]")!.parentElement!;
@@ -971,7 +971,7 @@ describe("MessageFeed activity viewport stability", () => {
   });
 
   it("leaves room for the floating activity pill at the bottom when it first appears", async () => {
-    // A leader's "Active in q-N" pill floats over the feed's bottom edge. A feed following at its
+    // The chip saying what the session is doing floats over the feed's bottom edge. A feed following at its
     // bottom must move up by the pill's room when the pill first appears, so the last row (here
     // the thread status) ends above the pill instead of under it.
     const sid = "activity-pill-room";
@@ -996,7 +996,7 @@ describe("MessageFeed activity viewport stability", () => {
 
       setProducerActivity(sid, "q-4091", true);
       view.rerender(<MessageFeed sessionId={sid} threadKey="main" />);
-      await waitFor(() => expect(screen.getByText("Active in q-4091")).toBeTruthy());
+      await waitFor(() => expect(screen.getByText("Purring...")).toBeTruthy());
       const room = Number(slack.dataset.feedOverlayRunwayHeight);
       expect(room).toBe(27 + 8);
 
@@ -1032,14 +1032,14 @@ describe("MessageFeed activity viewport stability", () => {
 
     try {
       const view = render(<MessageFeed sessionId={sid} threadKey="main" />);
-      await waitFor(() => expect(screen.getByText("Active here")).toBeTruthy());
+      await waitFor(() => expect(screen.getByText("Purring...")).toBeTruthy());
       const navFabs = screen.getByTestId("message-feed-nav-fabs");
       await waitFor(() => expect(navFabs.style.bottom).toBe("43px"));
       const activeSlack = geometry.slack;
 
       setProducerActivity(sid, "main", false);
       view.rerender(<MessageFeed sessionId={sid} threadKey="main" />);
-      await waitFor(() => expect(screen.queryByText("Active here")).toBeNull());
+      await waitFor(() => expect(screen.queryByText("Purring...")).toBeNull());
 
       await waitFor(() => expect(navFabs.style.bottom).toBe("12px"));
       expect(geometry.slack).toBe(activeSlack);
@@ -1064,13 +1064,13 @@ describe("MessageFeed activity viewport stability", () => {
 
     try {
       const view = render(<MessageFeed sessionId={sid} threadKey="main" />);
-      await waitFor(() => expect(screen.getByText("Active here")).toBeTruthy());
+      await waitFor(() => expect(screen.getByText("Purring...")).toBeTruthy());
       const centered = screen.getByTestId("message-feed-centered-state");
       await waitFor(() => expect(centered.style.paddingBottom).toBe("91px"));
 
       setProducerActivity(sid, "main", false);
       view.rerender(<MessageFeed sessionId={sid} threadKey="main" />);
-      await waitFor(() => expect(screen.queryByText("Active here")).toBeNull());
+      await waitFor(() => expect(screen.queryByText("Purring...")).toBeNull());
 
       await waitFor(() => expect(centered.style.paddingBottom).toBe(""));
       expect(document.querySelector('[data-feed-activity-reservation="true"]')).toBeTruthy();
@@ -1200,7 +1200,7 @@ describe("MessageFeed activity viewport stability", () => {
 
     try {
       const view = render(<MessageFeed sessionId={sid} threadKey="main" />);
-      await waitFor(() => expect(screen.getByText("Active here")).toBeTruthy());
+      await waitFor(() => expect(screen.getByText("Purring...")).toBeTruthy());
       expect(screen.getByText("Waiting")).toBeTruthy();
       await waitFor(() =>
         expect(
@@ -1221,7 +1221,7 @@ describe("MessageFeed activity viewport stability", () => {
       await waitFor(() => expect(screen.queryByText("Waiting")).toBeNull());
       const slack = document.querySelector<HTMLElement>("[data-feed-end-slack]")!;
 
-      expect(screen.getByText("Active here")).toBeTruthy();
+      expect(screen.getByText("Purring...")).toBeTruthy();
       expect(Number(slack.dataset.feedOverlayRunwayHeight)).toBe(before.slack);
       expect(Number(slack.dataset.feedThreadStatusCompensation)).toBe(27);
       expect(geometry.slack).toBe(before.slack + 27);
@@ -1231,7 +1231,7 @@ describe("MessageFeed activity viewport stability", () => {
 
       setProducerActivity(sid, "main", false);
       view.rerender(<MessageFeed sessionId={sid} threadKey="main" />);
-      await waitFor(() => expect(screen.queryByText("Active here")).toBeNull());
+      await waitFor(() => expect(screen.queryByText("Purring...")).toBeNull());
 
       expect(Number(slack.dataset.feedOverlayRunwayHeight)).toBe(before.slack);
       expect(Number(slack.dataset.feedThreadStatusCompensation)).toBe(27);
@@ -1644,7 +1644,7 @@ describe("MessageFeed activity viewport stability", () => {
 
     try {
       const view = render(<MessageFeed sessionId={sid} threadKey="main" />);
-      await waitFor(() => expect(screen.getByText("Active here")).toBeTruthy());
+      await waitFor(() => expect(screen.getByText("Purring...")).toBeTruthy());
       expect(
         within(screen.getByTestId("feed-status-pill-right")).getByRole("button", {
           name: /next item that needs attention in this session/,
@@ -1660,7 +1660,7 @@ describe("MessageFeed activity viewport stability", () => {
 
       setProducerActivity(sid, "main", false);
       view.rerender(<MessageFeed sessionId={sid} threadKey="main" />);
-      await waitFor(() => expect(screen.queryByText("Active here")).toBeNull());
+      await waitFor(() => expect(screen.queryByText("Purring...")).toBeNull());
 
       expect(screen.getByRole("button", { name: /next item that needs attention in this session/ })).toBeTruthy();
       expect(geometry.scrollHeight).toBe(baseline.scrollHeight);
