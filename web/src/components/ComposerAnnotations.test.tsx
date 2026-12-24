@@ -344,6 +344,23 @@ describe("composer annotation attachments", () => {
 
   it("keeps contextual dictation confined to the current unsaved comment", async () => {
     openNewComment();
+    // The message's uploaded pictures are context for its comments too.
+    act(() => {
+      const draft = useStore.getState().composerDrafts.get("session")!;
+      const prepared = {
+        imageRef: { imageId: "1-0-aa", media_type: "image/webp" },
+        path: "/tmp/a.webp",
+      };
+      const image = {
+        id: "a",
+        name: "a.png",
+        base64: "",
+        mediaType: "image/png",
+        status: "ready" as const,
+        prepared,
+      };
+      useStore.getState().setComposerDraft("session", { ...draft, images: [image] });
+    });
     fireEvent.click(screen.getByLabelText("Voice comment"));
     await act(async () => mocks.audioReady?.(new Blob(["audio"])));
     expect(mocks.transcribe).toHaveBeenCalledWith(
@@ -353,6 +370,7 @@ describe("composer annotation attachments", () => {
         composerText: "",
         sessionId: "session",
         threadKey: "main",
+        imageIds: ["1-0-aa"],
         annotationContext: {
           activeId: "second",
           activeNumber: 2,

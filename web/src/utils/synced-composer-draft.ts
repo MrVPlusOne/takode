@@ -28,6 +28,11 @@ function isSharedImage(image: ComposerDraftImage): boolean {
   return image.status === "ready" && !!image.prepared;
 }
 
+/** The IDs of a draft's uploaded images, in the order they were attached. */
+export function uploadedImageIds(draft: ComposerDraft | undefined): string[] {
+  return (draft?.images ?? []).flatMap((image) => (isSharedImage(image) ? [image.prepared!.imageRef.imageId] : []));
+}
+
 /**
  * Applies another browser's draft to this tab's draft. Uploaded images follow the
  * other browser's list, reusing this tab's copy of an image when it has one (which

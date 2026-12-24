@@ -1,10 +1,15 @@
 import { DEFAULT_TRANSCRIPTION_ENHANCEMENT_MODEL } from "../shared/transcription-models.js";
 import type { TranscriptionConfig } from "./settings-manager.js";
 import { logProviderTime } from "./transcription.js";
+import { screenshotsNote } from "./transcription-prompts.js";
+import type { DictationScreenshot } from "./transcription-screenshots.js";
 const ENHANCEMENT_TIMEOUT_MS = 30_000;
 
 /** Result from callEnhancementLLM — either the enhanced text or an error message. */
-export type LLMCallResult = { ok: true; text: string } | { ok: false; error: string };
+export type LLMCallResult = ({ ok: true; text: string } | { ok: false; error: string }) & {
+  /** Set when the provider refused the request with its screenshots and it was made again without them. */
+  screenshotsRefused?: true;
+};
 
 /** How long the flex tier may take before the request is also sent at the standard price. */
 const FLEX_DEADLINE_MS = 4_000;
@@ -21,6 +26,8 @@ const FLEX_DEADLINE_MS = 4_000;
  * tier) or fails, the request goes to the default tier, and when it has not answered within
  * FLEX_DEADLINE_MS, the default tier gets it too and the first answer wins. Flex is not cancelled at the
  * deadline because long dictations take that long on either tier (3% of December's cleanups took over 4 s).
+ *
+ * `screenshots` go before the prompt. A provider or model that refuses them gets the same request without them.
  */
 export async function callEnhancementLLM(
   prompt: string,
@@ -28,9 +35,21 @@ export async function callEnhancementLLM(
   apiKey: string,
   systemPrompt: string,
   requireComplete = false,
+  screenshots: readonly DictationScreenshot[] = [],
 ): Promise<LLMCallResult> {
   const baseUrl = (config.baseUrl || "https://api.openai.com/v1").replace(/\/+$/, "");
   const model = config.enhancementModel || DEFAULT_TRANSCRIPTION_ENHANCEMENT_MODEL;
+
+  const userContent = screenshots.length
+    ? [
+        { type: "text", text: screenshotsNote(screenshots.length) },
+        ...screenshots.map(({ dataUrl }) => ({
+          type: "image_url",
+          image_url: { url: dataUrl, detail: "high" },
+        })),
+        { type: "text", text: prompt },
+      ]
+    : prompt;
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), ENHANCEMENT_TIMEOUT_MS);
@@ -49,7 +68,7 @@ export async function callEnhancementLLM(
         model,
         messages: [
           { role: "system", content: systemPrompt },
-          { role: "user", content: prompt },
+          { role: "user", content: userContent },
         ],
         max_completion_tokens: 512,
         reasoning_effort: "low",
@@ -91,6 +110,11 @@ export async function callEnhancementLLM(
     if (!res.ok) {
       const errorMsg = `API error ${res.status}: ${res.body.slice(0, 300) || res.statusText}`;
       console.warn(`[transcription-enhancer] ${errorMsg}`);
+      if (screenshots.length) {
+        console.warn("[transcription-enhancer] asking again without the screenshots");
+        const result = await callEnhancementLLM(prompt, config, apiKey, systemPrompt, requireComplete);
+        return { ...result, screenshotsRefused: true };
+      }
       return { ok: false, error: errorMsg };
     }
 

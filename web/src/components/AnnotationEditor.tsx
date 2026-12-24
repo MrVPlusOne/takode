@@ -13,6 +13,7 @@ import { VoiceRecordingStatus } from "./VoiceRecordingStatus.js";
 import { ReportCommentTarget } from "./ReportCommentTarget.js";
 import { getVisualViewportRect } from "./quest-feed-preview-geometry.js";
 import { backdropClickProps } from "../utils/backdrop-click.js";
+import { uploadedImageIds } from "../utils/synced-composer-draft.js";
 import { VoiceEditPreview } from "./VoiceEditPreview.js";
 import { ChatTextBox } from "./ChatTextBox.js";
 import { showVoiceTextChange } from "./voice-text-swap.js";
@@ -154,6 +155,7 @@ export function AnnotationEditor({
         mode: snapshot.mode,
         composerText: snapshot.base,
         annotationContext: snapshot.context,
+        imageIds: composerDraftKey ? uploadedImageIds(useStore.getState().composerDrafts.get(composerDraftKey)) : [],
         onPhase: voice.setTranscriptionPhase,
         // The box is disabled until the result arrives, so the cleaned text always replaces the raw one.
         ...(snapshot.mode === "edit"

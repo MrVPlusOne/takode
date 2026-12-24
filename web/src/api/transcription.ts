@@ -26,6 +26,8 @@ export interface VoiceTranscriptionOptions {
   focusedContext?: string;
   annotationContext?: AnnotationVoiceContext;
   composerText?: string;
+  /** Images uploaded to the message being dictated, in the order they were attached: context for the cleanup. */
+  imageIds?: string[];
   /** The draft the text goes to; the server keeps the result for it until a browser claims it. */
   target?: VoiceResultTarget;
   onPhase?: (phase: VoiceTranscriptionPhase) => void;
@@ -148,6 +150,7 @@ export async function transcribe(audio: Blob, options?: VoiceTranscriptionOption
   if (options?.requestId) query.set("requestId", requestId);
   if (options?.target) query.set("draftTarget", JSON.stringify(options.target));
   if (options?.onEarlyText) query.set("earlyText", "1");
+  if (options?.imageIds?.length) query.set("imageIds", options.imageIds.join(","));
   const path = `${BASE}/transcribe${query.size > 0 ? `?${query.toString()}` : ""}`;
   const headers = new Headers();
   let body: BodyInit;
@@ -168,6 +171,7 @@ export async function transcribe(audio: Blob, options?: VoiceTranscriptionOption
     if (options?.requestId) form.append("requestId", requestId);
     if (options?.target) form.append("draftTarget", JSON.stringify(options.target));
     if (options?.onEarlyText) form.append("earlyText", "1");
+    if (options?.imageIds?.length) form.append("imageIds", options.imageIds.join(","));
     body = form;
   }
 

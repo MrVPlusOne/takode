@@ -804,6 +804,41 @@ describe("Composer transcription retry", () => {
     });
   });
 
+  it("names the draft's uploaded pictures, not ones still uploading or failed", async () => {
+    // They are context for the cleanup; an unfinished upload must not hold up the dictation.
+    const image = (id: string, status: string, imageId?: string) => ({
+      id,
+      name: `${id}.png`,
+      base64: "",
+      mediaType: "image/png",
+      status,
+      ...(imageId
+        ? {
+            prepared: {
+              imageRef: { imageId, media_type: "image/webp" },
+              path: `/tmp/${id}`,
+            },
+          }
+        : {}),
+    });
+    setupMockStore({
+      draft: {
+        text: "",
+        images: [image("a", "ready", "1-0-aa"), image("b", "failed"), image("c", "ready", "1-1-bb")],
+      },
+    });
+    mockTranscribe.mockResolvedValueOnce({
+      mode: "dictation",
+      text: "Hi.",
+      backend: "openai",
+      enhanced: true,
+    });
+    render(<Composer sessionId="s1" />);
+    fireEvent.click(screen.getByLabelText("Voice input"));
+    await waitFor(() => expect(mockTranscribe).toHaveBeenCalled());
+    expect(mockTranscribe.mock.calls.at(-1)![1].imageIds).toEqual(["1-0-aa", "1-1-bb"]);
+  });
+
   describe("raw transcript shown first", () => {
     // With Show raw transcript first on, the server hands over the raw transcript after
     // speech-to-text; the composer puts it in under a short "Cleaning up…" label, then changes it

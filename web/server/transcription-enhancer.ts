@@ -1,10 +1,11 @@
-import { callEnhancementLLM } from "./transcription-llm.js";
+import { callEnhancementLLM, type LLMCallResult } from "./transcription-llm.js";
 import {
   buildEnhancementPrompt,
   buildTranscriptionContext,
   buildVoiceAppendPrompt,
   buildVoiceEditPrompt,
   enhancerSystemPrompt,
+  screenshotsNote,
   type EnhancementContextInput,
 } from "./transcription-prompts.js";
 /**
@@ -131,14 +132,22 @@ export async function enhanceTranscriptFromReplayContext(
 
   const prompt = buildEnhancementPrompt(rawText, conversationContext, extra, config.enhancementMode);
   const t0 = Date.now();
-  const llmResult = await callEnhancementLLM(prompt, config, apiKey, systemPrompt, !!extra?.annotationContext);
+  const llmResult = await callEnhancementLLM(
+    prompt,
+    config,
+    apiKey,
+    systemPrompt,
+    !!extra?.annotationContext,
+    extra?.screenshots,
+  );
   const durationMs = Date.now() - t0;
+  const userMessage = sentUserMessage(prompt, extra, llmResult);
 
   if (!llmResult.ok) {
     return {
       text: rawText,
       enhanced: false,
-      _debug: { model, systemPrompt, userMessage: prompt, enhancedText: null, durationMs, skipReason: llmResult.error },
+      _debug: { model, systemPrompt, userMessage, enhancedText: null, durationMs, skipReason: llmResult.error },
     };
   }
 
@@ -147,8 +156,16 @@ export async function enhanceTranscriptFromReplayContext(
     text: withoutBlankLines(enhanced),
     rawText,
     enhanced: true,
-    _debug: { model, systemPrompt, userMessage: prompt, enhancedText: enhanced, durationMs },
+    _debug: { model, systemPrompt, userMessage, enhancedText: enhanced, durationMs },
   };
+}
+
+/** The user message as the debug log shows it: what was sent, with each screenshot named in its place. */
+function sentUserMessage(prompt: string, extra: EnhancementContextInput | undefined, result: LLMCallResult): string {
+  const screenshots = extra?.screenshots ?? [];
+  if (!screenshots.length || result.screenshotsRefused) return prompt;
+  const names = screenshots.map(({ imageId }) => `[screenshot ${imageId}]`);
+  return [screenshotsNote(screenshots.length), names.join("\n"), prompt].join("\n\n");
 }
 
 export interface VoiceEditResult {
@@ -182,15 +199,23 @@ export async function applyVoiceEdit(
   );
   const systemPrompt = enhancerSystemPrompt("edit", config, !!extra?.annotationContext);
   const t0 = Date.now();
-  const llmResult = await callEnhancementLLM(prompt, config, apiKey, systemPrompt, !!extra?.annotationContext);
+  const llmResult = await callEnhancementLLM(
+    prompt,
+    config,
+    apiKey,
+    systemPrompt,
+    !!extra?.annotationContext,
+    extra?.screenshots,
+  );
   const durationMs = Date.now() - t0;
+  const userMessage = sentUserMessage(prompt, extra, llmResult);
 
   if (!llmResult.ok) {
     throw Object.assign(new Error(llmResult.error), {
       _debug: {
         model,
         systemPrompt,
-        userMessage: prompt,
+        userMessage,
         enhancedText: null,
         durationMs,
         skipReason: llmResult.error,
@@ -203,7 +228,7 @@ export async function applyVoiceEdit(
     _debug: {
       model,
       systemPrompt,
-      userMessage: prompt,
+      userMessage,
       enhancedText: llmResult.text,
       durationMs,
     },
@@ -246,15 +271,23 @@ export async function applyVoiceAppend(
   );
   const systemPrompt = enhancerSystemPrompt("append", config, !!extra?.annotationContext);
   const t0 = Date.now();
-  const llmResult = await callEnhancementLLM(prompt, config, apiKey, systemPrompt, !!extra?.annotationContext);
+  const llmResult = await callEnhancementLLM(
+    prompt,
+    config,
+    apiKey,
+    systemPrompt,
+    !!extra?.annotationContext,
+    extra?.screenshots,
+  );
   const durationMs = Date.now() - t0;
+  const userMessage = sentUserMessage(prompt, extra, llmResult);
 
   if (!llmResult.ok) {
     throw Object.assign(new Error(llmResult.error), {
       _debug: {
         model,
         systemPrompt,
-        userMessage: prompt,
+        userMessage,
         enhancedText: null,
         durationMs,
         skipReason: llmResult.error,
@@ -267,7 +300,7 @@ export async function applyVoiceAppend(
     _debug: {
       model,
       systemPrompt,
-      userMessage: prompt,
+      userMessage,
       enhancedText: llmResult.text,
       durationMs,
     },

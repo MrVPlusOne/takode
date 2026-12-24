@@ -1176,6 +1176,22 @@ describe("transcribe", () => {
     expect(onEarlyText).toHaveBeenCalledTimes(1);
   });
 
+  it("names the pictures attached to the message on both transports", async () => {
+    // A dictation into an empty box sends the bare audio with a query; every other one sends a form.
+    const result = () =>
+      new Response('event: result\ndata: {"text":"hi","backend":"openai","enhanced":true}\n\n', { status: 200 });
+    const audio = new Blob([new Uint8Array([1])], { type: "audio/mp4" });
+    mockFetch.mockResolvedValueOnce(result()).mockResolvedValueOnce(result());
+    await api.transcribe(audio, { imageIds: ["1-0-aa", "1-1-bb"] });
+    await api.transcribe(audio, {
+      imageIds: ["1-0-aa"],
+      mode: "append",
+      composerText: "Draft",
+    });
+    expect(new URL(mockFetch.mock.calls[0][0], "http://localhost").searchParams.get("imageIds")).toBe("1-0-aa,1-1-bb");
+    expect((mockFetch.mock.calls[1][1].body as FormData).get("imageIds")).toBe("1-0-aa");
+  });
+
   it("does not ask for the raw transcript when the caller cannot show it", async () => {
     mockFetch.mockResolvedValueOnce(
       new Response('event: result\ndata: {"text":"hi","backend":"openai","enhanced":false}\n\n', {

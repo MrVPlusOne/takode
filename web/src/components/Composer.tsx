@@ -85,6 +85,7 @@ import type { VoiceResultTarget } from "../../shared/voice-results.js";
 import { claimOwnVoiceResult, insertVoiceText, replaceEarlyText, trackOwnVoiceRequest } from "../voice-results.js";
 import { showVoiceTextChange } from "./voice-text-swap.js";
 import { recordUiLogEvent } from "../utils/ui-log-sink.js";
+import { uploadedImageIds } from "../utils/synced-composer-draft.js";
 import { ComposerTopLine } from "./ComposerYourTurn.js";
 
 export { ReplyChip } from "./ReplyChip.js";
@@ -563,6 +564,7 @@ export function Composer({
       threadTitle: contextThreadTitle,
       requestId,
       target,
+      imageIds: uploadedImageIds(useStore.getState().composerDrafts.get(draftKey)),
       onPhase: (phase: VoiceTranscriptionPhase) => setTranscriptionPhase(phase),
       onProgress: recordProgress,
       onClientTiming: (timing: VoiceTranscriptionClientTiming) => {

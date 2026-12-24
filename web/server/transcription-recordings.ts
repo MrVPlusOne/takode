@@ -96,6 +96,8 @@ export interface TranscriptionEnhancementReplayContext {
     activeSessionNames?: string[];
     customVocabulary?: string;
     workspace?: TranscriptionWorkspaceContext;
+    /** Uploaded images used as context; a replay reads them again while they are still stored. */
+    screenshotIds?: string[];
   };
 }
 

@@ -10,6 +10,7 @@ import { buildAnnotationVoiceReference, type AnnotationVoiceContext } from "../s
 import { formatReplyContentForContext, type ReplyContext } from "../shared/reply-context.js";
 import type { BrowserIncomingMessage, ContentBlock, SessionTaskEntry } from "./session-types.js";
 import type { TranscriptionConfig } from "./settings-manager.js";
+import type { DictationScreenshot } from "./transcription-screenshots.js";
 import {
   workspaceEnhancerBlocks,
   workspaceSttLines,
@@ -486,6 +487,15 @@ export interface EnhancementContextInput {
   workspace?: TranscriptionWorkspaceContext;
   /** Keep every agent reply in the conversation context (leader threads). */
   everyReply?: boolean;
+  /** Screenshots attached to the message being dictated; they are sent before the user message. */
+  screenshots?: DictationScreenshot[];
+}
+
+/** What the cleanup model is told about the screenshots that follow, for every voice flow. */
+export function screenshotsNote(count: number): string {
+  return `<SCREENSHOTS>
+${count === 1 ? "The image below is a screenshot" : `The ${count} images below are screenshots`} attached to the message being dictated, so the speech is probably about ${count === 1 ? "it" : "them"}. Like the other context, screenshots only help you recognize words: when a word or phrase in the speech sounds like a name, term or label visible in one, write it the way the screenshot shows it. NEVER copy, describe or summarize anything in a screenshot that the speaker did not say.
+</SCREENSHOTS>`;
 }
 
 function appendSessionContext(parts: string[], extra: EnhancementContextInput | undefined): void {

@@ -256,6 +256,10 @@ export function normalizeSyncedComposerDraft(draft: SyncedComposerDraft | null):
 }
 
 const IMAGE_ID_PATTERN = /^[0-9]+-[0-9]+-[0-9a-f]+$/;
+/** Whether a value sent by a browser has the shape of the server's uploaded image IDs, so it is safe in a file path. */
+export function isUploadedImageId(value: unknown): value is string {
+  return typeof value === "string" && IMAGE_ID_PATTERN.test(value);
+}
 const IMAGE_MEDIA_TYPE_PATTERN = /^image\/[a-z0-9.+-]+$/i;
 
 /**
@@ -269,7 +273,7 @@ export function readSyncedDraftImages(value: unknown): SyncedDraftImage[] {
   return value.map((image) => {
     if (!isRecord(image) || !isRecord(image.imageRef)) throw new Error("Each draft image needs an imageRef.");
     const ref = image.imageRef;
-    if (typeof ref.imageId !== "string" || !IMAGE_ID_PATTERN.test(ref.imageId)) {
+    if (!isUploadedImageId(ref.imageId)) {
       throw new Error("Invalid draft image ID.");
     }
     if (typeof ref.media_type !== "string" || !IMAGE_MEDIA_TYPE_PATTERN.test(ref.media_type)) {

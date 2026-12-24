@@ -26,6 +26,7 @@ import {
   type TranscriptionUiTiming,
 } from "../transcription-enhancer.js";
 import { buildSttPrompt, buildTranscriptionContext } from "../transcription-prompts.js";
+import { loadDictationScreenshots, readScreenshotIds, screenshotsInTime } from "../transcription-screenshots.js";
 import * as sessionNames from "../session-names.js";
 import { DEFAULT_TRANSCRIPTION_ENHANCEMENT_MODEL } from "../../shared/transcription-models.js";
 import { GPT_TRANSCRIBE_STT_MODEL, getSettings } from "../settings-manager.js";
@@ -414,7 +415,7 @@ function normalizeFrontendTimingReport(value: unknown): TranscriptionFrontendTim
 
 export function createTranscriptionRoutes(ctx: RouteContext) {
   const api = new Hono();
-  const { launcher, wsBridge } = ctx;
+  const { launcher, wsBridge, imageStore } = ctx;
 
   // ─── Audio transcription ─────────────────────────────────────────────
 
@@ -637,6 +638,7 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
     sessionContext,
     config,
     workspace,
+    screenshotIds,
   }: {
     mode: TranscriptionMode;
     composerText?: string;
@@ -645,6 +647,7 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
     sessionContext: ReturnType<typeof getTranscriptionSessionContext>;
     config: ReturnType<typeof getSettings>["transcriptionConfig"];
     workspace?: TranscriptionWorkspaceContext;
+    screenshotIds: string[];
   }) {
     const extra = {
       mode,
@@ -657,6 +660,7 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
       ...(sessionContext.activeSessionNames?.length ? { activeSessionNames: sessionContext.activeSessionNames } : {}),
       ...(config.customVocabulary ? { customVocabulary: config.customVocabulary } : {}),
       ...(workspace ? { workspace } : {}),
+      ...(screenshotIds.length ? { screenshotIds } : {}),
     };
     return {
       version: 1 as const,
@@ -938,7 +942,14 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
         sourceOrError.enhancementReplayContext.conversationContext,
         replayConfig,
         apiKey,
-        sourceOrError.enhancementReplayContext.extra,
+        {
+          ...sourceOrError.enhancementReplayContext.extra,
+          screenshots: await loadDictationScreenshots(
+            imageStore,
+            sourceOrError.sessionId,
+            sourceOrError.enhancementReplayContext.extra?.screenshotIds ?? [],
+          ),
+        },
       );
       const enhancementDurationMs = Date.now() - enhancementStart;
       const debug = result._debug;
@@ -998,6 +1009,7 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
     let transcriptionRequestId: string | undefined;
     let rawVoiceTarget: unknown;
     let canShowEarlyText = false;
+    let rawImageIds: unknown;
 
     if (contentType.toLowerCase().startsWith("multipart/form-data")) {
       const body = await c.req.parseBody();
@@ -1024,6 +1036,7 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
       transcriptionRequestId = typeof body["requestId"] === "string" ? body["requestId"] : undefined;
       rawVoiceTarget = body["draftTarget"];
       canShowEarlyText = body["earlyText"] === "1";
+      rawImageIds = body["imageIds"];
     } else {
       buf = Buffer.from(await c.req.arrayBuffer());
       if (buf.length === 0) {
@@ -1040,6 +1053,7 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
       transcriptionRequestId = c.req.query("requestId") || undefined;
       rawVoiceTarget = c.req.query("draftTarget");
       canShowEarlyText = c.req.query("earlyText") === "1";
+      rawImageIds = c.req.query("imageIds");
     }
     let voiceTarget: VoiceResultTarget | undefined;
     try {
@@ -1052,6 +1066,7 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
     const bodyReadDurationMs = bodyReadCompletedAt - bodyReadStartedAt;
     const uploadDurationMs = bodyReadCompletedAt - requestStart;
     const mode: TranscriptionMode = rawMode === "edit" ? "edit" : rawMode === "append" ? "append" : "dictation";
+    const screenshotIds = readScreenshotIds(rawImageIds);
     const threadKey = normalizeTranscriptionThreadKey(rawThreadKey);
     const threadTitle = normalizeTranscriptionThreadTitle(rawThreadTitle);
     const focusedContext = normalizeTranscriptionFocusedContext(rawFocusedContext);
@@ -1235,6 +1250,9 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
         const transcriptionConfig = settings.transcriptionConfig;
         const configuredSttModel = transcriptionConfig.sttModel || GPT_TRANSCRIBE_STT_MODEL;
         const usesGptTranscribeContext = configuredSttModel === GPT_TRANSCRIBE_STT_MODEL;
+        // Read while the speech is recognized, so the cleanup rarely waits for them.
+        const hasCleanup = mode !== "dictation" || transcriptionConfig.enhancementEnabled;
+        const loadingScreenshots = loadDictationScreenshots(imageStore, sessionId, hasCleanup ? screenshotIds : []);
         const sessionContext = getTranscriptionSessionContext(sessionId, threadKey, threadTitle);
         // The dictated thread is left out of the activity: its conversation is in the prompts already.
         const spaceContext = await getTranscriptionWorkspace(sessionId, threadKey ?? "main").catch((error: unknown) => {
@@ -1308,6 +1326,7 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
                 annotationContext,
                 composerText,
                 workspace,
+                screenshotIds,
               })
             : undefined;
         debugSttPrompt = sttPrompt;
@@ -1409,6 +1428,7 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
               everyReply: sessionContext.everyReply,
               customVocabulary: settings.transcriptionConfig.customVocabulary || undefined,
               workspace,
+              screenshots: await screenshotsInTime(loadingScreenshots),
             },
           );
           const enhancementDurationMs = Date.now() - enhancementStart;
@@ -1495,6 +1515,7 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
               everyReply: sessionContext.everyReply,
               customVocabulary: settings.transcriptionConfig.customVocabulary || undefined,
               workspace,
+              screenshots: await screenshotsInTime(loadingScreenshots),
             },
           );
           const enhancementDurationMs = Date.now() - enhancementStart;
@@ -1579,6 +1600,7 @@ export function createTranscriptionRoutes(ctx: RouteContext) {
               everyReply: sessionContext.everyReply,
               customVocabulary: settings.transcriptionConfig.customVocabulary || undefined,
               workspace,
+              screenshots: await screenshotsInTime(loadingScreenshots),
             },
           );
           const enhancementDurationMs = Date.now() - enhancementStart;
