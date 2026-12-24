@@ -251,6 +251,11 @@ export function attentionLedgerMessageIdForNotificationId(notificationId: string
   return `attention-ledger:notification:${notificationId}`;
 }
 
+/** Whether a feed row stands in for something outside the loaded messages, so there is no message to go to. */
+export function isAttentionLedgerMessageId(messageId: string): boolean {
+  return messageId.startsWith("attention-ledger:");
+}
+
 function compareAttentionRecordsChronologically(a: AttentionRecord, b: AttentionRecord): number {
   const timeDelta = a.createdAt - b.createdAt;
   if (timeDelta !== 0) return timeDelta;

@@ -16,7 +16,11 @@ import { Card, PlaygroundSectionGroup, Section } from "./shared.js";
 import { YourTurnNoteHeader } from "../YourTurnRows.js";
 import { ComposerYourTurn } from "../ComposerYourTurn.js";
 import { PlaygroundSessionPortraits } from "./PlaygroundSessionPortraits.js";
-import { PlaygroundComposerQuestions, PlaygroundMessageBox } from "./PlaygroundComposerTopLine.js";
+import {
+  PlaygroundComposerQuestions,
+  PlaygroundComposerWayBack,
+  PlaygroundMessageBox,
+} from "./PlaygroundComposerTopLine.js";
 import { plainYourTurnFace } from "../../utils/attention-state.js";
 import type { YourTurnItem } from "../../utils/your-turn.js";
 
@@ -316,9 +320,10 @@ export function PlaygroundNextAttentionSection() {
               </div>
             </div>
           </Card>
-          <Card label="The message box's top line with open questions whose cards are off screen: one line however many there are, with the count and an arrow to the next; Answer unfolds the question's card, which scrolls inside a fixed share of the screen">
-            <div className="max-w-xl">
+          <Card label="The message box's top line with open questions whose cards are off screen: one line however many there are, with the count and an arrow to the next. A press goes to the question in the conversation, and there Back returns; Answer unfolds its card here, which scrolls inside a fixed share of the screen. Below: what is left once that question is answered">
+            <div className="max-w-xl space-y-3">
               <PlaygroundComposerQuestions />
+              <PlaygroundComposerWayBack />
             </div>
           </Card>
           <Card label="Urgent answer in the feed (a leader marked it with [thread:main:A!:u1])">

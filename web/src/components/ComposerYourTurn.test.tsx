@@ -4,7 +4,7 @@
 // Your turn mark waits for them.
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LEADER_THREAD_TABS_PROJECTION } from "../../shared/leader-thread-tabs-projection.js";
 import { syncedProjectionEntryId } from "../../shared/synced-projection.js";
@@ -15,6 +15,7 @@ import { useStore } from "../store.js";
 import type { SessionNotification } from "../types.js";
 import { ComposerMinimizer } from "./ComposerMinimizer.js";
 import { ComposerTopLine, ComposerYourTurn } from "./ComposerYourTurn.js";
+import { useOfferWayBack } from "./feed-way-back.js";
 import { YourTurnAtResult } from "./YourTurnAtResult.js";
 import { NotificationMarker } from "./NotificationMarker.js";
 
@@ -170,6 +171,164 @@ describe("an open question on the message box's top line", () => {
 
 // The user, choosing this place: several questions in one conversation must not stack into banners
 // that make the message box grow over what they are reading.
+describe("going to the question from the line, and back", () => {
+  /** The conversation above the box: the reader follows its latest until a jump takes them away. */
+  const following = { current: true };
+  const scrollToLatest = vi.fn();
+  function Feed({ messages = [] }: { messages?: { id: string; top: number }[] }) {
+    const scroller = useRef<HTMLDivElement>(null);
+    useOfferWayBack({
+      sessionId: "s1",
+      threadKey: "q-1",
+      containerRef: scroller,
+      followingRef: following,
+      onUserNavigationIntent: () => {},
+      scrollToLatest,
+    });
+    // jsdom lays nothing out: a feed 600 px high, 100 px down the page, with its messages where given.
+    const at = (top: number, height: number) => (node: HTMLElement | null) => {
+      if (node) node.getBoundingClientRect = () => ({ top, bottom: top + height, height }) as DOMRect;
+    };
+    return (
+      <div
+        ref={(node) => {
+          scroller.current = node;
+          at(100, 600)(node);
+        }}
+        style={{ height: 600 }}
+        data-testid="feed"
+      >
+        {messages.map(({ id, top }) => (
+          <div key={id} ref={at(100 + top, 300)} data-message-id={id} />
+        ))}
+      </div>
+    );
+  }
+  /** The feed scrolled, following its latest or not. */
+  const scrolled = (atLatest: boolean) => {
+    following.current = atLatest;
+    act(() => {
+      fireEvent.scroll(screen.getByTestId("feed"));
+      vi.advanceTimersByTime(50);
+    });
+  };
+  const chat = () =>
+    render(
+      <>
+        <Feed />
+        <Chat />
+      </>,
+    );
+  const back = () => screen.queryByTestId("composer-way-back");
+  beforeEach(() => {
+    following.current = true;
+    scrollToLatest.mockClear();
+    window.location.hash = "";
+  });
+
+  // Unfolding the question at the box was often not enough to answer it: what it is about is explained in
+  // the conversation around it. So the line's main press goes there, and the same press comes back.
+  it("takes the user to the question's message, then back to where they were reading", () => {
+    ask(question("n-1", "Which ending?", { messageId: "m-ending" }));
+    chat();
+    wait();
+    fireEvent.click(screen.getByTestId("composer-question-go"));
+    expect(decodeURIComponent(window.location.hash)).toContain("/msg/m-ending");
+    expect(useStore.getState().scrollToMessageId.get("s1")).toBe("m-ending");
+    // On the way and there, with its card in view, the line stays, with Back where Go to was.
+    expect(back()).toHaveTextContent("Back");
+    scrolled(false);
+    showCard("n-1", 200);
+    wait();
+    expect(line()).toHaveTextContent("Which ending?");
+    expect(screen.queryByTestId("composer-question-open")).toBeNull();
+    fireEvent.click(back()!);
+    expect(scrollToLatest).toHaveBeenCalledTimes(1);
+    expect(line()).toBeNull();
+  });
+
+  it("brings a reader who was further up back to the same message at the same height", () => {
+    following.current = false;
+    ask(question("n-1", "Which ending?", { messageId: "m-ending" }));
+    // The row nearest the middle only stands in for a question asked elsewhere: there is no message to go to.
+    render(
+      <>
+        <Feed
+          messages={[
+            { id: "m-1", top: -120 },
+            { id: "attention-ledger:notification:n-9", top: 200 },
+          ]}
+        />
+        <Chat />
+      </>,
+    );
+    wait();
+    fireEvent.click(screen.getByTestId("composer-question-go"));
+    fireEvent.click(back()!);
+    expect(scrollToLatest).not.toHaveBeenCalled();
+    expect(useStore.getState().scrollToMessageId.get("s1")).toBe("m-1");
+    expect(useStore.getState().scrollToMessageLanding.get("s1")).toEqual({
+      messageId: "m-1",
+      landing: { offsetTop: -120 },
+    });
+  });
+
+  it("goes to the question it shows, folding it, and keeps the way back through a second one", () => {
+    ask(
+      question("n-1", "Which ending?", { messageId: "m-ending" }),
+      question("n-2", "Ship it?", { messageId: "m-ship" }),
+    );
+    chat();
+    wait();
+    fireEvent.click(screen.getByTestId("composer-question-next"));
+    fireEvent.click(screen.getByTestId("composer-question-open"));
+    fireEvent.click(screen.getByTestId("composer-question-go"));
+    expect(useStore.getState().scrollToMessageId.get("s1")).toBe("m-ship");
+    expect(screen.queryByTestId("composer-question-card")).toBeNull();
+    scrolled(false);
+    showCard("n-2", 200);
+    wait();
+    // Read past it: the line is about the question again, and the way back stays.
+    act(() => vi.advanceTimersByTime(1000));
+    showCard("n-2", 0);
+    wait();
+    expect(line()).toHaveTextContent("Go to");
+    expect(back()).toHaveTextContent("Back");
+    showCard("n-2", 200);
+    // The other question is one press further; Back still leads to where the user was reading at first.
+    fireEvent.click(screen.getByTestId("composer-question-next"));
+    expect(line()).toHaveTextContent("Which ending?");
+    fireEvent.click(screen.getByTestId("composer-question-go"));
+    expect(useStore.getState().scrollToMessageId.get("s1")).toBe("m-ending");
+    fireEvent.click(back()!);
+    expect(scrollToLatest).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes to the result a Your turn step is about, and back, in the same way", () => {
+    ask();
+    setMark({ ...MARK, messageId: "m-scanner" });
+    chat();
+    fireEvent.click(screen.getByTestId("composer-your-turn-go"));
+    expect(useStore.getState().scrollToMessageId.get("s1")).toBe("m-scanner");
+    expect(screen.queryByTestId("composer-your-turn-go")).toBeNull();
+    fireEvent.click(back()!);
+    expect(scrollToLatest).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("composer-your-turn-go")).toBeInTheDocument();
+  });
+
+  it("offers only the way back once the question is answered, and nothing once the user is back by themselves", () => {
+    chat();
+    wait();
+    fireEvent.click(screen.getByTestId("composer-question-go"));
+    scrolled(false);
+    act(() => ask(question("n-1", "Which ending?", { done: true })));
+    expect(screen.getByTestId("composer-way-back-line")).toBeInTheDocument();
+    expect(lines()).toBe(1);
+    scrolled(true);
+    expect(lines()).toBe(0);
+  });
+});
+
 describe("several open questions and a mark", () => {
   const three = () => [question("n-1", "Which ending?"), question("n-2", "Which voice?"), question("n-3", "Ship it?")];
 
@@ -280,7 +439,7 @@ describe("the thread's Your turn mark on the line", () => {
       const words = "Your turn · Omar is waiting · Accept the invitation";
       expect(screen.getByTestId("composer-your-turn-open")).toHaveTextContent(words);
       expect(screen.getByTestId("your-turn-at-result")).toHaveTextContent(/Omar is waiting\s*· Accept the invitation/);
-      expect(screen.getByTestId("composer-your-turn-show")).toBeInTheDocument();
+      expect(screen.getByTestId("composer-your-turn-go")).toBeInTheDocument();
     } finally {
       useStore.setState({ assistantOrderEnabled: false });
     }

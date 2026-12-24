@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useStore } from "../../store.js";
 import type { SessionNotification } from "../../types.js";
-import { ComposerQuestionLine } from "../ComposerYourTurn.js";
+import { ComposerQuestionLine, ComposerWayBackLine } from "../ComposerYourTurn.js";
 
 const SESSION_ID = "playground-composer-questions";
 const QUESTIONS: SessionNotification[] = [
@@ -39,11 +39,13 @@ export function PlaygroundMessageBox({ children }: { children: ReactNode }) {
   );
 }
 
-/** Two open questions sharing the line; the arrow and Answer work. */
+/** Two open questions sharing the line; Go to and Back, Answer and the arrow work. */
 export function PlaygroundComposerQuestions() {
   const root = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
   const [unfolded, setUnfolded] = useState(false);
+  const [visited, setVisited] = useState<string | null>(null);
+  const question = QUESTIONS[index]!;
   useEffect(() => {
     const set = (questions: SessionNotification[] | null) =>
       useStore.setState((state) => {
@@ -61,13 +63,32 @@ export function PlaygroundComposerQuestions() {
         root={root}
         sessionId={SESSION_ID}
         threadKey="main"
-        question={QUESTIONS[index]!}
+        question={question}
         position={index + 1}
         count={QUESTIONS.length}
         unfolded={unfolded}
+        atQuestion={question.id === visited}
+        wayBack={
+          visited
+            ? { from: visited, leaveFor: () => {}, goBack: () => setVisited(null), forget: () => setVisited(null) }
+            : undefined
+        }
+        onGo={() => {
+          setUnfolded(false);
+          setVisited(question.id);
+        }}
         onToggle={() => setUnfolded(!unfolded)}
         onNext={() => setIndex((index + 1) % QUESTIONS.length)}
       />
+    </PlaygroundMessageBox>
+  );
+}
+
+/** What is left once the question the line went to is answered. */
+export function PlaygroundComposerWayBack() {
+  return (
+    <PlaygroundMessageBox>
+      <ComposerWayBackLine onBack={() => {}} onDismiss={() => {}} />
     </PlaygroundMessageBox>
   );
 }

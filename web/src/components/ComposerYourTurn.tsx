@@ -16,6 +16,8 @@ import { AttentionLaterControl, useAskLook, useAskStanding, type AskStanding } f
 import { ComposerVisibilityContext } from "./ComposerMinimizer.js";
 import { ContextMenu, useMenuButton } from "./ContextMenu.js";
 import { NotificationMarker } from "./NotificationMarker.js";
+import { navigateToNotification } from "../utils/notification-navigation.js";
+import { useWayBack, type WayBack } from "./feed-way-back.js";
 import { formatSnoozeUntil } from "./RemindLaterChoices.js";
 import { LooksDoneLine, YourTurnNoteHeader } from "./YourTurnRows.js";
 
@@ -25,13 +27,17 @@ export const LINE_CLASS =
   "overflow-hidden rounded-t-[13px] border-b border-cc-border font-sans-ui text-[12px] leading-snug";
 /** An open question's colours on the line. */
 const QUESTION_TINT = { line: "bg-cc-attention/10", text: "text-cc-attention" };
+const BACK_MEANING = "Go back to where you were reading";
+const REACHED_MS = 1000;
 const NO_NOTIFICATIONS: SessionNotification[] = [];
 
 /**
  * The message box's top line: what the thread asks of the user, right where they answer, in view
  * wherever the conversation is scrolled. It is part of the box, so the conversation ends above it
  * and nothing lies under it. One line at most, however much is open, so the box never grows over the
- * reading: the thread's open questions share it with a count, and its Your turn waits for them.
+ * reading: the thread's open questions share it with a count, and its Your turn waits for them. Its main
+ * press goes to what it stands for in the conversation, where the explanation is; the same press then goes
+ * back to where the user was reading.
  */
 export function ComposerTopLine({
   sessionId,
@@ -44,10 +50,11 @@ export function ComposerTopLine({
 }) {
   const move = useShownYourTurn(sessionId, threadKey);
   const { open, pending } = useThreadQuestions(sessionId, threadKey);
-  if (pending.length === 0 && move) return <ComposerYourTurn {...move} />;
-  if (open.length === 0) return null;
+  const wayBack = useWayBack(sessionId, threadKey);
+  if (pending.length === 0 && move) return <ComposerYourTurn {...move} wayBack={wayBack} />;
   return (
     <ComposerQuestions
+      wayBack={wayBack}
       sessionId={sessionId}
       threadKey={threadKey}
       open={open}
@@ -66,11 +73,13 @@ export function ComposerYourTurn({
   sessionId,
   threadKey,
   mark,
+  wayBack,
   standingPreview,
 }: {
   sessionId: string;
   threadKey: string;
   mark: YourTurnMark;
+  wayBack?: WayBack;
   /** The Playground's stand-in for the assistant order's standing, which shows Later or Bring back. */
   standingPreview?: AskStanding;
 }) {
@@ -83,7 +92,13 @@ export function ComposerYourTurn({
   const face = useYourTurnFace(sessionId, threadKey, mark);
   const putOff = snoozed || standing?.inLater === true;
   const quiet = putOff || face.quiet;
-  const showResult = () => void openYourTurn({ ...mark, sessionId, threadKey }, useStore.getState().sdkSessions);
+  const result = mark.messageId ?? mark.messageIdHash;
+  const atResult = !!result && wayBack?.from === result;
+  const showResult = () => {
+    const go = () => void openYourTurn({ ...mark, sessionId, threadKey }, useStore.getState().sdkSessions);
+    if (result && wayBack) wayBack.leaveFor(result, go, atResult);
+    else go();
+  };
   useAskLook(root, { leaderId: sessionId, askRef, active: !snoozed });
   useDockHeight(root);
   return (
@@ -128,15 +143,16 @@ export function ComposerYourTurn({
           </span>
         ) : (
           <>
-            {(mark.messageId || mark.messageIdHash) && !putOff && (
+            {wayBack?.from && <BackButton wayBack={wayBack} tone="text-cc-primary" />}
+            {result && !atResult && !putOff && (
               <button
                 type="button"
                 onClick={showResult}
                 className={`${ACTION_CLASS} text-cc-primary`}
                 title="Go to the result that asks for this"
-                data-testid="composer-your-turn-show"
+                data-testid="composer-your-turn-go"
               >
-                Show
+                Go to
               </button>
             )}
             {/* A phone keeps the width for the note: there Later is in the menu. */}
@@ -180,7 +196,7 @@ export function ComposerYourTurn({
           anchor={menu.anchor}
           onClose={close}
           items={[
-            ...(mark.messageId || mark.messageIdHash
+            ...(result
               ? [
                   {
                     label: "Show the message that asks",
@@ -205,6 +221,75 @@ export function ComposerYourTurn({
           header={<YourTurnNoteHeader mark={mark} face={face} />}
         />
       )}
+    </div>
+  );
+}
+
+/** Goes back to where the user was reading before the line took them to something. */
+function BackButton({ wayBack, tone, className = "" }: { wayBack: WayBack; tone: string; className?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={wayBack.goBack}
+      className={`${ACTION_CLASS} ${tone} ${className}`}
+      title={BACK_MEANING}
+      data-testid="composer-way-back"
+    >
+      Back
+    </button>
+  );
+}
+
+/** The line once what it took the user to is dealt with, and only the way back is left. */
+export function ComposerWayBackLine({ onBack, onDismiss }: { onBack: () => void; onDismiss: () => void }) {
+  const root = useRef<HTMLDivElement>(null);
+  useDockHeight(root);
+  return (
+    <div
+      ref={root}
+      className={`flex items-stretch ${LINE_CLASS} bg-cc-hover/40`}
+      data-testid="composer-way-back-line"
+      data-composer-top-line
+      onMouseDown={(event) => event.preventDefault()}
+    >
+      <button
+        type="button"
+        onClick={onBack}
+        className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-1.5 pl-4 pr-2 text-left text-cc-primary hover:bg-cc-hover/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cc-primary/50 max-sm:min-h-9"
+        title={BACK_MEANING}
+        data-testid="composer-way-back"
+      >
+        <svg
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          className="h-3.5 w-3.5 shrink-0"
+          aria-hidden="true"
+        >
+          <path d="M6.5 4 3 7.5 6.5 11M3 7.5h6.5a3.5 3.5 0 0 1 0 7" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        <span className="min-w-0 truncate font-medium">Back to where you were reading</span>
+      </button>
+      <button
+        type="button"
+        onClick={onDismiss}
+        className={`${ACTION_CLASS} text-cc-muted hover:text-cc-fg`}
+        title="Stay here"
+        aria-label="Stay here"
+        data-testid="composer-way-back-dismiss"
+      >
+        <svg
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          className="h-3 w-3"
+          aria-hidden="true"
+        >
+          <path d="M4 4l8 8M12 4l-8 8" strokeLinecap="round" />
+        </svg>
+      </button>
     </div>
   );
 }
@@ -243,15 +328,18 @@ function useThreadQuestions(sessionId: string, threadKey: string) {
 
 /**
  * The questions the line stands in for: those whose own card is off screen. In view, a card is the
- * only copy shown. Answer unfolds the question's card in the box, and the arrow steps to the next.
+ * only copy shown, except the one the line took the user to: it stays, with Back where Go to was. Answer
+ * unfolds the question's card in the box, and the arrow steps to the next.
  */
 function ComposerQuestions({
+  wayBack,
   sessionId,
   threadKey,
   open,
   pending,
   onExpandBox,
 }: {
+  wayBack: WayBack;
   sessionId: string;
   threadKey: string;
   open: SessionNotification[];
@@ -274,15 +362,30 @@ function ComposerQuestions({
     if (boxExpanded) setUnfoldedId(null);
   }, [boxExpanded]);
 
+  // The question the line took the user to: they are at it from the press until its card, once it stayed on
+  // screen, is off it again. A jump that loads another part of the conversation draws the card twice.
+  const [reachedId, setReachedId] = useState<string | null>(null);
+  const visited = wayBack.from;
+  const visitedInView = visited !== null && open.some((n) => n.id === visited) && !offScreen.has(visited);
+  useEffect(() => {
+    if (!visitedInView) return;
+    const timer = setTimeout(() => setReachedId(visited), REACHED_MS);
+    return () => clearTimeout(timer);
+  }, [visited, visitedInView]);
+  const atVisited = visitedInView || (visited !== null && reachedId !== visited);
+
   // The unfolded one stays even when the user puts it off from its card, until it is folded.
-  const waiting = open.filter((n) => n.id === unfoldedId || (offScreen.has(n.id) && pending.includes(n)));
+  const waiting = open.filter(
+    (n) => n.id === unfoldedId || (n.id === visited && atVisited) || (offScreen.has(n.id) && pending.includes(n)),
+  );
   const index = Math.max(
     0,
     waiting.findIndex((n) => n.id === shownId),
   );
   const question = waiting[index];
-  if (!question) return null;
+  if (!question) return visited ? <ComposerWayBackLine onBack={wayBack.goBack} onDismiss={wayBack.forget} /> : null;
   const unfolded = question.id === unfoldedId && !boxExpanded;
+  const atQuestion = question.id === visited && atVisited;
   return (
     <ComposerQuestionLine
       root={root}
@@ -292,6 +395,18 @@ function ComposerQuestions({
       position={index + 1}
       count={waiting.length}
       unfolded={unfolded}
+      atQuestion={atQuestion}
+      wayBack={visited ? wayBack : undefined}
+      onGo={() => {
+        setShownId(question.id);
+        setUnfoldedId(null);
+        setReachedId(null);
+        wayBack.leaveFor(
+          question.id,
+          () => navigateToNotification(sessionId, question, useStore.getState().sdkSessions),
+          atVisited,
+        );
+      }}
       onToggle={() => {
         setShownId(question.id);
         setUnfoldedId(unfolded ? null : question.id);
@@ -306,7 +421,10 @@ function ComposerQuestions({
   );
 }
 
-/** One question on the line, with its place among those waiting. Unfolded, its card scrolls inside a fixed share of the screen. */
+/**
+ * One question on the line, with its place among those waiting. Pressing it goes to the question in the
+ * conversation, and, there (`atQuestion`), back. Unfolded, its card scrolls inside a fixed share of the screen.
+ */
 export function ComposerQuestionLine({
   root,
   sessionId,
@@ -315,6 +433,9 @@ export function ComposerQuestionLine({
   position,
   count,
   unfolded,
+  atQuestion = false,
+  wayBack,
+  onGo,
   onToggle,
   onNext,
 }: {
@@ -325,12 +446,16 @@ export function ComposerQuestionLine({
   position: number;
   count: number;
   unfolded: boolean;
+  atQuestion?: boolean;
+  /** Set while there is a place to go back to. */
+  wayBack?: WayBack;
+  onGo: () => void;
   onToggle: () => void;
   onNext: () => void;
 }) {
   useDockHeight(root);
   useQuestionSeen(root, { sessionId, notificationId: question.id, due: question.ringDue === true });
-  const name = count > 1 ? `Question ${position} of ${count}` : "Question";
+  const unfoldTitle = unfolded ? "Fold the question again" : "Answer it here, without going to it";
   return (
     <div
       ref={root}
@@ -344,10 +469,10 @@ export function ComposerQuestionLine({
       <div className="flex items-stretch">
         <button
           type="button"
-          onClick={onToggle}
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-1.5 pl-4 pr-3.5 text-left hover:bg-cc-hover/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cc-primary/50 max-sm:min-h-9"
-          aria-expanded={unfolded}
-          data-testid="composer-question-open"
+          onClick={atQuestion && wayBack ? wayBack.goBack : onGo}
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-1.5 pl-4 pr-2.5 text-left hover:bg-cc-hover/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cc-primary/50 max-sm:min-h-9"
+          title={atQuestion ? BACK_MEANING : "Go to the question in the conversation, with its explanation"}
+          data-testid={atQuestion ? "composer-way-back" : "composer-question-go"}
         >
           <svg
             viewBox="0 0 16 16"
@@ -358,7 +483,17 @@ export function ComposerQuestionLine({
             <path d="M8 1.5a4 4 0 0 0-4 4v2.6L2.8 10.4a.6.6 0 0 0 .5.9h9.4a.6.6 0 0 0 .5-.9L12 8.1V5.5a4 4 0 0 0-4-4ZM6.5 12.5a1.5 1.5 0 0 0 3 0Z" />
           </svg>
           <span className="min-w-0 flex-1 truncate text-cc-fg">
-            <span className={`font-medium ${QUESTION_TINT.text}`}>{name}</span>
+            <span className={`font-medium ${QUESTION_TINT.text}`}>
+              {/* A phone keeps the width for the question; the bell says what it counts. */}
+              {count > 1 ? (
+                <>
+                  <span className="max-sm:hidden">Question </span>
+                  {position} of {count}
+                </>
+              ) : (
+                "Question"
+              )}
+            </span>
             {/* The unfolded card names it. */}
             {!unfolded && (
               <>
@@ -367,8 +502,24 @@ export function ComposerQuestionLine({
               </>
             )}
           </span>
-          <span className={`shrink-0 font-medium ${QUESTION_TINT.text}`}>{unfolded ? "Fold" : "Answer"}</span>
+          <span className={`shrink-0 font-medium ${QUESTION_TINT.text}`}>{atQuestion ? "Back" : "Go to"}</span>
         </button>
+        {!atQuestion && wayBack && (
+          <BackButton wayBack={wayBack} tone={QUESTION_TINT.text} className="border-l border-cc-border/60" />
+        )}
+        {!atQuestion && (
+          <button
+            type="button"
+            onClick={onToggle}
+            // With Back there too, a phone has no room for it; the question's own card is one press away.
+            className={`${ACTION_CLASS} border-l border-cc-border/60 text-cc-fg/75 hover:text-cc-fg ${wayBack && !unfolded ? "max-sm:hidden" : ""}`}
+            title={unfoldTitle}
+            aria-expanded={unfolded}
+            data-testid="composer-question-open"
+          >
+            {unfolded ? "Fold" : "Answer"}
+          </button>
+        )}
         {count > 1 && (
           <button
             type="button"

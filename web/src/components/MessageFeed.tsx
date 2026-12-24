@@ -93,6 +93,7 @@ import { planMessageFeedJump, scrollMessageFeedTargetIntoView } from "./message-
 import { useMessageFeedManualScrollHandlers } from "./message-feed-manual-scroll.js";
 import { useJumpTargetPin } from "./message-feed-jump-target-pin.js";
 import { KeepReadingPlace } from "./message-feed-reading-place.js";
+import { useOfferWayBack } from "./feed-way-back.js";
 import * as viewportAnchor from "./message-feed-viewport-anchor.js";
 import { markHistoryReceiveRenderCommitted } from "../utils/frontend-perf-recorder.js";
 import {
@@ -972,6 +973,15 @@ export function MessageFeed({
     ],
   );
 
+  useOfferWayBack({
+    sessionId,
+    threadKey: normalizedThreadKey,
+    containerRef,
+    followingRef: autoFollowEnabledRef,
+    onUserNavigationIntent: handleUserNavigationIntent,
+    scrollToLatest: () => scrollToBottom("auto"),
+  });
+
   const [handleScrollToBottomClick, handleScrollToTopClick] = useViewportBoundaryNavigation({
     cancelPendingRestore: handleUserNavigationIntent,
     containerRef,
@@ -1596,6 +1606,7 @@ export function MessageFeed({
             target: targetElement,
             targetMessageId: targetElement.dataset.messageId ?? scrollToMessageId,
             targetTurnId: targetTurn.id,
+            offsetTop: typeof scrollLanding?.landing === "object" ? scrollLanding.landing.offsetTop : undefined,
             sessionId,
             threadKey: normalizedThreadKey,
             viewportKey,

@@ -34,9 +34,10 @@ import type {
  * Where a message jump lands instead of the message itself. "quest-completion": the thread's
  * Quest complete card, which is not a message. The message (the last one before the quest
  * completed) still loads the right part of the thread, and the jump lands on it when the
- * card is not shown.
+ * card is not shown. `offsetTop`: the message, that far below the feed's top edge, where the reader had it
+ * before they went somewhere else.
  */
-export type MessageJumpLanding = "quest-completion";
+export type MessageJumpLanding = "quest-completion" | { offsetTop: number };
 
 export type LeaderWorkboardView = "active" | "completed" | "other";
 

@@ -49,8 +49,9 @@ function fixture(contentHeight = 1000, passageOffset = 800) {
     space += amount;
   });
   const save = vi.fn();
-  const scroll = () =>
+  const scroll = (options: { offsetTop?: number } = {}) =>
     scrollMessageFeedTargetIntoView({
+      ...options,
       container,
       target,
       targetMessageId: "source",
@@ -130,4 +131,18 @@ it("reserves unused viewport space when the answer initially has no scrollbar", 
   scroll();
   expect(reserve).toHaveBeenCalledWith(276, 400);
   expect(container.scrollTop).toBe(176);
+});
+
+it("puts a message back where the reader had it, and starts one too tall to centre below the chips at the top", () => {
+  // The way back from a question to where the reader was: part of the message can be above the feed's top.
+  const { container, target, scroll } = fixture(2000);
+  const shownAt = () => (target.getBoundingClientRect().top - container.getBoundingClientRect().top) / 0.9;
+  scroll({ offsetTop: -150 });
+  expect(shownAt()).toBeCloseTo(-150);
+  // 800 px of message in a 400 px feed: from its first line.
+  scroll();
+  expect(shownAt()).toBeCloseTo(0);
+  container.style.setProperty("--feed-top-pad", "36px");
+  scroll();
+  expect(shownAt()).toBeCloseTo(36);
 });

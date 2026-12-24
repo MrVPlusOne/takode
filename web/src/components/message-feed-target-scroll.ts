@@ -33,6 +33,7 @@ export function scrollMessageFeedTargetIntoView({
   target,
   targetMessageId,
   targetTurnId,
+  offsetTop,
   sessionId,
   threadKey,
   viewportKey,
@@ -50,6 +51,8 @@ export function scrollMessageFeedTargetIntoView({
   target: HTMLElement;
   targetMessageId: string;
   targetTurnId: string;
+  /** Lands the message this far below the feed's top edge, where the reader had it before; else centred. */
+  offsetTop?: number;
   sessionId: string;
   threadKey: string;
   viewportKey: string;
@@ -79,7 +82,11 @@ export function scrollMessageFeedTargetIntoView({
   const targetRect = passage ?? target.getBoundingClientRect();
   const scale = container.offsetHeight ? containerRect.height / container.offsetHeight || 1 : 1;
   const visibleTargetHeight = Math.min(targetRect.height / scale, container.clientHeight);
-  const targetOffsetTop = passage ? 24 : Math.max(0, Math.round((container.clientHeight - visibleTargetHeight) / 2));
+  // A message too tall to centre starts under the chips at the feed's top, not behind them.
+  const chipRoom = Number.parseFloat(container.style.getPropertyValue("--feed-top-pad")) || 0;
+  const targetOffsetTop = passage
+    ? 24
+    : (offsetTop ?? Math.max(chipRoom, Math.round((container.clientHeight - visibleTargetHeight) / 2)));
   const nextTop = container.scrollTop + (targetRect.top - containerRect.top) / scale - targetOffsetTop;
   if (passage) {
     const end = container.querySelector<HTMLElement>("[data-feed-end-slack]");
@@ -112,7 +119,7 @@ export function scrollMessageFeedTargetIntoView({
   };
   setFeedScrollPosition(viewportKey, position);
   if (isLeaderSession) persistLeaderViewportPosition(sessionId, threadKey, position);
-  if (!passage) flashMessageFeedTarget(target);
+  if (!passage && offsetTop === undefined) flashMessageFeedTarget(target);
   return position;
 }
 
