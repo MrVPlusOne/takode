@@ -1,5 +1,6 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { api } from "../api.js";
+import { useStore } from "../store.js";
 import {
   COUNCIL_BACKEND_LABELS,
   type CouncilCardMessage,
@@ -10,6 +11,7 @@ import {
   isCouncilRunning,
 } from "../../shared/council.js";
 import { councilModelBeside } from "../../shared/council-members.js";
+import { threadViewShows } from "../utils/thread-projection.js";
 import { formatQuestJourneyDuration } from "../../shared/quest-journey.js";
 import { CouncilIcon } from "./InjectedMessageIcons.js";
 import { SessionInlineLink } from "./SessionInlineLink.js";
@@ -20,21 +22,67 @@ const COUNCIL_POLL_MS = 10_000;
 /** Councils by ID to show instead of asking the server, for the Playground; null (the default) asks it. */
 export const CouncilFixtureContext = createContext<Readonly<Record<string, CouncilView>> | null>(null);
 
+/** The councils whose card shows at the end of this feed; their place in the history says so instead. */
+export const CouncilsBelowContext = createContext<readonly string[]>([]);
+
+const NO_COUNCILS: readonly string[] = [];
+
+/** The AI councils running for a thread of the session, whose cards show where the thread waits. */
+export function useRunningCouncils(sessionId: string, threadKey: string): readonly string[] {
+  const waits = useStore((state) => state.sdkSessions.find((session) => session.sessionId === sessionId)?.waits);
+  // The waits are rebuilt whenever a council moves on; the feed's end changes only with its councils.
+  const ids = (waits ?? [])
+    .flatMap((wait) =>
+      wait.kind === "job" && wait.councilId && threadViewShows(threadKey, wait.threadKey ?? "main")
+        ? [wait.councilId]
+        : [],
+    )
+    .join(" ");
+  return useMemo(() => (ids ? ids.split(" ") : NO_COUNCILS), [ids]);
+}
+
+/**
+ * A council's place in its thread's history: its card, or a line while it runs and the card shows at
+ * the end of the thread, so a council never shows twice.
+ */
+export function CouncilInHistory(props: Pick<CouncilCardMessage, "councilId" | "members" | "title">) {
+  if (!useContext(CouncilsBelowContext).includes(props.councilId)) return <CouncilCard {...props} />;
+  return (
+    <div className="flex min-w-0 max-w-xl items-center gap-2 text-xs text-cc-muted" data-testid="council-below">
+      <span className="h-3.5 w-3.5 shrink-0 text-cc-primary [&>svg]:h-full [&>svg]:w-full">
+        <CouncilIcon />
+      </span>
+      <span className="min-w-0 truncate" title={props.title}>
+        AI council started: {props.title}
+      </span>
+      <span className="shrink-0">· running, shown below</span>
+    </div>
+  );
+}
+
 /**
  * An AI council in the thread it was asked in: the round it is in, and per member how long each
- * round took, whether it dropped out, and its conversation behind its name.
+ * round took, whether it dropped out, and its conversation behind its name. At the end of the
+ * thread (`atEnd`) it lines up with the waiting worker's card and knows the council only by its ID.
  */
 export function CouncilCard({
   councilId,
-  members,
-  title,
-}: Pick<CouncilCardMessage, "councilId" | "members" | "title">) {
+  members: named,
+  title: givenTitle,
+  atEnd = false,
+}: Pick<CouncilCardMessage, "councilId"> &
+  Partial<Pick<CouncilCardMessage, "members" | "title">> & { atEnd?: boolean }) {
   const { council, gone, now } = useCouncil(councilId);
+  const members = named ?? council?.members ?? [];
+  const title = givenTitle ?? council?.title ?? "AI council";
   const running = !!council && isCouncilRunning(council.phase);
   return (
     <section
-      className="max-w-xl rounded-xl border border-cc-border bg-cc-card px-3 py-2.5"
+      className={`border border-cc-border bg-cc-card px-3 py-2.5 ${
+        atEnd ? "w-full max-w-2xl rounded-lg border-l-2 border-l-cc-success/60 font-sans-ui" : "max-w-xl rounded-xl"
+      }`}
       aria-label={`AI council: ${title}`}
+      data-thread-status-card={atEnd || undefined}
       data-testid="council-card"
     >
       <div className="flex min-w-0 items-center gap-2">
@@ -140,10 +188,13 @@ function headline(council: CouncilView, now: number): string {
   return `${council.failure ? `${text}: ${council.failure}` : text} after ${took}`;
 }
 
+/** Councils as last read, so a card that opens in another place or thread starts with what is known. */
+const lastRead = new Map<string, CouncilView>();
+
 /** The council, asked for while its card shows and until it is over. */
 function useCouncil(councilId: string): { council: CouncilView | null; gone: boolean; now: number } {
   const fixture = useContext(CouncilFixtureContext);
-  const [loaded, setLoaded] = useState<CouncilView | null>(null);
+  const [loaded, setLoaded] = useState<CouncilView | null>(() => lastRead.get(councilId) ?? null);
   const [gone, setGone] = useState(false);
   const [now, setNow] = useState(Date.now);
   const over = !!loaded && !isCouncilRunning(loaded.phase);
@@ -153,7 +204,10 @@ function useCouncil(councilId: string): { council: CouncilView | null; gone: boo
     const load = () => {
       setNow(Date.now());
       void api.getCouncil(councilId).then(
-        ({ council }) => !cancelled && setLoaded(council),
+        ({ council }) => {
+          lastRead.set(councilId, council);
+          if (!cancelled) setLoaded(council);
+        },
         (error: Error) => {
           // Dropped a month after it ended; any other failure is retried.
           if (!cancelled && /on record/.test(error.message)) setGone(true);

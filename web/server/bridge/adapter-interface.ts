@@ -78,8 +78,8 @@ export interface BackgroundTaskInfo {
   expectedMs?: number;
   /** A sub-agent (resumable after its process ends), a shell command, or another kind; absent when not reported. */
   kind?: import("../../shared/stopped-background-tasks.js").BackgroundTaskKind;
-  /** It is an AI council the session called. */
-  council?: true;
+  /** It is an AI council the session called: its ID and the thread it was asked in. */
+  council?: { id: string; threadKey: string };
   /** A sub-agent started by another sub-agent rather than by the session's own agent. */
   nested?: boolean;
   /** A sub-agent's Agent tool call, which its own messages in the history name as their parent. */

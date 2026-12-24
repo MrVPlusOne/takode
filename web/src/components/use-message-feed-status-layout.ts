@@ -7,6 +7,7 @@ import { useShownYourTurn } from "../utils/your-turn.js";
 import { visibleCurrentThreadStatuses } from "./MessageFeedThreadStatus.js";
 import type { MessageFeedEndSlackProps } from "./MessageFeedEndSlack.js";
 import { useComposerScrollSpace } from "./ComposerFeedLayout.js";
+import { useRunningCouncils } from "./CouncilCard.js";
 import { useWaitingWorkerPreviewTarget } from "./WaitingWorkerPreview.js";
 
 const FEED_EXTRA_SCROLL_SLACK_PX = 12;
@@ -47,6 +48,8 @@ export function useMessageFeedStatusLayout(sessionId: string, currentThreadKey: 
   );
   // The waiting worker's preview lives in the same feed footer as the thread status.
   const workerPreviewTarget = useWaitingWorkerPreviewTarget(sessionId, normalizedThreadKey, visibleThreadStatuses);
+  // So do the cards of the AI councils it waits on.
+  const runningCouncils = useRunningCouncils(sessionId, normalizedThreadKey);
   const visibleThreadStatusContentSignature = useMemo(
     () =>
       [
@@ -58,8 +61,9 @@ export function useMessageFeedStatusLayout(sessionId: string, currentThreadKey: 
         workerPreviewTarget
           ? `worker-preview\u0001${workerPreviewTarget.sessions.map((session) => session.sessionId).join(",")}\u0001${workerPreviewTarget.waitingOnQuests.join(",")}\u0001${workerPreviewTarget.showActivity}`
           : "",
+        ...runningCouncils,
       ].join("\u0002"),
-    [footerThreadStatuses, workerPreviewTarget],
+    [footerThreadStatuses, workerPreviewTarget, runningCouncils],
   );
   const [floatingStatusHeight, setFloatingStatusHeight] = useState(0);
   const [floatingStatusRunwayHeight, setFloatingStatusRunwayHeight] = useState(0);
@@ -83,7 +87,8 @@ export function useMessageFeedStatusLayout(sessionId: string, currentThreadKey: 
   const threadStatusVisibilityRef = useRef<ReadonlyMap<string, ThreadStatusVisibility>>(new Map());
   const activeThreadStatusScopeRef = useRef<string | null>(null);
   const [, setThreadStatusMeasurementRevision] = useState(0);
-  const threadStatusVisible = footerThreadStatuses.length > 0 || workerPreviewTarget !== null;
+  const threadStatusVisible =
+    footerThreadStatuses.length > 0 || workerPreviewTarget !== null || runningCouncils.length > 0;
   const previousVisibility = threadStatusVisibilityRef.current.get(statusScope);
   const appearanceEpoch =
     threadStatusVisible && (previousVisibility?.visible !== true || activeThreadStatusScopeRef.current !== statusScope)
@@ -191,6 +196,7 @@ export function useMessageFeedStatusLayout(sessionId: string, currentThreadKey: 
     visibleThreadStatuses,
     footerThreadStatuses,
     workerPreviewTarget,
+    runningCouncils,
     visibleThreadStatusSignature,
     threadStatusLayoutKey,
   };

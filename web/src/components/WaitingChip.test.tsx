@@ -117,7 +117,13 @@ describe("WaitingChip", () => {
   });
 
   it("never shows an AI council, which has its own card", () => {
-    const council: SessionWait = { kind: "job", description: 'AI council "Next"', startedAt: 0, council: true };
+    const council: SessionWait = {
+      kind: "job",
+      description: 'AI council "Next"',
+      startedAt: 0,
+      councilId: "ac-1",
+      threadKey: "q-7",
+    };
     resetStore({ sdkSessions: [{ sessionId: "s1", waits: [council] }] });
     const { container, rerender } = render(<WaitingChip sessionId="s1" />);
     expect(container.innerHTML).toBe("");

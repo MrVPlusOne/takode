@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 import type { LeaderThreadStatus } from "../../shared/thread-status-marker.js";
 import { threadAddress } from "../../shared/topic-thread-key.js";
 import { isAllThreadsKey, normalizeThreadKey } from "../utils/thread-projection.js";
+import { CouncilCard } from "./CouncilCard.js";
 import { WaitingWorkerPreview, type WaitingWorkerTarget } from "./WaitingWorkerPreview.js";
 
 /** The thread's status as its feed shows it: none in All Threads, which mixes every thread. */
@@ -100,12 +101,15 @@ function ThreadStatusMetadata({
 export function TurnThreadStatusFooter({
   statuses,
   workerPreviewTarget = null,
+  runningCouncils = [],
   currentThreadKey,
   onSelectThread,
   onLayoutContributionChange,
 }: {
   statuses: LeaderThreadStatus[];
   workerPreviewTarget?: WaitingWorkerTarget | null;
+  /** The AI councils the thread waits on, by ID. */
+  runningCouncils?: readonly string[];
   currentThreadKey?: string;
   onSelectThread?: (threadKey: string) => void;
   onLayoutContributionChange?: (height: number) => void;
@@ -128,7 +132,7 @@ export function TurnThreadStatusFooter({
     if (root.parentElement) observer.observe(root.parentElement);
     if (root.previousElementSibling) observer.observe(root.previousElementSibling);
     return () => observer.disconnect();
-  }, [onLayoutContributionChange, statuses, workerPreviewTarget]);
+  }, [onLayoutContributionChange, statuses, workerPreviewTarget, runningCouncils]);
 
   return (
     <div
@@ -138,6 +142,9 @@ export function TurnThreadStatusFooter({
       data-testid="turn-thread-status-footer"
     >
       <ThreadStatusMetadata statuses={statuses} currentThreadKey={currentThreadKey} onSelectThread={onSelectThread} />
+      {runningCouncils.map((councilId) => (
+        <CouncilCard key={councilId} councilId={councilId} atEnd />
+      ))}
       {workerPreviewTarget && <WaitingWorkerPreview target={workerPreviewTarget} />}
     </div>
   );

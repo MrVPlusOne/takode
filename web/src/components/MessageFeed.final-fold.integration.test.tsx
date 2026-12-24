@@ -25,8 +25,9 @@ import { MessageFeed } from "./MessageFeed.js";
 
 const sendToSession = vi.hoisted(() => vi.fn(() => true));
 vi.mock("../ws.js", () => ({ sendToSession }));
+const getCouncil = vi.hoisted(() => vi.fn());
 vi.mock("../api.js", () => ({
-  api: { getQuestValidated: vi.fn().mockResolvedValue({ status: "not-modified", etag: '"fold"' }) },
+  api: { getQuestValidated: vi.fn().mockResolvedValue({ status: "not-modified", etag: '"fold"' }), getCouncil },
 }));
 vi.mock("../utils/notification-sound.js", () => ({
   playNotificationSound: vi.fn(),
@@ -348,5 +349,100 @@ describe("MessageFeed fold before the newest final message", () => {
     expect(within(turn).getByRole("button", { name: /Show turn activity/ })).toBeInTheDocument();
     expect(within(turn).queryByText(PROGRESS_TEXT)).not.toBeInTheDocument();
     expect(within(turn).getByText("The prototype is built and ready for your review.")).toBeInTheDocument();
+  });
+});
+
+/**
+ * A leader starts an AI council and answers in the same turn, so the turn folds at once. The
+ * council's card used to fold away with the activity, and nobody could find the council a thread
+ * said it was waiting for.
+ */
+describe("An AI council in its thread", () => {
+  const COUNCIL_ID = "ac-1";
+  const TITLE = "If the stone wants to go to the moon";
+  const members = [
+    { key: "claude", name: "Claude", backend: "claude" as const },
+    { key: "codex", name: "Codex", backend: "codex" as const },
+  ];
+
+  /** The answered turn, with a council started before the answer. */
+  function councilHistory(): BrowserIncomingMessage[] {
+    const history = answeredHistory().slice(0, -1);
+    history.push({
+      type: "council_card",
+      id: `council-${COUNCIL_ID}`,
+      timestamp: timestampAt(history.length),
+      councilId: COUNCIL_ID,
+      title: TITLE,
+      members,
+      ...questRoute,
+    });
+    answer(history, "answer-1", ANSWER_TEXT, ["u1"]);
+    return history;
+  }
+
+  /** What the leader waits on, as the server reports it: the council while it runs, in the thread it was asked in. */
+  function setRunning(threadKey: string | null): void {
+    const waits = threadKey
+      ? [{ kind: "job" as const, description: "AI council", startedAt: 0, councilId: COUNCIL_ID, threadKey }]
+      : [];
+    act(() => useStore.getState().setSdkSessions([{ ...sdkSession, waits }]));
+  }
+  const sdkSession = {
+    sessionId: SESSION_ID,
+    state: "running" as const,
+    cwd: "/tmp/takode",
+    createdAt: 0,
+    isOrchestrator: true,
+  };
+
+  beforeEach(() => {
+    getCouncil.mockReset().mockResolvedValue({
+      council: {
+        id: COUNCIL_ID,
+        title: TITLE,
+        threadKey: QUEST_ID,
+        askerSessionId: SESSION_ID,
+        askerNum: 1,
+        phase: "critique",
+        createdAt: Date.now() - 60_000,
+        members: members.map((member) => ({ ...member, sessionNum: null, working: true, answers: {} })),
+      },
+    });
+  });
+
+  it("keeps its card on screen when the turn that started it folds", async () => {
+    const { container } = render(<MessageFeed sessionId={SESSION_ID} threadKey={QUEST_ID} />);
+    deliver(councilHistory());
+    expectFolded(container);
+    const turn = latestTurn(container);
+    const card = await within(turn).findByRole("region", { name: `AI council: ${TITLE}` });
+    // Where it was started: before the answer that followed.
+    expect(card.compareDocumentPosition(within(turn).getByText(ANSWER_TEXT))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("shows once, at the thread's end while it runs and in its place once it is over", async () => {
+    const { container } = render(<MessageFeed sessionId={SESSION_ID} threadKey={QUEST_ID} />);
+    deliver(councilHistory());
+    setRunning(QUEST_ID);
+
+    const footer = within(container.querySelector<HTMLElement>("[data-feed-thread-status-footer]")!);
+    expect(await footer.findByRole("region", { name: `AI council: ${TITLE}` })).toHaveTextContent("Round 2 of 3");
+    expect(within(container).getAllByTestId("council-card")).toHaveLength(1);
+    // Its place in the history says where it is, also with the turn folded.
+    expect(within(container).getByTestId("council-below")).toHaveTextContent("shown below");
+
+    setRunning(null);
+    expect(within(container).queryByTestId("council-below")).toBeNull();
+    const [card, ...others] = within(container).getAllByTestId("council-card");
+    expect(others).toEqual([]);
+    expect(card!.closest("[data-feed-thread-status-footer]")).toBeNull();
+  });
+
+  it("does not show at the end of a thread it was not asked in", () => {
+    const { container } = render(<MessageFeed sessionId={SESSION_ID} threadKey={QUEST_ID} />);
+    deliver(answeredHistory());
+    setRunning("topic:0a1b2c3d");
+    expect(within(container).queryByTestId("council-card")).toBeNull();
   });
 });

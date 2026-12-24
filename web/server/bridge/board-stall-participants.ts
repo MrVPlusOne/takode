@@ -294,7 +294,7 @@ export function listSessionWaits(
         kind: "job",
         description: job.description.trim(),
         startedAt: job.startedAt,
-        ...(job.council ? { council: true } : {}),
+        ...(job.council ? { councilId: job.council.id, threadKey: job.council.threadKey } : {}),
       }),
     ),
     ...(deps.isLandingActive?.(sessionId) ? [{ kind: "landing" } as const] : []),

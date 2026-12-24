@@ -208,6 +208,7 @@ export function MessageFeed({
     visibleThreadStatuses,
     footerThreadStatuses,
     workerPreviewTarget,
+    runningCouncils,
     threadStatusLayoutKey,
   } = useMessageFeedStatusLayout(sessionId, normalizedThreadKey);
   const screenWorker = workerPreviewTarget?.sessions.some((s) => s.status === "running")
@@ -1892,6 +1893,7 @@ export function MessageFeed({
                           visibleThreadStatuses={visibleThreadStatuses}
                           footerThreadStatuses={footerThreadStatuses}
                           workerPreviewTarget={workerPreviewTarget}
+                          runningCouncils={runningCouncils}
                           onThreadStatusLayoutContributionChange={handleThreadStatusLayoutContributionChange}
                           hasOlderSections={hasOlderSections}
                           hasNewerSections={hasNewerSections}

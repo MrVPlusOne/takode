@@ -46,6 +46,7 @@ import {
 } from "./ReadyThreadResponseRows.js";
 import { getTurnSummaryDurationMs } from "./message-feed-turn-duration.js";
 import { InlineMessageTimingVisibilityContext } from "./MessageTimestamp.js";
+import { CouncilsBelowContext } from "./CouncilCard.js";
 import { TurnThreadStatusFooter } from "./MessageFeedThreadStatus.js";
 import type { WaitingWorkerTarget } from "./WaitingWorkerPreview.js";
 import type { QuestLinkSurface } from "./quest-link-surface.js";
@@ -59,6 +60,8 @@ import { isQuestThreadKey } from "../../shared/thread-routing.js";
 import { normalizeThreadKey } from "../../shared/leader-projection.js";
 import { JoinedThreadMarker } from "./ThreadJoinMarker.js";
 import { PendingMessages } from "./PendingMessages.js";
+
+const NO_RUNNING_COUNCILS: readonly string[] = [];
 
 function entryHasModelActivity(entry: FeedEntry): boolean {
   if (entry.kind !== "message") return true;
@@ -422,6 +425,7 @@ export const TurnEntries = memo(function TurnEntries({
   visibleThreadStatuses,
   footerThreadStatuses = visibleThreadStatuses,
   workerPreviewTarget = null,
+  runningCouncils = NO_RUNNING_COUNCILS,
   onThreadStatusLayoutContributionChange,
   hasOlderSections = false,
   hasNewerSections = false,
@@ -452,6 +456,8 @@ export const TurnEntries = memo(function TurnEntries({
   footerThreadStatuses?: LeaderThreadStatus[];
   /** Worker the thread waits on; its live preview renders under the status footer. */
   workerPreviewTarget?: WaitingWorkerTarget | null;
+  /** The AI councils the thread waits on, by ID; their cards show in the footer until they are over. */
+  runningCouncils?: readonly string[];
   onThreadStatusLayoutContributionChange?: (height: number) => void;
   /** The loaded window starts after the thread's first section. */
   hasOlderSections?: boolean;
@@ -508,7 +514,8 @@ export const TurnEntries = memo(function TurnEntries({
     return hosts;
   }, [threadQuestId, completedAt, roundChangesSlots, followUps, hasOlderSections, hasNewerSections, turns]);
   const readyThreadResponsePresentation = readyResponsePresentation(threadResponsePresentation, visibleThreadStatuses);
-  const hasThreadStatusFooter = footerThreadStatuses.length > 0 || workerPreviewTarget !== null;
+  const hasThreadStatusFooter =
+    footerThreadStatuses.length > 0 || workerPreviewTarget !== null || runningCouncils.length > 0;
   const threadStatusFooterTurnId = useMemo(
     () => (hasThreadStatusFooter ? latestStatusHostTurnId(sections) : null),
     [sections, hasThreadStatusFooter],
@@ -550,252 +557,188 @@ export const TurnEntries = memo(function TurnEntries({
   return (
     <InlineMessageTimingVisibilityContext.Provider value={showInlineMessageTiming}>
       <MainQuestStripsContext.Provider value={!!mainStrips}>
-        {/* Opens the thread with what the quest is about, once its first section is loaded. */}
-        {threadQuestId && !hasOlderSections && (
-          <QuestDescriptionSummaryCard
-            questId={threadQuestId}
-            sessionId={sessionId}
-            questLinkSurface={questLinkSurface}
-          />
-        )}
-        {/* One flat list keyed by turn: section boundaries move whenever the latest
+        <CouncilsBelowContext.Provider value={threadStatusFooterTurnId ? runningCouncils : NO_RUNNING_COUNCILS}>
+          {/* Opens the thread with what the quest is about, once its first section is loaded. */}
+          {threadQuestId && !hasOlderSections && (
+            <QuestDescriptionSummaryCard
+              questId={threadQuestId}
+              sessionId={sessionId}
+              questLinkSurface={questLinkSurface}
+            />
+          )}
+          {/* One flat list keyed by turn: section boundaries move whenever the latest
           window slides, and a turn re-parented into another section wrapper would
           remount, reloading every visible message and image. */}
-        {turns.map((turn, turnIndex) => {
-          const turnState = turnStates[turnIndex];
-          const isActivityExpanded = turnState?.isActivityExpanded ?? false;
-          // Folded before its newest final message: the collapsed card, then everything after that final.
-          const fold = !isActivityExpanded && turnState?.finalFold?.turnId === turn.id ? turnState.finalFold : null;
-          const foldTail = fold ? finalFoldTail(turn, fold) : null;
-          const tailEntries = foldTail ? turnPresentationEntries(foldTail) : [];
-          const preserveHostQuestQuiz = turnIndex === turns.length - 1 && turnState?.defaultExpanded === false;
-          const answers = threadResponsePresentation;
-          const turnResponsePresentation = answers && readyThreadResponseAppliesToTurn(turn, answers) ? answers : null;
-          const collapsedThreadResponsePresentation = collapsedPresentationForTurn(
-            turn,
-            threadResponsePresentation,
-            readyThreadResponsePresentation,
-          );
-          const collapsedShowsMessage = collapsedThreadResponsePresentation
-            ? readyThreadResponseTurnHasMessage(turn, collapsedThreadResponsePresentation, needsInputAnchorMessageIds)
-            : turn.subConclusions.length > 0 ||
-              (turn.collapsedEntries?.some(
-                (row) => row.kind === "entry" && row.entry.kind === "message" && row.entry.msg.role === "assistant",
-              ) ??
-                false);
-          // Display only: a handed-off or dispatch-only turn keeps its last note
-          // visible, while answer coverage and Ready state stay unchanged.
-          // A folded turn's open part already shows its own messages.
-          const unansweredMessageEntry =
-            leaderSession &&
-            !isActivityExpanded &&
-            !collapsedShowsMessage &&
-            turn.lastMessageEntry &&
-            !tailEntries.includes(turn.lastMessageEntry)
-              ? collapsedResponseEntry(turn.lastMessageEntry)
-              : null;
-          const hasCollapsedContent =
-            unansweredMessageEntry !== null ||
-            (collapsedThreadResponsePresentation
-              ? readyThreadResponseTurnHasContent(turn, collapsedThreadResponsePresentation, needsInputAnchorMessageIds)
-              : (turn.collapsedEntries?.some((row) => row.kind === "entry") ?? false) ||
-                turn.subConclusions.length > 0);
-          const hasCollapsedCurrentAnswer =
-            collapsedThreadResponsePresentation?.currentResponses.some((item) => item.sourceTurnId === turn.id) ??
-            false;
-          const turnSummaryDuration = getTurnSummaryDurationMs(turn);
-          const showThreadStatusFooter = turn.id === threadStatusFooterTurnId;
-          const timedCards: TimedCard[] =
-            threadQuestId && timedCardHosts.has(turn.id)
-              ? timedCardHosts.get(turn.id)!.map(({ at, round, opened }) => {
-                  if (opened !== undefined) return openedFollowUpsCard([opened], at);
-                  return round === undefined
-                    ? {
-                        key: "quest-complete",
-                        at,
-                        blockId: getQuestCompletionFeedBlockId(threadQuestId),
-                        node: (
-                          <QuestCompletionSummaryCard
-                            questId={threadQuestId}
-                            sessionId={sessionId}
-                            questLinkSurface={questLinkSurface}
-                          />
-                        ),
-                      }
-                    : {
-                        key: `round-changes:${round}`,
-                        at,
-                        blockId: getQuestRoundChangesFeedBlockId(threadQuestId, round),
-                        node: <QuestRoundChangesCard questId={threadQuestId} round={round} />,
-                      };
-                })
-              : [];
-          // Each card goes with the part of a folded turn it happened in.
-          const inTail = (card: TimedCard) => fold !== null && tailEntries.length > 0 && card.at > fold.foldAt;
-          const headCards = timedCards.filter((card) => !inTail(card));
-          const tailCards = timedCards.filter(inTail);
-          // Without entries or collapsed rows to sit among, the cards end the turn.
-          const hasEntryRows = isActivityExpanded ? turnPresentationEntries(turn).length > 0 : hasCollapsedContent;
-          const endingCards =
-            timedCards.length > 0 && !hasEntryRows
-              ? timedCardPlaces([], timedCards)
-                  .get(-1)!
-                  .map((card) => (
-                    <div key={card.key} className="min-w-0 pl-9" data-feed-block-id={card.blockId}>
-                      {card.node}
-                    </div>
-                  ))
-              : null;
-          const threadStatusFooter =
-            showThreadStatusFooter || endingCards ? (
-              <>
-                {endingCards}
-                {showThreadStatusFooter && (
-                  <TurnThreadStatusFooter
-                    statuses={footerThreadStatuses}
-                    workerPreviewTarget={workerPreviewTarget}
-                    currentThreadKey={currentThreadKey}
-                    onSelectThread={onSelectThread}
-                    onLayoutContributionChange={onThreadStatusLayoutContributionChange}
-                  />
-                )}
-              </>
-            ) : null;
-
-          return (
-            <Fragment key={turn.id}>
-              {dividerAboveStrip.has(turnIndex) && (
-                <MinuteBoundaryTimestamp
-                  timestamp={dividerAboveStrip.get(turnIndex)!.timestamp}
-                  label={dividerAboveStrip.get(turnIndex)!.label}
-                />
-              )}
-              {joinStarts?.has(turn.id) && (
-                <JoinedThreadMarker sessionId={sessionId} threadKey={currentThreadKey} {...joinStarts.get(turn.id)!} />
-              )}
-              {mainStrips?.[turnIndex] && sessionId && (
-                <MainQuestStrip sessionId={sessionId} quest={mainStrips[turnIndex]!.quest} />
-              )}
-              <div data-feed-section-id={sectionStartTurnIds.has(turn.id) ? turn.id : undefined}>
-                <div
-                  data-turn-id={turn.id}
-                  data-feed-block-id={getTurnFeedBlockId(turn.id)}
-                  className="turn-container space-y-2 sm:space-y-3"
-                  data-user-turn={isUserBoundaryEntry(turn.userEntry, userBoundarySourceSessionId) ? "true" : undefined}
-                >
-                  {turn.userEntry && (
-                    <FeedEntries
-                      entries={[turn.userEntry]}
-                      sessionId={sessionId}
+          {turns.map((turn, turnIndex) => {
+            const turnState = turnStates[turnIndex];
+            const isActivityExpanded = turnState?.isActivityExpanded ?? false;
+            // Folded before its newest final message: the collapsed card, then everything after that final.
+            const fold = !isActivityExpanded && turnState?.finalFold?.turnId === turn.id ? turnState.finalFold : null;
+            const foldTail = fold ? finalFoldTail(turn, fold) : null;
+            const tailEntries = foldTail ? turnPresentationEntries(foldTail) : [];
+            const preserveHostQuestQuiz = turnIndex === turns.length - 1 && turnState?.defaultExpanded === false;
+            const answers = threadResponsePresentation;
+            const turnResponsePresentation =
+              answers && readyThreadResponseAppliesToTurn(turn, answers) ? answers : null;
+            const collapsedThreadResponsePresentation = collapsedPresentationForTurn(
+              turn,
+              threadResponsePresentation,
+              readyThreadResponsePresentation,
+            );
+            const collapsedShowsMessage = collapsedThreadResponsePresentation
+              ? readyThreadResponseTurnHasMessage(turn, collapsedThreadResponsePresentation, needsInputAnchorMessageIds)
+              : turn.subConclusions.length > 0 ||
+                (turn.collapsedEntries?.some(
+                  (row) => row.kind === "entry" && row.entry.kind === "message" && row.entry.msg.role === "assistant",
+                ) ??
+                  false);
+            // Display only: a handed-off or dispatch-only turn keeps its last note
+            // visible, while answer coverage and Ready state stay unchanged.
+            // A folded turn's open part already shows its own messages.
+            const unansweredMessageEntry =
+              leaderSession &&
+              !isActivityExpanded &&
+              !collapsedShowsMessage &&
+              turn.lastMessageEntry &&
+              !tailEntries.includes(turn.lastMessageEntry)
+                ? collapsedResponseEntry(turn.lastMessageEntry)
+                : null;
+            const hasCollapsedContent =
+              unansweredMessageEntry !== null ||
+              (collapsedThreadResponsePresentation
+                ? readyThreadResponseTurnHasContent(
+                    turn,
+                    collapsedThreadResponsePresentation,
+                    needsInputAnchorMessageIds,
+                  )
+                : (turn.collapsedEntries?.some((row) => row.kind === "entry") ?? false) ||
+                  turn.subConclusions.length > 0);
+            const hasCollapsedCurrentAnswer =
+              collapsedThreadResponsePresentation?.currentResponses.some((item) => item.sourceTurnId === turn.id) ??
+              false;
+            const turnSummaryDuration = getTurnSummaryDurationMs(turn);
+            const showThreadStatusFooter = turn.id === threadStatusFooterTurnId;
+            const timedCards: TimedCard[] =
+              threadQuestId && timedCardHosts.has(turn.id)
+                ? timedCardHosts.get(turn.id)!.map(({ at, round, opened }) => {
+                    if (opened !== undefined) return openedFollowUpsCard([opened], at);
+                    return round === undefined
+                      ? {
+                          key: "quest-complete",
+                          at,
+                          blockId: getQuestCompletionFeedBlockId(threadQuestId),
+                          node: (
+                            <QuestCompletionSummaryCard
+                              questId={threadQuestId}
+                              sessionId={sessionId}
+                              questLinkSurface={questLinkSurface}
+                            />
+                          ),
+                        }
+                      : {
+                          key: `round-changes:${round}`,
+                          at,
+                          blockId: getQuestRoundChangesFeedBlockId(threadQuestId, round),
+                          node: <QuestRoundChangesCard questId={threadQuestId} round={round} />,
+                        };
+                  })
+                : [];
+            // Each card goes with the part of a folded turn it happened in.
+            const inTail = (card: TimedCard) => fold !== null && tailEntries.length > 0 && card.at > fold.foldAt;
+            const headCards = timedCards.filter((card) => !inTail(card));
+            const tailCards = timedCards.filter(inTail);
+            // Without entries or collapsed rows to sit among, the cards end the turn.
+            const hasEntryRows = isActivityExpanded ? turnPresentationEntries(turn).length > 0 : hasCollapsedContent;
+            const endingCards =
+              timedCards.length > 0 && !hasEntryRows
+                ? timedCardPlaces([], timedCards)
+                    .get(-1)!
+                    .map((card) => (
+                      <div key={card.key} className="min-w-0 pl-9" data-feed-block-id={card.blockId}>
+                        {card.node}
+                      </div>
+                    ))
+                : null;
+            const threadStatusFooter =
+              showThreadStatusFooter || endingCards ? (
+                <>
+                  {endingCards}
+                  {showThreadStatusFooter && (
+                    <TurnThreadStatusFooter
+                      statuses={footerThreadStatuses}
+                      workerPreviewTarget={workerPreviewTarget}
+                      runningCouncils={runningCouncils}
                       currentThreadKey={currentThreadKey}
-                      minuteBoundaryLabels={entryBoundaryLabels}
-                      isCodexSession={isCodexSession}
-                      activeCodexTerminalIds={activeCodexTerminalIds}
-                      onOpenCodexTerminal={onOpenCodexTerminal}
                       onSelectThread={onSelectThread}
-                      questLinkSurface={questLinkSurface}
+                      onLayoutContributionChange={onThreadStatusLayoutContributionChange}
                     />
                   )}
+                </>
+              ) : null;
 
-                  {turnPresentationEntries(turn).length > 0 && (
-                    <div className="min-w-0">
-                      <TurnActivityDisclosure
-                        stats={turn.stats}
-                        durationMs={turnSummaryDuration}
-                        expanded={isActivityExpanded}
-                        onToggle={() => toggleTurn(turn.id)}
-                      />
-                    </div>
-                  )}
-                  {!isActivityExpanded && !collapsedThreadResponsePresentation && (
-                    <CodexSubagentTurnSegment sessionId={sessionId} turnId={turn.id} />
-                  )}
-                  {isActivityExpanded ? (
-                    turnPresentationEntries(turn).length > 0 && (
-                      <TurnEntriesExpanded
-                        turn={turn}
-                        isLatestTurn={turnIndex === turns.length - 1}
+            return (
+              <Fragment key={turn.id}>
+                {dividerAboveStrip.has(turnIndex) && (
+                  <MinuteBoundaryTimestamp
+                    timestamp={dividerAboveStrip.get(turnIndex)!.timestamp}
+                    label={dividerAboveStrip.get(turnIndex)!.label}
+                  />
+                )}
+                {joinStarts?.has(turn.id) && (
+                  <JoinedThreadMarker
+                    sessionId={sessionId}
+                    threadKey={currentThreadKey}
+                    {...joinStarts.get(turn.id)!}
+                  />
+                )}
+                {mainStrips?.[turnIndex] && sessionId && (
+                  <MainQuestStrip sessionId={sessionId} quest={mainStrips[turnIndex]!.quest} />
+                )}
+                <div data-feed-section-id={sectionStartTurnIds.has(turn.id) ? turn.id : undefined}>
+                  <div
+                    data-turn-id={turn.id}
+                    data-feed-block-id={getTurnFeedBlockId(turn.id)}
+                    className="turn-container space-y-2 sm:space-y-3"
+                    data-user-turn={
+                      isUserBoundaryEntry(turn.userEntry, userBoundarySourceSessionId) ? "true" : undefined
+                    }
+                  >
+                    {turn.userEntry && (
+                      <FeedEntries
+                        entries={[turn.userEntry]}
                         sessionId={sessionId}
                         currentThreadKey={currentThreadKey}
-                        threadStatusFooter={threadStatusFooter}
-                        timedCards={timedCards}
                         minuteBoundaryLabels={entryBoundaryLabels}
                         isCodexSession={isCodexSession}
                         activeCodexTerminalIds={activeCodexTerminalIds}
                         onOpenCodexTerminal={onOpenCodexTerminal}
                         onSelectThread={onSelectThread}
                         questLinkSurface={questLinkSurface}
-                        threadResponsePresentation={turnResponsePresentation}
                       />
-                    )
-                  ) : (
-                    <>
-                      {!collapsedThreadResponsePresentation && turn.systemEntries.length > 0 && (
-                        <FeedEntries
-                          entries={
-                            foldTail
-                              ? turn.systemEntries.filter((entry) => !tailEntries.includes(entry))
-                              : turn.systemEntries
-                          }
-                          sessionId={sessionId}
-                          currentThreadKey={currentThreadKey}
-                          minuteBoundaryLabels={entryBoundaryLabels}
-                          isCodexSession={isCodexSession}
-                          activeCodexTerminalIds={activeCodexTerminalIds}
-                          onOpenCodexTerminal={onOpenCodexTerminal}
-                          onSelectThread={onSelectThread}
-                          suppressThreadSystemMarkers
-                          questLinkSurface={questLinkSurface}
+                    )}
+
+                    {turnPresentationEntries(turn).length > 0 && (
+                      <div className="min-w-0">
+                        <TurnActivityDisclosure
+                          stats={turn.stats}
+                          durationMs={turnSummaryDuration}
+                          expanded={isActivityExpanded}
+                          onToggle={() => toggleTurn(turn.id)}
                         />
-                      )}
-                      {hasCollapsedContent && (
-                        <div
-                          className={
-                            hasCollapsedCurrentAnswer
-                              ? "flex min-w-0 items-start"
-                              : "flex min-w-0 items-start gap-2 sm:gap-3"
-                          }
-                          data-testid={hasCollapsedCurrentAnswer ? "thread-response-collapsed-shell" : undefined}
-                        >
-                          {!hasCollapsedCurrentAnswer && (
-                            <PawTrailAvatar messageId={collapsedPawMessageId(turn, unansweredMessageEntry)} />
-                          )}
-                          {/* Not clipped: message times sit outside the card, in the feed's left margin. The
-                            shift is how far the card's text starts right of the column's edge (the paw
-                            and its gap, then the card's border and padding), so those times line up
-                            with the rest of the feed's. */}
-                          <div
-                            className="flex-1 min-w-0 rounded-xl border border-cc-border/20 bg-cc-card/20"
-                            style={hasCollapsedCurrentAnswer ? CARD_TIME_SHIFT : PAW_CARD_TIME_SHIFT}
-                          >
-                            <CollapsedTurnContent
-                              turn={turn}
-                              sessionId={sessionId}
-                              currentThreadKey={currentThreadKey}
-                              minuteBoundaryLabels={entryBoundaryLabels}
-                              isCodexSession={isCodexSession}
-                              activeCodexTerminalIds={activeCodexTerminalIds}
-                              onOpenCodexTerminal={onOpenCodexTerminal}
-                              onSelectThread={onSelectThread}
-                              questLinkSurface={questLinkSurface}
-                              threadResponsePresentation={collapsedThreadResponsePresentation}
-                              needsInputAnchorMessageIds={needsInputAnchorMessageIds}
-                              preserveHostQuestQuiz={preserveHostQuestQuiz}
-                              unansweredMessageEntry={unansweredMessageEntry}
-                              timedCards={headCards}
-                              quizShownBelow={foldTail ? turnQuestQuizIds(foldTail) : undefined}
-                            />
-                          </div>
-                        </div>
-                      )}
-                      {foldTail && tailEntries.length > 0 && (
+                      </div>
+                    )}
+                    {!isActivityExpanded && !collapsedThreadResponsePresentation && (
+                      <CodexSubagentTurnSegment sessionId={sessionId} turnId={turn.id} />
+                    )}
+                    {isActivityExpanded ? (
+                      turnPresentationEntries(turn).length > 0 && (
                         <TurnEntriesExpanded
-                          turn={foldTail}
+                          turn={turn}
                           isLatestTurn={turnIndex === turns.length - 1}
                           sessionId={sessionId}
                           currentThreadKey={currentThreadKey}
                           threadStatusFooter={threadStatusFooter}
-                          timedCards={tailCards}
+                          timedCards={timedCards}
                           minuteBoundaryLabels={entryBoundaryLabels}
                           isCodexSession={isCodexSession}
                           activeCodexTerminalIds={activeCodexTerminalIds}
@@ -804,29 +747,107 @@ export const TurnEntries = memo(function TurnEntries({
                           questLinkSurface={questLinkSurface}
                           threadResponsePresentation={turnResponsePresentation}
                         />
-                      )}
-                    </>
-                  )}
-                  {(isActivityExpanded
-                    ? turnPresentationEntries(turn).length === 0
-                    : !foldTail || tailEntries.length === 0) && threadStatusFooter}
+                      )
+                    ) : (
+                      <>
+                        {!collapsedThreadResponsePresentation && turn.systemEntries.length > 0 && (
+                          <FeedEntries
+                            entries={
+                              foldTail
+                                ? turn.systemEntries.filter((entry) => !tailEntries.includes(entry))
+                                : turn.systemEntries
+                            }
+                            sessionId={sessionId}
+                            currentThreadKey={currentThreadKey}
+                            minuteBoundaryLabels={entryBoundaryLabels}
+                            isCodexSession={isCodexSession}
+                            activeCodexTerminalIds={activeCodexTerminalIds}
+                            onOpenCodexTerminal={onOpenCodexTerminal}
+                            onSelectThread={onSelectThread}
+                            suppressThreadSystemMarkers
+                            questLinkSurface={questLinkSurface}
+                          />
+                        )}
+                        {hasCollapsedContent && (
+                          <div
+                            className={
+                              hasCollapsedCurrentAnswer
+                                ? "flex min-w-0 items-start"
+                                : "flex min-w-0 items-start gap-2 sm:gap-3"
+                            }
+                            data-testid={hasCollapsedCurrentAnswer ? "thread-response-collapsed-shell" : undefined}
+                          >
+                            {!hasCollapsedCurrentAnswer && (
+                              <PawTrailAvatar messageId={collapsedPawMessageId(turn, unansweredMessageEntry)} />
+                            )}
+                            {/* Not clipped: message times sit outside the card, in the feed's left margin. The
+                            shift is how far the card's text starts right of the column's edge (the paw
+                            and its gap, then the card's border and padding), so those times line up
+                            with the rest of the feed's. */}
+                            <div
+                              className="flex-1 min-w-0 rounded-xl border border-cc-border/20 bg-cc-card/20"
+                              style={hasCollapsedCurrentAnswer ? CARD_TIME_SHIFT : PAW_CARD_TIME_SHIFT}
+                            >
+                              <CollapsedTurnContent
+                                turn={turn}
+                                sessionId={sessionId}
+                                currentThreadKey={currentThreadKey}
+                                minuteBoundaryLabels={entryBoundaryLabels}
+                                isCodexSession={isCodexSession}
+                                activeCodexTerminalIds={activeCodexTerminalIds}
+                                onOpenCodexTerminal={onOpenCodexTerminal}
+                                onSelectThread={onSelectThread}
+                                questLinkSurface={questLinkSurface}
+                                threadResponsePresentation={collapsedThreadResponsePresentation}
+                                needsInputAnchorMessageIds={needsInputAnchorMessageIds}
+                                preserveHostQuestQuiz={preserveHostQuestQuiz}
+                                unansweredMessageEntry={unansweredMessageEntry}
+                                timedCards={headCards}
+                                quizShownBelow={foldTail ? turnQuestQuizIds(foldTail) : undefined}
+                              />
+                            </div>
+                          </div>
+                        )}
+                        {foldTail && tailEntries.length > 0 && (
+                          <TurnEntriesExpanded
+                            turn={foldTail}
+                            isLatestTurn={turnIndex === turns.length - 1}
+                            sessionId={sessionId}
+                            currentThreadKey={currentThreadKey}
+                            threadStatusFooter={threadStatusFooter}
+                            timedCards={tailCards}
+                            minuteBoundaryLabels={entryBoundaryLabels}
+                            isCodexSession={isCodexSession}
+                            activeCodexTerminalIds={activeCodexTerminalIds}
+                            onOpenCodexTerminal={onOpenCodexTerminal}
+                            onSelectThread={onSelectThread}
+                            questLinkSurface={questLinkSurface}
+                            threadResponsePresentation={turnResponsePresentation}
+                          />
+                        )}
+                      </>
+                    )}
+                    {(isActivityExpanded
+                      ? turnPresentationEntries(turn).length === 0
+                      : !foldTail || tailEntries.length === 0) && threadStatusFooter}
+                  </div>
                 </div>
-              </div>
-            </Fragment>
-          );
-        })}
-        {newerSectionControl}
-        {/* Rendered with the turns' context (thread, time labels, timing), so a pending message
+              </Fragment>
+            );
+          })}
+          {newerSectionControl}
+          {/* Rendered with the turns' context (thread, time labels, timing), so a pending message
             already has the shape, times and day divider it will have once delivered. */}
-        <PendingMessages
-          sessionId={sessionId}
-          uploads={pendingUploads}
-          codexInputs={pendingCodexInputs}
-          currentThreadKey={currentThreadKey}
-          onSelectThread={onSelectThread}
-          previousTimestamp={lastTimedTimestamp}
-          questLinkSurface={questLinkSurface}
-        />
+          <PendingMessages
+            sessionId={sessionId}
+            uploads={pendingUploads}
+            codexInputs={pendingCodexInputs}
+            currentThreadKey={currentThreadKey}
+            onSelectThread={onSelectThread}
+            previousTimestamp={lastTimedTimestamp}
+            questLinkSurface={questLinkSurface}
+          />
+        </CouncilsBelowContext.Provider>
       </MainQuestStripsContext.Provider>
     </InlineMessageTimingVisibilityContext.Provider>
   );

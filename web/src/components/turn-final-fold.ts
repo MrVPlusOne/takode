@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type { ChatMessage } from "../types.js";
 import type { LeaderThreadStatus } from "../../shared/thread-status-marker.js";
-import { getEntryId, type FeedEntry, type Turn } from "../hooks/use-feed-model.js";
+import { getEntryId, isKeptCardMessage, type FeedEntry, type Turn } from "../hooks/use-feed-model.js";
 import { readyThreadResponseRows } from "./ReadyThreadResponseRows.js";
 import { isBoardProposalMessage } from "../utils/takode-tool-command.js";
 import { getAssistantVisibleMarkdown } from "../utils/assistant-message-renderability.js";
@@ -121,8 +121,7 @@ export function isFinalMessage(msg: ChatMessage, needsInputAnchorMessageIds: Rea
   return (
     metadata?.leaderThreadRole === "answer" ||
     metadata?.threadAnswer != null ||
-    metadata?.markdownReport != null ||
-    metadata?.council != null ||
+    isKeptCardMessage(msg) ||
     msg.notification?.category === "needs-input" ||
     needsInputAnchorMessageIds.has(msg.id) ||
     isBoardProposalMessage(msg)

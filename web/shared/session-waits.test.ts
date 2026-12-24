@@ -20,6 +20,10 @@ describe("session waits", () => {
     expect(isSessionWaitList([{ kind: "answer", questId: "q-1" }, job, { kind: "landing" }, queue])).toBe(true);
     expect(isSessionWaitList([{ kind: "queue", resource: "x", position: 0 }])).toBe(false);
     expect(isSessionWaitList([{ kind: "job", description: "x" }])).toBe(false);
+    // A council names itself and its thread, or neither.
+    const council = { kind: "job", description: "x", startedAt: 1, councilId: "ac-1" };
+    expect(isSessionWaitList([{ ...council, threadKey: "q-1" }])).toBe(true);
+    expect(isSessionWaitList([council])).toBe(false);
     expect(isSessionWaitList([{ kind: "landing", extra: true }])).toBe(false);
     expect(isSessionWaitList([{ kind: "timer" }])).toBe(false);
     expect(isSessionWaitList(null)).toBe(false);

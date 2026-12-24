@@ -7,7 +7,7 @@ import {
   type CouncilView,
 } from "../../../shared/council.js";
 import type { ChatMessage } from "../../types.js";
-import { CouncilCard, CouncilFixtureContext } from "../CouncilCard.js";
+import { CouncilCard, CouncilFixtureContext, CouncilInHistory, CouncilsBelowContext } from "../CouncilCard.js";
 import { MessageBubble } from "../MessageBubble.js";
 
 const MINUTE = 60_000;
@@ -109,6 +109,22 @@ export function PlaygroundCouncilCards() {
           <CouncilCard key={id} councilId={id} title={title} members={members} />
         ))}
       </div>
+    </CouncilFixtureContext.Provider>
+  );
+}
+
+/** While a council runs: a line where it was started, and its card at the end of the thread. */
+export function PlaygroundRunningCouncil() {
+  const [councils] = useState(() => playgroundCouncils(Date.now()));
+  const council = councils["ac-answering"]!;
+  return (
+    <CouncilFixtureContext.Provider value={councils}>
+      <CouncilsBelowContext.Provider value={[council.id]}>
+        <div className="space-y-3">
+          <CouncilInHistory councilId={council.id} title={council.title} members={council.members} />
+          <CouncilCard councilId={council.id} atEnd />
+        </div>
+      </CouncilsBelowContext.Provider>
     </CouncilFixtureContext.Provider>
   );
 }

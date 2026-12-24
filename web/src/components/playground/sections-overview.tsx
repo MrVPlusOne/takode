@@ -7,7 +7,11 @@ import {
 } from "../PermissionBanner.js";
 import { MessageBubble } from "../MessageBubble.js";
 import { ChatView } from "../ChatView.js";
-import { PlaygroundCouncilCards, PlaygroundCouncilResultMessage } from "./PlaygroundCouncilStates.js";
+import {
+  PlaygroundCouncilCards,
+  PlaygroundCouncilResultMessage,
+  PlaygroundRunningCouncil,
+} from "./PlaygroundCouncilStates.js";
 import { PlaygroundQuestBannerExamples } from "./PlaygroundQuestBannerExamples.js";
 import { MessageFeed } from "../MessageFeed.js";
 import { LeaderSessionReturnPlaygroundState } from "./LeaderSessionReturnPlaygroundState.js";
@@ -771,6 +775,9 @@ export function PlaygroundOverviewSections() {
           </Card>
           <Card label="AI council: the card in its thread, answering, merging with a member missing, done, and with one provider">
             <PlaygroundCouncilCards />
+          </Card>
+          <Card label="AI council while it runs: a line where it was started, its card at the end of the thread">
+            <PlaygroundRunningCouncil />
           </Card>
           <Card label="AI council: the merged answer reported to the session that asked">
             <PlaygroundCouncilResultMessage />

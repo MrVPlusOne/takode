@@ -76,7 +76,9 @@ function useSessionWaiting(sessionId: string, leaderThreadKey: string | undefine
   const inView = (threadKey: string) =>
     leaderThreadKey === undefined || isAllThreadsKey(leaderThreadKey) || threadViewShows(leaderThreadKey, threadKey);
   const timers = allTimers.filter((timer) => inView(timer.threadKey ?? MAIN_THREAD_KEY));
-  const waits = inView(MAIN_THREAD_KEY) ? allWaits.filter((wait) => wait.kind !== "job" || !wait.council) : EMPTY_WAITS;
+  const waits = inView(MAIN_THREAD_KEY)
+    ? allWaits.filter((wait) => wait.kind !== "job" || !wait.councilId)
+    : EMPTY_WAITS;
 
   const [, setTick] = useState(0);
   const listed = timers.length + waits.length;

@@ -127,8 +127,8 @@ describe("CouncilCard", () => {
   });
 
   it("says so when the server no longer has the council's record", async () => {
-    getCouncil.mockRejectedValue(new Error("No council ac-1 on record"));
-    render(<CouncilCard councilId="ac-1" title="Where next" members={members} />);
+    getCouncil.mockRejectedValue(new Error("No council ac-gone on record"));
+    render(<CouncilCard councilId="ac-gone" title="Where next" members={members} />);
     expect(await screen.findByText("Its record is no longer kept")).toBeInTheDocument();
   });
 

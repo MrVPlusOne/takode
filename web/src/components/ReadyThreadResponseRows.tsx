@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { FeedEntry, Turn } from "../hooks/use-feed-model.js";
+import { isKeptCardMessage, type FeedEntry, type Turn } from "../hooks/use-feed-model.js";
 import type { QuestLinkSurface } from "./quest-link-surface.js";
 import { AssistantQuestQuizContent } from "./AssistantQuestQuizContent.js";
 import { OpenedFollowUpsLine } from "./FollowUpQuests.js";
@@ -36,12 +36,12 @@ function sourceDecisionEntries(
   });
 }
 
-/** Published Markdown reports stay visible in a collapsed turn, so an
- *  answer that points at "the report above" still has it on screen. */
-function sourceReportEntries(turn: Turn): Array<Extract<FeedEntry, { kind: "message" }>> {
+/** Published Markdown reports and AI councils stay visible in a collapsed turn, so an answer that
+ *  points at "the report above" still has it on screen, and a council can be followed. */
+function sourceCardEntries(turn: Turn): Array<Extract<FeedEntry, { kind: "message" }>> {
   return presentationEntries(turn).filter(
     (entry): entry is Extract<FeedEntry, { kind: "message" }> =>
-      entry.kind === "message" && entry.msg.metadata?.markdownReport != null,
+      entry.kind === "message" && isKeptCardMessage(entry.msg),
   );
 }
 
@@ -53,7 +53,7 @@ export function readyThreadResponseTurnHasMessage(
 ): boolean {
   return (
     presentation.currentResponses.some((item) => item.sourceTurnId === turn.id) ||
-    sourceReportEntries(turn).length > 0 ||
+    sourceCardEntries(turn).some((entry) => !entry.msg.metadata?.council) ||
     sourceDecisionEntries(turn, needsInputAnchorMessageIds, presentation.currentResponseMessageIds).length > 0
   );
 }
@@ -64,6 +64,7 @@ export function readyThreadResponseTurnHasContent(
   needsInputAnchorMessageIds: ReadonlySet<string> = new Set(),
 ): boolean {
   if (readyThreadResponseTurnHasMessage(turn, presentation, needsInputAnchorMessageIds)) return true;
+  if (sourceCardEntries(turn).length > 0) return true;
   if (presentation.quizGroups.some((group) => group.hostTurnId === turn.id && group.questIds.length > 0)) return true;
   return false;
 }
@@ -171,13 +172,13 @@ export function readyThreadResponseRows(
       order: Number.isInteger(entry.msg.historyIndex) ? entry.msg.historyIndex! : Number.MAX_SAFE_INTEGER,
       fallbackOrder: order,
     })),
-    ...sourceReportEntries(turn).map((entry, order) => ({
+    ...sourceCardEntries(turn).map((entry, order) => ({
       row: {
         key: `entry:${entry.msg.id}`,
         entry,
-        testId: "thread-response-report",
+        testId: entry.msg.metadata?.council ? "thread-response-council" : "thread-response-report",
       },
-      // A report that arrived live has no history index until the next window sync.
+      // A card that arrived live has no history index until the next window sync.
       order: (entry.msg.historyIndex ?? -1) >= 0 ? entry.msg.historyIndex! : Number.MAX_SAFE_INTEGER,
       fallbackOrder: order,
     })),

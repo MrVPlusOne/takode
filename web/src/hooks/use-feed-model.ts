@@ -685,6 +685,11 @@ function isPeerLeaderMessageEntry(entry: FeedEntry): boolean {
   );
 }
 
+/** Cards a folded turn keeps on screen whatever else it shows: published reports and AI councils. */
+export function isKeptCardMessage(msg: ChatMessage): boolean {
+  return msg.metadata?.markdownReport != null || msg.metadata?.council != null;
+}
+
 function entryIsCollapsedVisible(
   entry: FeedEntry,
   leaderMode: boolean,
@@ -693,12 +698,11 @@ function entryIsCollapsedVisible(
   return (
     entry.kind === "message" &&
     ((entry.msg.role === "assistant" &&
-      (entry.msg.metadata?.markdownReport != null ||
-        entry.msg.notification != null ||
+      (entry.msg.notification != null ||
         anchoredNotificationMessageIds?.has(entry.msg.id) === true ||
         isBoardProposalMessage(entry.msg) ||
         (leaderMode && isLeaderNeedsInputStatusMessage(entry.msg)))) ||
-      entry.msg.metadata?.council != null ||
+      isKeptCardMessage(entry.msg) ||
       shouldShowAttentionRecordInCollapsedTurn(entry.msg.metadata?.attentionRecord))
   );
 }

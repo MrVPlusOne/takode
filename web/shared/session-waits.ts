@@ -16,8 +16,9 @@ export type SessionWait =
       kind: "job";
       description: string;
       startedAt: number;
-      /** It is an AI council, which has its own card in the thread it was asked in. */
-      council?: true;
+      /** It is this AI council, whose card shows in the thread it was asked in (`threadKey`). */
+      councilId?: string;
+      threadKey?: string;
     }
   /** An active landing-queue run of the session's change. */
   | { kind: "landing" }
@@ -101,9 +102,8 @@ function isSessionWait(value: unknown): value is SessionWait {
   const keys = Object.keys(wait).length;
   if (wait.kind === "answer") return keys === 2 && isBoundedText(wait.questId);
   if (wait.kind === "job") {
-    return (
-      keys === (wait.council === true ? 4 : 3) && isBoundedText(wait.description) && isNonNegativeNumber(wait.startedAt)
-    );
+    const council = isBoundedText(wait.councilId) && isBoundedText(wait.threadKey);
+    return keys === (council ? 5 : 3) && isBoundedText(wait.description) && isNonNegativeNumber(wait.startedAt);
   }
   if (wait.kind === "landing") return keys === 1;
   if (wait.kind === "queue") {
