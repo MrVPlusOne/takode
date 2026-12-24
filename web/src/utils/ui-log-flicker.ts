@@ -32,6 +32,8 @@ const MIN_SHOWN_MS = 100;
 const USER_MOVE_MS = 300;
 /** The step before a flicker is named when it was at most this long ago. */
 const AFTER_MS = 10_000;
+/** The screen's size changed this soon before something was pushed out of view: that pushed it. */
+const RESIZE_MS = 1000;
 /** A loading state that came this soon before something left took its place. */
 const LOADING_MS = 250;
 /** A page with more things than this is not followed further. */
@@ -39,8 +41,8 @@ const MAX_THINGS = 3000;
 const MAX_WITH = 8;
 
 const THING_SELECTOR = `[data-message-id],[${UI_ITEM_ATTRIBUTE}],[data-notification-id],[data-testid]`;
-/** A named element in one of these belongs to it, or comes and goes by design (popups). */
-const HOLDER_SELECTOR = `[data-message-id],[${UI_ITEM_ATTRIBUTE}],[data-notification-id],[role="menu"],[role="dialog"],[role="alertdialog"],[role="listbox"],[role="tooltip"],[data-ui-popup],[${UI_LOG_IGNORE_ATTRIBUTE}]`;
+/** A named element in one of these belongs to it, or comes and goes by design (popups, hover cards, dictation's text swap). */
+const HOLDER_SELECTOR = `[data-testid="voice-text-swap"],[data-message-id],[${UI_ITEM_ATTRIBUTE}],[data-notification-id],[role="menu"],[role="dialog"],[role="alertdialog"],[role="listbox"],[role="tooltip"],[data-ui-popup],[data-hover-preview],[${UI_LOG_IGNORE_ATTRIBUTE}]`;
 /** A conversation, loading or not (`MessageFeed`). */
 const CONVERSATION = "[data-ui-conversation]";
 /** Marks what stands in for content while it loads: the placeholder, not every small spinner. */
@@ -115,6 +117,7 @@ export function trackFlicker(host: FlickerTrackerHost): FlickerTracker | null {
   const departures = new Set<Departure>();
   let followed = 0;
   let actedAt = 0;
+  let resizedAt = 0;
   let navigations = 0;
   let step: (Omit<FlickerStep, "ms"> & { t: number }) | null = null;
 
@@ -238,7 +241,9 @@ export function trackFlicker(host: FlickerTrackerHost): FlickerTracker | null {
     // The user did something meanwhile: what came back came back because of them.
     const byUser = actedAt > left || host.userMovedAt() > left - USER_MOVE_MS;
     const elsewhere = departure.navigations !== navigations && holdsConversation(presence);
-    if (ms > 0 && !byUser && !elsewhere) departure.back.push({ ...leaver, ms });
+    // The keyboard opening or closing, or the phone turning, pushes things out and back as it goes.
+    const byResize = leaver.how === "moved" && resizedAt > left - RESIZE_MS;
+    if (ms > 0 && !byUser && !elsewhere && !byResize) departure.back.push({ ...leaver, ms });
     if (departure.out.size === 0) finish(departure);
   };
 
@@ -284,6 +289,11 @@ export function trackFlicker(host: FlickerTrackerHost): FlickerTracker | null {
   };
   const options = { capture: true, passive: true };
   for (const type of ["pointerdown", "keydown"]) win.addEventListener(type, onAct, options);
+  const onResize = () => {
+    resizedAt = Date.now();
+  };
+  const resized = [win, win.visualViewport];
+  for (const target of resized) target?.addEventListener("resize", onResize);
   const scan = (root: Element) => {
     if (root.matches(THING_SELECTOR)) follow(root);
     for (const element of root.querySelectorAll(THING_SELECTOR)) follow(element);
@@ -318,6 +328,7 @@ export function trackFlicker(host: FlickerTrackerHost): FlickerTracker | null {
     stop: () => {
       observer.disconnect();
       for (const type of ["pointerdown", "keydown"]) win.removeEventListener(type, onAct, options);
+      for (const target of resized) target?.removeEventListener("resize", onResize);
       for (const departure of departures) if (departure.timer) clearTimeout(departure.timer);
       departures.clear();
       presences.clear();

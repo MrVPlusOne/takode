@@ -25,10 +25,25 @@ export interface HelperGroup extends HelperSession {
  */
 export const WorkerHelpersFixtureContext = createContext<Readonly<Record<string, SessionHelper[]>> | null>(null);
 
+interface LoadedHelpers {
+  key: string;
+  groups: HelperGroup[];
+  json: string;
+}
+
+/** The last answer for each set of sessions, so a view that is mounted anew does not start without its helpers. */
+const lastLoaded = new Map<string, { loaded: LoadedHelpers; at: number }>();
+
+/** The last answer for these sessions while it is about as fresh as one on screen. */
+function recentlyLoaded(key: string): LoadedHelpers | null {
+  const last = lastLoaded.get(key);
+  return last && Date.now() - last.at < 2 * HELPERS_POLL_MS ? last.loaded : null;
+}
+
 /**
  * The helpers running inside each of the given sessions (sub-agents, background commands,
  * agent CLIs its commands started), polled while the caller is mounted and the page shows.
- * Null until the first answer arrives.
+ * Null until the first answer arrives, unless these sessions' last answer is still recent.
  */
 export function useWorkerHelpers(sessions: readonly HelperSession[]): HelperGroup[] | null {
   const fixture = useContext(WorkerHelpersFixtureContext);
@@ -36,7 +51,7 @@ export function useWorkerHelpers(sessions: readonly HelperSession[]): HelperGrou
   // Polling restarts only when the sessions themselves change, not when the caller rebuilds the list.
   const sessionsRef = useRef(sessions);
   sessionsRef.current = sessions;
-  const [loaded, setLoaded] = useState<{ key: string; groups: HelperGroup[]; json: string } | null>(null);
+  const [answered, setAnswered] = useState<LoadedHelpers | null>(null);
   useEffect(() => {
     if (fixture) return;
     let cancelled = false;
@@ -54,7 +69,10 @@ export function useWorkerHelpers(sessions: readonly HelperSession[]): HelperGrou
         if (cancelled) return;
         const groups = asked.map((session, index) => ({ ...session, helpers: lists[index] ?? [] }));
         const json = JSON.stringify(groups);
-        setLoaded((previous) => (previous?.key === key && previous.json === json ? previous : { key, groups, json }));
+        const previous = lastLoaded.get(key)?.loaded;
+        const loaded = previous?.json === json ? previous : { key, groups, json };
+        lastLoaded.set(key, { loaded, at: Date.now() });
+        setAnswered(loaded);
       });
     };
     load();
@@ -67,7 +85,7 @@ export function useWorkerHelpers(sessions: readonly HelperSession[]): HelperGrou
     };
   }, [key, fixture]);
   if (fixture) return sessions.map((session) => ({ ...session, helpers: fixture[session.sessionId] ?? [] }));
-  return loaded?.key === key ? loaded.groups : null;
+  return (answered?.key === key ? answered : recentlyLoaded(key))?.groups ?? null;
 }
 
 /**

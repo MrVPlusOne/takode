@@ -167,17 +167,18 @@ type LeaderReadyBlockerSessionLike = Pick<
   "id" | "notifications" | "pendingCodexInputs" | "state"
 >;
 
-/** One thread's status changed: its new status, or null when it was cleared. */
+/** One thread's status was set or cleared. */
 export interface LeaderThreadStatusChange {
   threadKey: string;
-  status: LeaderThreadStatus | null;
+  /** Cleared by the running turn's own activity, so the turn's end may put it back. */
+  mayReturn?: true;
 }
 
 let statusChangeListener: ((sessionId: string, changes: LeaderThreadStatusChange[]) => void) | null = null;
 
 /**
  * Hears every change of a leader's thread statuses, so the server can send it to the leader's
- * browsers at once (a feed shows its thread's status; the thread's window brings the status
+ * browsers (a feed shows its thread's status; the thread's window brings the status
  * it has when the feed opens).
  */
 export function setLeaderThreadStatusChangeListener(
@@ -188,7 +189,7 @@ export function setLeaderThreadStatusChangeListener(
 
 /** The only writer of a session's thread statuses, so every change reaches the listener. */
 function writeLeaderThreadStatuses(
-  session: Pick<LeaderThreadStatusSessionLike, "id" | "state">,
+  session: Pick<LeaderThreadStatusSessionLike, "id" | "state" | "leaderThreadStatusesBeforeActivity">,
   next: Record<string, LeaderThreadStatus>,
 ): void {
   const previous = session.state.leaderThreadStatuses ?? {};
@@ -197,7 +198,8 @@ function writeLeaderThreadStatuses(
   const changes: LeaderThreadStatusChange[] = [];
   for (const key of new Set([...Object.keys(previous), ...Object.keys(next)])) {
     if (previous[key] === next[key]) continue;
-    changes.push({ threadKey: canonicalThreadStatusKey(key), status: next[key] ?? null });
+    const mayReturn = !next[key] && session.leaderThreadStatusesBeforeActivity?.[key] === previous[key];
+    changes.push({ threadKey: canonicalThreadStatusKey(key), ...(mayReturn ? { mayReturn } : {}) });
   }
   if (changes.length > 0) statusChangeListener(session.id, changes);
 }

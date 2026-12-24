@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildLeaderThreadRowsFromSummaries } from "../../shared/leader-projection.js";
 import type { SessionHelper } from "../../shared/session-helpers.js";
 import { useStore } from "../store.js";
 import { QuestThreadFeedChips } from "./QuestThreadBanner.js";
-import { helperTaskLabels } from "./WorkerHelpers.js";
+import { helperTaskLabels, useWorkerHelpers } from "./WorkerHelpers.js";
 
 const getSessionHelpers = vi.fn();
 vi.mock("../api.js", () => ({
@@ -105,5 +105,29 @@ describe("quest Work card helpers", () => {
       "sub-agentAudit the glossary3m",
       "claude -pDraft the launch post3m",
     ]);
+  });
+});
+
+describe("useWorkerHelpers", () => {
+  // The worker preview is mounted anew when it moves under a leader's next turn; its helper tab
+  // used to vanish until the server answered again, about 300 ms later.
+  it("starts a new mount from the last answer, and only while that is recent", async () => {
+    const answer = { sessionId: "mover", helpers: [helper("pid:9", "Sweep the tests")] };
+    getSessionHelpers.mockReset().mockResolvedValue(answer);
+    const mount = () => renderHook(() => useWorkerHelpers([{ sessionId: "mover", sessionNum: 12 }]));
+    const first = mount();
+    expect(first.result.current).toBeNull();
+    await waitFor(() => expect(first.result.current?.[0]?.helpers).toEqual(answer.helpers));
+    first.unmount();
+
+    getSessionHelpers.mockReturnValue(new Promise(() => {}));
+    const second = mount();
+    expect(second.result.current?.[0]?.helpers).toEqual(answer.helpers);
+    second.unmount();
+
+    const later = Date.now() + 60_000;
+    const clock = vi.spyOn(Date, "now").mockReturnValue(later);
+    expect(mount().result.current).toBeNull();
+    clock.mockRestore();
   });
 });

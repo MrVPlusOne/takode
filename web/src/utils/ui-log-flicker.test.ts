@@ -206,6 +206,31 @@ describe("trackFlicker", () => {
     expect(flickers()).toMatchObject([{ what: { id: "composer" }, count: 1 }]);
   });
 
+  // On a phone the keyboard and turning the screen push the bottom bars out and back while the page
+  // follows; and hover cards come and go with the mouse.
+  it("leaves out what a change of the screen's size pushed out of view, and hover cards", () => {
+    const strip = `<div data-testid="strip"></div>`;
+    const card = `<div data-hover-preview=""><div data-testid="card"></div></div>`;
+    start(strip + card);
+    const away = (is: boolean) => root().querySelector('[data-testid="strip"]')!.toggleAttribute("data-away", is);
+    window.dispatchEvent(new Event("resize"));
+    away(true);
+    root().lastElementChild!.remove();
+    frame();
+    away(false);
+    root().insertAdjacentHTML("beforeend", card);
+    frame(40);
+    expect(flickers()).toEqual([]);
+
+    // Taken off the page at that moment, it still blinked.
+    window.dispatchEvent(new Event("resize"));
+    root().firstElementChild!.remove();
+    frame();
+    root().insertAdjacentHTML("afterbegin", strip);
+    frame(40);
+    expect(flickers()).toMatchObject([{ what: { id: "strip" }, how: "removed" }]);
+  });
+
   it("follows list rows by item, and leaves out popups", () => {
     const rows = `<div data-ui-list="sidebar-threads"><div data-testid="row" data-ui-item="q-1"></div><div data-testid="row" data-ui-item="q-2"></div></div>`;
     start(`${rows}<div role="tooltip"><span data-testid="tip"></span></div>`);

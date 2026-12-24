@@ -6,6 +6,7 @@ import { installLeaderThreadStatusBroadcast } from "./leader-thread-status-broad
 import {
   clearLeaderReadyStatusesBlockedByNeedsInput,
   clearLeaderThreadStatusForActivity,
+  restoreLeaderThreadStatus,
   setLeaderThreadStatusChangeListener,
   updateLeaderThreadStatusesForAssistantOutput,
 } from "./thread-routing-reminder.js";
@@ -14,13 +15,17 @@ import {
 // changed it: a marker, new activity in the thread, or a question that blocks a Ready. The
 // browser's feed shows its thread's status from these updates and from the thread's window.
 
-afterEach(() => setLeaderThreadStatusChangeListener(null));
+afterEach(() => {
+  setLeaderThreadStatusChangeListener(null);
+  vi.useRealTimers();
+});
 
 function leader() {
   return {
     id: "leader",
     messageHistory: [] as BrowserIncomingMessage[],
     notifications: [] as SessionNotification[],
+    leaderThreadStatusesBeforeActivity: undefined as Record<string, LeaderThreadStatus> | undefined,
     state: { leaderThreadStatuses: {} as Record<string, LeaderThreadStatus> },
   };
 }
@@ -89,5 +94,41 @@ describe("leader thread status broadcast", () => {
 
     expect(clearLeaderReadyStatusesBlockedByNeedsInput(session)).toBe(true);
     expect(sent).toEqual([{ type: "leader_thread_status", thread_key: "q-7", status: null }]);
+  });
+
+  // A turn's last commentary clears its thread's status and the turn's end, within some 80 ms, puts
+  // it back: the chip and the worker preview under it blinked at the end of most turns.
+  it("keeps a status through a clear that the turn's end undoes, and drops it when it stays cleared", () => {
+    vi.useFakeTimers();
+    const session = leader();
+    const { sent, invalidate } = install(session);
+    const marker = parseThreadStatusMarkerLine("{[(Thread Waiting: q-7 | worker builds it)]}")!;
+    const comment = (messageId: string) =>
+      updateLeaderThreadStatusesForAssistantOutput(
+        session,
+        undefined,
+        { messageId, timestamp: 20 },
+        { threadKey: "q-7" },
+      );
+    updateLeaderThreadStatusesForAssistantOutput(session, [marker], { messageId: "a-1", timestamp: 10 });
+    sent.length = 0;
+    invalidate.mockClear();
+
+    comment("a-2");
+    expect(session.state.leaderThreadStatuses).toEqual({});
+    vi.advanceTimersByTime(80);
+    expect(sent).toEqual([]);
+    expect(invalidate).not.toHaveBeenCalled();
+    restoreLeaderThreadStatus(session, "q-7", () => true);
+    vi.advanceTimersByTime(2000);
+    expect(sent.map((message) => message.type === "leader_thread_status" && message.status?.messageId)).toEqual([
+      "a-1",
+    ]);
+
+    // The leader keeps working in the thread: browsers hear it a moment later.
+    comment("a-3");
+    vi.advanceTimersByTime(2000);
+    expect(sent.at(-1)).toEqual({ type: "leader_thread_status", thread_key: "q-7", status: null });
+    expect(invalidate).toHaveBeenCalledTimes(2);
   });
 });

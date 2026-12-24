@@ -441,15 +441,33 @@ export function resolveThreadResponses(
     });
   }
 
+  // A request shows as soon as it lands, before the server's next answer state counts it: until then
+  // one newer than everything in this state is pending. An older one missing here means the state
+  // does not fit these messages.
+  const stateHistoryIndex = Math.max(
+    ...state.pendingMessages.map((pending) => pending.historyIndex),
+    ...state.currentAnswers.map((response) => response.currentHistoryIndex),
+  );
+  const landed: LeaderThreadResponseProjection["pendingMessages"] = [];
   for (const messageId of visibleOwnedDirectUserIds) {
-    if (!coveredIds.has(messageId) && !pendingIds.has(messageId)) return null;
+    if (coveredIds.has(messageId) || pendingIds.has(messageId)) continue;
+    const target = visibleTargets.get(messageId);
+    if (!target || target.historyIndex <= stateHistoryIndex) return null;
+    landed.push({
+      historyMessageId: messageId,
+      userMessageId: target.userMessageId,
+      historyIndex: target.historyIndex,
+      askedAt: target.message.timestamp,
+    });
   }
+  const pendingMessages = [...state.pendingMessages, ...landed];
+  const ready = state.ready && landed.length === 0;
 
   // Request references prove association and coverage, not where an answer belongs
   // in time. Keep delayed and superseded answers at their original source turn.
   currentResponses.sort((left, right) => left.response.currentHistoryIndex - right.response.currentHistoryIndex);
   const quizGroups = collectQuestQuizGroups(sections, state.cutoverHistoryIndex);
-  const pendingSignature = state.pendingMessages
+  const pendingSignature = pendingMessages
     .map((pending) => `${pending.userMessageId}:${pending.historyMessageId}:${pending.historyIndex}`)
     .join("|");
   const responseSignature = currentResponses
@@ -462,12 +480,12 @@ export function resolveThreadResponses(
   const quizSignature = quizGroups.map((group) => `${group.hostTurnId}:${group.questIds.join(",")}`).join("|");
 
   return {
-    ready: state.ready,
+    ready,
     cutoverHistoryIndex: state.cutoverHistoryIndex,
-    pendingMessageCount: state.pendingMessageCount,
+    pendingMessageCount: pendingMessages.length,
     currentResponses,
     currentResponseMessageIds: new Set(currentResponses.map(({ response }) => response.currentMessageId)),
     quizGroups,
-    layoutSignature: `${state.cutoverHistoryIndex}:${state.ready ? "ready" : "active"}:${state.pendingMessageCount}:${responseSignature}:${pendingSignature}:${quizSignature}`,
+    layoutSignature: `${state.cutoverHistoryIndex}:${ready ? "ready" : "active"}:${pendingMessages.length}:${responseSignature}:${pendingSignature}:${quizSignature}`,
   };
 }

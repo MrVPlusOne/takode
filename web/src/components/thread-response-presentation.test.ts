@@ -393,6 +393,34 @@ describe("explicit answer presentation", () => {
     expect(result?.currentResponses.map((item) => item.response.currentMessageId)).toEqual(["a-current", "b-current"]);
   });
 
+  // The message is broadcast at once; the window with the state that counts it comes 50 to 700 ms later.
+  it("keeps the answers while a request that just landed is not in the server's state yet", () => {
+    const landed = [...validMessages(), user("u4", 17)];
+    const before = resolveThreadResponses(sections(landed), projection(), THREAD_KEY);
+    const after = resolveThreadResponses(
+      sections(landed),
+      projection({
+        ready: false,
+        pendingMessageCount: 1,
+        pendingMessages: [{ historyMessageId: "raw-u4", userMessageId: "u4", historyIndex: 17, askedAt: 17 }],
+      }),
+      THREAD_KEY,
+    );
+
+    expect(before?.currentResponses.map((item) => item.response.currentMessageId)).toEqual(["a-current", "b-current"]);
+    expect(before?.ready).toBe(false);
+    // Nothing is laid out again when the server's state arrives.
+    expect(before).toEqual(after);
+
+    // One the state should have known about still means the state does not fit.
+    const missed = validMessages();
+    missed.splice(4, 0, user("u0", 14.5));
+    missed.forEach((message, index) => {
+      message.historyIndex = 10 + index;
+    });
+    expect(resolveThreadResponses(sections(missed), projection(), THREAD_KEY)).toBeNull();
+  });
+
   it("accepts validated legacy rows but rejects commentary carrying legacy metadata", () => {
     const messages = validMessages();
     const legacy = messages.find((message) => message.id === "a-current")!;
