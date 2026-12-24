@@ -15,9 +15,9 @@ import {
 // for live state and a slot HOME; they never touch real data.
 
 const tempDirs: string[] = [];
-const LEADER = "188a55a7-7eb4-4ca0-a351-b8986242948f";
-const OTHER = "d8876225-b576-40ba-ba3b-2253b1fe5707";
-const SLOT_ONLY = "fd3a2cd3-3d99-4005-ac09-a3d79f63bbf8";
+const LEADER = "5e55a0b1-7c2d-4e8f-9a01-2b3c4d5e6f70";
+const OTHER = "5e55a0b3-7c2d-4e8f-9a01-2b3c4d5e6f72";
+const SLOT_ONLY = "5e55a0b4-7c2d-4e8f-9a01-2b3c4d5e6f73";
 
 afterEach(async () => {
   await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { force: true, recursive: true })));
@@ -80,7 +80,7 @@ async function fixture(): Promise<SessionCopyPaths> {
     ["q-1", "q-10", "q-11", "q-12", "q-13"].map((questId) => ({ questId, title: `live ${questId}` })),
   );
   await writeJson(join(live, "session-names.json"), {
-    names: { [LEADER]: "DevBox takode" },
+    names: { [LEADER]: "Takode Leader" },
     leaderCounter: 3,
     userNamed: [LEADER],
   });

@@ -75,7 +75,7 @@ describe("Playground", { timeout: 60_000 }, () => {
     const container = rail;
     const tab = (threadKey: string) => listedThreadTab(threadKey, container)!;
     for (const key of ["q-1932", "q-42", "q-55", "q-61", "q-77", "q-88"]) expect(tab(key)).toBeTruthy();
-    expect(tab("q-1932")).toHaveTextContent("Resolve VSCode QA Stack Conflicts");
+    expect(tab("q-1932")).toHaveTextContent("Resolve Photo Import Conflicts");
 
     // q-42 is active work the leader is writing in, with the writing marker.
     expect(within(tab("q-42")).queryByTestId("thread-tab-list-row-close")).not.toBeInTheDocument();

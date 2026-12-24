@@ -27,7 +27,7 @@ const OLDER_VERSION_MESSAGE: ChatMessage = {
   id: "playground-artifact-older",
   role: "assistant",
   timestamp: 0,
-  content: `Here's the update, split into three messages. Attach the eval figure to the second and the training figure to the third.\n\n${formatArtifactPlaceholder(POST)}`,
+  content: `Here's the update, split into three messages. Attach the speed figure to the second and the storage figure to the third.\n\n${formatArtifactPlaceholder(POST)}`,
 };
 
 /** The newest version: its drafts, a title header (not shown or copied) and its Library link in the card header. */
@@ -41,16 +41,16 @@ const NEWEST_VERSION_MESSAGE: ChatMessage = {
     "````draft",
     "title: T7 thread update",
     "---",
-    "Quick T7 update (T7 at step ~165, 256K twin at step ~94):",
+    "Quick T7 update (T7 at album ~40, small copy at album ~25):",
     "",
-    "| Eval | Start | T7 now (iter) |",
+    "| Test | Start | T7 now (album) |",
     "| --- | --- | --- |",
-    "| SB Pro hard | 0.451 | 0.618 (160) |",
-    "| DeepSWE v1.1 | 0.159 | 0.230 (152) |",
+    "| Import speed | 0.25 | 0.50 (40) |",
+    "| Tag search | 0.60 | 0.75 (38) |",
     "````",
     "",
     "```draft",
-    "384K vs 256K twin, evals by checkpoint (attached): so far the twin tracks T7 on every eval.",
+    "Large vs small photos, speed by album (attached): so far both sizes import equally fast.",
     "```",
   ].join("\n"),
   metadata: { artifacts: [{ ...POST, version: 3 }] },
@@ -73,23 +73,23 @@ const THREAD_POST_MESSAGE: ChatMessage = {
   role: "assistant",
   timestamp: 0,
   content: [
-    "Here's the update, reworked around the 384K vs 256K comparison:",
+    "Here's the update, reworked around the photo size comparison:",
     "",
     "```draft",
-    "title: T7 status update before Wednesday",
-    "to: [#coding-team thread](https://acme.slack.com/archives/C1CODET01/p1793138032493319)",
+    "title: T7 status update for the photo team",
+    "to: [#photo-team thread](https://acme.slack.com/archives/C1PHOTO01/p1700000000000100)",
     "---",
-    ":update: T7 status ahead of Wednesday's discussion (T7 at step ~340, 256K twin at step ~380, both healthy)",
+    ":update: T7 status for the photo team (T7 at album ~80, small copy at album ~90, both healthy)",
     "```",
     "",
     "```draft",
-    "384K vs 256K: at equal problems trained the twin is level with or slightly ahead of T7 on every eval.",
+    "Large vs small photos: with the same albums, the small copy is as fast as T7 or a little faster.",
     "",
-    "attach: /home/dev/.companion/artifacts/eval-team/run-monitor/run_vs_baseline_evals.png",
+    "attach: /home/dev/.companion/artifacts/photo-team/import/speed_by_photo_size.png",
     "```",
     "",
     "```draft",
-    "FYI some T7 eval jobs slowed down overnight, but both have recovered.",
+    "FYI two T7 imports paused overnight, and both finished this morning.",
     "```",
   ].join("\n"),
   metadata: {
@@ -97,7 +97,7 @@ const THREAD_POST_MESSAGE: ChatMessage = {
       {
         id: "playground-thread-post",
         kind: "post",
-        title: "T7 status update before Wednesday",
+        title: "T7 status update for the photo team",
         version: 2,
         versionCount: 2,
         changes: { parts: ["same", "edited", "same"], removed: [3] },
@@ -118,10 +118,10 @@ const PART_REVISION_MESSAGE: ChatMessage = {
     "Only the second message changes:",
     "",
     "```draft",
-    "title: T7 status update before Wednesday",
+    "title: T7 status update for the photo team",
     "part: 2",
     "---",
-    "384K vs 256K: the twin is level with T7 on every eval, including DeepSWE (0.281 vs 0.288).",
+    "Large vs small photos: both take the same time, including the tag search (0.75 vs 0.75).",
     "```",
   ].join("\n"),
 };
@@ -137,12 +137,12 @@ const SLACK_SYNTAX_MESSAGE: ChatMessage = {
   timestamp: 0,
   content: [
     "```draft",
-    "title: Harder FV tasks branch",
+    "title: Photo import branch",
     "---",
-    "Thanks <@U1SAMPL01>! The harder tasks are on <https://github.com/org/repo/tree/jiayi/fv-harder-tasks|jiayi/fv-harder-tasks>, results in <#C01ABCDEF|eval-runs>.",
-    "• Problems: 341 known results from graduate courses and research monographs",
-    "    ◦ From a one-line lemma up to Brouwer's fixed-point theorem",
-    "• Difficulty: between ProofNet and ArxivLean",
+    "Thanks <@U1SAMPL01>! The importer is on <https://github.com/org/repo/tree/jiayi/photo-import|jiayi/photo-import>, results in <#C01ABCDEF|imports>.",
+    "• Photos: 200 samples from four public albums",
+    "    ◦ From a single flower up to a crowded market",
+    "• Size: between a thumbnail and a poster",
     "```",
   ].join("\n"),
 };
@@ -153,7 +153,7 @@ const LINK_MESSAGE: ChatMessage = {
   role: "assistant",
   timestamp: 0,
   content:
-    "The newest numbers are in [T7 vs twin evals by training data](artifact:0f1e2d3c). The background is in [the cache report](artifact:11aa22bb), [the retry study](artifact:33cc44dd) and [the cost breakdown](artifact:55ee66ff), which was corrected this morning, and the update you posted was [T7 thread update](artifact:7a6b5c4d).",
+    "The newest numbers are in [T7 import speed by photo size](artifact:0f1e2d3c). The background is in [the cache report](artifact:11aa22bb), [the retry study](artifact:33cc44dd) and [the cost breakdown](artifact:55ee66ff), which was corrected this morning, and the update you posted was [T7 thread update](artifact:7a6b5c4d).",
 };
 
 /** The linked artifacts: a figure, reports read, not opened, and changed since, and a copied draft. */
@@ -164,7 +164,7 @@ function presetLinks(): void {
     return { ...base, versionCount: versions.length, versions, latest: versions.at(-1)! };
   };
   presetLinkedArtifacts([
-    linked("0f1e2d3c", "figure", "T7 vs twin evals by training data", [{}]),
+    linked("0f1e2d3c", "figure", "T7 import speed by photo size", [{}]),
     linked("11aa22bb", "report", "Cache report", [{ openedAt: 1 }]),
     linked("33cc44dd", "report", "Retry study", [{ openedAt: null }]),
     linked("55ee66ff", "report", "Cost breakdown", [{ openedAt: 1 }, { openedAt: null }]),
@@ -196,9 +196,9 @@ const GALLERY_CARDS: ArtifactSummary[] = [
   sampleArtifact({
     id: "card-table",
     kind: "table",
-    title: "4 PM T7 update: training is now clearly helping on the SWE benchmarks",
+    title: "4 PM T7 update: imports are now clearly faster on every test",
     excerpt:
-      "| Benchmark | Start | T7 latest | Change |\n| --- | --- | --- | --- |\n| SWE-bench Verified | 0.512 | 0.574 | +0.06 |\n| SB Pro hard | 0.451 | 0.618 | +0.17 |\n| DeepSWE v1.1 | 0.159 | 0.230 | +0.07 |\n| TB 1015 | 0.38 | 0.41 | +0.03 |",
+      "| Test | Start | T7 latest | Change |\n| --- | --- | --- | --- |\n| Import speed | 0.25 | 0.50 | +0.25 |\n| Tag search | 0.60 | 0.75 | +0.15 |\n| Face match | 0.40 | 0.50 | +0.10 |\n| Album sort | 0.80 | 0.90 | +0.10 |",
   }),
   sampleArtifact({
     id: "card-post",
@@ -207,28 +207,28 @@ const GALLERY_CARDS: ArtifactSummary[] = [
     versionCount: 3,
     starred: true,
     excerpt:
-      "Quick T7 update (T7 at step ~165, 256K twin at step ~94):\n\n- SB Pro hard 0.451 -> 0.618\n- DeepSWE 0.159 -> 0.230\n\nThe twin tracks T7 on every eval so far.",
+      "Quick T7 update (T7 at album ~40, small copy at album ~25):\n\n- Import speed 0.25 -> 0.50\n- Tag search 0.60 -> 0.75\n\nBoth photo sizes are equally fast so far.",
   }),
   sampleArtifact({
     id: "card-report",
     kind: "report",
-    title: "Why the SD@400 checkpoint scores lower on T7's 384K evals",
+    title: "Why build 400 is slower on T7's big albums",
     excerpt:
-      "# Why SD@400 scores lower\n\nThe gap comes from stricter grading, not the 384K context.\n\n## What we checked\n- Same problems, both graders\n- Rollouts past 256K only",
+      "# Why build 400 is slower\n\nThe gap comes from stricter duplicate checks, not from the photo size.\n\n## What we checked\n- Same albums, both builds\n- Albums over 500 photos only",
   }),
   sampleArtifact({
     id: "card-deck",
     kind: "deck",
-    title: "Program verification evals in Lean and Rocq",
+    title: "Photo search in two languages",
     versionCount: 5,
     // A presentation's excerpt is its first slide; a title slide is centred like on the stage.
-    excerpt: "# Program verification evals in Lean and Rocq\n\n*Where the 70B stands, November 10*",
+    excerpt: "# Photo search in two languages\n\n*Where the index stands, March 10*",
   }),
   sampleArtifact({
     id: "card-deck-content",
     kind: "deck",
-    title: "Program-proof pilot: five tasks up close",
-    excerpt: "## Five tasks, three outcomes\n\n- 2 proved outright\n- 2 proved after a hint\n- 1 still open",
+    title: "Tagging pilot: five albums up close",
+    excerpt: "## Five albums, three outcomes\n\n- 2 tagged at once\n- 2 tagged after a hint\n- 1 still open",
   }),
 ];
 

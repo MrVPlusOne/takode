@@ -343,13 +343,13 @@ describe("sub-conclusions in collapsed turns", () => {
     // Another leader's message (sent with takode send, so its source is that
     // leader's session UUID) and the reply under it must not hide inside an
     // older collapsed turn. Herd events and timers keep the current turn.
-    const peerLeader = "3a2e4ef0-ecaf-4a5c-b65b-d2f5128d9f58";
+    const peerLeader = "5e55a0b2-7c2d-4e8f-9a01-2b3c4d5e6f71";
     const messages: ChatMessage[] = [
       makeMessage({ id: "u1", role: "user", content: "plan the run", timestamp: 1 }),
       makeMessage({ id: "a1", role: "assistant", content: "Planned.", timestamp: 2 }),
       makeHerdEvent("h1", "#5 | turn_end | ✓ 5s", 3),
       makeInjectedUserMessage("t1", "[⏰ Timer t1 reminder] Check", 4, "timer:t1"),
-      makeInjectedUserMessage("l1", "Use top_p 0.97 for PRF.", 5, peerLeader, "#2957 Daily Leader"),
+      makeInjectedUserMessage("l1", "Use smaller batches for the import.", 5, peerLeader, "#2957 Daily Leader"),
       makeMessage({ id: "a2", role: "assistant", content: "Recorded the top_p finding.", timestamp: 6 }),
     ];
 

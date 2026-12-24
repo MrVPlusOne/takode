@@ -285,15 +285,15 @@ describe("installPortableSelectionCopy", () => {
 
   // Selecting table rows on a phone copied them without tab separators, so Slack pasted messy text
   // instead of its own table; desktop browsers already copy tab-separated cells.
-  const TABLE = "<table><tr><th>Domain</th><th>Share</th></tr><tr><td>SWE</td><td>15.5%</td></tr></table>";
+  const TABLE = "<table><tr><th>Domain</th><th>Share</th></tr><tr><td>Tea</td><td>20.0%</td></tr></table>";
 
   it("copies a selection within one table as tab-separated cells, keeping the HTML table", () => {
     const { event, data } = copySelectionOf(`<p>Intro</p>${TABLE}`, (root, range) =>
       range.selectNodeContents(root.querySelector("table")!),
     );
     expect(event.defaultPrevented).toBe(true);
-    expect(data.get("text/plain")).toBe("Domain\tShare\nSWE\t15.5%");
-    expect(data.get("text/html")).toContain("<td>15.5%</td>");
+    expect(data.get("text/plain")).toBe("Domain\tShare\nTea\t20.0%");
+    expect(data.get("text/html")).toContain("<td>20.0%</td>");
   });
 
   it("leaves words selected inside one cell, and selections reaching outside the table, to the browser", () => {

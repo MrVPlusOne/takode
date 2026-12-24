@@ -119,11 +119,11 @@ describe("requests a quest filed without a source probably answers", () => {
     // the turn that filed the fix quests. The turn's own input is not the user's, so only the
     // open request in its thread can name the request.
     const history = [
-      request("u236", NOW - 2_580_000, "q-61", "我觉得 in general 这几个都应该修"),
+      request("u236", NOW - 2_580_000, "q-61", "这三处 overall 都值得改"),
       herdEvent(NOW - 1000, "q-61"),
     ];
     expect(findSourceCandidates(leader(history, [1]), [], NOW)).toEqual([
-      { userMessageId: "u236", threadKey: "q-61", quote: "我觉得 in general 这几个都应该修" },
+      { userMessageId: "u236", threadKey: "q-61", quote: "这三处 overall 都值得改" },
     ]);
   });
 

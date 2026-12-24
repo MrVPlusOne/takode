@@ -22,7 +22,7 @@ const NOW = Date.now();
 const MINUTE = 60_000;
 
 const LEADER = {
-  leader: { id: "playground-home-leader", name: "DevBox takode", leaderProfilePortrait: LEADER_PROFILE_PORTRAITS[0] },
+  leader: { id: "playground-home-leader", name: "Takode Leader", leaderProfilePortrait: LEADER_PROFILE_PORTRAITS[0] },
   workers: [],
   reviewers: [],
   spaceId: "playground",
@@ -170,7 +170,7 @@ const ROWS: PreviewRow[] = [
   {
     row: row(
       "q-3660",
-      "Course loading in mainland China",
+      "Photo loading on slow networks",
       {
         group: "in-progress",
         counts: { permission: 0, unread: 0, running: 1 },

@@ -58,7 +58,7 @@ describe("annotation passage identity", () => {
   it("names the artifact of a passage selected in a Library artifact view, which has no message", () => {
     // The artifact view stands in for a message: the comment carries the artifact and its anchor,
     // and no message ID (there is no message to jump to).
-    const artifact = { id: "c0a3178d-6b34", version: 1, title: "Rocq eval" };
+    const artifact = { id: "a27f0001-7c2d", version: 1, title: "Search test" };
     document.body.innerHTML = `<div data-annotation-artifact='${JSON.stringify(artifact)}'><div data-chat-selection-scope="true">The <b>point</b>.</div></div>`;
     const range = document.createRange();
     range.selectNodeContents(document.querySelector("b")!);

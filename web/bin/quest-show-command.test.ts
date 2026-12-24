@@ -106,7 +106,7 @@ describe("quest show user request", () => {
   const filed = {
     ...quest,
     relationships: {
-      startedFrom: { sessionId: "188a55a7-7eb4", messageId: "user-1", threadKey: "main", timestamp: 1 },
+      startedFrom: { sessionId: "5e55a0b1-7eb4", messageId: "user-1", threadKey: "main", timestamp: 1 },
     },
   } as unknown as QuestmasterTask;
   const noTodos = async () => null;
@@ -117,7 +117,7 @@ describe("quest show user request", () => {
       "The user's own words this quest was filed from (they may ask for more than this quest covers):\n  just check for obvious issues",
     );
     const long = await showOutput(noTodos, filed, "x".repeat(4_000));
-    expect(long).toContain("In full: takode read 188a55a7 user-1");
+    expect(long).toContain("In full: takode read 5e55a0b1 user-1");
     expect(long.length).toBeLessThan(2_500);
   });
 

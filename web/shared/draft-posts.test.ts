@@ -23,9 +23,9 @@ describe("draft blocks", () => {
   it("reads a title and part header and trailing attach lines, which are neither shown nor copied", () => {
     expect(
       parseDraftBlock(
-        "title: T7 status\npart: 2\n---\nTwin is ahead.\n\nattach: /tmp/plot.png\nattach: <file:/tmp/b c.png>\n",
+        "title: T7 status\npart: 2\n---\nCopy is ahead.\n\nattach: /tmp/plot.png\nattach: <file:/tmp/b c.png>\n",
       ),
-    ).toEqual({ title: "T7 status", part: 2, body: "Twin is ahead.", attachments: ["/tmp/plot.png", "/tmp/b c.png"] });
+    ).toEqual({ title: "T7 status", part: 2, body: "Copy is ahead.", attachments: ["/tmp/plot.png", "/tmp/b c.png"] });
     // Without the closing `---` a header is just text; attach lines inside the text stay text.
     expect(parseDraftBlock("part: 2\nText\nattach: /tmp/a.png\nmore")).toEqual({
       body: "part: 2\nText\nattach: /tmp/a.png\nmore",
@@ -75,7 +75,7 @@ describe("destinations", () => {
   });
 
   it("names a destination from its link when the draft gives no name", () => {
-    expect(destinationLabel({ url: "https://x.slack.com/archives/C1/p1793138032493319" })).toBe("Slack thread");
+    expect(destinationLabel({ url: "https://x.slack.com/archives/C1/p1700000000000100" })).toBe("Slack thread");
     expect(destinationLabel({ url: "https://x.slack.com/archives/C1" })).toBe("Slack channel");
     expect(destinationLabel({ url: "https://github.com/org/takode/pull/42" })).toBe("PR #42 in takode");
     expect(destinationLabel({ url: "https://www.example.com/a" })).toBe("example.com");

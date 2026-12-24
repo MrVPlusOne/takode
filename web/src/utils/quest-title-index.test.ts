@@ -25,7 +25,7 @@ describe("canonical quest title index", () => {
   it("prefers newer targeted canonical records and upgrades fallback rows", () => {
     const preview: QuestTitlePreview = {
       questId: "q-1932",
-      title: "Resolve VSCode QA Stack Conflicts",
+      title: "Resolve Photo Import Conflicts",
       version: 3,
       updatedAt: 30,
     };
@@ -35,12 +35,12 @@ describe("canonical quest title index", () => {
       questTitlePreviews: new Map([["q-1932", preview]]),
     });
 
-    expect(titles.get("q-1932")).toBe("Resolve VSCode QA Stack Conflicts");
+    expect(titles.get("q-1932")).toBe("Resolve Photo Import Conflicts");
     expect(applyCanonicalQuestTitles([{ threadKey: "q-1932", questId: "q-1932", title: "q-1932" }], titles)).toEqual([
       {
         threadKey: "q-1932",
         questId: "q-1932",
-        title: "Resolve VSCode QA Stack Conflicts",
+        title: "Resolve Photo Import Conflicts",
       },
     ]);
   });

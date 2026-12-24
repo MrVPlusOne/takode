@@ -78,12 +78,12 @@ describe("stream store", () => {
     const { createStream, getStreamDashboard } = await import("./stream-store.js");
     const scope = "test-server:dashboard";
 
-    const parent = await createStream({ title: "23b war room", scope, summary: "Rollup state" });
+    const parent = await createStream({ title: "Launch room", scope, summary: "Rollup state" });
     const child = await createStream({
-      title: "Inference pool v7",
+      title: "Storage pool",
       scope,
       parent: parent.slug,
-      summary: "128 healthy nodes",
+      summary: "12 healthy nodes",
     });
 
     const dashboard = await getStreamDashboard(parent.slug, scope);

@@ -457,7 +457,7 @@ describe("runReadAloud", () => {
       await runReadAloud({ messageText: text, conversationContext: "" }, { ...config, geminiApiKey: "k" }, settings);
       return language;
     };
-    expect(await languageOf("一块石头，躺在地上。")).toBe("cmn-CN");
+    expect(await languageOf("一只猫，睡在窗台上。")).toBe("cmn-CN");
     expect(await languageOf("Tony 把 eval harness 的 learning rate 调低了，今天下午 merge。")).toBe("cmn-CN");
     expect(
       await languageOf("The loading page is gone. 晓明 tried it on his phone and saw the same thing."),

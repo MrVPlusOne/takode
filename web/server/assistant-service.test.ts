@@ -160,7 +160,7 @@ describe("assistant service", () => {
     // the step is the user's, and the open marks come along so other work can settle one.
     const { service, injected, store, leader } = await setup();
     leader.messageHistory.push({
-      ...userMessage("Research the landscape first, then we brainstorm milestones together", "q-1", Date.now()),
+      ...userMessage("Look at other garden apps first, then we pick milestones together", "q-1", Date.now()),
       leaderUserMessageId: "u7",
     } as unknown as BrowserIncomingMessage);
     const index = leader.messageHistory.length - 1;
@@ -171,7 +171,7 @@ describe("assistant service", () => {
     // Work still running in a thread goes with its results and its mark: a step there waits unless
     // the assistant labels it `ready`, so it needs to know.
     leader.state.leaderThreadStatuses = {
-      "q-1": { kind: "waiting", summary: "ep11 recording" },
+      "q-1": { kind: "waiting", summary: "photo upload" },
       "q-2": { kind: "waiting", summary: "captions being fixed" },
     } as never;
     service.resultArrived({ leaderId: "leader", threadKey: "q-1", kind: "answer", text: "First answer." });
@@ -188,10 +188,10 @@ describe("assistant service", () => {
     expect(injected).toHaveLength(1);
     const text = injected[0]!.text;
     expect(text).toContain(
-      "New results:\n- q-1 (still working: ep11 recording), 2 results, oldest first:\n  - answer: First answer.\n  - report: Roadmap: three milestones.",
+      "New results:\n- q-1 (still working: photo upload), 2 results, oldest first:\n  - answer: First answer.\n  - report: Roadmap: three milestones.",
     );
     expect(text).toContain(
-      `    Request: "Research the landscape first, then we brainstorm milestones together" ([message](session:7:${index}))`,
+      `    Request: "Look at other garden apps first, then we pick milestones together" ([message](session:7:${index}))`,
     );
     expect(text).not.toContain("Log answer.");
     expect(text).toContain("Your turn:\n");
@@ -211,13 +211,13 @@ describe("assistant service", () => {
       text: `**Real software is the hard form.** ${findings}\n\nScaling it up is your call.`,
     });
     quests.push({
-      ...{ questId: "q-90", title: "Spec-writing pilot", createdAt: NOW, leaderSessionId: "leader", status: "done" },
+      ...{ questId: "q-90", title: "Recipe-writing pilot", createdAt: NOW, leaderSessionId: "leader", status: "done" },
       debriefTldr: "Stretch-heavy; gate on fairness first.",
     } as Quest);
     service.resultArrived({ leaderId: "leader", threadKey: "q-90", kind: "quest-complete", text: "q-90 ready" });
     await vi.advanceTimersByTimeAsync(30_000);
     const text = injected.at(-1)!.text;
-    expect(text).toContain('- q-90 "Spec-writing pilot", 2 results, oldest first:');
+    expect(text).toContain('- q-90 "Recipe-writing pilot", 2 results, oldest first:');
     expect(text).toContain("  - answer: **Real software is the hard form.** Row 0 lands in stretch.");
     expect(text).toMatch(/ … .*Row 79 lands in stretch\. Scaling it up is your call\.\n/);
     expect(text).not.toContain("Row 20 lands");

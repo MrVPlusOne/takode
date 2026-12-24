@@ -615,9 +615,9 @@ describe("Composer quest/session reference autocomplete", () => {
       autocompleteCandidates.resolve({
         status: "fresh",
         data: [
-          { questId: "q-1517", title: "Fix 1P NLL prefix" },
+          { questId: "q-1517", title: "Fix photo name prefix" },
           { questId: "q-1513", title: "Build 300-example eval variants" },
-          { questId: "q-1468", title: "Prepare 35B AI-judge eval PR branch" },
+          { questId: "q-1468", title: "Prepare photo import PR branch" },
         ],
         etag: '"autocomplete-v1"',
       });
@@ -625,7 +625,7 @@ describe("Composer quest/session reference autocomplete", () => {
     });
 
     await waitFor(() => expect(screen.getByText("q-1517")).toBeTruthy());
-    expect(screen.getByText("Fix 1P NLL prefix")).toBeTruthy();
+    expect(screen.getByText("Fix photo name prefix")).toBeTruthy();
     expect(screen.getByText("q-1513")).toBeTruthy();
     expect(screen.getByText("Build 300-example eval variants")).toBeTruthy();
     expect(screen.queryByText("q-1468")).toBeNull();

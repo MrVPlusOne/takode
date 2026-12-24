@@ -242,7 +242,7 @@ describe("WorkBoardBar tab title source precedence", () => {
   it("keeps the Questmaster title when a later partial review record only has the quest id", () => {
     // This matches the q-1768 screenshot shape: the open tab is retained by key,
     // while a later Thread Ready/review source carries no canonical title.
-    resetStore({ quests: [quest("q-1768", "Run GPT-5.4 reasoning-effort QA eval")] });
+    resetStore({ quests: [quest("q-1768", "Compare photo import batch sizes")] });
 
     const { container } = render(
       <WorkBoardBar
@@ -252,7 +252,7 @@ describe("WorkBoardBar tab title source precedence", () => {
       />,
     );
 
-    expect(getTabTitle(container, "q-1768")).toHaveTextContent("Run GPT-5.4 reasoning-effort QA eval");
+    expect(getTabTitle(container, "q-1768")).toHaveTextContent("Compare photo import batch sizes");
   });
 
   it("does not let attention fallback downgrade an authoritative board-row title", () => {
@@ -289,7 +289,7 @@ describe("WorkBoardBar tab title source precedence", () => {
     expect(getTabTitle(container, "q-1932")).toHaveTextContent(/q-1932\s*q-1932/);
 
     mockState.questTitlePreviews = new Map([
-      ["q-1932", { questId: "q-1932", title: "Resolve VSCode QA Stack Conflicts", version: 3, updatedAt: 30 }],
+      ["q-1932", { questId: "q-1932", title: "Resolve Photo Import Conflicts", version: 3, updatedAt: 30 }],
     ]);
     rerender(
       <WorkBoardBar
@@ -299,7 +299,7 @@ describe("WorkBoardBar tab title source precedence", () => {
       />,
     );
 
-    expect(getTabTitle(container, "q-1932")).toHaveTextContent("Resolve VSCode QA Stack Conflicts");
+    expect(getTabTitle(container, "q-1932")).toHaveTextContent("Resolve Photo Import Conflicts");
   });
 
   it("keeps a retained cancelled tab titled after board removal and default-list omission", () => {
@@ -307,7 +307,7 @@ describe("WorkBoardBar tab title source precedence", () => {
     // the paged global quest cache, but the server-owned open key remained.
     resetStore({
       questTitlePreviews: new Map([
-        ["q-1932", { questId: "q-1932", title: "Resolve VSCode QA Stack Conflicts", version: 3, updatedAt: 30 }],
+        ["q-1932", { questId: "q-1932", title: "Resolve Photo Import Conflicts", version: 3, updatedAt: 30 }],
       ]),
     });
 
@@ -319,7 +319,7 @@ describe("WorkBoardBar tab title source precedence", () => {
       />,
     );
 
-    expect(getTabTitle(container, "q-1932")).toHaveTextContent("Resolve VSCode QA Stack Conflicts");
+    expect(getTabTitle(container, "q-1932")).toHaveTextContent("Resolve Photo Import Conflicts");
     expect(listedThreadTabs().map((tab) => tab.getAttribute("data-thread-key"))).toEqual(["q-1932"]);
   });
 
@@ -331,7 +331,7 @@ describe("WorkBoardBar tab title source precedence", () => {
       updatedAt: 20,
     } as QuestmasterTask;
     const freshDetail = {
-      ...quest("q-1932", "Resolve VSCode QA Stack Conflicts"),
+      ...quest("q-1932", "Resolve Photo Import Conflicts"),
       id: "q-1932-v3",
       version: 3,
       updatedAt: 30,
@@ -347,14 +347,14 @@ describe("WorkBoardBar tab title source precedence", () => {
 
     render(<WorkBoardBar sessionId="s1" openThreadKeys={["q-1932"]} />);
     const tab = listedThreadTab("q-1932")!;
-    expect(tab).toHaveTextContent("Resolve VSCode QA Stack Conflicts");
+    expect(tab).toHaveTextContent("Resolve Photo Import Conflicts");
     expect(tab).not.toHaveTextContent("Old cached title");
   });
 
   it("uses targeted Quest Detail cache titles without polluting the paged quest list", () => {
     resetStore({
       quests: [],
-      questDetails: new Map([["q-1932", quest("q-1932", "Resolve VSCode QA Stack Conflicts")]]),
+      questDetails: new Map([["q-1932", quest("q-1932", "Resolve Photo Import Conflicts")]]),
     });
 
     const { container } = render(
@@ -365,7 +365,7 @@ describe("WorkBoardBar tab title source precedence", () => {
       />,
     );
 
-    expect(getTabTitle(container, "q-1932")).toHaveTextContent("Resolve VSCode QA Stack Conflicts");
+    expect(getTabTitle(container, "q-1932")).toHaveTextContent("Resolve Photo Import Conflicts");
   });
 
   it("uses completed-board title over partial thread-row and notification titles", () => {

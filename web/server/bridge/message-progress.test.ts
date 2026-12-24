@@ -173,7 +173,7 @@ describe("turnProgress", () => {
   it("follows a worker, whose messages come from its leader and have no thread", () => {
     const session = turn();
     session.state.isOrchestrator = false;
-    const leader = { sessionId: "188a55a7-7eb4-4ca0-a351-b8986242948f", sessionLabel: "#1 Leader" };
+    const leader = { sessionId: "5e55a0b1-7c2d-4e8f-9a01-2b3c4d5e6f70", sessionLabel: "#1 Leader" };
     session.messageHistory.push({
       type: "user_message",
       id: "w1",

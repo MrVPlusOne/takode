@@ -85,7 +85,7 @@ function tab(questId: string, overrides: Partial<LeaderThreadTabsProjectionTab> 
   } as unknown as LeaderThreadTabsProjectionTab;
 }
 
-const TAKODE = node("takode", "DevBox takode");
+const TAKODE = node("takode", "Takode Leader");
 const LEADERS: LeaderThreadsInput[] = [
   {
     node: TAKODE,

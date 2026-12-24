@@ -108,7 +108,7 @@ describe("to-do routes", () => {
     expect((await store.snapshot()).items).toEqual([]);
 
     const added = await jsonRequest("/todos/items", "POST", {
-      markdown: "Review PR 98888",
+      markdown: "Review PR 412",
       source: " Slack group chat with Mira, Oct 4 ",
     });
     expect(added.status).toBe(201);
@@ -462,7 +462,7 @@ describe("to-do routes", () => {
     // The split: adding text, starting or reopening a to-do and restoring are low-risk; rewording or
     // removing text, completing, archiving, moving and category changes need the user's approval.
     const item = (
-      await (await jsonRequest("/todos/items", "POST", { markdown: "Review PR 98888\nAsked by Mira" })).json()
+      await (await jsonRequest("/todos/items", "POST", { markdown: "Review PR 412\nAsked by Mira" })).json()
     ).item;
     const done = (await (await jsonRequest("/todos/items", "POST", { markdown: "Old task", status: "done" })).json())
       .item;
@@ -472,7 +472,7 @@ describe("to-do routes", () => {
 
     optionalCaller = caller();
     const allowed: Array<[string, string, unknown]> = [
-      [`/todos/items/${item.id}`, "PATCH", { markdown: "Review PR 98888\nAsked by Mira\nWeights question answered" }],
+      [`/todos/items/${item.id}`, "PATCH", { markdown: "Review PR 412\nAsked by Mira\nWeights question answered" }],
       [`/todos/items/${item.id}/status`, "POST", { status: "doing" }],
       [`/todos/items/${done.id}/status`, "POST", { status: "todo" }],
       [`/todos/items/${archived.id}/restore`, "POST", {}],
@@ -486,7 +486,7 @@ describe("to-do routes", () => {
     const needsApproval: Array<[string, string, unknown]> = [
       // Renaming the title or dropping a line the user wrote.
       [`/todos/items/${item.id}`, "PATCH", { markdown: "Review PR 98899\nAsked by Mira\nWeights question answered" }],
-      [`/todos/items/${item.id}`, "PATCH", { markdown: "Review PR 98888\nWeights question answered" }],
+      [`/todos/items/${item.id}`, "PATCH", { markdown: "Review PR 412\nWeights question answered" }],
       [`/todos/items/${item.id}/status`, "POST", { status: "done" }],
       [`/todos/items/${item.id}/archive`, "POST", {}],
       [`/todos/items/${item.id}/move`, "POST", { beforeItemId: done.id }],
@@ -499,7 +499,7 @@ describe("to-do routes", () => {
       expect(response.status, `${method} ${path}`).toBe(403);
       expect((await response.json()).error).toContain("--authorized-by");
     }
-    expect((await store.getItem(item.id)).markdown).toBe("Review PR 98888\nAsked by Mira\nWeights question answered");
+    expect((await store.getItem(item.id)).markdown).toBe("Review PR 412\nAsked by Mira\nWeights question answered");
   });
 
   it("sets, changes and clears due dates; agents may only give a to-do its first one", async () => {

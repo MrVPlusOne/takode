@@ -12,7 +12,7 @@ describe("readPptxSlides", () => {
   it("reads titles, text and notes of the shown slides in order", () => {
     const slides = readPptxSlides(
       makePptx([
-        { title: "FV weekly & update", boxes: [{ text: "Nov 12" }], notes: "Open with the headline.\nThen numbers." },
+        { title: "Team weekly & update", boxes: [{ text: "Nov 12" }], notes: "Open with the headline.\nThen numbers." },
         { title: "Backup slide", hidden: true },
         {
           // Built from text boxes, as many generated decks are: the largest text is the title.
@@ -25,7 +25,7 @@ describe("readPptxSlides", () => {
       ]),
     );
     expect(slides).toEqual([
-      { title: "FV weekly & update", text: "Nov 12", notes: "Open with the headline.\nThen numbers." },
+      { title: "Team weekly & update", text: "Nov 12", notes: "Open with the headline.\nThen numbers." },
       {
         title: "Proofs as exact rewards",
         text: "SPECIAL DOMAINS · FORMAL VERIFICATION\nTask: a theorem <in Lean>\nGraded by the checker",

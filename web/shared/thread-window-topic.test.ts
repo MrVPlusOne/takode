@@ -9,7 +9,7 @@ import { isTopicViewKey, normalizeTopicKey, topicIdOfViewKey, topicViewKey } fro
  * so it stays the same while quests join or leave; the server passes the topic's quests in when it
  * builds a window.
  */
-const TOPIC = "8df94bcb-8daf-4026-8f72-20f861f7ae83";
+const TOPIC = "8df94bcb-1111-4222-8333-444455556666";
 const KEY = topicViewKey(TOPIC);
 
 function user(id: string, threadKey?: string, extra: Record<string, unknown> = {}): BrowserIncomingMessage {

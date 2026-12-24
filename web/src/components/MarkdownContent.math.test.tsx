@@ -263,16 +263,16 @@ y\]`,
     // The first amount's `$` must stay literal so the link, the bold text and the
     // real formula after them still parse.
     const source =
-      "Forma says $104 expires ([Outlook](https://outlook.office365.com/owa/?ItemID=AAMk%2B%3D&exvsurl=1)); " +
-      "**Timo** approved a $2,981.00 report, then $5 off and $x^2$ later.";
+      "The store says $25 expires ([Outlook](https://outlook.office365.com/owa/?ItemID=AAMk%2B%3D&exvsurl=1)); " +
+      "**Theo** approved a $1,250.00 report, then $5 off and $x^2$ later.";
     const { container } = render(<MarkdownContent text={source} />);
 
     const link = container.querySelector("a");
     expect(link?.textContent).toBe("Outlook");
     expect(link?.getAttribute("href")).toBe("https://outlook.office365.com/owa/?ItemID=AAMk%2B%3D&exvsurl=1");
-    expect(container.querySelector("strong")?.textContent).toBe("Timo");
-    expect(container.textContent).toContain("Forma says $104 expires (Outlook);");
-    expect(container.textContent).toContain("approved a $2,981.00 report, then $5 off and ");
+    expect(container.querySelector("strong")?.textContent).toBe("Theo");
+    expect(container.textContent).toContain("The store says $25 expires (Outlook);");
+    expect(container.textContent).toContain("approved a $1,250.00 report, then $5 off and ");
     const wrappers = mathWrappers(container);
     expect(wrappers).toHaveLength(1);
     expect(wrappers[0].getAttribute("data-math-source")).toBe("$x^2$");

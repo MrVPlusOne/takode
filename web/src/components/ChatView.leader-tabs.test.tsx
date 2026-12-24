@@ -479,7 +479,7 @@ describe("ChatView leader open thread tabs", () => {
       messages: new Map([["s1", []]]),
       quests: [],
       questTitlePreviews: new Map([
-        ["q-1932", { questId: "q-1932", title: "Resolve VSCode QA Stack Conflicts", version: 3, updatedAt: 30 }],
+        ["q-1932", { questId: "q-1932", title: "Resolve Photo Import Conflicts", version: 3, updatedAt: 30 }],
       ]),
       hydrateQuestTitles,
     });
@@ -488,10 +488,10 @@ describe("ChatView leader open thread tabs", () => {
     const scope = within(view.container);
 
     expect(scope.getByTestId("work-board-bar")).toHaveAttribute("data-open-thread-keys", "q-1932");
-    expect(scope.getByTestId("quest-thread-banner")).toHaveTextContent("q-1932Resolve VSCode QA Stack Conflicts");
+    expect(scope.getByTestId("quest-thread-banner")).toHaveTextContent("q-1932Resolve Photo Import Conflicts");
     expect(scope.getByTestId("composer")).toHaveAttribute(
       "data-transcription-thread-title",
-      "q-1932: Resolve VSCode QA Stack Conflicts",
+      "q-1932: Resolve Photo Import Conflicts",
     );
     await waitFor(() => expect(hydrateQuestTitles).toHaveBeenCalledWith(["q-1932"], { force: true }));
 
@@ -503,7 +503,7 @@ describe("ChatView leader open thread tabs", () => {
     view.rerender(<ChatView sessionId="s1" hasThreadRoute routeThreadKey="q-1932" />);
 
     expect(scope.getByTestId("work-board-bar")).toHaveAttribute("data-open-thread-keys", "q-1932");
-    expect(scope.getByTestId("quest-thread-banner")).toHaveTextContent("q-1932Resolve VSCode QA Stack Conflicts");
+    expect(scope.getByTestId("quest-thread-banner")).toHaveTextContent("q-1932Resolve Photo Import Conflicts");
 
     // A soft browser reconnect with unchanged open keys must revalidate the
     // bounded title projection in case this browser missed a retitle event.

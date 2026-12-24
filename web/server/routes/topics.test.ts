@@ -36,7 +36,7 @@ vi.mock("../quest-store.js", () => {
         { text: "Restart the server", checked: true },
       ],
     },
-    { questId: "q-2", title: "256K twin", status: "in_progress", sessionSpaceSlug: "Acme", createdAt: 2 },
+    { questId: "q-2", title: "Small photo copy", status: "in_progress", sessionSpaceSlug: "Acme", createdAt: 2 },
   ];
   return {
     getQuest: async (id: string) => quests.find((quest) => quest.questId === id) ?? null,
@@ -104,7 +104,10 @@ async function setup(leaderThreadStatuses?: Record<string, LeaderThreadStatus>) 
                 { id: "n3", category: "needs-input", summary: "Answered already", threadKey: "q-1", done: true },
               ],
               board: new Map([
-                ["q-2", { questId: "q-2", title: "256K twin", status: "IMPLEMENTING", createdAt: 1, updatedAt: 1 }],
+                [
+                  "q-2",
+                  { questId: "q-2", title: "Small photo copy", status: "IMPLEMENTING", createdAt: 1, updatedAt: 1 },
+                ],
                 ["q-3", { questId: "q-3", title: "Later", status: "QUEUED", createdAt: 2, updatedAt: 2 }],
               ]),
               pendingPermissions: new Map(),
@@ -158,7 +161,7 @@ describe("leader thread routes", () => {
     // Questions asked from an artifact's view go to a thread tied to that artifact: the view finds
     // it again in the leader's thread list, and the leader is told which artifact it is about.
     const { app, store, send } = await setup();
-    const artifact = { id: "c0a3178d-6b34-436f-9c7b-640c4510a376", title: "The Rocq proof eval, explained" };
+    const artifact = { id: "a27f0001-7c2d-4e8f-9a01-2b3c4d5e6f76", title: "The photo search test, explained" };
     const { thread } = await (
       await send("/topics/threads", "POST", { leader: "leader", name: artifact.title, startedFrom: "q-2", artifact })
     ).json();

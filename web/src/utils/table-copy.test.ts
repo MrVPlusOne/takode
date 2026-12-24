@@ -17,35 +17,35 @@ function table(html: string): HTMLTableElement {
 
 const RENDERED = table(`
   <table>
-    <thead><tr><th>Domain</th><th>Steps 80–89</th></tr></thead>
+    <thead><tr><th>Domain</th><th>Weeks 10–19</th></tr></thead>
     <tbody>
-      <tr><td>SWE (SB)</td><td><strong>15.5%</strong> (14–21%/step)</td></tr>
-      <tr><td>QA | WebDev</td><td><a href="https://example.com">~0%</a></td></tr>
+      <tr><td>Tea (hot)</td><td><strong>20.0%</strong> (10–30%/week)</td></tr>
+      <tr><td>Milk | Cocoa</td><td><a href="https://example.com">~0%</a></td></tr>
     </tbody>
   </table>`);
 
 describe("table copy formats", () => {
   it("reads cells as they read on screen: formatting and links become their text", () => {
     expect(readTableRows(RENDERED)).toEqual([
-      ["Domain", "Steps 80–89"],
-      ["SWE (SB)", "15.5% (14–21%/step)"],
-      ["QA | WebDev", "~0%"],
+      ["Domain", "Weeks 10–19"],
+      ["Tea (hot)", "20.0% (10–30%/week)"],
+      ["Milk | Cocoa", "~0%"],
     ]);
   });
 
   it("writes tab-separated rows, the shape Slack's table and spreadsheets paste as cells", () => {
     expect(tableToTsv(readTableRows(RENDERED))).toBe(
-      "Domain\tSteps 80–89\nSWE (SB)\t15.5% (14–21%/step)\nQA | WebDev\t~0%",
+      "Domain\tWeeks 10–19\nTea (hot)\t20.0% (10–30%/week)\nMilk | Cocoa\t~0%",
     );
   });
 
   it("lines up columns for a code block, with an underlined header", () => {
     expect(tableToAlignedText(readTableRows(RENDERED))).toBe(
       [
-        "Domain       Steps 80–89",
-        "-----------  -------------------",
-        "SWE (SB)     15.5% (14–21%/step)",
-        "QA | WebDev  ~0%",
+        "Domain        Weeks 10–19",
+        "------------  -------------------",
+        "Tea (hot)     20.0% (10–30%/week)",
+        "Milk | Cocoa  ~0%",
       ].join("\n"),
     );
   });

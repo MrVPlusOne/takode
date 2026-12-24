@@ -1484,7 +1484,7 @@ describe("POST /api/transcribe", () => {
     });
 
     const rawTranscript =
-      "As you can see in my screenshot, after your changes, I restarted the server and then your own session broke with this image gen error. But your session is not even a leader session, and directly running the codex.sh file works fine.";
+      "After you updated my kitchen timer, I pressed start twice and then the oven page showed a loading error. But the oven page does not even use that timer, and opening it with the codex.sh file works fine.";
     vi.mocked(fetch)
       .mockResolvedValueOnce(
         new Response(JSON.stringify({ text: rawTranscript }), {

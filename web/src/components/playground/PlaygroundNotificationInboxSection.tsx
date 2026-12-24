@@ -12,7 +12,7 @@ const ATTENTION_PREVIEW: SessionAttentionPreview = {
   notifyMe: [
     {
       sessionId: "playground-notifs",
-      sessionName: "DevBox takode",
+      sessionName: "Takode Leader",
       sessionNum: 2851,
       threadKey: "q-2416",
       title: "q-2416 Compress host link traffic",

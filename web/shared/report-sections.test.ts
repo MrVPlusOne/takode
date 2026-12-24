@@ -15,7 +15,7 @@ import {
 // A report shaped like the ones agents publish: a title, an opening line, top-level sections with
 // subsections, and a fenced block whose `##` lines are code, not sections.
 const REPORT = [
-  "# Game reproduction: where it stands",
+  "# Garden planner: where it stands",
   "",
   "**In one sentence:** S1 runs end to end.",
   "",

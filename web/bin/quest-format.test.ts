@@ -39,15 +39,15 @@ describe("quest formatting", () => {
       ...quest,
       relationships: {
         startedFrom: {
-          sessionId: "188a55a7-7eb4-4ca0-a351-b8986242948f",
-          messageId: "user-1797895790444-125",
+          sessionId: "5e55a0b1-7c2d-4e8f-9a01-2b3c4d5e6f70",
+          messageId: "user-1700000000000-125",
           threadKey: "main",
           timestamp: 1797895790444,
         },
       },
     };
     expect(formatQuestDetail(started, sessionMetadata, { sections: "metadata" })).toContain(
-      "Read it: takode read 188a55a7 user-1797895790444-125",
+      "Read it: takode read 5e55a0b1 user-1700000000000-125",
     );
   });
 

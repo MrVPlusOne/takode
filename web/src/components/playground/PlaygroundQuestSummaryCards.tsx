@@ -203,14 +203,15 @@ export function PlaygroundQuestCompletionSummary() {
           id: "playground-completion-summary-side-quest",
           questId: SIDE_QUEST_DONE_ID,
           version: 1,
-          title: "QA eval trend numbers from Cobalt",
-          description: "Read-only: QA eval trend numbers from Cobalt, to compare with the laptop worker's check.",
+          title: "Photo import speed numbers from Cobalt",
+          description: "Read-only: Photo import speed numbers from Cobalt, to compare with the laptop worker's check.",
           status: "done",
           createdAt: 1,
           // Before the worker event that completes the dispatch-only thread.
           completedAt: messageTimestamp(1) + 30_000,
           verificationItems: [],
-          debriefTldr: "- Cobalt rollouts confirm Theo's chart is the 70B T3 run; exec dips slightly, synth QA rises.",
+          debriefTldr:
+            "- Cobalt logs confirm Theo's chart shows the December import; uploads dip slightly, tagging rises.",
           relationships: { startedFrom: SIDE_QUEST_STARTED_FROM },
         })
         .set(OPENED_QUEST_ID, {
@@ -355,20 +356,20 @@ const SIDE_QUEST_QUESTS = new Map([
     [
       {
         questId: SIDE_QUEST_RUNNING_ID,
-        title: "QA eval trend numbers from the laptop",
+        title: "Photo import speed numbers from the laptop",
         startedFrom: SIDE_QUEST_STARTED_FROM,
         sideQuest: true,
       },
       {
         questId: SIDE_QUEST_DONE_ID,
-        title: "QA eval trend numbers from Cobalt",
+        title: "Photo import speed numbers from Cobalt",
         startedFrom: SIDE_QUEST_STARTED_FROM,
         sideQuest: true,
       },
       // Filed as a side quest, but the user then wrote in its tab, so the conversation continues there.
       {
         questId: "q-9026",
-        title: "Compare the eval prompts across runs",
+        title: "Compare the import settings across runs",
         startedFrom: SIDE_QUEST_STARTED_FROM,
         sideQuest: false,
       },
@@ -383,7 +384,7 @@ const SIDE_QUEST_ANSWERS = new Map([
       threadKey: EXCERPT_QUEST_ID,
       timestamp: messageTimestamp(6),
       markdown:
-        "Both checks are in, and they agree. **Theo's chart is the 70B long T3 run, not 7B.** Our synth-QA eval is flat to rising in every run.",
+        "Both checks are in, and they agree. **Theo's chart shows the December import, not November's.** Tagging is flat to faster in every run.",
     },
   ],
 ]);

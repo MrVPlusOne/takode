@@ -9,8 +9,8 @@ import { LEFT_OUT_IMAGE_NOTE, leaveOutCodexImages, measureCodexContext } from ".
 // to the model as they stand, `event_msg` lines are not, and a reverted or
 // forked thread's file starts with the position its earlier history ends at.
 
-const THREAD = "01a2a04d-e6b9-7143-8575-51e320805ef6";
-const REVERTED = "01a2a0ae-5173-76f3-b0f0-081499df0105";
+const THREAD = "01a00000-0000-7000-8000-000000000001";
+const REVERTED = "01a00000-0000-7000-8000-000000000002";
 const NO_LIMITS = { maxBytes: Number.MAX_SAFE_INTEGER, maxImages: null };
 
 let home: string;

@@ -20,7 +20,7 @@ const CONTENT: Extract<ArtifactVersionContent, { kind: "pptx" }> = {
   fileUrl: "/api/artifacts/a1/versions/1/file",
   slides: [
     {
-      title: "FV weekly",
+      title: "Team weekly",
       text: "",
       notes: "Open with the headline.",
       pictureUrl: "/api/artifacts/a1/versions/1/slides/1",
@@ -35,7 +35,7 @@ function show() {
   return render(
     <PptxDeck
       content={CONTENT}
-      title="FV weekly"
+      title="Team weekly"
       renderMarkdown={(text) => <div className="markdown-body">{text}</div>}
     />,
   );

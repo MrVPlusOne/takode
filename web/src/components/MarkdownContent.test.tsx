@@ -244,7 +244,7 @@ describe("MarkdownContent tables", () => {
   it("opens and closes the expanded table overlay", () => {
     render(
       <MarkdownContent
-        text={"| Dataset | Path |\n| --- | --- |\n| v7 filtered long | /mnt/v7/long |\n| RTG | /mnt/rtg |"}
+        text={"| Dataset | Path |\n| --- | --- |\n| Long recipes | /data/recipes/long |\n| Soups | /data/soups |"}
       />,
     );
 
@@ -254,7 +254,7 @@ describe("MarkdownContent tables", () => {
     expect(dialog).toBeTruthy();
     expect(screen.getByTestId("markdown-table-backdrop")).toBeTruthy();
     expect(document.body.style.overflow).toBe("hidden");
-    expect(screen.getAllByText("RTG")).toHaveLength(2);
+    expect(screen.getAllByText("Soups")).toHaveLength(2);
     expect(dialog.className).toContain("max-w-none");
     expect(dialog.className).toContain("h-[calc(100vh-2rem)]");
 

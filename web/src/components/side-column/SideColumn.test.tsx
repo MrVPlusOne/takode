@@ -525,7 +525,7 @@ describe("SideColumn", () => {
         {
           sessionId: "l1",
           sessionNum: 1,
-          name: "DevBox takode",
+          name: "Takode Leader",
           isOrchestrator: true,
           state: "connected",
           cwd: "/",
@@ -551,7 +551,7 @@ describe("SideColumn", () => {
       });
       const row = rows()[0]!;
       expect(within(row).getByTestId("side-item-dot")).toBeTruthy();
-      expect(within(row).getByTestId("side-item-leader").getAttribute("title")).toBe("With #1 DevBox takode");
+      expect(within(row).getByTestId("side-item-leader").getAttribute("title")).toBe("With #1 Takode Leader");
     } finally {
       useStore.setState({ sdkSessions: [] } as never);
     }

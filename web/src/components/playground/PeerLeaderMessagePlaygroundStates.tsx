@@ -7,8 +7,8 @@ import { Card, Section } from "./shared.js";
 
 // Another leader's message is recognized by its sender's session ID, so the mocks use UUIDs.
 const FEED_LEADER_ID = "5f0c2a1e-7b7d-4c55-9a51-000000003094";
-const DAILY_LEADER_ID = "3a2e4ef0-ecaf-4a5c-b65b-000000002957";
-const LAPTOP_LEADER_ID = "061f02ac-cdab-48d2-a644-000000002763";
+const DAILY_LEADER_ID = "5e55a0b2-7c2d-4e8f-9a01-000000002957";
+const LAPTOP_LEADER_ID = "5e55a0b8-7c2d-4e8f-9a01-000000002763";
 const NOW = Date.now();
 
 const SENDERS: SdkSessionInfo[] = [

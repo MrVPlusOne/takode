@@ -40,7 +40,7 @@ function makeAlignmentTurnEnd(overrides: Partial<TakodeEvent> = {}): TakodeEvent
     event: "turn_end",
     sessionId: "worker-alignment",
     sessionNum: 1510,
-    sessionName: "Coordinate current GPU datagen push",
+    sessionName: "Coordinate the photo import push",
     ts: Date.now(),
     data: {
       reason: "result",

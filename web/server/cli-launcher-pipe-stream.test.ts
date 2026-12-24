@@ -44,7 +44,7 @@ describe("CliLauncher pipeStream", () => {
     const launcher = new CliLauncher(3456, { serverId: "test-server-id" });
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const callId = "call_B2StgCHbFi7KjujPrAjvrZko";
+    const callId = "call_AAAAbbbbCCCCddddEEEEffff";
     const stderrLine = `2026-05-17T23:21:18.332Z ERROR codex_core::context_manager::normalize: Custom tool call output is missing for call id: ${callId}\n`;
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {

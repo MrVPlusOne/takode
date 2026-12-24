@@ -441,10 +441,10 @@ describe("searchSessionMessages", () => {
     // strength the newest message comes first. An early-in-message phrase from the oldest
     // message used to outrank everything; scattered words now follow every phrase match.
     const messageHistory = [
-      user("phrase-old", "Save the most network traffic or frontend compute", 10),
-      user("phrase-mid", `${"Long preamble before the point. ".repeat(10)}Audit the network traffic`, 20),
-      user("scattered-new", "Save traffic. When I'm commuting, the network can be bad", 40),
-      user("phrase-new", "Would that improve the network traffic?", 30),
+      user("phrase-old", "Which cabin uses less network traffic or storage", 10),
+      user("phrase-mid", `${"Long preamble before the point. ".repeat(10)}Chart the network traffic`, 20),
+      user("scattered-new", "Cut traffic. In the mountain cabin, the network is weak", 40),
+      user("phrase-new", "Does the garden camera add network traffic?", 30),
       user("unrelated", "board colors", 50),
     ];
     const search = (query: string) =>
@@ -473,7 +473,7 @@ describe("searchSessionMessages", () => {
         {
           id: "a1",
           selectedText: "Every session update now carries the whole session state.",
-          comment: "Would that significantly increase the network traffic?",
+          comment: "Does this send more network traffic?",
         },
       ],
     } as BrowserIncomingMessage;
@@ -489,7 +489,7 @@ describe("searchSessionMessages", () => {
       }).results;
     const [result] = search("network traffic");
     expect(result?.messageId).toBe("comment-only");
-    expect(result?.snippet).toBe("Would that significantly increase the network traffic?");
+    expect(result?.snippet).toBe("Does this send more network traffic?");
     expect(search("session state")).toEqual([]);
     // Without a query it is listed too, so the message navigator can jump to it.
     expect(search("").map((entry) => entry.messageId)).toEqual(["comment-only"]);

@@ -36,7 +36,7 @@ const sessions: SdkSessionInfo[] = [
     state: "connected",
     cwd: "/repo",
     createdAt: 1,
-    name: "T9 FV training progress plots",
+    name: "Photo import progress plots",
     backendType: "claude-sdk",
   },
 ];
@@ -58,8 +58,8 @@ beforeEach(() => {
   localStorage.clear();
   localStorage.setItem("cc-universal-search-mode", "sessions");
   threadRowsMock.mockReturnValue([
-    thread("T9 FV training progress plots", "q-3149", Date.now() - 60_000),
-    thread("Slow server restart again", "q-3157", Date.now() - 30_000),
+    thread("Photo import progress plots", "q-3149", Date.now() - 60_000),
+    thread("Slow calendar sync again", "q-3157", Date.now() - 30_000),
   ]);
 });
 
@@ -78,7 +78,7 @@ function renderOverlay(initialQuery: string) {
 }
 
 it("lists matching threads under Threads, above the tab's own results, and opens the chosen thread", () => {
-  renderOverlay("t9 fv");
+  renderOverlay("photo imp");
   const list = screen.getByRole("listbox");
   const rows = within(list).getAllByRole("option");
   expect(rows).toHaveLength(2);
@@ -98,8 +98,8 @@ it("lists matching threads under Threads, above the tab's own results, and opens
 it("lists the threads last dealt with or viewed when nothing is typed", () => {
   renderOverlay("");
   const rows = within(screen.getByRole("listbox")).getAllByRole("option");
-  expect(rows[0]).toHaveTextContent("Slow server restart again");
-  expect(rows[1]).toHaveTextContent("T9 FV training progress plots");
+  expect(rows[0]).toHaveTextContent("Slow calendar sync again");
+  expect(rows[1]).toHaveTextContent("Photo import progress plots");
 });
 
 describe("opened from a leader's Home", () => {

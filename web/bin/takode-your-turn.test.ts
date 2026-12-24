@@ -12,7 +12,7 @@ describe("takode your-turn", () => {
           leaderNum: 2957,
           leaderName: "Daily Leader",
           thread: "q-3518",
-          title: "Game dev roadmap",
+          title: "Garden app roadmap",
           note: "Choose a first game milestone",
           setAt: now - 2 * 86_400_000,
           messageIndex: 41787,
@@ -31,7 +31,7 @@ describe("takode your-turn", () => {
       now,
     );
     expect(text.split("\n")).toEqual([
-      '- #2957 Daily Leader · q-3518 "Game dev roadmap" · waiting 2d: Choose a first game milestone [result](session:2957:41787)',
+      '- #2957 Daily Leader · q-3518 "Garden app roadmap" · waiting 2d: Choose a first game milestone [result](session:2957:41787)',
       expect.stringMatching(/^- #3730 · t-88 · waiting 30h \(snoozed until .+\): Decide whether to buy the scanner$/),
     ]);
     expect(formatYourTurnList([], now)).toBe("No threads are waiting on the user's turn.");
@@ -45,7 +45,7 @@ describe("takode your-turn", () => {
           leaderName: "",
           thread: "t-90",
           title: "",
-          note: "Decide on the grader",
+          note: "Decide on the scanner",
           setAt: now - 3_600_000,
           looksDone: "Sam in #evals: it goes into Monday's run",
         },
@@ -53,7 +53,7 @@ describe("takode your-turn", () => {
       now,
     );
     expect(noted).toBe(
-      "- #2957 · t-90 · waiting 1h: Decide on the grader (looks done: Sam in #evals: it goes into Monday's run)",
+      "- #2957 · t-90 · waiting 1h: Decide on the scanner (looks done: Sam in #evals: it goes into Monday's run)",
     );
   });
 
@@ -66,17 +66,17 @@ describe("takode your-turn", () => {
             leaderNum: 2957,
             leaderName: "Daily Leader",
             thread: "t-590",
-            title: "Grader for coding QA",
-            note: "Decide on the grader",
+            title: "Scanner for receipts",
+            note: "Decide on the scanner",
             clearedAt: now - 3 * 3_600_000,
             clearedBy: "#3012 Scribe",
-            why: "Sam in #evals: the grader goes into Monday's run",
+            why: "Sam in #office: the scanner is ordered",
           },
         ],
         now,
       ),
     ).toBe(
-      '- 3h ago · #2957 Daily Leader · t-590 "Grader for coding QA" (Decide on the grader): #3012 Scribe: Sam in #evals: the grader goes into Monday\'s run',
+      '- 3h ago · #2957 Daily Leader · t-590 "Scanner for receipts" (Decide on the scanner): #3012 Scribe: Sam in #office: the scanner is ordered',
     );
     expect(formatClearedList([], now)).toBe("No Your turn marks were cleared by agents.");
   });

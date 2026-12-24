@@ -8,7 +8,7 @@ const BASE = { state: "connected", cwd: "/Users/stan/Dev/takode", createdAt: 0, 
 const LEADER = {
   ...BASE,
   sessionId: "playground-portrait-leader",
-  name: "DevBox takode",
+  name: "Takode Leader",
   isOrchestrator: true,
   leaderProfilePortrait: LEADER_PROFILE_PORTRAITS[0],
 } as SdkSessionInfo;

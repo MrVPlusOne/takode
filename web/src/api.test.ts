@@ -459,7 +459,7 @@ describe("getQuestSummary", () => {
 describe("listQuestAutocompleteCandidatesValidated", () => {
   it("uses the minimal autocomplete route with validators", async () => {
     const candidates = [
-      { questId: "q-1517", title: "Fix 1P NLL prefix" },
+      { questId: "q-1517", title: "Fix photo name prefix" },
       { questId: "q-1513", title: "Build 300-example eval variants" },
     ];
     mockFetch.mockResolvedValueOnce(mockResponse(candidates, 200, { etag: '"autocomplete-v1"' }));
@@ -480,7 +480,7 @@ describe("getQuestTitles", () => {
   it("requests the bounded title projection for the exact quest id batch", async () => {
     // Retained tabs use this targeted path instead of downloading the full Questmaster corpus.
     const response = {
-      quests: [{ questId: "q-1932", title: "Resolve VSCode QA Stack Conflicts", version: 4, updatedAt: 20 }],
+      quests: [{ questId: "q-1932", title: "Resolve Photo Import Conflicts", version: 4, updatedAt: 20 }],
       missingQuestIds: ["q-404"],
     };
     mockFetch.mockResolvedValueOnce(mockResponse(response));

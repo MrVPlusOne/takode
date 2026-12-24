@@ -602,7 +602,7 @@ describe("leader mode model-only reminder collapsed preview selection", () => {
       makeAssistantMessage("a-progress", "I’m formatting the reviewer assignments now.", 2),
       makeAssistantMessage(
         "a-table",
-        "| PR | Brief description | Suggested reviewer(s) |\n|---|---|---|\n| #68139 | Recover lost Responses API state | Ruoxi + additional code owner required |",
+        "| PR | Brief description | Suggested reviewer(s) |\n|---|---|---|\n| #412 | Keep drafts after a crash | Ruoxi + one more reviewer |",
         3,
       ),
       makeMessage({
@@ -706,7 +706,7 @@ describe("leader mode model-only reminder collapsed preview selection", () => {
         id: "a-final-draft",
         role: "assistant",
         content:
-          "Yes. The percentage table is `normalized_score >= 0.5`.\n\n**Recommendation:** use the failure-inclusive average-score table in the main post.\n\n### Message 1\n~~~text\nQuick update on our conversation-seeded synthetic coding-QA pipeline.\n~~~",
+          "Yes. The percentage table is `match_score >= 0.5`.\n\n**Recommendation:** use the full average-time table in the main post.\n\n### Message 1\n~~~text\nQuick update on our photo import pipeline.\n~~~",
         timestamp: 5,
         metadata: {
           threadRefs: [{ threadKey: "q-1814", questId: "q-1814", source: "explicit" }],
@@ -724,7 +724,7 @@ describe("leader mode model-only reminder collapsed preview selection", () => {
         id: "a-reminder-resend",
         role: "assistant",
         content:
-          "The percentage table is `normalized_score >= 0.5`.\n\n**Recommendation:** use failure-inclusive average score in the main post.",
+          "The percentage table is `match_score >= 0.5`.\n\n**Recommendation:** use full average time in the main post.",
         timestamp: 7,
         metadata: {
           threadRefs: [{ threadKey: "q-1814", questId: "q-1814", source: "explicit" }],

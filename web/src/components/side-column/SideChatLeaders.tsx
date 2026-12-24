@@ -9,7 +9,7 @@ export function useLeaderCard(sessionId: string) {
   return useStore((state) => state.sdkSessions.find((session) => session.sessionId === sessionId));
 }
 
-/** "#2851 DevBox takode", with the leader's portrait before it when it has one. */
+/** "#2851 Takode Leader", with the leader's portrait before it when it has one. */
 export function LeaderName({ sessionId }: { sessionId: string }) {
   const leader = useLeaderCard(sessionId);
   return (

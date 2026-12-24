@@ -15,7 +15,7 @@ vi.mock("remark-gfm", () => ({ default: {} }));
 
 const SESSION_ID = "timer-group-session";
 const TIMER_CONTENT =
-  "[⏰ Timer t20 reminder] Monitor disjoint ChaiFlow batch\n\nThis is a reminder from your earlier timer note, not a new user instruction.\n\nEarlier note:\nCheck terminal accounting.";
+  "[⏰ Timer t20 reminder] Monitor second import batch\n\nThis is a reminder from your earlier timer note, not a new user instruction.\n\nEarlier note:\nCheck terminal accounting.";
 const scrollIntoView = vi.fn();
 
 function makeMessage(overrides: Partial<ChatMessage> & { id: string; role: ChatMessage["role"] }): ChatMessage {
@@ -98,7 +98,7 @@ describe("collectTimerMessageBatch", () => {
     ["changed route", makeTimer("timer-2", 2_000, { metadata: { threadKey: "q-1903", questId: "q-1903" } })],
     [
       "cancelled timer",
-      makeTimer("timer-2", 2_000, { content: "[⏰ Timer t20 cancelled] Monitor disjoint ChaiFlow batch" }),
+      makeTimer("timer-2", 2_000, { content: "[⏰ Timer t20 cancelled] Monitor second import batch" }),
     ],
   ])("does not merge a %s", (_label, second) => {
     expect(collectTimerMessageBatch(asEntries([makeTimer("timer-1", 1_000), second]), 0)).toBeNull();
@@ -203,7 +203,7 @@ describe("timer grouping in FeedEntries", () => {
 
     expect(screen.getAllByTestId("timer-message-group")).toHaveLength(1);
     expect(screen.getByText("10 firings")).toBeTruthy();
-    expect(screen.getAllByText("Monitor disjoint ChaiFlow batch")).toHaveLength(1);
+    expect(screen.getAllByText("Monitor second import batch")).toHaveLength(1);
   });
 
   it("does not merge across visible conversation or visible failures", () => {
@@ -216,7 +216,7 @@ describe("timer grouping in FeedEntries", () => {
     ]);
 
     expect(screen.queryByTestId("timer-message-group")).toBeNull();
-    expect(screen.getAllByText("Monitor disjoint ChaiFlow batch")).toHaveLength(3);
+    expect(screen.getAllByText("Monitor second import batch")).toHaveLength(3);
     expect(screen.getByText("Substantive update")).toBeTruthy();
     expect(screen.getByText("Backend failed")).toBeTruthy();
   });
@@ -241,7 +241,7 @@ describe("timer grouping in FeedEntries", () => {
       />,
     );
     expect(screen.queryByTestId("timer-message-group")).toBeNull();
-    expect(screen.getAllByText("Monitor disjoint ChaiFlow batch")).toHaveLength(1);
+    expect(screen.getAllByText("Monitor second import batch")).toHaveLength(1);
   });
 });
 

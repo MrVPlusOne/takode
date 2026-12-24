@@ -109,7 +109,7 @@ describe("Playground", { timeout: 60_000 }, () => {
     render(<PlaygroundOverviewSections />);
 
     expect(screen.getByRole("button", { name: /Write File.*2 files/ })).toBeTruthy();
-    expect(screen.getByText("full_datagen_inner.sh")).toBeTruthy();
+    expect(screen.getByText("full_import_inner.sh")).toBeTruthy();
     expect(screen.getByText("launch_tmux_retry.sh")).toBeTruthy();
     expect(document.body).toHaveTextContent("set -uo pipefail");
     expect(document.body).toHaveTextContent("tmux new-session");

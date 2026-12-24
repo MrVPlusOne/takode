@@ -47,7 +47,7 @@ async function setup() {
 }
 
 const DECK = makePptx([
-  { title: "FV weekly", notes: "Open with the headline." },
+  { title: "Team weekly", notes: "Open with the headline." },
   { title: "Results", boxes: [{ text: "31% → 44%" }] },
 ]);
 
@@ -88,7 +88,7 @@ describe("publishing a PowerPoint deck", () => {
     const content = await (await app.request(`/artifacts/${published.id}/versions/1`)).json();
     expect(content).toMatchObject({ kind: "pptx", name: "fv_coding_weekly.pptx", bytes: DECK.length });
     expect(content.slides).toEqual([
-      expect.objectContaining({ title: "FV weekly", notes: "Open with the headline." }),
+      expect.objectContaining({ title: "Team weekly", notes: "Open with the headline." }),
       expect.objectContaining({ title: "Results", text: "31% → 44%" }),
     ]);
     // The routes are mounted under /api in the server.
@@ -101,7 +101,7 @@ describe("publishing a PowerPoint deck", () => {
 
     // The same file and pictures again add nothing; a revised file is version 2, the first kept.
     expect(await (await publish(app, { pictures, thread: "q-7" })).json()).toMatchObject({ version: 1, added: false });
-    const revised = makePptx([{ title: "FV weekly" }, { title: "Results", boxes: [{ text: "31% → 47%" }] }]);
+    const revised = makePptx([{ title: "Team weekly" }, { title: "Results", boxes: [{ text: "31% → 47%" }] }]);
     expect(await (await publish(app, { file: revised })).json()).toMatchObject({ id: published.id, version: 2 });
     expect((await app.request(`/artifacts/${published.id}/versions/1/file`)).status).toBe(200);
     expect(versionsTold).toEqual([1, 2]);
@@ -113,7 +113,7 @@ describe("publishing a PowerPoint deck", () => {
     const published = await response.json();
     expect(published.title).toBe("Game play weekly");
     // Its gallery card draws the first slide's text.
-    expect(store.list({ kind: "deck" }).artifacts[0]).toMatchObject({ excerpt: "# FV weekly" });
+    expect(store.list({ kind: "deck" }).artifacts[0]).toMatchObject({ excerpt: "# Team weekly" });
     expect(store.list({ kind: "deck" }).artifacts[0]!.thumb).toBeUndefined();
 
     const mismatch = await publish(app, { pictures: [await makeScreenshotLikePng(64, 36)] });

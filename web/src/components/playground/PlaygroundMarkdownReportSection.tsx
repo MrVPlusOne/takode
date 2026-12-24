@@ -31,42 +31,42 @@ const linkedReport = {
   ...makeMarkdownReportFixture(),
   id: "linked-report-fixture",
   content: [
-    "# Game reproduction: where it stands",
+    "# Garden planner: where it stands",
     "",
-    "**In one sentence:** the first milestone runs end to end, and the judge tells the two models apart.",
+    "**In one sentence:** the first plan can be drawn, saved and printed, and the frost warning works.",
     "",
     "## What the task is",
     "",
-    "The agent sees only the reference game's frames and rebuilds its opening scene in HTML and JavaScript.",
+    "The planner takes the size of a bed and suggests which vegetables fit beside each other.",
     "",
     "## Five concrete examples",
     "",
-    "Example 1, a light puzzle: reward 0.86, done well but too easy. Example 2, a shooter: looks right, plays wrong.",
+    "Example 1, a herb box: 6 of 6 plants fit. Example 2, a long bed: the beans end up in the shade.",
     "",
     "## Open decisions",
     "",
-    "1. Ask the pool's owner to allow the judge. 2. Build the play judge after the first training run.",
+    "1. Ask the seed shop to share its calendar. 2. Build the rain check after the first season.",
     "",
-    "## Appendix: every run",
+    "## Appendix: every bed",
     "",
-    "| Game | Score |\n| --- | --- |\n| Light puzzle | 0.86 |",
+    "| Bed | Plants that fit |\n| --- | --- |\n| Herb box | 6 of 6 |",
   ].join("\n"),
 };
 const [linkedReportMessage] = normalizeHistoryMessageToChatMessages(linkedReport, 3);
 linkedReportMessage.metadata = {
   ...linkedReportMessage.metadata,
-  artifacts: [{ id: "5ec7105e-0000", kind: "report", title: "Game reproduction", version: 2, versionCount: 2 }],
+  artifacts: [{ id: "5ec7105e-0000", kind: "report", title: "Garden planner", version: 2, versionCount: 2 }],
 };
 const shortAnswer: ChatMessage = {
   id: "linked-report-answer",
   role: "assistant",
   timestamp: linkedReport.timestamp + 1,
   content:
-    "**The first milestone works end to end; you can decide from this alone.** " +
+    "**The first plan works; you can decide from this alone.** " +
     "Two decisions are open:\n\n" +
-    "1. **Judge on the shared pool:** ask its owner first, then try 3 tasks. " +
+    "1. **Seed calendar:** ask the shop first, then try 3 beds. " +
     "[Basis](<artifact:5ec7105e#Open decisions>)\n" +
-    "2. **Play judge:** wait for the first training run. " +
+    "2. **Rain check:** wait for the first season. " +
     "[Examples it would catch](<artifact:5ec7105e#Five concrete examples>)",
 };
 

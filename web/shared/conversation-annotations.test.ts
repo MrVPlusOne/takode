@@ -31,12 +31,12 @@ describe("conversation annotations", () => {
     // Agents read this text in many places (takode read, activity); report/session IDs and the
     // digest are useless to them, so only the file they can open is named, without repeats.
     const report = (reportId: string, sourcePath: string) => ({
-      sessionId: "3a2e4ef0-ecaf-4a5c-b65b-d2f5128d9f58",
+      sessionId: "5e55a0b2-7c2d-4e8f-9a01-2b3c4d5e6f71",
       reportId,
       sourcePath,
       sha256: "8".repeat(64),
     });
-    const briefing = report("131ad216-ba6e-483c-9075-e26b3ce5170a", "/tmp/briefing.md");
+    const briefing = report("5e55a0b6-7c2d-4e8f-9a01-2b3c4d5e6f75", "/tmp/briefing.md");
     const entries = [
       { id: "a", selectedText: "first", comment: "one", reportSource: briefing },
       { id: "b", selectedText: "second", comment: "two", reportSource: { ...briefing } },
@@ -52,24 +52,24 @@ describe("conversation annotations", () => {
         "On report /tmp/briefing.md:\n> back\n[comment 4] four",
       ].join("\n\n"),
     );
-    expect(text).not.toMatch(/131ad216|3a2e4ef0|8888/);
+    expect(text).not.toMatch(/5e55a0b6|5e55a0b2|8888/);
   });
 
   it("names the Library artifact a comment made in its view is on, by a link the agent can open", () => {
     // Comments made while reading an artifact in the Library have no message: the agent reads the
     // artifact's title and short link (with the version read), once per run of comments on it.
     const artifact = {
-      id: "c0a3178d-6b34-436f-9c7b-640c4510a376",
+      id: "a27f0001-7c2d-4e8f-9a01-2b3c4d5e6f76",
       version: 2,
-      title: "The Rocq proof eval, explained",
+      title: "The photo search test, explained",
     };
     const entries = [
-      { id: "a", selectedText: "The model must prove those", comment: "Why not QCP?", artifact },
+      { id: "a", selectedText: "The search must find those", comment: "Why not by place?", artifact },
       { id: "b", selectedText: "79%", comment: "Of what?", artifact: { ...artifact } },
     ];
     expect(readConversationAnnotations(entries)).toEqual(entries);
     expect(formatAnnotatedMessage("How big is the gap?", entries)).toBe(
-      "On [The Rocq proof eval, explained](artifact:c0a3178d:v2):\n> The model must prove those\n[comment 1] Why not QCP?\n\n> 79%\n[comment 2] Of what?\n\n---\nHow big is the gap?",
+      "On [The photo search test, explained](artifact:a27f0001:v2):\n> The search must find those\n[comment 1] Why not by place?\n\n> 79%\n[comment 2] Of what?\n\n---\nHow big is the gap?",
     );
     expect(() => readConversationAnnotations([{ ...entries[0], artifact: { ...artifact, version: 0 } }])).toThrow(
       "Invalid annotation artifact.",

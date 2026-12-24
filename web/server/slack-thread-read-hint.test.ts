@@ -5,23 +5,23 @@ import {
   isEmptySlackThreadRead,
 } from "./slack-thread-read-hint.js";
 
-// What `slack_read_thread` returned for a message with no replies (a live read
-// of a reply inside another thread, Nov 20), detailed and concise.
+// What `slack_read_thread` returned for a message with no replies (a read
+// of a reply inside another thread), detailed and concise.
 const EMPTY_DETAILED = JSON.stringify({
   messages:
-    "=== THREAD PARENT MESSAGE ===\nFrom: Tianle Xie (U1TIANX01)\nTime: 2026-11-20 15:44:08 PST\nMessage TS: 1795218248.073529\nno restart?\n\nNo thread messsages\n",
+    "=== THREAD PARENT MESSAGE ===\nFrom: Tianle Xie (U1TIANX01)\nTime: 2026-03-06 09:40:00 PST\nMessage TS: 1700001900.020020\npicnic moved?\n\nNo thread messsages\n",
   pagination_info: "There are no more messages in this thread.\n",
 });
 const EMPTY_CONCISE = JSON.stringify({
-  messages: "THREAD: no restart? [Tianle Xie]\n\nNo thread messsages\n",
+  messages: "THREAD: picnic moved? [Tianle Xie]\n\nNo thread messsages\n",
   pagination_info: "There are no more messages in this thread.\n",
 });
 const WITH_REPLIES = JSON.stringify({
   messages:
-    "=== THREAD PARENT MESSAGE ===\nFrom: Mira Okafor (U1)\nTime: 14:20 PST\nMessage TS: 1.000001\nrebuild?\n\n=== THREAD REPLIES (1 total) ===\n\n--- Reply 1 of 1 ---\nFrom: Jiayi Wei (U2)\nTime: 14:21 PST\nMessage TS: 2.000001\nin place",
+    "=== THREAD PARENT MESSAGE ===\nFrom: Mira Okafor (U1)\nTime: 14:20 PST\nMessage TS: 1.000001\nrain?\n\n=== THREAD REPLIES (1 total) ===\n\n--- Reply 1 of 1 ---\nFrom: Jiayi Wei (U2)\nTime: 14:21 PST\nMessage TS: 2.000001\nSunday then",
   pagination_info: "There are no more messages in this thread.\n",
 });
-const input = { channel_id: "C7", message_ts: "1795218248.073529" };
+const input = { channel_id: "C7", message_ts: "1700001900.020020" };
 
 describe("isEmptySlackThreadRead", () => {
   it("recognizes a read that found only the message asked for, in any response shape", () => {
@@ -38,7 +38,7 @@ describe("isEmptySlackThreadRead", () => {
   it("leaves threads with replies and reads limited to part of a thread alone", () => {
     expect(isEmptySlackThreadRead(input, WITH_REPLIES)).toBe(false);
     // With `oldest`, Slack shows only the first message when nothing newer came: that is no sign of a missed thread.
-    expect(isEmptySlackThreadRead({ ...input, oldest: "1795218000.000000" }, EMPTY_DETAILED)).toBe(false);
+    expect(isEmptySlackThreadRead({ ...input, oldest: "1700001800.019019" }, EMPTY_DETAILED)).toBe(false);
     expect(isEmptySlackThreadRead({ ...input, cursor: "x" }, EMPTY_DETAILED)).toBe(false);
   });
 });

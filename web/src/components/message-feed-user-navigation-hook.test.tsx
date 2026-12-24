@@ -23,10 +23,10 @@ describe("useUserMessageNavigation", () => {
   it("retires saved restore ownership before requesting an off-window stable target", () => {
     const order: string[] = [];
     const target: UserNavigationTarget = {
-      key: "turn:user-1787696375620-129",
-      turnId: "user-1787696375620-129",
-      blockId: "turn:user-1787696375620-129",
-      messageId: "user-1787696375620-129",
+      key: "turn:user-1700000000000-129",
+      turnId: "user-1700000000000-129",
+      blockId: "turn:user-1700000000000-129",
+      messageId: "user-1700000000000-129",
       content: "Copied-live target 130",
       role: "user",
       starred: false,

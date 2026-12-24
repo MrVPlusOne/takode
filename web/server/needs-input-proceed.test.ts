@@ -11,7 +11,7 @@ function question(overrides: Partial<SessionNotification> = {}): SessionNotifica
   return {
     id: "n-3",
     category: "needs-input",
-    summary: "Build the play judge next?",
+    summary: "Build the rain check next?",
     questionOnly: true,
     suggestedAnswers: ["Yes, build it", "Not yet"],
     defaultAnswer: "Yes, build it",
@@ -63,7 +63,7 @@ describe("ProceedAhead", () => {
     expect(sessionId).toBe("leader-1");
     expect(text).toContain(NO_ANSWER_TAG);
     expect(text).toContain("This is not the user's approval");
-    expect(text).toContain("[Build the play judge next?](session:7:notification:3)");
+    expect(text).toContain("[Build the rain check next?](session:7:notification:3)");
     expect(text).toContain('-> "Yes, build it"');
     expect(text).toContain("inactive for 40m");
     expect(route).toEqual({ threadKey: "q-12", questId: "q-12" });
@@ -187,13 +187,13 @@ describe("ProceedAhead", () => {
           defaultAnswer: undefined,
           questions: [
             { prompt: "Run the smoke on the shared pool?", suggestedAnswers: ["Yes", "No"] },
-            { prompt: "Build the play judge?", suggestedAnswers: ["Yes", "No"], defaultAnswer: "Yes" },
+            { prompt: "Build the rain check?", suggestedAnswers: ["Yes", "No"], defaultAnswer: "Yes" },
           ],
         }),
       ),
-    ).toEqual([{ prompt: "Build the play judge?", defaultAnswer: "Yes" }]);
+    ).toEqual([{ prompt: "Build the rain check?", defaultAnswer: "Yes" }]);
     expect(defaultItems(question())).toEqual([
-      { prompt: "Build the play judge next?", defaultAnswer: "Yes, build it" },
+      { prompt: "Build the rain check next?", defaultAnswer: "Yes, build it" },
     ]);
   });
 });

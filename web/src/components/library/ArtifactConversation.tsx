@@ -307,7 +307,7 @@ const RELATION_LABELS: Record<ArtifactSession["relation"], string> = {
 /** A session the side chat can be with, named for the picker. */
 export interface ChatChoice {
   sessionId: string;
-  /** "#3911 Game reproduction RL task design". */
+  /** "#3911 Garden planner sketches". */
   name: string;
   relation: ArtifactSession["relation"];
 }

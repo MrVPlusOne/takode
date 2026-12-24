@@ -984,7 +984,7 @@ describe("Questmaster refresh", () => {
 
   it("hydrates only requested retained-tab titles and records missing stale keys", async () => {
     mockGetQuestTitles.mockResolvedValueOnce({
-      quests: [{ questId: "q-1932", title: "Resolve VSCode QA Stack Conflicts", version: 3, updatedAt: 30 }],
+      quests: [{ questId: "q-1932", title: "Resolve Photo Import Conflicts", version: 3, updatedAt: 30 }],
       missingQuestIds: ["q-9999"],
     });
 
@@ -993,7 +993,7 @@ describe("Questmaster refresh", () => {
     expect(mockGetQuestTitles).toHaveBeenCalledWith(["q-1932", "q-9999"]);
     expect(useStore.getState().questTitlePreviews.get("q-1932")).toEqual({
       questId: "q-1932",
-      title: "Resolve VSCode QA Stack Conflicts",
+      title: "Resolve Photo Import Conflicts",
       version: 3,
       updatedAt: 30,
     });
@@ -1169,7 +1169,7 @@ describe("Questmaster refresh", () => {
     useStore.getState().upsertQuestDetail(
       makeQuest({
         questId: "q-1932",
-        title: "Resolve VSCode QA Stack Conflicts",
+        title: "Resolve Photo Import Conflicts",
         version: 3,
         updatedAt: 30,
       }),
@@ -1177,7 +1177,7 @@ describe("Questmaster refresh", () => {
     mockGetQuestTitles.mockRejectedValueOnce(new Error("offline"));
 
     await useStore.getState().hydrateQuestTitles(["q-1932"], { force: true });
-    expect(useStore.getState().questTitlePreviews.get("q-1932")?.title).toBe("Resolve VSCode QA Stack Conflicts");
+    expect(useStore.getState().questTitlePreviews.get("q-1932")?.title).toBe("Resolve Photo Import Conflicts");
 
     mockGetQuestTitles.mockResolvedValueOnce({
       quests: [{ questId: "q-1932", title: "Retitled canonical quest", version: 4, updatedAt: 40 }],
@@ -1192,7 +1192,7 @@ describe("Questmaster refresh", () => {
     mockListQuestAutocompleteCandidatesValidated.mockResolvedValueOnce({
       status: "fresh",
       data: [
-        { questId: "q-1517", title: "Fix 1P NLL prefix" },
+        { questId: "q-1517", title: "Fix photo name prefix" },
         { questId: "q-1513", title: "Build 300-example eval variants" },
       ],
       etag: '"autocomplete-v1"',
@@ -1201,7 +1201,7 @@ describe("Questmaster refresh", () => {
     await useStore.getState().refreshQuestAutocompleteCandidates();
 
     expect(useStore.getState().questAutocompleteCandidates).toEqual([
-      { questId: "q-1517", title: "Fix 1P NLL prefix" },
+      { questId: "q-1517", title: "Fix photo name prefix" },
       { questId: "q-1513", title: "Build 300-example eval variants" },
     ]);
     expect(useStore.getState().questAutocompleteLoaded).toBe(true);

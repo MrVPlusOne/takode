@@ -29,7 +29,7 @@ The run is **healthy**, *mostly*, ~~not stalled~~, and \`step_time\` is fine. Se
 
 | Domain | Share |
 | --- | --- |
-| SWE | 15.5% |
+| Tea | 20.0% |
 
 \`\`\`python
 def f(x):
@@ -63,7 +63,7 @@ describe("copying a message for Slack", () => {
         // No dividers in Slack: a line of box-drawing characters.
         "<p>──────────</p>",
         // Tables become one code block with aligned columns; code blocks lose their header and highlighting.
-        "<pre>Domain  Share\n------  -----\nSWE     15.5%</pre>",
+        "<pre>Domain  Share\n------  -----\nTea     20.0%</pre>",
         "<pre>def f(x):\n    return x * 2</pre>",
         "<p>Final line.</p>",
         // No empty paragraphs between blocks: Slack sets them on consecutive lines, the way Jiayi writes,
@@ -112,7 +112,7 @@ describe("copying a message for Slack", () => {
         "```",
         "Domain  Share",
         "------  -----",
-        "SWE     15.5%",
+        "Tea     20.0%",
         "```",
         "```",
         "def f(x):",
@@ -242,7 +242,7 @@ describe("copying a selection for Slack", () => {
     const content = rendered();
     const range = document.createRange();
     range.selectNode(content.querySelector("table")!);
-    expect(selectionCopyForSlack(range).html).toBe("<pre>Domain  Share\n------  -----\nSWE     15.5%</pre>");
+    expect(selectionCopyForSlack(range).html).toBe("<pre>Domain  Share\n------  -----\nTea     20.0%</pre>");
   });
 });
 

@@ -154,7 +154,7 @@ describe("reportCallerGoneStops", () => {
       ["cd /data/repair && bash host/build.sh abc package > logs-build-v7.txt 2>&1", finderCheck],
       [
         "source /shared/configs/.bash_env >/dev/null 2>&1; export AZURE_CONFIG_DIR=/home/me/.azure; python3 /home/me/scratch/fetch.py",
-        "source /shared/configs/.bash_env >/dev/null 2>&1; . /home/me/.azure/env; squeue -j 28109 -h | grep -q . || exit 0",
+        "source /shared/configs/.bash_env >/dev/null 2>&1; . /home/me/.azure/env; squeue -j 12345 -h | grep -q . || exit 0",
       ],
       ["cd /home/me && bash scratch/build.sh", "test -f /home/me/synth/out/done.flag"],
     ];

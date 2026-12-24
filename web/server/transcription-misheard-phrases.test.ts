@@ -17,8 +17,8 @@ describe("phraseCorrections", () => {
     // The real case: the speaker says "tool-call time" and speech-to-text writes "two-core time" or "two cores".
     expect(
       phraseCorrections(
-        "the total two-core time and how long the two cores take",
-        "the total tool-call time and how long the tool calls take",
+        "the average two-core time and how long the two cores take",
+        "the average tool-call time and how long the tool calls take",
       ),
     ).toEqual([
       { phrase: "tool call", heard: "two-core" },

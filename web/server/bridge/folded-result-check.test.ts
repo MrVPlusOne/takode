@@ -56,8 +56,8 @@ function ready(threadKey = "q-7", timestamp = 100): Record<string, LeaderThreadS
   };
 }
 
-const DRAFT = "The PR description:\n\n```draft\ntitle: Rollout Go redesign\n---\nRedesigned the trajectory view.\n```";
-const SCREENSHOT = "Here it is: /home/coder/shots/trajectory-dark.png";
+const DRAFT = "The PR description:\n\n```draft\ntitle: Map page redesign\n---\nRedesigned the trail view.\n```";
+const SCREENSHOT = "Here it is: /home/coder/shots/trail-dark.png";
 
 describe("findFoldedResults", () => {
   it("flags a draft posted as commentary whatever the thread's status", () => {

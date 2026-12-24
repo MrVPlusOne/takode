@@ -101,7 +101,7 @@ function takenUpMessage({ label, content, fromLeader }: (typeof TAKEN_UP)[number
     content,
     timestamp: SENT_AT,
     ...(fromLeader
-      ? { agentSource: { sessionId: "188a55a7-0000-4000-8000-000000000000", sessionLabel: "#12 Leader" } }
+      ? { agentSource: { sessionId: "5e55a0b1-0000-4000-8000-000000000000", sessionLabel: "#12 Leader" } }
       : {}),
   };
 }

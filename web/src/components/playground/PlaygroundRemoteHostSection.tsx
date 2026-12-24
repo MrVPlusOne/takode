@@ -99,7 +99,7 @@ export function PlaygroundRemoteHostSection() {
           <Card label="Session list rows (online, offline, local)">
             <div className="grid max-w-sm gap-2" data-testid="playground-host-sidebar-rows">
               <SidebarRow title="Cobalt Takode" sessionNum={2902} host={mockHost({ name: "cobalt-agent-host" })} />
-              <SidebarRow title="DevBox takode" sessionNum={2851} />
+              <SidebarRow title="Takode Leader" sessionNum={2851} />
               <SidebarRow title="Claude Takode Leader" sessionNum={2763} host={OFFLINE} />
             </div>
           </Card>

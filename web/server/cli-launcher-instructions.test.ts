@@ -285,7 +285,7 @@ describe("buildCompanionInstructions", () => {
           branch: "main-wt-5892",
           worktreePath: "/Users/me/.companion/worktrees/trainer/main-wt-5892",
           sourceSessionNum: 2468,
-          sourceLabel: "#2468 QA Data Leader",
+          sourceLabel: "#2468 Photo Import Leader",
         },
       },
     });
@@ -293,7 +293,7 @@ describe("buildCompanionInstructions", () => {
     expect(result).toContain("Base repo checkout: `/Users/me/Code/trainer`");
     expect(result).toContain("Base branch / port target: `main-wt-5892`");
     expect(result).toContain("Port target worktree: `/Users/me/.companion/worktrees/trainer/main-wt-5892`");
-    expect(result).toContain("Port target source: #2468 QA Data Leader");
+    expect(result).toContain("Port target source: #2468 Photo Import Leader");
   });
 
   // A track's integration branch is remote-backed: its own checkout is the base repo

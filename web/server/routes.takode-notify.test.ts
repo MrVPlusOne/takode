@@ -1108,7 +1108,7 @@ describe("Takode notify endpoint", () => {
         questions: [
           { prompt: "Run the smoke on the shared pool?", suggestedAnswers: ["Yes", "Not yet"] },
           {
-            prompt: "Build the play judge next?",
+            prompt: "Build the rain check next?",
             suggestedAnswers: ["Build it", "Not yet"],
             defaultAnswer: "Build it",
           },
@@ -1123,7 +1123,7 @@ describe("Takode notify endpoint", () => {
     expect(bridge._sessions["orch-1"].notifications[0]).toMatchObject({
       questions: [
         { prompt: "Run the smoke on the shared pool?" },
-        { prompt: "Build the play judge next?", defaultAnswer: "Build it" },
+        { prompt: "Build the rain check next?", defaultAnswer: "Build it" },
       ],
       proceedAt: body.proceedAt,
     });

@@ -1029,10 +1029,10 @@ export function PlaygroundContextNotificationMessage() {
         messageId: "needs-input-context-n-context-1",
         contextMessageId: "needs-input-context-n-context-1",
         questionOnly: true,
-        summary: "Approve resuming QA generation without the 3 orphaned containers",
+        summary: "Approve resuming the import without the 3 orphaned containers",
         questions: [
           {
-            prompt: "Resume now and skip the 3 inputs that depend on those containers?",
+            prompt: "Resume now and skip the 3 photos that need those containers?",
             suggestedAnswers: ["yes, resume", "wait for cleanup"],
           },
         ],
@@ -1050,10 +1050,10 @@ export function PlaygroundContextNotificationMessage() {
     id: "needs-input-context-n-context-1",
     role: "assistant",
     content: [
-      "**No, three containers shouldn't hold up the run.** They were treated as a hard blocker because the previous run required every container from the crashed attempt to be confirmed closed before restarting. For three idle containers that is disproportionate: CaaS expires idle containers on its own, and only three of the 158,814 remaining inputs depended on them.",
+      "**No, three containers shouldn't hold up the import.** The last run had to see every container close before it restarted, so these three count as a blocker too. Idle containers close by themselves after a while, and only 3 of the 60,000 remaining photos need them.",
       "",
-      "- **Resume now**: skips about 0.002% of the data, well within the 5% budget.",
-      "- **Wait for cleanup**: keeps every input but leaves the run blocked until the containers expire.",
+      "- **Resume now**: skips 3 photos, which a later run can add.",
+      "- **Wait for cleanup**: keeps every photo but leaves the import blocked until the containers expire.",
       "",
       "I recommend resuming now.",
     ].join("\n"),

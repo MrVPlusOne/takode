@@ -86,7 +86,7 @@ describe("selected thread leading-turn identity", () => {
   it("starts the leading turn at another leader's message, like the browser's turn grouping", () => {
     // A later window must name the same turn the browser builds: the peer
     // leader's message (a session UUID source) opens a turn; herd events do not.
-    const peerLeader = "3a2e4ef0-ecaf-4a5c-b65b-d2f5128d9f58";
+    const peerLeader = "5e55a0b2-7c2d-4e8f-9a01-2b3c4d5e6f71";
     const history = [user("human-request"), assistant("reply"), ...injectedHistory([user("peer-note", peerLeader)])];
 
     expect(windowFor(history, 61, 30).window.leading_turn_id).toBe("peer-note");

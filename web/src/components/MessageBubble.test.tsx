@@ -1040,50 +1040,50 @@ describe("MessageBubble - timer messages", () => {
     const msg = makeMessage({
       role: "user",
       content:
-        "[⏰ Timer t2 reminder] Monitor RTG datagen\n\nThis is a reminder from your earlier timer note, not a new user instruction.\n\nEarlier note:\nCheck squeue for RTG jobs and report shard status.",
+        "[⏰ Timer t2 reminder] Monitor photo import\n\nThis is a reminder from your earlier timer note, not a new user instruction.\n\nEarlier note:\nCheck the queue for import jobs and report shard status.",
       agentSource: { sessionId: "timer:t2", sessionLabel: "Timer t2" },
     });
     render(<MessageBubble message={msg} showTimestamp={false} />);
 
     expect(screen.queryByText("via Timer t2")).toBeNull();
     expect(screen.getByText("t2")).toBeTruthy();
-    expect(screen.getByText("Monitor RTG datagen")).toBeTruthy();
+    expect(screen.getByText("Monitor photo import")).toBeTruthy();
     expect(screen.queryByText(/not a new user instruction/)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Expand timer description" }));
     expect(screen.getByText(/not a new user instruction/)).toBeTruthy();
     expect(screen.getByText(/Earlier note:/)).toBeTruthy();
-    expect(screen.getByText(/Check squeue for RTG jobs/)).toBeTruthy();
+    expect(screen.getByText(/Check the queue for import jobs/)).toBeTruthy();
   });
 
   it("renders fired timers as a single inline row and keeps the description collapsed by default", () => {
     const msg = makeMessage({
       role: "user",
-      content: "[⏰ Timer t2] Monitor RTG datagen\n\nCheck squeue for RTG jobs and report shard status.",
+      content: "[⏰ Timer t2] Monitor photo import\n\nCheck the queue for import jobs and report shard status.",
       agentSource: { sessionId: "timer:t2", sessionLabel: "Timer t2" },
     });
     render(<MessageBubble message={msg} showTimestamp={false} />);
 
     expect(screen.queryByText("via Timer t2")).toBeNull();
     expect(screen.getByText("t2")).toBeTruthy();
-    expect(screen.getByText("Monitor RTG datagen")).toBeTruthy();
-    expect(screen.queryByText(/Check squeue for RTG jobs/)).toBeNull();
+    expect(screen.getByText("Monitor photo import")).toBeTruthy();
+    expect(screen.queryByText(/Check the queue for import jobs/)).toBeNull();
     expect(screen.getByRole("button", { name: "Expand timer description" })).toBeTruthy();
   });
 
   it("expands and collapses timer descriptions on click", () => {
     const msg = makeMessage({
       role: "user",
-      content: "[⏰ Timer t2] Monitor RTG datagen\n\nCheck squeue for RTG jobs and report shard status.",
+      content: "[⏰ Timer t2] Monitor photo import\n\nCheck the queue for import jobs and report shard status.",
       agentSource: { sessionId: "timer:t2", sessionLabel: "Timer t2" },
     });
     render(<MessageBubble message={msg} showTimestamp={false} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Expand timer description" }));
-    expect(screen.getByText(/Check squeue for RTG jobs/)).toBeTruthy();
+    expect(screen.getByText(/Check the queue for import jobs/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Collapse timer description" }));
-    expect(screen.queryByText(/Check squeue for RTG jobs/)).toBeNull();
+    expect(screen.queryByText(/Check the queue for import jobs/)).toBeNull();
   });
 
   it("preserves search highlighting for timer title and description content", () => {
@@ -1091,7 +1091,7 @@ describe("MessageBubble - timer messages", () => {
     const msg = makeMessage({
       id: "timer-search-msg",
       role: "user",
-      content: "[⏰ Timer t2] Monitor RTG datagen\n\nCheck squeue for RTG jobs and report shard status.",
+      content: "[⏰ Timer t2] Monitor photo import\n\nCheck the queue for import jobs and report shard status.",
       agentSource: { sessionId: "timer:t2", sessionLabel: "Timer t2" },
     });
 
@@ -1126,7 +1126,7 @@ describe("MessageBubble - timer messages", () => {
     const msg = makeMessage({
       id: "timer-source-search-msg",
       role: "user",
-      content: "[⏰ Timer t2] Monitor RTG datagen\n\nCheck squeue for RTG jobs and report shard status.",
+      content: "[⏰ Timer t2] Monitor photo import\n\nCheck the queue for import jobs and report shard status.",
       agentSource: { sessionId: "timer:t2", sessionLabel: "Timer t2" },
     });
 
@@ -1158,7 +1158,7 @@ describe("MessageBubble - timer messages", () => {
     const msg = makeMessage({
       id: "timer-header-search-msg",
       role: "user",
-      content: "[⏰ Timer t2] Monitor RTG datagen\n\nCheck squeue for RTG jobs and report shard status.",
+      content: "[⏰ Timer t2] Monitor photo import\n\nCheck the queue for import jobs and report shard status.",
       agentSource: { sessionId: "timer:t2", sessionLabel: "Timer t2" },
     });
 
@@ -1188,7 +1188,7 @@ describe("MessageBubble - timer messages", () => {
   it("renders cancelled timers as simpler cancellation events instead of replaying the fired row", () => {
     const msg = makeMessage({
       role: "user",
-      content: "[⏰ Timer t2 cancelled] Monitor RTG datagen",
+      content: "[⏰ Timer t2 cancelled] Monitor photo import",
       agentSource: { sessionId: "timer:t2", sessionLabel: "Timer t2" },
     });
     render(<MessageBubble message={msg} showTimestamp={false} />);
@@ -1196,7 +1196,7 @@ describe("MessageBubble - timer messages", () => {
     expect(screen.queryByText("via Timer t2")).toBeNull();
     expect(screen.getByText("t2")).toBeTruthy();
     expect(screen.getByText("cancelled")).toBeTruthy();
-    expect(screen.getByText("Monitor RTG datagen")).toBeTruthy();
+    expect(screen.getByText("Monitor photo import")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /timer description/i })).toBeNull();
   });
 });

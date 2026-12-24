@@ -480,7 +480,7 @@ describe("takode todo", () => {
     await once(server, "listening");
     const port = (server.address() as AddressInfo).port;
     try {
-      const add = await runTakode(["todo", "add", "Review PR 98888", "--source", "Slack DM from Mira"], port);
+      const add = await runTakode(["todo", "add", "Review PR 412", "--source", "Slack DM from Mira"], port);
       expect(add.status).toBe(0);
       expect(add.stdout).toContain("Link: [Reply to Alice](todo:td-1)");
       const done = await runTakode(
@@ -489,7 +489,7 @@ describe("takode todo", () => {
       );
       expect(done.status).toBe(0);
       expect(received).toEqual([
-        ["/api/todos/items", { markdown: "Review PR 98888", source: "Slack DM from Mira" }],
+        ["/api/todos/items", { markdown: "Review PR 412", source: "Slack DM from Mira" }],
         ["/api/todos/items/td-1/status", { status: "done", standingApproval: "daily-briefing skill, To-do hygiene" }],
       ]);
 
@@ -499,7 +499,7 @@ describe("takode todo", () => {
       expect(show.stdout).toContain("Standing approval: daily-briefing skill, To-do hygiene");
 
       // Proposals are retired.
-      const propose = await runTakode(["todo", "propose", "add", "Review PR 98888"], port);
+      const propose = await runTakode(["todo", "propose", "add", "Review PR 412"], port);
       expect(propose.status).toBe(1);
       expect(propose.stderr).toContain("Unknown todo command: propose");
     } finally {

@@ -388,9 +388,9 @@ describe("attention triage", () => {
     };
     unread(session, "n-3", "q-3", 1_000);
     session.state.leaderThreadStatuses = {
-      "q-1": { kind: "waiting", summary: "ep11 recording" },
-      "q-2": { kind: "waiting", summary: "ep11 recording" },
-      "q-3": { kind: "waiting", summary: "ep11 recording" },
+      "q-1": { kind: "waiting", summary: "photo upload" },
+      "q-2": { kind: "waiting", summary: "photo upload" },
+      "q-3": { kind: "waiting", summary: "photo upload" },
     };
     labelAttentionItems(
       session,

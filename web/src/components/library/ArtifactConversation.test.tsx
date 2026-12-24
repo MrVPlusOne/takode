@@ -66,7 +66,7 @@ const SOURCE = { sessionId: "leader-1", messageId: "m1", threadKey: "q-2925", at
 const DETAIL: ArtifactDetail = {
   id: "a1",
   kind: "report",
-  title: "The Rocq proof eval, explained",
+  title: "The photo search test, explained",
   space: "Acme",
   sessionId: "leader-1",
   threadKey: "q-2925",
@@ -102,7 +102,7 @@ beforeEach(() => {
     vi.fn(async (url: string, init?: RequestInit) => {
       if (url === "/api/artifacts/a1") return new Response(JSON.stringify(detail));
       if (url.startsWith("/api/artifacts/a1/versions/")) {
-        return new Response(JSON.stringify({ kind: "report", markdown: "The model must prove those in Rocq." }));
+        return new Response(JSON.stringify({ kind: "report", markdown: "The search must find those by date." }));
       }
       if (url === "/api/topics/threads" && init?.method === "POST") {
         const body = JSON.parse(String(init.body));
@@ -142,7 +142,7 @@ describe("an artifact's side chat", () => {
     expect(started[0]).toMatchObject({
       leader: "leader-1",
       startedFrom: "q-2925",
-      artifact: { id: "a1", title: "The Rocq proof eval, explained" },
+      artifact: { id: "a1", title: "The photo search test, explained" },
     });
     // Once started, the chat is that thread's conversation.
     expect(await screen.findByTestId("side-conversation")).toHaveAttribute("data-thread-key", "topic:t1");
@@ -230,7 +230,7 @@ describe("an artifact's side chat", () => {
   it("shows no note before the session list has loaded", async () => {
     useStore.getState().setSdkSessions([]);
     render(<ArtifactViewer id="a1" />);
-    await screen.findByText("The model must prove those in Rocq.");
+    await screen.findByText("The search must find those by date.");
     expect(screen.queryByTestId("artifact-comments-off")).toBeNull();
   });
 
@@ -272,8 +272,8 @@ describe("an artifact's side chat", () => {
       useStore
         .getState()
         .setSdkSessions([
-          { sessionId: "worker-1", sessionNum: 3911, name: "Game reproduction" } as SdkSessionInfo,
-          { sessionId: "leader-1", sessionNum: 2957, name: "DevBox takode", isOrchestrator: true } as SdkSessionInfo,
+          { sessionId: "worker-1", sessionNum: 3911, name: "Garden planner" } as SdkSessionInfo,
+          { sessionId: "leader-1", sessionNum: 2957, name: "Takode Leader", isOrchestrator: true } as SdkSessionInfo,
         ]);
     });
 
@@ -289,16 +289,16 @@ describe("an artifact's side chat", () => {
       expect(await screen.findByTestId("side-session")).toHaveAttribute("data-session-id", "worker-1");
 
       const picker = screen.getByTestId("artifact-chat-with");
-      expect(picker).toHaveTextContent("Chat with #3911 Game reproduction");
+      expect(picker).toHaveTextContent("Chat with #3911 Garden planner");
       fireEvent.click(picker);
-      expect(screen.getByRole("button", { name: "#3911 Game reproduction · wrote it ✓" })).toBeInTheDocument();
-      fireEvent.click(screen.getByRole("button", { name: "#2957 DevBox takode · shared it" }));
+      expect(screen.getByRole("button", { name: "#3911 Garden planner · wrote it ✓" })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "#2957 Takode Leader · shared it" }));
 
       // A new thread with the leader about the report, started from the quest it was shared in.
       const composer = await screen.findByTestId("composer");
       expect(composer).toHaveAttribute("data-draft-key", sideComposerDraftKey("leader-1", "artifact:a1"));
       expect(composer).toHaveAttribute("data-thread-key", "q-3592");
-      expect(screen.getByTestId("artifact-chat-with")).toHaveTextContent("Chat with #2957 DevBox takode");
+      expect(screen.getByTestId("artifact-chat-with")).toHaveTextContent("Chat with #2957 Takode Leader");
 
       // Only the comment on this report moved, untagged from the worker's thread; the rest stayed.
       await waitFor(() =>
@@ -315,7 +315,7 @@ describe("an artifact's side chat", () => {
 
       // Switching back takes it back to the worker's message box.
       fireEvent.click(screen.getByTestId("artifact-chat-with"));
-      fireEvent.click(screen.getByRole("button", { name: "#3911 Game reproduction · wrote it" }));
+      fireEvent.click(screen.getByRole("button", { name: "#3911 Garden planner · wrote it" }));
       expect(await screen.findByTestId("side-session")).toHaveAttribute("data-session-id", "worker-1");
       await waitFor(() =>
         expect(
@@ -326,28 +326,28 @@ describe("an artifact's side chat", () => {
         ).toEqual(["c2", "c1"]),
       );
       fireEvent.click(screen.getByTestId("artifact-chat-with"));
-      fireEvent.click(screen.getByRole("button", { name: "#2957 DevBox takode · shared it" }));
+      fireEvent.click(screen.getByRole("button", { name: "#2957 Takode Leader · shared it" }));
       await screen.findByTestId("composer");
 
       // Opened again, the report's chat is still with the leader.
       view.unmount();
       render(<ArtifactViewer id="a1" />);
-      expect(await screen.findByTestId("artifact-chat-with")).toHaveTextContent("Chat with #2957 DevBox takode");
+      expect(await screen.findByTestId("artifact-chat-with")).toHaveTextContent("Chat with #2957 Takode Leader");
     });
 
     it("chats with the leader when the worker that wrote the report is archived", async () => {
       useStore
         .getState()
         .setSdkSessions([
-          { sessionId: "worker-1", sessionNum: 3911, name: "Game reproduction", archived: true } as SdkSessionInfo,
-          { sessionId: "leader-1", sessionNum: 2957, name: "DevBox takode", isOrchestrator: true } as SdkSessionInfo,
+          { sessionId: "worker-1", sessionNum: 3911, name: "Garden planner", archived: true } as SdkSessionInfo,
+          { sessionId: "leader-1", sessionNum: 2957, name: "Takode Leader", isOrchestrator: true } as SdkSessionInfo,
         ]);
       render(<ArtifactViewer id="a1" />);
       fireEvent.click(await screen.findByRole("button", { name: "Ask about this report" }));
       expect(await screen.findByTestId("composer")).toHaveAttribute("data-thread-key", "q-3592");
       // The only choice left needs no menu.
       expect(screen.queryByTestId("artifact-chat-with")).toBeNull();
-      expect(screen.getByText("Chat with #2957 DevBox takode")).toBeInTheDocument();
+      expect(screen.getByText("Chat with #2957 Takode Leader")).toBeInTheDocument();
       expect(screen.queryByTestId("artifact-comments-off")).toBeNull();
     });
   });

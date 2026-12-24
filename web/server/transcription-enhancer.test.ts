@@ -484,20 +484,20 @@ describe("buildEnhancementPrompt", () => {
     expect(convIdx).toBeLessThan(transIdx);
   });
 
-  it("keeps the q-925 acceptance transcript as text to clean rather than a conversation to answer", () => {
+  it("keeps a transcript full of statements as text to clean rather than a conversation to answer", () => {
     const prompt = buildEnhancementPrompt(
-      "As you can see in my screenshot, after your changes, I restarted the server and then your own session broke with this image gen error. But your session isn't even a leader session. And what's also more strange is if I directly started your codex session via the codex COI, then your session works fine.",
-      "[user]\n    Does your change only affect leader sessions or every codex sessions?",
+      "After you updated my kitchen timer, I pressed start twice and then the oven page showed a loading error. But the oven page doesn't even use that timer. And the odd part is that if I open the oven page directly through the kitchen API, it loads fine.",
+      "[user]\n    Does the timer change affect one page or every page?",
       {
-        sessionName: "Welcome -- jiayi-wt-6740",
-        taskTitles: ["preserve wrapper-backed codex leader context override"],
+        sessionName: "Kitchen timers",
+        taskTitles: ["keep timers running in the background"],
         customVocabulary: "Claude, Claude Code, Jiayi",
       },
     );
 
     expect(prompt).toContain("<CUSTOM_VOCABULARY>");
     expect(prompt).toContain("<TRANSCRIPT>");
-    expect(prompt).toContain("your own session broke with this image gen error");
+    expect(prompt).toContain("the oven page showed a loading error");
     expect(prompt).toContain("</TRANSCRIPT>");
     expect(prompt).toContain("Remember: output clean prose paragraphs");
     expect(DICTATION_DEFAULT_SYSTEM_PROMPT).toContain("NEVER answer questions from the transcript");
@@ -1067,7 +1067,7 @@ describe("workspace context in prompts", () => {
   });
 
   it("names the phrases speech recognition misheard before, with what it heard", () => {
-    const prompt = buildEnhancementPrompt("the total two-core time", "", {
+    const prompt = buildEnhancementPrompt("the average two-core time", "", {
       workspace: {
         ...workspace,
         misheard: [

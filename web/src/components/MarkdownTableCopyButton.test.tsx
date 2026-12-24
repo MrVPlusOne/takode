@@ -7,7 +7,7 @@ vi.mock("../api.js", () => ({ api: {} }));
 
 import { MarkdownContent } from "./MarkdownContent.js";
 
-const TABLE = "| Domain | Share |\n| --- | --- |\n| SWE | **15.5%** |\n| TB | 12.8% |";
+const TABLE = "| Domain | Share |\n| --- | --- |\n| Tea | **20.0%** |\n| Jam | 10.0% |";
 
 /** What each copy wrote, by MIME type, read back from the ClipboardItem blobs. */
 const written: Array<Record<string, string>> = [];
@@ -48,19 +48,19 @@ describe("table Copy menu", () => {
     copyAs("Copy as table (Slack, sheets, docs)");
 
     await waitFor(() => expect(written).toHaveLength(1));
-    expect(written[0]!["text/plain"]).toBe("Domain\tShare\nSWE\t15.5%\nTB\t12.8%");
-    expect(written[0]!["text/html"]).toContain("<td>15.5%</td>");
+    expect(written[0]!["text/plain"]).toBe("Domain\tShare\nTea\t20.0%\nJam\t10.0%");
+    expect(written[0]!["text/html"]).toContain("<td>20.0%</td>");
   });
 
   it("copies a code block of aligned columns, and Markdown", async () => {
     render(<MarkdownContent text={TABLE} />);
     copyAs("Copy as code block");
     await waitFor(() => expect(written).toHaveLength(1));
-    expect(written[0]!["text/html"]).toBe("<pre>Domain  Share\n------  -----\nSWE     15.5%\nTB      12.8%</pre>");
+    expect(written[0]!["text/html"]).toBe("<pre>Domain  Share\n------  -----\nTea     20.0%\nJam     10.0%</pre>");
 
     copyAs("Copy as Markdown");
     await waitFor(() => expect(written).toHaveLength(2));
-    expect(written[1]!["text/plain"]).toBe("| Domain | Share |\n| --- | --- |\n| SWE | 15.5% |\n| TB | 12.8% |");
+    expect(written[1]!["text/plain"]).toBe("| Domain | Share |\n| --- | --- |\n| Tea | 20.0% |\n| Jam | 10.0% |");
   });
 
   it("keeps its controls out of selections", () => {

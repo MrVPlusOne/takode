@@ -87,6 +87,7 @@ cd web && bun --no-install run format:check
 - `format:check` is the current lint/format-equivalent gate in this repo; there is no separate `lint` script right now.
 - If a full run is infeasible, document the exception explicitly in your quest summary, review handoff, or other acceptance notes before asking for merge or final acceptance.
 - **Never weaken, skip or delete a test just to make a failing check pass.** Fix the code or the test. Otherwise use common sense and good judgement when removing tests: a test can go when what it checks was deliberately retired or replaced, the code it covers no longer exists, or other tests already cover it. Removing one needs no approval; name each removed test and why in your Work note or commit message.
+- **Test data is made up.** Before anything real goes into a test, sample or doc, write an invented one that keeps what the case needs, such as its language mix, length or format.
 - When creating test, make sure to document what the test is validating, and any important context or edge cases in comments within the test code.
 - For chat feed, thread-window, notification, or selected-thread rendering changes, apply the [Feed and Thread Debugging Guardrails](docs/feed-thread-debugging.md). In particular, manual render/model loops must have an explicit progress invariant, and tests should use producer-shaped thread/window payloads instead of frontend-invented shapes.
 

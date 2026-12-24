@@ -1917,7 +1917,7 @@ describe("work board", () => {
     });
     bridge.upsertBoardRow("s1", {
       questId: "q-461",
-      title: "Launch Acme AI datagen on ~100 nodes",
+      title: "Launch the photo import on ~100 nodes",
       worker: "worker-618",
       workerNum: 618,
       status: "QUEUED",

@@ -621,7 +621,7 @@ describe("POST /api/sessions/:id/archive", () => {
     // Regression coverage for managed archive cleanup: the route path must carry
     // archive cleanup's force intent to final git removal for a worktree branch
     // that differs from the base branch.
-    const sessionId = "1a5af0b7-a08f-40ab-9a43-89ee4a307133";
+    const sessionId = "5e55a0b7-7c2d-4e8f-9a01-2b3c4d5e6f77";
     const repoRoot = "/repositories/sample-repo";
     const worktreePath = "/tmp/takode-worktrees/sample-repo/main-wt-1234";
     tracker.getBySession.mockReturnValue({

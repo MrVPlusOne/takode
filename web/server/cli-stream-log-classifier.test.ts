@@ -92,10 +92,10 @@ describe("CLI stream log classification", () => {
     // failure. It should stay visible without flooding ERROR logs.
     const line =
       "2026-05-17T23:21:18.332Z ERROR codex_core::context_manager::normalize: " +
-      "Custom tool call output is missing for call id: call_B2StgCHbFi7KjujPrAjvrZko";
+      "Custom tool call output is missing for call id: call_AAAAbbbbCCCCddddEEEEffff";
 
     expect(isCodexMissingCustomToolOutputNoise(line)).toBe(true);
-    expect(extractCodexMissingCustomToolOutputCallId(line)).toBe("call_B2StgCHbFi7KjujPrAjvrZko");
+    expect(extractCodexMissingCustomToolOutputCallId(line)).toBe("call_AAAAbbbbCCCCddddEEEEffff");
     expect(classifyCliStreamLogLevel("stderr", line)).toBe("warn");
   });
 

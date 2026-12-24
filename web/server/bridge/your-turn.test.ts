@@ -178,7 +178,7 @@ describe("Your turn marks", () => {
   });
 
   it("refuses a mark while a question in the thread waits for the user", () => {
-    // Dec 11: the Scribe marked q-3490 "Log in to Rollout Go, or choose rebuild or skip" while the
+    // The assistant once marked a thread "Log in to the map page, or choose rebuild or skip" while the
     // leader's question asking exactly that was open. The question already holds the user's
     // attention, so the mark is refused; a muted or answered question doesn't count.
     const session = leader();

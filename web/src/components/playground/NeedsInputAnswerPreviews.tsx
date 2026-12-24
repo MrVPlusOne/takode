@@ -296,7 +296,7 @@ export function PlaygroundNeedsInputDefaultAnswerPreview() {
         questions: [
           { prompt: "Run a 3-task judged smoke on the shared pool?", suggestedAnswers: ["Yes, run it", "Not yet"] },
           {
-            prompt: "Build the play judge next?",
+            prompt: "Build the rain check next?",
             suggestedAnswers: ["Yes, build it", "Not yet"],
             defaultAnswer: "Yes, build it",
           },

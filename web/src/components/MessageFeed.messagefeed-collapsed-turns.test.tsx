@@ -561,7 +561,7 @@ describe("MessageFeed - collapsed turns", () => {
         id: "peer-1",
         role: "user",
         content: "From DevBox leader #2851: leader instructions changed today.",
-        agentSource: { sessionId: "188a55a7-7eb4-4ca0-a351-b8986242948f", sessionLabel: "#2851 DevBox takode" },
+        agentSource: { sessionId: "5e55a0b1-7c2d-4e8f-9a01-2b3c4d5e6f70", sessionLabel: "#2851 Takode Leader" },
       }),
       makeMessage({ id: "a2", role: "assistant", content: "Noted the new routing rules." }),
     ]);
@@ -1166,8 +1166,7 @@ describe("MessageFeed - collapsed turns", () => {
       makeMessage({
         id: "msg-9248",
         role: "user",
-        content:
-          "This looks horrible. Please ask the agent to fix this. All consecutive hidden activities should be merged.",
+        content: "These rows are cluttered. Please ask the agent to fix this and merge hidden activities in a row.",
         timestamp: 120,
         metadata: { threadRefs: [{ threadKey: "q-975", questId: "q-975", source: "explicit" }] },
       }),

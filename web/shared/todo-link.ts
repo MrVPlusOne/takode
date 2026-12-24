@@ -45,7 +45,7 @@ export function todoLinkSummary(summaries: TodoItemSummaries, target: TodoLinkTa
   return (itemId && summaries.items[itemId]) || null;
 }
 
-/** Build a ready-to-paste Markdown link to a to-do, e.g. `[Review PR 98888](todo:td-36)`. */
+/** Build a ready-to-paste Markdown link to a to-do, e.g. `[Review PR 412](todo:td-36)`. */
 export function formatTodoMarkdownLink(id: string, label: string): string {
   const singleLine = label.replace(/\s+/g, " ").trim();
   const safeLabel = singleLine ? singleLine.replace(/[\\[\]]/g, "\\$&") : "to-do";

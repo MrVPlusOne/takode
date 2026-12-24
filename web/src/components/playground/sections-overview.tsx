@@ -1055,11 +1055,11 @@ export function PlaygroundOverviewSections() {
                 "",
                 "```draft",
                 "**<u>TL;DR</u>**",
-                "Quick update on **T7**: training is _healthy_ and evals start at `iter 2`.",
-                "- 384K context is on for training; evals stay at 256K",
+                "Quick update on **T7**: the import is _healthy_ and evals start at `iter 2`.",
+                "- Large photos are on for imports; previews stay small",
                 "- Next check around **5 PM**",
                 "",
-                "Details: [launch PR](https://example.com/pr/102109)",
+                "Details: [launch PR](https://example.com/pr/42)",
                 "```",
                 "",
                 "Say if you want it shorter.",
@@ -1087,7 +1087,7 @@ export function PlaygroundOverviewSections() {
                 "<summary>Slack threads (4)</summary>",
                 "",
                 "- **T7 eval thread:** evals start at `iter 2`",
-                "- Felix asked about the synth-QA PRs",
+                "- Felix asked about the photo import PRs",
                 "",
                 "</details>",
                 "",
@@ -1251,18 +1251,18 @@ export function PlaygroundOverviewSections() {
           <ToolBlock
             name="Write"
             input={{
-              file_path: "/tmp/retry/full_datagen_inner.sh",
+              file_path: "/tmp/retry/full_import_inner.sh",
               changes: [
                 {
-                  path: "/tmp/retry/full_datagen_inner.sh",
+                  path: "/tmp/retry/full_import_inner.sh",
                   kind: "add",
                   diff: [
                     "#!/usr/bin/env bash",
                     "set -uo pipefail",
                     "",
                     "EXP_ROOT=/data/data/example/run",
-                    'DATAGEN_LOG="$EXP_ROOT/logs/datagen.log"',
-                    'exec python user_scripts/datagen/standalone/launch.py >> "$DATAGEN_LOG" 2>&1',
+                    'IMPORT_LOG="$EXP_ROOT/logs/import.log"',
+                    'exec python scripts/import/launch.py >> "$IMPORT_LOG" 2>&1',
                   ].join("\n"),
                 },
                 {
@@ -1273,7 +1273,7 @@ export function PlaygroundOverviewSections() {
                     "set -euo pipefail",
                     "",
                     "SESSION=baseline_rollout",
-                    "INNER=/tmp/full_datagen_inner.sh",
+                    "INNER=/tmp/full_import_inner.sh",
                     'tmux new-session -d -s "$SESSION" "bash $INNER"',
                   ].join("\n"),
                 },

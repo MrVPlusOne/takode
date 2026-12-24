@@ -395,7 +395,7 @@ function clipTitle(text: string): string {
 
 /**
  * Grouping key of an untitled post: its first line with numbers and spacing removed, so redrafts
- * of "Quick T7 update (T7 at step ~163…)" and "(…~165…)" read as the same post.
+ * of "Quick update (at album ~40…)" and "(…~42…)" read as the same post.
  */
 export function untitledPostKey(autoTitleText: string): string {
   return autoTitleText

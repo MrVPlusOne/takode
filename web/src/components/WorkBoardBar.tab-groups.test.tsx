@@ -593,7 +593,7 @@ describe("WorkBoardBar tab groups", () => {
         ],
       ]),
       questTitlePreviews: new Map([
-        ["q-1932", { questId: "q-1932", title: "Resolve VSCode QA Stack Conflicts", version: 3, updatedAt: 30 }],
+        ["q-1932", { questId: "q-1932", title: "Resolve Photo Import Conflicts", version: 3, updatedAt: 30 }],
       ]),
     });
 
@@ -608,7 +608,7 @@ describe("WorkBoardBar tab groups", () => {
 
     const retained = listedThreadTab("q-1932");
     expect(retained).toBeDefined();
-    expect(retained).toHaveTextContent("Resolve VSCode QA Stack Conflicts");
+    expect(retained).toHaveTextContent("Resolve Photo Import Conflicts");
     expect(retained).not.toHaveTextContent("Old cached title");
   });
 });

@@ -2,8 +2,8 @@ import { useState } from "react";
 import { SideChatTitleBar, type ChatChoice } from "../library/ArtifactConversation.js";
 import { Card, Section } from "./shared.js";
 
-const WORKER: ChatChoice = { sessionId: "worker", name: "#3911 Game reproduction RL task design", relation: "wrote" };
-const SHARER: ChatChoice = { sessionId: "sharer", name: "#2957 DevBox takode", relation: "shared" };
+const WORKER: ChatChoice = { sessionId: "worker", name: "#3911 Garden planner sketches", relation: "wrote" };
+const SHARER: ChatChoice = { sessionId: "sharer", name: "#2957 Takode Leader", relation: "shared" };
 const LEADER: ChatChoice = { sessionId: "leader", name: "#2851 Takode leader", relation: "leads" };
 
 /**

@@ -326,7 +326,7 @@ describe("breadcrumb band on phones", () => {
     useStore.getState().reset();
     useStore.getState().upsertQuestTitlePreview({
       questId: "q-9001",
-      title: "Find QA rollout run for the pretraining eval",
+      title: "Find the test run for the photo import",
       version: 1,
       updatedAt: 1,
     });

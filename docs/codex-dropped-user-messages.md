@@ -237,9 +237,9 @@ Current hot spots on `jiayi`:
 - Investigation date: `2026-03-07`
 - Concrete case:
   - session `140`
-  - session id `4db7762d-0df0-499c-863f-fc345ac1d743`
+  - session id `<session-id>`
   - recording:
-    `/tmp/companion-recordings/4db7762d-0df0-499c-863f-fc345ac1d743_codex_2026-03-07T05-48-05.146Z_a7912e.jsonl`
+    `/tmp/companion-recordings/<session-id>_codex_2026-03-07T05-48-05.146Z_a7912e.jsonl`
 - Symptom:
   - user sent a post-restart message
   - server dispatched `turn/start`
@@ -281,9 +281,9 @@ Current hot spots on `jiayi`:
 - Investigation date: `2026-03-07`
 - Concrete case:
   - session `140`
-  - session id `4db7762d-0df0-499c-863f-fc345ac1d743`
+  - session id `<session-id>`
   - recording:
-    `/tmp/companion-recordings/4db7762d-0df0-499c-863f-fc345ac1d743_codex_2026-03-07T10-36-31.245Z_989d8b.jsonl`
+    `/tmp/companion-recordings/<session-id>_codex_2026-03-07T10-36-31.245Z_989d8b.jsonl`
 - What was different:
   - this was not another plain "pending turn was not retried" bug
   - the inline-image turn definitely reached Codex and Codex acknowledged

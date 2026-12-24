@@ -64,7 +64,7 @@ const QUESTS: PrimaryThreadChip[] = [
     (title, index) => questTab(`q-${9470 - index}`, title, null, { updatedAt: NOW - (index + 2) * 60 * MINUTE }),
   ),
   // A finished pilot whose next step is the user's: the Idle list and Home show the assistant's note.
-  questTab("q-9468", "Lean proof repair pilot", null, {
+  questTab("q-9468", "Photo repair pilot", null, {
     updatedAt: NOW - 90 * MINUTE,
     yourTurn: { note: "Decide whether to scale the repair pilot up", setAt: NOW - 80 * MINUTE },
   }),
@@ -73,7 +73,7 @@ const QUESTS: PrimaryThreadChip[] = [
 /** The leader's other threads: one the leader is answering, one unread, one asking, two read. */
 const THREADS: ThreadSummary[] = [
   playgroundThread("0a1b2c3d", "Phone can't reach Takode over Tailscale", 1),
-  playgroundThread("1b2c3d4e", "Rocq vs Lean as a proof RL environment", 6),
+  playgroundThread("1b2c3d4e", "SQLite or Postgres for photo tags", 6),
   playgroundThread("4e5f6a7b", "Name for the daily summary", 12),
   playgroundThread("2c3d4e5f", "Why the old draft came back", 50, { settledAt: NOW - 40 * MINUTE }),
   playgroundThread("3d4e5f6a", "Answer times on wrapped lines", 90, { settledAt: NOW - 80 * MINUTE }),

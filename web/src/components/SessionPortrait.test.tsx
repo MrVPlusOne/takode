@@ -15,7 +15,7 @@ const session = (sessionId: string, more: Partial<SdkSessionInfo> = {}) => ({ se
 beforeEach(() => {
   useStore.setState({
     sdkSessions: [
-      session("leader", { name: "DevBox takode", isOrchestrator: true, leaderProfilePortrait: CAT }),
+      session("leader", { name: "Takode Leader", isOrchestrator: true, leaderProfilePortrait: CAT }),
       session("worker", { herdedBy: "leader", backendType: "codex" }),
       session("lone", { backendType: "codex" }),
       session("orphan", { herdedBy: "gone", backendType: "claude-sdk" }),
@@ -38,7 +38,7 @@ describe("SessionPortrait", () => {
     render(<SessionPortrait session={{ id: "worker" }} testId="portrait" />);
     expect(picture()).toBe(CAT!.smallUrl);
     const mark = screen.getByTestId("session-portrait-worker");
-    expect(mark.title).toMatch(/worker's own chat.*DevBox takode/);
+    expect(mark.title).toMatch(/worker's own chat.*Takode Leader/);
     expect(sessionPortraitMeaning({ id: "worker" })).toBe(mark.title);
   });
 

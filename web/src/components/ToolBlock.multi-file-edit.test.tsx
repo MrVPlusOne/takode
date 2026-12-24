@@ -120,7 +120,7 @@ describe("ToolBlock multi-file Write rendering", () => {
     // panels instead of empty diff viewers.
     window.history.replaceState({}, "", "/?takodeHost=vscode");
     const postMessageSpy = vi.spyOn(window.parent, "postMessage");
-    const innerScriptPath = "/tmp/retry/full_datagen_inner.sh";
+    const innerScriptPath = "/tmp/retry/full_import_inner.sh";
     const wrapperScriptPath = "/tmp/retry/launch_tmux_retry.sh";
 
     const { container } = render(
@@ -137,11 +137,11 @@ describe("ToolBlock multi-file Write rendering", () => {
                 "set -uo pipefail",
                 "",
                 "EXP_ROOT=/data/data/example/run",
-                'DATAGEN_LOG="$EXP_ROOT/logs/datagen.log"',
+                'IMPORT_LOG="$EXP_ROOT/logs/import.log"',
                 "",
                 "{",
                 '  echo "__INNER_START__ $(date -u +%FT%TZ)"',
-                '  exec python user_scripts/datagen/standalone/launch.py >> "$DATAGEN_LOG" 2>&1',
+                '  exec python scripts/import/launch.py >> "$IMPORT_LOG" 2>&1',
                 "}",
               ].join("\n"),
             },
@@ -153,7 +153,7 @@ describe("ToolBlock multi-file Write rendering", () => {
                 "set -euo pipefail",
                 "",
                 "SESSION=baseline_rollout",
-                "INNER=/tmp/full_datagen_inner.sh",
+                "INNER=/tmp/full_import_inner.sh",
                 "",
                 'chmod +x "$INNER"',
                 'tmux new-session -d -s "$SESSION" "bash $INNER"',
@@ -167,7 +167,7 @@ describe("ToolBlock multi-file Write rendering", () => {
     );
 
     const header = screen.getByRole("button", { name: /Write File.*2 files/ });
-    expect(header.textContent).not.toContain("full_datagen_inner");
+    expect(header.textContent).not.toContain("full_import_inner");
     expect(screen.queryByRole("button", { name: "Open File" })).toBeNull();
 
     fireEvent.click(header);
@@ -175,7 +175,7 @@ describe("ToolBlock multi-file Write rendering", () => {
     expect(screen.queryByText("No changes")).toBeNull();
     const diffFiles = Array.from(container.querySelectorAll(".diff-file"));
     expect(diffFiles).toHaveLength(2);
-    expect(diffFiles[0].textContent).toContain("full_datagen_inner.sh");
+    expect(diffFiles[0].textContent).toContain("full_import_inner.sh");
     expect(diffFiles[0].textContent).toContain("set -uo pipefail");
     expect(diffFiles[1].textContent).toContain("launch_tmux_retry.sh");
     expect(diffFiles[1].textContent).toContain("tmux new-session");

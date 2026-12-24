@@ -22,7 +22,7 @@ describe("assistant messages", () => {
               {
                 ref: "n-12",
                 why: "the user keeps looking at it without answering",
-                label: "think | person | Pick the S1 plan",
+                label: "think | person | Pick the spring plan",
                 looks: { count: 6, since },
               },
             ],
@@ -31,7 +31,7 @@ describe("assistant messages", () => {
       ],
     });
     expect(text).toContain("- n-12: the user keeps looking at it without answering (looked at 6 times since Dec 19");
-    expect(text).toContain("; your label was think | person | Pick the S1 plan");
+    expect(text).toContain("; your label was think | person | Pick the spring plan");
   });
 
   // An update says nothing twice: what the user told a leader is left out of User said when the same

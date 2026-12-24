@@ -1453,7 +1453,7 @@ export function PlaygroundInteractiveSections() {
                   const questTitlePreviews = new Map(state.questTitlePreviews);
                   questTitlePreviews.set("q-1932", {
                     questId: "q-1932",
-                    title: "Resolve VSCode QA Stack Conflicts",
+                    title: "Resolve Photo Import Conflicts",
                     version: 3,
                     updatedAt: now - 600_000,
                   });

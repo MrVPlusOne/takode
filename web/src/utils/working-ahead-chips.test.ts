@@ -16,9 +16,9 @@ describe("working-ahead chips", () => {
     const message = {
       agentSource: WORKING_AHEAD_SOURCE,
       content: proceedAheadMessage({
-        question: "[Build the play judge next?](session:7:notification:3)",
+        question: "[Build the rain check next?](session:7:notification:3)",
         questionId: "3",
-        items: [{ prompt: "Build the play judge next?", defaultAnswer: "Build it" }],
+        items: [{ prompt: "Build the rain check next?", defaultAnswer: "Build it" }],
         stillWaiting: [],
         guardedQuestIds: [],
         waited: "31m",
@@ -29,7 +29,7 @@ describe("working-ahead chips", () => {
     expect(buildSystemReminderViewModel(message)).toMatchObject({
       kind: "working-ahead",
       title: "No answer yet",
-      summary: "Build the play judge next?",
+      summary: "Build the rain check next?",
       badge: "go ahead",
     });
   });

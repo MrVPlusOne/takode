@@ -779,12 +779,12 @@ describe("MessageBubble standalone system reminder messages", () => {
       content: formatSlackUpdatesNotice(
         [
           {
-            channelId: "C1DATAP01",
-            threadTs: "1793914798.906149",
-            label: "eval proposal",
+            channelId: "C1PICNIC2",
+            threadTs: "1700000000.001001",
+            label: "picnic plan",
             messages: [
-              { ts: "1794358314.762619", author: "Omar Haddad", time: "16:51 PST", text: "Let's do both." },
-              { ts: "1794358315.762619", author: "Omar Haddad", time: "16:52 PST", text: "Starting now." },
+              { ts: "1700000900.123457", author: "Omar Haddad", time: "10:10 PST", text: "Let's do both." },
+              { ts: "1700000700.008008", author: "Omar Haddad", time: "10:12 PST", text: "Starting now." },
             ],
             omitted: 1,
             introduce: false,
@@ -802,26 +802,26 @@ describe("MessageBubble standalone system reminder messages", () => {
     expect(chip.textContent).toContain("Slack updates · Omar Haddad");
     expect(chip.textContent).not.toContain("Omar Haddad, Omar Haddad");
     expect(chip.textContent).toContain("3 new");
-    expect(chip.textContent).not.toContain("C1DATAP01");
+    expect(chip.textContent).not.toContain("C1PICNIC2");
 
     fireEvent.click(chip);
     expect(screen.getByText(/Let's do both/)).toBeTruthy();
   });
 
   it("names thread repliers in a Slack updates chip, and authors of notices written before replies were grouped", () => {
-    // Replies show as "↳ **Name** 23:27" under their thread; notices already in
-    // history put the time in parentheses, "**Name** (16:51 PST)".
+    // Replies show as "↳ **Name** 21:12" under their thread; notices already in
+    // history put the time in parentheses, "**Name** (10:10 PST)".
     const grouped = formatSlackUpdatesNotice(
       [
         {
           channelId: "C7",
           label: "Group DM",
           messages: [
-            { ts: "10.000001", author: "Ada Park", time: "2026-11-21 23:25:28 PST", text: "why?" },
+            { ts: "10.000001", author: "Ada Park", time: "2026-03-07 21:10:00 PST", text: "why?" },
             {
               ts: "20.000001",
               author: "Ben Ortiz",
-              time: "2026-11-21 23:27:47 PST",
+              time: "2026-03-07 21:12:00 PST",
               text: "no idea",
               threadTs: "10.000001",
             },
@@ -833,7 +833,7 @@ describe("MessageBubble standalone system reminder messages", () => {
       { explain: false },
     );
     const earlier =
-      "[Slack updates] 1 new message in Slack conversations you read.\n\n`C1/1.000001`\n\n**Cleo Ito** (16:51 PST)\n> hi";
+      "[Slack updates] 1 new message in Slack conversations you read.\n\n`C1/1.000001`\n\n**Cleo Ito** (10:10 PST)\n> hi";
     render(
       <>
         <MessageBubble

@@ -107,7 +107,7 @@ describe("extraction", () => {
         "Here's the update.",
         "",
         "````draft",
-        "Quick T7 update (step ~163):",
+        "Quick T7 update (album ~40):",
         "```",
         "Eval  Start  Now",
         "```",
@@ -117,7 +117,7 @@ describe("extraction", () => {
         "Part two",
         "```",
         "",
-        "![T7 vs twin](/tmp/fig.png) and ![remote](https://example.com/a.png)",
+        "![T7 vs copy](/tmp/fig.png) and ![remote](https://example.com/a.png)",
         "```text",
         "![not a figure](/tmp/code.png)",
         "```",
@@ -126,10 +126,10 @@ describe("extraction", () => {
     expect(captures.map((capture) => capture.kind)).toEqual(["figure", "post"]);
     const post = captures[1];
     expect(post.kind === "post" && post.parts).toEqual([
-      "Quick T7 update (step ~163):\n```\nEval  Start  Now\n```",
+      "Quick T7 update (album ~40):\n```\nEval  Start  Now\n```",
       "Part two",
     ]);
-    expect(post.kind === "post" && post.autoTitle).toBe("Quick T7 update (step ~163)");
+    expect(post.kind === "post" && post.autoTitle).toBe("Quick T7 update (album ~40)");
     expect(post.kind === "post" && post.figureLabels).toEqual(["figure:/tmp/fig.png"]);
   });
 
@@ -154,7 +154,7 @@ describe("extraction", () => {
 
   it("reads a post's part numbers and attached files, keeping attached images as figures", () => {
     const captures = extractFromTextBlocks([
-      "```draft\ntitle: T7 status\npart: 2\n---\nTwin is ahead.\nattach: /tmp/plot.png\nattach: /tmp/notes.pdf\n```",
+      "```draft\ntitle: T7 status\npart: 2\n---\nCopy is ahead.\nattach: /tmp/plot.png\nattach: /tmp/notes.pdf\n```",
     ]);
     expect(captures.map((capture) => [capture.kind, capture.label])).toEqual([
       ["figure", "figure:/tmp/plot.png"],
@@ -164,7 +164,7 @@ describe("extraction", () => {
     expect(captures[0]!.kind === "figure" && captures[0]!.spans).toEqual([]);
     const post = captures[1]!;
     expect(post.kind === "post" && [post.parts, post.partNumbers, post.attachments]).toEqual([
-      ["Twin is ahead."],
+      ["Copy is ahead."],
       [2],
       [["/tmp/plot.png", "/tmp/notes.pdf"]],
     ]);
@@ -187,9 +187,9 @@ describe("extraction", () => {
 
 describe("versions and projection", () => {
   it("groups untitled redrafts by their first line, collapses the older one, and marks the newest", async () => {
-    // The Oct 23 T7 update: the same post redrafted with new numbers, no title line.
-    const v1 = assistant("```draft\nQuick T7 update (T7 at step ~163, twin ~91):\nold\n```", NOW - 3600_000, "q-2713");
-    const v2 = assistant("Better:\n\n```draft\nQuick T7 update (T7 at step ~165, twin ~94):\nnew\n```", NOW, "q-2713");
+    // The same post redrafted with new numbers, no title line.
+    const v1 = assistant("```draft\nQuick T7 update (T7 at album ~40, copy ~25):\nold\n```", NOW - 3600_000, "q-2713");
+    const v2 = assistant("Better:\n\n```draft\nQuick T7 update (T7 at album ~42, copy ~28):\nnew\n```", NOW, "q-2713");
     const session = { id: "s1", messageHistory: [v1, v2] };
     const { store, library, refreshed } = await setup([session]);
     await library.backfill();
@@ -226,16 +226,16 @@ describe("versions and projection", () => {
     const post = (...blocks: string[]) => blocks.map((block) => `\`\`\`draft\n${block}\n\`\`\``).join("\n\n");
     const first = assistant(
       post(
-        "title: T7 status\n---\nT7 at step 340.\nattach: /tmp/missing-plot.png",
-        "Twin is level.",
-        "Eval jobs recovered.",
+        "title: T7 status\n---\nT7 at album 80.\nattach: /tmp/missing-plot.png",
+        "Copy is level.",
+        "Imports resumed.",
       ),
       NOW,
       "q-1",
     );
-    const editTwo = assistant(post("title: T7 status\npart: 2\n---\nTwin is slightly ahead."), NOW + 1, "q-1");
+    const editTwo = assistant(post("title: T7 status\npart: 2\n---\nCopy is slightly ahead."), NOW + 1, "q-1");
     const dropThree = assistant(
-      post("title: T7 status\n---\nT7 at step 340.\nattach: /tmp/missing-plot.png", "Twin is slightly ahead."),
+      post("title: T7 status\n---\nT7 at album 80.\nattach: /tmp/missing-plot.png", "Copy is slightly ahead."),
       NOW + 2,
       "q-1",
     );
@@ -246,15 +246,15 @@ describe("versions and projection", () => {
     const [artifact] = store.list().artifacts.filter((entry) => entry.kind === "post");
     const v1 = await store.versionContent(artifact.id, 1);
     expect(v1).toMatchObject({
-      parts: ["T7 at step 340.", "Twin is level.", "Eval jobs recovered."],
+      parts: ["T7 at album 80.", "Copy is level.", "Imports resumed."],
       attachments: [[{ path: "/tmp/missing-plot.png" }], [], []],
     });
     expect(await store.versionContent(artifact.id, 2)).toMatchObject({
-      parts: ["T7 at step 340.", "Twin is slightly ahead.", "Eval jobs recovered."],
+      parts: ["T7 at album 80.", "Copy is slightly ahead.", "Imports resumed."],
       attachments: [[{ path: "/tmp/missing-plot.png" }], [], []],
     });
     expect(await store.versionContent(artifact.id, 3)).toMatchObject({
-      parts: ["T7 at step 340.", "Twin is slightly ahead."],
+      parts: ["T7 at album 80.", "Copy is slightly ahead."],
     });
     const detail = store.get(artifact.id)!;
     expect(detail.versions.map((version) => version.changes)).toEqual([

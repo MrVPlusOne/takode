@@ -8,7 +8,7 @@ vi.mock("../api.js", () => ({ api: {} }));
 
 import { MarkdownContent } from "./MarkdownContent.js";
 
-const TABLE = "| Domain | Share |\n| --- | --- |\n| SWE | 15.5% |";
+const TABLE = "| Domain | Share |\n| --- | --- |\n| Tea | 20.0% |";
 
 // Copy and View table float over the table and stay out of sight until wanted, so a page of
 // tables reads cleanly. A mouse reveals them by hovering (CSS). Touch screens have no hover, and

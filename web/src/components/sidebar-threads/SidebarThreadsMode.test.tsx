@@ -108,7 +108,7 @@ function tab(questId: string, overrides: Partial<LeaderThreadTabsProjectionTab> 
   } as unknown as LeaderThreadTabsProjectionTab;
 }
 
-const TAKODE = node("takode", "DevBox takode");
+const TAKODE = node("takode", "Takode Leader");
 const Acme = node("acme", "Daily Leader");
 const LEADERS: LeaderThreadsInput[] = [
   {
@@ -898,7 +898,7 @@ describe("SidebarThreadsMode", () => {
       preserveMainThreadRoute: true,
     });
     expect(screen.getAllByTestId("threads-mode-leader").map((row) => row.textContent)).toEqual([
-      expect.stringContaining("DevBox takode"),
+      expect.stringContaining("Takode Leader"),
       expect.stringContaining("Daily Leader"),
     ]);
     expect(screen.getByTestId("other-sessions")).toBeTruthy();
@@ -1098,7 +1098,7 @@ describe("SidebarThreadsMode", () => {
     const onOpened = vi.fn();
     render(<ThreadsModeNewButton leaders={[TAKODE]} spaces={[]} onCreateSession={() => {}} onOpened={onOpened} />);
     fireEvent.click(screen.getByRole("button", { name: "New thread or session" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: /DevBox takode/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Takode Leader/ }));
     expect(navigateToSessionThread).toHaveBeenCalledWith("takode", "main", false, "takode", {
       preserveMainThreadRoute: true,
     });
@@ -1138,7 +1138,7 @@ describe("SidebarThreadsMode", () => {
     fireEvent.mouseEnter(row);
     const card = screen.getByTestId("thread-hover-card");
     expect(card.textContent).toContain("q-1");
-    expect(card.textContent).toContain("DevBox takode #7");
+    expect(card.textContent).toContain("Takode Leader #7");
     expect(card.textContent).toContain("Quest q-1");
     expect(within(card).getByTestId("thread-hover-status").textContent).toContain("Needs you");
     expect(within(card).getByTestId("thread-hover-question").textContent).toContain("Which layout?");
@@ -1224,7 +1224,7 @@ describe("SidebarThreadsMode as the one attention list", () => {
     queue.items = [{ ...failed, leaderMark: "error" }];
     renderList();
     const row = screen.getAllByTestId("threads-mode-row")[0]!;
-    expect(row.textContent).toContain("DevBox takode");
+    expect(row.textContent).toContain("Takode Leader");
     expect(within(row).getByTestId("threads-mode-line").textContent).toBe("Stopped with an error");
     expect(screen.queryByText("Leader log")).toBeNull();
     fireEvent.click(row);

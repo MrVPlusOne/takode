@@ -157,7 +157,7 @@ describe("selected-window leading turn identity", () => {
       content: "From DevBox leader #2851, at Jiayi's request: Takode's leader instructions changed today.",
       timestamp: 1792183179045,
       id: "user-1792183179045-6",
-      agentSource: { sessionId: "188a55a7-7eb4-4ca0-a351-b8986242948f", sessionLabel: "#2851 DevBox takode" },
+      agentSource: { sessionId: "5e55a0b1-7c2d-4e8f-9a01-2b3c4d5e6f70", sessionLabel: "#2851 Takode Leader" },
       threadKey: "main",
     };
     const mainAssistant = (id: string, timestamp: number): BrowserIncomingMessage => ({

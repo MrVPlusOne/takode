@@ -292,7 +292,7 @@ describe("MessageFeed section windowing", () => {
   // (tool groups don't have data-message-id).
   it("scrolls to the correct turn when notification targets a tool-use-only assistant message", async () => {
     const sid = "test-scroll-tool-use-only";
-    const toolUseMessageId = "codex-tool_use-call_NTK7xAS0zqfp1eNdSC9vV7yL";
+    const toolUseMessageId = "codex-tool_use-call_GGGGhhhhIIIIjjjjKKKKllll";
     // Build a realistic turn: user message, then a tool-use-only assistant
     // message (no text, only tool_use content blocks). The feed model groups
     // this into a tool_msg_group entry with firstId = the assistant message id.

@@ -13,11 +13,11 @@ const BOM = "\uFEFF";
 
 describe("marker lines with invisible characters", () => {
   it("recognizes status, quiet and quiz markers with invisible characters at either edge", () => {
-    const status = `{[(Thread Waiting: q-335 | Held-out starter intake and trial validation continue)]}${SEP}`;
+    const status = `{[(Thread Waiting: q-335 | Photo intake and first import checks continue)]}${SEP}`;
     expect(parseThreadStatusMarkerLine(status)).toMatchObject({
       kind: "waiting",
       target: { threadKey: "q-335" },
-      summary: "Held-out starter intake and trial validation continue",
+      summary: "Photo intake and first import checks continue",
     });
     expect(parseThreadStatusMarkerLine(`${ZWSP}{[(Thread Ready: main | done)]}`)).toMatchObject({ kind: "ready" });
     expect(parseQuietMarkerLine(`{[(Quiet: nothing new)]}${SEP} `)).toBe("nothing new");
@@ -25,7 +25,7 @@ describe("marker lines with invisible characters", () => {
   });
 
   it("removes such marker lines from the shown text, leaving no invisible remainder", () => {
-    const text = `Checked the intake.\n{[(Thread Waiting: q-335 | trial validation)]}${SEP}`;
+    const text = `Checked the intake.\n{[(Thread Waiting: q-335 | first import checks)]}${SEP}`;
     const status = extractThreadStatusMarkersFromText(text);
     expect(status.text).toBe("Checked the intake.");
     expect(status.markers).toHaveLength(1);

@@ -8,10 +8,10 @@ import { showVoiceTextChange, voiceTextChanges } from "./voice-text-swap.js";
 describe("voiceTextChanges", () => {
   it("changes Chinese character by character and keeps the rest", () => {
     // Only the dropped filler character and the changed full stop differ; the text between stays.
-    expect(voiceTextChanges("这一版问题有点大呀，有点松。", "这一版问题有点大，有点松？")).toEqual([
-      { kind: "same", text: "这一版问题有点大" },
+    expect(voiceTextChanges("这个杯子有点大呀，不好拿。", "这个杯子有点大，不好拿？")).toEqual([
+      { kind: "same", text: "这个杯子有点大" },
       { kind: "removed", text: "呀" },
-      { kind: "same", text: "，有点松" },
+      { kind: "same", text: "，不好拿" },
       { kind: "removed", text: "。" },
       { kind: "added", text: "？" },
     ]);
@@ -168,7 +168,7 @@ describe("showVoiceTextChange", () => {
     // The user saw the text after a replaced word pulled left, then pushed right: the old text
     // closed up before the new text opened. Both now resize in one move with the same timing and
     // easing, so their widths add up to a steady blend from the old width to the new.
-    showVoiceTextChange(box, "这一版问题大呀。", "这一版问题有点大。");
+    showVoiceTextChange(box, "这个杯子大呀。", "这个杯子有点大。");
     const sizeMove = (kind: string) =>
       animations
         .filter((animation) => (animation.element as HTMLElement).dataset.voiceChange === kind)

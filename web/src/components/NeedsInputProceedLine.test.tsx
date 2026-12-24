@@ -20,7 +20,7 @@ const PROCEED_AT = new Date(2026, 11, 21, 16, 10).getTime();
 const question: SessionNotification = {
   id: "n-3",
   category: "needs-input",
-  summary: "Build the play judge next?",
+  summary: "Build the rain check next?",
   suggestedAnswers: ["Build it", "Not yet"],
   defaultAnswer: "Build it",
   proceedAt: PROCEED_AT,

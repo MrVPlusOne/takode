@@ -3,7 +3,7 @@ import type { ThreadRow } from "./SidebarThreadsMode.js";
 import { searchThreadRows } from "./thread-search.js";
 
 // Universal Search lists threads by name above every tab's own results (Jiayi, Nov 10: a thread
-// just read, "T9 FV training progress plots", couldn't be found by search), and with nothing typed
+// just read, "Photo import progress plots", couldn't be found by search), and with nothing typed
 // the threads the user last dealt with or viewed.
 
 const row = (title: string, at: number, activityAt = 0): ThreadRow =>
@@ -21,27 +21,27 @@ const row = (title: string, at: number, activityAt = 0): ThreadRow =>
 
 describe("searchThreadRows", () => {
   const rows = [
-    row("T9 FV training progress plots", 300),
-    row("T9 FV pass rate drops to zero", 100),
-    row("Slow server restart again", 900),
-    row("Lean eval tiers", 0, 950),
+    row("Photo import progress plots", 300),
+    row("Photo import error rate drops to zero", 100),
+    row("Slow calendar sync again", 900),
+    row("Photo sharing tiers", 0, 950),
   ];
 
   it("matches every typed word by word start, the most recently dealt-with first", () => {
-    expect(searchThreadRows(rows, "t9 fv").map((r) => r.title)).toEqual([
-      "T9 FV training progress plots",
-      "T9 FV pass rate drops to zero",
+    expect(searchThreadRows(rows, "photo imp").map((r) => r.title)).toEqual([
+      "Photo import progress plots",
+      "Photo import error rate drops to zero",
     ]);
-    expect(searchThreadRows(rows, "progress plo").map((r) => r.title)).toEqual(["T9 FV training progress plots"]);
+    expect(searchThreadRows(rows, "progress plo").map((r) => r.title)).toEqual(["Photo import progress plots"]);
     // Mid-word fragments don't match, as elsewhere in search.
     expect(searchThreadRows(rows, "rogress")).toEqual([]);
   });
 
   it("lists the threads the user dealt with or viewed when nothing is typed, up to the limit", () => {
     expect(searchThreadRows(rows, "  ").map((r) => r.title)).toEqual([
-      "Slow server restart again",
-      "T9 FV training progress plots",
-      "T9 FV pass rate drops to zero",
+      "Slow calendar sync again",
+      "Photo import progress plots",
+      "Photo import error rate drops to zero",
     ]);
     expect(searchThreadRows(rows, "", 1)).toHaveLength(1);
   });

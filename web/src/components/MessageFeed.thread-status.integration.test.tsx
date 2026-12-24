@@ -83,7 +83,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   useStore.getState().reset();
-  rememberThreadNumbers([[147, "9c206818-47dd-43c5-9ac3-ed7d439d86ad"]]);
+  rememberThreadNumbers([[147, "9c206818-1111-4222-8333-444455556666"]]);
   act(() => handleMessage(SESSION_ID, { type: "session_init", session: leaderSession() }));
 });
 afterEach(() => {

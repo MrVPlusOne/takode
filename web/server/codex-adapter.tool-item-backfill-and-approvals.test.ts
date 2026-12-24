@@ -334,10 +334,10 @@ text(out.output);`;
                 type: "input_text",
                 text:
                   "Script completed\nWall time 0.3 seconds\nOutput:\n" +
-                  'Session #2177 "Prepare QA source/cache bridge" -- idle\n' +
+                  'Session #2177 "Prepare photo source/cache bridge" -- idle\n' +
                   "Messages [5832]-[5897] of [0]-[5897]\n" +
                   "peek output from the first command\n" +
-                  "#2177 Prepare QA source/cache bridge -- connected\n" +
+                  "#2177 Prepare photo source/cache bridge -- connected\n" +
                   "info output from the trailing command",
               },
             ],
@@ -357,7 +357,7 @@ text(out.output);`;
             command,
             status: "completed",
             exitCode: 0,
-            stdout: "#2177 Prepare QA source/cache bridge -- connected\n" + "info output from the trailing command",
+            stdout: "#2177 Prepare photo source/cache bridge -- connected\n" + "info output from the trailing command",
           },
         },
       }) + "\n",

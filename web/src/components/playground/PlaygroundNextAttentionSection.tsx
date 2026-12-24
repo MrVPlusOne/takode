@@ -29,14 +29,14 @@ const SESSIONS = [
   {
     sessionId: "playground-attention-leader",
     sessionNum: 2851,
-    name: "DevBox takode",
+    name: "Takode Leader",
     leaderProfilePortrait: LEADER_PROFILE_PORTRAITS[0],
   },
   { sessionId: "playground-attention-worker", sessionNum: 2920, name: "Redesign the attention navigators" },
   { sessionId: "playground-attention-other", sessionNum: 2855, name: "Codex login refresh" },
 ];
 const QUEST_TITLES: Record<string, string> = {
-  "q-3518": "Game dev landscape and roadmap",
+  "q-3518": "Garden app ideas and roadmap",
   "q-3490": "Plans A and C deep brainstorm",
   "q-2428": "Make offline hosts obvious in the session list",
   "q-2416": "Restart Server pulls the latest published code",
@@ -136,7 +136,7 @@ function CountStates({ cell = false, compact = false }: { cell?: boolean; compac
 const LEADER_NODE = {
   leader: {
     id: "playground-attention-leader",
-    name: "DevBox takode",
+    name: "Takode Leader",
     sessionNum: 2851,
     leaderProfilePortrait: LEADER_PROFILE_PORTRAITS[0],
   },

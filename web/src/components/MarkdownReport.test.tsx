@@ -404,7 +404,7 @@ describe("saved Markdown reports", () => {
     function renderLibraryReport() {
       const report = makeMarkdownReportFixture();
       report.content = [
-        "# Game reproduction",
+        "# Garden planner",
         "",
         "Where it stands.",
         "",
@@ -419,7 +419,7 @@ describe("saved Markdown reports", () => {
       const [message] = normalizeHistoryMessageToChatMessages(report, 0);
       message.metadata = {
         ...message.metadata,
-        artifacts: [{ id: "a1b2c3d4-0000", kind: "report", title: "Game reproduction", version: 2, versionCount: 2 }],
+        artifacts: [{ id: "a1b2c3d4-0000", kind: "report", title: "Garden planner", version: 2, versionCount: 2 }],
       };
       render(<MessageBubble message={message} sessionId={report.source.sessionId} />);
     }

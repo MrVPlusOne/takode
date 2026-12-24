@@ -800,7 +800,7 @@ describe("MessageFeed - collapsed thread-detail markers", () => {
         id: "a-table",
         role: "assistant",
         content:
-          "| PR | Brief description | Suggested reviewer(s) |\n|---|---|---|\n| #68139 | Recover lost Responses API state | Ruoxi + additional code owner required |",
+          "| PR | Brief description | Suggested reviewer(s) |\n|---|---|---|\n| #412 | Keep drafts after a crash | Ruoxi + one more reviewer |",
         metadata: { threadRefs: [threadRef] },
       }),
       makeMessage({
@@ -845,7 +845,7 @@ describe("MessageFeed - collapsed thread-detail markers", () => {
 
     render(<MessageFeed sessionId={sid} threadKey="q-1874" />);
 
-    expect(screen.getByText(/Recover lost Responses API state/)).toBeTruthy();
+    expect(screen.getByText(/Keep drafts after a crash/)).toBeTruthy();
     expect(screen.getByLabelText("Thread Ready for thread:q-1874: shareable reviewer table ready")).toBeTruthy();
     expect(screen.getAllByRole("button", { name: /Show turn activity/i }).length).toBeGreaterThan(0);
     expect(screen.queryByText(/formatting the reviewer assignments/)).toBeNull();
@@ -891,7 +891,7 @@ describe("MessageFeed - collapsed thread-detail markers", () => {
         id: "a-final-draft",
         role: "assistant",
         content:
-          "Yes. The percentage table is `normalized_score >= 0.5`.\n\n**Recommendation:** use the failure-inclusive average-score table in the main post.\n\n### Message 1\n~~~text\nQuick update on our conversation-seeded synthetic coding-QA pipeline.\n~~~",
+          "Yes. The percentage table is `match_score >= 0.5`.\n\n**Recommendation:** use the full average-time table in the main post.\n\n### Message 1\n~~~text\nQuick update on our photo import pipeline.\n~~~",
         metadata: { threadRefs: [threadRef], threadStatusMarkers: [readyStatus] },
       }),
       makeMessage({
@@ -908,7 +908,7 @@ describe("MessageFeed - collapsed thread-detail markers", () => {
         id: "a-reminder-resend",
         role: "assistant",
         content:
-          "The percentage table is `normalized_score >= 0.5`.\n\n**Recommendation:** use failure-inclusive average score in the main post.",
+          "The percentage table is `match_score >= 0.5`.\n\n**Recommendation:** use full average time in the main post.",
         metadata: {
           threadRefs: [threadRef],
           threadStatusMarkers: [makeThreadStatus("a-reminder-resend", 7)],
@@ -917,17 +917,17 @@ describe("MessageFeed - collapsed thread-detail markers", () => {
       makeMessage({
         id: "u2",
         role: "user",
-        content: "Please point me to the chaiflow artifacts.",
+        content: "Please point me to the import artifacts.",
         metadata: { threadRefs: [threadRef] },
       }),
     ]);
 
     render(<MessageFeed sessionId={sid} threadKey="q-1814" />);
 
-    expect(screen.getByText(/use the failure-inclusive average-score table/)).toBeTruthy();
+    expect(screen.getByText(/use the full average-time table/)).toBeTruthy();
     expect(screen.getAllByRole("button", { name: /Show turn activity/i }).length).toBeGreaterThan(0);
     expect(screen.getByLabelText("Thread Ready for thread:q-1814: revised Slack draft ready")).toBeTruthy();
-    expect(screen.queryByText(/use failure-inclusive average score in the main post/)).toBeNull();
+    expect(screen.queryByText(/use full average time in the main post/)).toBeNull();
   });
 
   it("auto-collapses the latest selected leader turn when its thread becomes Ready", () => {

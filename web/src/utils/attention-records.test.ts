@@ -361,8 +361,7 @@ describe("attention records", () => {
       {
         id: "msg-9248",
         role: "user",
-        content:
-          "This looks horrible. Please ask the agent to fix this. All consecutive hidden activities should be merged.",
+        content: "These rows are cluttered. Please ask the agent to fix this and merge hidden activities in a row.",
         timestamp: 9248,
         metadata: {
           threadRefs: [{ threadKey: "q-975", questId: "q-975", source: "explicit" }],

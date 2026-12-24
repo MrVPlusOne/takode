@@ -1000,7 +1000,7 @@ describe("CLI message routing", () => {
 
     bridge.handleBrowserMessage(
       browser,
-      JSON.stringify({ type: "user_message", content: "My phone is showing 502 again. Please fix it." }),
+      JSON.stringify({ type: "user_message", content: "The gallery page returns 502. Please fix it." }),
     );
     cli.message(
       JSON.stringify({

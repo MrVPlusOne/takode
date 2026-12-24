@@ -22,7 +22,7 @@ function socket() {
 }
 function report(): BrowserLoadReport {
   return {
-    documentId: "ae8bdd9b-7338-4507-bf27-4d6e9272a41a",
+    documentId: "5e55a0b5-7c2d-4e8f-9a01-2b3c4d5e6f74",
     lifecycleId: 0,
     lifecycle: "startup",
     timeOrigin: 1789325520000,

@@ -300,12 +300,12 @@ describe("readMemoryUse", () => {
   // no memory files. Reading only v2 fell back to the machine's 1 TB, so the
   // guard never acted before the job's own OOM killer did.
   it("reads a Slurm job's limit from the v1 memory controller on a hybrid machine", async () => {
-    const job = "/sys/fs/cgroup/memory/slurm/uid_4132/job_7485516";
+    const job = "/sys/fs/cgroup/memory/slurm/uid_1000/job_1234567";
     await files({
       "/proc/self/cgroup": [
-        "12:cpuset:/slurm/uid_4132/job_7485516/step_batch",
-        "2:memory:/slurm/uid_4132/job_7485516/step_batch/task_0",
-        "0::/kubepods/burstable/pod24751dba/308004683cd6",
+        "12:cpuset:/slurm/uid_1000/job_1234567/step_batch",
+        "2:memory:/slurm/uid_1000/job_1234567/step_batch/task_0",
+        "0::/kubepods/burstable/pod00000001/000000000001",
         "",
       ].join("\n"),
       "/proc/meminfo": MEMINFO,

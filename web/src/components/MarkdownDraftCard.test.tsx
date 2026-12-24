@@ -78,29 +78,27 @@ describe("draft card", () => {
   it("lets the title be selected in its unselectable header, still left out of a whole-message copy", () => {
     // The header is select-none so a drag across the card doesn't pick up its buttons, which used to
     // make the title impossible to select and copy too. The title opts back in with select-text.
-    const titled = MESSAGE.replace("```draft\n", "```draft\ntitle: FV image precache request\n---\n");
+    const titled = MESSAGE.replace("```draft\n", "```draft\ntitle: Image cache request\n---\n");
     const { container } = render(<MarkdownContent text={titled} />);
     const title = screen.getByTestId("draft-post-title");
-    expect(title).toHaveTextContent("FV image precache request");
+    expect(title).toHaveTextContent("Image cache request");
     expect(title).toHaveClass("select-text");
     expect(title.closest(".select-none")).not.toBeNull();
-    expect(messageCopyForSlack(container).plain).not.toContain("FV image precache request");
+    expect(messageCopyForSlack(container).plain).not.toContain("Image cache request");
   });
 
   it("turns Slack's own <url|name> links into real links, so the pasted link opens the page", async () => {
     // An agent wrote a link the way Slack's API does; Markdown read the whole `<url|name>` as one
-    // address, so the pasted link went to `.../tree/jiayi/fv-harder-tasks|jiayi/fv-harder-tasks` and 404'd.
-    const url = "https://github.com/org/repo/tree/jiayi/fv-harder-tasks";
-    const text = ["```draft", `Branch: <${url}|jiayi/fv-harder-tasks>, docs <https://example.com/docs>`, "```"].join(
-      "\n",
-    );
+    // address, so the pasted link went to `.../tree/jiayi/photo-import|jiayi/photo-import` and 404'd.
+    const url = "https://github.com/org/repo/tree/jiayi/photo-import";
+    const text = ["```draft", `Branch: <${url}|jiayi/photo-import>, docs <https://example.com/docs>`, "```"].join("\n");
     render(<MarkdownContent text={text} />);
-    const link = screen.getByRole("link", { name: "jiayi/fv-harder-tasks" });
+    const link = screen.getByRole("link", { name: "jiayi/photo-import" });
     expect(link).toHaveAttribute("href", url);
     fireEvent.click(screen.getByRole("button", { name: "Copy" }));
     await waitFor(() => expect(written).toHaveLength(1));
     expect(written[0]!["text/html"]).toBe(
-      `<p>Branch: <a href="${url}">jiayi/fv-harder-tasks</a>, docs <a href="https://example.com/docs">https://example.com/docs</a></p>`,
+      `<p>Branch: <a href="${url}">jiayi/photo-import</a>, docs <a href="https://example.com/docs">https://example.com/docs</a></p>`,
     );
   });
 

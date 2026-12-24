@@ -403,7 +403,7 @@ export function PlaygroundProceedAheadMessage() {
     content: proceedAheadMessage({
       question: "[S1: two decisions left](session:2957:notification:3860)",
       questionId: "3860",
-      items: [{ prompt: "Build the play judge next?", defaultAnswer: "Yes, build it" }],
+      items: [{ prompt: "Build the rain check next?", defaultAnswer: "Yes, build it" }],
       stillWaiting: ["Run a 3-task judged smoke on the shared pool?"],
       guardedQuestIds: ["q-3592"],
       waited: "30m",
@@ -471,9 +471,9 @@ export function PlaygroundReplyLanguageMessage() {
  */
 export function PlaygroundSlackUpdatesMessage({ repeat }: { repeat: boolean }) {
   const thread = {
-    channelId: "C1DATAP01",
-    threadTs: "1793914798.906149",
-    label: "public benchmark eval proposal :thread:",
+    channelId: "C1PICNIC2",
+    threadTs: "1700000000.001001",
+    label: "photo picnic plan :thread:",
     threadKey: "q-12",
     introduce: !repeat,
   };
@@ -483,10 +483,10 @@ export function PlaygroundSlackUpdatesMessage({ repeat }: { repeat: boolean }) {
           ...thread,
           messages: [
             {
-              ts: "1794362001.000200",
+              ts: "1700001000.011011",
               author: "Eli Novak",
-              time: "2026-11-10 17:53:21 PST",
-              text: "Decontam numbers are in.",
+              time: "2026-03-03 11:30:00 PST",
+              text: "The headcount is in.",
             },
           ],
           omitted: 0,
@@ -497,16 +497,16 @@ export function PlaygroundSlackUpdatesMessage({ repeat }: { repeat: boolean }) {
           ...thread,
           messages: [
             {
-              ts: "1794358314.762619",
+              ts: "1700000900.123457",
               author: "Omar Haddad",
-              time: "2026-11-10 16:51:54 PST",
-              text: "yeah, I was discussing exactly the same thing with Nora about diversity.\nWe can sample uniformly and dedupe before the scaling fit.",
+              time: "2026-03-03 10:10:00 PST",
+              text: "Rye and sourdough both work for me.\nLet's buy one of each and cut them there.",
             },
             {
-              ts: "1794358401.100200",
+              ts: "1700000800.009009",
               author: "Nora Quinn",
-              time: "2026-11-10 16:53:21 PST",
-              text: "Sounds good, let's do both.",
+              time: "2026-03-03 10:15:00 PST",
+              text: "Good, I'll pick them up on Friday.",
             },
           ],
           omitted: 2,
@@ -517,10 +517,10 @@ export function PlaygroundSlackUpdatesMessage({ repeat }: { repeat: boolean }) {
           introduce: true,
           messages: [
             {
-              ts: "1794359000.000100",
+              ts: "1700000900.010010",
               author: "Eli Novak",
-              time: "2026-11-10 17:03:20 PST",
-              text: "Sent you the decontam script.",
+              time: "2026-03-03 10:20:00 PST",
+              text: "Sent you the headcount.",
             },
           ],
           omitted: 0,
@@ -545,9 +545,9 @@ export function PlaygroundSlackUpdatesMessage({ repeat }: { repeat: boolean }) {
  */
 export function PlaygroundSlackThreadRepliesMessage() {
   const channelId = "C1GROUPDM";
-  const parentTs = "1795332328.445269";
-  const olderThreadTs = "1795320000.100100";
-  const at = (clock: string, date = "2026-11-21") => `${date} ${clock} PST`;
+  const parentTs = "1700002300.024024";
+  const olderThreadTs = "1700002200.023023";
+  const at = (clock: string, date = "2026-03-07") => `${date} ${clock} PST`;
   const reply = (ts: string, author: string, clock: string, text: string, threadTs = parentTs, date?: string) => ({
     ts,
     author,
@@ -564,34 +564,29 @@ export function PlaygroundSlackThreadRepliesMessage() {
         {
           ts: parentTs,
           author: "Ada Park",
-          time: at("23:25:28"),
-          text: "Why does the grader start its verifier session while the candidate starts? Looks like over-engineering.",
+          time: at("21:10:00"),
+          text: "Why does the map page load the weather before the trails? The trails are what people open it for.",
           replies: 3,
         },
         reply(
-          "1795332338.000100",
+          "1700002400.025025",
           "Ada Park",
-          "23:25:38",
-          "<@U0B10RTIZ|Ben Ortiz> do you have context? It came in <https://github.com/acme/grader/pull/12|the prewarm PR>.",
+          "21:11:00",
+          "<@U0B10RTIZ|Ben Ortiz> do you remember? It came in <https://github.com/acme/trails/pull/12|the weather PR>.",
         ),
-        reply("1795332467.000200", "Ben Ortiz", "23:27:47", "Not sure what it is for."),
-        reply("1795332504.000300", "Ben Ortiz", "23:28:24", "So the grader starts when the rollout starts?"),
+        reply("1700002500.026026", "Ben Ortiz", "21:12:00", "I only reviewed the icons."),
+        reply("1700002600.027027", "Ben Ortiz", "21:13:00", "Is it slower on phones too?"),
         reply(
-          "1795332806.000400",
+          "1700002700.028028",
           "Ben Ortiz",
-          "23:33:26",
-          "Probably because pulling the image is slow:\n```# Started with the candidate, since pulling the image is slow.\nVERIFIER_PREWARM = True```",
+          "21:14:00",
+          "The setting is here:\n```# Load the forecast first, so the banner never jumps.\nWEATHER_FIRST = True```",
         ),
-        reply("1795332811.000500", "Ben Ortiz", "23:33:31", "We could do without it."),
-        reply("1795332918.000600", "Cleo Ito", "23:35:18", "No idea, someone else approved it.", olderThreadTs),
-        reply(
-          "1795333000.000700",
-          "Ada Park",
-          "23:36:40",
-          "I'll ask the author directly, and revert if nothing special.",
-        ),
-        reply("1795333057.000800", "Cleo Ito", "23:37:37", "Fine by me."),
-        reply("1795333322.000900", "Ben Ortiz", "00:02:02", "*Reverted.*", parentTs, "2026-11-22"),
+        reply("1700002800.029029", "Ben Ortiz", "21:15:00", "A fixed banner height would do the same."),
+        reply("1700002900.030030", "Cleo Ito", "21:20:00", "The trail icons look good now.", olderThreadTs),
+        reply("1700003000.031031", "Ada Park", "21:21:00", "I'll try the fixed height and swap the order."),
+        reply("1700003100.032032", "Cleo Ito", "21:22:00", "Sounds right."),
+        reply("1700003200.033033", "Ben Ortiz", "00:04:00", "*Done, trails load first.*", parentTs, "2026-03-08"),
       ],
       omitted: 0,
     },

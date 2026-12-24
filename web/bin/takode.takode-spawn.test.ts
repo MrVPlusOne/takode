@@ -263,7 +263,7 @@ describe("takode spawn", () => {
           JSON.stringify({
             sessionId: "leader-trainer-worktree",
             sessionNum: 2078,
-            name: "QA Data Leader",
+            name: "Photo Import Leader",
             permissionMode: "codex-full-access",
             backendType: "codex",
             cwd: leaderWorktree,
@@ -290,7 +290,7 @@ describe("takode spawn", () => {
           JSON.stringify({
             sessionId: "worker-trainer-worktree",
             sessionNum: 2097,
-            name: "Build V0 QA extraction pipeline",
+            name: "Build the first photo importer",
             state: "running",
             backendType: "codex",
             cwd: "/Users/me/.companion/worktrees/trainer/main-wt-5892-wt-6573",
@@ -335,7 +335,7 @@ describe("takode spawn", () => {
         worktreePath: leaderWorktree,
         sourceSessionId: "leader-trainer-worktree",
         sourceSessionNum: 2078,
-        sourceLabel: "#2078 QA Data Leader",
+        sourceLabel: "#2078 Photo Import Leader",
       },
       permissionMode: "codex-full-access",
     });

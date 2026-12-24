@@ -11,7 +11,7 @@ import type { ThreadRow } from "./SidebarThreadsMode.js";
 const node = (id: string, name: string, sessionNum: number) =>
   ({ leader: { id, name, sessionNum } }) as unknown as RecentSessionNode;
 const NODES = new Map([
-  ["lead", node("lead", "DevBox takode", 2851)],
+  ["lead", node("lead", "Takode Leader", 2851)],
   ["worker", node("worker", "Fix the tabs", 9)],
 ]);
 const titles: AttentionThreadTitles = {

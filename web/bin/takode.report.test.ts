@@ -101,7 +101,7 @@ it("prints the report's Library link and links to its sections", async () => {
         threadKey: "q-42",
         bytes: 20,
         sha256: "a".repeat(64),
-        artifact: { id: "c0dec0de-1111-2222", title: "Game reproduction [S1]", version: 2 },
+        artifact: { id: "c0dec0de-1111-2222", title: "Garden planner [S1]", version: 2 },
       }),
     );
   });
@@ -109,7 +109,7 @@ it("prints the report's Library link and links to its sections", async () => {
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
     const path = join(root, "report.md");
-    await writeFile(path, "# Game reproduction\n\n## What `done` means\n\nBody.\n");
+    await writeFile(path, "# Garden planner\n\n## What `done` means\n\nBody.\n");
     const child = spawn(
       process.execPath,
       [
@@ -132,7 +132,7 @@ it("prints the report's Library link and links to its sections", async () => {
     });
     const [code] = await once(child, "close");
     expect(code).toBe(0);
-    expect(stdout).toContain("Library link: [Game reproduction \\[S1\\]](artifact:c0dec0de)");
+    expect(stdout).toContain("Library link: [Garden planner \\[S1\\]](artifact:c0dec0de)");
     expect(stdout).toContain("[What done means](<artifact:c0dec0de#What done means>)");
   } finally {
     server.close();

@@ -166,7 +166,7 @@ describe("Started from link", () => {
       {
         id: "aaaa0001",
         key: "topic:aaaa0001",
-        name: "Seeded QA plan",
+        name: "Photo import plan",
         leaderId: SESSION_ID,
         createdAt: 1,
         activityAt: 2,
@@ -197,7 +197,7 @@ describe("Started from link", () => {
     installThread(QUEST_ID, [], quest("topic:aaaa0001"));
     const view = render(<MessageFeed sessionId={SESSION_ID} threadKey={QUEST_ID} />);
     expect(screen.getByTestId("started-from-link")).toHaveTextContent(
-      "Started from your message in Seeded QA plan · 11:51 AM",
+      "Started from your message in Photo import plan · 11:51 AM",
     );
     expect(screen.getByTestId("started-from-link").querySelector("svg")).not.toBeNull();
     view.unmount();
@@ -205,7 +205,7 @@ describe("Started from link", () => {
     installThread(QUEST_ID, [], quest("topic:bbbb0002"));
     render(<MessageFeed sessionId={SESSION_ID} threadKey={QUEST_ID} />);
     const link = screen.getByTestId("started-from-link");
-    expect(link).toHaveTextContent("Started from your message in Seeded QA plan");
+    expect(link).toHaveTextContent("Started from your message in Photo import plan");
     expect(link.textContent).not.toContain("topic:");
     fireEvent.click(link);
     expect(window.location.hash).toContain("thread=topic%3Aaaaa0001");

@@ -39,8 +39,8 @@ describe("standalone export page", () => {
   });
 
   it("names files from titles", () => {
-    expect(exportFileName("Why SD@400 scores lower on T7's 384K evals")).toBe(
-      "why-sd-400-scores-lower-on-t7-s-384k-evals",
+    expect(exportFileName("Why build@400 is slower on T7's big albums")).toBe(
+      "why-build-400-is-slower-on-t7-s-big-albums",
     );
     expect(exportFileName("devbox-first-time-setup.md")).toBe("devbox-first-time-setup");
     expect(exportFileName("???")).toBe("export");

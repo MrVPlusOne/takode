@@ -12,7 +12,7 @@ import { TurnLine, TurnLinePlace } from "./TurnLine.js";
 import { ElapsedTimer } from "./MessageFeedStatus.js";
 
 const SID = "session";
-const WORKER_LEADER = { sessionId: "188a55a7-7eb4-4ca0-a351-b8986242948f", sessionLabel: "#1 Leader" };
+const WORKER_LEADER = { sessionId: "5e55a0b1-7c2d-4e8f-9a01-2b3c4d5e6f70", sessionLabel: "#1 Leader" };
 
 /** What the browser's IntersectionObserver would report; jsdom has none. */
 let reportVisible: (heightPx: number) => void = () => {};

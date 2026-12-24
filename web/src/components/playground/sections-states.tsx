@@ -715,15 +715,15 @@ export function PlaygroundStateSections() {
               <textarea
                 readOnly
                 disabled
-                value={"I thought this benchmark was just used for AIM. Do people use it for things other than AIM?"}
+                value={"This guide only covers BLE sensors. Is there a page for older BLE hubs?"}
                 rows={3}
                 className="w-full resize-y rounded-xl border border-cc-border bg-cc-input-bg p-3 text-sm outline-none"
               />
               <div className="my-2">
                 <VoiceEditPreview
-                  instructionText="AIM should be LLM"
-                  originalText="I thought this benchmark was just used for AIM. Do people use it for things other than AIM?"
-                  editedText="I thought this benchmark was just used for LLM. Do people use it for things other than LLM?"
+                  instructionText="BLE should be Zigbee"
+                  originalText="This guide only covers BLE sensors. Is there a page for older BLE hubs?"
+                  editedText="This guide only covers Zigbee sensors. Is there a page for older Zigbee hubs?"
                   onUndo={() => undefined}
                   onAccept={() => undefined}
                   expandable={false}

@@ -359,7 +359,7 @@ describe("MessageFeed fold before the newest final message", () => {
  */
 describe("An AI council in its thread", () => {
   const COUNCIL_ID = "ac-1";
-  const TITLE = "If the stone wants to go to the moon";
+  const TITLE = "How to plan a rainy picnic";
   const members = [
     { key: "claude", name: "Claude", backend: "claude" as const },
     { key: "codex", name: "Codex", backend: "codex" as const },

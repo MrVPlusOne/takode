@@ -78,7 +78,7 @@ describe("measureLanguages", () => {
 describe("checkReplyLanguage", () => {
   it("keeps a reminder when a leader's turn is in English with a user who writes Chinese", () => {
     // The case that started this: after compaction a leader answered a herd event in English.
-    const session = sessionWith([human("刚才的 audit 有修复前面几章的问题吗？"), herdEvent()], [assistant(ENGLISH)]);
+    const session = sessionWith([human("昨天的 cleanup 有没有整理好旧照片？"), herdEvent()], [assistant(ENGLISH)]);
 
     checkReplyLanguage(session, { checkTurn: true });
 
@@ -93,7 +93,7 @@ describe("checkReplyLanguage", () => {
   });
 
   it("leaves a turn in the user's language alone and clears a reminder it made stale", () => {
-    const session = sessionWith([human("刚才的 audit 有修复前面几章的问题吗？"), herdEvent()], [assistant(CHINESE)]);
+    const session = sessionWith([human("昨天的 cleanup 有没有整理好旧照片？"), herdEvent()], [assistant(CHINESE)]);
     session.pendingReplyLanguageReminder = { content: "old", threadKey: "q-7", questId: "q-7" };
 
     checkReplyLanguage(session, { checkTurn: true });
@@ -102,17 +102,17 @@ describe("checkReplyLanguage", () => {
   });
 
   it("does nothing for turns not written for the user", () => {
-    const session = sessionWith([human("刚才的 audit 有修复前面几章的问题吗？"), herdEvent()], [assistant(ENGLISH)]);
+    const session = sessionWith([human("昨天的 cleanup 有没有整理好旧照片？"), herdEvent()], [assistant(ENGLISH)]);
     checkReplyLanguage(session, { checkTurn: false });
     expect(session.pendingReplyLanguageReminder).toBeUndefined();
   });
 
   it("reads Chinese with many English words as Chinese, and a short English aside doesn't switch it", () => {
-    // Real messages from a Chinese-speaking user: code-mixed, then a short English correction.
+    // A code-mixed Chinese message, then a short English correction.
     const session = sessionWith(
       [
-        human("你叫 takode leader 去加上 6.3 的 proper support。可能需要升级 copilot/codex 的 cli"),
-        human("deep brainstorm, I meant"),
+        human("让 garden leader 把 watering schedule 的 bug 修掉。也许要更新 sensor/firmware 的 driver"),
+        human("quick sketch, I meant"),
       ],
       [assistant(ENGLISH)],
     );
@@ -121,11 +121,11 @@ describe("checkReplyLanguage", () => {
   });
 
   it("judges a needs-input reply by the answer, and a picked English option doesn't switch the language", () => {
-    const answer = human("Narrate the rest of the season with your key?\n\nAnswer: First half only", {
-      replyContext: { messageId: "needs-input-context-n-41", notificationId: "n-41", previewText: "Narrate?" },
+    const answer = human("Plant the other beds this week?\n\nAnswer: One bed only", {
+      replyContext: { messageId: "needs-input-context-n-41", notificationId: "n-41", previewText: "Plant?" },
     });
     const session = sessionWith(
-      [human("先做前半段，先不用全部做完。这样我可以先试试效果"), answer],
+      [human("先种一排番茄，看看长得好不好，再决定要不要种满"), answer],
       [assistant(ENGLISH)],
     );
     checkReplyLanguage(session, { checkTurn: true });
@@ -151,7 +151,7 @@ describe("checkReplyLanguage", () => {
   it("ignores quoted text in the user's message and drafts, code and links in the reply", () => {
     // The user quotes an English passage and comments in Chinese; the leader answers in Chinese
     // around an English draft the user asked for.
-    const user = human("> The course takes about ten hours.\n这句话改得更俏皮一点，给我几个英文版本");
+    const user = human("> The hike takes about three hours.\n把这句写得活泼些，要三个英文版");
     const reply = `给你三个版本，都比原来的更轻松：\n\n\`\`\`draft\ntitle: Tweet\n---\n${ENGLISH}\n\`\`\`\n\n链接在 [这里](https://example.com/a-long-english-path)。`;
     const session = sessionWith([user], [assistant(reply)]);
     checkReplyLanguage(session, { checkTurn: true });
@@ -194,7 +194,7 @@ describe("checkReplyLanguage", () => {
     // A herd event opened the turn; the user's Chinese message joined it and is what it answers.
     const session = sessionWith(
       [human("Please send me the numbers for the last three runs when they are ready."), herdEvent()],
-      [human("这几个数字用中文给我解释一下"), assistant(CHINESE)],
+      [human("用中文讲讲这张表"), assistant(CHINESE)],
     );
     session.userMessageIdsThisTurn = [1, 2];
     checkReplyLanguage(session, { checkTurn: true });
@@ -205,7 +205,7 @@ describe("checkReplyLanguage", () => {
     // After a reminder the session kept writing English (for example because the user asked for
     // English): no second reminder until the user's next message.
     const before = [
-      human("刚才的 audit 有修复前面几章的问题吗？"),
+      human("昨天的 cleanup 有没有整理好旧照片？"),
       herdEvent(),
       reminderEntry(),
       assistant(ENGLISH),
@@ -222,7 +222,7 @@ describe("checkReplyLanguage", () => {
 
   it("reminds again when the session drifts a second time after going back to the user's language", () => {
     const before = [
-      human("刚才的 audit 有修复前面几章的问题吗？"),
+      human("昨天的 cleanup 有没有整理好旧照片？"),
       herdEvent(),
       reminderEntry(),
       assistant(CHINESE),
@@ -239,7 +239,7 @@ describe("checkReplyLanguage across a leader's threads", () => {
     // The user writes English in q-8 and Chinese in q-7: English is right in q-8 and a drift in q-7.
     const before = [
       human("这个结果什么时候能出来？", { threadKey: "q-7", questId: "q-7" }),
-      human("Can you give me an update on the training data? I think last week's fixes should go in.", {
+      human("How are the seedlings doing? The new soil should be mixed in by now.", {
         threadKey: "q-8",
         questId: "q-8",
       }),
@@ -268,7 +268,7 @@ describe("checkReplyLanguage across a leader's threads", () => {
     // its quest threads. Chinese in Main is right, and English there is a drift like anywhere else.
     const DAY = 24 * 60 * 60_000;
     const before = [
-      human("Yes, file it. I think the rules you just proposed make sense to me.", { timestamp: DAY }),
+      human("Yes, plant them. The spacing in your sketch looks right.", { timestamp: DAY }),
       human("这个结果什么时候能出来？", { threadKey: "q-7", questId: "q-7", timestamp: 20 * DAY }),
       herdEvent(),
     ];
@@ -290,7 +290,7 @@ describe("checkReplyLanguage across a leader's threads", () => {
   it("never asks for English from a session writing another language the user has also just written", () => {
     // The user mixes: a long English message, then a Chinese one, whose words are fewer.
     const inThread = sessionWith(
-      [human(`${ENGLISH} ${ENGLISH}`), human("ok 我重启了，你看看你现在是什么模型呢")],
+      [human(`${ENGLISH} ${ENGLISH}`), human("ok 水浇完了，帮我查一下明天会不会下雨")],
       [assistant(CHINESE)],
     );
     checkReplyLanguage(inThread, { checkTurn: true });
@@ -310,7 +310,7 @@ describe("checkReplyLanguage across a leader's threads", () => {
   });
 
   it("holds back a repeat reminder only in the thread that already got one", () => {
-    const before = [human("刚才的 audit 有修复前面几章的问题吗？"), herdEvent(), reminderEntry("q-7"), herdEvent()];
+    const before = [human("昨天的 cleanup 有没有整理好旧照片？"), herdEvent(), reminderEntry("q-7"), herdEvent()];
     const sameThread = sessionWith(before, [assistant(ENGLISH, "q-7")]);
     checkReplyLanguage(sameThread, { checkTurn: true });
     expect(sameThread.pendingReplyLanguageReminder).toBeUndefined();

@@ -159,7 +159,7 @@ describe("artifacts in the feed", () => {
   });
 
   it("shows a post's message and replies as one card, with marks, attachments and removed parts", async () => {
-    // The T7 status update before Wednesday: three blocks, the second with a figure, after a
+    // Three blocks, the second with a figure, after a
     // revision that edited reply 1 and dropped a reply. One card, a Copy per part plus
     // Copy all, the figure under its part, and the dropped reply as a line that opens.
     const fetchMock = vi.fn(
@@ -170,16 +170,16 @@ describe("artifacts in the feed", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
     const text = [
-      "```draft\ntitle: T7 status update before Wednesday\n---\n:update: T7 status\n```",
-      "```draft\n384K vs 256K: level\nattach: /tmp/t7_vs_twin.png\n```",
-      "```draft\nFYI eval jobs recovered\n```",
+      "```draft\ntitle: T7 status update\n---\n:update: T7 status\n```",
+      "```draft\nLarge vs small photos: level\nattach: /tmp/photo_sizes.png\n```",
+      "```draft\nFYI imports resumed\n```",
     ].join("\n\n");
     render(
       <ArtifactMarkersContext.Provider
         value={[
           {
             ...POST,
-            title: "T7 status update before Wednesday",
+            title: "T7 status update",
             version: 2,
             versionCount: 2,
             changes: { parts: ["same", "edited", "same"], removed: [3] },

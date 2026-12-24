@@ -74,7 +74,7 @@ async function setup(options: { other?: boolean } = {}) {
     notifications: [
       { id: "n-1", category: "review", summary: "Report", timestamp: 2, messageId: "m-report", questId: "q-12" },
     ],
-    board: new Map([["q-12", { questId: "q-12", title: "Game dev roadmap" }]]),
+    board: new Map([["q-12", { questId: "q-12", title: "Garden app roadmap" }]]),
   };
   const other = {
     id: "other",
@@ -146,7 +146,7 @@ describe("Your turn routes", () => {
         leaderNum: 7,
         leaderName: "Daily Leader",
         thread: "q-12",
-        title: "Game dev roadmap",
+        title: "Garden app roadmap",
         note: "Choose a first game milestone",
         messageIndex: 1,
       }),
@@ -237,7 +237,7 @@ describe("Your turn routes", () => {
       clearedBy: { sessionId: "briefer", why: "the roadmap is done, no need to read it" },
     });
     expect(service.rideAlongNotes().take("leader")).toBe(
-      '#12 Briefing cleared the Your turn mark on q-12 "Game dev roadmap" ("Choose a first game milestone"): "the roadmap is done, no need to read it". Nothing to do unless the user still needs to come back to it.',
+      '#12 Briefing cleared the Your turn mark on q-12 "Garden app roadmap" ("Choose a first game milestone"): "the roadmap is done, no need to read it". Nothing to do unless the user still needs to come back to it.',
     );
 
     // The assistant can't bring the same result back, and learns why.
@@ -317,7 +317,7 @@ describe("Your turn routes", () => {
         leaderNum: 7,
         leaderName: "Daily Leader",
         thread: "q-12",
-        title: "Game dev roadmap",
+        title: "Garden app roadmap",
         note: "Choose a first game milestone",
         clearedAt: expect.any(Number),
         clearedBy: "#13 Assistant",

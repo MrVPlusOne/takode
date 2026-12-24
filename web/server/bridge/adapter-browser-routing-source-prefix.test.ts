@@ -83,17 +83,17 @@ describe("user message source tag", () => {
         handle === "99feed00"
           ? {
               id: "99feed00-5555",
-              name: "The Rocq proof eval, explained",
+              name: "The photo search test, explained",
               thread: {
                 startedFrom: "q-12",
-                artifact: { id: "c0a3178d-6b34", title: "The Rocq proof eval, explained" },
+                artifact: { id: "a27f0001-7c2d", title: "The photo search test, explained" },
               },
             }
           : null,
       handlesOf: () => [],
     });
     expect(buildAdapterUserMessageSourcePrefix(leader(), 0, info, undefined, "why?", "topic:99feed00", "u4")).toMatch(
-      /\[user thread: "The Rocq proof eval, explained"; about \[The Rocq proof eval, explained\]\(artifact:c0a3178d\); started from q-12\] $/,
+      /\[user thread: "The photo search test, explained"; about \[The photo search test, explained\]\(artifact:a27f0001\); started from q-12\] $/,
     );
   });
 

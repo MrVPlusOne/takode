@@ -50,7 +50,7 @@ function todoState(revision = 5): TodoState {
       },
       {
         id: "td-2",
-        markdown: "Review Mira's PR 98888\nMixture-weight change; may only need the stamp.",
+        markdown: "Review Mira's PR 412\nChanges the photo order; may only need a quick look.",
         rank: 1024,
         categoryId: "cat-work",
         status: "todo",
@@ -297,14 +297,14 @@ describe("to-do links", () => {
     // approval created, marker included; one that never created a to-do is marked as not found.
     renderLink(
       { loadState: async () => todoState() },
-      "The [PR 98888 review](todo:tp-36) may only need the stamp; [the expense report](todo:tp-35) was rejected.",
+      "The [PR 412 review](todo:tp-36) may only need a quick look; [the expense report](todo:tp-35) was rejected.",
     );
-    await waitFor(() => expect(markerOf("PR 98888 review").dataset.status).toBe("todo"));
+    await waitFor(() => expect(markerOf("PR 412 review").dataset.status).toBe("todo"));
     expect(markerOf("the expense report").dataset.status).toBe("missing");
 
-    fingerTap(screen.getByRole("link", { name: "PR 98888 review" }));
+    fingerTap(screen.getByRole("link", { name: "PR 412 review" }));
     const dialog = await screen.findByRole("dialog", { name: "To-do" });
-    await screen.findByText("Review Mira's PR 98888");
+    await screen.findByText("Review Mira's PR 412");
     expect(within(dialog).getByLabelText<HTMLSelectElement>("Category").value).toBe("cat-work");
     expect(screen.getByTestId("todo-provenance").textContent).toContain("you approved its proposal");
     fireEvent.keyDown(document, { key: "Escape" });

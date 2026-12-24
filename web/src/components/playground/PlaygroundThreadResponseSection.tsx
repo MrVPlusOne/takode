@@ -229,23 +229,23 @@ const LONG_QUOTED_MESSAGES = [
     historyMessageId: "playground-long-quote-first",
     userMessageId: "u11",
     content:
-      "No, I think the proposal feels a little bit complex and too specific to the timers. It would be nice to give a worker some general control mechanism where it can use that mechanism to notify the leader when the work is done.\n\nSomething like a special marker syntax is needed whenever a worker gets halted, and it must provide this status before it can go idle. Otherwise, we send a reminder message.\n\nA corner case to cover is that sometimes a session started as a normal session, and then it got turned into a worker session.",
+      "Could the shopping list group things by shop? Right now milk, paint and screws are in one long column, and I walk past the shelf twice before I notice what I still need there.\n\nIt would help to pick the shops once and have new items sorted into them. An item that fits no shop can wait at the bottom until I move it.\n\nOne more thing: when two people edit the list at once, both of their changes should stay.",
   },
   {
     historyMessageId: "playground-long-quote-second",
     userMessageId: "u12",
     content:
-      "I'm not entirely sure whether this design is good, because sometimes a worker has meaningful updates even when it is not done, and the leader should still hear about those.",
+      "Would a long list still fit on a phone? With five shops open there may be more headings than items, so perhaps the finished ones should fold away.",
   },
   {
     historyMessageId: "playground-long-quote-third",
     userMessageId: "u13",
-    content: "Which way? Answer: Opt-in quiet marker",
+    content: "Which way? Answer: Fold finished shops",
   },
 ] as const;
 const LONG_QUOTE_RESPONSE = assistantEntry(
   "playground-long-quote-answer",
-  "The opt-in quiet marker you chose is built and passed the full test check.",
+  "Finished shops now fold, as you chose, and the full test check passed.",
   "answer",
 );
 const LONG_QUOTE_TURN: Turn = {

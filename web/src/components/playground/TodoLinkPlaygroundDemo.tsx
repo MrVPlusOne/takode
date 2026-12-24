@@ -88,7 +88,7 @@ function demoState(): TodoState {
       },
       {
         id: "td-32",
-        markdown: "Check whether Mira's QA-grading PR still needs a review\nHe asked the group for a stamp.",
+        markdown: "Check whether Mira's photo import PR still needs a review\nThey asked for one last look.",
         rank: 3072,
         categoryId: "cat-work",
         status: "done",
@@ -101,7 +101,7 @@ function demoState(): TodoState {
       },
       {
         id: "td-33",
-        markdown: "Review Mira's QA mixture-weight PR 98888",
+        markdown: "Review Mira's photo order PR 412",
         rank: 4096,
         categoryId: "cat-work",
         status: "todo",
@@ -229,7 +229,7 @@ export function PlaygroundTodoLinkDemo() {
 
   return (
     <TodoLinkSourceContext.Provider value={source}>
-      <MarkdownContent text="To-dos: [Ship the export feature](todo:td-31) (doing, linked quest), [Reply to Alice about the offsite](todo:td-30) (overdue), [Check Mira's QA-grading PR](todo:td-32) (added by an agent, marked done under a standing approval) [Book the team dinner](todo:td-34) (archived) and [Send Mira the v3 eval numbers](todo:td-35) (reworded and re-dated by an agent as stale fixes, each with Undo). Older proposal links: [PR 98888 review](todo:tp-36) (opens the to-do it created) and [file the September expense report](todo:tp-35) (never added)." />
+      <MarkdownContent text="To-dos: [Ship the export feature](todo:td-31) (doing, linked quest), [Reply to Alice about the offsite](todo:td-30) (overdue), [Check Mira's photo import PR](todo:td-32) (added by an agent, marked done under a standing approval) [Book the team dinner](todo:td-34) (archived) and [Send Mira the v3 eval numbers](todo:td-35) (reworded and re-dated by an agent as stale fixes, each with Undo). Older proposal links: [PR 412 review](todo:tp-36) (opens the to-do it created) and [file the September expense report](todo:tp-35) (never added)." />
       <button
         type="button"
         onClick={() => setPageSheetOpen(true)}

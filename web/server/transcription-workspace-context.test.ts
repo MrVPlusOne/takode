@@ -37,20 +37,20 @@ describe("extractKeyTerms", () => {
     const terms = extractKeyTerms(
       [
         { text: "Ask Tianle about the synth-QA mix for the 13B run on Cobalt.", weight: 2 },
-        { text: "The 13B run uses synth-QA and app_telemetry; PRF is done.", weight: 1 },
-        { text: "Tianle said PRF finished on Cobalt.", weight: 1 },
+        { text: "The 13B run uses synth-QA and app_telemetry; ETL is done.", weight: 1 },
+        { text: "Tianle said ETL finished on Cobalt.", weight: 1 },
       ],
       100,
     );
-    expect(terms).toEqual(expect.arrayContaining(["Tianle", "synth-QA", "13B", "Cobalt", "PRF"]));
+    expect(terms).toEqual(expect.arrayContaining(["Tianle", "synth-QA", "13B", "Cobalt", "ETL"]));
     expect(terms.slice(0, 3)).toEqual(expect.arrayContaining(["13B", "synth-QA"]));
     expect(terms).not.toContain("Ask");
     expect(terms).not.toContain("run");
   });
 
   it("requires a weight of 2, so a word seen once in an agent answer is not a term", () => {
-    expect(extractKeyTerms([{ text: "Then Ziyan replied.", weight: 1 }], 100)).toEqual([]);
-    expect(extractKeyTerms([{ text: "Then Ziyan replied.", weight: 2 }], 100)).toEqual(["Ziyan"]);
+    expect(extractKeyTerms([{ text: "Then Haoran replied.", weight: 1 }], 100)).toEqual([]);
+    expect(extractKeyTerms([{ text: "Then Haoran replied.", weight: 2 }], 100)).toEqual(["Haoran"]);
   });
 
   it("skips capitalized words that are usually written in lowercase", () => {

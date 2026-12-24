@@ -414,7 +414,7 @@ describe("takode notify self-resolution workflow", () => {
         "--suggest",
         "Not yet",
         "--question",
-        "Build the play judge?",
+        "Build the rain check?",
         "--suggest",
         "Build it",
         "--suggest",
@@ -437,7 +437,7 @@ describe("takode notify self-resolution workflow", () => {
       summary: "Two decisions",
       questions: [
         { prompt: "Run the smoke on the shared pool?", suggestedAnswers: ["Yes", "Not yet"] },
-        { prompt: "Build the play judge?", suggestedAnswers: ["Build it", "Not yet"], defaultAnswer: "Build it" },
+        { prompt: "Build the rain check?", suggestedAnswers: ["Build it", "Not yet"], defaultAnswer: "Build it" },
       ],
       proceedAfterMs: 45 * 60_000,
       replaces: "3",

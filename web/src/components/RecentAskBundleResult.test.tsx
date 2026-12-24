@@ -126,7 +126,7 @@ describe("RecentAskBundleResult thread names", () => {
       {
         id: "70747109",
         key: "topic:70747109",
-        name: "Seeded QA plan",
+        name: "Photo import plan",
         leaderId: "leader",
         createdAt: 1,
         activityAt: 1,
@@ -165,7 +165,7 @@ describe("RecentAskBundleResult thread names", () => {
         onNavigateQuest={vi.fn()}
       />,
     );
-    expect(screen.getByText("Seeded QA plan")).toBeInTheDocument();
+    expect(screen.getByText("Photo import plan")).toBeInTheDocument();
     expect(screen.queryByText(/topic:/)).toBeNull();
   });
 });

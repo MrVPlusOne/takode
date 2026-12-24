@@ -127,7 +127,7 @@ describe("searchUserMessages", () => {
     setTopicViewSource({
       topicOf: (handle) =>
         handle === "aaaa0001"
-          ? { id: "aaaa0001", name: "Seeded QA plan", thread: {} }
+          ? { id: "aaaa0001", name: "Photo import plan", thread: {} }
           : handle === "bbbb0002"
             ? { id: "bbbb0002", name: "Follow-up", thread: { joinedInto: "topic:aaaa0001" } }
             : null,
@@ -145,7 +145,7 @@ describe("searchUserMessages", () => {
       const results = searchUserMessages({ sources: [leader], query: "plan" }).results;
       expect(results.map((r) => [r.messageId, r.routeThreadKey, r.sourceLabel])).toEqual([
         ["unknown", "topic:99999999", "Thread"],
-        ["joined", "topic:aaaa0001", 'Thread "Seeded QA plan"'],
+        ["joined", "topic:aaaa0001", 'Thread "Photo import plan"'],
       ]);
       expect(results[1]!.sourceThreadKey).toBe("topic:bbbb0002");
     } finally {

@@ -40,7 +40,7 @@ describe("reply language reminder through the bridge", () => {
     await subscribeCurrentBrowser(bridge, browser);
     bridge.handleBrowserMessage(
       browser,
-      JSON.stringify({ type: "user_message", content: "刚才的 audit 有把前面几章类似的问题也修好吗？一共修了哪些？" }),
+      JSON.stringify({ type: "user_message", content: "昨天的 cleanup 有没有把旧照片也整理好？总共改了多少张？" }),
     );
   });
 
@@ -112,7 +112,7 @@ describe("reply language reminder through the bridge", () => {
   it("sends nothing when the leader answers in the user's language", () => {
     turn(
       "a-1",
-      "[thread:main:A:u1] 修好了。审读在另外四集里也找到了同样的问题：第 3 集两处，第 7 集和第 9 集各一处，现在都补上了缺的那一步。\n\n{[(Thread Ready: main | 已答复)]}",
+      "[thread:main:A:u1] 整理好了。旧相册里也有重复的照片：春天那本两张，夏天和秋天各一张，现在都合并了。\n\n{[(Thread Ready: main | 已答复)]}",
       [0],
     );
 
@@ -134,7 +134,7 @@ describe("reply language reminder through the bridge", () => {
       browser,
       JSON.stringify({
         type: "user_message",
-        content: "就用第二个方案吧，明天发布之前合进去。",
+        content: "选蓝色那个，周五之前换上。",
         threadKey: "q-7",
         questId: "q-7",
       }),

@@ -20,8 +20,8 @@ describe("to-do link syntax", () => {
   });
 
   it("formats a link whose label survives Markdown and round-trips through the parser", () => {
-    const link = formatTodoMarkdownLink("td-36", "Review [PR]\n98888");
-    expect(link).toBe("[Review \\[PR\\] 98888](todo:td-36)");
+    const link = formatTodoMarkdownLink("td-36", "Review [PR]\n412");
+    expect(link).toBe("[Review \\[PR\\] 412](todo:td-36)");
     expect(parseTodoLinkHref(link.slice(link.indexOf("](") + 2, -1))).toEqual({ kind: "item", id: "td-36" });
     expect(formatTodoMarkdownLink("td-12", " ")).toBe("[to-do](todo:td-12)");
   });

@@ -62,22 +62,22 @@ async function newLibrary(sessions: LibrarySessionLike[]) {
 }
 
 const EVAL_TABLE = [
-  "| Benchmark | Start | T7 latest |",
+  "| Test | Start | T7 latest |",
   "| --- | --- | --- |",
-  "| SWE-bench Verified | 0.512 | 0.574 |",
-  "| SB Pro hard | 0.451 | 0.618 |",
-  "| DeepSWE | 0.159 | 0.230 |",
+  "| Import speed | 0.25 | 0.50 |",
+  "| Tag search | 0.60 | 0.75 |",
+  "| Face match | 0.40 | 0.50 |",
 ].join("\n");
 
 describe("tables", () => {
   it("captures tables of three or more rows, titled by the line that introduces them", () => {
     const captures = extractFromTextBlocks([
       [
-        "**4 PM T7 update: training is now clearly helping.** Details below.",
+        "**4 PM T7 update: imports are now clearly faster.** Details below.",
         "",
         EVAL_TABLE,
         "",
-        "Per training domain, pass@1:",
+        "Per album, first try:",
         EVAL_TABLE,
         "",
         "Some prose with no title line.",
@@ -93,9 +93,9 @@ describe("tables", () => {
     ]);
     const tables = captures.filter((capture) => capture.kind === "table");
     expect(tables.map((table) => table.kind === "table" && table.title)).toEqual([
-      "4 PM T7 update: training is now clearly helping",
-      "Per training domain, pass@1",
-      "Benchmark · Start · T7 latest",
+      "4 PM T7 update: imports are now clearly faster",
+      "Per album, first try",
+      "Test · Start · T7 latest",
     ]);
     expect(tables[0].kind === "table" && tables[0].markdown).toBe(EVAL_TABLE);
   });

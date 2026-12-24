@@ -8,9 +8,9 @@ describe("matchMessageText", () => {
   it("grades a match by whole words and whether they sit together in query order", () => {
     // Message search orders by this grade before recency, so a phrase beats the same words
     // scattered through a message, and both beat a word that is still being typed.
-    expect(strength("audit the network traffic from the past days", "network traffic")).toBe(0);
-    expect(strength("save traffic. When I'm commuting, the network can be bad", "network traffic")).toBe(1);
-    expect(strength("audit the network traffic", "network traf")).toBe(2);
+    expect(strength("chart the network traffic for each room", "network traffic")).toBe(0);
+    expect(strength("cut traffic. In the mountain cabin, the network is weak", "network traffic")).toBe(1);
+    expect(strength("chart the network traffic", "network traf")).toBe(2);
     expect(strength("save traffic, the network is slow", "network traf")).toBe(3);
     expect(strength("network only", "network traffic")).toBeNull();
   });

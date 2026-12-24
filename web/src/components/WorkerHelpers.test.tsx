@@ -68,7 +68,7 @@ describe("quest Work card helpers", () => {
       activeBoard: [
         {
           questId: "q-9001",
-          title: "Course simulation upgrades",
+          title: "Lesson animation upgrades",
           status: "WORKING",
           worker: "worker",
           workerNum: 10,
