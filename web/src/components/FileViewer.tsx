@@ -11,12 +11,14 @@ import {
   readFileLinkFolder,
   readFileLinkText,
   resolveFileLinkAction,
+  resolvedFileTarget,
   savesThroughShareSheet,
   type FileLinkActionTarget,
   type FileLinkFolderEntry,
   type FileLinkResolveResponse,
+  type SaveOptions,
 } from "../api/file-link-actions.js";
-import { MAX_FILE_LINK_DOWNLOAD_BYTES } from "../../shared/file-link-download.js";
+import { fileLinkVersion, MAX_PAGE_SAVE_BYTES } from "../../shared/file-link-download.js";
 import { fileLinkMediaType } from "../../shared/file-link-media.js";
 import { useFileMachine } from "../remote-hosts.js";
 import { MarkdownContent } from "./MarkdownContent.js";
@@ -29,13 +31,16 @@ import { isTouchDevice } from "../utils/mobile.js";
 import { writeClipboardText } from "../utils/copy-utils.js";
 import { exportContent, type ExportFormat } from "../utils/artifact-export.js";
 import { DownloadButton, useCardExport } from "./CardMoreMenu.js";
-import { useSaveToDevice } from "./SaveFileButton.js";
+import { isSaving, saveLabel, useSaveToDevice } from "./SaveFileButton.js";
+import { MediaPlayer } from "./MediaPlayer.js";
 import { RetryingImage } from "./RetryingImage.js";
 
 /** A file or folder to show, with the lines a link points at. */
 export interface FileViewerTarget extends FileLinkActionTarget {
   line?: number;
   endLine?: number;
+  /** Start saving the file at once, for a save from a link's menu that takes a while: here its progress shows. */
+  save?: boolean;
 }
 
 /**
@@ -88,7 +93,7 @@ type ViewerContent =
   | { status: "text"; absolutePath: string; content: string }
   | { status: "folder"; absolutePath: string; entries: FileLinkFolderEntry[]; truncated: boolean }
   | { status: "image"; absolutePath: string }
-  | { status: "media"; absolutePath: string; kind: "video" | "audio" }
+  | { status: "media"; absolutePath: string; kind: "video" | "audio"; version: string }
   | { status: "unsupported"; absolutePath: string; reason: string }
   | { status: "error"; message: string };
 
@@ -107,7 +112,7 @@ async function loadContent(
   }
   if (info.isImage) return { status: "image", absolutePath };
   const media = fileLinkMediaType(absolutePath);
-  if (media) return { status: "media", absolutePath, kind: media.kind };
+  if (media) return { status: "media", absolutePath, kind: media.kind, version: fileLinkVersion(info) };
   try {
     const file = await readFileLinkText(target, signal);
     return isMarkdownFilePath(file.absolutePath)
@@ -222,6 +227,7 @@ function FileViewer({ target, isTop, onClose }: { target: FileViewerTarget; isTo
           info={info}
           sessionId={target.sessionId}
           line={target.line}
+          save={target.save}
           markdownRef={markdownRef}
           onClose={onClose}
         />
@@ -270,7 +276,12 @@ function FileViewer({ target, isTop, onClose }: { target: FileViewerTarget; isTo
           {content.status === "media" && (
             <MediaPlayer
               kind={content.kind}
-              src={buildFileLinkMediaUrl({ ...target, path: content.absolutePath, isRelative: false })}
+              src={buildFileLinkMediaUrl({
+                sessionId: target.sessionId,
+                path: content.absolutePath,
+                isRelative: false,
+                version: content.version,
+              })}
               name={name}
             />
           )}
@@ -297,6 +308,7 @@ function ViewerHeader({
   info,
   sessionId,
   line,
+  save,
   markdownRef,
   onClose,
 }: {
@@ -306,6 +318,7 @@ function ViewerHeader({
   info: FileLinkResolveResponse | undefined;
   sessionId?: string;
   line?: number;
+  save?: boolean;
   markdownRef: RefObject<HTMLDivElement | null>;
   onClose: () => void;
 }) {
@@ -353,6 +366,7 @@ function ViewerHeader({
             info={info}
             sessionId={sessionId}
             name={name}
+            save={save}
             markdown={content.status === "markdown" ? content.content : null}
             markdownRef={markdownRef}
           />
@@ -402,19 +416,21 @@ function FileDownloadButton({
   info,
   sessionId,
   name,
+  save,
   markdown,
   markdownRef,
 }: {
   info: FileLinkResolveResponse;
   sessionId?: string;
   name: string;
+  save?: boolean;
   /** The file's text when it is Markdown, else null. */
   markdown: string | null;
   markdownRef: RefObject<HTMLDivElement | null>;
 }) {
   const download = useCallback(
-    () => downloadFileLink({ path: info.absolutePath, isRelative: false, sessionId }),
-    [info.absolutePath, sessionId],
+    (options?: SaveOptions) => downloadFileLink(resolvedFileTarget(info, sessionId), options),
+    [info, sessionId],
   );
   const { saveItems, task } = useCardExport(
     useCallback(
@@ -425,19 +441,41 @@ function FileDownloadButton({
       [download, markdown, markdownRef, name],
     ),
   );
-  const tooLarge = (info.size ?? 0) > MAX_FILE_LINK_DOWNLOAD_BYTES;
-  if (markdown === null && savesThroughShareSheet()) {
-    return <ShareSaveButton save={download} isVideo={fileLinkMediaType(name)?.kind === "video"} tooLarge={tooLarge} />;
+  if (markdown !== null) {
+    return <DownloadButton items={saveItems(["markdown", "pdf", "png", "html"], { flat: true })} task={task} />;
   }
+  if (!savesThroughShareSheet()) return <FileDownload save={download} startNow={save} />;
+  const type = fileLinkMediaType(name)?.mimeType;
+  return (
+    <ShareSaveButton
+      save={download}
+      toPhotos={type === "video/mp4" || type === "video/quicktime"}
+      tooLarge={(info.size ?? 0) > MAX_PAGE_SAVE_BYTES}
+      startNow={save}
+    />
+  );
+}
+
+/** Download on a desktop: the browser's own, or another machine's file fetched here with its progress beside the button. */
+function FileDownload({
+  save,
+  startNow = false,
+}: {
+  save: (options: SaveOptions) => Promise<void>;
+  startNow?: boolean;
+}) {
+  const { state, run, dismiss } = useSaveToDevice(save);
+  useEffect(() => {
+    if (startNow) run();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <DownloadButton
-      items={
-        markdown === null
-          ? [{ label: "Download", onClick: download }]
-          : saveItems(["markdown", "pdf", "png", "html"], { flat: true })
-      }
-      task={task}
-      disabledReason={tooLarge ? "Too large to download (over 100 MB)" : undefined}
+      items={[{ label: "Download", onClick: run }]}
+      task={{
+        running: isSaving(state) ? saveLabel(state, "") : null,
+        error: typeof state === "object" && "error" in state ? state.error : null,
+        dismiss,
+      }}
     />
   );
 }
@@ -448,58 +486,31 @@ function FileDownloadButton({
  */
 function ShareSaveButton({
   save,
-  isVideo,
+  toPhotos,
   tooLarge,
+  startNow = false,
 }: {
-  save: () => Promise<void>;
-  isVideo: boolean;
+  save: (options: SaveOptions) => Promise<void>;
+  /** A video the phone's Photos app takes. */
+  toPhotos: boolean;
   tooLarge: boolean;
+  startNow?: boolean;
 }) {
   const { state, run } = useSaveToDevice(save);
-  const label = tooLarge
-    ? "Too large to save"
-    : state === "saving"
-      ? "Preparing…"
-      : state === "tap-again"
-        ? "Tap to save"
-        : typeof state === "object"
-          ? "Save failed: retry"
-          : isVideo
-            ? "Save to Photos"
-            : "Save";
+  useEffect(() => {
+    if (startNow && !tooLarge) run();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const label = tooLarge ? "Too large (over 500 MB)" : saveLabel(state, toPhotos ? "Save to Photos" : "Save");
   return (
-    <span title={typeof state === "object" ? state.error : undefined}>
+    <span title={typeof state === "object" && "error" in state ? state.error : undefined}>
       <HeaderButton
         label={label}
-        disabled={tooLarge || state === "saving"}
+        disabled={tooLarge || isSaving(state)}
         onClick={() => {
           if (!tooLarge) run();
         }}
       />
     </span>
-  );
-}
-
-/**
- * A video or audio file, played in place: a phone keeps it inline rather than going full screen.
- * A file the browser can't play (its codec, or too large to fetch from a remote host) says so.
- */
-function MediaPlayer({ kind, src, name }: { kind: "video" | "audio"; src: string; name: string }) {
-  const [failed, setFailed] = useState(false);
-  if (failed) {
-    return (
-      <p className="text-sm text-cc-muted">This browser can't play this file here. Save or download it instead.</p>
-    );
-  }
-  const props = { controls: true, src, "aria-label": name, onError: () => setFailed(true) };
-  return (
-    <div className="flex h-full items-center justify-center">
-      {kind === "audio" ? (
-        <audio {...props} className="w-full max-w-xl" />
-      ) : (
-        <video {...props} playsInline preload="metadata" className="max-h-full max-w-full" />
-      )}
-    </div>
   );
 }
 

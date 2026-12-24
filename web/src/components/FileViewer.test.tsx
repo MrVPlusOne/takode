@@ -26,6 +26,7 @@ vi.mock("../api/file-link-actions.js", async () => {
       isDirectory: false,
       isImage: false,
       size: SIZES[path] ?? FILES[path]?.length,
+      modifiedAt: 7,
       canRevealInFinder: false,
       platform: "linux",
     }),
@@ -41,6 +42,7 @@ vi.mock("../remote-hosts.js", async () => {
 });
 
 import { FileViewerHost, closeFileViewers, openFileViewer } from "./FileViewer.js";
+import { setUiLogSink } from "../utils/ui-log-sink.js";
 import { closeSecondaryViewers, setSecondaryViewTarget } from "../utils/secondary-view.js";
 
 const FILES: Record<string, string> = {
@@ -174,30 +176,37 @@ describe("FileViewer", () => {
   });
 
   // Download saves the viewed file to the browser's device, read through the linking session so a
-  // remote host's file comes from that host; a file over the limit says why it can't be downloaded.
-  it("downloads the viewed file through its session, and explains files too large to download", async () => {
+  // remote host's file comes from that host. It has no size limit on a desktop.
+  it("downloads the viewed file through its session, showing progress when the page fetches it", async () => {
+    let finish = () => {};
+    mockDownloadFileLink.mockImplementation((_target, options: { onProgress: (fraction: number) => void }) => {
+      options.onProgress(0.426);
+      return new Promise<void>((resolve) => (finish = resolve));
+    });
     render(<FileViewerHost />);
-    act(() => openFileViewer({ path: "/home/coder/run.py", isRelative: false, sessionId: "s1" }));
-    const viewer = await screen.findByRole("dialog", { name: "run.py" });
+    act(() => openFileViewer({ path: "/data/model.bin", isRelative: false, sessionId: "s1" }));
+    const viewer = await screen.findByRole("dialog", { name: "model.bin" });
     fireEvent.click(await within(viewer).findByRole("button", { name: "Download" }));
-    expect(mockDownloadFileLink).toHaveBeenCalledWith({
-      path: "/home/coder/run.py",
+    expect(mockDownloadFileLink.mock.calls[0]![0]).toEqual({
+      path: "/data/model.bin",
       isRelative: false,
       sessionId: "s1",
+      version: `${200 * 1024 * 1024}-7`,
+      size: 200 * 1024 * 1024,
+      remote: false,
     });
-
-    act(() => openFileViewer({ path: "/data/model.bin", isRelative: false, sessionId: "s1" }));
-    const big = await screen.findByRole("dialog", { name: "model.bin" });
-    const button = await within(big).findByRole("button", { name: "Too large to download (over 100 MB)" });
-    expect(button.getAttribute("aria-disabled")).toBe("true");
-    fireEvent.click(button);
-    expect(mockDownloadFileLink).toHaveBeenCalledTimes(1);
+    expect(within(viewer).getByRole("status").textContent).toBe("Downloading 42%…");
+    await act(async () => finish());
+    expect(within(viewer).queryByRole("status")).toBeNull();
   });
 
-  // A linked video or audio file plays in the viewer, streamed from the media route through the
-  // linking session, instead of being refused as a binary file (which left only a Download that,
-  // in the iPhone Home Screen app, replaced Takode with the system's file page).
+  /** jsdom plays nothing, so what the browser does with a video is set per test. */
+  const stubPlay = (play: () => Promise<void>) => vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(play);
+
+  // A linked video or audio file plays in the viewer as it streams, at once, through the linking
+  // session, from a link the browser may keep while the file is unchanged.
   it("plays videos and audio in place", async () => {
+    const play = stubPlay(async () => {});
     render(<FileViewerHost />);
     act(() => openFileViewer({ path: "/media/clip.mp4", isRelative: false, sessionId: "s1" }));
     const viewer = await screen.findByRole("dialog", { name: "clip.mp4" });
@@ -206,44 +215,87 @@ describe("FileViewer", () => {
       if (!element) throw new Error("no video yet");
       return element;
     });
+    // The start just past zero is what makes Safari draw the first picture before playing.
     expect(video.getAttribute("src")).toBe(
-      "/api/fs/file-link/media?path=%2Fmedia%2Fclip.mp4&isRelative=0&sessionId=s1",
+      "/api/fs/file-link/media?path=%2Fmedia%2Fclip.mp4&isRelative=0&sessionId=s1&v=0-7#t=0.001",
     );
+    expect(play).toHaveBeenCalledTimes(1);
     expect(video.hasAttribute("controls")).toBe(true);
     expect(video.hasAttribute("playsinline")).toBe(true);
     expect(mockReadFileLinkText).not.toHaveBeenCalled();
-    // Desktop keeps the plain Download.
-    expect(within(viewer).getByRole("button", { name: "Download" })).toBeTruthy();
 
     act(() => openFileViewer({ path: "/media/voice.m4a", isRelative: false, sessionId: "s1" }));
     const audioViewer = await screen.findByRole("dialog", { name: "voice.m4a" });
     await waitFor(() => expect(audioViewer.querySelector("audio[controls]")).toBeTruthy());
+    play.mockRestore();
+  });
 
-    // A file the browser can't play says so instead of showing a dead player.
-    fireEvent.error(audioViewer.querySelector("audio")!);
-    expect(within(audioViewer).getByText(/can't play this file here/)).toBeTruthy();
+  // A dead player says why: what the server answers (the file's machine is offline), or that this
+  // browser can't play the format. Trying again goes on where it stopped. The UI log gets the
+  // browser's own error code, since a phone's refusal can't be seen from here.
+  it("says why a video doesn't play, and tries again from where it stopped", async () => {
+    const play = stubPlay(async () => {});
+    const events: unknown[] = [];
+    setUiLogSink((event) => events.push(event));
+    const fetchMock = vi.fn(async () => new Response("The file is on devbox, which is offline.", { status: 503 }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      render(<FileViewerHost />);
+      act(() => openFileViewer({ path: "/media/clip.mp4", isRelative: false, sessionId: "s1" }));
+      const viewer = await screen.findByRole("dialog", { name: "clip.mp4" });
+      const video = await waitFor(() => viewer.querySelector("video") ?? Promise.reject(new Error("no video yet")));
+      Object.defineProperty(video, "error", { value: { code: 2 } });
+      video.currentTime = 12;
+      fireEvent.error(video);
+      expect((await within(viewer).findByRole("alert")).textContent).toContain("devbox, which is offline");
+      expect(events).toEqual([expect.objectContaining({ k: "media", what: "failed", code: 2 })]);
+
+      fireEvent.click(within(viewer).getByRole("button", { name: "Try again" }));
+      const again = viewer.querySelector("video")!;
+      expect(again.getAttribute("src")).toMatch(/#t=12$/);
+      fetchMock.mockResolvedValue(new Response("0", { status: 206 }));
+      fireEvent.error(again);
+      expect((await within(viewer).findByRole("alert")).textContent).toContain("can't play this .mp4 file");
+    } finally {
+      setUiLogSink(null);
+      vi.unstubAllGlobals();
+      play.mockRestore();
+    }
   });
 
   // On a phone, Save goes through the share sheet, whose Save Video puts the video in the camera
   // roll. A slow fetch outlasts the tap's permission to open the sheet; then one more tap does it.
   it("saves a video to Photos on a phone, asking for another tap after a slow fetch", async () => {
+    const play = stubPlay(async () => {});
     const { ShareNeedsTapError } = await import("../api/file-link-actions.js");
     mockSavesThroughShareSheet.mockReturnValue(true);
-    mockDownloadFileLink.mockRejectedValueOnce(new ShareNeedsTapError()).mockResolvedValueOnce(undefined);
+    let fetched = () => {};
+    mockDownloadFileLink
+      .mockImplementationOnce((_target, options: { onProgress: (fraction: number) => void }) => {
+        options.onProgress(0.5);
+        return new Promise<void>((_, reject) => (fetched = () => reject(new ShareNeedsTapError())));
+      })
+      .mockResolvedValueOnce(undefined);
     render(<FileViewerHost />);
     act(() => openFileViewer({ path: "/media/clip.mp4", isRelative: false, sessionId: "s1" }));
     const viewer = await screen.findByRole("dialog", { name: "clip.mp4" });
 
     fireEvent.click(await within(viewer).findByRole("button", { name: "Save to Photos" }));
+    expect(within(viewer).getByRole("button", { name: "Downloading 50%" }).getAttribute("aria-disabled")).toBe("true");
+    await act(async () => fetched());
     fireEvent.click(await within(viewer).findByRole("button", { name: "Tap to save" }));
     await within(viewer).findByRole("button", { name: "Save to Photos" });
     expect(mockDownloadFileLink).toHaveBeenCalledTimes(2);
-    expect(mockDownloadFileLink).toHaveBeenLastCalledWith({
-      path: "/media/clip.mp4",
-      isRelative: false,
-      sessionId: "s1",
-    });
     expect(within(viewer).queryByRole("button", { name: "Download" })).toBeNull();
+
+    // Closing the viewer stops a download on its way.
+    mockDownloadFileLink.mockImplementationOnce(() => new Promise(() => {}));
+    fireEvent.click(within(viewer).getByRole("button", { name: "Save to Photos" }));
+    const { signal } = mockDownloadFileLink.mock.calls[2]![1] as { signal: AbortSignal };
+    expect(signal.aborted).toBe(false);
+    act(() => closeFileViewers());
+    expect(signal.aborted).toBe(true);
+    play.mockRestore();
   });
 
   // A Markdown file has what report cards have: Download (the file itself, from its machine) and
@@ -264,11 +316,7 @@ describe("FileViewer", () => {
         expect(screen.getByRole("button", { name })).toBeTruthy();
       }
       fireEvent.click(screen.getByRole("button", { name: "Download (.md)" }));
-      expect(mockDownloadFileLink).toHaveBeenCalledWith({
-        path: "/reports/briefing.md",
-        isRelative: false,
-        sessionId: "s1",
-      });
+      expect(mockDownloadFileLink.mock.calls[0]![0]).toMatchObject({ path: "/reports/briefing.md", sessionId: "s1" });
 
       fireEvent.click(within(viewer).getByRole("button", { name: "Download or export" }));
       fireEvent.click(screen.getByRole("button", { name: "Export as PDF (.pdf)" }));

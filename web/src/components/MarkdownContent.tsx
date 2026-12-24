@@ -66,6 +66,8 @@ import {
   buildFileLinkImageVariantUrl,
   downloadFileLink,
   fileLinkDownload,
+  resolvedFileTarget,
+  savesThroughPage,
   savesThroughShareSheet,
   ShareNeedsTapError,
   resolveFileLinkAction,
@@ -73,7 +75,7 @@ import {
   type FileLinkActionTarget,
   type FileLinkResolveResponse,
 } from "../api/file-link-actions.js";
-import { MAX_FILE_LINK_DOWNLOAD_BYTES } from "../../shared/file-link-download.js";
+import { MAX_PAGE_SAVE_BYTES } from "../../shared/file-link-download.js";
 import { wrapSpacedFileLinkDestinations } from "../utils/markdown-file-link-destinations.js";
 import { separateLazyLines } from "../utils/markdown-lazy-lines.js";
 import { REMARK_GFM_OPTIONS } from "../utils/markdown-syntax.js";
@@ -259,6 +261,9 @@ function remarkPlainTakodeReferences() {
     transformPlainTakodeReferences(tree);
   };
 }
+
+/** A larger file the page fetches itself is saved from the viewer, whose button shows how much has arrived. */
+const MAX_UNSEEN_SAVE_BYTES = 5 * 1024 * 1024;
 
 /**
  * Typed text keeps its headings as typed: `# Title` stays a line of text with its `#`, and a line of
@@ -1411,18 +1416,24 @@ function FileMarkdownLink({
       items.push({ label: "Preview in Takode", onClick: previewBackendResolvedImage });
     }
     if (fileInfo?.exists && fileInfo.isFile) {
-      const tooLarge = (fileInfo.size ?? 0) > MAX_FILE_LINK_DOWNLOAD_BYTES;
-      const saveTarget = { path: fileInfo.absolutePath, isRelative: false, sessionId: actionTarget.sessionId };
-      const verb = savesThroughShareSheet() ? "Save" : "Download";
+      const size = fileInfo.size ?? 0;
+      const shares = savesThroughShareSheet();
+      const tooLarge = shares && size > MAX_PAGE_SAVE_BYTES;
+      const saveTarget = resolvedFileTarget(fileInfo, actionTarget.sessionId);
+      const verb = shares ? "Save" : "Download";
       items.push({
-        label: tooLarge ? `${verb}: over 100 MB` : verb,
+        label: tooLarge ? `${verb}: over 500 MB` : verb,
         disabled: tooLarge,
-        onClick: () =>
-          void downloadFileLink(saveTarget).catch((error: unknown) => {
+        onClick: () => {
+          // This takes a while; the viewer shows how far it is.
+          if (savesThroughPage(saveTarget) && size > MAX_UNSEEN_SAVE_BYTES)
+            return openFileViewer({ ...saveTarget, save: true });
+          downloadFileLink(saveTarget).catch((error: unknown) => {
             // The share sheet needs a fresh tap after a slow fetch; the viewer's Save gives it one.
             if (error instanceof ShareNeedsTapError) openFileViewer(saveTarget);
             else showEditorOpenError(error instanceof Error ? error.message : String(error));
-          }),
+          });
+        },
       });
     }
     if (fileInfo && !fileInfo.exists) {

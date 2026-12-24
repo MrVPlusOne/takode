@@ -17,12 +17,9 @@ import {
 } from "../local-image-variant-store.js";
 import { getLocalPathOpenCapability, openLocalPathContainingFolder } from "../local-path-actions.js";
 import { hostIsOnline, machineFor, type Machine, type MachineFileStat } from "../remote-host/session-machine.js";
-import { localCopyOfHostFile, MAX_CACHED_FILE_BYTES } from "../remote-host/host-file-cache.js";
+import { localCopyOfHostFile } from "../remote-host/host-file-cache.js";
 import { onMachine } from "../remote-host/host-operations.js";
 import { remoteHostFailure } from "./session-remote-host.js";
-import { MAX_FILE_LINK_DOWNLOAD_BYTES } from "../../shared/file-link-download.js";
-import { fileLinkMediaType } from "../../shared/file-link-media.js";
-import { byteRangeResponse } from "../byte-range-response.js";
 import { listAntigravityInstructionFiles } from "../antigravity-instruction-files.js";
 
 const execPromise = promisify(childProcess.exec);
@@ -252,7 +249,7 @@ function fileLinkRequestFromBody(body: unknown): FileLinkResolveRequest | null {
   };
 }
 
-function fileLinkRequestFromQuery(
+export function fileLinkRequestFromQuery(
   path: string | undefined,
   isRelative: string | undefined,
   sessionId: string | undefined,
@@ -268,14 +265,6 @@ function fileLinkRequestFromQuery(
 function parseImageVariantKind(raw: string | undefined): LocalImageVariantKind | null {
   if (raw === "thumbnail" || raw === "full") return raw;
   return null;
-}
-
-/** A Content-Disposition that saves a file under its own name; `filename` is an ASCII fallback for old browsers. */
-function attachmentDisposition(name: string): string {
-  const fallback = name.replace(/[^\x20-\x7e]|["\\]/g, "_");
-  // RFC 5987 also reserves the few characters encodeURIComponent leaves alone.
-  const encoded = encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
-  return `attachment; filename="${fallback}"; filename*=UTF-8''${encoded}`;
 }
 
 /**
@@ -558,76 +547,6 @@ export function createFilesystemRoutes(ctx: RouteContext) {
       });
     } catch (error) {
       return c.text(error instanceof Error ? error.message : "Cannot read the PDF", 404);
-    }
-  });
-
-  /**
-   * A linked video or audio file for the file viewer's player, with its media type and byte
-   * ranges, which Safari needs to play and seek. Only media: other files are not served raw from
-   * Takode's origin. A remote host's file is played from a local copy, so seeking doesn't move
-   * the whole file across the host link again for every range.
-   */
-  api.get("/fs/file-link/media", async (c) => {
-    const request = fileLinkRequestFromQuery(c.req.query("path"), c.req.query("isRelative"), c.req.query("sessionId"));
-    if (!request) return c.text("path required", 400);
-    try {
-      const target = await resolveFileLinkPath(request, wsBridge);
-      const media = fileLinkMediaType(target.absolutePath);
-      if (!media) return c.text("Not a video or audio file", 400);
-      if (!target.exists || !target.isFile) {
-        if (target.hostId && !hostIsOnline(target.hostId)) {
-          const host = await ctx.launcher.remoteHosts?.registry.get(target.hostId);
-          return c.text(`The file is on ${host?.name ?? "a remote host"}, which is offline.`, 503);
-        }
-        return c.text(`No file at ${target.absolutePath}`, 404);
-      }
-      if (target.hostId && (target.size ?? 0) > MAX_CACHED_FILE_BYTES) {
-        return c.text("Files over 50 MB on a remote host can't be played here; download it instead.", 413);
-      }
-      const localPath = target.hostId
-        ? await localCopyOfHostFile(target.hostId, target.absolutePath, target.size)
-        : target.absolutePath;
-      return byteRangeResponse(Bun.file(localPath), target.size ?? 0, c.req.header("Range"), {
-        "Content-Type": media.mimeType,
-        "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(basename(target.absolutePath))}`,
-        "Content-Security-Policy": "sandbox",
-        "Cache-Control": "private, no-store",
-        "X-Content-Type-Options": "nosniff",
-      });
-    } catch (error) {
-      return c.text(error instanceof Error ? error.message : "Cannot read the file", 404);
-    }
-  });
-
-  /**
-   * A linked file's original bytes as a download to the browser's device, read on the machine that
-   * holds the linking session's files. Served as an attachment of no particular type, so the browser
-   * saves it and never shows it as a page from Takode's origin.
-   */
-  api.get("/fs/file-link/download", async (c) => {
-    const request = fileLinkRequestFromQuery(c.req.query("path"), c.req.query("isRelative"), c.req.query("sessionId"));
-    if (!request) return c.text("path required", 400);
-    try {
-      const target = await resolveFileLinkPath(request, wsBridge);
-      if (!target.exists) {
-        if (target.hostId && !hostIsOnline(target.hostId)) {
-          const host = await ctx.launcher.remoteHosts?.registry.get(target.hostId);
-          return c.text(`The file is on ${host?.name ?? "a remote host"}, which is offline.`, 503);
-        }
-        return c.text(`No file at ${target.absolutePath}`, 404);
-      }
-      if (!target.isFile) return c.text("Only files can be downloaded", 400);
-      if ((target.size ?? 0) > MAX_FILE_LINK_DOWNLOAD_BYTES) return c.text("The file is larger than 100 MB", 413);
-      const bytes = await machineFor(target.hostId).readFile(target.absolutePath);
-      return c.body(new Uint8Array(bytes), 200, {
-        "Content-Type": "application/octet-stream",
-        "Content-Disposition": attachmentDisposition(basename(target.absolutePath)),
-        "Content-Security-Policy": "sandbox",
-        "Cache-Control": "private, no-store",
-        "X-Content-Type-Options": "nosniff",
-      });
-    } catch (error) {
-      return c.text(error instanceof Error ? error.message : "Cannot read the file", 404);
     }
   });
 

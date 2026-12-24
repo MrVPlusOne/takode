@@ -46,7 +46,7 @@ describe("Download in the image viewers", () => {
 
     fireEvent.click(within(row).getByRole("button", { name: "Download" }));
 
-    expect(save).toHaveBeenCalledWith(GIF);
+    expect(save).toHaveBeenCalledWith(GIF, expect.anything());
     expect(screen.getByRole("dialog", { name: "Image preview: stamp.gif" })).toBeVisible();
   });
 
@@ -61,7 +61,7 @@ describe("Download in the image viewers", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Download" }));
 
-    expect(save).toHaveBeenCalledWith(GIF);
+    expect(save).toHaveBeenCalledWith(GIF, expect.anything());
     expect(onClose).not.toHaveBeenCalled();
   });
 

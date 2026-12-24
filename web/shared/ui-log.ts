@@ -328,6 +328,18 @@ export interface UiVoiceEvent extends UiLogEventBase {
   phase: "opening" | "recording" | "transcribing" | "raw-text" | "idle";
 }
 
+/** How opening a video or audio file went in the file viewer. */
+export interface UiMediaEvent extends UiLogEventBase {
+  k: "media";
+  /** It plays, the browser wants a press on play first, or it failed. */
+  what: "playing" | "blocked" | "failed";
+  /** Since it was opened (or tried again), and the player's `readyState`. */
+  ms: number;
+  ready: number;
+  /** The browser's `MediaError` code: 2 network, 3 decoding, 4 not supported. */
+  code?: number;
+}
+
 /** The user marked a moment here. */
 export interface UiMarkEvent extends UiLogEventBase {
   k: "mark";
@@ -346,6 +358,7 @@ export type UiLogEvent =
   | UiFlickerEvent
   | UiPopupEvent
   | UiVoiceEvent
+  | UiMediaEvent
   | UiViewEvent
   | UiSlowEvent
   | UiCostEvent

@@ -15,6 +15,7 @@ import {
   type TerminalOutput,
   type TerminalProcess,
 } from "../terminal-process.js";
+import { fileChunks } from "./file-chunks.js";
 import type { HostLinkManager, RemoteProcess } from "./host-link-manager.js";
 import { machineSettingsFor } from "./machine-settings.js";
 
@@ -47,6 +48,8 @@ export interface Machine {
   ): Promise<{ stdout: string; stderr: string }>;
   /** Read up to `maxBytes` of a file (all of it by default). Rejects if it does not exist. */
   readFile(path: string, maxBytes?: number): Promise<Buffer>;
+  /** `length` bytes of a file from `offset`; fewer only at its end. */
+  readRange(path: string, offset: number, length: number): Promise<Buffer>;
   /** File metadata, or null when nothing exists at the path. */
   stat(path: string): Promise<MachineFileStat | null>;
   /** Write a file, creating missing parent directories. */
@@ -86,6 +89,11 @@ export const localMachine: Machine = {
     } finally {
       await handle.close();
     }
+  },
+  async readRange(path, offset, length) {
+    const chunks: Buffer[] = [];
+    for await (const chunk of fileChunks(path, offset, length)) chunks.push(chunk);
+    return Buffer.concat(chunks);
   },
   async stat(path) {
     const info = await stat(path).catch((error: NodeJS.ErrnoException) => {
@@ -185,6 +193,11 @@ function remoteMachine(links: HostLinkManager, hostId: string): Machine {
         DEFAULT_TIMEOUT_MS,
       );
       return Buffer.from(result.data, "base64");
+    },
+    async readRange(path, offset, length) {
+      const chunks: Buffer[] = [];
+      for await (const chunk of links.files.read(hostId, path, offset, length)) chunks.push(chunk);
+      return Buffer.concat(chunks);
     },
     async stat(path) {
       return (await links.request(hostId, { kind: "stat", path }, DEFAULT_TIMEOUT_MS)).stat;

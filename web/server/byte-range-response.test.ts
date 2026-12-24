@@ -6,7 +6,8 @@ import { byteRangeResponse } from "./byte-range-response.js";
  */
 describe("byteRangeResponse", () => {
   const body = new Blob(["0123456789"]);
-  const respond = (range?: string) => byteRangeResponse(body, 10, range, { "Content-Type": "video/mp4" });
+  const respond = (range?: string) =>
+    byteRangeResponse((start, end) => body.slice(start, end), 10, range, { "Content-Type": "video/mp4" });
 
   it("serves the whole file without a range, and the asked-for slice with one", async () => {
     const whole = respond();

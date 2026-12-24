@@ -11,7 +11,7 @@ export function PlaygroundFileLinkSection() {
   return (
     <Section
       title="File Link Context Menu"
-      description="File links open in Takode's file viewer, read on the machine that holds the file: folders as a list, Markdown rendered, code and text with line numbers, images in the image preview, videos and audio in a player, and a notice for files it can't show. On phones the viewer's Save goes through the share sheet (Save to Photos for a video) instead of a download. HTML pages and PDFs open in a browser tab (an in-app sheet in the iPhone Home Screen app). The viewer's Open in VS Code button and a link's right-click or long-press menu use the editor, as set up per machine under Settings > Hosts."
+      description="File links open in Takode's file viewer, read on the machine that holds the file: folders as a list, Markdown rendered, code and text with line numbers, images in the image preview, videos and audio playing at once as they stream (a file the browser can't play says why, with Try again), and a notice for files it can't show. On phones the viewer's Save goes through the share sheet (Save to Photos for a video) instead of a download, and shows how much has arrived; so does downloading another machine's file on a desktop. HTML pages and PDFs open in a browser tab (an in-app sheet in the iPhone Home Screen app). The viewer's Open in VS Code button and a link's right-click or long-press menu use the editor, as set up per machine under Settings > Hosts."
     >
       <div className="space-y-4 max-w-3xl">
         <Card label="Chat markdown with folder, code, Markdown, HTML, image and video file links">

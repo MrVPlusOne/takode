@@ -1,5 +1,6 @@
 import { fileLinkMediaType } from "../../shared/file-link-media.js";
-import { saveUrl } from "../utils/artifact-export.js";
+import { fileLinkVersion, MAX_PAGE_SAVE_BYTES } from "../../shared/file-link-download.js";
+import { saveFile, saveUrl } from "../utils/artifact-export.js";
 import { isTouchDevice } from "../utils/mobile.js";
 
 const BASE = "/api";
@@ -8,6 +9,23 @@ export interface FileLinkActionTarget {
   path: string;
   isRelative: boolean;
   sessionId?: string;
+  /** The contents meant (`fileLinkVersion`), once known: the browser then keeps what it fetched of them. */
+  version?: string;
+  /** Its size and whether it is on another machine than the server, once known. */
+  size?: number;
+  remote?: boolean;
+}
+
+/** A resolved file as a target of its own, whatever link led to it. */
+export function resolvedFileTarget(info: FileLinkResolveResponse, sessionId?: string): FileLinkActionTarget {
+  return {
+    path: info.absolutePath,
+    isRelative: false,
+    sessionId,
+    version: fileLinkVersion(info),
+    size: info.size,
+    remote: !!info.hostId,
+  };
 }
 
 export interface FileLinkResolveResponse {
@@ -82,6 +100,7 @@ function fileLinkParams(target: FileLinkActionTarget): string {
     isRelative: target.isRelative ? "1" : "0",
   });
   if (target.sessionId) params.set("sessionId", target.sessionId);
+  if (target.version) params.set("v", target.version);
   return params.toString();
 }
 
@@ -142,14 +161,26 @@ function shareTypeFor(name: string): string {
 export interface SaveableFile {
   url: string;
   name: string;
+  size?: number;
+  remote?: boolean;
+}
+
+/**
+ * Whether the page fetches the file itself before saving it: on phones for the share sheet, and for
+ * another machine's file, whose length the browser's own download could not show.
+ */
+export function savesThroughPage({ size = 0, remote = false }: { size?: number; remote?: boolean }): boolean {
+  return savesThroughShareSheet() || (remote && size <= MAX_PAGE_SAVE_BYTES);
 }
 
 /** A linked file as saved: its original bytes, read on the machine that holds the session's files. */
 export function fileLinkDownload(target: FileLinkActionTarget): SaveableFile {
-  return {
-    url: `${BASE}/fs/file-link/download?${fileLinkParams(target)}`,
-    name: target.path.split(/[\\/]/).pop() || "file",
-  };
+  const name = target.path.split(/[\\/]/).pop() || "file";
+  // A video is saved from where it plays, so the browser reuses what it kept from watching.
+  const url = fileLinkMediaType(name)
+    ? buildFileLinkMediaUrl(target)
+    : `${BASE}/fs/file-link/download?${fileLinkParams(target)}`;
+  return { url, name, size: target.size, remote: target.remote };
 }
 
 /**
@@ -165,18 +196,25 @@ export function nameForType(name: string, mimeType: string): string {
 /** The file last fetched for the share sheet, kept for the second tap a slow fetch needs. */
 let sharedFile: { url: string; file: File } | null = null;
 
+/** How a save the page fetches itself (`savesThroughPage`) reports back; the browser's downloads show their own progress. */
+export interface SaveOptions {
+  /** The part fetched so far, 0 to 1. */
+  onProgress?: (fraction: number) => void;
+  signal?: AbortSignal;
+}
+
 /**
  * Save a file to the device the browser runs on: through the share sheet on phones (see
  * `savesThroughShareSheet`), else as a download. Rejects with `ShareNeedsTapError` when the share
  * sheet needs another tap; closing the sheet is not an error.
  */
-export async function saveFileToDevice({ url, name }: SaveableFile): Promise<void> {
-  if (!savesThroughShareSheet()) return saveUrl(url, name);
+export async function saveFileToDevice(saved: SaveableFile, options: SaveOptions = {}): Promise<void> {
+  const { url, name } = saved;
+  if (!savesThroughPage(saved)) return saveUrl(url, name);
+  if (!savesThroughShareSheet()) return saveFile(await fetchBlob(saved, options), name);
   let file = sharedFile?.url === url ? sharedFile.file : null;
   if (!file) {
-    const response = await fetch(url);
-    if (!response.ok) throw new Error((await response.text()) || `Download failed with status ${response.status}`);
-    file = new File([await response.blob()], name, { type: shareTypeFor(name) });
+    file = new File([await fetchBlob(saved, options)], name, { type: shareTypeFor(name) });
     sharedFile = { url, file };
   }
   try {
@@ -189,12 +227,41 @@ export async function saveFileToDevice({ url, name }: SaveableFile): Promise<voi
 }
 
 /**
+ * The file's bytes, with progress. XMLHttpRequest rather than a streamed fetch: the browser collects
+ * a film itself instead of holding it in the page's memory, and Safari reports progress steadily.
+ */
+function fetchBlob({ url, size }: SaveableFile, { onProgress, signal }: SaveOptions): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    const stop = () => request.abort();
+    const fail = (message: string) => reject(new Error(message));
+    request.open("GET", url);
+    request.responseType = "blob";
+    request.onprogress = (event) => {
+      // A file streamed from another machine comes without its length.
+      const total = event.lengthComputable ? event.total : size;
+      if (total) onProgress?.(Math.min(1, event.loaded / total));
+    };
+    request.onload = () => {
+      const blob = request.response as Blob;
+      if (request.status === 200) resolve(blob);
+      else void blob.text().then((text) => fail(text || `Download failed with status ${request.status}`), reject);
+    };
+    request.onerror = () => fail("The connection was lost before the file was complete.");
+    request.onabort = () => fail("Stopped");
+    request.onloadend = () => signal?.removeEventListener("abort", stop);
+    signal?.addEventListener("abort", stop);
+    request.send();
+  });
+}
+
+/**
  * Save a linked file, as its original bytes and name, to the device the browser runs on (see
  * `saveFileToDevice`). The file is read on the machine that holds the linking session's files, so
  * this works for remote hosts too.
  */
-export function downloadFileLink(target: FileLinkActionTarget): Promise<void> {
-  return saveFileToDevice(fileLinkDownload(target));
+export function downloadFileLink(target: FileLinkActionTarget, options?: SaveOptions): Promise<void> {
+  return saveFileToDevice(fileLinkDownload(target), options);
 }
 
 export function buildFileLinkImageVariantUrl(target: FileLinkActionTarget, variant: "thumbnail" | "full"): string {

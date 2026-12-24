@@ -5,6 +5,12 @@ const MEDIA_TYPES: Record<string, { kind: "video" | "audio"; mimeType: string }>
   mov: { kind: "video", mimeType: "video/quicktime" },
   webm: { kind: "video", mimeType: "video/webm" },
   ogv: { kind: "video", mimeType: "video/ogg" },
+  // Few browsers play these; the player says so where one can't.
+  mkv: { kind: "video", mimeType: "video/x-matroska" },
+  avi: { kind: "video", mimeType: "video/x-msvideo" },
+  wmv: { kind: "video", mimeType: "video/x-ms-wmv" },
+  mpg: { kind: "video", mimeType: "video/mpeg" },
+  mpeg: { kind: "video", mimeType: "video/mpeg" },
   mp3: { kind: "audio", mimeType: "audio/mpeg" },
   m4a: { kind: "audio", mimeType: "audio/mp4" },
   aac: { kind: "audio", mimeType: "audio/aac" },

@@ -274,6 +274,12 @@ function describeStep(event: UiLogEvent): string {
     }
     case "voice":
       return `voice input ${event.phase}`;
+    case "media": {
+      const errors: Record<number, string> = { 2: "network", 3: "decoding", 4: "not supported" };
+      const what = event.what === "blocked" ? "waits for a press on play" : event.what;
+      const error = event.code ? `, error ${event.code}${errors[event.code] ? ` (${errors[event.code]})` : ""}` : "";
+      return `video or audio ${what} ${event.ms} ms after opening (ready ${event.ready}${error})`;
+    }
     case "shift":
       return `changed without the user: ${event.what}${event.list ? ` list ${event.list}` : ""}${event.control ? ` ${control(event.control)}` : ""}${event.amount !== undefined ? ` (${event.amount})` : ""}${event.dy ? ` moved ${event.dy > 0 ? "down" : "up"} ${Math.abs(event.dy)} px` : ""}${event.sources && event.sources > 1 ? ` (${event.sources} elements)` : ""}`;
     case "scroll":

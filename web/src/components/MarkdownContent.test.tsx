@@ -35,6 +35,7 @@ vi.mock("../api/file-link-actions.js", async () => {
     readFileLinkFolder: (...args: unknown[]) => mockReadFileLinkFolder(...args),
     downloadFileLink: (...args: unknown[]) => mockDownloadFileLink(...args),
     savesThroughShareSheet: () => mockSavesThroughShareSheet(),
+    savesThroughPage: () => mockSavesThroughShareSheet(),
   };
 });
 
@@ -1458,7 +1459,7 @@ describe("MarkdownContent quest links", () => {
 
   // HTML pages, PDFs and images open outside the file viewer, so the link's menu offers Download too:
   // the resolved file, read through the linking session, which may live on a remote host.
-  it("downloads a linked file from its context menu, and not files over the limit", async () => {
+  it("downloads a linked file from its context menu, whatever its size", async () => {
     mockDownloadFileLink.mockReset().mockResolvedValue(undefined);
     const resolved = {
       absolutePath: "/repo/out/report.html",
@@ -1477,18 +1478,14 @@ describe("MarkdownContent quest links", () => {
     const view = render(<MarkdownContent text="[report](file:out/report.html)" />);
     fireEvent.contextMenu(screen.getByRole("link", { name: "report" }), { clientX: 10, clientY: 12 });
     fireEvent.click(await screen.findByText("Download"));
-    expect(mockDownloadFileLink).toHaveBeenCalledWith({
-      path: "/repo/out/report.html",
-      isRelative: false,
-      sessionId: "s1",
-    });
+    expect(mockDownloadFileLink.mock.calls[0]![0]).toMatchObject({ path: "/repo/out/report.html", sessionId: "s1" });
     view.unmount();
 
-    mockResolveFileLinkAction.mockResolvedValue({ ...resolved, size: 101 * 1024 * 1024 });
+    mockResolveFileLinkAction.mockResolvedValue({ ...resolved, size: 900 * 1024 * 1024 });
     render(<MarkdownContent text="[report](file:out/report.html)" />);
     fireEvent.contextMenu(screen.getByRole("link", { name: "report" }), { clientX: 10, clientY: 12 });
-    fireEvent.click(await screen.findByText("Download: over 100 MB"));
-    expect(mockDownloadFileLink).toHaveBeenCalledTimes(1);
+    fireEvent.click(await screen.findByText("Download"));
+    expect(mockDownloadFileLink).toHaveBeenCalledTimes(2);
   });
 
   // On a phone the menu saves through the share sheet. When a slow fetch outlasts the tap's
@@ -1499,7 +1496,7 @@ describe("MarkdownContent quest links", () => {
     mockSavesThroughShareSheet.mockReturnValue(true);
     mockDownloadFileLink.mockReset().mockRejectedValue(new ShareNeedsTapError());
     mockReadFileLinkText.mockResolvedValue({ absolutePath: "/repo/out/clip.mp4", content: "" });
-    mockResolveFileLinkAction.mockResolvedValue({
+    const resolved = {
       absolutePath: "/repo/out/clip.mp4",
       requestedPath: "out/clip.mp4",
       exists: true,
@@ -1509,9 +1506,26 @@ describe("MarkdownContent quest links", () => {
       size: 1200,
       canRevealInFinder: false,
       platform: "linux",
-    });
+    };
+    mockResolveFileLinkAction.mockResolvedValue(resolved);
     setRepoSession();
 
+    const view = render(
+      <>
+        <MarkdownContent text="[clip](file:out/clip.mp4)" />
+        <FileViewerHost />
+      </>,
+    );
+    fireEvent.contextMenu(screen.getByRole("link", { name: "clip" }), { clientX: 10, clientY: 12 });
+    fireEvent.click(await screen.findByText("Save"));
+    expect(mockDownloadFileLink.mock.calls[0]![0]).toMatchObject({ path: "/repo/out/clip.mp4", sessionId: "s1" });
+    expect(await screen.findByRole("dialog", { name: "clip.mp4" })).toBeTruthy();
+    act(() => closeFileViewers());
+    view.unmount();
+
+    // A film takes a while, so it is saved from the viewer, whose button shows how far it is.
+    mockDownloadFileLink.mockReset().mockReturnValue(new Promise(() => {}));
+    mockResolveFileLinkAction.mockResolvedValue({ ...resolved, size: 90 * 1024 * 1024 });
     render(
       <>
         <MarkdownContent text="[clip](file:out/clip.mp4)" />
@@ -1520,12 +1534,8 @@ describe("MarkdownContent quest links", () => {
     );
     fireEvent.contextMenu(screen.getByRole("link", { name: "clip" }), { clientX: 10, clientY: 12 });
     fireEvent.click(await screen.findByText("Save"));
-    expect(mockDownloadFileLink).toHaveBeenCalledWith({
-      path: "/repo/out/clip.mp4",
-      isRelative: false,
-      sessionId: "s1",
-    });
-    expect(await screen.findByRole("dialog", { name: "clip.mp4" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Downloading" })).toBeTruthy();
+    expect(mockDownloadFileLink).toHaveBeenCalledTimes(1);
     act(() => closeFileViewers());
     mockSavesThroughShareSheet.mockReturnValue(false);
   });

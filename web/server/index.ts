@@ -26,6 +26,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { serveStatic } from "hono/bun";
 import { createFileLinkBrowserRoutes } from "./routes/file-link-browser.js";
+import { createFileLinkBytesRoutes } from "./routes/file-link-bytes.js";
 import { compressApiJson } from "./browser-response-compression.js";
 import { blockOpaqueOriginApplicationRequest } from "./opaque-origin-guard.js";
 import { createRoutes } from "./routes.js";
@@ -107,6 +108,7 @@ import { createUpdateBundle, readCheckoutCommit } from "./remote-host/host-updat
 import { nodeCodeFingerprint } from "./remote-host/node-code.js";
 import { keepCpusFreeForServer } from "./session-cpus.js";
 import { STOPPED_BACKGROUND_TASKS_SOURCE } from "../shared/injected-event-message.js";
+import { startHostFileCacheCleaning } from "./remote-host/host-file-cache.js";
 import { configureRemoteMachines, hostIsOnline } from "./remote-host/session-machine.js";
 import { configureMachines } from "./remote-host/machines.js";
 import { ThisMachine, thisMachineDetails } from "./machine-identity.js";
@@ -516,6 +518,7 @@ launcher.setRemoteHosts({
   useLocalNode: () => localNode.ready(),
 });
 configureRemoteMachines(hostLinks);
+startHostFileCacheCleaning();
 await terminalManager.restore(join(homedir(), ".companion", "terminals", `${serverId}.json`));
 configureRemoteAttachmentDirectories((sessionId) => {
   const hostId = launcher.getSession(sessionId)?.hostId;
@@ -1448,10 +1451,11 @@ const sleepInhibitor = new SleepInhibitor({
 
 const app = new Hono();
 
-const filePreview = createFileLinkBrowserRoutes(wsBridge, {
-  hostName: async (id) => (await hostRegistry.get(id))?.name,
-});
+const hostName = async (id: string) => (await hostRegistry.get(id))?.name;
+const filePreview = createFileLinkBrowserRoutes(wsBridge, { hostName });
 app.route("/", filePreview.routes);
+// Ahead of the API's middleware, which would break their byte ranges (see the module).
+app.route("/api", createFileLinkBytesRoutes(wsBridge, { hostName }));
 app.use("/api/*", cors());
 app.use("/api/*", compressApiJson);
 // Browser and terminal sockets authenticate only at upgrade, so revoking logins closes them;

@@ -55,7 +55,7 @@ describe("SaveFileButton", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
-    expect(await screen.findByRole("button", { name: "Save failed" })).toHaveAttribute(
+    expect(await screen.findByRole("button", { name: "Save failed: retry" })).toHaveAttribute(
       "title",
       "Host devbox is offline",
     );

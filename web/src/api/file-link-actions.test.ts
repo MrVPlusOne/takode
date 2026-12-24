@@ -9,14 +9,36 @@ import { ShareNeedsTapError, downloadFileLink, nameForType, savesThroughShareShe
  */
 describe("downloadFileLink", () => {
   const share = vi.fn();
-  const fetchMock = vi.fn();
+  /** The files the page fetched itself, each answering with half of its bytes, then all. */
+  const requested: string[] = [];
+  /** Whether answers say how long they are; a file streamed from another machine's doesn't. */
+  let withLength = true;
+  class FakeRequest {
+    status = 200;
+    response = new Blob(["0123456789"]);
+    url = "";
+    onprogress?: (event: { lengthComputable: boolean; loaded: number; total: number }) => void;
+    onload?: () => void;
+    onloadend?: () => void;
+    open(_method: string, url: string) {
+      this.url = url;
+    }
+    send() {
+      requested.push(this.url);
+      this.onprogress?.({ lengthComputable: withLength, loaded: 5, total: withLength ? 10 : 0 });
+      this.onload?.();
+      this.onloadend?.();
+    }
+    abort() {}
+  }
   let touch = true;
 
   beforeEach(() => {
     touch = true;
     share.mockReset().mockResolvedValue(undefined);
-    fetchMock.mockReset().mockImplementation(async () => new Response("video-bytes"));
-    vi.stubGlobal("fetch", fetchMock);
+    requested.length = 0;
+    withLength = true;
+    vi.stubGlobal("XMLHttpRequest", FakeRequest);
     window.matchMedia = ((query: string) => ({ matches: touch && query.includes("pointer: coarse") })) as never;
     Object.assign(navigator, { canShare: () => true, share });
   });
@@ -32,15 +54,35 @@ describe("downloadFileLink", () => {
     await downloadFileLink({ path: "/media/clip.mp4", isRelative: false, sessionId: "s1" });
     expect(click).toHaveBeenCalledTimes(1);
     expect(share).not.toHaveBeenCalled();
+    expect(requested).toEqual([]);
+    click.mockRestore();
   });
 
-  // The share sheet offers Save Video only for a file typed as video, while the download route
-  // sends every file as untyped data, so the shared file takes its type from its name.
-  it("shares the file as a typed video on a phone", async () => {
-    await downloadFileLink({ path: "/media/clip.mp4", isRelative: false, sessionId: "s1" });
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/fs/file-link/download?path=%2Fmedia%2Fclip.mp4&isRelative=0&sessionId=s1",
+  // The browser couldn't show how much of another machine's file is still to come, so the page
+  // fetches it and reports progress by the size the file is known to have.
+  it("fetches another machine's file itself on a desktop, with progress", async () => {
+    touch = false;
+    withLength = false;
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:film", revokeObjectURL: () => {} }));
+    const onProgress = vi.fn();
+    await downloadFileLink({ path: "/data/run.tar", isRelative: false, size: 10, remote: true }, { onProgress });
+    expect(onProgress).toHaveBeenCalledWith(0.5);
+    expect(requested).toHaveLength(1);
+    expect(click).toHaveBeenCalledTimes(1);
+    click.mockRestore();
+  });
+
+  // The share sheet offers Save Video only for a file typed as video. The video comes from where it
+  // plays, so the browser can reuse what it kept from watching.
+  it("shares the file as a typed video on a phone, saying how far it is", async () => {
+    const onProgress = vi.fn();
+    await downloadFileLink(
+      { path: "/media/clip.mp4", isRelative: false, sessionId: "s1", version: "10-5" },
+      { onProgress },
     );
+    expect(requested).toEqual(["/api/fs/file-link/media?path=%2Fmedia%2Fclip.mp4&isRelative=0&sessionId=s1&v=10-5"]);
+    expect(onProgress).toHaveBeenCalledWith(0.5);
     const [{ files }] = share.mock.calls[0] as [{ files: File[] }];
     expect(files[0]!.name).toBe("clip.mp4");
     expect(files[0]!.type).toBe("video/mp4");
@@ -53,7 +95,7 @@ describe("downloadFileLink", () => {
     const target = { path: "/media/slow.mov", isRelative: false };
     await expect(downloadFileLink(target)).rejects.toBeInstanceOf(ShareNeedsTapError);
     await downloadFileLink(target);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(requested).toHaveLength(1);
     expect(share).toHaveBeenCalledTimes(2);
 
     share.mockRejectedValueOnce(new DOMException("closed", "AbortError"));

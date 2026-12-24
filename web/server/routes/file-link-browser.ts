@@ -5,7 +5,7 @@ import { getMimeType } from "hono/utils/mime";
 import { onMachine } from "../remote-host/host-operations.js";
 import { hostIsOnline, machineFor } from "../remote-host/session-machine.js";
 import { decodeAndNormalizePathname } from "../opaque-origin-guard.js";
-import { byteRangeResponse } from "../byte-range-response.js";
+import { machineFileResponse } from "../machine-file-response.js";
 import { fileLinkMediaType } from "../../shared/file-link-media.js";
 import type { RouteContext } from "./context.js";
 import { getFileLinkRootForSession, resolveFileLinkPath, type FileLinkResolveRequest } from "./filesystem.js";
@@ -17,8 +17,6 @@ const FILE_LINK_BROWSER_SCAN_OPERATION_LIMIT = 256;
 const FILE_LINK_BROWSER_SCAN_FILE_BYTE_LIMIT = 8 * 1024 * 1024;
 const FILE_LINK_BROWSER_SCAN_TOTAL_BYTE_LIMIT = 32 * 1024 * 1024;
 const FILE_LINK_BROWSER_REFERENCE_LENGTH_LIMIT = 4096;
-/** Largest file served from a remote host, which arrives whole over the host link rather than streamed. */
-const FILE_LINK_BROWSER_REMOTE_FILE_BYTE_LIMIT = 100 * 1024 * 1024;
 const FILE_LINK_BROWSER_PREFIX = "/file-preview";
 /** A page's content path, `/file-preview/content/<token>/root/...`; tokens are lowercase UUIDs. */
 const FILE_LINK_BROWSER_CONTENT_PATH_RE =
@@ -725,14 +723,13 @@ export function createFileLinkBrowserRoutes(
       if (!info?.isFile) return errorResponse("HTML preview asset was not found", 404);
       await scanLiteralReferences(capability, virtualPath, realAssetPath, scanLimits);
       // Byte ranges, so a page's own videos play and seek in Safari.
-      const range = c.req.header("Range");
-      const headers = Object.fromEntries(previewHeaders(virtualPath));
-      if (!hostId) return byteRangeResponse(Bun.file(realAssetPath), info.size, range, headers);
-      if (info.size > FILE_LINK_BROWSER_REMOTE_FILE_BYTE_LIMIT) {
-        return errorResponse("HTML preview asset on a remote host is larger than 100 MB", 413);
-      }
-      const bytes = await machine.readFile(realAssetPath);
-      return byteRangeResponse(new Blob([new Uint8Array(bytes)]), bytes.length, range, headers);
+      return machineFileResponse(
+        c.req.raw,
+        hostId,
+        realAssetPath,
+        info,
+        Object.fromEntries(previewHeaders(virtualPath)),
+      );
     } catch {
       if (hostId && !hostIsOnline(hostId)) {
         return errorResponse("HTML preview asset is on a remote host that is offline", 503);
