@@ -18,10 +18,28 @@ afterEach(() => {
 // the file closes while one is on its way ("Closing rpc while onUserConsoleLog was pending"), though
 // every test passed. This hook runs last, after the file's own, and each file has a console of its own.
 afterAll(() => {
-  for (const method of ["debug", "error", "info", "log", "warn"] as const) console[method] = () => {};
+  // The streams under the console, because the server's logger keeps console methods from before.
+  const { _stdout, _stderr } = console as unknown as Record<"_stdout" | "_stderr", { write: () => boolean }>;
+  for (const stream of [_stdout, _stderr]) stream.write = () => true;
 });
 
 if (typeof window !== "undefined") {
+  // A browser cancels a page's timers when the page closes; jsdom here runs on Node's timers, which go
+  // on after it. One that sets state then, such as a "Copied" label's, fails the whole run with
+  // "window is not defined".
+  const timers = new Set<ReturnType<typeof setTimeout>>();
+  for (const name of ["setTimeout", "setInterval"] as const) {
+    const start = globalThis[name] as unknown as (...args: unknown[]) => ReturnType<typeof setTimeout>;
+    Object.assign(globalThis, {
+      [name]: (...args: unknown[]) => {
+        const timer = start(...args);
+        timers.add(timer);
+        return timer;
+      },
+    });
+  }
+  afterAll(() => timers.forEach((timer) => clearTimeout(timer)));
+
   // findBy* queries and waitFor give up after one second by default. Large components (the new
   // session modal, Playground sections) can take longer than that to render and query while
   // several test runs share the machine, so wait longer for the expected state; passing tests
