@@ -11,15 +11,36 @@ export interface LiveBackgroundTask {
   nested?: boolean;
 }
 
-/** What the session reads: the sub-agents it can resume, and the rest it can only rerun. */
-export function stoppedBackgroundTasksNotice(tasks: readonly LiveBackgroundTask[]): string {
+/** A background task that finished just before the process ended, its result still unread. */
+export interface FinishedBackgroundTask {
+  /** What Claude says of it, such as `Background command "make" completed (exit code 0)`. */
+  summary: string;
+  outputFile?: string;
+}
+
+export const FINISHED_TASKS_HEADING = "These background tasks had finished just before";
+
+/** What the session reads: the results it missed, the sub-agents it can resume, and the rest it can only rerun. */
+export function stoppedBackgroundTasksNotice(
+  tasks: readonly LiveBackgroundTask[],
+  finished: readonly FinishedBackgroundTask[] = [],
+): string {
   const line = (task: LiveBackgroundTask) => `- ${task.description || "(no description)"}`;
   const agents = tasks.filter((task) => task.kind === "agent" && !task.nested);
   const nested = tasks.filter((task) => task.kind === "agent" && task.nested);
   const others = tasks.filter((task) => task.kind !== "agent");
+  const lost = tasks.length > 0 ? ", and the background tasks it ran stopped with it" : "";
   const parts = [
-    "Your Claude process ended (for example for a Takode restart or update), and the background tasks it ran stopped with it. Nothing you did caused this.",
+    `Your Claude process ended (for example for a Takode restart or update)${lost}. Nothing you did caused this.`,
   ];
+  if (finished.length > 0) {
+    parts.push(
+      [
+        `${FINISHED_TASKS_HEADING}, and you may not have seen their results. Continue the work that waited for them:`,
+        ...finished.map(({ summary, outputFile }) => `- ${summary}${outputFile ? ` Output: ${outputFile}` : ""}`),
+      ].join("\n"),
+    );
+  }
   if (agents.length > 0) {
     parts.push(
       [

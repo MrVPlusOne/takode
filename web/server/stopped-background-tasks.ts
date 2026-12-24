@@ -1,5 +1,9 @@
 import type { BackgroundTaskInfo } from "./bridge/adapter-interface.js";
-import { type LiveBackgroundTask, stoppedBackgroundTasksNotice } from "../shared/stopped-background-tasks.js";
+import {
+  type FinishedBackgroundTask,
+  type LiveBackgroundTask,
+  stoppedBackgroundTasksNotice,
+} from "../shared/stopped-background-tasks.js";
 import type { SdkSessionInfo } from "./session-info.js";
 import { sessionTag } from "./session-tag.js";
 
@@ -30,12 +34,18 @@ export interface StoppedBackgroundTasksDeps {
  * reports are kept with the session, so a restarted server still knows them:
  * the process may end while no server is attached, as when a node is updated
  * before anything takes its processes over.
+ *
+ * A task that finished is waited for just as much: Claude starts a turn on its
+ * result by itself, a moment later. A process that ends in that moment takes
+ * the result with it, so the session is told of it too.
  */
 export class StoppedBackgroundTasks {
   /** Sessions whose notice waits for their host to come back from an update, and whether it is due. */
   private readonly held = new Map<string, boolean>();
   /** Sessions someone stopped on purpose, told only when they next start. */
   private readonly stoppedOnPurpose = new Set<string>();
+  /** Tasks that finished and whose result the session's process has not taken up in a turn yet. */
+  private readonly unread = new Map<string, FinishedBackgroundTask[]>();
 
   constructor(private readonly deps: StoppedBackgroundTasksDeps) {}
 
@@ -59,6 +69,20 @@ export class StoppedBackgroundTasks {
     this.deps.persist();
   }
 
+  /**
+   * A command or sub-agent of the session's Claude process finished. Only a background one is waited
+   * for: Claude reports foreground commands the same way, but the turn that ran them has their result.
+   */
+  finished(sessionId: string, taskId: string, task: FinishedBackgroundTask): void {
+    if (!this.deps.session(sessionId)?.liveBackgroundTasks?.some(({ id }) => id === taskId)) return;
+    this.unread.set(sessionId, [...(this.unread.get(sessionId) ?? []), task]);
+  }
+
+  /** Claude's next model request carries every result it got until now. Returns whether there was one. */
+  resultsRead(sessionId: string): boolean {
+    return this.unread.delete(sessionId);
+  }
+
   /** Someone is stopping the session on purpose: leave it stopped, and tell it when it next starts. */
   stoppingOnPurpose(sessionId: string): void {
     this.stoppedOnPurpose.add(sessionId);
@@ -68,7 +92,8 @@ export class StoppedBackgroundTasks {
   processEnded(sessionId: string): void {
     if (this.stoppedOnPurpose.has(sessionId)) return;
     if (this.held.has(sessionId)) {
-      if (this.deps.session(sessionId)?.liveBackgroundTasks) this.held.set(sessionId, true);
+      if (this.deps.session(sessionId)?.liveBackgroundTasks || this.unread.has(sessionId))
+        this.held.set(sessionId, true);
       return;
     }
     this.tell(sessionId);
@@ -99,14 +124,17 @@ export class StoppedBackgroundTasks {
   /** Send the session the notice of the tasks its last process reported, once. */
   private tell(sessionId: string): void {
     const info = this.deps.session(sessionId);
-    if (!info?.liveBackgroundTasks || this.deps.stopping()) return;
-    const tasks = info.liveBackgroundTasks;
+    const unread = this.unread.get(sessionId) ?? [];
+    if (!info || (!info.liveBackgroundTasks && unread.length === 0) || this.deps.stopping()) return;
+    const tasks = info.liveBackgroundTasks ?? [];
+    this.unread.delete(sessionId);
     delete info.liveBackgroundTasks;
     this.deps.persist();
     if (info.archived) return;
     console.log(
-      `[server] Session ${sessionTag(sessionId)} lost ${tasks.length} background task(s) with its process; telling it`,
+      `[server] Session ${sessionTag(sessionId)} lost ${tasks.length} background task(s) and ${unread.length} ` +
+        `unread result(s) with its process; telling it`,
     );
-    this.deps.deliver(sessionId, stoppedBackgroundTasksNotice(tasks));
+    this.deps.deliver(sessionId, stoppedBackgroundTasksNotice(tasks, unread));
   }
 }

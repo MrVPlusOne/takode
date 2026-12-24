@@ -38,6 +38,7 @@ import {
 import { SLACK_UPDATES_SOURCE, SLACK_UPDATES_TAG } from "../../shared/slack-updates.js";
 import { CLAUDE_SAFEGUARD_SOURCE, parseClaudeSafeguardNotice } from "../../shared/claude-safeguard-fallback.js";
 import { CLAUDE_SLOW_UPLOAD_SOURCE } from "../../shared/claude-slow-upload.js";
+import { FINISHED_TASKS_HEADING } from "../../shared/stopped-background-tasks.js";
 import { CLAUDE_REQUEST_CUT_SOURCE, parseClaudeRequestCutNotice } from "../../shared/claude-request-cut.js";
 import { THREAD_WAIT_CHECK_SOURCE, THREAD_WAIT_CHECK_TAG } from "../../shared/thread-wait-check.js";
 import {
@@ -489,10 +490,14 @@ function buildModelSwitchedReminder(content: string): SystemReminderViewModel {
 }
 
 function buildStoppedBackgroundTasksReminder(content: string): SystemReminderViewModel {
-  const lines = content.split(/\r?\n/).filter((line) => line.startsWith("- "));
+  const paragraphs = content.split(/\n\s*\n/);
+  const listed = (paragraph: string) => paragraph.split(/\r?\n/).filter((line) => line.startsWith("- "));
+  const results = paragraphs.filter((paragraph) => paragraph.startsWith(FINISHED_TASKS_HEADING)).flatMap(listed).length;
+  const lines = paragraphs.flatMap(listed);
   const agents = lines.filter((line) => line.startsWith("- `")).length;
-  const commands = lines.length - agents;
+  const commands = lines.length - agents - results;
   const counted = [
+    results > 0 ? `${results} result${results === 1 ? "" : "s"} to read` : null,
     agents > 0 ? `${agents} sub-agent${agents === 1 ? "" : "s"}` : null,
     commands > 0 ? `${commands} command${commands === 1 ? "" : "s"}` : null,
   ].filter(Boolean);

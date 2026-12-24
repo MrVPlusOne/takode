@@ -15,6 +15,7 @@ import { resolveQuietTurn as resolveQuietTurnController } from "./bridge/quiet-t
 import { deliverWaitingCorrectionsAtTurnStart } from "./memory-correction-delivery.js";
 import { listSessionWaits, mergeBackgroundTasks } from "./bridge/board-stall-participants.js";
 import type { BackgroundTaskInfo, BackgroundTaskSnapshot } from "./bridge/adapter-interface.js";
+import type { FinishedBackgroundTask } from "../shared/stopped-background-tasks.js";
 import { execBackgroundTasks } from "./remote-host/host-exec.js";
 import { batchBackgroundTasks } from "./batch-registry.js";
 import { buildLeaderSkillPreloadBundles } from "./leader-skill-preload.js";
@@ -1130,6 +1131,9 @@ export function getClaudeSdkAdapterLifecycleDeps(host: any) {
       deliverSessionRecoveryNotice(targetSession as Session, sessionRecoveryDeliveryDeps(host, "claude"), then),
     backgroundTasksReported: (sessionId: string, tasks: readonly BackgroundTaskInfo[]) =>
       host.stoppedBackgroundTasks?.reported(sessionId, tasks),
+    backgroundTaskFinished: (sessionId: string, taskId: string, task: FinishedBackgroundTask) =>
+      host.stoppedBackgroundTasks?.finished(sessionId, taskId, task),
+    backgroundResultsRead: (sessionId: string): boolean => host.stoppedBackgroundTasks?.resultsRead(sessionId),
     backendProcessEnded: (sessionId: string) => host.stoppedBackgroundTasks?.processEnded(sessionId),
     backendProcessStarted: (sessionId: string) => host.stoppedBackgroundTasks?.processStarted(sessionId),
     claudeModelSwitched: (targetSession: unknown, outcome: ClaudeModelSwitchOutcome, processRunning: () => boolean) =>

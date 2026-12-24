@@ -301,12 +301,15 @@ export function PlaygroundStoppedBackgroundTasksMessage() {
   const message: ChatMessage = {
     id: "playground-stopped-background-tasks",
     role: "user",
-    content: stoppedBackgroundTasksNotice([
-      { id: "a783ea05743767263", description: "Formalize C batch c-18", kind: "agent" },
-      { id: "acf42518b6dc4af95", description: "VST probe group A", kind: "agent" },
-      { id: "a9c0e11b2f6d3a774", description: "Check one problem", kind: "agent", nested: true },
-      { id: "b2c51d9e", description: "Run the Lean checks for c-18", kind: "shell" },
-    ]),
+    content: stoppedBackgroundTasksNotice(
+      [
+        { id: "a783ea05743767263", description: "Formalize C batch c-18", kind: "agent" },
+        { id: "acf42518b6dc4af95", description: "VST probe group A", kind: "agent" },
+        { id: "a9c0e11b2f6d3a774", description: "Check one problem", kind: "agent", nested: true },
+        { id: "b2c51d9e", description: "Run the Lean checks for c-18", kind: "shell" },
+      ],
+      [{ summary: 'Background command "make build" completed (exit code 0)', outputFile: "/tmp/tasks/b1.output" }],
+    ),
     timestamp: Date.now() - 5_000,
     agentSource: STOPPED_BACKGROUND_TASKS_SOURCE,
   };

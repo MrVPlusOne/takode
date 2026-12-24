@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { IdleManager } from "./idle-manager.js";
+import { IdleManager, MIN_IDLE_MS } from "./idle-manager.js";
 import type { CliLauncher } from "./cli-launcher.js";
 import type { WsBridge } from "./ws-bridge.js";
 import type { SdkSessionInfo } from "./cli-launcher.js";
@@ -9,8 +9,8 @@ function makeSession(id: string, overrides: Partial<SdkSessionInfo> = {}): SdkSe
     sessionId: id,
     state: "running",
     cwd: "/tmp",
-    createdAt: Date.now() - 60_000,
-    lastActivityAt: Date.now() - 60_000,
+    createdAt: Date.now() - MIN_IDLE_MS - 60_000,
+    lastActivityAt: Date.now() - MIN_IDLE_MS - 60_000,
     ...overrides,
   };
 }
@@ -57,7 +57,7 @@ describe("IdleManager", () => {
   });
 
   it("kills oldest idle sessions when exceeding maxKeepAlive", async () => {
-    const now = Date.now();
+    const now = Date.now() - MIN_IDLE_MS;
     const sessions = [
       makeSession("s1", { lastActivityAt: now - 3000 }), // oldest
       makeSession("s2", { lastActivityAt: now - 2000 }),
@@ -72,8 +72,26 @@ describe("IdleManager", () => {
     expect(wsBridge.killSession).not.toHaveBeenCalledWith("s3"); // most recent kept
   });
 
-  it("never kills busy sessions", async () => {
+  it("leaves sessions alone that were active in the last minutes, even over the limit", async () => {
+    // With most sessions busy, the only idle ones may have been active a second ago, and one was
+    // stopped just as it was about to go on with the result of its background command.
     const now = Date.now();
+    const sessions = [
+      makeSession("just-active", { lastActivityAt: now - 1000 }),
+      makeSession("minutes-ago", { lastActivityAt: now - MIN_IDLE_MS + 60_000 }),
+      makeSession("long-idle", { lastActivityAt: now - MIN_IDLE_MS - 60_000 }),
+      makeSession("busy"),
+    ];
+    const { launcher, wsBridge, limitFor } = createMocks(sessions, new Set(["busy"]), 1);
+    const mgr = new IdleManager(launcher, wsBridge, limitFor, async () => false);
+
+    expect(await mgr.sweep()).toBe(1);
+    expect(wsBridge.killSession).toHaveBeenCalledTimes(1);
+    expect(wsBridge.killSession).toHaveBeenCalledWith("long-idle");
+  });
+
+  it("never kills busy sessions", async () => {
+    const now = Date.now() - MIN_IDLE_MS;
     const sessions = [
       makeSession("s1", { lastActivityAt: now - 3000 }), // oldest, but busy
       makeSession("s2", { lastActivityAt: now - 2000 }),
@@ -93,7 +111,7 @@ describe("IdleManager", () => {
   // Agents are told to end their turn while a long command runs in the background, so the session
   // looks idle; stopping it killed the command (a 20-minute test run, twice in three minutes).
   it("keeps idle sessions with background work, even when the machine then stays over its limit", async () => {
-    const now = Date.now();
+    const now = Date.now() - MIN_IDLE_MS;
     const sessions = [
       makeSession("waiting-1", { lastActivityAt: now - 4000 }),
       makeSession("waiting-2", { lastActivityAt: now - 3000 }),
@@ -139,7 +157,7 @@ describe("IdleManager", () => {
   });
 
   it("falls back to createdAt when lastActivityAt is missing", async () => {
-    const now = Date.now();
+    const now = Date.now() - MIN_IDLE_MS;
     const sessions = [
       makeSession("s1", { lastActivityAt: undefined, createdAt: now - 5000 }), // oldest by createdAt
       makeSession("s2", { lastActivityAt: now - 1000 }),
@@ -154,7 +172,7 @@ describe("IdleManager", () => {
   });
 
   it("kills multiple sessions if needed to meet the limit", async () => {
-    const now = Date.now();
+    const now = Date.now() - MIN_IDLE_MS;
     const sessions = [
       makeSession("s1", { lastActivityAt: now - 4000 }),
       makeSession("s2", { lastActivityAt: now - 3000 }),
@@ -175,7 +193,7 @@ describe("IdleManager", () => {
   });
 
   it("cannot kill enough if too many are busy — kills what it can", async () => {
-    const now = Date.now();
+    const now = Date.now() - MIN_IDLE_MS;
     const sessions = [
       makeSession("s1", { lastActivityAt: now - 3000 }), // busy
       makeSession("s2", { lastActivityAt: now - 2000 }), // busy
@@ -193,7 +211,7 @@ describe("IdleManager", () => {
   it("sets killedByIdleManager flag on sessions before killing", async () => {
     // The idle manager should mark sessions with killedByIdleManager=true before
     // calling killSession(), so ws-bridge can broadcast the reason to browsers.
-    const now = Date.now();
+    const now = Date.now() - MIN_IDLE_MS;
     const sessions = [
       makeSession("s1", { lastActivityAt: now - 3000 }),
       makeSession("s2", { lastActivityAt: now - 2000 }),
@@ -214,7 +232,7 @@ describe("IdleManager", () => {
     // Regression: the old idle manager counted kills unconditionally, so a
     // failed kill (e.g., SDK session with no subprocess) would still be
     // "counted" but the session would stay alive — causing an infinite loop.
-    const now = Date.now();
+    const now = Date.now() - MIN_IDLE_MS;
     const sessions = [
       makeSession("s1", { lastActivityAt: now - 3000 }),
       makeSession("s2", { lastActivityAt: now - 2000 }),
@@ -238,7 +256,7 @@ describe("IdleManager", () => {
     // Every machine counts its own live sessions against its own limit. The laptop is over
     // its limit of 1, so its longest-idle session stops; this machine's three sessions are
     // within its limit of 5 and stay, even though they are older and the total is over both.
-    const now = Date.now();
+    const now = Date.now() - MIN_IDLE_MS;
     const sessions = [
       makeSession("here-1", { lastActivityAt: now - 900_000 }),
       makeSession("here-2", { lastActivityAt: now - 800_000 }),

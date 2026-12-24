@@ -12,6 +12,7 @@ import {
 import { browserSessionInitState } from "../session-types.js";
 import type { BackgroundTaskInfo } from "./adapter-interface.js";
 import type { ClaudeModelSwitchOutcome } from "../claude-sdk-adapter.js";
+import type { FinishedBackgroundTask } from "../../shared/stopped-background-tasks.js";
 
 export interface ClaudeSdkAdapterLifecycleDeps {
   getOrCreateSession: (sessionId: string, backendType: SdkAdapterBackend) => any;
@@ -40,6 +41,10 @@ export interface ClaudeSdkAdapterLifecycleDeps {
   deliverSessionRecoveryNotice?: (session: any, then: () => void) => boolean;
   /** The session's Claude process listed every background task it runs now. */
   backgroundTasksReported?: (sessionId: string, tasks: readonly BackgroundTaskInfo[]) => void;
+  /** A command or sub-agent finished; Claude goes on to read a background one's result. */
+  backgroundTaskFinished?: (sessionId: string, taskId: string, task: FinishedBackgroundTask) => void;
+  /** Claude's next model request carries every background result it had until now; true when there was one. */
+  backgroundResultsRead?: (sessionId: string) => boolean;
   /** The session's Claude process ended, and the background tasks it ran with it (see `StoppedBackgroundTasks`). */
   backendProcessEnded?: (sessionId: string) => void;
   /** A new Claude process started for the session without taking the old one over. */
@@ -205,6 +210,19 @@ export function attachClaudeSdkAdapterLifecycle(
       return;
     if (handleClaudeNetworkWaitMessage(session, msg, { broadcastToBrowsers: deps.broadcastToBrowsers })) return;
     if (handleClaudeSafeguardMessage(session, msg, deps.claudeSafeguard)) return;
+
+    if (msg.type === "task_notification") {
+      deps.backgroundTaskFinished?.(sessionId, msg.task_id, { summary: msg.summary, outputFile: msg.output_file });
+    }
+    if (msg.type === "session_init" || (msg.type === "user" && !msg.parent_tool_use_id)) {
+      const hadResults = deps.backgroundResultsRead?.(sessionId);
+      // Claude starts a turn on them by itself. Until the model answers, which can take minutes, this
+      // init is the turn's only sign, and a session that looks idle could be stopped meanwhile.
+      if (hadResults && !session.isGenerating && !session.cliResuming) {
+        deps.setGenerating(session, true, "cli_initiated_turn");
+        deps.broadcastToBrowsers(session, { type: "status_change", status: "running" });
+      }
+    }
 
     if (msg.type === "session_init") {
       const initMsg = msg as any;

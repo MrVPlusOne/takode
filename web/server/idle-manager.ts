@@ -18,12 +18,20 @@ export function wakeIdleKilledSession(
 }
 
 /**
+ * A session idle for less than this is not stopped. On a busy machine nearly all
+ * sessions over the limit were active moments ago, and most of those stopped were
+ * needed again within minutes, or were just about to start a turn of their own.
+ */
+export const MIN_IDLE_MS = 10 * 60_000;
+
+/**
  * Keeps each machine's live session processes within its keep-alive limit: when
  * more sessions there have a live process than its limit allows, the longest-idle
  * ones there are stopped (they start again on their next message). Mid-turn
  * sessions, ones waiting on a permission and ones whose background commands or
  * sub-agents still run are never stopped, even if the machine then stays over its
- * limit: ending the turn to wait for a command is what agents are told to do. Each
+ * limit: ending the turn to wait for a command is what agents are told to do. Nor
+ * are ones active within {@link MIN_IDLE_MS}. Each
  * machine counts only its own sessions, so a busy machine never stops sessions on
  * another.
  */
@@ -77,8 +85,9 @@ export class IdleManager {
     if (maxKeepAlive <= 0 || alive.length <= maxKeepAlive) return 0;
 
     // Sort non-busy sessions by lastActivityAt ascending (oldest first)
+    const idleSince = Date.now() - MIN_IDLE_MS;
     const killable = alive
-      .filter((s) => !this.isBusy(s.sessionId))
+      .filter((s) => !this.isBusy(s.sessionId) && (s.lastActivityAt ?? s.createdAt) <= idleSince)
       .sort((a, b) => (a.lastActivityAt ?? a.createdAt) - (b.lastActivityAt ?? b.createdAt));
 
     const toKill = alive.length - maxKeepAlive;
@@ -113,7 +122,7 @@ export class IdleManager {
 
     if (killed > 0) {
       console.log(
-        `[idle-manager] Killed ${killed} idle session(s) on ${machineId} to enforce its maxKeepAlive=${maxKeepAlive} (${alive.length} alive, ${killable.length} idle, ${working} of them kept for background work)`,
+        `[idle-manager] Killed ${killed} idle session(s) on ${machineId} to enforce its maxKeepAlive=${maxKeepAlive} (${alive.length} alive, ${killable.length} idle for ${MIN_IDLE_MS / 60_000}+ min, ${working} of them kept for background work)`,
       );
     }
     return killed;

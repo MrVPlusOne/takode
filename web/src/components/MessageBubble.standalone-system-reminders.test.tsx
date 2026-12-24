@@ -479,6 +479,17 @@ describe("MessageBubble standalone system reminder messages", () => {
     expect(screen.getByText(/Formalize C batch c-18/)).toBeTruthy();
   });
 
+  it("says how many finished results a stopped session missed", () => {
+    const missed = stoppedBackgroundTasksNotice([], [{ summary: 'Background command "make" completed' }]);
+    const msg = makeMessage({ content: missed, agentSource: STOPPED_BACKGROUND_TASKS_SOURCE });
+
+    render(<MessageBubble message={msg} showTimestamp={false} />);
+
+    const chip = screen.getByTestId("standalone-system-reminder-chip");
+    expect(chip.textContent).toContain("1 result to read");
+    expect(chip.textContent).not.toContain("command");
+  });
+
   it("renders a request-cut notice as a chip naming the lowered effort", () => {
     // Copilot cut a 10-minute request and Takode continued the turn at a lower
     // effort; the chip says so in one line, the full notice stays in the detail.

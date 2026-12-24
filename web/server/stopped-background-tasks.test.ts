@@ -67,6 +67,29 @@ describe("StoppedBackgroundTasks", () => {
     expect(sessions.get("s1")!.liveBackgroundTasks).toBeUndefined();
   });
 
+  // Claude starts a turn on a finished task's result a moment later. A process
+  // that ends in that moment left its session waiting for good.
+  it("tells the session of a result its process had no chance to read, also with nothing else running", () => {
+    const done = { summary: 'Background command "make" completed (exit code 0)', outputFile: "/tmp/b1.output" };
+    stops.reported("s1", [task("b1", "shell")]);
+    stops.finished("s1", "b1", done);
+    stops.reported("s1", []);
+    stops.processEnded("s1");
+    expect(delivered).toHaveLength(1);
+    expect(delivered[0]!.notice).toContain(done.summary);
+    expect(delivered[0]!.notice).toContain(done.outputFile);
+
+    // Read in a turn, or of a foreground command, which Claude reports the same way: nothing to tell.
+    stops.reported("s1", [task("b2", "shell")]);
+    stops.finished("s1", "b2", done);
+    stops.reported("s1", []);
+    expect(stops.resultsRead("s1")).toBe(true);
+    stops.finished("s1", "foreground", done);
+    expect(stops.resultsRead("s1")).toBe(false);
+    stops.processEnded("s1");
+    expect(delivered).toHaveLength(1);
+  });
+
   // A stopping server leaves the tasks recorded: its processes may live on
   // under a node, and if they do not, the next server tells the session.
   it("leaves the tasks for the next server while this one stops", () => {

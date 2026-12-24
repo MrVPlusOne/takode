@@ -85,8 +85,9 @@ function KeepAliveField({ hostId, value }: { hostId: string; value: number | und
         className="w-24 px-2.5 py-1.5 text-xs bg-cc-input-bg border border-cc-border rounded-md text-cc-fg placeholder:text-cc-muted focus:outline-none focus:border-cc-primary/60"
       />
       <p className="mt-1 text-[11px] text-cc-muted">
-        Sessions that may keep a live process on this machine; its longest-idle ones stop beyond that, except those with
-        background work still running. Empty uses the default under Performance &amp; Power; 0 means no limit.
+        Sessions that may keep a live process on this machine; its longest-idle ones stop beyond that, except those
+        active in the last 10 minutes or with background work still running. Empty uses the default under Performance
+        &amp; Power; 0 means no limit.
       </p>
       {saving && <p className="mt-1 text-[11px] text-cc-muted">Saving...</p>}
       {error && <p className="mt-1 text-[11px] text-cc-error">{error}</p>}

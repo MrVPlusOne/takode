@@ -1066,7 +1066,7 @@ export function SettingsPage({
                 label="Max Keep-Alive per Machine"
                 htmlFor="max-keep-alive"
                 hidden={settingsSearch.rowHidden("performance", "max-keep-alive")}
-                description="How many sessions may keep a live process on each machine; a machine can set its own limit under Hosts. 0 means no limit. When a machine has more, its longest-idle sessions stop and start again on their next message; busy sessions, and ones with background commands or sub-agents still running, are never stopped."
+                description="How many sessions may keep a live process on each machine; a machine can set its own limit under Hosts. 0 means no limit. When a machine has more, its longest-idle sessions stop and start again on their next message; busy sessions, ones active in the last 10 minutes, and ones with background commands or sub-agents still running are never stopped."
               >
                 <input
                   id="max-keep-alive"
