@@ -312,20 +312,6 @@ export function collectLiveSubagentEntries(
   return entries;
 }
 
-export function getTerminalChipLabel(input: Record<string, unknown>): string {
-  const commandValue = input.command;
-  const command = Array.isArray(commandValue)
-    ? commandValue.map((part) => String(part)).join(" ")
-    : typeof commandValue === "string"
-      ? commandValue
-      : "";
-  const firstToken = command.trim().split(/\s+/)[0] || "";
-  if (!firstToken) return "cmd";
-  const normalized = firstToken.replace(/\\/g, "/");
-  const basename = normalized.split("/").pop() || normalized;
-  return basename || "cmd";
-}
-
 export function collectCodexTerminalEntries(
   messages: ChatMessage[],
   toolResults?: Map<
@@ -416,114 +402,6 @@ export function LiveCodexTerminalStub({
             Inspect
           </button>
         )}
-      </div>
-    </div>
-  );
-}
-
-export function LiveActivityRail({
-  terminals,
-  subagents,
-  selectedToolUseId,
-  onSelect,
-  onSelectSubagent,
-  onDismissSubagent,
-}: {
-  terminals: CodexTerminalEntry[];
-  subagents: LiveSubagentEntry[];
-  selectedToolUseId: string | null;
-  onSelect: (toolUseId: string) => void;
-  onSelectSubagent: (taskToolUseId: string, turnId: string) => void;
-  onDismissSubagent: (taskToolUseId: string, freshnessToken: string) => void;
-}) {
-  const visibleEntries = [
-    ...terminals.map((terminal) => ({
-      kind: "terminal" as const,
-      key: terminal.toolUseId,
-      sortTs: terminal.startTimestamp ?? terminal.timestamp,
-      terminal,
-    })),
-    ...subagents.map((subagent) => ({
-      kind: "subagent" as const,
-      key: subagent.taskToolUseId,
-      sortTs: subagent.startTimestamp ?? 0,
-      subagent,
-    })),
-  ].sort((a, b) => b.sortTs - a.sortTs);
-
-  if (visibleEntries.length === 0) return null;
-
-  return (
-    <div data-testid="live-activity-rail" className="pointer-events-auto flex min-w-0 flex-1 justify-start">
-      <div className="flex min-w-0 w-full max-w-3xl justify-start">
-        <div className="flex max-w-full items-center gap-1 overflow-x-auto scrollbar-hide rounded-[18px] border border-cc-border/80 bg-cc-bg/96 px-1.5 py-1 shadow-lg backdrop-blur-sm">
-          {visibleEntries.map((entry) => {
-            if (entry.kind === "terminal") {
-              const terminal = entry.terminal;
-              const isSelected = selectedToolUseId === terminal.toolUseId;
-              return (
-                <button
-                  key={terminal.toolUseId}
-                  type="button"
-                  onClick={() => onSelect(terminal.toolUseId)}
-                  data-testid="codex-live-terminal-chip"
-                  className={`flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-left transition-colors cursor-pointer ${
-                    isSelected
-                      ? "border-cc-primary/40 bg-cc-card text-cc-fg"
-                      : "border-cc-border bg-cc-card text-cc-fg hover:bg-cc-hover"
-                  }`}
-                  title={terminal.preview}
-                  aria-label={`Open live terminal for ${terminal.preview}`}
-                >
-                  <ToolIcon type="terminal" />
-                  <span className="shrink-0 text-xs font-mono-code">{getTerminalChipLabel(terminal.input)}</span>
-                  <LiveDurationBadge
-                    progressElapsedSeconds={terminal.progress?.elapsedSeconds}
-                    startTimestamp={terminal.startTimestamp}
-                    isComplete={false}
-                  />
-                </button>
-              );
-            }
-
-            const subagent = entry.subagent;
-            return (
-              <div
-                key={subagent.taskToolUseId}
-                className="flex shrink-0 items-center gap-1 rounded-full border border-cc-border bg-cc-card pr-1 text-cc-fg"
-              >
-                <button
-                  type="button"
-                  onClick={() => onSelectSubagent(subagent.taskToolUseId, subagent.turnId)}
-                  data-testid="live-subagent-chip"
-                  className="flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-left text-cc-fg transition-colors hover:bg-cc-hover cursor-pointer"
-                  title={subagent.label}
-                  aria-label={`Jump to live subagent ${subagent.label}`}
-                >
-                  <ToolIcon type="agent" />
-                  <span className="min-w-0 flex-1 truncate text-xs">{subagent.label}</span>
-                  <LiveDurationBadge
-                    progressElapsedSeconds={subagent.progressElapsedSeconds}
-                    startTimestamp={subagent.startTimestamp}
-                    isComplete={false}
-                  />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onDismissSubagent(subagent.taskToolUseId, subagent.freshnessToken)}
-                  data-testid="live-subagent-chip-dismiss"
-                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-cc-muted transition-colors hover:bg-cc-hover hover:text-cc-fg cursor-pointer"
-                  aria-label={`Dismiss live subagent ${subagent.label}`}
-                  title="Dismiss"
-                >
-                  <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-3 w-3">
-                    <path d="M3 3l6 6M9 3L3 9" strokeLinecap="round" />
-                  </svg>
-                </button>
-              </div>
-            );
-          })}
-        </div>
       </div>
     </div>
   );

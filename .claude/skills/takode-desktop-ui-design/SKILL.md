@@ -1,6 +1,6 @@
 ---
 name: takode-desktop-ui-design
-description: "Use before designing, building or reviewing Takode UI for wide screens: side-by-side split views, list-and-detail panes, side panels, sidebars, several groups stacked in one panel, collapsible sections and groups (every fold is remembered), resizable dividers (every split view and stack of groups gets a draggable divider), tooltips (every button, status label, icon, ring and coloured number explains itself on hover, and no tooltip repeats a visible label), anything that opens on hover (never a preview and a tooltip together), links that show whether they still need the user, and checking how the user really uses an area (takode ui stats, log and moments) before changing it."
+description: "Use before designing, building or reviewing Takode UI for wide screens: side-by-side split views, list-and-detail panes, side panels, sidebars, several groups stacked in one panel, collapsible sections and groups (every fold is remembered), resizable dividers (every split view and stack of groups gets a draggable divider), tooltips (every button, status label, icon, ring and coloured number explains itself on hover, and no tooltip repeats a visible label), anything that opens on hover (never a preview and a tooltip together), links that show whether they still need the user, where chips over the conversation go, and checking how the user really uses an area (takode ui stats, log and moments) before changing it."
 ---
 
 # Takode Desktop UI Design
@@ -66,6 +66,10 @@ Resting the mouse on any button whose own words don't already say what it does s
 - **One hover shows a preview or a tooltip, never both.** What opened a preview gets no tooltip while it shows, and a control inside a preview explains itself only once the mouse moves onto it. `AppTooltips` applies this to every preview drawn with `createHoverPreviewPortal` (or inside `<HoverPreview>`) from `web/src/components/HoverPreview.tsx`: draw everything that opens on hover that way. Give its trigger `data-tooltip="off"` when it has a `title`, so none comes first while the preview loads. `web/src/hover-previews.guard.test.ts` fails on a hover layer without it. **Why:** the user kept finding tooltips on top of link previews, fixed for some links and back on others (December 22, 2026); a tooltip is for when they go on to look at something in the preview.
 - A tooltip is only a short label for a control. A row, chip or card that stands for something (a session, quest or thread) previews it on hover with a hover card styled like the session and quest cards (`SessionHoverCard`, `QuestHoverCard`, the Threads view's `ThreadHoverCard`), never with a multi-line `title`. **Why:** the user found the Threads view's plain-text tooltip of title over update ugly (November 3, 2026) and wants plain tooltips kept for button labels.
 - `web/src/icon-button-names.guard.test.ts` fails on an icon-only button with no `title` or `aria-label`; it can't judge one whose icon is computed in code. Details and history: the memory note `session-ui/button-tooltips.md`.
+
+## Chips over the conversation: the bottom is for the user, the top for background work
+
+The same rule as on phones, where it matters most: chips at the feed's bottom are for the user to act on or navigate with (or say what the session is doing right now), and chips that only say what else goes on in the background (timers, background jobs, a quest's phase and batches) sit in one small line at the top right, each an icon with a count that opens the details. The `takode-mobile-ui-design` skill has the full rule, its one exception and why.
 
 ## A link shows whether it still needs the user
 

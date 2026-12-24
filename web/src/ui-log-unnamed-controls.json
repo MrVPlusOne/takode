@@ -158,7 +158,6 @@
   "components/UserMessageNavigator.tsx": 6,
   "components/VisualBlock.tsx": 4,
   "components/VoiceEditPreview.tsx": 2,
-  "components/WaitingChip.tsx": 3,
   "components/WaitingOnQuests.tsx": 1,
   "components/WaitingWorkerPreview.tsx": 2,
   "components/lazy-component.tsx": 1,

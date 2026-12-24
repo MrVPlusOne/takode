@@ -622,12 +622,13 @@ export function PlaygroundCodexSubagentStates() {
           >
             <MessageFeedTopControls
               sessionId={SESSION_ID}
-              terminals={[PLAYGROUND_TERMINAL]}
-              subagents={[]}
-              selectedToolUseId={null}
-              onSelect={NOOP}
-              onSelectSubagent={NOOP}
-              onDismissSubagent={NOOP}
+              live={{
+                terminals: [PLAYGROUND_TERMINAL],
+                subagents: [],
+                onSelectTerminal: NOOP,
+                onSelectSubagent: NOOP,
+                onDismissSubagent: NOOP,
+              }}
             />
             <div className="max-w-md px-4 py-4 text-xs leading-relaxed text-cc-muted">
               Chat content starts at the feed edge instead of below a reserved control row. Live activity and the
@@ -664,12 +665,13 @@ export function PlaygroundCodexSubagentStates() {
           >
             <MessageFeedTopControls
               sessionId={UNKNOWN_CHILD_SESSION_ID}
-              terminals={[]}
-              subagents={[]}
-              selectedToolUseId={null}
-              onSelect={NOOP}
-              onSelectSubagent={NOOP}
-              onDismissSubagent={NOOP}
+              live={{
+                terminals: [],
+                subagents: [],
+                onSelectTerminal: NOOP,
+                onSelectSubagent: NOOP,
+                onDismissSubagent: NOOP,
+              }}
             />
             A verified child remains inspectable even when its lifecycle and transcript coverage are unresolved.
           </div>

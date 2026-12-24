@@ -16,7 +16,7 @@ import { PawTrailAvatar } from "../PawTrail.js";
 import { SelectionContextMenu } from "../SelectionContextMenu.js";
 import { StatusCountDots } from "../SessionItem.js";
 import { CodexRateLimitsSection, CodexTokenDetailsSection } from "../TaskPanel.js";
-import { WaitingPopover } from "../WaitingChip.js";
+import { BackgroundPopover } from "../BackgroundChip.js";
 import { ToolBlock, getToolIcon, getToolLabel, getPreview, ToolIcon, formatDuration } from "../ToolBlock.js";
 import { PLAYGROUND_SESSION_ROWS } from "./fixtures.js";
 import { getPlaygroundSectionId, type PlaygroundSectionGroupId } from "./navigation.js";
@@ -1817,7 +1817,7 @@ export function TimerModalDemo() {
       >
         Open waiting list
       </button>
-      {open && <WaitingPopover sessionId="playground-timers" onClose={() => setOpen(false)} />}
+      {open && <BackgroundPopover sessionId="playground-timers" onClose={() => setOpen(false)} />}
     </>
   );
 }

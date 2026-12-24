@@ -1,6 +1,6 @@
 ---
 name: takode-mobile-ui-design
-description: "Use before designing, redesigning or reviewing Takode UI for phones: layout and placement of bars, tabs, strips and buttons, thumb reach, information density, chip rows versus dropdowns, touch gestures, long-press menus, sheets and popovers, explaining labels and symbols without hover, mobile animation, presenting UI design options for the user to choose, and reading how the user really uses an area (the UI log: takode ui stats, log and moments) before changing it."
+description: "Use before designing, redesigning or reviewing Takode UI for phones: layout and placement of bars, tabs, strips and buttons, thumb reach, where chips over the conversation go, information density, chip rows versus dropdowns, touch gestures, long-press menus, sheets and popovers, explaining labels and symbols without hover, mobile animation, presenting UI design options for the user to choose, and reading how the user really uses an area (the UI log: takode ui stats, log and moments) before changing it."
 ---
 
 # Takode Mobile UI Design
@@ -22,6 +22,15 @@ The user runs Takode on a large iPhone (about 430 pt wide), mostly as the Home S
   - tab shapes still read as top tabs;
   - the bottom third filled with about six layers.
 - Phone apps keep identity at the top and actions at the bottom. If reach comes up again, move only the frequently tapped parts and keep their natural order.
+
+**Chips over the conversation: the bottom is for the user, the top for background work.**
+- A chip at the feed's bottom is something the user acts on or navigates with: Next, Recently viewed, New content below, the scroll buttons, and anything wrong with the session (disconnected, stuck, paused, retrying), which may need them.
+- What the session is doing right now also stays at the bottom, where the user sees it without looking for it: they need to know whether a leader is answering this thread or busy in another one.
+- A chip that only says what else goes on without the user goes to the top: timers, background jobs, live commands, sub-agents, landing runs, a quest's phase and batches.
+- The top covers the conversation's first line, so it stays one line at the right, in one frame, and each chip is an icon with a count that opens a list of the details. Add new background work to that list (`BackgroundChip.tsx`), not as another chip.
+- One exception: "N unread" shows at the top, because what it leads to is above.
+- The same places hold for leaders and workers, on phones and desktops.
+- **Why:** the user asked for it (December 24, 2026) after a session timer took the thumb's best spot on their phone. The timer chip was on screen in a third of recorded screen changes over two weeks and was pressed 3 times, while on a busy phone it lay on top of the chip beside it.
 
 **Keep related context next to the control that changes it.**
 - The strip that names the current thread (the Main board summary or the quest strip) sits right next to the thread tabs. After switching tabs the user sees which quest they are on without moving their eyes.

@@ -93,16 +93,13 @@ describe("CodexSubagentFeedControl", () => {
     useStore.setState({ sessions: new Map(), codexSubagentInspector: null });
   });
 
-  it("shows genuine child data in an intrinsic top-rail control", () => {
+  it("shows how many genuine children there are and opens the inspector", () => {
     installSession({ codex_native_subagents: snapshot() });
 
     render(<CodexSubagentFeedControl sessionId="session-1" />);
 
-    const anchor = screen.getByTestId("codex-subagent-feed-control-row");
     const button = screen.getByTestId("feed-codex-subagents");
-    expect(anchor).toHaveClass("pointer-events-auto", "ml-auto", "shrink-0");
-    expect(anchor).not.toHaveClass("absolute", "flex-1", "w-full");
-    expect(button).toHaveClass("min-h-11");
+    expect(button).toHaveTextContent(/^1\+$/);
     expect(button).toHaveAccessibleName(/Codex subagents: 1\+\. 1 active\. partial coverage\. Open inspector/i);
     expect(button).toHaveAttribute("aria-expanded", "false");
 
@@ -154,7 +151,6 @@ describe("CodexSubagentFeedControl", () => {
     render(<CodexSubagentFeedControl sessionId="session-1" />);
 
     expect(screen.queryByTestId("feed-codex-subagents")).toBeNull();
-    expect(screen.queryByTestId("codex-subagent-feed-control-row")).toBeNull();
   });
 
   it("does not render for a non-Codex session", () => {

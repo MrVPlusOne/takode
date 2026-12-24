@@ -1,7 +1,7 @@
 import { NotificationChip } from "../NotificationChip.js";
 import { PlaygroundNotifyMe } from "./PlaygroundNotifyMe.js";
 import { MessageFeed } from "../MessageFeed.js";
-import { WaitingChip } from "../WaitingChip.js";
+import { BackgroundChip } from "../BackgroundChip.js";
 import { useStore } from "../../store.js";
 import type { ChatMessage, LeaderThreadResponseProjection } from "../../types.js";
 import type { SessionAttentionPreview } from "../../hooks/useSessionAttention.js";
@@ -449,7 +449,7 @@ export function PlaygroundNotificationInboxSection() {
                   data-feed-floating-stack="right"
                   className="pointer-events-none absolute bottom-2 right-2 flex flex-row items-end gap-1.5"
                 >
-                  <WaitingChip sessionId="playground-timers" />
+                  <BackgroundChip sessionId="playground-timers" />
                   <NotificationChip sessionId="playground-notifs" attentionPreview={ATTENTION_PREVIEW} />
                 </div>
               </div>
@@ -527,7 +527,7 @@ export function PlaygroundNotificationInboxSection() {
             </p>
             <div className="relative h-24 rounded-lg border border-cc-border bg-cc-bg overflow-hidden">
               <div className="pointer-events-none absolute bottom-2 right-2 flex flex-row items-end gap-1.5 sm:bottom-3 sm:right-3">
-                <WaitingChip sessionId="playground-timers" />
+                <BackgroundChip sessionId="playground-timers" />
                 <NotificationChip sessionId="playground-notifs" />
               </div>
             </div>
@@ -589,7 +589,7 @@ export function PlaygroundNotificationInboxSection() {
                 </button>
               </div>
               <div className="pointer-events-none absolute bottom-2 right-2 flex flex-row items-end gap-1.5 sm:bottom-3 sm:right-3">
-                <WaitingChip sessionId="playground-timers" />
+                <BackgroundChip sessionId="playground-timers" />
                 <NotificationChip sessionId="playground-notifs" />
               </div>
             </div>

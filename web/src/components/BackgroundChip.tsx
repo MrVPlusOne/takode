@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, type ReactNode } from "react";
 import { createPortal } from "./conversation-portal.js";
 import { useOutsidePress } from "../hooks/useOutsidePress.js";
 import { usePendingAction } from "../hooks/usePendingAction.js";
@@ -7,9 +7,13 @@ import { api } from "../api.js";
 import type { SessionTimer } from "../types.js";
 import type { SessionWait } from "../../shared/session-waits.js";
 import { WaitKindIcon, waitKindLabel } from "./WaitKindIcon.js";
+import { LiveDurationBadge, type CodexTerminalEntry, type LiveSubagentEntry } from "./MessageFeedLiveActivity.js";
+import { useIsLeaderSession } from "./MessageFeedStatus.js";
+import { useSecondaryFeed } from "./secondary-feed.js";
+import { ToolIcon } from "./ToolBlock.js";
 import { compareTimersForDisplay } from "../../shared/timer-events.js";
 import { isAllThreadsKey, MAIN_THREAD_KEY, threadViewShows } from "../utils/thread-projection.js";
-import { formatWaitingSince, timerWaitLabel, TimerWaitDetails } from "./TimerWaitDetails.js";
+import { formatWaitingSince, TimerWaitDetails } from "./TimerWaitDetails.js";
 
 const EMPTY_TIMERS: SessionTimer[] = [];
 const EMPTY_WAITS: SessionWait[] = [];
@@ -27,25 +31,6 @@ function formatRelativeTime(epochMs: number): string {
   const hours = Math.floor(minutes / 60);
   const remainMins = minutes % 60;
   return `${hours}h ${remainMins}m`;
-}
-
-/** Compact countdown label for the collapsed chip.
- *  < 1 hour: M:SS
- *  < 24 hours: Xh
- *  >= 24 hours: Xd */
-function formatCompactRelativeTime(epochMs: number): string {
-  const diffMs = epochMs - Date.now();
-  if (diffMs <= 0) return "firing...";
-  const totalSeconds = Math.ceil(diffMs / 1_000);
-  const totalMinutes = Math.floor(totalSeconds / 60);
-  if (totalMinutes < 60) {
-    const seconds = totalSeconds % 60;
-    return `${totalMinutes}:${String(seconds).padStart(2, "0")}`;
-  }
-  const totalHours = Math.floor(totalMinutes / 60);
-  if (totalHours < 24) return `${totalHours}h`;
-  // Round down like the hour form: the chip shows whole units left, never more time than remains.
-  return `${Math.floor(totalHours / 24)}d`;
 }
 
 /** How long a background job has run: "45s", "12m", "1h 5m", "2d". */
@@ -68,13 +53,17 @@ function formatElapsed(startedAt: number): string {
  * thread only that thread's timers show; Main holds the waits and timers that belong to no thread.
  * Re-renders every second while anything is listed, so countdowns and job run times stay current.
  */
-function useSessionWaiting(sessionId: string, leaderThreadKey: string | undefined) {
+function useSessionWaiting(sessionId: string, threadKey: string) {
+  // A conversation in the side column leaves the session's waits to the main view.
+  const secondary = useSecondaryFeed();
+  const leaderThreadKey = useIsLeaderSession(sessionId) ? threadKey : undefined;
   const allTimers = useStore((s) => s.sessionTimers?.get(sessionId) ?? EMPTY_TIMERS);
   const allWaits = useStore(
     (s) => s.sdkSessions.find((session) => session.sessionId === sessionId)?.waits ?? EMPTY_WAITS,
   );
-  const inView = (threadKey: string) =>
-    leaderThreadKey === undefined || isAllThreadsKey(leaderThreadKey) || threadViewShows(leaderThreadKey, threadKey);
+  const inView = (key: string) =>
+    !secondary &&
+    (leaderThreadKey === undefined || isAllThreadsKey(leaderThreadKey) || threadViewShows(leaderThreadKey, key));
   const timers = allTimers.filter((timer) => inView(timer.threadKey ?? MAIN_THREAD_KEY));
   const waits = inView(MAIN_THREAD_KEY)
     ? allWaits.filter((wait) => wait.kind !== "job" || !wait.councilId)
@@ -158,6 +147,7 @@ function TimerRow({ timer, sessionId }: { timer: SessionTimer; sessionId: string
             {canExpandDescription && (
               <button
                 onClick={() => setExpanded((value) => !value)}
+                data-testid="background-timer-expand"
                 className="text-[11px] text-cc-muted hover:text-cc-fg transition-colors cursor-pointer"
                 aria-label={
                   expanded ? `Collapse timer ${timer.id} description` : `Expand timer ${timer.id} description`
@@ -179,6 +169,7 @@ function TimerRow({ timer, sessionId }: { timer: SessionTimer; sessionId: string
       </div>
       <button
         onClick={() => void cancel.run(() => api.cancelTimer(sessionId, timer.id))}
+        data-testid="background-timer-cancel"
         aria-busy={cancel.pending || undefined}
         className="text-cc-muted hover:text-red-400 opacity-0 pointer-coarse:opacity-100 group-hover:opacity-100 focus:opacity-100 aria-busy:opacity-100 transition-opacity shrink-0 text-xs pt-0.5 cursor-pointer"
         title={cancel.error ?? "Cancel timer"}
@@ -189,28 +180,110 @@ function TimerRow({ timer, sessionId }: { timer: SessionTimer; sessionId: string
   );
 }
 
+/** What goes on in the turn itself: live terminals and sub-agents, each opening on a press. */
+export interface LiveBackgroundWork {
+  terminals: readonly CodexTerminalEntry[];
+  subagents: readonly LiveSubagentEntry[];
+  onSelectTerminal: (toolUseId: string) => void;
+  onSelectSubagent: (taskToolUseId: string, turnId: string) => void;
+  onDismissSubagent: (taskToolUseId: string, freshnessToken: string) => void;
+}
+
+const NO_LIVE_WORK: LiveBackgroundWork = {
+  terminals: [],
+  subagents: [],
+  onSelectTerminal: () => {},
+  onSelectSubagent: () => {},
+  onDismissSubagent: () => {},
+};
+
+/** The list's `w-80`. */
+const POPOVER_WIDTH_PX = 320;
+
+/** A row of the list that opens what it names. */
+function OpenRow({
+  icon,
+  title,
+  detail,
+  onOpen,
+  end,
+  testId,
+}: {
+  icon: ReactNode;
+  title: string;
+  detail: ReactNode;
+  onOpen?: () => void;
+  end?: ReactNode;
+  testId: string;
+}) {
+  const words = (
+    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <span className="break-words text-[13px] font-medium leading-snug text-cc-fg">{title}</span>
+      <span className="text-[11px] text-cc-muted">{detail}</span>
+    </span>
+  );
+  const rowClass = "flex min-w-0 flex-1 items-start gap-3 px-4 py-3 text-left";
+  return (
+    <div className="flex items-start" data-testid="background-row">
+      {onOpen ? (
+        <button
+          type="button"
+          onClick={onOpen}
+          className={`${rowClass} cursor-pointer hover:bg-cc-hover/40`}
+          data-testid={testId}
+        >
+          <span className="shrink-0 pt-0.5">{icon}</span>
+          {words}
+          <span aria-hidden="true" className="self-center text-cc-muted">
+            ›
+          </span>
+        </button>
+      ) : (
+        <div className={rowClass}>
+          <span className="shrink-0 pt-0.5">{icon}</span>
+          {words}
+        </div>
+      )}
+      {end}
+    </div>
+  );
+}
+
 /**
- * Lists everything the session waits on: the server-reported waits first, in the
- * chip's order, then its timers with their cancel controls. With only timers it is
- * the familiar timer list.
+ * Lists everything going on without the user: the turn's live terminals and sub-agents, then what the
+ * session waits on (the server-reported waits, in their order, then its timers with their cancel controls).
  */
-export function WaitingPopover({
+export function BackgroundPopover({
   sessionId,
-  leaderThreadKey,
+  threadKey = MAIN_THREAD_KEY,
+  live = NO_LIVE_WORK,
   onClose,
   anchor,
 }: {
   sessionId: string;
-  /** The thread shown, in a leader session. */
-  leaderThreadKey?: string;
+  /** The thread shown. */
+  threadKey?: string;
+  live?: LiveBackgroundWork;
   onClose: () => void;
   /** The chip that opens and closes this popover. Presses on it are left to its own toggle. */
   anchor?: HTMLElement | null;
 }) {
-  const { timers, waits } = useSessionWaiting(sessionId, leaderThreadKey);
+  const { timers, waits } = useSessionWaiting(sessionId, threadKey);
   const popoverRef = useRef<HTMLDivElement>(null);
-  const count = timers.length + waits.length;
-  const heading = waits.length > 0 ? "Waiting on" : "Session Timers";
+  const count = timers.length + waits.length + live.terminals.length + live.subagents.length;
+  const heading = "In the background";
+  const box = anchor?.getBoundingClientRect();
+  const place = box
+    ? {
+        top: box.bottom + 8,
+        // Under the chip's right edge, moved right where the list would leave a phone's screen.
+        right: Math.max(8, Math.min(window.innerWidth - box.right, window.innerWidth - POPOVER_WIDTH_PX - 12)),
+      }
+    : { top: 56, right: 12 };
+  const open = (go: () => void) => () => {
+    onClose();
+    go();
+  };
 
   // Close on Escape — stop propagation so stacked handlers (search overlay, etc.) don't also fire.
   useEffect(() => {
@@ -229,7 +302,8 @@ export function WaitingPopover({
   return createPortal(
     <div
       ref={popoverRef}
-      className="fixed bottom-14 right-3 z-50 w-80 max-w-[calc(100vw-1.5rem)] max-h-[50vh] flex flex-col rounded-2xl border border-cc-border bg-cc-card/95 shadow-[0_25px_60px_rgba(0,0,0,0.5)] backdrop-blur-xl overflow-hidden"
+      style={place}
+      className="fixed z-50 w-80 max-w-[calc(100vw-1.5rem)] max-h-[50vh] flex flex-col rounded-2xl border border-cc-border bg-cc-card/95 shadow-2xl backdrop-blur-xl overflow-hidden"
       role="dialog"
       aria-label={heading}
     >
@@ -237,10 +311,11 @@ export function WaitingPopover({
       <div className="flex items-center justify-between px-3 py-2.5 border-b border-cc-border/50 shrink-0">
         <h2 className="text-[13px] font-medium text-cc-fg">
           {heading}
-          <span className="ml-1.5 text-[11px] text-cc-muted font-normal">({count})</span>
+          {count > 0 && <span className="ml-1.5 text-[11px] text-cc-muted font-normal">({count})</span>}
         </h2>
         <button
           onClick={onClose}
+          data-testid="background-close"
           className="text-cc-muted hover:text-cc-fg transition-colors p-1 -mr-1 cursor-pointer"
           aria-label="Close"
         >
@@ -259,9 +334,59 @@ export function WaitingPopover({
 
       <div className="overflow-y-auto flex-1 divide-y divide-cc-border/30">
         {count === 0 ? (
-          <p className="px-4 py-8 text-center text-sm text-cc-muted">Not waiting on anything</p>
+          <p className="px-4 py-8 text-center text-sm text-cc-muted">Nothing is going on</p>
         ) : (
           <>
+            {live.terminals.map((terminal) => (
+              <OpenRow
+                key={terminal.toolUseId}
+                icon={<ToolIcon type="terminal" />}
+                title={terminal.preview || "Command"}
+                detail={
+                  <>
+                    Command{" "}
+                    <LiveDurationBadge
+                      progressElapsedSeconds={terminal.progress?.elapsedSeconds}
+                      startTimestamp={terminal.startTimestamp}
+                      isComplete={false}
+                    />
+                  </>
+                }
+                onOpen={open(() => live.onSelectTerminal(terminal.toolUseId))}
+                testId="codex-live-terminal-chip"
+              />
+            ))}
+            {live.subagents.map((subagent) => (
+              <OpenRow
+                key={subagent.taskToolUseId}
+                icon={<ToolIcon type="agent" />}
+                title={subagent.label}
+                detail={
+                  <>
+                    Sub-agent{" "}
+                    <LiveDurationBadge
+                      progressElapsedSeconds={subagent.progressElapsedSeconds}
+                      startTimestamp={subagent.startTimestamp}
+                      isComplete={false}
+                    />
+                  </>
+                }
+                onOpen={open(() => live.onSelectSubagent(subagent.taskToolUseId, subagent.turnId))}
+                end={
+                  <button
+                    type="button"
+                    onClick={() => live.onDismissSubagent(subagent.taskToolUseId, subagent.freshnessToken)}
+                    data-testid="live-subagent-chip-dismiss"
+                    className="shrink-0 cursor-pointer px-4 py-3 text-xs text-cc-muted hover:text-cc-fg"
+                    aria-label={`Dismiss live subagent ${subagent.label}`}
+                    title="Dismiss"
+                  >
+                    ✕
+                  </button>
+                }
+                testId="live-subagent-chip"
+              />
+            ))}
             {waits.map((wait, index) => (
               <WaitRow key={`${wait.kind}-${index}`} wait={wait} />
             ))}
@@ -276,62 +401,65 @@ export function WaitingPopover({
   );
 }
 
-// ─── Waiting chip (floating pill) ────────────────────────────────────────────
-
-/** A timer's chip text: what it waits for, or the time left on a plain timer. */
-function timerChipText(timer: SessionTimer): string {
-  return timerWaitLabel(timer) ?? `in ${formatCompactRelativeTime(timer.nextFireAt ?? Date.now())}`;
-}
-
-/** The chip's text for its leading wait: a main part that may truncate and a short suffix that stays. */
-function chipText(wait: SessionWait): { main: string; suffix?: string } {
-  if (wait.kind === "answer") return { main: "Your answer", suffix: wait.questId };
-  if (wait.kind === "job") return { main: wait.description || "Background job", suffix: formatElapsed(wait.startedAt) };
-  if (wait.kind === "landing") return { main: "Landing run" };
-  return { main: wait.resource, suffix: `#${wait.position} in line` };
-}
+// ─── The chip ────────────────────────────────────────────────────────────────
 
 /**
- * Glassmorphic floating pill matching the Purring indicator style, naming what the
- * session waits on with that wait's icon: the leading server-reported wait, else the
- * first timer (what it waits for, or its countdown), plus a count of the rest. Tapping lists them all. Renders nothing
- * when there is nothing to show (see `useSessionWaiting`). Narrow on phones, where it shares its row.
+ * What agents do without the user, as one small chip at the feed's top: an icon with how many timers, jobs,
+ * commands and sub-agents go on. A press lists them under it. Chips at the feed's bottom are for the user to
+ * act on or navigate with; the timer chip there covered the conversation and was pressed 3 times in two weeks
+ * (Jiayi, Dec 24). The running turn stays at the bottom, where the user sees at a glance whether the leader
+ * works in this thread. Renders nothing when nothing goes on.
  */
-export function WaitingChip({ sessionId, leaderThreadKey }: { sessionId: string; leaderThreadKey?: string }) {
-  const { timers, waits } = useSessionWaiting(sessionId, leaderThreadKey);
+export function BackgroundChip({
+  sessionId,
+  threadKey = MAIN_THREAD_KEY,
+  live = NO_LIVE_WORK,
+}: {
+  sessionId: string;
+  threadKey?: string;
+  live?: LiveBackgroundWork;
+}) {
+  const { timers, waits } = useSessionWaiting(sessionId, threadKey);
   const [popoverOpen, setPopoverOpen] = useState(false);
   const chipRef = useRef<HTMLButtonElement>(null);
-
   const togglePopover = useCallback(() => setPopoverOpen((open) => !open), []);
   const closePopover = useCallback(() => setPopoverOpen(false), []);
 
-  const count = timers.length + waits.length;
+  const liveCount = live.terminals.length + live.subagents.length;
+  const count = timers.length + waits.length + liveCount;
   if (count === 0) return null;
-  const lead = waits[0];
-  const kind = lead?.kind ?? "timer";
-  const { main, suffix } = lead ? chipText(lead) : { main: timerChipText(timers[0]) };
+  const kind = liveCount > 0 ? "job" : (waits[0]?.kind ?? "timer");
+  const kinds = [
+    [live.terminals.length, "command"],
+    [live.subagents.length, "sub-agent"],
+    [waits.length, "wait"],
+    [timers.length, "timer"],
+  ] as const;
+  const listed = kinds.filter(([n]) => n > 0).map(([n, name]) => `${n} ${name}${n === 1 ? "" : "s"}`);
+  const meaning = listed.join(", ");
 
   return (
     <>
       <button
+        type="button"
         ref={chipRef}
         onClick={togglePopover}
-        data-testid="waiting-chip"
+        data-testid="background-chip"
         data-wait-kind={kind}
-        aria-label={`Waiting on ${count === 1 ? "1 thing" : `${count} things`}`}
-        className="pointer-events-auto relative inline-flex max-w-[8.5rem] sm:max-w-[18rem] items-center gap-1.5 overflow-hidden rounded-[18px] border border-white/8 bg-[linear-gradient(135deg,rgba(255,255,255,0.08),rgba(255,255,255,0.02))] px-2.5 py-1 text-[11px] text-cc-muted font-mono-code shadow-[0_10px_30px_rgba(0,0,0,0.28)] backdrop-blur-md cursor-pointer hover:border-white/15 transition-colors"
+        aria-label={`In the background: ${meaning}`}
+        aria-expanded={popoverOpen}
+        title={`In the background: ${meaning}`}
+        className="inline-flex h-5 shrink-0 cursor-pointer items-center gap-0.5 whitespace-nowrap rounded-full border border-cc-border/55 bg-cc-hover/20 px-1.5 text-[10px] tabular-nums text-cc-fg hover:bg-cc-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cc-primary/70"
       >
-        <span className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(255,255,255,0.10),transparent_55%)]" />
-        <WaitKindIcon kind={kind} className="relative h-3 w-3 shrink-0 text-emerald-500" />
-        <span className="relative min-w-0 truncate text-cc-fg/90">{main}</span>
-        {suffix && <span className="relative shrink-0 text-cc-fg/90">· {suffix}</span>}
-        {count > 1 && <span className="relative shrink-0">· +{count - 1}</span>}
+        <WaitKindIcon kind={kind} className="h-3 w-3 shrink-0 text-cc-success" />
+        {count}
       </button>
 
       {popoverOpen && (
-        <WaitingPopover
+        <BackgroundPopover
           sessionId={sessionId}
-          leaderThreadKey={leaderThreadKey}
+          threadKey={threadKey}
+          live={live}
           onClose={closePopover}
           anchor={chipRef.current}
         />

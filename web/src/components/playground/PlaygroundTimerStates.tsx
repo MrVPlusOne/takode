@@ -1,6 +1,6 @@
 import { useStore } from "../../store.js";
 import type { SdkSessionInfo } from "../../types.js";
-import { WaitingChip } from "../WaitingChip.js";
+import { BackgroundChip } from "../BackgroundChip.js";
 import { Card, Section, TimerModalDemo } from "./shared.js";
 
 /** A Claude session waiting on a background job and a test-slot queue besides its timers. */
@@ -165,7 +165,7 @@ export function PlaygroundTimerStates() {
             </button>
             <div className="relative h-24 rounded-lg border border-cc-border bg-cc-bg overflow-hidden">
               <div className="absolute bottom-2 right-2">
-                <WaitingChip sessionId="playground-timers" />
+                <BackgroundChip sessionId="playground-timers" />
               </div>
             </div>
             <p className="text-[10px] text-cc-muted">

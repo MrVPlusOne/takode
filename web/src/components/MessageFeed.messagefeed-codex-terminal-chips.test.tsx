@@ -480,6 +480,17 @@ function makeDomRect(height: number, width = 0): DOMRect {
   } as DOMRect;
 }
 
+/** Opens the background chip's list, which names the live commands and sub-agents. */
+function openBackground() {
+  fireEvent.click(screen.getByTestId("background-chip"));
+}
+
+/** How many live commands and sub-agents the chip counts; 0 when only the turn itself goes on, or nothing. */
+function liveCount(): number {
+  const meaning = screen.queryByTestId("background-chip")?.getAttribute("aria-label") ?? "";
+  return [...meaning.matchAll(/(\d+) (?:command|sub-agent)/g)].reduce((sum, match) => sum + Number(match[1]), 0);
+}
+
 describe("MessageFeed - Codex terminal chips", () => {
   it("collects only root-owned terminal commands before tool-id deduplication", () => {
     // Child and root tools can reuse provider-local IDs. The child row must not
@@ -560,6 +571,7 @@ describe("MessageFeed - Codex terminal chips", () => {
 
     render(<MessageFeed sessionId={sid} />);
 
+    openBackground();
     const chips = screen.getAllByTestId("codex-live-terminal-chip");
     expect(chips).toHaveLength(1);
     expect(chips[0].textContent).toContain("root-live");
@@ -567,7 +579,7 @@ describe("MessageFeed - Codex terminal chips", () => {
     expect(screen.getByText("root-done --check")).toBeTruthy();
   });
 
-  it("renders a top rail chip and compact inline stub for a long-running Codex Bash command", () => {
+  it("counts and lists a long-running Codex Bash command beside its compact inline stub", () => {
     const sid = "test-codex-live-terminal";
     setStoreSessionBackend(sid, "codex");
     setStoreMessages(sid, [
@@ -587,13 +599,13 @@ describe("MessageFeed - Codex terminal chips", () => {
 
     render(<MessageFeed sessionId={sid} />);
 
-    expect(screen.getByTestId("live-activity-rail")).toBeTruthy();
+    openBackground();
     expect(screen.getByTestId("codex-live-terminal-chip").textContent).toContain("bun");
     expect(screen.getByText("Live terminal")).toBeTruthy();
     expect(screen.queryByText("Live output")).toBeNull();
   });
 
-  it("waits five seconds before showing the top live-terminal rail", () => {
+  it("waits five seconds before counting a live terminal", () => {
     vi.useFakeTimers();
     try {
       vi.setSystemTime(new Date("2026-03-10T12:00:00.000Z"));
@@ -614,14 +626,14 @@ describe("MessageFeed - Codex terminal chips", () => {
 
       render(<MessageFeed sessionId={sid} />);
 
-      expect(screen.queryByTestId("live-activity-rail")).toBeNull();
+      expect(liveCount()).toBe(0);
       expect(screen.getByText("Live terminal")).toBeTruthy();
 
       act(() => {
         vi.advanceTimersByTime(1_000);
       });
 
-      expect(screen.getByTestId("live-activity-rail")).toBeTruthy();
+      openBackground();
       expect(screen.getByTestId("codex-live-terminal-chip").textContent).toContain("npm");
     } finally {
       vi.useRealTimers();
@@ -650,7 +662,7 @@ describe("MessageFeed - Codex terminal chips", () => {
     render(<MessageFeed sessionId={sid} />);
 
     expect(screen.queryByTestId("codex-live-terminal-chip")).toBeNull();
-    expect(screen.queryByTestId("live-activity-rail")).toBeNull();
+    expect(liveCount()).toBe(0);
     expect(screen.queryByText("Live terminal")).toBeNull();
     expect(screen.getByText("takode board show")).toBeTruthy();
   });
@@ -714,6 +726,7 @@ describe("MessageFeed - Codex terminal chips", () => {
 
     setElementClientSize(screen.getByTestId("message-feed-overlay"), 700, 560);
 
+    openBackground();
     fireEvent.click(screen.getByTestId("codex-live-terminal-chip"));
 
     expect(screen.getByTestId("codex-terminal-inspector")).toBeTruthy();
@@ -742,6 +755,7 @@ describe("MessageFeed - Codex terminal chips", () => {
     render(<MessageFeed sessionId={sid} />);
 
     setElementClientSize(screen.getByTestId("message-feed-overlay"), 700, 560);
+    openBackground();
     fireEvent.click(screen.getByTestId("codex-live-terminal-chip"));
 
     const inspector = screen.getByTestId("codex-terminal-inspector");
@@ -786,6 +800,7 @@ describe("MessageFeed - Codex terminal chips", () => {
     render(<MessageFeed sessionId={sid} />);
 
     setElementClientSize(screen.getByTestId("message-feed-overlay"), 700, 500);
+    openBackground();
     fireEvent.click(screen.getByTestId("codex-live-terminal-chip"));
 
     const inspector = screen.getByTestId("codex-terminal-inspector");
@@ -819,6 +834,7 @@ describe("MessageFeed - Codex terminal chips", () => {
 
     const view = render(<MessageFeed sessionId={sid} />);
 
+    openBackground();
     expect(screen.getByTestId("codex-live-terminal-chip")).toBeTruthy();
     expect(screen.getByText("Live terminal")).toBeTruthy();
 
@@ -832,7 +848,7 @@ describe("MessageFeed - Codex terminal chips", () => {
     view.rerender(<MessageFeed sessionId={sid} />);
 
     expect(screen.queryByTestId("codex-live-terminal-chip")).toBeNull();
-    expect(screen.queryByTestId("live-activity-rail")).toBeNull();
+    expect(liveCount()).toBe(0);
     expect(screen.queryByText("Live terminal")).toBeNull();
     expect(screen.getByText("bun run test")).toBeTruthy();
   });
@@ -864,7 +880,7 @@ describe("MessageFeed - Codex terminal chips", () => {
     render(<MessageFeed sessionId={sid} />);
 
     expect(screen.queryByTestId("codex-live-terminal-chip")).toBeNull();
-    expect(screen.queryByTestId("live-activity-rail")).toBeNull();
+    expect(liveCount()).toBe(0);
     expect(screen.getByText("git status --short")).toBeTruthy();
     expect(screen.getByText("2m2s")).toBeTruthy();
   });
@@ -898,7 +914,7 @@ describe("MessageFeed - Codex terminal chips", () => {
 
     render(<MessageFeed sessionId={sid} />);
 
-    expect(screen.queryByTestId("live-activity-rail")).toBeNull();
+    expect(liveCount()).toBe(0);
     expect(screen.getByText("live")).toBeTruthy();
 
     fireEvent.click(screen.getByText("find . -name '*.ts'"));
@@ -908,7 +924,7 @@ describe("MessageFeed - Codex terminal chips", () => {
     expect(screen.getByText(/src\/store\.ts[\s\S]*src\/ws-handlers\.ts/)).toBeTruthy();
   });
 
-  it("renders all live activity chips in a horizontally scrollable rail", () => {
+  it("counts every live command in one chip and lists them all", () => {
     const sid = "test-live-activity-horizontal-scroll";
     setStoreSessionBackend(sid, "codex");
     setStoreMessages(sid, [
@@ -945,38 +961,12 @@ describe("MessageFeed - Codex terminal chips", () => {
 
     render(<MessageFeed sessionId={sid} />);
 
-    expect(screen.getByTestId("live-activity-rail")).toBeTruthy();
+    expect(liveCount()).toBe(6);
+    openBackground();
     expect(screen.getAllByTestId("codex-live-terminal-chip")).toHaveLength(6);
   });
 
-  it("shortens path-based terminal chip labels to the executable file name", () => {
-    const sid = "test-live-activity-path-chip";
-    setStoreSessionBackend(sid, "codex");
-    setStoreMessages(sid, [
-      makeMessage({
-        id: "codex-live-path",
-        role: "assistant",
-        content: "",
-        contentBlocks: [
-          {
-            type: "tool_use",
-            id: "tu-live-path",
-            name: "Bash",
-            input: { command: "/Users/test/bin/really-long-tool --flag value" },
-          },
-        ],
-      }),
-    ]);
-    setStoreToolProgress(sid, [{ toolUseId: "tu-live-path", toolName: "Bash", elapsedSeconds: 12 }]);
-    setStoreToolStartTimestamps(sid, { "tu-live-path": Date.now() - 12_000 });
-
-    render(<MessageFeed sessionId={sid} />);
-
-    expect(screen.getByTestId("codex-live-terminal-chip").textContent).toContain("really-long-tool");
-    expect(screen.queryByText("Live activity")).toBeNull();
-  });
-
-  it("waits five seconds before showing a live subagent chip", () => {
+  it("waits five seconds before counting a live subagent", () => {
     vi.useFakeTimers();
     try {
       vi.setSystemTime(new Date("2026-03-10T12:00:00.000Z"));
@@ -1005,15 +995,14 @@ describe("MessageFeed - Codex terminal chips", () => {
 
       render(<MessageFeed sessionId={sid} />);
 
-      expect(screen.queryByTestId("live-activity-rail")).toBeNull();
+      expect(liveCount()).toBe(0);
 
       act(() => {
         vi.advanceTimersByTime(1_000);
       });
 
-      expect(screen.getByTestId("live-activity-rail")).toBeTruthy();
+      openBackground();
       expect(screen.getByTestId("live-subagent-chip").textContent).toContain("Analyze logs");
-      // agentType and background tags are intentionally omitted from floating chips to save space
     } finally {
       vi.useRealTimers();
     }
@@ -1046,6 +1035,7 @@ describe("MessageFeed - Codex terminal chips", () => {
     render(<MessageFeed sessionId={sid} />);
 
     mockScrollIntoView.mockClear();
+    openBackground();
     fireEvent.click(screen.getByTestId("live-subagent-chip"));
 
     expect(mockScrollIntoView).toHaveBeenCalledTimes(1);
@@ -1077,6 +1067,7 @@ describe("MessageFeed - Codex terminal chips", () => {
 
     const { container } = render(<MessageFeed sessionId={sid} />);
 
+    openBackground();
     expect(screen.getByTestId("live-subagent-chip")).toBeTruthy();
     fireEvent.click(screen.getByTestId("live-subagent-chip-dismiss"));
 
@@ -1111,6 +1102,7 @@ describe("MessageFeed - Codex terminal chips", () => {
 
     const { rerender } = render(<MessageFeed sessionId={sid} />);
 
+    openBackground();
     fireEvent.click(screen.getByTestId("live-subagent-chip-dismiss"));
     expect(screen.queryByTestId("live-subagent-chip")).toBeNull();
 

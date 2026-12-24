@@ -1,17 +1,15 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { useStore } from "../store.js";
-import { useDesktopShellLayout } from "../hooks/useDesktopShellLayout.js";
 import { CodexSubagentFeedControl } from "./CodexSubagentFeedControl.js";
-import { LiveActivityRail, type CodexTerminalEntry, type LiveSubagentEntry } from "./MessageFeedLiveActivity.js";
+import { BackgroundChip, type LiveBackgroundWork } from "./BackgroundChip.js";
 
 /**
- * Controls floating at the top of the feed, in one row so they never overlap: live terminals and
- * subagents on the left, then the Codex subagent control and a quest thread's chips at the right.
- * The session's Next chip is at the feed's lower right on every screen size (FeedStatusPill).
+ * The chips floating at the feed's top: what agents do without the user (`BackgroundChip`, the Codex sub-agents,
+ * a quest's phase and batches), small, in one frame on one line at the right, where they cover least. What the
+ * user acts on or navigates with floats at the feed's bottom instead (`FeedStatusPill`), and so does what is
+ * wrong with a session and what its running turn is doing (Jiayi, Dec 24). The one exception is the "N unread" pill, which shows here, where what it leads to is.
  *
- * The feed's day pill sits centered at the top too. The live rail can span the whole row, and on
- * a phone the Codex subagent control leaves little room beside the pill, so then the pill takes
- * its own line under the row; otherwise it sits centered on the row.
+ * The feed's day pill sits centered at the top too, under a quest's chips and else on the row.
  */
 /** Space between the chips and the feed's first content. */
 const TOP_ROOM_GAP_PX = 8;
@@ -24,12 +22,8 @@ export const ONE_ROW_TOP_ROOM_PX = 44;
 
 export function MessageFeedTopControls({
   sessionId,
-  terminals,
-  subagents,
-  selectedToolUseId,
-  onSelect,
-  onSelectSubagent,
-  onDismissSubagent,
+  threadKey,
+  live,
   showCodexSubagents = true,
   dayPill,
   screenPreview,
@@ -38,12 +32,8 @@ export function MessageFeedTopControls({
   belowPinnedStrip = false,
 }: {
   sessionId: string;
-  terminals: CodexTerminalEntry[];
-  subagents: LiveSubagentEntry[];
-  selectedToolUseId: string | null;
-  onSelect: (toolUseId: string) => void;
-  onSelectSubagent: (taskToolUseId: string, turnId: string) => void;
-  onDismissSubagent: (taskToolUseId: string, freshnessToken: string) => void;
+  threadKey?: string;
+  live?: LiveBackgroundWork;
   showCodexSubagents?: boolean;
   /** The feed's day pill (`MessageFeedDayPill`), which renders nothing when it has no day to show. */
   dayPill?: ReactNode;
@@ -71,16 +61,13 @@ export function MessageFeedTopControls({
     (state) => (state.sessions.get(sessionId)?.codex_native_subagents?.children.length ?? 0) > 0,
   );
   const hasCodexSubagents = showCodexSubagents && hasCodexSubagentData;
-  const hasLiveActivity = terminals.length > 0 || subagents.length > 0;
-  const desktop = useDesktopShellLayout();
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const rowRef = useRef<HTMLDivElement | null>(null);
-  const hasRow = hasCodexSubagents || hasLiveActivity || !!questChips;
   useLayoutEffect(() => {
     if (!onTopRoomChange) return;
     const overlay = overlayRef.current;
     const row = rowRef.current;
-    if (belowPinnedStrip || !hasRow || !overlay || !row) {
+    if (belowPinnedStrip || !overlay || !row) {
       onTopRoomChange(belowPinnedStrip ? 0 : ONE_ROW_TOP_ROOM_PX);
       return;
     }
@@ -95,35 +82,21 @@ export function MessageFeedTopControls({
     const observer = new ResizeObserver(report);
     observer.observe(row);
     return () => observer.disconnect();
-  }, [belowPinnedStrip, hasRow, onTopRoomChange]);
+  }, [belowPinnedStrip, onTopRoomChange]);
 
-  if (!hasRow && !dayPill && !screenPreview) return null;
-  // Desktop has room for the pill beside the Codex subagent control; a phone does not. Quest chips
-  // can be as wide as the pill's place, so the pill goes under them.
-  const pillOnOwnLine = !hasRow || hasLiveActivity || !!questChips || (hasCodexSubagents && !desktop);
+  // Quest chips can be as wide as the pill's place, so the pill goes under them.
+  const pillOnOwnLine = !!questChips;
 
-  const row = hasRow && (
-    <div ref={rowRef} className="flex min-w-0 items-start gap-2" data-testid="message-feed-top-controls">
-      {hasLiveActivity && (
-        <LiveActivityRail
-          terminals={terminals}
-          subagents={subagents}
-          selectedToolUseId={selectedToolUseId}
-          onSelect={onSelect}
-          onSelectSubagent={onSelectSubagent}
-          onDismissSubagent={onDismissSubagent}
-        />
-      )}
-      {(hasCodexSubagents || questChips) && (
-        <div className="ml-auto flex min-w-0 items-start justify-end gap-2">
-          {hasCodexSubagents && (
-            <div className="shrink-0">
-              <CodexSubagentFeedControl sessionId={sessionId} />
-            </div>
-          )}
-          {questChips}
-        </div>
-      )}
+  const row = (
+    <div ref={rowRef} className="flex min-w-0 justify-end" data-testid="message-feed-top-controls">
+      <div
+        className="pointer-events-auto inline-flex min-w-0 max-w-full items-center gap-1 rounded-lg border border-cc-border/60 bg-cc-bg/90 px-1 py-0.5 text-xs shadow-sm backdrop-blur empty:hidden"
+        data-testid="feed-background-chips"
+      >
+        <BackgroundChip sessionId={sessionId} {...(threadKey ? { threadKey } : {})} {...(live ? { live } : {})} />
+        {hasCodexSubagents && <CodexSubagentFeedControl sessionId={sessionId} />}
+        {questChips}
+      </div>
     </div>
   );
 
@@ -139,11 +112,9 @@ export function MessageFeedTopControls({
       data-testid="message-feed-top-overlay"
     >
       {row}
-      {screenPreview && (
-        <div className={hasRow ? "absolute inset-x-0 top-full mt-1" : "absolute inset-x-0 top-0"}>{screenPreview}</div>
-      )}
+      {screenPreview && <div className={"absolute inset-x-0 top-full mt-1"}>{screenPreview}</div>}
       {dayPill && (
-        <div className={`flex justify-center ${pillOnOwnLine ? "" : "absolute inset-0 items-center"}`}>{dayPill}</div>
+        <div className={`flex justify-center ${pillOnOwnLine ? "" : "absolute inset-x-0 top-0"}`}>{dayPill}</div>
       )}
     </div>
   );

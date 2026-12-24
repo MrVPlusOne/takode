@@ -29,57 +29,39 @@ export function CodexSubagentFeedControl({ sessionId }: { sessionId: string }) {
   const coverage = `${snapshot.coverage} coverage`;
 
   return (
-    <div className="pointer-events-auto ml-auto max-w-full shrink-0" data-testid="codex-subagent-feed-control-row">
-      <button
-        type="button"
-        onClick={() => (inspectorOpen ? closeInspector() : openInspector(sessionId))}
-        className={`pointer-events-auto inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-medium shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cc-primary/45 ${
-          inspectorOpen
-            ? "border-cc-primary/30 bg-cc-active text-cc-primary"
-            : "border-cc-border/70 bg-cc-card/90 text-cc-muted hover:border-cc-primary/30 hover:bg-cc-hover hover:text-cc-fg"
+    <button
+      type="button"
+      onClick={() => (inspectorOpen ? closeInspector() : openInspector(sessionId))}
+      className={`inline-flex h-5 shrink-0 cursor-pointer items-center gap-0.5 rounded-full border px-1.5 text-[10px] tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cc-primary/70 ${
+        inspectorOpen
+          ? "border-cc-primary/30 bg-cc-active text-cc-primary"
+          : "border-cc-border/55 bg-cc-hover/20 text-cc-fg hover:bg-cc-hover"
+      }`}
+      title={`${count} Codex sub-agents: ${status.toLowerCase()}`}
+      aria-label={`Codex subagents: ${count}. ${status}. ${coverage}. ${inspectorOpen ? "Close" : "Open"} inspector.`}
+      aria-expanded={inspectorOpen}
+      data-testid="feed-codex-subagents"
+    >
+      <svg
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        className={`h-3 w-3 shrink-0 ${
+          snapshot.session.activeCount
+            ? "text-cc-success"
+            : snapshot.session.unresolvedCount
+              ? "text-cc-warning"
+              : "text-cc-muted"
         }`}
-        aria-label={`Codex subagents: ${count}. ${status}. ${coverage}. ${inspectorOpen ? "Close" : "Open"} inspector.`}
-        aria-expanded={inspectorOpen}
-        data-testid="feed-codex-subagents"
+        aria-hidden="true"
       >
-        <svg
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.4"
-          className="h-4 w-4 shrink-0 text-cc-primary"
-          aria-hidden="true"
-        >
-          <circle cx="4" cy="4" r="1.5" />
-          <circle cx="12" cy="8" r="1.5" />
-          <circle cx="12" cy="13" r="1.5" />
-          <path d="M5.5 4h1A2.5 2.5 0 019 6.5v4A2.5 2.5 0 0011.5 13M9 8h1.5" />
-        </svg>
-        <span className="tabular-nums text-cc-fg">{count}</span>
-        <span>
-          subagent
-          {snapshot?.session.total === 1 && snapshot.coverage === "complete" ? "" : "s"}
-        </span>
-        <span aria-hidden="true" className="text-cc-muted/50">
-          ·
-        </span>
-        <span
-          className={
-            snapshot?.session.activeCount
-              ? "text-cc-success"
-              : snapshot?.session.unresolvedCount
-                ? "text-cc-warning"
-                : "text-cc-muted"
-          }
-        >
-          {status}
-        </span>
-        {snapshot?.coverage === "partial" && (
-          <span className="rounded bg-cc-warning/10 px-1 py-0.5 text-[9px] uppercase tracking-wide text-cc-warning">
-            Partial
-          </span>
-        )}
-      </button>
-    </div>
+        <circle cx="4" cy="4" r="1.5" />
+        <circle cx="12" cy="8" r="1.5" />
+        <circle cx="12" cy="13" r="1.5" />
+        <path d="M5.5 4h1A2.5 2.5 0 019 6.5v4A2.5 2.5 0 0011.5 13M9 8h1.5" />
+      </svg>
+      {count}
+    </button>
   );
 }

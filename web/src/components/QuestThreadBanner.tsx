@@ -936,8 +936,8 @@ export function QuestThreadFeedChips({
   const ownership = row.ownership === "off-board" && done ? undefined : row.ownership;
   const questId = row.questId ?? threadKey.toLowerCase();
   const working = !done && !!(row.rowStatus?.worker || row.boardRow?.worker);
-  const groupClass =
-    "pointer-events-auto inline-flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1 self-start rounded-lg border border-cc-border/60 bg-cc-bg/90 px-1 py-0.5 text-xs shadow-sm backdrop-blur";
+  // In the row of chips at the feed's top (`MessageFeedTopControls`), which draws the frame around them.
+  const groupClass = "inline-flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1";
   const phaseChip = (className = "") =>
     row.journey ? (
       <QuestJourneyTimeline
@@ -998,7 +998,6 @@ export function QuestThreadFeedChips({
           }
         >
           <span className="inline-flex items-center gap-1">
-            {openQuestionCount > 0 && <QuestBannerOpenQuestionsPill count={openQuestionCount} />}
             {queued ? <span className="whitespace-nowrap px-1 text-[10px] text-cc-fg">Queued</span> : phaseChip()}
             <QuestBatchProgressChip batches={batches} />
           </span>

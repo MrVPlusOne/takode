@@ -1675,7 +1675,7 @@ describe("MessageFeed activity viewport stability", () => {
 
   it("floats the session attention chip at the bottom right on desktop and phones alike", () => {
     // Jiayi moved desktop's chip from the feed's top right to the lower right, as on phones. Only
-    // one chip ever shows, and the top controls never hold it.
+    // one chip ever shows.
     const sid = "attention-chip-placement";
     setProducerWindow(sid, "main");
     setConnectedLeaderSession(sid);
@@ -1688,14 +1688,12 @@ describe("MessageFeed activity viewport stability", () => {
       const view = render(<MessageFeed sessionId={sid} threadKey="main" />);
       expect(screen.getAllByRole("button", { name: chipName })).toHaveLength(1);
       expect(within(screen.getByTestId("feed-status-pill-right")).getByRole("button", { name: chipName })).toBeTruthy();
-      expect(screen.queryByTestId("message-feed-top-controls")).toBeNull();
 
       Object.defineProperty(window, "innerWidth", { configurable: true, value: 430 });
       act(() => window.dispatchEvent(new Event("resize")));
       view.rerender(<MessageFeed sessionId={sid} threadKey="main" />);
       expect(screen.getAllByRole("button", { name: chipName })).toHaveLength(1);
       expect(within(screen.getByTestId("feed-status-pill-right")).getByRole("button", { name: chipName })).toBeTruthy();
-      expect(screen.queryByTestId("message-feed-top-controls")).toBeNull();
     } finally {
       Object.defineProperty(window, "innerWidth", { configurable: true, value: originalInnerWidth });
     }
@@ -1790,33 +1788,12 @@ describe("composer overlay scroll reachability", () => {
   });
 
   it("keeps the floating chips visible above an expanded desktop composer", async () => {
-    // Desktop expansion covers the feed's bottom edge instead of resizing it. The
-    // timer chip (and the other floating chips) sat at that edge and disappeared
-    // under the composer, though the session still had a scheduled timer.
+    // Desktop expansion covers the feed's bottom edge instead of resizing it. The floating
+    // chips sat at that edge and disappeared under the composer.
     const sid = "composer-lift";
     const selected = setProducerWindow(sid, "q-4091");
     setConnectedLeaderSession(sid);
-    mockStoreValues.sessionTimers = new Map([
-      [
-        sid,
-        [
-          {
-            id: "t4",
-            sessionId: sid,
-            threadKey: "q-4091",
-            title: "Recheck the relay",
-            description: "",
-            type: "delay",
-            originalSpec: "152h",
-            // Half an hour past 13h: the chip rounds down to whole hours, so a fixture due in exactly
-            // 13h showed "in 12h" when rendering took over a second on a loaded machine.
-            nextFireAt: Date.now() + 13.5 * 3_600_000,
-            createdAt: Date.now() - 139 * 3_600_000,
-            fireCount: 0,
-          },
-        ],
-      ],
-    ]);
+    setNeedsInputNotification(sid);
     const resize = installControlledResizeObserver();
     const geometry = installActivityViewportGeometry(selected.messages, 400, 0);
     let composerHeight = 70;
@@ -1839,7 +1816,7 @@ describe("composer overlay scroll reachability", () => {
       const boundary = screen.getByTestId("composer-minimizer");
       const right = screen.getByTestId("feed-status-pill-right");
       const left = screen.getByTestId("feed-status-pill-left");
-      expect(right.textContent).toContain("in 13h");
+      expect(within(right).getByRole("button", { name: /needs attention/ })).toBeTruthy();
       expect(right.style.transform).toBe("");
 
       composerHeight = 310;

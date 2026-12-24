@@ -137,8 +137,10 @@ describe("Playground", { timeout: 60_000 }, () => {
         .getAllByTestId("compact-tool-activity-line")
         .some((line) => line.textContent?.includes("Confirming root-only")),
     ).toBe(true);
-    expect(feed.getAllByTestId("codex-live-terminal-chip")).toHaveLength(1);
-    expect(feed.getByTestId("codex-live-terminal-chip")).toHaveTextContent("tail");
+    fireEvent.click(feed.getByTestId("background-chip"));
+    expect(screen.getAllByTestId("codex-live-terminal-chip")).toHaveLength(1);
+    expect(screen.getByTestId("codex-live-terminal-chip")).toHaveTextContent("tail");
+    fireEvent.click(feed.getByTestId("background-chip"));
     expect(feed.queryByText("Child-only answer stays in the inspector.")).toBeNull();
     expect(feed.queryByText("Child-only reasoning")).toBeNull();
     expect(feed.queryByText("Checking child result")).toBeNull();

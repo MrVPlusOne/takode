@@ -16,6 +16,17 @@ const terminal: CodexTerminalEntry = {
   progress: { elapsedSeconds: 2 },
 };
 
+/** One live terminal, as the feed passes it. */
+function liveTerminal(onSelectTerminal = vi.fn()) {
+  return {
+    terminals: [terminal],
+    subagents: [],
+    onSelectTerminal,
+    onSelectSubagent: vi.fn(),
+    onDismissSubagent: vi.fn(),
+  };
+}
+
 function installSession(withChild: boolean) {
   useStore.setState({
     sessions: new Map([
@@ -84,6 +95,13 @@ function installNeedsInput() {
   });
 }
 
+/** The frame hides itself when it holds nothing (`empty:hidden`), so nothing covers the feed. */
+function expectNoFrame() {
+  const frame = screen.getByTestId("feed-background-chips");
+  expect(frame).toBeEmptyDOMElement();
+  expect(frame).toHaveClass("empty:hidden");
+}
+
 describe("MessageFeedTopControls", () => {
   beforeEach(() => {
     // Phone width by default: the attention chip joins this row only on desktop.
@@ -102,119 +120,60 @@ describe("MessageFeedTopControls", () => {
     installNeedsInput();
     const props = {
       sessionId: "session-1",
-      terminals: [terminal],
-      subagents: [],
-      selectedToolUseId: null,
-      onSelect: vi.fn(),
-      onSelectSubagent: vi.fn(),
-      onDismissSubagent: vi.fn(),
+      live: liveTerminal(),
     };
     const view = render(<MessageFeedTopControls {...props} />);
     expect(screen.queryByTestId("session-attention-chip")).toBeNull();
     setViewportWidth(1280);
     view.rerender(<MessageFeedTopControls {...props} />);
     expect(screen.queryByTestId("session-attention-chip")).toBeNull();
-    expect(screen.getByTestId("codex-subagent-feed-control-row")).toBeInTheDocument();
+    expect(screen.getByTestId("feed-codex-subagents")).toBeInTheDocument();
   });
 
-  it("shares one collision-free absolute rail between live activity and the session chip", () => {
+  it("holds the background chip and the Codex sub-agents in one frame at the top", () => {
     installSession(true);
     const onSelect = vi.fn();
 
     render(
       <div className="relative h-64 w-[430px]">
-        <MessageFeedTopControls
-          sessionId="session-1"
-          terminals={[terminal]}
-          subagents={[]}
-          selectedToolUseId={null}
-          onSelect={onSelect}
-          onSelectSubagent={vi.fn()}
-          onDismissSubagent={vi.fn()}
-        />
+        <MessageFeedTopControls sessionId="session-1" live={liveTerminal(onSelect)} />
       </div>,
     );
 
-    const controls = screen.getByTestId("message-feed-top-controls");
-    const liveRail = within(controls).getByTestId("live-activity-rail");
-    const childAnchor = within(controls).getByTestId("codex-subagent-feed-control-row");
-    expect(controls).toHaveClass("flex", "gap-2");
-    expect(controls.parentElement).toHaveClass("absolute", "inset-x-2", "pointer-events-none");
-    expect(liveRail).toHaveClass("pointer-events-auto", "min-w-0", "flex-1");
-    expect(liveRail).not.toHaveClass("absolute");
-    expect(childAnchor).toHaveClass("pointer-events-auto", "ml-auto", "shrink-0");
+    const chips = screen.getByTestId("feed-background-chips");
+    expect(screen.getByTestId("message-feed-top-overlay")).toHaveClass("absolute", "inset-x-2", "pointer-events-none");
+    expect(chips).toHaveClass("pointer-events-auto");
 
-    fireEvent.click(within(controls).getByTestId("codex-live-terminal-chip"));
+    fireEvent.click(within(chips).getByTestId("background-chip"));
+    fireEvent.click(screen.getByTestId("codex-live-terminal-chip"));
     expect(onSelect).toHaveBeenCalledWith("terminal-1");
-    fireEvent.click(within(controls).getByTestId("feed-codex-subagents"));
+    fireEvent.click(within(chips).getByTestId("feed-codex-subagents"));
     expect(useStore.getState().codexSubagentInspector).toEqual({ sessionId: "session-1" });
   });
 
-  it("renders only the live rail when no genuine child data exists", () => {
+  it("leaves the Codex sub-agents out when no genuine child data exists", () => {
     installSession(false);
-    render(
-      <MessageFeedTopControls
-        sessionId="session-1"
-        terminals={[terminal]}
-        subagents={[]}
-        selectedToolUseId={null}
-        onSelect={vi.fn()}
-        onSelectSubagent={vi.fn()}
-        onDismissSubagent={vi.fn()}
-      />,
-    );
+    render(<MessageFeedTopControls sessionId="session-1" live={liveTerminal()} />);
 
-    expect(screen.getByTestId("live-activity-rail")).toBeInTheDocument();
+    expect(screen.getByTestId("background-chip")).toBeInTheDocument();
     expect(screen.queryByTestId("feed-codex-subagents")).toBeNull();
   });
 
-  it("suppresses the session chip for search preview while preserving live activity", () => {
+  it("leaves the Codex sub-agents out of a search preview while keeping live activity", () => {
     installSession(true);
-    const view = render(
-      <MessageFeedTopControls
-        sessionId="session-1"
-        terminals={[]}
-        subagents={[]}
-        selectedToolUseId={null}
-        onSelect={vi.fn()}
-        onSelectSubagent={vi.fn()}
-        onDismissSubagent={vi.fn()}
-        showCodexSubagents={false}
-      />,
-    );
-    expect(view.container).toBeEmptyDOMElement();
+    const view = render(<MessageFeedTopControls sessionId="session-1" showCodexSubagents={false} />);
+    expectNoFrame();
 
-    view.rerender(
-      <MessageFeedTopControls
-        sessionId="session-1"
-        terminals={[terminal]}
-        subagents={[]}
-        selectedToolUseId={null}
-        onSelect={vi.fn()}
-        onSelectSubagent={vi.fn()}
-        onDismissSubagent={vi.fn()}
-        showCodexSubagents={false}
-      />,
-    );
-    expect(screen.getByTestId("live-activity-rail")).toBeInTheDocument();
+    view.rerender(<MessageFeedTopControls sessionId="session-1" live={liveTerminal()} showCodexSubagents={false} />);
+    expect(screen.getByTestId("background-chip")).toBeInTheDocument();
     expect(screen.queryByTestId("feed-codex-subagents")).toBeNull();
   });
 
-  it("renders no overlay when neither live activity nor genuine child data exists", () => {
+  it("shows no frame when nothing goes on", () => {
     installSession(false);
-    const view = render(
-      <MessageFeedTopControls
-        sessionId="session-1"
-        terminals={[]}
-        subagents={[]}
-        selectedToolUseId={null}
-        onSelect={vi.fn()}
-        onSelectSubagent={vi.fn()}
-        onDismissSubagent={vi.fn()}
-      />,
-    );
+    const view = render(<MessageFeedTopControls sessionId="session-1" />);
 
-    expect(view.container).toBeEmptyDOMElement();
+    expectNoFrame();
   });
 
   it("floats a quest thread's chips at the top right and asks the feed for room above its content", () => {
@@ -228,20 +187,17 @@ describe("MessageFeedTopControls", () => {
     const onTopRoomChange = vi.fn();
     const props = {
       sessionId: "session-1",
-      terminals: [],
-      subagents: [],
-      selectedToolUseId: null,
-      onSelect: vi.fn(),
-      onSelectSubagent: vi.fn(),
-      onDismissSubagent: vi.fn(),
       onTopRoomChange,
     };
     const view = render(<MessageFeedTopControls {...props} questChips={<span data-testid="chips">Work</span>} />);
-    expect(screen.getByTestId("chips").parentElement).toHaveClass("ml-auto", "justify-end");
+    expect(within(screen.getByTestId("feed-background-chips")).getByTestId("chips")).toBeInTheDocument();
+    expect(screen.getByTestId("message-feed-top-controls")).toHaveClass("justify-end");
     expect(onTopRoomChange).toHaveBeenLastCalledWith(4 + 60 + 8);
     // Without chips the feed still keeps one row of room (Jiayi, Nov 14: one extra line of
     // overscroll), so chips appearing during a turn never move a short conversation down.
-    view.rerender(<MessageFeedTopControls {...props} />);
+    view.unmount();
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(0);
+    render(<MessageFeedTopControls {...props} />);
     expect(onTopRoomChange).toHaveBeenLastCalledWith(ONE_ROW_TOP_ROOM_PX);
     vi.restoreAllMocks();
   });
@@ -253,18 +209,7 @@ describe("MessageFeedTopControls", () => {
     vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(30);
     vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockReturnValue(4);
     const onTopRoomChange = vi.fn();
-    render(
-      <MessageFeedTopControls
-        sessionId="session-1"
-        terminals={[terminal]}
-        subagents={[]}
-        selectedToolUseId={null}
-        onSelect={vi.fn()}
-        onSelectSubagent={vi.fn()}
-        onDismissSubagent={vi.fn()}
-        onTopRoomChange={onTopRoomChange}
-      />,
-    );
+    render(<MessageFeedTopControls sessionId="session-1" live={liveTerminal()} onTopRoomChange={onTopRoomChange} />);
     expect(onTopRoomChange).toHaveBeenLastCalledWith(ONE_ROW_TOP_ROOM_PX);
     vi.restoreAllMocks();
   });
@@ -275,12 +220,6 @@ describe("MessageFeedTopControls", () => {
     render(
       <MessageFeedTopControls
         sessionId="session-1"
-        terminals={[]}
-        subagents={[]}
-        selectedToolUseId={null}
-        onSelect={vi.fn()}
-        onSelectSubagent={vi.fn()}
-        onDismissSubagent={vi.fn()}
         onTopRoomChange={onTopRoomChange}
         questChips={<span>Work</span>}
         belowPinnedStrip
@@ -308,12 +247,6 @@ describe("MessageFeedTopControls", () => {
       <div style={{ "--feed-pinned-bar": "26px" } as CSSProperties}>
         <MessageFeedTopControls
           sessionId="session-1"
-          terminals={[]}
-          subagents={[]}
-          selectedToolUseId={null}
-          onSelect={vi.fn()}
-          onSelectSubagent={vi.fn()}
-          onDismissSubagent={vi.fn()}
           onTopRoomChange={onTopRoomChange}
           questChips={<span>Work</span>}
         />
@@ -327,20 +260,14 @@ describe("MessageFeedTopControls", () => {
     const pill = <span data-testid="day-pill">Sun, Oct 25 · 2 days ago</span>;
     const baseProps = {
       sessionId: "session-1",
-      subagents: [],
-      selectedToolUseId: null,
-      onSelect: vi.fn(),
-      onSelectSubagent: vi.fn(),
-      onDismissSubagent: vi.fn(),
     };
 
-    it("puts the pill on its own line under a live rail, which can span the whole row", () => {
-      // On phones the terminal/subagent rail is full width, so sharing its line would overlap it.
+    it("puts the pill on its own line under a quest's chips, which can reach the middle", () => {
       installSession(false);
-      render(<MessageFeedTopControls {...baseProps} terminals={[terminal]} dayPill={pill} />);
+      render(<MessageFeedTopControls {...baseProps} questChips={<span>Work</span>} dayPill={pill} />);
       const row = screen.getByTestId("message-feed-top-controls");
       const pillSlot = screen.getByTestId("day-pill").parentElement!;
-      expect(pillSlot).not.toHaveClass("absolute");
+      expect(pillSlot.className).not.toContain("absolute");
       expect(row.nextElementSibling).toBe(pillSlot);
     });
 
@@ -348,28 +275,19 @@ describe("MessageFeedTopControls", () => {
       // The strip covered the Next chip; the controls start below it (its height is the overlay's
       // --feed-pinned-top). Elsewhere they keep their usual offset, below a pinned report bar only.
       installSession(false);
-      const { rerender } = render(<MessageFeedTopControls {...baseProps} terminals={[]} dayPill={pill} />);
+      const { rerender } = render(<MessageFeedTopControls {...baseProps} dayPill={pill} />);
       expect(screen.getByTestId("message-feed-top-overlay").className).toContain(
         "top-[calc(var(--feed-pinned-bar,0px)+0.25rem)]",
       );
-      rerender(<MessageFeedTopControls {...baseProps} terminals={[]} dayPill={pill} belowPinnedStrip />);
+      rerender(<MessageFeedTopControls {...baseProps} dayPill={pill} belowPinnedStrip />);
       const overlay = screen.getByTestId("message-feed-top-overlay");
       expect(overlay.className).toContain("top-[calc(var(--feed-pinned-top)+var(--feed-pinned-bar,0px)+1.5rem)]");
     });
 
-    it("shows the pill alone at the top when there are no controls", () => {
-      installSession(false);
-      render(<MessageFeedTopControls {...baseProps} terminals={[]} dayPill={pill} />);
-      expect(screen.queryByTestId("message-feed-top-controls")).toBeNull();
-      expect(screen.getByTestId("day-pill").parentElement).not.toHaveClass("absolute");
-    });
-
-    it("sits level with the desktop Codex subagent control, on the row instead of its own line", () => {
-      // A wide desktop feed has room for the centered pill beside the right-hand control.
-      setViewportWidth(1280);
+    it("sits level with the background chips, which leave the middle free", () => {
       installSession(true);
-      render(<MessageFeedTopControls {...baseProps} terminals={[]} dayPill={pill} />);
-      expect(screen.getByTestId("day-pill").parentElement).toHaveClass("absolute", "inset-0", "items-center");
+      render(<MessageFeedTopControls {...baseProps} live={liveTerminal()} dayPill={pill} />);
+      expect(screen.getByTestId("day-pill").parentElement).toHaveClass("absolute", "top-0");
     });
   });
 });

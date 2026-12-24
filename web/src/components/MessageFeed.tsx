@@ -1767,13 +1767,14 @@ export function MessageFeed({
     <MessageFeedTopControls
       sessionId={sessionId}
       belowPinnedStrip={pinnedTop.belowPinnedStrip}
-      terminals={visibleCodexTerminalRailEntries}
-      subagents={visibleLiveSubagentEntries}
-      selectedToolUseId={selectedCodexTerminalId}
-      onSelect={setSelectedCodexTerminalId}
-      onSelectSubagent={(taskToolUseId, turnId) => scrollToFeedBlock(getSubagentFeedBlockId(taskToolUseId), turnId)}
-      onDismissSubagent={(taskToolUseId, freshnessToken) => {
-        setDismissedSubagentChips((prev) => new Map(prev).set(taskToolUseId, freshnessToken));
+      threadKey={threadKey}
+      live={{
+        terminals: visibleCodexTerminalRailEntries,
+        subagents: visibleLiveSubagentEntries,
+        onSelectTerminal: setSelectedCodexTerminalId,
+        onSelectSubagent: (taskToolUseId, turnId) => scrollToFeedBlock(getSubagentFeedBlockId(taskToolUseId), turnId),
+        onDismissSubagent: (taskToolUseId, freshnessToken) =>
+          setDismissedSubagentChips((prev) => new Map(prev).set(taskToolUseId, freshnessToken)),
       }}
       showCodexSubagents={showCodexSubagentControl}
       questChips={questChips}

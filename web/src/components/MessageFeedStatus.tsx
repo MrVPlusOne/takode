@@ -10,7 +10,6 @@ import { useInView } from "../utils/in-view.js";
 import { NotificationChip } from "./NotificationChip.js";
 import { useSecondaryFeed } from "./secondary-feed.js";
 import { RecentlyViewedChip } from "./RecentlyViewed.js";
-import { WaitingChip } from "./WaitingChip.js";
 import { useComposerOverlayLift } from "./ComposerFeedLayout.js";
 import { formatElapsed, formatTokens } from "./message-feed-utils.js";
 import { getFeedViewportScale } from "./message-feed-viewport-anchor.js";
@@ -21,7 +20,7 @@ import { getRecoverableSessionConnectionPresentation } from "../utils/recoverabl
 const FLOATING_FEED_CHIP_CLASS =
   "relative inline-flex max-w-[min(18rem,calc(100vw-2.75rem))] items-center gap-1.5 overflow-hidden rounded-[18px] border border-cc-border bg-cc-card/95 px-2.5 py-1 text-[11px] text-cc-muted font-mono-code shadow-[0_10px_30px_rgba(0,0,0,0.22)] backdrop-blur-md";
 
-function useIsLeaderSession(sessionId: string): boolean {
+export function useIsLeaderSession(sessionId: string): boolean {
   return useStore(
     (s) =>
       s.sessions?.get(sessionId)?.isOrchestrator === true ||
@@ -684,9 +683,6 @@ export function FeedStatusPill({
         className="pointer-events-none absolute bottom-2 right-2 z-10 flex flex-row items-end gap-1.5 sm:bottom-3 sm:right-3"
       >
         {/* These chips belong to the main feed, not a conversation in the side column. */}
-        {!secondary && (
-          <WaitingChip sessionId={sessionId} leaderThreadKey={isLeaderSession ? currentThreadKey : undefined} />
-        )}
         {/* The session's Next chip, at the feed's lower right on phones and desktop alike. */}
         {!secondary && <RecentlyViewedChip />}
         {!secondary && <NotificationChip sessionId={sessionId} />}
