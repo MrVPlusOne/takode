@@ -26,6 +26,25 @@ The rest of the release is about spending less effort keeping up with your agent
 
 Under the hood, Claude sessions now run only through the Claude Agent SDK, with Claude's native Auto permission mode, a reasoning effort picker and the model list Claude Code itself reports. Teams that share a branch can turn on a landing queue that tests waiting changes together and lands them, so workers are free as soon as they submit. Switching sessions over a slow connection is much faster thanks to compressed traffic and a reused connection. The dated entries below list every notable change.
 
+## 2026-12-24
+
+### Added
+
+- **What it is doing now** -- A small line under the newest message always shows what the session is doing, such as "Filing a quest 25s", until its turn ends. A leader busy elsewhere shows "Busy in" that thread, and a press takes you there. It works in workers and ordinary sessions too, with Claude, Codex and Antigravity. When the message is out of view, a chip at the bottom left says the same.
+- **Go to an open question and back** -- Press the message box's question line to go to the question where it was asked, and Back to return to where you were reading. Answer still answers it right there.
+- **Dictation reads your screenshots** -- The cleanup after dictation sees up to three screenshots attached to the message, so names and terms visible in them come out right.
+
+### Changed
+
+- **One chip for what runs in the background** -- Timers, background jobs, running commands and sub-agents share one small chip with a count at the top right of the conversation, which opens their list. The bottom of the conversation is left to what is for you.
+- **Videos and large files** -- Linked videos play on the iPhone, and files on another machine stream as you watch instead of loading whole first. Downloads on phones and from another machine show their progress.
+
+### Fixed
+
+- **Unread results stay in view** -- An unread result no longer hides in Other because a question in the same thread was put off or waits for a later day. Its thread shows in To read or FYI until you have read it.
+- **Council cards stay on screen** -- A running AI council's card stays at the end of its thread instead of disappearing once the leader answers.
+- **Less flicker** -- Answers keep their "Answers the message above" lines while you send a message, and a thread's status and a worker's running helpers no longer blink.
+
 ## 2026-12-23
 
 ### Added
@@ -33,7 +52,7 @@ Under the hood, Claude sessions now run only through the Claude Agent SDK, with 
 - **Look at the scenery** -- With a scenic background on, click or tap Tako at the top of the sessions panel (or hold a bare spot of the painting) and Takode glides out of the way until the painting fills the window and comes alive. Any click, tap or key brings everything back, and what arrived meanwhile is still unread.
 - **Pause for leaders** -- A leader's message box has Pause in place of Stop. It stops the turn and holds worker events, timers and other agents' messages until you press Resume in the same spot, so nothing starts the leader again. Your own messages still go through, its workers go on, and the message box says what is held. The button is hidden while you dictate. Other sessions keep Stop.
 - **A terminal window of its own** -- On a computer, the terminal opens in its own window, and its shell lives as long as that window: through sleep, dropped connections, reloads and Takode restarts. The terminal button brings the same window back, and Cmd/Ctrl-click or New opens another. On a phone it stays a page that keeps its shell.
-- **Refused turns continue on another model** -- When the model's safety checks refuse a turn, which happens to ordinary work too, Takode continues it on a fallback model Anthropic permits, with one notice in the thread, and returns to the session's own model after a few turns. Before, one refused request could make every later message fail.
+- **Refused turns continue on another model** -- When the model's safety checks refuse a turn, which happens to ordinary work too, Takode continues it on a fallback model Anthropic permits, with one notice in the thread, and returns to the session's own model after a few turns. Before, one refused request could make every later message fail. A fallback that can't take the request hands it to the next permitted model.
 - **Choose who sits on an AI council** -- Settings → AI Council sets two to six members, each with a model, a reasoning effort and a focus such as practical, skeptical or your own words. A council also works with a single provider, and merged answers now end with up to five good ideas they left out.
 - **Quiet answers** -- A leader can answer something like "got it" without making the thread unread or sending an alert.
 - **Screen previews** -- While a Codex agent uses a browser or an app, its latest screenshot shows in its thread and in its leader's, with its age. Tap it to enlarge or fold it away.
@@ -48,9 +67,10 @@ Under the hood, Claude sessions now run only through the Claude Agent SDK, with 
 - **Moved answers become short notes** -- When another thread took over your request, an answer given there shows in the old thread as a two-line note: where it continued, how that thread stands and what was said. Show here opens the full text in place.
 - **A mark on every message you haven't seen** -- The blue bar now marks everything a leader wrote that you haven't seen yet, not only answers, and what you have seen is remembered on all your devices.
 - **Images no longer cause early compaction** -- Claude sessions on GitHub Copilot used to compact at a fixed amount of images. Takode now learns each machine's upload speed and compacts only when the next request would not upload in time.
+- **Dealt-with rows leave sooner** -- In the Threads view, a row you have read or answered moves to its new place as soon as you open another thread.
 - **Settings search** -- Search jumps to the setting it found and outlines it, marks the matching words, and goes to the next match on Enter.
 - **The UI log notices flicker** -- While the optional UI log is on, it records anything on screen that vanishes and comes back within about two seconds. Two connection notices it caught no longer blink.
-- **The public page follows its scenery** -- Takode's landing page moves through the four scenic themes as you scroll, runs the app's own scenes, and shows its first painting at once.
+- **The public page follows its scenery** -- Takode's landing page moves through the four scenic themes as you scroll, runs the app's own scenes, and shows its first painting at once. It also draws how an AI council reaches one answer.
 
 ### Fixed
 
@@ -65,6 +85,9 @@ Under the hood, Claude sessions now run only through the Claude Agent SDK, with 
 - **Histories survive a cut-short save** -- A session's history stays readable when Takode or the machine stops in the middle of saving it.
 - **A busy machine doesn't starve the server** -- On a Linux server, what sessions run leaves two CPUs free for Takode, and a terminal command that fills the memory is stopped before the server is.
 - **Pictures load again after a hiccup** -- A picture whose request failed during a brief connection drop loads by itself instead of staying "Image missing".
+- **Stopped landing checks clean up** -- Stopping `takode land test` while it runs on the landing machine leaves no checkout behind there.
+- **Relay tunnel folders** -- The relay tunnel supervisor starts where new folders inherit their parent's group, instead of refusing its own state folder.
+- **Updated dependencies** -- Vite, Hono, the MCP SDK, Zod, shell-quote and KaTeX are on versions with their known security fixes.
 - **One alert after quiet mode** -- Everything that waited while quiet mode was on rings as a single alert when it ends.
 
 ## 2026-12-22
